@@ -8,22 +8,16 @@ structure Holder where
   p : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.p)]
-  decode bs := do pure { p := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Holder :=
+  Zig.Enc.record 8 8 (fun (v : Holder) => (v.p)) (fun t => ({ p := t } : Holder)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Ptr)))
 
 structure Framed where
   a : BitVec 8
   v : Zig.Vec (BitVec 9) 4
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Framed where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(8, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.v)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 8, v := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Framed :=
+  Zig.Enc.record 16 8 (fun (v : Framed) => (v.a, v.v)) (fun t => ({ a := t.1, v := t.2 } : Framed)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Vec (BitVec 9) 4))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

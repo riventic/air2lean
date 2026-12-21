@@ -322,6 +322,11 @@ theorem Inv.congrX {G : ThreadId → γ} {rX rX' : Res} {m : Mem} (hi : L.Inv G 
   simp only [FHeap.union_apply]
   cases (L.wordR m).heap l <;> cases rL.heap l <;> simp_all
 
+/-- `Inv.congrX` at a rest alike to the old one (`Res.Sim`). -/
+theorem Inv.congrSim {G : ThreadId → γ} {rX rX' : Res} {m : Mem} (hi : L.Inv G rX m)
+    (h : Res.Sim rX' rX) : L.Inv G rX' m :=
+  hi.congrX h.heap h.know h.gh
+
 /-- The word's cells are apart from a resource off the word. -/
 theorem wordR_none {r : Res} {m : Mem} (hoff : L.Off r.heap.erase) {l : Zig.Loc} {fc : FCell}
     (hl : r.heap l = some fc) : (L.wordR m).heap l = none := by

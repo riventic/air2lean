@@ -202,9 +202,9 @@
       "name": "Native backend, linker, OS and hardware",
       "components": ["zig-patch/versions.toml"],
       "class": "unverified-assumption",
-      "premises": ["TRU-03", "PRF-02"],
-      "summary": "Proofs concern AIR before code generation. Native behavior is related to the model only by bounded differential runs and ABI-probe observations for named targets.",
-      "evidence": ["scripts/diff.sh", "scripts/abi-probe.py"]
+      "premises": ["TRU-03", "TRU-07", "PRF-02"],
+      "summary": "Proofs concern AIR before code generation. Native behavior is related to the model only by bounded differential runs and ABI-probe observations for named targets. Up to Zig 0.16 the model reads a `bool` from the byte 0x00 or 0x01 of any store, which LLVM's `load i1` defines only by premise TRU-07.",
+      "evidence": ["scripts/diff.sh", "scripts/abi-probe.py", "tests/roadmap/enc-exactness/check.sh"]
     },
     {
       "id": "publication",

@@ -36,7 +36,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     (hW : up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rW)
     (hB : up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) rB)
     (hV : up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) rV)
-    (hRd : up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack (Enc.encode false)) rRd)
+    (hRd : up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack (Lo.eb.enc.encode false)) rRd)
     (hwb : wb.size = 12) (hw0 : wb.extract 0 4 = Enc.encode (0 : BitVec 32))
     (hw1 : wb.extract 4 8 = Enc.encode (0 : BitVec 32))
     (hw2 : wb.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -55,7 +55,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   -- the `Box`'s block and bytes
   have hP : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack)))
       (upd own 0 (rsum (rsum rM (rsum (rsum rV rRd) rW)) (rsum rB rIO)) 0) := by
@@ -66,23 +66,23 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   have hPB := hP
   have eW : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
       ((up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (Enc.encode (0 : BitVec 32))) ⋆
         bext 0 Lo.size .stack) ⋆ (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.xo) A Lo.size
         .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
+        (Lo.eb.enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
         up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
   have eB : (((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
-      (Enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+      (Lo.eb.enc.encode false))) ⋆ up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆
       (up (bytesAt sPtr A' Lo.size .stack bs) ⋆ bext 0 Lo.size .stack))) =
       ((up (bytesAt (sPtr.add Lo.so) A Lo.size .stack wb) ⋆ bext 0 Lo.size .stack) ⋆
         (((fun r => r = rM) ⋆ (up (bytesAt (sPtr.add Lo.xo) A Lo.size
         .stack (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack
-        (Enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
+        (Lo.eb.enc.encode false)))) ⋆ (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack
         (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt sPtr A' Lo.size .stack bs)))) := by ac_rfl
   rw [eW] at hPW
   rw [eB] at hPB
@@ -196,7 +196,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     exact ⟨rV, rRd, hdVR, rfl,
       ⟨⟨A, Lo.size, .stack, Enc.encode (0 : BitVec 32), by rw [off_add]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hV.1, by decide⟩, hV.2.1, hV.2.2⟩,
-      ⟨⟨A, Lo.size, .stack, Enc.encode false, Nat.mod_one _, LawfulEnc.size_encode _,
+      ⟨⟨A, Lo.size, .stack, Lo.eb.enc.encode false, Nat.mod_one _, LawfulEnc.size_encode _,
         LawfulEnc.decode_encode _, hRd.1, by decide⟩, hRd.2.1, hRd.2.2⟩⟩
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, hX0, fun u hu => hXu u (by unfold ThreadId at *; omega)⟩⟩,
       fun e he hr => .inr fun u hu => ?_, ⟨rIO, ⟨A', bs, hA', hbs, hdec, hio⟩, hIOoff, rfl⟩,

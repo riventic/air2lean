@@ -99,6 +99,7 @@ def code : ThreadHandoffCode Tgt where
   Ev := resetEvent
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel
@@ -141,6 +142,7 @@ def allCode : ThreadHandoffCode Tgt where
   Ev := resetEvent
   c_ok := by decide
   hC := rfl
+  eb := .loose
   μB := Box
   zB := box0
   zB_bytes := by decide +kernel

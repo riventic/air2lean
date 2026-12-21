@@ -1348,3 +1348,62 @@ theorem refute_cases {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : Thre
   constructor <;> intros <;> fsym
 
 end SepAuto.WP
+
+namespace SepAuto.WP
+
+/-! ### Raw memory steps in partial correctness (`WP.liftMem_native`, ledger errok-native)
+
+A step over memory that the invariant describes directly (no `FOwned`) may throw only an error at
+which the native program stops (`Proto.ErrOk`, audit soundness-2026-10-14 S4). The walk proves it
+from the library's outcome facts (`alloc_native`, `store_native`, `load_native_of_decode`, …),
+their premises from the context's facts; a step whose error may be `.unspecified` is not walked. -/
+
+/-- An allocation, a store, a free: their errors stop the native program (`alloc_native`,
+`store_native`, `free_native`), and their runs keep the threads. -/
+theorem raw_steps {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) :
+    P.WP t (ConcM.liftMem (alloc .heap 4 4) >>= fun q =>
+        ConcM.liftMem (store (α := BitVec 32) 4 q 7) >>= fun _ =>
+        ConcM.liftMem (free q))
+      (fun _ _ m' _ => m'.current = m.current ∧ m'.threads = m.threads) G m n := by
+  fsym
+
+/-- A load of bytes that the context says encode a word: `load_native_of_decode`, whose `Decodes`
+premise follows from them (`Decodes.of_curBytes`, the word's size `enc_size_bv32`). -/
+theorem raw_load {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat)
+    (hb : curBytes m 2 0 4 = Enc.encode (7 : BitVec 32)) :
+    P.WP t (ConcM.liftMem (load (BitVec 32) 4 ⟨some 2, 0⟩))
+      (fun _ _ m' _ => m'.current = m.current) G m n := by
+  fsym [@Decodes.of_curBytes, Auto.enc_size_bv32]
+
+/-- **Fails closed**: a step that throws `.unspecified` (the native program goes on with some
+value) is not walked; no rule approves its error. -/
+theorem raw_unspecified {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) : True := by
+  fail_if_success
+    have : P.WP t (ConcM.liftMem (throw .unspecified : MemM Unit)) (fun _ _ _ _ => True) G m n := by
+      fsym
+  trivial
+
+/-- **Fails closed**: a load whose bytes the context does not describe may throw `.unspecified`
+(bytes that do not decode): `load_native_of_decode`'s premise is not met, so the walk stops. -/
+theorem raw_load_unknown {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (hb : curBytes m 3 0 4 = Enc.encode (7 : BitVec 32)) :
+    True := by
+  fail_if_success
+    have : P.WP t (ConcM.liftMem (load (BitVec 32) 4 ⟨some 2, 0⟩)) (fun _ _ _ _ => True) G m n := by
+      fsym [@Decodes.of_curBytes, Auto.enc_size_bv32]
+  trivial
+
+/-- **Fails closed**: in a strict protocol (total correctness) no error is allowed, so the
+partial rule does not apply. -/
+theorem raw_strict {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = true) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) : True := by
+  fail_if_success
+    have : P.WP t (ConcM.liftMem (store (α := BitVec 32) 4 ⟨some 2, 0⟩ 7))
+        (fun _ _ _ _ => True) G m n := by
+      fsym
+  trivial
+
+end SepAuto.WP

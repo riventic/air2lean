@@ -119,11 +119,8 @@ structure Pair where
   hi : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Pair where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.lo), (2, Zig.Enc.encode v.hi)]
-  decode bs := do pure { lo := ← Zig.Enc.decodeAt bs 0, hi := ← Zig.Enc.decodeAt bs 2 }
+instance : Zig.Enc Pair :=
+  Zig.Enc.record 4 2 (fun (v : Pair) => (v.lo, v.hi)) (fun t => ({ lo := t.1, hi := t.2 } : Pair)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16))))
 
 inductive OuterTag where
   | inner
@@ -253,11 +250,8 @@ structure Inner where
   bare : Bare
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Inner where
-  size := 4
-  align := 1
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.a), (1, Zig.Enc.encode v.bare)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, bare := ← Zig.Enc.decodeAt bs 1 }
+instance : Zig.Enc Inner :=
+  Zig.Enc.record 4 1 (fun (v : Inner) => (v.a, v.bare)) (fun t => ({ a := t.1, bare := t.2 } : Inner)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (Bare))))
 
 inductive Outer where
   | inner (v : Inner)
@@ -537,11 +531,8 @@ structure Holder where
   res : Except Zig.ErrName (Ext)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 80
-  align := 8
-  encode v := Zig.Enc.fields 80 [(32, Zig.Enc.encode v.head), (36, Zig.Enc.encode v.ext), (40, Zig.Enc.encode v.wide), (0, Zig.Enc.encode v.low), (76, Zig.Enc.encode v.bare), (16, Zig.Enc.encode v.outer), (52, Zig.Enc.encode v.maybe), (68, (letI : Zig.Enc (Except Zig.ErrName (Ext)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Ext))); Zig.Enc.encode v.res))]
-  decode bs := do pure { head := ← Zig.Enc.decodeAt bs 32, ext := ← Zig.Enc.decodeAt bs 36, wide := ← Zig.Enc.decodeAt bs 40, low := ← Zig.Enc.decodeAt bs 0, bare := ← Zig.Enc.decodeAt bs 76, outer := ← Zig.Enc.decodeAt bs 16, maybe := ← Zig.Enc.decodeAt bs 52, res := ← (letI : Zig.Enc (Except Zig.ErrName (Ext)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Ext))); Zig.Enc.decodeAt bs 68) }
+instance : Zig.Enc Holder :=
+  Zig.Enc.record 80 8 (fun (v : Holder) => (v.head, v.ext, v.wide, v.low, v.bare, v.outer, v.maybe, v.res)) (fun t => ({ head := t.1, ext := t.2.1, wide := t.2.2.1, low := t.2.2.2.1, bare := t.2.2.2.2.1, outer := t.2.2.2.2.2.1, maybe := t.2.2.2.2.2.2.1, res := t.2.2.2.2.2.2.2 } : Holder)) (Zig.Enc.Parts.cons 32 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 36 (inferInstance : Zig.Enc (Ext)) (Zig.Enc.Parts.cons 40 (inferInstance : Zig.Enc (Wide)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Low)) (Zig.Enc.Parts.cons 76 (inferInstance : Zig.Enc (Bare)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Outer)) (Zig.Enc.Parts.cons 52 (inferInstance : Zig.Enc (Option (Wide))) (Zig.Enc.Parts.last 68 (Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Ext))))))))))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

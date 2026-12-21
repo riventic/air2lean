@@ -25,6 +25,7 @@ open Sync.Gen.V0_17_1.H_6c696e7578
 def code : IoGateCode Tgt where
   M := mutex
   C := cond
+  eb := .std
   hM := rfl
   hC := rfl
   μM := Io_Mutex
@@ -105,6 +106,7 @@ open Sync.Gen.V0_16_0.H_6c696e7578
 def code : IoGateCode Tgt where
   M := mutex
   C := cond
+  eb := .loose
   hM := rfl
   hC := rfl
   μM := Io_Mutex
@@ -185,6 +187,7 @@ open Sync.Gen.V0_16_0.H_64617277696e
 def code : IoGateCode Tgt where
   M := mutex
   C := cond
+  eb := .loose
   hM := rfl
   hC := rfl
   μM := Io_Mutex

@@ -21,9 +21,9 @@ Calls through an interface value that the caller passes in (docs/interfaces.md).
   (`[:0]f32`) and an over-aligned slice (`[:0]align(16) u16`, made by `allocWithOptions`), and
   `copy`, a sentinel copy of a slice (`dupeSentinel`, `dupeZ` before Zig 0.17); and the
   integer-like items without padding bits that `wide` does not cover: `[:-1]i8`,
-  `[:minInt]i16`, `[:minInt]i32`, `[:maxInt]i64`, `[:-1]i128`, `[:0]u128`, `[:false]bool` and an
+  `[:minInt]i16`, `[:minInt]i32`, `[:maxInt]i64`, `[:-1]i128`, `[:0]u128` and an
   exhaustive `enum(u8)` with the sentinel `.end`; and three integers with padding bits:
-  `[:maxInt]u7`, `[:maxInt]u24` and `[:-1]i48`;
+  `[:maxInt]u7`, `[:maxInt]u24` and `[:-1]i48`, and `[:false]bool`;
 - `grow` (`grow.zig`): growth of the sentinel slice itself, `Buf(T)` at `u8` and `u32`: `append`
   and `resize` (`realloc` of the `[:0]T`), `move` (`remap`) and `fit` (the in-place `resize`).
   Zig 0.16.0 rejects these calls at compile time, so `grow` has no 0.16.0 export;
@@ -79,16 +79,17 @@ standard axioms):
   `ZigLean/Sep/Full/Region.lean` (§Items of any encoding); the sentinel `+0.0` reads back because
   it is not a NaN;
 - `KindsIntSpec.lean`: the same for the integer-like items of `kinds` (`makeS8_spec` …
-  `releaseEnum_spec`: signed integers of 8 to 128 bits, `u128` at alignment 16, `bool`, an
+  `releaseEnum_spec`: signed integers of 8 to 128 bits, `u128` at alignment 16, an
   `enum(u8)`). Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations: these types are
   stored alike on every version;
 - `KindsPadExtSpec.lean` and `KindsPadLooseSpec.lean`: the same for the integers with padding
-  bits of `kinds` (`makeU7_spec` … `releaseI48_spec`), one statement per encoding
-  (`Dialect.intPadding`): Zig 0.17.1 stores the padding as the extension of the value
-  (`Zig.intEncExt`, `KindsPadExtSpec`, with the axioms), 0.16.0, 0.15.2 and 0.14.1 leave it
-  unspecified (`Zig.intEncOf`: undefined bits, so the statement holds for every value of the
-  padding; `KindsPadLooseSpec`). `check.sh` requires each to fail over the other encoding's
-  translations, exactly at the nine theorems that state stored bytes. The stated bytes are the
+  bits of `kinds` (`makeU7_spec` … `releaseI48_spec`) and for `bool` (`makeBool_spec` …), one
+  statement per encoding (`Dialect.intPadding`): Zig 0.17.1 stores the padding as the extension
+  of the value (`Zig.intEncExt`; a `bool` as `store i8`; `KindsPadExtSpec`, with the axioms),
+  0.16.0, 0.15.2 and 0.14.1 leave it unspecified (`Zig.intEncOf`: undefined bits, so the
+  statement holds for every value of the padding; a `bool` as `store i1`, `Zig.boolEncLoose`;
+  `KindsPadLooseSpec`). `check.sh` requires each to fail over the other encoding's
+  translations, exactly at the twelve theorems that state stored bytes. The integers' stated bytes are the
   native ones: `Interfaces/KindsPadBytes.lean` prints them by the translator's version rule, and
   `check.sh` compares them with `expected/<version>-x86_64-linux.txt`, the output of
   `native/padded.zig` (`check.sh --native VERSION`, x86_64-linux-musl ReleaseSafe in Docker),
@@ -119,8 +120,8 @@ their byte offsets) and the size of its encoding. `SentinelSpec` is the instance
 `k = 0`; `WideSpec` has `u16`, `u32` and `u64`; `KindsSpec` has `sz = 1, k = 0` with the sentinel
 `0xff`, `sz = 8, k = 3` (`?*u8`, `null`), `sz = 4, k = 2` (`f32`) and `sz = 2, k = 4`
 (`align(16) u16`); `KindsIntSpec` has `sz = 1, 2, 4, 8, 16` at `k = 0, 1, 2, 3, 4` (signed and
-`u128`) and `sz = 1, k = 0` (`bool`, `enum(u8)`); `KindsPadExtSpec` and `KindsPadLooseSpec` have
-`sz = 1, 4, 8` at `k = 0, 2, 3` (`u7`, `u24`, `i48`), whose sentinel bytes are the version's
+`u128`) and `sz = 1, k = 0` (`enum(u8)`); `KindsPadExtSpec` and `KindsPadLooseSpec` have
+`sz = 1, 4, 8` at `k = 0, 2, 3` (`u7`, `u24`, `i48`) and `sz = 1, k = 0` (`bool`), whose sentinel bytes are the version's
 encoding of the sentinel. An instance supplies the walk of its own copy of the generated code and the
 size of its encoding, nothing else. `copy_grant` is the same for a sentinel copy, and
 `move_grant` and `fit_grant` for `remap` and the in-place `resize` of a sentinel slice (`moved`,

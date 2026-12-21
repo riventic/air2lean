@@ -51,11 +51,10 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
       (fun h => by rw [upd_self]; show x₁.wk = true; rw [hwk]; exact h)
       (fun h => absurd hmain (by rw [h.2]; decide)) (hu.einv.fresh.of_eq ha hn) hkE hkL
   have hattr := attr_step hu (G' := G) (fun _ => rfl) hclk hhE
-    (fun e he _ _ => .inl ⟨e, hf ▸ he, .refl e⟩)
+    (fun e he _ _ _ _ => .inl ⟨e, hf ▸ he, .refl e⟩)
   have hbnd : ∀ u, (u = 1 ∨ u = 2) → bnd (upd G 0 ((G 0).1, x₁)) m' u = bnd G m' u := by
     rintro u (rfl | rfl) <;> unfold bnd <;> rw [hX _ (by decide)]
-  obtain ⟨blk, hb1, hb2⟩ := hu.blk
-  refine ⟨hsh, hu.rest.congr fun l _ => hh l, ⟨blk, by rw [hb]; exact hb1, hb2⟩,
+  refine ⟨hsh, hu.rest.congr fun l _ => hh l, hu.blk.of_blocks hb,
     hwG.anti fun u h => ?_, hwE.anti fun u h => ?_, hI, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, ?_, ?_, fun w hw' => by rw [hkL, hkE]; exact hu.q w (by rw [← hw]; exact hw')⟩
   · by_cases e : u = 0
@@ -197,7 +196,7 @@ theorem wp_waRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
       (old = 0 ∧ (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .rd })) m') ∨
       ((old = 2 ∨ old = 4) ∧ (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .ev, wk := true })) m') →
       Q (old, s) G₁ m' k) :
-    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .acquire 8 bPtr (1 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
+    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .acquire 8 sPtr (1 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
       Q G m n := by
   refine FLock.wp_wordRmw fitsE wg_inRest apG hi (hlv := rfl) ?_
   intro k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv hH hh hacq hw' _ _ _ hA _ _ hL

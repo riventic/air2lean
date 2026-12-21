@@ -147,7 +147,7 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.
   refine WP.bind (hP.wp_tick_unmetered hi hc (by rw [L.ph_set]; decide)
     (by simpa only [L.part_set] using hu) fun m₀ hc₀ hi₀ => WP.pure' ?_)
   rw [StateT.run_bind]
-  refine WP.bind (wp_xchgLockOn hP C.st hS (g := L.set g .spin rnil) (L.ph_set _ _ _)
+  refine WP.bind (wp_xchgLockOn hP C.st hS (.inr rfl) (g := L.set g .spin rnil) (L.ph_set _ _ _)
     ((hP.ok_set _ _ _).mpr hok) hi₀ fun k hk G₁ m₁ r hc₁ hcase => ?_)
   simp only [L.set_set] at hcase
   rcases hcase with ⟨rfl, rL, hi₁⟩ | ⟨hr, hi₁⟩
@@ -259,8 +259,8 @@ def impl : MutexImpl Tgt where
   c := C.st.c
   lock_pre := payUnmetered
   lock_post := keepPart
-  lock_unmetered_pre _ _ hu := hu
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ := payUnmetered_plain
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource := C.lock_wp_resource
   unlock_wp := C.unlock_wp
 

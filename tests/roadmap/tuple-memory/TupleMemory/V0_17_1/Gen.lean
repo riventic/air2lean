@@ -93,11 +93,8 @@ structure Holder where
   pair : BitVec 16 × BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 12
-  align := 4
-  encode v := Zig.Enc.fields 12 [(8, Zig.Enc.encode v.tag), (0, (letI : Zig.Enc (BitVec 16 × BitVec 32) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 32))); Zig.Enc.encode v.pair))]
-  decode bs := do pure { tag := ← Zig.Enc.decodeAt bs 8, pair := ← (letI : Zig.Enc (BitVec 16 × BitVec 32) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 32))); Zig.Enc.decodeAt bs 0) }
+instance : Zig.Enc Holder :=
+  Zig.Enc.record 12 4 (fun (v : Holder) => (v.tag, v.pair)) (fun t => ({ tag := t.1, pair := t.2 } : Holder)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 0 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 8 4 4 (inferInstance : Zig.Enc (BitVec 32))))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

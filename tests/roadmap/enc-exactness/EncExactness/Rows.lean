@@ -59,6 +59,24 @@ theorem row_bool_exact : dec Bool (Enc.encode true) = some (.ok true) := by deci
 theorem row_bool_two : dec Bool #[.int 2] = some (.error .illegal) := by decide +kernel
 theorem row_bool_undef : dec Bool #[.undef] = some (.error .unspecified) := by decide +kernel
 
+-- Up to 0.16 (`boolEncLoose`, `store i1`/`load i1`): the stored byte reads back and is no `u8`; the
+-- byte `0x00`/`0x01` of another store reads bit 0 (premise TRU-07). A byte with a bit above bit 0
+-- set or undefined is no `bool` (`boolEncLoose_decode_eq_pure`): `0x02`, `0x81` and `0xff` (set),
+-- and `.part 1`, the byte a bit-pointer store of bit 0 over `undefined` leaves (bits 1 to 7 are
+-- the memory's, `0xab` after Zig's `0xaa` fill, which `load i1` reads as no `bool`).
+theorem row_bool_loose_exact : (boolEncLoose.decode (boolEncLoose.encode true)).run = some (.ok true) := by
+  decide +kernel
+theorem row_bool_loose_byte : (dec (BitVec 8) (boolEncLoose.encode true)) = some (.error .unspecified) := by
+  decide +kernel
+theorem row_bool_loose_u8 : (boolEncLoose.decode #[.int 1]).run = some (.ok true) ∧
+    (boolEncLoose.decode #[.int 0]).run = some (.ok false) := by decide +kernel
+theorem row_bool_loose_set : (boolEncLoose.decode #[.int 2]).run = some (.error .illegal) ∧
+    (boolEncLoose.decode #[.int 0x81]).run = some (.error .illegal) ∧
+    (boolEncLoose.decode #[.int 0xff]).run = some (.error .illegal) := by decide +kernel
+theorem row_bool_loose_part : (boolEncLoose.decode #[.part 1 1]).run = some (.error .unspecified) ∧
+    (boolEncLoose.decode #[.part 7 1]).run = some (.error .unspecified) ∧
+    (boolEncLoose.decode #[.mask 3 1]).run = some (.error .unspecified) := by decide +kernel
+
 /-! ## Floats -/
 
 theorem row_f32_exact :

@@ -1,5 +1,6 @@
 import Proofs.Threadsync.Cases
 import Proofs.Threadsync.Deadline
+import Proofs.Threadsync.FutexCases
 
 /-! Deadline initialization and the shared futex code of every translated profile,
 from the checked block of `DeadlineInit.lean`. -/
@@ -35,11 +36,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure Threa
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq
@@ -84,11 +86,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure Threa
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq
@@ -133,11 +136,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure Threa
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq
@@ -182,11 +186,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure Threa
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq
@@ -231,11 +236,12 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure Threa
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake`, `debug.assert`, and
+`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
 def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
+  FW := Futex.futexWait
   dassert := debug_assert
   dinit := Thread_Futex_Deadline_init
   dinit_eq := dinit_eq

@@ -30,6 +30,7 @@ def exported_versions(*sources):
 
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
 CAP_VERSIONS = exported_versions("wide_align.zig")
+FUTEX_VERSIONS = exported_versions("futex_reject.zig")
 
 
 def load(version, target):
@@ -72,6 +73,9 @@ def main():
         print(f"alignment-cap CLI checks passed on {version} ({checks})")
         checks = check_f80(binary, version)
         print(f"f80 CLI checks passed on {version} ({checks})")
+    for version in FUTEX_VERSIONS:
+        checks = check_futex(binary, version)
+        print(f"big-endian futex rejection CLI checks passed on {version} ({checks})")
 
 
 def check_version(binary, version):
@@ -206,7 +210,8 @@ def check_version(binary, version):
            for t in ("s390x-linux", "x86_64-linux")}
     assert "open scoped Zig.BigEndian" in agg["s390x-linux"] and "Zig.BigEndian" not in agg["x86_64-linux"]
     for text in agg.values():
-        assert "Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]" in text
+        assert ("(Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 "
+                "(inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ") in text
     checks += 1
     # Real s390x exports outside the qualified big-endian model (`reject.zig`).
     rejects = load(version, "s390x-reject")
@@ -239,6 +244,19 @@ def check_caps(binary, version):
     # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
     assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
     return 3
+
+
+def check_futex(binary, version):
+    """`concurrency.zig`'s `futexNoSleep` with std's `Thread.Futex.wait` down to the OS futex row
+    (`futex_reject.zig`, `air/<version>/futex-reject/<target>`): the row (OSF-01) models
+    little-endian targets only, so both big-endian targets reject it with the OS row's reason
+    (x86_64 translates it, `concurrency.sh`)."""
+    row = "os.linux.futex_wait" if version == "0.14.1" else "os.linux.futex_4arg"
+    error = f"Thread.Futex.LinuxImpl.wait: '{row}' has no OS model for a big-endian target"
+    targets = ("s390x-linux", "mips64-linux")
+    for target in targets:
+        run(binary, load(version, f"futex-reject/{target}"), error=error, prefix="concurrency.")
+    return len(targets)
 
 
 def check_f80(binary, version):

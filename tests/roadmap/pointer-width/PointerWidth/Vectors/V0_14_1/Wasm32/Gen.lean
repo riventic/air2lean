@@ -11,11 +11,8 @@ structure Tagged where
   v : Zig.Vec (BitVec 16) 3
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Tagged where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(8, Zig.Enc.encode v.n), (0, Zig.Enc.encode v.v)]
-  decode bs := do pure { n := ← Zig.Enc.decodeAt bs 8, v := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Tagged :=
+  Zig.Enc.record 16 8 (fun (v : Tagged) => (v.n, v.v)) (fun t => ({ n := t.1, v := t.2 } : Tagged)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Zig.Vec (BitVec 16) 3))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

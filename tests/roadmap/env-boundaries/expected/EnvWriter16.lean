@@ -12,11 +12,8 @@ structure Io_Writer_VTable where
   rebase : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Writer_VTable where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.drain), (8, Zig.Enc.encode v.sendFile), (16, Zig.Enc.encode v.flush), (24, Zig.Enc.encode v.rebase)]
-  decode bs := do pure { drain := ← Zig.Enc.decodeAt bs 0, sendFile := ← Zig.Enc.decodeAt bs 8, flush := ← Zig.Enc.decodeAt bs 16, rebase := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Io_Writer_VTable :=
+  Zig.Enc.record 32 8 (fun (v : Io_Writer_VTable) => (v.drain, v.sendFile, v.flush, v.rebase)) (fun t => ({ drain := t.1, sendFile := t.2.1, flush := t.2.2.1, rebase := t.2.2.2 } : Io_Writer_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
 
 structure Io_Writer where
   vtable : Zig.Ptr
@@ -24,11 +21,8 @@ structure Io_Writer where
   «end» : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Writer where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.vtable), (8, Zig.Enc.encode v.buffer), (24, Zig.Enc.encode v.«end»)]
-  decode bs := do pure { vtable := ← Zig.Enc.decodeAt bs 0, buffer := ← Zig.Enc.decodeAt bs 8, «end» := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Io_Writer :=
+  Zig.Enc.record 32 8 (fun (v : Io_Writer) => (v.vtable, v.buffer, v.«end»)) (fun t => ({ vtable := t.1, buffer := t.2.1, «end» := t.2.2 } : Io_Writer)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 64)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

@@ -9,11 +9,8 @@ structure S where
   b : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc S where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.a), (2, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 2 }
+instance : Zig.Enc S :=
+  Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 8))))
 
 structure PS where
   lo : BitVec 4
@@ -37,11 +34,8 @@ structure ES where
   b : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc ES where
-  size := 2
-  align := 1
-  encode v := Zig.Enc.fields 2 [(0, Zig.Enc.encode v.a), (1, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 1 }
+instance : Zig.Enc ES :=
+  Zig.Enc.record 2 1 (fun (v : ES) => (v.a, v.b)) (fun t => ({ a := t.1, b := t.2 } : ES)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (BitVec 8))))
 
 inductive E where
   | a
@@ -99,7 +93,7 @@ inductive boolsToIntExit where
 
 def boolsToInt (p0 : Vector (Option (Bool)) 2) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Option (Bool)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr ((inferInstance : Zig.Enc (Bool)))); Zig.reprCast (BitVec 32) (p0 : Vector (Option (Bool)) 2))
+    let i1 ← (letI : Zig.Enc (Vector (Option (Bool)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr (Zig.boolEncLoose)); Zig.reprCast (BitVec 32) (p0 : Vector (Option (Bool)) 2))
     pure (.ret i1)) : Zig.M boolsToIntLocals boolsToIntExit).run' (default : boolsToIntLocals)
   match e with
   | .ret v => pure v
@@ -251,7 +245,7 @@ def intToBools.loop7 (i1 : Vector (Option (Bool)) 2) : Zig.M intToBoolsLocals in
 
 def intToBools (p0 : BitVec 32) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    let i1 ← (letI : Zig.Enc (Vector (Option (Bool)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr ((inferInstance : Zig.Enc (Bool)))); Zig.reprCast (Vector (Option (Bool)) 2) (p0 : BitVec 32))
+    let i1 ← (letI : Zig.Enc (Vector (Option (Bool)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr (Zig.boolEncLoose)); Zig.reprCast (Vector (Option (Bool)) 2) (p0 : BitVec 32))
     modify (fun s => { s with n := (0 : BitVec 8) })
     modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do

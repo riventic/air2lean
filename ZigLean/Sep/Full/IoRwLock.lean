@@ -12,10 +12,10 @@ outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Sem
 (`ZigLean/Sep/Full/IoMutex.lean`): the functions of a program's `Gen` with their unfolding
 equations over the code's normal form (`bind_assoc`, `pure_bind`), the generated matches on the
 code's own exits as continuations of which the proof uses only their values at the exits it takes,
-the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code calls, and the two
-per-item facts of the semaphore's wait that the writer's wait needs (`FRw.wp_waitW`): it admits a
-caller whose part has a positive unmetered fragment and keeps that part exactly (`wait_unm_pre`,
-`wait_unm_keep`; for the program's `Io.Semaphore`, `payUnmetered` and `keepPart`).
+the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code calls. The blocking
+entry points (`lock`, `lockShared`, `unlockShared`) take a Plain caller part, which the outer
+mutex's `lock` (`MutexImpl.lock_wp`), the semaphore's wait (`FRw.wp_waitW`, by
+`SemImpl.wait_plain_*`) and its post (`SemImpl.post_wp`) admit and keep.
 
 `IoRwLockCode.impl` proves the reader/writer contract (`ZigLean/Sep/Full/RwLockImpl.lean`) once,
 by walking each entry point with the contract's rules of the ops at the state word (`FRw.wp_addW`,
@@ -151,10 +151,6 @@ structure IoRwLockCode (Tgt : Type) where
   M : MutexImpl Tgt
   S : SemImpl Tgt
   c_eq : S.c = M.c
-  /-- The semaphore's wait admits a positive unmetered fragment and keeps that part. -/
-  wait_unm_pre : ∀ t r, 0 < r.gh.ac.frag .unmetered → S.wait_pre t r
-  wait_unm_keep : ∀ t r r', 0 < r.gh.ac.frag .unmetered →
-    (S.wait_during t r r' → r' = r) ∧ (S.wait_post t r r' → r' = r)
   /-- `lockUncancelable`'s locals and exits (the return, the end of the drain branch). -/
   σL : Type
   [inhL : Inhabited σL]
@@ -249,7 +245,7 @@ variable (C : IoRwLockCode Tgt) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
 writer waits at the semaphore (`FRw.wp_waitW`), else it takes the free resource at the `-1`. -/
 theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
     (hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
-    (hokM : okM g) (hokS : okS g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)
+    (hokM : okM g) (hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
     (_hc : m.current = t) :
@@ -305,8 +301,8 @@ theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c
       refine WP.bind (WP.callMC_ptrProject (hW.projW hi₃ (by decide) (by decide)) ?_)
       rw [StateT.run_bind]
       refine WP.bind (WP.callC (WP.mono (fun _ G₄ m₄ k₄ h₄ => ?_)
-        (FRw.wp_waitW hW hcost C.S (hLc.trans C.c_eq.symm) C.wait_unm_pre C.wait_unm_keep
-          (by rw [W.ptr_s, ← W.ptr_st]) (W.ph_set _ _) (by rw [hW.mph, M.ph_set])
+        (FRw.wp_waitW hW hcost C.S (hLc.trans C.c_eq.symm) (by rw [W.ptr_s, ← W.ptr_st])
+          (W.ph_set _ _) (by rw [hW.mph, M.ph_set])
           (by rw [W.lph, W.pair.ph_ab, W.lph, hlo])
           (by rw [W.lheld, W.pair.held_ab, W.lheld, hlh])
           (by rw [FRw.cph_w, (hW.ph_m _ _ _).2.1, FRw.cph_w, hco])
@@ -469,7 +465,7 @@ theorem body_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (t : Threa
 at the return's client parts (`FRw.Inv.rdR`). -/
 theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
     (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
-    (hokM : okM g) (_hokS : okS g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)
+    (hokM : okM g) (_hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
     (_hc : m.current = t) :
@@ -496,7 +492,7 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
     fun k₁ hk₁ G₁ m₁ b hc₁ hb hi₁ => ?_)
   simp only [StateT.run_bind, StateT.run_modify, pure_bind]
   refine WP.bind (WP.mono ?_ (WP.loop _ _ (C.lsInv P t g d) (fun _ => 0) (C.lsPost P W t g d)
-    (C.body_wp hW hcost t g hwo hmo hsc hu hroom d) _ G₁ m₁ k₁
+    (C.body_wp hW hcost t g hwo hmo hsc hu.unmetered hroom d) _ G₁ m₁ k₁
     ⟨by omega, hc₁, by rw [C.get_set]; exact hb, hi₁⟩))
   rintro ⟨_, _⟩ G₂ m₂ k₂ ⟨hk₂, hc₂, ⟨rfl, q, H, hq, hi₂⟩ | ⟨rfl, hi₂⟩⟩
   · -- the fast path's return
@@ -558,7 +554,7 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
     (r₀ : Res) (q : Frac) (H : FHeap) (hrd : W.ph g = .rd q H) (hmo : M.ph g = .out)
     (hmh : M.held g = rnil) (hlo : L.ph g = .out) (hlh : L.held g = rnil) (hco : Cn.ph g = .out)
     (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ (shareRes H q)) (_hokM : okM g)
-    (hokS : okS g) (hu : 0 < r₀.gh.ac.frag .unmetered)
+    (hokS : okS g) (hu : r₀.Plain)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
     (_hc : m.current = t) :
     P.WP t (C.unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
@@ -607,7 +603,7 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
       rw [hgxd, hgy, ← W.pair.part, M.part_set, hW.mpart, M.part_setPart]
     have hsplit : L.part g₁ = rsum (L.part gx) r := by
       rw [hpgx, hg₁, hg₀, ← W.pair.part, M.part_set, hW.mpart, M.part_setPart]
-    have hu' : 0 < (L.part gx).gh.ac.frag .unmetered := by rw [hpgx]; exact hu
+    have hu' : (L.part gx).Plain := by rw [hpgx]; exact hu
     have hgx : gx = W.set (L.setPart g₁ r₀) .out := by
       rw [hgxd, hgy, hg₁, hg₀, ← W.pair.setPart, M.setPart_set, hW.wset_m, ← hW.wset_part,
         M.setPart_setPart, W.set_set]

@@ -29,11 +29,8 @@ structure FS where
   k : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc FS where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.f), (4, Zig.Enc.encode v.k)]
-  decode bs := do pure { f := ← Zig.Enc.decodeAt bs 0, k := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc FS :=
+  Zig.Enc.record 8 4 (fun (v : FS) => (v.f, v.k)) (fun t => ({ f := t.1, k := t.2 } : FS)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.F32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

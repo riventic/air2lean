@@ -68,25 +68,25 @@ STD_MUTANTS = {
     # `writeAll` advances by one byte instead of the bytes the write reported.
     "write-all-advances-one-byte": ("EnvStd15", [
         ("let i38 ← Zig.add false i13 v34", "let i38 ← Zig.add false i13 (1 : BitVec 64)"),
-    ], []),
+    ], ["writeAllClose_exact"]),
     # `writeAllClose` returns without closing the handle after a complete write.
     "write-all-close-skipped": ("EnvStd15", [
         ("let _i8 ← Zig.callM (fs_File_close p0)", "let _i8 ← pure ()"),
-    ], []),
+    ], ["writeAllClose_exact"]),
     # `writeAll` turns a write error into success.
     "write-all-error-swallowed": ("EnvStd15", [
         ("let i36 ← pure ((.error i35) : Except Zig.ErrName (Unit))",
          "let i36 ← pure ((.ok ()) : Except Zig.ErrName (Unit))"),
-    ], []),
+    ], ["writeAllClose_exact"]),
     # `readClose` returns without closing the handle.
     "read-close-skipped": ("EnvStd17", [
         ("let _i3 ← Zig.callM (Io_Threaded_closeFd p0)", "let _i3 ← pure ()"),
-    ], []),
+    ], ["readClose_exact"]),
     # `posix.read` reports EAGAIN as another error.
     "read-wouldblock-renamed": ("EnvStd17", [
         ("pure (.ret (.error \"WouldBlock\" : Except Zig.ErrName (BitVec 64)))",
          "pure (.ret (.error \"Unexpected\" : Except Zig.ErrName (BitVec 64)))"),
-    ], []),
+    ], ["readClose_exact"]),
     # `Io.Writer.flush` calls the vtable's `drain` entry (offset 0) instead of `flush` (16).
     "writer-flush-wrong-entry": ("EnvWriter17", [
         ("let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 16))",

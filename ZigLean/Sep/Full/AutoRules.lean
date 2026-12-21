@@ -130,6 +130,14 @@ theorem MemFacts.and {P : FAssn} {φ ψ : Prop} (h₁ : MemFacts P φ) (h₂ : M
     MemFacts P (φ ∧ ψ) :=
   fun m r rF hh hp hs => ⟨h₁ m r rF hh hp hs, h₂ m r rF hh hp hs⟩
 
+/-- A **fact on demand**: a facts lemma (`@[fsym_facts]`) whose fact is `OnDemand φ` is not added
+with the others. `fsym` adds `φ` only when a step is stuck with all of those and the arithmetic
+solver failed on a bound `e ≤ c` or `e < c` by a closed number `c` whose normal form shares an
+atom with `φ`'s (`addFacts`): a bound that most walks never use and whose disjunction would cost
+each of their `omega` searches, such as an owned region's end (`MemFacts.region_end`).
+Definitionally `φ`. -/
+def OnDemand (φ : Prop) : Prop := φ
+
 /-- The facts of the precondition, as an update that keeps it. -/
 theorem _root_.Zig.Full.MemFacts.eupd {P : FAssn} {φ : Prop} (h : MemFacts P φ) : EUpd P (⟪φ⟫ ⋆ P) :=
   fun m r rF hh hp hs => ⟨r, hh, sep_lift.mpr ⟨h m r rF hh hp hs, hp⟩⟩
@@ -1265,6 +1273,67 @@ dsimproc [fsym_norm, fsym_arith] evalUserCtor (_) := fun e => do
   let .const vc _ := v.getAppFn | return .continue
   let some (.ctorInfo _) := env.find? vc | return .continue
   return .done v
+
+open Lean Meta Simp in
+/-- **An equation of values of a generated structure** (a non-exhaustive enum's value and its
+named value, `⟨x⟩ = Code.ok` of `def Code.ok : Code := ⟨0⟩`): the equations of their fields
+(`x = 0`), when both sides evaluate (`whnf`) to the structure's constructor. The structure's own
+`injEq` theorem at the evaluated sides, which are the equation's sides by definition. A library
+structure (a pointer, a slice) keeps its equations, and so does a side that is no constructor
+value (a variable). -/
+simproc [fsym_arith] reduceUserStructEq (@Eq _ _ _) := fun e => do
+  let_expr Eq T a b := e | return .continue
+  if a.hasLooseBVars || b.hasLooseBVars || a.hasMVar || b.hasMVar then return .continue
+  let T ← whnfR T
+  let .const tn us := T.getAppFn | return .continue
+  let env ← getEnv
+  if isLibraryConst env tn || !isStructure env tn then return .continue
+  let ctor := getStructureCtor env tn
+  let arity := ctor.numParams + ctor.numFields
+  let a' ← whnfDCached a
+  unless a'.isAppOfArity ctor.name arity do return .continue
+  let b' ← whnfDCached b
+  unless b'.isAppOfArity ctor.name arity do return .continue
+  let inj := mkConst (ctor.name ++ `injEq) us
+  unless env.contains (ctor.name ++ `injEq) do return .continue
+  let pf := mkAppN inj (T.getAppArgs ++ a'.getAppArgs[ctor.numParams:] ++
+    b'.getAppArgs[ctor.numParams:])
+  let some (_, _, rhs) := (← inferType pf).eq? | return .continue
+  return .visit { expr := rhs, proof? := some (← mkExpectedTypeHint pf (← mkEq e rhs)) }
+
+open Lean Meta Simp in
+/-- `enumOf` of a generated enum's `ofInt?` of a value that is not closed: the `ofInt?`
+unfolded (any non-library definition there, inlined as a generated call is), so that its cases
+are the program's (`enumOf_ite`, `enumOf_some`, `enumOf_none`): a non-exhaustive enum's range
+test, which the walk decides or splits. An exhaustive enum's `ofInt?` is a lookup in its tag tree
+(`Zig.TagTree.find?`): it stays folded, and no rule takes it (a residual). A closed one evaluates
+(`reduceEnumOfLit`, `Wrappers.lean`). Definitional. -/
+dsimproc [fsym_norm] unfoldEnumOfUser (Zig.enumOf _ _) := fun e => do
+  unless e.isAppOfArity ``Zig.enumOf 3 do return .continue
+  let o := e.getAppArgs[1]!
+  if !o.hasFVar || o.hasLooseBVars || o.hasMVar then return .continue
+  let .const c _ := o.getAppFn | return .continue
+  let env ← getEnv
+  if isLibraryConst env c then return .continue
+  let some (.defnInfo _) := env.find? c | return .continue
+  if (← getProjectionFnInfo? c).isSome || isMatcherCore env c then return .continue
+  let some o' ← withTransparency .default (unfoldDefinition? o) | return .continue
+  let o' := o'.headBeta
+  -- (named, not imported: `ZigLean.TagTree` comes with `Auto`)
+  if o'.isAppOf `Zig.TagTree.find? then return .continue
+  return .visit (mkAppN e.getAppFn (e.getAppArgs.set! 1 o'))
+
+/-- `enumOf` of a value's cases: the cases' `enumOf`s. -/
+theorem enumOf_ite {α : Type} {c : Prop} [Decidable c] (a b : Option α) (safe : Bool) :
+    Zig.enumOf (if c then a else b) safe = if c then Zig.enumOf a safe else Zig.enumOf b safe := by
+  split <;> rfl
+
+/-- `enumOf` of a named value is that value; of none, the error of an unnamed value. -/
+theorem enumOf_some {α : Type} (a : α) (safe : Bool) : Zig.enumOf (some a) safe = pure a := rfl
+theorem enumOf_none {α : Type} (safe : Bool) :
+    Zig.enumOf (none : Option α) safe = throw (.ifSafe safe .panic) := rfl
+
+attribute [fsym_norm] enumOf_ite enumOf_some enumOf_none
 
 /-! ## Facts about byte arrays (`keepsPrefix` of `resizePost`/`remapPost`) -/
 

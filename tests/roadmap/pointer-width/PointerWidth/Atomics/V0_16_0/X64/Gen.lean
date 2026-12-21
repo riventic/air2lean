@@ -58,11 +58,8 @@ structure atomic_Value_usize where
   raw : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_usize where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_usize :=
+  Zig.Enc.record 8 8 (fun (v : atomic_Value_usize) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_usize)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))
 
 structure atomic_Value_u32 where
   raw : BitVec 32
@@ -201,7 +198,7 @@ structure atomic_Value_Io_Threaded_Future_Status where
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: atomics.wb
-  (Zig.Enc.encode (false : Bool), 1, .global),
+  ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode (false : Bool)), 1, .global),
   -- 1: atomics.we
   (Zig.Enc.encode (E.a : E), 1, .global),
   -- 2: atomics.w32s

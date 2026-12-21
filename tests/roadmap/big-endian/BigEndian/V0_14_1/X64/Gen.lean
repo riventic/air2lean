@@ -35,11 +35,8 @@ structure S where
   c : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc S where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (2, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, b := ← Zig.Enc.decodeAt bs 2, c := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc S :=
+  Zig.Enc.record 8 4 (fun (v : S) => (v.a, v.b, v.c)) (fun t => ({ a := t.1, b := t.2.1, c := t.2.2 } : S)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.cons 2 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32)))))
 
 structure Q where
   lo : BitVec 12

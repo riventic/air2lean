@@ -380,6 +380,14 @@ replicated byte, the prefix that a reallocation kept; and then decodes them. -/
   have := extract_writeBytes_disjoint a o cs lo (hi - lo) h (by omega) (by omega)
   rwa [Nat.add_sub_cancel' hlo] at this
 
+/-- The bytes that a write wrote are its bytes. A read of a struct's field after stores of
+other fields goes through them (`extract_writeBytes_other`) to the field's write; when a part's
+bytes are not closed (a `bool` of an abstract encoding, `BoolEnc`) this ends the read. -/
+@[fsym_arith] theorem _root_.Zig.extract_writeBytes_written {a cs : Array Byte} {o lo hi : Nat}
+    (h : o + cs.size ≤ a.size) (hlo : lo = o) (hhi : hi = o + cs.size) :
+    (writeBytes a o cs).extract lo hi = cs := by
+  subst lo hi; exact extract_writeBytes a o cs h
+
 /-- An item of a defined-value memset is the value's encoding. -/
 @[fsym_arith] theorem _root_.Zig.extract_memsetBytes_item {T : Type} [Enc T] [LawfulEnc T]
     {count lo hi : Nat} {v : T} (hpos : 0 < Enc.size T) (hitem : lo % Enc.size T = 0)

@@ -1,5 +1,5 @@
-import Proofs.Variants.Gen
-import ZigLean.Sep.Full.Auto
+import Proofs.Variants.Inv
+import ZigLean.Sep.Full.AutoAll
 import ZigLean.Sep.Full.Witness
 import ZigLean.Witness
 
@@ -11,14 +11,18 @@ about a generated function applied to library values (the payload of a tagged-un
 `BitVec`s, an enum value) and the generated types' own constructors and accessors. The same
 statement text therefore names the declarations of every golden case's own translation, and
 `Proofs/Variants/ProofsCases.lean` states each one again over the case whose translation is not
-the public one (0.14.1: `scale` writes the payload fields before the retag), with the same proof.
-`fsym` walks `scale` in `FTotalTriple`, one theorem per field of `Shape`; the other theorems
-evaluate the function on each value. The theorems over specifications defined on this module's
-types (`nextSpec`, `areaNat`, the loops `advance` and `totalArea`) are in
-`Proofs/Variants/Specs.lean`.
+the public one (0.14.1: `scale` writes the payload fields before the retag), with the same proof:
+its case instance block is this module's, copied by `scripts/gen-integrity.py write-instances`.
+`fsym` walks `next`, `codeOf`, `severity`, `area`, `scale` and the loops `advance` and
+`totalArea` in `FTotalTriple` (`area` and `scale` one theorem per field of `Shape`; each loop of a
+pure function runs under `StateT.lift` with the invariant that `air2lean-invgen` generated for this
+translation, `Proofs/Variants/Inv.lean`, and each case with its own, `Proofs/Variants/Inv/`); the other
+theorems evaluate the function on each value (`lightOf_invalid`: a panic, which no triple
+states).
 
-`lightOf` converts a byte to the exhaustive enum `Light`; `prioValue`/`isUrgent` read the enum
-`Prio`; `area`/`scale`/`radius`/`isRound` work on the tagged union `Shape`.
+`next`/`advance` step the exhaustive enum `Light`; `lightOf`/`codeOf` convert a byte to the
+exhaustive `Light` and the non-exhaustive `Code`; `prioValue`/`isUrgent` read the enum `Prio`;
+`area`/`scale`/`radius`/`isRound` work on the tagged union `Shape`.
 -/
 
 -- Only these names: `Zig.Full` has a `Shape` of its own.
@@ -28,6 +32,7 @@ open Zig.Full (FAssn FTotalTriple)
 
 namespace Variants
 
+-- BEGIN case instances
 /-- A named value converts back to its light. -/
 theorem lightOf_toBits (l : Light) : lightOf l.toBits = pure l := by
   cases l <;> rfl
@@ -53,6 +58,91 @@ theorem radius_spec (s : Shape) :
 
 theorem isRound_spec (s : Shape) : isRound s = pure (s.tag == .circle) := by
   cases s <;> rfl
+
+/-! ## Enums: `next`, `lightOf`, `codeOf`, `severity` -/
+
+/-- `next` steps the traffic light: red, green, yellow, red. -/
+theorem next_spec (P : FAssn) (l : Light) :
+    FTotalTriple P (StateT.lift (next l) : MemM Light)
+      (fun r => ⟪r = match l with | .red => .green | .green => .yellow | .yellow => .red⟫ ⋆ P) := by
+  fsym
+
+theorem Light.ofInt?_ge (v : Int) (h : 3 ≤ v) : Light.ofInt? v = none :=
+  Zig.TagTree.find?_eq_none (tag := fun l => Zig.val false l.toBits) (by decide)
+    fun l => by cases l <;> simp [Zig.val, Light.toBits] <;> omega
+
+/-- Any other byte is the safety panic `invalidEnumValue` (a panic: no triple states it). -/
+theorem lightOf_invalid (x : BitVec 8) (h : 3 ≤ x.toNat) : lightOf x = throw .panic := by
+  unfold lightOf
+  simp only [zig_unfold, Zig.val, Bool.false_eq_true, ↓reduceIte,
+    Light.ofInt?_ge _ (by omega : (3 : Int) ≤ x.toNat)]
+  rfl
+
+/-- A non-exhaustive enum keeps every value: `codeOf` never panics. -/
+theorem codeOf_spec (P : FAssn) (x : BitVec 8) :
+    FTotalTriple P (StateT.lift (codeOf x) : MemM Code) (fun c => ⟪c = ⟨x⟩⟫ ⋆ P) := by
+  fsym
+
+/-- `severity` of the named codes is their value; of every other code, `2`. -/
+theorem severity_spec (P : FAssn) (x : BitVec 8) :
+    FTotalTriple P (StateT.lift (severity ⟨x⟩) : MemM (BitVec 8))
+      (fun r => ⟪r = if x = 0 then 0 else if x = 1 then 1 else 2⟫ ⋆ P) := by
+  fsym
+
+/-! ## `area`: one theorem per defined field of `Shape`, its area when it fits in `u64`
+
+An undefined payload has no area (`area_undef`). -/
+
+theorem area_circle (P : FAssn) (r : BitVec 32) (h : 3 * r.toNat * r.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.circle r)) : MemM (BitVec 64))
+      (fun a => ⟪a.toNat = 3 * r.toNat * r.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_rect (P : FAssn) (w h : BitVec 32) (hf : w.toNat * h.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.rect ⟨w, h⟩)) : MemM (BitVec 64))
+      (fun a => ⟪a.toNat = w.toNat * h.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_square (P : FAssn) (a : BitVec 32) (h : a.toNat * a.toNat < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (area (.square a)) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = a.toNat * a.toNat⟫ ⋆ P) := by
+  fsym
+
+theorem area_empty (P : FAssn) :
+    FTotalTriple P (StateT.lift (area .empty) : MemM (BitVec 64)) (fun r => ⟪r = 0⟫ ⋆ P) := by
+  fsym
+
+/-! ## `advance`: a loop over the enum
+
+`n` steps add `2 * n` to the tag modulo 3, and the tag determines the light. -/
+
+/-- `advance l n` steps `l` exactly `n` times, and never panics. -/
+theorem advance_spec (P : FAssn) (l : Light) (n : BitVec 32) :
+    FTotalTriple P (StateT.lift (advance l n) : MemM Light)
+      (fun r => ⟪r.toBits.toNat = (l.toBits.toNat + 2 * n.toNat) % 3⟫ ⋆ P) := by
+  cases l <;> fsym
+
+/-! ## `totalArea`: a loop over a slice of unions
+
+The summed area of the shapes, each `area` (`circle`: `3 * r * r`). The precondition holds for
+every item: no payload is undefined (`undef_*`, MM-13); `fsym` takes it at the item each step
+reads, which refutes `area`'s `.unspecified` there. The statement spells the item's area and
+definedness as a `match` on `Shape`'s constructors, so it names no definition over the generated
+types and reads the same over every translation. -/
+
+/-- `totalArea` returns the summed area of all shapes, and never panics, when no payload is
+undefined and the sum fits in `u64`. -/
+theorem totalArea_spec (P : FAssn) (xs : Array Shape) (hs : xs.size < 2 ^ 64)
+    (hdef : ∀ x ∈ xs.toList, match x with
+      | .undef_circle .. | .undef_rect .. | .undef_square .. => False | _ => True)
+    (hsum : (xs.toList.map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum < 2 ^ 64) :
+    FTotalTriple P (StateT.lift (totalArea xs) : MemM (BitVec 64))
+      (fun t => ⟪t.toNat = (xs.toList.map fun
+        | .circle r => 3 * r.toNat * r.toNat | .rect r => r.w.toNat * r.h.toNat
+        | .square a => a.toNat * a.toNat | _ => 0).sum⟫ ⋆ P) := by
+  fsym
 
 /-! ## `scale`: multiplies every size by `k` and keeps the tag
 
@@ -86,5 +176,13 @@ nonvacuity_witness scale_circle := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.W
 nonvacuity_witness scale_rect :=
   ⟨Zig.Full.FAssn.emp, 3, 4, 2, by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness scale_square := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_circle := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_rect := ⟨Zig.Full.FAssn.emp, 3, 4, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_square := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness lightOf_invalid := ⟨3, by decide, trivial⟩
+nonvacuity_witness totalArea_spec :=
+  ⟨Zig.Full.FAssn.emp, #[.square 3, .empty], by decide, by simp, by decide,
+    Zig.Witness.FAdmit.of_emp⟩
+-- END case instances
 
 end Variants

@@ -273,7 +273,7 @@ theorem Shares.rd {G : ThreadId → γ} {m : Mem} (h : W.Shares G m) {u t : Thre
 
 /-- **`Inv.stepIn`'s `hrd` from the shares** (`Shares.rd`): the step reads only shared bytes of
 the running thread's part and the resource `rh` it holds of the stepping lock (`hsub`: its read
-frame `hR`, as `FLock.PartTick`'s and `FSem.Move.hold`'s steps take it), the thread is not
+frame `hR`, as `FLock.PartStep`'s and `FSem.Move.hold`'s steps take it), the thread is not
 joined, and what it holds of the lock has no share (`hheld`: from the lock's invariant,
 `FLock.Inv.held_share`). -/
 theorem Shares.hrd {G : ThreadId → γ} {m : Mem} (h : W.Shares G m) {hR : Heap} {rh : Res}
@@ -455,7 +455,7 @@ variable {Tgt : Type} {P : Proto Tgt γ} {U₀ : (ThreadId → γ) → Res → M
 /-- **The outer mutex's view of the two-lock product** (module doc; `FRw.Fits.m`):
 `FLock.Pair.fits` at the rwlock's primitive, where the outer mutex's code runs at `L`'s `away` and
 the rwlock's calm places. The client gives its base `U₀`'s obligations at the common rest
-(`stable` at a calm place, `atStop`, `tick` as `FLock.Pair.TickKeeps`,
+(`stable` at a calm place, `atStop`, `step` as `FLock.Pair.StepKeeps`,
 `kstep` with `U_step`'s facts, `holdLive`), that `U₀` keeps the rwlock's invariant (`hsub`), the
 laws of the rwlock's and the semaphore's places next to `M` (`lph` … `set_part`) and of `okM`. -/
 theorem fitsM
@@ -473,7 +473,7 @@ theorem fitsM
       M.Transfer G (rsum (FLock.side L m rL rH) rX) m m' t p h →
       U₀ (upd G t (M.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U₀ G rX m → U₀ G rX { m with current := t })
-    (tick : FLock.Pair.TickKeeps M L U₀)
+    (step : FLock.Pair.StepKeeps M L U₀)
     (hsub : ∀ G rX m, U₀ G rX m → W.Inv G rX m)
     (lph : ∀ g p, M.ph (W.place.set g p) = M.ph g)
     (lpart : ∀ g p, M.part (W.place.set g p) = M.part g)
@@ -497,7 +497,7 @@ theorem fitsM
     (fun _ _ _ _ _ hok _ _ _ _ => .inl hok.2.1)
     (fun G rL rH rX m m' t p h hok hn hen hi hk hu hs hb htr =>
       stable G rL rH rX m m' t p h hok.1 hok.2.1 hok.2.2 hn hen hi hk hu hs hb htr)
-    atStop tick
+    atStop step
     (fun _ _ _ _ _ _ rL h l => .inr (by rw [W.mR] at h; exact FAssn.Unshared.emp _ h l))
     (fun g h => Prod.ext (kfin g h).1 (kfin g h).2)
     (fun g h => Prod.ext (kjoins g h).1 (kjoins g h).2)
@@ -684,7 +684,7 @@ semaphore's code runs `away` from the outer mutex or holding it at `holdsAway`
 (`FLock.Pair.U_semStep` for the semaphore's steps). The outer mutex protects nothing, so its side
 owns only its word, apart from the condition's (`c_apart`), and its key is not the epoch's
 (`ep_key_ne`). The client gives its base `U₀`'s obligations at the common rest (`stable`,
-`atStop`, `tick` as `FLock.Pair.TickKeeps`, `kstep`, `holdLive`, the window), where
+`atStop`, `step` as `FLock.Pair.StepKeeps`, `kstep`, `holdLive`, the window), where
 `U₀` keeps the condition and the semaphore (`hsub`), that a waiter of the condition is `away` from
 the outer mutex or holds it at `holdsAway` with the epoch in its nest (`hsleep`), the laws of the
 semaphore's places next to `L` and `M`, and of `okS`. -/
@@ -705,7 +705,7 @@ theorem fitsS (W : FRw γ X Y M L C S) {okS : γ → Prop}
       L.Transfer G (rsum (FLock.side M m rL rH) rX) m m' t p h →
       U₀ (upd G t (L.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U₀ G rX m → U₀ G rX { m with current := t })
-    (tick : FLock.Pair.TickKeeps L M U₀)
+    (step : FLock.Pair.StepKeeps L M U₀)
     (hsub : ∀ G rX m, U₀ G rX m → (C.prim L).Sub G rX m ∧ S.Inv G m)
     (lph : ∀ g q, L.ph (S.place.set g q) = L.ph g)
     (lpart : ∀ g q, L.part (S.place.set g q) = L.part g)
@@ -739,7 +739,7 @@ theorem fitsS (W : FRw γ X Y M L C S) {okS : γ → Prop}
     (fun _ _ _ _ _ hok hi _ _ _ => FLock.Pair.away_of hi (hok.2.imp id fun h => ⟨h, hnM⟩))
     (fun G rL rH rX m m' t p h hok hn _ hi hk hu hs hb htr =>
       stable G rL rH rX m m' t p h hok.1 hok.2 hn hi hk hu hs hb htr)
-    atStop tick
+    atStop step
     (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ (lR_unshared W))
     kfin kjoins
     (fun G _ _ _ rX m hsB hk hu =>

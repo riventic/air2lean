@@ -11,12 +11,11 @@ namespace AllocArena.ArenaSpec
 
 open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaLinux
 
+-- BEGIN case instances source loop66c0
 section Retain
 
 variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
-
-attribute [local fsym_facts] MemFacts.region_end
 
 include h in
 set_option maxHeartbeats 2650000 in
@@ -38,5 +37,6 @@ theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
       FTotalTriple.region_storeAll]
 
 end Retain
+-- END case instances
 
 end AllocArena.ArenaSpec
