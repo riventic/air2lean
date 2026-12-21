@@ -41,7 +41,8 @@ for a hand edit; the generated files follow with `regen.sh --pr`. It is re-runna
 branch applies the same file to itself, then merges. `--dry-run` reports the moves, rewrites and
 residual mentions and changes nothing. `--relocate-compare MAP OLD NEW` compares
 the declaration lists of the trees before (under the renaming) and after: the same declarations
-with the same kernel fingerprints.
+with the same kernel fingerprints (an equation lemma Lean makes on demand, tactic code no
+theorem uses and a hygienic context number are compared as far as they are, and listed).
 Exit 0: up to date; 1: a step failed; 2: usage; 3: provenance needs commits (--no-commit).
 """
 import argparse
@@ -1390,8 +1391,8 @@ def main(argv=None):
     def report_comparison():
         problems, count, notes = compare_declarations(*a.relocate_compare)
         kinds = {}
-        for note in notes:
-            kinds[note.split()[0]] = kinds.get(note.split()[0], 0) + 1
+        for kind in (note.split()[0] for note in notes):
+            kinds[kind] = kinds.get(kind, 0) + 1
         print('\n'.join(['note ' + note for note in notes] + (problems or [
             f'relocation comparison: {count} declaration(s), nothing changed but the names'
             + (' (' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.items())) + ' compared as far as they are)' if kinds else '')])))
