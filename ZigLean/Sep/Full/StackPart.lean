@@ -2,6 +2,7 @@ import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Stack
 import ZigLean.Sep.Full.Tick
 import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # Stack blocks in a thread's part
