@@ -13,7 +13,7 @@ variable {fmt : FloatFmt}
 
 /-- What `logistic` promises about its result `r` at `x`: a NaN only for a NaN, otherwise a finite
 number in `[0, 1]`, at least `1/2` for `x ≥ 0` (`+inf` included). -/
-def LogisticSpec (x r : Float fmt) : Prop :=
+def LogisticPost (x r : Float fmt) : Prop :=
   if x.isNaN then r.isNaN = true else
     ∃ v, r.toRat? = some v ∧ 0 ≤ v ∧ v ≤ 1 ∧ (Float.ge x (Float.zero false) = true → 1 / 2 ≤ v)
 
@@ -52,7 +52,7 @@ private theorem exp_unit {f : Float fmt → Float fmt} (C : LibmContract .exp fm
 theorem logistic_nonneg {f : Float fmt → Float fmt} (C : LibmContract .exp fmt f)
     {one zero x : Float fmt} (h1 : one.toRat? = some 1) (h0 : zero.toRat? = some 0)
     (hx : Float.ge x zero = true) :
-    LogisticSpec x (Float.div one (Float.add one (f (Float.neg x)))) := by
+    LogisticPost x (Float.div one (Float.add one (f (Float.neg x)))) := by
   have hn : x.isNaN = false := by
     cases h : x.isNaN with
     | false => rfl
@@ -72,17 +72,17 @@ theorem logistic_nonneg {f : Float fmt → Float fmt} (C : LibmContract .exp fmt
         | false => exact Or.inl (by rw [classify_neg, hc]; rfl)
         | true => simp [Float.ge, Float.le, Float.lt, Float.eq, hc, hz] at hx
   obtain ⟨r, hr, hr0, hr1⟩ := upper h1 he hv0 hv1
-  simp only [LogisticSpec, hn, Bool.false_eq_true, ↓reduceIte]
+  simp only [LogisticPost, hn, Bool.false_eq_true, ↓reduceIte]
   exact ⟨r, hr, by grind, hr1, fun _ => hr0⟩
 
 /-- The branch for `x < 0` and for a NaN. -/
 theorem logistic_neg {f : Float fmt → Float fmt} (C : LibmContract .exp fmt f)
     {one zero x : Float fmt} (h1 : one.toRat? = some 1) (h0 : zero.toRat? = some 0)
     (hx : Float.ge x zero = false) :
-    LogisticSpec x (Float.div (f x) (Float.add one (f x))) := by
+    LogisticPost x (Float.div (f x) (Float.add one (f x))) := by
   cases hn : x.isNaN with
   | true =>
-    simp only [LogisticSpec, hn, ↓reduceIte]
+    simp only [LogisticPost, hn, ↓reduceIte]
     exact div_isNaN_left ((C x).nan hn) _
   | false =>
     have hz := toRat?_zero (fmt := fmt) false
@@ -105,7 +105,7 @@ theorem logistic_neg {f : Float fmt → Float fmt} (C : LibmContract .exp fmt f)
           | true => exact ⟨Or.inl rfl, by simp [Float.ge, Float.le, Float.lt, Float.eq, hc, hz1]⟩
     obtain ⟨v, he, hv0, hv1⟩ := exp_unit C hle
     obtain ⟨r, hr, hr0, hr1⟩ := lower h1 he hv0 hv1
-    simp only [LogisticSpec, hn, Bool.false_eq_true, ↓reduceIte]
+    simp only [LogisticPost, hn, Bool.false_eq_true, ↓reduceIte]
     exact ⟨r, hr, hr0, hr1, fun h => by rw [hge] at h; exact absurd h (by decide)⟩
 
 end Zig.LibmClient

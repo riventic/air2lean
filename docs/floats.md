@@ -261,8 +261,9 @@ records that.
   `--assume-platform-libm` admits per profile and records in the header (`"admission":
   "platform-libm"`, `"platform_libm": "musl"`). The translator rejects the flag for a program without
   libc, for a version and platform where compiler_rt's routine wins in the table above (0.15.2 with
-  musl included, because it mixes the two), for an optimized LLVM build (folding, below) and for a
-  program without transcendental calls. `scripts/premises.py` rejects a theorem that assumes
+  musl included, because it mixes the two), for an architecture without native rows (they cover
+  aarch64-macos, aarch64-linux and x86_64-linux), for an optimized LLVM build (folding, below) and
+  for a program without transcendental calls. `scripts/premises.py` rejects a theorem that assumes
   `PlatformLibm` over any other translation.
 
 `tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its

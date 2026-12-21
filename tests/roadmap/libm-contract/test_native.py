@@ -63,8 +63,8 @@ class Judge(unittest.TestCase):
         """Each profile that `--assume-platform-libm` admits runs its own routines, which violate
         nothing in `f32` and `f64`; every program from 0.16.0 on runs compiler_rt's."""
         records = {(r['zig'], r['target'], r['libc']): r for r in json.loads(native.RECORDS.read_text())}
-        for key in [('0.14.1', 'x86_64-linux', 'musl'), ('0.14.1', 'aarch64-macos', 'system'),
-                    ('0.15.2', 'aarch64-macos', 'system')]:
+        for key in [('0.14.1', 'x86_64-linux', 'musl'), ('0.14.1', 'aarch64-linux', 'musl'),
+                    ('0.14.1', 'aarch64-macos', 'system'), ('0.15.2', 'aarch64-macos', 'system')]:
             self.assertIs(records[key]['compiler_rt'], False, key)
             self.assertFalse([v for v in records[key]['violates'] if not v.startswith('f128')], key)
         for (version, target, libc), entry in records.items():

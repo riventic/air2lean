@@ -782,8 +782,9 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
   version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
   monotonicity and no equality between two calls. The translator admits it only where Zig is
-  recorded to link the platform's routines: macOS at 0.14.1 and 0.15.2, musl at 0.14.1.
-  Everywhere else compiler_rt's routines win and the flag is rejected. LLVM's constant folding
+  recorded to link the platform's routines: aarch64-macos at 0.14.1 and 0.15.2, and
+  aarch64-linux and x86_64-linux with musl at 0.14.1. Everywhere else compiler_rt's routines win
+  or no native row covers the target, and the flag is rejected. LLVM's constant folding
   uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
   backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
   property of these routines (MTH-02).
