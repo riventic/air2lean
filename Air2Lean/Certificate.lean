@@ -475,14 +475,16 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
     let views ← viewParams f
     unless views.isEmpty do
       -- The view runs only where the function reads memory through its viewed slices (`roBody`).
+      -- `fragment` checks the slices that a call passes on (`viewCall`), once the callees are known.
       let keys := views.map (·.arg)
       let V : InstId → Option (Array Sem.Value) := fun k => if keys.contains k then some #[] else none
       let VT : InstId → TyId := fun k => ((views.find? (·.arg == k)).map (·.item)).getD 0
-      unless Sem.roBody f V VT f.body.toList do
+      let S : List Sem.ViewCall := (callsIn f).toList.map ({ name := ·, slots := [] })
+      unless Sem.roBody f V VT S f.body.toList do
         -- The first instruction that `roInst` rejects names the cause.
-        let bad := (allInsts f.body).find? (!Sem.roInst f V VT ·)
+        let bad := (allInsts f.body).find? (!Sem.roInst f V VT S ·)
         throw <| match bad.map (·.op) with
-          | some (.call ..) => "a function with a slice parameter that calls a function (a view function calls only panic handlers, `Sem.roBody`)"
+          | some (.call ..) => "a function with a slice parameter that makes an indirect or spawn call (`Sem.roBody`)"
           | some .alloc => "a function with a slice parameter and a local whose address is taken (`Sem.roBody`)"
           | _ => "a function with a slice parameter that reads memory other than through its items (`Sem.roBody`)"
   unless (retScalar? f f.ret).isSome do
@@ -579,6 +581,33 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
 def isView (f : Func) (memFuncs : Array String) : Bool :=
   !memFuncs.contains f.name && f.params.any f.plainSlice
 
+/-- The call of `g` with the operands `as` in the view function `f` (`Sem.ViewCall`): for each slice
+parameter of `g`, the slice parameter of `f` that it gets. The items that `f`'s caller read are then
+`g`'s items, so the item type and the read's alignment (`Zig.readSlice`) must be the same. -/
+def viewCall (f g : Func) (as : Array Val) : Except String Sem.ViewCall := do
+  let own ← viewParams f
+  if g.plainPtr g.ret then throw s!"calls `{g.name}`, which returns a pointer"
+  let slots ← (← viewParams g).toList.mapM fun (w : ViewParam) => do
+    let passed : Option ViewParam := match as[w.idx]? with
+      | some (.inst k) => own.find? (·.arg == k)
+      | _ => none
+    let some v := passed
+      | throw s!"calls `{g.name}` with a slice that is not its own slice parameter"
+    unless v.sc.lean == w.sc.lean && v.align == w.align do
+      throw s!"calls `{g.name}` with its slice parameter at another item type or alignment"
+    pure (w.idx, v.idx)
+  pure { name := g.name, slots }
+
+/-- The calls of the view function `f` to the functions `funcs` (every other callee is a panic
+handler), each distinct one once. -/
+def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCall) := do
+  let cs ← (allInsts f.body).toList.filterMapM fun i => match i.op with
+    | .call (.func n ..) as =>
+      if (panicCallee? n).isSome then pure none else (funcs.find? (·.name == n)).mapM (viewCall f · as)
+    | _ => pure none
+  pure (cs.foldl (init := []) fun seen c =>
+    if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
+
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
 others, each with a reason. -/
 def fragment (program : Program)
@@ -607,23 +636,27 @@ def fragment (program : Program)
     | .ok cs => cands := cands.push (f, cs)
     | .error e => out := out.push (f.name, e)
   -- A function with a viewed slice is certified at the call boundary only (no fixpoint equation,
-  -- `execFunc_view`): its callers are outside until a caller's step relates the two.
-  let views := (cands.filter fun (f, _) => isView f memFuncs).map (·.1.name)
+  -- `execFunc_viewCalls`). A view that passes its own slices on composes with it (`viewCallsOf`);
+  -- a caller in `Zig.MemM` reads the slice itself, and the callee's reads leave it another memory.
   let mut changed := true
   while changed do
     changed := false
-    let names := cands.map (·.1.name)
-    let (keep, drop) := cands.partition fun (_, cs) => cs.all fun c => names.contains c && !views.contains c
-    if !drop.isEmpty then
-      changed := true
-      for (f, cs) in drop do
-        match cs.find? views.contains with
-        | some v =>
-          out := out.push (f.name, s!"calls `{v}`, whose slice parameter is certified at the call boundary only")
-        | none =>
-          let missing := ((cs.filter (!names.contains ·))[0]?).getD ""
-          out := out.push (f.name, s!"calls `{missing}`, which is outside the fragment")
-      cands := keep
+    let funcs := cands.map (·.1)
+    let mut keep := #[]
+    for (f, cs) in cands do
+      let reason : Except String Unit := do
+        if let some missing := cs.find? fun c => !funcs.any (·.name == c) then
+          throw s!"calls `{missing}`, which is outside the fragment"
+        if isView f memFuncs then
+          discard <| viewCallsOf funcs f
+        else if let some v := cs.find? fun c => funcs.any fun g => g.name == c && isView g memFuncs then
+          throw s!"calls `{v}`, whose slice parameter is certified at the call boundary only"
+      match reason with
+      | .ok _ => keep := keep.push (f, cs)
+      | .error e =>
+        changed := true
+        out := out.push (f.name, e)
+    cands := keep
   pure (cands.map (·.1), out)
 
 /-! ## Emission -/
@@ -813,6 +846,13 @@ structure RunMode where
   views : Array ViewParam := #[]
   /-- The `Ctx.view` term of the run. -/
   view : String := "(fun _ => none)"
+  /-- A view that calls certified functions: `viewGen m₀` answers it, from the items that
+  `Zig.readSlice` reads from `m₀` (`ViewParam.read`). -/
+  viewCalls : Bool := false
+
+/-- The hypothesis `r<i>` that the slice `s` has the items `a<i>` in `m₀`, as `viewGen` reads them. -/
+def ViewParam.read (v : ViewParam) (s : String) : String :=
+  s!"(r{v.idx} : readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure a{v.idx})"
 
 /-- Source and capture metadata of one extracted loop. Equality certificates and
 completeness motives use the same capture, cell and enclosing-exit context. -/
@@ -865,6 +905,21 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
+def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
+
+/-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
+set): equal binds, and at a `try` the two cases of its error union, a called function's answer. -/
+def closeAlts (f : Func) (set : String) : Array String :=
+  if hasTry f then #["    | (refine bind_congr fun _ => ?_)",
+    s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
+  else #["    | (refine bind_congr fun _ => ?_))"]
+
+/-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
+of a `try`. -/
+def flatStep (f : Func) (set : String) : Array String :=
+  #[s!"  simp only [{set}]"] ++ if hasTry f then
+    #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set else #[]
+
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
 commutation, the loop's exits and the rewrite used at the loop; then the step proof. -/
@@ -873,19 +928,26 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let L := s!"{ns}.{sh.localsName}"
   let E := s!"{ns}.{sh.exitName}"
   let enc := s!"enc_{d}"
-  let oracle := if calls then "gen" else "call"
-  let callBinder := if calls then "" else "(call : Oracle) "
-  let callArg := if calls then "" else "call "
-  let stuckArg := if calls then "" else "(fun _ _ => StateT.lift stuck) "
+  let oracle := if rm.viewCalls then "(viewGen m₀)" else if calls then "gen" else "call"
+  -- The oracle's parameter. A loop's exits do not depend on the answers, except that a hypothesis
+  -- `r<i>` names `m₀`.
+  let callBinder := if rm.viewCalls then "(m₀ : Zig.Mem) " else if calls then "" else "(call : Oracle) "
+  let callArg := if rm.viewCalls then "m₀ " else if calls then "" else "call "
+  let stuckArg := if rm.viewCalls then "m₀ " else if calls then "" else "(fun _ _ => StateT.lift stuck) "
+  let exitBinder := if rm.viewCalls then callBinder else ""
+  let exitArg := if rm.viewCalls then callArg else ""
   let ctx := s!"⟨program, {air}, args, {oracle}, {rm.view}⟩"
-  -- The view items `a<i>` of every viewed parameter, and the slice `p<i>` with its size `h<i>` of
-  -- those a loop captures (a loop's lemmas are stated for these names).
+  -- The view items `a<i>` of every viewed parameter, and the slice `p<i>` with its size `h<i>` (and
+  -- its read `r<i>`) of those a loop captures (a loop's lemmas are stated for these names).
   let viewsOf (caps : Array (InstId × String)) := rm.views.filter fun v => caps.any (·.1 == v.arg)
+  let readArg (v : ViewParam) := if rm.viewCalls then s!"r{v.idx} " else ""
+  let readHyp (v : ViewParam) (s : String) := if rm.viewCalls then " " ++ v.read s else ""
   let binders (cvs : Array ViewParam) : String := String.join <|
     (rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) ") ++
-    cvs.toList.map fun v => s!"(p{v.idx} : Zig.Slice) (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat) "
+    cvs.toList.map fun v =>
+      s!"(p{v.idx} : Zig.Slice) (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat){readHyp v s!"p{v.idx}"} "
   let argsOf (cvs : Array ViewParam) : String := String.join <|
-    (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"p{v.idx} hs{v.idx} "
+    (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"p{v.idx} hs{v.idx} {readArg v}"
   let tys := loopTypes f
   let blank := (sig f).ret
   let scalarOf := loopScalar f tys blank
@@ -921,7 +983,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     out := out.push s!"  | .rep{k} => .rep {k}"
   out := out.push ""
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
-    [s!"view_{d}"] ++ cvs.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"]
+    [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
+      [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
   let baseSet := fieldLemmas ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     calleeLemmas ++ (if calls then ["gen"] else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
@@ -934,7 +997,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"    | (refine bind_congr_ok _ _ (fun r hr => {d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _ {if rm.mem then "_ " else ""}r hr) ?_\n" ++
         s!"       rintro {pat} ⟨h1, h2⟩\n" ++
         "       cases e <;> simp (config := { failIfUnchanged := false }) only [" ++ set ++ "] at h1 h2 ⊢)") ++
-      #["    | (refine bind_congr fun _ => ?_))"]
+      closeAlts f set
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
   for info in ctxs do
@@ -1010,7 +1073,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       else s!"(r : {E} × {L})\n    (hr : ((Zig.loop ({app xs}) {again}).run s).run = some (.ok r))"
     let rr := if rm.mem then "r.1.1" else "r.1"
     out := out ++ #[
-      s!"theorem {d}_loop{n}_exits {vb}{xBinders} (s : {L}){if rm.mem then " (m : Zig.Mem)" else ""} {hrTy} :",
+      s!"theorem {d}_loop{n}_exits {exitBinder}{vb}{xBinders} (s : {L}){if rm.mem then " (m : Zig.Mem)" else ""} {hrTy} :",
       s!"    Exit.again {n} ({enc} {rr}) = false ∧ exitOk {bs} {ls} ({enc} {rr}) = true := by",
       s!"  let env : Env := {envTerm}"] ++
       (if rm.mem then #[
@@ -1031,9 +1094,9 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let useBinders := String.join <|
       rm.views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean})) "
     let sizeHyps := String.join <|
-      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {sliceOf v}.len.toNat)"
+      cvs.toList.map fun v => s!" (hs{v.idx} : a{v.idx}.size = {sliceOf v}.len.toNat){readHyp v (sliceOf v)}"
     let useViewArgs := String.join <|
-      (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"{sliceOf v} hs{v.idx} "
+      (rm.views.toList.map fun v => s!"a{v.idx} ") ++ cvs.toList.map fun v => s!"{sliceOf v} hs{v.idx} {readArg v}"
     let useHyps := " ".intercalate
       ((caps.toList.map fun (k, _) => match viewOf k with
         | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {sliceOf v}))"
@@ -1063,7 +1126,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       else #["  apply StateT.ext; intro m",
         "  rw [lift_map_run]",
         s!"  exact {d}_loop{n}_comm {useArgs} m", ""])
-    done := done.push (n, ownCaps.size, va)
+    done := done.push (n, ownCaps.size, exitArg ++ va)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   let stepSet := ", ".intercalate (baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"])
@@ -1373,20 +1436,95 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     s!"      exact {comm} {" ".intercalate decoded.toList} args env st {decl.loopHypNames} {state "st"} m"]
   pure lines
 
+/-- The parameters of a function without memory in the certificate: a viewed one is its slice `p<i>`
+with the items `a<i>`. -/
+structure ViewSig where
+  views : Array ViewParam
+  /-- Only the parameters. -/
+  params : String
+  /-- With the items, their count `hs<i>` and, for a function that calls, their read `r<i>`
+  (`ViewParam.read`), which a callee's answer repeats. -/
+  binders : String
+  viewArgs : String
+  /-- With the items and their read. -/
+  readBinders : String
+  readArgs : String
+  /-- The caller's reads of the items, from the memory `m`. -/
+  reads : String
+  /-- The argument values, and the arguments of the generated definition. -/
+  encArgs : String
+  genArgs : String
+
+def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
+  let views ← viewParams f
+  let s := sig f
+  let ps (sep : String) (viewed : ViewParam → String) (other : Nat → Scalar → String) : String :=
+    sep.intercalate (s.ps.toList.map fun (i, sc) => match views.find? (·.idx == i) with
+      | some v => viewed v
+      | none => other i sc)
+  let own (i : Nat) (sc : Scalar) := s!"(p{i} : {sc.lean})"
+  let arg (i : Nat) (_ : Scalar) := s!"p{i}"
+  let items (v : ViewParam) := s!"(p{v.idx} : Zig.Slice) (a{v.idx} : Array ({v.sc.lean}))"
+  pure {
+    views
+    params := ps " " (fun v => s!"(p{v.idx} : Zig.Slice)") own
+    binders := ps " " (fun v => s!"{items v} (hs{v.idx} : a{v.idx}.size = p{v.idx}.len.toNat)" ++
+      if viewCalls then " " ++ v.read s!"p{v.idx}" else "") own
+    viewArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} hs{v.idx}" ++ if viewCalls then s!" r{v.idx}" else "") arg
+    readBinders := ps " " (fun v => s!"{items v} {v.read s!"p{v.idx}"}") own
+    readArgs := ps " " (fun v => s!"p{v.idx} a{v.idx} r{v.idx}") arg
+    reads := " ".intercalate (views.toList.map fun v =>
+      s!"(a{v.idx} : Array ({v.sc.lean})) (m{v.idx} : Zig.Mem)\n    " ++
+      s!"(r{v.idx} : ((Zig.readSlice ({v.sc.lean}) {v.align} p{v.idx}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
+    encArgs := ps ", " (fun v => s!"Value.slice p{v.idx}") fun i sc => sc.enc s!"p{i}"
+    genArgs := ps " " (fun v => s!"a{v.idx}") arg }
+
+/-- A proof of a conjunction of `parts`, and the projection to its part `j` of `n`. -/
+def conjIntro : List String → String
+  | [p] => p
+  | ps => "⟨" ++ ", ".intercalate ps ++ "⟩"
+
+def conjPart (n j : Nat) : String :=
+  String.join (List.replicate j ".2") ++ if j + 1 < n then ".1" else ""
+
+/-- The calls as the term `S` of `Sem.roBody`, and their callees' names. -/
+def viewCallList (calls : List Sem.ViewCall) : String :=
+  "[" ++ ", ".intercalate (calls.map fun c => s!"⟨{str c.name}, {c.slots}⟩") ++ "]"
+
+def calleeList (calls : List Sem.ViewCall) : String :=
+  "[" ++ ", ".intercalate (calls.map (str ·.name)).eraseDups ++ "]"
+
+/-- The statement that `run` (a function's run on its arguments) answers a view's calls of `name` as
+`viewGen` does, from every memory up to reads of the outermost call's `m₀` (`hcall` of
+`Sem.execFunc_viewCalls`). `le`: up to runs without a behaviour. -/
+def answersAs (le name run : String) : String :=
+  "∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →\n" ++
+  s!"      viewReady m₀ {name} args → UpToReads m₀ m →\n" ++
+  s!"      RelLe {le} (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)\n" ++
+  s!"        (({run} args).run m) ((viewGen m₀ {name} args).run m₀)"
+
 /-- The certificate of a function without memory with slice parameters (`isView`): its view
 (`view_<d>`, the items of each slice parameter by its `arg` instruction), `<d>_view` (the run with
 the view is the generated definition, by normalization) and `<d>_step` (from a memory in which the
 caller read the items, the AIR semantics agrees with it up to read entries, `execFunc_view` and
-`holds_of_readSlice`). -/
-def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas : List String) :
+`holds_of_readSlice`). When it calls certified functions (`calls`, `viewCallsOf`), `<d>_view` is over
+their generated definitions (`viewGen`, `typedLemmas`), and `<d>_call` in place of `<d>_step`
+composes it with the callees' answers (`answersAs`, `execFunc_viewCalls`). A function that a view
+calls (`answered`) has a `<d>_call` too. -/
+def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas : List String)
+    (calls : List Sem.ViewCall) (typedLemmas : List String) (answered : Bool) :
     Except String (Array String) := do
-  let views ← viewParams f
-  let viewOf (i : Nat) := views.find? (·.idx == i)
+  let viewCalls := !calls.isEmpty
+  let vs ← viewSig f viewCalls
+  let views := vs.views
   let s := sig f
   let items := " ".intercalate (views.toList.map fun v => s!"a{v.idx}")
   let viewTerm := s!"(view_{d} {items})"
   let enc (v : ViewParam) := s!"(fun x => {v.sc.enc "x"})"
   let sourceSet := ", ".intercalate ([air, "air_sem"] ++ calleeLemmas)
+  let callSet := calleeLemmas ++ (if viewCalls then "viewGen" :: typedLemmas else [])
+  let (callBinder, oracle) :=
+    if viewCalls then ("(m₀ : Zig.Mem)", "(viewGen m₀)") else ("(call : Oracle)", "call")
   let mut out : Array String := #[
     s!"/-- The items of `{f.name}`'s slice parameters, by their `arg` instruction. -/",
     s!"def view_{d} {" ".intercalate (views.toList.map fun v => s!"(a{v.idx} : Array ({v.sc.lean}))")} : InstId → Option (Array Value) :=",
@@ -1394,72 +1532,238 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
     s!"/-- The item type of each viewed slice. -/",
     s!"def viewTy_{d} : InstId → TyId :=",
     "  fun k => " ++ String.join (views.toList.map fun v => s!"if k = {v.arg} then {v.item} else ") ++ "0", ""]
-  -- Parameters: a viewed one is its slice `p<i>`, items `a<i>` and their count `h<i>`.
-  let binders := " ".intercalate (s.ps.toList.map fun (i, sc) => match viewOf i with
-    | some v => s!"(p{i} : Zig.Slice) (a{i} : Array ({v.sc.lean})) (hs{i} : a{i}.size = p{i}.len.toNat)"
-    | none => s!"(p{i} : {sc.lean})")
-  let encArgs := ", ".intercalate (s.ps.toList.map fun (i, sc) =>
-    if (viewOf i).isSome then s!"Value.slice p{i}" else sc.enc s!"p{i}")
-  let genArgs := " ".intercalate (s.ps.toList.map fun (i, _) => if (viewOf i).isSome then s!"a{i}" else s!"p{i}")
   let stmt := #[
     s!"/-- `{f.name}` run with the items of its slices as a view equals the generated definition. -/",
-    s!"theorem {d}_view (call : Oracle) {binders} (m : Zig.Mem) :",
-    s!"    (execFuncV program call {viewTerm} {air} [{encArgs}]).run m =",
-    s!"      (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {genArgs} := by",
+    s!"theorem {d}_view {callBinder} {vs.binders} (m : Zig.Mem) :",
+    s!"    (execFuncV program {oracle} {viewTerm} {air} [{vs.encArgs}]).run m =",
+    s!"      (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs} := by",
     s!"  conv => rhs; rw [{gen}]"]
   let viewLemmas := ["execFuncV", s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-    views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"]
+    views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++
+      if viewCalls then [s!"r{v.idx}"] else []
   if (allInsts f.body).any (·.op matches .loop _) then
-    let (loopLines, stepProof) ← loopCert f sh ns gen air d false (calleeLemmas ++ ["execFuncV"])
-      { mem := false, views, view := viewTerm }
+    let (loopLines, stepProof) ← loopCert f sh ns gen air d false (callSet ++ ["execFuncV"])
+      { mem := false, views, view := viewTerm, viewCalls }
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
   else
-    out := out ++ stmt ++
-      #[s!"  simp only [{", ".intercalate ([air, "air_sem"] ++ calleeLemmas ++ viewLemmas)}]", ""]
-  -- The step: the caller's materialization (`Zig.readSlice` from `m`) gives the view.
-  let stepBinders := " ".intercalate (s.ps.toList.map fun (i, sc) => match viewOf i with
-    | some _ => s!"(p{i} : Zig.Slice)"
-    | none => s!"(p{i} : {sc.lean})")
-  let reads := " ".intercalate (views.toList.map fun v =>
-    s!"(a{v.idx} : Array ({v.sc.lean})) (m{v.idx} : Zig.Mem)\n    " ++
-    s!"(r{v.idx} : ((Zig.readSlice ({v.sc.lean}) {v.align} p{v.idx}).run m).run = some (.ok (a{v.idx}, m{v.idx})))")
-  let viewArgs := " ".intercalate (s.ps.toList.map fun (i, _) =>
-    if (viewOf i).isSome then s!"p{i} a{i} hs{i}" else s!"p{i}")
-  out := out ++ #[
-    s!"/-- `{f.name}`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR",
-    "semantics has the generated definition's values and errors, and its memory is `m` up to read",
-    "entries of the running thread (`UpToReads`). -/",
-    s!"theorem {d}_step (call : Oracle) {stepBinders} (m : Zig.Mem) (hwf : m.ClockWf)",
-    s!"    {reads} :",
-    s!"    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)",
-    s!"      ((execFunc program call {air} [{encArgs}]).run m)",
-    s!"      ((fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {genArgs}) := by"]
-  for v in views do
+    out := out ++ stmt ++ flatStep f (", ".intercalate ([air, "air_sem"] ++ callSet ++ viewLemmas)) ++ #[""]
+  -- The proof parts of the function's run at a caller. The caller's materialization
+  -- (`Zig.readSlice`, hypothesis `hyp`) gives the view (`Holds`).
+  let holds (hyp : ViewParam → String) : Array String := views.flatMap fun v => #[
+    s!"obtain ⟨v{v.idx}, hs{v.idx}, -⟩ := holds_of_readSlice (f := {air}) (t := {v.item}) (a := {v.ptrAlign})",
+    s!"  {enc v} {hyp v} hwf (fun q al => by simp only [{sourceSet}])",
+    s!"  (fun size al h => by",
+    s!"    simp only [{sourceSet}, Option.some.injEq, Prod.mk.injEq] at h",
+    "    obtain ⟨rfl, rfl⟩ := h",
+    "    decide)"]
+  let roProof := s!"(by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, {sourceSet}, view_{d}, viewTy_{d},\n" ++
+    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])"
+  let argsView : Array String :=
+    #["intro k items idx t hk ha", s!"simp only [view_{d}] at hk"] ++
+    (views.flatMap fun v => #[
+      "split at hk",
+      "· cases hk",
+      "  subst_vars",
+      s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
+      "  cases ha",
+      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]) ++
+    #["all_goals cases hk"]
+  unless viewCalls do
     out := out ++ #[
-      s!"  obtain ⟨v{v.idx}, hs{v.idx}, -⟩ := holds_of_readSlice (f := {air}) (t := {v.item}) (a := {v.ptrAlign})",
-      s!"    {enc v} r{v.idx} hwf (fun q al => by simp only [{sourceSet}])",
-      s!"    (fun size al h => by",
-      s!"      simp only [{sourceSet}, Option.some.injEq, Prod.mk.injEq] at h",
-      "      obtain ⟨rfl, rfl⟩ := h",
-      "      decide)"]
-  out := out ++ #[
-    s!"  rw [← {d}_view call {viewArgs} m]",
-    s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
-    s!"    (by simp only [roBody, roNested, roCases, roInst, argAt, {sourceSet}, view_{d}, viewTy_{d},",
-    "      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])",
-    s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)",
-    "  intro k items idx t hk ha",
-    s!"  simp only [view_{d}] at hk"]
-  for v in views do
+      s!"/-- `{f.name}`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR",
+      "semantics has the generated definition's values and errors, and its memory is `m` up to read",
+      "entries of the running thread (`UpToReads`). -/",
+      s!"theorem {d}_step (call : Oracle) {vs.params} (m : Zig.Mem) (hwf : m.ClockWf)",
+      s!"    {vs.reads} :",
+      s!"    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)",
+      s!"      ((execFunc program call {air} [{vs.encArgs}]).run m)",
+      s!"      ((fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen} {vs.genArgs}) := by"] ++
+      (holds fun v => s!"r{v.idx}").map (indent 2) ++ #[
+      s!"  rw [← {d}_view call {vs.viewArgs} m]",
+      s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
+      s!"    {roProof}",
+      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
+      argsView.map (indent 2) ++ #[""]
+  if viewCalls || answered then
+    let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
+      s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
+        s!"          cases h; exact ⟨a{j}, r{j}⟩)"
+    let hcalls : Array String := if calls.isEmpty then #["cases hc"] else
+      #["simp only [List.mem_cons, List.not_mem_nil, or_false] at hc",
+        s!"rcases hc with {" | ".intercalate (calls.map fun _ => "rfl")}"] ++
+      calls.toArray.flatMap fun c => #[
+        s!"· refine hcall {str c.name} (by decide) m₀ vs m hwf ?_ hm", "  simp only [viewReady]"] ++
+        if c.slots.isEmpty then #[] else #[s!"  exact {slotReads c}"]
+    let typed : Array String := invertArgs f air "" ++
+      (s.ps.map fun (i, sc) => s!"generalize {sc.decVar i} = p{i}") ++
+      #["intro hr hm", "simp only [viewReady] at hr"] ++
+      (views.mapIdx fun j v => s!"obtain ⟨a{v.idx}, r{v.idx}⟩ := hr{conjPart views.size j} _ rfl") ++
+      (views.map fun v => s!"obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
+      (holds fun v => s!"l{v.idx}") ++ #[
+      s!"rw [viewGen_{d} m₀ {vs.readArgs}]",
+      "refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))",
+      s!"rw [← {d}_view {if viewCalls then "m₀" else "(viewGen m₀)"} {vs.viewArgs} m₀]",
+      s!"refine execFunc_viewCalls le program {air} _ call (viewGen m₀) {viewTerm} viewTy_{d} {viewCallList calls}",
+      s!"  {roProof}",
+      s!"  ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      "·"] ++ argsView.map (indent 2) ++ #["· intro c hc vs m hs hm"] ++ hcalls.map (indent 2)
     out := out ++ #[
-      "  split at hk",
-      "  · cases hk",
-      "    subst_vars",
-      s!"    rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
-      "    cases ha",
-      s!"    exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]
-  out := out ++ #["  all_goals cases hk", ""]
+      s!"/-- `{f.name}` at a caller: when its calls answer as `viewGen`, so does the function. -/",
+      s!"theorem {d}_call (le : Bool) (call : Oracle)",
+      s!"    (hcall : ∀ n ∈ ({calleeList calls} : List String), {answersAs "le" "n" "call n"}) :",
+      s!"    {answersAs "le" (str f.name) s!"execFunc program call {air}"} := by",
+      "  intro m₀ args m hwf",
+      s!"  by_cases h : typed_{d} args = true",
+      "  ·"] ++ typed.map (indent 4) ++ #[
+      "  · intro _ _",
+      "    simp only [viewGen, h, Bool.false_eq_true, ite_false]",
+      s!"    rw [execFunc, if_neg (show ¬ argsOk {air} {air}.params.toList args = true from h)]",
+      "    exact .inr relR_stuck", ""]
   pure out
+
+/-- The functions that answer the calls of the view functions `views` (`viewGen`): the views that
+call or are called, and the other callees. `gen`: the generated definition of a function. -/
+def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except String (Array String) := do
+  let mut typed := #[]
+  let mut ready := #["/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/",
+    "def viewReady (m₀ : Zig.Mem) : String → List Value → Prop"]
+  let mut answer := #["/-- The generated definitions as the answers to a view's calls, from the memory `m₀` of the",
+    "outermost call: each gets the items that `Zig.readSlice` reads there (`readAt`). -/",
+    "def viewGen (m₀ : Zig.Mem) : Oracle"]
+  let mut lemmas := #[]
+  for f in answered do
+    let d := stem f
+    let s := sig f
+    let vs ← viewSig f false
+    let read (v : ViewParam) (slice : String) := s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {slice})"
+    let viewOf (i : Nat) := vs.views.find? (·.idx == i)
+    typed := typed ++ #[
+      s!"def typed_{d} (args : List Value) : Bool := argsOk {air f} {air f}.params.toList args",
+      s!"theorem typed_{d}_ok {vs.params} : typed_{d} [{vs.encArgs}] = true := rfl", ""]
+    ready := ready.push <| s!"  | {str f.name}, {if vs.views.isEmpty then "_ => True" else "args =>"}" ++
+      " ∧".intercalate (vs.views.toList.map fun v =>
+        s!"\n    (∀ s, args[{v.idx}]? = some (Value.slice s) → ∃ a, {read v "s"} = pure a)")
+    let args := " ".intercalate (s.ps.toList.map fun (i, sc) =>
+      if (viewOf i).isSome then s!"a{i}" else sc.dec i)
+    answer := answer ++ #[s!"  | {str f.name}, args =>", s!"    if typed_{d} args then StateT.lift (do"] ++
+      (vs.views.map fun v => s!"      let a{v.idx} ← {read v s!"((args.getD {v.idx} .void).toSlice)"}") ++
+      #[s!"      (fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args})", "    else StateT.lift stuck"]
+    lemmas := lemmas ++ #[
+      s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders} (m : Zig.Mem) :",
+      s!"    (viewGen m₀ {str f.name} [{vs.encArgs}]).run m = (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs} := by",
+      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem"])}]", ""]
+  pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas)
+
+/-- The certificates of the view functions `views`, callees first (`viewCert`), and the answers that
+their calls get (`answerDefs`): `<d>_answer` states that `Sem.run` of the program answers as
+`viewGen`. A callee without memory (of `table`) has it from its own theorem about the restricted
+program, `theoremOf` (with whether it is an equality), as `table` is closed under calls
+(`runOn_eq_run`); a view from `<d>_call`; a recursive clique of views by fixpoint induction
+(`run_view_le`), then up to runs without a behaviour, as for a callee with soundness only. A view that
+calls ends with `<d>_run` (or `<d>_sound`), the form of `<d>_step` for the program. -/
+def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) (ns : String)
+    (gen air stem : Func → String) (lemmasOf : Func → List String)
+    (theoremOf : Func → String × Bool) : Except String (Array String) := do
+  let funcs := table ++ views
+  let callsOf : Std.HashMap String (List Sem.ViewCall) :=
+    .ofList (← views.toList.mapM fun f => do pure (f.name, ← viewCallsOf funcs f))
+  let calls (f : Func) := callsOf.getD f.name []
+  let callees := (views.toList.flatMap (calls · |>.map (·.name))).eraseDups
+  let answered (f : Func) := callees.contains f.name || !(calls f).isEmpty
+  let mut out ← if callees.isEmpty then pure #[] else answerDefs (funcs.filter answered) gen air stem
+  let answer (f : Func) (exact : Bool) := #[
+    s!"theorem {stem f}_answer : {answersAs (bool !exact) (str f.name) s!"run program {str f.name}"} := by"]
+  -- Whether a function's answer is an equality.
+  let mut exact : Std.HashMap String Bool := {}
+  let pure := table.filter answered
+  unless pure.isEmpty do
+    out := out ++ #["/-- The certified functions of `table` call only each other. -/",
+      "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
+      "    Walk.everyBody (callsIn table) f.body.toList) = true := by decide +kernel", ""]
+  for f in pure do
+    let d := stem f
+    let (thm, eq) := theoremOf f
+    exact := exact.insert f.name eq
+    let args := (sig f).argNames
+    out := out ++ answer f eq ++ #[
+      "  intro m₀ args m _",
+      s!"  by_cases h : typed_{d} args = true",
+      "  ·"] ++ (invertArgs f (air f) "    ") ++ #[
+      "    intro _ hm"] ++ ((sig f).ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}") ++ #[
+      s!"    rw [viewGen_{d} m₀ {args}, ← runOn_eq_run closed (by decide)]",
+      s!"    exact relLe_answer _ (.{if eq then "of_eq" else "of_rel"} ({thm} {args} m)) (by intro v; first | rfl | (cases v <;> rfl)) hm",
+      "  · intro _ _",
+      s!"    simp only [viewGen, h, Bool.false_eq_true, ite_false]",
+      s!"    rw [run_of_lookup lookup_{d}, execFunc, if_neg (show ¬ argsOk {air f} {air f}.params.toList args = true from h)]",
+      "    exact .inr relR_stuck", ""]
+  let groups := Graph.callGroupsBy views (·.name) fun f => ((calls f).map (·.name)).toArray
+  for (group, recursive) in groups, k in [:groups.size] do
+    let names := group.toList.map (·.name)
+    for f in group do
+      let typed := (calls f).filterMap fun c => (funcs.find? (·.name == c.name)).map (s!"typed_{stem ·}_ok")
+      out := out ++ (← viewCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
+        (gen f) (air f) (stem f) (lemmasOf f) (calls f) typed.eraseDups (answered f))
+    -- The proof that `call` answers a callee's calls, by the callee: `ofAnswer` from its `<d>_answer`.
+    let hcall (f : Func) (ofAnswer : String → String → String) : Array String :=
+      let cs := ((calls f).map (·.name)).eraseDups
+      if cs.isEmpty then #["intro n hn; cases hn"] else
+        #["intro n hn", "simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
+          s!"rcases hn with {" | ".intercalate (cs.map fun _ => "rfl")}"] ++
+        cs.toArray.map fun c => s!"· exact {ofAnswer c (((funcs.find? (·.name == c)).map stem).getD c ++ "_answer")}"
+    if recursive then
+      let list := "[" ++ ", ".intercalate (names.map str) ++ "]"
+      out := out ++ #[
+        s!"theorem answers_{k} : ∀ n ∈ ({list} : List String), {answersAs "true" "n" "run program n"} := by",
+        "  refine run_view_le ?_",
+        "  intro call hle ih n hn f hf m₀ args m hwf hr hm",
+        "  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn",
+        s!"  rcases hn with {" | ".intercalate (names.map fun _ => "rfl")}"]
+      for f in group do
+        out := out ++ #[
+          s!"  · rw [lookup_{stem f}] at hf; cases hf",
+          s!"    refine {stem f}_call true call ?_ m₀ args m hwf hr hm"] ++
+          (hcall f fun c thm => if names.contains c then s!"ih {str c} (by decide)" else
+            s!"fun m₀ args m hwf hr hm => ({thm} m₀ args m hwf hr hm).of_below (hle _ args m)").map (indent 4)
+      out := out.push ""
+    for f in group do
+      let d := stem f
+      let eq := !recursive && (calls f).all fun c => exact.getD c.name false
+      exact := exact.insert f.name eq
+      unless answered f do continue
+      out := out ++ if recursive then #[
+          s!"theorem {d}_answer : {answersAs "true" (str f.name) s!"run program {str f.name}"} :=",
+          s!"  answers_{k} {str f.name} (by decide)", ""]
+        else answer f eq ++ #[
+          "  intro m₀ args m hwf hr hm",
+          s!"  rw [run_of_lookup lookup_{d}]",
+          s!"  refine {d}_call {bool !eq} (run program) ?_ m₀ args m hwf hr hm"] ++
+          (hcall f fun c thm => if eq || !exact.getD c false then thm else
+            s!"fun m₀ args m hwf hr hm => ({thm} m₀ args m hwf hr hm).weaken").map (indent 2) ++ #[""]
+      if (calls f).isEmpty then continue
+      let vs ← viewSig f true
+      let s := sig f
+      let ready := conjIntro <| vs.views.toList.map fun v =>
+        s!"(fun s h => by cases h; exact ⟨a{v.idx}, readAt_of_run r{v.idx}⟩)"
+      let reads := " ".intercalate (s.ps.toList.map fun (i, _) =>
+        if vs.views.any (·.idx == i) then s!"p{i} a{i} (readAt_of_run r{i})" else s!"p{i}")
+      out := out ++ #[
+        s!"/-- `{f.name}`, called with the items its caller read (`Zig.readSlice`, from `m`): " ++
+          (if eq then "the program" else "every run of the program that has a behaviour"),
+        "has the generated definition's values and errors, and its memory is `m` up to read entries of",
+        "the running thread (`UpToReads`). -/",
+        s!"theorem {d}_{if eq then "run" else "sound"} {vs.params} (m : Zig.Mem) (hwf : m.ClockWf)",
+        s!"    {vs.reads} :",
+        s!"    {if eq then "RelR" else "RelLe true"} (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)",
+        s!"      ((run program {str f.name} [{vs.encArgs}]).run m)",
+        s!"      ((fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs}) := by",
+        s!"  have h := {d}_answer m [{vs.encArgs}] m hwf",
+        s!"    (by simp only [viewReady]; exact {ready}) (UpToReads.refl m)",
+        s!"  rw [viewGen_{d} m {reads}] at h",
+        s!"  exact {if eq then "relR_mono (relLe_false.1 h) fun _ _ h" else
+          "h.right (P := fun _ => True) (fun _ _ => trivial) fun _ _ h _"} => ⟨h.1, h.2.2⟩", ""]
+  out := out.push "/-- The functions certified through a view of their slices, by fully qualified name. -/"
+  return out.push ("def views : Table := [\n" ++
+    ",\n".intercalate (views.toList.map fun f => s!"  {str f.name}") ++ "]\n")
 
 /-- The certificate file for the complete original `program` and the actual emitted
 declaration plan. Native effects/costs remain derived from `program`; declaration names,
@@ -1578,14 +1882,12 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let reductionLemmasOf (f : Func) :=
     (sourceLemmas.filter fun (n, _) => n == f.name).toList.map (·.2) ++
       (panicLemmas.filter fun (n, _) => (callsIn f).contains n).toList.map (·.2)
-  for f in views do
-    lines := lines ++ (← viewCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns
-      (genName f) (airName f) (declOf f.name) (reductionLemmasOf f))
-  unless views.isEmpty do
-    lines := lines.push "/-- The functions certified through a view of their slices, by fully qualified name. -/"
-    lines := lines.push ("def views : Table := [\n" ++
-      ",\n".intercalate (views.toList.map fun f => s!"  {str f.name}") ++ "]\n")
+  -- The views, after the functions that they call.
+  let viewSection (theoremOf : Func → String × Bool) : Except String (Array String) :=
+    if views.isEmpty then pure #[] else
+      viewsCert views frag shapes ns genName airName (declOf ·.name) reductionLemmasOf theoremOf
   if frag.isEmpty then
+    lines := lines ++ (← viewSection fun _ => ("", false))
     lines := lines.push s!"end {ns}.AirCert"
     return "\n".intercalate lines.toList ++ "\n"
   lines := lines.push "/-- The certified functions, by fully qualified name. -/"
@@ -1624,7 +1926,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         { mem := isMem f }
       lines := lines ++ loopLines ++ stmt ++ stepProof ++ #[""]
     else
-      lines := lines ++ stmt ++ #[s!"  simp only [{simpSet}]", ""]
+      lines := lines ++ stmt ++ flatStep f simpSet ++ #[""]
     let fix := #[
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
@@ -1837,6 +2139,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
           s!"    (runOn program table {str f.name} [{s.encArgs}]).run m =",
           s!"      {genRes f s.argNames} :=",
           s!"  Lean.Order.PartialOrder.rel_antisymm ({d}_sound {s.argNames} m) ({d}_complete {s.argNames} m)", ""]
+  let hasEq (f : Func) := complete.any fun (decl, _, _) => decl.loop.isNone && decl.source.name == f.name
+  lines := lines ++ (← viewSection fun f =>
+    let d := declOf f.name
+    if !calling f then (s!"{d}_run", true) else if hasEq f then (s!"{d}_eq", true) else (s!"{d}_sound", false))
   lines := lines.push s!"end {ns}.AirCert"
   pure ("\n".intercalate lines.toList ++ "\n")
 

@@ -2415,8 +2415,12 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
 open Lean.Order in
 /-- The program restricted to names that are closed under calls answers them as the program. -/
 theorem runOn_eq_run {p : Prog} {names : List String}
-    (hc : ∀ n ∈ names, ∀ f, p.lookup n = some f → Walk.everyBody (callsIn names) f.body.toList = true)
+    (hc : (names.all fun n => (p.lookup n).all fun f =>
+      Walk.everyBody (callsIn names) f.body.toList) = true)
     {n : String} (hn : n ∈ names) (args : List Value) : runOn p names n args = run p n args := by
+  replace hc : ∀ n ∈ names, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn names) f.body.toList = true := fun n hn f hf => by
+    simpa only [hf, Option.all_some] using List.all_eq_true.1 hc n hn
   have hle : runOn p names ⊑ run p := by
     apply runOn.fixpoint_induct p names (motive := fun r => r ⊑ run p)
     · exact fun c hc h => csup_le hc h
@@ -2780,6 +2784,18 @@ theorem relLe_answer {le : Bool} {α : Type} {m₀ m : Mem} {x : Result (Value �
     first
       | exact h
       | (subst h; exact ⟨rfl, henc v, hm, rfl⟩)
+
+/-- A run that agrees with a view (`execFunc_viewCalls`) whose value is the generated definition
+(`r`, encoded by `enc`) is an answer at the function's callers. -/
+theorem RelLe.answer {le : Bool} {α : Type} {m₀ : Mem} {x : Result (Value × Mem)} {r : Result α}
+    {enc : α → Value}
+    (h : RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      x ((fun v => (enc v, m₀)) <$> r))
+    (henc : ∀ v, (enc v).noPtr = true) :
+    RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      x ((fun v => (enc v, m₀)) <$> r) :=
+  h.right (P := fun q => q.1.noPtr = true) (okR_map henc) fun _ _ ⟨h1, h2, h3⟩ hq =>
+    ⟨h1, h1 ▸ hq, h2, h3⟩
 
 theorem RelLe.of_eq {α : Type} {x y : Result α} (h : x = y) : RelLe false Eq x y := by
   subst h
