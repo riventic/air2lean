@@ -10710,6 +10710,9 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
     reportLimit m!"the WP rule {r} on the command{indentExpr x}"
       (wpRule g a r x user extra fuel complete)
+  -- the normal forms of this context's facts, once for the rules of a memory step (each asks for
+  -- the thread's place, `t < m.threads.size`): a rule that fails drops what its attempt cached
+  if x.isAppOf ``Zig.ConcM.liftMem then discard <| observing? (normFacts : MetaM _)
   let callers ← IO.mkRef 0
   let rs ← rules user x (wp := true) (callers := some callers)
   let nCaller ← callers.get
