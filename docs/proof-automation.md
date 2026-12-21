@@ -1,7 +1,8 @@
 # Proof automation: the symbolic executor `fsym`
 
 `fsym` proves a triple about generated code in the full-state logic (`FTotalTriple P c Q`,
-`FTriple P c Q` or `L.T P c Q` for any `FLogic`, [sep-full-state.md](sep-full-state.md)), or
+`FTriple P c Q` or `L.T P c Q` for any `FLogic`, [sep-full-state.md](sep-full-state.md)), an
+error outcome (`FErrTriple E P c Q`, §Error outcomes), or
 about a concurrent function read in the caller's thread (`CTriple P x Q`), by walking the
 program. A proof about a module supplies its invariant and the statement, and
 nothing else: the generated code is walked by general rules from the library (CLAUDE.md,
@@ -96,6 +97,9 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
+* `ZigLean/Sep/Full/ErrTriple.lean`: the error-outcome judgment `FErrTriple`, its structural
+  rules, the rules of the commands that throw and the structural steps of its backend (`Er.*`;
+  §Error outcomes).
 * `ZigLean/Sep/Full/AutoWP.lean`: the library's rules of a thread's run in a protocol
   (`Proto.WP`: `MemM` segments of a thread that owns its part, `spawn`, `join`; §A thread's run
   in a protocol).
@@ -623,6 +627,33 @@ Regressions: `tests/roadmap/sep-auto/SepAuto/Threads.lean` (the former hand-writ
 `Full/Ops`, `Full/Region`, `Full/Typed`, `Full/Arr` and `Full/Mmap`, each one `fsym` call; programs in both
 thread logics; `const` reads; the rejected store to unowned bytes; a packed struct stored into
 an owned word, `packedWord`; §Bridges: one step's post, a `free` among two blocks of one size).
+
+## Error outcomes (`FErrTriple`)
+
+A total triple with an error postcondition, `FErrTriple E P c Q` (sep-full-state.md §Error
+outcomes, `ZigLean/Sep/Full/ErrTriple.lean`), is walked like a total sequential goal, in the
+backend `Bk.err` whose logic argument is the error predicate `E`, by the `Er.*` counterparts of
+the structural steps (`Er.step`, `Er.stepAll`, `Er.ret`, `Er.ex_sep`, `Er.lift_sep`, `Er.pre_eq`,
+`Er.pre_eupd`, `Er.pre_mfact`, `Er.of_false`, `Er.join_l`/`join_r`, `Er.bind_pure`):
+
+* **Total rules** of a command are steps (`Er.step`: `FErrTriple.ofTotal`); a rule over any
+  `FLogic` is taken in `FLogic.total`. Partial and thread rules are not.
+* **Error rules** (`@[fsym]` with an `FErrTriple` conclusion, its postcondition `⟪False⟫`): a
+  command that throws, taken with the goal's error predicate (`Er.stepE`) and only in an error
+  goal: a store into a `const` global (`FErrTriple.store_cpts`, `store_cbytesAt`), bits that are
+  no packed value (`packedOfBits_invalid`), a failing index check (`checkIndex_oob`). The step's
+  continuation has the fact `False` and closes at once.
+* **A `throw e`** closes its branch by `Er.throw` when `E e` is proved (by `rfl`, `decide` or the
+  arithmetic solver); otherwise it must be unreachable, as in every other backend, so a wrong
+  error is not proved. A return is planned against `Q` as usual: in an error claim
+  (`Q := fun _ => ⟪False⟫`) it must be unreachable, so a function that returns is not proved.
+* **Not yet**: a loop (`loopRuleOf` has no error rule) and a recursive group (`recRoot?`) stop the
+  walk there (fail closed).
+
+Regressions: `tests/roadmap/sep-auto/SepAuto/Errors.lean` (a bounds check, a store into a `const`
+global, a failing index check, a step of a total rule before the error; a function that returns,
+a wrong error, a store into owned bytes and an index in range rejected, and two claims refuted in
+the kernel). Users: Layout's `writeTable_illegal_spec`, `ctlSum_illegal_spec`, `applyOp_oob_spec`.
 
 ## A thread's run in a protocol (`Proto.WP`)
 

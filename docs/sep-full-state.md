@@ -266,6 +266,45 @@ rules (`FTriple.alloc'`, `free'`, `allocC`) moved to `Full/Block`, and `apts_lay
   * a moving `mremap` ends the old block and pushes the new one at `Mem.newAddr`
     (`LDMono.set_dead_push`).
 
+## Error outcomes (maintainer decision 2026-12-20)
+
+`FTriple` admits only `.stackOverflow` as an error, `FTotalTriple` none, and every `FLogic` implies
+`FTriple` (`FLogic.toPartial`). A claim that a program *does* throw (illegal behaviour, a safety
+panic) is the judgment `FErrTriple E P c Q` (`ZigLean/Sep/Full/ErrTriple.lean`): **total
+correctness with an error postcondition**. From every `Mem.FSeq` memory that holds `P` with a
+frame, `c` terminates; a return of `v` holds `Q v` with the frame kept; an error `e` meets
+`E e`. `E` is a predicate on the error alone: `MemM` (`StateT Mem (ExceptT Error Option)`) drops
+the memory at a throw, so there is nothing about the memory to state.
+
+* **Error claim.** `FErrTriple (· = e) P c (fun _ => ⟪False⟫)`: `c` throws `e`, never returns,
+  never hangs, and throws nothing else (`.stackOverflow` included). The run from one memory that
+  holds `P` is `throw e` (`FErrTriple.run_err`); from the memory at program start
+  (`FErrTriple.run_init`, and `Witness.FAdmit.At.init_cbytesAt` for a `const` global's
+  knowledge there); a pure `Result` with an error claim is the equation `x = throw e`
+  (`FErrTriple.result_throw`, as `FTotalTriple.result_spec` for values).
+* **No triple gets weaker.** `FTriple`, `FTotalTriple` and `FLogic` are unchanged.
+  `FErrTriple (fun _ => False) P c Q` is exactly `FTotalTriple P c Q` (`FErrTriple.ofTotal`,
+  `FErrTriple.toTotal`), and the error predicate is part of every statement, so a client cannot
+  read "may throw `E`" as "throws nothing". `FErrTriple` is not an `FLogic`: its triples do not
+  imply `FTriple`, and the refutations that quantify over every `FLogic`
+  (`tests/roadmap/sep-full/AllocNeg.lean`) keep their meaning.
+* **Rules.** The structural rules (`conseq`, `errs`, `frame`, `bind`, `ex`, `lift`, `eupd`,
+  `eupd_post`, `congr`), every total rule (`ofTotal`), an error `E` allows (`throw`), and the
+  commands that throw: a store into a `const` global (`store_cpts`, `store_cbytesAt`, from
+  `Mem.accessW`: `.illegal` in bounds or not), bits that are no packed value
+  (`packedOfBits_invalid`), a failing index check (`checkIndex_oob`). `fsym` walks the judgment
+  (proof-automation.md §Error outcomes).
+* **Users.** Layout's `writeTable_illegal_spec`, `ctlSum_illegal_spec`, `applyOp_oob_spec`
+  (`Proofs/Layout/{Mem,Proofs}.lean`, per case in `{Mem,Proofs}Cases.lean`); regressions
+  `tests/roadmap/sep-auto/SepAuto/Errors.lean`.
+
+Alternatives rejected on PR #1276: an error parameter on the existing judgments and `FLogic` (a
+second migration of every proof that unfolds `FTriple`, and an `FLogic` whose triples may throw
+would weaken every contract quantified over `FLogic`); outcomes reified in the program
+(`attempt c : MemM (Except Error α)` with an `FTotalTriple`), which is not compositional: at a
+throw the memory is lost, so `attempt (store p 1 >>= fun _ => throw e)` ends in the start memory
+while its decomposition ends in the stored one.
+
 ## Block extents (alloc M2 O-G)
 
 Status: design approved by the coordinator (2026-10-11), phases below. Phase 2 (the model and the

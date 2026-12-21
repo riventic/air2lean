@@ -44,7 +44,7 @@ If multiple proofs need the same missing rule, track the rule once and keep each
 proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(243 rows: 67 open, 176 closed).
+(243 rows: 66 open, 177 closed).
 
 For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
 and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
@@ -74,6 +74,7 @@ recorded in the file named.
 | 2026-11-24 | P09: `@[fsym_inv]` takes a second invariant per loop body selected by mode (credits): `B.credits.inv`/`B.credits.post` at the exact count of the body runs left, which `fsym` takes when the state at the loop holds credits and no plain mode (the counted loop rule `loop_exact`), and which `air2lean-invgen` emits from the plain-mode one and the kernel checks. A credit walk never takes a plain-mode invariant (fail closed). Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` (the planner cannot assign a higher-order unknown), and keeping the hand-written counted loops. A registry extension only: no new tactic, judgment or attribute; P09-E5 stays unapproved and is not needed. | docs/proof-automation.md §Loops, docs/invariant-synthesis.md, engine ledger #list-walk-step |
 | 2026-11-24 | D0: after "one proof framework on main" the next goal is the soundness tracks and the residuals (Remaining order, items 1 and 2); light side tracks of the next-wave plan may run in parallel with it. | this file, "Remaining order after the goal" |
 | 2026-11-24 | D8: native x86_64-linux jobs (T06 stage2 ReleaseSmall, the C10 native observation) run on the build host `neo`. | docs/research/C10.md |
+| 2026-12-20 | Error outcomes enter the framework (row error-outcome-case: extend the framework): one new `target` judgment `FErrTriple E P c Q`, total correctness whose errors meet `E`, walked by `fsym` (backend `Bk.err`); `FTriple`/`FTotalTriple`/`FLogic` unchanged (`FErrTriple (fun _ => False)` is `FTotalTriple`). Rejected: an error parameter on the existing judgments and `FLogic` (a second migration; an `FLogic` that may throw weakens every contract over `FLogic`), and outcomes reified in the program (not compositional: a throw loses the memory). | docs/sep-full-state.md §Error outcomes, docs/proof-automation.md §Error outcomes, [#1276](https://github.com/riventic/air2lean/pull/1276) |
 
 ### Semantics and soundness
 
