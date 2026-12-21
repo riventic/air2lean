@@ -51,7 +51,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
       (fun h => by rw [upd_self]; show x₁.wk = true; rw [hwk]; exact h)
       (fun h => absurd hmain (by rw [h.2]; decide)) (hu.einv.fresh.of_eq ha hn) hkE hkL
   have hattr := attr_step hu (G' := G) (fun _ => rfl) hclk hhE
-    (fun e he _ _ => .inl ⟨e, hf ▸ he, .refl e⟩)
+    (fun e he _ _ _ _ => .inl ⟨e, hf ▸ he, .refl e⟩)
   have hbnd : ∀ u, (u = 1 ∨ u = 2) → bnd (upd G 0 ((G 0).1, x₁)) m' u = bnd G m' u := by
     rintro u (rfl | rfl) <;> unfold bnd <;> rw [hX _ (by decide)]
   obtain ⟨blk, hb1, hb2⟩ := hu.blk

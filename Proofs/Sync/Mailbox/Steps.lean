@@ -404,8 +404,7 @@ theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId →
     (proto K swOf).WP 1 (I.post sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (gO rp { ph := .pd })) m') G m d :=
   I.post_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 1 (gP rp rc) (gD rp) rc rfl rfl rfl ⟨rfl, .inl rfl⟩
-    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d
-    hpl.unmetered hi hc
+    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d hpl hi hc
 
 end Post
 

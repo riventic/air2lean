@@ -192,17 +192,6 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   · subst e; rw [upd_self]; exact hp
   · rw [upd_ne _ _ e]; exact hp
 
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : L.PartTick t G rX m G' rX' m') (hu : U G rX m) : U G' rX' m' := by
-  obtain ⟨_, _, _, r, _, rfl, rfl, rfl, _⟩ := hs
-  exact U_part ⟨hu.shape, hu.io, hu.rest, hu.jle⟩
-
-theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
-  .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
-    (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle⟩) tickStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
-
 /-! ## The blocks -/
 
 /-- The immutable resource's extent authorities are true in the actual memory, from ownership
@@ -444,6 +433,21 @@ theorem U_step {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g :
     rw [hs.others v (hc ▸ hvt)]
     exact VClock.le_trans h2 (hs.clock 0)
 
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`) at the same
+rest: the step frames the rest (`FStepIn.restX`, `U_step`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
+  have hfs := hs.fstep
+  obtain ⟨hc, hg, hi, r, _, -, -, rfl, -⟩ := hs
+  have hx : upd (fun u => (G u).2) t (L.setPart (G t) r).2 = fun u => (G u).2 := upd_same _ _
+  exact ⟨rX, .refl _, U_step hu hc (hi.ht_or hg).2 hfs.restX (by rw [hx]; exact hu.shape)⟩
+
+theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
+  .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
+    (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle⟩) partStable
+    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
+
 /-! ## `io` -/
 
 /-- **`io` is the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of
@@ -549,7 +553,7 @@ theorem add_spec (t : ThreadId) (rp : Res) (hp : rp.Plain) (p₀ p₁ : Ph) (hin
   fsym [WP.liftMem_pure (projC (hb0 _) _) rfl,
     fits.wp_readRest rfl (by decide) io_rest (fun _ _ _ hu => hu.io) covers_io
       fun _ _ _ hu ht hjt hcs => U_read hu ht hjt hcs,
-    ioMutex.lock_wp fits rfl rfl rfl _ (gOut rp p₀) _ _ trivial hp.unmetered,
+    ioMutex.lock_wp fits rfl rfl rfl _ (gOut rp p₀) _ _ trivial hp,
     ioMutex.unlock_wp fits rfl rfl rfl,
     fits.wp_hold (g' := gHold rp p₀), fits.wp_hold (g' := gHold rp p₁), U_hold, shape_inc hinc,
     sum_inc hinc, set_out, set_hold, ph_out, ph_hold]

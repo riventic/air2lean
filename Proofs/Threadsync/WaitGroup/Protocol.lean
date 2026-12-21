@@ -430,13 +430,13 @@ theorem bnd_mono {G G' : ThreadId → Gh} {m m' : Mem} (hX : ∀ u, (G' u).2 = (
   · exact VClock.le_refl _
   · exact hclk u
 
-/-- **`attr` after a step at the same places** whose new write accesses to the `Tally` narrow old
-ones or are below the clock of `main` or of a task that did not finish. -/
+/-- **`attr` after a step at the same places** whose new write accesses to the `Tally`'s bytes
+narrow old ones or are below the clock of `main` or of a task that did not finish. -/
 theorem attr_step {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} (hu : U Lo G rX m)
     (hX : ∀ u, (G' u).2 = (G u).2)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hhE : EV.hist m' = EV.hist m)
-    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true →
+    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
       (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true)) :
     ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
@@ -444,7 +444,7 @@ theorem attr_step {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} (hu : U Lo G 
       (∃ u, (u = 1 ∨ u = 2) ∧ VClock.le e.clock (bnd G' m' u) = true) ∨
       ∃ j < (EV.hist m').size, IsSetW m' j ∧ VClock.le e.clock (EV.hist m')[j]!.clock = true := by
   intro e he hb hk hl ho
-  rcases hnew e he hb hk with ⟨e₀, he₀, hn⟩ | ⟨u, hu3, hfd, hle⟩
+  rcases hnew e he hb hk hl ho with ⟨e₀, he₀, hn⟩ | ⟨u, hu3, hfd, hle⟩
   · have hp := narrows_box hn hl ho
     obtain ⟨-, hb₀, hk₀, -, -, hc⟩ := hn
     rcases hu.attr e₀ he₀ (hb₀ ▸ hb) (hk₀ ▸ hk) hp.1 hp.2 with h | ⟨u, hu12, h⟩ | ⟨j, hj, hs, h⟩
@@ -468,7 +468,7 @@ theorem U.congrX {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo
     (einv : E.Inv (L Lo) G' m')
     (hlg : ∀ u, (G u).2.ph.fd = true → (G' u).1.ph = .gone)
     (hout3 : ∀ u, 3 ≤ u → (G' u).1.ph = .gone)
-    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true →
+    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
       (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true))
     (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = EV.key m') : U Lo G' rX' m' := by
@@ -548,7 +548,7 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
     (hu.rest.congr fun l hl => hs.heap (box_notL hl)) (hu.blk.lstep hs) hwG hwE
     (hu.einv.lstep hu.ev apE (evKey_ne m) hok.1 (fun _ _ _ => rfl) (fun _ _ _ => Iff.rfl)
       (fun _ _ _ => Iff.rfl) hs)
-    (fun u hfd => ?_) (fun u h3 => ?_) (fun e he _ _ => ?_) (fun w hw => ?_)
+    (fun u hfd => ?_) (fun u h3 => ?_) (fun e he _ _ _ _ => ?_) (fun w hw => ?_)
   · by_cases e : u = t
     · subst e; rw [htf] at hfd; cases hfd
     · rw [upd_ne _ _ e]; exact hu.lg u hfd
@@ -562,10 +562,13 @@ theorem stable (G : ThreadId → Gh) (rX : Res) (m m' : Mem) (t : ThreadId) (p :
     · exact hu.q w ((hs.waiters_mem w hl).mp hw)
 
 /-- **A native framed step of thread `t` on its own part** (a tick, a step of a sync object's code
-on its own stack block) keeps `U`, with the words' validity and histories and the rest. -/
+on its own stack block) keeps `U`, with the words' validity and histories and the rest. A thread
+that is `gone` for the lock writes no byte of the `Tally`: its step frames all of them (`hng`,
+`frame_tally`). -/
 theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m') (hc : m.current = t)
-    (hng : (G t).1.ph ≠ .gone ∨ m'.footprint = m.footprint) (hrest : Rest rX' m')
+    (hng : (G t).1.ph ≠ .gone ∨
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hrest : Rest rX' m')
     (hbk : BlkOk m')
     (hwG : WG.Ok m' (fun u => WLive (G u))) (hwE : EV.Ok m' (fun u => ELive (G u)))
     (hhG : WG.hist m' = WG.hist m) (hhE : EV.hist m' = EV.hist m)
@@ -588,25 +591,16 @@ theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {
       (fun h => by rw [upd_self]; show g.2.wk = true; rw [hX]; exact h)
       (fun h => by rw [upd_self]; show g.2.sx = true ∧ g.2.ph = .st; rw [hX]; exact h) hfr hkE hkL)
     (fun u hfd => by rw [hP']; exact hu.lg u hfd) (fun u h3 => by rw [hP']; exact hu.out3 u h3)
-    (fun e he _ _ => ?_) (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw)
-  rcases hng with hng | hfe
+    (fun e he hb hk hl ho => ?_)
+    (fun w hw => by rw [hs.waiters] at hw; rw [hkL, hkE]; exact hu.q w hw)
+  rcases hng with hng | ⟨hF', hR', hs', hcov⟩
   · obtain ⟨ht3, htf⟩ := live3 hu hng
-    rcases hs.fp e he with h' | ⟨-, -⟩
-    · exact .inl h'
     rcases hs.fpc e he with h' | hle
     · exact .inl h'
     · exact .inr ⟨t, ht3, htf, by rw [← hc]; exact hle⟩
-  · exact .inl ⟨e, by rw [← hfe]; exact he, .refl e⟩
-
-/-- The composite tick obligation: a native framed step on the caller's part. The tick records
-no access (the footprint stays), so `U` is kept for every ticking thread, also a finished task
-that is `gone` for the lock and still runs the event's `set` (`FLock.PartTick`). -/
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : (L Lo).PartTick t G rX m G' rX' m') (hu : U Lo G rX m) : U Lo G' rX' m' := by
-  obtain ⟨hc, -, -, r, -, rfl, rfl, rfl, -⟩ := hs
-  exact U_own hu (FStepIn.ticked m (fun _ => none)) hc (.inr rfl) (hu.rest.congr fun _ _ => rfl)
-    hu.blk hu.wg.ticked hu.ev.ticked rfl rfl hu.einv.fresh rfl rfl
+  · rcases hs'.fp e he with h' | ⟨-, hr, -⟩
+    · exact .inl h'
+    · exact absurd ⟨e.off, Nat.le_refl _, by omega, by rw [hb]; exact hcov _ ho⟩ (hr.write hk)
 
 /-! ## A step of the event's code -/
 
@@ -906,12 +900,6 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · exact hu.q w h'
     · exact .inr rfl
 
-/-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
-theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
-  .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) tickStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
-
 /-! ## A native step on the caller's part, next to the event -/
 
 theorem wg_ev {l : Zig.Loc} (h : WG.In l) : ¬ EV.In l := fun h' => by
@@ -978,7 +966,8 @@ theorem cell_eq {G' : ThreadId → Gh} {rX' : Res} {m m' : Mem} (hbk : BlkOk m)
 group's word (`cell_eq`); the event's word is the step's. -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {r : Res}
     (hu : U Lo G (rsum (EV.cellsR m) rY) m) (hY : ∀ l, EV.In l → rY.heap l = none)
-    (hng : (G t).1.ph ≠ .gone) (hc : m.current = t)
+    (hng : (G t).1.ph ≠ .gone ∨
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hc : m.current = t)
     (hs : FStepIn (rsum ((L Lo).wordR m) (rsum (EV.cellsR m) rY)).heap.erase m m')
     (hcW : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hh : EV.hist m' = EV.hist m)
@@ -1000,12 +989,70 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     fun l hl => frame_box hu.rest hl (box_live hu hl)
   have hnG : ∀ l, WG.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm :=
     fun l hl => by rw [hcs l (wg_box hl) (wg_ev hl)]
-  exact U_own hu hs hc (.inl hng) (Rest.step (fun _ => ev_box) hu.rest rfl hY hcs) hbk'
+  exact U_own hu hs hc hng (Rest.step (fun _ => ev_box) hu.rest rfl hY hcs) hbk'
     (hu.wg.fstep hs (fun l hl => hcov l (wg_box hl)) hnG)
     (hu.ev.fstep hs (fun l hl => hcov l (ev_box hl)) hcW)
     (Word.hist_fstep hu.wg hs (fun l hl => hcov l (wg_box hl)) hnG) hh
     (hu.einv.fresh.fstep hs (fun x h1 h2 => hcov _ (ev_box ⟨rfl, h1, h2⟩))
       (fun i l hl => (hu.ev.loc i l hl).1)) rfl rfl
+
+/-- **The frame of a step of a thread that holds no lock covers the `Tally`** (`FLock.StepFrame`):
+its first 16 bytes are in the rest, the mutex's word is the lock's, and the counter is in the
+lock's resource, which the free lock's rest (`FreeRes`) or the holder's part (another thread's)
+has. -/
+theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
+    (hu : U Lo G rX m) (hi : (L Lo).Inv G rX m) (hf : (L Lo).StepFrame G rX m t hF)
+    (hg : ((L Lo).ph (G t)).held = false) {x : Nat} (hx : x < 24) : hF.owned (0, x) ≠ none := by
+  obtain ⟨rR, rL, hR, ⟨-, -, -, hF, -⟩, rfl⟩ := hf
+  refine Res.owned_of_heap ?_
+  by_cases h16 : x < 16
+  · obtain ⟨rB, -, -, hrX⟩ := hu.rest
+    subst hrX
+    exact rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_l
+      (cellsAt_some ⟨rfl, h16⟩ (box_live hu ⟨rfl, h16⟩)))))
+  by_cases h20 : x < 20
+  · exact rsum_heap_ne_r (rsum_heap_ne_l ((L Lo).wordR_some hi.w.blk
+      ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
+  have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (0, x) ≠ none := fun r hr => by
+    change up (pts (bPtr.add 20) 4 _) r at hr
+    obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
+    refine (up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩
+    · show 20 ≤ x; omega
+    · rw [hbs]; show x < 20 + 4; omega
+  by_cases hfr : (L Lo).Free G
+  · exact rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_l (hcnt _ (hF hfr).1)))
+  · obtain ⟨u, hu'⟩ := Classical.not_forall.mp hfr
+    have hh : ((L Lo).ph (G u)).held = true := Classical.byContradiction fun h => hu' (absurd · h)
+    have hut : u ≠ t := fun e => by rw [e, hg] at hh; cases hh
+    obtain ⟨hus, hj⟩ := hi.ht (t := u) fun e => by rw [e] at hh; cases hh
+    refine rsum_heap_ne_l (partsBut_sub hR hus hut _ ?_)
+    rw [FLock.own_live hj]
+    exact rsum_heap_ne_r (hcnt _ (hi.res u hh))
+
+/-- **A step on the caller's part keeps `U`** (`FLock.PartStep`, `Fits.pstep`), at the rest with
+the event word's new cells (`PartStep.word`): a thread that is `gone` for the lock (a finished task
+that still sets the event) writes no byte of the `Tally` (`frame_tally`). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : (L Lo).PartStep t G rX m G' m')
+    (hu : U Lo G rX m) : ∃ rX', Res.Sim rX' rX ∧ U Lo G' rX' m' := by
+  obtain ⟨rY, hrX, hY⟩ := Rest.split (fun _ => ev_box) hu.rest
+  subst hrX
+  obtain ⟨r, hc, -, hi, hfs, hG, hcW, -, hh, hi', hsim⟩ := hs.word hu.ev
+  have hng : (G t).1.ph ≠ .gone ∨
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none := by
+    by_cases hgo : (G t).1.ph = .gone
+    · obtain ⟨-, -, -, -, _, hf, hs', -⟩ := hs
+      exact .inr ⟨_, _, hs', fun x hx =>
+        frame_tally hu hi hf (by show (G t).1.ph.held = false; rw [hgo]; rfl) hx⟩
+    · exact .inl hgo
+  subst hG
+  exact ⟨_, hsim, U_own_native hu hY hng hc hfs.cells hcW hh hi'⟩
+
+/-- **The protocol has the lock**, for the threads that run its code (`ok`). -/
+theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
+  .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
+    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fitsL with
@@ -1033,13 +1080,11 @@ theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fit
   ok_calm _ _ _ h := h.elim
   kstep := by
     intro t G rX m G' rX' m' hs hu
-    rcases hs with hs | hs
-    · rcases hs with ⟨W, rY, rfl, rfl, rfl, hY, hI,
-        ⟨p, q, h, ⟨hlq, rfl, hs, hN⟩, hwL, rfl⟩ | ⟨r, hout, hi, hc, hs, hcW, -, hh, hL, rfl⟩⟩
-      · exact estep G rY m m' t p q hlq hu hY hs hN hwL hI
-      · exact U_own_native hu hY
-          (fun h => absurd ((show (L Lo).ph (G t) = .gone from h).symm.trans hout) (by decide))
-          hc hs.cells hcW hh hL
-    · exact tickStable t G rX m G' rX' m' hs hu }
+    rcases hs with ⟨W, rY, rfl, rfl, rfl, hY, hI,
+      ⟨p, q, h, ⟨hlq, rfl, hs, hN⟩, hwL, rfl⟩ | ⟨r, hout, hi, hc, hs, hcW, -, hh, hL, rfl⟩⟩
+    · exact estep G rY m m' t p q hlq hu hY hs hN hwL hI
+    · exact U_own_native hu hY
+        (.inl fun h => absurd ((show (L Lo).ph (G t) = .gone from h).symm.trans hout) (by decide))
+        hc hs.cells hcW hh hL }
 
 end Threadsync.WG

@@ -14,13 +14,6 @@ namespace Lists.Append.Growth
 
 open Zig
 
-private theorem value (x : BitVec 64) :
-    Zig.addSat false x (x / 2#64 + 32#64) = BitVec.ofNat 64 (fromLength.growTo x.toNat) := by
-  apply BitVec.eq_of_toNat_eq
-  rw [step_value, BitVec.toNat_ofNat]
-  change _ = Min.min (x.toNat + (x.toNat / 2 + 32)) (2 ^ 64 - 1) % (2 ^ 64)
-  rw [Nat.mod_eq_of_lt (by omega)]
-
 open Lists.Open.V0_15_2.H_6c696e7578 in
 def linux0152 : Code where
   toGrowth := ofCall array_list_Aligned_u32_null_growCapacity

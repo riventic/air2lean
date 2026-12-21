@@ -259,8 +259,8 @@ def impl : MutexImpl Tgt where
   c := C.st.c
   lock_pre := payUnmetered
   lock_post := keepPart
-  lock_unmetered_pre _ _ hu := hu
-  lock_unmetered_post _ _ _ _ hr := hr
+  lock_plain_pre _ _ := payUnmetered_plain
+  lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource := C.lock_wp_resource
   unlock_wp := C.unlock_wp
 

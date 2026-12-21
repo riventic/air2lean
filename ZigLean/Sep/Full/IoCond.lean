@@ -660,7 +660,7 @@ def innerPost (P : Proto Tgt γ) (L : FLock γ) (C : FCond γ) (t : ThreadId) (g
 
 theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hplain : (L.part g).Plain)
     (i jr : Nat) (e : BitVec 32) (D : Nat) (io : Io) (s : X.σ)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (h : X.innerInv P L C t g i jr e D s G m d) :
     P.WP t ((X.inner C.S.ptr io L.ptr).run s) (fun r G' m' d' =>
@@ -673,7 +673,7 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
   refine WP.bind ?_
   show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
   refine WP.bind (hC.wp_tick_unmetered hi hc (by rw [gR_lph hC]; decide)
-    (by simpa only [gR, hC.lpart, L.part_set] using hu) fun m₀ hc hi => WP.pure' ?_)
+    (by simpa only [gR, hC.lpart, L.part_set] using hplain.unmetered) fun m₀ hc hi => WP.pure' ?_)
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hps, s_sig]
   by_cases hs : b.toNat / 65536 = 0
   · -- no signal: back to the futex wait
@@ -697,7 +697,8 @@ theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       rw [gR_out hC hgx] at hi₁
       simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, StateT.run_bind]
       refine WP.bind (WP.callC (WP.mono ?_ (X.M.lock_wp hC hcost rfl hLc t _
-        (L.ph_set _ _ _) ((hC.ok_set _ _ _).mpr hok) trivial (by simpa only [L.part_set] using hu)
+        (L.ph_set _ _ _) ((hC.ok_set _ _ _).mpr hok) trivial
+        (by simpa only [L.part_set] using hplain)
         io G₁ m₁ k hi₁)))
       rintro _ G₂ m₂ d₂ ⟨hd₂, hc₂, rL, hi₂⟩
       rw [L.set_set] at hi₂
@@ -729,7 +730,7 @@ def outerPost (P : Proto Tgt γ) (L : FLock γ) (g : γ) (t : ThreadId) (D : Nat
 
 theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (jr : Nat) (D : Nat) (io : Io)
+    (hplain : (L.part g).Plain) (jr : Nat) (D : Nat) (io : Io)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
@@ -747,7 +748,7 @@ theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   refine WP.bind ?_
   show P.WP t (ConcM.liftMem Zig.tick >>= fun a => pure (a, s)) _ _ _ _
   refine WP.bind (hC.wp_tick_unmetered hi hc (by rw [gR_lph hC]; decide)
-    (by simpa only [gR, hC.lpart, L.part_set] using hu) fun m₀ hc hi => WP.pure' ?_)
+    (by simpa only [gR, hC.lpart, L.part_set] using hplain.unmetered) fun m₀ hc hi => WP.pure' ?_)
   simp only [StateT.run_bind, StateT.run_get, pure_bind]
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
   dsimp only
@@ -769,7 +770,7 @@ theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   rw [FCond.afterRead, gR_set] at hi₃
   simp only
   refine WP.bind (WP.mono ?_ (WP.loop _ _ (X.innerInv P L C t g i' jr v d) (fun _ => 0)
-    (X.innerPost P L C t g i' jr v d) (X.inner_body hC hcost hLc t g hgx hok hu i' jr v d io) _
+    (X.innerPost P L C t g i' jr v d) (X.inner_body hC hcost hLc t g hgx hok hplain i' jr v d io) _
     G₃ m₃ k₃ ⟨by omega, hc₃, by rw [X.ep_setPrev, X.ep_setEp], b, X.prev_setPrev _ _, hb, hi₃⟩))
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, hc₄, ⟨rfl, hep₄, hi₄⟩ | ⟨rfl, rL, hi₄⟩⟩
   · rw [← hep₄] at hi₄
@@ -786,7 +787,7 @@ theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
 holding the mutex again. -/
 theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
-    (hgh : L.ph g = .holds) (hok : ok g) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
+    (hgh : L.ph g = .holds) (hok : ok g) (hplain : (L.part g).Plain)
     (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
@@ -828,7 +829,7 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
   rw [← hC.set_l] at hi₃
   refine WP.mono ?_ (WP.loop _ _ (X.outerInv P L C t g jr d) (fun _ => 0) (X.outerPost P L g t d)
-    (X.outer_body hC' hcost hLc t g hgx hok hu jr d io hlive) _ G₃ m₃ d₃
+    (X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hlive) _ G₃ m₃ d₃
     ⟨by omega, hc₃, i, by rw [X.ep_setEp]; exact hi₃⟩)
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, rfl, hc₄, rL, hi₄⟩
   show P.WP t (fin X.done) _ G₄ m₄ d₄
@@ -836,7 +837,7 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   exact WP.pure' ⟨by omega, rfl, hc₄, rL, hi₄⟩
 
 /-- **`Io.Condition.waitUncancelable`**, through either shape of its core (`WaitShape`). -/
-theorem wait_wp_unmetered (hC : C.Fits L P U ok)
+theorem wait_wp_plain (hC : C.Fits L P U ok)
     (hcost : P.cost = none) {p q : Ptr} (hp : p = C.S.ptr) (hq : q = L.ptr) (hLc : L.c = X.M.c)
     (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat)
@@ -846,11 +847,11 @@ theorem wait_wp_unmetered (hC : C.Fits L P U ok)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
+    (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
     P.WP t (X.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp hq
-  have hcore := X.core_wp hC hcost hLc t g hgx hgh hok hu io G m d hroom hent hlive hi
+  have hcore := X.core_wp hC hcost hLc t g hgx hgh hok hplain io G m d hroom hent hlive hi
   cases X.wait_eq with
   | direct h =>
     rw [h]
@@ -884,11 +885,11 @@ theorem wait_wp_resource (hC : C.Fits L P U ok)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
-    (hu : payUnmetered t (L.part g)) (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
+    (hu : plainPart t (L.part g)) (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (X.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r' rL, keepPart t (L.part g) r' ∧
         P.inv (upd G' t (L.set (L.setPart g r') .holds rL)) m') G m d := by
-  refine WP.mono ?_ (X.wait_wp_unmetered hC hcost hp hq hLc t g hgx hgh hok
+  refine WP.mono ?_ (X.wait_wp_plain hC hcost hp hq hLc t g hgx hgh hok
     io G m d hroom hent hlive hu hi)
   rintro _ G' m' d' ⟨hd, hcur, rL, hi'⟩
   exact ⟨hd, hcur, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
@@ -902,9 +903,9 @@ def impl : CondImpl Tgt where
   signal := X.signal
   broadcast := X.broadcast
   c := X.M.c
-  wait_pre := payUnmetered
+  wait_pre := plainPart
   wait_post := keepPart
-  wait_plain_pre _ _ := payUnmetered_plain
+  wait_plain_pre _ _ h := h
   wait_plain_post _ _ _ _ hr := hr
   signal_pre := payUnmetered
   signal_post := keepPart

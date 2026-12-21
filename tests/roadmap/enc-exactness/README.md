@@ -1,7 +1,7 @@
 # Encode/decode exactness
 
 The regressions of [`docs/architecture-audit/enc-exactness.md`](../../../docs/architecture-audit/enc-exactness.md)
-(BUG-1, integers with padding bits) and
+(BUG-1, integers with padding bits; BUG-3, `?E` at a padded error width) and
 [`docs/architecture-audit/model-handle-bytes.md`](../../../docs/architecture-audit/model-handle-bytes.md)
 (BUG-2, the bytes of a `std.mem.Allocator`). Every value <-> bytes pair of the model is exact or
 `.unspecified`: the model never reads a value from bits that native code leaves open.
@@ -10,6 +10,9 @@ The regressions of [`docs/architecture-audit/enc-exactness.md`](../../../docs/ar
 |---|---|
 | `enc_exactness.zig` | Integers with padding bits (`i10`, `u24`, `i24`, an `enum(u24)`) read from bytes their own store did not write, stored over other bytes, and round-tripped; a `bool` byte. Compiles on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 |
 | `opaque_bytes.zig` | An allocator's `vtable` word read as a `u64` |
+| `opt_error.zig` | BUG-3: a `?E` and an `E!void` in memory at a 6-bit error width (`--error-limit 63`); rejected for 0.17.1 with the LLVM backend, translated for 0.14.1–0.16.0 and for 0.17.1 relabelled to the self-hosted x86_64 backend |
+| `EncExactness/<version>/{OptError,OptErrorModel}.lean` | 0.14.1–0.16.0: the retained translation of `opt_error.zig` and its kernel-checked results (written for 0.16.0, the others renamed) |
+| `opt_error_native.zig`, `opt_error_main.c`, `expected/opt-error-<version>-<arch>-<mode>.txt` | The native program of `opt_error.zig` (an object with a C `main`: `std`'s start code does not compile at a 6-bit error width) and its outputs; 0.17.1 ReleaseSafe prints `sameOptAndErr: 0x0`, the counterexample |
 | `air/<version>/{enc_exactness,opaque_bytes}/` | Patched-compiler exports (x86_64-linux, baseline, ReleaseSafe), declared in `exports.json` and pinned by `exports.lock.json` (`scripts/fixture-exports.py`) |
 | `EncExactness/<version>/{Gen,Opaque}.lean` | Their retained translations (`<version>` as a name: `V0_17_1`) |
 | `EncExactness/<version>/Model.lean` | Kernel-checked results (`decide +kernel`) of each version's translations, then `main` prints `native.zig`'s lines. Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit) |

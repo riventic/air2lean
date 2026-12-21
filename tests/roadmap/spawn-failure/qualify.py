@@ -56,9 +56,14 @@ def project_integration(gate, destination, air, profile, translator, direct):
         files.append(FIXTURE / "source-group.lean")
     for path in files:
         shutil.copyfile(path, inputs / path.name)
-    # fresh_linux_profile adds the AIR schema for generated-header comparisons;
-    # the project profile contains exactly the producer's target-profile fields.
-    manifest_profile = {key: value for key, value in profile.items() if key != "schema"}
+    # The project profile is the producer's profile object exactly as the AIR carries it
+    # (project.py compares it field for field, so it includes the linkage fields `link_libc` and
+    # `link_mode` that a current exporter records and `fresh_linux_profile` drops from the
+    # generated-header profile). It must agree with that normalized profile on every other field.
+    manifest_profile = json.loads(sorted(air.glob("*.json"))[0].read_text())["profile"]
+    if {k: v for k, v in manifest_profile.items() if k not in ("link_libc", "link_mode")} != \
+            {k: v for k, v in profile.items() if k != "schema"}:
+        raise RuntimeError("project profile differs from the fresh AIR profile")
     (inputs / "profile.json").write_text(json.dumps(manifest_profile, indent=2) + "\n")
     manifest = {"schema": 1, "profile": "profile.json", "float_semantics": "ieee",
                 "source_closure": ["spawn_failure.zig"],
@@ -368,7 +373,11 @@ class Gate:
         text = logfile.read_text(errors="replace")
         if code != expected or (marker is not None and marker not in text):
             step["status"] = "failed"
-            raise RuntimeError(label + ": wrong exit or missing evidence marker")
+            # The command's own diagnostic is the evidence of why it failed: show its start (JSON
+            # reports list `diagnostics` first) and end.
+            shown = text if len(text) <= 6000 else text[:4000] + "\n[...]\n" + text[-2000:]
+            raise RuntimeError(label + ": wrong exit (%s, expected %s) or missing evidence marker; output:\n%s"
+                               % (code, expected, shown))
         if expected != 0 and any(": error:" in line or line.startswith("error:") for line in text.splitlines()):
             step["status"] = "elaboration_failed"
             raise RuntimeError(label + ": compilation failure is not a mutation detection")

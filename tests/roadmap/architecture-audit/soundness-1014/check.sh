@@ -55,8 +55,16 @@ if wanted F2-contract-fee-false; then
   open=1
 fi
 lean_case S5-futex-wake-count futex-wake/WakeCount.lean
-# Finding 4, step D3: `FLock.Fits` admits a `U` that the translated wait's stack push breaks.
-lean_case S6-D3-stack-step futex-wait/StackStep.lean
+if wanted S6-D3-stack-step; then
+  # Finding 4, step D3: `FLock.Fits` admitted a `U` that the translated wait's stack push breaks.
+  # Fixed by `Fits.pstep` (`FLock.PartStep`): the positive regression must elaborate, and the
+  # old proof stated with the new obligation must not.
+  if ! lake env lean "$here/futex-wait/StackStepCovered.lean"; then
+    echo "S6-D3-stack-step: FAILED -- the stack-push regression did not elaborate" >&2
+    exit 1
+  fi
+  lean_case S6-D3-stack-step futex-wait/StackStep.lean
+fi
 if wanted S6-futex-primitive; then
   # The corrected cases are positive regressions: one that fails to elaborate never means fixed.
   # The std hand rows' scope (finding 4, `#s6-hand-rows`) is S5-futex-wake-count's case.

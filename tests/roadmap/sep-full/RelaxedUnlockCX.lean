@@ -142,7 +142,7 @@ def P : Proto Unit (FLG × Unit) where
 theorem fits : L.Fits (FPrim.empty _) P (fun _ _ _ => True) (fun _ => True) :=
   FLock.Fits.ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h) (fun _ h => h)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => trivial)
-    (fun _ _ _ _ _ _ _ _ _ => trivial)
+    (fun _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
     (fun _ _ _ _ _ _ => FLock.NoGather.of_R L fun _ => resR_unshared)
 
 /-- `Io.Mutex`'s states of the word. -/

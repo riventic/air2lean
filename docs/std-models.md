@@ -95,15 +95,37 @@ the macOS and aarch64-linux ones differ in `f80ToF64`. Its theorems are about `t
 `bits32`, and `Proofs/Floatconv/Conv.lean` states and proves them once over the code of the two
 functions (`Conv.ToByte`, `Conv.Bits32`), naming no translation. `Proofs/Floatconv/Proofs.lean`
 proves the two code facts for the public translation and `Proofs/Floatconv/ConvCases.lean` for
-each of the six cases with their own translation. Variants and Floatops are not enrolled
-(engine-ledger rows `variants-shape-case` and `floatops-linux-export`).
+each of the six cases with their own translation.
+
+Variants is enrolled with its four Linux cases (0.17.1, 0.16.0, 0.15.2 and 0.14.1; complete
+x86_64-linux exports in `tests/golden/<version>/variants/air-linux`). The 0.14.1 case has its
+own `scale` (`tests/golden/0.14.1/variants/Gen.lean`: the payload fields of `rect` are written
+before the retag). The theorems of `Proofs/Variants/Proofs.lean` name no definition over the
+module's generated types: `scale` is one `FTotalTriple` per field of `Shape`, over the payload
+as `BitVec`s, walked by `fsym`, and the rest evaluate a function on each value. So
+`Proofs/Variants/ProofsCases.lean` states them again with the same text over the 0.14.1 case
+module, and `fsym` walks that case's own `scale`. The theorems over specifications defined on
+the public module's types (`nextSpec`, `areaNat`, the loops `advance` and `totalArea`) are in
+`Proofs/Variants/Specs.lean`, proved over the public translation only and not listed, until
+`fsym` walks them (engine-ledger row `variants-specs-fsym`).
+
+Floatops is enrolled with twelve cases: 0.14.1, 0.15.2, 0.16.0 and 0.17.1 on macOS, x86_64-linux
+(complete baseline-CPU exports in `tests/golden/<version>/floatops/air-linux`) and aarch64-linux.
+The other eleven case translations differ from the public one (0.16.0, x86_64-linux) in `op16` …
+`op128` (0.14.1 and 0.15.2 also in `divExact64`). `Proofs/Floatops/Ops.lean` states the theorems once over the code of these
+functions and the target and profile (`Floatops.Code`); `Proofs/Floatops/Proofs.lean` proves
+`Code` for the public translation and `Proofs/Floatops/ProofsCases.lean` for each case, with its
+own target, `f128` profile and `@mulAdd` profile.
 
 Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
 exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
 the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
 and no proof is stated over it: the Lists proofs are over the open-allocator translation
-`Proofs/Lists/Open.lean`, which is not a golden case, so `Proofs/Lists/Append.lean` keeps its
-`when_defined` blocks (engine-ledger row `lists-open-cases`). Layout is not enrolled
+`Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
+once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
+the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
+(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs are still checked over the
+other translations by replacing `Open.lean` (engine-ledger row `lists-open-cases`). Layout is not enrolled
 (row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
 (row `threadsync-code-cases`).
 
@@ -579,9 +601,9 @@ The table above was first written against 0.17.0's std. The 0.17.1 hashes were r
 
 `mem.Allocator.dupeZ` (translated from its AIR for `lists`) is gone in 0.17.0; `examples/lists` calls `dupeSentinel(u8, xs, 0)` there. 0.17.1's `ArrayListUnmanaged` has a new `pointer_stability: debug.SafetyLock` field (8 more bytes in ReleaseSafe) whose methods `examples/lists/filter-0.17.1` translates; the AIR goldens are per version (`tests/golden/{0.15.2,0.16.0,0.17.1}/lists`, since 0.17.0 has no `dupeZ` instance to inherit).
 
-`Proofs/Lists/Append.lean` (`append` for every allocator, over the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `tests/roadmap/interfaces/check.sh` translates the other versions) uses one header constructor `hdrVal`. `tests/roadmap/interfaces/ListHeader.lean` checks its fields against each translation, including the unlocked `pointer_stability` in 0.17.1.
+`append` for every allocator is stated once over `ArrayListCode` (`Proofs/Lists/AppendCode.lean`): the header as a function `hdr ptr len cap` of its ownership fields, the growth request and per-function contracts, which each instance proves by `fsym` on its own code (`Proofs/Lists/Append.lean` for the open-allocator translation `Proofs/Lists/Open.lean`, which is 0.17.1's; `Proofs/Lists/AppendCases.lean` for the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases, generated from the public instance by `scripts/gen-integrity.py write-instances`). `tests/roadmap/interfaces/ListHeader.lean` checks each instance's complete header constructor, including the unlocked `pointer_stability` in 0.17.1.
 
-The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 takes the current capacity and a minimum. Its loop reaches the minimum for a full list in one round (`growCapacity_step`). Zig 0.16.0 and later take the requested length alone. `Proofs/Lists/GrowthCases.lean` proves the formula against all three translated functions. Only the 0.15.2 loop lemmas still need `when_defined` in `Append.lean`.
+The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 takes the current capacity and a minimum, Zig 0.16.0 and later the requested length alone. `Proofs/Lists/GrowthCases.lean` proves the exact value of each translated function on a full list (`Growth.Code.run`: the 0.15.2 loop returns after one round), and `Growth.Code.step` is the rule `fsym` applies at each case's call, where the walk derives `n = c + 1` from the full list.
 
 `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded,Policy}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees; 0.14.1: `Linked` and `Bounded` only, [interfaces.md](interfaces.md#the-list-proofs-over-older-zig-versions)).
 

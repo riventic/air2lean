@@ -17,7 +17,9 @@ A compiler-rt label lists the Zig versions it holds for, e.g.
 Every label also lists the target profiles whose float rules it holds for (`targets`, a
 sorted subset of `aarch64-linux`, `aarch64-macos` and `x86_64-linux`; `docs/floats.md` §Targets). A theorem
 about a model function used by both targets' translations, or about a translation for each
-target (e.g. `op16_spec`, which reads the target off `Gen.lean`), lists both. A theorem whose
+target (e.g. `Floatops.Code.op16_spec`, stated for every `FloatTarget`, and the listed
+`op16_spec`, which every floatops case derives word for word), lists both. Each case theorem in
+`Proofs/Floatops/ProofsCases.lean` lists its own case's version and target. A theorem whose
 statement holds for one target's translation only names that target in a premise and lists
 only it: `op80_spec` (`floatopsTarget = .x86_64`, the x87) lists `x86_64-linux`,
 `op80_spec_aarch64` (`floatopsTarget ≠ .x86_64`, soft-float `f80`) lists both aarch64 targets. A theorem that names a

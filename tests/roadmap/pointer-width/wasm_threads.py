@@ -18,7 +18,8 @@ single-thread executions are all its executions.
 `check-threaded WASM` is the control: the module has a shared memory and atomic instructions
 (the detector sees what it is meant to exclude).
 
-Standard library only; `wasm-objdump` is needed for `atomic_instructions`.
+Standard library only; `wasm-objdump` (wabt: PATH, else `scripts/wabt.sh install`) is needed for
+`atomic_instructions`.
 """
 from __future__ import annotations
 
@@ -127,11 +128,24 @@ def inspect(path: Path) -> dict:
             "target_features": features}
 
 
+def find_objdump() -> str:
+    """`wasm-objdump` on PATH, else the pinned wabt that `scripts/wabt.sh install` keeps (no root)."""
+    found = shutil.which("wasm-objdump")
+    if found is None:
+        pinned = subprocess.run([str(Path(__file__).resolve().parents[3] / "scripts/wabt.sh"), "path"],
+                                capture_output=True, text=True)
+        if pinned.returncode == 0:
+            found = shutil.which("wasm-objdump", path=pinned.stdout.strip())
+    if found is None:
+        raise SystemExit("wasm_threads.py: wasm-objdump (wabt) is needed to list the instructions: "
+                         "install wabt with the system package manager, or run scripts/wabt.sh install "
+                         "(pinned release, sha256-checked, no root)")
+    return found
+
+
 def atomic_instructions(path: Path) -> dict:
     """Mnemonic -> count of the atomic instructions in the code section (`wasm-objdump -d`)."""
-    objdump = shutil.which("wasm-objdump")
-    if objdump is None:
-        raise SystemExit("wasm_threads.py: wasm-objdump (wabt) is needed to list the instructions")
+    objdump = find_objdump()
     out = subprocess.run([objdump, "-d", str(path)], check=True, capture_output=True, text=True).stdout
     counts: dict = {}
     for line in out.splitlines():

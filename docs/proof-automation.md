@@ -1,7 +1,8 @@
 # Proof automation: the symbolic executor `fsym`
 
 `fsym` proves a triple about generated code in the full-state logic (`FTotalTriple P c Q`,
-`FTriple P c Q` or `L.T P c Q` for any `FLogic`, [sep-full-state.md](sep-full-state.md)), or
+`FTriple P c Q` or `L.T P c Q` for any `FLogic`, [sep-full-state.md](sep-full-state.md)), an
+error outcome (`FErrTriple E P c Q`, §Error outcomes), or
 about a concurrent function read in the caller's thread (`CTriple P x Q`), by walking the
 program. A proof about a module supplies its invariant and the statement, and
 nothing else: the generated code is walked by general rules from the library (CLAUDE.md,
@@ -96,6 +97,9 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
+* `ZigLean/Sep/Full/ErrTriple.lean`: the error-outcome judgment `FErrTriple`, its structural
+  rules, the rules of the commands that throw and the structural steps of its backend (`Er.*`;
+  §Error outcomes).
 * `ZigLean/Sep/Full/AutoWP.lean`: the library's rules of a thread's run in a protocol
   (`Proto.WP`: `MemM` segments of a thread that owns its part, `spawn`, `join`; §A thread's run
   in a protocol).
@@ -423,7 +427,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   size fact), joining adjacent regions where needed (a region that a part of `Q` has claimed is
   not joined again). When the final match lacks an atom for an existential goal, the planner
   restores the original assignments and retries once. On that retry it defers ambiguous
-  matches until unique matches have had a chance to constrain their witnesses. This bounded
+  matches until unique matches have had a chance to constrain their witnesses. It retries only
+  when a witness was taken while a later state atom of a compatible head was untaken: otherwise
+  the retry would take the same atoms and fail the same way. This bounded
   search can still miss a solution that needs backtracking. The kernel checks the entailment.
   **Planning order**: the unknown bytes of a
   region of `Q` with a size fact are assigned by the region planner from the state's current
@@ -624,6 +630,33 @@ Regressions: `tests/roadmap/sep-auto/SepAuto/Threads.lean` (the former hand-writ
 thread logics; `const` reads; the rejected store to unowned bytes; a packed struct stored into
 an owned word, `packedWord`; §Bridges: one step's post, a `free` among two blocks of one size).
 
+## Error outcomes (`FErrTriple`)
+
+A total triple with an error postcondition, `FErrTriple E P c Q` (sep-full-state.md §Error
+outcomes, `ZigLean/Sep/Full/ErrTriple.lean`), is walked like a total sequential goal, in the
+backend `Bk.err` whose logic argument is the error predicate `E`, by the `Er.*` counterparts of
+the structural steps (`Er.step`, `Er.stepAll`, `Er.ret`, `Er.ex_sep`, `Er.lift_sep`, `Er.pre_eq`,
+`Er.pre_eupd`, `Er.pre_mfact`, `Er.of_false`, `Er.join_l`/`join_r`, `Er.bind_pure`):
+
+* **Total rules** of a command are steps (`Er.step`: `FErrTriple.ofTotal`); a rule over any
+  `FLogic` is taken in `FLogic.total`. Partial and thread rules are not.
+* **Error rules** (`@[fsym]` with an `FErrTriple` conclusion, its postcondition `⟪False⟫`): a
+  command that throws, taken with the goal's error predicate (`Er.stepE`) and only in an error
+  goal: a store into a `const` global (`FErrTriple.store_cpts`, `store_cbytesAt`), bits that are
+  no packed value (`packedOfBits_invalid`), a failing index check (`checkIndex_oob`). The step's
+  continuation has the fact `False` and closes at once.
+* **A `throw e`** closes its branch by `Er.throw` when `E e` is proved (by `rfl`, `decide` or the
+  arithmetic solver); otherwise it must be unreachable, as in every other backend, so a wrong
+  error is not proved. A return is planned against `Q` as usual: in an error claim
+  (`Q := fun _ => ⟪False⟫`) it must be unreachable, so a function that returns is not proved.
+* **Not yet**: a loop (`loopRuleOf` has no error rule) and a recursive group (`recRoot?`) stop the
+  walk there (fail closed).
+
+Regressions: `tests/roadmap/sep-auto/SepAuto/Errors.lean` (a bounds check, a store into a `const`
+global, a failing index check, a step of a total rule before the error; a function that returns,
+a wrong error, a store into owned bytes and an index in range rejected, and two claims refuted in
+the kernel). Users: Layout's `writeTable_illegal_spec`, `ctlSum_illegal_spec`, `applyOp_oob_spec`.
+
 ## A thread's run in a protocol (`Proto.WP`)
 
 `fsym` also walks `P.WP t x Q G m n` (`ZigLean/Conc/Logic.lean`, the one concurrent logic of
@@ -818,13 +851,13 @@ stack block and its fields, `block_fields`; the facts of the steps' runs, `run_f
 `bool_case`; a conjunction's part again, `and_retry`; a protocol's start at `main`'s spawn from
 `FOwned.start0_facts`, backwards with a caller's run lemma for the fork and the `init`
 equation, `main_start`, and forwards, `main_start_ex`), the
-`main` walks of `Proofs/Sync/{Mutex,Handoff,SnapshotCache}.lean` and
+`main` walks of `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/SnapshotCache/Client.lean` and
 `Proofs/Threadsync/{Mutex,Handoff}.lean`, and `WPMutex.lean` (the generated `Io.Mutex` of
 `examples/iogroup`: `lock`, `unlock` and the lock loop's body for every protocol with the lock,
 the statements of `Proofs/Iogroup/Lock.lean`; 3 `fsym` calls for the 25 hand steps of the
 hand walk) and `WPHold.lean` (the lock holder's loads and stores by `FLock.Fits.wp_hold` with the
 holder's next places, `U` by the protocol's lemma backwards, a bound forwards; its clients are
-the walks of `Proofs/Sync/{SnapshotCache,Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
+the walks of `Proofs/SnapshotCache/Client.lean`, `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
 and `Proofs/Iogroup/Counter.lean`). Limits: a segment's post is inferred at its first return (a segment with branches
 whose states differ needs the caller's rule for it); a protocol's ghost update at a stop is
 the protocol's rule (its `Fits` lemmas), not inferred.
@@ -1054,7 +1087,7 @@ body `B`, named by their part.
   precondition assigns. A fact of the precondition that only the whole plan determines (an
   existential's witness fixed by a later atom) is proved by arithmetic once it is determined.
 * An invariant that does not hold at the entry (no plan, or a plan that leaves an unknown), after
-  the views and the rebase of a literal pointer for the atoms its plan wanted, stops the walk at
+  the views of the atoms its plan wanted, stops the walk at
   the loop (report reason `invariant_not_established`, condition `loop_entry`). A registration
   that does not fit the loop (no `B.meas` in a total logic, a parameter of `B.meas` or `B.post`
   that `B.inv` does not have or has with another type) is an error. The step's side goals that the walk does

@@ -12,17 +12,20 @@ timeout, then calls `futex_4arg`. The Linux `Thread.Mutex.lock` reaches it from 
 at the lock place `spin` (`FutexImpl.lockSlow`).
 
 `MutexImpl.lock_wp_resource` promises `lock` for every protocol `P` with `L.Fits K P U ok`.
-`Fits` keeps `U` over the lock's own steps (`stable`: an `L.Step` keeps the block count,
-`LockWord.Step.bsize`), over stops (`atStop`) and over the caller's ticks (`kstep` with
-`FLock.PartTick`, decision 2026-11-24), but over no other step of the caller on its own part.
-So `U₀ N` ("there are `N` blocks") meets every obligation of `Fits` on `U` (below), and a
+`Fits` kept `U` over the lock's own steps (`stable`: an `L.Step` keeps the block count,
+`LockWord.Step.bsize`), over stops (`atStop`) and over the caller's ticks (`kstep` with the
+tick-only `FLock.PartTick`, decision 2026-11-24), but over no other step of the caller on its own
+part. So `U₀ N` ("there are `N` blocks") met every obligation of `Fits` on `U` (below), and a
 successful `allocStack` breaks it: under such a protocol `P.inv` fails after the push, so the
-translated lock cannot meet the contract. The hand row hid the push.
+translated lock could not meet the contract. The hand row hid the push.
 
-The file elaborates while `Fits` admits such a `U` (finding open). Generalizing `PartTick` to
-every framed step of the caller on its own part (a stack block's `allocStack`, stores, loads and
-`free`, as the event's and the condition's `ownAt` steps already are) makes `U₀_tick` (stated
-with that obligation) fail, and flips the case.
+**Fixed** (maintainer decision 2026-12-21, option (A)): `Fits.pstep` keeps `U` over every framed
+step of the caller on its own part (`FLock.PartStep`; a stack block's `allocStack`, stores, loads
+and `free`, and the ticks). `U₀_step` below, the old tick proof stated with that obligation, no
+longer elaborates: after a `PartStep` the memory is any framed step's, which may add a block
+(`allocStack_breaks`). So the file fails to elaborate and the case prints `fixed`;
+`StackStepCovered.lean` is the positive regression (every protocol with the lock keeps its
+invariant over the push).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full
@@ -44,11 +47,13 @@ theorem U₀_stable (N : Nat) (G : ThreadId → γ) (rX : Res) (m m' : Mem) (t :
 theorem U₀_atStop (N : Nat) (G : ThreadId → γ) (rX : Res) (m : Mem) (t : ThreadId)
     (hU : U₀ N G rX m) : U₀ N G rX { m with current := t } := hU
 
-/-- `Fits.kstep` at a caller's tick (`FLock.PartTick`): the memory is the ticked one. -/
-theorem U₀_tick (N : Nat) (t : ThreadId) (G G' : ThreadId → γ) (rX rX' : Res) (m m' : Mem)
-    (hs : L.PartTick t G rX m G' rX' m') (hU : U₀ N G rX m) : U₀ N G' rX' m' := by
-  obtain ⟨-, -, -, -, -, -, -, rfl, -⟩ := hs
-  exact hU
+/-- `Fits.pstep` at a caller's step on its own part (`FLock.PartStep`), with the old tick proof:
+it no longer elaborates, since the step's memory is not the ticked one. -/
+theorem U₀_step (N : Nat) (t : ThreadId) (G G' : ThreadId → γ) (rX : Res) (m m' : Mem)
+    (hs : L.PartStep t G rX m G' m') (hU : U₀ N G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U₀ N G' rX' m' := by
+  obtain ⟨-, -, -, -, _, -, -, rfl, -⟩ := hs
+  exact ⟨rX, .refl _, hU⟩
 
 /-- **The translated wait's stack push breaks `U₀`**: a successful `allocStack 16 8` adds a
 block. -/

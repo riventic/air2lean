@@ -9,6 +9,125 @@
   },
   "theorems": [
     {
+      "name": "numInt_spec",
+      "module": "Proofs.Layout.Mem",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` (total correctness, one thread: `Mem.FSeq`) for every `p : Ptr` and `x : BitVec 32`: `pts p 4 (Num.int x)` (the bare union `Num` with its hidden safety tag, holding `int`) before, `numInt` returns `x` and keeps the value; any frame"
+    },
+    {
+      "name": "setNum_spec",
+      "module": "Proofs.Layout.Mem",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every `p : Ptr`, every old `Num` value `n` (any field active, also an undefined payload) and `x : BitVec 32`: `pts p 4 n` before, `setNum p true x` leaves `Num.int x` (tag and payload stored in the order each compiler emits them); any frame"
+    },
+    {
+      "name": "bump_ok_spec",
+      "module": "Proofs.Layout.Mem",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every `p : Ptr` and `x : BitVec 8`: the error union `ParseError!u8` holding `.ok x` at `p` before, `.ok (x + 1)` after (wrapping); any frame"
+    },
+    {
+      "name": "writeTable_illegal_spec",
+      "module": "Proofs.Layout.Mem",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .illegal)` (error outcome, one thread: `Mem.FSeq`) for every index `i < 3` and `v : u32`: the `const` table (global block 3, a `const` global) known before, `writeTable i v` (a store through `@constCast`) terminates and throws `.illegal` and nothing else; any frame"
+    },
+    {
+      "name": "headerLen_short_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every slice shorter than 8 bytes: `headerLen` owns and reads nothing and returns `null`; any frame"
+    },
+    {
+      "name": "headerLen_hdr_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every slice of at least 8 bytes whose first 8 hold an `extern struct` `Header` `h` (byte aligned) with the magic number: `headerLen` returns `h.len` and keeps the header; any frame"
+    },
+    {
+      "name": "headerLen_magic_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every slice of at least 8 bytes whose first 8 hold a `Header` `h` (byte aligned) with another magic number: `headerLen` returns `null` and keeps the header; any frame"
+    },
+    {
+      "name": "Flags.ofBits_toBits",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "pure equation for every `Flags` value (packed struct): through its byte and back is the identity"
+    },
+    {
+      "name": "Flags.toBits_ofBits",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "pure equation for every byte: it is the byte of the `Flags` value it decodes to"
+    },
+    {
+      "name": "Ctl.ofBits_toBits",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "pure equation for every `Ctl` value (packed struct with an enum field): through its byte and back is the identity"
+    },
+    {
+      "name": "Ctl.valid_iff",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "for every byte: it is a valid `Ctl` exactly when its mode bits (1 and 2) are not 3"
+    },
+    {
+      "name": "setMode_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "pure function equation for every byte `b` and `m : u2`: `setMode` replaces bits 2 and 3 of `b` with `m`"
+    },
+    {
+      "name": "applyOp_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "for every memory `m` and `x : u32`: the indirect calls through the table `ops` at indices 0, 1, 2 return `x * 2`, `x * x`, `x + 1` and leave `m` unchanged"
+    },
+    {
+      "name": "applyTwice_illegal",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "for every memory `m` and `x : u32`: a call through a pointer into block 3 (not a function) throws `.illegal`"
+    },
+    {
+      "name": "twice_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "for every memory `m` and `x : u32`: `twice` with the runtime function pointer `&square` or `&double` returns `x*x*(x*x)` or `x*2*2` and leaves `m` unchanged"
+    },
+    {
+      "name": "ctlSum_illegal_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .illegal)` (error outcome, one thread: `Mem.FSeq`) for every byte whose mode bits (1 and 2) are 3: owning nothing, `ctlSum` (its `@bitCast` to the packed `Ctl`) terminates and throws `.illegal` and nothing else; any frame"
+    },
+    {
+      "name": "applyOp_oob_spec",
+      "module": "Proofs.Layout.Proofs",
+      "example": "layout",
+      "scope": "sequential",
+      "domain": "`FErrTriple (· = .outOfBounds)` (error outcome, one thread: `Mem.FSeq`) for every index `i ≥ 3` and `x : u32`: owning nothing, `applyOp i x` (the bounds check of `ops[i]`) terminates and throws `.outOfBounds` and nothing else; any frame"
+    },
+    {
       "name": "swap_sep",
       "module": "Proofs.Pointers.Sep",
       "example": "pointers",
@@ -250,6 +369,76 @@
       "example": "vectors",
       "scope": "sequential",
       "domain": "every pair of `@Vector(4, u32)` values: the exact sum iff every lane fits"
+    },
+    {
+      "name": "Variants.lightOf_toBits",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Light` value: `lightOf` of its tag byte returns it"
+    },
+    {
+      "name": "Variants.prioValue_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Prio` value: `prioValue` returns its tag bits (signed `i8` tags -1, 0, 5)"
+    },
+    {
+      "name": "Variants.isUrgent_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Prio` value: `isUrgent` is `p == .high`"
+    },
+    {
+      "name": "Variants.area_undef",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every circle payload that a retag left undefined (MM-13): `area` throws `.unspecified`"
+    },
+    {
+      "name": "Variants.radius_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Shape`: a defined circle's payload, `.unspecified` for an undefined circle payload, `.panic` (`inactiveUnionField`) for every other field"
+    },
+    {
+      "name": "Variants.isRound_spec",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "pure function equation for every `Shape`, defined or not: `isRound` is whether its tag is `circle`"
+    },
+    {
+      "name": "Variants.scale_circle",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` (total correctness, one thread) for every frame `P` and every `r k : u32` with `r * k < 2^32` (no overflow): `scale` of a circle returns the circle `r * k`"
+    },
+    {
+      "name": "Variants.scale_rect",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `w h k : u32` with `w * k` and `h * k` below 2^32: `scale` of a rectangle returns the defined rectangle `(w * k, h * k)` (the retagged payload is undefined until both fields are written, MM-13)"
+    },
+    {
+      "name": "Variants.scale_square",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `a k : u32` with `a * k < 2^32`: `scale` of a square returns the square `a * k`"
+    },
+    {
+      "name": "Variants.scale_empty",
+      "module": "Proofs.Variants.Proofs",
+      "example": "variants",
+      "scope": "sequential",
+      "domain": "`FTotalTriple` for every frame `P` and every `k : u32`: `scale` of `empty` returns `empty`"
     },
     {
       "name": "Threads.Counter.parallelCounter_spec",
