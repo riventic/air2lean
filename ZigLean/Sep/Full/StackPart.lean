@@ -69,7 +69,7 @@ theorem alloc (r₀ : Res) (hpl : r₀.Plain) (ha : 0 < a) (hn : 0 < n) :
       fun q r h => by
         obtain ⟨A, h⟩ := sep_ex.mp h
         obtain ⟨b, h⟩ := sep_ex.mp h
-        obtain ⟨⟨h1, h2, h3⟩, h⟩ := sep_lift.mp (sep_assoc h)
+        obtain ⟨⟨h1, h2, -, h3⟩, h⟩ := sep_lift.mp (sep_assoc h)
         exact of h1 h2 h3 h)
 
 /-- The `free` of the block from a Plain part: the part is `r₀` again. -/
@@ -127,7 +127,7 @@ theorem alloc_sp {t S D : Nat} (R : FAssn) (ha : 0 < a) (hn : 0 < n)
   · intro q r h
     obtain ⟨A, h⟩ := sep_ex.mp h
     obtain ⟨b, h⟩ := sep_ex.mp h
-    obtain ⟨⟨hq, h0, hA⟩, h⟩ := sep_lift.mp (sep_assoc h)
+    obtain ⟨⟨hq, h0, -, hA⟩, h⟩ := sep_lift.mp (sep_assoc h)
     have he :
         (((up (bytesAt q A n .stack (Array.replicate n .undef)) ⋆ bext b n .stack) ⋆
           (cur t ⋆ (sp t S (D + stackCharge n a) ⋆ ent t (some b) D (stackCharge n a)))) ⋆ R) =

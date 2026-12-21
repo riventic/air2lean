@@ -342,11 +342,11 @@ theorem main_spec (σ : Placement) (lim : Option Nat) (d : Nat) :
     (by simp [mem0, Mem.ofGlobals]) (by rw [plainOwn_zero]; exact plain_intro)
     fun s1 m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨Al, kl, hA⟩ := hq₁
-  obtain ⟨⟨hlb, hl0, hAl⟩, hl⟩ := sep_lift.mp hA
+  obtain ⟨⟨hlb, hl0, -, hAl⟩, hl⟩ := sep_lift.mp hA
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     ho₁ hc₁ (by rw [ht₁]; simp [mem0, Mem.ofGlobals]) hl
     fun s3 m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
-  obtain ⟨Ar, kr, ⟨hrb, hr0, hAr⟩, F₂⟩ := FAssn.sep_ex_ex_lift hq₂
+  obtain ⟨Ar, kr, ⟨hrb, hr0, -, hAr⟩, F₂⟩ := FAssn.sep_ex_ex_lift hq₂
   simp only [plainOwn, upd_upd] at ho₂
   have htt₂ : m₂.threads = #[{ spawner := 0, joined := true }] := by rw [ht₂, ht₁]; rfl
   refine WP.bind ?_

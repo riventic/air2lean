@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 60 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 249 rows, 59 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -83,7 +83,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [p09-prefix-compare-test](#row-p09-prefix-compare-test) | the prefix comparison's test (`memcmp`: `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0`) stays a raw `subWrap … != 0#32` over two widened items in the walk, so no prefix rewrite meets it | P09 lane p09-search (prefix family, second instance; client compiler_rt `memcmp` of lane x01-libc, Zig 0.17.1 x86_64-linux; observed 2026-12-17 on branch claude/p09-search) | - | When closed: the generator reads the comparison (two loads at one index, a counter test, a side exit on their difference) as the prefix family's pair instance, `tests/roadmap/loop-tactics/search` gets a `std.mem.eql`/`memcmp` client with mutants, and lane x01-libc's compiler_rt `memcmp` proof uses the generated invariant. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [tuple-field-views](#row-tuple-field-views) | `fsym` has no field view of a tuple in memory: a load or store through a field pointer of a `pts` of a right-nested `Prod` with a tuple dictionary (`Zig.Enc.tupleCons`) has no rule | L07 lane l07-tuple17 (2026-12-17, PR #1146) | - | Nothing to delete: no workaround is in the tree (no tuple-specific tactic or rule was added); the fixture's evaluation proofs stay as differential checks. |
-| [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer | X01 lane x01-libc3 (2026-12-17, PR #1157) | - | No workaround to delete. Check that the first null test in `CLibc.entry` follows from stack allocation and that the same fact for a string literal follows from global placement (`Mem.ofGlobals`). The fixture evaluates concrete inputs only. A general client proof and proofs of the implementations remain open. |
 
 ## Closed rows
 
@@ -278,6 +277,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [drain-data-array](#row-drain-data-array) | Infer the element descriptors of an owned array of slices at a contract call |
 | [libm-legacy-key](#row-libm-legacy-key) | A legacy (schema 11) profile records no target, so its transcendental functions get the version's legacy key `"<ver> legacy (x86_64 reference model)"` (legacy-to-retire) |
 | [libm-key-libc-mode](#row-libm-key-libc-mode) | The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function |
+| [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer |
 
 ## Shared mechanisms
 
@@ -2902,9 +2902,9 @@ Deletion plan: Nothing to delete: no workaround is in the tree (no tuple-specifi
 <a id="row-alloc-addr-nonzero"></a>
 ### #alloc-addr-nonzero The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer
 
-Status: **open**. Requester: X01 lane x01-libc3 (2026-12-17, PR #1157).
+Status: **closed**. Requester: X01 lane x01-libc3 (2026-12-17, PR #1157).
 
-Progress: Open; reproducer tests/roadmap/c-libc/CLibc/Gen.lean (entry): strfns.c's `memset(buf, …)` coerces the stack buffer `char buf[16]` to `?*anyopaque` (`ptrToOptional`). With `FTotalTriple.ptrToOptional_of` (ZigLean/Sep/Full/Abi.lean: `AddrOf b A P`, `(A : Int) + q.off ≠ 0`) the side goal `A ≠ 0` has no fact: `FTriple.allocStack`/`allocStack'`/`alloc'` (ZigLean/Sep/Full/Block.lean) give `p.block = some b ∧ p.off = 0 ∧ A % align = 0` although the model only places a block at `0 < A` (`Mem.placeOk`, ZigLean/Mem/Basic.lean; `0 < A` in the placement lemmas of ZigLean/Mem/Lemmas.lean). Not an engine feature: a library statement that drops a fact the model guarantees.
+Historical note: Closed by PR #1305 (the preferred option, no new premise): `Mem.allocAddr_pos` (ZigLean/Mem/Lemmas.lean: a placed address is `fitOk`, the fallback after `Mem.top` is at least 4096, `allocOk` requires a budgeted stack block's LIFO fallback to be `fitOk`) and `Mem.globalPlace_pos`; every allocation rule's postcondition (`FTriple.alloc'`/`alloc`/`allocC`/`allocStack'`/`allocStack`/`allocStackDrop`/`allocStackC`, `FTotalTriple.allocStack_sp`, `rawAllocPost`, `fmallocPost`, a `threadlocal` instance `tlsInst`; the thread forms through `ofSeq`) states `0 < A ∧ A % align = 0`, and the globals at program start (`gblock`, `gblock_rest`, `Mem.ofGlobals_block`, `Mem.ofGlobals_kn`, `FAdmit.At.init_cbytesAt`) state `0 < A`. tests/roadmap/sep-auto/SepAuto/NonNull.lean: `CLibc.entry`'s first commands (the stack buffer, its undefined store, `ptrToOptional`), a heap block and a program-start global are decided by `fsym`; a pointer whose bytes give its address but no `0 < A` still leaves the goal. A walk of `CLibc.entry` itself passes the null test and the `memset` call. Not changed: `Future.slotAlloc_tt` (the runtime record, which no client code tests for null) keeps its statement (its proof projects the new conjunct away), and `fmmapPost` (mmap at `Mem.newAddr`, `Mem.newAddr_pos`). Earlier: the side goal `A ≠ 0` of `FTotalTriple.ptrToOptional_of` at strfns.c's `memset(buf, …)` (tests/roadmap/c-libc/CLibc/Gen.lean, entry) had no fact; not an engine feature but a library statement that dropped a fact the model guarantees.
 
 Request: The allocation rules' postconditions state `0 < A` with `A % align = 0` (all of `FTriple.alloc'`, `FTriple.alloc`, `FTriple.allocStack'`, `FTriple.allocStack`, `FTriple.allocStackDrop`, `FTriple.allocStackC` and the thread forms), from `Mem.allocAddr` under `allocOk`; the hand proofs that destructure the conjunction are updated (a strengthening: no statement weakens). Alternatively a `known`-style provider `AddrPos b P` from the block's authority, if the maintainer prefers no change of the rules' shape.
 

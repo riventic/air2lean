@@ -532,14 +532,14 @@ theorem main_spec (n : Nat) :
   refine WP.bind (WP.callMC_fownedS (by fsym : FTTriple emp _ _) start rfl
     (by decide) ⟨rfl, rfl, rfl⟩ fun st m₁ r₁ _ _ ho₁ hq₁ hs₁ => ?_)
   obtain ⟨As, ks, hA₁⟩ := hq₁
-  obtain ⟨⟨hsb, hs0, hAs⟩, hb₁⟩ := sep_lift.mp hA₁
+  obtain ⟨⟨hsb, hs0, -, hAs⟩, hb₁⟩ := sep_lift.mp hA₁
   refine WP.bind (WP.callMC_fownedS (word_init hsb hs0 hAs 0) ho₁ (by rw [hs₁.current]) (by
     rw [hs₁.threads]; decide) hb₁ fun _ m₂ r₂ _ _ ho₂ hq₂ hs₂ => ?_)
   -- `done`
   refine WP.bind (WP.callMC_fownedS ((by fsym : FTTriple emp _ _).frameL.pre
     fun _ h => sep_emp.mpr h) ho₂ (by rw [hs₂.current, hs₁.current])
     (by rw [hs₂.threads, hs₁.threads]; decide) hq₂ fun dn m₃ r₃ _ _ ho₃ hq₃ hs₃ => ?_)
-  obtain ⟨Ad, kd, ⟨hdb, hd0, hAd⟩, hb₃⟩ := sep_ex_ex_lift hq₃
+  obtain ⟨Ad, kd, ⟨hdb, hd0, -, hAd⟩, hb₃⟩ := sep_ex_ex_lift hq₃
   refine WP.bind (WP.callMC_fownedS (word_init hdb hd0 hAd 0).frameL ho₃
     (by rw [hs₃.current, hs₂.current, hs₁.current])
     (by rw [hs₃.threads, hs₂.threads, hs₁.threads]; decide) hb₃
@@ -554,7 +554,7 @@ theorem main_spec (n : Nat) :
     (by rw [hs₄.threads, hs₃.threads, hs₂.threads, hs₁.threads]; decide)
     (by simp only [upd_self]; exact sep_plain_intro hq₄)
     fun g m₅ r₅ _ _ ho₅ hq₅ hs₅ => ?_)
-  obtain ⟨Ag, kg, ⟨hgb, hg0, hAg⟩, hb₅⟩ := sep_ex_ex_lift hq₅
+  obtain ⟨Ag, kg, ⟨hgb, hg0, -, hAg⟩, hb₅⟩ := sep_ex_ex_lift hq₅
   obtain ⟨rW, rG, hdWG, rfl, hWa, hGa⟩ := hb₅
   have hc₅ : m₅.current = 0 := by
     rw [hs₅.current, hs₄.current, hs₃.current, hs₂.current, hs₁.current]

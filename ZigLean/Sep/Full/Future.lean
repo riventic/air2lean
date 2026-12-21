@@ -604,10 +604,10 @@ theorem slotAlloc_tt : FTTriple emp (Future.slotAlloc α) (fun slot =>
   refine (FTTriple.ofSeq (FTriple.alloc .heap (Future.size α) (Future.align α) halp size_pos
     (by decide) rfl) (ThreadLocal.alloc _ _ _)).eupd_post fun slot m r rF hh hp hfs => ?_
   obtain ⟨A, b, hp⟩ := hp
-  obtain ⟨hφ, hp⟩ := sep_lift.mp hp
-  obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hφ.1
+  obtain ⟨⟨hpb, h0, -, hA⟩, hp⟩ := sep_lift.mp hp
+  obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hpb
     (by simpa using size_pos (α := α))).frame m r rF hh hp hfs
-  refine ⟨r', hh', A, b, sep_lift.mpr ⟨hφ, ?_⟩⟩
+  refine ⟨r', hh', A, b, sep_lift.mpr ⟨⟨hpb, h0, hA⟩, ?_⟩⟩
   obtain ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hby, hkn⟩, hbx⟩ := hq
   have := sep_assoc ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, record_split hby, hkn⟩, hbx⟩
   exact sep_assoc (sep_mono_right (fun _ h => sep_comm h) this)

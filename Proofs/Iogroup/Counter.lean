@@ -1329,7 +1329,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun s1 m₁ r₁ _ hr₁ ho₁ hq₁ hs₁ => ?_)
   obtain ⟨rfl, hm₁e⟩ := alloc_ok hr₁
   obtain ⟨A, b, hq₁⟩ := hq₁
-  obtain ⟨⟨hpb, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
+  obtain ⟨⟨hpb, -, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
   obtain rfl : b = 0 := by cases hpb; rfl
   rw [show (⟨some ({ mem0 σ with current := 0 } : Mem).blocks.size, 0⟩ : Ptr) = cPtr from rfl]
     at hb₁ ⊢
@@ -1340,7 +1340,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     (by rw [upd_self]; exact hb₁) fun s8 m₂ r₂ _ hr₂ ho₂ hq₂ hs₂ => ?_)
   simp only [plainOwn, upd_upd] at ho₂
   obtain ⟨rfl, hm₂e⟩ := alloc_ok hr₂
-  obtain ⟨A', b', ⟨hpb', -, hA8'⟩, hq₂⟩ := sep_ex_ex_lift hq₂
+  obtain ⟨A', b', ⟨hpb', -, -, hA8'⟩, hq₂⟩ := sep_ex_ex_lift hq₂
   have hgp : (⟨some m₁.blocks.size, 0⟩ : Ptr) = gPtr := by rw [hm₁e]; rfl
   rw [hgp] at hpb' hq₂ ⊢
   obtain rfl : b' = 1 := by cases hpb'; rfl

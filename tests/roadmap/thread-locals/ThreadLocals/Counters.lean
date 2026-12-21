@@ -343,7 +343,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     rw [tlsInit_eq] at hq₁
     obtain ⟨r₁a, r₁b, hd₁, e₁, hout₁, hown₁⟩ := hq₁
     obtain ⟨b, hl, Ac', hinst⟩ := tlsOwn_one hown₁
-    obtain ⟨hAc', hinst⟩ := sep_lift.mp hinst
+    obtain ⟨⟨-, hAc'⟩, hinst⟩ := sep_lift.mp hinst
     have hids : ids = #[(0, b)] := by
       cases ids; simp at hl; subst hl; rfl
     subst hids
@@ -498,7 +498,7 @@ theorem start (σ : Placement) : ∃ rO Ac, Ac % 4 = 0 ∧ ∃ r, (cnt Ac 7 ⋆ 
   obtain ⟨Ac, hg⟩ := sep_emp.mp hg'
   obtain ⟨hAc, hg⟩ := sep_lift.mp hg
   rw [LawfulEnc.size_encode_u32, gext, if_pos (by decide : (0 : Nat) < 4)] at hg
-  exact ⟨_, Ac, hAc (by decide), _,
+  exact ⟨_, Ac, hAc.2 (by decide), _,
     ⟨r1, r2, hd, he, sep_assoc' (sep_mono_right (fun _ h => sep_comm h) hg), hp⟩, ho⟩
 
 /-- `main`'s `tlsPtr` finds its instance, block 0. -/
@@ -518,13 +518,13 @@ theorem main_spec (σ : Placement) (d : Nat) :
   refine WP.bind (WP.liftMem_fowned ((by fsym : FTTriple plain _ _).frameL
     (R := cnt Ac 7)) ho₀ rfl (by rw [mem0_size]; decide)
     hC₀ fun s0 m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
-  obtain ⟨Aa, ka, ⟨hab, ha0, hAa⟩, hq₁⟩ := FAssn.sep_ex_ex_lift hq₁
+  obtain ⟨Aa, ka, ⟨hab, ha0, -, hAa⟩, hq₁⟩ := FAssn.sep_ex_ex_lift hq₁
   rw [upd_upd] at ho₁
   refine WP.bind (WP.liftMem_fowned (((by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     (R := cnt Ac 7 ⋆ (up (bytesAt s0 Aa 4 .stack (Array.replicate 4 .undef)) ⋆ bext ka 4 .stack))).pre
     fun _ h => sep_assoc' h) ho₁ hc₁ (by rw [ht₁, mem0_size]; decide) hq₁
     fun s2 m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
-  obtain ⟨Ab, kb, ⟨hbb, hb0, hAb⟩, hq₂⟩ := FAssn.sep_ex_ex_lift hq₂
+  obtain ⟨Ab, kb, ⟨hbb, hb0, -, hAb⟩, hq₂⟩ := FAssn.sep_ex_ex_lift hq₂
   rw [upd_upd] at ho₂
   have htt₂ : m₂.threads = (mem0 σ).threads := by rw [ht₂, ht₁]
   have F₂ := sep_assoc hq₂
