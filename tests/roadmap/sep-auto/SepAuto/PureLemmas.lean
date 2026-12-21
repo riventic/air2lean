@@ -30,13 +30,13 @@ def Good (f : Nat → Nat) (n : Nat) : Prop := ∀ i, i < n → f i ≤ n
 @[fsym] theorem Good.congr {f g : Nat → Nat} {n : Nat} (h : Good f n) (hg : ∀ i, i < n → g i = f i) :
     Good g n := fun i hi => hg i hi ▸ h i hi
 
-/-- `Good` at a larger bound whose new values are zero, as a function update states it. -/
-def cut (f : Nat → Nat) (m : Nat) : Nat → Nat := fun i => if i < m then f i else 0
+/-- `f` below `m`, zero from there on. -/
+def upTo (f : Nat → Nat) (m : Nat) : Nat → Nat := fun i => if i < m then f i else 0
 
 @[fsym] theorem Good.cut {f : Nat → Nat} {m n : Nat} (h : Good f m) (hm : m ≤ n) :
-    Good (cut f m) n := by
+    Good (upTo f m) n := by
   intro i _
-  unfold PureLemmas.cut
+  unfold upTo
   split
   · exact Nat.le_trans (h i ‹_›) hm
   · exact Nat.zero_le _
@@ -56,14 +56,14 @@ theorem by_hypothesis (a k l n : Nat) (_h1 : Le a k) (hk : k ≤ n) (_h2 : Le a 
   fsym
 
 theorem by_lemma (f : Nat → Nat) (m n : Nat) (h : m = 0) :
-    FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪n = n + m ∧ Good (cut f m) n⟫) := by
+    FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪n = n + m ∧ Good (upTo f m) n⟫) := by
   fsym
 
 /-- A rule whose precondition states the fact, for any program. -/
 theorem at_side_goal (c : MemM Unit) (f : Nat → Nat) (m n : Nat) (hf : Good f m) (hm : m ≤ n)
     (hc : ∀ g, Good g n → FTotalTriple emp c (fun _ => ⟪Good g n⟫)) :
-    FTotalTriple emp c (fun _ => ⟪Good (cut f m) n⟫) := by
-  fsym [hc (cut f m)]
+    FTotalTriple emp c (fun _ => ⟪Good (upTo f m) n⟫) := by
+  fsym [hc (upTo f m)]
 
 /-- A counter whose lemma asks for the predicate at the predecessor. -/
 def Chain (n : Nat) : Prop := ∀ k, k ≤ n → n ≤ n + k
@@ -81,7 +81,7 @@ set_option linter.unusedVariables false
 /-- False facts whose lemma's conclusion unifies: its premise `m ≤ n`, or `n = 0`, is refuted. -/
 example (f : Nat → Nat) (m n : Nat) (h : Good f m) (hm : n < m) (hn : 0 < n) : True := by
   fail_if_success
-    have : FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Good (cut f m) n⟫) := by
+    have : FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Good (upTo f m) n⟫) := by
       fsym
   fail_if_success
     have : FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Good (fun i => i + n + 1) n⟫) := by
