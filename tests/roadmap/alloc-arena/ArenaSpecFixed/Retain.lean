@@ -130,7 +130,7 @@ def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat
     Lst CI (decide (1 < s.local55.toNat)) s.ok v1 nsf pf xf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 /-- `loop66`'s exit: both lists handled, with the result `ok` (a variable of its own, not a
-projection of the locals, so that a fact under `ok = true →` is used once `ok` is known). -/
+projection of the locals: ledger #bool-premise-fact). -/
 def Exit66 (pu pf : Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat)
     (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
   FAssn.ex fun ok : Bool => FAssn.ex fun l : BitVec 64 => FAssn.ex fun it : Option Ptr =>
