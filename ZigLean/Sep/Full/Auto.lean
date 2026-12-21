@@ -1558,18 +1558,17 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
-      let hM ← litPow L
       if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
           (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
-        out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
+        out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
         out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
       else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
           base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
-        out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
+        out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
       else if let some hz ← probe (mkApp3 (mkConst `fsym.modlitz) m (mkNatLit L) (toExpr cases))
           base.size (omegaFacts base (← mkEq (← mkAppM ``HMod.hMod #[z, mkNatLit L]) (mkNatLit 0))
             cases) then
-        out := out.push (← mkAppOptM ``mod_two_pow_mod_of_mod #[z, x, mkNatLit c, mkNatLit L, hM, hz])
+        out := out.push (← mkAppOptM ``mod_two_pow_mod_of_mod #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hz])
     let pos ← mkAppM ``Nat.two_pow_pos #[M.getAppArgs[5]!]
     out := out.push (← mkAppM ``Nat.mod_lt #[z, pos])
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
