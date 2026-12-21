@@ -463,47 +463,7 @@ The walk carries two kinds of facts about the instructions that a body runs, nes
 included: that an `alloc` keeps its register classification (`keeps`; a rewrite that drops an
 instruction can drop the use that kept an `alloc` in the memory, `Sem.regAlloc`), and that a
 binding keeps an invariant of the environment (`execFunc_walk_inv`). Both are a test of each
-instruction (`everyBody`). -/
-
-mutual
-
-/-- `P` holds of every instruction of the body, in every body that `execBody` runs. -/
-def everyBody (P : Inst → Bool) : List Inst → Bool
-  | [] => true
-  | i :: rest => everyInst P i && everyBody P rest
-termination_by l => (sizeOf l, 0)
-
-def everyInst (P : Inst → Bool) (i : Inst) : Bool :=
-  P i && match _h : i.op with
-  | .block b | .loop b | .«try» _ b => everyBody P b.toList
-  | .condBr _ t e => everyBody P t.toList && everyBody P e.toList
-  | .switchBr _ cs e => everyCases P cs.toList && everyBody P e.toList
-  | _ => true
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals
-    obtain ⟨id, ty, op⟩ := i
-    simp only at _h
-    subst _h
-    simp_wf
-    try simp only [sizeOf_toList]
-    omega
-
-def everyCases (P : Inst → Bool) : List SwitchCase → Bool
-  | [] => true
-  | sc :: more => everyBody P sc.body.toList && everyCases P more
-termination_by l => (sizeOf l, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
-
-/-- The test holds of the instruction itself. -/
-theorem everyInst_self {P : Inst → Bool} {i : Inst} (h : everyInst P i = true) : P i = true := by
-  unfold everyInst at h
-  exact ((Bool.and_eq_true _ _).mp h).1
+instruction (`everyBody`, `Air2Lean/SemView.lean`). -/
 
 section Every
 variable (P Q R : Inst → Bool) (hR : ∀ i, P i = true → Q i = true → R i = true)

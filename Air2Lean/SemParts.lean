@@ -184,6 +184,22 @@ theorem Result.mapM_ok {α β : Type} {P : β → Prop} (g : α → Zig.Result �
     · exact hg a (by simp) _ hx
     · exact Result.mapM_ok g l xs hxs (fun b hb => hg b (by simp [hb])) r hmem
 
+/-- Item `j` of a `mapM`'s values is the step's value of item `j`. -/
+theorem Result.mapM_getElem? {α β : Type} (g : α → Zig.Result β) :
+    ∀ (l : List α) (rs : List β), (l.mapM g).run = some (.ok rs) →
+      ∀ (j : Nat) (a : α), l[j]? = some a → ∃ r, rs[j]? = some r ∧ (g a).run = some (.ok r)
+  | [], _, _, _, _, ha => by simp at ha
+  | b :: l, rs, hr, j, a, ha => by
+    simp only [List.mapM_cons] at hr
+    obtain ⟨x, hx, hr⟩ := Result.bind_ok hr
+    obtain ⟨xs, hxs, hr⟩ := Result.bind_ok hr
+    cases hr
+    cases j with
+    | zero => cases ha; exact ⟨x, rfl, hx⟩
+    | succ j =>
+      simpa only [List.getElem?_cons_succ] using
+        Result.mapM_getElem? g l xs hxs j a (by simpa only [List.getElem?_cons_succ] using ha)
+
 theorem Result.map_ok_inv {α β : Type} {f : α → β} {x : Zig.Result α} {b : β}
     (h : (f <$> x).run = some (.ok b)) : ∃ a, x.run = some (.ok a) ∧ f a = b := by
   rw [← bind_pure_comp] at h
