@@ -18,6 +18,8 @@ here needs; the block next to it differs only in what the rule asks for and is a
 - `"reserved-unchecked"`: a write to `x18`, which Apple's kernel may change at any time.
 - `"bare-narrow-unchecked"`: `%[x]` of a 32-bit operand, which prints the `x` register.
 - `"stack-pointer-unchecked"`: `add x0, xzr, #1`, whose encoding is `add x0, sp, #1`.
+- `"semicolon-unchecked"`: two statements separated by `;`, which starts a comment on Apple targets.
+- `"architecture-unchecked"`: a backend qualified by the other architecture's rows.
 -/
 
 namespace A64Decode
@@ -165,7 +167,7 @@ def hasEntry (arch source : String) (outputs inputs : List Operand) : Bool :=
 
 /-! ## The backend rule
 
-Only LLVM's assembler is probed on aarch64 (`A64Backends.lean`); another backend qualifies no
+Only LLVM's assembler is probed on aarch64 (`A64Probe.lean`); another backend qualifies no
 instruction, and neither does the x86_64 half of the table (`"architecture-unchecked"`: `add` with `r`
 operands is a shape of both). -/
 

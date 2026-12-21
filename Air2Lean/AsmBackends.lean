@@ -6,7 +6,7 @@ import Air2Lean.Air.Dialect
 
 A defined asm block (`Air2Lean/AsmIsa.lean`) is a theorem about the instructions the translator
 decodes from the template (premise ASM-07). The binary holds what the program's *backend*
-assembled from the same template, and Zig has two x86_64 assemblers: LLVM's (`stage2_llvm`) and
+assembled from the same template, and Zig has two assemblers for each architecture. On x86_64: LLVM's (`stage2_llvm`) and
 the self-hosted backend's own encoder (`stage2_x86_64`). They differ: at the baseline CPU the
 self-hosted encoder has no encoding for `lzcnt` and `popcnt` (upstream draft 05 of issue #131),
 where LLVM assembles them. So the model holds of a binary only where the backend is known to
@@ -47,7 +47,11 @@ whose shape the table does not qualify for the program's Zig version, backend an
 rejected. Fail closed: a backend without probe rows (`stage2_c`, a legacy profile's unverified
 backend) qualifies nothing.
 
-What the probe does not show: the CPU features beyond the instruction's own are those of the
+**aarch64.** The rule and the table are the same; the family and its probe are
+`tests/roadmap/asm-semantics/A64Probe.lean`, which runs each instance on the CPU instead of
+disassembling it.
+
+What the probes do not show: the CPU features beyond the instruction's own are those of the
 two probed CPUs, not every CPU; an encoder that picked another encoding of the same instruction
 (register, memory, immediate forms of one mnemonic and operand size) is the same instruction to
 the model, which is keyed by the instruction, not by the encoding.
@@ -440,9 +444,9 @@ to 0.17.1 give the same result).
   (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
   missing below. It refuses a memory operand without the size suffix and the feature
   instructions on a CPU without the feature (no `lacks` row).
-* On aarch64, `stage2_llvm` assembles every spelling of every instruction of the model as the
-  decoded one (`tests/roadmap/asm-semantics/A64Backends.lean`: the compiled words, decoded). The
-  self-hosted aarch64 backend is not probed: no row. -/
+* On aarch64 the evidence is native (`tests/roadmap/asm-semantics/check-a64.sh`): compiled by
+  `stage2_llvm` of every version, every spelling and operand kind gives the model's result and
+  flags on every input. The self-hosted aarch64 backend is not probed: no row. -/
 def asmBackendTable : List AsmBackendRow := [
   { arch := .aarch64, backend := "stage2_llvm", mode := .has, stems := asmIsaA64Mnemonics,
     widths := [.w32, .w64], suffix := [false],

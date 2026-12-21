@@ -99,6 +99,11 @@ MUTANTS = {
         'scripts/premises.py', '            elif target.name not in record["targets"]:\n', '            elif False:\n',
         PREMISES, 'premises', ('FixtureTests.test_target_qualified_premise_needs_a_qualified_target',
                                'CompiledTests.test_compiled_concurrency_needs_a_qualified_target')),
+    # A02: a theorem that uses a premise stated per architecture (ASM-07) names the half that it
+    # relies on; unchecked, it could rest on neither.
+    'premises-architecture-unnamed': (
+        'scripts/premises.py', 'for pid in e["premises"] if pid in stated]\n', 'for pid in e["premises"] if False]\n',
+        PREMISES, 'premises', ('FixtureTests.test_premise_stated_per_architecture',)),
     # T02: a qualification entry's condition (wasm32: no `atomics` CPU feature) is checked
     # against the CPU features the translation records; unchecked, a wasm32 export with
     # `atomics` (shared memory, threads) carries ORD-06.

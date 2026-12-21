@@ -498,7 +498,7 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/check.sh"
+          "tests/roadmap/asm-a64/native.sh"
         ]
       },
       "aarch64-macos": {
@@ -506,7 +506,7 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/check.sh"
+          "tests/roadmap/asm-a64/native.sh"
         ]
       }
     },

@@ -873,16 +873,22 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   `Air2Lean/AsmAllowlist.lean`, `Proofs/Asm/Effects.lean`.
 
 <a id="asm-07"></a>
-### ASM-07 — The x86_64 instruction model matches the CPU and the compiled block
+### ASM-07 — The instruction model of an architecture matches the CPU and the compiled block
 
 - Kind: trusted.
-- Statement: An allowlisted inline asm block whose instructions the model covers
-  (`Air2Lean/AsmAllowlist.lean` `semantics := .isa`; `air2lean --print-asm-isa-table`) is the
+- Architectures: the premise is stated for x86_64 and for aarch64 (maintainer decision
+  2026-12-22), and each half is an assumption of its own. A theorem lists the half it relies on,
+  `ASM-07/x86_64` or `ASM-07/aarch64`; neither half says anything about the other's instructions.
+- Statement: An accepted inline asm block whose instructions the model covers
+  (`air2lean --print-asm-isa-table`; on x86_64 also an entry of `Air2Lean/AsmAllowlist.lean`
+  with `semantics := .isa`) is the
   defined function `airIsa_<hash>` (`airIsaFx_<hash>` with an effect contract, ASM-03): the
   declared outputs after running the decoded instructions of the block
-  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` (a `rep` string block:
-  `ZigLean/Isa/X86String.lean`) from the declared inputs. A theorem about it
-  is proved from that definition and holds for the compiled block on the target CPU if:
+  (`airIsa_<hash>_block`) in the architecture's model from the declared inputs. A theorem about
+  it is proved from that definition and holds for the compiled block on the target CPU if the
+  statement of its architecture holds.
+
+  **x86_64** (`ZigLean/Isa/X86.lean`; a `rep` string block: `ZigLean/Isa/X86String.lean`):
   1. *Instruction semantics.* Each modelled instruction (`mov`, `add`, `sub`, `and`, `or`,
      `xor`, `inc`, `dec`, `neg`, `not`, `bswap`, `lzcnt`, `tzcnt`, `popcnt`, `bsr`, `bsf`,
      `xchg`, `div`, at 8, 16, 32 and 64 bits) computes on the CPU what `Instr.step` computes: the
@@ -936,9 +942,34 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      the feature table, so an asm with one is rejected. The generated block is therefore the
      instance at DF = 0 (`entryDF`), whose stores are exactly the entry's declared regions
      (`stores_forward_offsets`).
-  The CPU features of the instructions are ASM-09. An entry the model does not cover stays an
-  opaque (ASM-01).
-- Evidence (not proof): `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
+
+  **aarch64** (`ZigLean/Isa/A64.lean`): it covers exactly the instructions that the model defines
+  and the decoder accepts (`Air2Lean/AsmIsaA64.lean`); a block with any other instruction,
+  operand or clobber has no defined function and stays rejected or a declared device event.
+  1. *Instruction semantics.* Each modelled instruction, on `w` and `x` registers, computes on the
+     CPU what `Instr.step` computes: `add`/`sub` (shifted or extended register, immediate, with and
+     without flags; `cmp`, `cmn`, `neg`, `negs`), `adc`/`sbc` (`ngc`), the logical instructions
+     (shifted, optionally inverted register, bitmask immediate; `tst`, `mvn`, `mov`), `lsl`, `lsr`,
+     `asr`, `ror`, `clz`, `cls`, `rbit`, `rev`, `rev16`, `rev32`, `madd`/`msub` (`mul`, `mneg`),
+     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg` and their aliases. A
+     32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
+     (DDI 0487) by hand; it is not derived from Arm's machine-readable specification.
+  2. *Faults.* None of these instructions faults: a division by zero gives 0.
+  3. *Decoding.* The translator's reading of the template (destination first, `%[name]`,
+     `%[name:w]`, `%[name:x]`, `xN`, `wN`, `xzr`, `wzr`, `#imm`, shift and extend modifiers,
+     condition names) is the assembler's. An operand without a modifier is printed as its `x`
+     register whatever its type, as LLVM does. A template with `;` is not covered: it separates
+     statements on ELF targets and starts a comment on Darwin.
+  4. *Operand placement.* As item 4 of x86_64, with the pins `{xN}` and `{wN}` (`{wN}` for an
+     operand of at most 32 bits) and without memory operands. `x18`, `x19`, `x29` and `sp` cannot
+     be named.
+  5. *Flags.* The flags are state (`nzcv`). The compiler declares no flag clobber for an aarch64
+     asm block, so a block that sets the flags must clobber `nzcv`, and one that reads them must
+     set them first; the footprint check rejects any other.
+
+  The CPU features of the instructions are ASM-09. An allowlisted entry the model does not cover
+  stays an opaque (ASM-01).
+- Evidence (not proof), x86_64: `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
@@ -946,17 +977,25 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
   template text (`tests/roadmap/asm-wrappers`).
-- Derived from: tokens `airIsa_<n>`, `airIsaFx_<n>`; runtime module `ZigLean.Isa.X86`;
-  `scripts/claims.py` lists it for a goal whose closure reaches that module. Target binding
-  (`target_qualified`, the `instruction_model` record of
-  [assurance/premises.json](../assurance/premises.json)): the premise is qualified for
-  x86_64-linux only; a theorem that carries it over a generated module whose profile header
-  records another target fails `scripts/premises.py`, and `scripts/claims.py` rejects such a
-  goal. A module that records no target (PRF-01) carries it for x86_64 code only.
+- Evidence (not proof), aarch64, on aarch64-macos and aarch64-linux:
+  `tests/roadmap/asm-semantics/check-a64.sh` runs every form of the model natively, in every
+  spelling and operand kind and compiled by every supported Zig version, and compares results and
+  flags; `ZigLean/Isa/A64Vectors.lean` kernel-checks a selection;
+  `tests/roadmap/asm-a64/native.sh` runs whole translated blocks against the native ones.
+- Derived from: the runtime modules `ZigLean.Isa.X86`, `ZigLean.Isa.X86String` (x86_64) and
+  `ZigLean.Isa.A64` (aarch64), which give the architecture; tokens `airIsa_<n>`, `airIsaFx_<n>`
+  give the plain ID, which is an error without an architecture. `scripts/claims.py` lists the half
+  for a goal whose closure reaches its module. Target binding (`target_qualified`, the records
+  `instruction_model_x86_64` and `instruction_model_aarch64` of
+  [assurance/premises.json](../assurance/premises.json)): `ASM-07/x86_64` is qualified for
+  x86_64-linux, `ASM-07/aarch64` for aarch64-linux and aarch64-macos; a theorem that carries a
+  half over a generated module whose profile header records any other target fails
+  `scripts/premises.py`, and `scripts/claims.py` rejects such a goal. A module that records no
+  target (PRF-01) carries the x86_64 half for x86_64 code only, and cannot carry the other.
 - Sources: [generated-code.md](generated-code.md#inline-asm), [research/A02.md](research/A02.md),
   `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
-  `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
-  `Proofs/Asm/Proofs.lean`.
+  `ZigLean/Isa/X86Placement.lean`, `ZigLean/Isa/A64.lean`, `Air2Lean/AsmIsa.lean`,
+  `Air2Lean/AsmIsaA64.lean`, `Proofs/Asm/Proofs.lean`.
 
 <a id="asm-09"></a>
 ### ASM-09 — The running CPU has the asm features that the profile lacks
