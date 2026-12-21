@@ -29,10 +29,11 @@ abbrev Operand := String × String × Nat
 def asOperands (os : List Operand) : Array AsmOperand :=
   (os.map fun (name, constraint, _) => { name, constraint, ref := none }).toArray
 
+/-- The translator's decoder and checks on an aarch64 block. -/
 def block (source : String) (outputs inputs : List Operand) (clobbers : List String := []) :
-    Except AsmIsaError Zig.Isa.A64.Block :=
-  asmIsaA64Block source (asOperands outputs) (asOperands inputs)
-    (outputs.map (·.2.2)).toArray (inputs.map (·.2.2)).toArray clobbers.toArray
+    Except AsmIsaError IsaBlock :=
+  asmIsaBlock "aarch64" source (asOperands outputs) (asOperands inputs)
+    (outputs.map (·.2.2)).toArray (inputs.map (·.2.2)).toArray clobbers.toArray []
 
 def accepts (source : String) (outputs inputs : List Operand) (clobbers : List String := []) :
     Bool :=
@@ -135,13 +136,49 @@ def y : Operand := ("y", "r", 64)
 #guard uncovered "mov %[ret], %[x]" [ret] [("x", "r", 128)] "128 bits wide"
 #guard uncovered "mov %[ret], %[x]" [ret] [x] "memory" ["memory"]
 
-/-! ## No premise, no definition
+-- `;` separates statements on ELF targets and starts a comment on Apple targets
+-- (`"semicolon-unchecked"`): there the block would be the first instruction alone.
+#guard uncovered "mov %[ret], %[x]; add %[ret], %[ret], #1" [ret] [x] "starts a comment"
+#guard accepts "mov %[ret], %[x]\nadd %[ret], %[ret], #1" [ret] [x]
+-- A 64-bit operand does not fit a `w` register; a 32-bit one is in either.
+#guard uncovered "mov %[ret], %[x]" [ret] [("x", "{w1}", 64)] "pinned register 'w1'"
+#guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{w1}", 32)]
+#guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{x1}", 32)]
 
-ASM-07 is about x86_64, so the translator does not define an aarch64 block over this model. -/
+/-! ## Which blocks have an entry
 
-#guard match asmIsaBlock "aarch64" "rev %[ret], %[x]" (asOperands [ret]) (asOperands [x]) #[64]
-    #[64] #[] [] with
-  | .error (.uncovered m) => (m.splitOn "no premise covers").length > 1
-  | _ => false
+An aarch64 block needs no reviewed entry when the model covers its instructions and operands
+(`asmIsaEntry?`); an x86_64 block always needs one; a block that the model does not cover has none on
+either, so the checker rejects it unless a device contract declares it. -/
+
+def hasEntry (arch source : String) (outputs inputs : List Operand) : Bool :=
+  (asmIsaEntry? arch source (asOperands outputs) (asOperands inputs) []).isSome
+
+#guard hasEntry "aarch64" "rev %[ret], %[x]" [ret] [x]
+#guard !hasEntry "aarch64" "rev %[ret], %[x]\nldr %[ret], [%[x]]" [ret] [x]
+#guard !hasEntry "aarch64" "mov %[ret], sp" [ret] []
+#guard !hasEntry "aarch64" "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y]
+#guard !hasEntry "aarch64" "" [] []
+#guard !hasEntry "x86_64" "movq %[x], %[ret]" [ret] [x]
+#guard !hasEntry "" "movq %[x], %[ret]" [ret] [x]
+#guard !hasEntry "aarch64_be" "rev %[ret], %[x]" [ret] [x]
+
+/-! ## The backend rule
+
+Only LLVM's assembler is probed on aarch64 (`A64Backends.lean`); another backend qualifies no
+instruction, and neither does the x86_64 half of the table (`"architecture-unchecked"`: `add` with `r`
+operands is a shape of both). -/
+
+def backend (arch : AsmIsaArch) (backend : String) (s : AsmIsaShape) : Bool :=
+  ZigVersion.all.all fun v => asmIsaQualified v backend .has s arch
+
+def addShape : AsmIsaShape :=
+  { stem := "add", width := .w64, suffix := false, kinds := [.reg, .reg, .reg] }
+
+#guard backend .aarch64 "stage2_llvm" addShape
+#guard !backend .aarch64 "stage2_aarch64" addShape
+#guard !backend .x86_64 "stage2_llvm" addShape
+#guard !backend .aarch64 "stage2_x86_64" { addShape with kinds := [.reg, .reg] }
+#guard !backend .aarch64 "stage2_llvm" { addShape with stem := "lzcnt" }
 
 end A64Decode

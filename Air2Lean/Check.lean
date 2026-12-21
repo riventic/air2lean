@@ -1708,7 +1708,7 @@ def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except Stri
     effects and nondeterministic outputs (rdtsc, rdrand, port I/O, barriers, output-less asm, \
     memory clobbers); declare it as a device event with an `asm` entry of `--device-contract`, \
     or add a reviewed entry to Air2Lean/AsmAllowlist.lean if its outputs depend only on its \
-    inputs (docs/volatile-effects.md)"
+    inputs (docs/volatile-effects.md)" ++ asmIsaNoEntryNote cx.targetArch source outputs inputs
   let some contract := cx.device
     | cx.fail line s!"asm {source.quote} (constraints {constraints}, clobbers {clobbers.toList}) is \
         not on the reviewed asm allowlist: {guidance}"
@@ -2872,7 +2872,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           -- The program's backend assembled the block: each instruction must be one that this
           -- backend is shown to encode as the decoded instruction (`Air2Lean/AsmBackends.lean`).
           if let .error e :=
-              checkAsmIsaBackend cx.dialect cx.targetArch source outputs inputs block then
+              checkAsmIsaBackend cx.dialect source outputs inputs block then
             throw s!"{fnName}: near line {line}: asm {source.quote} is rejected: {e} (A02)"
     pure line
   -- The operator must exist for the lane type (Sema: bitwise ops on `bool` and integer lanes,

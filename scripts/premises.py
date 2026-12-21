@@ -190,6 +190,20 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     return found
 
 
+def base_id(pid: str) -> str:
+    """The catalogue ID of a premise: `ASM-07/aarch64` is the aarch64 half of ASM-07, a premise
+    that the catalogue states per architecture."""
+    return pid.split("/", 1)[0]
+
+
+def architecture_errors(config: dict, entries, where) -> list[str]:
+    """Every entry that uses a premise stated per architecture (the premise of a target-qualified
+    record is `<ID>/<architecture>`) names the architecture that it relies on."""
+    stated = {base_id(p) for key in config["target_qualified"] if (p := config[key]["premise"]) != base_id(p)}
+    return [f"{where(e)} lists {pid} without the architecture that it relies on"
+            for e in entries for pid in e["premises"] if pid in stated]
+
+
 def memory_model_errors(config: dict, entries, where) -> list[str]:
     """C12: every entry whose premises contain a concurrency premise lists the memory-model
     adequacy premise. `where(entry)` names the entry in the message."""
@@ -859,6 +873,10 @@ def close(config: dict, via: dict[str, list[str]]) -> dict[str, list[str]]:
                 via[implied] = []
                 pending.append(implied)
             via[implied].append(f"implied by {premise}")
+    # A premise stated per architecture: what the closure shares (`ZigLean.Isa.Core`) names no
+    # architecture and adds nothing to the half that the theorem relies on.
+    for base in {base_id(p) for p in via if p != base_id(p)}:
+        via.pop(base, None)
     return via
 
 
@@ -1048,9 +1066,12 @@ def render_index(entries: list[dict], premises: dict) -> str:
              "premise was derived. This index covers the committed generated modules.", "",
              f"{len(entries)} theorems in {len({e['file'] for e in entries})} files.", "",
              "| Premise | Theorems | Title |", "|---|---|---|"]
-    for pid in sorted(premises, key=premise_key):
+    # A premise stated per architecture has a row for each architecture that a theorem relies on.
+    scoped = {p for e in entries for p in e["premises"]} - set(premises)
+    split = {base_id(p) for p in scoped}
+    for pid in sorted((set(premises) - split) | {p for p in scoped if base_id(p) in premises}, key=premise_key):
         count = sum(pid in e["premises"] for e in entries)
-        lines.append(f"| [{pid}](premises.md#{pid.lower()}) | {count} | {premises[pid]['title']} |")
+        lines.append(f"| [{pid}](premises.md#{base_id(pid).lower()}) | {count} | {premises[base_id(pid)]['title']} |")
     current = None
     for entry in entries:
         if entry["file"] != current:
@@ -1178,8 +1199,8 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     errors += register_errors(root, premises)
     referenced = set()
     for where, pid in config_ids(config):
-        referenced.add(pid)
-        if pid not in premises:
+        referenced.add(base_id(pid))
+        if base_id(pid) not in premises:
             errors.append(f"{CONFIG}: {where} uses undefined premise {pid}")
     for report, ids in reports.items():
         referenced.update(ids)
@@ -1194,13 +1215,14 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += architecture_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += fairness_errors(config, repo)
     errors += target_binding_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += target_record_errors(config, root)
     errors += memory_model_record_errors(config, reports, root)
     for entry in entries:
         for pid in entry["premises"]:
-            if pid not in premises:
+            if base_id(pid) not in premises:
                 errors.append(f"{entry['file']}: {entry['theorem']} uses undefined premise {pid}")
     if not entries:
         errors.append("no theorems found; nothing was indexed")
@@ -1348,6 +1370,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             "premises": entry["premises"], "targets": {targets[module] for module in generated}}})
     errors += markers.errors
     errors += memory_model_errors(config, theorems, lambda t: t["name"])
+    errors += architecture_errors(config, theorems, lambda t: t["name"])
     errors += target_binding_errors(config, bound, lambda t: t["name"])
     return {"schema_version": 1, "status": "fail" if errors else "pass",
             "theorem_count": len(theorems), "runtime_theorems_skipped": skipped,

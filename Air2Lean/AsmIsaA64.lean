@@ -1,15 +1,17 @@
-import Air2Lean.AsmIsa
+import Air2Lean.AsmIsaCore
 import ZigLean.Isa.A64
 
 /-!
-# aarch64 inline asm as instructions of the model (A02 phase 4)
+# aarch64 inline asm as instructions of the model (A02 phase 4, premise ASM-07)
 
 The aarch64 decoder: the statements of a template (the one statement scanner,
-`asmTemplateStmts`) as instructions of `ZigLean/Isa/A64.lean`, with the operand locations and
-the footprint check of every architecture (`asmIsaLocsOf`, `asmIsaRegsBlock`). It is evidence for
-the model only: `tests/roadmap/asm-semantics/check-a64.sh` decodes each probed template with it
-and compares the model with the CPU. No allowlist entry uses it, and `asmIsaBlock` rejects an
-aarch64 block, until a premise covers the model (ASM-07 is about x86_64).
+`asmTemplateStmts`) as instructions of `ZigLean/Isa/A64.lean`. `asmIsaA64` is what the general
+rule (`Air2Lean/AsmIsa.lean`) needs of the architecture.
+`tests/roadmap/asm-semantics/check-a64.sh` decodes each probed template with it and compares the
+model with the CPU.
+
+**Statements.** One instruction per line. A template with a `;` is rejected: the ELF assembler
+starts a statement there, Apple's a comment, so the instructions after it run on one target only.
 
 **Operands.** The accepted spellings are:
 
@@ -54,10 +56,14 @@ def a64Gpr? (name : String) : Option (Fin 31 × Size) := do
 def a64Reg? (name : String) : Option Reg :=
   if name == "nzcv" then some .nzcv else (a64Gpr? name).map (.x ·.1)
 
-/-- The register of an operand's pin: a general register (`nzcv` is no operand) that the compiler
-gives to operands (`Reg.reserved`). -/
-def a64Pin? (name : String) : Option Reg :=
-  ((a64Gpr? name).map fun (n, _) => Reg.x n).filter (!·.reserved)
+/-- The register of the pin `name` of an operand of width `w`: a general register (`nzcv` is no
+operand) that the compiler gives to operands (`Reg.reserved`). A `w` register does not hold a
+64-bit operand. -/
+def a64Pin? (name : String) (w : Width) : Option Reg := do
+  let (n, sz) ← a64Gpr? name
+  guard (sz == .x || w != .w64)
+  guard (!(Reg.x n).reserved)
+  return .x n
 
 def a64RegName : Reg → String
   | .x n => s!"x{n.val}"
@@ -340,18 +346,85 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
   | "cneg" => sel .csneg 1 true
   | _ => throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
 
-/-- The decoded and checked block of an aarch64 asm op. `outBits`/`inBits` are the bit widths of
-the operand types. -/
-def asmIsaA64Block (source : String) (outputs inputs : Array AsmOperand)
-    (outBits inBits : Array Nat) (clobbers : Array String) :
-    Except AsmIsaError Zig.Isa.A64.Block := do
-  let stmts ← (asmTemplateStmts "aarch64" source).mapError .uncovered
-  if clobbers.contains "memory" then
-    throw (.uncovered "a \"memory\" clobber (no load or store is modelled)")
-  let operands := outputs ++ inputs
-  let widths ← asmIsaOperandWidths operands (outBits ++ inBits)
-  let locs ← asmIsaLocsOf a64Pin? outputs inputs
-  asmIsaRegsBlock a64RegName stmts outputs inputs locs widths
-    (asmIsaA64Instr (operands.map (·.name)) locs widths) (clobbers.toList.filterMap a64Reg?)
+/-- How a decoded statement spells the operand `text`. -/
+def asmIsaA64Kind (names : Array String) (locs : Array (Loc Reg)) (text : String) :
+    Except String AsmIsaKind := do
+  -- The widths do not matter here: a statement that reads a bare `%[x]` decoded already.
+  match ← (a64Arg names locs (locs.map fun _ => .w64) text).mapError (·.message) with
+  | .reg .zr _ => pure .zero
+  | .reg (.loc l) _ =>
+    if text.startsWith "%[" then pure (.ofLoc l) else pure (if locs.contains l then .lit else .clob)
+  | .imm _ => pure .imm
+  | .mod _ | .cond _ => pure .modifier
+  | .reg (.imm _) _ => throw s!"operand '{text}'"
+
+/-! ## Rendering -/
+
+def asmIsaA64RenderReg : Reg → String
+  | .x n => s!"(.x {n.val})"
+  | .nzcv => ".nzcv"
+
+def asmIsaA64RenderInstr (i : Instr) : String :=
+  let bool (b : Bool) : String := toString b
+  let loc := asmIsaRenderLoc asmIsaA64RenderReg
+  let shift : Shift → String
+    | .lsl => ".lsl" | .lsr => ".lsr" | .asr => ".asr" | .ror => ".ror"
+  let ext : Ext → String
+    | .uxtb => ".uxtb" | .uxth => ".uxth" | .uxtw => ".uxtw" | .uxtx => ".uxtx"
+    | .sxtb => ".sxtb" | .sxth => ".sxth" | .sxtw => ".sxtw" | .sxtx => ".sxtx"
+  let mod : Mod → String
+    | .shift sh k => s!"(.shift {shift sh} {k})"
+    | .ext e k => s!"(.ext {ext e} {k})"
+  let cond : Cond → String
+    | .eq => ".eq" | .ne => ".ne" | .cs => ".cs" | .cc => ".cc" | .mi => ".mi" | .pl => ".pl"
+    | .vs => ".vs" | .vc => ".vc" | .hi => ".hi" | .ls => ".ls" | .ge => ".ge" | .lt => ".lt"
+    | .gt => ".gt" | .le => ".le" | .al => ".al" | .nv => ".nv"
+  let op := match i.op with
+    | .addSub sub s m => s!".addSub {bool sub} {bool s} {mod m}"
+    | .adcSbc sub s => s!".adcSbc {bool sub} {bool s}"
+    | .logic op inv s sh k =>
+      let o := match op with | .and => ".and" | .orr => ".orr" | .eor => ".eor"
+      s!".logic {o} {bool inv} {bool s} {shift sh} {k}"
+    | .shift sh => s!".shift {shift sh}"
+    | .un op =>
+      let o := match op with
+        | .clz => ".clz" | .cls => ".cls" | .rbit => ".rbit" | .rev => ".rev" | .rev16 => ".rev16"
+        | .rev32 => ".rev32"
+      s!".un {o}"
+    | .mulAdd sub => s!".mulAdd {bool sub}"
+    | .div signed => s!".div {bool signed}"
+    | .movWide op k =>
+      let o := match op with | .movz => ".movz" | .movn => ".movn" | .movk => ".movk"
+      s!".movWide {o} {k}"
+    | .sel op c =>
+      let o := match op with
+        | .csel => ".csel" | .csinc => ".csinc" | .csinv => ".csinv" | .csneg => ".csneg"
+      s!".sel {o} {cond c}"
+  let src : Src → String
+    | .loc l => s!".loc {loc l}"
+    | .zr => ".zr"
+    | .imm v => s!".imm {v.toNat}#64"
+  let sz := match i.sz with | .w => ".w" | .x => ".x"
+  let dst := match i.dst with | some l => s!"some {loc l}" | none => "none"
+  s!"\{ op := {op}, sz := {sz}, dst := {dst}, srcs := [{", ".intercalate (i.srcs.map src)}] }"
+
+def asmIsaA64 : AsmIsaModel Instr Reg where
+  leanNamespace := "Zig.Isa.A64"
+  reviewed := false
+  pin? := a64Pin?
+  clobber? := a64Reg?
+  regName := a64RegName
+  covers source stmts := do
+    if source.contains ';' then
+      throw (.uncovered "a template with ';': it separates statements on ELF targets and starts a \
+        comment on Apple targets (write one instruction per line)")
+    for stmt in stmts do
+      unless asmIsaA64Mnemonics.contains stmt.mnemonic do
+        throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
+  decode := asmIsaA64Instr
+  width i := i.sz.width
+  kind := asmIsaA64Kind
+  renderReg := asmIsaA64RenderReg
+  renderInstr := asmIsaA64RenderInstr
 
 end Air2Lean
