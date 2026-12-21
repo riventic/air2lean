@@ -7468,6 +7468,18 @@ where go (T q L : Expr) (pcs : Array (Nat × Nat × Nat × Option Nat)) (fs : Ar
 /-- The head of a typed atom `up (pts …)` (`headKey`). -/
 def ptsKey : Name := `lift ++ ``Zig.pts
 
+/-- The registered view `lem` at `args`, which its atoms' unification left partly unassigned: the
+instances by synthesis, every hypothesis solved, nothing undetermined; an error otherwise. -/
+def closeView (lem : Expr) (args : Array Expr) : TacticM Expr := do
+  synthInstArgs args
+  let sides ← args.filterM fun a => do
+    if ← a.mvarId!.isAssigned then return false
+    isProp (← inferType a)
+  let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
+  let h ← instantiateMVars (mkAppN lem args)
+  if h.hasExprMVar then throwError "undetermined"
+  return h
+
 /-- A wanted typed atom `w = up (pts q a v)` joined from the state's atoms `ats` by a registered
 join (`@[fsym_view]`, `EUpd (X₁ ⋆ X₂) (up (pts q a _))`: an error union from its payload's cell and
 the rest, `errPayload_join`), as `joinView?` joins a struct: the atoms' indices, the joined atom
@@ -7495,13 +7507,7 @@ def joinLemma? (ats : Array Expr) (w : Expr) : TacticM (Option (Array Nat × Exp
           s.restore
         let some i := found | throwError "no atom for the piece {x}"
         idx := idx.push i
-      synthInstArgs args
-      let sides ← args.filterM fun a => do
-        if ← a.mvarId!.isAssigned then return false
-        isProp (← inferType a)
-      let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
-      let h ← instantiateMVars (mkAppN lem args)
-      if h.hasExprMVar then throwError "undetermined"
+      let h ← closeView lem args
       return some (idx, ← instantiateMVars Y, h)
     catch ex => trace[fsym] "join {n} for {w}: {ex.toMessageData}"
     s.restore
@@ -7630,13 +7636,7 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
               let s2 ← saveState
               unless ← isDefEq y w do s2.restore
           defaultAligns Y
-          synthInstArgs args
-          let sides ← args.filterM fun a => do
-            if ← a.mvarId!.isAssigned then return false
-            isProp (← inferType a)
-          let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
-          let h ← instantiateMVars (mkAppN lem args)
-          if h.hasExprMVar then throwError "undetermined"
+          let h ← closeView lem args
           trace[fsym] "view {n}: {x}"
           y? := some (← instantiateMVars Y, h)
           break
