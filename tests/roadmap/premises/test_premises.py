@@ -542,10 +542,10 @@ class FixtureTests(unittest.TestCase):
             self.assertTrue(any(refused in e for e in errors), errors)
         self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
             '"float_semantics":"ieee"',
-            '"admission":"platform-libm","float_semantics":"ieee","platform_libm":"glibc"') + gen
+            '"admission":"platform-libm","float_semantics":"ieee","platform_libm":"musl"') + gen
         entry = self.written()["assumes"]
         self.assertIn("MTH-08", entry["premises"])
-        self.assertTrue(any("(libm glibc)" in reason for reason in entry["via"]["MTH-08"]), entry["via"])
+        self.assertTrue(any("(libm musl)" in reason for reason in entry["via"]["MTH-08"]), entry["via"])
         # No translation at all: the premise has no profile.
         self.fixture.files["Proofs/Asm/Proofs.lean"] = """\
             import ZigLean.Basic

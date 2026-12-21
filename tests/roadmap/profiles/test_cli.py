@@ -45,26 +45,31 @@ def check_platform_libm(binary, doc):
     """`--assume-platform-libm` (premise MTH-08): only where the platform's routine serves every call."""
     flags = ["--allow-unqualified-build-mode", "--assume-platform-libm"]
 
-    def case(triple, abi, error=None, base=doc, **profile):
+    def case(version, triple, error=None, base=doc, **profile):
         changed = copy.deepcopy(base)
-        changed["profile"].update(dict(target_triple=triple, abi=abi, link_libc=True, link_mode="static",
-                                       build_mode="Debug", backend="stage2_llvm"), **profile)
+        changed["zig_version"] = version
+        changed["profile"].update(dict(zig_version=version, target_triple=triple,
+                                       abi=triple.split("-")[2].split(".")[0], link_libc=True,
+                                       link_mode="static", build_mode="Debug", backend="stage2_llvm"), **profile)
         return run(binary, [changed], flags, error=error)
 
-    gnu, musl = "x86_64-linux.5.10...6.18-gnu.2.31", "x86_64-linux.5.10...6.18-musl"
-    for triple, abi, libm, extra in [
-            (gnu, "gnu", "glibc", {}), (musl, "musl", "musl", {}),
-            (gnu, "gnu", "glibc", dict(build_mode="ReleaseSafe", backend="stage2_x86_64")),
-            ("aarch64-macos.13.0...15.0-none", "none", "libsystem",
-             dict(cpu="apple_m1", features=["fp_armv8", "fullfp16", "neon"]))]:
-        header = case(triple, abi, **extra).splitlines()[0]
+    linux = "x86_64-linux.5.10...6.18-"
+    mac = dict(triple="aarch64-macos.13.0...15.0-none", cpu="apple_m1", features=["fp_armv8", "fullfp16", "neon"])
+    for libm, out in [
+            ("musl", case("0.14.1", linux + "musl")), ("libsystem", case("0.14.1", **mac)),
+            ("musl", case("0.14.1", linux + "musl", build_mode="ReleaseSafe", backend="stage2_x86_64")),
+            ("libsystem", case("0.15.2", **mac))]:
+        header = out.splitlines()[0]
         assert '"admission":"unqualified-build-mode,platform-libm"' in header, header
         assert f'"platform_libm":"{libm}"' in header, header
-    case(musl, "musl", "are compiler_rt's, not the platform's", link_libc=False)
-    case(gnu, "gnu", "compiler host's libm", build_mode="ReleaseSafe")
-    case(gnu, "gnu", "dynamic linkage lacks runtime library identity", link_mode="dynamic")
-    case("x86_64-linux.5.10...6.18-android.29", "android", "names no libm for target")
-    case(gnu, "gnu", "calls no transcendental function", base=CURRENT)
+    case("0.14.1", linux + "musl", "are compiler_rt's, not the platform's", link_libc=False)
+    case("0.14.1", linux + "musl", "compiler host's libm", build_mode="ReleaseSafe")
+    case("0.14.1", linux + "musl", "dynamic linkage lacks runtime library identity", link_mode="dynamic")
+    case("0.14.1", linux + "musl", "calls no transcendental function", base=CURRENT)
+    # Zig links compiler_rt's routines into these programs, although they link libc.
+    for version, target in [("0.14.1", dict(triple=linux + "gnu.2.31")), ("0.15.2", dict(triple=linux + "musl")),
+                            ("0.16.0", mac), ("0.17.1", dict(triple=linux + "musl"))]:
+        case(version, error="its routines are compiler_rt's", **target)
 
 
 def check_libm(binary):

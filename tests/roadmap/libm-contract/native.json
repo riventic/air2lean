@@ -1,0 +1,45 @@
+[
+  {
+    "zig": "0.17.1",
+    "target": "aarch64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  }
+]

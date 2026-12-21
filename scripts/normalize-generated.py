@@ -146,7 +146,7 @@ def linux_baseline_profile(profile, expected_version, backend, abis):
 
 # In the translator's recording order (`Air2Lean/Main.lean` `optIns`); the header lists a subset.
 ADMISSION_ORDER = ["unqualified-build-mode", "no-libc", "asm-cpu-features", "weak-exports", "platform-libm"]
-PLATFORM_LIBMS = {"libsystem", "glibc", "musl"}
+PLATFORM_LIBMS = {"libsystem", "musl"}
 
 
 def valid_admission(value):

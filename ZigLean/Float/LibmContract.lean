@@ -12,7 +12,7 @@ open contract (`docs/interfaces.md`, `docs/floats.md` §Contract of a transcende
 
 * a client is proved for every `f` with the contract and never learns which routine it gets;
 * a routine whose Zig code is translated (compiler_rt) proves the contract, without a premise;
-* a routine of the platform (libSystem, musl, glibc) has it only by premise MTH-08
+* a routine of the platform (libSystem, musl) has it only by premise MTH-08
   (`ZigLean/Float/PlatformLibm.lean`).
 
 `LibmOp.Accepts x r` relates one operand to one result: special values, domain, classification,

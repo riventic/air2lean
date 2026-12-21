@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.17.1",
+ "zig_version": "0.14.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,81 +11,28 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.15.0...27.0-none",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
   "pointer_bits": 64,
   "endian": "little",
-  "abi": "none",
-  "zig_version": "0.17.1",
+  "abi": "musl",
+  "zig_version": "0.14.1",
   "backend": "stage2_llvm",
-  "cpu": "apple_m1",
+  "cpu": "x86_64",
   "features": [
-   "aes",
-   "aggressive_fma",
-   "alternate_sextload_cvt_f32_pattern",
-   "altnzcv",
-   "am",
-   "arith_bcc_fusion",
-   "arith_cbz_fusion",
-   "ccdp",
-   "ccidx",
-   "ccpp",
-   "complxnum",
-   "contextidr_el2",
-   "crc",
-   "disable_latency_sched_heuristic",
-   "dit",
-   "dotprod",
-   "el2vmsa",
-   "el3",
-   "flagm",
-   "fp16fml",
-   "fp_armv8",
-   "fptoint",
-   "fullfp16",
-   "fuse_address",
-   "fuse_arith_logic",
-   "fuse_crypto_eor",
-   "fuse_csel",
-   "fuse_literals",
-   "jsconv",
-   "lor",
-   "lse",
-   "lse2",
-   "max_interleave_factor_4",
-   "mpam",
-   "neon",
-   "no_zcz_fpr64",
-   "nv",
-   "pan",
-   "pan_rwv",
-   "pauth",
-   "perfmon",
-   "predres",
-   "ras",
-   "rcpc",
-   "rcpc_immo",
-   "rdm",
-   "sb",
-   "sel2",
-   "sha2",
-   "sha3",
-   "specrestrict",
-   "ssbs",
-   "store_pair_suppress",
-   "tlb_rmi",
-   "tracev8_4",
-   "uaops",
-   "v8_1a",
-   "v8_2a",
-   "v8_3a",
-   "v8_4a",
-   "v8a",
-   "vh",
-   "zcm_fpr128",
-   "zcm_gpr64",
-   "zcz_fpr128",
-   "zcz_gpr32",
-   "zcz_gpr64"
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
   ],
   "build_mode": "Debug",
   "float_mode": "per-instruction",
@@ -96,14 +43,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "logistic.logistic__func_1",
+ "name": "logistic.logistic__anon_191",
  "module": "root",
  "src": {
   "file": "logistic.zig",
   "module": "logistic",
   "decl_line": 5
  },
- "instance_key": "22215c4607a497e273f9bf0c0206b7cebdde380f8c5e0f6af339299385bbf430",
+ "instance_key": "f8849952c54c92c2b697878fed07d3366532f029c6506d9fbb7bafa465cdc35b",
  "params": [
   0
  ],
@@ -114,7 +61,7 @@
    "id": 0,
    "tag": "arg",
    "ty": 0,
-   "param": 1
+   "param": 0
   },
   {
    "id": 1,
@@ -138,7 +85,7 @@
       },
       {
        "ty": 0,
-       "fbits": "0x00000000"
+       "fbits": "0x0000000000000000"
       }
      ]
     },
@@ -193,7 +140,7 @@
        "args": [
         {
          "ty": 0,
-         "fbits": "0x3f800000"
+         "fbits": "0x3ff0000000000000"
         },
         {
          "inst": 6
@@ -214,7 +161,7 @@
        "args": [
         {
          "ty": 0,
-         "fbits": "0x3f800000"
+         "fbits": "0x3ff0000000000000"
         },
         {
          "inst": 8
@@ -298,7 +245,7 @@
    "args": [
     {
      "ty": 0,
-     "fbits": "0x3f800000"
+     "fbits": "0x3ff0000000000000"
     },
     {
      "inst": 16
@@ -346,9 +293,9 @@
  "types": [
   {
    "k": "float",
-   "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "void",

@@ -775,21 +775,23 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-08 — Platform libm contract
 
 - Kind: environment.
-- Statement: The program links the libc of its profile, and the `f32` and `f64` routines of that
-  platform's libm (`platform_libm` in the header: `libsystem`, `glibc` or `musl`) for `@sin`,
-  `@cos`, `@tan`, `@exp`, `@exp2`, `@log` and `@log2` have the contract `Zig.LibmContract`:
-  special values, domain, classification and, for the exponentials and logarithms, faithful
-  rounding (error below one unit in the last place). Vendor behaviour, version unpinned. The
-  premise covers no `log10` (glibc documents 2 units), no other format, no monotonicity and no
-  equality between two calls. It says nothing about LLVM's constant folding, which uses the
-  compiler host's libm: the translator admits it only for a build without that folding, a Debug
-  build or a backend other than LLVM. Without `--assume-platform-libm` nothing states a property
-  of these routines (MTH-02).
+- Statement: The program is an executable that its Zig version links with libc, so its `f32` and
+  `f64` transcendental calls run the platform's libm (`platform_libm` in the header: `libsystem`,
+  or the `musl` that Zig bundles), and those routines have the contract `Zig.LibmContract` for
+  all eight operations: special values, domain, classification and, for the exponentials and
+  logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
+  version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
+  monotonicity and no equality between two calls. The translator admits it only where Zig is
+  recorded to link the platform's routines: macOS at 0.14.1 and 0.15.2, musl at 0.14.1.
+  Everywhere else compiler_rt's routines win and the flag is rejected. LLVM's constant folding
+  uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
+  backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
+  property of these routines (MTH-02).
 - Derived from: a reached generated module whose header records the admission `platform-libm`;
   `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
   translation fails `scripts/premises.py` (`admission_only`).
 - Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
-  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.py`.
+  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
 
 ## Inline assembly
 

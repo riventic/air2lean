@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.17.1",
+ "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.15.0...27.0-none",
+  "target_triple": "aarch64-macos.13.0...15.6-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
-  "zig_version": "0.17.1",
+  "zig_version": "0.15.2",
   "backend": "stage2_llvm",
   "cpu": "apple_m1",
   "features": [
@@ -43,6 +43,7 @@
    "fptoint",
    "fullfp16",
    "fuse_address",
+   "fuse_aes",
    "fuse_arith_logic",
    "fuse_crypto_eor",
    "fuse_csel",
@@ -51,10 +52,8 @@
    "lor",
    "lse",
    "lse2",
-   "max_interleave_factor_4",
    "mpam",
    "neon",
-   "no_zcz_fpr64",
    "nv",
    "pan",
    "pan_rwv",
@@ -81,11 +80,9 @@
    "v8_4a",
    "v8a",
    "vh",
-   "zcm_fpr128",
-   "zcm_gpr64",
-   "zcz_fpr128",
-   "zcz_gpr32",
-   "zcz_gpr64"
+   "zcm",
+   "zcz",
+   "zcz_gp"
   ],
   "build_mode": "Debug",
   "float_mode": "per-instruction",
@@ -96,14 +93,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "logistic.logistic__func_0",
+ "name": "logistic.logistic__anon_220",
  "module": "root",
  "src": {
   "file": "logistic.zig",
   "module": "logistic",
   "decl_line": 5
  },
- "instance_key": "f8849952c54c92c2b697878fed07d3366532f029c6506d9fbb7bafa465cdc35b",
+ "instance_key": "22215c4607a497e273f9bf0c0206b7cebdde380f8c5e0f6af339299385bbf430",
  "params": [
   0
  ],
@@ -138,7 +135,7 @@
       },
       {
        "ty": 0,
-       "fbits": "0x0000000000000000"
+       "fbits": "0x00000000"
       }
      ]
     },
@@ -193,7 +190,7 @@
        "args": [
         {
          "ty": 0,
-         "fbits": "0x3ff0000000000000"
+         "fbits": "0x3f800000"
         },
         {
          "inst": 6
@@ -214,7 +211,7 @@
        "args": [
         {
          "ty": 0,
-         "fbits": "0x3ff0000000000000"
+         "fbits": "0x3f800000"
         },
         {
          "inst": 8
@@ -298,7 +295,7 @@
    "args": [
     {
      "ty": 0,
-     "fbits": "0x3ff0000000000000"
+     "fbits": "0x3f800000"
     },
     {
      "inst": 16
@@ -346,9 +343,9 @@
  "types": [
   {
    "k": "float",
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "void",

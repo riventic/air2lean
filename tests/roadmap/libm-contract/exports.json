@@ -9,19 +9,19 @@
       "cwd": "repo"
     },
     {
-      "out": "air/{version}/aarch64-macos-debug",
+      "out": "air/{version}/x86_64-linux-musl",
       "source": "logistic.zig",
       "filter": "logistic.",
-      "versions": ["0.17.1"],
-      "args": ["-ODebug", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "versions": ["0.14.1"],
+      "args": ["-ODebug", "-fllvm", "-fno-error-tracing", "-lc", "-target", "x86_64-linux-musl", "-mcpu=baseline"],
       "cwd": "repo"
     },
     {
-      "out": "air/{version}/x86_64-linux-glibc",
+      "out": "air/{version}/aarch64-macos",
       "source": "logistic.zig",
       "filter": "logistic.",
-      "versions": ["0.17.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-fno-llvm", "-fno-lld", "-lc", "-target", "x86_64-linux-gnu", "-mcpu=baseline"],
+      "versions": ["0.15.2"],
+      "args": ["-ODebug", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
       "cwd": "repo"
     }
   ]

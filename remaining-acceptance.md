@@ -1,6 +1,6 @@
 # Remaining acceptance — portable companion
 
-All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->57 complete, 24 partial, 2 open and 7 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
+All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->57 complete, 25 partial, 2 open and 6 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
 
 Use `python3 scripts/register.py remaining` to list incomplete requirements and
 `python3 scripts/register.py show P09` to read one section by ID.
@@ -433,7 +433,7 @@ Maintain exact-source/profile regression and release audit; wider scopes remain 
 
 ## F02 — Transcendental specifications
 
-Classification: research.
+Classification: partial.
 
 verified implementation models or target-qualified contracts for domain, classification, monotonicity and error bounds. State any assumed contracts explicitly. Acceptance: a real numeric client proves a useful property using a supported contract; a test FFI implementation is never treated as a kernel theorem.
 

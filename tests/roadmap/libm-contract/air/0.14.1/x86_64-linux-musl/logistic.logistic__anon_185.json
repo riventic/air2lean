@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.17.1",
+ "zig_version": "0.14.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,12 +11,12 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...7.2-gnu.2.31",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
   "pointer_bits": 64,
   "endian": "little",
-  "abi": "gnu",
-  "zig_version": "0.17.1",
-  "backend": "stage2_x86_64",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
    "64bit",
@@ -34,7 +34,7 @@
    "vzeroupper",
    "x87"
   ],
-  "build_mode": "ReleaseSafe",
+  "build_mode": "Debug",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
   "error_layout": "type-table",
@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "logistic.logistic__func_1",
+ "name": "logistic.logistic__anon_185",
  "module": "root",
  "src": {
   "file": "logistic.zig",
@@ -61,7 +61,7 @@
    "id": 0,
    "tag": "arg",
    "ty": 0,
-   "param": 1
+   "param": 0
   },
   {
    "id": 1,

@@ -34,8 +34,13 @@ ROOT = Path(__file__).resolve().parents[1]
 REGISTRY = Path('assurance/float-semantics.json')
 # `ieee+compiler-rt`: stated for every dialect, so for both modes at every supported Zig version.
 COMBINED = 'ieee+compiler-rt'
-SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec')
+# `libm-contract@<implementation>`: about transcendental routines that meet `Zig.LibmContract`.
+CONTRACT = 'libm-contract'
+SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec', CONTRACT)
 VERSIONED = ('compiler-rt', COMBINED)
+# `open`: every routine that meets the contract. The others assume premise MTH-08: of the libm
+# they name, or (`platform`) of every platform's.
+IMPLEMENTATIONS = ('libsystem', 'musl', 'open', 'platform')
 TARGETS = ('aarch64-linux', 'aarch64-macos', 'x86_64-linux')
 AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # The model functions that only an aarch64 translation calls (docs/floats.md §Targets). A
@@ -49,9 +54,12 @@ NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'
 OPS_MODULE = 'ZigLean.Float.Ops'
 RT_MODULE = 'ZigLean.Float.CompilerRt'
+CONTRACT_MODULE = 'ZigLean.Float.LibmContract'
+PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
 # Module-family defaults (`module_defaults`) may only name modules under this root.
 DEFAULT_ROOT = 'Air2Lean.'
-FLOAT, OPS, RT = 1, 2, 4
+FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
+MODULE_FLAGS = {OPS_MODULE: OPS, RT_MODULE: RT, CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # Lean-generated companions of a declaration: equation, injectivity, sizeOf, sparse-case
 # and abstracted proof lemmas. They are reported, but their parent states the claim.
@@ -65,6 +73,9 @@ RT_WORDS = re.compile(r'\b\w+Rt(?:016)?(?:Chk|LegacyChk)?\b')
 A64_WORDS = re.compile(r'\b(?:' + '|'.join(n.removeprefix('Zig.Float.') for n in sorted(AARCH64_ONLY)) + r')\b')
 DECLARATION = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|nonrec)\s+)*"
                          r"(theorem|lemma|example|instance)\b\s*([^\s:({\[]*)")
+# Each field of a structure in `Prop` is a theorem `S.field` (its projection).
+PROP_STRUCTURE = re.compile(r'^structure\s+(\S+).*:\s*Prop\s+where\s*$')
+FIELD = re.compile(r"^  ([A-Za-z_][A-Za-z_0-9!?']*)\s*(?:[({\[][^:]*:[^)}\]]*[)}\]]\s*)*:", re.M)
 # A claim witness command (`ZigLean/Witness.lean`) declares the theorem `T.nonvacuous` or `T.returns`.
 WITNESS = re.compile(r"^(nonvacuity_witness|liveness_witness)\s+(\S+)")
 WITNESS_SUFFIX = {'nonvacuity_witness': '.nonvacuous', 'liveness_witness': '.returns'}
@@ -94,6 +105,8 @@ def supported_versions(root=ROOT):
 def label_text(entry):
     if entry['semantics'] in VERSIONED:
         return entry['semantics'] + '@' + ','.join(entry['zig_versions'])
+    if entry['semantics'] == CONTRACT:
+        return CONTRACT + '@' + entry['implementation']
     return entry['semantics']
 
 
@@ -134,6 +147,11 @@ def label_entry(key, entry, versions):
         # Stated for every dialect: every supported version, not a subset.
         demand(semantics != COMBINED or set(chosen) == versions,
                COMBINED + ' label must list every supported Zig version: ' + key)
+    elif semantics == CONTRACT:
+        demand(set(entry) == {'semantics', 'implementation', 'targets', 'correspondence'},
+               'invalid label fields: ' + key)
+        demand(entry['implementation'] in IMPLEMENTATIONS, CONTRACT + ' label needs an implementation of ' +
+               ', '.join(IMPLEMENTATIONS) + ': ' + key)
     else:
         demand(set(entry) == {'semantics', 'targets', 'correspondence'}, 'invalid label fields: ' + key)
     return entry
@@ -188,7 +206,9 @@ def load_registry(path=None, root=ROOT):
         for label in labels:
             semantics, _, chosen = label.partition('@') if isinstance(label, str) else ('', '', '')
             body = {'semantics': semantics, 'targets': list(TARGETS), 'correspondence': CORRESPONDENCE}
-            if chosen:
+            if semantics == CONTRACT:
+                body['implementation'] = chosen
+            elif chosen:
                 body['zig_versions'] = chosen.split(',')
             demand(label_text(label_entry(check, body, versions)) == label, 'invalid check label: ' + repr(label))
     registry['sha256'] = hashlib.sha256(raw).hexdigest()
@@ -207,11 +227,7 @@ def is_auxiliary(name):
 
 def own_flags(module):
     bits = FLOAT if module == FLOAT_MODULE or module.startswith(FLOAT_MODULE + '.') else 0
-    if module == OPS_MODULE:
-        bits |= OPS
-    if module == RT_MODULE:
-        bits |= RT
-    return bits
+    return bits | MODULE_FLAGS.get(module, 0)
 
 
 def closure_union(nodes, own, empty):
@@ -332,11 +348,19 @@ def label_theorems(nodes, theorems, modules, registry):
             issue(name, module, 'float-semantics-mismatch', COMBINED + ' label without an IEEE operation dependency')
         elif semantics == 'abstract-spec' and bits & (OPS | RT):
             issue(name, module, 'float-semantics-mismatch', 'abstract-spec label but depends on float operation semantics')
+        elif bool(bits & (LIBM | PLATFORM)) != (semantics == CONTRACT):
+            issue(name, module, 'float-semantics-mismatch', CONTRACT + ' label without a contract dependency'
+                  if semantics == CONTRACT else 'depends on the libm contract but is labeled ' + semantics)
+        elif semantics == CONTRACT and bool(bits & PLATFORM) != (entry['implementation'] != 'open'):
+            issue(name, module, 'float-semantics-mismatch', 'platform premise and implementation '
+                  + entry['implementation'] + ' disagree')
         text = label_text(entry)
         labels[text] = labels.get(text, 0) + 1
         record = {'scope': 'stated', 'label': text, 'semantics': semantics, 'targets': entry['targets']}
         if semantics in VERSIONED:
             record['zig_versions'] = entry['zig_versions']
+        elif semantics == CONTRACT:
+            record['implementation'] = entry['implementation']
         if family is not None:
             record['module_default'] = family
         records[name] = dict(record, correspondence=CORRESPONDENCE, binary_correspondence=NOT_CLAIMED)
@@ -400,22 +424,26 @@ def declarations(text):
             scopes.pop()
         match = DECLARATION.match(line)
         witness = WITNESS.match(line)
-        if not match and not witness:
+        structure = PROP_STRUCTURE.match(line)
+        if not match and not witness and not structure:
             i += 1
             continue
         j = i + 1
         while j < len(lines) and (not lines[j] or lines[j][0].isspace()):
             j += 1
-        if witness:
-            kind, declared = 'theorem', witness.group(2) + WITNESS_SUFFIX[witness.group(1)]
-        else:
-            kind, declared = match.groups()
         body = '\n'.join(lines[i:j])
-        if kind == 'example' or (kind == 'instance' and not declared):  # anonymous
-            yield kind, None, body
+        if witness:
+            kind, names = 'theorem', [witness.group(2) + WITNESS_SUFFIX[witness.group(1)]]
+        elif structure:
+            kind, names = 'field', [structure.group(1) + '.' + field for field in FIELD.findall(body)]
         else:
-            prefix = [] if declared.startswith('_root_.') else [n for k, n in scopes if k == 'namespace']
-            yield kind, '.'.join(prefix + [declared.removeprefix('_root_.')]), body
+            kind, names = match.group(1), [match.group(2)]
+        for declared in names:
+            if kind == 'example' or (kind == 'instance' and not declared):  # anonymous
+                yield kind, None, body
+            else:
+                prefix = [] if declared.startswith('_root_.') else [n for k, n in scopes if k == 'namespace']
+                yield kind, '.'.join(prefix + [declared.removeprefix('_root_.')]), body
         i = j
 
 
@@ -453,7 +481,7 @@ def check_sources(root=ROOT, registry=None):
         in_float_library = relative.parts[:2] == ('ZigLean', 'Float')
         text = (root / relative).read_text()
         for kind, name, body in declarations(text):
-            if kind == 'instance':
+            if kind in ('instance', 'field'):
                 # Only the compiled audit knows whether an instance is a proof that reaches the
                 # float model; here a named one is a declaration a label may name. An anonymous
                 # one that needs a label gets a name (its auto-generated one is not in the source).

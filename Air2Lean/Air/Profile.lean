@@ -82,12 +82,14 @@ def tripleOs (triple : String) : String :=
   | [_, os, _] => (os.splitOn ".").head!
   | _ => ""
 
-/-- The platform whose libm `--assume-platform-libm` is about (premise MTH-08), for a profile whose
-`f32` and `f64` transcendental calls it provides. Rejected:
+/-- The platform's libm that `--assume-platform-libm` is about (premise MTH-08), for a profile whose
+`f32` and `f64` transcendental calls it serves. Rejected:
 * a program without libc: its routines are compiler_rt's, whose translated code needs no premise;
 * a build that LLVM optimizes: it folds a call on a known operand with the compiler host's libm,
   which is not the platform's (docs/architecture-audit/2026-12-08-libm-fold.md);
-* a platform that the premise does not name.
+* a program with libc that Zig still links to compiler_rt's routines. compiler_rt exports the
+  same names, and it wins on glibc at every version and everywhere from 0.16.0 on
+  (docs/floats.md §Contract of a transcendental function; `tests/roadmap/libm-contract/native.json`).
 A dynamically linked program has no transcendental call to assume anything about (`libmKey`). -/
 def platformLibm (p : BuildProfile) : Except String String := do
   let flag := "--assume-platform-libm"
@@ -98,13 +100,12 @@ def platformLibm (p : BuildProfile) : Except String String := do
     throw s!"{flag}: LLVM folds transcendental calls of a {p.buildMode} build with the compiler \
       host's libm, which premise MTH-08 does not cover; only a Debug build or another backend \
       calls the platform's routine every time"
-  match tripleOs p.targetTriple with
-  | "macos" => return "libsystem"
-  | "linux" =>
-    if p.abi.startsWith "gnu" then return "glibc"
-    if p.abi.startsWith "musl" then return "musl"
-  | _ => pure ()
-  throw s!"{flag}: premise MTH-08 names no libm for target {p.targetTriple}"
+  match p.version?, tripleOs p.targetTriple with
+  | some .v0_14_1, "macos" | some .v0_15_2, "macos" => return "libsystem"
+  | some .v0_14_1, "linux" => if p.abi.startsWith "musl" then return "musl"
+  | _, _ => pure ()
+  throw s!"{flag}: Zig {p.zigVersion} is not recorded to link the platform's libm into a \
+    {p.targetTriple} program (docs/floats.md); its routines are compiler_rt's"
 
 private def strField (j : Json) (k : String) : Except String String := do
   let v ← ((j.getObjVal? k).bind Json.getStr?).mapError fun e => s!"profile.{k}: {e}"

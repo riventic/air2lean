@@ -282,8 +282,9 @@ FIXTURES = [
     for v, module, export, extra in (
         ("0.14.1", "X64", "x86_64-linux", []), ("0.15.2", "X64", "x86_64-linux", []),
         ("0.16.0", "X64", "x86_64-linux", []), ("0.17.1", "X64", "x86_64-linux", []),
-        ("0.17.1", "Glibc", "x86_64-linux-glibc", ["--assume-platform-libm"]),
-        ("0.17.1", "Macos", "aarch64-macos-debug",
+        ("0.14.1", "Musl", "x86_64-linux-musl",
+         ["--allow-unqualified-build-mode", "--assume-platform-libm"]),
+        ("0.15.2", "Macos", "aarch64-macos",
          ["--allow-unqualified-build-mode", "--assume-platform-libm"]))
 ] + [
     # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
