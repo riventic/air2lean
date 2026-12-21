@@ -164,9 +164,9 @@
 #     tests/roadmap/packed-casts/check.sh: its fresh translation of the retained pre-0.17 exports
 #     must equal the retained one, which its models compare with native observations.
 # Memory-encoding mutations of a Zig <=0.16 `bool` (`Zig.boolEncLoose`, ZigLean/Endian.lean;
-# docs/architecture-audit/enc-exactness.md, premise TRU-07), killed by the kernel proofs that
+# docs/architecture-audit/enc-exactness.md, premise TRU-07), killed by the kernel proof that
 # tests/roadmap/enc-exactness/check.sh builds (`boolEncLoose_decode_eq_pure`, ZigLean/EndianLemmas.lean;
-# EncExactness/Rows.lean):
+# the regression rows of EncExactness/Rows.lean state the same bytes):
 # (ba) a `bool` load reads bit 0 of any defined byte: a byte with a bit above bit 0 set (0x02,
 #     0x81, 0xff), which native `load i1` reads as no `bool`, gets a value.
 # (bb) a `bool` load reads a `Byte.part` byte, as the first draft did: bit 0 of a bit-pointer
@@ -1440,17 +1440,18 @@ tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
   'k.consumeMData | return match t.find?' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
+
 echo "== mutation (ba): a Zig <=0.16 bool load reads bit 0 of any defined byte (memory encoding) ==" >&2
 tree_mutation ba layout ZigLean/Endian.lean \
   's#^    | some (\.int x) => if x = 0 then pure false else if x = 1 then pure true else throw \.illegal$#    | some (.int x) => pure (x.getLsbD 0)#' \
   '| some (.int x) => pure (x.getLsbD 0)' check tests/roadmap/enc-exactness/check.sh \
-  '(EndianLemmas|Rows)\.lean:[0-9]+:[0-9]+'
+  'error: ZigLean/EndianLemmas.lean:'
 
 echo "== mutation (bb): a Zig <=0.16 bool load reads a Byte.part byte (memory encoding) ==" >&2
 tree_mutation bb layout ZigLean/Endian.lean \
   '/^@\[instance_reducible\] def boolEncLoose/,/^$/ s#^    | _ => throw \.unspecified$#    | some (.part _ x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal | _ => throw .unspecified#' \
   '| some (.part _ x) => if x = 0' check tests/roadmap/enc-exactness/check.sh \
-  '(EndianLemmas|Rows)\.lean:[0-9]+:[0-9]+'
+  'error: ZigLean/EndianLemmas.lean:'
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
