@@ -70,10 +70,10 @@ not establish binary correspondence.
 
 ## Concurrency and allocator models (`concurrency.zig`)
 
-Atomics, futexes, threads and the allocator model on both byte orders. The atomic messages of
+Atomics, threads and the allocator model on both byte orders, the futex wait on x86_64 only
+(below). The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read and written as a little-endian
-integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic op and every
-futex compare by `byteSwap`:
+integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic op by `byteSwap`:
 
 - a load swaps the value it read;
 - a store, and the operands of a `cmpxchg`, are swapped before the write or the comparison;
@@ -82,8 +82,9 @@ futex compare by `byteSwap`:
 
 The checker admits big-endian atomics on representations of at most 8 bits or of a whole number
 of bytes. A `u12` atomic fails closed (`reject.zig`'s `atomicU12`). Pointer atomics keep their
-symbolic bytes. The std allocator, thread and OS models read no integer from memory except the
-futex word, so they are admitted on big-endian profiles.
+symbolic bytes. The std allocator and thread models read no integer from memory, so they are
+admitted on big-endian profiles. The OS rows are not (`checkOsCall`): the futex row compares the
+word as it reads it, so std's futex wait is rejected there (below).
 
 This fixture is a model-against-native comparison of byte order and contains no theorem.
 s390x-linux and mips64-linux have no memory-model qualification (premise ORD-06,
@@ -96,13 +97,22 @@ Each function observes byte order: an atomic store read back through its bytes, 
 read atomically, an RMW carry across a byte, a 64-bit `cmpxchg`, a signed `Max`, two threads
 adding to one word, a heap word from `Allocator.create`, and a futex wait (0.15.2) whose
 expected value is the word's bytes in the other order. That wait returns at once; under a
-byte-order mistake the model would sleep forever.
+byte-order mistake the model would sleep forever. The wait is std's `Thread.Futex.wait`,
+translated down to the OS futex row (`os.linux.futex_4arg`, 0.14.1 `futex_wait`; premise
+OSF-01), which models little-endian targets only. So the futex case is translated and run on
+x86_64-linux only. On s390x and mips64 the closure's `stop` leaves it out of the concurrency
+exports; `futex_reject.zig` exports it on its own with its std closure
+(`air/<version>/futex-reject/<target>`, Zig 0.15.2 and 0.14.1), and `test_cli.py` requires
+the translator to reject it with the OS row's reason (`… has no OS model for a big-endian
+target`). The native program still prints the futex line on every target; on the big-endian
+targets `concurrency.sh` compares the model's lines with the observation without it.
 
 | File | Role |
 |---|---|
 | `air/<version>/concurrency/<target>/` | Exports for Zig 0.17.1 and 0.15.2 (`std.Thread.Futex` exists only up to 0.15.2), for s390x-linux, mips64-linux and x86_64-linux |
 | `BigEndian/Conc/<version>/<target>/Gen.lean` | Retained translations (`<version>` as a name: `V0_17_1`; `<target>` `S390x`, `Mips64`, `X64`) |
-| `BigEndian/Conc/<version>/<target>/{Run,Diff,Futex}.lean` | The model's lines. Each case runs under 24 scheduler oracles and must give the same result under all of them. Written for 0.17.1 x86_64-linux (`Futex`: 0.15.2); the other modules are those with the version and target renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `futex_reject.zig`, `air/<version>/futex-reject/<target>/` | The futex case and its std closure for Zig 0.15.2 and 0.14.1, s390x-linux and mips64-linux: rejected (`test_cli.py`) |
+| `BigEndian/Conc/<version>/<target>/{Run,Diff}.lean`, `BigEndian/Conc/V0_15_2/X64/Futex.lean` | The model's lines. Each case runs under 24 scheduler oracles and must give the same result under all of them. Written for 0.17.1 x86_64-linux (`Futex`: 0.15.2 x86_64-linux only); the other modules are those with the version and target renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `concurrency_native.zig`, `observed/concurrency-<version>-<target>.txt` | The native program and its output |
 
 ```sh
@@ -110,5 +120,6 @@ bash tests/roadmap/big-endian/concurrency.sh                  # translate, compa
 AIR2LEAN_ZIG_NATIVE=<stock zig V> bash tests/roadmap/big-endian/concurrency.sh --native V
 ```
 
-The model's lines equal the native output on all three targets and both versions (0.17.1, 0.15.2). The two
+The model's lines equal the native output on all three targets and both versions (0.17.1, 0.15.2;
+on the big-endian targets without the futex line). The two
 big-endian targets give identical lines, and they differ from x86_64 on 5 of the 7 or 8 lines.
