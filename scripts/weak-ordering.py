@@ -25,6 +25,7 @@ import argparse
 import importlib.util
 import os
 import platform
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -55,8 +56,9 @@ HOSTS = {**profiles(),
 
 
 def host_label():
-    """The host of an observation: the CPU on macOS; OS/machine on Linux, marked when the
-    x86_64 code runs under Rosetta (not x86 silicon, docs/research/C10.md) or in a container."""
+    """The host of an observation: the CPU on macOS; OS/machine on Linux, with the CPU's name on
+    native x86_64 (aarch64's /proc/cpuinfo has none), marked when the x86_64 code runs under
+    Rosetta (not x86 silicon, docs/research/C10.md) or in a container."""
     if platform.system() == 'Darwin':
         return subprocess.run(['sysctl', '-n', 'machdep.cpu.brand_string'], stdout=subprocess.PIPE,
                               text=True, check=True, timeout=60).stdout.strip()
@@ -69,6 +71,9 @@ def host_label():
         label += '-rosetta'
     if Path('/.dockerenv').exists():
         label = 'docker-' + label
+    cpu = re.search(r'^model name\s*:\s*(.+)$', cpuinfo, re.MULTILINE)
+    if cpu and 'VirtualApple' not in cpuinfo:
+        label += f' ({cpu[1].strip()})'
     return label
 
 
