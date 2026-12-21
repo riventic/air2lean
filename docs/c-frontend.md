@@ -285,14 +285,14 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×4, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, INSTRUCTION_FAILURE×1, PROGRAM_FAILURE×9 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_BLOCKED×1, CALLEE_EXTERN_UNBOUND×7, CONSTANT_FAILURE×2, PROGRAM_FAILURE×9 | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | macros | ok | ok | ok | ok | ok | checked | ok | – | – |
-| malloc_vec | ok | ok | ok | ok | ok | rejected | – | CALLEE_BLOCKED×5, CALLEE_EXTERN_UNBOUND×8, CONSTANT_FAILURE×5, INSTRUCTION_FAILURE×1, PROGRAM_FAILURE×11 | – |
+| malloc_vec | ok | ok | ok | ok | ok | rejected | – | CALLEE_BLOCKED×2, CALLEE_EXTERN_UNBOUND×8, CONSTANT_FAILURE×5, PROGRAM_FAILURE×11 | – |
 | memcpy_loops | ok | ok | ok | ok | ok | checked | ok | – | – |
-| ptr_arith | ok | ok | ok | ok | ok | checked | guard_failed | – | – |
+| ptr_arith | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ptr_int_casts | ok | ok | ok | ok | ok | checked | ok | – | – |
 | recursion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ring_buffer | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -315,8 +315,7 @@ Headline outcome (`lean_ok` = translated and #guard-checked; `gated` = rejected 
 |---|---|
 | air2lean | 1 |
 | gated | 11 |
-| lean | 1 |
-| lean_ok | 28 |
+| lean_ok | 29 |
 
 Gates (files each named gate rejects):
 
@@ -338,7 +337,7 @@ Rejection histogram (files whose diagnostics contain the code):
 | CALLEE_BLOCKED | 3 |
 | CALLEE_EXTERN_UNBOUND | 8 |
 | CONSTANT_FAILURE | 2 |
-| INSTRUCTION_FAILURE | 4 |
+| INSTRUCTION_FAILURE | 2 |
 | PROGRAM_FAILURE | 8 |
 
 Outcome by C construct family:
@@ -363,7 +362,7 @@ Outcome by C construct family:
 | macros | lean_ok: 1 |
 | multi-dim arrays | lean_ok: 1 |
 | object-representation casts | lean_ok: 1 |
-| pointer arithmetic | lean: 1, lean_ok: 1 |
+| pointer arithmetic | lean_ok: 2 |
 | pointer<->integer casts | lean_ok: 1 |
 | realistic | air2lean: 1, gated: 1, lean_ok: 5 |
 | recursion | lean_ok: 1 |

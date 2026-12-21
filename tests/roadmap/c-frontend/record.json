@@ -1349,7 +1349,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 3650272 panic: integer overflow\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10736cd in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x758bc244ad4c in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac20 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244ac04 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b0c0 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc244b1bc in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x101c4c4 in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$WORK/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x101c36c in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x107464f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x758bc242a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x758bc242a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101bee4 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/c57ce425c4aedd65bc18815f755572c1/test --seed=0x9e089c30\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 131476645 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x100086863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x182fda07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x100045a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x10004596b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10008722f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x182ee0d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0xee5bbac3\n"
     },
     "air_export": {
      "status": "ok",
@@ -1496,20 +1496,12 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_BLOCKED": 4,
+      "CALLEE_BLOCKED": 1,
       "CALLEE_EXTERN_UNBOUND": 7,
       "CONSTANT_FAILURE": 2,
-      "INSTRUCTION_FAILURE": 1,
       "PROGRAM_FAILURE": 9
      },
      "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "atomic.Mutex.unlock",
-       "message": "atomic.Mutex.unlock: near line 2: an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
-      },
       {
        "code": "CONSTANT_FAILURE",
        "phase": "check",
@@ -1572,27 +1564,6 @@
        "category": "unsupported_semantics",
        "function": "zigc:c.malloc.nomem",
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
       },
       {
        "code": "CALLEE_BLOCKED",
@@ -1665,7 +1636,7 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 23
+     "diagnostic_count": 19
     }
    },
    "c_defined_functions": [
@@ -2281,20 +2252,12 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_BLOCKED": 5,
+      "CALLEE_BLOCKED": 2,
       "CALLEE_EXTERN_UNBOUND": 8,
       "CONSTANT_FAILURE": 5,
-      "INSTRUCTION_FAILURE": 1,
       "PROGRAM_FAILURE": 11
      },
      "diagnostics": [
-      {
-       "code": "INSTRUCTION_FAILURE",
-       "phase": "check",
-       "category": "validation_failure",
-       "function": "atomic.Mutex.unlock",
-       "message": "atomic.Mutex.unlock: near line 2: an `unordered` load of a type other than an integer, a packed struct or a pointer is outside the subset"
-      },
       {
        "code": "CONSTANT_FAILURE",
        "phase": "check",
@@ -2390,27 +2353,6 @@
        "code": "CALLEE_BLOCKED",
        "phase": "program",
        "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "heap.SmpAllocator.Thread.unlock",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
        "function": "zigc:c.malloc.realloc",
        "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
       },
@@ -2499,7 +2441,7 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 30
+     "diagnostic_count": 26
     }
    },
    "c_defined_functions": [
@@ -3814,7 +3756,7 @@
    "CALLEE_BLOCKED": 3,
    "CALLEE_EXTERN_UNBOUND": 8,
    "CONSTANT_FAILURE": 2,
-   "INSTRUCTION_FAILURE": 4,
+   "INSTRUCTION_FAILURE": 2,
    "PROGRAM_FAILURE": 8
   },
   "outcome_by_construct": {
