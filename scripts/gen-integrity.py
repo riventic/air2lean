@@ -655,11 +655,12 @@ def tracked_generated():
     return sorted(found)
 
 
-def golden_profiles(families=None):
+def golden_profiles(families=None, root=None):
     """Golden identities from source metadata, independent of the generated case modules."""
-    files = {p.relative_to(ROOT).as_posix() for directory in ("examples", "tests/golden")
-             for p in (ROOT / directory).rglob("*") if p.is_file()}
-    read_text = lambda path: (ROOT / path).read_text()
+    root = ROOT if root is None else root
+    files = {p.relative_to(root).as_posix() for directory in ("examples", "tests/golden")
+             for p in (root / directory).rglob("*") if p.is_file()}
+    read_text = lambda path: (root / path).read_text()
     examples, recorded = set(), {}
     for path in files:
         parts = path.split("/")
@@ -682,20 +683,25 @@ def golden_profiles(families=None):
                 yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
-def golden_cases():
-    """Each (version, OS) translation that scripts/check.sh compares, with its expected file."""
-    for ex, version, os_name, args in golden_profiles():
+def golden_cases(families=None, root=None):
+    """Each (version, OS) translation that scripts/check.sh compares, with its expected file (the
+    coverage denominator of the case modules here and of the case theorems in
+    scripts/theorem-inventory.py)."""
+    root = ROOT if root is None else root
+    for ex, version, os_name, args in golden_profiles(families, root):
         Ex = ex[0].upper() + ex[1:]
-        golden = ROOT / "tests/golden" / version / ex
+        golden = root / "tests/golden" / version / ex
         os_dir, os_gen = golden / f"air-{os_name}", golden / f"Gen-{os_name}.lean"
         # An <os>-<arch> host also takes its OS's overlay (check.sh's order).
         base_os = os_name.split("-")[0]
         base_dir, base_gen = golden / f"air-{base_os}", golden / f"Gen-{base_os}.lean"
-        expected = next(g for g in (os_gen, base_gen, golden / "Gen.lean", ROOT / "Proofs" / Ex / "Gen.lean")
-                        if g.is_file())
+        expected = next((g for g in (os_gen, base_gen, golden / "Gen.lean", root / "Proofs" / Ex / "Gen.lean")
+                         if g.is_file()), None)
+        if expected is None:
+            raise ValueError(f"{ex} {version} {os_name}: no golden translation and no Proofs/{Ex}/Gen.lean")
         overlays = (base_dir, os_dir) if base_os != os_name else (os_dir,)
-        dirs = [d for d in (ROOT / "tests/golden" / ex / "air", golden / "air", *overlays) if d.is_dir()]
-        yield Case(str(expected.relative_to(ROOT)), dirs, args, "golden",
+        dirs = [d for d in (root / "tests/golden" / ex / "air", golden / "air", *overlays) if d.is_dir()]
+        yield Case(str(expected.relative_to(root)), dirs, args, "golden",
                    f"{ex} {version} {os_name}", version, ex, os_name)
 
 

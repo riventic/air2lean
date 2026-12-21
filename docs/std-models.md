@@ -108,8 +108,10 @@ and no proof is stated over it: the Lists proofs are over the open-allocator tra
 `Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
 once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
 the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
-(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs have case theorems over
-each Open case likewise (`Proofs/Lists/*Cases.lean`, engine-ledger row `lists-open-cases`).
+(`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs are still checked over the
+other translations by replacing `Open.lean` (engine-ledger row `lists-open-cases`). Layout is not enrolled
+(row `layout-types-case`), and Threadsync, though enrolled, has no per-case proofs yet
+(row `threadsync-code-cases`).
 
 `Proofs/Sync/MutexCases.lean` supplies mutex instances for the three enrolled Sync
 profiles: 0.17.1 Linux, then 0.16.0 Linux and Darwin. Each profile's generated
