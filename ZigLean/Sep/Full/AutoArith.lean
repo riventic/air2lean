@@ -320,6 +320,19 @@ dsimproc [fsym_arith] reduceEncSize (Enc.size _) := fun e => do
   let some n := v.nat? <|> v.rawNatLit? | return .continue
   return .done (mkNatLit n)
 
+/-- The payload pointer of an error union is the payload's offset past the union. -/
+@[fsym_arith] theorem errPayloadPtr_off (α : Type) [Enc α] (p : Ptr) : (errPayloadPtr α p).off =
+    p.off + ((errUnionOffsets (Enc.size α) (Enc.align α)).2 : Nat) := rfl
+
+open Lean Meta Simp in
+/-- The payload's offset in an error union of a closed type, as a literal (`reduceEncSize` gives the
+union's size). -/
+dsimproc [fsym_arith] reduceErrPayloadOffset (Prod.snd (errUnionOffsets _ _)) := fun e => do
+  unless !e.hasFVar && !e.hasMVar do return .continue
+  let v ← whnfD e
+  let some n := v.nat? <|> v.rawNatLit? | return .continue
+  return .done (mkNatLit n)
+
 open Lean Meta Simp in
 /-- The size of a closed array (the bytes of a value's encoding, `(Enc.encode v).size` of a
 struct whose `Enc` is not `LawfulEnc`; bytes written into them, `writeBytes bs k (Enc.encode v)`),

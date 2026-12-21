@@ -1,3 +1,4 @@
+import ZigLean.EndianLemmas
 import ZigLean.Sep.Full.AutoAll
 
 /-!
@@ -40,6 +41,22 @@ theorem store_load_high (q : Ptr) (x : BitVec 64) (y : BitVec 32) :
     FTotalTriple (up (pts q 8 x))
       (do Zig.store 4 (q.add 4) y; Zig.load (BitVec 32) 4 (q.add 4))
       (fun r => ⟪r = y⟫ ⋆ up (pts q 8 (y ++ x.extractLsb' 0 32 : BitVec 64))) := by
+  fsym
+
+/-- Through item pointers of the cast array, as generated code forms them (`usize` of 64 and of 32
+bits). -/
+theorem store_load_item_ptr (q : Ptr) (x : BitVec 32) (y : BitVec 8) :
+    FTotalTriple (up (pts q 4 x))
+      (do let p ← Zig.ptrProject q (·.elem 1 (1 : BitVec 64)); Zig.store 1 p y
+          Zig.load (BitVec 8) 1 (q.elem 1 (3 : BitVec 64)))
+      (fun r => ⟪r = x.extractLsb' 24 8⟫ ⋆ up (pts q 4 (putBits x 8 y))) := by
+  fsym
+
+theorem store_load_item_ptr32 (q : Ptr) (x : BitVec 64) (y : BitVec 32) :
+    FTotalTriple (up (pts q 8 x))
+      (do let p ← Zig.ptrProject q (·.elemOf 4 (0 : BitVec 32)); Zig.store 4 p y
+          Zig.load (BitVec 32) 4 (q.elemOf 4 (1 : BitVec 32)))
+      (fun r => ⟪r = x.extractLsb' 32 32⟫ ⋆ up (pts q 8 (putBits x 0 y))) := by
   fsym
 
 /-- Any width of whole bytes and any place in it: the view itself, with its bounds. -/
