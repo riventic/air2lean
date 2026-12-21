@@ -76,6 +76,25 @@ theorem start (σ : Placement) (lim : Option Nat) :
   exact ⟨_, FOwned.start_plain (m := { ({ mem0 σ with spawnLimit := lim } : Mem) with current := 0 })
     rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl) (by simp [mem0, Mem.ofGlobals])⟩
 
+/-- **The start of `main`** with any budget, as the facts a `WP` walk of `main` needs
+(`FOwned.start0_facts` with the budget `lim`): the parts, the plain mode, one thread, no atomic
+location, no waiter, no block, no group. -/
+theorem start_facts (σ : Placement) (lim : Option Nat) :
+    FOwned (upd (fun _ => rnil) 0 ⟨FHeap.empty, Know.none, Ghost.plain⟩) rnil
+      { ({ mem0 σ with spawnLimit := lim } : Mem) with current := 0 } ∧
+    plain (upd (fun _ => rnil) 0 ⟨FHeap.empty, Know.none, Ghost.plain⟩ 0) ∧
+    ({ mem0 σ with spawnLimit := lim } : Mem).threads = #[{ spawner := 0, joined := true }] ∧
+    ({ mem0 σ with spawnLimit := lim } : Mem).atomics = #[] ∧
+    ({ mem0 σ with spawnLimit := lim } : Mem).waiters = #[] ∧
+    ({ mem0 σ with spawnLimit := lim } : Mem).blocks.size = 0 ∧
+    ({ mem0 σ with spawnLimit := lim } : Mem).groups = #[] := by
+  obtain ⟨hw, hl, hf⟩ := Mem.ofGlobals_nil σ
+  have := (FOwned.start_plain (m := ({ mem0 σ with spawnLimit := lim } : Mem)) rfl rfl hw hl
+    (Mem.MsgCov.of_atomics rfl) Nat.one_pos).current 0
+  have hf' : ({ mem0 σ with spawnLimit := lim } : Mem).fheap = FHeap.empty := hf
+  rw [hf'] at this
+  exact ⟨this, by rw [upd_self]; exact plain_intro, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- The initial `Io.Group` (the model handle `Zig.IoGroup`). -/
 def group0 : IoGroup := .init
 
