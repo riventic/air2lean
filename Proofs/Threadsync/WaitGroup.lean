@@ -16,13 +16,14 @@ reads the whole `Tally` struct and joins the tasks. All sync objects are transla
 data race on the `Tally` (its whole read included), no deadlock at a futex, no panic.
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
-the contracts of the sync objects (`MutexImpl`, `EventImpl`). It is stated once, over the code
+the contracts of the sync objects (`MutexImpl`, `WaitGroupImpl`). It is stated once, over the code
 structure `ThreadWaitGroupCode` (`Proofs/Threadsync/WaitGroup/Code.lean`: the walks and the
 results, for every translation and every implementation of the two contracts; the protocol and its
 steps are `Proofs/Threadsync/WaitGroup/`). This file has no walk: it gives the program's generated
 code as an instance (`code`: this translation's names, its code equations, the `Tally`'s decoding
-from the library's struct decode (`Enc.record_decode_of_reads`), and its `Thread.Mutex` and
-`Thread.ResetEvent` as `Threadsync.threadMutex` and `Threadsync.resetEvent`), and the theorems
+from the library's struct decode (`Enc.record_decode_of_reads`), its `Thread.Mutex` as
+`Threadsync.threadMutex` and its `Thread.WaitGroup` as `waitGroupImpl`, the contract proved over
+`Threadsync.resetEvent`), and the theorems
 are the structure's results at it, with one run that the kernel computes (`waitGroup_completes`).
 The golden cases' instances are in `Proofs/Threadsync/WaitGroupCases.lean`.
 -/
@@ -60,11 +61,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := resetEvent
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
   M := threadMutex
-  Ev := resetEvent
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -87,26 +116,6 @@ def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, ThreadWaitGroupCode.taskFn, pure_bind]; rfl

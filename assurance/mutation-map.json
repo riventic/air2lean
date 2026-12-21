@@ -2383,6 +2383,16 @@
           "name": "darwin-unlock-drops-release",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "wg-start-adds-nothing",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "wg-wait-returns-early",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
         }
       ]
     },
