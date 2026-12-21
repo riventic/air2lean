@@ -34,7 +34,9 @@ walking the generated program `c` (`docs/proof-automation.md`); a thread's run i
   head). A call of a generated function (or of a pure generated helper under `StateT.lift`) is
   inlined; a projection of a vtable is reduced.
 * **Facts of atoms** (`@[fsym_facts]`): when a step needs more facts, the block, offset and
-  alignment of the pointers that the precondition owns memory at are added (`addFacts`).
+  alignment of the pointers that the precondition owns memory at are added (`addFacts`). A fact
+  on demand (`OnDemand`: an owned region's end) only when the step is still stuck and the
+  arithmetic failed on a bound by a closed number that shares an atom with it (`noteAsk`).
 * **Commands** are executed by the first `@[fsym]` rule (or rule given to `fsym [...]`) whose
   command unifies. A rule about a part of the precondition is framed (the part is found by
   unification, the rest is the frame, the reordering is proved by `ac_rfl`); a rule about any
@@ -767,8 +769,9 @@ structure RunCaches where
   rules : IO.Ref (Option (Array (Name × Name)))
   /-- The simp context that folds generated indirect calls (concurrent bodies). -/
   fold : IO.Ref (Option Simp.Context)
-  /-- The facts lemmas (`@[fsym_facts]`) with the head of their assertion (`headKey`). -/
-  factLemmas : IO.Ref (Option (Array (Array Name × Name)))
+  /-- The facts lemmas (`@[fsym_facts]`) with the head of their assertion (`headKey`) and whether
+  their fact is on demand (`OnDemand`). -/
+  factLemmas : IO.Ref (Option (Array (Array Name × Name × Bool)))
   /-- Failed case probes of split terms (`detProbe`): the fact sets they failed with. -/
   detFail : IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr)))
   /-- The simp context that turns Boolean tests into propositions (`boolFactCtx`). -/
@@ -832,6 +835,10 @@ structure RunCaches where
   /-- The facts of an atom or a pair of atoms (`atomFacts`, when there are some): reused while
   the locals of their proofs are in the context (each walk's `addFacts` probes every pair). -/
   atomFacts : IO.Ref (Std.HashMap Expr (Array (Name × Expr × Expr × Bool)))
+  /-- The arithmetic goals the solver failed on since the last `addFacts` that bound a term by a
+  closed number (`noteAsk`): the goals the facts on demand (`OnDemand`) are added for. Never
+  rolled back: a failed attempt's goal is what the stuck step asks for. -/
+  asks : IO.Ref (Array Expr)
   /-- The caller's lemmas whose conclusion is a proposition other than an equation (`fsym [l]`,
   a protocol's step lemma): a side goal of a `WP` walk that one concludes is proved by it, its
   premises side goals again (`wpChain`); and the depth of that chaining. -/
@@ -876,7 +883,7 @@ def RunCaches.new : IO RunCaches :=
            branchSubsts := ← IO.mkRef {},
            updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
            chain := ← IO.mkRef #[], chainDepth := ← IO.mkRef 0, foldDepth := ← IO.mkRef 0,
-           forward := ← IO.mkRef #[],
+           forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {} }
 
@@ -2016,6 +2023,28 @@ def matchCase? (g : MVarId) : MetaM (Option MVarId) := g.withContext do
       catch _ => s.restore
   return none
 
+/-- `t` bounds a term by a closed number: `e ≤ c`, `e < c` (or `c ≥ e`, `c > e`) with `c` without
+locals and unknowns, `e` with some (an overflow or address-space bound, `x.toNat + n < 2 ^ 64`,
+`p.off.toNat + k ≤ 2 ^ 63`): the goals the facts on demand serve (`OnDemand`, `noteAsk`). -/
+def isClosedBound (t : Expr) : Bool :=
+  let t := t.consumeMData
+  let closed (c : Expr) := !c.hasFVar && !c.hasMVar
+  let bound (e c : Expr) := closed c && !closed e
+  if t.isAppOfArity ``LE.le 4 || t.isAppOfArity ``LT.lt 4 then bound (t.getArg! 2) (t.getArg! 3)
+  else if t.isAppOfArity ``GE.ge 4 || t.isAppOfArity ``GT.gt 4 then bound (t.getArg! 3) (t.getArg! 2)
+  else false
+
+/-- The most recent noted bounds kept (`noteAsk`): a long walk whose steps succeed calls no
+`addFacts` that would consume them; the stuck step's own bounds are the latest. -/
+def maxAsks : Nat := 16
+
+/-- Note a goal that the solver did not prove, if it is a bound by a closed number
+(`isClosedBound`): what the step asks of the facts on demand (`asks`, `addFacts`). -/
+def noteAsk (t : Expr) : TacticM Unit := do
+  unless isClosedBound t && !t.hasExprMVar do return
+  (← caches).asks.modify fun a =>
+    if a.contains t then a else (if a.size < maxAsks then a else a.eraseIdx! 0).push t
+
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
 hypotheses up to arithmetic); `cases` off: no search through the case facts (`omegaFacts`). -/
@@ -2140,6 +2169,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   unless quick do
     if ← closeWith g (← `(tactic| fsym_fact)) then return []
     if ← assumptionEq g cases then return []
+    noteAsk (← instantiateMVars t)
   return [g]
 
 def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) : TacticM Bool := g.withContext do
@@ -6479,8 +6509,9 @@ def factSubjects (X : Expr) : Array Expr :=
 /-- The facts lemmas (`@[fsym_facts]`) about the atoms `as` (one atom, or an ordered pair):
 `(lemma, proof of AtomFacts X φ or MemFacts X φ for X the atom or `as[0] ⋆ as[1]`, φ, memory
 fact)`. A lemma's premises are instances, blocks of pointers (from the context) and arithmetic
-(the solver's probe). -/
-def atomFacts (as : Array Expr) : TacticM (Array (Name × Expr × Expr × Bool)) := do
+(the solver's probe). With `demand`, the lemmas whose fact is on demand (`OnDemand φ`, with `φ`
+as their fact), else the others. -/
+def atomFacts (as : Array Expr) (demand := false) : TacticM (Array (Name × Expr × Expr × Bool)) := do
   -- the lemmas by the heads of their atoms, once per run
   let keyed ← match ← (← caches).factLemmas.get with
     | some k => pure k
@@ -6488,19 +6519,24 @@ def atomFacts (as : Array Expr) : TacticM (Array (Name × Expr × Expr × Bool))
       let k ← (fsymFactsExt.getState (← getEnv)).filterMapM fun n => withNewMCtxDepth do
         let (_, _, concl) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels n))
         return if concl.isAppOfArity ``AtomFacts 2 || concl.isAppOfArity ``MemFacts 2 then
-          some ((factSubjects (concl.getArg! 0)).map headKey, n) else none
+          some ((factSubjects (concl.getArg! 0)).map headKey, n,
+            (concl.getArg! 1).isAppOfArity ``OnDemand 1) else none
       (← caches).factLemmas.set (some k)
       pure k
   let keys := as.map headKey
+  let lemmas := keyed.filterMap fun (key, n, onDemand) =>
+    if key == keys && onDemand == demand then some n else none
+  if lemmas.isEmpty then return #[]
   let X := if as.size == 2 then mkSep as[0]! as[1]! else as[0]!
+  -- (the facts on demand cached apart from the others)
+  let cacheKey := if demand then mkApp (mkConst ``OnDemand) X else X
   let lctx ← getLCtx
   -- (a lemma's fact found before, still valid here: not probed again; a lemma that failed is,
   -- its premises may hold now)
-  let cached := ((← (← caches).atomFacts.get).get? X).getD #[] |>.filter fun (_, pf, _, _) =>
+  let cached := ((← (← caches).atomFacts.get).get? cacheKey).getD #[] |>.filter fun (_, pf, _, _) =>
     !pf.hasAnyFVar (!lctx.contains ·)
   let mut out := #[]
-  for (key, n) in keyed do
-    unless key == keys do continue
+  for n in lemmas do
     if let some e := cached.find? (·.1 == n) then out := out.push e; continue
     let s ← saveState
     let f ← mkConstWithFreshMVarLevels n
@@ -6522,11 +6558,14 @@ def atomFacts (as : Array Expr) : TacticM (Array (Name × Expr × Expr × Bool))
         else if !ty.hasExprMVar && (← isProp ty) then
           unless ← arith x.mvarId! (quick := true) do ok := false; break
     unless ok do s.restore; continue
-    let pf ← instantiateMVars (mkAppN f args)
-    let φ ← instantiateMVars (concl.getArg! 1)
+    let mut pf ← instantiateMVars (mkAppN f args)
+    let mut φ ← instantiateMVars (concl.getArg! 1)
+    if demand then
+      φ := φ.appArg!
+      pf ← mkExpectedTypeHint pf (mkApp2 concl.appFn!.appFn! X φ)
     s.restore
     unless pf.hasMVar || φ.hasMVar do out := out.push (n, pf, φ, concl.isAppOfArity ``MemFacts 2)
-  unless out.isEmpty do (← caches).atomFacts.modify (·.insert X out)
+  unless out.isEmpty do (← caches).atomFacts.modify (·.insert cacheKey out)
   return out
 
 /-- The context has the fact `ψ`: a block `∃ b, p.block = some b` (`blockOf`), or a hypothesis;
@@ -6547,10 +6586,27 @@ def knownFact (ψ : Expr) : MetaM Bool := do
   s.restore
   return r
 
+/-- The atoms (`arithAtoms`, `omega`'s variables) of the `fsym_arith` normal form of `e` (an
+offset `(p.add k).off` as `p.off + k`). -/
+def normAtoms (e : Expr) : TacticM (Array Expr) := do
+  let (ctx, procs) ← arithSimpCtx
+  let (r, _) ← fsimp (← numAliases (← instantiateMVars e)) ctx procs
+  return (arithAtoms r.expr).toArray
+
+/-- The atoms of the normal forms of the noted bounds `asks` (`noteAsk`) whose locals are in
+scope: what a fact on demand must share one of (`memFactsOf`). -/
+def askAtoms (asks : Array Expr) : TacticM (Std.HashSet Expr) := do
+  let lctx ← getLCtx
+  asks.foldlM (init := {}) fun ks t => do
+    if t.hasAnyFVar (!lctx.contains ·) then return ks
+    return (← normAtoms t).foldl (·.insert ·) ks
+
 /-- The facts of `P`'s atoms (`pairs = some false`), ordered pairs of atoms (`some true`) or
 both (`none`) that the context does not have, as `(φ₁ ∧ …, MemFacts P (φ₁ ∧ …))` (a symmetric
-lemma's fact once per unordered pair). -/
-def memFactsOf (P : Expr) (pairs : Option Bool) : TacticM (Option (Expr × Expr)) := do
+lemma's fact once per unordered pair). With `asks`, the facts on demand (`OnDemand`) whose normal
+form shares an atom with them (`normAtoms`). -/
+def memFactsOf (P : Expr) (pairs : Option Bool) (asks : Option (Std.HashSet Expr) := none) :
+    TacticM (Option (Expr × Expr)) := do
   let ats := atoms P
   let n := ats.size
   let singles := (List.range n).map (#[·])
@@ -6566,10 +6622,12 @@ def memFactsOf (P : Expr) (pairs : Option Bool) : TacticM (Option (Expr × Expr)
   for idx in subjects do
     let as := idx.map (ats[·]!)
     let X := if as.size == 2 then mkSep as[0]! as[1]! else as[0]!
-    for (lem, hX, φ, mem) in ← atomFacts as do
+    for (lem, hX, φ, mem) in ← atomFacts as (demand := asks.isSome) do
       if seen.contains φ then continue
       if as.size == 2 && done.contains (lem, as[1]!, as[0]!) then continue
       if ← (← conjuncts φ).allM (fun ψ => knownFact ψ) then continue
+      if let some ks := asks then
+        unless (← normAtoms φ).any ks.contains do continue
       seen := seen.push φ
       if as.size == 2 then done := done.push (lem, as[0]!, as[1]!)
       let R := sepOf (((List.range n).filter (! idx.contains ·)).toArray.map (ats[·]!))
@@ -6588,11 +6646,16 @@ owned regions apart) that the context lacks, when the walk needs more facts (a r
 an undecided `if`, a reachable panic, a return). `none` if there was none to add. The facts of
 single atoms first (the blocks and offsets that pair lemmas' premises need), then those of
 pairs, each round as one fact `φ₁ ∧ …` of the whole precondition (`memFactsOf`; a restart per
-fact probed every pair anew: quartic in the atoms of a large state, ledger #60). -/
+fact probed every pair anew: quartic in the atoms of a large state, ledger #60). With all of
+those in the context, the facts on demand (`OnDemand`: an owned region's end) that the bounds
+the arithmetic failed on since the last call ask for (`asks`, `noteAsk`; those whose locals are
+in scope): each sharing an atom of its normal form with one of them. -/
 def addFacts (g : MVarId) : TacticM (Option MVarId) := do
-  let round (g : MVarId) (pairs : Bool) : TacticM (Option MVarId) := g.withContext do
+  let asks ← (← caches).asks.modifyGet (·, #[])
+  let round (g : MVarId) (pairs : Option Bool) (asks : Option (Std.HashSet Expr) := none) :
+      TacticM (Option MVarId) := g.withContext do
     let (g, L, α, P, c, Q) ← view g
-    let some (φ, hP) ← memFactsOf P (some pairs) | return none
+    let some (φ, hP) ← memFactsOf P pairs asks | return none
     trace[fsym] "facts: {φ}"
     let PE := mkSep P (mkConst empN)
     let g2 ← mkFreshExprSyntheticOpaqueMVar (mkT L α PE c Q)
@@ -6602,16 +6665,29 @@ def addFacts (g : MVarId) : TacticM (Option MVarId) := do
     let (h, g3) ← k.mvarId!.intro `hf
     let g3 ← destruct g3 h
     return some (← g3.withContext (unifyBlocks g3))
-  match ← round g false with
-  | some g1 => return some ((← round g1 true).getD g1)
-  | none => round g true
+  match ← round g (some false) with
+  | some g1 => return some ((← round g1 (some true)).getD g1)
+  | none =>
+    if let some g2 ← round g (some true) then return some g2
+    if asks.isEmpty then return none
+    let ks ← g.withContext (askAtoms asks)
+    if ks.isEmpty then return none
+    round g none ks
 
 /-- The facts of a state's atoms and ordered pairs (`@[fsym_facts]`, as `addFacts`) that the
 context does not have, as an update that keeps the state: `(⟪φ₁⟫ ⋆ … ⋆ P, EUpd P …)`, or
 `none` (an entailment's state, `fsym_entail`: facts that a postcondition needs, such as a bound of
-owned bytes). -/
+owned bytes). With them, the facts on demand that the bounds noted so far ask for (`askAtoms`;
+the notes stay for the walk's `addFacts`). -/
 def stateFacts (P : Expr) : TacticM (Option (Expr × Expr)) := do
-  let some (φ, h) ← memFactsOf P none | return none
+  let base ← memFactsOf P none
+  let ks ← askAtoms (← (← caches).asks.get)
+  let demand ← if ks.isEmpty then pure none else memFactsOf P none ks
+  let (φ, h) ← match base, demand with
+    | some (φ₁, h₁), some (φ₂, h₂) =>
+      pure (← mkAppM ``And #[φ₁, φ₂], ← mkAppM ``MemFacts.and #[h₁, h₂])
+    | some b, none | none, some b => pure b
+    | none, none => return none
   return some (mkSep (mkApp (mkConst liftN) φ) P, ← mkAppM ``Zig.Full.MemFacts.eupd #[h])
 
 /-! ## Facts of items at their reads

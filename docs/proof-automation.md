@@ -362,7 +362,13 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   block equations only: another fact, `Enc.decode CI.bytes = …`, would be evaluated against
   `p.block`, ledger #55) or by the arithmetic
   solver (`0 < bs.size`); a lemma gives one fact per unordered pair (disjunctive facts cost `omega`
-  case splits). Block
+  case splits). A **fact on demand** (a facts lemma whose fact is `OnDemand φ`: an owned region
+  ends at an offset of at most `2 ^ 63`, `MemFacts.region_end`) is not added with the others:
+  the arithmetic solver notes each goal it fails on that bounds a term by a closed number
+  (`p.off.toNat + n ≤ 2 ^ 63`, `noteAsk`), and when the step is still stuck with all the other
+  facts, `φ` is added if its normal form shares an atom with such a goal (`p.off` of a pointer
+  into the region's block). So a walk that never asks for the bound pays nothing for it, and no
+  proof opts in (`attribute [local fsym_facts]`). Block
   variables of pointers derived by `Ptr.add`/`elem` are identified, and a block variable equal to
   a value (`some k = some b`, a fact `x.block = some k`, or a global's pointer `⟨some 0, 0⟩` by
   reducible evaluation) is that value (`unifyBlocks`; the substitutions are recorded for the

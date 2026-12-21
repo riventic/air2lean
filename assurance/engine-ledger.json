@@ -1909,22 +1909,12 @@
   {
    "id": "region-end-opt-in",
    "title": "The owned-region end bound is a per-file opt-in fact",
-   "status": "open",
+   "status": "closed",
    "requester": "coordinator (takeover review of PR #468)",
-   "progress": "open (performance opt-in)",
+   "progress": "DONE (lane RE, PR #1301): facts on demand. A facts lemma whose fact is `OnDemand φ` (`ZigLean/Sep/Full/AutoRules.lean`) is not added with the other facts of the atoms: the arithmetic solver notes each goal it fails on that bounds a term by a closed number (`noteAsk`), and `addFacts`, once the step is stuck with every other fact, adds `φ` where its `fsym_arith` normal form shares an atom with such a goal (`stateFacts` likewise for `fsym_entail`). `MemFacts.region_end` is registered as one; the nine opt-ins are deleted. The asks of `loop66`: the kept node's `NodeFacts.small` at its returns (`nd.N.off.toNat + sz ≤ 2 ^ 63`). Regressions: `tests/roadmap/sep-auto/SepAuto/Facts.lean` (`region_end_asked`, `region_end_grown`, `region_end_entail`, and a bound by a local that does not ask). Cost on walks that do not ask (fsym's own heartbeats summed over every run of a file, `trace.fsym.total`, base 548d19b25 vs this change, aarch64-macos): SepAuto Region 1258782 vs 1259035 thousand (+0.02 %), Parts 34751 vs 34753, Steps 12554 vs 12633, Updates 15781 vs 15813, Large 28100 vs 28100; Proofs/Lists AppendCases 997951 vs 998015, AllocCases 669784 vs 669814, LinkedCases 123039 vs 123040; AllocFba Wrappers 448421 vs 448422, Full 219694 vs 219722: within 0.1 % everywhere.",
    "request": "**`attribute [local fsym_facts] MemFacts.region_end` (ArenaSpec.lean, ArenaSpecMacos.lean, ArenaSpecFixed.lean, before `Inv66`) lets `fsym` derive that an owned region ends at an offset of at most `2 ^ 63` (`ZigLean/Sep/Full/OwnedBound.lean`).** The retaining reset's `loop66` additions need it for the overflow-checked sums, and it is switched on by hand per file because making it a default fact costs every other walk. Needed: `fsym` derives or demands the bound only where an arithmetic side goal asks for it (on-demand facts from the state's owned regions), so no proof opts in.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec.lean",
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C1.lean"
-   ],
-   "deletion_plan": "delete the nine `attribute [local fsym_facts] MemFacts.region_end` lines (ArenaSpec.lean, ArenaSpecMacos.lean, ArenaSpecFixed.lean and the Loop66C0.lean, Loop66C1.lean modules of each) once `fsym` supplies the owned-region end bound on demand (or as a default fact without a measurable cost)."
+   "workaround_sites": [],
+   "deletion_plan": "deleted the nine `attribute [local fsym_facts] MemFacts.region_end` lines (ArenaSpec.lean, ArenaSpecMacos.lean, ArenaSpecFixed.lean and the Loop66C0.lean, Loop66C1.lean modules of each) once `fsym` supplies the owned-region end bound on demand (or as a default fact without a measurable cost)."
   },
   {
    "id": "l10-native-lock-step-contract",
