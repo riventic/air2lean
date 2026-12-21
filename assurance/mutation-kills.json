@@ -211,6 +211,13 @@
       },
       "block_sha256": "b17a695da4e35bbd51f5acb9251eec947a9a20e024da34833982fe236d2db573"
     },
+    "bc": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/enc-exactness/check.sh"
+      },
+      "block_sha256": "a9bf57f846198480c80c52ab1e8177c75544d11ba8063c0b3933afb96db44965"
+    },
     "c": {
       "killed_by": {
         "kind": "diff",
