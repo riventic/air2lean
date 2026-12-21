@@ -243,8 +243,8 @@ covered every alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_re
 `fsym` (2026-10-12), and since then `ainv.fits` again requires `k ≤ 12` (`k ≤ 14` on
 aarch64-macos). With the unrestricted `fits` of `PageSpec.inv`, `fsym` stops in the branch that
 unmaps the pages above the granted ones: at the default heartbeat limit in the rule
-`FTTotalTriple.ptrProject_elem_of` on `ptrProject (a.ptr.elem 1 …) fun x => x.elem 1 (… &&&
-~~~4095#64)`, and with fifteen times the limit one step later, in `FTotalTriple.munmapTailR` on
+`FTTotalTriple.ptrProject_elem_of` on
+`ptrProject (a.ptr.elem 1 …) fun x => x.elem 1 (… &&& ~~~4095#64)`, and with fifteen times the limit one step later, in `FTotalTriple.munmapTailR` on
 that tail's `munmap`. The offsets there are terms in a symbolic `2 ^ k`, which the arithmetic
 solver does not decide. The rule for the bytes before the aligned address,
 `FTotalTriple.munmapPrefix'` (`ZigLean/Sep/Full/Mmap.lean`), is not a step rule of `fsym` and is
