@@ -1401,6 +1401,52 @@ def CheckCtx.checkPaddedUnion (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       read or `@bitCast` returns the padding bits, which {d.unmaskedText}; the LLVM backend is not \
       affected: use it, or a packed union of 8, 16, 32 or 64 bits"
 
+/-- A `*|` or a signed `@byteSwap`/`@bitReverse` (scalar or vector) of a width that the backend does
+not compute as the model does (`Dialect.mulSatLowered`, `Dialect.permuteSignExtended`) is outside
+the subset. -/
+def CheckCtx.checkIntLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let some d := cx.dialect | return
+  let doc := "docs/architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md"
+  match op with
+  | .arith .mul .sat a _ =>
+    let some (.int _ bits) := cx.laneTy? a | return
+    unless d.mulSatLowered bits do
+      cx.fail line s!"a {bits}-bit `*|` is outside the subset with backend {d.backend} at Zig \
+        {d.version}: the self-hosted x86_64 backend of Zig 0.14.1 saturates at the limits of the \
+        register instead of the type's ({doc}); the LLVM backend is not affected: use it, Zig \
+        0.15.2 or later, or 8, 16, 32 or 64 bits"
+  | .permuteBits _ a =>
+    let some (.int true bits) := cx.laneTy? a | return
+    unless d.permuteSignExtended bits do
+      cx.fail line s!"a `@byteSwap` or `@bitReverse` of a signed {bits}-bit integer is outside the \
+        subset with backend {d.backend} at Zig {d.version}: the C backend up to Zig 0.16.0 does \
+        not sign-extend the result above 64 bits ({doc}); the LLVM backend is not affected: use \
+        it, Zig 0.17.1 or an unsigned integer"
+  | _ => return
+
+/-- A value of a packed struct whose backing integer has padding bits (`fillsAbiSize`) on a backend
+that does not ignore them (`Dialect.masksPackedStruct`) is outside the subset: an `==` compares the
+padding and a `@bitCast` can return it, and whether it is dirty depends on the value's history (a
+struct that started `undefined`, other bytes read as the struct), which one instruction does not
+show. The rule covers every instruction that yields or takes such a value. A pointer to a field
+stays: it reads the field's bits out of the host integer. -/
+def CheckCtx.checkPaddedPackedStruct (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
+    Except String Unit := do
+  let some d := cx.dialect | return
+  if d.masksPackedStruct then return
+  let padded (t : TyId) : Bool := (cx.types[t]? matches some (.struct _ "packed" _)) &&
+    !fillsAbiSize cx.types cx.layouts t
+  if let some t := (#[ty] ++ (valueOperands op).filterMap cx.valTy?).find? padded then
+    let why := match d.backendKind with
+      | .x86_64 => "the self-hosted x86_64 backend of Zig 0.14.1 compares the padding bits"
+      | .c => "the C backend compares the padding bits and can return them from a `@bitCast`"
+      | _ => "the model states only for the LLVM and the self-hosted x86_64 backends that the \
+          padding bits are ignored"
+    cx.fail line s!"a value of type {t}, a packed struct with padding bits, is outside the subset \
+      with backend {d.backend} at Zig {d.version}: {why} \
+      (docs/architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md); the LLVM backend is not \
+      affected: use it, or a packed struct of 8, 16, 32, 64 or 128 bits"
+
 /-- A float `@mod` (scalar or vector) on a backend whose lowering the model does not state
 (`Dialect.floatModLowering?`: only the LLVM and the self-hosted x86_64 backends) is outside the
 subset. -/
@@ -2183,6 +2229,8 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkIntMul line op
   cx.checkShlSat line op
   cx.checkPaddedUnion line ty op
+  cx.checkIntLowering line op
+  cx.checkPaddedPackedStruct line ty op
   cx.checkLongDoubleCall line op
   cx.checkMulAdd line op
   cx.checkNoreturnVariant line ty op

@@ -88,6 +88,19 @@ MUTANTS = {
         'translator', 'Air2Lean/Check.lean',
         '  | some (.union _ "packed" _ fields) => padded id || fields.any (padded ·.2)\n  | _ => false',
         '  | _ => false && padded id', ('Stage2Rules.test_padding_and_shl_sat_rejected',)),
+    'mul-sat-0141-any-width': (
+        'translator', 'Air2Lean/Air/Dialect.lean',
+        'd.version != .v0_14_1 || [8, 16, 32, 64].contains bits', 'd.version != .v0_14_1 || bits ≤ 64',
+        ('Stage2Rules.test_packed_padding_rejected',)),
+    'c-permute-signed-accepted': (
+        'translator', 'Air2Lean/Air/Dialect.lean',
+        "d.backendKind != .c || d.version == .v0_17_1 || bits ≤ 64 || bits == 128", 'bits == bits',
+        ('Stage2Rules.test_packed_padding_rejected',)),
+    'packed-struct-padding-any-backend': (
+        'translator', 'Air2Lean/Air/Dialect.lean',
+        '  d.llvmLowered || (d.backendKind == .x86_64 && d.version != .v0_14_1)',
+        '  d.llvmLowered || d.backendKind == .x86_64 || d.backendKind == .c',
+        ('Stage2Rules.test_packed_padding_rejected',)),
     'stage2-admitted-any-target': (
         'translator', 'Air2Lean/Air/Profile.lean',
         '      q.target p', '      true',
