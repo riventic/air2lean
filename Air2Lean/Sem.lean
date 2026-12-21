@@ -866,7 +866,7 @@ def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
 /-- The memory dictionary of `bool` at the function's dialect: the one the generated code uses
 (`Emit.lean`'s `emitStorageEnc`). ZigLean's instance where the dialect stores the zero extension
 (`Dialect.intPadding` `.extended`), else `store i1`'s (`Zig.boolEncLoose`: bit 0 defined). -/
-def boolEnc (f : Func) : Zig.Enc Bool :=
+@[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool :=
   if f.dialect.intPadding == .extended then inferInstance else Zig.boolEncLoose
 
 /-- The memory dictionary of the float type `fN` of the function's export: ZigLean's

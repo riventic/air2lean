@@ -436,13 +436,13 @@ theorem encIn_encOf (f : Func) :
         exact encIn_via _ _ _ fun _ a _ _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _
       · cases he
     · cases he
-      have hb : boolEnc f = inferInstance ∨ boolEnc f = Zig.boolEncLoose := by
+      have hb : ∀ a, noFrag ((boolEnc f).encode a) = true := by
+        intro a
         unfold boolEnc
-        split
-        · exact .inl rfl
-        · exact .inr rfl
-      exact encIn_via _ _ _ fun _ a _ _ => by
-        rcases hb with h | h <;> rw [h] <;> cases a <;> exact BytesIn.of_noFrag (noFrag_single rfl)
+        by_cases h : (f.dialect.intPadding == .extended) = true
+        · rw [if_pos h]; cases a <;> exact noFrag_single rfl
+        · rw [if_neg h]; cases a <;> exact noFrag_single rfl
+      exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
     · split at he
