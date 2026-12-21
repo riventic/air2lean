@@ -399,8 +399,9 @@ run_meta budget_within_limit
 
 /-- **A disequality whose side the facts decide is a strict order** (ledger
 #undecided-eq-branch-cost): `¬x = 24` with `24 ≤ x`, the negative branch of a test on a computed
-size, decides the twelve case facts `x ≤ 24 ∨ y i ≤ 5`. `omega` reads it only by a split of its
-own, after theirs, so a goal that fails searches all their cases; as `24 < x` it prunes each. -/
+size, decides the twelve case facts `x ≤ 24 ∨ y i ≤ 5`. With the disequality before them, the cost
+of a goal that fails about doubles with each case fact for `omega` alone (22k heartbeats at ten of
+them); as `24 < x` it prunes each. After them it costs nothing, so the order here matters. -/
 example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl : 24 ≤ x) (hn : ¬x = 24) :
     True := by
   run_tac withMainContext do withRunCaches do
@@ -409,9 +410,9 @@ example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl 
     let cs ← (Array.finRange 12).mapM fun i => do
       let pf := mkApp hc (toExpr i)
       return (pf, ← instantiateMVars (← inferType pf))
-    let facts := cs ++ #[(hl, ← inferType hl), (hn, ← inferType hn)]
+    let facts := #[(hl, ← inferType hl), (hn, ← inferType hn)] ++ cs
     let bound (n : Nat) := mkAppM ``LE.le #[mkApp y (toExpr (0 : Fin 12)), mkNatLit n]
-    if (← omegaFactsOn facts (← bound 5)).isNone then throwError "the strict order was not used"
+    if (← omegaFactsOn facts (← bound 5)).isNone then throwError "a true goal was not proved"
     let h0 ← IO.getNumHeartbeats
     if (← omegaFactsOn facts (← bound 4)).isSome then throwError "a false goal was proved"
     let used := ((← IO.getNumHeartbeats) - h0) / 1000

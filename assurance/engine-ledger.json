@@ -1314,16 +1314,12 @@
   {
    "id": "chain-case-unfold",
    "title": "A recursive list predicate unfolded by the case the loop tests",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (loop78 of the retaining reset)",
-   "progress": "open, unchanged (checked 2026-11-24): `loop78_step` still splits the list by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`, ArenaSpec.lean) in the three arena specs. The uniform walk is the list-walk engine work of row list-walk-step (owned by running work); this row closes with it.",
+   "progress": "DONE (lane CHN, PR #1316, 2026-12-22). Where the walk would stop with a folded list predicate (a command without a rule, a return that does not close), `forcedSplit?` (ZigLean/Sep/Full/Auto.lean) looks for a ghost list of which the atom's other arguments leave at most one case (every other constructor unfolds the atom to `False`, `clashAssn`), also under a map (`Chain (ns.map f) cur`), and the walk takes that case. It asks only that the definition is by cases on a recursive type, so it holds for every such predicate, not for `Chain` alone; the rest stays folded as the invariant names it. `loop78_step` is one `fsym [CAllocSpec.free' h, Child.cown_refund]` in the three arena specs, and `loop19_step` lost its case split too. Regression: `last_total` (tests/roadmap/sep-auto/SepAuto/ListWalk.lean).",
    "request": "**A loop over a linked list whose invariant names the rest of the list as one recursive predicate is not walked uniformly.** The arena's `loop78` keeps the last node: its invariant is `Chain CI true (ns.map NodeV.full) s.it` (`Chain` recursive over the list, its next pointer null at the last node). `fsym` needs the list's cases split by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`), `Chain` kept folded (`attribute [local fsym_atom] Chain FreeCl`) and, per case, a hand unfolding of the first node and the folded rest (`chain_one`, `chain_full_cons2`, Reset.lean) with its own rule list. Needed: unfold a recursive predicate of the state by one constructor at the step that tests its pointer (the `if next == null` of the body), keeping the rest folded where the invariant names it again; then `loop78_step` takes the shape of `loop19_step` (one `cases … <;> simp only … <;> fsym`).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean"
-   ],
-   "deletion_plan": "replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests."
+   "workaround_sites": [],
+   "deletion_plan": "replaced the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one `fsym` walk, dropped the local `fsym_atom` attribute and deleted `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean)."
   },
   {
    "id": "77",

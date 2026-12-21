@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 250 rows, 60 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 250 rows, 59 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -37,7 +37,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [70d](#row-70d) | Conc/Returns: no client yet | csl/T-term | - | first client: a turn-counting protocol proof (T-term, research C13); if T-term is dropped, delete with Proto.cost. |
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
-| [chain-case-unfold](#row-chain-case-unfold) | A recursive list predicate unfolded by the case the loop tests | arena-retain (loop78 of the retaining reset) | `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean` | replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests. |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
 | [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line | P08 lane p08-diag (2026-12-08; report only, nothing built) | - | - |
 | [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
@@ -204,6 +203,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [packed-bits-steps](#row-packed-bits-steps) | A packed struct's bits: fromInt steps and the size of its encoding |
 | [packed-roundtrip](#row-packed-roundtrip) | A packed struct's bits read back: toBits (ofBits b) = b |
 | [packed-lawful-split](#row-packed-lawful-split) | LawfulPacked for vector and packed-union fields: the law split by direction |
+| [chain-case-unfold](#row-chain-case-unfold) | A recursive list predicate unfolded by the case the loop tests |
 | [77](#row-77) | Kernel evaluation of runs over a page-sized block: deep recursion / >11 GB |
 | [78](#row-78) | LawfulEnc instances for generated structs |
 | [enum-lawful-enc](#row-enum-lawful-enc) | LawfulEnc of generated exhaustive enums |
@@ -1575,15 +1575,13 @@ Request: **A packed struct with a vector field or a packed-union field gets no `
 <a id="row-chain-case-unfold"></a>
 ### #chain-case-unfold A recursive list predicate unfolded by the case the loop tests
 
-Status: **open**. Requester: arena-retain (loop78 of the retaining reset).
+Status: **closed**. Requester: arena-retain (loop78 of the retaining reset).
 
-Progress: open, unchanged (checked 2026-11-24): `loop78_step` still splits the list by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`, ArenaSpec.lean) in the three arena specs. The uniform walk is the list-walk engine work of row list-walk-step (owned by running work); this row closes with it.
+Historical note: DONE (lane CHN, PR #1316, 2026-12-22). Where the walk would stop with a folded list predicate (a command without a rule, a return that does not close), `forcedSplit?` (ZigLean/Sep/Full/Auto.lean) looks for a ghost list of which the atom's other arguments leave at most one case (every other constructor unfolds the atom to `False`, `clashAssn`), also under a map (`Chain (ns.map f) cur`), and the walk takes that case. It asks only that the definition is by cases on a recursive type, so it holds for every such predicate, not for `Chain` alone; the rest stays folded as the invariant names it. `loop78_step` is one `fsym [CAllocSpec.free' h, Child.cown_refund]` in the three arena specs, and `loop19_step` lost its case split too. Regression: `last_total` (tests/roadmap/sep-auto/SepAuto/ListWalk.lean).
 
 Request: **A loop over a linked list whose invariant names the rest of the list as one recursive predicate is not walked uniformly.** The arena's `loop78` keeps the last node: its invariant is `Chain CI true (ns.map NodeV.full) s.it` (`Chain` recursive over the list, its next pointer null at the last node). `fsym` needs the list's cases split by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`), `Chain` kept folded (`attribute [local fsym_atom] Chain FreeCl`) and, per case, a hand unfolding of the first node and the folded rest (`chain_one`, `chain_full_cons2`, Reset.lean) with its own rule list. Needed: unfold a recursive predicate of the state by one constructor at the step that tests its pointer (the `if next == null` of the body), keeping the rest folded where the invariant names it again; then `loop78_step` takes the shape of `loop19_step` (one `cases … <;> simp only … <;> fsym`).
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean`
-
-Deletion plan: replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests.
+Deletion plan: replaced the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one `fsym` walk, dropped the local `fsym_atom` attribute and deleted `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean).
 
 <a id="row-77"></a>
 ### #77 Kernel evaluation of runs over a page-sized block: deep recursion / >11 GB
