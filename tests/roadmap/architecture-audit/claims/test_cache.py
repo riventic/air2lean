@@ -80,6 +80,9 @@ def require_built_root(targets):
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if done.returncode:
         stale = re.findall(r'Building (\S+)', done.stdout)
+        open('/tmp/tc-precondition-%d.log' % os.getpid(), 'w').write(  # DIAG
+            subprocess.run('date; ps -Ao pid,etime,args | grep -E "lake|lean" | cut -c1-200', shell=True, text=True,
+                           stdout=subprocess.PIPE).stdout + done.stdout)
         raise SystemExit('the root package is not up to date for Lake without the artifact cache (%s); '
                          'build it first (scripts/full-build.sh), this test rebuilds nothing of it'
                          % (', '.join(stale[:10]) or done.stdout[-2000:]))
