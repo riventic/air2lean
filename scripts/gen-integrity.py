@@ -1263,8 +1263,11 @@ INSTANCE_NAMES = {
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
-CASE_SOURCES = {"Mutex": {"orLock", "casLock", "unfairLock"}, "Cond": {"condition"},
+CASE_SOURCES = {"Mutex": {"unfairLock"}, "Cond": {"condition"},
                 "Futex": {"darwin"}}
+# Modules whose case file also takes the blocks of other public modules, unrenamed: the code
+# structure's instance stated once over the public translation (`derive_names` fits it to each case).
+CODE_PUBLICS = {"Mutex": ("ThreadMutex",)}
 # The mutex and its clients cover every golden profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
@@ -1280,7 +1283,7 @@ RENAMED_INSTANCES = {"Sync": {
     "Mutex": (dict(ioMutexS="states", ioMutexCode="code", ioMutex="mutex"), ("IoMutex", "Mutex")),
     "SnapshotCache": (dict(ioMutex="mutex"), ("SnapshotCache",)),
 }}
-# Modules of other families whose instances cover every enrolled golden case, by family and
+# Modules of other families whose instances cover every golden case, by family and
 # module: the public block verbatim, and the sources a case owns (a code shape the public
 # translation lacks, e.g. Floatops' aarch64 `f80`).
 COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
@@ -1314,6 +1317,8 @@ class InstanceJob:
     missing: dict | None = None
     local_sources: set = dataclasses.field(default_factory=set)
     publics: tuple = ()
+    # Per public module, renames that replace `names` for its blocks.
+    public_names: dict = dataclasses.field(default_factory=dict)
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
@@ -1349,8 +1354,10 @@ def instance_jobs():
         if module in MUTEX_INSTANCES:
             missing = {ns + suffix: gen for ns, gen in expected_cases.items()
                        for suffix in MUTEX_INSTANCES[module]}
+        code = CODE_PUBLICS.get(module, ())
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
-                                local_sources=set(CASE_SOURCES.get(module, ()))))
+                                local_sources=set(CASE_SOURCES.get(module, ())),
+                                publics=(module, *code) if code else (), public_names={public: {} for public in code}))
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
              for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, names, True, family, publics=publics)
@@ -1383,14 +1390,124 @@ def instance_jobs():
     return jobs
 
 
+# The generated names that carry an AIR instruction number (`Air2Lean/Emit.lean`): a function's
+# exits `br<n>` and `rep<n>` and its loop helpers `<fn>.loop<n>` and `<fn>.again<n>`. The numbers
+# move whenever code before them changes, so a block checked over one translation names another
+# translation's code through a correspondence derived from the two translations: an exit at the
+# same position of an exit type of the same shape, a helper at the same index among its function's
+# helpers of its kind. Every other generated name a block uses is the same in both.
+NUMBERED_EXIT = re.compile(r"(?:br|rep)\d+")
+NUMBERED_HELPER = re.compile(r"(.+)\.(loop|again)\d+")
+# A Lean name with its namespaces, or a constructor `.c` whose type Lean infers.
+LEAN_NAME = re.compile(r"(?<![\w'?!.])\.?[^\W\d][\w'?!]*(?:\.[^\W\d][\w'?!]*)*")
+GEN_DECL = re.compile(r"(def|abbrev|structure|inductive|theorem|opaque|class) ([^\s(:\[]+)")
+
+
+@dataclasses.dataclass
+class Translation:
+    """The declarations of a translation's `Gen.lean`: every name (constructors as `I.c`), each
+    inductive's constructors (name, payload) in order, and the numbered helpers of each function by
+    kind (`(fn, "loop")`), in order."""
+    path: Path
+    names: set
+    inductives: dict
+    helpers: dict
+
+    @classmethod
+    def read(cls, path):
+        names, inductives, helpers, inductive = set(), {}, {}, None
+        for line in path.read_text().splitlines():
+            constructor = re.match(r"  \| (\S+)(.*)$", line) if inductive else None
+            if constructor:
+                inductives[inductive].append(constructor.groups())
+                names.add(f"{inductive}.{constructor[1]}")
+                continue
+            inductive = None
+            decl = GEN_DECL.match(line)
+            if decl:
+                kind, name = decl.groups()
+                names.add(name)
+                if kind == "inductive":
+                    inductive, inductives[name] = name, []
+                if helper := NUMBERED_HELPER.fullmatch(name):
+                    helpers.setdefault(helper.groups(), []).append(name)
+        return cls(path, names, inductives, helpers)
+
+
+def translation_file(namespace):
+    """The `Gen.lean` of a translation namespace (`case_api`'s inverse), if it exists."""
+    path = ROOT / "Proofs" / Path(*namespace.split(".")) / "Gen.lean"
+    return path if path.is_file() else None
+
+
+def derive_names(block, source, target, where):
+    """`block`, checked over the translation `source`, made to name the same code in the
+    translation `target` (`NUMBERED_EXIT` above). Fails closed: a generated name `target` lacks, an
+    exit type or helper family of another shape, or an exit `.c` whose type the block does not name
+    (or names several of, with different counterparts) is an error, never a guess."""
+    if source.path == target.path:
+        return block
+    tokens = set(LEAN_NAME.findall(block))
+
+    def shape(constructors):
+        return [(c.rstrip("0123456789") if NUMBERED_EXIT.fullmatch(c) else c, payload)
+                for c, payload in constructors]
+
+    def exits(inductive):
+        old, new = source.inductives[inductive], target.inductives.get(inductive)
+        if new is None or shape(old) != shape(new):
+            raise ValueError(f"{where}: {inductive} has another shape in {target.path.relative_to(ROOT)}; "
+                             "the case needs its own source")
+        return {o: n for (o, _), (n, _) in zip(old, new)}
+
+    # The exit types the block names: directly, or as the exit `<fn>Exit` of a function it names
+    # (or of a loop helper's function).
+    named = {i for t in tokens for i in (t, NUMBERED_HELPER.sub(r"\1", t) + "Exit", t + "Exit")
+             if i in source.inductives}
+    renames = {}
+    for token in tokens:
+        name = token.removeprefix(".")
+        if token.startswith("."):
+            if not NUMBERED_EXIT.fullmatch(name):
+                continue
+            images = {exits(i)[name] for i in named if any(c == name for c, _ in source.inductives[i])}
+            if len(images) != 1:
+                raise ValueError(f"{where}: exit {token} needs its exit type: name it as `<fn>Exit.{name}`")
+            renames[token] = "." + images.pop()
+        elif name not in source.names:
+            continue
+        elif (parts := name.rpartition("."))[0] in source.inductives and NUMBERED_EXIT.fullmatch(parts[2]):
+            renames[token] = f"{parts[0]}.{exits(parts[0])[parts[2]]}"
+        elif helper := NUMBERED_HELPER.fullmatch(name):
+            old, new = source.helpers[helper.groups()], target.helpers.get(helper.groups(), [])
+            if len(old) != len(new):
+                raise ValueError(f"{where}: {helper[1]} has another number of {helper[2]} helpers in "
+                                 f"{target.path.relative_to(ROOT)}; the case needs its own source")
+            renames[token] = new[old.index(name)]
+        elif name not in target.names:
+            raise ValueError(f"{where}: {target.path.relative_to(ROOT)} has no {name}; "
+                             "the case needs its own source")
+    return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
+
+
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
+    translations = {}
+
+    def read_translation(path):
+        if path not in translations:
+            translations[path] = Translation.read(path)
+        return translations[path]
+
     for job in instance_jobs():
         root, module, names = job.root, job.module, job.names
         dst = root / f"{module}Cases.lean"
         current = dst.read_text()
+        # By key: the block, the translation it is checked over (or None), and its renames.
         sources = {}
+        public_gen = root / f"{job.stream}.lean"
+        public_gen = public_gen if public_gen.is_file() else None
         if job.public:
             blocks = []
             for public in job.publics or (module,):
@@ -1400,13 +1517,12 @@ def case_instances(write=False):
                 if len(chunks) == 1 or any(marker in chunks[0] for marker in
                                            ("-- BEGIN case instances", "-- END case instances")):
                     raise ValueError(f"{src}: missing or malformed public instance")
-                blocks += [(src, block) for block in chunks[1:]]
-            for src, block in blocks:
+                blocks += [(src, block, job.public_names.get(public, names)) for block in chunks[1:]]
+            for src, block, renames in blocks:
                 lo, hi, role, key = instance_block(block, src)
                 if role == "from" or key in sources or (len(blocks) > 1 and not key):
                     raise ValueError(f"{src}: expected distinct public instance sources")
-                # Match complete identifiers, including primes and Lean predicate suffixes.
-                sources[key] = re.sub(r"[\w'?!]+", lambda m: names.get(m[0], m[0]), block[lo:hi])
+                sources[key] = (block[lo:hi], public_gen, renames)
         parts = re.split(rf"(?=^namespace {job.family}\.{job.contracts}\.)", current, flags=re.M)
         if len(parts) == 1 or "-- BEGIN case instances" in parts[0]:
             raise ValueError(f"{dst}: expected a case namespace before each instance block")
@@ -1423,22 +1539,25 @@ def case_instances(write=False):
             blocks = [(piece, *instance_block(piece, dst)) for piece in pieces]
             if len({key for *_, key in blocks}) != len(blocks):
                 raise ValueError(f"{dst}: repeated case instance block in {case.splitlines()[0]}")
-            cases.append((head, blocks))
+            namespace = case.splitlines()[0].removeprefix("namespace ")
+            opens = re.findall(rf"^open ({job.family}\.{job.stream}\..*)$", head, re.M)
+            # The translation this case's blocks are checked over, when the case opens one.
+            gen = translation_file(opens[0]) if len(opens) == 1 else None
+            cases.append((namespace, head, blocks, gen))
             if missing is not None:
-                namespace = case.splitlines()[0].removeprefix("namespace ")
                 translation = missing.pop(namespace, None)
                 if translation is None:
                     raise ValueError(f"{dst}: duplicate or unsupported case {namespace}")
-                if re.findall(rf"^open ({job.family}\.{job.stream}\..*)$", head, re.M) != [translation]:
+                if opens != [translation]:
                     raise ValueError(f"{dst}: {namespace} must open {translation}")
             for piece, lo, hi, role, key in blocks:
                 if role == "source":
                     if key not in local_sources or key in sources:
                         raise ValueError(f"{dst}: unexpected or repeated source {key}")
                     local_sources.remove(key)
-                    sources[key] = piece[lo:hi]
+                    sources[key] = (piece[lo:hi], gen, {})
         result = [parts[0]]
-        for head, blocks in cases:
+        for namespace, head, blocks, gen in cases:
             result.append(head)
             for piece, lo, hi, role, key in blocks:
                 if role == "source":
@@ -1447,7 +1566,14 @@ def case_instances(write=False):
                     raise ValueError(f"{dst}: missing source for case instance {key}")
                 else:
                     used.add(key)
-                    result.append(piece[:lo] + sources[key] + piece[hi:])
+                    text, source_gen, renames = sources[key]
+                    # Without both translations (a fixture's stand-in), the block is copied as is.
+                    if source_gen is not None and gen is not None:
+                        text = derive_names(text, read_translation(source_gen), read_translation(gen),
+                                            f"{dst}: {namespace} from {key or 'the public block'}")
+                    # Then the module's renames: complete identifiers, with primes and suffixes.
+                    text = re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
+                    result.append(piece[:lo] + text + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}")
         if local_sources:
