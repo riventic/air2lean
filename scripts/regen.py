@@ -1069,10 +1069,10 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
                 totals[kind] = totals.get(kind, 0) + n
             if not dry_run:
                 (root / path).write_text(new, encoding='utf-8')
-        found = [(p, line) for p in patterns + relocation.name_residuals(lean) if p.search(new)]
+        found = [p for p in patterns + relocation.name_residuals(lean) if p.search(new)]
         if found:
             for number, line in enumerate(new.splitlines(), 1):
-                for m in (m for p, _ in found for m in p.finditer(line)):
+                for m in (m for p in found for m in p.finditer(line)):
                     residuals.append(f'{shown}:{number}: {m.group(1)}: {line.strip()[:120]}')
     report = [f'relocation {relocation.path.name}: {len(moves)} module(s) to move, {len(changed)} file(s) to '
               f'rewrite ({", ".join(f"{n} {k}" for k, n in sorted(totals.items())) or "nothing"})'

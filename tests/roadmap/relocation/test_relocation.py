@@ -332,6 +332,8 @@ class Names(Repo):
     def setUp(self):
         super().setUp()
         (self.repo / 'Proofs/Xg/Ops.lean').write_text('import ZigLean.Xa.AutoAll\nopen Zq.Xf\n')
+        (self.repo / 'docs/b.md').write_text('the rule `Xf.a` of `Zq.Xf`\n')
+        git(self.repo, 'add', 'docs/b.md')
         git(self.repo, 'commit', '-qam', 'open')
         self.modules = regen.shipped_modules(set(regen.tracked_files(self.repo)))
         self.list = Path(self.tmp.name) / 'declarations.json'
@@ -355,6 +357,8 @@ class Names(Repo):
         report = self.relocate_with([full, row('Zq.Legacy.a', 'ZigLean.Xc.Rules')], renames)
         self.assertFalse(any(line.startswith('rename ') for line in report), report)
         self.assertEqual(self.read('Proofs/Fam/Xg/Ops.lean'), 'import ZigLean.Xb.Core.AutoAll\nopen Zq\n')
+        self.assertEqual(self.read('docs/b.md'), 'the rule `Xf.a` of `Zq`\n')
+        self.assertIn('residual docs/b.md:1: Xf.a: the rule `Xf.a` of `Zq`', report)
 
     def test_the_list_must_fit(self):
         with self.assertRaisesRegex(regen.Failed, 'neither is a declaration'):

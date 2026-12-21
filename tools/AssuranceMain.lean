@@ -51,8 +51,9 @@ unsafe def main (argv : List String) : IO UInt32 := do
   try
     let names ← match args.rename with
       | none => pure {}
-      | some file => IO.ofExcept <| (Json.parse (← IO.FS.readFile file)).bind
-          Air2Lean.Assurance.Renaming.ofJson
+      | some file => do
+        let text ← IO.FS.readFile file
+        IO.ofExcept (Json.parse text >>= Air2Lean.Assurance.Renaming.ofJson)
     initSearchPath sysroot
     let modules := args.modules.map String.toName
     if let some m := args.modules.find? (·.toName.isAnonymous) then

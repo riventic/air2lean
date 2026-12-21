@@ -17,7 +17,24 @@
       "why": "`Full` named the full-state logic beside the legacy one, which is deleted: the one logic's declarations are the library's own (maintainer decision 2026-12-21)."
     }
   ],
-  "renames": [],
+  "renames": [
+    {"from": "Zig.sep_comm", "to": "Zig.Assn.sep_comm", "module": "ZigLean.Sep.Assert", "why": "Heap-level laws of `Assn` (Sep/Base) beside `Assn.emp` and `Assn.sep`: the logic's `FAssn` laws (Zig.Full.sep_comm, ...) take the plain names."},
+    {"from": "Zig.sep_assoc", "to": "Zig.Assn.sep_assoc", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_assoc'", "to": "Zig.Assn.sep_assoc'", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_mono", "to": "Zig.Assn.sep_mono", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_emp", "to": "Zig.Assn.sep_emp", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_lift", "to": "Zig.Assn.sep_lift", "module": "ZigLean.Sep.Assert", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_comm_eq", "to": "Zig.Assn.sep_comm_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_assoc_eq", "to": "Zig.Assn.sep_assoc_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_left_comm_eq", "to": "Zig.Assn.sep_left_comm_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.sep_emp_eq", "to": "Zig.Assn.sep_emp_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.emp_sep_eq", "to": "Zig.Assn.emp_sep_eq", "module": "ZigLean.Sep.Base.Pts", "why": "As Zig.sep_comm."},
+    {"from": "Zig.Covers", "to": "Zig.Heap.Covers", "module": "ZigLean.Sep.AllocSpec.Ops", "why": "A heap-level region predicate (`h : Heap`) of Sep/Base: the logic's Zig.Full.Covers (a location's footprint) takes the plain name."},
+    {"from": "Zig.OwnsAt", "to": "Zig.Heap.OwnsAt", "module": "ZigLean.Sep.AllocSpec.Ops", "why": "As Zig.Covers (the logic's Zig.Full.OwnsAt is of an `FAssn`)."},
+    {"from": "Zig.loop_run", "to": "Zig.M.loop_run", "module": "ZigLean.Loop", "why": "The unfolding of `Zig.loop` over `M`: the logic's unfolding over `MM` (Zig.Full.loop_run) takes the plain name."},
+    {"from": "Zig.readOpts_zero", "to": "Zig.readOpts_zero_of_floor", "module": "Proofs.Threads.Proofs", "why": "An example family's step fact (option 0 of a read under the floor) takes no library name: the library lemma Zig.Full.readOpts_zero takes the plain name."},
+    {"from": "Threads.CaseContracts.V0_15_2.H_6c696e7578.Zig.readOpts_zero", "to": "Threads.CaseContracts.V0_15_2.H_6c696e7578.Zig.readOpts_zero_of_floor", "module": "Proofs.Threads.ProofsCases", "why": "The case copy of Zig.readOpts_zero follows its public block (scripts/gen-integrity.py instances)."}
+  ],
   "groups": [
     {
       "from": "ZigLean.Sep", "to": "ZigLean.Sep.Base", "whole": true,
