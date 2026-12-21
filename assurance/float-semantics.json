@@ -5923,6 +5923,60 @@
         "x86_64-linux"
       ],
       "correspondence": "model"
+    },
+    "ZigLean.ByteViews::Zig.BitRep.float_iff": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Full.EncViews::Zig.BitRep.toBits_float": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Full.EncViews::Zig.BitRep.ofBits_float": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Full.EncViews::Zig.BitRep.toBits_floatOf": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Full.EncViews::Zig.BitRep.ofBits_floatOf": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "SepAuto.ByteViews::SepAuto.ByteViews.load_float_bits": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
     }
   },
   "module_defaults": {
@@ -6099,6 +6153,12 @@
       "correspondence": "model"
     },
     "tests/roadmap/enc-exactness/EncExactness/Rows.lean": {
+      "labels": [
+        "abstract-spec"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/sep-auto/SepAuto/ByteViews.lean": {
       "labels": [
         "abstract-spec"
       ],
