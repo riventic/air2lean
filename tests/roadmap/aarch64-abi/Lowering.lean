@@ -10,10 +10,9 @@ cell (`<mnemonic>:<w|x>`), an encoded instruction (`inst:<hex>`), a barrier (`dm
 branch to a local label (`<mnemonic>>L<k>`), a label (`L<k>:`), a call (`bl><symbol>`) or a jump out
 (`jmp><symbol>`), `ret` or `clrex`.
 
-The model's atomics (premise ORD-01) are an RC11 approximation: `seq_cst` is `acq_rel` plus the SC
-floors of C10 (`cmpxchg` keeps the `acq_rel` reading, ORD-03). ORD-06 rests on the standard
-C11-to-ARMv8 mapping being sound for RC11. This file checks that the compiled code is at least that
-mapping, for every row:
+The model's atomics (premise ORD-01) are an RC11 approximation without an SC order (ORD-03:
+`seq_cst` is `acq_rel`). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for RC11.
+This file checks that the compiled code is at least that mapping, for every row:
 
 * every path of the function from its entry to a `ret` (a branch back to a place already on the
   path is a retry and ends the path; every write between that place and the branch must be a
@@ -281,7 +280,7 @@ counted as a match like `divergentHelpers`. At a CPU without the feature the row
 aarch64-linux CPU with `lse2`; `docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`):
 `ldp` then `dmb ish`. The barrier orders the read before later accesses, not after an earlier
 `seq_cst` store: a 1- to 8-byte one is a bare `stlr`, which Arm orders only before a later
-Load-Acquire. Store buffering between them is allowed, which the SC floors (C10) exclude. The
+Load-Acquire. Store buffering between them is allowed, which `seq_cst` excludes. The
 translator rejects every such load that reaches it (`SEQ_CST_LOWERING`, `Dialect.scLoad16ViaLdp`). -/
 def divergentRows : List (String × String × String) :=
   [("load u128 - seq_cst", "lse2", scReadWeak)]
@@ -357,7 +356,7 @@ def checkPath (need : Need) (lse2 : Bool) (helpers : List (String × Bool)) (evs
     if let some (w, _) := writeAcc then
       let fenced := fullFence (evs.take writePos)
       unless w.rel || fenced do throw "a release whose write is neither a release nor after a dmb ish"
-  -- `seq_cst` (C10's SC floors): a `seq_cst` write and a later `seq_cst` read of another cell stay
+  -- `seq_cst` (RC11's SC order): a `seq_cst` write and a later `seq_cst` read of another cell stay
   -- in order. Arm orders a write before a later read only when the write is a Store-Release and
   -- the read a Load-Acquire (RCsc: not `ldapr`), or with a `dmb ish` between. Each operation is
   -- compiled alone and meets any other, so each brings its half: a read (not a store's) is an
