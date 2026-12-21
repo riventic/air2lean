@@ -2268,7 +2268,8 @@ partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas
   return false
 
 /-- The premises of a pure lemma: one with unknowns (`ItemsOk ?bs xs`) takes each hypothesis equal
-to it up to arithmetic, the newest first, with backtracking over the others; then the determined
+to it up to arithmetic, or to its unfolding (the context at entry has user definitions of
+propositions unfolded), the newest first, with backtracking over the others; then the determined
 ones by the solver. A premise whose unknowns no hypothesis fixes fails. -/
 partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas : Nat) :
     TacticM Bool := do
@@ -2277,12 +2278,21 @@ partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas
   let rest := todo.filter (· != m)
   m.withContext do
     let t ← instantiateMVars (← m.getType)
-    for d in (← propHyps).reverse do
+    let u? ← match t.getAppFn with
+      | .const c _ => if ← isLibrary c then pure none else unfold1Eq? t
+      | _ => pure none
+    -- the hypothesis `d` as a proof of `t`
+    let byHyp? (d : LocalDecl) : TacticM (Option Expr) := do
       let dt ← instantiateMVars d.type
-      unless headKey dt == headKey t do continue
+      if headKey dt == headKey t then
+        return ← (← congrEq dt t (cases := cases)).mapM (mkEqMP · d.toExpr)
+      let some u := u? | return none
+      unless ← withReducibleAndInstances (isDefEq dt u.expr) do return none
+      mprResult t u d.toExpr
+    for d in (← propHyps).reverse do
       let s ← saveState
-      if let some e ← congrEq dt t (cases := cases) then
-        m.assign (← mkEqMP e d.toExpr)
+      if let some pf ← byHyp? d then
+        m.assign pf
         if ← purePremises rest cases speculative lemmas then return true
       s.restore
     return false

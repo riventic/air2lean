@@ -55,6 +55,11 @@ theorem by_hypothesis (a k l n : Nat) (_h1 : Le a k) (hk : k ≤ n) (_h2 : Le a 
     FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Le a n⟫) := by
   fsym
 
+/-- The premise `Good ?f n` from a hypothesis that the walk unfolded at its entry. -/
+theorem by_unfolded (f g : Nat → Nat) (n : Nat) (_h : Good f n) (_hg : ∀ i, i < n → g i = f i) :
+    FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Good g n⟫) := by
+  fsym
+
 theorem by_lemma (f : Nat → Nat) (m n : Nat) (h : m = 0) :
     FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪n = n + m ∧ Good (upTo f m) n⟫) := by
   fsym
@@ -66,9 +71,10 @@ theorem at_side_goal (c : MemM Unit) (f : Nat → Nat) (m n : Nat) (hf : Good f 
   fsym [hc (upTo f m)]
 
 /-- A counter whose lemma asks for the predicate at the predecessor. -/
-def Chain (n : Nat) : Prop := ∀ k, k ≤ n → n ≤ n + k
+inductive Chain : Nat → Prop
+  | succ {n : Nat} : Chain n → Chain (n + 1)
 
-@[fsym] theorem Chain.succ {n : Nat} (_h : Chain n) : Chain (n + 1) := fun _ _ => Nat.le_add_right ..
+attribute [fsym] Chain.succ
 
 theorem nested_three (n : Nat) (h : Chain n) :
     FTotalTriple emp (pure () : MemM Unit) (fun _ => ⟪Chain (n + 1 + 1 + 1)⟫) := by
