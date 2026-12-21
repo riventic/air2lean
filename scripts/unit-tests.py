@@ -77,6 +77,7 @@ OUTSIDE = {
     'tests/roadmap/alloc-arena/test_cli.py': ARGUMENT,
     'tests/roadmap/alloc-translated/test_cli.py': ARGUMENT,
     'tests/roadmap/architecture-audit/claims/test_cache.py': LAKE,
+    'tests/roadmap/asm-a64/test_cli.py': ARGUMENT,
     'tests/roadmap/asm-effects/test_cli.py': ARGUMENT,
     'tests/roadmap/asm-effects/test_env_cli.py': ARGUMENT,
     'tests/roadmap/big-endian/test_cli.py': ARGUMENT,

@@ -2911,6 +2911,14 @@ jobs:
           lake build ZigLean Proofs.Asm.Effects
           bash tests/roadmap/asm-effects/check.sh
 
+      # A02: aarch64 asm blocks as definitions over the instruction model. Exports of every version
+      # for aarch64-linux and aarch64-macos, one retained translation, its proofs, CLI rejections.
+      - name: aarch64 asm blocks (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/asm-a64/check.sh
+
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
         env:
@@ -3421,14 +3429,15 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: lake build
 
-      # A02: the aarch64 instruction model against this CPU, result and flags of every form, with
-      # its designated mutants (docs/research/A02.md).
+      # A02: the aarch64 instruction model against this CPU, result and flags of every form, and
+      # whole translated blocks, with their designated mutants (docs/research/A02.md).
       - name: aarch64 instruction model native differential (A02)
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: |
           set -euo pipefail
-          lake build Air2Lean.AsmIsaA64
+          lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-a64/native.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

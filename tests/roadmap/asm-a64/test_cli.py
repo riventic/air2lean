@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""CLI regressions for aarch64 asm blocks (A02, the aarch64 half of premise ASM-07).
+
+`air/<os>/<version>` are fresh exports of `limbs.zig` (exports.json). The 0.17.1 aarch64-linux
+translation is the retained `Limbs/Gen.lean`; every other version and aarch64-macos translate to
+the same text apart from the profile header. A block with one uncovered instruction, a wrong
+clobber, a missing CPU feature, an unprobed backend or another architecture is rejected, and names
+the reason. Never builds or invokes compilers.
+"""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+RETAINED = HERE / "Limbs" / "Gen.lean"
+VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
+CRC = {"schema": 1, "device": "cpu", "registers": [], "asm": [
+    {"template": "crc32w %[r:w], %[n:w], w9", "constraints": ["=r", "r", "{w9}"], "clobbers": ["x17"]}]}
+
+
+def load(system, version):
+    docs = [json.loads(p.read_text()) for p in sorted((HERE / "air" / system / version).glob("*.json"))]
+    return {d["name"].split(".", 1)[1]: d for d in docs}
+
+
+def translate(binary, docs, contract=None, extra=()):
+    """The result of the CLI and the output file; `contract` is a device contract."""
+    with tempfile.TemporaryDirectory(prefix="air2lean-asm-a64-") as d:
+        air, out = Path(d) / "air", Path(d) / "Gen.lean"
+        air.mkdir()
+        for name, document in docs.items():
+            (air / f"{name}.json").write_text(json.dumps(document))
+        out.write_text("sentinel\n")
+        if contract is not None:
+            (Path(d) / "cpu.json").write_text(json.dumps(contract))
+            extra = (*extra, "--device-contract", str(Path(d) / "cpu.json"))
+        prefix = next(iter(docs.values()))["name"].split(".", 1)[0] + "."
+        result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "Limbs", "--prefix", prefix,
+                                 "--profile", "abi64-le-v1", *extra],
+                                text=True, capture_output=True, check=False, timeout=120)
+        return result, out.read_text()
+
+
+def edited(name, mutate):
+    """The 0.17.1 aarch64-linux export of one function, its asm instruction edited."""
+    document = load("linux", "0.17.1")[name]
+    mutate(next(i for i in document["body"] if i["tag"] == "assembly"), document)
+    return {name: document}
+
+
+def reject(binary, name, mutate, *markers, contract=None, extra=()):
+    result, text = translate(binary, edited(name, mutate), contract, extra)
+    assert result.returncode == 1 and text == "sentinel\n", (name, markers, result.stderr)
+    for marker in markers:
+        assert marker in result.stderr, (marker, result.stderr)
+    return 1
+
+
+def replace(old, new):
+    def mutate(i, _):
+        assert old in i["source"], (old, i["source"])
+        i["source"] = i["source"].replace(old, new)
+    return mutate
+
+
+def main(binary):
+    checks = 0
+    retained = RETAINED.read_text()
+    for system in ("linux", "macos"):
+        for version in VERSIONS:
+            result, text = translate(binary, load(system, version))
+            assert result.returncode == 0, (system, version, result.stderr)
+            if (system, version) == ("linux", "0.17.1"):
+                assert text == retained, "Limbs/Gen.lean is not the fresh 0.17.1 aarch64-linux translation"
+            assert text.splitlines()[1:] == retained.splitlines()[1:], (system, version)
+            checks += 1
+    # Both blocks are definitions over the aarch64 model with their footprint theorems.
+    assert retained.count("_block : Zig.Isa.A64.Block where") == 2, retained
+    assert retained.count(".check = none := by decide") == 2, retained
+    assert "opaque" not in retained and "Isa.X86" not in retained, retained
+    checks += 1
+
+    # One uncovered instruction or operand: no entry, with the reason.
+    off = "is not on the reviewed asm allowlist"
+    for new, why in (("smull x17, %[n:w], w9", "'smull' is not modelled"),
+                     ("ldr w17, [x9]", "'ldr' is not modelled"),
+                     ("mov w17, w31", "'w31'"),
+                     ("udiv %[n], %[n:w], w9", "")):
+        checks += reject(binary, "rem32", replace("udiv w17, %[n:w], w9", new), off, why)
+    checks += reject(binary, "rem32", replace("\n", "; "), off, "starts a comment")
+    # The clobbers: each declares what the block writes.
+    checks += reject(binary, "add256", lambda i, _: i.update(clobbers=[]), "nzcv", "ASM-07")
+    checks += reject(binary, "rem32", lambda i, _: i.update(clobbers=[]), "writes x17", "ASM-07")
+    checks += reject(binary, "rem32", lambda i, _: i.update(clobbers=["x16"]), "writes x17", "ASM-07")
+    checks += reject(binary, "rem32", lambda i, _: i.update(clobbers=["x17", "memory"]), "memory")
+    # An output that the block writes before it reads its last input shares no register with one.
+    def late(i, _):
+        i["outputs"][1]["constraint"] = "=r"
+    checks += reject(binary, "add256", late, "after a write to an output", "ASM-07")
+    # Only LLVM's aarch64 assembler is probed.
+    def self_hosted(_, d):
+        d["profile"]["backend"] = "stage2_aarch64"
+    checks += reject(binary, "rem32", self_hosted, "stage2_aarch64", "(A02)", extra=("--allow-unqualified-build-mode",))
+    # The template of one architecture is no block of the other's model.
+    def other(_, d):
+        d["profile"]["target_triple"] = "x86_64-linux.5.10...7.2-musl"
+    checks += reject(binary, "rem32", other, off)
+    # A missing CPU feature, whichever way the block is accepted.
+    def crc(i, d):
+        i["source"] = CRC["asm"][0]["template"]
+        i["volatile"] = True
+    checks += reject(binary, "rem32", crc, "crc", contract=CRC)
+    def with_crc(i, d):
+        crc(i, d)
+        d["profile"]["features"] = sorted([*d["profile"]["features"], "crc"])
+    checks += reject(binary, "rem32", with_crc, off, "'crc32w' is not modelled")
+    result, text = translate(binary, edited("rem32", with_crc), CRC)
+    assert result.returncode == 0 and "Zig.vasm air2lean_device" in text and "airIsa" not in text, result.stderr
+    checks += 1
+    print(f"PASS asm-a64 CLI: {checks} checks")
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1] if len(sys.argv) > 1 else HERE.parents[2] / ".lake/build/bin/air2lean"))

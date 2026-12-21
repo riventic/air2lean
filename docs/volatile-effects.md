@@ -227,8 +227,9 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
 
    On aarch64 a block needs no entry when the instruction model covers each of its instructions
    and operands ([ASM-07](premises.md#asm-07), aarch64 half): the block is then the function that
-   the model defines, whichever template it is. A block that is not covered is reported with the
-   first instruction or operand that is not.
+   the model defines, whichever template it is, also when a device contract declares it (as for a
+   reviewed entry). A block that is not covered is reported with the first instruction or operand
+   that is not, and can still be a declared device event.
 
    | Template | Constraints | Clobbers | Target | Semantics | Faults | Fixture |
    | --- | --- | --- | --- | --- | --- | --- |
