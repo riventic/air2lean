@@ -81,7 +81,7 @@ the outcomes occurs on aarch64-linux (container on the same machine) or under Ro
 
 ## Why phase 2's guard did not see it
 
-Phase 2 compared the model with the oracle over 70 tests by `#guard`. A shape there gets one order
+Phase 2 compared the model with the oracle over 73 tests by `#guard`. A shape there gets one order
 for all its stores and one for all its loads, or one order per thread (`sb` mixed). The defect needs
 two orders on the accesses of one kind or one thread: `seq_cst` on x and a weaker one on y. No
 test had that, so "never misses an RC11 outcome" held for the family and was read as evidence for
