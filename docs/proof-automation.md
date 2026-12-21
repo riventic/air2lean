@@ -960,7 +960,11 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque
    atom with a linear defining fact (`subAtom`, also a subtraction truncated to `0`, `toNatAtom`,
-   `minAtom`, `maxAtom`), so no split is explored for it. A case probe is not retried with a
+   `minAtom`, `maxAtom`), so no split is explored for it. A disequality is a case split too
+   (`x < y ∨ y < x`): where the linear facts decide its side it becomes the strict order (the
+   negative branch of the retaining reset's `size == 24`, with `24 ≤ size`, is `24 < size`), which
+   prunes the case facts that a goal failing later in the branch would search (ledger
+   #undecided-eq-branch-cost; regression in `SepAuto/Arith.lean`). A case probe is not retried with a
    subset of the facts it failed with (`detProbe`; an undecided `min 4096 (2 ^ k)` of the page
    allocator's `alloc` was probed again for every side goal: 100k heartbeats, now 89k);
 5. unless the call is a probe (`quick`), `t % M = c` follows from a fact `u % M = c` with `t = u`;

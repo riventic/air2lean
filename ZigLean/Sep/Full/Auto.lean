@@ -1247,9 +1247,8 @@ def diseq? (t : Expr) : Option (Bool × Expr × Expr) := do
 linear facts decide become opaque atoms with linear defining facts (`subAtom`, `toNatAtom`,
 `minAtom`, `maxAtom`), and a disequality `¬x = y` whose side they decide (`x ≤ y` or `y ≤ x`, an
 undecided branch's `¬size = 24` where `24 ≤ size`) becomes the strict order (ledger
-#undecided-eq-branch-cost): `omega` explores no case split for them, and a split that stays doubles
-its search on every goal it fails to prove. (The facts: arithmetic, relevant to `ty`,
-`omegaFacts`.) -/
+#undecided-eq-branch-cost): `omega` explores no case split for them. (The facts: arithmetic, relevant
+to `ty`, `omegaFacts`.) -/
 def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr) := do
   let hasSplit := (arith.any fun (_, t) => (diseq? t).isSome || (t.find? isSplitTerm).isSome) ||
     (ty.find? isSplitTerm).isSome
