@@ -99,13 +99,13 @@ per operation. Every theorem below has a proof there.
   corollaries for orders other than `seq_cst` (`loadPrep_ok_nsc`, `storePrep_ok_nsc`) are the same
   statements now and are deleted.
 * **Statement names a message, which no longer has the mark `sc`:** the message builders `storeMsg`,
-  `rmwMsg`, `storePtrMsg`, `rmwBM` and the step lemmas that use them.
+  `rmwMsg`, `rmwMsgB`, `storePtrMsg`, `rmwBM` and the step lemmas that use them.
 * **Statement unchanged, proof used only the shape of the options** (a floored option is an
   unfloored one, option 0 survives, the count shrinks): `atomicLoadAt_ok`, `atomicStoreAt_ok`,
-  `atomicRmwAt_ok`, `atomicLoadAt_native_single` (`Conc/Lemmas.lean`); `atomicStorePtrAt_ok`,
+  `atomicRmwAt_ok`, `unfairReleaseAt_ok`, `atomicLoadAt_native_single` (`Conc/Lemmas.lean`); `atomicStorePtrAt_ok`,
   `atomicLoadPtrAt_ok` (`Conc/PtrAtomicLemmas.lean`, `Sep/Full/AtomicRules.lean`);
   `Ok.load_noErr`, `Ok.rmw_noErr` (`Conc/Base/Word.lean`) and their `_native` forms
-  (`Sep/Full/Word.lean`); `WInv.load_noErr`, `WInv.rmw_noErr` (`Sep/Full/LockWord.lean`);
+  (`Sep/Full/Word.lean`); `WInv.load_noErr`, `WInv.rmw_noErr`, `WInv.unfairRelease_noErr` (`Sep/Full/LockWord.lean`);
   `atomicLoad_run`, `atomicStore_run` (`Sep/Full/Atomic.lean`); `FTTriple.atomicLoadPtr`,
   `atomicRmw_run`, `atomicXchgPtr_run`, `loadPrep_count_le`, `storeCount_le`
   (`Sep/Full/AtomicRules.lean`); `slotLoad_noErr` (`Proofs/Atomics/PtrPublish.lean`),

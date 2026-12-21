@@ -883,7 +883,7 @@ def rmwMsgB (m : Mem) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Msg :=
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := bs, clock := cl,
     relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-    writer := some m.current, sc := ord.isSc }
+    writer := some m.current }
 
 /-- `rmwWriteOf li pos ord rd bs` on `m`. -/
 def rmwMB (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Mem :=
