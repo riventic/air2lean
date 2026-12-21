@@ -205,7 +205,7 @@ theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
   refine WP.bind (WP.liftM_fowned (by fsym : FTTriple emp _ _) start rfl
     (by decide) ⟨rfl, rfl, rfl⟩ fun p m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
   obtain ⟨A, b, hq₁⟩ := hq₁
-  obtain ⟨⟨hpb, hp0, hAl⟩, hb₁⟩ := sep_lift.mp hq₁
+  obtain ⟨⟨hpb, hp0, -, hAl⟩, hb₁⟩ := sep_lift.mp hq₁
   refine WP.bind (WP.liftM_fowned (FTTriple.storeAt (A := A) (S := 4) (K := .heap)
     (bs := Array.replicate 4 .undef) (k := 0) (a := 4) (0 : BitVec 32) hpb
     (by simp [Ptr.add]) (by decide) (by simp; decide) (by simp [hp0, hAl]) (by decide)) ho₁ hc₁

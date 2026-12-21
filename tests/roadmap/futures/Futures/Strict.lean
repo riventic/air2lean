@@ -85,7 +85,7 @@ theorem awaitValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
     ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, ha⟩, hr⟩ := sep_lift.mp hr
+  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
   have hal : (A + p.off.toNat) % Future.align (BitVec 32) = 0 := by
     rw [h0]; exact ha
   rw [upd_upd] at ho₁
@@ -146,7 +146,7 @@ theorem awaitError_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
     ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, ha⟩, hr⟩ := sep_lift.mp hr
+  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
   have hal : (A + p.off.toNat) % Future.align (Except ErrName (BitVec 32)) = 0 := by
     rw [h0]; exact ha
   rw [upd_upd] at ho₁
@@ -238,7 +238,7 @@ theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _)
     ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m r _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨A, b, hr⟩ := hq₁
-  obtain ⟨⟨hb, h0, ha⟩, hr⟩ := sep_lift.mp hr
+  obtain ⟨⟨hb, h0, -, ha⟩, hr⟩ := sep_lift.mp hr
   have hal : (A + p.off.toNat) % Future.align (Except ErrName (BitVec 32)) = 0 := by
     rw [h0]; exact ha
   rw [upd_upd] at ho₁
@@ -323,13 +323,13 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym : FTTriple plain _ _)
     ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun out m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨Ax, bx, hx⟩ := hq₁
-  obtain ⟨⟨hxb, hx0, hxa⟩, hx⟩ := sep_lift.mp hx
+  obtain ⟨⟨hxb, hx0, -, hxa⟩, hx⟩ := sep_lift.mp hx
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
     fun p m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
   obtain ⟨A, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
   obtain ⟨b, hq⟩ := Full.sep_ex.mp hq
-  obtain ⟨⟨hb, h0, ha⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  obtain ⟨⟨hb, h0, -, ha⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
   have hal : (A + p.off.toNat) % Future.align Unit = 0 := by rw [h0]; exact ha
   have ht₂' : m₂.threads = #[{ spawner := 0, joined := true }] := by rw [ht₂, ht₁]; exact ht
   refine WP.bind ?_
@@ -431,13 +431,13 @@ theorem awaitPair_main (σ : Placement) (io : Io) (x y : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym : FTTriple plain _ _)
     ho rfl (by simp [Futures.mem0, Mem.ofGlobals]) hp fun p m₁ r₁ _ _ ho₁ hq₁ hc₁ ht₁ _ _ _ _ _ => ?_)
   obtain ⟨A, b, hx⟩ := hq₁
-  obtain ⟨⟨hb, h0, ha⟩, hx⟩ := sep_lift.mp hx
+  obtain ⟨⟨hb, h0, -, ha⟩, hx⟩ := sep_lift.mp hx
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
     fun q m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
   obtain ⟨B, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
   obtain ⟨d, hq⟩ := Full.sep_ex.mp hq
-  obtain ⟨⟨hd, hd0, hdA⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  obtain ⟨⟨hd, hd0, -, hdA⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
   have hal : (A + p.off.toNat) % Future.align (BitVec 32) = 0 := by rw [h0]; exact ha
   have hal' : (B + q.off.toNat) % Future.align (BitVec 32) = 0 := by rw [hd0]; exact hdA
   rw [upd_upd, upd_upd] at ho₂

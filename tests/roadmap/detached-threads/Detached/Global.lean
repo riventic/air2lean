@@ -188,7 +188,7 @@ theorem start (σ : Placement) : ∃ rO rM rK, FHeap.Disjoint rM.heap rK.heap �
   obtain ⟨hA, hK⟩ := sep_lift.mp hK
   rw [LawfulEnc.size_encode_u32, gext, if_pos (by decide : (0 : Nat) < 4)] at hK
   exact ⟨_, rM, rK, hd,
-    ⟨A, 0, sep_lift.mpr ⟨hA (by decide), sep_assoc' (sep_mono_right (fun _ h => sep_comm h) hK)⟩⟩,
+    ⟨A, 0, sep_lift.mpr ⟨hA.2 (by decide), sep_assoc' (sep_mono_right (fun _ h => sep_comm h) hK)⟩⟩,
     e ▸ ho⟩
 
 theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
