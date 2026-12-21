@@ -31,12 +31,12 @@ representation, of an operation's body or of its step count that still proves th
 changes no client proof. A client that is a program over arbitrary operations quantifies them as
 well.
 
-**Steps.** The specifications are exact in their steps: credits in, the same number of receipts out (`ZigLean/Sep/Full/Cost.lean`: `FTotalTriple.ticks_eq`,
-`not_fewer_credits`). So a client's cost bound that is stated against this contract is exact for
-every implementation: the client's own loop-body runs plus the declared counts of the calls it
-makes. An operation that runs no step declares 0 (`QueueImpl.ofStepFree`, from statements
-without credits by `FTotalTriple.credits_zero_iff`). A
-client pays a call from the credits it holds: `fsym` splits the call's declared count off them and
+**Steps.** The specifications are exact in their steps: credits in, the same number of receipts
+out (`ZigLean/Sep/Full/Cost.lean`: `FTotalTriple.ticks_eq`, `not_fewer_credits`). So a client's
+cost bound that is stated against this contract is exact for every implementation: the client's
+own loop-body runs plus the declared counts of the calls it makes. An operation that runs no step
+declares 0 (`QueueImpl.ofStepFree`, from statements without credits by
+`FTotalTriple.credits_zero_iff`). A client pays a call from the credits it holds: `fsym` splits the call's declared count off them and
 joins the receipts (sum laws, `docs/proof-automation.md` §Sum laws; `rotate_spec`). The loop
 client `pushAll` is stated for every implementation with the declared counts of its pushes, on
 every outcome (`pushAll_spec`, `tests/roadmap/queue-adt/QueueAdt/Bounds.lean`: its loop invariant

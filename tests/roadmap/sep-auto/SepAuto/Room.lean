@@ -47,6 +47,13 @@ theorem local8_thread (κ : StackPos) (k : Nat) (hk : 16 ≤ k) (v : BitVec 64) 
   unfold local8
   fsym
 
+/-- **As a step on a thread's part of a protocol**: the part holds the position without `cur t`,
+the form that `WP.liftMem_fownedCurS` takes. -/
+theorem local8_part (κ : StackPos) (t : ThreadId) (hκ : κ.On t) (h : κ.Fits 16) (v : BitVec 64) :
+    FTTriple ((emp ⋆ κ.part) ⋆ cur t) (local8 v) (fun x => (⟪x = v⟫ ⋆ κ.part) ⋆ cur t) :=
+  FTTriple.of_room_part hκ h ((local8_thread κ 16 (Nat.le_refl _) v).conseq
+    (fun _ h => by rwa [Full.emp_sep_eq] at h) fun _ _ h => h)
+
 /-- **In the plain mode**, from the one statement. -/
 theorem local8_plain (v : BitVec 64) :
     FTriple (emp ⋆ plain) (local8 v) (fun x => ⟪x = v⟫ ⋆ plain) :=
