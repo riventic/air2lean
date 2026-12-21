@@ -156,7 +156,8 @@ The proof side belongs to the full-state framework (on main since the arena land
 ## The list proofs over older Zig versions
 
 The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translation
-`Proofs/Lists/Open.lean`. `Linked` and `Bounded` also have case theorems over each version's own
+`Proofs/Lists/Open.lean`, with case theorems over each version's own Open translation.
+`Linked` and `Bounded` have case theorems over each version's own
 Open translation (`Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean`, 0.14.1 to 0.17.1):
 the nodes and lists are translation-free (`Proofs/Lists/Nodes.lean`), and the theorems between
 the `case instances` markers of `Linked.lean` and `Bounded.lean` are copied into one namespace per
@@ -171,17 +172,22 @@ parts, with the lemmas that turn the walks of `destroy`, `push` and `freeAll` in
 are stated once for every program (`Proofs/Lists/Grants.lean`), the client once over any `push`,
 `freeAll` and `reverse` (`Proofs/Lists/ClientGeneric.lean`), and each case's `freeAll` loop is
 walked from the invariant generated with that case's own `destroy_fields`
-(`Proofs/Lists/AllocInv/V…/H_6c696e7578.lean`, scripts/invgen.py `OPEN_CASES`).
-`tests/roadmap/interfaces/check.sh` builds them, and still builds the same text over the other
-versions' translations of `examples/lists` in check trees:
+(`Proofs/Lists/AllocInv/V…/H_6c696e7578.lean`, scripts/invgen.py `OPEN_CASES`). `Append` and
+`Policy` are proved once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`)
+with one instance per case (`AppendCases.lean`, `PolicyCases.lean`), and `Container` has the
+instances of the sequence interface `SeqImpl` (`Proofs/Lists/ContainerGeneric.lean`, for every
+translation) per case (`ContainerCases.lean`); the two clients of
+`tests/roadmap/container-contracts/Clients.lean` are proved once over every `SeqImpl` and
+instantiated to the public instances and to every case's. `tests/roadmap/interfaces/check.sh`
+builds them all:
 
 | Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
 |---|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | build | build | build | build |
-| 0.14.1 | build | not claimed | not claimed | not claimed (imports `Append`) |
+| 0.17.1, 0.16.0, 0.15.2 | case theorems | case theorems | case theorems | case theorems |
+| 0.14.1 | case theorems | not claimed | not claimed | not claimed (needs `Append`) |
 
 Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
-(Lean 4.34.0, the tree of `check.sh`):
+(Lean 4.34.0, the public text over the 0.14.1 translation):
 
 * **`Append` and `Policy` name functions that 0.14.1 does not have.** 0.14.1's std calls the list
   type `ArrayListAlignedUnmanaged`; 0.15 renamed it to `array_list.Aligned`. The translation's

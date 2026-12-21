@@ -37,9 +37,5 @@
    }
   }
  },
- "pending": [
-  "Open:lists:Container:0.15.2:linux",
-  "Open:lists:Container:0.16.0:linux",
-  "Open:lists:Container:0.17.1:linux"
- ]
+ "pending": []
 }
