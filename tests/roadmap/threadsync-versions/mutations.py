@@ -47,8 +47,10 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   (`ThreadGroupCode.startMany_eq`), has no proof, and the `waitGroup_completes` run no longer
   returns 2.
 - `wg-wait-returns-early`: `Thread.WaitGroup.wait` with a finish pending does not wait at the event
-  and returns: `WG.groupCode` (`ThreadGroupCode.wait_eq`) has no proof, and the
-  `waitGroup_completes` run no longer returns 2.
+  and returns: `WG.groupCode` (`ThreadGroupCode.wait_eq`) has no proof (Lean gives up on the
+  equation with a deterministic heartbeat timeout), so `waitGroupImpl`, `code`, `waitGroup_spec`
+  and `waitGroup_safe`, stated through it, are undefined, and the `waitGroup_completes` run no
+  longer returns 2.
 """
 from pathlib import Path
 import re
@@ -126,7 +128,10 @@ MUTANTS = {
                               lambda line: "",
                               "Proofs.Threadsync.WaitGroup",
                               ["Proofs.Threadsync.ThreadMutex", "Proofs.Threadsync.Event"],
-                              ["groupCode", "waitGroup_completes"]),
+                              # the instance, the declarations stated through it (then
+                              # undefined), and the concrete run
+                              ["groupCode", "waitGroupImpl", "code", "waitGroup_spec",
+                               "waitGroup_safe", "waitGroup_completes"]),
 }
 # mutant -> the module it edits in place (and reads its function from).
 IN_PLACE = {"cond-take-keeps-signal": CASE, "darwin-wake-wrong-op": DARWIN,

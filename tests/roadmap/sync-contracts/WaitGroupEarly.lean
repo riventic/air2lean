@@ -11,9 +11,10 @@ that fails shows that the functions it calls are no `WaitGroupImpl`:
 
 * a `wait` that returns at once (`waitEarly_excluded`): `main` reads the whole `Tally` while the
   tasks still write it (`waitEarly_fails`);
-* a `startMany` that records nothing (`noStart_excluded`): the tasks finish without a start
-  (`noStart_fails`). std's `finish` of a group with nothing pending panics
-  (`finish_unstarted_panics`); the contract's `finish` has the premise that a finish is pending.
+* a `startMany` that records nothing (`noStart_excluded`): `main`'s `wait` finds nothing pending and
+  returns, the tasks finish without a start (`noStart_fails`). std's `finish` of a group with
+  nothing pending fails its assertion (`finish_unstarted_fails`); the contract's `finish` has the
+  premise that a finish is pending.
 
 `codeOf_std` is the control: with std's three functions the same program is the generated one, which
 completes (`Threadsync.WG.waitGroup_completes`). The runs use the oracle that always picks option 0,
@@ -108,11 +109,10 @@ def finishOnly : ConcM Tgt Unit := do
   let _ ← (Zig.store (α := Tally) 8 p tallyInit : CM Tgt Unit Unit).run ()
   Thread_WaitGroup_finish p
 
-/-- **std's `finish` without a start panics** (its assertion that a finish is pending). -/
-theorem finish_unstarted_panics : Witness.errOf (Sched.run ⟨.any, .available⟩ dispatch 1000
-    (fun _ => 0) finishOnly (mem0 .fresh)) = some .panic := by
-  delta finishOnly
-  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+/-- **std's `finish` without a start fails** (`unreachable`: its assertion that a finish is
+pending). The run spawns no thread and reaches no loop. -/
+theorem finish_unstarted_fails : Witness.errOf (Sched.run ⟨.any, .available⟩ (fun _ => pure ())
+    1000 (fun _ => 0) finishOnly (mem0 .fresh)) = some .unreachable := by
   decide +kernel
 
 end Threadsync.WG.Early

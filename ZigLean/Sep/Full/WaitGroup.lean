@@ -201,7 +201,8 @@ theorem Fits.wp_start (hW : W.Fits L P U ok) (hcost : P.cost = none) {σ : Type}
     {G : ThreadId → γ} {m : Mem} {d : Nat} (hi : P.inv (upd G t g) m)
     {Q : BitVec 64 × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, d = k + 1 → ∀ G₁ m' (old : BitVec 64), m'.current = t →
-      Zig.lt false (old / 2) (9223372036854775807 : BitVec 64) = true → P.inv (upd G₁ t gx) m' → Q (old, s) G₁ m' k) :
+      Zig.lt false (old / 2) (9223372036854775807 : BitVec 64) = true →
+      P.inv (upd G₁ t gx) m' → Q (old, s) G₁ m' k) :
     P.WP t ((atomicRmwC .add false .relaxed 8 W.S.ptr (2 * n) : CM Tgt σ (BitVec 64)).run s)
       Q G m d := by
   refine hW.wp_rmw hcost rfl hlv hi fun k hk G₁ rY m₁ m' old hg hc hL hU ho hr => ?_
