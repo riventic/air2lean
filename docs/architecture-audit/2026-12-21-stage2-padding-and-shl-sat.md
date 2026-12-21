@@ -11,7 +11,7 @@ ReleaseSafe agree.
 
 | Input | Model and LLVM | 0.14.1 | 0.15.2 | 0.16.0, 0.17.1 |
 |---|---|---|---|---|
-| `@as(i64, 1) <<| 32` (comptime amount) | `0x100000000` | not compiled | `0x7fffffffffffffff` | `0x7fffffffffffffff` |
+| `@as(i64, 1) <<\| 32` (comptime amount) | `0x100000000` | not compiled | `0x7fffffffffffffff` | `0x7fffffffffffffff` |
 | `u24` cell `0xffffff`, `@atomicRmw(.Add, 1)`, then `@atomicLoad` | `0` | `0x1000000` | `0x1000000` | `0x1000000` |
 | `@atomicLoad` of an `enum(u24)` over the bytes `0x01000005` | `5` | `0x1000005` | `0x1000005` | `0x1000005` |
 | `u24` field of a packed union, through a pointer (union `undefined`, every field stored, copied) | `5` | `0xaa000005` | `0xaa000005` | `0xaa000005` |

@@ -48,4 +48,4 @@ $ zig run -fno-llvm -mcpu=baseline shl.zig
 
 | Version | Area | Bug | Draft |
 |---|---|---|---|
-| 0.15.2–0.17.1 | x86_64 stage2 `.shl_sat` | `<<|` by an immediate on a signed 33–64-bit integer saturates in range and misses overflows | `docs/upstream/x86_64-stage2-shl-sat-immediate.md` |
+| 0.15.2–0.17.1 | x86_64 stage2 `.shl_sat` | `<<\|` by an immediate on a signed 33–64-bit integer saturates in range and misses overflows | `docs/upstream/x86_64-stage2-shl-sat-immediate.md` |
