@@ -114,6 +114,24 @@ def settle_root(targets):
     run(['lake', 'build', *(t for t in targets if t.startswith(CHECKED_ROOTS))], None)
 
 
+def differences(a, b, path='$'):
+    """Where two JSON values differ (at most 6 paths, each with a clipped pair of values)."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        return [d for k in sorted(a.keys() | b.keys()) for d in differences(a.get(k), b.get(k), f'{path}.{k}')][:6]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        return [d for i, (x, y) in enumerate(zip(a, b)) for d in differences(x, y, f'{path}[{i}]')][:6]
+    return [] if a == b else [f'{path}: {str(a)[:100]!r} vs {str(b)[:100]!r}']
+
+
+def describe(name, plain, cached):
+    if not name.endswith('.json'):
+        return name
+    try:
+        return '%s (%s)' % (name, '; '.join(differences(json.loads(plain.get(name)), json.loads(cached.get(name)))))
+    except (TypeError, ValueError):
+        return name
+
+
 def main(argv):
     if not (ROOT / check_tree.MARKER).is_file():  # the checkout: run in a check tree
         # The root's targets come from git (scripts/lean-deps.py), which a check tree is not.
@@ -144,7 +162,7 @@ def main(argv):
                 for (name, count), expected in zip(compiled.items(), (FIXTURES, FIXTURES, 0)) if count != expected]
     changed = sorted(f for f in cached.keys() | plain.keys() if cached.get(f) != plain.get(f))
     if changed or len(plain) != FIXTURES + 4:  # the oleans and the 4 reports
-        failures.append('build.sh from the cache differs from the uncached run: ' + ', '.join(changed or plain))
+        failures.append('build.sh from the cache differs from the uncached run: ' + ', '.join([describe(f, plain, cached) for f in changed] or plain))
     if json.dumps(snapshot.extract()) != extraction:
         failures.append('build.sh from the cache: the exposure extraction differs from the uncached run')
     for failure in failures:
