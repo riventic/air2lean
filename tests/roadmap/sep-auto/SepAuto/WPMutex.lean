@@ -63,7 +63,8 @@ theorem loop23_body (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : mutexS.
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : Io_Mutex_lockUncancelableLocals) => 0) s)
       else lockPost P L t g D r G' m' d') G m d := by
   fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP mutexS hS (.inl rfl),
-    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial), IoFutexImpl.futexWaitC_hand,
+    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial),
+    IoFutexImpl.futexWaitC_hand (α := Io_Mutex_State),
     L.part_set, L.ph_set, L.set_set, hP.ok_set, Io_Mutex_lockUncancelable.again23, mutexS]
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive: it holds the mutex,
@@ -76,7 +77,8 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   have hS : mutexS.c = L.c := hS.symm
   fsym [wp_casOn hP mutexS hS (.inl rfl),
-    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial), IoFutexImpl.futexWaitC_hand,
+    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial),
+    IoFutexImpl.futexWaitC_hand (α := Io_Mutex_State),
     WP.loop _ _ (lockInv P L t g d) (fun _ => 0) (lockPost P L t g d)
       (loop23_body hP hcost hS t g hok hu d io),
     L.ph_set, L.set_set, hP.ok_set, mutexS]
