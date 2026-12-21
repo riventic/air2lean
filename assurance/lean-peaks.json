@@ -1576,10 +1576,6 @@
    "peak_mib": 1736,
    "sha256": "4463b6f3ac12933fe9915c27fcda606a2c8d99cfc73e839fd81ced7966965deb"
   },
-  "ZigLean/VersionGate.lean": {
-   "peak_mib": 763,
-   "sha256": "4523e9160bbc8273c235796da86642a3583aea242126ef5f337b2da5e0e9e2f5"
-  },
   "ZigLean/Witness.lean": {
    "peak_mib": 1617,
    "sha256": "d75549142d30551d03c51388876fc7e142856efc6ed1a46047809403087f50d7"

@@ -18,11 +18,13 @@ until its full acceptance is established.
 The [framework register](assurance/proof-framework.json) tracks what remains, and
 [legacy retirement](docs/legacy-retirement.md) records the migration history.
 
-1. Retire the last transitional command, `when_defined`, when
-   [case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete.
-2. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
+[Case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete:
+every golden family is a case family, and the last transitional command, `when_defined`,
+is deleted, so the framework register has no `legacy-to-retire` entry left.
+
+1. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
    deletion PR. It preserves the old statements for comparison.
-3. Reorganize the proof directories separately from semantic changes.
+2. Reorganize the proof directories separately from semantic changes.
 
 For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
 It includes the proof interfaces, negative tests and exit checks for each stage.
@@ -206,7 +208,7 @@ historical gap still exists.
 
 1. Record the base commit and read the branch handoff and [working rules](CLAUDE.md).
    Read the relevant `assurance/register/<ID>.md` and run `python3 scripts/register.py show ID`.
-   For framework work use the [enrollment ledger row](docs/engine-ledger.md#row-case-family-enrollment).
+   For framework work use the [engine ledger](docs/engine-ledger.md).
    Name **one** observable property, the affected version/host cases, the existing
    theorem or check and what would falsify it. Save the baseline result.
 2. Start from the translated code and a failing check. Locate the common semantic rule,
@@ -231,9 +233,12 @@ historical gap still exists.
 
 ### Finish case-family enrollment
 
-Use the complete golden enumeration in [gen-integrity.py](scripts/gen-integrity.py)
-as the coverage denominator: every example family is a case family. Start with these
-read-only checks on the baseline.
+Done: rows [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases),
+[threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases) and
+[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) are closed.
+The steps below record how it was done. The coverage denominator stays the complete
+golden enumeration in [gen-integrity.py](scripts/gen-integrity.py): every example
+family is a case family. These read-only checks show it on any baseline.
 
 ```sh
 git rev-parse HEAD
@@ -325,7 +330,7 @@ Threadsync conditional blocks, `Variant.lean` and the corresponding CI module sw
 
 #### Delete the transition
 
-**5–8.** Mostly done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
+**5–8.** Done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
 families are derived from goldens unconditionally, and the markers, the enrollment
 history check, `scripts/case-transition.py` and the proof-module swap builds of the
 inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
@@ -333,10 +338,10 @@ each listed theorem in every golden case (`derived_case`, `case_result` in
 [theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
 `OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
 an Open case module that imports the public copy, or a case block that names another
-translation fails. Remaining: once no proof uses `when_defined`, delete
-`ZigLean/VersionGate.lean`, its framework register entry and its handling in
-`scripts/premises.py`, and close the ledger row
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment).
+translation fails. Done 2026-12-21: no proof
+uses `when_defined`, so `ZigLean/VersionGate.lean`, its framework register entry and
+its handling in `scripts/premises.py` are deleted, and the ledger row
+[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) is closed.
 Reorganize directories separately.
 
 ### Semantics and certificates

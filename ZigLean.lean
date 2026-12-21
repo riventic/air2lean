@@ -20,7 +20,6 @@ import ZigLean.PackedRepr
 import ZigLean.PackedLayout
 import ZigLean.Vec
 import ZigLean.External
-import ZigLean.VersionGate
 import ZigLean.External.Callback
 import ZigLean.Isa.X86
 import ZigLean.Isa.X86Placement
