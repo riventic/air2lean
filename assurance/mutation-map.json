@@ -2300,6 +2300,14 @@
         {
           "path": "tests/roadmap/cond-broadcast/check.sh",
           "anchor": "0.14.1: the translation was expected to be rejected"
+        },
+        {
+          "path": "tests/roadmap/cond-start/CondStart.lean",
+          "anchor": "theorem start_own_key_refused"
+        },
+        {
+          "path": "tests/roadmap/cond-start/RwLockAway.lean",
+          "anchor": "theorem reader_refused"
         }
       ],
       "mutants": [
@@ -2311,6 +2319,16 @@
         {
           "name": "ac",
           "path": "scripts/mutate.sh",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-start-any-waiter",
+          "path": "tests/roadmap/cond-start/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "rwlock-reader-clause-dropped",
+          "path": "tests/roadmap/cond-start/mutations.py",
           "category": "invariant-transfer"
         },
         {

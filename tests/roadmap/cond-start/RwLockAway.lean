@@ -3,19 +3,20 @@ import ZigLean.Sep.Full.RwLockGhost
 /-!
 # A thread that waits at an unrelated futex, in the reader/writer lock's invariant
 
-`FRw.Base.mal` (`ZigLean/Sep/Full/RwLockBase.lean`) says where a thread `away` from the outer mutex
-is at the semaphore's mutex. It once ranged over every thread.
+`FRw.Base.mal` (`ZigLean/Sep/Full/RwLockBase.lean`) says where a reader (at `rd` or `rp`) `away` from
+the outer mutex is at the semaphore's mutex. It once ranged over every thread.
 
 1. `foreign_away`: a thread in the futex queue at a key that is none of the lock's three (the two
    mutexes' and the epoch) is `away` from both mutexes. Each mutex's queue clause
    (`LockWord.Queue`) asks that of a waiter at another key, and the outer mutex's nest is the
    semaphore's mutex and the epoch.
 2. `old_mal_excludes`: so the clause over every thread excludes such a thread at every point of a
-   program, not only at the lock's start.
+   program, not only at the lock's start. The clause for readers admits it:
+   `CondStart.lean`'s `rwlock_starts` is a state with such a thread.
+3. `reader_refused`: a reader `away` from both mutexes is refused, as before. It would sleep behind
+   the writer that waits for it (`FRw.Base.wlive`).
 
-Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`. Run under
-build-guard after the changed module build:
-  lake env lean tests/roadmap/sync-contracts/RwLockAwayCX.lean
+Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound` (check.sh).
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
@@ -54,11 +55,14 @@ theorem old_mal_excludes {G : ThreadId → γ} {rX : Res} {m : Mem} (hu : W.Base
   obtain ⟨ha, hb⟩ := foreign_away hu hM hL hnest hnL hw h1 h2 h3
   exact (hmal w.1 ha).1 hb
 
-/-- Today's clause. -/
-example {G : ThreadId → γ} {rX : Res} {m : Mem} (hu : W.Base E Sz K G rX m) :
-    ∀ u, M.ph (G u) = .away → L.ph (G u) ≠ .away ∧ L.ph (G u) ≠ .holdsAway := hu.mal
+/-- **A reader `away` from both mutexes is still refused** (module doc). -/
+theorem reader_refused {G : ThreadId → γ} {rX : Res} {m : Mem} {u : ThreadId}
+    (hr : (W.ph (G u)).isRd = true ∨ (W.ph (G u)).isRp = true) (hM : M.ph (G u) = .away)
+    (hL : L.ph (G u) = .away) : ¬ W.Base E Sz K G rX m := fun hu =>
+  (hu.mal u hr hM).1 hL
 
 end Zig.Full.RwLockAwayCX
 
 #print axioms Zig.Full.RwLockAwayCX.foreign_away
 #print axioms Zig.Full.RwLockAwayCX.old_mal_excludes
+#print axioms Zig.Full.RwLockAwayCX.reader_refused

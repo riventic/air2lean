@@ -46,7 +46,7 @@ If multiple proofs need the same missing rule, track the rule once and keep each
 proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(249 rows: 60 open, 189 closed).
+(250 rows: 61 open, 189 closed).
 
 For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
 and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
