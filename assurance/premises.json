@@ -229,6 +229,7 @@
     "ZigLean.Sep.Full.Atomic": ["SEM-02", "SEM-03", "ORD-01", "THR-08"],
     "ZigLean.Sep.Full.Block": ["SEM-02", "SEM-03", "SEM-04", "ORD-01", "STK-01"],
     "ZigLean.Sep.Full.Stack": ["SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "STK-01", "STK-02"],
+    "ZigLean.Sep.Full.StackPart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "SEM-05", "ORD-01", "OSM-01", "THR-08", "STK-01", "STK-02"],
     "ZigLean.Sep.Full.Logic": ["SEM-02", "SEM-03", "SEM-04"],
     "ZigLean.Sep.Full.Loop": ["SEM-02", "SEM-03", "SEM-04"],
     "ZigLean.Sep.Full.ListSeg": ["SEM-02", "SEM-03", "SEM-04"],
