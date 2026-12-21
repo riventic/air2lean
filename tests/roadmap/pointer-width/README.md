@@ -188,7 +188,7 @@ AIR2LEAN_ZIG_AIR=<patched zig 0.16.0> bash tests/roadmap/pointer-width/check.sh 
 python3 -B scripts/fixture-exports.py verify pointer-width   # exports.json, every version
 ```
 
-`--native` needs `wasm-objdump` from WABT to check atomic instructions.
+`--native` needs `wasm-objdump` from WABT to check atomic instructions (a system wabt, or `scripts/wabt.sh install`: the pinned release without root).
 It runs each source's layout, `usize`-boundary and name tests on the host, evaluates the
 comptime layout asserts for wasm32-freestanding, and runs the wasm32-wasi test binary under
 Node's WASI (`run-wasi.mjs`) and the x86_64-linux one (directly on such a host, else in Docker
