@@ -108,6 +108,7 @@ OUTSIDE = {
     'tests/roadmap/models/test_cli.py': ARGUMENT,
     'tests/roadmap/modular-output/test_cli.py': ARGUMENT,
     'tests/roadmap/mul-add-lowering/test_cli.py': SELF_TEST,
+    'tests/roadmap/noreturn-memory/test_cli.py': ARGUMENT,
     'tests/roadmap/noreturn-variants/test_cli.py': ARGUMENT,
     'tests/roadmap/op-effects/test_op_table.py': SELF_TEST,
     'tests/roadmap/outcome-accounting/test_native.py': ARGUMENT,

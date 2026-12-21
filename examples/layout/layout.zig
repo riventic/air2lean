@@ -512,7 +512,7 @@ pub const Failed = struct {
 };
 
 /// Store `error.Alpha` (`alpha`) or `error.Beta` in `p.r`, then read it back: 1 or 2, plus `p.a`.
-/// (`if (p.r) |_| … else |e| …` crashes Zig 0.15.2's Sema in a safe build:
+/// (`if (p.r) |_| … else |e| …` crashes Zig 0.15.2's Sema:
 /// docs/upstream/noreturn-error-union-capture.md; tests/roadmap/noreturn-memory has it for the
 /// other versions.)
 pub fn failedSet(p: *Failed, alpha: bool) u32 {
