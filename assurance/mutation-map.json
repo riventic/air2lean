@@ -2104,6 +2104,36 @@
           "category": "other"
         },
         {
+          "name": "unordered-load-coherent",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-coherent",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-releases",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-load-ignores-hb",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-splits-rmw",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-observes",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "ord03-reading-dropped",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
@@ -2123,7 +2153,7 @@
         {"name": "sc-load16-any-order", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
         {"name": "sc-load16-lse2-ignored", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ],
-      "note": "The model reads `seq_cst` as `acq_rel` (ORD-03, docs/research/C10.md), so no litmus outcome separates the two and no mutant of an SC order exists; those are due with a corrected one. The model mutants (MODEL_MUTANTS) put one of phase 2's SC floors back, which excluded outcomes that RC11 allows when a program mixes orders (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md); Sc.lean's comparison with the RC11 oracle at every order of every single operation kills each, and the comparison over the family with one order per kind does not. The other mutants cover the oracles (with ORD-03's reading of `seq_cst`) and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
+      "note": "The model reads `seq_cst` as `acq_rel` (ORD-03, docs/research/C10.md), so no litmus outcome separates the two and no mutant of an SC order exists; those are due with a corrected one. The model mutants (MODEL_MUTANTS) put one of phase 2's SC floors back, which excluded outcomes that RC11 allows when a program mixes orders (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md); Sc.lean's comparison with the RC11 oracle at every order of every single operation kills each, and the comparison over the family with one order per kind does not. The `unordered-*` mutants change the `unordered` load and store of ZigLean/Mem/Unordered.lean (ORD-08): three make them stronger, three weaker. The other mutants cover the oracles (with ORD-03's reading of `seq_cst`) and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
     },
     "C11": {
       "categories": [

@@ -12,7 +12,7 @@ mkdir -p "$air"
 cache=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-i05-cache.XXXXXX")
 trap 'rm -rf "$cache"' EXIT
 ZIG_AIR_JSON_DIR="$air" \
-ZIG_AIR_JSON_FILTER=fixture.volatileTwice,fixture.unorderedLoad,fixture.callsMissing \
+ZIG_AIR_JSON_FILTER=fixture.volatileTwice,fixture.floatAtomicLoad,fixture.callsMissing \
   "$zig" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
   --cache-dir "$cache/local" --global-cache-dir "$cache/global" "$here/fixture.zig"
 ls "$air"/*.json >/dev/null

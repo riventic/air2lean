@@ -464,7 +464,7 @@ A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, 
 | an atomic op on an enum, a `bool` or a packed struct | the same with `Zig.atomicLoadAsC (T)`, `atomicStoreAsC`, `atomicRmwAsC`, `cmpxchgAsC`: the op on the value's `Zig.Packed` bits |
 | an atomic op on a `*T`, `[*]T` or `?*T` | `Zig.atomicLoadPtrC (T)`, `atomicStorePtrC (α := T)`, `atomicXchgPtrC` (`.Xchg` only), `cmpxchgPtrC`, `cmpxchgWeakPtrC` (`T`: `Zig.Ptr` or `Option (Zig.Ptr)`): messages keep the pointer's block; `cmpxchg` compares identities ([pointer-atomics.md](pointer-atomics.md)) |
 
-`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`; `unordered` is rejected). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
+`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`). An `unordered` load or store has its own op without `ord`: `atomicLoadUnorderedC`, `atomicStoreUnorderedC`, their `…AsC` forms for an enum, a `bool` or a packed struct, and their `…EncC` forms for a pointer (`ZigLean/Conc/AtomicWord.lean`). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
 | `call` of `Thread.spawn(config, f, args)` | `Zig.spawnC (Tgt.f args)` |
 | `call` of `Thread.join(handle)` | `Zig.joinC handle` |
 | `call` of `Io.futexWaitUncancelable(T, ptr, expected)` / `Io.futexWait` / `Io.futexWake(T, ptr, n)` (0.16.0) | `Zig.futexWaitC io ptr expected` / `Zig.futexWaitCancelableC …` / `Zig.futexWakeC io ptr n` |

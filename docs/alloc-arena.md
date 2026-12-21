@@ -37,7 +37,7 @@ sibling still prevents recovery from a numeric field.
 
 ## Translation
 
-Three admissions, all under `--allocator-model translated` only (std mode is unchanged and
+Two admissions, both under `--allocator-model translated` only (std mode is unchanged and
 rejects the same AIR):
 
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
@@ -51,11 +51,10 @@ rejects the same AIR):
   `*anyopaque` edge: an opaque pointee is no typed storage, and every recovery of a typed
   pointer from it is itself a checked cast (`fromOpaque`,
   [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)).
-* **`unordered` loads of packed structs.** `endResize` asserts on
-  `@atomicLoad(Size, &node.size, .unordered)`. `Zig.atomicLoadUnorderedAsC`
-  (`ZigLean/Conc/AtomicWord.lean`) is the integer `unordered` load, decoded with the packed
-  struct's `Packed` instance as for the other typed atomics. Other non-integer, non-pointer
-  pointees stay rejected.
+
+`endResize`'s assert on `@atomicLoad(Size, &node.size, .unordered)` needs no admission of its own:
+`unordered` loads and stores are in the subset in every allocator mode
+(`ZigLean/Conc/AtomicWord.lean`).
 
 The pointer atomics (`stealFreeList`'s `.Xchg`, `pushFreeList`'s weak `cmpxchg`, `tryPushNode`'s
 strong one, the acquire load of `used_list`) were already in the subset (C09). `alloc` calls its

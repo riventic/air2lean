@@ -84,7 +84,90 @@ pub fn heapWord(a: std.mem.Allocator, x: u32) !u32 {
     return @as(u32, b[0]) << 24 | @as(u32, b[3]);
 }
 
+// `unordered` loads and stores of every kind of value (C10).
+pub const Mode = enum(u16) { off = 0x0102, on = 0x0304, _ };
+const Pair = packed struct(u32) { lo: u12, hi: u20 };
+var w8: u8 = 0;
+var w24: u24 = 0;
+var wb: bool = false;
+var we: Mode = .off;
+var wp: Pair = .{ .lo = 0, .hi = 0 };
+var wq: *u32 = &w32;
+var wo: ?*u32 = null;
+
+/// `unordered` stores of 8, 16, 24 and 64 bits, each loaded again; byte 0 of the widest word on top.
+pub fn unorderedWidths(x: u64) u64 {
+    @atomicStore(u8, &w8, @truncate(x), .unordered);
+    @atomicStore(u16, &w16, @truncate(x), .unordered);
+    @atomicStore(u24, &w24, @truncate(x), .unordered);
+    @atomicStore(u64, &w64, x, .unordered);
+    const b: *const [8]u8 = @ptrCast(&w64);
+    const sum = @atomicLoad(u8, &w8, .unordered) +% @as(u64, @atomicLoad(u16, &w16, .unordered)) +%
+        @atomicLoad(u24, &w24, .unordered) +% @atomicLoad(u64, &w64, .unordered);
+    return @as(u64, b[0]) << 56 ^ sum;
+}
+
+/// Bytes written plainly, then an `unordered` load of the signed word.
+pub fn unorderedSigned(b0: u8, b1: u8, b2: u8, b3: u8) i32 {
+    const b: *[4]u8 = @ptrCast(&wi);
+    b.* = .{ b0, b1, b2, b3 };
+    return @atomicLoad(i32, &wi, .unordered);
+}
+
+pub fn unorderedBool(x: bool) bool {
+    @atomicStore(bool, &wb, x, .unordered);
+    return @atomicLoad(bool, &wb, .unordered);
+}
+
+/// An enum, stored `unordered`: byte 0 of its cell, then the tag loaded again.
+pub fn unorderedEnum(x: Mode) u32 {
+    @atomicStore(Mode, &we, x, .unordered);
+    const b: *const [2]u8 = @ptrCast(&we);
+    return @as(u32, b[0]) << 16 | @intFromEnum(@atomicLoad(Mode, &we, .unordered));
+}
+
+/// A packed struct, stored `unordered`: byte 0 of its cell, then its fields loaded again.
+pub fn unorderedPacked(lo: u12, hi: u20) u32 {
+    @atomicStore(Pair, &wp, .{ .lo = lo, .hi = hi }, .unordered);
+    const b: *const [4]u8 = @ptrCast(&wp);
+    const v = @atomicLoad(Pair, &wp, .unordered);
+    return @as(u32, b[0]) << 24 | (v.lo +% (v.hi & 0xFFF));
+}
+
+/// A pointer and an optional pointer, stored `unordered`; the loaded ones reach the pointee.
+pub fn unorderedPointers(x: u32) u32 {
+    w32 = x;
+    @atomicStore(*u32, &wq, &w32, .unordered);
+    @atomicStore(?*u32, &wo, null, .unordered);
+    const none = @atomicLoad(?*u32, &wo, .unordered) == null;
+    @atomicStore(?*u32, &wo, &w32, .unordered);
+    const p = @atomicLoad(*u32, &wq, .unordered);
+    const o = @atomicLoad(?*u32, &wo, .unordered) orelse return 0;
+    p.* +%= 1;
+    return if (none) o.* else 0;
+}
+
+fn writer(c: *u32, x: u32) void {
+    @atomicStore(u32, c, x, .unordered);
+    @atomicStore(u32, c, x +% 1, .unordered);
+}
+
+/// The join makes the thread's last `unordered` store happen before the `unordered` load.
+pub fn unorderedJoin(x: u32) !u32 {
+    var c: u32 = 0;
+    const t = try std.Thread.spawn(.{}, writer, .{ &c, x });
+    t.join();
+    return @atomicLoad(u32, &c, .unordered);
+}
+
 comptime {
+    _ = &unorderedWidths;
+    _ = &unorderedSigned;
+    _ = &unorderedBool;
+    _ = &unorderedEnum;
+    _ = &unorderedPacked;
+    _ = &unorderedPointers;
+    _ = &unorderedJoin;
     _ = &storeThenBytes;
     _ = &bytesThenLoad;
     _ = &rmwCarryByte0;

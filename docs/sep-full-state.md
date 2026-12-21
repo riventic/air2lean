@@ -199,6 +199,7 @@ about unrelated state, timing, or correspondence with compiled binaries.
 | `Atomic` | `FTriple.atomicLoad` | `{apts p v} atomicLoadAt 0 ord 8 p {w. ⟪w = v⟫ ⋆ apts p v}`, any order |
 | `Atomic` | `FTriple.atomicStore` | `{apts p v} atomicStoreAt 0 ord 8 p w {apts p w}`, any order |
 | `AtomicPtr` | `FTriple.atomicLoadUnorderedEnc`, `FTriple.cmpxchgPtr` | pointer-valued `aptsE`: the `unordered` load reads the value; a strong `cmpxchg` with the held value succeeds |
+| `AtomicRules` | `FTriple.atomicStoreUnorderedW`, `…AsW`, `…EncW` | an `unordered` store to an owned 64-bit word (integer, packed value, pointer) |
 | `Seq` | `Sched.run_solo`, `Sched.run_eq_seqRun`, `ThreadFreeC.*` | a one-thread scheduler run of a `ThreadFree` concurrent function is its sequential reading |
 | `Conc` | `CTriple.bind`, `liftMem`, `pick_bind`, `step`, `know_intro`, `forget`, the `CNorm` lemmas (in `fsym_norm`) | full-state triples for a concurrent function called in one thread (`Sched.soloRun`, oracle `0`) |
 | `Atomic` | `apts_layout` | **O3**: a memory that holds a word as `apts` has no atomic location of another offset or size over it (`docs/alloc-page.md`'s `odd` memory holds no `apts` of the hint) |
@@ -1805,7 +1806,8 @@ a page (`PageAlloc.own`). Item 6's rule exists (stage 3); the FBA proof still us
   (`FTriple.atomicLoadUnorderedEnc`) and the strong pointer `cmpxchg` that succeeds
   (`FTriple.cmpxchgPtr`). `AtomicRules.lean` adds RMW (`atomicRmwW`, `atomicRmwAsW`), pointer
   `.Xchg` and weak pointer `cmpxchg` (`atomicXchgPtrW`, `cmpxchgWeakPtrW`) and `unordered`
-  integer/packed loads (`atomicLoadUnorderedW`/`AsW`), all on any owned word. `Seq.lean` reads a one-thread scheduler run
+  loads and stores (`atomicLoadUnorderedW`/`AsW`, `atomicStoreUnorderedW`/`AsW`/`EncW`), all on any
+  owned word. `Seq.lean` reads a one-thread scheduler run
   with the oracle `0` as a `MemM` program (`Sched.run_eq_seqRun`, for a `ThreadFree` function).
 * `FTriple.ptrFromAddr` frames everything but says nothing about the result's provenance: an
   ambiguous address gives `⟨none, n⟩` (O4 fix), so a proof that dereferences the result needs

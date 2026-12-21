@@ -12,9 +12,9 @@ This file covers all three:
 * `BAD_OBSERVATIONS`: a committed observation file with one line changed must be rejected by the
   unmutated Sc.lean with the named message (an SC-forbidden outcome of an all-`seq_cst` test, an
   outcome outside the model, a missing test).
-* `MODEL_MUTANTS`: one change of the model (`ZigLean/Mem/Thread.lean`) each, elaborated
-  together with Sc.lean (the mutated module's text, then Sc.lean without its import), killed at a
-  named `#guard`.
+* `MODEL_MUTANTS`: one change of the model (`ZigLean/Mem/Thread.lean` and
+  `ZigLean/Mem/Unordered.lean`) each, elaborated together with Sc.lean (the mutated text of the
+  two modules, then Sc.lean without its import), killed at a named `#guard`.
 * `MUTANTS`: one change of Sc.lean each, killed in the way its entry names:
   - `(GUARD, PREFIX)`: elaboration fails, every error is at a `#guard`, and the guard that
     starts with PREFIX is among them;
@@ -37,6 +37,7 @@ SELF = "tests/roadmap/sc-order/mutations.py"
 CHECK = "tests/roadmap/sc-order/check.sh"
 SC = HERE / "Sc.lean"
 THREAD = ROOT / "ZigLean/Mem/Thread.lean"
+UNORDERED = ROOT / "ZigLean/Mem/Unordered.lean"
 OBSERVED = sorted((HERE / "observed").glob("*.txt"))
 SC_EXCLUDED = '#guard [("sb", "00"), ("2+2w", "11"), ("iriw", "1010")].all'
 # The guards of the RC11 oracle: against the interleavings, the model never misses an RC11
@@ -80,12 +81,33 @@ WRITE_FLOOR = LAST_SC + "  pure (li, (writeSlots m li).takeWhile fun p => ord !=
 MARK = "writer := some (m.current + if ord == .seqCst then 1000 else 0) }"
 MARK_SC = [(f"writer := some m.current }}\n  insertMsg li {place} msg", f"{MARK}\n  insertMsg li {place} msg")
            for place in ("slot", "(pos + 1)")]
-# name -> (edits of ZigLean/Mem/Thread.lean, the guard that kills it, the guards that must pass)
+UNORDERED_READ = "  let f := hbFloorPos m li\n  (Array.range (n - f)).map fun k => n - 1 - k"
+UNORDERED_SLOTS = "  let f := hbFloorPos m li\n  ((Array.range (n - f)).map fun k => n - k).filter"
+UNORDERED_MSG = ("    { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],\n"
+                 "      writer := some m.current }\n")
+# name -> (edits of the model, the guard that kills it, the guards that must pass)
 MODEL_MUTANTS = {
     # Each floor loses an outcome that RC11 allows (`mp` 10, `s` 121) when the `seq_cst` accesses of
     # x surround a weaker access of y. The family with one order per kind does not notice.
     "sc-read-floor-added": (MARK_SC + [(LOAD_OPTIONS, READ_FLOOR)], SOUND_PER_OP, [SOUND]),
     "sc-write-floor-added": (MARK_SC + [(STORE_SLOTS, WRITE_FLOOR)], SOUND_PER_OP, [SOUND]),
+    # `unordered` made as coherent as relaxed: outcomes of ORD-08 lost.
+    "unordered-load-coherent": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos", "floorPos"))],
+                                SOUND, []),
+    "unordered-store-coherent": ([(UNORDERED_SLOTS, UNORDERED_SLOTS.replace("hbFloorPos", "floorPos"))],
+                                 SOUND, []),
+    # An `unordered` store that synchronizes with an acquire load: outcomes lost.
+    "unordered-store-releases": ([(UNORDERED_MSG, UNORDERED_MSG.replace("#[]", "m.clocks[m.current]!"))],
+                                 SOUND_PER_OP, []),
+    # Too weak: the load reads a message that a later one, which happened before it, hides; the
+    # store goes between an RMW and the message it read; the store replaces the thread's view of a
+    # newer message.
+    "unordered-load-ignores-hb": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos m li", "0"))],
+                                  NO_SC_EQUAL, [SOUND, SOUND_PER_OP]),
+    "unordered-store-splits-rmw": ([(UNORDERED_SLOTS + " fun p => p == n || !l.hasRmwAfter (p - 1)",
+                                     UNORDERED_SLOTS + " fun _ => true")], NO_SC_EQUAL, [SOUND, SOUND_PER_OP]),
+    "unordered-store-observes": ([(UNORDERED_MSG, UNORDERED_MSG + "  observe li m.nextMsg\n")],
+                                 NO_SC_EQUAL, [SOUND, SOUND_PER_OP]),
 }
 
 # name -> (edits of Sc.lean, kill)
@@ -134,6 +156,14 @@ def bad_observation(name, work):
     return path
 
 
+def without_import(source, module, name):
+    """SOURCE (the text of NAME) without its first line, which must import MODULE."""
+    first, body = source.split("\n", 1)
+    if first != f"import {module}" or body.lstrip().startswith("import "):
+        raise SystemExit(f"{name} must start with its one import, {module}")
+    return body
+
+
 def check(source, files):
     """Run SOURCE's `main` on FILES: (exit code, output, the lines of SOURCE with an elaboration
     error). An error in another file (an import) is no result of SOURCE: the run aborts."""
@@ -159,13 +189,12 @@ def main(argv):
         fail("wrong observations", "not rejected one by one with their messages", out)
     print(f"{len(bad)} wrong observations rejected: {', '.join(bad)}")
     sc_src = SC.read_text(encoding="utf-8")
-    if not sc_src.startswith("import ZigLean.Mem.Thread\n"):
-        raise SystemExit("Sc.lean must start with its one import, ZigLean.Mem.Thread")
-    sc_body = sc_src.split("\n", 1)[1]
+    sc_body = without_import(sc_src, "ZigLean.Mem.Unordered", "Sc.lean")
+    model = (THREAD.read_text(encoding="utf-8") + "\n"
+             + without_import(UNORDERED.read_text(encoding="utf-8"), "ZigLean.Mem.Thread", UNORDERED.name))
     for name, (edits, guard, passing) in MODEL_MUTANTS.items():
         mutant = work / f"{name}.lean"
-        mutant.write_text(edit(THREAD.read_text(encoding="utf-8"), edits, name) + "\n" + sc_body,
-                          encoding="utf-8")
+        mutant.write_text(edit(model, edits, name) + "\n" + sc_body, encoding="utf-8")
         rc, out, errors = check(mutant, OBSERVED)
         if rc == 0 or not errors or any(not e.startswith("#guard") for e in errors) or not any(
                 e.startswith(guard) for e in errors):

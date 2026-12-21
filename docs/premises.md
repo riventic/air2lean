@@ -117,7 +117,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
-| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) |
+| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-08](#ord-08) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
@@ -515,9 +515,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   distinct; a plain write of an equal value is its own message). The model admits more outcomes
   than RC11 (no SC order, read views not transferred through release/acquire), never fewer.
   Overlapping atomic accesses of another offset or size are `.unspecified`. Atomic pointees are
-  integers, enums, bools, packed structs or single/many pointers (ORD-05). Under
-  `--allocator-model translated` an `unordered` load may also read any message not older than
-  one that happened before it, ignoring and not updating the thread's own read view.
+  integers, enums, bools, packed structs or single/many pointers (ORD-05). `unordered` loads and
+  stores have a weaker rule (ORD-08).
 - Derived from: `ZigLean.Mem.Thread`, `ZigLean.Conc.Base.Word`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoad*`, `atomicStore*`, `atomicRmw*`, `cmpxchg*`, `AtomicOrder`, `RmwOp`.
 - Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Mem/Thread.lean`.
 
@@ -603,6 +602,23 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [research/C12.md](research/C12.md), [std-models.md](std-models.md#thread-model),
   [architecture-audit/concurrency.md](architecture-audit/concurrency.md),
   [architecture-audit/memory-model-target-binding.md](architecture-audit/memory-model-target-binding.md).
+
+<a id="ord-08"></a>
+### ORD-08 — LLVM `unordered` loads and stores
+
+- Kind: environment.
+- Statement: An `unordered` load reads any message of its location that is not older than the
+  newest one that happened before it. An `unordered` store takes any place after that message, but
+  not between an RMW and the message it read. Neither uses nor changes the thread's own read view,
+  and neither synchronizes. So two `unordered` loads of a thread may read two messages in the
+  wrong order. Accesses are not torn and no value comes out of thin air, as LLVM promises. One part
+  LLVM does not promise: `unordered` stores have a place in the location's modification order. For
+  `x = 1; r1 = x` beside `x = 2; r2 = x` (all `unordered`) LangRef permits `r1 = 2, r2 = 1`, and the
+  model excludes it. The compiled code has the order, because each store is one store instruction
+  to coherent memory. A wait for an `unordered` load to see a store has no progress guarantee.
+- Derived from: `ZigLean.Mem.Unordered`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoadUnordered*`,
+  `atomicStoreUnordered*`, `storeUnordered*`.
+- Sources: [research/C10.md](research/C10.md#unordered), `ZigLean/Mem/Unordered.lean`.
 
 ## Timers and clocks
 
