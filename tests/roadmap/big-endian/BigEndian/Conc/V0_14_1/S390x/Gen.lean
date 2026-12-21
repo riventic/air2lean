@@ -11,11 +11,8 @@ structure os_linux_timespec__struct_1 where
   nsec : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc os_linux_timespec__struct_1 where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.sec), (8, Zig.Enc.encode v.nsec)]
-  decode bs := do pure { sec := ← Zig.Enc.decodeAt bs 0, nsec := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc os_linux_timespec__struct_1 :=
+  Zig.Enc.record 16 8 (fun (v : os_linux_timespec__struct_1) => (v.sec, v.nsec)) (fun t => ({ sec := t.1, nsec := t.2 } : os_linux_timespec__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure os_linux_E__enum_1 where
   bits : BitVec 16
@@ -191,11 +188,8 @@ structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_u32 :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_u32) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_u32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64

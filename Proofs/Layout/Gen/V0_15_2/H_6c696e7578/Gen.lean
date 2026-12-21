@@ -35,11 +35,8 @@ structure Waiter where
   flag : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Waiter where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.next), (4, Zig.Enc.encode v.waiter), (4, Zig.Enc.encode v.flag)]
-  decode bs := do pure { next := ← Zig.Enc.decodeAt bs 0, waiter := ← Zig.Enc.decodeAt bs 4, flag := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Waiter :=
+  Zig.Enc.record 8 4 (fun (v : Waiter) => (v.next, v.waiter, v.flag)) (fun t => ({ next := t.1, waiter := t.2.1, flag := t.2.2 } : Waiter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Option (Empty))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8)))))
 
 inductive TaggedTag where
   | byte
@@ -492,11 +489,8 @@ structure Nest where
   y : BitVec 8
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Nest where
-  size := 2
-  align := 1
-  encode v := Zig.Enc.fields 2 [(0, Zig.Enc.encode v.x), (1, Zig.Enc.encode v.w), (1, Zig.Enc.encode v.y)]
-  decode bs := do pure { x := ← Zig.Enc.decodeAt bs 0, w := ← Zig.Enc.decodeAt bs 1, y := ← Zig.Enc.decodeAt bs 1 }
+instance : Zig.Enc Nest :=
+  Zig.Enc.record 2 1 (fun (v : Nest) => (v.x, v.w, v.y)) (fun t => ({ x := t.1, w := t.2.1, y := t.2.2 } : Nest)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Option (Empty)))) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Vector (Option (Empty)) 3)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (BitVec 8)))))
 
 inductive Mode where
   | off
@@ -546,11 +540,8 @@ structure Failed where
   r : Except Zig.ErrName (Empty)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Failed where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.a), (4, (letI : Zig.Enc (Except Zig.ErrName (Empty)) := Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))); Zig.Enc.encode v.r))]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, r := ← (letI : Zig.Enc (Except Zig.ErrName (Empty)) := Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))); Zig.Enc.decodeAt bs 4) }
+instance : Zig.Enc Failed :=
+  Zig.Enc.record 8 4 (fun (v : Failed) => (v.a, v.r)) (fun t => ({ a := t.1, r := t.2 } : Failed)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))))))
 
 structure Ctl where
   on : Bool
