@@ -1,5 +1,6 @@
 import ZigLean.Conc.Share
 import ZigLean.Sep.Full.ThreadOwned
+import ZigLean.Sep.Full.AutoAttr
 
 /-!
 # Detached threads and join-handle ownership (C07)
@@ -408,8 +409,8 @@ theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
     exact ⟨hsz, h⟩
 
 /-- `detachC` of a handle that the current thread owns and has not consumed: no stop, no error;
-the record is consumed. -/
-theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+the record is consumed. A stop of `fsym`'s `WP` walk: the record from the context's facts. -/
+@[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n)
     (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :

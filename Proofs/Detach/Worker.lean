@@ -1,8 +1,9 @@
 import ZigLean.Conc.Detach
 import ZigLean.Conc.Progress
 import ZigLean.Sep.Full.ThreadOwned
+import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # A detached worker that owns its heap buffer, over all schedules (C07)
@@ -13,7 +14,10 @@ buffer is a C01 `owned` transfer (`FTransfer.owned`, `ZigLean/Sep/Full/ThreadSpa
 `main` hands its whole part (the buffer's bytes and its block's extent) to the worker at the spawn
 (`FOwned.fork`), so the worker's accesses do not race with anyone, and the worker alone can free
 it. The proof is in the full-state logic (`docs/sep-threads.md`): thread triples (`FTTriple`) on
-the threads' parts (`FOwned`). For every schedule and every fuel:
+the threads' parts (`FOwned`). `main` and the worker are each one `fsym` walk, with the spawn,
+the detach and the spin hint as its stops (`WP.spawnC_after`, `WP.detachC`,
+`WP.spinLoopHintC`); what the protocol does at a step is a lemma about its invariant
+(`inv_start`, `inv_spawn`, `inv_post`, `kid_done`). For every schedule and every fuel:
 
 - no run gives an error (`worker_safe`): no data race, no use after free, no invalid handle, no
   missing join (`checkJoinedByChild 0` passes with the worker detached and possibly running);
@@ -73,12 +77,6 @@ theorem work_spec {p : Ptr} {A : Nat} {bs : Array Byte} {b : BlockId} (hpb : p.b
 
 /-! ## Protocol -/
 
-/-- The empty resource: the part of a thread that owns nothing. -/
-abbrev r0 : Res := ⟨FHeap.empty, Know.none, Ghost.unit⟩
-
-/-- The protocol's rest: the start memory's (empty) heap. -/
-abbrev rO : Res := ⟨({} : Mem).fheap, Know.none, Ghost.unit⟩
-
 /-- Ghost values: `main` before the spawn (it owns `r`) and after it (it owns nothing); the
 worker with its part `r`, its buffer `p` and whether it is done. -/
 inductive Gh where
@@ -90,31 +88,37 @@ inductive Gh where
 /-- The part of a thread. -/
 def Gh.res : Gh → Res
   | .pre r | .wk r _ _ => r
-  | .none | .post => r0
+  | .none | .post => rnil
 
 abbrev R (s : ThreadId) (j : Bool) : ThreadRec := { spawner := s, joined := j }
 
 /-- The detached worker's record: consumed and released (no join edge). -/
 abbrev Rd : ThreadRec := { spawner := 0, joined := true, released := true }
 
-/-- The thread table: before the spawn, `main` alone; after it, the worker, detached. -/
-def Shape (G : ThreadId → Gh) (ts : Array ThreadRec) : Prop :=
+/-- The thread table: before the spawn, `main` alone; after it, the worker, detached. Reducible:
+a walk's stop splits it into its facts. -/
+abbrev Shape (G : ThreadId → Gh) (ts : Array ThreadRec) : Prop :=
   ts[0]? = some (R 0 true) ∧
   ((∃ h, G 0 = .pre h ∧ ts.size = 1 ∧ ∀ u, 1 ≤ u → G u = .none) ∨
    (G 0 = .post ∧ ts.size = 2 ∧ ts[1]? = some Rd ∧
      (∃ h p d, G 1 = .wk h p d) ∧
      ∀ u, 2 ≤ u → G u = .none))
 
-/-- The invariant: the parts (`FOwned`), the worker's buffer while it runs, and the threads. -/
-structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
-  own : FOwned (fun u => (G u).res) rO m
-  kid : ∀ u r p d, G u = .wk r p d → (d = false → Buf p r) ∧ (d = true → FAssn.emp r)
-  shape : Shape G m.threads
+/-- The invariant: the parts (`FOwned`, no rest) and the threads. A conjunction: a walk's stop
+splits it into its facts. -/
+abbrev Inv (G : ThreadId → Gh) (m : Mem) : Prop :=
+  FOwned (fun u => (G u).res) rnil m ∧ Shape G m.threads
 
+theorem Inv.own {G : ThreadId → Gh} {m : Mem} (h : Inv G m) : FOwned (fun u => (G u).res) rnil m :=
+  h.1
+
+theorem Inv.shape {G : ThreadId → Gh} {m : Mem} (h : Inv G m) : Shape G m.threads := h.2
+
+/-- The protocol: the worker starts with its buffer (`init`) and ends owning nothing (`fin`). -/
 def proto : Proto Tgt Gh where
   inv := Inv
   init tgt g := match tgt with
-    | .worker p => ∃ r, g = .wk r p false
+    | .worker p => ∃ r, Buf p r ∧ g = .wk r p false
   fin g := ∃ p r, FAssn.emp r ∧ g = .wk r p true
   strict := true
 
@@ -137,146 +141,149 @@ theorem joinedAll_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) {t
     · rw [rec_eq h0 hget]
     · rw [rec_eq h1 hget]
 
-/-! ## The worker -/
+/-! ## The protocol's steps
+
+What changes the protocol at a step of `main` or of the worker is a lemma about the invariant;
+the walks are `fsym`'s (`dispatch_spec`, `main_spec`). -/
+
+/-- The start: `main` alone, owning nothing. -/
+def G0 : ThreadId → Gh := fun u => if u = 0 then .pre rnil else .none
+
+/-- Every thread record is consumed, also after a step that keeps them. -/
+theorem joined_of {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
+    (hth : m'.threads = m.threads) {t : ThreadId} : joinedAll t m' :=
+  joinedAll_of_threads (joinedAll_of (Inv.shape hi)) hth
+
+/-- `joined_of` after a stop (only `current` changes). -/
+theorem joined_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {t c : ThreadId} :
+    joinedAll t { m with current := c } :=
+  joinedAll_of (Inv.shape hi)
+
+/-- The worker is thread 1 and owns its buffer. -/
+theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {p : Ptr}
+    (hi : proto.inv G m) (hu : 0 < u) (hgu : G u = .wk r p false) (hbuf : Buf p r) :
+    u = 1 ∧ FOwned (upd (fun u => (G u).res) 1 r) rnil { m with current := 1 } ∧
+      1 < m.threads.size ∧ ∃ A bs b, p.block = some b ∧ p.off = 0 ∧ A % 4 = 0 ∧ bs.size = 4 ∧
+        (up (bytesAt p A 4 .heap bs) ⋆ bext b 4 .heap) r := by
+  have hi : Inv G m := hi
+  obtain ⟨-, ⟨h', g0, -, hn⟩ | ⟨-, hsz, -, -, hn⟩⟩ := hi.shape
+  · rw [hn u (by unfold ThreadId at *; omega)] at hgu; cases hgu
+  have hu1 : u = 1 := by
+    by_cases h2 : 2 ≤ u
+    · rw [hn u h2] at hgu; cases hgu
+    · unfold ThreadId at *; omega
+  subst hu1
+  obtain ⟨A, bs, b, hbuf⟩ := hbuf
+  obtain ⟨⟨hpb, hp0, hA, hbs⟩, hb⟩ := sep_lift.mp hbuf
+  have hown : upd (fun u => (G u).res) 1 r = fun u => (G u).res := by
+    rw [show r = (G 1).res by rw [hgu]; rfl, upd_same]
+  exact ⟨rfl, by rw [hown]; exact hi.own.current 1, by rw [hsz]; decide, A, bs, b, hpb, hp0, hA,
+    hbs, hb⟩
+
+/-- The worker's end: its part is empty (it freed its buffer). -/
+theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {p : Ptr}
+    (hi : proto.inv G m) (hgu : G 1 = .wk r p false)
+    (ho : FOwned (upd (fun u => (G u).res) 1 r') rnil m') (hth : m'.threads = m.threads) :
+    proto.inv (upd G 1 (.wk r' p true)) m' := by
+  have hi : Inv G m := hi
+  obtain ⟨h0, ⟨h', g0, -, hn⟩ | ⟨g0, hsz, h1, -, hn⟩⟩ := hi.shape
+  · rw [hn 1 (by decide)] at hgu; cases hgu
+  have hown : (fun w => (upd G 1 (.wk r' p true) w).res) = upd (fun u => (G u).res) 1 r' := by
+    funext w; by_cases hw : w = 1
+    · subst hw; simp [Gh.res]
+    · simp [upd, hw]
+  refine ⟨by rw [hown]; exact ho, ?_⟩
+  show Shape _ m'.threads
+  rw [hth]
+  exact ⟨h0, .inr ⟨by rw [upd_ne _ _ (by decide)]; exact g0, hsz, h1, ⟨_, _, _, upd_self _ _ _⟩,
+    fun w hw => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn w hw⟩⟩
+
+/-- The protocol's start at the spawn: `main` alone, with its part (the buffer). -/
+theorem inv_start {m : Mem} {r : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+    (hth : m.threads = #[{ spawner := 0, joined := true }]) :
+    proto.inv (upd G0 0 (.pre r)) m := by
+  have hown : (fun u => (upd G0 0 (.pre r) u).res) = upd (fun _ => rnil) 0 r := by
+    funext u; by_cases hu : u = 0
+    · subst hu; simp [Gh.res]
+    · simp [upd, G0, hu, Gh.res]
+  refine ⟨by rw [hown]; exact ho, ?_⟩
+  show Shape _ m.threads
+  rw [hth]
+  refine ⟨rfl, .inl ⟨r, upd_self _ _ _, rfl, fun u hu => ?_⟩⟩
+  simp [upd, G0, show u ≠ 0 by unfold ThreadId at *; omega]
+
+/-- The spawn: the worker is thread 1, its record `main`'s and not consumed; `main` gives it its
+whole part. -/
+theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {r : Res} {c : ThreadId}
+    (hi : proto.inv G m) (hg : G 0 = .pre r)
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 1 ∧ m'.current = 0 ∧ m'.threads = m.threads.push (R 0 false) ∧
+      m'.threads[1]? = some (R 0 false) ∧
+      FOwned (upd (upd (fun u => (G u).res) 0 rnil) 1 r) rnil m' := by
+  have hi : Inv G m := hi
+  obtain ⟨-, ⟨h', -, hs, -⟩ | ⟨g0, -⟩⟩ := hi.shape
+  · obtain ⟨hc, hth⟩ := fork_threads hf
+    have hsplit : (fun u => (G u).res) 0 =
+        ⟨rnil.heap ∪ r.heap, rnil.know.union r.know, rnil.gh.add r.gh⟩ := by
+      simp [hg, Gh.res, Know.none_union]
+    have hc1 : c = 1 := by rw [hc, hs]
+    have ho := FOwned.fork (r₁ := rnil) (hi.own.current 0) (by rw [hs]; decide) hsplit
+      (FHeap.disjoint_empty _).symm hf
+    rw [hc1] at ho
+    exact ⟨hc1, congrArg Mem.current (fork_eq hf).2, hth,
+      by rw [hth, Array.getElem?_push, ite_eq_left hs.symm], ho⟩
+  · rw [hg] at g0; cases g0
+
+/-- The stop after the detach: `main` gave its part to the worker, whose record is consumed. -/
+theorem inv_post {G : ThreadId → Gh} {m m' : Mem} {r : Res} {p : Ptr}
+    (hi : proto.inv G m) (hg : G 0 = .pre r)
+    (ho : FOwned (upd (upd (fun u => (G u).res) 0 rnil) 1 r) rnil m')
+    (hth : m'.threads = m.threads.push (R 0 false)) :
+    proto.inv (upd (upd G 1 (.wk r p false)) 0 .post) { m' with threads := m'.threads.set! 1 Rd } := by
+  have hi : Inv G m := hi
+  obtain ⟨h0, ⟨h', g0, hs, hn⟩ | ⟨g0, -⟩⟩ := hi.shape
+  rotate_left
+  · rw [hg] at g0; cases g0
+  rw [hg] at g0; cases g0
+  have hown : (fun u => (upd (upd G 1 (.wk r p false)) 0 .post u).res) =
+      upd (upd (fun u => (G u).res) 0 rnil) 1 r := by
+    funext u
+    by_cases hu0 : u = 0
+    · subst hu0; simp [upd, Gh.res]
+    · by_cases hu1 : u = 1
+      · subst hu1; simp [upd, Gh.res]
+      · simp [upd, hu0, hu1]
+  refine ⟨by rw [hown]; exact FOwned.setThread ho _ _, ?_⟩
+  show Shape _ (m'.threads.set! 1 _)
+  have hlt : 1 < m'.threads.size := by simp [hth, hs]
+  rw [Array.set!_eq_setIfInBounds]
+  refine ⟨?_, .inr ⟨upd_self _ _ _, by simp [hth, hs], ?_, ⟨r, p, false, ?_⟩, fun u hu => ?_⟩⟩
+  · rw [Array.getElem?_setIfInBounds_ne (by decide), hth, Array.getElem?_push,
+      ite_eq_right (by omega)]
+    exact h0
+  · simp [Array.getElem?_setIfInBounds_self_of_lt hlt]
+  · rw [upd_ne _ _ (by decide), upd_self]
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
+    exact hn u (by unfold ThreadId at *; omega)
+
+/-! ## The worker and `main` -/
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (n : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } n := by
-  have hi : Inv G m := hi
   cases tgt with
   | worker p =>
-    obtain ⟨r, rfl⟩ := hg
-    -- The worker is thread 1, after the spawn.
-    obtain ⟨h0, ⟨h', g0, -, hn⟩ | ⟨g0, hsz, h1, -, hn⟩⟩ := hi.shape
-    · rw [hn u (by unfold ThreadId at *; omega)] at hgu; cases hgu
-    have hu1 : u = 1 := by
-      by_cases h2 : 2 ≤ u
-      · rw [hn u h2] at hgu; cases hgu
-      · unfold ThreadId at *; omega
-    subst hu1
-    obtain ⟨A, bs, b, hbuf⟩ := (hi.kid 1 r p false hgu).1 rfl
-    obtain ⟨⟨hpb, hp0, hA, hbs⟩, hb⟩ := sep_lift.mp hbuf
-    refine WP.liftMem_fowned (own := fun u => (G u).res) (work_spec hpb hp0 hA hbs)
-      (hi.own.current 1) rfl (by rw [hsz]; decide) (by simp only [hgu, Gh.res]; exact hb)
-      fun _ m' r' _ _ ho' hq _ hth _ _ _ _ _ => ?_
-    have hown : (fun w => (upd G 1 (.wk r' p true) w).res) = upd (fun u => (G u).res) 1 r' := by
-      funext w; by_cases hw : w = 1
-      · subst hw; simp [Gh.res]
-      · simp [upd, hw]
-    refine ⟨.wk r' p true, ⟨by rw [hown]; exact ho', fun w r₁ p₁ d₁ hw => ?_, ?_⟩,
-      ⟨p, r', hq, rfl⟩, fun _ => ?_⟩
-    · by_cases hw1 : w = 1
-      · subst hw1; rw [upd_self] at hw; cases hw; exact ⟨fun h => (by cases h), fun _ => hq⟩
-      · rw [upd_ne _ _ hw1] at hw; exact hi.kid w r₁ p₁ d₁ hw
-    · show Shape _ m'.threads
-      rw [hth]
-      exact ⟨h0, .inr ⟨by rw [upd_ne _ _ (by decide)]; exact g0, hsz, h1,
-        ⟨_, _, _, upd_self _ _ _⟩,
-        fun w hw => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn w hw⟩⟩
-    · have hs' : Shape G m'.threads := by rw [hth]; exact ⟨h0, .inr ⟨g0, hsz, h1, ⟨_, _, _, hgu⟩, hn⟩⟩
-      exact joinedAll_of hs'
-
-/-! ## `main` -/
-
-/-- The start: `main` alone, owning nothing. -/
-def G0 : ThreadId → Gh := fun u => if u = 0 then .pre r0 else .none
-
-/-- The start memory holds the parts: no thread owns anything. -/
-theorem start : FOwned (fun u => (G0 u).res) rO ({} : Mem) := by
-  have hown : (fun u => (G0 u).res) = fun _ => r0 := by
-    funext u; unfold G0; split <;> rfl
-  have hbl : ∀ b : BlockId, ({} : Mem).blocks[b]? = none := fun b => by
-    show (#[] : Array Block)[b]? = none; simp
-  have hw : ShapesWF (shapes ({} : Mem)) := ⟨fun _ h => (by cases h), List.Pairwise.nil⟩
-  have hl : ({} : Mem).LiveLayout :=
-    ⟨fun b _ _ _ _ hb => (by rw [hbl b] at hb; cases hb), fun b _ hb => by rw [hbl b] at hb; cases hb⟩
-  rw [hown]
-  exact FOwned.start (m := {}) rfl rfl hw hl (Mem.MsgCov.of_atomics rfl)
+    obtain ⟨r, hbuf, rfl⟩ := hg
+    obtain ⟨rfl, ho, hlt, A, bs, b, hpb, hp0, hA, hbs, hF⟩ := kid_facts hi hu hgu hbuf
+    unfold dispatch
+    fsym [work_spec, kid_done hi hgu, joined_of hi, Proto.QKid, Gh.res]
 
 theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
+  have ho : FOwned (fun _ => rnil) rnil ({} : Mem) := FOwned.start0 ({} : Mem).place
+  have hth : ({} : Mem).threads = #[{ spawner := 0, joined := true }] := rfl
+  have he : FAssn.emp rnil := ⟨rfl, rfl, rfl⟩
   unfold mainRun main
-  refine WP.map ?_
-  simp only [StateT.run_bind]
-  -- Allocate and initialize the buffer.
-  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple emp _ _) start rfl
-    (by decide) ⟨rfl, rfl, rfl⟩ fun p m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
-  obtain ⟨A, b, hq₁⟩ := hq₁
-  obtain ⟨⟨hpb, hp0, hAl⟩, hb₁⟩ := sep_lift.mp hq₁
-  refine WP.bind (WP.liftM_fowned (by fsym : FTTriple _ _ _) ho₁ hc₁ (by rw [ht₁]; decide) hb₁
-    fun _ m₂ r₂ _ ho₂ hb₂ hc₂ ht₂ => ?_)
-  have hbs : (writeBytes (Array.replicate 4 Byte.undef) 0 (Enc.encode (0 : BitVec 32))).size = 4 := by
-    rw [writeBytes_size _ _ _ (by rw [enc_u32]; simp)]; simp
-  dsimp only
-  -- Spawn the worker: it gets the whole buffer.
-  refine WP.bind (WP.spawnC fun k _ => ⟨.pre r₂, ?_, fun G₁ m₃ hg₁ hi₃ =>
-    ⟨.wk r₂ p false, ⟨r₂, rfl⟩, fun child m₄ hf => ?_⟩⟩)
-  · have hown : (fun u => (upd G0 0 (.pre r₂) u).res) =
-        upd (upd (fun u => (G0 u).res) 0 r₁) 0 r₂ := by
-      funext u; by_cases hu : u = 0
-      · subst hu; simp [Gh.res]
-      · simp [upd, G0, hu, Gh.res]
-    refine ⟨by rw [hown]; exact ho₂, fun u h p' d hu => ?_, ?_⟩
-    · by_cases hu0 : u = 0
-      · subst hu0; rw [upd_self] at hu; cases hu
-      · rw [upd_ne _ _ hu0] at hu; simp [G0, hu0] at hu
-    · show Shape _ m₂.threads
-      rw [ht₂, ht₁]
-      refine ⟨rfl, .inl ⟨r₂, upd_self _ _ _, rfl, fun u hu => ?_⟩⟩
-      simp [upd, G0, show u ≠ 0 by unfold ThreadId at *; omega]
-  have hi₃ : Inv G₁ m₃ := hi₃
-  obtain ⟨h0₃, ⟨h', g0, hs₃, hn₃⟩ | ⟨g0, -⟩⟩ := hi₃.shape
-  rotate_left
-  · rw [hg₁] at g0; cases g0
-  rw [hg₁] at g0; cases g0
-  have hcur₄ : m₄.current = 0 := congrArg Mem.current (fork_eq hf).2
-  obtain ⟨hc, hth₄⟩ := fork_threads hf
-  rw [hs₃] at hc
-  subst hc
-  have hsplit : (fun u => (G₁ u).res) 0 =
-      ⟨r0.heap ∪ r₂.heap, r0.know.union r₂.know, r0.gh.add r₂.gh⟩ := by
-    simp [hg₁, Gh.res, Know.none_union]
-  have ho₄ := FOwned.fork (r₁ := r0) (hi₃.own.current 0) (by rw [hs₃]; decide) hsplit
-    (FHeap.disjoint_empty _).symm hf
-  dsimp only
-  simp only [StateT.run_bind]
-  -- Detach the worker.
-  have h1₄ : m₄.threads[1]? = some (R 0 false) := by
-    rw [hth₄, Array.getElem?_push, ite_eq_left hs₃.symm]
-  refine WP.bind (WP.detachC h1₄ hcur₄.symm rfl ?_)
-  -- The stop after the detach: the worker may run now, or after `main` ends.
-  refine WP.bind (WP.callC (WP.spinLoopHint fun k _ => ⟨.post, ?_, fun G₂ m₅ hg₂ hi₅ => ?_⟩))
-  · have hown : (fun u => (upd (upd G₁ 1 (.wk r₂ p false)) 0 .post u).res) =
-        upd (upd (fun u => (G₁ u).res) 0 r0) 1 r₂ := by
-      funext u
-      by_cases hu0 : u = 0
-      · subst hu0; simp [upd, Gh.res]
-      · by_cases hu1 : u = 1
-        · subst hu1; simp [upd, Gh.res]
-        · simp [upd, hu0, hu1]
-    refine ⟨by rw [hown]; exact FOwned.setThread ho₄ _ _, fun u h p' d hu => ?_, ?_⟩
-    · by_cases hu0 : u = 0
-      · subst hu0; rw [upd_self] at hu; cases hu
-      · rw [upd_ne _ _ hu0] at hu
-        by_cases hu1 : u = 1
-        · subst hu1; rw [upd_self] at hu; cases hu
-          exact ⟨fun _ => ⟨A, _, b, sep_lift.mpr ⟨⟨hpb, hp0, hAl, hbs⟩, hb₂⟩⟩, fun h => (by cases h)⟩
-        · rw [upd_ne _ _ hu1, hn₃ u (by unfold ThreadId at *; omega)] at hu; cases hu
-    · show Shape _ (m₄.threads.set! 1 _)
-      have hlt : 1 < m₄.threads.size := by simp [hth₄, hs₃]
-      rw [Array.set!_eq_setIfInBounds]
-      refine ⟨?_, .inr ⟨upd_self _ _ _, by simp [hth₄, hs₃], ?_, ⟨r₂, p, false, ?_⟩, fun u hu => ?_⟩⟩
-      · rw [Array.getElem?_setIfInBounds_ne (by decide), hth₄, Array.getElem?_push,
-          ite_eq_right (by omega)]
-        exact h0₃
-      · simp [Array.getElem?_setIfInBounds_self_of_lt hlt]
-      · rw [upd_ne _ _ (by decide), upd_self]
-      · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
-        exact hn₃ u (by unfold ThreadId at *; omega)
-  -- `main` ends: it owes no join; the detached worker may still run.
-  have hi₅ : Inv G₂ m₅ := hi₅
-  obtain ⟨h0₅, ⟨h'', g0, -⟩ | ⟨-, hs₅, h1₅, -, -⟩⟩ := hi₅.shape
-  · rw [hg₂] at g0; cases g0
-  exact WP.pure' ⟨rfl, joinedAll_of hi₅.shape, h1₅⟩
+  fsym [inv_start, inv_spawn, inv_post, joined_cur, QM, Buf]
 
 /-! ## Over all schedules -/
 
