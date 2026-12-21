@@ -62,6 +62,12 @@ theorem load_word_of_bytes (q : Ptr) (v : Vector (BitVec 8) 4) :
       (fun r => ⟪r = (BitRep.vectorBits v).extractLsb' 0 32⟫ ⋆ up (pts q 4 v)) := by
   fsym
 
+/-- The same through a cell of alignment 1. -/
+theorem load_word_of_bytes1 (q : Ptr) (v : Vector (BitVec 8) 4) :
+    FTotalTriple (up (pts q 1 v)) (Zig.load (BitVec 32) 1 q)
+      (fun r => ⟪r = (BitRep.vectorBits v).extractLsb' 0 32⟫ ⋆ up (pts q 1 v)) := by
+  fsym
+
 /-- The bits of an array's items, on a concrete array. -/
 example : BitRep.vectorBits (#v[1, 2, 3, 4] : Vector (BitVec 8) 4) = 0x04030201 := by
   decide +kernel
