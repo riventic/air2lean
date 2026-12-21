@@ -5,6 +5,7 @@ import ZigLean.Sep.Full.ThreadOwned
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.Local
 import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Full.AutoWP
 
 /-!
 # `cancelClient` over all schedules (C05)
@@ -31,13 +32,16 @@ both outcomes happen and that sampled schedules give no error.
 
 It is in the full-state concurrent separation logic (`docs/sep-threads.md`): a word is its
 bytes with its block's full extent (`word`), a thread's `MemM` step is a thread triple
-(`FTTriple`) on its part, and the parts are `FOwned`'s.
+(`FTTriple`) on its part, and the parts are `FOwned`'s. `main` and each case of the task's
+steps are one `fsym` walk; what the protocol does at a step is a lemma about its invariant
+(`inv_start`, `inv_spawn`, `wp_take`, `inv_cancel`, `inv_join`, `freed`; the task's `wp_wait`,
+`inv_task`, `inv_task_end`).
 
 **Protocol.** A thread's ghost value (`Gh`) is `main` at a phase (`MPh`: at its spawn, at its
 spin hint, at its join) with the resource it owns, the task's words `W` and the group `g`, or the
 task with the resource it owns, the values of its words and whether it ended. The invariant
-(`Inv`): the parts (`FOwned`, next to the start memory's empty rest: every live byte belongs to a
-part, `FOwned.cover`), the task's part holds its two words with values allowed by `TaskOk`, and
+(`Inv`): the parts (`FOwned`, with no rest: every live byte belongs to a part,
+`FOwned.cover`), the task's part holds its two words with values allowed by `TaskOk`, and
 the threads and the group's tasks at each phase of `main` (`Shape`). The cancelation state
 (`Mem.cancels`), the futex queue and `current` are not in the invariant: every step that changes
 only them keeps it (`inv_keep`).
@@ -71,7 +75,8 @@ theorem word_init {p : Ptr} {A : Nat} {k : BlockId} (hpb : p.block = some k) (h0
 
 theorem word_store {p : Ptr} {A : Nat} {v : BitVec 32} {k : BlockId} (hpb : p.block = some k)
     (h0 : p.off = 0) (hA : A % 4 = 0) (w : BitVec 32) :
-    FTTriple (word p A v k) (Zig.store 4 p w) (fun _ => word p A w k) :=
+    FTTriple (word p A v k) (Zig.store 4 p w)
+      (fun _ => up (bytesAt p A 4 .heap (Enc.encode w)) ⋆ bauth k 4 .heap Frac.one) :=
   (by fsym : FTTriple (word p A v k) (Zig.store 4 p w) _).post fun _ _ h => by
     rwa [writeBytes_all (by rw [enc_u32, enc_u32])] at h
 
@@ -140,13 +145,14 @@ def Gh.res : Gh → Res
 def ownOf (G : ThreadId → Gh) (m : Mem) (u : ThreadId) : Res :=
   if joinedB m u then rnil else (G u).res
 
-/-- The protocol's rest: the start memory's (empty) heap, and the plain mode
-(`FOwned.start_plainRest`; `main` copies it for its stack block, `FOwned.dupPlain`). -/
-abbrev rO : Res := ⟨({} : Mem).fheap, Know.none, Ghost.plain⟩
+/-- The protocol's rest: none. `main` starts with the plain mode in its part
+(`FOwned.start0_facts`) and drops it with its stack block (`FTriple.allocStackDrop`). -/
+abbrev rO : Res := rnil
 
-/-- The threads and the group at each phase of `main`. -/
+/-- The threads and the group at each phase of `main`; at its spawn, the task's words are
+valid. -/
 def Shape (W : Words) (g : Ptr) (G : ThreadId → Gh) (m : Mem) : MPh → Prop
-  | .spawn => m.threads.size = 1 ∧ m.groups = #[] ∧ ∀ u, 1 ≤ u → G u = .none
+  | .spawn => m.threads.size = 1 ∧ m.groups = #[] ∧ (∀ u, 1 ≤ u → G u = .none) ∧ W.Ok
   | .hint => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
       m.groups = #[(g, 1)] ∧ (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
   | .join => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
@@ -159,16 +165,21 @@ structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
   main : ∃ ph r W g, G 0 = .main ph r W g ∧ Shape W g G m ph
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
 
-/-- The protocol (partial correctness). -/
+/-- The protocol (partial correctness). The task starts with its two words, which hold `0`
+(`init`: the words fix the task's part at the spawn). -/
 def proto : Proto Tgt Gh where
   inv := Inv
   init tgt g := match tgt with
-    | .worker st dn => ∃ r W, g = .task r W 0 0 false ∧ W.st = st ∧ W.dn = dn
+    | .worker st dn => ∃ r As Ad ks kd, (word st As 0 ks ⋆ word dn Ad 0 kd) r ∧
+        g = .task r ⟨st, dn, As, Ad, ks, kd⟩ 0 0 false
   fin g := ∃ r W s d, g = .task r W s d true
+
+/-- No live byte is left. -/
+def Freed (m : Mem) : Prop := m.heap = Heap.empty
 
 /-- `main`'s post: the declared outcome, and no live byte is left. -/
 def QM : BitVec 32 × BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun r _ m _ => Outcome r ∧ m.heap = Heap.empty
+  fun r _ m _ => Outcome r ∧ Freed m
 
 /-! ## Frames -/
 
@@ -206,7 +217,7 @@ theorem task_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r W s d e}
     intro hr; simp [joinedB, hr]
   cases ph with
   | spawn =>
-    have := hs.2.2 u (by unfold ThreadId at *; omega); rw [hg] at this; cases this
+    have := hs.2.2.1 u (by unfold ThreadId at *; omega); rw [hg] at this; cases this
   | hint =>
     obtain ⟨hsz, hr, -, -, hn⟩ := hs
     have hu1 : u = 1 := by
@@ -250,7 +261,7 @@ theorem inv_task_step {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words
     have hnone : ∀ w, 2 ≤ w → G w = .none → upd G 1 (.task r' W s' d' e') w = .none :=
       fun w hw hn => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn
     cases ph with
-    | spawn => have := hs.2.2 1 (Nat.le_refl _); rw [hg] at this; cases this
+    | spawn => have := hs.2.2.1 1 (Nat.le_refl _); rw [hg] at this; cases this
     | hint =>
       obtain ⟨hsz, hr, hgr0, ⟨r₁, s₁, d₁, e₁, h1⟩, hn⟩ := hs
       rw [hg] at h1; cases h1
@@ -415,8 +426,57 @@ theorem task_part {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : B
   obtain ⟨-, hj, hsz⟩ := task_live hi hg
   exact ⟨by simp [ownOf, hj, Gh.res], hW, hA, hsz⟩
 
+/-- The task's part as the walk's segments take it: `upd own 1 r`, with `r` the part that its
+words are at. -/
+theorem task_own {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32} {e : Bool}
+    (hi : Inv (upd G 1 (.task r W s d e)) m) :
+    FOwned (upd (ownOf (upd G 1 (.task r W s d e)) m) 1 r) rO m := by
+  have hE : upd (ownOf (upd G 1 (.task r W s d e)) m) 1 r = ownOf (upd G 1 (.task r W s d e)) m := by
+    funext u
+    by_cases hu : u = 1
+    · subst hu; rw [upd_self, (task_part hi).1]
+    · rw [upd_ne _ _ hu]
+  rw [hE]; exact hi.own
+
+/-- The task's cancelation point (`wp_cancelWait`) with the task's part after it, as the walk's
+next segment takes it (`task_own`). -/
+theorem wp_wait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : Words}
+    {s d : BitVec 32} {e : Bool}
+    (hc : m.current = 1) (hi : Inv (upd G 1 (.task r W s d e)) m)
+    {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' →
+      FOwned (upd (ownOf (upd G' 1 (.task r W s d e)) m') 1 r) rO m' → 1 < m'.threads.size →
+      Q (x, ()) G' m' k) :
+    proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n :=
+  wp_cancelWait hc hi fun x G' m' k hc' hi' =>
+    hQ x G' m' k hc' hi' (task_own hi') (by rw [(task_part hi').2.2.2]; decide)
+
+/-- The task's step to the part `r'` with its words at `0`, `d'` keeps the invariant: it still
+runs. -/
+theorem inv_task {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words}
+    {s d s' d' : BitVec 32} {e : Bool} (hi : Inv (upd G 1 (.task r W s d e)) m)
+    (ho : FOwned (upd (ownOf (upd G 1 (.task r W s d e)) m) 1 r') rO m')
+    (ht : m'.threads = m.threads) (hgr : m'.groups = m.groups) (hA : W.A s' d' r')
+    (hs : s' = 0) (hd : d'.toNat ≤ 3) :
+    Inv (upd G 1 (.task r' W s' d' false)) m' := by
+  have := inv_task_step (e' := false) hi (upd_self _ _ _) ho ht hgr hA ⟨hs, hd⟩
+  rwa [upd_upd] at this
+
+/-- The task's last step to the part `r'` with its words at `s'`, `d'`: it ends with
+`Outcome`. -/
+theorem inv_task_end {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words}
+    {s d s' d' : BitVec 32} {e : Bool} (hi : Inv (upd G 1 (.task r W s d e)) m)
+    (ho : FOwned (upd (ownOf (upd G 1 (.task r W s d e)) m) 1 r') rO m')
+    (ht : m'.threads = m.threads) (hgr : m'.groups = m.groups) (hA : W.A s' d' r')
+    (hout : Outcome (s', d')) :
+    proto.inv (upd G 1 (.task r' W s' d' true)) m' := by
+  have := inv_task_step (e' := true) hi (upd_self _ _ _) ho ht hgr hA hout
+  rwa [upd_upd] at this
+
+set_option maxHeartbeats 1000000 in
 /-- The task at its step `i` with `k` steps left: it keeps the invariant at every stop and ends
-with `Outcome`. -/
+with `Outcome`. Each case is one `fsym` walk: the cancelation point (`wp_wait`), the stores
+(`word_store`), the protocol's step (`inv_task`) and the rest of the steps (`ih`). -/
 theorem steps_spec (k : Nat) : ∀ (i : Nat) (G : ThreadId → Gh) (m : Mem) (n : Nat) (r : Res)
     (W : Words), i + k = 3 → m.current = 1 →
     Inv (upd G 1 (.task r W 0 (BitVec.ofNat 32 i) false)) m →
@@ -425,50 +485,23 @@ theorem steps_spec (k : Nat) : ∀ (i : Nat) (G : ThreadId → Gh) (m : Mem) (n 
   | zero =>
     intro i G m n r W hik hc hi
     obtain rfl : i = 3 := by omega
-    have hg := upd_self G 1 (Gh.task r W 0 (BitVec.ofNat 32 3) false)
-    obtain ⟨hown, ⟨hsb, -, hs0, -, hAs, -⟩, hA, hsz⟩ := task_part hi
-    simp only [steps]
-    refine WP.callMC_fownedS ((word_store hsb hs0 hAs 1).frame) hi.own hc (by rw [hsz]; decide)
-      (by rw [hown]; exact hA) fun _ m' r' _ _ ho' hq hs => ?_
-    have := inv_task_step hi hg ho' hs.threads hs.groups hq
-      (show TaskOk 1 (BitVec.ofNat 32 3) true from .inl ⟨rfl, rfl⟩)
-    rw [upd_upd] at this
-    exact ⟨_, this, ⟨_, _, _, _, rfl⟩, fun h => absurd h not_strict⟩
+    obtain ⟨-, hW, hA, hsz⟩ := task_part hi
+    have ho := task_own hi
+    fsym [steps, word_store, inv_task_end, Proto.QKid, not_strict, Words.Ok, Words.A, Outcome]
   | succ k ih =>
     intro i G m n r W hik hc hi
-    simp only [steps, StateT.run_bind]
-    refine WP.bind (wp_cancelWait hc hi fun x G' m' k' hc' hi' => ?_)
-    have hg' := upd_self G' 1 (Gh.task r W 0 (BitVec.ofNat 32 i) false)
-    obtain ⟨hown, ⟨hsb, hdb, hs0, hd0, hAs, hAd⟩, hA, hsz⟩ := task_part hi'
-    have hi3 : i < 3 := by omega
-    dsimp only
-    cases x with
-    | error e =>
-      refine WP.callMC_fownedS ((word_store hsb hs0 hAs 2).frame) hi'.own hc' (by rw [hsz]; decide)
-        (by rw [hown]; exact hA) fun _ m'' r' _ _ ho' hq hs => ?_
-      have hok : TaskOk 2 (BitVec.ofNat 32 i) true := .inr ⟨rfl, by
-        simp only [BitVec.toNat_ofNat]; omega⟩
-      have := inv_task_step hi' hg' ho' hs.threads hs.groups hq hok
-      rw [upd_upd] at this
-      exact ⟨_, this, ⟨_, _, _, _, rfl⟩, fun h => absurd h not_strict⟩
-    | ok u =>
-      cases u
-      simp only [StateT.run_bind]
-      refine WP.bind (WP.callMC_fownedS ((word_store hdb hd0 hAd (BitVec.ofNat 32 (i + 1))).frameL)
-        hi'.own hc' (by rw [hsz]; decide) (by rw [hown]; exact hA) fun _ m'' r' _ _ ho' hq hs => ?_)
-      have hok : TaskOk 0 (BitVec.ofNat 32 (i + 1)) false := ⟨rfl, by
-        simp only [BitVec.toNat_ofNat]; omega⟩
-      have := inv_task_step hi' hg' ho' hs.threads hs.groups hq hok
-      rw [upd_upd] at this
-      exact ih (i + 1) _ _ _ r' W (by omega) (by rw [hs.current, hc']) this
+    obtain ⟨-, hW, hA, hsz⟩ := task_part hi
+    fsym [steps, wp_wait, word_store, inv_task_end, inv_task, ih, Proto.QKid, not_strict,
+      Words.Ok, Words.A, Outcome]
 
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (n : Nat) (_hu : 0 < u) (hgu : G u = g) (hi : Inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } n := by
   cases tgt with
   | worker st dn =>
-    obtain ⟨r, W, rfl, rfl, rfl⟩ := hg
+    obtain ⟨r, As, Ad, ks, kd, -, rfl⟩ := hg
     obtain ⟨rfl, -, -⟩ := task_live hi hgu
+    let W : Words := ⟨st, dn, As, Ad, ks, kd⟩
     show proto.WP 1 ((steps W.st W.dn 0 3).run' ()) _ G _ n
     rw [StateT.run'_eq]
     refine WP.map (steps_spec 3 0 G _ n r W rfl rfl ?_)
@@ -513,217 +546,185 @@ theorem groupTake_one {m : Mem} {g : Ptr} (hg : m.groups = #[(g, 1)]) :
   simp [StateT.run, set, StateT.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
     bind, ExceptT.bind, ExceptT.bindCont]
 
-theorem sep_lcomm {P Q R : FAssn} {r : Res} (h : (P ⋆ (Q ⋆ R)) r) : (Q ⋆ (P ⋆ R)) r :=
-  sep_assoc (sep_mono_left (fun _ h => sep_comm h) (sep_assoc' h))
+/-- The protocol's start before the spawn: `main` alone owns the two words (`rW`, which it gives
+to the task) and the group's stack block (`rG`, which it keeps). -/
+theorem inv_start {m : Mem} {r : Res} {st dn g : Ptr} {As Ad Ag : Nat} {ks kd kg : BlockId}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
+    (hF : ((word st As 0 ks ⋆ word dn Ad 0 kd) ⋆
+      (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack)) r)
+    (hsb : st.block = some ks) (hdb : dn.block = some kd) (hs0 : st.off = 0) (hd0 : dn.off = 0)
+    (hAs : As % 4 = 0) (hAd : Ad % 4 = 0)
+    (hth : m.threads = #[{ spawner := 0, joined := true }]) (hgr : m.groups = #[]) :
+    ∃ rW rG, FHeap.Disjoint rW.heap rG.heap ∧ (word st As 0 ks ⋆ word dn Ad 0 kd) rW ∧
+      (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) rG ∧
+      proto.inv (upd (fun _ => .none) 0 (.main .spawn (rsum rW rG) ⟨st, dn, As, Ad, ks, kd⟩ g))
+        m := by
+  obtain ⟨rW, rG, hd, rfl, hWa, hGa⟩ := hF
+  refine ⟨rW, rG, hd, hWa, hGa, ?_⟩
+  show Inv _ m
+  refine ⟨by rw [ownOf_main]; exact ho, fun u _ _ _ _ _ hu => ?_,
+    ⟨.spawn, _, _, g, upd_self _ _ _, ?_⟩, by rw [hth]; rfl⟩
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu; cases hu
+  · exact ⟨by rw [hth]; rfl, hgr, fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)],
+      hsb, hdb, hs0, hd0, hAs, hAd⟩
 
-/-- The start memory holds the parts: no thread owns anything, the rest is empty. -/
-theorem start :
-    FOwned (upd (fun _ => rnil) 0 rnil) rO { ({} : Mem) with current := 0 } := by
-  have hbl : ∀ b : BlockId, ({} : Mem).blocks[b]? = none := fun b => by
-    show (#[] : Array Block)[b]? = none; simp
-  have hw : ShapesWF (shapes ({} : Mem)) := ⟨fun _ h => (by cases h), List.Pairwise.nil⟩
-  have hl : ({} : Mem).LiveLayout :=
-    ⟨fun b _ _ _ _ hb => (by rw [hbl b] at hb; cases hb), fun b _ hb => by rw [hbl b] at hb; cases hb⟩
-  rw [show upd (fun _ => rnil) 0 rnil = (fun _ => rnil) from upd_same _ _]
-  exact (FOwned.start_plainRest (m := {}) rfl rfl hw hl (Mem.MsgCov.of_atomics rfl)).current 0
-
-set_option maxHeartbeats 4000000 in
-theorem main_spec (n : Nat) :
-    proto.WP 0 cancelClient QM (fun _ => .none) { ({} : Mem) with current := 0 } n := by
-  unfold cancelClient
-  rw [StateT.run'_eq]
-  refine WP.map ?_
-  simp only [StateT.run_bind]
-  -- `status`
-  refine WP.bind (WP.callMC_fownedS (by fsym : FTTriple emp _ _) start rfl
-    (by decide) ⟨rfl, rfl, rfl⟩ fun st m₁ r₁ _ _ ho₁ hq₁ hs₁ => ?_)
-  obtain ⟨As, ks, hA₁⟩ := hq₁
-  obtain ⟨⟨hsb, hs0, hAs⟩, hb₁⟩ := sep_lift.mp hA₁
-  refine WP.bind (WP.callMC_fownedS (word_init hsb hs0 hAs 0) ho₁ (by rw [hs₁.current]) (by
-    rw [hs₁.threads]; decide) hb₁ fun _ m₂ r₂ _ _ ho₂ hq₂ hs₂ => ?_)
-  -- `done`
-  refine WP.bind (WP.callMC_fownedS ((by fsym : FTTriple emp _ _).frameL.pre
-    fun _ h => sep_emp.mpr h) ho₂ (by rw [hs₂.current, hs₁.current])
-    (by rw [hs₂.threads, hs₁.threads]; decide) hq₂ fun dn m₃ r₃ _ _ ho₃ hq₃ hs₃ => ?_)
-  obtain ⟨Ad, kd, ⟨hdb, hd0, hAd⟩, hb₃⟩ := sep_ex_ex_lift hq₃
-  refine WP.bind (WP.callMC_fownedS (word_init hdb hd0 hAd 0).frameL ho₃
-    (by rw [hs₃.current, hs₂.current, hs₁.current])
-    (by rw [hs₃.threads, hs₂.threads, hs₁.threads]; decide) hb₃
-    fun _ m₄ r₄ _ _ ho₄ hq₄ hs₄ => ?_)
-  let W : Words := ⟨st, dn, As, Ad, ks, kd⟩
-  have hW : W.Ok := ⟨hsb, hdb, hs0, hd0, hAs, hAd⟩
-  -- the group: a stack block in the plain mode, copied out of the rest
-  have ho₄' := ho₄.dupPlain (t := 0) (by rw [hs₄.threads, hs₃.threads, hs₂.threads, hs₁.threads]; decide)
-    (by simp [Res.Plain, Ghost.plain])
-  refine WP.bind (WP.callMC_fownedS (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL ho₄'
-    (by rw [hs₄.current, hs₃.current, hs₂.current, hs₁.current])
-    (by rw [hs₄.threads, hs₃.threads, hs₂.threads, hs₁.threads]; decide)
-    (by simp only [upd_self]; exact sep_plain_intro hq₄)
-    fun g m₅ r₅ _ _ ho₅ hq₅ hs₅ => ?_)
-  obtain ⟨Ag, kg, ⟨hgb, hg0, hAg⟩, hb₅⟩ := sep_ex_ex_lift hq₅
-  obtain ⟨rW, rG, hdWG, rfl, hWa, hGa⟩ := hb₅
-  have hc₅ : m₅.current = 0 := by
-    rw [hs₅.current, hs₄.current, hs₃.current, hs₂.current, hs₁.current]
-  have ht₅ : m₅.threads = ({} : Mem).threads := by
-    rw [hs₅.threads, hs₄.threads, hs₃.threads, hs₂.threads, hs₁.threads]
-  have hg₅ : m₅.groups = #[] := by
-    rw [hs₅.groups, hs₄.groups, hs₃.groups, hs₂.groups, hs₁.groups]
-  simp only [upd_upd] at ho₅
-  dsimp only
-  -- `Group.async`: the task gets the two words
-  refine WP.bind (WP.groupAsyncC fun k _ => ⟨.main .spawn (rsum rW rG) W g, ?_,
-    fun G₁ m₆ hg₁ hi₆ => ⟨.task rW W 0 0 false, ⟨rW, W, rfl, rfl, rfl⟩, fun child m₇ hf => ?_⟩⟩)
-  · refine ⟨by rw [ownOf_main]; exact ho₅, fun u _ _ _ _ _ hu => ?_,
-      ⟨.spawn, _, W, g, upd_self _ _ _, ?_⟩, by rw [ht₅]; rfl⟩
-    · by_cases h0 : u = 0
-      · subst h0; rw [upd_self] at hu; cases hu
-      · rw [upd_ne _ _ h0] at hu; cases hu
-    · exact ⟨by rw [ht₅]; rfl, hg₅, fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]⟩
-  -- the fork: `child = 1`; `main` keeps the group's block
-  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi₆.main
-  rw [hg₁] at h0; cases h0
-  obtain ⟨hsz₆, hgr₆, hn₆⟩ := hsh
-  have hj₆ := hi₆.t0
-  have hown₆ : ownOf G₁ m₆ 0 = ⟨rG.heap ∪ rW.heap, rG.know.union rW.know, rG.gh.add rW.gh⟩ := by
+/-- The spawn: the task is thread 1, the group's only task; `main` gives it the two words and
+keeps the group's block. -/
+theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {g : Ptr}
+    {c : ThreadId} (hi : proto.inv G m) (hg : G 0 = .main .spawn (rsum rW rG) W g)
+    (hd : FHeap.Disjoint rW.heap rG.heap)
+    (hA : (word W.st W.As 0 W.ks ⋆ word W.dn W.Ad 0 W.kd) rW)
+    (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
+    c = 1 ∧ proto.inv (upd (upd G 1 (.task rW W 0 0 false)) 0 (.main .hint rG W g))
+      { m' with groups := m'.groups.push (g, 1) } := by
+  have hi : Inv G m := hi
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  obtain ⟨hsz, hgr, hn, hW⟩ := hsh
+  have hown : ownOf G m 0 = ⟨rG.heap ∪ rW.heap, rG.know.union rW.know, rG.gh.add rW.gh⟩ := by
     simp only [ownOf, joinedB, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-      hg₁, Gh.res]
-    exact rsum_comm hdWG
-  have ho₇ := FOwned.fork (hi₆.own.current 0) (by rw [hsz₆]; decide) hown₆ hdWG.symm hf
+      hg, Gh.res]
+    exact rsum_comm hd
+  have ho := FOwned.fork (hi.own.current 0) (by rw [hsz]; decide) hown hd.symm hf
   rw [Proto.fork_run] at hf
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
   obtain ⟨rfl, rfl⟩ := hf
-  simp only [hsz₆] at ho₇ ⊢
-  have hjb6 : ∀ u, joinedB m₆ u = false := by
+  rw [hsz] at ho ⊢
+  refine ⟨rfl, ?_⟩
+  have hjb : ∀ u, joinedB m u = false := by
     intro u; unfold joinedB
     by_cases hu : u = 0
     · subst hu; rfl
-    · rw [Array.getElem?_eq_none (by rw [hsz₆]; unfold ThreadId at *; omega)]; simp
-  have hjb7 : ∀ M : Mem, M.threads = m₆.threads.push { spawner := 0, joined := false } →
+    · rw [Array.getElem?_eq_none (by rw [hsz]; unfold ThreadId at *; omega)]; simp
+  have hjb' : ∀ M : Mem, M.threads = m.threads.push { spawner := 0, joined := false } →
       ∀ u, joinedB M u = false := by
     intro M hM u; unfold joinedB
     by_cases hu : u = 0
     · subst hu; rfl
-    · rw [hM]; simp only [Array.getElem?_push, hsz₆]
+    · rw [hM]; simp only [Array.getElem?_push, hsz]
       split
       · simp
-      · rw [Array.getElem?_eq_none (by rw [hsz₆]; unfold ThreadId at *; omega)]; simp
-  have e : ∀ M : Mem, M.threads = m₆.threads.push { spawner := 0, joined := false } →
-      ownOf (upd (upd G₁ 1 (.task rW W 0 0 false)) 0 (.main .hint rG W g)) M =
-        upd (upd (ownOf G₁ m₆) 0 rG) 1 rW := by
+      · rw [Array.getElem?_eq_none (by rw [hsz]; unfold ThreadId at *; omega)]; simp
+  have e : ∀ M : Mem, M.threads = m.threads.push { spawner := 0, joined := false } →
+      ownOf (upd (upd G 1 (.task rW W 0 0 false)) 0 (.main .hint rG W g)) M =
+        upd (upd (ownOf G m) 0 rG) 1 rW := by
     intro M hM
     funext u
-    simp only [ownOf, hjb7 M hM, Bool.false_eq_true, ↓reduceIte]
+    simp only [ownOf, hjb' M hM, Bool.false_eq_true, ↓reduceIte]
     by_cases h0 : u = 0
     · subst h0; simp [upd, Gh.res]
     · by_cases h1 : u = 1
       · subst h1; simp [upd, Gh.res]
-      · simp [upd, h0, h1, ownOf, hjb6]
-  -- the spin hint: the task may run
-  refine WP.bind ?_
-  show proto.WP 0 (Zig.spinLoopHint >>= fun a => pure (a, ((), ()).snd)) _ _ _ _
-  refine WP.bind (WP.spinLoopHint fun k₁ _ => ⟨.main .hint rG W g, ?_,
-    fun G₂ m₈ hg₂ hi₈ => WP.pure' ?_⟩)
-  · refine ⟨by rw [e _ rfl]; exact ho₇.keep rfl rfl rfl rfl rfl, fun u r₁ W₁ s₁ d₁ e₁ hu => ?_,
-      ⟨.hint, rG, W, g, upd_self _ _ _, ?_⟩, ?_⟩
-    · by_cases h0 : u = 0
-      · subst h0; rw [upd_self] at hu; cases hu
-      · rw [upd_ne _ _ h0] at hu
-        by_cases h1 : u = 1
-        · subst h1; rw [upd_self] at hu; cases hu
-          exact ⟨hW, hWa, rfl, by decide⟩
-        · rw [upd_ne _ _ h1, hn₆ u (by unfold ThreadId at *; omega)] at hu; cases hu
-    · refine ⟨by simp [hsz₆], by simp [Array.getElem_push, hsz₆],
-        by simp [hgr₆],
-        ⟨rW, 0, 0, false, by simp [upd]⟩, fun u hu => ?_⟩
-      rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega),
-        hn₆ u (by unfold ThreadId at *; omega)]
-    · simp only [Array.getElem?_push, hsz₆]; exact hj₆
-  -- `Group.cancel`: the take of the task, its cancelation request, the join
-  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi₈.main
-  rw [hg₂] at h0; cases h0
-  obtain ⟨hsz₈, hr₈, hgr₈, ⟨rT₈, sT₈, dT₈, eT₈, h1₈⟩, hn₈⟩ := hsh
-  refine WP.bind ?_
-  unfold groupCancelC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.callMC_keep (groupTake_one hgr₈) ?_ rfl)
-  dsimp only
-  refine WP.bind (WP.callMC_keep (requestCancel_run _ _) ?_ rfl)
-  dsimp only
-  rw [← Array.forIn_toList]
-  simp only [List.forIn_cons, List.forIn_nil, StateT.run_bind, bind_assoc]
-  refine WP.bind (WP.joinC fun k₂ _ => ⟨.main .join rG W g, ?_, fun G₃ m₉ hg₃ hi₉ =>
-    ⟨fun h => absurd h not_strict, fun hfin => ⟨fun h => absurd h not_strict, fun m₁₀ hj => ?_⟩⟩⟩)
-  · refine inv_main hi₈ hg₂ rfl rfl rfl rfl rfl ⟨hsz₈, hr₈, ⟨rT₈, sT₈, dT₈, eT₈, ?_⟩, fun u hu => ?_⟩
-    · rw [upd_ne _ _ (by decide)]; exact h1₈
-    · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn₈ u hu
-  -- the join: `main` takes the task's words back
-  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi₉.main
-  rw [hg₃] at h0; cases h0
-  obtain ⟨hsz₉, hr₉, ⟨rT, s₉, d₉, e₉, h1₉⟩, hn₉⟩ := hsh
+      · simp [upd, h0, h1, ownOf, hjb]
+  show Inv _ _
+  refine ⟨by rw [e _ rfl]; exact ho.keep rfl rfl rfl rfl rfl, fun u r₁ W₁ s₁ d₁ e₁ hu => ?_,
+    ⟨.hint, rG, W, g, upd_self _ _ _, ?_⟩, ?_⟩
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu
+      by_cases h1 : u = 1
+      · subst h1; rw [upd_self] at hu; cases hu
+        exact ⟨hW, hA, rfl, by decide⟩
+      · rw [upd_ne _ _ h1, hn u (by unfold ThreadId at *; omega)] at hu; cases hu
+  · refine ⟨by simp [hsz], by simp [Array.getElem_push, hsz], by simp [hgr],
+      ⟨rW, 0, 0, false, by simp [upd]⟩, fun u hu => ?_⟩
+    rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega),
+      hn u (by unfold ThreadId at *; omega)]
+  · simp only [Array.getElem?_push, hsz]; exact hi.t0
+
+/-- `Group.cancel`'s take of the group's tasks at `main`'s spin hint: the one task, thread 1. -/
+theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words} {g : Ptr}
+    {Q : Array ThreadId → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g)
+    (h : Q #[1] G { { m with current := 0 } with groups := #[] } n) :
+    proto.WP 0 (ConcM.liftMem (Thread.groupTake g)) Q G { m with current := 0 } n := by
+  have hi : Inv G m := hi
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  exact WP.liftMem_pure (groupTake_one (m := { m with current := 0 }) hsh.2.2.1) rfl h
+
+/-- `Group.cancel`'s take and request: `main` goes to its join with the same part. -/
+theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr}
+    (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g) (hb : m'.blocks = m.blocks)
+    (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads) (hc : m'.clocks = m.clocks)
+    (hf : m'.footprint = m.footprint) (hx : m.Aux m') :
+    proto.inv (upd G 0 (.main .join rG W g)) m' := by
+  have hi : Inv G m := hi
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  obtain ⟨hsz, hr, -, ⟨rT, sT, dT, eT, h1⟩, hn⟩ := hsh
+  refine inv_main hi hg hb ha ht hc hf
+    ⟨by rw [ht]; exact hsz, by rw [ht]; exact hr, ⟨rT, sT, dT, eT, ?_⟩, fun u hu => ?_⟩ hx
+  · rw [upd_ne _ _ (by decide)]; exact h1
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
+
+/-- The join: the task ended with `Outcome`; `main` takes its words back, next to the group's
+block. -/
+theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr} {Ag : Nat}
+    {kg : BlockId} (hi : proto.inv G m) (hg : G 0 = .main .join rG W g) (hfin : proto.fin (G 1))
+    (hG : (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) rG)
+    (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
+    ∃ rT s d, Outcome (s, d) ∧ m'.current = 0 ∧ m'.threads.size = 2 ∧
+      FOwned (upd (upd (ownOf G m) 1 rnil) 0 (rsum rG rT)) rO m' ∧
+      ((up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) ⋆
+        W.A s d) (rsum rG rT) := by
+  have hi : Inv G m := hi
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  obtain ⟨hsz, hr, ⟨rT, s, d, e, h1⟩, -⟩ := hsh
   obtain ⟨rT', W'', s', d', hf1⟩ := hfin
-  rw [h1₉] at hf1
+  rw [h1] at hf1
   simp only [Gh.task.injEq] at hf1
   obtain ⟨rfl, -, rfl, rfl, rfl⟩ := hf1
-  obtain ⟨-, hTA, hout⟩ := hi₉.task 1 _ _ _ _ _ h1₉
-  have hown0 : ownOf G₃ m₉ 0 = rG := by simp [ownOf, joinedB, hg₃, Gh.res]
-  have hown1 : ownOf G₃ m₉ 1 = rT := by simp [ownOf, joinedB, hr₉, h1₉, Gh.res]
+  obtain ⟨-, hTA, hout⟩ := hi.task 1 _ _ _ _ _ h1
+  have hown0 : ownOf G m 0 = rG := by simp [ownOf, joinedB, hg, Gh.res]
+  have hown1 : ownOf G m 1 = rT := by simp [ownOf, joinedB, hr, h1, Gh.res]
   have hdisj : FHeap.Disjoint rG.heap rT.heap := by
-    have := hi₉.own.disj (u := 0) (v := 1) (by rw [hsz₉]; decide) (by rw [hsz₉]; decide) (by decide)
+    have := hi.own.disj (u := 0) (v := 1) (by rw [hsz]; decide) (by rw [hsz]; decide) (by decide)
     rwa [hown0, hown1] at this
-  have ho₁₀ := FOwned.join (hi₉.own.current 0) (by rw [hsz₉]; decide) (show (1 : ThreadId) ≠ 0 by decide) hj
+  have ho := FOwned.join (hi.own.current 0) (by rw [hsz]; decide)
+    (show (1 : ThreadId) ≠ 0 by decide) hj
     -- the task's part is its two words (`Words.A`), without read shares: the join gathers none
     fun l => .inr (by
       rw [hown1]
       exact (FAssn.Unshared.sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _)) :
         FAssn.Unshared (Words.A _ _ _)) rT hTA l)
-  obtain ⟨rec, -, -, hm₁₀⟩ := Proto.join_eq hj
-  rw [hown0, hown1] at ho₁₀
-  have hc₁₀ : m₁₀.current = 0 := by rw [hm₁₀]
-  have ht₁₀ : m₁₀.threads.size = 2 := by rw [hm₁₀]; simp [hsz₉]
-  refine WP.bind (WP.pure' ?_)
-  dsimp only
-  refine WP.bind (WP.pure' ?_)
-  dsimp only
-  have hm₁₁ : FOwned (upd (upd (ownOf G₃ m₉) 1 rnil) 0 (rsum rG rT)) rO
-      { m₁₀ with cancels := m₁₀.cancels.filter (fun u => !(#[1] : Array ThreadId).contains u) } :=
-    ho₁₀.keep rfl rfl rfl rfl rfl
-  refine WP.callMC_keep (dropCancels_run _ _) ?_ rfl
-  dsimp only
-  have hP : ((up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) ⋆
-      W.A s₉ d₉) (rsum rG rT) := ⟨rG, rT, hdisj, rfl, hGa, hTA⟩
-  -- `status.*`, `done.*`
-  refine WP.bind (WP.callMC_fownedS ((word_load hsb hs0 hAs).frame.frameL.post
-    fun _ _ h => sep_lcomm (sep_mono_right (fun _ h => sep_assoc h) h))
-    hm₁₁ hc₁₀ (by rw [ht₁₀]; decide) hP fun r₁ m₁₂ r₁₂ _ _ ho₁₂ hq₁₂ hs₁₂ => ?_)
-  obtain ⟨rfl, hP₁₂⟩ := sep_lift.mp hq₁₂
-  refine WP.bind (WP.callMC_fownedS ((word_load hdb hd0 hAd).frameL.frameL.post
-    fun _ _ h => sep_lcomm (sep_mono_right (fun _ h => sep_lcomm h) h)) ho₁₂
-    (by rw [hs₁₂.current, hc₁₀]) (by rw [hs₁₂.threads, ht₁₀]; decide) hP₁₂
-    fun r₂ m₁₃ r₁₃ _ _ ho₁₃ hq₁₃ hs₁₃ => ?_)
-  obtain ⟨rfl, hP₁₃⟩ := sep_lift.mp hq₁₃
-  -- the frees
-  refine WP.bind (WP.callMC_fownedS (by fsym [enc_u32] : FTTriple _ _ _) ho₁₃
-    (by rw [hs₁₃.current, hs₁₂.current, hc₁₀]) (by rw [hs₁₃.threads, hs₁₂.threads, ht₁₀]; decide)
-    hP₁₃ fun _ m₁₄ r₁₄ _ _ ho₁₄ hq₁₄ hs₁₄ => ?_)
-  refine WP.bind (WP.callMC_fownedS (by fsym [enc_u32] : FTTriple _ _ _) ho₁₄
-    (by rw [hs₁₄.current, hs₁₃.current, hs₁₂.current, hc₁₀])
-    (by rw [hs₁₄.threads, hs₁₃.threads, hs₁₂.threads, ht₁₀]; decide)
-    hq₁₄ fun _ m₁₅ r₁₅ _ _ ho₁₅ hq₁₅ hs₁₅ => ?_)
-  refine WP.bind (WP.callMC_fownedS (by fsym : FTTriple _ _ _) ho₁₅
-    (by rw [hs₁₅.current, hs₁₄.current, hs₁₃.current, hs₁₂.current, hc₁₀])
-    (by rw [hs₁₅.threads, hs₁₄.threads, hs₁₃.threads, hs₁₂.threads, ht₁₀]; decide)
-    hq₁₅ fun _ m₁₆ r₁₆ _ _ ho₁₆ hq₁₆ hs₁₆ => ?_)
-  have he : r₁₆.heap = FHeap.empty := hq₁₆.1
-  refine WP.pure' ⟨hout, ho₁₆.heap_empty (fun u _ => ?_) (Res.owned_eq_empty fheap_empty_mem)⟩
+  obtain ⟨rec, -, -, hm'⟩ := Proto.join_eq hj
+  rw [hown0, hown1] at ho
+  exact ⟨rT, s, d, hout, by rw [hm'], by rw [hm']; simp [hsz], ho, ⟨rG, rT, hdisj, rfl, hG, hTA⟩⟩
+
+/-- `main`'s end: its part is empty after the frees, the task gave its part back at the join and
+no other thread owns anything, so no byte is live. -/
+theorem freed {G : ThreadId → Gh} {m₀ m : Mem} {rG r : Res} {W : Words} {g : Ptr}
+    (hi : proto.inv G m₀) (hg : G 0 = .main .join rG W g)
+    (ho : FOwned (upd (upd (ownOf G m₀) 1 rnil) 0 r) rO m) (he : FAssn.emp r) : Freed m := by
+  have hi : Inv G m₀ := hi
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [hg] at h0; cases h0
+  obtain ⟨-, -, -, hn⟩ := hsh
+  refine ho.heap_empty (fun u _ => ?_) (Res.owned_eq_empty rfl)
   by_cases h0 : u = 0
-  · subst h0; rw [upd_self]; exact Res.owned_eq_empty he (by rw [hq₁₆.2.2]; rfl)
-  · simp only [upd_upd]
-    rw [upd_ne _ _ h0]
+  · subst h0; rw [upd_self]; exact Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl)
+  · rw [upd_ne _ _ h0]
     by_cases h1 : u = 1
     · subst h1; rw [upd_self]; exact Res.owned_eq_empty rfl
     · rw [upd_ne _ _ h1]
-      simp [ownOf, hn₉ u (by unfold ThreadId at *; omega), Gh.res]
+      simp [ownOf, hn u (by unfold ThreadId at *; omega), Gh.res]
       exact Res.owned_eq_empty rfl
+
+/-- `main`, from the start facts (`FOwned.start0_facts`), as one `fsym` walk. -/
+set_option maxHeartbeats 4000000 in
+theorem main_spec (n : Nat) :
+    proto.WP 0 cancelClient QM (fun _ => .none) { ({} : Mem) with current := 0 } n := by
+  have := FOwned.start0_facts (σ := ({} : Mem).place) (m := ({} : Mem)) rfl
+  have hgr : ({} : Mem).groups = #[] := rfl
+  unfold cancelClient
+  fsym [word_init, FTriple.allocStackDrop, inv_start, WP.groupAsyncC, inv_spawn, groupCancelC,
+    wp_take, WP.liftMem_pure (requestCancel_run _ _), inv_cancel, List.forIn_toArray, List.forIn_cons, List.forIn_nil,
+    inv_join, WP.liftMem_pure (dropCancels_run _ _), FOwned.keep, word_load, enc_u32, freed, QM,
+    Mem.Aux, not_strict, Words.A, StateT.run'_eq]
 
 /-! ## The results -/
 
