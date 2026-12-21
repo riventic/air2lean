@@ -7,8 +7,8 @@ import Proofs.Lists.GrowthCases
 Each case instantiates `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with its own generated
 module (`Proofs/Lists/Open/V…/H_…/Gen.lean`): the environment's allocator entries of its `Ext`
 (`extEnv`), its growth code (`Proofs/Lists/GrowthCases.lean`, exact on a full list: from the
-capacity on Zig 0.14.1 and 0.15.2, from the new length on 0.16.0 and 0.17.1) with the rule for its call, and
-the instance text between the `case instances` markers, which `scripts/gen-integrity.py
+capacity on Zig 0.14.1 and 0.15.2, from the new length on 0.16.0 and 0.17.1) with the rule for its
+call, and the instance text between the `case instances` markers, which `scripts/gen-integrity.py
 write-instances` generates from the public instance (`Proofs/Lists/Append.lean`): `fsym` walks
 each case's own code. The case theorems `append_cap_spec`, `append_bounded` and `append_spec` are
 the structure's theorems of the case's instance.

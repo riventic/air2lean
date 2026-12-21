@@ -1468,8 +1468,7 @@ def translation_file(namespace):
 def derive_names(block, source, target, where, std_names={}):
     """`block`, checked over the translation `source`, made to name the same code in the
     translation `target` (`NUMBERED_EXIT` above; `std_names`: `STD_NAMES` of the target's version).
-    Fails closed: a generated name that `target` lacks under both names, an
-    exit type or helper family of another shape, or an exit `.c` whose type the block does not name
+    Fails closed: a generated name that `target` lacks under both names, an exit type or helper family of another shape, or an exit `.c` whose type the block does not name
     (or names several of, with different counterparts) is an error, never a guess."""
     if source.path == target.path:
         return block
@@ -1598,8 +1597,8 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
 
 def derived(source, gen, read_translation, where, std_names={}):
     """A source `(block, its translation, renames)` made to name the code of the translation
-    `gen`: `derive_names` (with `std_names`), then the module's renames (complete identifiers, with primes and
-    suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
+    `gen`: `derive_names` (with `std_names`), then the module's renames (complete identifiers, with
+    primes and suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
     text, source_gen, renames = source
     if source_gen is not None and gen is not None:
         text = derive_names(text, read_translation(source_gen), read_translation(gen), where, std_names)

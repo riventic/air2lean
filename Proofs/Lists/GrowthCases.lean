@@ -7,8 +7,8 @@ import Proofs.Lists.Open.V0_17_1.H_6c696e7578.Gen
 /-!
 # Exact growth on a full list for each translated allocator client
 
-The 0.14.1 and 0.15.2 loops return after one step on these inputs (`loop_step`). The later translations compute
-the same saturating arithmetic directly on the requested length.
+The 0.14.1 and 0.15.2 loops return after one step on these inputs (`loop_step`). The later
+translations compute the same saturating arithmetic directly on the requested length.
 -/
 
 namespace Lists.Append.Growth
@@ -25,7 +25,8 @@ def linux0141 : Code where
       (body := array_list_ArrayListAlignedUnmanaged_u32_null_growCapacity.loop4 n)
       (again := array_list_ArrayListAlignedUnmanaged_u32_null_growCapacity.again4)
       (fun h => by
-        simp [array_list_ArrayListAlignedUnmanaged_u32_null_growCapacity.loop4, Zig.divTrunc, Zig.add, bump_safe, Zig.ge, Zig.le, h])
+        simp [array_list_ArrayListAlignedUnmanaged_u32_null_growCapacity.loop4, Zig.divTrunc,
+          Zig.add, bump_safe, Zig.ge, Zig.le, h])
       fun _ => rfl
     unfold array_list_ArrayListAlignedUnmanaged_u32_null_growCapacity
     simp [hloop]
@@ -41,7 +42,8 @@ def linux0152 : Code where
       (body := array_list_Aligned_u32_null_growCapacity.loop4 n)
       (again := array_list_Aligned_u32_null_growCapacity.again4)
       (fun h => by
-        simp [array_list_Aligned_u32_null_growCapacity.loop4, Zig.divTrunc, Zig.add, bump_safe, Zig.ge, Zig.le, h])
+        simp [array_list_Aligned_u32_null_growCapacity.loop4, Zig.divTrunc, Zig.add, bump_safe,
+          Zig.ge, Zig.le, h])
       fun _ => rfl
     unfold array_list_Aligned_u32_null_growCapacity
     simp [hloop]
