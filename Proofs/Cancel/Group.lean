@@ -597,8 +597,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {
 /-- `Io.Group.async` of the task (`WP.groupAsyncC`): `main` gives the task the two words (`rW`,
 `inv_start`, `inv_spawn`) and keeps the group's stack block (`rG`). The command fixes which
 word is `status` and which is `done`. -/
-theorem wp_async {m : Mem} {n : Nat} {r : Res} {st dn g : Ptr} {As Ad Ag : Nat}
-    {ks kd kg : BlockId} {io : Io} {Q : Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
+theorem wp_async {F : IoFutexImpl Tgt} {m : Mem} {n : Nat} {r : Res} {st dn g : Ptr}
+    {As Ad Ag : Nat} {ks kd kg : BlockId} {io : Io} {Q : Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
     (hF : ((word st As 0 ks ⋆ word dn Ad 0 kd) ⋆
       (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack)) r)
@@ -608,7 +608,7 @@ theorem wp_async {m : Mem} {n : Nat} {r : Res} {st dn g : Ptr} {As Ad Ag : Nat}
     (h : ∀ rG G' m' k,
       (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) rG →
       proto.inv (upd G' 0 (.main .hint rG ⟨st, dn, As, Ad, ks, kd⟩ g)) m' → Q ((), ()) G' m' k) :
-    proto.WP 0 ((groupAsyncC g io (Tgt.worker st dn) (worker st dn) : CM Tgt Unit Unit).run ())
+    proto.WP 0 ((groupAsyncC g io (Tgt.worker st dn) (worker F st dn) : CM Tgt Unit Unit).run ())
       Q (fun _ => .none) m n := by
   obtain ⟨rW, rG, hd, hWa, hGa, hi⟩ := inv_start ho hF hsb hdb hs0 hd0 hAs hAd hth hgr
   refine WP.groupAsyncC fun k _ => ⟨_, hi, fun G₁ m₁ hg₁ hi₁ =>
