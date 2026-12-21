@@ -380,6 +380,14 @@ def token(name: str) -> re.Pattern:
     return re.compile(r"(?<![A-Za-z0-9_'])" + re.escape(name) + r"(?![A-Za-z0-9_'])")
 
 
+def imports_file(text: str, path: Path) -> bool:
+    """Whether `text` imports the module of the file `path` (an import whose components are the
+    last components of `path` without its suffix)."""
+    parts = path.with_suffix("").parts
+    return any(tuple(name.split(".")) == parts[-len(name.split(".")):]
+               for name in re.findall(r"^import\s+(\S+)", text, re.M))
+
+
 def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, ...] | list[str] = ()) -> int:
     """`primary` with each OLD replaced by its NEW (all at once, so substitutions never chain).
     A primary that already names a NEW (the 0.17.1 model importing the 0.16.0 translation) would
@@ -406,10 +414,11 @@ def instance(primary: Path, substs: list[str], write: bool, renames: tuple[str, 
     text = combined.sub(lambda m: mapping[m.group(0)], text)
     path = combined.sub(lambda m: mapping[m.group(0)].replace(".", "/"), path)
     target = Path(path)
-    # The values that differ between the instances: the primary's sibling EXPECTED, written for
-    # each instance (never an instance). Each instance states its own, not the primary's renamed.
+    # The values that differ between the instances: the primary's sibling EXPECTED, which the
+    # primary imports, written for each instance (never an instance). Each instance states its
+    # own, not the primary's renamed. Another primary of the directory does not read them.
     expected = primary.with_name(EXPECTED)
-    if expected.is_file():
+    if expected.is_file() and imports_file(primary.read_text(encoding="utf-8"), expected):
         own = target.with_name(EXPECTED)
         renamed = combined.sub(lambda m: mapping[m.group(0)], expected.read_text(encoding="utf-8"))
         if not own.is_file():
