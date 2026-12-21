@@ -784,6 +784,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [evalMem, loadAs, loadInt, alignTo, ptrOfAddr, addrOf] <;>
   repeat' (first
+    | (with_reducible apply mok_bind; intro _)
     | with_reducible exact mok_errCodeAt _ _ _ _
     | with_reducible exact mok_tryPayloadAt _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
