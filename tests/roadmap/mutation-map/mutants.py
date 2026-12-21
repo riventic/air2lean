@@ -175,14 +175,16 @@ MUTANTS = {
     # F05: a per-version theorem (e.g. `op128_spec_full`) needs a check result against each
     # version's own translation (`tests/golden/<v>/<ex>/Gen.lean`), not only the committed one.
     'theorem-inventory-version-translation-collapsed': (
-        'scripts/theorem-inventory.py', '        if not (root / default).is_file():\n',
-        '        if True:\n', THEOREMS, 'ti',
+        'scripts/theorem-inventory.py',
+        "        result.append({'zig': case.version, 'target': case.host, 'gen': case.path})\n",
+        "        result.append({'zig': case.version, 'target': case.host, 'gen': f'Proofs/{family_name(example)}/Gen.lean'})\n",
+        THEOREMS, 'ti',
         ('FixtureTests.test_translations_follow_check_sh',)),
     # D02: a recorded check result goes stale when an imported proof source changes.
     'theorem-inventory-stale-proof-accepted': (
         'scripts/theorem-inventory.py',
-        "            return run.get('sources', {}).get(module) == _sha256(source, info.st_mtime_ns, info.st_size)\n",
-        '            return True\n', THEOREMS, 'ti',
+        "        return run.get('sources', {}).get(module) == _sha256(source, info.st_mtime_ns, info.st_size)\n",
+        '        return True\n', THEOREMS, 'ti',
         ('FixtureTests.test_edited_proof_or_translation_is_stale',)),
     # D02: a document must not say "every schedule" of a single-schedule theorem.
     'theorem-inventory-narrow-claim-accepted': (

@@ -8,7 +8,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shlex
 import stat
 import subprocess
 import sys
@@ -27,11 +26,40 @@ REGEN_SPEC = importlib.util.spec_from_file_location('inventory_regen', ROOT / 's
 regen = importlib.util.module_from_spec(REGEN_SPEC)
 REGEN_SPEC.loader.exec_module(regen)
 
+# The 0.15.2 Linux golden of `demo` is checked by the case theorem of `Demo.f_spec`
+# (`derived_case`): the same statement over the case's own committed translation.
+CASE = 'Demo.CaseContracts.V0_15_2.H_6c696e7578'
+CASE_GEN = 'Proofs/Demo/Gen/V0_15_2/H_6c696e7578/Gen.lean'
+CASE_GEN_MODULE = 'Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen'
+CASE_NS = 'Demo.Gen.V0_15_2.H_6c696e7578'
+CASE_PROOFS = 'Proofs/Demo/ProofsCases.lean'
+CASE_MODULE = 'Proofs.Demo.ProofsCases'
+
+
+def profile_line(zig, triple='x86_64-linux-musl'):
+    return ti.PROFILE_PREFIX + json.dumps({'profile': {'zig_version': zig, 'target_triple': triple}}) + '\n'
+
+
+def case_files(statement='f x = x', theorems=('f_spec',), zig='0.15.2', opened=CASE_NS, body=''):
+    """The 0.15.2 Linux case of `demo`: its committed translation and `Proofs.Demo.ProofsCases`
+    with the case theorems of `Proofs.Demo.Proofs` (the same statements in the case's namespace,
+    which opens the case's translation). Nothing of it is in the list."""
+    return {
+        CASE_GEN: f'{profile_line(zig)}namespace {CASE_NS}\ndef f (x : Nat) : Nat := x + 0\nend {CASE_NS}\n',
+        CASE_PROOFS: (f'import {CASE_GEN_MODULE}\nnamespace {CASE}\n'
+                      + (f'open {opened}\n' if opened else '') + body
+                      + ''.join(f'theorem {name} (x : Nat) : {statement} := rfl\n' for name in theorems)
+                      + f'end {CASE}\n'),
+    }
+
+
 FILES = {
     'lean-toolchain': 'fixture-toolchain\n',
     'compatibility.json': json.dumps({'zig': {'versions': [{'version': '0.16.0'}, {'version': '0.15.2'}]}}),
     'examples/demo/demo.zig': '',
+    'examples/conc/conc.zig': '',
     'examples/conc/zig-versions': '0.16.0\n',
+    **case_files(),
     'Proofs/Demo/Gen.lean': 'namespace Demo\ndef f (x : Nat) : Nat := x\nend Demo\n',
     'tests/golden/0.15.2/demo/Gen.lean': 'namespace Demo\ndef f (x : Nat) : Nat := x + 0\nend Demo\n',
     'Proofs/Demo/Proofs.lean': '''\
@@ -109,10 +137,6 @@ class Fixture:
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.root / rel).write_text(json.dumps(data))
 
-    def track_files(self):
-        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
-        subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True)
-
     def producer(self):
         return {'path': str(self.lake), 'sha256': hashlib.sha256(self.lake.read_bytes()).hexdigest(),
                 'bytes': self.lake.stat().st_size}
@@ -125,9 +149,7 @@ class Fixture:
             if prepare:
                 command = build.invocation(self.lake)
             observer = {'path': '/fixture/observer', 'sha256': 'e' * 64, 'bytes': 1}
-            tools = [self.producer() if build.kind == 'lake' else observer, observer, observer]
-            if build.kind == 'swap':
-                tools.append(self.producer())
+            tools = [self.producer(), observer, observer]
         except ti.Error:
             pass  # Malformed commands remain malformed for rejection controls.
         log = self.root.parent / f'{name}.log'
@@ -153,36 +175,13 @@ class Fixture:
             raise AssertionError(f'{argv}: exit {status}, wanted {code}')
 
     def record_all(self):
-        """The committed translations (both versions of conc/demo) and the 0.15.2 demo golden."""
+        """The one committed run: every module over its own translation, the 0.15.2 demo golden
+        through its case module."""
         self.record('committed', '0.16.0', *self.guard('committed', ['lake', 'build', 'Proofs'], 'Build completed\n'))
-        swap = 'tests/golden/0.15.2/demo/Gen.lean'
-        digest = hashlib.sha256((self.root / swap).read_bytes()).hexdigest()
-        self.record('0.15.2-linux', '0.15.2', *self.guard(
-            'demo', ['python3', str(self.root / 'scripts/theorem-inventory.py'), 'swap-build',
-                     '--swap', f'demo={swap}', '--', 'Proofs.Demo.Proofs'],
-            f'{ti.SWAP_PREFIX}demo {swap} {digest}\nBuild completed\n'))
         ti.check(self.root, write=True)
 
     def errors(self):
         return ti.check(self.root)
-
-    @contextlib.contextmanager
-    def fake_lake(self, exit_code=0):
-        """Observe check-tree bytes without elaborating Lean or qualifying a proof."""
-        bin_dir = self.root.parent / 'bin'
-        bin_dir.mkdir(exist_ok=True)
-        seen = self.root.parent / 'seen'
-        seen.unlink(missing_ok=True)
-        self.lake.write_text(f'#!/bin/sh\ncat Proofs/Demo/Gen.lean > {shlex.quote(str(seen))}\nexit {exit_code}\n')
-        shadow = bin_dir / 'lake'
-        shadow.write_text(f'#!/bin/sh\ntouch {shlex.quote(str(self.root.parent / "shadow-called"))}\nexit 97\n')
-        shadow.chmod(shadow.stat().st_mode | stat.S_IEXEC)
-        old_path = os.environ['PATH']
-        os.environ['PATH'] = f'{bin_dir}{os.pathsep}{old_path}'
-        try:
-            yield seen
-        finally:
-            os.environ['PATH'] = old_path
 
 
 class FixtureTests(unittest.TestCase):
@@ -233,8 +232,8 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual([call.args[0] for call in guarded], ['inventory-' + name for name in order])
         for call, name in zip(guarded, order):
             command = call.args[1]
-            self.assertEqual(ti.parse_build_command(self.fx.root, command, lake=str(self.fx.lake)).swaps,
-                             plan[name]['swaps'])
+            self.assertEqual(ti.parse_build_command(self.fx.root, command, lake=str(self.fx.lake)).modules,
+                             plan[name]['modules'])
         records = [mock.call([regen.PY, '-B', 'scripts/theorem-inventory.py', 'record', '--run', name,
                               '--zig', plan[name]['zig'], '--target', plan[name]['target'],
                               '--guard-report', 'report.json', '--guard-log', 'guard.log'])
@@ -264,24 +263,8 @@ class FixtureTests(unittest.TestCase):
                                  '--guard-report', str(report), '--guard-log', str(log)], code=1)
         self.assertEqual(self.fx.load()['runs'], inv['runs'])
 
-    def assertSwapRejected(self, spec, fragment):
-        command = ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'),
-                   'swap-build', '--swap', spec, '--', 'Proofs.Demo.Proofs']
-        error = io.StringIO()
-        with contextlib.redirect_stderr(error):
-            self.fx.assert_main(command[2:], code=1)
-        self.assertIn(fragment, error.getvalue())
-        alias, _, source = spec.partition('=')
-        report, log = self.fx.guard('bad-swap', command,
-                                   f'{ti.SWAP_PREFIX}{alias} {source} {"0" * 64}\n')
-        error = io.StringIO()
-        with contextlib.redirect_stderr(error):
-            self.fx.assert_main(['record', '--run', 'bad-swap', '--zig', '0.15.2',
-                                 '--guard-report', str(report), '--guard-log', str(log)], code=1)
-        self.assertIn(fragment, error.getvalue())
-        self.assertEqual(self.fx.load()['runs'], {})
-
     def test_translations_follow_check_sh(self):
+        ti.golden_cases.cache_clear()
         self.assertEqual(ti.translations(self.fx.root, 'demo'), [
             {'zig': '0.16.0', 'target': 'linux', 'gen': 'Proofs/Demo/Gen.lean'},
             {'zig': '0.15.2', 'target': 'linux', 'gen': 'tests/golden/0.15.2/demo/Gen.lean'}])
@@ -289,8 +272,19 @@ class FixtureTests(unittest.TestCase):
         darwin = self.fx.root / 'tests/golden/0.16.0/conc/Gen-darwin.lean'
         darwin.parent.mkdir(parents=True)
         darwin.write_text('x')
+        ti.golden_cases.cache_clear()
         self.assertEqual(ti.translations(self.fx.root, 'conc')[1],
                          {'zig': '0.16.0', 'target': 'darwin', 'gen': str(darwin.relative_to(self.fx.root))})
+        # A host from an AIR directory alone takes the version's golden (check.sh's order).
+        (self.fx.root / 'tests/golden/0.15.2/demo/air-linux-aarch64').mkdir()
+        (self.fx.root / 'tests/golden/0.15.2/demo/air-linux-aarch64/x.air').write_text('')
+        ti.golden_cases.cache_clear()
+        self.assertEqual(ti.translations(self.fx.root, 'demo')[2],
+                         {'zig': '0.15.2', 'target': 'linux-aarch64', 'gen': 'tests/golden/0.15.2/demo/Gen.lean'})
+        # An example is a directory with its Zig source: without it, no translation is required.
+        (self.fx.root / 'examples/conc/conc.zig').unlink()
+        ti.golden_cases.cache_clear()
+        self.assertEqual(ti.translations(self.fx.root, 'conc'), [])
 
     def test_missing_generated_inventory_fails_closed(self):
         (self.fx.root / ti.INVENTORY).unlink()
@@ -316,52 +310,66 @@ class FixtureTests(unittest.TestCase):
         self.assertError('scripts/generated.py materialize')
 
     def test_plan_is_derived_from_the_list(self):
+        # One run: each theorem's module over its own translation and each case module of its
+        # case theorems over the case's own translation. No module is built against another one.
         self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root)), {
-            'committed': {'zig': '0.16.0', 'target': 'linux', 'swaps': {},
-                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs']},
-            '0.15.2-linux': {'zig': '0.15.2', 'target': 'linux',
-                             'swaps': {'demo': 'tests/golden/0.15.2/demo/Gen.lean'},
-                             'modules': ['Proofs.Demo.Proofs']}})
+            'committed': {'zig': '0.16.0', 'target': 'linux',
+                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs', CASE_MODULE]}})
+        # An excluded translation needs no build.
+        inv = self.fx.load()
+        inv['theorems'][0]['excluded'] = [{'zig': '0.15.2', 'target': 'linux', 'reason': 'differs'}]
+        self.fx.save(inv)
+        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root))['committed']['modules'],
+                         ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs'])
+        self.assertEqual(ti.plan(self.fx.root, {'theorems': []}), {})
 
     def test_no_run_is_no_result(self):
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
         self.assertError('Conc.main_spec: no current check result for 0.16.0/linux')
 
     def test_recorded_runs_pass(self):
         self.fx.record_all()
         self.assertEqual(self.fx.errors(), [])
-        run = self.fx.load()['runs']['0.15.2-linux']
-        self.assertEqual(run['modules'], ['Proofs.Demo.Proofs'])
-        self.assertEqual(run['gens']['demo']['path'], 'tests/golden/0.15.2/demo/Gen.lean')
-        self.assertEqual(run['command'][1], 'scripts/theorem-inventory.py')
+        runs = self.fx.load()['runs']
+        self.assertEqual(list(runs), ['committed'])
+        run = runs['committed']
+        self.assertIn(CASE_MODULE, run['modules'])
+        self.assertEqual(run['gens']['demo']['path'], 'Proofs/Demo/Gen.lean')
+        self.assertEqual(run['gens'][CASE_GEN_MODULE]['path'], CASE_GEN)
+        self.assertEqual(run['command'], [str(self.fx.lake), 'build', 'Proofs'])
         doc = (self.fx.root / ti.DOC).read_text()
         self.assertIn('`Demo.f_spec`', doc)
-        self.assertIn('0.15.2/linux: pass, run `0.15.2-linux`', doc)
+        self.assertIn('0.16.0/linux: pass, run `committed`', doc)
+        self.assertIn(f'0.15.2/linux: pass via `{CASE}.f_spec`, run `committed`', doc)
 
     def test_retained_translation(self):
         # A theorem over a retained translation (`gen`): only that file, its version from the
         # profile record; a run records it under its module, and an edit makes the run stale.
-        profile = {'profile': {'zig_version': '0.17.1', 'target_triple': 'x86_64-linux-musl'}}
-        (self.fx.root / 'Proofs/Demo/Open.lean').write_text(
-            f'{ti.PROFILE_PREFIX}{json.dumps(profile)}\nnamespace Demo.Open\ndef g : Nat := 0\nend Demo.Open\n')
-        (self.fx.root / 'Proofs/Demo/OpenProofs.lean').write_text(
-            'import Proofs.Demo.Open\nnamespace Demo\ntheorem g_spec : Open.g = 0 := rfl\nend Demo\n')
+        (self.fx.root / 'Proofs/Demo/Iface.lean').write_text(
+            f'{profile_line("0.17.1")}namespace Demo.Iface\ndef g : Nat := 0\nend Demo.Iface\n')
+        (self.fx.root / 'Proofs/Demo/IfaceProofs.lean').write_text(
+            'import Proofs.Demo.Iface\nnamespace Demo\ntheorem g_spec : Iface.g = 0 := rfl\nend Demo\n')
         inv = self.fx.load()
-        inv['theorems'].append({'name': 'Demo.g_spec', 'module': 'Proofs.Demo.OpenProofs', 'example': 'demo',
-                                'gen': 'Proofs/Demo/Open.lean', 'scope': 'sequential', 'domain': 'g'})
+        inv['theorems'].append({'name': 'Demo.g_spec', 'module': 'Proofs.Demo.IfaceProofs', 'example': 'demo',
+                                'gen': 'Proofs/Demo/Iface.lean', 'scope': 'sequential', 'domain': 'g'})
         self.fx.save(inv)
-        self.assertError('Demo.g_spec: no current check result for 0.17.1/linux (Proofs/Demo/Open.lean)')
+        self.assertError('Demo.g_spec: no current check result for 0.17.1/linux (Proofs/Demo/Iface.lean)')
+        # Its own retained translation is the only one: no case theorem is derived for it.
+        self.assertFalse(any('Demo.g_spec' in e and 'case' in e for e in self.fx.errors()))
+        self.assertIn('Proofs.Demo.IfaceProofs',
+                      ti.plan(self.fx.root, ti.load_list(self.fx.root))['committed']['modules'])
         self.fx.record_all()
         self.assertEqual(self.fx.errors(), [])
-        self.assertEqual(self.fx.load()['runs']['committed']['gens']['Proofs.Demo.Open']['path'],
-                         'Proofs/Demo/Open.lean')
-        gen = self.fx.root / 'Proofs/Demo/Open.lean'
+        self.assertEqual(self.fx.load()['runs']['committed']['gens']['Proofs.Demo.Iface']['path'],
+                         'Proofs/Demo/Iface.lean')
+        gen = self.fx.root / 'Proofs/Demo/Iface.lean'
         gen.write_text(gen.read_text() + '\n')
         self.assertError('Demo.g_spec: no current check result for 0.17.1/linux')
         inv = self.fx.load()
         inv['theorems'][-1].update(name='Demo.f_spec', module='Proofs.Demo.Proofs')
         self.fx.save(inv)
-        self.assertError('Demo.f_spec: Proofs.Demo.Proofs does not import Proofs.Demo.Open')
+        self.assertError('Demo.f_spec: Proofs.Demo.Proofs does not import Proofs.Demo.Iface')
 
     def test_canonical_and_deeper_gen_coexist_and_invalidate_separately(self):
         profile = {'profile': {'zig_version': '0.16.0', 'target_triple': 'x86_64-linux-musl'}}
@@ -388,8 +396,7 @@ class FixtureTests(unittest.TestCase):
                          {'path': canonical, 'sha256': ti.sha256(self.fx.root / canonical)})
         self.assertEqual(run['gens'][case_module], {'path': case_path, 'sha256': ti.sha256(gen)})
         self.assertNotIn(case_module, run['sources'])
-        self.assertEqual(self.fx.load()['runs']['0.15.2-linux']['gens']['demo']['path'],
-                         'tests/golden/0.15.2/demo/Gen.lean')
+        self.assertEqual(run['gens'][CASE_GEN_MODULE], {'path': CASE_GEN, 'sha256': ti.sha256(self.fx.root / CASE_GEN)})
 
         gen.write_text(gen.read_text() + '\n')
         errors = self.fx.errors()
@@ -420,9 +427,8 @@ class FixtureTests(unittest.TestCase):
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
 
     def test_legacy_incomplete_or_foreign_deeper_gen_evidence_is_rejected(self):
-        # A check tree copies unignored untracked imports too. These are stub inventory
-        # records, including a legacy-incomplete shape, never real Lean qualification.
-        self.fx.track_files()
+        # Stub inventory records, including a legacy-incomplete shape, never real Lean
+        # qualification.
         helper_path = 'Proofs/Demo/Aux/Gen.lean'
         helper_module = 'Proofs.Demo.Aux.Gen'
         helper = self.fx.root / helper_path
@@ -430,18 +436,9 @@ class FixtureTests(unittest.TestCase):
         helper.write_text('namespace Demo.Aux\ndef g : Nat := 0\nend Demo.Aux\n')
         proof = self.fx.root / 'Proofs/Demo/Proofs.lean'
         proof.write_text(f'import {helper_module}\n' + proof.read_text())
-        with self.fx.fake_lake():
-            self.fx.assert_main(['swap-build', '--swap', 'demo=tests/golden/0.15.2/demo/Gen.lean',
-                                 '--', 'Proofs.Demo.Proofs'])
-        copied = self.fx.root / '.lake/check-tree/theorem-inventory' / helper_path
-        self.assertEqual(copied.read_bytes(), helper.read_bytes())
-        untracked = subprocess.run(['git', '-C', str(self.fx.root), 'ls-files', '--others',
-                                    '--exclude-standard'], check=True, capture_output=True, text=True).stdout
-        self.assertIn(helper_path, untracked.splitlines())
         self.fx.record_all()
         self.assertEqual(self.fx.errors(), [])
         self.assertRunCurrent('committed', True)
-        self.assertRunCurrent('0.15.2-linux', True)
         canonical_sha = ti.sha256(self.fx.root / 'Proofs/Demo/Gen.lean')
         foreign = 'tests/foreign-gen.lean'
         (self.fx.root / foreign).write_bytes(helper.read_bytes())
@@ -451,51 +448,22 @@ class FixtureTests(unittest.TestCase):
         self.fx.save(inv)
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', False)
-        self.assertReplayRuns('committed', '0.15.2-linux')
+        self.assertReplayRuns('committed')
 
         for run in inv['runs'].values():
             del run['gens'][helper_module]
         self.fx.save(inv)
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', False)
-        self.assertReplayRuns('committed', '0.15.2-linux')
+        self.assertReplayRuns('committed')
         helper.write_text(helper.read_text() + '\n')
         self.assertEqual(ti.sha256(self.fx.root / 'Proofs/Demo/Gen.lean'), canonical_sha)
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', False)
         self.fx.record_all()
         self.assertEqual(self.fx.errors(), [])
         self.assertRunCurrent('committed', True)
         self.assertReplayRuns()
-
-    def test_historical_wrong_swap_identity_is_stale_in_reader_and_regen(self):
-        self.fx.record_all()
-        canonical = 'Proofs/Demo/Gen.lean'
-        golden = 'tests/golden/0.15.2/demo/Gen.lean'
-        inv = self.fx.load()
-        old = inv['runs']['0.15.2-linux']
-        old['command'][old['command'].index('--swap') + 1] = 'Demo=' + golden
-        old['gens']['demo'] = {'path': canonical, 'sha256': ti.sha256(self.fx.root / canonical)}
-        inv['runs'] = {'legacy-mixed': old}
-        self.fx.save(inv)
-        theorem = THEOREMS[0]
-        closure = ti.closure(self.fx.root, [theorem['module']])
-        translation = ti.translations(self.fx.root, 'demo')[0]
-        self.assertIsNone(ti.current_result(self.fx.root, inv, theorem, translation, closure))
-        self.assertRunCurrent('legacy-mixed', False)
-        self.assertReplayRuns('committed', '0.15.2-linux')  # the legacy run is dropped, not replayed
-        self.assertEqual(self.fx.load()['runs']['legacy-mixed']['gens']['demo']['path'], canonical)
-
-        log = f'{ti.SWAP_PREFIX}demo {golden} {ti.sha256(self.fx.root / golden)}\n'
-        self.fx.record('fresh', '0.15.2', *self.fx.guard('fresh', old['command'], log))
-        fresh = self.fx.load()
-        self.assertEqual(ti.current_result(self.fx.root, fresh, theorem,
-                                           ti.translations(self.fx.root, 'demo')[1], closure), 'fresh')
-        self.assertRunCurrent('fresh', True)
-        self.assertReplayRuns('committed', '0.15.2-linux')  # the legacy run is dropped, not replayed
 
     def test_regen_preserves_toolchain_all_entry_hashes_and_module_membership(self):
         self.fx.record_all()
@@ -513,7 +481,6 @@ class FixtureTests(unittest.TestCase):
             self.assertFalse(regen.run_is_current(ti, run))
         (self.fx.root / 'Proofs/Demo/Extra.lean').write_text('def extra : Nat := 0\n')
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', True)
         self.assertReplayRuns('committed')
 
     def test_unsupported_recorded_commands_are_noncurrent(self):
@@ -522,6 +489,7 @@ class FixtureTests(unittest.TestCase):
         translation = ti.translations(self.fx.root, 'demo')[0]
         closure = ti.closure(self.fx.root, [theorem['module']])
         script = str(self.fx.root / 'scripts/theorem-inventory.py')
+        # The removed swap builds are among them: only a direct Lake build is a result.
         for command in (None, [], ['unknown'], ['/bin/echo', 'swap-build', '--', 'Proofs'],
                         ['python3', 'x', 'swap-build', '--', 'Proofs'],
                         ['python3', '-c', 'pass', script, 'swap-build', '--', 'Proofs'],
@@ -571,23 +539,17 @@ class FixtureTests(unittest.TestCase):
 
     def test_build_targets_use_shared_module_spelling_and_keep_path_refusal(self):
         modules = ["Proofs.Demo.Proofs'", 'Proofs.Demo.Proofs!', 'Proofs.Demo.Proofs?']
-        script = str(self.fx.root / 'scripts/theorem-inventory.py')
-        for command in ([str(self.fx.lake), 'build', *modules],
-                        ['python3', script, 'swap-build', '--lake', str(self.fx.lake), '--', *modules]):
-            with self.subTest(command=command):
-                build = ti.parse_build_command(self.fx.root, command, lake=str(self.fx.lake))
-                self.assertEqual(build.modules, modules)
-                self.assertEqual(build.swaps, {})
+        build = ti.parse_build_command(self.fx.root, [str(self.fx.lake), 'build', *modules], lake=str(self.fx.lake))
+        self.assertEqual(build.modules, modules)
         self.fx.record_all()
         theorem = THEOREMS[0]
         translation = ti.translations(self.fx.root, 'demo')[0]
         closure = ti.closure(self.fx.root, [theorem['module']])
         for module in ('Proofs..Demo', 'Proofs.Demo.', 'Proofs/Demo', '../Proofs', '/Proofs',
                        '«Proofs»', 'Próofs', 'Proofs Other', 'Proofs\nimport Evil'):
-            for command in ([str(self.fx.lake), 'build', module],
-                            ['python3', script, 'swap-build', '--lake', str(self.fx.lake), '--', module]):
-                with self.subTest(command=command):
-                    self.assertBuildCommandRejected(command, 'invalid-target', theorem, translation, closure)
+            command = [str(self.fx.lake), 'build', module]
+            with self.subTest(command=command):
+                self.assertBuildCommandRejected(command, 'invalid-target', theorem, translation, closure)
 
     def test_no_build_records_renew_with_rebuilding_enabled(self):
         module = 'Proofs.Demo.Proofs'
@@ -600,8 +562,8 @@ class FixtureTests(unittest.TestCase):
         proof = self.fx.root / ti.module_path(module)
         proof.write_text(proof.read_text() + '\n-- source changed\n')
         self.assertRunCurrent('no-build', False)
-        calls = self.assertReplayRuns('committed', '0.15.2-linux')  # planned afresh, never `--no-build`
-        self.assertEqual(calls[0].args[1][1:], ['build', 'Proofs.Conc.Proofs', module])
+        calls = self.assertReplayRuns('committed')  # planned afresh, never `--no-build`
+        self.assertEqual(calls[0].args[1][1:], ['build', 'Proofs.Conc.Proofs', module, CASE_MODULE])
         self.assertEqual(self.fx.load()['runs']['no-build'], saved)
 
     def test_renewal_skips_modules_deleted_since_the_recording(self):
@@ -613,41 +575,47 @@ class FixtureTests(unittest.TestCase):
         proof = self.fx.root / ti.module_path('Proofs.Demo.Proofs')
         proof.write_text(proof.read_text() + '\n-- source changed\n')
         self.assertRunCurrent('committed', False)
-        calls = self.assertReplayRuns('committed', '0.15.2-linux')  # a deleted module is not planned
-        self.assertEqual(calls[0].args[1], [str(self.fx.lake), 'build', 'Proofs.Conc.Proofs', 'Proofs.Demo.Proofs'])
+        calls = self.assertReplayRuns('committed')  # a deleted module is not planned
+        self.assertEqual(calls[0].args[1], [str(self.fx.lake), 'build', 'Proofs.Conc.Proofs', 'Proofs.Demo.Proofs',
+                                            CASE_MODULE])
         # With every target gone the renewal would be a bare default-target build: refused.
         inv = self.fx.load()
         inv['runs']['committed']['command'] = [str(self.fx.lake), 'build', 'Proofs.Demo.Gone']
         self.fx.save(inv)
         self.assertReplayRejected()
 
-    def test_swapped_imports_are_recorded_and_checked_from_the_selected_source(self):
+    def test_case_translation_imports_are_recorded_and_checked(self):
+        # A case's own translation can import other `Proofs` modules: the case result is current
+        # only while they are, and the public result does not depend on them.
         helper_module = 'Proofs.Extra.Helper'
         helper = self.fx.root / ti.module_path(helper_module)
         helper.parent.mkdir(parents=True)
         helper.write_text('def helper : Nat := 0\n')
-        golden = self.fx.root / 'tests/golden/0.15.2/demo/Gen.lean'
-        golden.write_text('import ' + helper_module + '\n' + golden.read_text())
-        self.fx.record_all()  # Stub attestation only; this does not qualify a real golden.
+        gen = self.fx.root / CASE_GEN
+        first, rest = gen.read_text().split('\n', 1)
+        gen.write_text(f'{first}\nimport {helper_module}\n{rest}')
+        self.fx.record_all()  # Stub attestation only; this does not qualify a real translation.
         self.assertEqual(self.fx.errors(), [])
         inv = self.fx.load()
-        saved = inv['runs']['0.15.2-linux']
+        saved = inv['runs']['committed']
         self.assertIn(helper_module, saved['modules'])
         self.assertEqual(saved['sources'][helper_module], ti.sha256(helper))
-        theorem = THEOREMS[0]
-        translation = ti.translations(self.fx.root, 'demo')[1]
-        canonical_closure = ti.closure(self.fx.root, [theorem['module']])
-        self.assertNotIn(helper_module, canonical_closure)
-        self.assertEqual(ti.current_result(self.fx.root, inv, theorem, translation, canonical_closure), '0.15.2-linux')
+        self.assertIn(helper_module, ti.closure(self.fx.root, [CASE_MODULE]))
+        self.assertNotIn(helper_module, ti.closure(self.fx.root, [THEOREMS[0]['module']]))
         incomplete = deepcopy(inv)
-        incomplete['runs']['0.15.2-linux']['modules'].remove(helper_module)
-        self.assertIsNone(ti.current_result(self.fx.root, incomplete, theorem, translation, canonical_closure))
+        incomplete['runs']['committed']['modules'].remove(helper_module)
         with mock.patch.object(regen, 'ROOT', self.fx.root):
-            self.assertFalse(regen.run_is_current(ti, incomplete['runs']['0.15.2-linux']))
+            self.assertFalse(regen.run_is_current(ti, incomplete['runs']['committed']))
+        self.fx.save(incomplete)
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
+        self.fx.save(inv)
         helper.write_text(helper.read_text() + '-- changed dependency\n')
-        self.assertIsNone(ti.current_result(self.fx.root, inv, theorem, translation, canonical_closure))
-        self.assertRunCurrent('0.15.2-linux', False)
-        self.assertReplayRuns('committed', '0.15.2-linux')
+        errors = self.fx.errors()
+        self.assertIn(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)',
+                      errors)
+        self.assertFalse(any('0.16.0/linux' in e for e in errors), errors)
+        self.assertRunCurrent('committed', False)
+        self.assertReplayRuns('committed')
 
     def test_translation_classification_reuses_reads_and_invalidates_with_metadata(self):
         source = self.fx.root / 'Proofs/Demo/Extra.lean'
@@ -756,10 +724,13 @@ class FixtureTests(unittest.TestCase):
         with mock.patch.object(ti, 'prepare_run', wraps=ti.prepare_run) as prepare:
             rows, errors = ti.results(self.fx.root, inv)
             self.assertEqual(errors, [])
-        self.assertEqual(prepare.call_count, 2)  # all once, 0.15.2-linux once, never the failed run.
+        # `committed` once for the public and the case result, never the failed run.
+        self.assertEqual(prepare.call_count, 1)
         self.assertTrue(all(call.args[1]['outcome'] == 'success' for call in prepare.call_args_list))
         self.assertEqual(rows[0]['checks'][0]['run'], 'committed')
-        self.assertEqual(rows[0]['checks'][1]['run'], '0.15.2-linux')
+        self.assertEqual(rows[0]['checks'][1], {'zig': '0.15.2', 'target': 'linux',
+                                                'gen': 'tests/golden/0.15.2/demo/Gen.lean',
+                                                'case': f'{CASE}.f_spec', 'run': 'committed'})
         theorem = THEOREMS[0]
         tr = ti.translations(self.fx.root, 'demo')[0]
         closure = ti.closure(self.fx.root, [theorem['module']])
@@ -769,8 +740,6 @@ class FixtureTests(unittest.TestCase):
             self.assertIsNone(ti.current_result(self.fx.root, inv, theorem, tr, closure))
         self.assertEqual(prepare.call_count, 2)
 
-
-
     def test_unimported_gen_drift_is_theorem_current_but_whole_run_stale(self):
         unused = self.fx.root / 'Proofs/Unused/Gen.lean'
         unused.parent.mkdir()
@@ -779,43 +748,38 @@ class FixtureTests(unittest.TestCase):
         unused.write_text('def unrelated : Nat := 1\n')
         self.assertEqual(self.fx.errors(), [])
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', True)
         self.assertReplayRuns('committed')
 
-    def test_direct_and_nested_producer_capture_positions(self):
-        commands = (['lake', 'build', 'Proofs'],
-                    ['python3', 'scripts/theorem-inventory.py', 'swap-build', 'Proofs'])
-        for command in commands:
-            with self.subTest(command=command):
-                report, log = self.fx.guard('producer', command, '')
-                good = json.loads(report.read_text())
-                index = 0 if command[0] == 'lake' else 3
-                for mutation in ('missing', 'path', 'hash', 'bytes', 'position', 'pin', 'command'):
-                    bad = deepcopy(good)
-                    if mutation == 'missing':
-                        del bad['tools']
-                    elif mutation in ('path', 'hash', 'bytes'):
-                        key = 'sha256' if mutation == 'hash' else mutation
-                        bad['tools'][index][key] = {'path': '/foreign/lake', 'sha256': '0' * 64, 'bytes': 0}[key]
-                    elif mutation == 'position':
-                        bad['tools'] = ([good['tools'][1]] * 3 + [self.fx.producer()]
-                                        if index == 0 else [self.fx.producer(), *good['tools'][1:3]])
-                    elif mutation == 'pin':
-                        bad['pins'][0]['sha256'] = '0' * 64
-                    else:
-                        bad['requested_command'] = ['/bin/echo', 'success']
-                    report.write_text(json.dumps(bad))
-                    with self.subTest(mutation=mutation), contextlib.redirect_stderr(io.StringIO()):
-                        self.fx.assert_main(['record', '--run', 'bad-producer', '--zig', '0.16.0',
-                                             '--guard-report', str(report), '--guard-log', str(log)], code=1)
-                    self.assertNotIn('bad-producer', self.fx.load()['runs'])
-                report.write_text(json.dumps(good))
-                self.fx.record('producer', '0.16.0', report, log)
-                run = self.fx.load()['runs']['producer']
-                self.assertEqual(run['producer'], self.fx.producer())
-                build = ti.parse_build_command(self.fx.root, run['command'], lake=ti.producer_path(run))
-                self.assertEqual(build.lake, str(self.fx.lake))
-                self.assertRunCurrent('producer', True)
+    def test_direct_producer_capture_position(self):
+        command = ['lake', 'build', 'Proofs']
+        report, log = self.fx.guard('producer', command, '')
+        good = json.loads(report.read_text())
+        for mutation in ('missing', 'path', 'hash', 'bytes', 'position', 'pin', 'command'):
+            bad = deepcopy(good)
+            if mutation == 'missing':
+                del bad['tools']
+            elif mutation in ('path', 'hash', 'bytes'):
+                key = 'sha256' if mutation == 'hash' else mutation
+                bad['tools'][0][key] = {'path': '/foreign/lake', 'sha256': '0' * 64, 'bytes': 0}[key]
+            elif mutation == 'position':
+                # The producer is the guard's first capture (the command's executable), nowhere else.
+                bad['tools'] = [good['tools'][1]] * 3 + [self.fx.producer()]
+            elif mutation == 'pin':
+                bad['pins'][0]['sha256'] = '0' * 64
+            else:
+                bad['requested_command'] = ['/bin/echo', 'success']
+            report.write_text(json.dumps(bad))
+            with self.subTest(mutation=mutation), contextlib.redirect_stderr(io.StringIO()):
+                self.fx.assert_main(['record', '--run', 'bad-producer', '--zig', '0.16.0',
+                                     '--guard-report', str(report), '--guard-log', str(log)], code=1)
+            self.assertNotIn('bad-producer', self.fx.load()['runs'])
+        report.write_text(json.dumps(good))
+        self.fx.record('producer', '0.16.0', report, log)
+        run = self.fx.load()['runs']['producer']
+        self.assertEqual(run['producer'], self.fx.producer())
+        build = ti.parse_build_command(self.fx.root, run['command'], lake=ti.producer_path(run))
+        self.assertEqual(build.lake, str(self.fx.lake))
+        self.assertRunCurrent('producer', True)
 
         for command in (['lake', 'build', 'Proofs'],
                         ['/foreign/toolchain/bin/lake', 'build', 'Proofs'],
@@ -833,19 +797,13 @@ class FixtureTests(unittest.TestCase):
         for run in inv['runs'].values():
             del run['producer']
         inv['runs']['committed']['command'] = ['lake', 'build', 'Proofs']
-        inv['runs']['0.15.2-linux']['command'] = [
-            'python3', 'scripts/theorem-inventory.py', 'swap-build', '--swap',
-            'Demo=./tests/golden/0.15.2/demo/Gen.lean', 'Proofs.Demo.Proofs']
         self.fx.save(inv)
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
         self.assertRunCurrent('committed', False)
-        self.assertRunCurrent('0.15.2-linux', False)
-        calls = self.assertReplayRuns('committed', '0.15.2-linux')
-        self.assertEqual(calls[0].args[1], [str(self.fx.lake), 'build', 'Proofs.Conc.Proofs', 'Proofs.Demo.Proofs'])
-        nested = ti.parse_build_command(self.fx.root, calls[1].args[1])
-        self.assertEqual(nested.lake, str(self.fx.lake))
-        self.assertEqual(nested.swaps, {'demo': 'tests/golden/0.15.2/demo/Gen.lean'})
-        self.assertEqual(calls[1].kwargs['tools'], [self.fx.lake])
+        calls = self.assertReplayRuns('committed')
+        self.assertEqual(calls[0].args[1], [str(self.fx.lake), 'build', 'Proofs.Conc.Proofs', 'Proofs.Demo.Proofs',
+                                            CASE_MODULE])
         self.assertEqual(self.fx.load(), inv)  # A mocked rebuild never qualifies or rewrites old success.
 
     def test_cross_host_producer_paths_are_structural_and_replay_is_local(self):
@@ -877,7 +835,6 @@ class FixtureTests(unittest.TestCase):
             self.assertEqual(ti.check(self.fx.root, write=True), [])
             self.assertEqual(self.fx.errors(), [])
             self.assertRunCurrent('committed', True)
-            self.assertRunCurrent('0.15.2-linux', True)
             self.assertReplayRuns()
         self.assertEqual(self.lake_resolver.call_count, resolves)
         theorem = THEOREMS[0]
@@ -901,46 +858,18 @@ class FixtureTests(unittest.TestCase):
                     translation, closure))
         proof = self.fx.root / 'Proofs/Demo/Proofs.lean'
         proof.write_text(proof.read_text() + '\n')
-        calls = self.assertReplayRuns('committed', '0.15.2-linux')
+        calls = self.assertReplayRuns('committed')
         for call in calls:
             self.assertEqual(ti.parse_build_command(self.fx.root, call.args[1], lake=str(self.fx.lake)).lake,
                              str(self.fx.lake))
             self.assertNotIn(foreign, call.args[1])
 
-    def test_swap_build_executes_selected_lake_despite_shadowed_path(self):
-        self.fx.track_files()
-        with self.fx.fake_lake() as seen:
-            self.fx.assert_main(['swap-build', '--lake', str(self.fx.lake), '--swap',
-                                 'demo=tests/golden/0.15.2/demo/Gen.lean', 'Proofs.Demo.Proofs'])
-            self.assertEqual(seen.read_bytes(), (self.fx.root / 'tests/golden/0.15.2/demo/Gen.lean').read_bytes())
-            self.assertFalse((self.fx.root.parent / 'shadow-called').exists())
-            with contextlib.redirect_stderr(io.StringIO()):
-                self.fx.assert_main(['swap-build', '--lake', str(self.fx.root.parent / 'bin/lake'),
-                                     'Proofs.Demo.Proofs'], code=1)
-            self.assertFalse((self.fx.root.parent / 'shadow-called').exists())
-
-    def test_swap_build_alias_uses_physical_check_tree_helper(self):
-        self.fx.track_files()
-        alias_dir = self.fx.root.parent / 'external-alias'
-        alias_dir.mkdir()
-        alias = alias_dir / 'inventory.py'
-        alias.symlink_to(Path(ti.__file__).resolve())
-        (alias_dir / 'check-tree.py').write_text('raise AssertionError("alias-side helper executed")\n')
-        committed = self.fx.root / 'Proofs/Demo/Gen.lean'
-        before = committed.read_bytes()
-        with mock.patch.object(ti, '__file__', str(alias)), self.fx.fake_lake() as seen:
-            self.fx.assert_main(['swap-build', '--lake', str(self.fx.lake), '--swap',
-                                 'demo=tests/golden/0.15.2/demo/Gen.lean', 'Proofs.Demo.Proofs'])
-            self.assertEqual(seen.read_bytes(), (self.fx.root / 'tests/golden/0.15.2/demo/Gen.lean').read_bytes())
-        self.assertEqual(committed.read_bytes(), before)
-        self.assertFalse((self.fx.root.parent / 'shadow-called').exists())
-
     def test_canonical_and_deeper_gen_keep_separate_keys_and_dependency_hashes(self):
-        module = 'Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen'
+        module = 'Proofs.Demo.Gen.V0_14_1.H_6c696e7578.Gen'
         path = self.fx.root / ti.module_path(module)
         path.parent.mkdir(parents=True)
-        profile = {'profile': {'zig_version': '0.15.2', 'target_triple': 'x86_64-linux-musl'}}
-        path.write_text(ti.PROFILE_PREFIX + json.dumps(profile) + '\nnamespace Demo.Gen.V0_15_2.H_6c696e7578\ndef f : Nat := 0\nend Demo.Gen.V0_15_2.H_6c696e7578\n')
+        path.write_text(profile_line('0.14.1') + 'namespace Demo.Gen.V0_14_1.H_6c696e7578\ndef f : Nat := 0\n'
+                        'end Demo.Gen.V0_14_1.H_6c696e7578\n')
         proof = self.fx.root / 'Proofs/Demo/Proofs.lean'
         proof.write_text('import ' + module + '\n' + proof.read_text())
         self.fx.record_all()
@@ -950,10 +879,10 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(run['gens'][module]['path'], str(ti.module_path(module)))
         self.assertNotIn(module, run['sources'])
         path.write_text(path.read_text() + '\n')
-        self.assertError('Demo.f_spec: no current check result')
+        self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
 
     def test_incomplete_or_foreign_deeper_gen_cannot_borrow_the_canonical_key(self):
-        module = 'Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen'
+        module = 'Proofs.Demo.Gen.V0_14_1.H_6c696e7578.Gen'
         path = self.fx.root / ti.module_path(module)
         path.parent.mkdir(parents=True)
         path.write_text('namespace Demo.Case\ndef f : Nat := 0\nend Demo.Case\n')
@@ -965,7 +894,7 @@ class FixtureTests(unittest.TestCase):
         for run in inv['runs'].values():
             run['gens'].pop(module, None)
         self.fx.save(inv)
-        self.assertError('Demo.f_spec: no current check result')
+        self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
 
         self.fx.record_all()
         inv = self.fx.load()
@@ -973,75 +902,100 @@ class FixtureTests(unittest.TestCase):
             if module in run['gens']:
                 run['gens'][module]['path'] = 'Proofs/Demo/Gen.lean'
         self.fx.save(inv)
-        self.assertError('Demo.f_spec: no current check result')
+        self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
 
     def test_one_version_missing(self):
-        self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'ok\n'))
+        # A build without the case module checks the public translation only.
+        self.fx.record('committed', '0.16.0', *self.fx.guard(
+            'committed', ['lake', 'build', 'Proofs.Conc.Proofs', 'Proofs.Demo.Proofs'], 'ok\n'))
         errors = self.fx.errors()
-        self.assertTrue(any('Demo.f_spec: no current check result for 0.15.2/linux' in e for e in errors))
+        self.assertIn(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)', errors)
         self.assertFalse(any('0.16.0/linux' in e for e in errors), errors)
 
     def test_failed_run_is_no_result(self):
         self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'error\n',
                                                        outcome='child_failed', exit_code=1))
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
+        self.assertError('Demo.f_spec: no current check result for 0.15.2/linux')
 
     def test_edited_proof_or_translation_is_stale(self):
         self.fx.record_all()
         path = self.fx.root / 'Proofs/Demo/Proofs.lean'
         path.write_text(path.read_text() + '\n')
         self.assertError('Demo.f_spec: no current check result for 0.16.0/linux')
-        self.fx.record_all()
-        gen = self.fx.root / 'tests/golden/0.15.2/demo/Gen.lean'
-        gen.write_text(gen.read_text() + '\n')
-        self.assertError('Demo.f_spec: no current check result for 0.15.2/linux')
+        for edited in (CASE_GEN, CASE_PROOFS):
+            with self.subTest(edited=edited):
+                self.fx.record_all()
+                self.assertEqual(self.fx.errors(), [])
+                gen = self.fx.root / edited
+                gen.write_text(gen.read_text() + '\n')
+                errors = self.fx.errors()
+                self.assertIn(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)',
+                              errors)
+                self.assertFalse(any('0.16.0/linux' in e for e in errors), errors)
 
     def test_excluded_translation_needs_a_reason_and_a_translation(self):
+        self.case_fixture(theorems=())
         inv = self.fx.load()
         inv['theorems'][0]['excluded'] = [{'zig': '0.15.2', 'target': 'linux', 'reason': 'differs'}]
         self.fx.save(inv)
-        self.assertFalse(any('Demo.f_spec: no current check result for 0.15.2' in e for e in self.fx.errors()))
+        self.assertFalse(any('Demo.f_spec' in e and '0.15.2' in e for e in self.fx.errors()), self.fx.errors())
         inv['theorems'][0]['excluded'] = [{'zig': '0.14.1', 'target': 'linux', 'reason': 'x'}]
         self.fx.save(inv)
         self.assertError('Demo.f_spec: excludes 0.14.1/linux, which is not a translation')
 
-    CASE = 'Demo.CaseContracts.V0_15_2.H_6c696e7578'
-    CASE_GEN = 'Proofs/Demo/Gen/V0_15_2/H_6c696e7578/Gen.lean'
-    CASE_PROOFS = 'Proofs/Demo/ProofsCases.lean'
-
-    def case_fixture(self, statement='f x = x', theorems=('f_spec',), zig='0.15.2'):
-        """`demo` as a case family whose 0.15.2 Linux golden case is its own committed module, and
-        `Proofs.Demo.ProofsCases` with the case theorems of `Proofs.Demo.Proofs`: the same
-        statements in the case's namespace. Nothing of it is in the list."""
-        (self.fx.root / 'examples/demo/all-cases').write_text('')
-        profile = {'profile': {'zig_version': zig, 'target_triple': 'x86_64-linux-musl'}}
-        gen = self.fx.root / self.CASE_GEN
-        gen.parent.mkdir(parents=True, exist_ok=True)
-        gen.write_text(f'{ti.PROFILE_PREFIX}{json.dumps(profile)}\nnamespace Demo.Gen.V0_15_2.H_6c696e7578\n'
-                       'def f (x : Nat) : Nat := x + 0\nend Demo.Gen.V0_15_2.H_6c696e7578\n')
-        (self.fx.root / self.CASE_PROOFS).write_text(
-            f'import Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen\nnamespace {self.CASE}\n'
-            + ''.join(f'theorem {name} (x : Nat) : {statement} := rfl\n' for name in theorems)
-            + f'end {self.CASE}\n')
+    def case_fixture(self, **kwargs):
+        """Rewrite the 0.15.2 Linux case of `demo` (`case_files`)."""
+        for rel, text in case_files(**kwargs).items():
+            (self.fx.root / rel).write_text(text)
 
     def test_case_theorem_checks_a_translation(self):
-        self.case_fixture()
         # The link is derived: the list names no case theorem. The case theorem's own
-        # (committed) build is the result: no swap run for 0.15.2.
+        # (committed) build is the result: the public module is built only against its own.
         self.assertNotIn('Cases', (self.fx.root / ti.LIST).read_text())
-        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root)), {
-            'committed': {'zig': '0.16.0', 'target': 'linux', 'swaps': {},
-                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs', 'Proofs.Demo.ProofsCases']}})
-        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {self.CASE}.f_spec)')
+        self.assertEqual(ti.derived_case(THEOREMS[0], ti.translations(self.fx.root, 'demo')[1]), {
+            'name': f'{CASE}.f_spec', 'module': CASE_MODULE, 'example': 'demo', 'scope': 'sequential',
+            'gen': CASE_GEN, 'contracts': 'CaseContracts', 'stream': 'Gen'})
+        self.assertIsNone(ti.derived_case(THEOREMS[0], ti.translations(self.fx.root, 'demo')[0]))
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
         self.fx.record('committed', '0.16.0', *self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'Build completed\n'))
         ti.check(self.fx.root, write=True)
         self.assertEqual(self.fx.errors(), [])
-        self.assertIn(f'0.15.2/linux: pass via `{self.CASE}.f_spec`, run `committed`',
+        self.assertIn(f'0.15.2/linux: pass via `{CASE}.f_spec`, run `committed`',
                       (self.fx.root / ti.DOC).read_text())
         # An edit of the case's translation makes the result stale.
-        gen = self.fx.root / self.CASE_GEN
+        gen = self.fx.root / CASE_GEN
         gen.write_text(gen.read_text() + '\n')
-        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {self.CASE}.f_spec)')
+        self.assertError(f'Demo.f_spec: no current check result for 0.15.2/linux (case theorem {CASE}.f_spec)')
+
+    def test_golden_without_its_case_is_an_error_never_a_fallback(self):
+        # No module is built against another translation than its own: a golden translation of
+        # the example other than its public one needs its case module and case theorem.
+        (self.fx.root / CASE_PROOFS).unlink()
+        missing = (f'Demo.f_spec: 0.15.2/linux: no case module {CASE_PROOFS} '
+                   f'(case theorem {CASE}.f_spec)')
+        self.assertIn(missing, ti.check(self.fx.root, list_only=True))
+        self.assertIn(CASE_MODULE, ti.plan(self.fx.root, ti.load_list(self.fx.root))['committed']['modules'])
+        self.fx.record_all()  # a build of the public module does not stand in for it
+        self.assertIn(missing, self.fx.errors())
+        self.assertNotIn('0.16.0/linux', ' '.join(self.fx.errors()))
+        # Without its case's own translation the case theorem has no translation to be over.
+        self.case_fixture()
+        (self.fx.root / CASE_GEN).unlink()
+        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {CASE}.f_spec: ')
+        # Each golden host and version is a case of its own, by the names alone.
+        self.case_fixture()
+        (self.fx.root / 'tests/golden/0.15.2/demo/Gen-darwin.lean').write_text('x')
+        darwin = 'Demo.CaseContracts.V0_15_2.H_64617277696e'
+        self.assertError(f'Demo.f_spec: 0.15.2/darwin: no case theorem {darwin}.f_spec in {CASE_PROOFS}')
+        (self.fx.root / 'tests/golden/0.15.2/demo/Gen-darwin.lean').unlink()
+        # A golden of the version of the committed translation is a case too: only the public
+        # `Proofs/Demo/Gen.lean` is checked by the theorem's own module.
+        golden = self.fx.root / 'tests/golden/0.16.0/demo/Gen.lean'
+        golden.parent.mkdir(parents=True)
+        golden.write_text('x')
+        self.assertError('Demo.f_spec: 0.16.0/linux: no case theorem '
+                         f'Demo.CaseContracts.V0_16_0.H_6c696e7578.f_spec in {CASE_PROOFS}')
 
     def test_missing_case_theorem(self):
         # A module's listed theorems are per-case all or none: `g_spec` has no case theorem.
@@ -1052,31 +1006,30 @@ class FixtureTests(unittest.TestCase):
         inv['theorems'].append({'name': 'Demo.g_spec', 'module': 'Proofs.Demo.Proofs', 'example': 'demo',
                                 'scope': 'sequential', 'domain': 'every x'})
         self.fx.save(inv)
-        self.case_fixture()
-        missing = f'Demo.g_spec: 0.15.2/linux: no case theorem {self.CASE}.g_spec in {self.CASE_PROOFS}'
+        missing = f'Demo.g_spec: 0.15.2/linux: no case theorem {CASE}.g_spec in {CASE_PROOFS}'
         self.assertError(missing)
         self.assertIn(missing, ti.check(self.fx.root, list_only=True))  # the list check (preflight) too
-        # A recorded swap build of the public module does not stand in for it.
+        # A recorded build of the public module does not stand in for it.
         self.fx.record_all()
         self.assertError(missing)
-        # With both case theorems the module is checked per case; with none it is built against
-        # the 0.15.2 translation itself.
+        # With both case theorems the module is checked per case; with none, both are errors and
+        # the case module is still the build: never the public module against the golden.
         self.case_fixture(theorems=('f_spec', 'g_spec'))
         self.assertEqual(ti.check(self.fx.root, list_only=True), [])
         self.case_fixture(theorems=())
-        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root))['0.15.2-linux'], {
-            'zig': '0.15.2', 'target': 'linux', 'swaps': {'demo': 'tests/golden/0.15.2/demo/Gen.lean'},
-            'modules': ['Proofs.Demo.Proofs']})
+        errors = ti.check(self.fx.root, list_only=True)
+        self.assertIn(missing, errors)
+        self.assertIn(f'Demo.f_spec: 0.15.2/linux: no case theorem {CASE}.f_spec in {CASE_PROOFS}', errors)
+        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root)), {
+            'committed': {'zig': '0.16.0', 'target': 'linux',
+                          'modules': ['Proofs.Conc.Proofs', 'Proofs.Demo.Proofs', CASE_MODULE]}})
 
     def test_case_theorem_needs_the_same_statement_and_translation(self):
         self.case_fixture(statement='f x = x + 0')
-        self.assertError(f"Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec does not have this theorem's statement")
+        self.assertError(f"Demo.f_spec: 0.15.2/linux: case theorem {CASE}.f_spec does not have this theorem's statement")
         self.case_fixture(zig='0.16.0')
-        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec: {self.CASE_GEN} is a '
+        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {CASE}.f_spec: {CASE_GEN} is a '
                          'translation for 0.16.0/linux')
-        self.case_fixture()
-        (self.fx.root / self.CASE_GEN).unlink()
-        self.assertError(f'Demo.f_spec: 0.15.2/linux: case theorem {self.CASE}.f_spec: ')
         self.case_fixture()
         inv = self.fx.load()
         inv['theorems'][0]['excluded'] = [{'zig': '0.15.2', 'target': 'linux', 'reason': 'x'}]
@@ -1085,31 +1038,198 @@ class FixtureTests(unittest.TestCase):
 
     def test_hand_entered_case_link_rejected(self):
         # One mechanism: neither a `cases` field nor a listed case theorem.
-        self.case_fixture()
         inv = self.fx.load()
-        inv['theorems'][0]['cases'] = [{'zig': '0.15.2', 'target': 'linux', 'theorem': f'{self.CASE}.f_spec'}]
+        inv['theorems'][0]['cases'] = [{'zig': '0.15.2', 'target': 'linux', 'theorem': f'{CASE}.f_spec'}]
         self.fx.save(inv)
         self.assertError('Demo.f_spec: a case theorem is derived from its public theorem (`derived_case`); '
                          'remove its `cases` field')
         del inv['theorems'][0]['cases']
-        inv['theorems'].append({'name': f'{self.CASE}.f_spec', 'module': 'Proofs.Demo.ProofsCases',
-                                'example': 'demo', 'gen': self.CASE_GEN, 'scope': 'sequential',
+        inv['theorems'].append({'name': f'{CASE}.f_spec', 'module': CASE_MODULE,
+                                'example': 'demo', 'gen': CASE_GEN, 'scope': 'sequential',
                                 'domain': 'every x'})
         self.fx.save(inv)
-        self.assertError(f'{self.CASE}.f_spec: a case theorem is derived from its public theorem '
+        self.assertError(f'{CASE}.f_spec: a case theorem is derived from its public theorem '
                          '(`derived_case`); remove the entry')
 
     def test_case_theorem_imports_its_translation_and_not_the_public_one(self):
         # Its statement text could otherwise name the public declarations, not the case's.
-        self.case_fixture()
-        cases = self.fx.root / self.CASE_PROOFS
+        cases = self.fx.root / CASE_PROOFS
         text = cases.read_text()
         cases.write_text('import Proofs.Demo.Gen\n' + text)
-        self.assertError(f'case theorem {self.CASE}.f_spec: Proofs.Demo.ProofsCases imports the public '
+        self.assertError(f'case theorem {CASE}.f_spec: {CASE_MODULE} imports the public '
                          'translation Proofs.Demo.Gen')
         cases.write_text(text.split('\n', 1)[1])
-        self.assertError(f'case theorem {self.CASE}.f_spec: Proofs.Demo.ProofsCases does not import '
-                         'Proofs.Demo.Gen.V0_15_2.H_6c696e7578.Gen')
+        self.assertError(f'case theorem {CASE}.f_spec: {CASE_MODULE} does not import {CASE_GEN_MODULE}')
+
+    def test_case_block_opens_its_own_translation_and_names_no_other(self):
+        prefix = f'Demo.f_spec: 0.15.2/linux: case theorem {CASE}.f_spec: the case block of {CASE_MODULE}'
+        not_opened = f'{prefix} does not open its own translation {CASE_NS}'
+        for opened in (None, CASE_NS + '.Sub', CASE_NS + 'x', 'Demo.Gen'):
+            with self.subTest(opened=opened):
+                self.case_fixture(opened=opened)
+                self.assertIn(not_opened, ti.check(self.fx.root, list_only=True))
+        for opened in (f'Demo.Gen {CASE_NS}', f'{CASE_NS} Nat'):
+            with self.subTest(opened=opened):
+                self.case_fixture(opened=opened)
+                self.assertEqual(ti.check(self.fx.root, list_only=True), [])
+        for other in ('Demo.Gen.V0_16_0.H_6c696e7578', 'Demo.Gen.V0_15_2.H_64617277696e',
+                      'Demo.Open.V0_15_2.H_6c696e7578'):
+            with self.subTest(other=other):
+                self.case_fixture(body=f'open {other}\n')
+                self.assertIn(f'{prefix} names {other}, which is not its own translation',
+                              ti.check(self.fx.root, list_only=True))
+                self.case_fixture(body=f'theorem aux : {other}.f 0 = 0 := rfl\n')
+                self.assertIn(f'{prefix} names {other}, which is not its own translation',
+                              ti.check(self.fx.root, list_only=True))
+        # Another case's block of the same module is its own: its names do not count here.
+        self.case_fixture()
+        other = 'Demo.CaseContracts.V0_16_0.H_6c696e7578'
+        cases = self.fx.root / CASE_PROOFS
+        cases.write_text(cases.read_text() + f'namespace {other}\nopen Demo.Gen.V0_16_0.H_6c696e7578\nend {other}\n')
+        self.assertEqual(ti.check(self.fx.root, list_only=True), [])
+        # The text outside every case block is shared by all cases: it names no case's translation,
+        # its own one included (an `open` there would hold in another case's block too).
+        for other in (CASE_NS, 'Demo.Gen.V0_16_0.H_6c696e7578'):
+            with self.subTest(shared=other):
+                self.case_fixture()
+                cases.write_text(cases.read_text() + f'open {other}\n')
+                self.assertIn(f'Demo.f_spec: 0.15.2/linux: case theorem {CASE}.f_spec: '
+                              f'{CASE_MODULE} names {other} outside its case blocks',
+                              ti.check(self.fx.root, list_only=True))
+        # A theorem of the case outside its block has no block.
+        self.case_fixture()
+        cases.write_text(cases.read_text().replace(f'namespace {CASE}', 'namespace Demo.CaseContracts')
+                         .replace(f'end {CASE}', 'end Demo.CaseContracts'))
+        self.assertIn(f'Demo.f_spec: 0.15.2/linux: no case theorem {CASE}.f_spec in {CASE_PROOFS}',
+                      ti.check(self.fx.root, list_only=True))
+
+    # Open cases: a public Open module `Proofs/Demo/Open.lean` and the Open case of 0.16.0 Linux
+    # (scripts/gen-integrity.py `OPEN_INSTANCES`, patched for the fixture).
+    OPEN_CASE = 'Demo.OpenContracts.V0_16_0.H_6c696e7578'
+    OPEN_GEN = 'Proofs/Demo/Open/V0_16_0/H_6c696e7578/Gen.lean'
+    OPEN_GEN_MODULE = 'Proofs.Demo.Open.V0_16_0.H_6c696e7578.Gen'
+    OPEN_NS = 'Demo.Open.V0_16_0.H_6c696e7578'
+    OPEN_CASES = 'Proofs/Demo/OpenProofsCases.lean'
+    OPEN_CASES_MODULE = 'Proofs.Demo.OpenProofsCases'
+    OPEN_THEOREM = {'name': 'Demo.g_spec', 'module': 'Proofs.Demo.OpenProofs', 'example': 'demo',
+                    'gen': 'Proofs/Demo/Open.lean', 'scope': 'sequential', 'domain': 'g'}
+
+    def open_instances(self, modules=None):
+        """Patch scripts/gen-integrity.py `OPEN_INSTANCES` (the module `ti.GI()` loads)."""
+        modules = {'OpenProofs': ('.OpenProofs', ('0.15.2',))} if modules is None else modules
+        patch = mock.patch.object(ti.GI(), 'OPEN_INSTANCES', {'demo': ('OpenContracts', modules)})
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def open_case_text(self, imports=None, opened=None, body=''):
+        imports = self.OPEN_GEN_MODULE if imports is None else imports
+        opened = self.OPEN_NS if opened is None else opened
+        return (f'import {imports}\nnamespace {self.OPEN_CASE}\nopen {opened}\n{body}'
+                f'theorem g_spec : g = 0 := rfl\nend {self.OPEN_CASE}\n')
+
+    def open_fixture(self, listed=True):
+        files = {
+            'Proofs/Demo/Open.lean': f'{profile_line("0.16.0")}namespace Demo.Open\ndef g : Nat := 0\nend Demo.Open\n',
+            'Proofs/Demo/OpenProofs.lean': ('import Proofs.Demo.Open\nnamespace Demo\nopen Demo.Open\n'
+                                            'theorem g_spec : g = 0 := rfl\nend Demo\n'),
+            self.OPEN_GEN: f'{profile_line("0.16.0")}namespace {self.OPEN_NS}\ndef g : Nat := 0\nend {self.OPEN_NS}\n',
+            self.OPEN_CASES: self.open_case_text(),
+        }
+        for rel, text in files.items():
+            (self.fx.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (self.fx.root / rel).write_text(text)
+        if listed:
+            inv = self.fx.load()
+            inv['theorems'].append(dict(self.OPEN_THEOREM))
+            self.fx.save(inv)
+
+    def test_open_theorem_holds_for_each_open_case(self):
+        self.open_instances()
+        self.open_fixture()
+        case = f'{self.OPEN_CASE}.g_spec'
+        errors = self.fx.errors()
+        self.assertIn('Demo.g_spec: no current check result for 0.16.0/linux (Proofs/Demo/Open.lean)', errors)
+        self.assertIn(f'Demo.g_spec: no current check result for 0.16.0/linux Open case (case theorem {case})',
+                      errors)
+        self.assertFalse(any('0.15.2' in e for e in errors if 'g_spec' in e or 'Open' in e), errors)  # no API
+        self.assertEqual(ti.plan(self.fx.root, ti.load_list(self.fx.root))['committed']['modules'],
+                         ['Proofs.Conc.Proofs', 'Proofs.Demo.OpenProofs', self.OPEN_CASES_MODULE,
+                          'Proofs.Demo.Proofs', CASE_MODULE])
+        self.fx.record_all()
+        self.assertEqual(self.fx.errors(), [])
+        run = self.fx.load()['runs']['committed']
+        self.assertEqual(run['gens'][self.OPEN_GEN_MODULE]['path'], self.OPEN_GEN)
+        self.assertIn(f'0.16.0/linux Open case: pass via `{case}`, run `committed`',
+                      (self.fx.root / ti.DOC).read_text())
+        # An edit of the Open case's translation makes its result stale, not the public one.
+        gen = self.fx.root / self.OPEN_GEN
+        gen.write_text(gen.read_text() + '\n')
+        errors = self.fx.errors()
+        self.assertEqual([e for e in errors if 'Demo.g_spec' in e],
+                         [f'Demo.g_spec: no current check result for 0.16.0/linux Open case (case theorem {case})'])
+        # Every version whose API the module has is a case: 0.15.2 too, once it is not excluded.
+        self.open_instances({'OpenProofs': ('.OpenProofs', ())})
+        errors = ti.check(self.fx.root, list_only=True)
+        self.assertIn('Demo.g_spec: 0.15.2/linux Open case: no case theorem '
+                      f'Demo.OpenContracts.V0_15_2.H_6c696e7578.g_spec in {self.OPEN_CASES}', errors)
+        self.assertIn(f'{self.OPEN_CASES_MODULE}: Open case 0.15.2/linux: {self.OPEN_CASES} has no case block '
+                      '`namespace Demo.OpenContracts.V0_15_2.H_6c696e7578`', errors)
+
+    def test_open_case_modules_are_checked_without_listed_theorems(self):
+        self.open_instances()
+        self.open_fixture(listed=False)
+        self.assertEqual(ti.open_case_errors(self.fx.root), [])
+        self.assertEqual(ti.check(self.fx.root, list_only=True), [])
+        label = f'{self.OPEN_CASES_MODULE}: Open case 0.16.0/linux'
+        cases = self.fx.root / self.OPEN_CASES
+        cases.write_text(cases.read_text().replace(self.OPEN_CASE, 'Demo.OpenContracts'))
+        self.assertEqual(ti.check(self.fx.root, list_only=True),
+                         [f'{label}: {self.OPEN_CASES} has no case block `namespace {self.OPEN_CASE}`'])
+        cases.unlink()
+        self.assertEqual(ti.check(self.fx.root, list_only=True), [f'{label}: no {self.OPEN_CASES}'])
+        # Without a public Open module no Open case is expected.
+        (self.fx.root / 'Proofs/Demo/Open.lean').unlink()
+        self.assertEqual(ti.open_case_errors(self.fx.root), [])
+
+    def test_open_case_module_checks_only_its_own_translation(self):
+        self.open_instances()
+        self.open_fixture()
+        cases = self.fx.root / self.OPEN_CASES
+        prefix = f'{self.OPEN_CASES_MODULE}: Open case 0.16.0/linux: '
+        theorem = f'Demo.g_spec: 0.16.0/linux Open case: case theorem {self.OPEN_CASE}.g_spec: '
+        for text, problem in (
+                (self.open_case_text(imports=f'{self.OPEN_GEN_MODULE}\nimport Proofs.Demo.Open'),
+                 f'{self.OPEN_CASES_MODULE} imports the public translation Proofs.Demo.Open'),
+                (self.open_case_text(imports='Proofs.Demo.Open'),
+                 f'{self.OPEN_CASES_MODULE} does not import {self.OPEN_GEN_MODULE}'),
+                (self.open_case_text(body='theorem aux : Demo.Open.g = 0 := rfl\n'),
+                 f'the case block of {self.OPEN_CASES_MODULE} names Demo.Open, which is not its own translation'),
+                (self.open_case_text(body='open Demo.Open\n'),
+                 f'the case block of {self.OPEN_CASES_MODULE} names Demo.Open, which is not its own translation'),
+                (self.open_case_text(body='open Demo.Gen.V0_16_0.H_6c696e7578\n'),
+                 f'the case block of {self.OPEN_CASES_MODULE} names Demo.Gen.V0_16_0.H_6c696e7578, '
+                 'which is not its own translation'),
+                (self.open_case_text(opened='Demo.Open'),
+                 f'the case block of {self.OPEN_CASES_MODULE} does not open its own translation {self.OPEN_NS}')):
+            with self.subTest(problem=problem):
+                cases.write_text(text)
+                errors = ti.check(self.fx.root, list_only=True)
+                self.assertIn(prefix + problem, errors)  # every Open case (`open_case_errors`)
+                self.assertTrue(any(e.startswith(theorem) and problem in e for e in errors), errors)
+        cases.write_text(self.open_case_text())
+        self.assertEqual(ti.check(self.fx.root, list_only=True), [])
+
+    def test_theorem_over_the_open_module_needs_its_open_instances(self):
+        self.open_fixture()
+        missing = ('Demo.g_spec: Proofs.Demo.OpenProofs is over Proofs/Demo/Open.lean, but '
+                   'scripts/gen-integrity.py OPEN_INSTANCES has no Open case instances of OpenProofs')
+        self.assertIn(missing, ti.check(self.fx.root, list_only=True))  # no `demo` family at all
+        self.open_instances({'Other': ('.Other', ())})
+        self.assertIn(missing, ti.check(self.fx.root, list_only=True))
+        self.assertIn(f'Proofs.Demo.OtherCases: Open case 0.16.0/linux: no Proofs/Demo/OtherCases.lean',
+                      ti.check(self.fx.root, list_only=True))
+        with self.assertRaisesRegex(ti.Error, 'no Open case instances of OpenProofs'):
+            ti.plan(self.fx.root, ti.load_list(self.fx.root))
 
     def test_narrow_theorem_labeled_all_schedules_in_docs(self):
         self.fx.record_all()
@@ -1195,127 +1315,16 @@ class FixtureTests(unittest.TestCase):
                              '--guard-log', str(log)], code=1)
         self.assertEqual(self.fx.load()['runs'], {})
 
-    def test_record_rejects_a_changed_swapped_translation(self):
-        swap = 'tests/golden/0.15.2/demo/Gen.lean'
-        report, log = self.fx.guard('demo', ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'),
-                                           'swap-build', '--swap', f'demo={swap}', '--', 'Proofs.Demo.Proofs'],
-                                    f'{ti.SWAP_PREFIX}demo {swap} {"0" * 64}\n')
-        self.fx.assert_main(['record', '--run', 'x', '--zig', '0.15.2', '--guard-report', str(report),
-                             '--guard-log', str(log)], code=1)
-
     def test_record_rejects_a_translation_that_is_not_fresh(self):
-        swap = 'tests/golden/0.15.2/demo/Gen.lean'
-        (self.fx.root / 'scripts/STALE').write_text(swap + '\n')
-        digest = hashlib.sha256((self.fx.root / swap).read_bytes()).hexdigest()
-        report, log = self.fx.guard('demo', ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'),
-                                           'swap-build', '--swap', f'demo={swap}',
-                                           '--', 'Proofs.Demo.Proofs'],
-                                    f'{ti.SWAP_PREFIX}demo {swap} {digest}\n')
-        self.fx.assert_main(['record', '--run', 'x', '--zig', '0.15.2', '--guard-report', str(report),
-                             '--guard-log', str(log)], code=1)
-        self.assertEqual(self.fx.load()['runs'], {})
-
-    def test_swap_build_never_writes_the_committed_translation(self):
-        self.fx.track_files()
-        committed = (self.fx.root / 'Proofs/Demo/Gen.lean').read_text()
-        with self.fx.fake_lake(exit_code=3) as seen:
-            status = ti.main(['--root', str(self.fx.root), 'swap-build', '--swap',
-                              'demo=tests/golden/0.15.2/demo/Gen.lean', '--', 'Proofs.Demo.Proofs'])
-        self.assertEqual(status, 3)
-        self.assertEqual(seen.read_text(), FILES['tests/golden/0.15.2/demo/Gen.lean'])
-        self.assertEqual((self.fx.root / 'Proofs/Demo/Gen.lean').read_text(), committed)
-
-    def test_swap_aliases_build_and_record_the_same_golden(self):
-        self.fx.track_files()
-        canonical = 'Proofs/Demo/Gen.lean'
-        swap = 'tests/golden/0.15.2/demo/Gen.lean'
-        committed = (self.fx.root / canonical).read_bytes()
-        # Stub attestation must see the golden, not silently fall back to this file.
-        (self.fx.root / 'scripts/STALE').write_text(canonical + '\n')
-        for alias, source in (('demo', swap), ('DeMo', swap), ('Demo', './' + swap)):
-            with self.subTest(alias=alias, source=source), self.fx.fake_lake() as seen:
-                command = ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'), 'swap-build',
-                           '--swap', f'{alias}={source}', '--', 'Proofs.Demo.Proofs']
-                output = io.StringIO()
-                with contextlib.redirect_stdout(output):
-                    self.fx.assert_main(command[2:])
-                self.assertEqual(seen.read_bytes(), (self.fx.root / swap).read_bytes())
-                self.assertEqual((self.fx.root / canonical).read_bytes(), committed)
-                digest = ti.sha256(self.fx.root / swap)
-                self.assertEqual(output.getvalue(), f'{ti.SWAP_PREFIX}demo {swap} {digest}\n')
-                for name, log_text in (
-                        ('normalized', output.getvalue()),
-                        ('legacy-alias', f'{ti.SWAP_PREFIX}{alias} {source} {digest}\n')):
-                    self.fx.record(name, '0.15.2', *self.fx.guard(name, command, log_text))
-                    self.assertEqual(self.fx.load()['runs'][name]['gens']['demo'],
-                                     {'path': swap, 'sha256': digest})
-                    self.assertRunCurrent(name, True)
-
-        command = ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'), 'swap-build', '--swap=Demo=' + canonical,
-                   '--swap', 'dEmO=./' + swap, '--', 'Proofs.Demo.Proofs']
-        output = io.StringIO()
-        with self.fx.fake_lake() as seen, contextlib.redirect_stdout(output):
-            self.fx.assert_main(command[2:])
-        self.assertEqual(seen.read_bytes(), (self.fx.root / swap).read_bytes())
-        self.assertEqual(output.getvalue(), f'{ti.SWAP_PREFIX}demo {swap} {ti.sha256(self.fx.root / swap)}\n')
-        self.fx.record('last-swap', '0.15.2', *self.fx.guard('last-swap', command, output.getvalue()))
-        self.assertEqual(self.fx.load()['runs']['last-swap']['gens']['demo']['path'], swap)
-        self.assertRunCurrent('last-swap', True)
-
-    def test_swap_parser_shares_argparse_abbreviations_targets_and_last_alias(self):
-        self.fx.track_files()
-        script = str(self.fx.root / 'scripts/theorem-inventory.py')
-        swap = 'tests/golden/0.15.2/demo/Gen.lean'
-        command = ['python3', '-B', '-u', script, '--root', '.', 'swap-build',
-                   '--swap=Demo=Proofs/Demo/Gen.lean', '--swap',
-                   'dEmO=./' + swap, '--', 'Proofs.Demo.Proofs']
-        build = ti.parse_build_command(self.fx.root, command)
-        self.assertEqual((build.modules, build.swaps), (['Proofs.Demo.Proofs'], {'demo': swap}))
-        for option in ('--swap', '--sw', '--swa'):
-            for args in ([option, 'Demo=./' + swap, 'Proofs.Demo.Proofs'],
-                         [option + '=Demo=' + swap, '--', 'Proofs.Demo.Proofs'],
-                         ['Proofs.Demo.Proofs', option, 'Demo=' + swap]):
-                with self.subTest(args=args), self.fx.fake_lake() as seen:
-                    command = ['python3', script, 'swap-build', *args]
-                    build = ti.parse_build_command(self.fx.root, command)
-                    self.assertEqual((build.modules, build.swaps), (['Proofs.Demo.Proofs'], {'demo': swap}))
-                    output = io.StringIO()
-                    with contextlib.redirect_stdout(output):
-                        self.fx.assert_main(command[2:])
-                    self.assertEqual(seen.read_bytes(), (self.fx.root / swap).read_bytes())
-                    self.fx.record('abbreviation', '0.15.2',
-                                   *self.fx.guard('abbreviation', command, output.getvalue()))
-                    self.assertRunCurrent('abbreviation', True)
-        for tail in (['--swap'], ['--swap=missing-equals', 'Proofs'], ['--unknown', 'Proofs'],
-                     ['--', 'Proofs', '--swap', 'bad/path=outside']):
-            with self.subTest(tail=tail), self.assertRaises(ti.Error):
-                ti.parse_build_command(self.fx.root, ['python3', script, 'swap-build', *tail])
-
-    def test_record_rejects_swap_log_command_identity_mismatch(self):
-        command = ['python3', str(self.fx.root / 'scripts/theorem-inventory.py'), 'swap-build', '--swap',
-                   'Demo=tests/golden/0.15.2/demo/Gen.lean', '--', 'Proofs.Demo.Proofs']
-        canonical = 'Proofs/Demo/Gen.lean'
-        log_text = f'{ti.SWAP_PREFIX}demo {canonical} {ti.sha256(self.fx.root / canonical)}\n'
-        report, log = self.fx.guard('mismatched-swap', command, log_text)
+        # A case's own translation is attested like every recorded translation file.
+        (self.fx.root / 'scripts/STALE').write_text(CASE_GEN + '\n')
+        report, log = self.fx.guard('committed', ['lake', 'build', 'Proofs'], 'ok\n')
         error = io.StringIO()
         with contextlib.redirect_stderr(error):
-            self.fx.assert_main(['record', '--run', 'mismatched-swap', '--zig', '0.15.2',
-                                 '--guard-report', str(report), '--guard-log', str(log)], code=1)
-        self.assertIn('swap log identities differ', error.getvalue())
+            self.fx.assert_main(['record', '--run', 'x', '--zig', '0.16.0', '--guard-report', str(report),
+                                 '--guard-log', str(log)], code=1)
+        self.assertIn(CASE_GEN, error.getvalue())
         self.assertEqual(self.fx.load()['runs'], {})
-
-    def test_swap_examples_must_be_single_ascii_identifiers(self):
-        source = 'tests/golden/0.15.2/demo/Gen.lean'
-        for alias in ('demo.', 'demo/', 'demo\\', 'de mo', 'démó', 'demo:aux'):
-            with self.subTest(alias=alias):
-                self.assertSwapRejected(f'{alias}={source}', 'one ASCII identifier')
-
-    def test_swap_paths_outside_relative_identity_are_rejected(self):
-        for source in (str(self.fx.root / 'tests/golden/0.15.2/demo/Gen.lean'), '../outside.lean',
-                       'tests/golden/space name.lean', 'tests/golden/tab\tname.lean',
-                       'tests/golden/newline\nname.lean', 'tests/golden/nul\0name.lean'):
-            with self.subTest(source=source):
-                self.assertSwapRejected(f'Demo={source}', 'repository-relative path')
 
 
 class RepositoryTests(unittest.TestCase):

@@ -577,8 +577,8 @@ three jobs that regenerate them on exactly the checked-out tree:
   excluded fields); then the strict `check` and strict
   `replay` of both fixtures and the fixture regressions run on them. Uploaded as
   `generated-provenance`.
-- `theorem-inventory` (after `lake`; no Zig): the runs planned from the list (one `lake build` over
-  the committed translations, one `swap-build` per Zig version and target over the goldens), twice;
+- `theorem-inventory` (after `lake`; no Zig): the run planned from the list (one `lake build` of
+  the theorem modules and their case modules, each over its own committed translation), twice;
   the runs' start time, duration, host and log digest are the `run_bound` fields. Then the
   inventory regressions and the full `theorem-inventory.py check` run on the result. Uploaded as
   `generated-theorem-inventory`. Readers fail closed when the files are missing (`run
@@ -600,28 +600,17 @@ runs still produce and check outputs but cannot supply publication; manual dispa
 runs also produce and run all their normal checks, including the unrestricted nightly rows,
 but never publish the `generated` branch.
 
-The case-family enrollment ratchet (ledger #case-family-enrollment) runs before restriction on
-transition events: `push` uses `before`, `pull_request` uses `pull_request.base.sha`, and
-`merge_group` uses `merge_group.base_sha`. A PR synchronize event's `before` is its previous
-head, which may already have withdrawn a case or be unreachable after a force-push; it is never
-the PR baseline. Empty/zero, unavailable or mismatched bases fail closed; required history is fetched.
-Locally, preflight defaults to fetched `origin/main`; `AIR2LEAN_CASE_BASE` can pin another
-comparison commit. Equal HEAD is a no-transition comparison, not an error. The ratchet retains
-both whole families and each family's actual version/host identities, so deleting a golden
-overlay, its module and aggregate import together cannot erase the expected case.
-For an enrolled family with a public `Proofs/<Family>/Open.lean`, the same check
-retains the open interface as well. Each compiler in `compatibility.json` must
-have its own Linux export in `tests/roadmap/interfaces/air/<version>/<family>`.
-`gen-integrity.py write` uses the public module's translator options, including
-its model registry, and gives each translation a distinct namespace below
-`<Family>.Open`. The family’s `Cases.lean` imports both sets. This checks
-translation coverage independently of whether per-case proofs exist.
-The one exception is a retired Zig version: the baseline's `compatibility.json` lists it and
-HEAD's does not (for example, 0.17.1 replacing 0.17.0). Its cases go with it. A version that the
-baseline never listed keeps its recorded cases.
-The two-commit withdrawal control compares the actual push baseline, never an assumed first
-parent. Schedule and dispatch are not transitions: main already arrived through a ratcheted
-push, so they skip this history comparison while keeping all producer and check steps.
+Every example family is a case family. `gen-integrity.py case-coverage` (preflight, and the
+canon phase of the full build) derives the expected cases from the goldens alone: each
+supported version and host of `examples/<ex>` (`golden_profiles`) and, for a family with a
+public `Proofs/<Family>/Open.lean`, the Linux interface export of each compiler in
+`compatibility.json` (`tests/roadmap/interfaces/air/<version>/<family>`). Each case needs its
+namespaced retranslation rule, its committed module and its import in the family's
+`Cases.lean`; a case output without a golden fails too. `gen-integrity.py write` uses the public
+module's translator options, including its model registry, and gives each translation a
+distinct namespace below `<Family>.Gen` or `<Family>.Open`. This checks translation coverage
+independently of the per-case proofs, which the theorem inventory checks
+(`scripts/theorem-inventory.py` `derived_case`, `open_case_errors`).
 
 For Threadsync, Sync and Atomics, `python3 scripts/gen-integrity.py write-instances` derives the marked
 proof blocks in the case modules. Edit the public block or its named source, then

@@ -53,7 +53,8 @@ Usage: gen-integrity.py check  [--translator PATH] [--only SUBSTRING]
        gen-integrity.py list   (each case and its inputs; no translation)
        gen-integrity.py invgen (the records of the generated loop invariants; no translation)
        gen-integrity.py instances (check marked case declarations: Threadsync, Sync, Atomics, Threads, Floatops, the Open cases)
-       gen-integrity.py write-instances (refresh them from the public Lean modules)
+       gen-integrity.py write-instances (refresh them from the public Lean modules, and write
+                        the section of a missing case: `missing_section`)
 
 `certify` checks every case's private debug-ID certificate, binds both complete actual
 normalized functions and every per-function proof root, and freshly replays the batch
@@ -655,17 +656,12 @@ def tracked_generated():
     return sorted(found)
 
 
-def golden_profiles(files=None, read_text=None, families=None):
-    """Golden identities from source metadata, shared by the current tree and verified base.
-
-    This enumeration is independent of generated case modules. The transitional history
-    comparison prevents deletion of its golden inputs erasing a case (ledger #case-family-enrollment).
-    """
-    if files is None:
-        files = {p.relative_to(ROOT).as_posix() for directory in ("examples", "tests/golden")
-                 for p in (ROOT / directory).rglob("*") if p.is_file()}
-    if read_text is None:
-        read_text = lambda path: (ROOT / path).read_text()
+def golden_profiles(families=None, root=None):
+    """Golden identities from source metadata, independent of the generated case modules."""
+    root = ROOT if root is None else root
+    files = {p.relative_to(root).as_posix() for directory in ("examples", "tests/golden")
+             for p in (root / directory).rglob("*") if p.is_file()}
+    read_text = lambda path: (root / path).read_text()
     examples, recorded = set(), {}
     for path in files:
         parts = path.split("/")
@@ -688,30 +684,36 @@ def golden_profiles(files=None, read_text=None, families=None):
                 yield ex, version, os_name, args + translation_args(ex, os_name, files.__contains__, read_text)
 
 
-def golden_cases():
-    """Each (version, OS) translation that scripts/check.sh compares, with its expected file."""
-    for ex, version, os_name, args in golden_profiles():
+def golden_cases(root=None):
+    """Each (version, OS) translation that scripts/check.sh compares, with its expected file (the
+    coverage denominator of the case modules here and of the case theorems in
+    scripts/theorem-inventory.py)."""
+    root = ROOT if root is None else root
+    for ex, version, os_name, args in golden_profiles(root=root):
         Ex = ex[0].upper() + ex[1:]
-        golden = ROOT / "tests/golden" / version / ex
+        golden = root / "tests/golden" / version / ex
         os_dir, os_gen = golden / f"air-{os_name}", golden / f"Gen-{os_name}.lean"
         # An <os>-<arch> host also takes its OS's overlay (check.sh's order).
         base_os = os_name.split("-")[0]
         base_dir, base_gen = golden / f"air-{base_os}", golden / f"Gen-{base_os}.lean"
-        expected = next(g for g in (os_gen, base_gen, golden / "Gen.lean", ROOT / "Proofs" / Ex / "Gen.lean")
-                        if g.is_file())
+        expected = next((g for g in (os_gen, base_gen, golden / "Gen.lean", root / "Proofs" / Ex / "Gen.lean")
+                         if g.is_file()), None)
+        if expected is None:
+            raise ValueError(f"{ex} {version} {os_name}: no golden translation and no Proofs/{Ex}/Gen.lean")
         overlays = (base_dir, os_dir) if base_os != os_name else (os_dir,)
-        dirs = [d for d in (ROOT / "tests/golden" / ex / "air", golden / "air", *overlays) if d.is_dir()]
-        yield Case(str(expected.relative_to(ROOT)), dirs, args, "golden",
+        dirs = [d for d in (root / "tests/golden" / ex / "air", golden / "air", *overlays) if d.is_dir()]
+        yield Case(str(expected.relative_to(root)), dirs, args, "golden",
                    f"{ex} {version} {os_name}", version, ex, os_name)
 
 
-def enrolled_families():
-    families = {p.parent.name for p in (ROOT / "examples").glob("*/all-cases") if p.is_file()}
+def case_families():
+    """Every example family (`examples/<ex>/<ex>.zig`, as `golden_profiles`): each of its golden
+    translations is a case with its own namespaced module (`case_api`)."""
+    families = {p.parent.name for p in (ROOT / "examples").glob("*/*.zig") if p.stem == p.parent.name}
     namespaces = {}
     for family in sorted(families):
-        if (not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", family) or
-                not (ROOT / "examples" / family / (family + ".zig")).is_file()):
-            raise ValueError(f"{family}: orphan or invalid all-cases family marker")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", family):
+            raise ValueError(f"examples/{family}: a case family needs an identifier name")
         namespace = family[0].upper() + family[1:]
         if namespace in namespaces:
             raise ValueError(f"case families {namespaces[namespace]} and {family} share namespace {namespace}")
@@ -736,18 +738,18 @@ def open_module(family):
     return f"Proofs/{family[0].upper() + family[1:]}/Open.lean"
 
 
-def open_profiles(enrolled):
-    """A public Open module enrolls the interface export for every supported compiler.
+def open_profiles(families):
+    """A public Open module makes the interface export of every supported compiler a case.
     Derive the inputs independently of the outputs and the available AIR directories."""
-    for family in sorted(enrolled):
+    for family in sorted(families):
         public = open_module(family)
         if (ROOT / public).is_file():
             for v in json.loads((ROOT / "compatibility.json").read_text())["zig"]["versions"]:
                 yield family, v["version"], "linux", public
 
 
-def open_cases(enrolled):
-    for family, version, host, public in open_profiles(enrolled):
+def open_cases(families):
+    for family, version, host, public in open_profiles(families):
         rules = [(air, args) for path, air, args, mode in FIXTURES if path == public and mode == "exact"]
         if len(rules) != 1:
             raise ValueError(f"{public}: expected one exact public interface rule")
@@ -760,11 +762,9 @@ def open_cases(enrolled):
 
 
 def namespaced_cases(goldens):
-    """Every enrolled golden and open interface case, through its original translator rule."""
-    outputs, enrolled = set(), enrolled_families()
-    for case in [*goldens, *open_cases(enrolled)]:
-        if case.family not in enrolled:
-            continue
+    """Every golden and open interface case, through its original translator rule."""
+    outputs = set()
+    for case in [*goldens, *open_cases(case_families())]:
         path, namespace = case_api(case.family, case.version, case.host, case.stream)
         if path in outputs:
             raise ValueError(f"{case.label}: duplicate namespaced case output {path}")
@@ -788,17 +788,16 @@ def case_aggregates(paths):
 
 
 def case_coverage_errors(cases):
-    """History-free M/O and golden output/import coverage (ledger #case-family-enrollment)."""
-    errors, enrolled = [], enrolled_families()
+    """M/O and golden output/import coverage: every golden and Open case (M) has its namespaced
+    retranslation rule, output and aggregate import, and every case output (O) is in M."""
+    errors, families = [], case_families()
     expected = {}
     for family, version, host, _ in golden_profiles():
-        if family in enrolled:
-            path, _ = case_api(family, version, host)
-            if path in expected:
-                raise ValueError(f"{family} {version} {host}: duplicate namespaced case output {path}")
-            expected[path] = (family, version, host)
-    golden_families = {identity[0] for identity in expected.values()}
-    for family, version, host, _ in open_profiles(enrolled):
+        path, _ = case_api(family, version, host)
+        if path in expected:
+            raise ValueError(f"{family} {version} {host}: duplicate namespaced case output {path}")
+        expected[path] = (family, version, host)
+    for family, version, host, _ in open_profiles(families):
         path, _ = case_api(family, version, host, "Open")
         expected[path] = (family, version, host, "Open")
     mapped = {}
@@ -817,8 +816,6 @@ def case_coverage_errors(cases):
                    for p in (ROOT / "Proofs").glob("*/Cases.lean") if p.is_file())
     for path in sorted(present - expected.keys() - aggregates.keys()):
         errors.append(f"{path}: orphan or extra case-family output (O must be contained in M)")
-    for family in sorted(enrolled - golden_families):
-        errors.append(f"{family}: enrolled family has no supported golden cases")
     for path, identity in expected.items():
         label = " ".join(identity) + " namespaced"
         case = mapped.get(path)
@@ -838,59 +835,6 @@ def case_coverage_errors(cases):
                        ("import " + case_path[:-5].replace("/", ".")).encode() not in lines]
             detail = ", ".join(missing) if missing else "aggregate differs from its canonical imports"
             errors.append(f"{path}: missing or changed complete case imports: {detail}")
-    return errors
-
-
-def enrollment_errors(base):
-    """Retain enrolled families AND their golden identities (ledger #case-family-enrollment).
-
-    CI supplies the authenticated event base. Local preflight defaults to origin/main, like
-    proof-framework.py; an equal commit has no transition to compare. Never infer HEAD's parent.
-    """
-    command = ["git", "--no-replace-objects", "-C", str(ROOT)]
-    if base is None and os.environ.get("GITHUB_ACTIONS") != "true":
-        try:
-            base = subprocess.check_output([*command, "rev-parse", "--verify", "origin/main^{commit}"],
-                                           text=True, stderr=subprocess.PIPE).strip()
-        except subprocess.CalledProcessError as error:
-            raise ValueError("local case enrollment baseline origin/main is unavailable; fetch origin/main") from error
-    if not re.fullmatch(r"[0-9a-f]{40}", base or "") or base == "0" * 40:
-        raise ValueError("case enrollment requires a nonzero authenticated pre-update --base commit")
-    try:
-        actual = subprocess.check_output([*command, "rev-parse", "--verify", base + "^{commit}"],
-                                         text=True, stderr=subprocess.PIPE).strip()
-    except subprocess.CalledProcessError as error:
-        raise ValueError(f"case enrollment baseline {base} is unavailable; fetch and verify the event history") from error
-    if actual != base:
-        raise ValueError("case enrollment baseline must be the verified comparison commit")
-    paths = set(filter(None, subprocess.check_output([*command, "ls-tree", "-r", "-z", "--name-only", base, "--",
-                                                     "examples", "tests/golden", "compatibility.json",
-                                                     "Proofs"],
-                                                    text=True).split("\0")))
-    before = {Path(p).parts[1] for p in paths
-              if p.startswith("examples/") and len(Path(p).parts) == 3 and Path(p).name == "all-cases"}
-    current = enrolled_families()
-    errors = [f"{family}: supported case family withdrawn since {base} (B must be contained in M)"
-              for family in sorted(before - current)]
-    def read_base(path):
-        return subprocess.check_output([*command, "show", f"{base}:{path}"], text=True)
-    for family in sorted(before & current):
-        public = open_module(family)
-        if public in paths and not (ROOT / public).is_file():
-            errors.append(f"{family}: supported interface case family withdrawn since {base}")
-    previous_cases = {(family, version, host) for family, version, host, _ in golden_profiles(paths, read_base, before)}
-    if before - {family for family, _, _ in previous_cases}:
-        raise ValueError(f"case enrollment baseline {base} has an enrolled family without golden identities")
-    current_cases = {(family, version, host) for family, version, host, _ in golden_profiles(families=current)}
-    # A Zig version that the base supports and HEAD's compatibility.json drops is retired: its cases
-    # go with it. A version the base never listed keeps its cases (they are recorded goldens).
-    def supported(text):
-        return {v["version"] for v in json.loads(text)["zig"]["versions"]}
-    retired = (supported(read_base("compatibility.json")) - supported((ROOT / "compatibility.json").read_text())
-               if "compatibility.json" in paths else set())
-    errors += [f"{' '.join(identity)}: supported golden case withdrawn since {base}"
-               for identity in sorted(previous_cases - current_cases)
-               if identity[0] in current and identity[1] not in retired]
     return errors
 
 
@@ -1316,16 +1260,21 @@ INSTANCE_NAMES = {
                       ThreadWaitGroupCode="Threadsync.WG.ThreadWaitGroupCode"),
 }
 
-# These contracts cover every enrolled profile. Their required identities must
+# These contracts cover every golden profile. Their required identities must
 # survive deletion of a section (or of a whole case module).
 COMPLETE_INSTANCES = {"Futex", "DeadlineInit", "Event"}
 # Only shapes absent from the public declarations have a case-owned source.
 CASE_SOURCES = {"Mutex": {"unfairLock"}, "Cond": {"condition"},
                 "Futex": {"darwin"}}
+# Case-owned sources whose code differs from a public block's only in some fields, by module: the
+# source, the public block and the fields the case owns (`variant_block`). Zig 0.14.1's
+# `Thread.Condition` unwraps the payload after a successful `Deadline.wait` and `FutexImpl.wait`
+# (`pay`, `payW`: `callRC (unwrapPayload x)`); 0.15.2's code has no unwrap there.
+CASE_VARIANTS = {"Cond": {"condition": ("publicCondition", ("pay", "payW"))}}
 # Modules whose case file also takes the blocks of other public modules, unrenamed: the code
 # structure's instance stated once over the public translation (`derive_names` fits it to each case).
 CODE_PUBLICS = {"Mutex": ("ThreadMutex",)}
-# The mutex and its clients cover every enrolled profile. The suffixes are the
+# The mutex and its clients cover every golden profile. The suffixes are the
 # namespaces where theorem-inventory expects to find their public statements.
 MUTEX_INSTANCES = {"Mutex": ("", ".MutexCounter"), "Cond": ("",),
                    "Handoff": (".HO",), "WaitGroup": (".WG",)}
@@ -1340,7 +1289,7 @@ RENAMED_INSTANCES = {"Sync": {
     "Mutex": (dict(ioMutexS="states", ioMutexCode="code", ioMutex="mutex"), ("IoMutex", "Mutex")),
     "SnapshotCache": (dict(ioMutex="mutex"), ("SnapshotCache",)),
 }}
-# Modules of other families whose instances cover every enrolled golden case, by family and
+# Modules of other families whose instances cover every golden case, by family and
 # module: the public block verbatim, and the sources a case owns (a code shape the public
 # translation lacks, e.g. Floatops' aarch64 `f80`).
 COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
@@ -1376,6 +1325,8 @@ class InstanceJob:
     publics: tuple = ()
     # Per public module, renames that replace `names` for its blocks.
     public_names: dict = dataclasses.field(default_factory=dict)
+    # Per case-owned variant source, its public block and the fields it owns (`CASE_VARIANTS`).
+    variants: dict = dataclasses.field(default_factory=dict)
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
@@ -1391,21 +1342,22 @@ OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounde
                                               "Alloc": (".Alloc", ("0.14.1",)),
                                               "Client": (".Client", ("0.14.1",)),
                                               "Append": (".Append", ("0.14.1",)),
-                                              "Policy": (".Append", ("0.14.1",))})}
+                                              "Policy": (".Append", ("0.14.1",)),
+                                              "Container": (".Container", ("0.14.1",))})}
 
 
 def instance_jobs():
     """Each module with derived case instances (`InstanceJob`): Threadsync's tables above, the
     `VERBATIM_INSTANCES`, the `RENAMED_INSTANCES` and the `COMPLETE_FAMILY_INSTANCES`, then the
-    modules of `OPEN_INSTANCES` of each enrolled family with Open cases."""
+    modules of `OPEN_INSTANCES` of each family with Open cases."""
     jobs = []
     expected_cases = {}
     if (COMPLETE_INSTANCES | MUTEX_INSTANCES.keys()) & INSTANCE_NAMES.keys():
-        for family, version, host, _ in golden_profiles(families=enrolled_families() & {"threadsync"}):
+        for family, version, host, _ in golden_profiles(families={"threadsync"}):
             namespace = case_api(family, version, host, "CaseContracts")[1]
             expected_cases[namespace] = case_api(family, version, host)[1]
         if not expected_cases:
-            raise ValueError("no enrolled Threadsync golden cases")
+            raise ValueError("no Threadsync golden cases")
     for module, names in INSTANCE_NAMES.items():
         missing = expected_cases.copy() if module in COMPLETE_INSTANCES else None
         if module in MUTEX_INSTANCES:
@@ -1414,30 +1366,30 @@ def instance_jobs():
         code = CODE_PUBLICS.get(module, ())
         jobs.append(InstanceJob(ROOT / "Proofs/Threadsync", module, names, bool(names), missing=missing,
                                 local_sources=set(CASE_SOURCES.get(module, ())),
-                                publics=(module, *code) if code else (), public_names={public: {} for public in code}))
+                                publics=(module, *code) if code else (), public_names={public: {} for public in code},
+                                variants=CASE_VARIANTS.get(module, {})))
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family)
              for family, verbatim in VERBATIM_INSTANCES.items() for module in verbatim]
     jobs += [InstanceJob(ROOT / "Proofs" / family, module, names, True, family, publics=publics)
              for family, renamed in RENAMED_INSTANCES.items()
              for module, (names, publics) in renamed.items()]
-    enrolled = enrolled_families()
     for family, modules in COMPLETE_FAMILY_INSTANCES.items():
         example = family[0].lower() + family[1:]  # the inverse of case_api's namespace
         cases = {case_api(ex, version, host, "CaseContracts")[1]: case_api(ex, version, host)[1]
-                 for ex, version, host, _ in golden_profiles(families=enrolled & {example})}
+                 for ex, version, host, _ in golden_profiles(families={example})}
         if not cases:
             if any((ROOT / "Proofs" / family / f"{module}Cases.lean").exists() for module in modules):
-                raise ValueError(f"no enrolled {family} golden cases for its case instance modules")
+                raise ValueError(f"no {family} golden cases for its case instance modules")
             continue
         jobs += [InstanceJob(ROOT / "Proofs" / family, module, {}, True, family, missing=cases,
                              local_sources=set(sources)) for module, sources in modules.items()]
     for family, (contracts, modules) in OPEN_INSTANCES.items():
         cases = {case_api(family, version, host, contracts)[1]: (version, case_api(family, version, host, "Open")[1])
-                 for _, version, host, _ in open_profiles(enrolled & {family})}
+                 for _, version, host, _ in open_profiles({family})}
         name = family[0].upper() + family[1:]
         if not cases:
             if any((ROOT / "Proofs" / name / f"{module}Cases.lean").exists() for module in modules):
-                raise ValueError(f"no enrolled {name} Open cases for its case instance modules")
+                raise ValueError(f"no {name} Open cases for its case instance modules")
             continue
         for module, (suffix, without) in modules.items():
             if unknown := sorted(set(without) - {version for version, _ in cases.values()}):
@@ -1548,6 +1500,120 @@ def derive_names(block, source, target, where):
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
 
 
+def case_profile(job, namespace):
+    """The version, host and suffix of a case namespace `<family>.<contracts>.V….H_…<suffix>`."""
+    version, host, *suffix = namespace.removeprefix(f"{job.family}.{job.contracts}.").split(".")
+    return version, host, "".join("." + part for part in suffix)
+
+
+def missing_section(job, dst, cases, namespace, translation, sources, read_translation):
+    """Insert into `cases` the section of a missing case `namespace` over `translation`: the layout
+    of an existing section of the same suffix (its head, the blocks it takes or owns, as `from`
+    blocks), whose bodies the caller then derives. Fails closed: the translation must exist, every
+    head of that suffix must be the same up to its namespace and translation (no case-owned
+    declarations), and each block must derive onto the translation (`derive_names`). The first
+    section that fits is taken, by the same version (whose std code a new host shares), then the
+    same host, then the same OS, then the newest version; Lean checks the result."""
+    gen = translation_file(translation)
+    if gen is None:
+        raise ValueError(f"{dst}: missing case {namespace}: no translation {translation}")
+    version, host, suffix = case_profile(job, namespace)
+    opened = re.compile(rf"^open {re.escape(job.family)}\.{re.escape(job.stream)}\.\S+$", re.M)
+
+    def layout(case):
+        """The section's text outside its block bodies and headers, with placeholders for its
+        namespace and translation, without the blank lines around it."""
+        ns, head, blocks, _ = case
+        head = re.sub(rf"^namespace {re.escape(ns)}$", "namespace \0n", head.lstrip("\n"), count=1, flags=re.M)
+        tails = [piece[hi:] for piece, _, hi, _, _ in blocks]
+        tails[-1] = re.sub(rf"^end {re.escape(ns)}$", "end \0n", tails[-1], flags=re.M).rstrip("\n")
+        return opened.sub("open \0t", head), tuple(tails)
+
+    peers = [case for case in cases if case_profile(job, case[0])[2] == suffix]
+    if not peers:
+        raise ValueError(f"{dst}: missing case {namespace}: no section of its kind to take; write its section")
+    if len({layout(case) for case in peers}) != 1:
+        raise ValueError(f"{dst}: missing case {namespace}: the sections of its kind differ outside "
+                         "their blocks (case-owned declarations); write its section")
+
+    def os_of(h):
+        return bytes.fromhex(h.removeprefix("H_")).decode().split("-")[0]
+
+    def rank(case):
+        v, h, _ = case_profile(job, case[0])
+        return v != version, h != host, os_of(h) != os_of(host), [-int(n) for n in v[1:].split("_")]
+
+    reasons = []
+    for case in sorted(peers, key=rank):
+        try:
+            for *_, key in case[2]:
+                if key not in sources:
+                    raise ValueError(f"{dst}: {case[0]} takes the unknown source {key}")
+                text, source_gen, _ = sources[key]
+                if source_gen is not None:
+                    derive_names(text, read_translation(source_gen), read_translation(gen),
+                                 f"{dst}: {namespace} from {key or 'the public block'}")
+        except ValueError as error:
+            reasons.append(str(error))
+            continue
+        at = cases.index(case) + 1
+        head, tails = layout(case)
+        head, *tails = (t.replace("\0n", namespace).replace("\0t", translation) for t in (head, *tails))
+        # A section ends with a blank line before the next one; the file's last ends with its line.
+        last = at == len(cases)
+        if last and not case[2][-1][0].endswith("\n\n"):
+            head = "\n" + head
+        tails[-1] += "\n" if last else "\n\n"
+        blocks = []
+        for (*_, key), tail in zip(case[2], tails):
+            begin = "-- BEGIN case instances" + (f" from {key}" if key else "") + "\n"
+            blocks.append((begin + tail, len(begin), len(begin), "from" if key else None, key))
+        cases.insert(at, (namespace, head, blocks, gen))
+        return
+    raise ValueError(f"{dst}: missing case {namespace}: no section's blocks derive onto {translation}; "
+                     f"write its case-owned source ({'; '.join(dict.fromkeys(reasons))})")
+
+
+def derived(source, gen, read_translation, where):
+    """A source `(block, its translation, renames)` made to name the code of the translation
+    `gen`: `derive_names`, then the module's renames (complete identifiers, with primes and
+    suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
+    text, source_gen, renames = source
+    if source_gen is not None and gen is not None:
+        text = derive_names(text, read_translation(source_gen), read_translation(gen), where)
+    return re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
+
+
+def field_span(text, field, where):
+    """The offsets of the structure-instance field `field` in a block: its line `  field … :=`
+    (two spaces' indentation) and the deeper-indented or blank lines after it. Exactly one."""
+    lines = text.splitlines(keepends=True)
+    starts = [i for i, line in enumerate(lines) if re.match(rf"  {re.escape(field)}\b.*:=", line)]
+    if len(starts) != 1:
+        raise ValueError(f"{where}: expected one field {field}, found {len(starts)}")
+    end = next((j for j in range(starts[0] + 1, len(lines))
+                if lines[j].strip() and not lines[j].startswith("   ")), len(lines))
+    while end > starts[0] + 1 and not lines[end - 1].strip():
+        end -= 1
+    offset = sum(map(len, lines[:starts[0]]))
+    return offset, offset + sum(map(len, lines[starts[0]:end]))
+
+
+def variant_block(public, own, fields, where):
+    """A case-owned variant source (`CASE_VARIANTS`): the public block `public`, derived onto the
+    case's translation, with the case's own text `own` of each field in `fields`. Its other text is
+    regenerated, so it cannot drift from the public block. Fails closed when a field is not exactly
+    once in each, or when the case's field is the public one (the case then takes the public block)."""
+    for field in fields:
+        lo, hi = field_span(public, field, f"{where} (public block)")
+        own_lo, own_hi = field_span(own, field, where)
+        if own[own_lo:own_hi] == public[lo:hi]:
+            raise ValueError(f"{where}: its field {field} is the public block's; take the public block "
+                             "or drop the field from CASE_VARIANTS")
+        public = public[:lo] + own[own_lo:own_hi] + public[hi:]
+    return public
+
+
 def case_instances(write=False):
     """Derive each namespaced instance from a checked public or case declaration."""
     changes = {}
@@ -1613,27 +1679,36 @@ def case_instances(write=False):
                     if key not in local_sources or key in sources:
                         raise ValueError(f"{dst}: unexpected or repeated source {key}")
                     local_sources.remove(key)
-                    sources[key] = (piece[lo:hi], gen, {})
+                    text = piece[lo:hi]
+                    if key in job.variants:
+                        public, fields = job.variants[key]
+                        if public not in sources:
+                            raise ValueError(f"{dst}: variant source {key}: no public block {public} "
+                                             "(a variant derives from a public module's block)")
+                        used.add(public)
+                        text = variant_block(derived(sources[public], gen, read_translation,
+                                                     f"{dst}: {namespace} source {key} from {public}"),
+                                             text, fields, f"{dst}: {namespace} source {key}")
+                    sources[key] = (text, gen, {})
+        if write and missing:
+            for namespace, translation in sorted(missing.items()):
+                missing_section(job, dst, cases, namespace, translation, sources, read_translation)
+            missing = {}
         result = [parts[0]]
         for namespace, head, blocks, gen in cases:
             result.append(head)
             for piece, lo, hi, role, key in blocks:
                 if role == "source":
-                    result.append(piece)
+                    result.append(piece[:lo] + sources[key][0] + piece[hi:])
                 elif key not in sources:
                     raise ValueError(f"{dst}: missing source for case instance {key}")
                 else:
                     used.add(key)
-                    text, source_gen, renames = sources[key]
-                    # Without both translations (a fixture's stand-in), the block is copied as is.
-                    if source_gen is not None and gen is not None:
-                        text = derive_names(text, read_translation(source_gen), read_translation(gen),
-                                            f"{dst}: {namespace} from {key or 'the public block'}")
-                    # Then the module's renames: complete identifiers, with primes and suffixes.
-                    text = re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
+                    text = derived(sources[key], gen, read_translation,
+                                   f"{dst}: {namespace} from {key or 'the public block'}")
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
-            raise ValueError(f"{dst}: missing cases {sorted(missing)}")
+            raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")
         if local_sources:
             raise ValueError(f"{dst}: missing case sources {sorted(local_sources)}")
         # A case-owned source is itself an instance; a public one needs a case.
@@ -1653,34 +1728,27 @@ def case_instances(write=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("command", choices=("check", "write", "attest", "certify", "list", "invgen",
-                                            "case-coverage", "case-check", "case-targets", "enrollment",
+                                            "case-coverage", "case-check", "case-targets",
                                             "instances", "write-instances"))
     parser.add_argument("paths", nargs="*", help="attest: generated files (default: every tracked one)")
     parser.add_argument("--translator", default=os.environ.get("AIR2LEAN_TRANSLATOR",
                                                              str(ROOT / ".lake/build/bin/air2lean")))
     parser.add_argument("--only", default="", help="check: only cases whose file or label contains this")
     parser.add_argument("--work-dir", type=Path, help="certify: retain artifacts in a new private directory")
-    parser.add_argument("--base", help="enrollment: authenticated event commit; locally defaults to origin/main "
-                        "(ledger #case-family-enrollment)")
     args = parser.parse_args(argv)
     if args.paths and args.command != "attest":
         parser.error("paths are only accepted by attest")
     if args.work_dir is not None and args.command != "certify":
         parser.error("--work-dir is only accepted by certify")
-    if args.base is not None and args.command != "enrollment":
-        parser.error("--base is only accepted by enrollment")
     if args.only and args.command == "invgen":
         parser.error("invgen checks every target of scripts/invgen.py")
-    if args.only and (args.command.startswith("case-") or
-                      args.command in ("enrollment", "instances", "write-instances")):
+    if args.only and (args.command.startswith("case-") or args.command in ("instances", "write-instances")):
         parser.error("case-family coverage cannot select individual cases")
     try:
         if args.command in ("instances", "write-instances"):
             errors = case_instances(write=args.command == "write-instances")
         elif args.command == "invgen":
             errors = invgen_errors()
-        elif args.command == "enrollment":
-            errors = enrollment_errors(args.base if args.base is not None else os.environ.get("AIR2LEAN_CASE_BASE"))
         else:
             errors = run(args, all_cases())
     except (ValueError, OSError, subprocess.SubprocessError) as error:
@@ -1688,10 +1756,7 @@ def main(argv=None):
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:
-        if args.command == "enrollment":
-            print("hint: restore withdrawn families/cases and verify the fetched comparison history "
-                  "(ledger #case-family-enrollment)", file=sys.stderr)
-        elif args.command != "invgen":  # (each invgen error names its fix)
+        if args.command != "invgen":  # (each invgen error names its fix)
             print("hint: never edit a generated module by hand: regenerate it from committed AIR "
                   "(scripts/check.sh) and put hand-written definitions in a separate module", file=sys.stderr)
         return 1
@@ -1699,7 +1764,6 @@ def main(argv=None):
 
 
 def run(args, cases):
-    # Transitional case commands: ledger #case-family-enrollment.
     if args.command in {"case-coverage", "case-targets"}:
         errors = case_coverage_errors(cases)
         if args.command == "case-targets" and not errors:

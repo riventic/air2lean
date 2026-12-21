@@ -6,13 +6,9 @@ open Zig
 -- Check the complete constructor of each `Append` instance's header. In particular, a new field
 -- must fail this check, even if it also accepts an unlocked state.
 
--- The public instance, also over the translation that tests/roadmap/interfaces/check.sh puts in
--- place of Proofs/Lists/Open.lean.
+-- The public instance (Proofs/Lists/Open.lean, the 0.17.1 translation).
 example (ptr : Ptr) (len cap : BitVec 64) :
-    Lists.Append.hdrVal ptr len cap = (by
-      first
-      | exact ⟨⟨ptr, len⟩, cap, ⟨.unlocked⟩⟩
-      | exact ⟨⟨ptr, len⟩, cap⟩) := rfl
+    Lists.Append.hdrVal ptr len cap = ⟨⟨ptr, len⟩, cap, ⟨.unlocked⟩⟩ := rfl
 
 -- The golden Linux Open cases (Proofs/Lists/AppendCases.lean), each with its own header type.
 example (ptr : Ptr) (len cap : BitVec 64) :
