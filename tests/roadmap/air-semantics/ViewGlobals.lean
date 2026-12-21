@@ -105,7 +105,7 @@ def u8 (n : Nat) : Value := .int false 8 (BitVec.ofNat 8 n)
 
 /-- `second(a, b) = first(b)`, both `[]const u8`. -/
 def second : Func :=
-  { fn #[] #[⟨0, 5, .arg 0⟩, ⟨1, 5, .arg 1⟩, ⟨2, tU8, .call (.func "first") #[.inst 1]⟩,
+  { fn #[] #[⟨0, 5, .arg 0⟩, ⟨1, 5, .arg 1⟩, ⟨2, tU8, .call (.func "first" false) #[.inst 1]⟩,
       ⟨3, tNoret, .ret (.inst 2)⟩] with
     params := #[5, 5], types := types.push (.ptr "slice" true tU8),
     layouts := layouts.push { size := some 16, align := some 8, ptrAlign := some 1 } }
@@ -131,9 +131,9 @@ def V₂ : InstId → Option (Array Value)
   | _ => none
 
 def fitsSlot (caller : Nat) : Bool :=
-  roInst second V₂ (fun _ => tU8) [⟨"first", [(0, caller)]⟩] ⟨2, tU8, .call (.func "first") #[.inst 1]⟩
+  roInst second V₂ (fun _ => tU8) [⟨"first", [(0, caller)]⟩] ⟨2, tU8, .call (.func "first" false) #[.inst 1]⟩
 
-def value (x : MemM Value) : Option (Except Zig.Error Value) := (x.run' mCall).run
+def value (x : Zig.MemM Value) : Option (Except Zig.Error Value) := (x.run' mCall).run
 
 structure Check where
   name : String
