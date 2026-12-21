@@ -468,9 +468,13 @@ def unorderedVariants : List (String × Bool × Bool × AtomicOrder × AtomicOrd
 
 /-- `unordered` accesses beside RMWs and synchronization: `xchg+ust` and `xchg+xchg+ust` (an
 `unordered` store does not come between an RMW and the message it read), `mp+uld` (after the
-acquire load that read the release store, an `unordered` load reads what happened before it) and
-`corr+ust` (an `unordered` store between two relaxed loads does not undo what the first one read). -/
+acquire load that read the release store, an `unordered` load reads what happened before it),
+`corr+ust` (an `unordered` store between two relaxed loads does not undo what the first one read),
+and `ld+uld` and `uld+ld` (a relaxed and an `unordered` load of x have no coherence, in either
+order; only tests with both kinds in one thread show it, as an `unordered` load leaves no view). -/
 def unorderedShapes : List (String × Nat × Bool × List (List LOp)) := [
+  ("ld+uld", 2, false, [[.st x 1 .relaxed, .st x 2 .relaxed], [.ld x 0 .relaxed, .uld x 1]]),
+  ("uld+ld", 2, false, [[.st x 1 .relaxed, .st x 2 .relaxed], [.uld x 0, .ld x 1 .relaxed]]),
   ("corr+ust", 2, true, [[.st x 1 .relaxed], [.ld x 0 .relaxed, .ust x 2, .ld x 1 .relaxed]]),
   ("xchg+ust", 1, true, [[.xchg x 0 1 .relaxed], [.ust x 2]]),
   ("xchg+xchg+ust", 2, true, [[.xchg x 0 1 .relaxed], [.xchg x 1 2 .relaxed], [.ust x 2]]),

@@ -85,6 +85,7 @@ UNORDERED_READ = "  let f := hbFloorPos m li\n  (Array.range (n - f)).map fun k 
 UNORDERED_SLOTS = "  let f := hbFloorPos m li\n  ((Array.range (n - f)).map fun k => n - k).filter"
 UNORDERED_MSG = ("    { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],\n"
                  "      writer := some m.current }\n")
+UNORDERED_VALUE = "  intOfBytes n ((← get).atomics[li]!.msgs[pos]!.bytes)\n"
 # name -> (edits of the model, the guard that kills it, the guards that must pass)
 MODEL_MUTANTS = {
     # Each floor loses an outcome that RC11 allows (`mp` 10, `s` 121) when the `seq_cst` accesses of
@@ -92,9 +93,12 @@ MODEL_MUTANTS = {
     # floor; it notices the write floor by `s` with `seq_cst` stores and `unordered` loads.
     "sc-read-floor-added": (MARK_SC + [(LOAD_OPTIONS, READ_FLOOR)], SOUND_PER_OP, [SOUND]),
     "sc-write-floor-added": (MARK_SC + [(STORE_SLOTS, WRITE_FLOOR)], SOUND_PER_OP, []),
-    # `unordered` made as coherent as relaxed: outcomes of ORD-08 lost.
+    # `unordered` made as coherent as relaxed (the load heeds the thread's view, the load changes it,
+    # the store heeds it): outcomes of ORD-08 lost.
     "unordered-load-coherent": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos", "floorPos"))],
                                 SOUND, []),
+    "unordered-load-observes": ([(UNORDERED_VALUE, "  observe li (← get).atomics[li]!.msgs[pos]!.id\n"
+                                  + UNORDERED_VALUE)], SOUND, []),
     "unordered-store-coherent": ([(UNORDERED_SLOTS, UNORDERED_SLOTS.replace("hbFloorPos", "floorPos"))],
                                  SOUND, []),
     # An `unordered` store that synchronizes with an acquire load: outcomes lost.

@@ -2109,6 +2109,11 @@
           "category": "other"
         },
         {
+          "name": "unordered-load-observes",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "unordered-store-coherent",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
