@@ -911,11 +911,14 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
-set): equal binds, and at a `try` the two cases of its error union, a called function's answer. -/
+set): equal binds, equal branches (a loop after an early return is in one), and at a `try` the two
+cases of its error union, a called function's answer. -/
 def closeAlts (f : Func) (set : String) : Array String :=
-  if hasTry f then #["    | (refine bind_congr fun _ => ?_)",
-    s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
-  else #["    | (refine bind_congr fun _ => ?_))"]
+  let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
+  #["    | (refine bind_congr fun _ => ?_)"] ++
+    if hasTry f then
+      #[branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }) only [{set}]))"]
+    else #[branch ++ ")"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
