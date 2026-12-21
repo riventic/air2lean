@@ -11,9 +11,8 @@ branch to a local label (`<mnemonic>>L<k>`), a label (`L<k>:`), a call (`bl><sym
 (`jmp><symbol>`), `ret` or `clrex`.
 
 The model's atomics (premise ORD-01) are an RC11 approximation without an SC order (ORD-03:
-`seq_cst` is `acq_rel`). ORD-06 rests on the standard
-C11-to-ARMv8 mapping being sound for RC11. This file checks that the compiled code is at least that
-mapping, for every row:
+`seq_cst` is `acq_rel`). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for RC11.
+This file checks that the compiled code is at least that mapping, for every row:
 
 * every path of the function from its entry to a `ret` (a branch back to a place already on the
   path is a retry and ends the path; every write between that place and the branch must be a

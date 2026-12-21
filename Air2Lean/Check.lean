@@ -1280,9 +1280,9 @@ in the same thread (`stlr`) can be ordered after it, and store buffering between
 operations, which `seq_cst` excludes (RC11), is architecturally allowed
 (`docs/architecture-audit/2026-12-14-sc-load-128-lse2.md`). Conservative: the model reads `seq_cst`
 as `acq_rel` (ORD-03) and so admits that outcome, and the load is rejected without looking for such
-a store. `.acquire` and `.monotonic` 16-byte loads
-are within the model (`ldp; dmb ishld`, `ldp`), and so is every other `seq_cst` op of the
-`lower` rows of `tests/roadmap/aarch64-abi` (the RCsc rule of `Lowering.lean`). -/
+a store. `.acquire` and `.monotonic` 16-byte loads are accepted (`ldp; dmb ishld`, `ldp`), and so is
+every other `seq_cst` op of the `lower` rows of `tests/roadmap/aarch64-abi`, which all pass the RCsc
+rule of `Lowering.lean`. -/
 def CheckCtx.checkSeqCstLowering (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
   let .atomicLoad ptr .seqCst := op | return
   let some d := cx.dialect | return

@@ -119,10 +119,11 @@ Four more runners report kills of mutants that are not edits of a retained trans
   named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
   drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
   function per rewrite on which that condition decides the result.
-- `tests/roadmap/sc-order/mutations.py` (C10): mutants of the SC floors of
+- `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (`MODEL_MUTANTS`: the mutated module's text is elaborated together
-  with `Sc.lean`), of `Sc.lean`'s two oracles (the sequentially consistent interleavings and the
-  axiomatic RC11 oracle) and of its observation check. A mutant is killed by a failing named
+  with `Sc.lean`; docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md), of `Sc.lean`'s
+  two oracles (the sequentially consistent interleavings and the axiomatic RC11 oracle) and of its
+  observation check. A mutant is killed by a failing named
   `#guard`, or by a wrong observation (`BAD_OBSERVATIONS`) that it accepts and the unmutated check
   rejects.
 

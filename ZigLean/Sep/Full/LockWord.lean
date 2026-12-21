@@ -3422,10 +3422,10 @@ theorem WInv.unfairRelease_noErr {P : ThreadId → LPh} {m : Mem} {c : Nat} (hc1
   have hro : readOpts m₁ li true = #[l.msgs.size - 1] := by
     rw [readOpts_chain (by rw [hl0]; exact hsz) (by rw [hl0]; exact hch), hl0]
   have hcnt : rmwCount 32 .release 4 L.ptr m = 1 := by
-    unfold rmwCount; rw [optCount_eq hp, hro, hl0, scReads_newest hsz]; rfl
+    unfold rmwCount; rw [optCount_eq hp, hro]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
   subst hc0
-  refine ⟨l.msgs.size - 1, by rw [hro, hl0, scReads_newest hsz]; rfl, ?_⟩
+  refine ⟨l.msgs.size - 1, by rw [hro]; rfl, ?_⟩
   obtain ⟨w, -, hU, hz⟩ := hi₁.word
   have hw0 : w ≠ 0 := fun e => hz.mp e _ hh
   rw [hl0, ← hi₁.cur_last hl']

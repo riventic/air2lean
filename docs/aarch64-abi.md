@@ -485,10 +485,11 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 Why RCsc: RC11 forbids store buffering between `seq_cst` operations (`sb` in
 `tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell must stay
 in order. The model does not use this today (it reads `seq_cst` as `acq_rel`, ORD-03); the rule
-checks the mapping that ORD-06 rests on. The Arm architecture orders a write before a later read only when the write is
-a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr` may be satisfied
-first), or when a `dmb ish` lies between them. Every operation is compiled alone and can follow any
-other, so the rule asks each for its own half, and every pair of rows that passes it is ordered:
+checks the mapping that ORD-06 rests on. The Arm architecture orders a write before a later read
+only when the write is a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr`
+may be satisfied first), or when a `dmb ish` lies between them. Every operation is compiled alone and
+can follow any other, so the rule asks each for its own half, and every pair of rows that passes it is
+ordered:
 release then RCsc acquire, or a `dmb ish` after the write or before the read. A `dmb ishld` does not
 order a write before a read and does not count. A `cmpxchg`'s read is held to the rule on its
 failure path too, more than RC11 needs for a weaker failure ordering; every recorded row meets it.

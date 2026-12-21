@@ -1276,7 +1276,7 @@ theorem unfairReleaseAt_ok {c : Nat} {p : Ptr} {m m' : Mem} {x : Unit}
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
     split at h₂
     · rename_i he
-      exact ⟨pos, ha, hnr, hl, scReads_getElem? hpos, by simpa using he, rmwWrite_ok h₂⟩
+      exact ⟨pos, ha, hnr, hl, hpos, by simpa using he, rmwWrite_ok h₂⟩
     · obtain ⟨_, _, hth, _⟩ := MemM.bind_ok h₂
       exact (MemM.throw_ok hth).elim
   · exact (MemM.throw_ok h₁).elim
