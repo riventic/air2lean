@@ -1293,12 +1293,24 @@ def relocate(map_path, dry_run=False, root=ROOT, declarations=None):
     return report
 
 
+HYGIENIC_CONTEXT = re.compile(r'\.\d+\._hygCtx')  # `<module>.<uniq>._hygCtx`: <uniq> follows the command's text
+
+
 def compare_declarations(map_path, old_path, new_path):
-    """(problems, count) between the declaration lists (`scripts/assumptions.py --declarations`)
-    of the trees before a relocation, under its renaming, and after it, plain: the same
-    declarations of the same modules, each with the same kind and kernel fingerprint (its type,
-    so its statement, and its value, with every constant renamed). `count`: the declarations
-    matched."""
+    """(problems, count, notes) between the declaration lists (`scripts/assumptions.py
+    --declarations`) of the trees before a relocation, under its renaming, and after it, plain:
+    the same declarations of the same modules, each with the same kind and kernel fingerprints
+    (its type, so its statement, and its value, with every constant, universe parameter and name
+    literal renamed). `count`: the declarations matched. `notes`: the differences that are not
+    the logic's, each compared as far as it is:
+    - `realized`: a reserved declaration (an equation lemma, `f.eq_1`) is one Lean makes on demand,
+      in each module that asks for it first, and an import takes one of the copies: its module and
+      proof follow the import order; it is compared by kind and statement where both lists have it;
+    - `meta`: the value of a declaration no theorem uses (`logical`: tactic and elaborator code)
+      may differ beyond its name literals (a `match` on a renamed name, a quotation of a rewritten
+      identifier); its module, kind and type are compared;
+    - `context`: a hygienic name's context number follows its command's text, which the rewrite
+      changes: a declaration whose name differs only there is the same, compared like the rest."""
     relocation = Relocation(map_path)
     old, new = (json.loads(Path(p).read_text()) for p in (old_path, new_path))
     problems = []
@@ -1313,13 +1325,36 @@ def compare_declarations(map_path, old_path, new_path):
         if row['name'] in before:
             problems.append(f"{row['name']}: the new name of {before[row['name']].get('original')} and {row.get('original')}")
         before[row['name']] = row
-    for name in sorted(set(before) ^ set(after)):
-        origin = f" (was {before[name]['original']})" if name in before and 'original' in before[name] else ''
+    pairs = {name: name for name in set(before) & set(after)}
+    only_before, only_after = {}, {}
+    for side, only in ((set(before) - set(after), only_before), (set(after) - set(before), only_after)):
+        for name in side:
+            only.setdefault(HYGIENIC_CONTEXT.sub('.#._hygCtx', name), []).append(name)
+    notes = []
+    for key in set(only_before) & set(only_after):
+        if len(only_before[key]) == len(only_after[key]) == 1:
+            pairs[only_before[key][0]] = only_after[key][0]
+            notes.append(f'context {only_before[key][0]} -> {only_after[key][0]}')
+    for name in sorted((set(before) | set(after)) - set(pairs) - set(pairs.values())):
+        row = before.get(name) or after[name]
+        if row.get('reserved'):
+            notes.append(f'realized {name}: only {"before" if name in before else "after"} the relocation')
+            continue
+        origin = f" (was {row['original']})" if 'original' in row else ''
         problems.append(f'{name}{origin}: only {"before" if name in before else "after"} the relocation')
-    for name in sorted(set(before) & set(after)):
-        problems += [f'{name}: {field} {before[name][field]} before, {after[name][field]} after'
-                     for field in ('module', 'kind', 'fingerprint') if before[name][field] != after[name][field]]
-    return problems, len(set(before) & set(after))
+    for name, new_name in sorted(pairs.items()):
+        old_row, new_row = before[name], after[new_name]
+        reserved = old_row.get('reserved') or new_row.get('reserved')
+        logical = old_row.get('logical') or new_row.get('logical')
+        exact = ('kind', 'type_fingerprint') if reserved else ('module', 'kind', 'type_fingerprint') + (
+            ('fingerprint',) if logical else ())
+        problems += [f'{name}: {field} {old_row[field]} before, {new_row[field]} after'
+                     for field in exact if old_row[field] != new_row[field]]
+        relaxed = [f for f in ('module', 'fingerprint') if f not in exact and old_row[f] != new_row[f]]
+        if relaxed:
+            notes.append(f'{"realized" if reserved else "meta"} {name}: {" and ".join(relaxed)} '
+                         + ('differ' if len(relaxed) > 1 else 'differs'))
+    return problems, len(pairs), sorted(notes)
 
 
 def main(argv=None):
@@ -1353,8 +1388,13 @@ def main(argv=None):
         print('\n'.join(relocate(a.relocate, a.dry_run, declarations=a.declarations)))
 
     def report_comparison():
-        problems, count = compare_declarations(*a.relocate_compare)
-        print('\n'.join(problems or [f'relocation comparison: {count} declaration(s), nothing changed but the names']))
+        problems, count, notes = compare_declarations(*a.relocate_compare)
+        kinds = {}
+        for note in notes:
+            kinds[note.split()[0]] = kinds.get(note.split()[0], 0) + 1
+        print('\n'.join(['note ' + note for note in notes] + (problems or [
+            f'relocation comparison: {count} declaration(s), nothing changed but the names'
+            + (' (' + ', '.join(f'{n} {k}' for k, n in sorted(kinds.items())) + ' compared as far as they are)' if kinds else '')])))
         return 1 if problems else 0
 
     for option, label, action in (('export_example', 'example export', lambda: export_example(*a.export_example)),

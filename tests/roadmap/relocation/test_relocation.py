@@ -46,9 +46,11 @@ def declarations(path, relocation, rows, modules):
     return path
 
 
-def row(name, module, original=None, fingerprint='f' * 32, kind='theorem'):
+def row(name, module, original=None, fingerprint='f' * 32, kind='theorem', type_fingerprint='e' * 32,
+        reserved=False, logical=True):
     return {'name': name, 'module': module, 'kind': kind, 'fingerprint': fingerprint,
-            **({'original': original} if original else {})}
+            'type_fingerprint': type_fingerprint, **({'original': original} if original else {}),
+            **({'reserved': True} if reserved else {}), **({'logical': True} if logical else {})}
 
 
 class Rewrite(unittest.TestCase):
@@ -465,7 +467,34 @@ class Compare(unittest.TestCase):
         return regen.compare_declarations(self.map, old, new)
 
     def test_same_up_to_names(self):
-        self.assertEqual(self.compare(self.before, self.after), ([], 2))
+        self.assertEqual(self.compare(self.before, self.after), ([], 2, []))
+
+    def test_a_reserved_declaration_is_compared_by_its_statement(self):
+        # an equation lemma Lean made in another module, with another proof, or in a module not listed
+        eq = lambda name, module, **kw: row(name, module, reserved=True, **kw)
+        before = self.before + [eq('Nat.x.eq_1', 'ZigLean.Xb.Core.Res'), eq('Nat.y.eq_1', 'ZigLean.Xb.Core.Res')]
+        after = self.after + [eq('Nat.x.eq_1', 'ZigLean.Xc.Keep', fingerprint='b' * 32)]
+        self.assertEqual(self.compare(before, after), ([], 3, [
+            'realized Nat.x.eq_1: module and fingerprint differ',
+            'realized Nat.y.eq_1: only before the relocation']))
+        after[-1]['type_fingerprint'] = 'b' * 32
+        self.assertEqual(self.compare(before, after)[0],
+                         ['Nat.x.eq_1: type_fingerprint ' + 'e' * 32 + ' before, ' + 'b' * 32 + ' after'])
+
+    def test_meta_code_and_hygienic_contexts(self):
+        # tactic code no theorem uses: its value may differ, not its type; a hygienic context
+        # number follows the command's text
+        init = lambda uniq, **kw: row(f'_private.ZigLean.Xc.Keep.0.initFn._@.ZigLean.Xc.Keep.{uniq}._hygCtx._hyg.2',
+                                      'ZigLean.Xc.Keep', kind='definition', logical=False, **kw)
+        before, after = self.before + [init(1)], self.after + [init(2, fingerprint='b' * 32)]
+        problems, count, notes = self.compare(before, after)
+        self.assertEqual((problems, count), ([], 3))
+        self.assertEqual([n.split()[0] for n in notes], ['context', 'meta'])
+        after[-1]['logical'] = True
+        self.assertIn('fingerprint', self.compare(before, after)[0][0])
+        after[-1].pop('logical')
+        after[-1]['type_fingerprint'] = 'b' * 32
+        self.assertIn('type_fingerprint', self.compare(before, after)[0][0])
 
     def test_changes_are_reported(self):
         changed = lambda **kw: [row(**{'name': 'Zq.t', 'module': 'ZigLean.Xb.Core.Res', **kw}), self.after[1]]
@@ -480,7 +509,7 @@ class Compare(unittest.TestCase):
         ]
         for before, after, options, message in cases:
             with self.subTest(message):
-                problems, _ = self.compare(before, after, **options)
+                problems, _, _ = self.compare(before, after, **options)
                 self.assertTrue(any(message in p for p in problems), problems)
 
 
