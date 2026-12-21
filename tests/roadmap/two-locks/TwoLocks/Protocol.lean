@@ -135,7 +135,13 @@ theorem Thr.of_work (h : Thr Y ts) (ht : Y t = .work i j) :
     · rw [h1] at ht; cases ht
     · rw [hn _ (Nat.le_add_left 2 t)] at ht; cases ht
 
-/-- A thread in `work` goes to `work i' j'`, or to its end `p`. -/
+/-- A thread in `work` added at most 1 to `x` and 2 to `y`. -/
+theorem Thr.work_le (h : Thr Y ts) (ht : Y t = .work i j) : i ≤ 1 ∧ j ≤ 2 := by
+  obtain ⟨rfl | rfl, -, -, -, a, b⟩ := h.of_work ht
+  · rcases a with e | ⟨_, _, e, h⟩ <;> rw [ht] at e <;> cases e; exact h
+  · rcases b with e | ⟨_, _, e, h⟩ <;> rw [ht] at e <;> cases e; exact h
+
+/-- A thread in `work` goes to`work i' j'`, or to its end `p`. -/
 theorem Thr.move (h : Thr (upd Y t (.work i j)) ts) (p : Ph)
     (hp : (∃ i' j', p = .work i' j' ∧ i' ≤ 1 ∧ j' ≤ 2) ∨ (t = 0 ∧ p = .joins) ∨
       (t = 1 ∧ p = .fin)) : Thr (upd Y t p) ts := by
@@ -181,6 +187,60 @@ theorem Thr.le (h : Thr Y ts) : sx Y ≤ 2 ∧ sy Y ≤ 4 := by
     have hb := b.le (by decide) (by decide)
     unfold sx sy; omega
   · rw [sx, sy, h0, h1]; decide
+
+/-- **`main`'s spawn**: both threads start `work`, and the counters stay. -/
+theorem Thr.spawn (h : Thr Y ts) (h0 : Y 0 = .pre) :
+    ts.size = 1 ∧ Thr (upd (upd Y 1 (.work 0 0)) 0 (.work 0 0))
+        (ts.push { spawner := 0, joined := false }) ∧
+      sx (upd (upd Y 1 (.work 0 0)) 0 (.work 0 0)) = sx Y ∧
+      sy (upd (upd Y 1 (.work 0 0)) 0 (.work 0 0)) = sy Y := by
+  obtain ⟨ht, ⟨hs, -, hn⟩ | ⟨-, -, ⟨-, a, -⟩ | ⟨-, a, -⟩⟩⟩ := h
+  · have h1 : Y 1 = .none := hn 1 (Nat.le_refl _)
+    refine ⟨hs, ⟨?_, .inr ⟨by simp [hs], fun u hu => ?_, .inl ⟨?_, ?_, ?_⟩⟩⟩, ?_, ?_⟩
+    · rw [Array.getElem?_push, hs, ite_eq_right (by decide)]; exact ht
+    · have e0 : u ≠ 0 := by unfold ThreadId at *; omega
+      have e1 : u ≠ 1 := by unfold ThreadId at *; omega
+      rw [upd_ne _ _ e0, upd_ne _ _ e1]; exact hn u (by unfold ThreadId at *; omega)
+    · rw [Array.getElem?_push, hs, ite_eq_left rfl]
+    · exact .inr ⟨0, 0, upd_self _ _ _, by decide, by decide⟩
+    · exact .inr ⟨0, 0, rfl, by decide, by decide⟩
+    · simp [sx, upd, h0, h1, Ph.cx]
+    · simp [sy, upd, h0, h1, Ph.cy]
+  · rcases a with e | ⟨_, _, e, -⟩ <;> rw [e] at h0 <;> cases h0
+  · rw [a] at h0; cases h0
+
+/-- `main` at its join: the child's record is there, not joined. -/
+theorem Thr.joins_rec (h : Thr Y ts) (h0 : Y 0 = .joins) :
+    ts[0]? = some { spawner := 0, joined := true } ∧ ts.size = 2 ∧
+      (∀ u, 2 ≤ u → Y u = .none) ∧ ts[1]? = some { spawner := 0, joined := false } := by
+  obtain ⟨ht, ⟨-, a, -⟩ | ⟨hs, hn, ⟨h1, -, -⟩ | ⟨-, a, -⟩⟩⟩ := h
+  · rw [a] at h0; cases h0
+  · exact ⟨ht, hs, hn, h1⟩
+  · rw [a] at h0; cases h0
+
+/-- **`main`'s join** of the ended child. -/
+theorem Thr.join (h : Thr Y ts) (h0 : Y 0 = .joins) (h1 : Y 1 = .fin) :
+    Thr (upd Y 0 .done) (ts.set! 1 { spawner := 0, joined := true }) := by
+  obtain ⟨ht, hs, hn, -⟩ := h.joins_rec h0
+  refine ⟨by simp [Array.set!_eq_setIfInBounds, ht], .inr ⟨by simp [hs], fun u hu => ?_,
+    .inr ⟨by simp [Array.set!_eq_setIfInBounds, hs], upd_self _ _ _, ?_⟩⟩⟩
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
+  · rw [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]; exact h1
+
+/-- After the join `main` and the child are the threads, and the child is joined. -/
+theorem Thr.joined (h : Thr Y ts) (h0 : Y 0 = .done) :
+    ts[0]? = some { spawner := 0, joined := true } ∧ ts.size = 2 ∧
+      ts[1]? = some { spawner := 0, joined := true } := by
+  obtain ⟨ht, ⟨-, a, -⟩ | ⟨hs, -, ⟨-, a, -⟩ | ⟨h1, -, -⟩⟩⟩ := h
+  · rw [a] at h0; cases h0
+  · rcases a with e | ⟨_, _, e, -⟩ <;> rw [e] at h0 <;> cases h0
+  · exact ⟨ht, hs, h1⟩
+
+/-- `main` spawned every thread. -/
+theorem Thr.spawners {m : Mem} (h : Thr Y m.threads) : ∀ r ∈ m.threads, r.spawner = 0 := by
+  obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩⟩ := h
+  · exact spawners_of_two h0 rfl (.inl hs)
+  all_goals exact spawners_of_two h0 rfl (.inr ⟨hs, _, h1, rfl⟩)
 
 /-- After the join both threads are through. -/
 theorem Thr.done (h : Thr Y ts) (h0 : Y 0 = .done) : sx Y = 2 ∧ sy Y = 4 := by
