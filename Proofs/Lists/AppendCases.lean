@@ -72,16 +72,12 @@ theorem precise_pos :
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [remap_spec ctx vtp fns I e φ (_h := h), alignedAlloc_spec ctx vtp fns I e φ (_h := h),
     free_spec ctx vtp fns I e φ (_h := h)]
-  all_goals first
-    | exact ItemsOk.keep hit ‹keepsPrefix _ _› (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.copy hit (by fsym_arith) (by fsym_arith) (by fsym_arith)
 
 theorem precise_zero :
     PreciseZero env mem_Allocator.mk hdrVal array_list_Aligned_u32_null_ensureTotalCapacityPrecise := by
   intro ctx vtp fns I e φ p ptr len cap g xs hcap hxs hle hg hfit h
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [alignedAlloc_spec ctx vtp fns I e φ (_h := h)]
-  all_goals exact ItemsOk.of_length (by fsym_arith)
 
 attribute [local fsym_arith] List.length_append List.length_singleton List.length_cons List.length_nil
 
@@ -92,7 +88,6 @@ theorem append_pos_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
-  all_goals (apply ItemsOk.push v <;> first | assumption | fsym_arith)
 
 -- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
@@ -103,9 +98,6 @@ theorem append_zero_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_zero ctx vtp fns I e φ (_h := h), growStep]
-  all_goals first
-    | exact ItemsOk.push v (ItemsOk.of_length (by fsym_arith)) (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.of_length (by fsym_arith)
 
 /-- `std.ArrayListUnmanaged(u32)` of this translation. -/
 def code : ArrayListCode Tgt where
@@ -255,16 +247,12 @@ theorem precise_pos :
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [remap_spec ctx vtp fns I e φ (_h := h), alignedAlloc_spec ctx vtp fns I e φ (_h := h),
     free_spec ctx vtp fns I e φ (_h := h)]
-  all_goals first
-    | exact ItemsOk.keep hit ‹keepsPrefix _ _› (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.copy hit (by fsym_arith) (by fsym_arith) (by fsym_arith)
 
 theorem precise_zero :
     PreciseZero env mem_Allocator.mk hdrVal array_list_Aligned_u32_null_ensureTotalCapacityPrecise := by
   intro ctx vtp fns I e φ p ptr len cap g xs hcap hxs hle hg hfit h
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [alignedAlloc_spec ctx vtp fns I e φ (_h := h)]
-  all_goals exact ItemsOk.of_length (by fsym_arith)
 
 attribute [local fsym_arith] List.length_append List.length_singleton List.length_cons List.length_nil
 
@@ -275,7 +263,6 @@ theorem append_pos_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
-  all_goals (apply ItemsOk.push v <;> first | assumption | fsym_arith)
 
 -- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
@@ -286,9 +273,6 @@ theorem append_zero_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_zero ctx vtp fns I e φ (_h := h), growStep]
-  all_goals first
-    | exact ItemsOk.push v (ItemsOk.of_length (by fsym_arith)) (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.of_length (by fsym_arith)
 
 /-- `std.ArrayListUnmanaged(u32)` of this translation. -/
 def code : ArrayListCode Tgt where
@@ -438,16 +422,12 @@ theorem precise_pos :
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [remap_spec ctx vtp fns I e φ (_h := h), alignedAlloc_spec ctx vtp fns I e φ (_h := h),
     free_spec ctx vtp fns I e φ (_h := h)]
-  all_goals first
-    | exact ItemsOk.keep hit ‹keepsPrefix _ _› (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.copy hit (by fsym_arith) (by fsym_arith) (by fsym_arith)
 
 theorem precise_zero :
     PreciseZero env mem_Allocator.mk hdrVal array_list_Aligned_u32_null_ensureTotalCapacityPrecise := by
   intro ctx vtp fns I e φ p ptr len cap g xs hcap hxs hle hg hfit h
   unfold array_list_Aligned_u32_null_ensureTotalCapacityPrecise
   fsym [alignedAlloc_spec ctx vtp fns I e φ (_h := h)]
-  all_goals exact ItemsOk.of_length (by fsym_arith)
 
 attribute [local fsym_arith] List.length_append List.length_singleton List.length_cons List.length_nil
 
@@ -458,7 +438,6 @@ theorem append_pos_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
-  all_goals (apply ItemsOk.push v <;> first | assumption | fsym_arith)
 
 -- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
@@ -469,9 +448,6 @@ theorem append_zero_cap :
   unfold array_list_Aligned_u32_null_append array_list_Aligned_u32_null_addOne
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_zero ctx vtp fns I e φ (_h := h), growStep]
-  all_goals first
-    | exact ItemsOk.push v (ItemsOk.of_length (by fsym_arith)) (by fsym_arith) (by fsym_arith)
-    | exact ItemsOk.of_length (by fsym_arith)
 
 /-- `std.ArrayListUnmanaged(u32)` of this translation. -/
 def code : ArrayListCode Tgt where
