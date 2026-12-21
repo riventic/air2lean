@@ -12,7 +12,7 @@ import ZigLean.Sep.Full.Try
 import ZigLean.Sep.Full.Slice
 
 /-!
-# Sentinel buffers of integer-like items without padding bits, for every allocator (M04)
+# Sentinel buffers of integer-like items without padding bits and of `bool`, for every allocator (M04)
 
 `tests/roadmap/interfaces/kinds.zig` also keeps a `[:z]T` for the integer-like item types whose
 every bit is a value bit and that `Interfaces/SentinelSpec.lean` (`u8`) and
@@ -25,11 +25,13 @@ every bit is a value bit and that `Interfaces/SentinelSpec.lean` (`u8`) and
 * `Enum` (`[:.end]E`, an exhaustive `enum(u8)`, whose decoding rejects an unnamed tag).
 
 Every one has the same encoding on Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1, so one statement holds
-on every version's translation (`interfaces/check.sh`). An integer with padding bits (`u7`,
-`u24`, `i48`, and `bool`, one value bit in a byte) is stored differently by 0.17.1 (extended,
-`Zig.intEncExt`; a `bool` as `store i8`) and the older versions (padding unspecified; a `bool`
-as `store i1`, `Zig.boolEncLoose`), so its sentinel bytes are not one statement across the
-versions: its statements are one per encoding (`Interfaces/KindsPadExtSpec.lean`,
+on every version's translation (`interfaces/check.sh`). `Bool` (`[:false]bool`), one value bit in
+a byte, has not: Zig 0.17.1 stores the byte (`store i8`, the registered `Enc Bool`), the older
+versions bit 0 alone (`store i1`, `Zig.boolEncLoose`). Its statement takes the encoding that the
+translation names (`boolEnc`, `--name-bool-enc`), so it too is one text; `check.sh` checks that
+it fails over the other encoding. An integer with padding bits (`u7`, `u24`, `i48`) is also
+stored differently by 0.17.1 (extended, `Zig.intEncExt`) and the older versions (padding
+unspecified): its statements are one per encoding (`Interfaces/KindsPadExtSpec.lean`,
 `Interfaces/KindsPadLooseSpec.lean`).
 
 Each kind is an instance of the generic statements and theorems of
@@ -502,6 +504,69 @@ theorem releaseEnum_spec (s : Slice) (bs : Array Byte) (hlen : s.len.toNat + 1 =
       (Buf_kinds_E_1__end_release ⟨ctx, vtp⟩ s)
       (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) := by
   unfold Buf_kinds_E_1__end_release mem_Allocator_free__anon_66c26d72bb76
+  fsym [free_undef h]
+
+/-! ## `Bool`: `[:false]bool`, 1 byte at alignment `2 ^ 0` -/
+
+/-- The bytes of `b` as the translation stores a `bool`. -/
+abbrev stored (b : Bool) : Array Byte := @Enc.encode Bool boolEnc b
+
+/-- `a.free(s)` of a `[]bool`: the grant goes back. -/
+theorem freeBool_spec (s : Slice) (bs : Array Byte) (hlen : s.len.toNat = bs.size)
+    (hpos : 0 < bs.size) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.granted s.ptr 0 φ bs ⋆ vtR vtp fns.toList))
+      (mem_Allocator_free__anon_3755d367f2bc ⟨ctx, vtp⟩ s)
+      (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) := by
+  unfold mem_Allocator_free__anon_3755d367f2bc
+  fsym [free_undef h]
+
+/-- `a.realloc(s, n)` of a nonempty granted `[]bool`. -/
+theorem reallocBool_spec (s : Slice) (n : BitVec 64) (bs : Array Byte)
+    (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) (hfit : I.fits n.toNat 0)
+    (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.granted s.ptr 0 φ bs ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (mem_Allocator_realloc__anon_70ee111124c9 ⟨ctx, vtp⟩ s n)
+      (fun r => I.own ⋆ (I.reallocResult 0 φ s.ptr bs n n.toNat r ⋆ vtR vtp fns.toList) ⋆ plain) := by
+  unfold mem_Allocator_realloc__anon_70ee111124c9 mem_Allocator_reallocAdvanced__anon_f958147233af
+  fsym [CAllocSpec.alloc h, CAllocSpec.remap h, Norm.mulWithOverflow_one,
+    freeBool_spec ctx vtp fns I e φ (h := h), free_undef h]
+
+/-- **`make`** (`allocSentinel(bool, n, false)`) for every allocator. -/
+theorem makeBool_spec (n : BitVec 64) (hn : n.toNat + 1 < 2 ^ 64)
+    (hfit : I.fits (n.toNat + 1) 0) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (Buf_bool_1_false_make ⟨ctx, vtp⟩ n)
+      (fun r => I.own ⋆ (made I φ 0 1 (stored false) n r ⋆ vtR vtp fns.toList) ⋆ plain) := by
+  fsym [CAllocSpec.alloc h, Norm.mulWithOverflow_one]
+
+/-- **`append`** to a `[:false]bool` for every allocator. -/
+theorem appendBool_grant (s : Slice) (c : Bool) (bs : Array Byte)
+    (hlen : s.len.toNat + 1 = bs.size) (hs : s.len.toNat + 2 < 2 ^ 64)
+    (hfit : I.fits (s.len.toNat + 2) 0) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.granted s.ptr 0 φ bs ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (Buf_bool_1_false_append ⟨ctx, vtp⟩ s c)
+      (fun r => I.own ⋆ (appended I φ 0 1 (stored false) (stored c) s.ptr bs s.len.toNat r ⋆
+        vtR vtp fns.toList) ⋆ plain) :=
+  append_grant (by fsym_arith) (by fsym_arith) (by omega) (by
+    fsym [reallocBool_spec ctx vtp fns I e φ (h := h)])
+
+/-- **`resize`** of a `[:false]bool` for every allocator. -/
+theorem resizeBool_grant (s : Slice) (n : BitVec 64) (bs : Array Byte)
+    (hlen : s.len.toNat + 1 = bs.size) (hs : s.len.toNat + 1 < 2 ^ 64) (hn : n.toNat + 1 < 2 ^ 64)
+    (hfit : I.fits (n.toNat + 1) 0) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.granted s.ptr 0 φ bs ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) ⋆ plain)
+      (Buf_bool_1_false_resize ⟨ctx, vtp⟩ s n)
+      (fun r => I.own ⋆ (resized I φ 0 1 (stored false) s.ptr bs s.len.toNat n r ⋆
+        vtR vtp fns.toList) ⋆ plain) :=
+  resize_grant (by fsym_arith) (by omega) (by
+    fsym [reallocBool_spec ctx vtp fns I e φ (h := h)])
+
+/-- **`release`** (`free` of a `[:false]bool`) for every allocator. -/
+theorem releaseBool_spec (s : Slice) (bs : Array Byte) (hlen : s.len.toNat + 1 = bs.size)
+    (hs : bs.size < 2 ^ 64) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
+    CTriple (I.own ⋆ (I.granted s.ptr 0 φ bs ⋆ vtR vtp fns.toList))
+      (Buf_bool_1_false_release ⟨ctx, vtp⟩ s)
+      (fun _ => I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList)) := by
+  unfold Buf_bool_1_false_release mem_Allocator_free__anon_feae2fbd6468
   fsym [free_undef h]
 
 end Interfaces.KindsIntSpec

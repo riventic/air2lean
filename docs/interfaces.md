@@ -94,9 +94,10 @@ The proof side belongs to the full-state framework (on main since the arena land
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer
   item, a float item, an over-aligned slice, and a sentinel copy), `Interfaces/KindsIntSpec.lean`
-  (signed integers of 8 to 128 bits, `u128` and an `enum(u8)` as items),
+  (signed integers of 8 to 128 bits, `u128`, an `enum(u8)` and `bool` as items, `bool` in the
+  encoding that the translation names, `--name-bool-enc`),
   `Interfaces/KindsPadExtSpec.lean` and `Interfaces/KindsPadLooseSpec.lean` (integers with
-  padding bits, `u7`, `u24`, `i48`, and `bool`: one statement per padding encoding, the sentinel being the
+  padding bits, `u7`, `u24`, `i48`: one statement per padding encoding, the sentinel being the
   version's bytes of it; Zig 0.17.1 stores the padding extended, older versions leave it
   undefined, and both are checked against native runs) and
   `Interfaces/GrowSpec.lean`
