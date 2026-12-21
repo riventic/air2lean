@@ -256,7 +256,7 @@ records that.
   translated code cannot be bound to a program's call (register X01, two build profiles), so the
   hypothesis stays open and has no premise. It is false for some: 0.14.1's `f32` `@exp2` returns 0 for
   results below the normal range and its `f64` `@log` is off by 2^43 units at the smallest
-  subnormals, and the `f128` versions of 0.14.1 and 0.15.2 compute in `f64`.
+  subnormals, and the `f128` exponentials and logarithms compute in `f64` before 0.17.1.
 - The platform's routines have it only by premise [MTH-08](premises.md#mth-08), which
   `--assume-platform-libm` admits per profile and records in the header (`"admission":
   "platform-libm"`, `"platform_libm": "musl"`). The translator rejects the flag for a program without

@@ -66,10 +66,12 @@ def check_platform_libm(binary, doc):
     case("0.14.1", linux + "musl", "compiler host's libm", build_mode="ReleaseSafe")
     case("0.14.1", linux + "musl", "dynamic linkage lacks runtime library identity", link_mode="dynamic")
     case("0.14.1", linux + "musl", "calls no transcendental function", base=CURRENT)
-    # Zig links compiler_rt's routines into these programs, although they link libc.
+    # Zig links compiler_rt's routines into these programs, although they link libc; no native row
+    # covers the last one.
     for version, target in [("0.14.1", dict(triple=linux + "gnu.2.31")), ("0.15.2", dict(triple=linux + "musl")),
-                            ("0.16.0", mac), ("0.17.1", dict(triple=linux + "musl"))]:
-        case(version, error="its routines are compiler_rt's", **target)
+                            ("0.16.0", mac), ("0.17.1", dict(triple=linux + "musl")),
+                            ("0.15.2", dict(triple="x86_64-macos.13.0...15.0-none"))]:
+        case(version, error="is not recorded to link the platform's libm", **target)
 
 
 def check_libm(binary):

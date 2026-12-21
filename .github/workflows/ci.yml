@@ -1948,6 +1948,15 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/map-adt/check.sh
 
+      # F02: a numeric client proved for every `@exp` with the libm contract, over every Zig
+      # version's translation; the platform's libm only by premise MTH-08; mutants of the
+      # contract fail; which libm a program runs, and its errors, natively with stock 0.17.1.
+      - name: Transcendental functions against the libm contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
+        run: bash tests/roadmap/libm-contract/check.sh
+
       # Batch D: this row's Zig version natively on x86_64-linux (s390x and mips64 under
       # qemu-user): packed casts and their compile errors, NaN bits through memory and
       # encode/decode exactness (aarch64 under qemu-user too), the packed-field tests, the

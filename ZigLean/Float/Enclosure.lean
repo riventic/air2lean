@@ -20,6 +20,13 @@ namespace Zig
 
 /-! ## Powers of rationals -/
 
+theorem Rat.mul_self_nonneg (t : Rat) : 0 ≤ t * t := by
+  rcases Rat.le_total (a := 0) (b := t) with h | h
+  · exact Rat.mul_nonneg h h
+  · have := Rat.mul_nonneg (show 0 ≤ -t by grind) (show 0 ≤ -t by grind)
+    grind
+
+/-- Bernoulli's inequality. -/
 theorem Rat.one_add_mul_le_pow {t : Rat} (ht : -1 ≤ t) (n : Nat) : 1 + n * t ≤ (1 + t) ^ n := by
   induction n with
   | zero => simp; grind
@@ -27,12 +34,7 @@ theorem Rat.one_add_mul_le_pow {t : Rat} (ht : -1 ≤ t) (n : Nat) : 1 + n * t �
     rw [Rat.pow_succ]
     push_cast
     have h1 := Rat.mul_le_mul_of_nonneg_right ih (show 0 ≤ 1 + t by grind)
-    have hsq : 0 ≤ t * t := by
-      rcases Rat.le_total (a := 0) (b := t) with h | h
-      · exact Rat.mul_nonneg h h
-      · have := Rat.mul_nonneg (show 0 ≤ -t by grind) (show 0 ≤ -t by grind)
-        grind
-    have h2 : 0 ≤ (k : Rat) * (t * t) := Rat.mul_nonneg Rat.natCast_nonneg hsq
+    have h2 : 0 ≤ (k : Rat) * (t * t) := Rat.mul_nonneg Rat.natCast_nonneg (Rat.mul_self_nonneg t)
     grind
 
 theorem Rat.pow_le_pow_left {a b : Rat} (ha : 0 ≤ a) (hab : a ≤ b) (n : Nat) : a ^ n ≤ b ^ n := by
@@ -224,11 +226,7 @@ theorem ExpGe.consistent {q a b : Rat} (ha : ExpGe q a) (hb : ExpLe q b) : a ≤
     exact Rat.le_antisymm (Rat.le_of_mul_le_mul_right (h ▸ Rat.le_refl) hN0)
       (Rat.le_of_mul_le_mul_right (h ▸ Rat.le_refl) hN0)
   subst hts
-  have hsq : 0 ≤ t * t := by
-    rcases Rat.le_total (a := 0) (b := t) with h | h
-    · exact Rat.mul_nonneg h h
-    · have := Rat.mul_nonneg (show 0 ≤ -t by grind) (show 0 ≤ -t by grind)
-      grind
+  have hsq := Rat.mul_self_nonneg t
   have hbase : 0 ≤ (1 + t) * (1 - t) := Rat.mul_nonneg (by grind) (by grind)
   have hone : ((1 + t) * (1 - t)) ^ N ≤ 1 := by
     have := Rat.pow_le_pow_left hbase (show (1 + t) * (1 - t) ≤ 1 by grind) N
@@ -249,11 +247,7 @@ theorem ExpLe.consistent_log {q a b : Rat} (ha : ExpLe a q) (hb : ExpGe b q) : a
   have hts : t < s := by
     apply Rat.lt_of_mul_lt_mul_right (c := (N : Rat)) _ (Rat.le_of_lt hN0)
     rw [htN, hsN]; exact hlt
-  have hsq : 0 ≤ s * s := by
-    rcases Rat.le_total (a := 0) (b := s) with h | h
-    · exact Rat.mul_nonneg h h
-    · have := Rat.mul_nonneg (show 0 ≤ -s by grind) (show 0 ≤ -s by grind)
-      grind
+  have hsq := Rat.mul_self_nonneg s
   have hbase : 0 ≤ (1 + t) * (1 - s) := Rat.mul_nonneg (by grind) (by grind)
   have hb1 : (1 + t) * (1 - s) < 1 := by
     have := Rat.mul_lt_mul_of_pos_right (show 1 + t < 1 + s by grind) (show 0 < 1 - s by grind)
@@ -281,17 +275,6 @@ theorem ExpLe.one {q : Rat} (hq : q ≤ 0) : ExpLe q 1 := by
   have := Rat.pow_le_pow_left (show (0 : Rat) ≤ 1 by decide) (show 1 ≤ 1 - q / n by grind) n
   rw [Rat.one_pow'] at this
   grind
-
-/-- `1 ≤ e^q` for `0 ≤ q`. -/
-theorem ExpGe.one {q : Rat} (hq : 0 ≤ q) : ExpGe q 1 := by
-  obtain ⟨n, hn⟩ := ExpIndex.exists q
-  refine ⟨n, hn, ?_⟩
-  have he : q / n * n = q := Rat.div_mul_cancel (by have := hn.pos; grind)
-  have h0 : 0 ≤ q / n := by
-    apply Rat.le_of_mul_le_mul_right _ hn.pos
-    grind
-  have := Rat.pow_le_pow_left (show (0 : Rat) ≤ 1 by decide) (show 1 ≤ 1 + q / n by grind) n
-  rwa [Rat.one_pow'] at this
 
 /-! ## `β^q` for a rational base -/
 
