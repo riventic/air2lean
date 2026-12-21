@@ -129,48 +129,59 @@ theorem count_total (R : FAssn) (xs : Array Item) (hs : xs.size < 2 ^ 64)
       (fun r => ⟪r.toNat = xs.size⟫ ⋆ R) := by
   fsym
 
+/-! ## Rejected attempts
+
+Each walk stops at a panic it cannot refute (`panic_not_refuted`, the read item's undefined
+payload), or at the read's bound (an index past the end). The goals are inspected, never
+admitted. -/
+
+section
+open Lean Meta Elab Tactic Zig.Full.Auto.Report
+set_option hygiene false
 set_option linter.unusedVariables false
 
-/-- A precondition about another array is not instantiated at `xs`'s item. -/
+/-- The walk of `ty` leaves goals, one of them for `reason` (default: a panic it does not
+refute). -/
+def panicLeft (ty : Lean.Term) (reason := "panic_not_refuted") : TacticM Unit :=
+    withMainContext do
+  let g ← mkFreshExprSyntheticOpaqueMVar (← elabTerm ty none)
+  let (gs, report) ← runReport g.mvarId!
+  unless !gs.isEmpty && report.residuals.any (·.origin.reason == reason) do
+    throwError "not rejected ({reason}): {line report}"
+
+/-- A precondition about another array is not instantiated at `xs`'s item … -/
 example (P : FAssn) (xs ys : Array Item) (i : usize) (h : i.toNat < xs.size)
     (hd : ∀ x ∈ ys.toList, x.Defined) : True := by
-  fail_if_success
-    have : FTotalTriple P (getAt xs i) (fun _ => P) := by
-      unfold getAt; fsym
+  run_tac panicLeft (← `(FTotalTriple P (getAt xs i) (fun _ => P)))
   trivial
 
 /-- … nor one about a part of the array that need not hold the read item … -/
 example (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat < xs.size)
     (hd : ∀ x ∈ xs.toList.drop 1, x.Defined) : True := by
-  fail_if_success
-    have : FTotalTriple P (getAt xs i) (fun _ => P) := by
-      unfold getAt; fsym
+  run_tac panicLeft (← `(FTotalTriple P (getAt xs i) (fun _ => P)))
   trivial
 
 /-- … nor one under another bound (the items below `k`), which is not the read's … -/
 example (P : FAssn) (xs : Array Item) (i : usize) (k : Nat) (h : i.toNat < xs.size)
     (hk : k ≤ xs.size) (hd : ∀ j (hj : j < k), (xs[j]'(Nat.lt_of_lt_of_le hj hk)).Defined) :
     True := by
-  fail_if_success
-    have : FTotalTriple P (getAt xs i) (fun _ => P) := by
-      unfold getAt; fsym
+  run_tac panicLeft (← `(FTotalTriple P (getAt xs i) (fun _ => P)))
   trivial
 
-/-- … and an index that may be past the end reads no item. -/
+/-- … and an index that may be past the end reads no item: the read's own bound is the side
+condition left. -/
 example (P : FAssn) (xs : Array Item) (i : usize) (h : i.toNat ≤ xs.size)
     (hd : ∀ x ∈ xs.toList, x.Defined) : True := by
-  fail_if_success
-    have : FTotalTriple P (getAt xs i) (fun _ => P) := by
-      unfold getAt; fsym
+  run_tac panicLeft (← `(FTotalTriple P (getAt xs i) (fun _ => P))) "side_condition_not_proved"
   trivial
 
 /-- The loop with a precondition about another array: its step leaves the panic. -/
 example (R : FAssn) (xs ys : Array Item) (hs : xs.size < 2 ^ 64)
     (hd : ∀ x ∈ ys.toList, x.Defined) : True := by
-  fail_if_success
-    have : FTotalTriple R (StateT.lift (count xs) : MemM (BitVec 64))
-        (fun r => ⟪r.toNat = xs.size⟫ ⋆ R) := by
-      fsym
+  run_tac panicLeft (← `(FTotalTriple R (StateT.lift (count xs) : MemM (BitVec 64))
+    (fun r => ⟪r.toNat = xs.size⟫ ⋆ R)))
   trivial
+
+end
 
 end SepAuto.ItemFacts

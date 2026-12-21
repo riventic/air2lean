@@ -90,6 +90,9 @@ where go (e : Expr) (acc : Array Expr) : Array Expr :=
   | .mdata _ b => go b acc
   | _ => acc
 
+/-- An item read `c[i]'h` (`GetElem.getElem`) without bound variables (`itemFacts`). -/
+def isItemRead (e : Expr) : Bool := e.isAppOfArity ``GetElem.getElem 8 && !e.hasLooseBVars
+
 def mkSep (a b : Expr) : Expr := mkApp2 (mkConst sepN) a b
 
 def sepOf (xs : Array Expr) : Expr :=
@@ -1575,15 +1578,18 @@ from the read on: `f c[i] + …`), so the case's constructor reaches the arithme
 collections `c` of the equations. -/
 def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
   let some base := ctx.simpTheorems[0]? | return (ctx, #[])
-  let read (e : Expr) := e.isAppOfArity ``GetElem.getElem 8 && !e.hasLooseBVars
+  -- (a constructor of a type with fields or several constructors: not a number)
+  let ctor (e : Expr) : MetaM Bool := do
+    let some ci ← isConstructorAppCore? e | return false
+    return ci.induct != ``Nat
   let mut thms := base
   let mut colls := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
     let some (_, l, r) := (← instantiateMVars d.type).eq? | continue
     let inv? : Option Bool ←
-      if read l && (← isConstructorAppCore? r).isSome then pure (some false)
-      else if read r && (← isConstructorAppCore? l).isSome then pure (some true)
+      if isItemRead l && (← ctor r) then pure (some false)
+      else if isItemRead r && (← ctor l) then pure (some true)
       else pure none
     let some inv := inv? | continue
     thms ← thms.add (.fvar d.fvarId) #[] d.toExpr (inv := inv)
@@ -3805,7 +3811,7 @@ partial def substCtor (g : MVarId) (h : FVarId) (l r : Expr) : TacticM (Option M
   -- discriminant, whose items' facts `itemFacts` added); no other library term (`p.block = some b`
   -- is a block fact)
   if let .const c _ := t.getAppFn then
-    if !t.isAppOfArity ``GetElem.getElem 8 && (← isLibrary c) then return none
+    if !isItemRead t && (← isLibrary c) then return none
   let has (e : Expr) : MetaM Bool := do return ((← instantiateMVars e).find? (· == t)).isSome
   let mut fs := #[]
   for d in ← getLCtx do
@@ -6594,7 +6600,7 @@ or with another bound (`i < k`) is not instantiated. Regression:
 `List`. -/
 def itemReads (e : Expr) : MetaM (Array Expr) := do
   (subterms e).filterM fun t => do
-    unless t.isAppOfArity ``GetElem.getElem 8 && !t.hasLooseBVars do return false
+    unless isItemRead t do return false
     let c := (← whnfR (t.getArg! 0)).getAppFn
     return c.isConstOf ``Array || c.isConstOf ``List
 
@@ -6619,8 +6625,10 @@ def itemInstance (hq ty r : Expr) (mems : Array Expr) : MetaM (Option Expr) := d
   return none
 
 /-- Add the facts of the items that `e` reads (`itemReads`) from the per-item hypotheses of the
-context (`itemInstance`) that the context lacks, each split (`destruct`); `none` if there is none
-to add. -/
+context (`itemInstance`) that the context lacks; `none` if there is none to add. Each stays as
+stated, not split (`destruct` would unfold a user predicate, `p xs[i]` to its `match`, which
+`knownFact` does not recognize: the walk would add it again at every retry); a split of the
+item reintroduces it, and `destruct` then reduces it at the case's constructor. -/
 def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext do
   let reads ← itemReads (← instantiateMVars e)
   if reads.isEmpty then return none
@@ -6646,8 +6654,8 @@ def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext
   trace[fsym] "item facts: {facts.map (·.2)}"
   let mut g := g
   for (pf, fty) in facts do
-    let (h', g') ← (← g.assert `hi fty pf).intro1P
-    g ← destruct g' h'
+    let (_, g') ← (← g.assert `hi fty pf).intro1P
+    g := g'
   return some g
 
 /-! ## Rules -/
@@ -8767,8 +8775,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- its facts, `itemFacts`)
   let splitDiscr (d : Expr) : TacticM (Option (List MVarId)) := do
     if let .const f _ := d.getAppFn then
-      unless d.isAppOfArity ``GetElem.getElem 8 || (← isLibrary f) do
-        if let some r := d.getAppArgs.find? (fun a => a.isAppOfArity ``GetElem.getElem 8) then
+      unless isItemRead d || (← isLibrary f) do
+        if let some r := d.getAppArgs.find? isItemRead then
           if let some res ← splitTerm r then return some res
     splitTerm d
   let discr? : Option Expr ←
