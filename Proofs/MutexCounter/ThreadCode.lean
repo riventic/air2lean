@@ -206,7 +206,7 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
   fsym [(fits (Lo := K.lo) (workOf := K.workOf)).wp_tick_plain,
     WP.liftMem_pure (projI (Lo := K.lo) (workOf := K.workOf) _ _) rfl,
     K.M.lock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
-      hp.unmetered ⟨⟩,
+      hp ⟨⟩,
     K.M.unlock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩,
     (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),

@@ -37,7 +37,8 @@ own reasoning is `ZigLean/Sep/Full/LockWord.lean`, the lock's code
   (`Fits.ofLock`); a primitive over futex words (the event, the condition) is `FPrim.ofWords`
   (`ZigLean/Sep/Full/WordRules.lean`). A new primitive is a new `FPrim`, not a new judgment.
 - **Steps outside the lock's code**: a thread's step on its own part (`Inv.wp_liftMem`, with a
-  thread triple `FTTriple`), a change of a ghost value (`Inv.ghost`), a spawn (`Inv.fork`), a join
+  thread triple `FTTriple`; a protocol keeps `U` over it, `PartStep` and `Fits.pstep`), a change
+  of a ghost value (`Inv.ghost`), a spawn (`Inv.fork`), a join
   (`Inv.join`). The steps of the lock's code change the invariant through `Inv.lstep`,
   `Inv.acq` (acquire) and `Inv.rel` (release).
 -/
@@ -207,6 +208,52 @@ structure FLock (γ : Type) extends LockWord where
   /-- The resource does not read the threads' parts. -/
   R_setPart : ∀ G t r r', R (upd G t (setPart (G t) r)) r' ↔ R G r'
 
+/-! ## Rests alike up to `Cell.norm` -/
+
+/-- **Two resources alike as rests**: the same bytes up to `Cell.norm`, with the same tags, and
+the same knowledge and ghost state. The framework reads a rest this way (`Inv.congrX`,
+`FOwned.congrRest`, `Inv.restCell`): a native step keeps the frame's cells only up to `Cell.norm`
+(a block's size and live start, `Mmap.lean`'s `munmapTail'`/`mremapShrink'`), so a protocol
+re-establishes its rest after a step on a thread's own part at a rest alike to the old one
+(`FLock.Fits.pstep`). -/
+structure Res.Sim (r r' : Res) : Prop where
+  heap : FHeap.Sim r.heap r'.heap
+  know : r.know = r'.know
+  gh : r.gh = r'.gh
+
+namespace Res.Sim
+
+variable {a a' b b' c : Res}
+
+theorem refl (r : Res) : Res.Sim r r := ⟨FHeap.Sim.refl _, rfl, rfl⟩
+
+theorem symm (h : Res.Sim a b) : Res.Sim b a := ⟨h.heap.symm, h.know.symm, h.gh.symm⟩
+
+theorem trans (h₁ : Res.Sim a b) (h₂ : Res.Sim b c) : Res.Sim a c :=
+  ⟨fun l => (h₁.heap l).trans (h₂.heap l), h₁.know.trans h₂.know, h₁.gh.trans h₂.gh⟩
+
+theorem union (ha : Res.Sim a a') (hb : Res.Sim b b') : Res.Sim (rsum a b) (rsum a' b') :=
+  ⟨ha.heap.union hb.heap, by show a.know.union b.know = _; rw [ha.know, hb.know],
+    by show a.gh.add b.gh = _; rw [ha.gh, hb.gh]⟩
+
+theorem heap_none (h : Res.Sim a b) {l : Zig.Loc} : a.heap l = Option.none ↔ b.heap l = Option.none :=
+  h.heap.none
+
+theorem disj (h : Res.Sim a b) {x : FHeap} (hd : FHeap.Disjoint b.heap x) :
+    FHeap.Disjoint a.heap x := fun l => (hd l).imp h.heap_none.mpr id
+
+theorem owned_none (h : Res.Sim a b) {l : Zig.Loc} :
+    a.owned l = Option.none ↔ b.owned l = Option.none :=
+  Decidable.not_iff_not.mp (show a.owned l ≠ Option.none ↔ b.owned l ≠ Option.none by
+    rw [Res.owned_ne, Res.owned_ne, h.gh, ne_eq, ne_eq, h.heap_none])
+
+theorem excl_none (h : Res.Sim a b) {l : Zig.Loc} :
+    a.excl l = Option.none ↔ b.excl l = Option.none :=
+  Decidable.not_iff_not.mp (show a.excl l ≠ Option.none ↔ b.excl l ≠ Option.none by
+    rw [Res.excl_ne, Res.excl_ne, h.gh, ne_eq, ne_eq, h.heap_none])
+
+end Res.Sim
+
 /-- A thread's ghost value for a lock: its place, its part, the resource it holds. -/
 structure FLG where
   ph : LPh := .gone
@@ -284,6 +331,22 @@ abbrev FreeRes (G : ThreadId → γ) (rX : Res) (m : Mem) (rL : Res) : Prop :=
     L.Off rL.heap.erase ∧ FHeap.Disjoint rL.heap rX.heap ∧
     (L.Free G → L.R G rL ∧ L.toLockWord.OwnsRes (L.pl G) m rL) ∧ (¬ L.Free G → rL = rnil)
 
+/-- **The frame of thread `t`'s step on its own part** (`Inv.wp_liftMem`, `PartStep`): every other
+thread's part with its held resource (`partsBut`) and the invariant's whole rest
+`wordR ⋆ rL ⋆ rX` (`FreeRes`): the step keeps the bytes of the lock's resource too, also while
+another thread holds it (`StepFrame.rest` for the word and the protocol's rest alone). -/
+def StepFrame (G : ThreadId → γ) (rX : Res) (m : Mem) (t : ThreadId) (hF : Res) : Prop :=
+  ∃ rR rL, sepN m.threads.size (partsBut (L.own G m) t) rR ∧ L.FreeRes G rX m rL ∧
+    hF = rsum rR (rsum (L.wordR m) (rsum rL rX))
+
+/-- A step in the frame of `t`'s own step is one in the lock's word and the protocol's rest. -/
+theorem StepFrame.rest {L : FLock γ} {G : ThreadId → γ} {rX hF : Res} {m m' : Mem}
+    {t : ThreadId} {hO : Heap} (hf : L.StepFrame G rX m t hF)
+    (hs : FStepIn hF.owned m m' (hF.shared.inter hO)) :
+    FStepIn (rsum (L.wordR m) rX).owned m m' ((rsum (L.wordR m) rX).shared.inter hO) := by
+  obtain ⟨rR, rL, -, -, rfl⟩ := hf
+  exact hs.frameRight.dropMid
+
 /-- **An acquire by `t` gathers no read share** (`docs/sep-full-state.md` §Read shares): at every
 byte, `t`'s part or the lock's resource holds no partial share. Gathering two partial shares into a
 whole one makes the byte exclusive, which needs every read of it ordered before `t`; the free
@@ -309,27 +372,44 @@ structure Inv (G : ThreadId → γ) (rX : Res) (m : Mem) : Prop where
   /-- The holder's resource (awake, or at another object's futex wait). -/
   res : ∀ u, (L.ph (G u)).held = true → L.R G (L.held (G u))
 
-/-- An instrumented step on the caller's part, including while another sync object's internal
-phase makes `ok` false. The existing total thread rule pays for the actual tick and fixes its
-complete post-resource; the protected resource and the protocol rest are framed unchanged.
-Native atomic/futex steps still use their exact `Step`/`Mem.Aux` summaries.
+/-- **A step of thread `t` on its own part** (maintainer decision 2026-12-21, audit S6 finding 4,
+step D3, option (A); ledger #s6-futex-hand-rows): any thread-local step framed as the lock's
+invariant frames it (`Inv.wp_liftPartUnjoined`), also while another sync object's internal phase
+makes `ok` false. The step keeps its whole frame (`StepFrame`: the other threads' parts, the lock's
+word and resource, the protocol's rest `rX`), and may only read the frame's partial read shares
+that `t`'s part and held resource share too (`FStepIn`, the step relation of `FTTriple`;
+`StepFrame.rest` for the word and `rX` alone); `t`'s part becomes `r`, its place and held resource
+stay, and the lock's invariant holds after it at the same rest. The whole frame matters for a
+thread that is `gone`: its step touches no byte of the lock's resource, which another thread may
+hold (WaitGroup's counter). A tick (`Zig.tick`), a stack block of a sync object's
+code (`allocStack`, its stores and loads, `free`; the translated `Thread.Futex.LinuxImpl.wait`
+pushes its `timespec` inside `Thread.Mutex.lock`), and every other step a thread triple pays on the
+part are instances; the obligation is `Fits.pstep`. It replaces the tick-only `PartTick`
+(decision 2026-11-24): a protocol whose rest pinned the number of blocks met every obligation of
+`Fits`, yet a stack push broke it (`tests/roadmap/architecture-audit/soundness-1014/futex-wait/
+StackStep.lean`).
 
-**The ticking thread is not `gone`, or it exists and was not joined** (maintainer decision
-2026-11-24, audit S6 finding 4, option (a); ledger #s6-futex-hand-rows): a thread that left the
-lock for good (`gone`) still owns its part until it is joined (`FLock.own`), and it may run a loop
-of another sync object's code there, which ticks. Instance: the translated macOS
-`Thread.Futex.DarwinImpl.wake` repeats on `EINTR`, and WaitGroup's last finisher sets the event at
-the lock place `gone`. With the first case alone no rule could pay that tick
-(`Fits.wp_tick_exactUnjoined` needs the second). The first case implies the second under the
-lock's invariant (`Inv.ht`, so `Inv.ht_or` gives existence and not joined in both); it is kept
-so that a rule at a place that is not `gone` states no thread facts. Every protocol's `kstep`
-proves `U` over the tick of a gone thread that was not joined too. -/
-def PartTick (t : ThreadId) (G : ThreadId → γ) (rX : Res) (m : Mem)
-    (G' : ThreadId → γ) (rX' : Res) (m' : Mem) : Prop :=
+**The stepping thread is not `gone`, or it exists and was not joined** (maintainer decision
+2026-11-24, audit S6 finding 4, option (a)): a thread that left the lock for good (`gone`) still
+owns its part until it is joined (`FLock.own`), and it may run a loop of another sync object's
+code there. Instance: the translated macOS `Thread.Futex.DarwinImpl.wake` repeats on `EINTR`, and
+WaitGroup's last finisher sets the event at the lock place `gone`. The first case implies the
+second under the lock's invariant (`Inv.ht`, so `Inv.ht_or` gives existence and not joined in
+both); it is kept so that a rule at a place that is not `gone` states no thread facts. -/
+def PartStep (t : ThreadId) (G : ThreadId → γ) (rX : Res) (m : Mem)
+    (G' : ThreadId → γ) (m' : Mem) : Prop :=
   m.current = t ∧ (L.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) ∧
-    L.Inv G rX m ∧ ∃ r,
-    FTTotalTriple (fun rp => rp = L.part (G t)) Zig.tick (fun _ rp => rp = r) ∧
-    G' = upd G t (L.setPart (G t) r) ∧ rX' = rX ∧ m' = m.ticked ∧ L.Inv G' rX' m'
+    L.Inv G rX m ∧ ∃ r hF, L.StepFrame G rX m t hF ∧
+    FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part (G t)) (L.held (G t))).shared) ∧
+    G' = upd G t (L.setPart (G t) r) ∧ L.Inv G' rX m'
+
+/-- The step of a `PartStep` in the lock's word and the protocol's rest (`StepFrame.rest`). -/
+theorem PartStep.fstep {L : FLock γ} {t : ThreadId} {G G' : ThreadId → γ} {rX : Res}
+    {m m' : Mem} (h : L.PartStep t G rX m G' m') :
+    FStepIn (rsum (L.wordR m) rX).owned m m'
+      ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G t)) (L.held (G t))).shared) := by
+  obtain ⟨-, -, -, -, _, hf, hs, -⟩ := h
+  exact hf.rest hs
 
 /-- **The resource a step of the lock's code moves**, when `t` goes to the place `p` with the held
 resource `h` (a premise of `Fits.stable`; ledger #lock-stable-inv), in four cases: without the
@@ -432,13 +512,17 @@ structure Fits (K : FPrim γ) {Tgt : Type} (P : Proto Tgt γ)
   role_part : ∀ i g r, K.role i (L.setPart g r) ↔ K.role i g
   /-- `ok` does not read the primitive's place among the calm ones. -/
   ok_calm : ∀ g p q, K.calm p → K.calm q → (ok (K.pl.set g p) ↔ ok (K.pl.set g q))
-  /-- A native primitive step or an admitted caller-part tick keeps `U`. The latter transports
-  the exact memory and actual resource post through the same composite stability obligation,
-  without requiring `ok` in an internal busy phase. The ticking thread may also be `gone` for the
-  lock, when it exists and was not joined (`PartTick`, decision 2026-11-24): `U` is kept over
-  the tick of a thread that left the lock and still runs other code on its own part. -/
-  kstep : ∀ t G rX m G' rX' m',
-    K.Step t G rX m G' rX' m' ∨ L.PartTick t G rX m G' rX' m' → U G rX m → U G' rX' m'
+  /-- A step of the primitive's code keeps `U`. -/
+  kstep : ∀ t G rX m G' rX' m', K.Step t G rX m G' rX' m' → U G rX m → U G' rX' m'
+  /-- **A step of a thread on its own part keeps `U`** (`PartStep`, maintainer decision
+  2026-12-21: every framed own-part step, not only ticks), at a rest alike to the old one up to
+  `Cell.norm` (`Res.Sim`): the step keeps the rest's cells only up to it, and a rest that has the
+  memory's cells (a primitive's words, `Word.cellsR`) takes them anew. No `ok` is needed (an
+  internal busy phase of another object's code steps on its part too), and the thread may be
+  `gone` for the lock when it exists and was not joined. The rules are `Fits.wp_liftPartUnjoined`
+  and its instances (the ticks, `Fits.wp_tick_exactUnjoined`). -/
+  pstep : ∀ t G rX m G' m', L.PartStep t G rX m G' m' → U G rX m →
+    ∃ rX', Res.Sim rX' rX ∧ U G' rX' m'
   /-- **A holder at another object's futex wait is not in a deadlock** (`LockWord.nest`): the one
   liveness obligation of a lock order. A lock without a nest discharges it at once
   (`FLock.holdLive_none`: such a holder is never asleep); a lock whose nest is the words of inner
@@ -469,7 +553,8 @@ theorem Fits.ofLock {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) → R
       U G rX m → L.Step t m m' → (L.ph (G t) = .holds → p ≠ .holds → L.Before m' (m.clocks[t]!)) →
       L.Transfer G rX m m' t p h → U (upd G t (L.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
-    (tick : ∀ t G rX m G' rX' m', L.PartTick t G rX m G' rX' m' → U G rX m → U G' rX' m')
+    (pstep : ∀ t G rX m G' m', L.PartStep t G rX m G' m' → U G rX m →
+      ∃ rX', Res.Sim rX' rX ∧ U G' rX' m')
     (noGather : ∀ G rX m t, L.Inv G rX m → U G rX m → L.NoGather G m t)
     (hn : ∀ p, ¬ L.nest p := by exact fun _ h => h) :
     L.Fits (FPrim.empty γ) P U ok where
@@ -496,8 +581,8 @@ theorem Fits.ofLock {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) → R
   role_l i := nomatch i
   role_part i := nomatch i
   ok_calm _ _ _ _ _ := Iff.rfl
-  kstep t G rX m G' rX' m' h hU := h.elim (fun h => nomatch h)
-    (fun h => tick t G rX m G' rX' m' h hU)
+  kstep _ _ _ _ _ _ _ h _ := nomatch h
+  pstep := pstep
   holdLive _ _ _ _ hi _ hv := holdLive_none hn hi hv
 
 /-- **A protocol with the lock alone**, where every thread may run the lock's code. -/
@@ -508,12 +593,13 @@ theorem Fits.ofLockAll {Tgt : Type} {P : Proto Tgt γ} {U : (ThreadId → γ) �
       U G rX m → L.Step t m m' → (L.ph (G t) = .holds → p ≠ .holds → L.Before m' (m.clocks[t]!)) →
       L.Transfer G rX m m' t p h → U (upd G t (L.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
-    (tick : ∀ t G rX m G' rX' m', L.PartTick t G rX m G' rX' m' → U G rX m → U G' rX' m')
+    (pstep : ∀ t G rX m G' m', L.PartStep t G rX m G' m' → U G rX m →
+      ∃ rX', Res.Sim rX' rX ∧ U G' rX' m')
     (noGather : ∀ G rX m t, L.Inv G rX m → U G rX m → L.NoGather G m t)
     (hn : ∀ p, ¬ L.nest p := by exact fun _ h => h) :
     L.Fits (FPrim.empty γ) P U fun _ => True :=
   .ofLock inv fin joins (fun _ _ _ => Iff.rfl) (fun _ _ => Iff.rfl)
-    (fun G rX m m' t p h _ => stable G rX m m' t p h) atStop tick noGather hn
+    (fun G rX m m' t p h _ => stable G rX m m' t p h) atStop pstep noGather hn
 
 /-! ## Basic facts -/
 
@@ -555,8 +641,8 @@ theorem Inv.ht {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m) {t
     (hg : L.ph (G t) ≠ .gone) : t < m.threads.size ∧ joinedB m t = false :=
   hi.w.live t hg
 
-/-- **A ticking thread exists and was not joined** (`PartTick`'s admission: not `gone`, or these
-two facts themselves for a `gone` thread that still owns its part). -/
+/-- **A thread stepping on its own part exists and was not joined** (`PartStep`'s admission: not
+`gone`, or these two facts themselves for a `gone` thread that still owns its part). -/
 theorem Inv.ht_or {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m) {t : ThreadId}
     (hg : L.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)) :
     t < m.threads.size ∧ joinedB m t = false :=
@@ -1218,18 +1304,19 @@ private theorem Inv.rebuildPartStep {G : ThreadId → γ} {rX rL r' : Res} {m m'
 
 /-- **A step of thread `t` on its own part** with a thread triple (`FTTriple`): after it, a new
 ghost value `g` for `t` with the same place, whose part and resource are the triple's post, gives
-the invariant; the step keeps the lock's word and the protocol's rest `rX`, and may only read
-the rest's partial read shares that `t`'s part and held resource share too (`FStepIn` in its
-bytes, with those shares, `FTTriple`'s step relation; `FStepIn.cells` for its cells alone). A
-`MemM` step does not stop, so the ghost values of the `WP` (`G₀`) are any. -/
+the invariant; the step keeps its whole frame (`StepFrame`: the other threads' parts, the lock's
+word and resource, the protocol's rest `rX`), and may only read the frame's partial read shares
+that `t`'s part and held resource share too (`FStepIn` in its bytes, with those shares,
+`FTTriple`'s step relation; `StepFrame.rest` for the word and `rX` alone, `FStepIn.cells` for
+their cells). A `MemM` step does not stop, so the ghost values of the `WP` (`G₀`) are any. -/
 theorem Inv.wp_liftMem {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa : FAssn}
     {Qa : α → FAssn} {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {G G₀ : ThreadId → γ}
     {rX : Res} {m : Mem} {n : Nat} {t : ThreadId}
     (hi : L.Inv G rX m) (hc : m.current = t) (ht : t < m.threads.size) (hjt : joinedB m t = false)
     (htt : FTTriple Pa x Qa) (hp : Pa (rsum (L.part (G t)) (L.held (G t))))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G t)) (L.held (G t))).shared) →
+      (∃ hF, L.StepFrame G rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part (G t)) (L.held (G t))).shared)) →
       m'.current = t →
       (∀ g, L.ph g = L.ph (G t) → rsum (L.part g) (L.held g) = r' →
         FHeap.Disjoint (L.part g).heap (L.held g).heap → ((L.ph g).held = false → L.held g = rnil) →
@@ -1245,13 +1332,14 @@ theorem Inv.wp_liftMem {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa : FA
         | exact .inl (.inr (by assumption))
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G₀ m n := by
-  obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
+  obtain ⟨rL, hfr⟩ := hi.rest
+  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := id hfr
   refine WP.liftMem_fownedR htt ho hc ht (by rw [own_live hjt]; exact hp) ?_ hret
-  intro a m' r' hr ho' hq hs
+  intro a m' r' hr ho' hq ⟨rR, hR, hs⟩
   rw [own_live hjt] at hs
-  exact h a m' r' hr hq hs.dropMid (hs.current.trans hc)
-    (fun g hph hr' hpd hidle hRk hres =>
-      hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.interL hph hr' hpd hidle hRk hres)
+  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, hfr, rfl⟩, hs⟩
+    (hs.current.trans hc) (fun g hph hr' hpd hidle hRk hres =>
+      hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.frameRight.interL hph hr' hpd hidle hRk hres)
 
 /-- A local step with `cur t` supplied only for the step. The actual-rest cur-aware rule
 returns its exact protected footprint; the SAME invariant reconstruction handles its post. -/
@@ -1262,8 +1350,8 @@ theorem Inv.wp_liftMemCur {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa :
     (htt : FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t))
     (hp : Pa (rsum (L.part (G t)) (L.held (G t))))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G t)) (L.held (G t))).shared) →
+      (∃ hF, L.StepFrame G rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part (G t)) (L.held (G t))).shared)) →
       m'.current = t →
       (∀ g, L.ph g = L.ph (G t) → rsum (L.part g) (L.held g) = r' →
         FHeap.Disjoint (L.part g).heap (L.held g).heap → ((L.ph g).held = false → L.held g = rnil) →
@@ -1279,13 +1367,14 @@ theorem Inv.wp_liftMemCur {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa :
         | exact .inl (.inr (by assumption))
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G₀ m n := by
-  obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
+  obtain ⟨rL, hfr⟩ := hi.rest
+  obtain ⟨ho, hLoff, hLX, hF, hnF⟩ := id hfr
   refine WP.liftMem_fownedCurR htt ho hc ht (by rw [own_live hjt]; exact hp) ?_ hret
-  intro a m' r' hr ho' hq hs
+  intro a m' r' hr ho' hq ⟨rR, hR, hs⟩
   rw [own_live hjt] at hs
-  exact h a m' r' hr hq hs.dropMid (hs.current.trans hc)
-    (fun g hph hr' hpd hidle hRk hres =>
-      hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.interL hph hr' hpd hidle hRk hres)
+  exact h a m' r' hr hq ⟨_, ⟨rR, rL, hR, hfr, rfl⟩, hs⟩
+    (hs.current.trans hc) (fun g hph hr' hpd hidle hRk hres =>
+      hi.rebuildPartStep hjt hLoff hLX hF hnF ho' hs.frameRight.interL hph hr' hpd hidle hRk hres)
 
 /-- `Inv.wp_liftMem` for a step of generated code (`liftM`). -/
 theorem Inv.wp_liftM {Tgt σ α : Type} {P : Proto Tgt γ} {x : MemM α} {s : σ} {Pa : FAssn}
@@ -1294,8 +1383,8 @@ theorem Inv.wp_liftM {Tgt σ α : Type} {P : Proto Tgt γ} {x : MemM α} {s : σ
     (hi : L.Inv G rX m) (hc : m.current = t) (ht : t < m.threads.size) (hjt : joinedB m t = false)
     (htt : FTTriple Pa x Qa) (hp : Pa (rsum (L.part (G t)) (L.held (G t))))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G t)) (L.held (G t))).shared) →
+      (∃ hF, L.StepFrame G rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part (G t)) (L.held (G t))).shared)) →
       m'.current = t →
       (∀ g, L.ph g = L.ph (G t) → rsum (L.part g) (L.held g) = r' →
         FHeap.Disjoint (L.part g).heap (L.held g).heap → ((L.ph g).held = false → L.held g = rnil) →
@@ -1358,8 +1447,8 @@ theorem Inv.wp_liftPartUnjoined {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α}
     (hjt : joinedB m t = false)
     (htt : FTTriple Pa x Qa) (hp : Pa (L.part g))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared) →
+      (∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared)) →
       m'.current = t → L.Inv (upd G t (L.setPart g r')) rX m' → Q a G₀ m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
@@ -1389,8 +1478,8 @@ theorem Inv.wp_liftPartLive {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa
     (hi : L.Inv (upd G t g) rX m) (hc : m.current = t) (hgo : L.ph g ≠ .gone)
     (htt : FTTriple Pa x Qa) (hp : Pa (L.part g))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared) →
+      (∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared)) →
       m'.current = t → L.Inv (upd G t (L.setPart g r')) rX m' → Q a G₀ m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
@@ -1414,8 +1503,8 @@ theorem Inv.wp_liftPartLiveCur {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} 
     (hi : L.Inv (upd G t g) rX m) (hc : m.current = t) (hgo : L.ph g ≠ .gone)
     (htt : FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t)) (hp : Pa (L.part g))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared) →
+      (∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared)) →
       m'.current = t → L.Inv (upd G t (L.setPart g r')) rX m' → Q a G₀ m' n)
     (hret : P.Partial ∨ FTTReturns (Pa ⋆ cur t) x := by
       first
@@ -1480,8 +1569,8 @@ theorem Inv.wp_liftPart {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa : F
     (hi : L.Inv (upd G t g) rX m) (hc : m.current = t) (hgo : L.ph g = .out ∨ L.ph g = .holds)
     (htt : FTTriple Pa x Qa) (hp : Pa (L.part g))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared) →
+      (∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared)) →
       m'.current = t → L.Inv (upd G t (L.setPart g r')) rX m' → Q a G₀ m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
@@ -1501,8 +1590,8 @@ theorem Inv.wp_liftPartCur {Tgt α : Type} {P : Proto Tgt γ} {x : MemM α} {Pa 
     (hi : L.Inv (upd G t g) rX m) (hc : m.current = t) (hgo : L.ph g = .out ∨ L.ph g = .holds)
     (htt : FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t)) (hp : Pa (L.part g))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → Qa a r' →
-      FStepIn (rsum (L.wordR m) rX).owned m m'
-        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part g) (L.held g)).shared) →
+      (∃ hF, L.StepFrame (upd G t g) rX m t hF ∧
+        FStepIn hF.owned m m' (hF.shared.inter (rsum (L.part g) (L.held g)).shared)) →
       m'.current = t → L.Inv (upd G t (L.setPart g r')) rX m' → Q a G₀ m' n)
     (hret : P.Partial ∨ FTTReturns (Pa ⋆ cur t) x := by
       first

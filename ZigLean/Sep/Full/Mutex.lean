@@ -34,10 +34,13 @@ every program, instantiated by `Proofs/Iogroup/Lock.lean` and `Proofs/Sync/IoMut
 The primary resource contract exposes the actual caller-resource pre/post assertions. Each
 implementation proves payment only at its actual tick sites: an unticked native operation
 needs none, while an unbounded emitted retry needs a real invariant that supplies each tick.
-Every implementation admits a caller part with a positive unmetered fragment and returns it
-exactly (`lock_unmetered_pre`, `lock_unmetered_post`), so `lock_wp` is the exact-part rule for
-such a caller; a Plain part has one (`Res.Plain.unmetered`). Counting no turns provides no
-resource mode, and this interface claims no numerical tick or retry bound.
+`lock` is a blocking operation: std's translated Linux `Thread.Mutex.lock` (`FutexImpl.lockSlow`)
+reaches `Thread.Futex.LinuxImpl.wait`, which pushes its `timespec` on the stack on every call, so
+it needs the plain mode (`Res.Plain`: no stack token and an unmetered fragment), as every other
+blocking operation of the family (`CondImpl.wait`, `EventImpl.wait`, `SemImpl.wait`). Every
+implementation admits a Plain caller part and returns it exactly (`lock_plain_pre`,
+`lock_plain_post`), so `lock_wp` is the exact-part rule for such a caller. Counting no turns
+provides no resource mode, and this interface claims no numerical tick or retry bound.
 -/
 
 namespace Zig
@@ -58,12 +61,11 @@ structure MutexImpl (Tgt : Type) where
   lock_pre : ThreadId → FAssn
   /-- The caller part `lock` returns, from the one it was called with. -/
   lock_post : ThreadId → Res → FAssn
-  /-- A caller part with a positive unmetered fragment admits `lock` (the minimal resource of
-  an emitted retry loop that ticks). -/
-  lock_unmetered_pre : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → lock_pre t r
+  /-- A Plain caller part admits `lock` (the minimal resource of a blocking operation: a futex
+  wait that pushes a stack block, and an emitted retry loop that ticks; module doc). -/
+  lock_plain_pre : ∀ (t : ThreadId) (r : Res), r.Plain → lock_pre t r
   /-- `lock` returns such a caller part exactly. -/
-  lock_unmetered_post : ∀ (t : ThreadId) (r r' : Res), 0 < r.gh.ac.frag .unmetered →
-    lock_post t r r' → r' = r
+  lock_plain_post : ∀ (t : ThreadId) (r r' : Res), r.Plain → lock_post t r r' → r' = r
   lock_wp_resource : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
     ∀ (t : ThreadId) (g : γ), L.ph g = .out → ok g → K.enter (K.pl.ph g) → lock_pre t (L.part g) →
@@ -81,21 +83,21 @@ structure MutexImpl (Tgt : Type) where
 
 namespace MutexImpl
 
-/-- The exact-part rule for a caller part with a positive unmetered fragment, derived from the
-implementation's actual resource contract and its verified compatibility entailments. -/
+/-- The exact-part rule for a Plain caller part, derived from the implementation's actual
+resource contract and its verified compatibility entailments. -/
 theorem lock_wp (C : MutexImpl Tgt) {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ}
     (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g))
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : Io) (G : ThreadId → γ) (m : Mem)
+    (hplain : (L.part g).Plain) (io : Io) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   refine WP.mono ?_ (C.lock_wp_resource hP hcost hp hS t g hg hok hen
-    (C.lock_unmetered_pre t (L.part g) hu) io G m d hi)
+    (C.lock_plain_pre t (L.part g) hplain) io G m d hi)
   rintro _ G' m' d' ⟨hd, hc, r, rL, hr, hi'⟩
-  have he := C.lock_unmetered_post t (L.part g) r hu hr
+  have he := C.lock_plain_post t (L.part g) r hplain hr
   subst r
   exact ⟨hd, hc, rL, by simpa only [L.setPart_self] using hi'⟩
 

@@ -877,13 +877,15 @@ theorem _root_.Zig.Full.sep_cur_intro {R : FAssn} {r : Res} {t : ThreadId} (h : 
     by simp [FHeap.union_empty, Know.union_none], h, rfl, rfl, rfl⟩
 
 /-- A cur-aware local step with the ACTUAL protocol rest as its protected footprint.
-The running token exists only inside this step; other parts and the complete rest stay
-framed, including their stack resources. -/
+The running token exists only inside this step; other parts `rR` and the complete rest stay
+framed, including their stack resources (`FStepIn` of `rR ⋆ rO`). -/
 theorem WP.liftMem_fownedCurR {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t))
     (ho : FOwned own rO m) (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
     (h : ∀ a m' r', (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
-      Qa a r' → FStepIn rO.owned m m' (rO.shared.inter (own t).shared) → Q a G m' n)
+      Qa a r' → (∃ rR, sepN m.threads.size (partsBut own t) rR ∧
+        FStepIn (rsum rR rO).owned m m' ((rsum rR rO).shared.inter (own t).shared)) →
+      Q a G m' n)
     (hret : P.Partial ∨ FTTReturns (Pa ⋆ cur t) x := by
       first
         | exact .inl (.inl rfl)
@@ -915,9 +917,8 @@ theorem WP.liftMem_fownedCurR {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     have ho₂ : m'.OwnsRes m'.current r₁ := ho'.sepL rfl rfl
     exact ⟨by rw [hs.threads],
       h a m' r₁ hr (ho.step hc htl hR hRO hh₂ hc' ho₂ hs.interL hnc) hq₁
-        (hs.weakenR (fun _ hl => (Res.owned_sep rfl rfl).mpr (.inr hl))
-          fun _ hl hr => let ⟨a, b⟩ := Heap.inter_ne.mp hr
-            Heap.inter_ne.mpr ⟨Res.shared_sep' rfl rfl a hl, by rwa [Res.shared_addGh] at b⟩)⟩
+        ⟨rR, hR, hs.weakenR (fun _ hl => hl) fun _ _ hr => let ⟨a, b⟩ := Heap.inter_ne.mp hr
+          Heap.inter_ne.mpr ⟨a, by rwa [Res.shared_addGh] at b⟩⟩⟩
   · obtain ⟨v, m', e⟩ := hr m _ _ hh₁ hp₁ hcs (by rw [Mem.OwnsRes.addGh_iff, hc]; exact ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 
@@ -938,7 +939,7 @@ theorem WP.liftMem_fownedCurS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fownedCurR ht ho hc htl hp
-    (fun a m' r' hr ho' hq hs => h a m' r' _ hr ho' hq hs.unread) hret
+    (fun a m' r' hr ho' hq ⟨_, _, hs⟩ => h a m' r' _ hr ho' hq hs.unread) hret
 
 /-- `WP.liftMem_fownedS` with the step's protocol-field equalities and its actual frame relation.
 The atomic relation is `FStepIn.atomics` (`AMap`), not equality of the atomic arrays. -/

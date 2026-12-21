@@ -207,18 +207,22 @@ theorem U_part {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {r : Re
   · subst e; rw [upd_self] at hm ⊢; exact hu.mid u hm
   · rw [upd_ne _ _ e] at hm ⊢; exact hu.mid u hm
 
-theorem tickStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
-    (G' : ThreadId → Gh) (rX' : Res) (m' : Mem)
-    (hs : L.PartTick t G rX m G' rX' m') (hu : U G rX m) : U G' rX' m' := by
-  obtain ⟨_, _, _, r, _, rfl, rfl, rfl, _⟩ := hs
-  exact U_part ⟨hu.shape, hu.rest, hu.mid⟩
+/-- **A step on a thread's own part keeps `U`** (`FLock.PartStep`, `Fits.pstep`) at the same
+rest: the threads stay (`U_part` at the new memory). -/
+theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
+    (G' : ThreadId → Gh) (m' : Mem) (hs : L.PartStep t G rX m G' m') (hu : U G rX m) :
+    ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
+  have hfs := hs.fstep
+  obtain ⟨-, -, -, r, _, -, -, rfl, -⟩ := hs
+  obtain ⟨hsh, hrest, hmid⟩ := U_part (t := t) (r := r) hu
+  exact ⟨rX, .refl _, by unfold Shape at hsh ⊢; rw [hfs.threads]; exact hsh, hrest, hmid⟩
 
 variable {Tgt : Type} {wkOf : Tgt → Option Ptr}
 
 variable (wkOf) in
 theorem fits : L.Fits (FPrim.empty Gh) (proto wkOf) U ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
-    (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) tickStable
+    (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) partStable
     fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
 
 /-! ## The threads -/
@@ -339,7 +343,7 @@ theorem update_spec (rp : Res) (hp : rp.Plain) {k : Nat} (hk : k < 2)
     (proto wkOf).WP 1 ((update mi.lock mi.unlock sPtr).run ()) (fun _ G' m' _ => m'.current = 1 ∧
       (proto wkOf).inv (upd G' 1 (gOut rp (.wk (k + 1) false))) m') G m d := by
   unfold update
-  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp.unmetered,
+  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp,
     mi.unlock_wp (fits wkOf) rfl rfl hmc.symm,
     (fits wkOf).wp_hold (g' := gH rp (.wk k false)), (fits wkOf).wp_hold (g' := gH rp (.wk k true)),
     (fits wkOf).wp_hold (g' := gH rp (.wk (k + 1) false)), U_hold, shape_mid, shape_done,
@@ -688,7 +692,7 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
   -- invariant's hypothesis fixes it before the post's obligations (`hR`) mention it.
   fsym [FTriple.allocStack', inv_start (wkOf := wkOf), inv_spawn (wkOf := wkOf),
     (fun {w : Res} (hw : w.Plain) =>
-      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw.unmetered io),
+      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw io),
     snapshot_ok (wkOf := wkOf),
     (fits wkOf).wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold,
     mi.unlock_wp (fits wkOf) rfl rfl hmc.symm, wp_join (wkOf := wkOf), main_join (wkOf := wkOf),

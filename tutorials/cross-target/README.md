@@ -62,8 +62,9 @@ lake env lean tutorials/cross-target/Main.lean
 never names a contended value, so it is one proof for every target. `lock_keeps_current_linux`
 and `lock_keeps_current_macos` are its two instances, stated over each translation's own
 `Thread_Mutex_lock`. Besides the lock's hypotheses it takes `hok : ok g` (`ok` marks the threads
-that may run the lock's code, `FLock.Fits`), `hu` (the thread's part holds the unmetered fragment
-that pays a retry loop's ticks: the contract's caller resource; the macOS lock does not need it)
+that may run the lock's code, `FLock.Fits`), `hpl` (the thread's part holds the plain mode: the
+contract's caller resource for a blocking lock, no stack token and an unmetered fragment that pays
+a retry loop's ticks; the macOS lock does not need it)
 and the contract's `Io` argument `io`, which `Thread.Mutex.lock` ignores.
 
 For a new target: export AIR with the patched Zig (`-target ...`), translate it

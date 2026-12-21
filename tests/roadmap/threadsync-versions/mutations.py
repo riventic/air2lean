@@ -71,8 +71,9 @@ MUTANTS = {
                           r"^ *let _i\d+ ← Zig\.callC \(Thread_Futex_wake i\d+ \(1 : BitVec 32\)\)\n",
                           lambda line: "",
                           "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
-                          # the instance, and the declarations stated through it (then undefined)
-                          ["mutexCode", "lock_wp", "unlock_wp", "threadMutex", "mutexOf"]),
+                          # the instance, and the declarations stated through it (then undefined;
+                          # `threadMutex` goes through `ThreadMutex.mutex`, which Lean keeps)
+                          ["mutexCode", "lock_wp", "unlock_wp", "mutex", "mutexOf"]),
     "cond-take-keeps-signal": ("Thread_Condition_FutexImpl_wait.loop108",
                                r"^ *let i\d+ ← Zig\.sub false i\d+ \(65536 : BitVec 32\)\n",
                                lambda line: line.replace("(65536 : BitVec 32)", "(0 : BitVec 32)"),
