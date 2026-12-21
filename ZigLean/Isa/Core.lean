@@ -50,8 +50,6 @@ inductive Loc (R : Type) where
   | mem (k : Nat)
   deriving DecidableEq, Repr
 
-instance {R : Type} : Inhabited (Loc R) := ⟨.vreg 0⟩
-
 variable {I R : Type}
 
 def Loc.isMem : Loc R → Bool
