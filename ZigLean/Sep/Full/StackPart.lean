@@ -94,9 +94,8 @@ theorem storeBytes {al : Nat} (bs' : Array Byte) (hn : 0 < bs'.size) (hk : bs'.s
   obtain ⟨A, b, hq, h0, hA, hp⟩ := hp.get
   have hAl : A % al = 0 :=
     Nat.mod_eq_zero_of_dvd (Nat.dvd_trans hal (Nat.dvd_of_mod_eq_zero hA))
-  have ht := ((FTTriple.storeBytesAt (p := q) (q := q) (k := 0) (a := al) (A := A) (S := n)
-    (K := .stack) (bs := bs) (b := b) bs' hq (by cases q; simp [Ptr.add]) hn (by omega)
-    (by rw [h0]; simpa using hAl) (by decide)).frame
+  have ht := ((by fsym : FTTriple (up (bytesAt q A n .stack bs) ⋆ bext b n .stack)
+    (Zig.storeBytes q al bs') _).frame
     (R := P b)).post (Q' := fun _ => SPart n a P q (writeBytes bs 0 bs')) fun _ r h =>
       of hq h0 hA h
   exact ht m r rF hh hp hc ho
