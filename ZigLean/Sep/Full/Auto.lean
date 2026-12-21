@@ -8437,9 +8437,11 @@ def forcedSplit? (P : Expr) : MetaM (Option Expr) := do
         return some d
   return none
 where
-  /-- `a` unfolds at every constructor of `d`, to `False` at all but at most one. -/
+  /-- `a` unfolds at every constructor of `d`, to `False` at all but at most one (`d` of a type
+  without indices: each constructor has `d`'s type). -/
   forced (a d : Expr) : MetaM Bool := do
     let some (ii, args) ← recCaseType? (← inferType d) | return false
+    unless ii.numIndices == 0 do return false
     let params := (args.extract 0 ii.numParams).map some
     let mut live := 0
     for ctor in ii.ctors do
