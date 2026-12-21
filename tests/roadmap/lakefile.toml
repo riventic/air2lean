@@ -36,7 +36,14 @@ globs = ["AllocPolicy.+"]
 name = "AllocTranslated"
 srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlloc", "PageAllocMacos", "PageCreation",
-         "PageObstruction", "PageSpec", "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+         "PageObstruction", "PageRemap", "PageSpec", "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+
+# The counterexample to `PageSpec.remap_spec` for the page allocator before Zig 0.16.0: true of the
+# 0.14.1 and 0.15.2 translations only, so alloc-translated/check.sh builds it in their check trees.
+[[lean_lib]]
+name = "PageRemapOld"
+srcDir = "alloc-translated"
+globs = ["PageRemapOld"]
 
 # M03: the compiled runner of the translated PageAllocator's requests above 1 MiB
 # (alloc-translated/AllocTranslated/Large.lean, built and run by alloc-translated/check.sh in a

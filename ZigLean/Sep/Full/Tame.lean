@@ -310,8 +310,9 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
       have e := Proto.modify_ok h7
       subst e
       refine ⟨hset rfl rfl, LDMono.grow (lo := lo) (len := alignUp newLen.toNat os.pageSize)
-        (nb := { blk with bytes := blk.bytes ++ mremapFill os.pageSize (blk.bytes.size - lo)
-          (alignUp newLen.toNat os.pageSize) })
+        (nb := { blk with
+          bytes := blk.bytes ++ mremapFill os.pageSize (blk.bytes.size - lo)
+            (alignUp newLen.toNat os.pageSize) })
         hb hl rfl hlo ?_ (fun j o hj ho => Mem.mappingRoom_clear (by simpa using ‹¬_ = false›) j o hj ho)
         (Nat.le_trans (Mem.mappingRoom_le (by simpa using ‹¬_ = false›)) os.addrLimit_le) rfl
         (by simp [hkl])⟩

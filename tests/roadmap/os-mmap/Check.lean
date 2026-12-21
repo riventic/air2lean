@@ -141,29 +141,70 @@ def value {α : Type} [Inhabited α] (c : MemM α) (m : Mem := {}) : α :=
 def remap (s : Slice) (n : Nat) (flags : BitVec 32 := mremapMayMove) : MemM (Except ErrName Slice) :=
   mremap lx (some s.ptr) s.len (BitVec.ofNat 64 n) flags none
 
-/-! ## Unrounded shrink counterexample
+/-! ## Unrounded lengths
 
 Zig 0.14.1 and 0.15.2 on Linux pass the requested length to mremap, then
-skip the next syscall when the old and new page counts agree. Pin the
-current obstruction until the model retains the partial page. At that
-point the tail must be both accessible on regrowth and reserved throughout. -/
+skip the next syscall when the old and new page counts agree. The mapping keeps
+the whole last page: its tail past the requested length stays accessible, with its
+contents, and reserved. -/
 
 example : alignUp 4095 P = alignUp 4096 P := by decide
 
-example (m : Mem) (b : BlockId) (blk : Block) (hb : b < m.blocks.size)
-    (hs : blk.bytes.size = 8192) :
-    (m.mremapShrunk b blk 0 4095).access ⟨some b, 4095⟩ 1 1 = throw .illegal := by
-  simp [Mem.access, Mem.mremapShrunk, Array.set!_eq_setIfInBounds,
-    Array.getElem?_setIfInBounds_self_of_lt hb, hs]
+/-- In every memory: after the shrink of a page-rounded mapping to `n` bytes (`Os.mremapLive`), every
+byte of the last page is accessible, those past `n` included. -/
+example (m : Mem) (b : BlockId) (blk : Block) (n o : Nat) (hb : m.blocks[b]? = some blk)
+    (hl : blk.live = true) (hk : blk.kind = .mapped 0) (hs : alignUp n P ≤ blk.bytes.size)
+    (ho : o < alignUp n P) :
+    ∃ blk', (m.mremapShrunk b blk 0 (alignUp n P)).access ⟨some b, o⟩ 1 1 = pure (b, blk', o) := by
+  have hb' : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+  refine ⟨{ blk with bytes := blk.bytes.extract 0 (0 + alignUp n P) }, ?_⟩
+  simp only [Mem.access, Mem.mremapShrunk, Array.set!_eq_setIfInBounds,
+    Array.getElem?_setIfInBounds_self_of_lt hb']
+  rw [ite_eq_left ⟨hl, by omega, by simp only [Array.size_extract]; omega, Nat.mod_one _,
+    by simp [hk, BlockKind.mappedLo]⟩]
+  simp
 
--- Check the actual call, including the placement check on the newly exposed byte.
+/-- 8192 bytes, `9` in the last byte of the first page, shrunk to 4095 bytes. -/
+def shrunk : MemM Slice := do
+  let s ← mapOk 8192
+  store 1 (s.ptr.add 4095) (9 : BitVec 8)
+  match ← remap s 4095 with
+  | .ok r => pure r
+  | .error _ => throw .panic
+
+-- The slice has the requested length; the block has the whole page, which no placement gets.
 #guard
-  match run (do let s ← mapOk 8192; remap s 4095) with
-  | some (.ok (.ok r, m)) =>
+  match run shrunk with
+  | some (.ok (r, m)) =>
     r.ptr == ⟨some 0, 0⟩ && r.len == 4095 && m.blocks.size == 1 &&
-      m.blocks[0]!.live && m.blocks[0]!.bytes.size == 4095 &&
-      m.addrFree (m.blocks[0]!.addr + 4095) 1
+      m.blocks[0]!.live && m.blocks[0]!.bytes.size == 4096 &&
+      !m.addrFree (m.blocks[0]!.addr + 4095) 1 && m.addrFree (m.blocks[0]!.addr + 4096) 1
   | _ => false
+-- The page tail keeps its contents and can be read and written; the next page is gone.
+#guard value (do let r ← shrunk; load (BitVec 8) 1 (r.ptr.add 4095)) == 9
+#guard tag (run (do let r ← shrunk; store 1 (r.ptr.add 4095) (7 : BitVec 8))) == "ok"
+#guard tag (run (do let r ← shrunk; load (BitVec 8) 1 (r.ptr.add 4096))) == "Zig.Error.illegal"
+-- `munmap` of the page (what `free` passes) ends the mapping.
+#guard ((final (do let r ← shrunk; munmap lx ⟨r.ptr, 4096⟩)).blocks[0]!).live == false
+-- Growth to an unrounded length maps the whole last page, in place and by a move.
+#guard
+  let c := do let s ← mapOk 4096; remap s 5000
+  match value c with
+  | .ok r => r.len == 5000 && ((final c).blocks[0]!).bytes.size == 8192 &&
+      ((final c).blocks[0]!).bytes[8191]! == .int 0
+  | .error _ => false
+#guard
+  let m0 : Mem := { allocPolicy := { os := { mremapMoves := fun _ _ => true } } }
+  let c := do let r ← shrunk; remap r 5000
+  match value c m0 with
+  | .ok r => r.ptr == ⟨some 1, 0⟩ && r.len == 5000 && ((final c m0).blocks[1]!).bytes.size == 8192 &&
+      ((final c m0).blocks[1]!).bytes[4095]! == .int 9 && ((final c m0).blocks[1]!).bytes[4096]! == .int 0
+  | .error _ => false
+-- A mapping made with an unrounded `mmap` length has exactly these bytes (stricter than the
+-- kernel); a shrink inside its page changes nothing.
+#guard ((final (do let s ← mapOk 100; remap s 50)).blocks[0]!).bytes.size == 100
+#guard tag (run (do let s ← mapOk 100; let _ ← remap s 50; load (BitVec 8) 1 (s.ptr.add 100))) ==
+  "Zig.Error.illegal"
 
 /-- The placement puts the second mapping (block 1) right after a one-page first mapping (block 0,
 at the fallback address 4096): the first has no room to grow in place. -/
