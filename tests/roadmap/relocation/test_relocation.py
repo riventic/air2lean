@@ -415,11 +415,12 @@ class Names(Repo):
     def test_a_use_a_new_name_would_take_is_qualified(self):
         # `b` in `Zq.Zw` meant `Zq.Yv.b` (opened); the new name `Zq.b` of `Zq.Xf.b` would take it
         text = ('namespace Zq\nnamespace Xf\ndef b := 1\nend Xf\nnamespace Yv\ndef b := 2\nend Yv\n'
-                'namespace Zw\nopen Yv\ntheorem t : b = 2 := rfl\nend Zw\nend Zq\n')
+                'namespace Zw\nopen Yv\ntheorem t : b = 2 := rfl\ndef u := { s with b := 3 }\nend Zw\nend Zq\n')
         (self.repo / 'ZigLean/Xc/Rules.lean').write_text(text)
         git(self.repo, 'commit', '-qam', 'shadow')
         self.index_all()
-        self.index({'Zq.Yv.b': (site(5, text, 'b'), [site(9, text, 'b')])})
+        # a structure instance's field is named by its structure: it stays
+        self.index({'Zq.Yv.b': (site(5, text, 'b'), [site(9, text, 'b'), site(10, text, 'b')])})
         rows = [row('Zq.b', 'ZigLean.Xb.Os.Rules', original='Zq.Xf.b'), row('Zq.Yv.b', 'ZigLean.Xb.Os.Rules'),
                 row('Zq.Zw.t', 'ZigLean.Xb.Os.Rules')]
         report = self.relocate_with(rows)

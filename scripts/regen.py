@@ -1130,8 +1130,8 @@ def site_edits(relocation, report, root, index, renames):
                 new = '.'.join(news[len(prefix):]) if relative else '_root_.' + renames[name]
                 edits.setdefault(path, {})[(number, i, j)] = (new, 'declaration')
                 continue
-            if is_definition or name.startswith('_private.'):
-                continue
+            if is_definition or name.startswith('_private.') or re.match(r"[ \t]*:=", line[j:]):
+                continue  # (`x := v`: a structure instance's field, named by its structure)
             if namespaces is None:
                 namespaces = namespaces_by_line(lean_code(text))
             old_namespace = namespaces[number]
