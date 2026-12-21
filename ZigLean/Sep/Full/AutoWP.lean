@@ -314,6 +314,39 @@ theorem ptrProject_native {p : Ptr} {f : Ptr → Ptr} {m : Mem} :
   · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at he
     rw [← he]; rfl
 
+/-- A cancelation point's check of a pending request throws nothing and changes no state. -/
+theorem _root_.Zig.Thread.cancelPending_native {m : Mem} :
+    ∀ e, (Thread.cancelPending.run m).run = some (.error e) → e.nativeStops := by
+  intro e h
+  have hr : (Thread.cancelPending.run m).run =
+      some (.ok (m.current != 0 && m.cancels.contains m.current, m)) := rfl
+  rw [hr] at h; cases h
+
+theorem _root_.Zig.Thread.cancelPending_ok {m m' : Mem} {b : Bool}
+    (h : (Thread.cancelPending.run m).run = some (.ok (b, m'))) :
+    b = (m.current != 0 && m.cancels.contains m.current) ∧ m' = m := by
+  have hr : (Thread.cancelPending.run m).run =
+      some (.ok (m.current != 0 && m.cancels.contains m.current, m)) := rfl
+  rw [hr] at h; cases h; exact ⟨rfl, rfl⟩
+
+/-- The delivery of the current thread's cancelation request throws nothing. -/
+theorem _root_.Zig.Thread.takeCancel_native {m : Mem} :
+    ∀ e, (Thread.takeCancel.run m).run = some (.error e) → e.nativeStops := by
+  intro e h
+  have hr : (Thread.takeCancel.run m).run =
+      some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
+  rw [hr] at h; cases h
+
+theorem _root_.Zig.Thread.takeCancel_ok {m m' : Mem} {x : Unit}
+    (h : (Thread.takeCancel.run m).run = some (.ok (x, m'))) :
+    m' = { m with cancels := m.cancels.erase m.current } := by
+  have hr : (Thread.takeCancel.run m).run =
+      some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
+  rw [hr] at h; cases h; rfl
+
+attribute [fsym_run] Thread.cancelPending_native Thread.cancelPending_ok Thread.takeCancel_native
+  Thread.takeCancel_ok
+
 attribute [fsym_run] alloc_native allocStack_native store_native storeUndef_native
   storeBytes_native loadBytes_native load_native_of_decode free_native ptrProject_native
   atomicStoreAt_native_single atomicLoadAt_native_single futexWait_native_of_curBytes

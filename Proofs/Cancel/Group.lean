@@ -268,12 +268,6 @@ theorem inv_task_step {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words
 
 /-! ## Steps that change no heap byte -/
 
-theorem cancelPending_run (m : Mem) : (Thread.cancelPending.run m).run =
-    some (.ok (m.current != 0 && m.cancels.contains m.current, m)) := rfl
-
-theorem takeCancel_run (m : Mem) : (Thread.takeCancel.run m).run =
-    some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
-
 theorem requestCancel_run (tids : Array ThreadId) (m : Mem) :
     ((Thread.requestCancel tids).run m).run = some (.ok ((), { m with
       cancels := m.cancels ++ tids.filter (· != 0),
@@ -283,29 +277,6 @@ theorem requestCancel_run (tids : Array ThreadId) (m : Mem) :
 theorem dropCancels_run (tids : Array ThreadId) (m : Mem) :
     ((Thread.dropCancels tids).run m).run = some (.ok ((), { m with
       cancels := m.cancels.filter (fun u => !tids.contains u) })) := rfl
-
-/-! The facts of the cancelation steps' runs for the walk (`WP.liftMem_native`): their error
-outcome (none) and their result. They are facts of `Thread.cancelPending`/`Thread.takeCancel`
-for every client; they belong beside `MemM.native_get` as `@[fsym_run]` facts (engine ledger
-errok-native: to move to the library). -/
-
-theorem cancelPending_native {m : Mem} :
-    ∀ e, (Thread.cancelPending.run m).run = some (.error e) → e.nativeStops := by
-  intro e h; rw [cancelPending_run] at h; cases h
-
-theorem cancelPending_ok {m m' : Mem} {b : Bool}
-    (h : (Thread.cancelPending.run m).run = some (.ok (b, m'))) :
-    b = (m.current != 0 && m.cancels.contains m.current) ∧ m' = m := by
-  rw [cancelPending_run] at h; cases h; exact ⟨rfl, rfl⟩
-
-theorem takeCancel_native {m : Mem} :
-    ∀ e, (Thread.takeCancel.run m).run = some (.error e) → e.nativeStops := by
-  intro e h; rw [takeCancel_run] at h; cases h
-
-theorem takeCancel_ok {m m' : Mem} {x : Unit}
-    (h : (Thread.takeCancel.run m).run = some (.ok (x, m'))) :
-    m' = { m with cancels := m.cancels.erase m.current } := by
-  rw [takeCancel_run] at h; cases h; rfl
 
 /-- A `callMC` step whose run is known and keeps the threads. -/
 theorem WP.callMC_keep {σ α : Type} {t : ThreadId} {G : ThreadId → Gh} {m m' : Mem} {n : Nat}
@@ -429,9 +400,8 @@ theorem wp_cancelWait {G : ThreadId → Gh} {m : Mem} {n : Nat} {r : Res} {W : W
     {Q : Except ErrName Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hQ : ∀ x G' m' k, m'.current = 1 → Inv (upd G' 1 (.task r W s d e)) m' → Q (x, ()) G' m' k) :
     proto.WP 1 ((futexWaitCancelableC ⟨⟩ W.st (7 : BitVec 32) : CM Tgt Unit _).run ()) Q G m n := by
-  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step,
-    cancelPending_native, cancelPending_ok, takeCancel_native, takeCancel_ok, wait_native, wait_inv,
-    inv_frame0, inv_frame, inv_self]
+  fsym [futexWaitCancelableC, lateCancelC, WP.futexWaitC, WP.sync, Proto.Step, wait_native,
+    wait_inv, inv_frame0, inv_frame, inv_self]
 
 /-! ## The task's steps -/
 
