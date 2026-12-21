@@ -186,7 +186,8 @@ A struct of generated code is one typed value `up (pts p a s)`, read and written
 `pts` rules) and by field: `EncField T U o get set` (`AutoRules.lean`) says that the bytes
 `[o, o + size U)` of every encoding of `s : T` decode to `get s`, and that bytes decoding to `v`
 written there make an encoding of `set s v`. The `@[fsym]` rules `FTotalTriple.encField_load`/
-`_store` (`Typed.lean`, also at byte 0 and through an item pointer `p.elem size i`) load `get s` and store into `set s w`; their side goal
+`_store` (`Typed.lean`, also at byte 0 and through an item pointer `p.elem size i`) load `get s`
+and store into `set s w`; their side goal
 `EncField T U o ?get ?set` is solved by `encFieldOf?` (`Auto.lean`): it reads the fields off the
 struct's decoding (`do pure { f := ← Enc.decodeAt bs o, … }`, as the translator writes it and as
 `Slice` decodes), finds the field that holds byte `o`, proves its `EncField` from the decoding
