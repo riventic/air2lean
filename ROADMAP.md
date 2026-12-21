@@ -44,7 +44,7 @@ If multiple proofs need the same missing rule, track the rule once and keep each
 proof's failing example with it.
 
 The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(245 rows: 65 open, 180 closed).
+(246 rows: 65 open, 181 closed).
 
 For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
 and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
@@ -74,6 +74,7 @@ recorded in the file named.
 | 2026-11-24 | P09: `@[fsym_inv]` takes a second invariant per loop body selected by mode (credits): `B.credits.inv`/`B.credits.post` at the exact count of the body runs left, which `fsym` takes when the state at the loop holds credits and no plain mode (the counted loop rule `loop_exact`), and which `air2lean-invgen` emits from the plain-mode one and the kernel checks. A credit walk never takes a plain-mode invariant (fail closed). Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` (the planner cannot assign a higher-order unknown), and keeping the hand-written counted loops. A registry extension only: no new tactic, judgment or attribute; P09-E5 stays unapproved and is not needed. | docs/proof-automation.md §Loops, docs/invariant-synthesis.md, engine ledger #list-walk-step |
 | 2026-11-24 | D0: after "one proof framework on main" the next goal is the soundness tracks and the residuals (Remaining order, items 1 and 2); light side tracks of the next-wave plan may run in parallel with it. | this file, "Remaining order after the goal" |
 | 2026-11-24 | D8: native x86_64-linux jobs (T06 stage2 ReleaseSmall, the C10 native observation) run on the build host `neo`. | docs/research/C10.md |
+| 2026-12-20 | Error outcomes enter the framework (row error-outcome-case: extend the framework): one new `target` judgment `FErrTriple E P c Q`, total correctness whose errors meet `E`, walked by `fsym` (backend `Bk.err`); `FTriple`/`FTotalTriple`/`FLogic` unchanged (`FErrTriple (fun _ => False)` is `FTotalTriple`). Rejected: an error parameter on the existing judgments and `FLogic` (a second migration; an `FLogic` that may throw weakens every contract over `FLogic`), and outcomes reified in the program (not compositional: a throw loses the memory). | docs/sep-full-state.md §Error outcomes, docs/proof-automation.md §Error outcomes, [#1276](https://github.com/riventic/air2lean/pull/1276) |
 
 ### Semantics and soundness
 
@@ -94,7 +95,6 @@ recorded in the file named.
 | 2026-11-24 | D5: I07 closes with its limits stated in TRU-05 (no release key in CI, since a key there lets a compromised workflow sign any manifest; no revocation, timestamp or log; native link is identity only; replay scope). | docs/premises.md TRU-05, `assurance/register/I07.md` |
 | 2026-11-24 | Audit S6 finding 4: std's untimed futex calls leave the hand rows. Approved end state: `Thread.Futex` (0.14.1, 0.15.2) is translated down to the OS rows (STD-05 step D); `Io.futexWait*`/`futexWake` (0.16.0, 0.17.1) become a contract that `Io.Threaded`'s translated code proves (step E); `os_unfair_lock` is an OS row (OSL-01). Rejected: proving the hand rows a refinement of the OS rows. | soundness-2026-10-14 §S6 finding 4, docs/std-models.md §Retiring the hand models, engine-ledger row s6-futex-hand-rows |
 | 2026-11-25 | S6 finding 4, slice D2, option (ii'): a setter that is `gone` for the lock and ticks in the translated macOS wake loop needs that it was not joined; `EventImpl.set_wp_resource` takes it as an explicit hypothesis, premise THR-12, which each client discharges (WaitGroup from its `Shape`). Rejected: widening `FLock.PartTick` to every gone thread. | docs/premises.md#thr-12, engine-ledger row s6-futex-hand-rows |
-| 2026-12-20 | enc-exactness row `bool` up to Zig 0.16, load side: a new narrow premise, TRU-07 (LLVM's `load i1` of the byte `0x00`/`0x01`, whatever wrote it, reads bit 0), with native rows on three targets, rather than strict modelling, which would read std's atomic `bool` flags read by plain loads as no value. A byte with a bit above bit 0 set or undefined stays no `bool`. | docs/premises.md#tru-07, docs/architecture-audit/enc-exactness.md |
 
 ### Open for the maintainer
 
@@ -233,15 +233,16 @@ historical gap still exists.
 ### Finish case-family enrollment
 
 Use the complete golden enumeration in [gen-integrity.py](scripts/gen-integrity.py)
-as the coverage denominator: every example family is a case family. Start with these
-read-only checks on the baseline.
+as the coverage denominator. A family can already have an `all-cases` marker while
+some public proofs still depend on translation swapping. Check both. Start with these
+read-only checks on the baseline and repeat while the corresponding commands exist.
 
 ```sh
 git rev-parse HEAD
 rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
 python3 scripts/gen-integrity.py case-coverage
 python3 scripts/gen-integrity.py instances
-python3 scripts/theorem-inventory.py check --list
+python3 scripts/gen-integrity.py enrollment
 ```
 
 #### Lists growth and append
@@ -326,19 +327,27 @@ Threadsync conditional blocks, `Variant.lean` and the corresponding CI module sw
 
 #### Delete the transition
 
-**5–8.** Mostly done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
-families are derived from goldens unconditionally, and the markers, the enrollment
-history check, `scripts/case-transition.py` and the proof-module swap builds of the
-inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
-each listed theorem in every golden case (`derived_case`, `case_result` in
-[theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
-`OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
-an Open case module that imports the public copy, or a case block that names another
-translation fails. Remaining: once no proof uses `when_defined`, delete
-`ZigLean/VersionGate.lean`, its framework register entry and its handling in
-`scripts/premises.py`, and close the ledger row
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment).
-Reorganize directories separately.
+**5–8.** Compare expected and built cases by example, translation stream, version,
+host and theorem. Use `case_api` in [gen-integrity.py](scripts/gen-integrity.py) for
+the version and encoded host. For standard goldens, follow `derived_case` and
+`case_result` in [theorem-inventory.py](scripts/theorem-inventory.py). The public
+module checks its own translation. Check each other translation's `*Cases` theorem
+against its own generated declarations and the public statement.
+
+`derived_case` currently skips theorems with an explicit `gen`, including
+`Proofs/Lists/Open.lean`. Check the Open cases separately against the interface
+matrix above. Removing an Open instance must fail even when the standard `Gen`
+case for that version and host builds. Reject a wrong import or a case theorem
+that still refers to the public copy.
+
+Only once coverage is complete, derive families unconditionally from goldens. Remove
+the marker files, enrollment history check, conditional command and unused imports,
+plus the proof-module swap fallback in the inventory and [check.sh](scripts/check.sh).
+Keep exact retranslation checks, complete import/output checks and differential runs
+on freshly translated code. Update the callers and tests of retired commands in the
+same change. Compile the [strength log](tests/roadmap/strength-log/) through this PR
+using its owning fixtures. Verify the framework register shrinks, no active selector
+remains and removing one golden case still fails. Reorganize directories separately.
 
 ### Semantics and certificates
 

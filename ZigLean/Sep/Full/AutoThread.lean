@@ -1,4 +1,5 @@
 import ZigLean.Sep.Full.AutoRules
+import ZigLean.Sep.Full.Loop
 import ZigLean.Mem.Repr
 
 /-!
@@ -257,6 +258,34 @@ theorem store_sized {T : Type} [Enc T] {a n : Nat} {p : Ptr} {w : T}
   store (hsz ▸ hown)
 
 end ThreadLocal
+
+/-! ## A pure function's loop in a thread
+
+A pure function's loop lifted into memory (`Full/Loop`, §Loops of pure functions) is a pure step,
+local to the thread (`ThreadLocal.liftR`): its sequential rule holds for a thread's step
+(`ofSeq`). Its step is the sequential one. -/
+
+theorem FTTriple.liftLoop {σ ε : Type} {body : M σ ε} {again : ε → Bool} (inv : σ → FAssn)
+    (post : ε × σ → FAssn)
+    (step : ∀ s, FTriple (inv s) (StateT.lift (body.run s) : MemM (ε × σ))
+      (fun r => if again r.1 then inv r.2 else post r)) (s : σ) :
+    FTTriple (inv s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
+  FTTriple.ofSeq (FTriple.liftLoop inv post step s) (ThreadLocal.liftR _)
+
+theorem FTTotalTriple.liftLoop_ghost_ex {σ ε : Type} {body : M σ ε} {again : ε → Bool}
+    (inv : σ → Nat → FAssn) (post : ε × σ → FAssn)
+    (step : ∀ s n, FTotalTriple (inv s n) (StateT.lift (body.run s) : MemM (ε × σ))
+      (floopNext again inv post n)) (s : σ) :
+    FTTotalTriple (FAssn.ex (inv s)) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ))
+      post :=
+  FTTotalTriple.ofSeq (FTotalTriple.liftLoop_ghost_ex inv post step s) (ThreadLocal.liftR _)
+
+theorem FTTotalTriple.liftLoop_measure {σ ε : Type} {body : M σ ε} {again : ε → Bool}
+    (I : σ → FAssn) (μ : σ → Nat) (post : ε × σ → FAssn)
+    (step : ∀ s, FTotalTriple (I s) (StateT.lift (body.run s) : MemM (ε × σ))
+      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) :
+    FTTotalTriple (I s) (StateT.lift ((Zig.loop body again).run s) : MemM (ε × σ)) post :=
+  FTTotalTriple.ofSeq (FTotalTriple.liftLoop_measure I μ post step s) (ThreadLocal.liftR _)
 
 namespace OwnsPtr
 

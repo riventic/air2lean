@@ -94,6 +94,9 @@ where go (e : Expr) (acc : Array Expr) : Array Expr :=
   | .mdata _ b => go b acc
   | _ => acc
 
+/-- An item read `c[i]'h` (`GetElem.getElem`) without bound variables (`itemFacts`). -/
+def isItemRead (e : Expr) : Bool := e.isAppOfArity ``GetElem.getElem 8 && !e.hasLooseBVars
+
 def mkSep (a b : Expr) : Expr := mkApp2 (mkConst sepN) a b
 
 def sepOf (xs : Array Expr) : Expr :=
@@ -1511,6 +1514,14 @@ where arithSimpCtxCore : MetaM (Simp.Context × Simp.SimprocsArray) := do
   for n in [``Zig.toNat_add_of_lt, ``Zig.toNat_sub_of_le, ``BitVec.toNat_mul_of_lt, ``toNat_ofNat_nowrap,
       ``toNat_ofInt_nowrap] do
     thms ← thms.addConst n (prio := 10000)
+  -- (an `if` whose condition the facts decide: its case; a postcondition's value by cases,
+  -- `severity`'s `if x = 0 then 0 else …`)
+  for n in [``ite_eq_left, ``ite_eq_right] do
+    thms ← thms.addConst n
+  -- (the items of a list from an index past the end: none; after `List.drop_zero`. The item at
+  -- the index and the rest, `List.drop_eq_getElem_cons`, only with a read item's equation,
+  -- `itemEqCtx`)
+  thms ← thms.addConst ``List.drop_eq_nil_of_le (prio := 100)
   for n in [``pow_mod_elim, ``Nat.mod_eq_of_lt, ``Int.emod_eq_of_lt, ``sub_wrap, ``Int.toNat_add,
       ``Int.toNat_add_nat, ``Nat.add_zero, ``Nat.zero_add, ``Int.add_zero, ``Int.zero_add, ``Int.one_mul,
       ``Int.mul_one, ``Nat.div_one, ``Nat.mod_one, ``Nat.min_self, ``Nat.max_self, ``Nat.add_sub_add_left,
@@ -1574,6 +1585,36 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
     return out
   r
 
+/-- `ctx` with the context's equations of an item read and a constructor (`c[i] = C …`: a split
+on a read item, `splitDiscr`) as rewrites. `substCtor` replaces the read where a fact names it;
+this is the read that only a fact's normal form exposes (the items `(c.toList.drop i).map f`
+from the read on: `f c[i] + …`), so the case's constructor reaches the arithmetic. With the
+collections `c` of the equations. -/
+def itemEqCtx (ctx : Simp.Context) : MetaM (Simp.Context × Array Expr) := do
+  let some base := ctx.simpTheorems[0]? | return (ctx, #[])
+  -- (a constructor of a type with fields or several constructors: not a number)
+  let ctor (e : Expr) : MetaM Bool := do
+    let some ci ← isConstructorAppCore? e | return false
+    return ci.induct != ``Nat
+  let mut thms := base
+  let mut colls := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let some (_, l, r) := (← instantiateMVars d.type).eq? | continue
+    let inv? : Option Bool ←
+      if isItemRead l && (← ctor r) then pure (some false)
+      else if isItemRead r && (← ctor l) then pure (some true)
+      else pure none
+    let some inv := inv? | continue
+    thms ← thms.add (.fvar d.fvarId) #[] d.toExpr (inv := inv)
+    colls := colls.push ((if inv then r else l).getArg! 5)
+  if colls.isEmpty then return (ctx, colls)
+  -- (the items from an index on, `(c.toList.drop i)`: the item there and the rest, so the read
+  -- item appears; after `List.drop_zero`. Not in the general simp set: a fact about the items
+  -- from a symbolic index on would be unrolled as far as the facts bound the index)
+  thms ← thms.addConst ``List.drop_eq_getElem_cons (prio := 100)
+  return (ctx.setSimpTheorems (ctx.simpTheorems.set! 0 thms), colls)
+
 /-- The facts relevant to `tgt` normalized again, each against all the facts. A hypothesis is
 normalized against the facts before it, once, when it enters the context (`normFacts`, cached),
 so a conditional rewrite whose side condition only a later fact proves did not apply to it
@@ -1586,8 +1627,13 @@ normal form of every other use stays `normFacts`'. -/
 def renormFacts (facts : Array Expr) (tgt : Expr) (cases := true) :
     MetaM (Array (Expr × Expr)) := do
   let (ctx, procs) ← arithSimpCtx
+  let (ctx, colls) ← itemEqCtx ctx
   let typed ← facts.mapM fun f => return (f, ← instantiateMVars (← inferType f))
   let rel : Std.HashSet Expr := (relevantFacts typed tgt).foldl (fun s (f, _) => s.insert f) {}
+  -- (and a fact about a collection with an item equation: its normal form may name the item,
+  -- whose constructor's fields connect it to `tgt`)
+  let rel := typed.foldl (init := rel) fun s (f, ty) =>
+    if colls.any (fun c => (ty.find? (· == c)).isSome) then s.insert f else s
   let mut out := #[]
   for (f, ty) in typed do
     -- (the fact as it was stays: normalized against itself, `k % 8 = k` would become `True`)
@@ -1600,6 +1646,18 @@ def renormFacts (facts : Array Expr) (tgt : Expr) (cases := true) :
         out := out.push (← mpResult r f, r.expr)
     catch _ => s.restore
   return out
+
+/-- The products in an arithmetic term whose factors both have free variables (`x * y`, not
+`2 * x`): `omega` reads each as an atom of its own (`atomCongr`). -/
+partial def varProducts (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet Expr := Id.run do
+  let e := e.consumeMData
+  let .const c _ := e.getAppFn | return acc
+  let some k := arithOps.get? c | return acc
+  let args := e.getAppArgs
+  let ops := args.extract (args.size - k) args.size
+  let acc := if (c == ``HMul.hMul || c == ``Nat.mul) && ops.size == 2 && ops.all (·.hasFVar) then
+    acc.insert e else acc
+  return ops.foldl (fun a x => varProducts x a) acc
 
 /-- **Congruence of atoms**: an atom of `omega` that applies a function the solver does not read
 (a library sum `tsum x.toNat g`, a caller's `f x.toNat`) to terms containing the side `l` of a
@@ -1630,7 +1688,10 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     | false, false => pure ()
   eqs := eqs ++ aliases
   if eqs.isEmpty then return #[]
-  let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => arithAtoms ty s) (arithAtoms tgt)
+  -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
+  -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
+  let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
+    (varProducts tgt (arithAtoms tgt))
   let mut out := #[]
   for t in ats do
     -- (a constant's application or a local function's: a caller's `f : Nat → Nat`)
@@ -1812,7 +1873,7 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
       g.assign (← mkFalseElim tgt0 f); return true
     (← caches).facts.set facts
     let (ctx, procs) ← arithSimpCtx
-    let (r, _) ← fsimp tgt0 ctx procs (discharge? := some (omegaDisch cases))
+    let (r, _) ← fsimp tgt0 (← itemEqCtx ctx).1 procs (discharge? := some (omegaDisch cases))
     let close (pf : Expr) : MetaM Unit := do
       match r.proof? with
       | some eq => g.assign (← mkEqMPR eq pf)
@@ -3764,9 +3825,11 @@ partial def substCtor (g : MVarId) (h : FVarId) (l r : Expr) : TacticM (Option M
   let (t, symm) ← if (← isSubstValue r) && !(← isSubstValue l) then pure (l, false)
     else if (← isSubstValue l) && !(← isSubstValue r) then pure (r, true)
     else return none
-  -- a field of the locals or of a witness; not a library term (`p.block = some b` is a block fact)
+  -- a field of the locals or of a witness, or an item read `c[i]` (a split's generalized
+  -- discriminant, whose items' facts `itemFacts` added); no other library term (`p.block = some b`
+  -- is a block fact)
   if let .const c _ := t.getAppFn then
-    if ← isLibrary c then return none
+    if !isItemRead t && (← isLibrary c) then return none
   let has (e : Expr) : MetaM Bool := do return ((← instantiateMVars e).find? (· == t)).isSome
   let mut fs := #[]
   for d in ← getLCtx do
@@ -6551,6 +6614,78 @@ def stateFacts (P : Expr) : TacticM (Option (Expr × Expr)) := do
   let some (φ, h) ← memFactsOf P none | return none
   return some (mkSep (mkApp (mkConst liftN) φ) P, ← mkAppM ``Zig.Full.MemFacts.eupd #[h])
 
+/-! ## Facts of items at their reads
+
+A hypothesis about every item of an array or a list, `∀ x ∈ c, p x` (`c` an `Array`, its
+`toList` or a `List`) or `∀ i (h : i < c.size), p c[i]` (`List`: `c.length`), is instantiated
+at each read `c[i]'h` of the current command, with the read's own bound `h`: `p c[i]`. Only the
+reads of the command, so the facts grow with the reads the walk meets, not with the
+hypotheses' instances. A hypothesis over another collection, over a part of `c` (`c.take k`)
+or with another bound (`i < k`) is not instantiated. Regression:
+`tests/roadmap/sep-auto/SepAuto/ItemFacts.lean`. -/
+
+/-- The reads `c[i]'h` of `e` (`GetElem.getElem` without bound variables) of an `Array` or a
+`List`. -/
+def itemReads (e : Expr) : MetaM (Array Expr) := do
+  (subterms e).filterM fun t => do
+    unless isItemRead t do return false
+    let c := (← whnfR (t.getArg! 0)).getAppFn
+    return c.isConstOf ``Array || c.isConstOf ``List
+
+/-- The instance of the per-item hypothesis `hq : ty` at the read `r = c[i]'h` with the proofs
+`mems` of `r ∈ c` (and `r ∈ c.toList`), or `none`: the membership form at `r` and a proof whose
+type its premise is, else the index form at `i` and `h` whose instance mentions `r`. -/
+def itemInstance (hq ty r : Expr) (mems : Array Expr) : MetaM (Option Expr) := do
+  let .forallE _ A (.forallE _ B body _) _ := ty | return none
+  let s ← saveState
+  if ← isDefEq A (← inferType r) then
+    for m in mems do
+      if ← withReducible (isDefEq (B.instantiate1 r) (← inferType m)) then
+        return some (mkApp2 hq r m)
+  s.restore
+  let (i, h) := (r.getArg! 6, r.getArg! 7)
+  if ← isDefEq A (← inferType i) then
+    if ← withReducible (isDefEq (B.instantiate1 i) (← inferType h)) then
+      let about (t : Expr) := t.isAppOfArity ``GetElem.getElem 8 && t.getArg! 5 == r.getArg! 5 &&
+        t.getArg! 6 == i
+      if ((body.instantiate #[h, i]).find? about).isSome then return some (mkApp2 hq i h)
+  s.restore
+  return none
+
+/-- Add the facts of the items that `e` reads (`itemReads`) from the per-item hypotheses of the
+context (`itemInstance`) that the context lacks; `none` if there is none to add. Each stays as
+stated, not split (`destruct` would unfold a user predicate, `p xs[i]` to its `match`, which
+`knownFact` does not recognize: the walk would add it again at every retry); a split of the
+item reintroduces it, and `destruct` then reduces it at the case's constructor. -/
+def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext do
+  let reads ← itemReads (← instantiateMVars e)
+  if reads.isEmpty then return none
+  let mut hyps := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    let .forallE _ _ (.forallE _ B _ _) _ := ty | continue
+    unless B.isAppOfArity ``Membership.mem 5 || B.isAppOfArity ``LT.lt 4 do continue
+    if ← isProp ty then hyps := hyps.push (d.toExpr, ty)
+  if hyps.isEmpty then return none
+  let mut facts := #[]
+  for r in reads do
+    let h := r.getArg! 7
+    let mems ← [``Array.getElem_mem, ``Array.getElem_mem_toList, ``List.getElem_mem].toArray.filterMapM
+      fun lem => observing? (mkAppM lem #[h])
+    for (hq, ty) in hyps do
+      let some pf ← itemInstance hq ty r mems | continue
+      let fty ← instantiateMVars (← inferType pf)
+      if facts.any (·.2 == fty) || (← knownFact fty) then continue
+      facts := facts.push (pf, fty)
+  if facts.isEmpty then return none
+  trace[fsym] "item facts: {facts.map (·.2)}"
+  let mut g := g
+  for (pf, fty) in facts do
+    let (_, g') ← (← g.assert `hi fty pf).intro1P
+    g := g'
+  return some g
+
 /-! ## Rules -/
 
 /-- The command of `x` that sequential rules are about: `c` of a `ConcM.liftMem c`. -/
@@ -8037,8 +8172,20 @@ constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost
 loop rule (`ZigLean/Sep/Full/Cost.lean`, named here without importing it: a proof that counts
 steps imports it), which only the sequential total logic and `CTriple` have. An error goal
 (`FErrTriple`) has no loop rule yet: its walk stops at a loop (fail closed). -/
-def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) : Option Name :=
+def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := false) :
+    Option Name :=
   if L.err then none
+  -- (a pure function's loop under `StateT.lift`: the sequential backends' rules for it, `Full/Loop`
+  -- and `Full/ThreadLoop`; it has no steps to count, so it has no credit mode, `registeredLoop?`)
+  else if lifted then
+    if L.conc then none
+    else if L.L.isConstOf ``FLogic.total then
+      some (if ghost then ``FTotalTriple.liftLoop_ghost_ex else ``FTotalTriple.liftLoop_measure)
+    else if L.L.isConstOf ``FLogic.partial then some ``FTriple.liftLoop
+    else if L.L.isConstOf ``TLogic.total then
+      some (if ghost then ``FTTotalTriple.liftLoop_ghost_ex else ``FTTotalTriple.liftLoop_measure)
+    else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
+    else none
   else if mode == .credits then
     if L.conc then some `Zig.Full.CTriple.loop_exact
     else if L.L.isConstOf ``FLogic.total then some `Zig.Full.FTotalTriple.loop_exact
@@ -8064,6 +8211,11 @@ structure RegLoop where
   ghost : Bool
   /-- The walk's mode at the loop, whose registrations these are (`loopModeOf`). -/
   mode : LoopMode := .plain
+  /-- The run `(Zig.loop (B xs) again).run s₀` (the command itself, or what it lifts). -/
+  run : Expr
+  /-- A pure function's loop (`B : Zig.M σ ε`) lifted into memory:
+  `StateT.lift ((Zig.loop (B xs) again).run s₀)`. -/
+  lifted : Bool := false
 
 /-- **The mode of a walk at a loop**, read off the state `P` there: the credit mode if `P` holds
 credits (`credits n`) and no plain mode (`plain`, `unmetered`), else the plain mode. This is what
@@ -8078,16 +8230,26 @@ def loopModeOf (P : Expr) : LoopMode :=
 /-- The command `(Zig.loop (B xs) again).run s₀` with a registered invariant (`@[fsym_inv]`) of
 the mode of the state `P` (`loopModeOf`). A walk in the credit mode at a loop that registers only
 its plain-mode invariant is an error (fail closed: the plain-mode invariant holds the plain mode,
-which a counted walk does not have, and no other reading of it is taken). -/
+which a counted walk does not have, and no other reading of it is taken).
+
+Also a pure function's loop lifted into memory, `StateT.lift ((Zig.loop (B xs) again).run s₀)`
+with `B : Zig.M σ ε` (`lifted`): its registrations are the plain mode's in every walk, as a pure
+function takes no steps that a walk counts (`Zig.tick` is a memory command); the credits of the
+state are the loop's frame. -/
 def registeredLoop? (x P : Expr) : MetaM (Option RegLoop) := do
   let x := x.consumeMData
+  let lifted := x.isAppOfArity ``StateT.lift 5
+  let x := if lifted then x.appArg!.consumeMData else x
   unless x.isAppOfArity ``StateT.run 5 do return none
   let l := (x.getArg! 3).consumeMData
   unless l.isAppOfArity ``Zig.loop 7 do return none
+  -- (lifted: a loop of `Zig.M`, whose monad is `Result`)
+  if lifted then
+    unless ← isDefEq (x.getArg! 1) (mkConst ``Zig.Result) do return none
   let some B := (l.getArg! 5).consumeMData.getAppFn.constName? | return none
   let (plainRegs, creditRegs) := (loopInvOf (← getEnv) B, loopInvOf (← getEnv) B .credits)
   if plainRegs.1.isNone && creditRegs.1.isNone then return none
-  let mode := loopModeOf P
+  let mode := if lifted then .plain else loopModeOf P
   let (some inv, meas?, post?) := if mode == .credits then creditRegs else plainRegs | do
     if mode == .credits then
       if let some plainInv := plainRegs.1 then
@@ -8100,7 +8262,7 @@ def registeredLoop? (x P : Expr) : MetaM (Option RegLoop) := do
   -- (the registration's test, `checkLoopInv`)
   let σ ← inferType (x.getArg! 4)
   let ghost ← forallTelescope (← inferType (mkConst inv)) fun ys _ => isGhostInv ys (some σ)
-  return some { loop := l, body := B, inv, meas?, post?, ghost, mode }
+  return some { loop := l, body := B, inv, meas?, post?, ghost, mode, run := x, lifted }
 
 /-- **A loop with a registered invariant** (`@[fsym_inv]`, P09-E4): the command
 `(Zig.loop (B xs) again).run s₀` of `x >>= f` by the backend's loop rule (`loopRuleOf`) with the
@@ -8120,8 +8282,8 @@ A registration that does not fit the loop (no measure in a total logic, a parame
 that `B.inv` does not have) is an error. -/
 def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
     TacticM (Except MessageData (MVarId × MVarId × List MVarId × Option MVarId)) := g.withContext do
-  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost, mode } := R
-  let (body, s₀) := ((l.getArg! 5).consumeMData, x.consumeMData.getArg! 4)
+  let { loop := l, body := B, inv := invN, meas? := measN?, post? := postN?, ghost, mode, run, .. } := R
+  let (body, s₀) := ((l.getArg! 5).consumeMData, run.getArg! 4)
   let fail {α} (why : MessageData) : TacticM α :=
     throwError "fsym: the loop invariant of `{B}` (`@[fsym_inv]`): {why}"
   -- The credit mode: the counted loop rule `loop_exact` takes the invariant over the locals and
@@ -8380,6 +8542,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       (← caches).recBoundary.set none
   -- the step again with more facts of the atoms (`addFacts`), if there are any
   let moreFacts : TacticM (Option (List MVarId)) := do
+    -- (the items the current command reads first: `itemFacts`)
+    let cmd := if c.isAppOfArity ``Bind.bind 6 then c.getArg! 4
+      else if c.isAppOfArity ``ite 5 then c.getArg! 1 else c
+    if let some g' ← itemFacts g cmd then return some (← walk g' user extra (fuel - 1))
     (← addFacts g).mapM (walk · user extra (fuel - 1))
   -- the step again with the views of the atoms that provide what the planner did not find
   -- (`viewStep`); kept only if the walk gets past the step (not stuck at the same program, nor
@@ -8644,21 +8810,35 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let lp ← walk (← destruct gp sp.fvarId) user extra (fuel - 1)
     return lp ++ (← walk (← destruct gn sn.fvarId) user extra (fuel - 1))
   -- cases on a variable; a term (a field of the locals) is generalized first, with its equation
-  -- (`substCtor` then replaces it in the facts)
+  -- (`substCtor` then replaces it in the facts, also those of the items it reads: `itemFacts`)
+  let splitTerm (d : Expr) : TacticM (Option (List MVarId)) := do
+    if d.isFVar then return some (← casesWalk g d user extra fuel)
+    if !d.hasLooseBVars && !(← isCaseCtorApp d) then
+      if let .const tn _ := (← whnfD (← inferType d)).getAppFn then
+        if let some ii ← caseInduct? tn then
+          unless ii.isRec do
+            let s ← saveState
+            let g ← (·.getD g) <$> itemFacts g d
+            -- a goal that does not abstract over `d` (a dependent match): no split
+            if let some (xs, g') ← observing? (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) then
+              return some (← casesWalk g' (.fvar xs[0]!) user extra fuel)
+            s.restore
+    return none
+  -- (a user function of a read item, a union's `tag`: the item first, whose cases decide it and
+  -- its facts, `itemFacts`)
+  let splitDiscr (d : Expr) : TacticM (Option (List MVarId)) := do
+    if let .const f _ := d.getAppFn then
+      unless isItemRead d || (← isLibrary f) do
+        if let some r := d.getAppArgs.find? isItemRead then
+          if let some res ← splitTerm r then return some res
+    splitTerm d
   let discr? : Option Expr ←
     if c.isAppOfArity ``Option.elim 5 then pure (some c.getAppArgs[2]!)
     else match ← matchMatcherApp? c with
       | some m => pure (m.discrs.find? (·.isFVar) <|> m.discrs[0]?)
       | none => pure none
   if let some d := discr? then
-    if d.isFVar then return ← casesWalk g d user extra fuel
-    if !d.hasLooseBVars && !(← isCaseCtorApp d) then
-      if let .const tn _ := (← whnfD (← inferType d)).getAppFn then
-        if let some ii ← caseInduct? tn then
-          unless ii.isRec do
-            -- a goal that does not abstract over `d` (a dependent match): no split
-            if let some (xs, g') ← observing? (g.generalize #[{ expr := d, xName? := `o, hName? := `ho }]) then
-              return ← casesWalk g' (.fvar xs[0]!) user extra fuel
+    if let some r ← splitDiscr d then return r
   -- a command
   let (x, f) ← if c.isAppOfArity ``Bind.bind 6 then pure (c.getAppArgs[4]!, c.getAppArgs[5]!)
     else do
@@ -8763,11 +8943,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some r ← viewed (← (← caches).wanted.get) then return r
     return ← stop "no_rule" "program" (some x) (← (← caches).plans.get) none
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
-  -- result, `.error`/`.ok`, ledger #20/#35): split the variable (after a rule about the `match`)
-  if x.isAppOfArity ``StateT.run 5 then
-    if let some m ← matchMatcherApp? (x.getArg! 3).consumeMData then
-      if let some d := m.discrs.find? (·.isFVar) then
-        return ← casesWalk g d user extra fuel
+  -- result, `.error`/`.ok`, ledger #20/#35; lifted, a pure callee's body on its argument or a
+  -- field of its locals; `StateT.lift (match x with …)`, a pure callee's own `match`): split the
+  -- variable, a term generalized first (after a rule about the `match`)
+  let runCmd := if x.isAppOfArity ``StateT.lift 5 then x.appArg!.consumeMData else x
+  let matchCmd? := if runCmd.isAppOfArity ``StateT.run 5 then some (runCmd.getArg! 3).consumeMData
+    else if x.isAppOfArity ``StateT.lift 5 then some runCmd else none
+  if let some mc := matchCmd? then
+    if let some m ← matchMatcherApp? mc then
+      if let some d := m.discrs.find? (·.isFVar) <|> m.discrs[0]? then
+        if let some r ← splitDiscr d then return r
   -- a store of a struct whose bytes several parts own: piece by piece (`storeSplitRule?`); with
   -- all its side goals proved also before a split on another rule's undecided side condition (a
   -- rule that applies beats a split: a region's store rule applies to a struct with a `LawfulEnc`
@@ -8803,7 +8988,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- when the state holds credits and no plain mode). A credit-mode walk never takes a plain-mode
   -- invariant, and a logic without a counted loop rule is an error there, not a residual.
   let loop? ← if partialRule then pure none else registeredLoop? x P
-  let lem? := loop?.bind fun R => loopRuleOf L R.ghost R.mode
+  let lem? := loop?.bind fun R => loopRuleOf L R.ghost R.mode R.lifted
   if let some R := loop? then
     if R.mode == .credits && lem?.isNone then
       throwError "fsym: the loop of `{R.body}` is walked in the credit mode (the state holds \

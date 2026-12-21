@@ -420,7 +420,24 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `Split.rule_if`).
 * **A condition that matches on a variable** (an error union's tag) splits the variable; a
   `match` on a constructor in the precondition reduces. A `match`/`Option.elim` on a term (a
-  field of the locals) generalizes the term with its equation and splits it.
+  field of the locals) generalizes the term with its equation and splits it; so does a command
+  `StateT.run (match …)` and a pure callee's own `StateT.lift (match …)`. A `match` on a user
+  function of a read item (a union's `tag xs[i]`) splits the item instead, whose cases decide it.
+* **Facts of items at their reads** (`itemFacts`): a hypothesis about every item of an array or
+  a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
+  `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
+  (a split's discriminant, or the command when the walk needs more facts), with the read's own
+  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
+  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
+  substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
+  reaches the item that only a fact's normal form exposes: the items not yet read,
+  `(xs.toList.drop i).map f`, are `f xs[i] + …` under `i < xs.size`
+  (`List.drop_eq_getElem_cons`, only with such an equation: in the general simp set it would
+  unroll a fact about the items from a symbolic index as far as the facts bound the index; past
+  the end, `List.drop_eq_nil_of_le`). Regression
+  `SepAuto/ItemFacts.lean` (each form, a loop over the items, and the rejected attempts); client
+  `Variants.totalArea_spec`.
 * **Returns** `pure v`: the goal becomes the update `EUpd P (Q v)`, which the planner closes:
   `Q`'s existentials become metavariables, assigned by unification; regions are matched exactly,
   or carved out of a state region (split at the start with `Q`'s alignment and at the end by a
@@ -1018,8 +1035,8 @@ body `B`, named by their part.
   it decreases at each repetition), `B.post` the assertion at the exit. Without `B.post` the
   exit post is an unknown that the step's walk infers (P09-E2, §Inferred posts below): the
   strongest post of the step's exits, which keeps the exit's label and test for a translated
-  caller's `match` on the label. The attribute checks, when
-  it is added, that `B` is a defined program over locals (`StateT σ m ε`: `MM σ ε`, `CM Tgt σ ε`),
+  caller's `match` on the label. The attribute checks, when it is added, that `B` is a defined
+  program over locals (`StateT σ m ε`: `MM σ ε`, `CM Tgt σ ε`, a pure function's `Zig.M σ ε`),
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
@@ -1080,6 +1097,20 @@ body `B`, named by their part.
   (or from the inferred exit post, once the step's walk has determined it). The
   body is inlined in the step as a generated call is (`unfoldCmd`: a generated program run from
   a state, `StateT.run (B xs) s`).
+* **A pure function's loop.** A pure generated function (`Zig.Result`) runs its loops over
+  `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
+  command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
+  way, and `fsym` applies the lifted loop rule (`FTotalTriple.liftLoop_measure`,
+  `liftLoop_ghost_ex`, `FTriple.liftLoop`, `ZigLean/Sep/Full/Loop.lean`; in a thread
+  `FTTotalTriple.liftLoop_measure`, `liftLoop_ghost_ex` and `FTTriple.liftLoop`, the sequential
+  rule with the locality of a pure step, `AutoThread.lean`), whose step is
+  `∀ s, T (B.inv … s) (StateT.lift ((B xs).run s)) …`. The invariant is an assertion: the memory
+  does not change, and the frame stays outside the loop. A pure function takes no step that a
+  walk counts (`Zig.tick` is a memory command), so its loop has no credit mode: the plain-mode
+  registrations are used in every walk, with the state's credits in the frame. The concurrent
+  backend has no lifted rule (the loop stays a residual). Regression:
+  `tests/roadmap/sep-auto/SepAuto/LoopInv.lean` (`twice_*`, a mutated body and a measure that
+  does not decrease rejected in the step).
 * The parameters before the locals are matched by name with `B.inv`'s. `B.inv`'s first ones are
   the body's arguments `xs`; the one named `s0` is the locals at loop entry `s₀` (the
   generator's name; the registration rejects another parameter of a locals structure's type);
