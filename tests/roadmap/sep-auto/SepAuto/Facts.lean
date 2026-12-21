@@ -271,6 +271,13 @@ theorem region_end_grown (p : Ptr) (A S : Nat) (K : BlockKind) (bs cs : Array By
         up (regionIn (p.add bs.size) A S K 1 cs)) := by
   fsym
 
+/-- In an entailment (`fsym_entail`: the facts of its state, `stateFacts`). -/
+theorem region_end_entail (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
+    (hs : 0 < bs.size) :
+    EUpd (up (regionIn p A S K 1 bs))
+      (⟪p.off.toNat + bs.size ≤ 2 ^ 63⟫ ⋆ up (regionIn p A S K 1 bs)) := by
+  fsym_entail
+
 set_option linter.unusedVariables false in
 /-- Rejected: not a default fact. A bound by a local (`n`, with `2 ^ 63 ≤ n`) does not ask for
 it, so the walk leaves the goal. -/

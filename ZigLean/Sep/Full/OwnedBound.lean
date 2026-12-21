@@ -140,7 +140,8 @@ arena keeps, `loop66`'s walks), not to every walk's facts, whose `omega` searche
 disjunction would double. -/
 @[fsym_facts] theorem MemFacts.region_end {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat}
     {bs : Array Byte} :
-    MemFacts (up (regionIn p A S K a bs)) (Auto.OnDemand (bs.size = 0 ∨ p.off.toNat + bs.size ≤ 2 ^ 63)) := by
+    MemFacts (up (regionIn p A S K a bs))
+      (Auto.OnDemand (bs.size = 0 ∨ p.off.toNat + bs.size ≤ 2 ^ 63)) := by
   intro m r rF hh hp hs
   show _ ∨ _
   rcases Nat.eq_zero_or_pos bs.size with h0 | hn

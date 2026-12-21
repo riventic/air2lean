@@ -2034,11 +2034,16 @@ def isClosedBound (t : Expr) : Bool :=
   else if t.isAppOfArity ``GE.ge 4 || t.isAppOfArity ``GT.gt 4 then bound (t.getArg! 3) (t.getArg! 2)
   else false
 
+/-- The most recent noted bounds kept (`noteAsk`): a long walk whose steps succeed calls no
+`addFacts` that would consume them; the stuck step's own bounds are the latest. -/
+def maxAsks : Nat := 16
+
 /-- Note a goal that the solver did not prove, if it is a bound by a closed number
 (`isClosedBound`): what the step asks of the facts on demand (`asks`, `addFacts`). -/
 def noteAsk (t : Expr) : TacticM Unit := do
   unless isClosedBound t && !t.hasExprMVar do return
-  (← caches).asks.modify fun a => if a.contains t then a else a.push t
+  (← caches).asks.modify fun a =>
+    if a.contains t then a else (if a.size < maxAsks then a else a.eraseIdx! 0).push t
 
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
@@ -6519,6 +6524,9 @@ def atomFacts (as : Array Expr) (demand := false) : TacticM (Array (Name × Expr
       (← caches).factLemmas.set (some k)
       pure k
   let keys := as.map headKey
+  let lemmas := keyed.filterMap fun (key, n, onDemand) =>
+    if key == keys && onDemand == demand then some n else none
+  if lemmas.isEmpty then return #[]
   let X := if as.size == 2 then mkSep as[0]! as[1]! else as[0]!
   -- (the facts on demand cached apart from the others)
   let cacheKey := if demand then mkApp (mkConst ``OnDemand) X else X
@@ -6528,8 +6536,7 @@ def atomFacts (as : Array Expr) (demand := false) : TacticM (Array (Name × Expr
   let cached := ((← (← caches).atomFacts.get).get? cacheKey).getD #[] |>.filter fun (_, pf, _, _) =>
     !pf.hasAnyFVar (!lctx.contains ·)
   let mut out := #[]
-  for (key, n, onDemand) in keyed do
-    unless key == keys && onDemand == demand do continue
+  for n in lemmas do
     if let some e := cached.find? (·.1 == n) then out := out.push e; continue
     let s ← saveState
     let f ← mkConstWithFreshMVarLevels n
@@ -6585,6 +6592,14 @@ def normAtoms (e : Expr) : TacticM (Array Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let (r, _) ← fsimp (← numAliases (← instantiateMVars e)) ctx procs
   return (arithAtoms r.expr).toArray
+
+/-- The atoms of the normal forms of the noted bounds `asks` (`noteAsk`) whose locals are in
+scope: what a fact on demand must share one of (`memFactsOf`). -/
+def askAtoms (asks : Array Expr) : TacticM (Std.HashSet Expr) := do
+  let lctx ← getLCtx
+  asks.foldlM (init := {}) fun ks t => do
+    if t.hasAnyFVar (!lctx.contains ·) then return ks
+    return (← normAtoms t).foldl (·.insert ·) ks
 
 /-- The facts of `P`'s atoms (`pairs = some false`), ordered pairs of atoms (`some true`) or
 both (`none`) that the context does not have, as `(φ₁ ∧ …, MemFacts P (φ₁ ∧ …))` (a symmetric
@@ -6655,20 +6670,24 @@ def addFacts (g : MVarId) : TacticM (Option MVarId) := do
   | none =>
     if let some g2 ← round g (some true) then return some g2
     if asks.isEmpty then return none
-    let ks ← g.withContext do
-      let lctx ← getLCtx
-      asks.foldlM (init := ({} : Std.HashSet Expr)) fun ks t => do
-        if t.hasAnyFVar (!lctx.contains ·) then return ks
-        return (← normAtoms t).foldl (·.insert ·) ks
+    let ks ← g.withContext (askAtoms asks)
     if ks.isEmpty then return none
     round g none ks
 
 /-- The facts of a state's atoms and ordered pairs (`@[fsym_facts]`, as `addFacts`) that the
 context does not have, as an update that keeps the state: `(⟪φ₁⟫ ⋆ … ⋆ P, EUpd P …)`, or
 `none` (an entailment's state, `fsym_entail`: facts that a postcondition needs, such as a bound of
-owned bytes). -/
+owned bytes). With them, the facts on demand that the bounds noted so far ask for (`askAtoms`;
+the notes stay for the walk's `addFacts`). -/
 def stateFacts (P : Expr) : TacticM (Option (Expr × Expr)) := do
-  let some (φ, h) ← memFactsOf P none | return none
+  let base ← memFactsOf P none
+  let ks ← askAtoms (← (← caches).asks.get)
+  let demand ← if ks.isEmpty then pure none else memFactsOf P none ks
+  let (φ, h) ← match base, demand with
+    | some (φ₁, h₁), some (φ₂, h₂) =>
+      pure (← mkAppM ``And #[φ₁, φ₂], ← mkAppM ``MemFacts.and #[h₁, h₂])
+    | some b, none | none, some b => pure b
+    | none, none => return none
   return some (mkSep (mkApp (mkConst liftN) φ) P, ← mkAppM ``Zig.Full.MemFacts.eupd #[h])
 
 /-! ## Facts of items at their reads
