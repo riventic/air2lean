@@ -41,21 +41,15 @@ structure atomic_Value_Io_Mutex_State where
   raw : Io_Mutex_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_Io_Mutex_State where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_Io_Mutex_State :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_Io_Mutex_State) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_Io_Mutex_State)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Io_Mutex_State)))
 
 structure Io_Mutex where
   state : atomic_Value_Io_Mutex_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Mutex where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Io_Mutex :=
+  Zig.Enc.record 4 4 (fun (v : Io_Mutex) => (v.state)) (fun t => ({ state := t } : Io_Mutex)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (atomic_Value_Io_Mutex_State)))
 
 structure Io_Condition_State where
   waiters : BitVec 16
@@ -78,32 +72,23 @@ structure atomic_Value_Io_Condition_State where
   raw : Io_Condition_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_Io_Condition_State where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_Io_Condition_State :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_Io_Condition_State) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_Io_Condition_State)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Io_Condition_State)))
 
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_u32 :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_u32) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_u32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 structure Io_Condition where
   state : atomic_Value_Io_Condition_State
   epoch : atomic_Value_u32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Condition where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.state), (4, Zig.Enc.encode v.epoch)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0, epoch := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Io_Condition :=
+  Zig.Enc.record 8 4 (fun (v : Io_Condition) => (v.state, v.epoch)) (fun t => ({ state := t.1, epoch := t.2 } : Io_Condition)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (atomic_Value_Io_Condition_State)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (atomic_Value_u32))))
 
 structure Io_Semaphore where
   mutex : Io_Mutex
@@ -111,11 +96,8 @@ structure Io_Semaphore where
   permits : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_Semaphore where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(8, Zig.Enc.encode v.mutex), (12, Zig.Enc.encode v.cond), (0, Zig.Enc.encode v.permits)]
-  decode bs := do pure { mutex := ← Zig.Enc.decodeAt bs 8, cond := ← Zig.Enc.decodeAt bs 12, permits := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Io_Semaphore :=
+  Zig.Enc.record 24 8 (fun (v : Io_Semaphore) => (v.mutex, v.cond, v.permits)) (fun t => ({ mutex := t.1, cond := t.2.1, permits := t.2.2 } : Io_Semaphore)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 12 (inferInstance : Zig.Enc (Io_Condition)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))))
 
 structure Io_RwLock where
   state : BitVec 64
@@ -123,11 +105,8 @@ structure Io_RwLock where
   semaphore : Io_Semaphore
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Io_RwLock where
-  size := 40
-  align := 8
-  encode v := Zig.Enc.fields 40 [(0, Zig.Enc.encode v.state), (32, Zig.Enc.encode v.mutex), (8, Zig.Enc.encode v.semaphore)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0, mutex := ← Zig.Enc.decodeAt bs 32, semaphore := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Io_RwLock :=
+  Zig.Enc.record 40 8 (fun (v : Io_RwLock) => (v.state, v.mutex, v.semaphore)) (fun t => ({ state := t.1, mutex := t.2.1, semaphore := t.2.2 } : Io_RwLock)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 32 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Io_Semaphore)))))
 
 structure Shared where
   io : Zig.Io
@@ -135,11 +114,8 @@ structure Shared where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Shared where
-  size := 64
-  align := 8
-  encode v := Zig.Enc.fields 64 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.l), (56, Zig.Enc.encode v.n)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, l := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 56 }
+instance : Zig.Enc Shared :=
+  Zig.Enc.record 64 8 (fun (v : Shared) => (v.io, v.l, v.n)) (fun t => ({ io := t.1, l := t.2.1, n := t.2.2 } : Shared)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_RwLock)) (Zig.Enc.Parts.last 56 (inferInstance : Zig.Enc (BitVec 32)))))
 
 structure SemCounter where
   io : Zig.Io
@@ -147,11 +123,8 @@ structure SemCounter where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc SemCounter where
-  size := 48
-  align := 8
-  encode v := Zig.Enc.fields 48 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.s), (40, Zig.Enc.encode v.n)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, s := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 40 }
+instance : Zig.Enc SemCounter :=
+  Zig.Enc.record 48 8 (fun (v : SemCounter) => (v.io, v.s, v.n)) (fun t => ({ io := t.1, s := t.2.1, n := t.2.2 } : SemCounter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Semaphore)) (Zig.Enc.Parts.last 40 (inferInstance : Zig.Enc (BitVec 32)))))
 
 structure Gate where
   io : Zig.Io
@@ -161,11 +134,8 @@ structure Gate where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Gate where
-  size := 40
-  align := 8
-  encode v := Zig.Enc.fields 40 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.c), (32, Zig.Enc.encode v.«open»), (28, Zig.Enc.encode v.n)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, c := ← Zig.Enc.decodeAt bs 20, «open» := ← Zig.Enc.decodeAt bs 32, n := ← Zig.Enc.decodeAt bs 28 }
+instance : Zig.Enc Gate :=
+  Zig.Enc.record 40 8 (fun (v : Gate) => (v.io, v.m, v.c, v.«open», v.n)) (fun t => ({ io := t.1, m := t.2.1, c := t.2.2.1, «open» := t.2.2.2.1, n := t.2.2.2.2 } : Gate)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 20 (inferInstance : Zig.Enc (Io_Condition)) (Zig.Enc.Parts.cons 32 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.last 28 (inferInstance : Zig.Enc (BitVec 32)))))))
 
 structure Counter where
   io : Zig.Io
@@ -173,11 +143,8 @@ structure Counter where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Counter where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
+instance : Zig.Enc Counter :=
+  Zig.Enc.record 24 8 (fun (v : Counter) => (v.io, v.m, v.n)) (fun t => ({ io := t.1, m := t.2.1, n := t.2.2 } : Counter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.last 20 (inferInstance : Zig.Enc (BitVec 32)))))
 
 inductive Io_Event where
   | unset
@@ -221,11 +188,8 @@ structure Box where
   v : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Box where
-  size := 40
-  align := 8
-  encode v := Zig.Enc.fields 40 [(0, Zig.Enc.encode v.io), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.c), (36, Zig.Enc.encode v.ready), (28, Zig.Enc.encode v.done), (32, Zig.Enc.encode v.v)]
-  decode bs := do pure { io := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, c := ← Zig.Enc.decodeAt bs 20, ready := ← Zig.Enc.decodeAt bs 36, done := ← Zig.Enc.decodeAt bs 28, v := ← Zig.Enc.decodeAt bs 32 }
+instance : Zig.Enc Box :=
+  Zig.Enc.record 40 8 (fun (v : Box) => (v.io, v.m, v.c, v.ready, v.done, v.v)) (fun t => ({ io := t.1, m := t.2.1, c := t.2.2.1, ready := t.2.2.2.1, done := t.2.2.2.2.1, v := t.2.2.2.2.2 } : Box)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Io)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Io_Mutex)) (Zig.Enc.Parts.cons 20 (inferInstance : Zig.Enc (Io_Condition)) (Zig.Enc.Parts.cons 36 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.cons 28 (inferInstance : Zig.Enc (Io_Event)) (Zig.Enc.Parts.last 32 (inferInstance : Zig.Enc (BitVec 32))))))))
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64

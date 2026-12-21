@@ -9,21 +9,15 @@ structure lang_StackTrace where
   instruction_addresses : Zig.Slice
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc lang_StackTrace where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.index), (8, Zig.Enc.encode v.instruction_addresses)]
-  decode bs := do pure { index := ← Zig.Enc.decodeAt bs 0, instruction_addresses := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc lang_StackTrace :=
+  Zig.Enc.record 24 8 (fun (v : lang_StackTrace) => (v.index, v.instruction_addresses)) (fun t => ({ index := t.1, instruction_addresses := t.2 } : lang_StackTrace)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
 
 structure error_tracing_Big where
   a : Vector (BitVec 64) 6
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc error_tracing_Big where
-  size := 48
-  align := 8
-  encode v := Zig.Enc.fields 48 [(0, Zig.Enc.encode v.a)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc error_tracing_Big :=
+  Zig.Enc.record 48 8 (fun (v : error_tracing_Big) => (v.a)) (fun t => ({ a := t } : error_tracing_Big)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Vector (BitVec 64) 6)))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

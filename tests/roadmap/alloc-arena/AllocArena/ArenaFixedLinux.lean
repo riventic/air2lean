@@ -90,22 +90,16 @@ structure mem_Allocator_VTable where
   free : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc mem_Allocator_VTable where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.alloc), (8, Zig.Enc.encode v.resize), (16, Zig.Enc.encode v.remap), (24, Zig.Enc.encode v.free)]
-  decode bs := do pure { alloc := ← Zig.Enc.decodeAt bs 0, resize := ← Zig.Enc.decodeAt bs 8, remap := ← Zig.Enc.decodeAt bs 16, free := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
 
 structure mem_Allocator where
   ptr : Zig.Ptr
   vtable : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc mem_Allocator where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc mem_Allocator :=
+  Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -147,11 +141,8 @@ structure heap_ArenaAllocator_State where
   free_list : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc heap_ArenaAllocator_State where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.used_list), (8, Zig.Enc.encode v.free_list)]
-  decode bs := do pure { used_list := ← Zig.Enc.decodeAt bs 0, free_list := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc heap_ArenaAllocator_State :=
+  Zig.Enc.record 16 8 (fun (v : heap_ArenaAllocator_State) => (v.used_list, v.free_list)) (fun t => ({ used_list := t.1, free_list := t.2 } : heap_ArenaAllocator_State)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 inductive heap_ArenaAllocator_ResetModeTag where
   | free_all
@@ -337,33 +328,24 @@ structure heap_ArenaAllocator_Node where
   next : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc heap_ArenaAllocator_Node where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.size), (8, Zig.Enc.encode v.end_index), (16, Zig.Enc.encode v.next)]
-  decode bs := do pure { size := ← Zig.Enc.decodeAt bs 0, end_index := ← Zig.Enc.decodeAt bs 8, next := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc heap_ArenaAllocator_Node :=
+  Zig.Enc.record 24 8 (fun (v : heap_ArenaAllocator_Node) => (v.size, v.end_index, v.next)) (fun t => ({ size := t.1, end_index := t.2.1, next := t.2.2 } : heap_ArenaAllocator_Node)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (heap_ArenaAllocator_Node_Size)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Option (Zig.Ptr))))))
 
 structure heap_ArenaAllocator where
   child_allocator : mem_Allocator
   state : heap_ArenaAllocator_State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc heap_ArenaAllocator where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.child_allocator), (16, Zig.Enc.encode v.state)]
-  decode bs := do pure { child_allocator := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc heap_ArenaAllocator :=
+  Zig.Enc.record 32 8 (fun (v : heap_ArenaAllocator) => (v.child_allocator, v.state)) (fun t => ({ child_allocator := t.1, state := t.2 } : heap_ArenaAllocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (heap_ArenaAllocator_State))))
 
 structure heap_FixedBufferAllocator where
   end_index : BitVec 64
   buffer : Zig.Slice
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc heap_FixedBufferAllocator where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.end_index), (8, Zig.Enc.encode v.buffer)]
-  decode bs := do pure { end_index := ← Zig.Enc.decodeAt bs 0, buffer := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc heap_FixedBufferAllocator :=
+  Zig.Enc.record 24 8 (fun (v : heap_FixedBufferAllocator) => (v.end_index, v.buffer)) (fun t => ({ end_index := t.1, buffer := t.2 } : heap_FixedBufferAllocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

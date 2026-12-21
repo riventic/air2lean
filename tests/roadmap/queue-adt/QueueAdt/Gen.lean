@@ -9,11 +9,8 @@ structure Shift where
   len : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Shift where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.len)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, len := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Shift :=
+  Zig.Enc.record 24 8 (fun (v : Shift) => (v.items, v.len)) (fun t => ({ items := t.1, len := t.2 } : Shift)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure Ring where
   items : Zig.Slice
@@ -21,11 +18,8 @@ structure Ring where
   len : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Ring where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.head), (24, Zig.Enc.encode v.len)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, head := ← Zig.Enc.decodeAt bs 16, len := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Ring :=
+  Zig.Enc.record 32 8 (fun (v : Ring) => (v.items, v.head, v.len)) (fun t => ({ items := t.1, head := t.2.1, len := t.2.2 } : Ring)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 64)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

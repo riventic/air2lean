@@ -14,22 +14,16 @@ structure posix_iovec_const where
   len : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc posix_iovec_const where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.base), (8, Zig.Enc.encode v.len)]
-  decode bs := do pure { base := ← Zig.Enc.decodeAt bs 0, len := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc posix_iovec_const :=
+  Zig.Enc.record 16 8 (fun (v : posix_iovec_const) => (v.base, v.len)) (fun t => ({ base := t.1, len := t.2 } : posix_iovec_const)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure posix_iovec where
   base : Zig.Ptr
   len : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc posix_iovec where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.base), (8, Zig.Enc.encode v.len)]
-  decode bs := do pure { base := ← Zig.Enc.decodeAt bs 0, len := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc posix_iovec :=
+  Zig.Enc.record 16 8 (fun (v : posix_iovec) => (v.base, v.len)) (fun t => ({ base := t.1, len := t.2 } : posix_iovec)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 def air2lean_model_0_contract : Zig.External.Contract ((BitVec 32) × (Zig.Ptr) × (BitVec 64)) (BitVec 64) := _root_.Zig.Env.Linux.readvContract
 

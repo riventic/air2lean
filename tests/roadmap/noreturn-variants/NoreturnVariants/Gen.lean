@@ -307,11 +307,8 @@ structure Holder where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Holder where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(4, Zig.Enc.encode v.mode), (0, Zig.Enc.encode v.n)]
-  decode bs := do pure { mode := ← Zig.Enc.decodeAt bs 4, n := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Holder :=
+  Zig.Enc.record 8 4 (fun (v : Holder) => (v.mode, v.n)) (fun t => ({ mode := t.1, n := t.2 } : Holder)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Io_Terminal_Mode)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

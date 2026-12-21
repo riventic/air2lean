@@ -104,11 +104,8 @@ structure A where
   c : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc A where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(6, Zig.Enc.encode v.a), (0, Zig.Enc.encode v.b), (4, Zig.Enc.encode v.c)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 6, b := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc A :=
+  Zig.Enc.record 8 4 (fun (v : A) => (v.a, v.b, v.c)) (fun t => ({ a := t.1, b := t.2.1, c := t.2.2 } : A)) (Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 16)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

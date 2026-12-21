@@ -22,33 +22,30 @@ structure Alloc where
   vtable : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Alloc where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.vtable)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, vtable := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Alloc :=
+  Zig.Enc.record 16 8 (fun (v : Alloc) => (v.ptr, v.vtable))
+    (fun t => ({ ptr := t.1, vtable := t.2 } : Alloc))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure State where
   used_list : Option (Zig.Ptr)
   free_list : Option (Zig.Ptr)
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc State where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.used_list), (8, Zig.Enc.encode v.free_list)]
-  decode bs := do pure { used_list := ← Zig.Enc.decodeAt bs 0, free_list := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc State :=
+  Zig.Enc.record 16 8 (fun (v : State) => (v.used_list, v.free_list))
+    (fun t => ({ used_list := t.1, free_list := t.2 } : State))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
 structure Arena where
   child_allocator : Alloc
   state : State
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Arena where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.child_allocator), (16, Zig.Enc.encode v.state)]
-  decode bs := do pure { child_allocator := ← Zig.Enc.decodeAt bs 0, state := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Arena :=
+  Zig.Enc.record 32 8 (fun (v : Arena) => (v.child_allocator, v.state))
+    (fun t => ({ child_allocator := t.1, state := t.2 } : Arena))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Alloc)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (State))))
 
 /-- The list heads, loaded as one struct from two atomic words. -/
 theorem load_state (p : Ptr) (a b : Option Ptr) :
@@ -85,11 +82,10 @@ structure Lock where
   state : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Lock where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Lock :=
+  Zig.Enc.record 8 8 (fun (v : Lock) => (v.state))
+    (fun t => ({ state := t } : Lock))
+    (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))
 
 structure Hdr where
   items : Zig.Slice
@@ -97,11 +93,10 @@ structure Hdr where
   pointer_stability : Lock
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Hdr where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.items), (16, Zig.Enc.encode v.capacity), (24, Zig.Enc.encode v.pointer_stability)]
-  decode bs := do pure { items := ← Zig.Enc.decodeAt bs 0, capacity := ← Zig.Enc.decodeAt bs 16, pointer_stability := ← Zig.Enc.decodeAt bs 24 }
+instance : Zig.Enc Hdr :=
+  Zig.Enc.record 32 8 (fun (v : Hdr) => (v.items, v.capacity, v.pointer_stability))
+    (fun t => ({ items := t.1, capacity := t.2.1, pointer_stability := t.2.2 } : Hdr))
+    (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Lock)))))
 
 /-- A list header held as one atom per field, loaded whole. -/
 theorem load_hdr (p : Ptr) (s : Slice) (c : BitVec 64) (l : Lock) :

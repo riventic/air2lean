@@ -8,103 +8,73 @@ structure os_linux_timespec__struct_1 where
   nsec : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc os_linux_timespec__struct_1 where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.sec), (8, Zig.Enc.encode v.nsec)]
-  decode bs := do pure { sec := ← Zig.Enc.decodeAt bs 0, nsec := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc os_linux_timespec__struct_1 :=
+  Zig.Enc.record 16 8 (fun (v : os_linux_timespec__struct_1) => (v.sec, v.nsec)) (fun t => ({ sec := t.1, nsec := t.2 } : os_linux_timespec__struct_1)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 64))))
 
 structure time_Instant where
   timestamp : os_linux_timespec__struct_1
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc time_Instant where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.timestamp)]
-  decode bs := do pure { timestamp := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc time_Instant :=
+  Zig.Enc.record 16 8 (fun (v : time_Instant) => (v.timestamp)) (fun t => ({ timestamp := t } : time_Instant)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (os_linux_timespec__struct_1)))
 
 structure time_Timer where
   started : time_Instant
   previous : time_Instant
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc time_Timer where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.started), (16, Zig.Enc.encode v.previous)]
-  decode bs := do pure { started := ← Zig.Enc.decodeAt bs 0, previous := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc time_Timer :=
+  Zig.Enc.record 32 8 (fun (v : time_Timer) => (v.started, v.previous)) (fun t => ({ started := t.1, previous := t.2 } : time_Timer)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (time_Instant)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (time_Instant))))
 
 structure atomic_Value_usize where
   raw : BitVec 64
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_usize where
-  size := 8
-  align := 8
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_usize :=
+  Zig.Enc.record 8 8 (fun (v : atomic_Value_usize) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_usize)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 64)))
 
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc atomic_Value_u32 where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.raw)]
-  decode bs := do pure { raw := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc atomic_Value_u32 :=
+  Zig.Enc.record 4 4 (fun (v : atomic_Value_u32) => (v.raw)) (fun t => ({ raw := t } : atomic_Value_u32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 32)))
 
 structure Thread_ResetEvent_FutexImpl where
   state : atomic_Value_u32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_ResetEvent_FutexImpl where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Thread_ResetEvent_FutexImpl :=
+  Zig.Enc.record 4 4 (fun (v : Thread_ResetEvent_FutexImpl) => (v.state)) (fun t => ({ state := t } : Thread_ResetEvent_FutexImpl)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (atomic_Value_u32)))
 
 structure Thread_ResetEvent where
   impl : Thread_ResetEvent_FutexImpl
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_ResetEvent where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.impl)]
-  decode bs := do pure { impl := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Thread_ResetEvent :=
+  Zig.Enc.record 4 4 (fun (v : Thread_ResetEvent) => (v.impl)) (fun t => ({ impl := t } : Thread_ResetEvent)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Thread_ResetEvent_FutexImpl)))
 
 structure Thread_WaitGroup where
   state : atomic_Value_usize
   event : Thread_ResetEvent
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_WaitGroup where
-  size := 16
-  align := 8
-  encode v := Zig.Enc.fields 16 [(0, Zig.Enc.encode v.state), (8, Zig.Enc.encode v.event)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0, event := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Thread_WaitGroup :=
+  Zig.Enc.record 16 8 (fun (v : Thread_WaitGroup) => (v.state, v.event)) (fun t => ({ state := t.1, event := t.2 } : Thread_WaitGroup)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (atomic_Value_usize)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Thread_ResetEvent))))
 
 structure Thread_Mutex_FutexImpl where
   state : atomic_Value_u32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_Mutex_FutexImpl where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.state)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Thread_Mutex_FutexImpl :=
+  Zig.Enc.record 4 4 (fun (v : Thread_Mutex_FutexImpl) => (v.state)) (fun t => ({ state := t } : Thread_Mutex_FutexImpl)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (atomic_Value_u32)))
 
 structure Thread_Mutex where
   impl : Thread_Mutex_FutexImpl
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_Mutex where
-  size := 4
-  align := 4
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.impl)]
-  decode bs := do pure { impl := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Thread_Mutex :=
+  Zig.Enc.record 4 4 (fun (v : Thread_Mutex) => (v.impl)) (fun t => ({ impl := t } : Thread_Mutex)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Thread_Mutex_FutexImpl)))
 
 structure Tally where
   wg : Thread_WaitGroup
@@ -112,43 +82,31 @@ structure Tally where
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Tally where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.wg), (16, Zig.Enc.encode v.m), (20, Zig.Enc.encode v.n)]
-  decode bs := do pure { wg := ← Zig.Enc.decodeAt bs 0, m := ← Zig.Enc.decodeAt bs 16, n := ← Zig.Enc.decodeAt bs 20 }
+instance : Zig.Enc Tally :=
+  Zig.Enc.record 24 8 (fun (v : Tally) => (v.wg, v.m, v.n)) (fun t => ({ wg := t.1, m := t.2.1, n := t.2.2 } : Tally)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_WaitGroup)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.last 20 (inferInstance : Zig.Enc (BitVec 32)))))
 
 structure Counter where
   m : Thread_Mutex
   n : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Counter where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.m), (4, Zig.Enc.encode v.n)]
-  decode bs := do pure { m := ← Zig.Enc.decodeAt bs 0, n := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Counter :=
+  Zig.Enc.record 8 4 (fun (v : Counter) => (v.m, v.n)) (fun t => ({ m := t.1, n := t.2 } : Counter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 32))))
 
 structure Thread_Condition_FutexImpl where
   state : atomic_Value_u32
   epoch : atomic_Value_u32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_Condition_FutexImpl where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.state), (4, Zig.Enc.encode v.epoch)]
-  decode bs := do pure { state := ← Zig.Enc.decodeAt bs 0, epoch := ← Zig.Enc.decodeAt bs 4 }
+instance : Zig.Enc Thread_Condition_FutexImpl :=
+  Zig.Enc.record 8 4 (fun (v : Thread_Condition_FutexImpl) => (v.state, v.epoch)) (fun t => ({ state := t.1, epoch := t.2 } : Thread_Condition_FutexImpl)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (atomic_Value_u32)) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (atomic_Value_u32))))
 
 structure Thread_Condition where
   impl : Thread_Condition_FutexImpl
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_Condition where
-  size := 8
-  align := 4
-  encode v := Zig.Enc.fields 8 [(0, Zig.Enc.encode v.impl)]
-  decode bs := do pure { impl := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc Thread_Condition :=
+  Zig.Enc.record 8 4 (fun (v : Thread_Condition) => (v.impl)) (fun t => ({ impl := t } : Thread_Condition)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Thread_Condition_FutexImpl)))
 
 structure Box where
   m : Thread_Mutex
@@ -158,11 +116,8 @@ structure Box where
   v : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Box where
-  size := 24
-  align := 4
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.m), (4, Zig.Enc.encode v.c), (20, Zig.Enc.encode v.ready), (12, Zig.Enc.encode v.done), (16, Zig.Enc.encode v.v)]
-  decode bs := do pure { m := ← Zig.Enc.decodeAt bs 0, c := ← Zig.Enc.decodeAt bs 4, ready := ← Zig.Enc.decodeAt bs 20, done := ← Zig.Enc.decodeAt bs 12, v := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Box :=
+  Zig.Enc.record 24 4 (fun (v : Box) => (v.m, v.c, v.ready, v.done, v.v)) (fun t => ({ m := t.1, c := t.2.1, ready := t.2.2.1, done := t.2.2.2.1, v := t.2.2.2.2 } : Box)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Thread_Mutex)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Thread_Condition)) (Zig.Enc.Parts.cons 20 (inferInstance : Zig.Enc (Bool)) (Zig.Enc.Parts.cons 12 (inferInstance : Zig.Enc (Thread_ResetEvent)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32)))))))
 
 structure os_linux_clockid_t where
   bits : BitVec 32
@@ -452,11 +407,8 @@ structure Thread_Futex_Deadline where
   started : time_Timer
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Thread_Futex_Deadline where
-  size := 48
-  align := 8
-  encode v := Zig.Enc.fields 48 [(0, Zig.Enc.encode v.timeout), (16, Zig.Enc.encode v.started)]
-  decode bs := do pure { timeout := ← Zig.Enc.decodeAt bs 0, started := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Thread_Futex_Deadline :=
+  Zig.Enc.record 48 8 (fun (v : Thread_Futex_Deadline) => (v.timeout, v.started)) (fun t => ({ timeout := t.1, started := t.2 } : Thread_Futex_Deadline)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (BitVec 64))) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (time_Timer))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

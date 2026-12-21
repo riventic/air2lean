@@ -11,33 +11,24 @@ structure Map where
   putFn : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Map where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.ptr), (8, Zig.Enc.encode v.getFn), (16, Zig.Enc.encode v.putFn)]
-  decode bs := do pure { ptr := ← Zig.Enc.decodeAt bs 0, getFn := ← Zig.Enc.decodeAt bs 8, putFn := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Map :=
+  Zig.Enc.record 24 8 (fun (v : Map) => (v.ptr, v.getFn, v.putFn)) (fun t => ({ ptr := t.1, getFn := t.2.1, putFn := t.2.2 } : Map)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Zig.Ptr)))))
 
 structure Direct where
   present : Zig.Slice
   vals : Zig.Slice
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Direct where
-  size := 32
-  align := 8
-  encode v := Zig.Enc.fields 32 [(0, Zig.Enc.encode v.present), (16, Zig.Enc.encode v.vals)]
-  decode bs := do pure { present := ← Zig.Enc.decodeAt bs 0, vals := ← Zig.Enc.decodeAt bs 16 }
+instance : Zig.Enc Direct :=
+  Zig.Enc.record 32 8 (fun (v : Direct) => (v.present, v.vals)) (fun t => ({ present := t.1, vals := t.2 } : Direct)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Slice)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Zig.Slice))))
 
 structure Bits where
   mask : BitVec 64
   vals : Zig.Slice
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc Bits where
-  size := 24
-  align := 8
-  encode v := Zig.Enc.fields 24 [(0, Zig.Enc.encode v.mask), (8, Zig.Enc.encode v.vals)]
-  decode bs := do pure { mask := ← Zig.Enc.decodeAt bs 0, vals := ← Zig.Enc.decodeAt bs 8 }
+instance : Zig.Enc Bits :=
+  Zig.Enc.record 24 8 (fun (v : Bits) => (v.mask, v.vals)) (fun t => ({ mask := t.1, vals := t.2 } : Bits)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [

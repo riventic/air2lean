@@ -21,8 +21,8 @@ structure `ThreadWaitGroupCode` (`Proofs/Threadsync/WaitGroup/Code.lean`: the wa
 results, for every translation and every implementation of the two contracts; the protocol and its
 steps are `Proofs/Threadsync/WaitGroup/`). This file has no walk: it gives the program's generated
 code as an instance (`code`: this translation's names, its code equations, the `Tally`'s decoding
-`tally_decode`, and its `Thread.Mutex` and `Thread.ResetEvent` as `Threadsync.threadMutex` and
-`Threadsync.resetEvent`), and the theorems are the structure's results at it, with one run that
+from the library's struct decode (`Enc.record_decode_of_reads`), and its `Thread.Mutex` and
+`Thread.ResetEvent` as `Threadsync.threadMutex` and `Threadsync.resetEvent`), and the theorems are the structure's results at it, with one run that
 the kernel computes (`waitGroup_completes`). The golden cases' instances are in
 `Proofs/Threadsync/WaitGroupCases.lean`.
 -/
@@ -35,33 +35,6 @@ namespace Threadsync.WG
 
 -- `main`'s event wait reaches the translated `std.time.Timer` (OSK-01): the results hold for every
 -- OS environment (`[Zig.Os.HasEnv]`).
-
-/-- The `Tally`'s decode, from the values of its four words. -/
-theorem tally_decode {bs : Array Byte} {a : BitVec 64} {b c d : BitVec 32}
-    (ha : (intOfBytes 64 (bs.extract 0 8)).run = some (.ok a))
-    (hb : (intOfBytes 32 (bs.extract 8 12)).run = some (.ok b))
-    (hc : (intOfBytes 32 (bs.extract 16 20)).run = some (.ok c))
-    (hd : (intOfBytes 32 (bs.extract 20 24)).run = some (.ok d)) :
-    ∃ v : Tally, Enc.decode bs = pure v ∧ v.n = d := by
-  refine ⟨?v, ?hd, ?hn⟩
-  case hd =>
-    have ha' := Result.eq_pure_of_run ha
-    have hb' := Result.eq_pure_of_run hb
-    have hc' := Result.eq_pure_of_run hc
-    have hd' := Result.eq_pure_of_run hd
-    simp only [Enc.decode, Enc.decodeAt, Enc.size, Array.extract_extract, intSize,
-      show alignUp ((64 + 7) / 8) (intAlign 64) = 8 from rfl,
-      show alignUp ((32 + 7) / 8) (intAlign 32) = 4 from rfl]
-    rw [show Min.min 8 (Min.min 8 16) = 8 from rfl,
-      show Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) (Min.min (8 + 4) 16))) = 12 from rfl,
-      show Min.min (16 + 4) (Min.min (16 + 4) (Min.min (16 + 4) (16 + 4))) = 20 from rfl,
-      show (20 + 4 : Nat) = 24 from rfl, ha', hb', hc', hd']
-    rfl
-  case hn => rfl
-
-nonvacuity_witness tally_decode :=
-  ⟨Array.replicate 24 (.int 0), 0, 0, 0, 0, by with_unfolding_all rfl, by with_unfolding_all rfl,
-    by with_unfolding_all rfl, by with_unfolding_all rfl, trivial⟩
 
 /-! The code equations of `dispatch` (with the task abstracted) and of `main`, stated before the
 instance (as fields, their `rfl`s may run past the heartbeat limit); the other code equations are
@@ -98,7 +71,18 @@ def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
   zT_bytes := by decide +kernel
   nOf t := t.n
   size_eq := rfl
-  decode := tally_decode
+  -- the `Tally`'s decode from its fields' (`Enc.record_decode_of_reads`): the group's state word
+  -- and event word, the mutex's word (each inside its one-field structs), then the counter
+  decode ha hb hc hd := ⟨_, Enc.record_decode_of_reads
+    (.cons (Enc.record_decodeAt_of_reads
+      (.cons ((Enc.decodeAt_extract rfl (by decide)).trans
+          (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) ha)))
+        (.last ((Enc.decodeAt_extract rfl (by decide)).trans
+          (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+            (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hb))))))))
+    (.cons (Enc.record_decodeAt_last rfl (by decide) (Enc.record_decodeAt_last rfl (by decide)
+        (Enc.record_decodeAt_last rfl (by decide) (Enc.decodeAt_int (by decide) hc))))
+      (.last (Enc.decodeAt_int (by decide) hd)))), rfl⟩
   sw := Tgt.task
   taskOf
     | .task p => some p

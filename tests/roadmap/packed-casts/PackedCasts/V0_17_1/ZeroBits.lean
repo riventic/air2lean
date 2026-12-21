@@ -107,11 +107,8 @@ structure ZA where
   zs : Vector (BitVec 0) 3
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc ZA where
-  size := 1
-  align := 1
-  encode v := Zig.Enc.fields 1 [(0, Zig.Enc.encode v.a), (1, Zig.Enc.encode v.zs)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, zs := ← Zig.Enc.decodeAt bs 1 }
+instance : Zig.Enc ZA :=
+  Zig.Enc.record 1 1 (fun (v : ZA) => (v.a, v.zs)) (fun t => ({ a := t.1, zs := t.2 } : ZA)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (Vector (BitVec 0) 3))))
 
 structure Z where
   a : BitVec 4
@@ -156,11 +153,8 @@ structure S where
   b : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc S where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(2, Zig.Enc.encode v.a), (3, Zig.Enc.encode v.z), (0, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 2, z := ← Zig.Enc.decodeAt bs 3, b := ← Zig.Enc.decodeAt bs 0 }
+instance : Zig.Enc S :=
+  Zig.Enc.record 4 2 (fun (v : S) => (v.a, v.z, v.b)) (fun t => ({ a := t.1, z := t.2.1, b := t.2.2 } : S)) (Zig.Enc.Parts.cons 2 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 3 (inferInstance : Zig.Enc (BitVec 0)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (BitVec 16)))))
 
 structure E where
   a : BitVec 8
@@ -168,11 +162,8 @@ structure E where
   b : BitVec 16
   deriving Repr, Inhabited, DecidableEq
 
-instance : Zig.Enc E where
-  size := 4
-  align := 2
-  encode v := Zig.Enc.fields 4 [(0, Zig.Enc.encode v.a), (1, Zig.Enc.encode v.z), (2, Zig.Enc.encode v.b)]
-  decode bs := do pure { a := ← Zig.Enc.decodeAt bs 0, z := ← Zig.Enc.decodeAt bs 1, b := ← Zig.Enc.decodeAt bs 2 }
+instance : Zig.Enc E :=
+  Zig.Enc.record 4 2 (fun (v : E) => (v.a, v.z, v.b)) (fun t => ({ a := t.1, z := t.2.1, b := t.2.2 } : E)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Unit)) (Zig.Enc.Parts.last 2 (inferInstance : Zig.Enc (BitVec 16)))))
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []

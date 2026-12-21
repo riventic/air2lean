@@ -141,6 +141,15 @@ theorem Enc.decodeAt_extract {α : Type} [Enc α] {bs : Array Byte} {o o' n p : 
   unfold Enc.decodeAt
   rw [Array.extract_extract, Nat.min_eq_left (by omega), ← Nat.add_assoc, hp]
 
+/-- A struct of one field at offset `o` decodes to its field's value, read at the absolute offset
+`p = o + off` (`Enc.record_decodeAt_of_reads` and `Enc.decodeAt_extract` in one step: a std
+wrapper such as `atomic.Value` or `Thread.Mutex`). -/
+theorem Enc.record_decodeAt_last {σ α : Type} {size align off o p : Nat} {toFields : σ → α}
+    {ofFields : α → σ} {enc : Enc α} {bs : Array Byte} {a : α} (hp : o + off = p)
+    (hfit : off + enc.size ≤ size) (h : @Enc.decodeAt _ enc bs p = pure a) :
+    @Enc.decodeAt _ (Enc.record size align toFields ofFields (.last off enc)) bs o = pure (ofFields a) :=
+  Enc.record_decodeAt_of_reads (.last ((@Enc.decodeAt_extract _ enc _ _ _ _ _ hp hfit).trans h))
+
 /-- An integer field at `o` whose bytes `[o, e)` give `a` (`e` its end, a fact on numbers). -/
 theorem Enc.decodeAt_int {n o e : Nat} {bs : Array Byte} {a : BitVec n} (he : o + intSize n = e)
     (h : (intOfBytes n (bs.extract o e)).run = some (.ok a)) : Enc.decodeAt bs o = pure a := by
