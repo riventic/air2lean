@@ -58,4 +58,51 @@ theorem len8_exact (p : Ptr) (ws : List (BitVec 8))
   unfold len8
   fsym
 
+/-! ## Comparisons and bounded searches
+
+The same content fact below a bound `n`, with a side exit where the test of the items fails. For two
+regions the test is "item `k` of the other region is the same", so `prefixLen (fun k v => bs[k]? =
+some v) as` is the length of the longest common prefix. -/
+
+/-- `memcmp`: 0 if the first `n` bytes agree, else the difference of the first two bytes that
+differ (as unsigned bytes), a `c_int` with that sign. -/
+theorem cmp8_total (p q : Ptr) (n : BitVec 64) (as bs : List (BitVec 8))
+    (ha : n.toNat ≤ as.length) (hb : n.toNat ≤ bs.length) :
+    FTotalTriple (up (arr p as) ⋆ up (arr q bs) ⋆ plain) (cmp8 p q n)
+      (fun r => ⟪(n.toNat ≤ prefixLen (fun k v => bs[k]? = some v) as ∧ r.toInt = 0) ∨
+          (prefixLen (fun k v => bs[k]? = some v) as < n.toNat ∧
+            r.toInt = ((as.getD (prefixLen (fun k v => bs[k]? = some v) as) 0).toNat : Int) -
+              ((bs.getD (prefixLen (fun k v => bs[k]? = some v) as) 0).toNat : Int))⟫ ⋆
+        up (arr p as) ⋆ up (arr q bs) ⋆ plain) := by
+  unfold cmp8
+  fsym
+
+/-- The loop of `std.mem.eql` over two slices of one length: whether the first `n` items agree. -/
+theorem eql16_total (p q : Ptr) (n : BitVec 64) (as bs : List (BitVec 16))
+    (ha : n.toNat ≤ as.length) (hb : n.toNat ≤ bs.length) :
+    FTotalTriple (up (arr p as) ⋆ up (arr q bs) ⋆ plain) (eql16 p q n)
+      (fun r => ⟪r = decide (n.toNat ≤ prefixLen (fun k v => bs[k]? = some v) as)⟫ ⋆
+        up (arr p as) ⋆ up (arr q bs) ⋆ plain) := by
+  unfold eql16
+  fsym
+
+/-- A bounded scalar search: the first index of `x` below `n`, or `n`. -/
+theorem find32_total (p : Ptr) (n : BitVec 64) (x : BitVec 32) (as : List (BitVec 32))
+    (ha : n.toNat ≤ as.length) :
+    FTotalTriple (up (arr p as) ⋆ plain) (find32 p n x)
+      (fun r => ⟪r.toNat = Min.min n.toNat (prefixLen (fun _ v => v ≠ x) as)⟫ ⋆
+        up (arr p as) ⋆ plain) := by
+  unfold find32
+  fsym
+
+/-- `memcmp` runs one step per byte that agrees below `n`, and one for its exit. -/
+theorem cmp8_exact (p q : Ptr) (n : BitVec 64) (as bs : List (BitVec 8))
+    (ha : n.toNat ≤ as.length) (hb : n.toNat ≤ bs.length) :
+    FTotalTriple (up (arr p as) ⋆ up (arr q bs) ⋆
+        credits (Min.min n.toNat (prefixLen (fun k v => bs[k]? = some v) as) + 1)) (cmp8 p q n)
+      (fun _ => up (arr p as) ⋆ up (arr q bs) ⋆
+        spent (Min.min n.toNat (prefixLen (fun k v => bs[k]? = some v) as) + 1)) := by
+  unfold cmp8
+  fsym
+
 end Search.Proof

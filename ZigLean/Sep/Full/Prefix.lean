@@ -21,8 +21,12 @@ What a walk of such a loop needs is the step: below the prefix's end, the item a
 `P` exactly when the prefix goes on past `k` (`prefixLen_step`). The instances of a test as the
 walk sees it are conditional rewrites of the arithmetic solver's normal form (`@[fsym_arith]`,
 side conditions by its discharger): a test of the item becomes a comparison of `k` with the atom.
-This module has the scalar test (the loaded item compared with a value); the comparison of two
-items with each other comes with the prefix-comparison instance.
+The scalar test (the loaded item compared with a value) is rewritten to the atom. For any test, and
+so for the comparison of two items at one index (`memcmp`, `std.mem.eql`: the test `P k x` is "item
+`k` of the other list is `x`"), the fact itself says what the item at `k` is (`le_prefixLen_cases`):
+`k ≤ prefixLen P ws` below the length is "the item satisfies `P` and the prefix goes on, or it does
+not and the prefix ends at `k`", so the solver reads the test's outcome off the values of the items
+in whatever form the code computed it (a widened difference that is not 0).
 
 The invariant generator `air2lean-invgen` states the facts of the family
 (`docs/invariant-synthesis.md`, "the prefix family"); these lemmas are what the walks that check
@@ -146,6 +150,34 @@ the rest of the goal does not mention. -/
     (s = ws[k]) = (k = prefixLen (fun _ x => x ≠ s) ws) := by
   rw [← getElem_eq_iff_prefixLen hk h hs]
   exact propext eq_comm
+
+/-- **The step as a fact, for any test**: below the length, "the items before `k` satisfy `P`" says
+what the item at `k` does: it satisfies `P` and the prefix goes on, or it fails `P` and the prefix
+ends at `k`. The test's outcome then decides between the two by the values of the items. -/
+@[fsym_arith] theorem le_prefixLen_cases {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
+    {ws : List α} {k : Nat} (h : k < ws.length) :
+    (k ≤ prefixLen P ws) =
+      ((P k ws[k] ∧ k < prefixLen P ws) ∨ (¬ P k ws[k] ∧ k = prefixLen P ws)) := by
+  apply propext
+  constructor
+  · intro hk
+    have e := prefixLen_step hk h
+    by_cases hp : P k ws[k]
+    · exact .inl ⟨hp, e.mp hp⟩
+    · exact .inr ⟨hp, Nat.le_antisymm hk (Nat.le_of_not_lt fun hl => hp (e.mpr hl))⟩
+  · rintro (⟨-, hl⟩ | ⟨-, rfl⟩)
+    · exact Nat.le_of_lt hl
+    · exact Nat.le_refl _
+
+/-- The pair test at an index inside the other list: the two items are equal. -/
+@[fsym_arith] theorem getElem?_eq_some_iff_item {l : List α} {k : Nat} (h : k < l.length) {x : α} :
+    (l[k]? = some x) = (l[k] = x) := by
+  rw [List.getElem?_eq_getElem h, Option.some.injEq]
+
+/-- An item by a total index (as a generated exit post names it) inside the list. -/
+@[fsym_arith] theorem getD_eq_item {l : List α} {k : Nat} (h : k < l.length) {d : α} :
+    l.getD k d = l[k] := by
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h, Option.getD_some]
 
 /-! ## Owned items fit in the address space -/
 

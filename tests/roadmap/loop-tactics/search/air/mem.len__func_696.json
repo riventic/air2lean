@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.len__func_666",
+ "name": "mem.len__func_696",
  "module": "std",
  "src": {
   "file": "mem.zig",
@@ -176,7 +176,7 @@
    "ty": 1,
    "callee": {
     "ty": 6,
-    "func": "mem.findSentinel__func_667",
+    "func": "mem.findSentinel__func_697",
     "module": "std",
     "instance_key": "7119662e8cbdc03337d4140f1b0236befd79ac7ca9ab9c9791b388b4ba23363b",
     "noreturn": false

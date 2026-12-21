@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,14 +43,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.len__anon_22928",
+ "name": "mem.len__func_694",
  "module": "std",
  "src": {
   "file": "mem.zig",
   "module": "std",
-  "decl_line": 1096
+  "decl_line": 1164
  },
- "instance_key": "7a568c628d231bf1097ee9a22d9ec5abdafd3ba376fe8d18f718a56afb06a163",
+ "instance_key": "cbcc1937d7f7c3de5a30d4cfa1cece5bd2668a28e222357b79fa446c438b3c36",
  "params": [
   0
  ],
@@ -96,9 +96,9 @@
    "tag": "dbg_inline_block",
    "ty": 2,
    "src": {
-    "file": "builtin.zig",
+    "file": "lang.zig",
     "module": "std",
-    "decl_line": 609
+    "decl_line": 695
    },
    "body": [
     {
@@ -176,9 +176,9 @@
    "ty": 1,
    "callee": {
     "ty": 6,
-    "func": "mem.findSentinel__anon_17435",
+    "func": "mem.findSentinel__func_695",
     "module": "std",
-    "instance_key": "583bd97c811cb416823501802aaa1f10e050af7812a8444a10022d00f7ffa611",
+    "instance_key": "bffb17295bb9d08ed75a462579f18660703165d38bae8d71c4716656508448a4",
     "noreturn": false
    },
    "args": [
@@ -221,12 +221,11 @@
    "size": "many",
    "const": true,
    "child": 5,
-   "ptr_align": 1,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": true,
-   "sentinel_byte": "0",
    "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
@@ -248,7 +247,7 @@
    "size": "one",
    "const": true,
    "child": 5,
-   "ptr_align": 1,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -263,13 +262,13 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "other",
-   "name": "fn ([*:0]const u8) usize"
+   "name": "fn ([*:0]const u32) usize"
   }
  ]
 }

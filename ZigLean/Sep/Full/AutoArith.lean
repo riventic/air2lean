@@ -208,6 +208,31 @@ theorem toInt_eq_div (x : BitVec w) :
 theorem val_true (a : BitVec w) : Zig.val true a = a.toInt := rfl
 theorem val_false (a : BitVec w) : Zig.val false a = (a.toNat : Int) := rfl
 
+/-- An unsigned value cast to a word at least as wide, of either signedness (`@as(c_int, a[i])` of a
+byte: `@intCast`'s result as `BitVec.ofInt` of the value): the value is kept. -/
+theorem toNat_ofInt_toNat {n m : Nat} (v : BitVec n) (h : n ≤ m) :
+    (BitVec.ofInt m (v.toNat : Int)).toNat = v.toNat :=
+  toNat_ofInt_nowrap (Int.natCast_nonneg _)
+    (by exact_mod_cast Nat.lt_of_lt_of_le v.isLt (Nat.pow_le_pow_right (by omega) h))
+
+/-- A wrapping difference is zero exactly at equality, at any width (`a -% b != 0`). -/
+theorem sub_eq_zero_iff_eq (a b : BitVec w) : (a - b = 0#w) = (a = b) := by
+  apply propext
+  constructor
+  · intro h
+    have := congrArg (· + b) h
+    simpa [BitVec.sub_add_cancel] using this
+  · rintro rfl
+    exact BitVec.sub_self a
+
+/-- `@min`/`@max` of unsigned words, by their values. -/
+theorem toNat_min_false (a b : BitVec w) : (Zig.min false a b).toNat = Min.min a.toNat b.toNat := by
+  simp only [Zig.min, Bool.false_eq_true, ↓reduceIte, BitVec.ule, decide_eq_true_eq]
+  split <;> omega
+theorem toNat_max_false (a b : BitVec w) : (Zig.max false a b).toNat = Max.max a.toNat b.toNat := by
+  simp only [Zig.max, Bool.false_eq_true, ↓reduceIte, BitVec.ule, decide_eq_true_eq]
+  split <;> omega
+
 /-- `@truncate`: the low `m` bits. -/
 theorem toNat_trunc {m : Nat} (a : BitVec w) : (Zig.trunc m a).toNat = a.toNat % 2 ^ m :=
   BitVec.toNat_setWidth m a
@@ -307,6 +332,8 @@ attribute [fsym_arith high] and_lowMask and_lowMask' and_not_lowMask and_not_low
 -- Signed values, width changes and signed overflow in the normal form.
 attribute [fsym_arith] toInt_eq_div val_true val_false BitVec.toNat_setWidth toNat_trunc
   BitVec.saddOverflow BitVec.ssubOverflow BitVec.smulOverflow Bool.or_eq_false_iff
+  toNat_min_false toNat_max_false
+attribute [fsym_arith high] toNat_ofInt_toNat sub_eq_zero_iff_eq
 -- The integer type ranges (`@intCast`'s premise) at a literal width; `i0`/`u0` hold only 0.
 attribute [fsym_arith] Zig.intLo_unsigned Zig.intHi_unsigned Zig.intLo_signed_succ
   Zig.intHi_signed_succ Zig.intLo_zero Zig.intHi_zero
