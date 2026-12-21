@@ -2635,8 +2635,8 @@
      "diagnostic_count": 0
     },
     "lean": {
-     "status": "guard_failed",
-     "log": "$WORK/ptr_arith/Check.lean:227:0: error: Expression\n  successful (StateT.run' (entry 0#32 0#32) (mem0 Zig.Placement.fresh)) == some 94#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:228:0: error: Expression\n  successful (StateT.run' (entry 1#32 2#32) (mem0 Zig.Placement.fresh)) == some 129#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:229:0: error: Expression\n  successful (StateT.run' (entry 4294967295#32 7#32) (mem0 Zig.Placement.fresh)) == some 189#32\ndid not evaluate to `true`\n$WORK/ptr_arith/Check.lean:230:0: error: Expression\n  successful (StateT.run' (entry 305419896#32 2863311530#32) (mem0 Zig.Placement.fresh)) == some 2958755158#32\ndid not evaluate to `true`\n"
+     "status": "ok",
+     "gen_lines": 226
     }
    },
    "c_defined_functions": [
@@ -3772,15 +3772,13 @@
     "rejected": 9
    },
    "lean": {
-    "guard_failed": 1,
-    "ok": 28
+    "ok": 29
    }
   },
   "headline": {
    "air2lean": 1,
    "gated": 11,
-   "lean": 1,
-   "lean_ok": 28
+   "lean_ok": 29
   },
   "gates": {
    "EXT-VARIADIC": [
@@ -3878,8 +3876,7 @@
     "lean_ok": 1
    },
    "pointer arithmetic": {
-    "lean": 1,
-    "lean_ok": 1
+    "lean_ok": 2
    },
    "pointer<->integer casts": {
     "lean_ok": 1

@@ -180,6 +180,25 @@ theorem Ptr.elemOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) : p.elemOf size i =
 @[inline] def Ptr.elemSubOf (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr :=
   p.add (-(size * i.toNat))
 
+/-! ### Signed item offsets (`[*c]T`)
+
+C pointer arithmetic takes a signed item count, which `zig translate-c` writes as its two's
+complement `usize` (`p[-1]` is `p[@bitCast(@as(isize, -1))]`), and the index of the
+`getelementptr inbounds` that every Zig version emits is signed. So the item offset of a C pointer
+is `i.toInt`, for an index `i` of any width. The byte offset is the exact product, not the
+wrapped one: item `2 ^ 62` of a 4-byte type is not item 0 (`getelementptr inbounds` promises
+nothing about a wrapped product), so `ptrProject` and every access find it outside the block
+(`.illegal`). -/
+
+/-- The pointer to item `i` after `p`, the `usize` index read as signed (`ptr_add`, `ptr_elem_*`
+of a C pointer). -/
+@[inline] def Ptr.elemSigned (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr := p.add (size * i.toInt)
+
+/-- The pointer to item `i` before `p`, the `usize` index read as signed (`ptr_sub` of a C
+pointer). -/
+@[inline] def Ptr.elemSubSigned (p : Ptr) (size : Nat) {n : Nat} (i : BitVec n) : Ptr :=
+  p.add (-(size * i.toInt))
+
 /-- `Zig.index` for a `usize` of `n` bits. -/
 @[inline] def indexOf {α : Type} {n : Nat} (a : Array α) (i : BitVec n) : Result α :=
   if h : i.toNat < a.size then pure a[i.toNat] else throw .illegal

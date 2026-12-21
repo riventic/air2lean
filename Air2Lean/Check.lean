@@ -3516,6 +3516,15 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
     let sourceTy (p : Val) : Option TyId := do
       let pty ← aliasValueTy? insts p
       (globalAliasPointer? f pty).map (·.2)
+    -- The fixed offset of item `n` after (before, `sub`) the item pointer `p`.
+    let itemOffset (p n : Val) (off : Nat) (sub : Bool) : Option Nat := do
+      let .int _ k := n | none
+      if k < 0 then none else
+      let (_, child) ← globalAliasPointer? f i.ty
+      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
+      let delta := constItemOffset f.types f.layouts (← aliasValueTy? insts p) k * size
+      let target : Int := if sub then off - delta else off + delta
+      if target < 0 then none else some target.toNat
     match i.op with
     | .block _ =>
       let branches := insts.filterMap fun j => match j.op with
@@ -3549,22 +3558,12 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
       some (g, off + delta)
     | .ptrAdd sub p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
-      let .int _ k := n | none
-      if k < 0 then none else
-      let (_, child) ← globalAliasPointer? f i.ty
-      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      let delta := k.toNat * size
-      if sub then if off < delta then none else some (g, off - delta)
-      else some (g, off + delta)
+      return (g, ← itemOffset p n off sub)
     | .elemPtr p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
       -- A lane pointer is the vector's address (`CheckCtx.lanePtr`).
       if lanePtrTy f.layouts i.ty then return (g, off)
-      let .int _ k := n | none
-      if k < 0 then none else
-      let (_, child) ← globalAliasPointer? f i.ty
-      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      some (g, off + k.toNat * size)
+      return (g, ← itemOffset p n off false)
     | _ => none
   | _ => none
 
