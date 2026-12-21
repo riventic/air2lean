@@ -3932,9 +3932,11 @@ private def checkLaneConstant (f : Func) (v : Val) : Except String Unit :=
 integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words from 0.17:
 `Dialect.f80Words`; its soft-float arithmetic is rejected by `checkF80Arith`), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
-aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std allocator, thread and OS models read no integer from
-memory except the futex word, so they are the same at both orders. The rest is unqualified on a
-big-endian target and fails closed (`docs/profiles.md` §Byte order). -/
+aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std
+allocator and thread models read no integer from memory, so they are the same at both orders. Of
+the OS models only the Linux futex rows are admitted, at the target's byte order and errno
+numbering (`checkOsCall`, `Zig.Os.Linux.Abi`). The rest is unqualified on a big-endian target
+and fails closed (`docs/profiles.md` §Byte order). -/
 def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α :=
     throw s!"{f.name}: {what} is outside the qualified big-endian model (`docs/profiles.md` §Byte order)"
@@ -4863,9 +4865,10 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   let require (ok : Bool) (what : String) := if ok then pure () else fail what
   let some page := osPageSize? f.targetOs
     | throw s!"{f.name}: '{callee}' has no OS model for target OS '{f.targetOs}' (linux, macos)"
-  -- The OS models are of little-endian targets (x86_64-linux, aarch64-linux, aarch64-macos): the
-  -- futex compares the word as it reads it, and a clock writes its `timespec` as plain stores.
-  if f.dialect.bigEndian then
+  -- The Linux futex rows take the target's byte order and errno numbering (`Zig.Os.Linux.Abi`,
+  -- `Dialect.linuxAbiArg?`; WAKE reads no memory). The other OS models are of little-endian
+  -- targets: a clock writes its `timespec` as little-endian stores.
+  if f.dialect.bigEndian && !fn.byteOrdered then
     throw s!"{f.name}: '{callee}' has no OS model for a big-endian target (docs/os-threads.md)"
   let argId (k : Nat) := args[k]?.bind index.valTy?
   let argTy (k : Nat) := (argId k).bind (f.types[·]?)

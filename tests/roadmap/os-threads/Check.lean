@@ -105,6 +105,31 @@ def timed (nsec : BitVec 64) : ConcM Tgt (BitVec 64) := do
 #guard outcomes noKids (timed 1000) hex64 == ["-110", "-4"]
 -- An invalid timeout: EINVAL.
 #guard outcomes noKids (timed 2000000000) hex64 == ["-22"]
+-- A big-endian target's ABI (T03, `Linux.Abi`): the kernel reads the word and the `timespec` in
+-- the target's byte order. The word's bytes `01 02 03 04` are `0x01020304` at `.big` (the
+-- compare holds) and `0x04030201` at the default little order (a mismatch).
+def big : Linux.Abi := { order := .big }
+def mips : Linux.Abi := { order := .big, errnos := .mips }
+def beWait (abi : Linux.Abi) (e : BitVec 32) : ConcM Tgt (BitVec 64) := do
+  let p ← word (byteSwap (0x01020304 : BitVec 32))
+  Linux.futex_4arg p 0x80 e none abi
+#guard outcomes noKids (beWait big 0x01020304) hex64 == ["-4", "0", "Zig.Error.deadlock"]
+#guard outcomes noKids (beWait mips 0x01020304) hex64 == ["-4", "0", "Zig.Error.deadlock"]
+#guard outcomes noKids (beWait big 0x04030201) hex64 == ["-11"]
+#guard outcomes noKids (beWait {} 0x01020304) hex64 == ["-11"]
+-- A big-endian `timespec` of 1000 ns: ETIMEDOUT is 110, and 145 on MIPS; read at the little order
+-- its nanoseconds are out of range (EINVAL).
+def beTimed (abi : Linux.Abi) : ConcM Tgt (BitVec 64) := do
+  let p ← word 0
+  let ts ← lift do
+    let t ← alloc .heap 16 8
+    store 8 t (0 : BitVec 64)
+    store 8 (t.add 8) (byteSwap (1000 : BitVec 64))
+    pure t
+  Linux.futex_4arg p 0 0 (some ts) abi
+#guard outcomes noKids (beTimed big) hex64 == ["-110", "-4"]
+#guard outcomes noKids (beTimed mips) hex64 == ["-145", "-4"]
+#guard outcomes noKids (beTimed {}) hex64 == ["-22"]
 -- Unmodelled commands: unspecified; a bad pointer: illegal.
 #guard outcomes noKids (do let p ← word 0; Linux.futex_4arg p 9 0 none) hex64 == ["Zig.Error.unspecified"]
 #guard outcomes noKids (Linux.futex_4arg ⟨none, 0⟩ 0x80 0 none) hex64 == ["Zig.Error.illegal"]
@@ -196,6 +221,11 @@ example (m : Mem) :
 #guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 0x81 1) hex64 == ["-14"]
 #guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 1 1) hex64 == ["-14"]
 #guard outcomes noKids (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none) hex64 == ["-14"]
+-- s390x's `access_ok` admits such an address (separate address spaces): refused there.
+#guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 0x81 1 { kernelHigh := false }) hex64 ==
+  ["Zig.Error.illegal"]
+#guard outcomes noKids (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none { kernelHigh := false }) hex64 ==
+  ["Zig.Error.illegal"]
 -- An address above every block of the run: the native result depends on the target's user
 -- address limit, which the model leaves open (conservative refusal, S6).
 #guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 62⟩ 0x81 1) hex64 == ["Zig.Error.illegal"]
