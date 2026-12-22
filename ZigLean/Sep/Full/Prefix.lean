@@ -149,8 +149,8 @@ bound of a loop over all items). -/
 conditions of the pair rules name the two items (`bs[k] = ws[k]`), not the test `bs[k]? = some ws[k]`:
 the discharger does not discharge a rewrite's side condition inside a side condition. -/
 @[fsym_arith] theorem le_prefixLen_of_eq {ws bs : List α}
-    {inst : ∀ k x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length) (h' : k < bs.length)
-    (hp : bs[k] = ws[k]) :
+    {inst : ∀ (k : Nat) x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length)
+    (h' : k < bs.length) (hp : bs[k] = ws[k]) :
     (k ≤ prefixLen (fun k v => bs[k]? = some v) ws) =
       (k < prefixLen (fun k v => bs[k]? = some v) ws) :=
   le_prefixLen_of_pass (P := fun k v => bs[k]? = some v) h
@@ -158,8 +158,8 @@ the discharger does not discharge a rewrite's side condition inside a side condi
 
 /-- **The pair test fails** at an index inside both lists: the common prefix ends there. -/
 @[fsym_arith] theorem le_prefixLen_of_ne {ws bs : List α}
-    {inst : ∀ k x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length) (h' : k < bs.length)
-    (hp : bs[k] ≠ ws[k]) :
+    {inst : ∀ (k : Nat) x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length)
+    (h' : k < bs.length) (hp : bs[k] ≠ ws[k]) :
     (k ≤ prefixLen (fun k v => bs[k]? = some v) ws) =
       (k = prefixLen (fun k v => bs[k]? = some v) ws) :=
   le_prefixLen_of_fail (P := fun k v => bs[k]? = some v) h
