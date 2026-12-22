@@ -7,8 +7,8 @@
 # steps) prove the contract, each operation one fsym walk, and so do operations that push a stack
 # block over any ring (QueueAdt/Spill.lean), with the block's charge in their declared stack need;
 # the clients rotate, rotateShift, rotateSpill and pushAll are proved, in both stack modes, for
-# every contract over the operations they call (QueueAdt/Clients.lean), pushAll with its exact step count under the capacity premise
-# (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`), and for every implementation
+# every contract over the operations they call (QueueAdt/Clients.lean), pushAll with its exact step
+# count under the capacity premise (`pushAll_exact`, `pushAll_steps`, tight by `pushAll_not_within`), and for every implementation
 # with the declared counts of its pushes on every outcome, a full queue included (QueueAdt/Bounds.lean:
 # `pushAll_spec`, tight by `pushAll_spec_not_within`); QueueAdt/Instances.lean
 # instantiates them. The same proof text holds over every version's translation (0.17.1 in the

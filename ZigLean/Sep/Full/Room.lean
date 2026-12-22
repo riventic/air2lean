@@ -116,13 +116,13 @@ section Laws
 variable {κ : StackPos} {o : Option BlockId} {a c k : Nat}
 
 /-- A need of 0 asks for nothing. -/
-@[simp] theorem room_zero : room κ 0 = emp := if_pos rfl
+@[simp] theorem room_zero : room κ 0 = emp := ite_eq_left rfl
 
 private theorem lift_sep_eq {φ : Prop} {P : FAssn} (h : φ) : (⟪φ⟫ ⋆ P) = P :=
   funext fun _ => propext ⟨fun hp => (sep_lift.mp hp).2, fun hp => sep_lift.mpr ⟨h, hp⟩⟩
 
 theorem room_pos (hk : 0 < k) (h : κ.Fits k) : room κ k = κ.tok := by
-  rw [room, if_neg (Nat.ne_of_gt hk), lift_sep_eq h]
+  rw [room, ite_eq_right (Nat.ne_of_gt hk), lift_sep_eq h]
 
 /-- The mode's resource is room for whatever fits. -/
 theorem tok_split (h : κ.Fits k) : ∃ F, κ.tok = (room κ k ⋆ F) := by
@@ -135,7 +135,7 @@ theorem room_split (h : a ≤ k) : ∃ F, room κ k = (room κ a ⋆ F) := by
   rcases Nat.eq_zero_or_pos a with rfl | ha
   · exact ⟨room κ k, by rw [room_zero, sep_comm_eq]; exact funext fun _ => propext sep_emp.symm⟩
   · refine ⟨⟪κ.Fits k⟫, ?_⟩
-    rw [room, room, if_neg (by omega), if_neg (by omega)]
+    rw [room, room, ite_eq_right (by omega), ite_eq_right (by omega)]
     funext r
     refine propext ⟨fun hr => ?_, fun hr => ?_⟩
     · obtain ⟨hk, hr⟩ := sep_lift.mp hr
@@ -149,9 +149,9 @@ theorem push_eq (hc : 0 < c) (h : c ≤ k) (hk : κ.Fits k) :
   rw [taken, lift_sep_eq ⟨hk, h, hc⟩]
   by_cases e : k = c
   · subst e
-    rw [Nat.sub_self, room_zero, if_pos rfl, sep_comm_eq emp]
+    rw [Nat.sub_self, room_zero, ite_eq_left rfl, sep_comm_eq emp]
     exact (sep_comm_eq _ _).trans (funext fun _ => propext sep_emp.symm)
-  · rw [if_neg e, room_pos (by omega) (StackPos.Fits.push_iff.mpr (by
+  · rw [ite_eq_right e, room_pos (by omega) (StackPos.Fits.push_iff.mpr (by
       rwa [Nat.add_sub_cancel' h]))]
     exact congrArg _ (funext fun _ => propext sep_emp.symm)
 
@@ -195,7 +195,7 @@ private theorem allocStack_post {size align : Nat} {p : Ptr} {r : Res} (hpos : 0
 
 /-- Room that a positive need asks for is the mode's token and the fact that it fits. -/
 private theorem room_imp {r : Res} (hk : 0 < k) (h : room κ k r) : κ.Fits k ∧ κ.tok r := by
-  rw [room, if_neg (Nat.ne_of_gt hk)] at h
+  rw [room, ite_eq_right (Nat.ne_of_gt hk)] at h
   exact sep_lift.mp h
 
 /-- **The stack block of an escaping local, from room under a budget** (total). -/
@@ -280,8 +280,8 @@ theorem FTotalTriple.leaveFrame_room (hκ : κ' = κ.push c) (hk : k' + c = k) :
     cases κ with
     | noBudget => exact FTotalTriple.leaveFrame_noStack.pre fun _ h => sep_emp.mp (sep_comm h)
     | budget t S D =>
-      exact (FTotalTriple.leaveFrame_sp (t := t) (S := S) (ℓ := D) (c := c) rfl).pre fun _ h => ac_cast h (by
-        simp only [StackPos.entry, StackPos.push, StackPos.tok]; ac_rfl)
+      exact (FTotalTriple.leaveFrame_sp (t := t) (S := S) (ℓ := D) (c := c) rfl).pre
+        fun _ h => ac_cast h (by simp only [StackPos.entry, StackPos.push, StackPos.tok]; ac_rfl)
   · obtain ⟨hf, hk0, h⟩ := pop_imp hκ hk h
     exact sep_lift.mpr ⟨⟨hf, hk0⟩, h⟩
 
@@ -455,7 +455,8 @@ theorem stackPre.of_part {κ : StackPos} {c : Nat} {t : ThreadId} {r rRest : Res
   cases κ with
   | noBudget =>
     obtain ⟨r₁, r₂, -, rfl, h1, rfl⟩ := hp
-    exact .inl ⟨by simp [h1.2.2, Ghost.ofAC]; omega, by simp only [Ghost.add_ac, ACell.add_frag]; omega⟩
+    exact .inl ⟨by simp [h1.2.2, Ghost.ofAC]; omega,
+      by simp only [Ghost.add_ac, ACell.add_frag]; omega⟩
   | budget u S D =>
     obtain rfl : u = t := hκ
     exact .inr ⟨S, D, rRest, h, hu, hp⟩

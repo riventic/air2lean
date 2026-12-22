@@ -64,7 +64,7 @@ theorem pushAllSteps_room (C : Nat) :
   | _, [], _ => by simp [pushAllSteps, pushesSteps]
   | xs, y :: ys, h => by
     simp only [List.length_cons] at h
-    rw [pushAllSteps, if_pos (by omega),
+    rw [pushAllSteps, ite_eq_left (by omega),
       pushAllSteps_room C (xs ++ [y]) ys (by simp only [List.length_append, List.length_singleton]; omega),
       pushesSteps, List.length_cons]
     omega
@@ -105,7 +105,7 @@ theorem pushRoom_le (C : Nat) :
     have ih := pushRoom_le C (xs ++ [y]) ys j (by simpa using hj)
       (.inr (by simp only [List.length_append, List.length_singleton]; omega))
     simp only [List.take_succ_cons, List.getElem_cons_succ, pushAllRoom]
-    rw [if_pos (by omega)]
+    rw [ite_eq_left (by omega)]
     simp only [List.append_assoc, List.singleton_append] at ih
     exact Nat.le_trans ih (Nat.le_max_right ..)
 
