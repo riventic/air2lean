@@ -83,7 +83,7 @@ moves to another module, unless the entry records the maintainer's `"status_appr
 | `MemM.Halts` (#178) | | a consequence of the total step rules (`FReturns`) |
 | `LoopTemplate`, `DispatchTemplate`, `DispatchSpec`, `RecTemplate` | `Sep/LoopTemplate`, `Sep/DispatchTemplate`, `RecTemplate` | loop, dispatch and call rules for `fsym` (`Full/Loop`: `FTotalTriple.loop_ghost`, `FTriple.loop`; recursion by `FTriple.admissible_fun`) |
 | `AllocSpec` | `Sep/AllocSpec` | `FAllocSpec` |
-| `MutexSpec`, `CondSpec`, `FutexSpec`, `WaitGroupSpec`, `EventSpec` | `Conc/Spec/*` (deleted, L21) | `MutexImpl`, `CondImpl`, `EventImpl` over the model futex's rules ([thread-specs.md](thread-specs.md)) |
+| `MutexSpec`, `CondSpec`, `FutexSpec`, `WaitGroupSpec`, `EventSpec` | `Conc/Spec/*` (deleted, L21) | `MutexImpl`, `CondImpl`, `EventImpl`, `WaitGroupImpl` over the model futex's rules ([thread-specs.md](thread-specs.md)) |
 | `Sem.Spec`, `CancelSpec` | proofs (deleted: `Sem.Spec` with Sync/Semaphore, D-d; `CancelSpec` written out as the futures protocol's result predicate) | the same contracts stated with `CTriple` (Plan A4) |
 | `TimedBudget.Spec`/`WithinSpec` (2026-11-25) | renamed `TimedBudget.SolverPost`/`BudgetPost` (bodies unchanged); the asm-wrappers `Spec`, a data structure, is `Interp.Insn` | postconditions on a solver `Verdict`: they take no program and no precondition, so they are not judgments and are off the allow-list |
 

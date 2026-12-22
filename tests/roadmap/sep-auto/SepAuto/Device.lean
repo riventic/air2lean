@@ -15,8 +15,10 @@ The generated UART driver and `rdtsc` client (`tests/roadmap/volatile-effects`) 
 * `asm_twice_spec`, `asm_effect_spec`: declared `asm volatile`, with and without an output.
 * `framed_spec`: other resources stay (the rules are framed), also in a partial triple.
 * `start_run`: the run from program start with a device state (`FTotalTriple.run_init_dev`).
-* `trace_shape`: a stored word known by its value; the two forms that do not walk yet (engine
-  ledger `trace-eq-up-to-arith`) as expected failures.
+* `trace_shape`, `trace_literal`, `trace_abbrev`, `trace_long`: a stored word known by its value
+  only, with the trace in the state's shape, as one list, through an abbreviation, and longer
+  than any fuel of the comparison (engine ledger `trace-eq-up-to-arith`); a trace with another
+  value, or in another order, is rejected.
 * Rejected: no `devOwn`, an answer that no premise names, an undeclared direction, a read
   dropped from the trace, two reads merged into one.
 -/
@@ -119,8 +121,8 @@ theorem twice_run {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
 /-! ## A stored word known by its value (engine ledger `trace-eq-up-to-arith`)
 
 A widened byte is an opaque word `w` with the fact `w.toNat = c.toNat`, so the write's event is
-equal to the statement's only up to arithmetic. The walk matches it when the statement's trace
-has the state's shape and its events are written out; the other forms are the row's goals. -/
+equal to the statement's only up to arithmetic. The statement's trace may have the state's shape
+or another one, and name its events by abbreviations. -/
 
 def storeByte (d : Zig.Device) (align : Nat) (p : Ptr) (c : BitVec 8) : MemM (BitVec 32) := do
   let w ← (Zig.intCast false false 32 c (safe := false) : Result (BitVec 32))
@@ -139,35 +141,80 @@ theorem trace_shape {c : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
   unfold storeByte
   fsym
 
-set_option linter.unusedVariables false in
-/-- Open (1): the same trace as one list literal after `D.trace`. -/
-example {c : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
+/-- The same trace as one list after `D.trace`: the two sides are compared in the normal form of
+lists. -/
+theorem trace_literal {c : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
     (hal : addr % align = 0) (hr : d.readable addr 32 = true) (hw : d.writable addr 32 = true)
-    (ho : D.oracle (D.trace ++ [.write addr 32 c.toNat]) addr 32 = some v) : True := by
+    (ho : D.oracle (D.trace ++ [.write addr 32 c.toNat]) addr 32 = some v) :
+    FTotalTriple (devOwn D) (storeByte d align p c)
+      (fun x => ⟪x = v⟫ ⋆
+        devOwn { D with trace := D.trace ++ [.write addr 32 c.toNat, .read addr 32 v.toNat] }) := by
+  unfold storeByte
+  fsym
+
+/-- The event named by the abbreviation `wr`, in the oracle's hypothesis and in the trace. -/
+theorem trace_abbrev {c : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
+    (hal : addr % align = 0) (hr : d.readable addr 32 = true) (hw : d.writable addr 32 = true)
+    (ho : D.oracle (D.trace ++ [wr addr c]) addr 32 = some v) :
+    FTotalTriple (devOwn D) (storeByte d align p c)
+      (fun x => ⟪x = v⟫ ⋆
+        devOwn { D with trace := D.trace ++ [wr addr c, .read addr 32 v.toNat] }) := by
+  unfold storeByte
+  fsym
+
+/-- Sixteen events, more than the comparison's fuel: a list's rest costs none. -/
+def longTrace (a b : Nat) : List DevEvent :=
+  [.write 0 32 a, .write 1 32 a, .write 2 32 a, .write 3 32 a, .write 4 32 a, .write 5 32 a,
+    .write 6 32 a, .write 7 32 a, .write 8 32 a, .write 9 32 a, .write 10 32 a, .write 11 32 a,
+    .write 12 32 a, .write 13 32 a, .write 14 32 a, .write 15 32 b]
+
+theorem trace_long {c : BitVec 8} {w : BitVec 32} (h : w.toNat = c.toNat) :
+    FTotalTriple (devOwn { D with trace := D.trace ++ longTrace w.toNat w.toNat }) (pure () : MemM Unit)
+      (fun _ => devOwn { D with trace := D.trace ++ longTrace c.toNat c.toNat }) := by
+  unfold longTrace
+  fsym
+
+/-! ## Rejected attempts -/
+
+set_option linter.unusedVariables false
+
+/-- The last of the sixteen events has another value. -/
+example {c : BitVec 8} {w : BitVec 32} (h : w.toNat = c.toNat) : True := by
   fail_if_success
-    have : FTotalTriple (devOwn D) (storeByte d align p c)
-        (fun x => ⟪x = v⟫ ⋆
-          devOwn { D with trace := D.trace ++ [.write addr 32 c.toNat, .read addr 32 v.toNat] }) := by
-      unfold storeByte
+    have : FTotalTriple (devOwn { D with trace := D.trace ++ longTrace w.toNat w.toNat })
+        (pure () : MemM Unit)
+        (fun _ => devOwn { D with trace := D.trace ++ longTrace c.toNat (c.toNat + 1) }) := by
+      unfold longTrace
       fsym
   trivial
 
-set_option linter.unusedVariables false in
-/-- Open (2): the oracle's answer named through the abbreviation `wr`. -/
+/-- The stored byte's event with another value, and the two events in the other order. -/
 example {c : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
     (hal : addr % align = 0) (hr : d.readable addr 32 = true) (hw : d.writable addr 32 = true)
     (ho : D.oracle (D.trace ++ [wr addr c]) addr 32 = some v) : True := by
   fail_if_success
     have : FTotalTriple (devOwn D) (storeByte d align p c)
+        (fun x => ⟪x = v⟫ ⋆ devOwn { D with trace :=
+          D.trace ++ [.write addr 32 (c.toNat + 1), .read addr 32 v.toNat] }) := by
+      unfold storeByte
+      fsym
+  fail_if_success
+    have : FTotalTriple (devOwn D) (storeByte d align p c)
         (fun x => ⟪x = v⟫ ⋆
-          devOwn { D with trace := D.trace ++ [.write addr 32 c.toNat] ++ [.read addr 32 v.toNat] }) := by
+          devOwn { D with trace := D.trace ++ [.read addr 32 v.toNat, wr addr c] }) := by
       unfold storeByte
       fsym
   trivial
 
-/-! ## Rejected attempts -/
-
-set_option linter.unusedVariables false
+/-- The oracle's answer after another write, named by the same abbreviation. -/
+example {c c' : BitVec 8} {v : BitVec 32} (hp : devAddr? p = some addr)
+    (hal : addr % align = 0) (hr : d.readable addr 32 = true) (hw : d.writable addr 32 = true)
+    (ho : D.oracle (D.trace ++ [wr addr c']) addr 32 = some v) : True := by
+  fail_if_success
+    have : FTotalTriple (devOwn D) (storeByte d align p c) (fun _ => FAssn.ex fun D' => devOwn D') := by
+      unfold storeByte
+      fsym
+  trivial
 
 /-- No `devOwn`: no rule applies (and no triple exists, `tests/roadmap/sep-full/DeviceCX.lean`). -/
 example (R : FAssn) (hp : devAddr? p = some addr) (hal : addr % align = 0)

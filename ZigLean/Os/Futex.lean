@@ -1,4 +1,5 @@
 import ZigLean.Os.Env
+import ZigLean.Conc.Endian
 
 /-!
 # Futexes: Linux `futex_4arg`/`futex_3arg`, macOS `__ulock_wait2`/`__ulock_wait`/`__ulock_wake`
@@ -87,7 +88,11 @@ address the kernel receives is the pointer's numeric address as a `usize` (`fute
   allocator's block, whose buffer may be a global, is refused). It returns `-EFAULT` only where no
   `access_ok` passes: at an address with bits 63 and 55 set. That is a kernel address on x86_64,
   also with LAM (whose `untagged_addr` keeps an address with bit 63 set), and on aarch64, also
-  under the tagged-address ABI (whose `untagged_addr` sign-extends bit 55). Any other address
+  under the tagged-address ABI (whose `untagged_addr` sign-extends bit 55), and on mips64 (whose
+  user addresses are below `TASK_SIZE64`, far below bit 63). s390x has separate user and kernel
+  address spaces, and its `access_ok` admits nearly every address (`TASK_SIZE_MAX` is
+  `-PAGE_SIZE`), so there a private key may form at such an address: the model refuses it
+  (`Abi.kernelHigh = false`). Any other address
   would need native mapping or address-space knowledge that the model leaves open, for example
   the file-backed (inode) key of a shared request on a global, an address above every block, or
   a tagged aarch64 address. That is a conservative `.illegal` refusal: the model says `.illegal`
@@ -102,6 +107,22 @@ address the kernel receives is the pointer's numeric address as a `usize` (`fute
 
 Past validation, WAIT's word read keeps the existing conservative access failure. A bad
 pointer is `.illegal` where native code returns `-EFAULT`.
+
+**The target's ABI** (`Linux.Abi`, T03; maintainer decision 2026-12-21 on #1295).
+Linux compares the futex word by value: WAIT reads the `u32` at `uaddr` as a user load in the
+CPU's byte order (`futex_get_value_locked`) and compares it with `val`, a register value
+(`futex_wait_setup`, Linux v6.16 `kernel/futex/waitwake.c`). The model's messages are the word's
+memory bytes read as a little-endian integer (`ZigLean/Conc/Endian.lean`), so at the target's
+order `o` the word equals `val` exactly when its message is `o.swapBits val`: WAIT passes that to
+the OS wait (`futexWait`, and the scheduler's `wait`), which compares messages. WAIT also reads a
+supplied `timespec` at `o` (`readTimespec`). WAKE reads no memory and needs no order. The rows'
+`-errno` results are the architecture's numbers: MIPS numbers `ETIMEDOUT` 145, every other
+qualified Linux target 110 (`Linux.Errnos`); the other codes they return are the same in both.
+Both rows' `-EFAULT` at a high address holds where `access_ok` rejects it (`Abi.kernelHigh`, not
+on s390x; above). A translation for a target other than the little-endian generic ABI of x86_64
+and aarch64 (the default) passes its `Abi` explicitly to both rows (`Air2Lean/Emit.lean`). The
+macOS rows are of aarch64-macos, a little-endian target, so they compare the message as it is
+read.
 -/
 
 namespace Zig
@@ -127,6 +148,35 @@ def FAULT : Nat := 14
 def INVAL : Nat := 22
 def TIMEDOUT : Nat := 110
 end Linux.E
+
+namespace Linux
+
+/-- The errno numbering of a Linux architecture (`std.os.linux.E`): MIPS has its own table, the
+other qualified targets (x86_64, aarch64, s390x) the generic one. Of the codes the rows return
+only `ETIMEDOUT` differs (`Abi.TIMEDOUT`); `ESRCH`, `EINTR`, `EAGAIN`, `ENOMEM`, `EFAULT` and
+`EINVAL` are those of `Linux.E` in both (Zig 0.15.2 `lib/std/os/linux.zig`, `E`). -/
+inductive Errnos where
+  | generic
+  | mips
+  deriving DecidableEq, Repr, Inhabited
+
+/-- What the Linux futex rows depend on of the target's ABI (module doc): the byte order in which
+the kernel reads the futex word and a `struct timespec`, the errno numbering, and whether
+`access_ok` rejects an address with bits 63 and 55 set (`kernelHigh`: x86_64, aarch64, mips64;
+not s390x). The default is the little-endian generic ABI of x86_64 and aarch64. -/
+structure Abi where
+  order : ByteOrder := .little
+  errnos : Errnos := .generic
+  kernelHigh : Bool := true
+  deriving DecidableEq, Repr, Inhabited
+
+/-- `ETIMEDOUT`: `110`, and `145` on MIPS. -/
+def Abi.TIMEDOUT (abi : Abi) : Nat :=
+  match abi.errnos with
+  | .generic => E.TIMEDOUT
+  | .mips => 145
+
+end Linux
 
 -- `std.c.E` on macOS.
 namespace Darwin.E
@@ -259,12 +309,12 @@ def futexWake (p : Ptr) (shared : Bool) (n : Option Nat) (spurious : Bool := fal
 
 /-! ## `struct timespec` -/
 
-/-- A `timespec` (`{ sec: isize, nsec: isize }`, 16 bytes, both targets) as the kernel reads it:
-`none` if it is invalid (`EINVAL`: a negative second count, or nanoseconds outside
-`[0, 10^9)`). -/
-def readTimespec (p : Ptr) : MemM (Option Nat) := do
-  let sec ← load (BitVec 64) 8 p
-  let nsec ← load (BitVec 64) 8 (p.add 8)
+/-- A `timespec` (`{ sec: isize, nsec: isize }`, 16 bytes, every 64-bit target) as the kernel
+reads it at the byte order `o`: `none` if it is invalid (`EINVAL`: a negative second count, or
+nanoseconds outside `[0, 10^9)`). -/
+def readTimespec (p : Ptr) (o : ByteOrder := .little) : MemM (Option Nat) := do
+  let sec ← @load (BitVec 64) (intEncOf o 64) 8 p
+  let nsec ← @load (BitVec 64) (intEncOf o 64) 8 (p.add 8)
   if sec.toInt < 0 ∨ nsec.toInt < 0 ∨ 1000000000 ≤ nsec.toInt then return none
   return some (sec.toNat * 1000000000 + nsec.toNat)
 
@@ -297,13 +347,15 @@ namespace Linux
 
 /-- `get_futex_key` (core.c:521–628) after the alignment check, at the pointer `p` with numeric
 address `a`, for a shared or a private key: `none` once the kernel forms the key, `-EFAULT` for
-an address that no `access_ok` admits (bits 63 and 55 set, module doc), `.illegal` where the native result
-needs knowledge that the model leaves open (module doc). No state change. -/
-def futexKey (p : Ptr) (a : Int) (shared : Bool) : MemM (Option (BitVec 64)) := do
+an address that no `access_ok` admits (bits 63 and 55 set where `abi.kernelHigh`, module doc),
+`.illegal` where the native result needs knowledge that the model leaves open (module doc). No
+state change. -/
+def futexKey (p : Ptr) (a : Int) (shared : Bool) (abi : Abi := {}) :
+    MemM (Option (BitVec 64)) := do
   let m ← get
   let u := futexAddr a
   if (m.wordAt p && (!shared || m.anonAt p)) || (!shared && m.userBelow (u + 4)) then return none
-  if 2 ^ 63 ≤ u && u.testBit 55 then return some (negErrno E.FAULT)
+  if abi.kernelHigh && 2 ^ 63 ≤ u && u.testBit 55 then return some (negErrno E.FAULT)
   throw .illegal
 
 /-- `FUTEX_OP{ .cmd = .WAIT }` and `FUTEX_OP{ .cmd = .WAKE }`; `.private = true` adds `0x80`. -/
@@ -315,20 +367,21 @@ def FUTEX_PRIVATE : BitVec 32 := 0x80
 timeout: ?*const timespec) usize` with `cmd = .WAIT` (private or not): `0` (woken),
 `-EAGAIN`, `-EINTR`, `-ETIMEDOUT`, `-EINVAL` for an invalid timeout or unaligned address, or
 `-EFAULT` (`futexKey`). `futex_op` is the `FUTEX_OP`'s bits; without `FUTEX_PRIVATE` the key is
-shared. -/
-def futex_4arg (uaddr : Ptr) (futex_op : BitVec 32) (val : BitVec 32) (timeout : Option Ptr) :
-    ConcM Tgt (BitVec 64) := do
+shared. The target's `abi` gives the order of the word and the `timespec`, the errno numbers and
+the high addresses that fault (module doc). -/
+def futex_4arg (uaddr : Ptr) (futex_op : BitVec 32) (val : BitVec 32) (timeout : Option Ptr)
+    (abi : Abi := {}) : ConcM Tgt (BitVec 64) := do
   if futex_op ≠ FUTEX_WAIT ∧ futex_op ≠ FUTEX_WAIT ||| FUTEX_PRIVATE then throw .unspecified
   if let some ts := timeout then
-    if (← ConcM.liftMem (readTimespec ts)).isNone then return negErrno E.INVAL
+    if (← ConcM.liftMem (readTimespec ts abi.order)).isNone then return negErrno E.INVAL
   let a ← ConcM.liftMem (ptrAddr uaddr)
   if a % 4 ≠ 0 then return negErrno E.INVAL
-  if let some e ← ConcM.liftMem (futexKey uaddr a (futex_op = FUTEX_WAIT)) then return e
-  match ← futexWait uaddr val timeout.isSome (futex_op = FUTEX_WAIT) with
+  if let some e ← ConcM.liftMem (futexKey uaddr a (futex_op = FUTEX_WAIT) abi) then return e
+  match ← futexWait uaddr (abi.order.swapBits val) timeout.isSome (futex_op = FUTEX_WAIT) with
   | .woken => return 0
   | .mismatch => return negErrno E.AGAIN
   | .interrupted => return negErrno E.INTR
-  | .timedOut => return negErrno E.TIMEDOUT
+  | .timedOut => return negErrno abi.TIMEDOUT
 
 /-- The `nr_wake` of `FUTEX_WAKE`: the kernel wakes at least one waiter for `val ≤ 0` (an
 `int`). -/
@@ -336,12 +389,13 @@ def wakeLimit (val : BitVec 32) : Nat := if val.toInt ≤ 0 then 1 else val.toNa
 
 /-- `os.linux.futex_3arg(uaddr: *const anyopaque, futex_op: FUTEX_OP, val: u32) usize` with
 `cmd = .WAKE` (private or not): the number of threads woken, `-EINVAL` for an unaligned
-numeric address, or `-EFAULT` (`futexKey`; module doc). -/
-def futex_3arg (uaddr : Ptr) (futex_op : BitVec 32) (val : BitVec 32) : ConcM Tgt (BitVec 64) := do
+numeric address, or `-EFAULT` (`futexKey` at the target's `abi`; module doc). -/
+def futex_3arg (uaddr : Ptr) (futex_op : BitVec 32) (val : BitVec 32) (abi : Abi := {}) :
+    ConcM Tgt (BitVec 64) := do
   if futex_op ≠ FUTEX_WAKE ∧ futex_op ≠ FUTEX_WAKE ||| FUTEX_PRIVATE then throw .unspecified
   let a ← ConcM.liftMem (ptrAddr uaddr)
   if a % 4 ≠ 0 then return negErrno E.INVAL
-  if let some e ← ConcM.liftMem (futexKey uaddr a (futex_op = FUTEX_WAKE)) then return e
+  if let some e ← ConcM.liftMem (futexKey uaddr a (futex_op = FUTEX_WAKE) abi) then return e
   let r ← futexWake uaddr (futex_op = FUTEX_WAKE) (some (wakeLimit val))
   return BitVec.ofNat 64 (r.getD 0)
 

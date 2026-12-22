@@ -94,17 +94,22 @@ The proof side belongs to the full-state framework (on main since the arena land
   `allocSentinel`, `realloc` and `free`), `Interfaces/WideSpec.lean` (the same for a `[:0]T`
   of a wider item type) and `Interfaces/KindsSpec.lean` (a non-zero sentinel, an optional pointer
   item, a float item, an over-aligned slice, and a sentinel copy), `Interfaces/KindsIntSpec.lean`
-  (signed integers of 8 to 128 bits, `u128` and an `enum(u8)` as items),
+  (signed integers of 8 to 128 bits, `u128`, an `enum(u8)` and `bool` as items, `bool` in the
+  encoding that the translation names, `--name-bool-enc`),
   `Interfaces/KindsPadExtSpec.lean` and `Interfaces/KindsPadLooseSpec.lean` (integers with
-  padding bits, `u7`, `u24`, `i48`, and `bool`: one statement per padding encoding, the sentinel being the
+  padding bits, `u7`, `u24`, `i48`: one statement per padding encoding, the sentinel being the
   version's bytes of it; Zig 0.17.1 stores the padding extended, older versions leave it
-  undefined, and both are checked against native runs) and
+  undefined, and both are checked against native runs),
+  `Interfaces/ScalarsSpec.lean` (`f80`, a packed struct and a non-exhaustive enum),
   `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
-  four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
+  four entries are the environment's there; `Interfaces/GrowNeg.lean` refutes the same statements
+  over Zig 0.15.2 and 0.14.1, whose std passes a shorter memory than the grant) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
-  the contract's preconditions; `Interfaces/RawNeg.lean` checks that a call outside them has no
-  proof). The sentinel statements and
+  the contract's preconditions; `Interfaces/RawNeg.lean` refutes each statement
+  without one of them). A refutation takes one allocator that meets the contract and answers every
+  other call with `.illegal` (`CAllocSpec.strict`, `CAllocSpec.sink`,
+  `ZigLean/Sep/Full/AllocStrict.lean`), and runs the client on it from the program's start. The sentinel statements and
   the theorems of `append`, `resize` and the copy are
   generic (`ZigLean/Sep/Full/SentinelBuf.lean`: every item size, alignment and sentinel bytes);
   the copies of the generated code are instances that supply the
@@ -153,6 +158,92 @@ The proof side belongs to the full-state framework (on main since the arena land
   registry model's arm (open: extend EXT-02 so that a registered contract's `frame` bounds the
   model under concurrency, and derive `ThreadLocal` from it).
 
+## std.Io
+
+`std.Io` (Zig 0.16.0 and 0.17.1) is `{userdata: ?*anyopaque, vtable: *const VTable}` with about
+110 slots, and it is an interface like `std.mem.Allocator` and `std.Random`. With
+`--io-model translated` the translator treats it as one:
+
+* **The struct, not a handle.** `Io`, `Io.Group` and `Io.Future(T)` are the std structs. The
+  hand rows `Io.*` of `Air2Lean/StdModels.lean` (STD-05, STD-08, STD-09) are inactive, and
+  std's wrappers (`Io.random`, …) are translated. A registry entry
+  `{"interface": "std.Io", "struct": "Io.VTable", …}` opens the slot types that the program calls
+  through (the environment's arm `Ext.call<i>`, premise EXT-05), and without one the call is
+  closed (`.illegal` for every pointer that is no function of the program).
+* **Contracts are per slot.** The contract of a slot is a library `FnSpec`. `ioSlotContracts`
+  (`Air2Lean/StdModels.lean`) lists the slots that have one, with the contract's name:
+  `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
+  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata). A call
+  through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
+  whether or not the slot's type is open, in the translation and in the diagnostics
+  (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
+  another way (passed to another function, copied to a local) is rejected by its type: an
+  indirect call whose callee is read from no slot and whose function type is that of a slot
+  without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
+  a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
+  `FnSpec` and its row there. The futex slots will use `IoFutexImpl` (next section). Its
+  operations take the `Io` value as an argument and no rule mentions it, so an instance over a
+  vtable needs no change of its statements.
+* **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
+  `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
+  slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which
+  reads the same table) and need no AIR (`ioCutFunctions`, `Air2Lean/Memory.lean`). The
+  dispatch gives their addresses the `.illegal` arm, never the environment's: a call through a
+  contracted slot that reaches one is `.illegal`. This is a conservative over-approximation:
+  the real code would run that function.
+* **Proofs.** A client takes the slot's contract of the function that the slot holds
+  (`Table.callOr` with the program's functions of the slot's type and the environment), and
+  `vtR (io.vtable.add off) [f]`: the one slot of the vtable that it reads. An implementation of
+  the program meets the contract by its translated code (`Table.contract_of_sel`).
+  `tests/roadmap/io-open` proves a die roll for every `Io` (`roll_spec`), a toy implementation
+  that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`). This
+  holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `now` is
+  rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
+  gives, has no proof (`IoSlotNeg.lean`).
+* **Transitional, per program.** `--io-model std` (the default) keeps the hand rows and is
+  byte-identical to the translation before. The switch is per program, not per slot. The hand
+  rows share state that a real `Io` keeps in its own (the hand `groupCancel` sets `Mem.cancels`,
+  which the hand `futexWaitCancelable` reads; `Io.Threaded` keeps the cancellation in its
+  `Thread` status), so a program that mixes hand slots with translated ones would model no
+  real `Io`. Engine-ledger row `io-open-interface` holds the deletion plan of each hand row and
+  of the flag, and the clients that still use them.
+
+## The futex slots of `std.Io` (`ZigLean/Sep/Full/IoFutex.lean`)
+
+`std.Io`'s `futexWaitUncancelable`, `futexWait` (no timeout) and `futexWake` (Zig 0.16.0 and
+0.17.1) call the implementation that the `Io` value carries. Their contract is `IoFutexImpl Tgt`,
+in the form of the other concurrent contracts (`MutexImpl`, `EventImpl`, `CondImpl`): the three
+functions with `Proto.WP` rules that mirror the OS rules of the same families.
+
+* The lock's word (`FLock.Fits`, `Io.Mutex`): `waitLock_wp` (from `spin` back to `spin`, as
+  `FLock.wp_osWait`) and `wakeLock_wp` (from `wake` to `out`, as `FLock.wp_osWake`).
+* A word next to a lock (`Word.InRest`: `Io.Event`'s state, `Io.Condition`'s epoch):
+  `waitWord_wp` (as `FLock.wp_wordOsWaitTo`: a mismatch, a wake or a spurious return) and
+  `wakeWord_wp` (as `FLock.wp_wordOsWake`: at least `min c k` of the `k` waiters at the key).
+* Any protocol whose invariant survives the scheduler's futex bookkeeping (`Mem.SchedOnly`) and
+  the implementation's own steps (`Admin`): `waitSched_wp` and `waitCancelableSched_wp`.
+
+Cancelation is stated over the implementation's abstract `Pending t m`, not over the scheduler's
+`Mem.cancels`: the cancelable wait returns `ok` or `error.Canceled`, the latter only after a state
+of the protocol's invariant at which `Pending` held, so `Io.Threaded` can prove it from its own
+cancel state (`Thread.status`). Every wait may also return without a wake. A wait's caller part is
+`waitPre` (the implementation's stack), which every Plain part admits.
+
+Clients are proved once for every `F : IoFutexImpl Tgt`: `IoMutexCode`, `IoEventCode` and
+`IoCondCode` take `F` as a parameter, as do the rules `FLock.wp_waitOn`/`wp_wakeOn`,
+`FEvent.wp_wait`/`wp_wake` and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Cancel` states the
+cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
+tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
+ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
+spurious return) are refuted for some implementation.
+
+Each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Full/IoFutexHand.lean`): the hand model
+of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
+`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS `pthread_t`; and the futex
+slots have no `ioSlotContracts` row), and once its futex slots prove `IoFutexImpl` the hand
+instance, the rows and STD-05 are deleted (engine ledger row `s6-futex-hand-rows`, steps E2 and
+E3).
+
 ## The list proofs over older Zig versions
 
 The list proofs are one text (`Proofs/Lists`) over the retained 0.17.1 translation
@@ -165,8 +256,8 @@ case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`, in `Proofs/Lists/LinkedCas
 `BoundedCases.lean`) by `scripts/gen-integrity.py write-instances` and required for every case by
 `scripts/gen-integrity.py instances`. There `fsym` walks the case's own code from the invariants
 generated from it (`Proofs/Lists/OpenInv/V…/H_6c696e7578.lean`). `AllocNode`, `Alloc` and
-`Client` have case theorems in the same way over the translations of the cases that claim the
-allocator proofs, 0.15.2 to 0.17.1 (`AllocNodeCases.lean`, `AllocCases.lean`, `ClientCases.lean`,
+`Client` have case theorems in the same way over the translations of the cases
+(`AllocNodeCases.lean`, `AllocCases.lean`, `ClientCases.lean`,
 namespaces `Lists.OpenContracts.V…/H_6c696e7578.Alloc` and `.Client`): their translation-free
 parts, with the lemmas that turn the walks of `destroy`, `push` and `freeAll` into their contracts,
 are stated once for every program (`Proofs/Lists/Grants.lean`), the client once over any `push`,
@@ -181,30 +272,16 @@ translation) per case (`ContainerCases.lean`); the two clients of
 instantiated to the public instances and to every case's. `tests/roadmap/interfaces/check.sh`
 builds them all:
 
-| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
-|---|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | case theorems | case theorems | case theorems | case theorems |
-| 0.14.1 | case theorems | not claimed | not claimed | not claimed (needs `Append`) |
+* `Linked`, `Bounded` (no allocator);
+* `Alloc` (`push`, `freeAll`) and `Client`;
+* `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`);
+* `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two
+  clients).
 
-Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
-(Lean 4.34.0, the public text over the 0.14.1 translation):
-
-* **`Append` and `Policy` name functions that 0.14.1 does not have.** 0.14.1's std calls the list
-  type `ArrayListAlignedUnmanaged`; 0.15 renamed it to `array_list.Aligned`. The translation's
-  functions are `array_list_ArrayListAlignedUnmanaged_u32_null_append` and so on, and the proof
-  text names `array_list_Aligned_u32_null_append`. One text cannot name both, so these proofs
-  over 0.14.1 would be a second text. `check.sh` pins the two names.
-* **`Alloc` passes Lean's default recursion depth in three theorems** (`create_spec`,
-  `push_grant`, `push_spec`: "maximum recursion depth has been reached" at their `fsym` walks).
-  0.14.1's `mem.Allocator.allocBytesWithAlignment` computes the alignment argument of the vtable
-  call at run time (`Zig.callRC (mem_Alignment_fromByteUnits (8 : BitVec 64))`: a power-of-two
-  check, an assertion, `@ctz` and an enum conversion), where 0.15.2 and later pass the constant
-  `mem_Alignment.«8»`. The walk has to evaluate that call. With `-DmaxRecDepth=8192` the unchanged
-  file elaborates over the 0.14.1 translation, so this is a budget, not a missing rule: the
-  theorems of the free path, whose code has the same call in every version, already carry
-  `set_option maxRecDepth 20000`. Giving the three theorems that option would make `Alloc` build
-  over 0.14.1; it is not done here because `Append` and `Policy` stay out of reach for the first
-  reason.
+The case theorems cover Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1. Where a version's std names the same
+code differently, the generator renames the public text through a fixed table (`STD_NAMES` in
+`scripts/gen-integrity.py`: 0.14.1's `ArrayListAlignedUnmanaged` is `array_list.Aligned` since 0.15)
+and Lean checks the renamed proof over that version's code.
 
 The translated allocators themselves (`--allocator-model translated` down to `posix.mmap`) need
 Zig 0.16.0 or 0.17.1 ([allocator-model.md](allocator-model.md)); the proofs above take the

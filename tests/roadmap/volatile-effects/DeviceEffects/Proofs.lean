@@ -23,9 +23,12 @@ abbrev uart : Ptr := ⟨none, (base : Int)⟩
 abbrev STATUS : Nat := base
 abbrev DATA : Nat := base + 4
 
-/-- A status read event. A data write of the byte `c` is the event `.write DATA 32 c.toNat`,
-written out: the walk matches it up to the arithmetic of the byte's zero extension. -/
+/-- A status read event. -/
 abbrev rd (v : BitVec 32) : DevEvent := .read STATUS 32 v.toNat
+
+/-- A data write of the byte `c`: the walk matches it up to the arithmetic of the byte's zero
+extension. -/
+abbrev wr (c : BitVec 8) : DevEvent := .write DATA 32 c.toNat
 
 /-- The registers' addresses: the facts of the contract that the device rules ask for. -/
 theorem status_addr : devAddr? uart = some STATUS := by decide
@@ -67,9 +70,9 @@ theorem clearStatus_trace_total (D : DevState) (v : BitVec 32)
 /-- Program order: the write happens before the read, and the device answers the read after
 seeing the write. -/
 theorem sendThenStatus_trace_total (D : DevState) (c : BitVec 8) (v : BitVec 32)
-    (ho : D.oracle (D.trace ++ [.write DATA 32 c.toNat]) STATUS 32 = some v) :
+    (ho : D.oracle (D.trace ++ [wr c]) STATUS 32 = some v) :
     FTotalTriple (devOwn D) (sendThenStatus uart c)
-      (fun r => ⟪r = v⟫ ⋆ devOwn { D with trace := D.trace ++ [.write DATA 32 c.toNat] ++ [rd v] }) := by
+      (fun r => ⟪r = v⟫ ⋆ devOwn { D with trace := D.trace ++ [wr c, rd v] }) := by
   have hs := status_addr
   have hd := data_addr
   fsym
@@ -98,9 +101,9 @@ theorem clearStatus_run (hh : Holds m r rF) (hs : m.FSeq) (h0 : ∀ X, (r.gh.add
 
 theorem sendThenStatus_run (hh : Holds m r rF) (hs : m.FSeq)
     (h0 : ∀ X, (r.gh.add rF.gh).env ⟨.dev, X⟩ = 0) (c : BitVec 8) (v : BitVec 32)
-    (ho : m.dev.oracle (m.dev.trace ++ [.write DATA 32 c.toNat]) STATUS 32 = some v) :
+    (ho : m.dev.oracle (m.dev.trace ++ [wr c]) STATUS 32 = some v) :
     ∃ m', (sendThenStatus uart c).run m = pure (v, m') ∧
-      m'.dev = { m.dev with trace := m.dev.trace ++ [.write DATA 32 c.toNat] ++ [rd v] } :=
+      m'.dev = { m.dev with trace := m.dev.trace ++ [wr c, rd v] } :=
   (sendThenStatus_trace_total m.dev c v ho).run_dev_val hh hs h0
 
 end
@@ -320,8 +323,6 @@ theorem putc_eventually_run {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.F
 
 The triples preserve frames but cannot imply these equations for arbitrary memories.
 See SepAuto/DeviceRunCX.lean for both counterexamples and the device-read-rules ledger row. -/
-
-def wr (c : BitVec 8) : DevEvent := .write DATA 32 c.toNat
 
 /-- The byte's zero extension keeps its value. -/
 theorem widen_toNat (c : BitVec 8) : (c.setWidth 32).toNat = c.toNat := by

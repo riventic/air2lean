@@ -1,5 +1,6 @@
 import Proofs.Sync.Cases
 import ZigLean.Sep.Full.IoMutex
+import ZigLean.Sep.Full.IoFutexHand
 import Proofs.MutexCounter.IoCode
 import ZigLean.Conc.RunResult
 
@@ -47,7 +48,7 @@ def states : LockWord.States Io_Mutex_State where
   ne12 := by decide
 
 /-- `Io.Mutex`'s code in this program. -/
-def code : IoMutexCode Tgt where
+def code : IoMutexCode Tgt IoFutexImpl.hand where
   S := Io_Mutex_State
   st := states
   σ := Io_Mutex_lockUncancelableLocals
@@ -174,7 +175,7 @@ def states : LockWord.States Io_Mutex_State where
   ne12 := by decide
 
 /-- `Io.Mutex`'s code in this program. -/
-def code : IoMutexCode Tgt where
+def code : IoMutexCode Tgt IoFutexImpl.hand where
   S := Io_Mutex_State
   st := states
   σ := Io_Mutex_lockUncancelableLocals
@@ -229,7 +230,7 @@ def states : LockWord.States Io_Mutex_State where
   ne12 := by decide
 
 /-- `Io.Mutex`'s code in this program. -/
-def code : IoMutexCode Tgt where
+def code : IoMutexCode Tgt IoFutexImpl.hand where
   S := Io_Mutex_State
   st := states
   σ := Io_Mutex_lockUncancelableLocals

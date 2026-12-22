@@ -30,7 +30,7 @@ with `fsym`, from `CAllocSpec` of the environment's allocator alone, on Zig 0.17
 byte counted) with the retained bytes and the sentinel at its end, `error.OutOfMemory` leaves the
 old grant unchanged, and `release` returns the whole grant. The raw vtable contracts are the four
 fields of `FAllocSpec`, proved for each translated allocator; a raw call through them is proved
-for every allocator in `Interfaces.RawSpec`, and a call without a precondition has no proof
+for every allocator in `Interfaces.RawSpec`, and refuted without one of its preconditions
 (`Interfaces/RawNeg.lean`). The hand-written model's proof
 layer (`ZigLean/Sep/{SentinelRealloc,RawAlloc}.lean`) is retired
 ([alloc-spec.md](../../../docs/alloc-spec.md#retired-claims)); `Check.lean` and the native

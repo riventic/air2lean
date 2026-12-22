@@ -1,0 +1,133 @@
+{
+  "backend": "llvm",
+  "cases": 66529,
+  "counts": {
+    "error_return_match": 446,
+    "illegal_exclusion": 428,
+    "panic_match": 3007,
+    "unspecified_exclusion": 1581,
+    "value_match": 61067
+  },
+  "emulated": false,
+  "examples": {
+    "basic": 2400,
+    "errors": 900,
+    "floatops": 39631,
+    "floats": 2100,
+    "layout": 13441,
+    "options": 900,
+    "pointers": 3300,
+    "recursion": 1200,
+    "threadsync": 80,
+    "variants": 2577
+  },
+  "excluded_examples": [],
+  "exclusions": [
+    {
+      "cases": 123,
+      "example": "floatops",
+      "function": "divExact64",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op128",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 17,
+      "example": "floatops",
+      "function": "op16",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op32",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op64",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 1351,
+      "example": "floatops",
+      "function": "op80",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 64,
+      "example": "layout",
+      "function": "ctlMode",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 64,
+      "example": "layout",
+      "function": "ctlSum",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 30,
+      "example": "layout",
+      "function": "growCircle",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 135,
+      "example": "layout",
+      "function": "maskCount",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 30,
+      "example": "layout",
+      "function": "numInt",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 114,
+      "example": "layout",
+      "function": "parentOfX",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 30,
+      "example": "layout",
+      "function": "shapeArea",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 3,
+      "example": "layout",
+      "function": "writeTable",
+      "status": "illegal_exclusion"
+    }
+  ],
+  "flags": "-OReleaseSafe -mcpu=baseline -fllvm",
+  "float_mode_optimized_sources": [],
+  "host": "Linux-aarch64",
+  "mode": "ReleaseSafe",
+  "pin_violations": 0,
+  "schema": "air2lean-build-mode-run/1",
+  "skipped_examples": {
+    "asm": "version_excluded",
+    "atomics": "version_excluded",
+    "floatconv": "version_excluded",
+    "iogroup": "version_excluded",
+    "lists": "version_excluded",
+    "slices": "version_excluded",
+    "sync": "version_excluded",
+    "threads": "version_excluded",
+    "vectors": "version_excluded"
+  },
+  "sources_sha256": "54afd2468fbe4b561ee31f1f97f208933d4f6f6e36fc1c0e5515e399e668082d",
+  "stock_zig_sha256": "f05af6e545f04b3b3183f1b16eab1155b8e9156e899255f7928d43b81fd8c426",
+  "target": "aarch64-linux",
+  "triage": [],
+  "zig_version": "0.14.1"
+}

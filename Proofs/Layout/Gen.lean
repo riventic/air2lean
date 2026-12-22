@@ -29,6 +29,15 @@ instance : Zig.Enc Word where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩
 
+structure Waiter where
+  next : BitVec 32
+  waiter : Option (Empty)
+  flag : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Waiter :=
+  Zig.Enc.record 8 4 (fun (v : Waiter) => (v.next, v.waiter, v.flag)) (fun t => ({ next := t.1, waiter := t.2.1, flag := t.2.2 } : Waiter)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (Option (Empty))) (Zig.Enc.Parts.last 4 (inferInstance : Zig.Enc (BitVec 8)))))
+
 inductive TaggedTag where
   | byte
   | pair
@@ -474,6 +483,15 @@ instance : Zig.Enc Nib where
   encode v := v.bytes.toArray
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
 
+structure Nest where
+  x : Option (Option (Empty))
+  w : Vector (Option (Empty)) 3
+  y : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Nest :=
+  Zig.Enc.record 2 1 (fun (v : Nest) => (v.x, v.w, v.y)) (fun t => ({ x := t.1, w := t.2.1, y := t.2.2 } : Nest)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Option (Empty)))) (Zig.Enc.Parts.cons 1 (inferInstance : Zig.Enc (Vector (Option (Empty)) 3)) (Zig.Enc.Parts.last 1 (inferInstance : Zig.Enc (BitVec 8)))))
+
 inductive Mode where
   | off
   | low
@@ -516,6 +534,14 @@ structure Header where
 
 instance : Zig.Enc Header :=
   Zig.Enc.record 8 4 (fun (v : Header) => (v.magic, v.len, v.kind, v.flags)) (fun t => ({ magic := t.1, len := t.2.1, kind := t.2.2.1, flags := t.2.2.2 } : Header)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.Parts.cons 6 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.Parts.last 7 (inferInstance : Zig.Enc (Flags))))))
+
+structure Failed where
+  a : BitVec 32
+  r : Except Zig.ErrName (Empty)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Failed :=
+  Zig.Enc.record 8 4 (fun (v : Failed) => (v.a, v.r)) (fun t => ({ a := t.1, r := t.2 } : Failed)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 (Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))))))
 
 structure Ctl where
   on : Bool
@@ -1049,6 +1075,48 @@ def dropConst (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
 
 attribute [zig_run] dropConst
 
+structure failedSetLocals where
+  deriving Inhabited
+
+inductive failedSetExit where
+  | ret (v : BitVec 32)
+  | br3 (v : Except Zig.ErrName (Empty))
+  | br13 (v : BitVec 32)
+
+def failedSet (p0 : Zig.Ptr) (p1 : Bool) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let i2 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    match ← ((do
+      if p1 then (do
+        pure (.br3 (.error "Alpha" : Except Zig.ErrName (Empty))))
+      else (do
+        pure (.br3 (.error "Beta" : Except Zig.ErrName (Empty))))) : Zig.MM failedSetLocals failedSetExit) with
+    | .br3 v3 => (do
+      (letI : Zig.Enc (Except Zig.ErrName (Empty)) := Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))); Zig.store (α := Except Zig.ErrName (Empty)) 2 i2 v3)
+      let i8 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+      let i9 ← (letI : Zig.Enc (Except Zig.ErrName (Empty)) := Zig.errorUnionEnc (⟨#["Alpha", "Beta"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Empty))); Zig.load (Except Zig.ErrName (Empty)) 2 i8)
+      let i10 ← Zig.callR (Zig.unwrapErr i9)
+      let i11 ← pure p0
+      let i12 ← Zig.load (BitVec 32) 4 i11
+      match ← ((do
+        if i10 == "Alpha" then (do
+          pure (.br13 (1 : BitVec 32)))
+        else (do
+          if i10 == "Beta" then (do
+            pure (.br13 (2 : BitVec 32)))
+          else (do
+            throw .panic))) : Zig.MM failedSetLocals failedSetExit) with
+      | .br13 v13 => (do
+        let i19 ← pure (Zig.addWrap i12 v13)
+        pure (.ret i19))
+      | e => pure e)
+    | e => pure e) : Zig.MM failedSetLocals failedSetExit).run' (default : failedSetLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] failedSet
+
 structure flagsToByteLocals where
   deriving Inhabited
 
@@ -1321,6 +1389,47 @@ def mkRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (Rec) := do
   | .ret v => pure v
 
 attribute [zig_run] mkRec
+
+structure nestSetLocals where
+  deriving Inhabited
+
+inductive nestSetExit where
+  | ret (v : BitVec 8)
+  | br3 (v : Option (Option (Empty)))
+  | br10 (v : BitVec 8)
+
+def nestSet (p0 : Zig.Ptr) (p1 : Bool) : Zig.MemM (BitVec 8) := do
+  let e ← ((do
+    let i2 ← pure p0
+    match ← ((do
+      if p1 then (do
+        pure (.br3 (some none)))
+      else (do
+        pure (.br3 none))) : Zig.MM nestSetLocals nestSetExit) with
+    | .br3 v3 => (do
+      Zig.store (α := Option (Option (Empty))) 1 i2 v3
+      let i8 ← Zig.callM (Zig.ptrProject p0 (·.add 1))
+      let _i9 ← pure (i8)
+      match ← ((do
+        let i11 ← pure p0
+        let i12 ← Zig.load (Option (Option (Empty))) 1 i11
+        let i13 ← pure ((i12).isSome)
+        if i13 then (do
+          pure (.br10 (2 : BitVec 8)))
+        else (do
+          pure (.br10 (1 : BitVec 8)))) : Zig.MM nestSetLocals nestSetExit) with
+      | .br10 v10 => (do
+        let i17 ← Zig.callM (Zig.ptrProject p0 (·.add 1))
+        let i18 ← Zig.load (BitVec 8) 1 i17
+        let i19 ← pure (Zig.addWrap v10 i18)
+        pure (.ret i19))
+      | e => pure e)
+    | e => pure e) : Zig.MM nestSetLocals nestSetExit).run' (default : nestSetLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] nestSet
 
 structure nibSignedLocals where
   deriving Inhabited
@@ -1705,6 +1814,52 @@ def useRec (p0 : BitVec 32) (p1 : BitVec 8) : Zig.Result (BitVec 32) := do
   | .ret v => pure v
 
 attribute [zig_run] useRec
+
+structure waiterCopyLocals where
+  deriving Inhabited
+
+inductive waiterCopyExit where
+  | ret (v : BitVec 8)
+
+def waiterCopy (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
+  let e ← ((do
+    let i2 ← Zig.load (Waiter) 4 p1
+    Zig.store (α := Waiter) 4 p0 i2
+    let _i4 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let i5 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let i6 ← Zig.load (BitVec 8) 1 i5
+    pure (.ret i6)) : Zig.MM waiterCopyLocals waiterCopyExit).run' (default : waiterCopyLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] waiterCopy
+
+structure waiterInitLocals where
+  deriving Inhabited
+
+inductive waiterInitExit where
+  | ret (v : BitVec 32)
+
+def waiterInit (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 8) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let i3 ← pure p0
+    Zig.store (α := BitVec 32) 4 i3 p1
+    let _i5 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let i6 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    Zig.store (α := BitVec 8) 1 i6 p2
+    let _i8 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let _i9 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let i10 ← pure p0
+    let i11 ← Zig.load (BitVec 32) 4 i10
+    let i12 ← Zig.callM (Zig.ptrProject p0 (·.add 4))
+    let i13 ← Zig.load (BitVec 8) 1 i12
+    let i14 ← Zig.intCast false false 32 i13 (safe := false)
+    let i15 ← pure (Zig.addWrap i11 i14)
+    pure (.ret i15)) : Zig.MM waiterInitLocals waiterInitExit).run' (default : waiterInitLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] waiterInit
 
 structure wordArgLocals where
   deriving Inhabited

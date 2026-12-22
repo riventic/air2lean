@@ -27,8 +27,11 @@ unfolded in a `WP` walk.
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
-- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`): the thread's ghost value at the stop
-  is fixed by the invariant in the context.
+- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the spin hint (`WP.spinLoopHint`,
+  `WP.spinLoopHintC`, `ZigLean/Conc/Progress.lean`): the thread's ghost value at the stop is fixed
+  by the invariant in the context. A detach (`WP.detachC`, `ZigLean/Conc/Detach.lean`) is no
+  stop; the handle's record comes from the context's facts.
+- A `dispatch` arm `discard x` is `(fun _ => ()) <$> x` (`discard_concM`, `fsym_norm`).
 
 A protocol's own rules (a lock's code, `LockRules.lean`; a contract such as
 `MutexImpl.lock_wp`) are passed as `fsym [r, …]` with their protocol arguments.
@@ -42,6 +45,11 @@ open Full
 
 variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
+
+/-- A concurrent step whose value is discarded (`discard x`: a generated `dispatch` arm) is its
+map to `()` (`WP.map`), so the walk goes into `x`. -/
+@[fsym_norm] theorem discard_concM (x : ConcM Tgt α) :
+    (discard x : ConcM Tgt Unit) = (fun _ => ()) <$> x := rfl
 
 /-- `WP.liftMem_fowned` with a total thread triple: for every protocol (also one that counts
 turns, where `Proto.Partial` fails). -/

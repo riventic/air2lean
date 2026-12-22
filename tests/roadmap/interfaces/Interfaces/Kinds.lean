@@ -5,6 +5,9 @@ import ZigLean
 
 namespace Interfaces.Kinds
 
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance
+
 structure mem_Allocator_VTable where
   alloc : Zig.Ptr
   resize : Zig.Ptr

@@ -1664,6 +1664,17 @@ jobs:
             ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region
           bash tests/roadmap/interfaces/check.sh
 
+      # std.Io as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): a
+      # client of every Io through a contracted vtable slot, a toy implementation, the negatives.
+      - name: std.Io open interface
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean ZigLean.Sep.Full.Wrappers ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.Auto \
+            ZigLean.Sep.Full.Block ZigLean.Sep.Full.AutoPrim ZigLean.Sep.Full.Typed \
+            ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region
+          bash tests/roadmap/io-open/check.sh
+
       - name: Validate check-only diagnostic collection
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
@@ -1896,13 +1907,15 @@ jobs:
           bash tests/roadmap/try-pointers/lifetimes/check.sh
           bash tests/roadmap/big-endian/concurrency.sh
       # B1: tagged unions with a `noreturn` variant; committed 0.16.0/0.15.2 exports, kernel
-      # proofs of the native values and fail-closed rejections. Runs no compiler.
-      - name: Noreturn union variants
+      # proofs of the native values and fail-closed rejections. `noreturn` in memory: the
+      # encodings' laws, every version's exports and their mutants. Runs no compiler.
+      - name: Noreturn union variants and noreturn in memory
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
           lake build ZigLean
           bash tests/roadmap/noreturn-variants/check.sh
+          bash tests/roadmap/noreturn-memory/check.sh
       - name: First-use CLI diagnostics
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: python3 tests/usability/cli.py
@@ -1947,6 +1960,15 @@ jobs:
         env:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/map-adt/check.sh
+
+      # F02: a numeric client proved for every `@exp` with the libm contract, over every Zig
+      # version's translation; the platform's libm only by premise MTH-08; mutants of the
+      # contract fail; which libm a program runs, and its errors, natively with stock 0.17.1.
+      - name: Transcendental functions against the libm contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
+        run: bash tests/roadmap/libm-contract/check.sh
 
       # Batch D: this row's Zig version natively on x86_64-linux (s390x and mips64 under
       # qemu-user): packed casts and their compile errors, NaN bits through memory and

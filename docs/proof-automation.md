@@ -64,8 +64,8 @@ calls with 20 to 30 facts.
 ## Modules
 
 * `ZigLean/Sep/Full/AutoAttr.lean`: the registries. `@[fsym]` marks a step rule (a triple about
-  one command); `@[fsym_atom]` marks an assertion that `fsym` keeps opaque (also for imported
-  constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
+  one command) or a pure lemma (§How it works, "Pure lemmas"); `@[fsym_atom]` marks an assertion
+  that `fsym` keeps opaque (also for imported constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
   (arithmetic side goals); `@[fsym_plan]` registers a **range law**
   `X … lo m … ⋆ X … m hi … = X … lo hi …` (checked when the attribute is added; the planner's
   table is data, never code `fsym` evaluates: no `evalConst`) or a **sum law**
@@ -393,7 +393,19 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
   function down to numbers and words) or up to projections of structure values and unfolding
   (`{ names := ns, .. }.names.contains e = true` by `Option.all domain.names.contains (some e)`):
-  `assumptionEq`.
+  `assumptionEq`. Two applications of different functions are compared at their reducible head
+  normal forms, there and in the planner's equations (`proveEqGoal`): an event named by an
+  abbreviation `wr c := .write a 32 c.toNat` is the event written out.
+* **Pure lemmas** (`@[fsym]` on a theorem that concludes a proposition `K …`, not a triple): a
+  pure goal `K …`, a postcondition's fact or a rule's side goal, that no hypothesis states is
+  closed by the newest registered lemma whose conclusion unifies with it (reducibly) and whose
+  premises hold (`pureLemma`). A premise with an unknown that the conclusion does not fix
+  (`ItemsOk ?bs xs`) takes the hypotheses equal to it up to arithmetic, with backtracking; the
+  others go to the solver: hypotheses, arithmetic, pure lemmas again, at most `maxPureLemmas` (3)
+  one inside another. A goal with unknowns takes no lemma. The attribute rejects a lemma that
+  concludes an equation, an order or a connective: a rewrite is `@[fsym_arith]`. Regression
+  `tests/roadmap/sep-auto/SepAuto/PureLemmas.lean`; users: the items of a list's buffer
+  (`ItemsOk`, `Proofs/Lists/AppendCode.lean`).
 * **Word results are opaque** (symbolic execution in SSA form): a checked `a + b` gives a fresh
   `r` with the fact `r.toNat = a.toNat + b.toNat` (subtraction is stated additively), so later
   terms mention `r`, not the growing expression that computed it.
@@ -484,8 +496,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
   Ghost lists are equal
   in the normal form of lists (`List.append_nil`, `List.reverse_cons`, `List.sum_append`, … are
-  `fsym_arith`), and an unknown list that an equation fixes takes the normal form of its value
-  (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an
+  `fsym_arith`), or item by item up to arithmetic on the two normal forms (a device trace
+  `tr ++ [w x] ++ [e]` against `tr ++ [w c, e]` with `x.toNat = c.toNat`; regression
+  `tests/roadmap/sep-auto/SepAuto/Device.lean`), and an unknown list that an equation fixes takes
+  the normal form of its value (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an
   allocator's own share and its grants' tagged shares of the same block stay apart; regression
   `Walk.tags_apart`), and a share with a
   determined fraction is raised to a higher bound with another share of its block
@@ -751,7 +765,8 @@ backend):
   protocol's: a read of a shared object, a holder's step on the lock's resource) is stated on
   `ConcM.liftMem x` with a post over the value; the step-form lemmas of hand proofs
   (`WP.liftM_fowned`, `WP.callMC_ptrProject`) do not apply. Stops (atomics, `sync`, `spawn`,
-  `join`) keep their step form.
+  `join`, the spin hint `WP.spinLoopHintC`) and a detach (`WP.detachC`) keep their step form. A
+  `dispatch` arm `discard x` is `(fun _ => ()) <$> x` (`discard_concM`).
 * **A rule's hypotheses** are of three kinds. A *continuation* names the rule's post, which is
   the goal's (the rest of the program after `WP.bind`); its binders are introduced (a pair by its
   components; a fact normalized and split: `∧`, `∃`, `∨` by cases, an equation substituted), an
@@ -1315,7 +1330,9 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
 * Normalization: `attribute [fsym_norm] …` for programs, `attribute [fsym_arith] …` for
   arithmetic. A simp lemma must match the child-normalized form of terms (`0#1`, not the literal
   `(0 : BitVec 1)`).
-* Library facts that are not arithmetic (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
+* A fact `K …` of a predicate of the module or the library (`ItemsOk` of a written buffer): a pure
+  lemma, `@[fsym] theorem … : K …` (§How it works, "Pure lemmas"), never a closer after the walk.
+* Closed library facts (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
 * Generated code computes constants at run time (`alignment - 1`): `+ - *` of two word literals
   are folded by proof-producing simprocs (`add_lit`, `sub_lit`, `mul_lit`), and so are the casts,
   bit counts and values of a word literal to a literal width that generated pure helpers compute

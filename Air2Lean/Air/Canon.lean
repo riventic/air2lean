@@ -958,7 +958,8 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         let mut i := i
         if let some (some want) := i.errTrace then
           if let some (.func name ..) := i.callee then
-            if (allocFn? name).isSome || (threadFn? name).isSome || (rejectedThreadFn? name).isSome then
+            if (allocFn? name).isSome || (threadFn? name f.ioModel).isSome ||
+                (rejectedThreadFn? name f.ioModel).isSome then
               throw s!"{f.name}: inst {i.id}: a call of the std model `{name}` with error return tracing \
                 is outside the subset; export without error tracing (`-fno-error-tracing`)"
           let (v, t) ← reg "a call that passes the error return trace"

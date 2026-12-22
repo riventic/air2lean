@@ -82,6 +82,32 @@ def tripleOs (triple : String) : String :=
   | [_, os, _] => (os.splitOn ".").head!
   | _ => ""
 
+/-- The platform's libm that `--assume-platform-libm` is about (premise MTH-08), for a profile whose
+`f32` and `f64` transcendental calls it serves. Rejected:
+* a program without libc: its routines are compiler_rt's, whose translated code needs no premise;
+* a build that LLVM optimizes: it folds a call on a known operand with the compiler host's libm,
+  which is not the platform's (docs/architecture-audit/2026-12-08-libm-fold.md);
+* a program with libc that Zig still links to compiler_rt's routines. compiler_rt exports the
+  same names, and it wins on glibc at every version and everywhere from 0.16.0 on
+  (docs/floats.md §Contract of a transcendental function; `tests/roadmap/libm-contract/native.json`);
+* a target whose routines no native row covers: a libm has other code per architecture.
+A dynamically linked program has no transcendental call to assume anything about (`libmKey`). -/
+def platformLibm (p : BuildProfile) : Except String String := do
+  let flag := "--assume-platform-libm"
+  unless p.linkLibc == some true do
+    throw s!"{flag} contradicts the profile: without profile.link_libc = true the transcendental \
+      functions are compiler_rt's, not the platform's"
+  if p.backend == Target.llvmBackend && p.buildMode != "Debug" then
+    throw s!"{flag}: LLVM folds transcendental calls of a {p.buildMode} build with the compiler \
+      host's libm, which premise MTH-08 does not cover; only a Debug build or another backend \
+      calls the platform's routine every time"
+  match p.version?, (p.targetTriple.splitOn "-").head!, tripleOs p.targetTriple, p.abi with
+  | some .v0_14_1, "aarch64", "macos", _ | some .v0_15_2, "aarch64", "macos", _ => return "libsystem"
+  | some .v0_14_1, "aarch64", "linux", "musl" | some .v0_14_1, "x86_64", "linux", "musl" => return "musl"
+  | _, _, _, _ =>
+    throw s!"{flag}: Zig {p.zigVersion} is not recorded to link the platform's libm into a \
+      {p.targetTriple} program (docs/floats.md)"
+
 private def strField (j : Json) (k : String) : Except String String := do
   let v ← ((j.getObjVal? k).bind Json.getStr?).mapError fun e => s!"profile.{k}: {e}"
   unless !v.isEmpty do throw s!"profile.{k}: must not be empty"

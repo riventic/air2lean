@@ -126,9 +126,11 @@ The contract of a semaphore is `SemImpl` (`ZigLean/Sep/Full/Sem.lean`: the compo
 
 The contract of a reader/writer lock is `RwLockImpl` (`ZigLean/Sep/Full/RwLockImpl.lean`: the component `FRw`, a state word (pending writers, `writing`, readers) next to an outer mutex and a semaphore; the protocol `FRw.Fits`; the rules of `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`), built like `MutexImpl` and `SemImpl` and over both. The translated `Io.RwLock` is its instance `Sync.ioRwLock` (`Proofs/Sync/IoRwLock.lean`, from `ZigLean/Sep/Full/IoRwLock.lean`), with one instance per golden case of `sync` in `Proofs/Sync/RwLockCases.lean`. `Proofs/Sync/RwLockFixture.lean` proves the clients `rwLockRead` and `rwLockSnapshotPair` over it. [rwlock-contracts.md](rwlock-contracts.md) has the scope.
 
+The contract of a wait group is `WaitGroupImpl` (`ZigLean/Sep/Full/WaitGroup.lean`: the component `FGroup`, a state word next to an event `FEvent`; the protocol `FGroup.Fits`; the rules of `startMany`, `finish` and `wait`; one waiter, once, without `reset` and `isDone`). The translated `Thread.WaitGroup` is its instance `Threadsync.WG.waitGroupImpl` (`Proofs/Threadsync/WaitGroup.lean`, from `ZigLean/Sep/Full/ThreadGroup.lean`, `ThreadGroupCode`, proved once over `EventImpl`), with one instance per golden case of `threadsync` in `Proofs/Threadsync/WaitGroupCases.lean`. `Proofs/Threadsync/WaitGroup.lean` is also its client.
+
 `Proto.WP` is irreducible (`ZigLean/Conc/Logic.lean`): the rules need `WP` only as a name, and a type check that unfolded it would run the program. A proof that needs the run says `unfold WP`.
 
-The sync contracts are full-state (`MutexImpl`, `EventImpl`, `CondImpl`), over the model futex that each OS futex row is proved against (`ZigLean/Sep/Full/OsFutex.lean`). [thread-specs.md](thread-specs.md) maps the retired `Conc/Spec` contracts (`FutexSpec`, `MutexSpec`, …) to them.
+The sync contracts are full-state (`MutexImpl`, `EventImpl`, `CondImpl`, `WaitGroupImpl`), over the model futex that each OS futex row is proved against (`ZigLean/Sep/Full/OsFutex.lean`). [thread-specs.md](thread-specs.md) maps the retired `Conc/Spec` contracts (`FutexSpec`, `MutexSpec`, …) to them.
 
 ### A shared atomic word
 
@@ -136,7 +138,7 @@ A word of a sync object that no thread owns: the state and the epoch of an `Io.C
 
 | Part | What |
 |---|---|
-| Ops | `Ok.load_native` (reads write `j`, at least each write that happened before the thread: `Word.Floor`; an acquire adopts its release clock), `Ok.rmw_native` (reads the newest write and adds one: `rmwEnt`), `Ok.cas_native` and `Ok.weakCas_native` (an RMW of the newest write, or a read of write `j` with another value; a weak one may also fail spuriously) (`Full/Word.lean`). In strict mode no op throws (`Ok.load_noErr`, `Ok.rmw_noErr`, `Ok.cas_noErr`; `Conc/Base/Word.lean`). In generated code: `wp_wordLoad`, `wp_wordRmw`, `wp_wordCas`, `wp_wordWeakCas`, `wp_wordWait`, `wp_wordWake` (`Full/WordRules.lean`). |
+| Ops | `Ok.load_native` (reads write `j`, at least each write that happened before the thread: `Word.Floor`; an acquire adopts its release clock), `Ok.rmw_native` (reads the newest write and adds one: `rmwEnt`), `Ok.cas_native` and `Ok.weakCas_native` (an RMW of the newest write, or a read of write `j` with another value; a weak one may also fail spuriously) (`Full/Word.lean`). In strict mode no op throws (`Ok.load_noErr`, `Ok.rmw_noErr`, `Ok.cas_noErr`; `Conc/Base/Word.lean`). In generated code: `wp_wordLoad`, `wp_wordRmw`, `wp_wordCas`, `wp_wordWeakCas`, the OS waits and wakes `wp_wordOsWaitTo`, `wp_wordOsWake` (`Full/WordRules.lean`), and the `std.Io` futex calls `IoFutexImpl.waitWord_wp`, `wakeWord_wp` (`Full/IoFutex.lean`). |
 | Other steps | A step that keeps the word's writes (`hist_fstep`, `hist_amap`: an `FStepIn` whose frame holds the word's cells, which it leaves unchanged): a step of the lock's code (`Ok.lockStep`), a step of a thread on its own part, a spawn (`Ok.fork_native`), a plain read (`Ok.read_native`). An op at a word keeps the lock's invariant (`FLock.Inv.wordStep`). |
 
 ## Proving memory safety

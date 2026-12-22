@@ -42,7 +42,8 @@ the tool:
    `-- air2lean-profile:` header selects PRF-02 (`abi64-le-v1`) or PRF-05 (`abi64-be-v1`); no
    header or `legacy-abi64-le` selects PRF-01. A generated import absent from the repository uses PRF-03.
    Each admission opt-in that the header records maps to its premises (`admissions`:
-   `no-libc` selects MTH-05); an admission without a mapping fails the check. A committed
+   `no-libc` selects MTH-05); an admission without a mapping fails the check. A premise in
+   `admission_only` (MTH-08) is accepted only when every generated module reached records its opt-in. A committed
    example translation (`Proofs/<Ex>/Gen.lean`, a canonical body without a header) takes the
    opt-ins of `examples/<ex>/translate.args`, which every translation of the example uses.
    Adds the caller obligations of every generated definition reached: the translator writes
@@ -121,7 +122,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
@@ -769,6 +770,29 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Derived from: a reached generated module whose header records the admission `no-libc`
   (`assurance/premises.json` `admissions`).
 - Sources: [floats.md](floats.md#targets), [air-json.md](air-json.md).
+
+<a id="mth-08"></a>
+### MTH-08 — Platform libm contract
+
+- Kind: environment.
+- Statement: The program is an executable that its Zig version links with libc, so its `f32` and
+  `f64` transcendental calls run the platform's libm (`platform_libm` in the header: `libsystem`,
+  or the `musl` that Zig bundles), and those routines have the contract `Zig.LibmContract` for
+  all eight operations: special values, domain, classification and, for the exponentials and
+  logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
+  version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
+  monotonicity and no equality between two calls. The translator admits it only where Zig is
+  recorded to link the platform's routines: aarch64-macos at 0.14.1 and 0.15.2, and
+  aarch64-linux and x86_64-linux with musl at 0.14.1. Everywhere else compiler_rt's routines win
+  or no native row covers the target, and the flag is rejected. LLVM's constant folding
+  uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
+  backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
+  property of these routines (MTH-02).
+- Derived from: a reached generated module whose header records the admission `platform-libm`;
+  `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
+  translation fails `scripts/premises.py` (`admission_only`).
+- Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
+  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
 
 ## Inline assembly
 
@@ -1498,7 +1522,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   returns `-EINVAL` without reading the futex word, changing its queue or spending a scheduling
   turn. This alignment validation adds no state effect after any timeout copy. Then
   `get_futex_key` (`Linux.futexKey`, shared without `FUTEX_PRIVATE`) returns `-EFAULT` for an
-  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not). A
+  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not, and on
+  mips64); s390x's `access_ok` admits such an address, so there it is refused (`.illegal`). A
   private key forms at a live writable word and at any address below a placed block's end. A
   shared key forms only at a live writable word of an anonymous block (a stack, a heap block or
   an OS mapping, `Mem.anonAt`): on a file-backed page Linux keys by inode and page offset, and a
@@ -1507,7 +1532,13 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   WAIT returns `-EINVAL` for a null or unaligned address.
   The existing comparison and sleep path follows these checks on Linux. The kernel compares
   the `u32` at the address with the expected value as one atomic read of the newest message
-  of that word: an atomic-read footprint and a read-view update. A bad futex-word pointer is
+  of that word: an atomic-read footprint and a read-view update. It compares by value: the word
+  is read, and a supplied `timespec` is read, in the target's byte order, and the error codes
+  are the target's numbers (`Linux.Abi`: the byte order and the errno numbering; MIPS numbers
+  `ETIMEDOUT` 145, the other targets 110). The premise covers every qualified Linux target at
+  its byte order: x86_64 and aarch64 (little endian), s390x and mips64 (big endian; scope
+  widened by the maintainer's decision of 2026-12-21,
+  [#1295](https://github.com/riventic/air2lean/pull/1295#issuecomment-7918201403)). A bad futex-word pointer is
   `.illegal` (stricter than `EFAULT`). A different value returns at once
   (`EAGAIN` on Linux). An equal value either returns at once with `EINTR`, or with
   `ETIMEDOUT` if a timeout was given, or sleeps. An untimed sleeper waits in the queue until a
@@ -1552,7 +1583,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   `os.linux.futex_3arg` (0.15.2 on), `os.linux.futex_wake` (0.14.1, the same system call) and
   libc's `__ulock_wake` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`).
   `std.Thread.Futex.wake` (0.14.1, 0.15.2) is translated and reaches it through these rows
-  (audit S6 finding 4, slice D2).
+  (audit S6 finding 4, slice D2). WAKE reads no memory, so it holds at both byte orders, on
+  every qualified Linux target as OSF-01.
 - Model gaps (OSF-01 and OSF-02): address validation follows Linux v6.16 `get_futex_key` and
   xnu-12377.121.6 `sys_ulock.c`. Where the native result needs mapping or address-limit
   knowledge outside the model, it is a conservative `.illegal` refusal

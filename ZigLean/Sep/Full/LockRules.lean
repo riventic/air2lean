@@ -18,23 +18,25 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 
 | Rule | Op | Place before | Place after |
 |---|---|---|---|
-| `wp_cas` | `cmpxchg(0 → 1)`, acquire | `out` | `holds` (with the resource), `spin` (read `1`), `wait` (read `c`) |
+| `wp_cas` | `cmpxchg(0 → 1)`, acquire | `out` | `holds` (with the resource), `spin` (read `1`), `spin` or `wait` (read `c`) |
 | `wp_orLock` | `or(1)`, acquire (`c = 3`) | `out` | `holds` (read `0`), or `spin` (read `1` or `3`) |
 | `wp_casWeakLock` | weak `cmpxchg(0 → 1)`, acquire (off x86) | `out` | `holds`, or `spin` (any failure) |
 | `wp_loadLock` | load, relaxed | any but `gone`, `away` and `holdsAway` | the same |
 | `Fits.toWait` | (no op) | `spin` | `wait` |
-| `wp_xchgLock` | `xchg(c)`, acquire | `spin` | `holds` (read `0`), or `wait` |
-| `wp_wait` | futex wait for `c` | `wait` | `spin` |
+| `wp_xchgLock` | `xchg(c)`, acquire | `spin` | `holds` (read `0`), or `spin` or `wait` |
 | `wp_xchgUnlock` | `xchg(0)`, release | `holds` | `out` (read `1`), or `wake` (read `c`); the lock gets the resource |
 | `wp_unfairTry` | `os_unfair_lock` try: acquire RMW `0 → unfairHeld` (`c = 1`, OSL-01) | `out` or `spin` | `holds`, or `wait` |
 | `wp_recursionCheck` | `os_unfair_lock`'s recursion check | not holding | the same |
 | `wp_unfairWait` | `os_unfair_lock`'s sleep (`SyncOp.unfairWait`) | `wait` | `spin` |
 | `wp_unfairRelease` | release RMW `unfairHeld → 0` (`c = 1`) | `holds` | `wake` |
-| `wp_wake` | futex wake of 1 | `wake` | `out` |
 | `wp_osWait` | OS futex wait for `c` (`Os.futexWait`, OSF-01) | `spin` | `spin` |
 | `wp_ulockResult` | macOS wait's return code (`Os.Darwin.ulockResult`, OSF-01) | any | the same |
 | `wp_osWake` | OS futex wake of `w ≥ 1` or all (`Os.futexWake`, OSF-02) | `wake` | `out`, or `wake` (spurious `EINTR`) |
 | `wp_pick` | oracle stop (`Os.pick`; a macOS wake's `live`, OSF-02) | any | the same |
+
+The futex wait and wake of `std.Io` at the lock's word are the contract's (`IoFutexImpl`,
+`ZigLean/Sep/Full/IoFutex.lean`: `waitLock_wp` from `spin` to `spin`, `wakeLock_wp` from `wake`
+to `out`), which mirror `wp_osWait` and `wp_osWake`.
 -/
 
 namespace Zig
@@ -294,15 +296,17 @@ theorem Fits.pick {count : Mem → Nat} {x : Nat → MemM β} (hP : L.Fits K P U
   exact ⟨by rw [h1], h2⟩
 
 /-- `lock`'s first try, `cmpxchg(unlocked → locked_once)`, by thread `t` at `out` (`g`), at an
-entry place of the primitive (`hen`). -/
-theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ} {t : ThreadId}
+entry place of the primitive (`hen`): it holds the lock, or it is at `spin`, or (it read
+`contended`) at `p`, the futex wait or `spin` (as `wp_xchgLockOn`). -/
+theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
+    (hp : p = .spin ∨ p = .wait) {s : σ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m) {Q : Option α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = none ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
        (r = some S.one ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m') ∨
-       (r = some S.two ∧ P.inv (upd G₁ t (L.set g .wait rnil)) m')) →
+       (r = some S.two ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgAsC .acquire .relaxed 4 L.ptr S.unl S.one : CM Tgt σ (Option α)).run s)
@@ -320,7 +324,7 @@ theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ
   have hnx : ∀ p, LPh.out.next p = true → (L.ph (G₁ t)).next p = true := fun _ =>
     LPh.next_of_eq (by rw [hg₁, hg])
   have hen₁ : L.ph (G₁ t) = .out → K.enter (K.pl.ph (G₁ t)) := fun _ => by rw [hg₁]; exact hen
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.cas S hS hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.cas S hS hph hp rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   have hrel : L.ph (G₁ t) = .holds → ∀ p : LPh, p ≠ .holds →
       L.Before m' (({ m₁ with current := t } : Mem).clocks[t]!) := fun h => by
@@ -335,9 +339,10 @@ theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ
       (hiL.lstepAt hst hnh hng (by decide) hw)
     rwa [hg₁] at this
   · refine .inr (.inr ⟨rfl, ?_⟩)
-    have := hP.step hiL hU hok₁ (hnx _ rfl) hen₁ hst (fun h' => hrel h' _) (.none hnh rfl)
-      (hiL.lstepAt hst hnh hng (by decide) hw)
-    rwa [hg₁] at this
+    rcases hp with rfl | rfl <;>
+    · have := hP.step hiL hU hok₁ (hnx _ rfl) hen₁ hst (fun h' => hrel h' _) (.none hnh rfl)
+        (hiL.lstepAt hst hnh hng (by decide) hw)
+      rwa [hg₁] at this
 
 /-- A lock step of `t` (not the holder) to a place `p` that does not hold the lock, as the
 protocol's invariant. -/
@@ -379,8 +384,9 @@ theorem Fits.stepRel (hP : L.Fits K P U ok) {G₁ : ThreadId → γ} {rX : Res} 
     (fun _ hp' => hbf) (.release hph hp hfr) hl
 
 /-- `lock`'s loop, `xchg(contended)`, by thread `t` at `spin` (`g`): it holds the lock, or it
-goes to `p`: the futex wait (`wait`, a wait model's next step, `wp_waitOn`) or `spin` (an OS wait
-after steps on the thread's own part, `wp_osWait`: std's translated `Thread.Futex.wait`). -/
+goes to `p`: the futex wait (`wait`, a wait model's next step) or `spin` (a wait that has steps
+of its own before it sleeps: the OS wait `wp_osWait` in std's translated `Thread.Futex.wait`, and
+the `Io` futex contract's `waitLock_wp`). -/
 theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
     (hp : p = .spin ∨ p = .wait) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .spin)
@@ -430,65 +436,36 @@ theorem wp_xchgUnlockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) 
   · exact .inl ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
   · exact .inr ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
 
-/-- The futex wait at an integer word (`L.c ≠ 1`) for `c`, by thread `t` at `wait` (`g`): it goes
-on at `spin`. -/
-theorem wp_futexWaitOn (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {ε : Type} {w : Nat} [Packed ε w]
-    {io : Io}
-    {e : ε} (he : (Packed.toBits e).setWidth 32 = BitVec.ofNat 32 L.c) {s : σ} {t : ThreadId}
-    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wait) (hok : ok g)
-    (hi : P.inv (upd G t g) m) {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
-      P.inv (upd G₁ t (L.set g .spin rnil)) m' → Q ((), s) G₁ m' k)
+/-- **The scheduler's wake** (`SyncOp.wake`) of `c ≥ 1` waiters at the lock's word, by thread `t`
+at `wake` (`g`): it goes on at `out` (`WInv.wakePtr`). The wake of `os_unfair_lock_unlock`
+(premise OSL-01, `wp_threadWakeOn`) and of the hand model of `std.Io`'s futex
+(`IoFutexImpl.hand`). -/
+theorem wp_syncWakeOn (hP : L.Fits K P U ok) {c : Nat} (hc : 1 ≤ c) {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g)
+    (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
+      Q () G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWaitC io L.ptr e : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.futexWaitC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ => ?_⟩
-  simp only [he]
-  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
-  have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  have hok₁ : ok (G₁ t) := by rw [hg₁]; exact hok
-  have hng : L.ph (G₁ t) ≠ .gone := by rw [hg₁, hg]; decide
-  have hwo := hiL.w.wait_ok (e := BitVec.ofNat 32 L.c) (sh := false) hc1 (hiL.ht hng).1 hng
-  refine ⟨fun _ => hP.live hiL hU (by rw [hg₁]; exact hg), fun hq => ⟨fun _ => hwo,
-    fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩
-  obtain ⟨hst, hb⟩ := hiL.w.wait hc1 hph hq hw
-  cases b
-  · simp only [Bool.false_eq_true, ↓reduceIte] at hb ⊢
-    exact h k hk G₁ m' hb.1
-      (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
-        (by rw [hg]; decide) (by decide) hiL hU hst hb.2)
-  · simp only [↓reduceIte] at hb ⊢
-    obtain ⟨hst', hcu', hl'⟩ := hiL.w.spurious hph hq
-    exact ⟨hP.stay hiL hU hok₁ hng (by rw [hg₁, hg]; decide) (by rw [hg₁, hg]; decide)
-        (by rw [hg₁, hg]; nofun) hst (hiL.lstay hst hb),
-      h k hk G₁ _ hcu'
-        (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
-          (by rw [hg]; decide) (by decide) hiL hU hst' hl')⟩
-
-/-- `lock`'s futex wait for `contended`, by thread `t` at `wait` (`g`): it goes on at `spin`. -/
-theorem wp_waitOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {io : Io} {s : σ}
-    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wait)
-    (hok : ok g) (hi : P.inv (upd G t g) m) {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
-      P.inv (upd G₁ t (L.set g .spin rnil)) m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWaitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n :=
-  wp_futexWaitOn hP (S.c_ne1 hS) (by rw [S.bits2, hS]; rfl) hg hok hi h
-
-/-- `unlock`'s futex wake of one waiter, by thread `t` at `wake` (`g`): it goes on at `out`. -/
-theorem wp_wakeOn (hP : L.Fits K P U ok) {io : Io} {s : σ} {t : ThreadId} {G : ThreadId → γ}
-    {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g) (hi : P.inv (upd G t g) m)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
-      P.inv (upd G₁ t (L.set g .out rnil)) m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.futexWakeC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ cs m' hw => ?_⟩
+    P.WP t (discard (ConcM.sync (Tgt := Tgt) (.wake L.ptr c))) Q G m n := by
+  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake L.ptr c)) Q G m n
+  refine WP.map (WP.sync (fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ _ cs m' hw => ?_⟩) hcost)
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
   have hph : L.pl G₁ t = .wake := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hl⟩ := hiL.w.wakePtr hph (by decide) hw
-  exact h k hk G₁ m' hcu
+  obtain ⟨hst, hcu, hl⟩ := hiL.w.wakePtr hph hc hw
+  exact h k (by omega) G₁ m' hcu
     (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
       (by rw [hg]; decide) (by decide) hiL hU hst hl)
+
+/-- `os_unfair_lock_unlock`'s wake of one waiter (`threadFutexWakeC`, premise OSL-01) by thread
+`t` at `wake` (`g`): it goes on at `out` (`wp_syncWakeOn`). -/
+theorem wp_threadWakeOn (hP : L.Fits K P U ok) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+    {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g) (hi : P.inv (upd G t g) m)
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
+      Q ((), s) G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((threadFutexWakeC L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
+  WP.callC (wp_syncWakeOn hP (by decide) hg hok hi h)
 
 /-! ### `ok = True`: every thread runs the lock's code -/
 
@@ -503,7 +480,7 @@ theorem wp_cas (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.c = L.c
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgAsC .acquire .relaxed 4 L.ptr S.unl S.one : CM Tgt σ (Option α)).run s)
-      Q G m n := wp_casOn hP S hS hg trivial hen hi h
+      Q G m n := wp_casOn hP S hS (.inr rfl) hg trivial hen hi h
 
 theorem wp_xchgLock (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.c = L.c) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .spin)
@@ -528,25 +505,6 @@ theorem wp_xchgUnlock (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicRmwAsC .xchg .release 4 L.ptr S.unl : CM Tgt σ α).run s) Q G m n :=
   wp_xchgUnlockOn hP S hS hg trivial hi h
-
-theorem wp_wait (hP : L.Fits K P U fun _ => True) (S : States α) (hS : S.c = L.c) {io : Io}
-    {s : σ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wait)
-    (hi : P.inv (upd G t g) m) {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
-      P.inv (upd G₁ t (L.set g .spin rnil)) m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWaitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n :=
-  wp_waitOn hP S hS hg trivial hi h
-
-theorem wp_wake (hP : L.Fits K P U fun _ => True) {io : Io} {s : σ} {t : ThreadId}
-    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake)
-    (hi : P.inv (upd G t g) m)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
-      P.inv (upd G₁ t (L.set g .out rnil)) m' → Q ((), s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  wp_wakeOn hP hg trivial hi h
 
 /-! ### `Thread.Mutex` (0.15.2): the ops on bits
 
@@ -765,9 +723,8 @@ when it sleeps, in the same turn: at the pick the protocol knows nothing about t
 timed waiter is runnable while it is queued, so no global fact says that a resumed thread is not
 queued), and `spin` is not a queue place (`LockWord.Queue`), so the scheduler's wait gets its
 premise (`WInv.wait`, `WInv.spurious`) from the `wait` stop. The contended `xchg`/`cmpxchg`
-rules above post `wait` for the hand model's `futexWaitC`; a client of the OS wait reaches it at
-`spin`, so those posts move to `spin` when the clients switch to the translated code (STD-05
-step D). -/
+rules above post `spin` or `wait`; a client of a futex wait (the OS wait here, or
+`IoFutexImpl.waitLock_wp`) reaches it at `spin`. -/
 
 /-- Thread `t` (`g`) at a place that does not hold the lock (not `holds`, not `holdsAway`) holds
 nothing of the lock. -/

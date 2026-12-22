@@ -686,7 +686,8 @@ def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: di
     """A translation that a case theorem checks (`derived_case`): the theorem must exist, over
     the committed module of exactly that Zig version and target, with this theorem's statement
     word for word (its module opens the case's namespace, so the same text names that
-    translation's declarations) in a case module that checks only that translation
+    translation's declarations), but for std's own names in that version (scripts/gen-integrity.py
+    `STD_NAMES`), in a case module that checks only that translation
     (`case_module_problems`). Its current run is the result. (problem or None, run id or None)"""
     name, module = case['name'], case['module']
     path = root / module_path(module)
@@ -697,7 +698,9 @@ def case_result(root: Path, inv: dict, thm: dict, decl: dict, case: dict, tr: di
     other_decl = decl_cache[module].get(name)
     if other_decl is None:
         return f'no case theorem {name} in {module_path(module)}', None
-    if other_decl['statement'].split() != decl['statement'].split():
+    std_names = GI().STD_NAMES.get(thm['example'], {}).get(tr['zig'], {})
+    statement = GI().LEAN_NAME.sub(lambda m: GI().std_name(m[0], std_names), decl['statement'])
+    if other_decl['statement'].split() != statement.split():
         return f'case theorem {name} does not have this theorem\'s statement', None
     try:
         own = retained(root, case['gen'])

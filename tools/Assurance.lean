@@ -233,32 +233,176 @@ private def fnv1a (s : String) : UInt64 :=
 private def digestText (text : String) : String :=
   hashHex text.hash ++ hashHex (fnv1a text)
 
+/-- A renaming of constants: the module and name moves of a relocation file
+(`assurance --declarations --rename FILE`, written by `scripts/regen.sh --relocate`). `modules`
+maps a module to its new name; `prefixes` maps a name prefix (a namespace, or a declaration with
+the declarations in it) to its new prefix, the longest matching prefix first. A private name's
+module and the modules in a hygienic name follow `modules`. The empty renaming changes no name.
+With `literals` (the declaration list, `declarations`), a term's `Name` literals and the strings
+that spell a name are digested as the names they denote, renamed too: how a literal is built
+(`toExpr`, a quotation) is not part of the digest, so a literal whose name gets fewer
+components is the same. -/
+structure Renaming where
+  modules : Std.HashMap Name Name := {}
+  prefixes : Array (Name × Name) := #[]
+  literals : Bool := false
+
+namespace Renaming
+
+/-- The renaming of a file `{"modules": [[old, new], ...], "prefixes": [[old, new], ...]}`. -/
+def ofJson (j : Json) : Except String Renaming := do
+  let pairs (key : String) : Except String (Array (Name × Name)) := do
+    let rows : Array (Array String) ← fromJson? (← j.getObjVal? key)
+    rows.mapM fun
+      | #[old, new] => pure (old.toName, new.toName)
+      | _ => throw s!"renaming: each row of {key} is [old, new]"
+  let modules ← pairs "modules"
+  let prefixes ← pairs "prefixes"
+  return { modules := Std.HashMap.ofList modules.toList,
+           prefixes := prefixes.qsort fun a b => a.1.getNumParts > b.1.getNumParts }
+
+def isEmpty (r : Renaming) : Bool := r.modules.isEmpty && r.prefixes.isEmpty
+
+def module (r : Renaming) (m : Name) : Name := r.modules.getD m m
+
+private def userName (r : Renaming) (n : Name) : Name :=
+  match r.prefixes.find? (·.1.isPrefixOf n) with
+  | some (old, new) => n.replacePrefix old new
+  | none => n
+
+/-- `n` with each run of its components that is a moved module renamed, longest first: the
+modules in a hygienic name's context (`<module>.<uniq>._hygCtx`) and imported scopes. -/
+private def modulesIn (r : Renaming) (n : Name) : Name := Id.run do
+  let parts := n.components.toArray
+  let mut out := Name.anonymous
+  let mut i := 0
+  while i < parts.size do
+    let mut step := 1
+    let mut next := parts[i]!
+    for len in (List.range (parts.size - i)).reverse do
+      if len == 0 then break
+      let run := (parts.extract i (i + len + 1)).foldl Name.appendCore .anonymous
+      if let some new := r.modules.get? run then
+        step := len + 1
+        next := new
+        break
+    out := out.appendCore next
+    i := i + step
+  return out
+
+/-- The name `n` written with `_` for `.` (Lean.Elab.AuxDef). -/
+private def flat (n : Name) : String := "_".intercalate (n.components.map (·.toString (escape := false)))
+
+/-- The last component of an `aux_def` name (a `macro_rules`, `elab_rules` or unexpander:
+`_aux_<module>___<kind>_<name>_<i>` with `.` written `_`, Lean.Elab.AuxDef) with its module and
+the leading name of its suggestion renamed. -/
+private def auxComponent (r : Renaming) (s : String) : String := Id.run do
+  unless s.startsWith "_aux_" do return s
+  let rest := (s.drop 5).toString
+  let some (old, new) := r.modules.toList.find? fun (old, _) => rest.startsWith (flat old ++ "___") | return s
+  let tail := (rest.drop ((flat old).length + 3)).toString
+  let kind := (tail.takeWhile (· != '_')).toString
+  let names := (tail.drop (kind.length + 1)).toString
+  let names := match r.prefixes.find? fun (p, _) => names.startsWith (flat p ++ "_") with
+    | some (p, q) => flat q ++ "_" ++ (names.drop ((flat p).length + 1)).toString
+    | none => names
+  return "_aux_" ++ flat new ++ "___" ++ kind ++ "_" ++ names
+
+/-- The new name of the constant `n`. -/
+partial def name (r : Renaming) (n : Name) : Name :=
+  if r.isEmpty then n
+  else if n.hasMacroScopes then
+    let view := extractMacroScopes n
+    { view with name := r.name view.name, imported := r.modulesIn view.imported,
+                ctx := r.modulesIn view.ctx }.review
+  else match privatePrefix? n with
+    | some (.num p 0) =>
+      mkPrivateNameCore (r.module (p.replacePrefix privateHeader .anonymous)) (r.name (privateToUserName n))
+    | _ => (r.userName n).components.foldl (init := .anonymous) fun out c => match c with
+      | .str _ s => out.str (r.auxComponent s)
+      | c => out.appendCore c
+
+/-- `l` with its universe parameters renamed (a hygienic parameter names its module). -/
+partial def level (r : Renaming) (l : Level) : Level :=
+  if r.isEmpty then l else match l with
+    | .succ a => .succ (r.level a)
+    | .max a b => .max (r.level a) (r.level b)
+    | .imax a b => .imax (r.level a) (r.level b)
+    | .param n => .param (r.name n)
+    | l => l
+
+/-- The new name a `Name` literal denotes: a moved module's or a renamed constant's. -/
+def literal (r : Renaming) (n : Name) : Name :=
+  if r.modules.contains n then r.module n else r.name n
+
+end Renaming
+
+/-- The number a `Nat` literal (raw, or `OfNat.ofNat Nat k _`) denotes. -/
+private def natLit? : Expr → Option Nat
+  | .lit (.natVal k) => some k
+  | .app (.app (.app (.const ``OfNat.ofNat [_]) (.const ``Nat [])) (.lit (.natVal k))) _ => some k
+  | _ => none
+
+/-- The name a `Name` literal denotes: `toExpr n` (`` `n ``, ``` ``n ```) or a quotation's
+(`Name.mkStr`, `Name.mkNum`, `Name.mkStrN`). -/
+private partial def nameLit? (e : Expr) : Option Name :=
+  match e.getAppFn, e.getAppArgs with
+  | .const ``Lean.Name.anonymous [], #[] => some .anonymous
+  | .const ``Lean.Name.str [], #[p, .lit (.strVal s)]
+  | .const ``Lean.Name.mkStr [], #[p, .lit (.strVal s)] => (nameLit? p).map (·.str s)
+  | .const ``Lean.Name.num [], #[p, k]
+  | .const ``Lean.Name.mkNum [], #[p, k] => do (← nameLit? p).num (← natLit? k)
+  | .const (.str ``Lean.Name k) [], args =>
+    if k.startsWith "mkStr" && (k.drop 5).toString.toNat? == some args.size then
+      args.foldlM (init := Name.anonymous) fun n a => match a with
+        | .lit (.strVal s) => some (n.str s)
+        | _ => none
+    else none
+  | _, _ => none
+
+/-- Whether the string `s` spells a name: a dotted identifier that is not hygienic. -/
+private def spellsName (s : String) : Option Name :=
+  let n := s.toName
+  if n.isAnonymous || n.hasMacroScopes || s.any Char.isWhitespace || n.toString (escape := false) != s then none
+  else some n
+
 /-- The digest of a closed kernel expression: the digest of its node in `serialize`'s grammar
 with every immediate subterm written as that subterm's digest (a Merkle hash over the term, so
 it is a function of the term alone, not of how its subterms are shared). Structurally equal
 subterms are digested once: the cost follows the term's distinct subterms, not its unshared
 tree. Proof terms are built with sharing and can unfold to billions of nodes
 (`AllocFba.FBA.fthread_alloc`: 5.4·10⁹ tree nodes, 2.2·10⁵ distinct ones), which a serialized
-text would have to hold in memory at once. -/
-private partial def exprDigest (e : Expr) : StateM (ExprStructMap String) String := do
+text would have to hold in memory at once. The term is digested under the renaming `r`: the
+digest of the term whose constants and universe parameters (and with `r.literals` its name
+literals) have their new names. -/
+private partial def exprDigest (r : Renaming) (e : Expr) : StateM (ExprStructMap String) String := do
   if let some digest := (← get).get? e then
     return digest
-  let digest ← match e with
-    | .app f a => do pure (digestText s!"(A {← exprDigest f} {← exprDigest a})")
-    | .lam _ t b bi => do pure (digestText s!"(L {binderJson bi} {← exprDigest t} {← exprDigest b})")
-    | .forallE _ t b bi => do pure (digestText s!"(F {binderJson bi} {← exprDigest t} {← exprDigest b})")
-    | .letE _ t v b _ => do
-      pure (digestText s!"(Z {← exprDigest t} {← exprDigest v} {← exprDigest b})")
-    | .mdata _ b => exprDigest b
-    | .proj n i b => do pure (digestText s!"(P {n} {i} {← exprDigest b})")
-    | leaf => pure (digestText (serialize leaf))
+  let digest ← match (if r.literals then nameLit? e else none), e with
+    | some n, _ => pure (digestText s!"(N {r.literal n})")
+    | none, .app f a => do pure (digestText s!"(A {← exprDigest r f} {← exprDigest r a})")
+    | none, .lam _ t b bi => do pure (digestText s!"(L {binderJson bi} {← exprDigest r t} {← exprDigest r b})")
+    | none, .forallE _ t b bi => do pure (digestText s!"(F {binderJson bi} {← exprDigest r t} {← exprDigest r b})")
+    | none, .letE _ t v b _ => do
+      pure (digestText s!"(Z {← exprDigest r t} {← exprDigest r v} {← exprDigest r b})")
+    | none, .mdata _ b => exprDigest r b
+    | none, .proj n i b => do pure (digestText s!"(P {r.name n} {i} {← exprDigest r b})")
+    | none, .const n ls => pure (digestText (serialize (.const (r.name n) (ls.map r.level))))
+    | none, .sort l => pure (digestText (serialize (.sort (r.level l))))
+    | none, .lit (.strVal s) =>
+      -- (an identifier's text in a quotation, a derived `Repr`'s constructor name)
+      match (if r.literals then spellsName s else none) with
+      | some n => pure (digestText s!"(TN {r.literal n})")
+      | none => pure (digestText (serialize (.lit (.strVal s))))
+    | none, leaf => pure (digestText (serialize leaf))
   modify (·.insert e digest)
   return digest
 
-/-- 128-bit fingerprint of a declaration's kernel type and value (`exprDigest`). -/
-private def fingerprint (c : ConstantInfo) : String := Id.run do
-  let (type, seen) := (exprDigest c.type).run {}
-  let value := ((c.value? (allowOpaque := true)).map fun v => ((exprDigest v).run seen).1).getD "-"
+/-- 128-bit fingerprint of a declaration's kernel type and value (`exprDigest`), with its
+constants renamed by `r`. -/
+private def fingerprint (c : ConstantInfo) (r : Renaming := {}) : String := Id.run do
+  let (type, seen) := (exprDigest r c.type).run {}
+  let value := ((c.value? (allowOpaque := true)).map fun v => ((exprDigest r v).run seen).1).getD "-"
   return digestText s!"{type}|{value}"
 
 /-! Factual partial-fixpoint metadata for the existing AIR certificate producer. The reader
@@ -997,5 +1141,44 @@ def report (selected : Array String) (seedAll : Bool) (families : Array Name) : 
       if seedAll then [("selected_declaration_roots", namesJson selectedDeclarations),
         ("selected_declaration_evidence", Json.arr framework)] else []
     return result
+
+/-- Every checked declaration of the `selected` modules under the renaming `r` (`assurance
+--declarations [--rename FILE]`): its name, module, kind and the fingerprints of its kernel type
+and value (`fingerprint`, with its name literals: `Renaming.literals`) and of its type alone,
+each with every name renamed; whether a theorem of the modules uses it, transitively
+(`logical`), and whether Lean makes it on demand (`reserved`: an equation lemma); and, where `r`
+renames it, its name in this environment (`original`). The list of a tree before a relocation,
+under the relocation's renaming, equals the list of the tree after it when nothing but the names
+changed (`scripts/regen.sh --relocate-compare`); two rows with one name are a name collision of
+the relocation (`scripts/regen.sh --relocate`). -/
+def declarations (selected : Array String) (r : Renaming) : MetaM Json := do
+  if selected.isEmpty then throwError "assurance declarations require modules"
+  let env := (← getEnv).setExporting false
+  let selectedSet := Std.HashSet.ofArray selected
+  let found := env.checked.get.constants.fold (init := #[]) fun found n c =>
+    if selectedSet.contains (moduleOf env n) then found.push (n, c) else found
+  let r := { r with literals := true }
+  -- what a theorem's statement or proof uses, transitively
+  let mut logical : Std.HashSet Name := {}
+  let mut todo := (found.filterMap fun (n, c) => if c matches .thmInfo _ then some n else none).toList
+  while !todo.isEmpty do
+    let n :: rest := todo | break
+    todo := rest
+    if logical.contains n then continue
+    logical := logical.insert n
+    if let some c := env.find? n then
+      todo := c.getUsedConstantsAsSet.foldl (init := todo) fun todo d =>
+        if logical.contains d then todo else d :: todo
+  let rows := (found.qsort fun a b => Name.lt a.1 b.1).map fun (n, c) =>
+    let renamed := r.name n
+    Json.mkObj <| [("name", toJson renamed.toString),
+      ("module", toJson (r.module (moduleOf env n).toName).toString),
+      ("kind", toJson (kind c)), ("fingerprint", toJson (fingerprint c r)),
+      ("type_fingerprint", toJson (digestText ((exprDigest r c.type).run {}).1))] ++
+      (if logical.contains n then [("logical", toJson true)] else []) ++
+      (if isReservedName env n then [("reserved", toJson true)] else []) ++
+      if renamed != n then [("original", toJson n.toString)] else []
+  return Json.mkObj [("schema_version", toJson (1 : Nat)), ("modules", toJson selected),
+    ("declarations", Json.arr rows)]
 
 end Air2Lean.Assurance

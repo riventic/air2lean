@@ -122,10 +122,10 @@ theorem Mem.kn_const {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks[b]? = 
 block whose facts the initial memory has, its whole initial bytes included. -/
 theorem Mem.ofGlobals_kn (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) {j : Nat}
     (hj : j < gs.length) (hk : gs[j].2.2 = .constGlobal) :
-    ∃ A, (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
+    ∃ A, 0 < A ∧ (0 < gs[j].2.1 → A % gs[j].2.1 = 0) ∧
       Know.Sub (cknow j A 0 gs[j].1) (Mem.ofGlobals σ gs).kn := by
-  obtain ⟨A, hA, hb⟩ := Mem.ofGlobals_block σ gs j hj
-  exact ⟨A, hA, Mem.kn_const hb hk rfl fun i hi => by simp [hi]⟩
+  obtain ⟨A, hA0, hA, hb⟩ := Mem.ofGlobals_block σ gs j hj
+  exact ⟨A, hA0, hA, Mem.kn_const hb hk rfl fun i hi => by simp [hi]⟩
 
 /-- `cbytesAt` of knowledge that the memory has. -/
 theorem cbytesAt_of_kn {m : Mem} {r rF : Res} {P : FAssn} {p : Ptr} {b : BlockId} {A : Nat}

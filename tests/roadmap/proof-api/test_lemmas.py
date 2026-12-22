@@ -13,6 +13,8 @@ translator:
     their names, and leaves every other function's lemmas unchanged (callers' proofs are
     invalidated through `scripts/semantic-fingerprints.py`, not through statements).
 
+`--name-bool-enc` is checked too (`check_bool_enc`).
+
 `--retain DIR` keeps the generated modules and downstream clients that use only the
 generated lemma names, for kernel checking with `lake env lean` (docs/generated-code.md).
 `DIR/*.lean` must check; `DIR/changed/*.lean` (the same clients after the semantic change)
@@ -212,6 +214,30 @@ def check_recursive_loop(binary, work, retain):
         (retain/'RecursiveLoop.lean').write_text(text)
 
 
+def check_bool_enc(binary, work):
+    """`--name-bool-enc` only adds the version's `bool` encoding, and a source function of that
+    name is renamed (docs/generated-code.md, "The `bool` encoding")."""
+    for version, enc in {'0.17.1': 'inferInstance', '0.16.0': 'Zig.boolEncLoose',
+                         '0.15.2': 'Zig.boolEncLoose', '0.14.1': 'Zig.boolEncLoose'}.items():
+        air = ROOT/'tests/roadmap/map-adt/air'/version
+        flags = ['--allocator-model', 'translated']
+        def translate(source, label, *more):
+            return stable.translate(binary, source, work, f'bool-enc-{version}-{label}', 'map', *flags,
+                                    *more, source_map=False)[0].read_text()
+        declaration = ('/-- How this translation stores a `bool`. -/\n'
+                       f'abbrev boolEnc : Zig.Enc Bool := {enc}\n\n')
+        plain, named = translate(air, 'plain'), translate(air, 'named', '--name-bool-enc')
+        start = 'namespace Map\n\n'
+        assert named == plain.replace(start, start + declaration, 1) != plain, version
+        docs = [json.loads(p.read_text()) for p in sorted(air.glob('*.json'))]
+        for doc in docs:
+            if doc['name'] == 'map.swap': doc['name'] = 'map.boolEnc'
+        stable.write_air(work/f'bool-enc-{version}-air', docs)
+        clash = translate(work/f'bool-enc-{version}-air', 'clash', '--name-bool-enc')
+        assert declaration in clash and re.search(r'^def boolEnc_air2lean1 ', clash, re.MULTILINE), version
+        assert not re.search(r'^def boolEnc ', clash, re.MULTILINE), version
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('translator', type=Path)
@@ -224,6 +250,7 @@ def main():
         for ex, target in EXAMPLES.items():
             check_example(binary, ex, target, Path(temporary), args.retain)
         check_recursive_loop(binary, Path(temporary), args.retain)
+        check_bool_enc(binary, Path(temporary))
     print('proof-api lemma translator checks passed')
 
 

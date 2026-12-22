@@ -41,10 +41,10 @@ still held. So `append*_grant` and `resize*_grant` ask for a nonempty slice.
 calls at compile time. Zig 0.15.2 and 0.14.1 compile them, and their std hands the vtable
 `mem.sliceAsBytes(old_mem)`: `len * sz` bytes of a grant of `(len + 1) * sz` bytes. That is
 outside the contract (`CAllocSpec.remap`, `resize`, `free`: the memory is the grant, at its
-length), so there is no proof from `CAllocSpec` there. It is a bug of that std: the
+length), and `Interfaces/GrowNeg.lean` refutes these statements over both translations: they do not hold for
+every allocator that meets `CAllocSpec`. It is a bug of that std: the
 size-checking `std.testing.allocator` of stock 0.15.2 and 0.14.1 reports the mismatch
-(`docs/upstream/realloc-empty-sentinel-leak.md`, "Related"). `interfaces/check.sh` pins that these
-proofs stop at that precondition on both versions.
+(`docs/upstream/realloc-empty-sentinel-leak.md`, "Related").
 
 These are `CTriple`s (partial correctness, no panic): the contract `CAllocSpec` is one.
 -/

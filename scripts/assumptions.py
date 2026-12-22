@@ -1368,6 +1368,27 @@ def extract(modules: list[str], build: bool, witnesses: list[str] = (), *,
     return raw
 
 
+def declaration_list(modules: list[str], rename: Path | None = None, root: Path = ROOT) -> dict:
+    """Every declaration of the built `modules` with its kernel fingerprint, with `rename` (a
+    renaming file of scripts/regen.sh --relocate) under that renaming: the compiled extractor's
+    `--declarations` list (tools/Assurance.lean `declarations`). Not an audit: no policy and no
+    kernel replay; scripts/regen.sh --relocate checks name collisions on it, and
+    --relocate-compare compares the lists of the trees before and after a relocation."""
+    root = root.resolve()
+    if not modules or not all(lean_deps().MODULE_NAME.fullmatch(m) for m in modules):
+        raise ValueError("invalid Lean module name")
+    with prepared_tool(root) as tool:
+        output = run(['lake', 'env', *extractor_command(root, tool), '--declarations',
+                      *(['--rename', str(Path(rename).resolve())] if rename else []), *modules], root=root)
+        verify_extractor_inputs(tool, root, 'extraction')
+    lines = [line[len(MARKER):] for line in output.splitlines() if line.startswith(MARKER)]
+    if len(lines) != 1:
+        raise ValueError("extractor did not return exactly one declaration list")
+    report = json.loads(lines[0])
+    report["renaming"] = json.loads(Path(rename).read_text()) if rename else None
+    return report
+
+
 def framework_candidates(raw: dict) -> dict:
     """Conservative candidate evidence over the existing checked declaration graph.
 
@@ -1878,7 +1899,24 @@ def main(argv=None, *, compiled_units: dict | None = None) -> int:
                              "Lake package of the modules (PACKAGE/.lake/extraction; Lake's trace decides "
                              "when it runs again, the report comes from its build log) instead of "
                              "running the extractor afresh under `lake env`")
+    parser.add_argument("--declarations", action="store_true",
+                        help="instead of the audit, list every declaration of the built modules with its "
+                             "kernel fingerprint (scripts/regen.sh --relocate, --relocate-compare)")
+    parser.add_argument("--rename", type=Path, metavar="FILE",
+                        help="with --declarations: under this renaming (written by scripts/regen.sh --relocate)")
     args = parser.parse_args(argv)
+    if args.rename and not args.declarations:
+        parser.error("--rename needs --declarations")
+    if args.declarations:
+        modules = sorted(set(args.module)) if args.module else shipped_modules()
+        try:
+            write_report(args.output, declaration_list(modules, args.rename))
+        except (OSError, ValueError, KeyError, RuntimeError) as error:
+            args.output.unlink(missing_ok=True)
+            print(f"assurance error: {error}", file=sys.stderr)
+            return 2
+        print(f"declarations of {len(modules)} module(s): {args.output}", file=sys.stderr)
+        return 0
     try:
         # Until the audit finishes the report is a failure, so a crash (even one no handler below
         # catches) never leaves an old successful report behind.

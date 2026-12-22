@@ -70,8 +70,8 @@ not establish binary correspondence.
 
 ## Concurrency and allocator models (`concurrency.zig`)
 
-Atomics, threads and the allocator model on both byte orders, the futex wait on x86_64 only
-(below). The atomic messages of
+Atomics, threads, the allocator model and std's futex waits on both byte orders. The atomic
+messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read and written as a little-endian
 integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic op by `byteSwap`:
 
@@ -83,8 +83,11 @@ integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic o
 The checker admits big-endian atomics on representations of at most 8 bits or of a whole number
 of bytes. A `u12` atomic fails closed (`reject.zig`'s `atomicU12`). Pointer atomics keep their
 symbolic bytes. The std allocator and thread models read no integer from memory, so they are
-admitted on big-endian profiles. The OS rows are not (`checkOsCall`): the futex row compares the
-word as it reads it, so std's futex wait is rejected there (below).
+admitted on big-endian profiles. Of the OS rows, the Linux futex rows take the target's ABI
+(`Zig.Os.Linux.Abi`, premises OSF-01/OSF-02): the kernel compares the word by value, read in the
+target's byte order, and reads a `timespec` at that order; mips64 numbers `ETIMEDOUT` 145; s390x's
+`access_ok` admits a high address (`kernelHigh := false`). The other OS rows are rejected on a
+big-endian target (`checkOsCall`; `test_cli.py` checks it on a `clock_gettime` call).
 
 This fixture is a model-against-native comparison of byte order and contains no theorem.
 s390x-linux and mips64-linux have no memory-model qualification (premise ORD-06,
@@ -95,24 +98,23 @@ evidence about the hardware's memory ordering.
 
 Each function observes byte order: an atomic store read back through its bytes, plain bytes
 read atomically, an RMW carry across a byte, a 64-bit `cmpxchg`, a signed `Max`, two threads
-adding to one word, a heap word from `Allocator.create`, and a futex wait (0.15.2) whose
-expected value is the word's bytes in the other order. That wait returns at once; under a
-byte-order mistake the model would sleep forever. The wait is std's `Thread.Futex.wait`,
-translated down to the OS futex row (`os.linux.futex_4arg`, 0.14.1 `futex_wait`; premise
-OSF-01), which models little-endian targets only. So the futex case is translated and run on
-x86_64-linux only. On s390x and mips64 the closure's `stop` leaves it out of the concurrency
-exports; `futex_reject.zig` exports it on its own with its std closure
-(`air/<version>/futex-reject/<target>`, Zig 0.15.2 and 0.14.1), and `test_cli.py` requires
-the translator to reject it with the OS row's reason (`… has no OS model for a big-endian
-target`). The native program still prints the futex line on every target; on the big-endian
-targets `concurrency.sh` compares the model's lines with the observation without it.
+adding to one word, a heap word from `Allocator.create`, and two futex waits (0.15.2, 0.14.1).
+`futexNoSleep`'s expected value is the word's bytes in the other order: the wait returns at
+once, and under a byte-order mistake the model would sleep forever. `futexTimedOut` waits with a
+1 ns timeout at a word that holds the expected value until std reports `error.Timeout`: under a
+byte-order mistake in the word or the `timespec`, or a wrong `ETIMEDOUT`, it would never see
+the timeout. The waits are std's `Thread.Futex.wait` and `timedWait`, translated down to the OS
+futex WAIT row (`os.linux.futex_4arg`, 0.14.1 `futex_wait`; premise OSF-01) at the target's ABI
+(`test_cli.py` checks the ABI each target's translation passes). The guards of `Futex.lean`
+require both to return the word (`16909060`), as the native programs do, and fail on the futex
+mutants of `mutations.py` (the little-endian order on s390x, the generic errno numbering on
+mips64).
 
 | File | Role |
 |---|---|
-| `air/<version>/concurrency/<target>/` | Exports for Zig 0.17.1 and 0.15.2 (`std.Thread.Futex` exists only up to 0.15.2), for s390x-linux, mips64-linux and x86_64-linux |
+| `air/<version>/concurrency/<target>/` | Exports for Zig 0.17.1, 0.15.2 and 0.14.1 (`std.Thread.Futex` exists only up to 0.15.2), for s390x-linux, mips64-linux and x86_64-linux |
 | `BigEndian/Conc/<version>/<target>/Gen.lean` | Retained translations (`<version>` as a name: `V0_17_1`; `<target>` `S390x`, `Mips64`, `X64`) |
-| `futex_reject.zig`, `air/<version>/futex-reject/<target>/` | The futex case and its std closure for Zig 0.15.2 and 0.14.1, s390x-linux and mips64-linux: rejected (`test_cli.py`) |
-| `BigEndian/Conc/<version>/<target>/{Run,Diff}.lean`, `BigEndian/Conc/V0_15_2/X64/Futex.lean` | The model's lines. Each case runs under 24 scheduler oracles and must give the same result under all of them. Written for 0.17.1 x86_64-linux (`Futex`: 0.15.2 x86_64-linux only); the other modules are those with the version and target renamed (`scripts/fixtures.py instance ... --write` after an edit) |
+| `BigEndian/Conc/<version>/<target>/{Run,Diff,Futex}.lean` | The model's lines. Each case runs under 24 scheduler oracles and must give the same result under all of them. `Run` and `Diff` are written for 0.17.1 x86_64-linux, `Futex` (0.15.2 and 0.14.1) for 0.15.2 x86_64-linux; the other modules are those with the version and target renamed (`scripts/fixtures.py instance ... --write` after an edit) |
 | `concurrency_native.zig`, `observed/concurrency-<version>-<target>.txt` | The native program and its output |
 
 ```sh
@@ -120,6 +122,6 @@ bash tests/roadmap/big-endian/concurrency.sh                  # translate, compa
 AIR2LEAN_ZIG_NATIVE=<stock zig V> bash tests/roadmap/big-endian/concurrency.sh --native V
 ```
 
-The model's lines equal the native output on all three targets and both versions (0.17.1, 0.15.2;
-on the big-endian targets without the futex line). The two
-big-endian targets give identical lines, and they differ from x86_64 on 5 of the 7 or 8 lines.
+The model's lines equal the native output on all three targets and all three versions (0.17.1,
+0.15.2, 0.14.1). The two big-endian targets give identical lines, and they differ from x86_64 on
+5 of the 7 or 9 lines.

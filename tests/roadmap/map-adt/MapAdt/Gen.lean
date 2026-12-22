@@ -5,6 +5,9 @@ import ZigLean
 
 namespace MapAdt
 
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance
+
 structure Map where
   ptr : Zig.Ptr
   getFn : Zig.Ptr

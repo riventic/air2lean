@@ -42,6 +42,7 @@ type names so that one field cannot shadow the type of a later field.
 | `f16`, `f32`, `f64`, `f80`, `f128` | `Zig.F16`, `Zig.F32`, `Zig.F64`, `Zig.F80`, `Zig.F128` (`Zig.Float .f16` … `.f128`; docs/floats.md) |
 | `bool` | `Bool` |
 | `void` | `Unit` |
+| `noreturn` | `Empty`: in memory it has no bytes, `?noreturn` is `Option Empty` with no bytes, always `none`, and `E!noreturn` is its error code (§Memory) |
 | `[N]T` | `Vector T' N` |
 | `[N:s]T` | `Vector T' (N+1)`: the sentinel is the last item, as in the AIR (a constant's `elems`, `docs/air-json.md`). A load or store copies all `N+1` items; a slice of it has length `N`. |
 | `@Vector(N, T)` (`T` an integer, a float or `bool`) | `Zig.Vec T' N` (`ZigLean/Vec.lean`) |
@@ -220,8 +221,9 @@ Scalar nonoptional C/allowzero pointer values have an explicit [qualified fragme
 | `load`, `store`, `ptr_elem_val`, `slice_elem_val` through a volatile pointer (only with `--device-contract`; rejected otherwise) | `Zig.vload air2lean_device bits align p`, `Zig.vstore air2lean_device bits align p v`: one event of the device trace ([volatile-effects.md](volatile-effects.md#device-contract)) |
 | `store` | `Zig.store (α := T) align p v`; a store of `undefined` is `Zig.storeUndef T align p`; a partly `undefined` array, struct or tuple constant is `Zig.storeBytes p align (Zig.writeBytes (Zig.Enc.encode (v : T)) off (Array.replicate len .undef))`, one `writeBytes` per `undefined` item or field (below) |
 | `struct_field_ptr*` | `Zig.callM (Zig.ptrProject p (·.add <offset>))` (the exporter's field offset); `pure p` for offset 0. `Zig.ptrProject` is `.illegal` unless base and result lie in `[0, size]` of the base's block (`getelementptr inbounds`, MM-3); in concurrent code `Zig.callMC` |
-| `is_null_ptr`, `is_non_null_ptr` | `?*T`: a load of the pointer (`null` is address 0). `?T`: `Zig.optIsSome T p`, the flag byte after the payload |
-| `optional_payload_ptr`, `optional_payload_ptr_set` | `p` (the payload is at offset 0); `_set` of a `?T` sets the flag: `Zig.optSetSome T p` |
+| `is_null_ptr`, `is_non_null_ptr` | `?*T`: a load of the pointer (`null` is address 0). `?T`: `Zig.optIsSome T p`, the flag byte after the payload. `?noreturn` has no flag byte: a load of its zero bytes, always `none` |
+| `optional_payload_ptr`, `optional_payload_ptr_set` | `p` (the payload is at offset 0); `_set` of a `?T` sets the flag: `Zig.optSetSome T p`, except for `?noreturn` (no flag) |
+| `noreturn` in memory | `Zig.Enc Empty` (0 bytes, decodes `.illegal`) and a high-priority `Zig.Enc (Option Empty)` (0 bytes, always `none`), both `LawfulEnc`. A load or store through a `*noreturn` is rejected, and an `optional_payload` of a `?noreturn` or an `unwrap_errunion_payload` of an `E!noreturn` is `unreach` (`.illegal`; `tests/roadmap/noreturn-memory`) |
 | `cmp_eq`, `cmp_neq` on pointers | Every pointer kind: address comparison through `Zig.ptrEqAddr` (`Zig.optPtrEqAddr` for `?*T`); provenance does not count ([address-placement.md](address-placement.md)). |
 | `cmp_lt`, `cmp_lte`, `cmp_gt`, `cmp_gte` on pointers | `Zig.ptrLt`, `Zig.ptrLe`: the order of the addresses (`Zig.ptrAddr`) |
 | `ptr_add`, `ptr_sub` | `Zig.callM (Zig.ptrProject p (·.elem size n))`, `(·.elemSub size n)` (`size`: the item's `abi_size`); `pure p` for a constant 0 or `size` 0 |
@@ -906,6 +908,26 @@ match {v} with
 
 `catch` does not use `try`: it lowers to `is_err`/`is_non_err` plus a `cond_br`, so it becomes a plain `if`/`else` on `Zig.isNonErr`/`Zig.isErr`, unwrapping with `Zig.unwrapPayload`/`Zig.unwrapErr` (`ZigLean/Basic.lean`) in each arm.
 
+
+## The `bool` encoding
+
+The loads, stores and struct fields of a `bool` take the dialect's dictionary
+(`Dialect.intPadding`): the registered `Zig.Enc Bool` for Zig 0.17.1 (`store i8`),
+`Zig.boolEncLoose` for 0.16.0 and older (`store i1`, bit 0 defined). A statement about `bool`
+memory (a representation predicate over a `[]bool`, a stored sentinel) has to name the same
+dictionary. The opt-in `--name-bool-enc` declares it, first in the namespace:
+
+```lean
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance  -- 0.16.0 and older: Zig.boolEncLoose
+```
+
+One proof text over `boolEnc` (`@arr Bool boolEnc p flags`) then holds over every version's
+translation. A name that does not match the code proves nothing false: the walk of the code
+fails. The flag changes no other declaration, and a source function named `boolEnc` is renamed
+by the allocator. `tests/roadmap/map-adt` and `tests/roadmap/interfaces` (`kinds`) use it. A
+client that is generic over the code of several programs takes the encoding as a parameter
+instead (`Zig.Full.BoolEnc`, `ZigLean/Sep/Full/Typed.lean`; `Proofs/Gate`, `Proofs/Handoff`).
 
 ## Stable proof interface (opt-in)
 

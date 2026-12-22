@@ -1,0 +1,44 @@
+{
+  "air_sha256": {
+    "air-capture/0.14.1/capture.failedCode.json": "b26156f788eaaf2781660a76fe44fbf6bf3b03f563094f7bbe45301ad14f602b",
+    "air-capture/0.16.0/capture.failedCode.json": "3dd84832c3d4b4cd685c7953e4e1352c699f107049332de78117d494cde7eaa1",
+    "air-capture/0.17.1/capture.failedCode.json": "5cdb5135cdfb991c100c478b3d37e103afec942df7ac0c0fbb53614797d28a97",
+    "air/0.14.1/noreturn_memory.slotsSum.json": "ce8ae639e04cc8e47fd7513b404d07392323aeb92431954495fe8ee479f6a5f4",
+    "air/0.14.1/noreturn_memory.threadInit.json": "9810cd23ed6181cf270ab9a8f4137d4abd4f9881cd99f5182dd6a964443afa51",
+    "air/0.14.1/noreturn_memory.threadUnwrap.json": "96a61147295928ec936d15c69898f6a3d24dee330d41a70d00d3251131013bc5",
+    "air/0.14.1/noreturn_memory.threadWaiter.json": "58f43e506dd30b672db4c28f523d1297531e6ece4a00e92ae3ddd334a91219e8",
+    "air/0.14.1/noreturn_memory.threadWaiterPtr.json": "fb6ec49065e0a7e7ac48127fe0d1d6ba5a27437236fbc51b9295409041cb9f99",
+    "air/0.14.1/noreturn_memory.waiterPtrNull.json": "b44b7377c9632d142dc76a348c4bce4f63f388c62dae867e95316225545c54e3",
+    "air/0.15.2/noreturn_memory.slotsSum.json": "ef1f0135958614c2c00940b4d58ca52db80a03a00418fe488ccc95a47c560d47",
+    "air/0.15.2/noreturn_memory.threadInit.json": "9f3c715260489b4ddbffef147a18aff04179c2b3881e937559f9cb2fe51cf00e",
+    "air/0.15.2/noreturn_memory.threadUnwrap.json": "038163180e1d618cd3d37b0aa39a41c5b7c13514f7f84342d1a39c73d038a5cb",
+    "air/0.15.2/noreturn_memory.threadWaiter.json": "4e0688455d52dc9b8264eb8a1e3e72ed195b9519f54adc8201b9bcdc38698748",
+    "air/0.15.2/noreturn_memory.threadWaiterPtr.json": "e5ad63b9958c920e2077986483147f2b5efc40276fa60046a55638caedaa3538",
+    "air/0.15.2/noreturn_memory.waiterPtrNull.json": "37ccbd8a92f47da22ce10025001eff67f7b10ffd37f4571d1ff07b0cb7396950",
+    "air/0.16.0/noreturn_memory.slotsSum.json": "faf7755219bc7ac1d4f82c737b7e80d84c49de595845d56f927b8833263818dc",
+    "air/0.16.0/noreturn_memory.threadInit.json": "3bc8495ccaa1c9e86fb3f33e7f63b1e100422d0e7f3222ca2583ee69d2c36d8e",
+    "air/0.16.0/noreturn_memory.threadUnwrap.json": "8b44211b381fead386af1ed47055230ebda362c76fe39e45da560f404c2c10f2",
+    "air/0.16.0/noreturn_memory.threadWaiter.json": "5ff55ba3a2a60707fb1adccf0762c5bfe6863695dfe55d8e171b9d2b8728d053",
+    "air/0.16.0/noreturn_memory.threadWaiterPtr.json": "b32e31d71c774874eb345a12c7bce2cfb848d75ff08a6d43143162d65735d98e",
+    "air/0.16.0/noreturn_memory.waiterPtrNull.json": "fe891f32d112c742a4a25cd91985fdf9a563e57a53f047ed8d092b9b9a75d9eb",
+    "air/0.17.1/noreturn_memory.slotsSum.json": "e29a648260246a445a101a4b6d16f4fbd1a83246841ae829c1c204e5265f602d",
+    "air/0.17.1/noreturn_memory.threadInit.json": "993e8497f82cf4b8b2370177e8146be2004af5a145ec11fcd777ab765509e711",
+    "air/0.17.1/noreturn_memory.threadUnwrap.json": "c92924f3ac24098b25376dfa9078cf981679c2a3a6480b0ab437814d7f6b7dc7",
+    "air/0.17.1/noreturn_memory.threadWaiter.json": "f7f6c51429a16dc1e38da2fafb609628842160bbd041cabea4302665e4dc7d15",
+    "air/0.17.1/noreturn_memory.threadWaiterPtr.json": "cfaa042efecdb9ee1fa1f0aec3be341a951b6d98bcd92afc03babb0838ce7b75",
+    "air/0.17.1/noreturn_memory.waiterPtrNull.json": "7993be7fb9a4d040fa76d0ee3845d327e0a10ffaab74e0aa3d83ad1570fce8e2"
+  },
+  "compilers": {
+    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
+    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "5441f97b44cc111b393290699b075c845114f10cb9241ca5027435602689cae4",
+  "schema": 1,
+  "sources_sha256": {
+    "capture.zig": "25e1e70ddc6b2c2d706cbc7eb9e8376296e8346431ecfed6feccebaebcc6ab02",
+    "layout_probe.zig": "2b89893b21254b7ba44c17db7a112dd117753bbb67cb0e6ad1d8fabf3c4a6a18",
+    "noreturn_memory.zig": "ce343ada105d12480a5839324086488e44023303f40ed976c98a0e017a86cb40"
+  }
+}

@@ -75,6 +75,20 @@ pub fn futexNoSleep() u32 {
     return word.load(.monotonic);
 }
 
+/// A timed futex wait at a word that holds the expected value, with a 1 ns timeout: the kernel
+/// reads the `timespec` at the target's byte order and returns `ETIMEDOUT` (145 on mips, 110
+/// elsewhere), which std reports as `error.Timeout`; a spurious return retries, at most 64 times.
+/// Under a byte-order mistake the word would not match or the `timespec` would be invalid, so
+/// every wait would return at once and the loop would end with `0`; under a wrong `ETIMEDOUT` std
+/// would not see the timeout.
+pub fn futexTimedOut() u32 {
+    var word = std.atomic.Value(u32).init(0x0102_0304);
+    for (0..64) |_| {
+        Futex.timedWait(&word, 0x0102_0304, 1) catch return word.load(.monotonic);
+    }
+    return 0;
+}
+
 /// The allocator model: a heap word, written atomically, read through its bytes.
 pub fn heapWord(a: std.mem.Allocator, x: u32) !u32 {
     const p = try a.create(u32);
@@ -92,5 +106,6 @@ comptime {
     _ = &rmwMax;
     _ = &threadsAdd;
     if (has_futex) _ = &futexNoSleep;
+    if (has_futex) _ = &futexTimedOut;
     _ = &heapWord;
 }

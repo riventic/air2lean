@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""C10: wrong observations and mutants of the SC floors, of Sc.lean's oracles and of its
-observation check (Q02).
+"""C10: wrong observations and mutants of the model's `seq_cst` rule, of Sc.lean's oracles and of
+its observation check (Q02).
 
     mutations.py WORK     (check.sh; needs the built imports of Sc.lean)
 
-C10's phase 2 (docs/research/C10.md) gives `seq_cst` loads, stores and RMWs the SC floors of
-`ZigLean/Mem/Thread.lean`; Sc.lean checks the model against its executable oracles (the
-sequentially consistent interleavings `scExplore` and the axiomatic RC11 oracle
-`consistent`/`oracleWith`) and checks the native observations (`main`). This file covers all
-three:
+The model reads `seq_cst` as `acq_rel` (premise ORD-03, docs/research/C10.md). Sc.lean checks it
+against its executable oracles (the sequentially consistent interleavings `scExplore` and the
+axiomatic RC11 oracle `consistent`/`oracleWith`) and checks the native observations (`main`).
+This file covers all three:
 
 * `BAD_OBSERVATIONS`: a committed observation file with one line changed must be rejected by the
   unmutated Sc.lean with the named message (an SC-forbidden outcome of an all-`seq_cst` test, an
@@ -41,24 +40,26 @@ THREAD = ROOT / "ZigLean/Mem/Thread.lean"
 OBSERVED = sorted((HERE / "observed").glob("*.txt"))
 SC_EXCLUDED = '#guard [("sb", "00"), ("2+2w", "11"), ("iriw", "1010")].all'
 # The guards of the RC11 oracle: against the interleavings, the model never misses an RC11
-# outcome, the divergence (equality but for the unfloored `cmpxchg`).
+# outcome (on the family, and at every order of every single operation), equality with RC11
+# without the SC axiom, the divergence from RC11.
 ORACLE_SC = "#guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)"
 SOUND = "#guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains"
+SOUND_PER_OP = "#guard perOpRows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains"
+NO_SC_EQUAL = "#guard (rows ++ perOpRows).all fun r => r.model == r.rc11NoSc"
 DIVERGENCE = "#guard divergence == "
 NOT_MODEL = "is not a model outcome"
+NOT_SC = "is not sequentially consistent"
 GUARD, ACCEPTS = "guard", "accepts"
-CONSISTENT = "  values && atomic && coherent && noThinAir && psc.acyclic"
+CONSISTENT = "  values && atomic && coherent && noThinAir && (!scAxiom || psc.acyclic)"
 
 # name -> (the line that starts with this, what is appended to it ('' drops the line), the
 # message of the rejection).
 BAD_OBSERVATIONS = {
-    # The SC-forbidden outcomes: since the SC floors they are no model outcomes either, so the
-    # model check rejects them before the SC check (`main`) would.
-    "sb-seq-cst-both-zero": ("litmus sb seq_cst ", " 00:1", f"sb seq_cst: outcome 00 (1 rounds) {NOT_MODEL}"),
+    "sb-seq-cst-both-zero": ("litmus sb seq_cst ", " 00:1", f"sb seq_cst: outcome 00 (1 rounds) {NOT_SC}"),
     "2+2w-seq-cst-first-writes-last": ("litmus 2+2w seq_cst ", " 11:1",
-                                       f"2+2w seq_cst: outcome 11 (1 rounds) {NOT_MODEL}"),
+                                       f"2+2w seq_cst: outcome 11 (1 rounds) {NOT_SC}"),
     "iriw-seq-cst-readers-disagree": ("litmus iriw seq_cst ", " 1010:1",
-                                      f"iriw seq_cst: outcome 1010 (1 rounds) {NOT_MODEL}"),
+                                      f"iriw seq_cst: outcome 1010 (1 rounds) {NOT_SC}"),
     "sb-relaxed-outside-model": ("litmus sb relaxed ", " 22:1", f"sb relaxed: outcome 22 (1 rounds) {NOT_MODEL}"),
     "sb-mixed-line-missing": ("litmus sb mixed ", "", "no line for sb mixed"),
 }
@@ -66,25 +67,25 @@ BAD_OBSERVATIONS = {
 # `scExplore`'s choice of the next thread: every thread that has an operation left.
 STEPS = "progs.zipIdx.filterMap fun (ops, k) => ops.head?.map (·, k)"
 REST = "fun (op, k) =>\n    let rest"
-LOAD_FLOOR = "  pure (li, scReads ord.isSc m.atomics[li]! (readOpts m li rmw))"
-STORE_FLOOR = "  pure (li, scSlots ord.isSc m.atomics[li]! (writeSlots m li))"
-# name -> (edits of ZigLean/Mem/Thread.lean, the guard that kills it)
+# The SC floors that C10's phase 2 had (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md):
+# a `seq_cst` op reads (`READ_FLOOR`) or writes (`WRITE_FLOOR`) at or after the newest `seq_cst`
+# message of its location. The mark of such a message is a writer id that no thread has (`Msg` is
+# in another module, and only a mutex unlock reads the writer).
+LOAD_OPTIONS = "  pure (li, readOpts (← get) li rmw)"
+STORE_SLOTS = "  pure (li, writeSlots (← get) li)"
+LAST_SC = ("  let m ← get\n  let last := m.atomics[li]!.msgs.zipIdx.foldl (fun a (x, i) =>\n"
+           "    if x.writer.any (1000 ≤ ·) then Nat.max a i else a) 0\n")
+READ_FLOOR = LAST_SC + "  pure (li, (readOpts m li rmw).takeWhile fun p => ord != .seqCst || last ≤ p)"
+WRITE_FLOOR = LAST_SC + "  pure (li, (writeSlots m li).takeWhile fun p => ord != .seqCst || last < p)"
+MARK = "writer := some (m.current + if ord == .seqCst then 1000 else 0) }"
+MARK_SC = [(f"writer := some m.current }}\n  insertMsg li {place} msg", f"{MARK}\n  insertMsg li {place} msg")
+           for place in ("slot", "(pos + 1)")]
+# name -> (edits of ZigLean/Mem/Thread.lean, the guard that kills it, the guards that must pass)
 MODEL_MUTANTS = {
-    # The floors dropped: the SC-forbidden outcomes come back.
-    "sc-read-floor-dropped": ([(LOAD_FLOOR, "  pure (li, readOpts m li rmw)")], DIVERGENCE),
-    "sc-write-floor-dropped": ([(STORE_FLOOR, "  pure (li, writeSlots m li)")], DIVERGENCE),
-    # Only loads floored: a `seq_cst` RMW reads behind the newest SC write (`sb+xchg-r` `00`).
-    "sc-rmw-read-floor-dropped": ([(LOAD_FLOOR,
-        "  pure (li, scReads (ord.isSc && !rmw) m.atomics[li]! (readOpts m li rmw))")], DIVERGENCE),
-    # The flag on the wrong writes: a release store marked as `seq_cst` floors later SC loads
-    # behind it and loses RC11 outcomes (the soundness direction).
-    "release-store-sets-sc": ([("writer := some m.current, sc := ord.isSc }\n  insertMsg li slot msg",
-                                "writer := some m.current, sc := ord.isRel }\n  insertMsg li slot msg")],
-                              SOUND),
-    # A `seq_cst` RMW (a `cmpxchg` success) that does not mark its message: a later SC load may read
-    # behind it (`sb+cas` `000`), an outcome RC11 forbids.
-    "rmw-write-unmarked": ([("writer := some m.current, sc := ord.isSc }\n  insertMsg li (pos + 1) msg",
-                             "writer := some m.current }\n  insertMsg li (pos + 1) msg")], DIVERGENCE),
+    # Each floor loses an outcome that RC11 allows (`mp` 10, `s` 121) when the `seq_cst` accesses of
+    # x surround a weaker access of y. The family with one order per kind does not notice.
+    "sc-read-floor-added": (MARK_SC + [(LOAD_OPTIONS, READ_FLOOR)], SOUND_PER_OP, [SOUND]),
+    "sc-write-floor-added": (MARK_SC + [(STORE_SLOTS, WRITE_FLOOR)], SOUND_PER_OP, [SOUND]),
 }
 
 # name -> (edits of Sc.lean, kill)
@@ -98,17 +99,17 @@ MUTANTS = {
                                     (GUARD, ORACLE_SC)),
     # The RC11 oracle: the SC axiom, coherence, atomicity and synchronization dropped.
     "rc11-sc-axiom-dropped": ([(CONSISTENT, "  values && atomic && coherent && noThinAir")],
-                              (GUARD, SOUND)),
-    "rc11-coherence-dropped": ([(CONSISTENT, "  values && atomic && noThinAir && psc.acyclic")],
-                               (GUARD, SOUND)),
-    "rc11-atomicity-dropped": ([(CONSISTENT, "  values && coherent && noThinAir && psc.acyclic")],
-                               (GUARD, SOUND)),
+                              (GUARD, DIVERGENCE)),
+    "rc11-coherence-dropped": ([(CONSISTENT, CONSISTENT.replace(" && coherent", ""))], (GUARD, SOUND)),
+    "rc11-atomicity-dropped": ([(CONSISTENT, CONSISTENT.replace(" && atomic", ""))], (GUARD, SOUND)),
     "rc11-release-acquire-dropped": ([("(e a).write && relOrd (e a).ord", "(e a).write && false")],
                                      (GUARD, SOUND)),
-    # The observation check: its rejections removed. (Its SC check of an all-`seq_cst` test stays
-    # as a second line of defence but has no mutant: with the floors every model outcome of such a
-    # test is sequentially consistent, `DIVERGENCE` and `ORACLE_SC`, so the model check always
-    # rejects first.)
+    # The reading of ORD-03 (`rc11NoSc`: no SC axiom) made plain RC11.
+    "ord03-reading-dropped": ([("else oracleWith false false t }", "else oracleWith false true t }")],
+                              (GUARD, NO_SC_EQUAL)),
+    # The observation check: each of its three rejections removed.
+    "sc-outcome-check-dropped": ([("else if t.allSc && !sc then", "else if false then")],
+                                 (ACCEPTS, "sb-seq-cst-both-zero")),
     "model-outcome-check-dropped": ([("if !os.contains o then", "if false then")], (ACCEPTS, "sb-relaxed-outside-model")),
     "missing-test-accepted": ([('| [] => bad := bad ++ [s!"{file}: no line for {key t}"]', "| [] => pure ()")],
                               (ACCEPTS, "sb-mixed-line-missing")),
@@ -161,7 +162,7 @@ def main(argv):
     if not sc_src.startswith("import ZigLean.Mem.Thread\n"):
         raise SystemExit("Sc.lean must start with its one import, ZigLean.Mem.Thread")
     sc_body = sc_src.split("\n", 1)[1]
-    for name, (edits, guard) in MODEL_MUTANTS.items():
+    for name, (edits, guard, passing) in MODEL_MUTANTS.items():
         mutant = work / f"{name}.lean"
         mutant.write_text(edit(THREAD.read_text(encoding="utf-8"), edits, name) + "\n" + sc_body,
                           encoding="utf-8")
@@ -169,6 +170,8 @@ def main(argv):
         if rc == 0 or not errors or any(not e.startswith("#guard") for e in errors) or not any(
                 e.startswith(guard) for e in errors):
             fail(name, f"SURVIVED or rejected for another reason (errors at {errors})", out)
+        if any(e.startswith(p) for e in errors for p in passing):
+            fail(name, f"rejected by a guard that should not notice it (errors at {errors})", out)
         log_kill(SELF, name, CHECK)
         print(f"{name}: killed (guard {guard})")
     for name, (edits, kill) in MUTANTS.items():

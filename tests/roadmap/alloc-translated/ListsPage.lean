@@ -217,11 +217,11 @@ theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.on
   have h := ((((h.mono fun _ h => Full.sep_assoc h).dropL.mono fun _ h => Full.sep_assoc h).dropL.mono
     fun _ h => Full.sep_assoc h).dropL.mono fun _ h => Full.sep_assoc h).dropL
   -- the addresses' alignment
-  have h := h.mono fun _ h => ac_cast h (Q := ⟪A1 % 8 = 0⟫ ⋆ (⟪A0 % 8 = 0⟫ ⋆
+  have h := h.mono fun _ h => ac_cast h (Q := ⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆ (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
     (up (bytesAt ⟨some 1, 0⟩ A1 32 .constGlobal bs1) ⋆ (up (bytesAt ⟨some 0, 0⟩ A0 8 .global bs0) ⋆
       (plain ⋆ rest A0 A1))))) (by simp only [rest]; ac_rfl)
-  obtain ⟨h1, h⟩ := h.lift
-  obtain ⟨h0, h⟩ := h.lift
+  obtain ⟨⟨-, h1⟩, h⟩ := h.lift
+  obtain ⟨⟨-, h0⟩, h⟩ := h.lift
   -- the vtable: a `const` global
   have h := h.eupd hs (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
     (by simpa [vtp] using h1) (by rw [bs1_size]; rfl) (by decide) bs1_decode))
