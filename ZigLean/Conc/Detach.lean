@@ -58,7 +58,8 @@ theorem join_run_ok (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
       m' = { m with
         clocks := m.clocks.set! m.current
           (VClock.merge (VClock.bump (m.clocks[m.current]!) m.current) (m.clocks[tid]!))
-        threads := m.threads.set! tid { rec with joined := true } } := by
+        threads := m.threads.set! tid { rec with joined := true }
+        scOff := m.scOffIf (!m.onSc tid) } := by
   obtain ⟨rec, hr, hj, rfl⟩ := join_eq h
   have hv := join_valid h
   simp only [Thread.joinValid, hr, Bool.and_eq_true, beq_iff_eq] at hv

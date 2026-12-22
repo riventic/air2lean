@@ -87,26 +87,13 @@ def atomicStorePtrAt (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : 
       writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
   observe li id
 
-/-- `rmwWrite` with the bytes of the new value. -/
-def rmwWriteBytes (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte) : MemM Unit := do
-  leaveScIf ((← get).weakRead ord rd)
-  if ord.isAcq then acquireClock rd.relClock
-  let m ← get
-  let cl := m.clocks[m.current]!
-  let id := m.nextMsg
-  insertMsg li (pos + 1)
-    { id, bytes, clock := cl,
-      relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-      writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
-  observe li id
-
 /-- `atomic_rmw .Xchg` of a pointer: option `c` of `rmwCount 64`. Returns the old pointer. -/
 def atomicXchgPtrAt (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : α) : MemM α := do
   let (li, opts) ← loadPrep 64 ord align p true
   let some pos := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old : α ← StateT.lift (Enc.decode rd.bytes)
-  rmwWriteBytes li pos ord rd (Enc.encode v)
+  rmwWriteOf li pos ord rd (Enc.encode v)
   pure old
 
 /-- The strong choices of a pointer `cmpxchg` (`casStrongOpts` with `ptrMsgEq`). -/
@@ -128,7 +115,7 @@ def casPtrFinish (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (li pos : Nat
     (old new : α) (ok : Bool) : MemM (Option α) := do
   if ok then
     casMarkWrite 64 align p
-    rmwWriteBytes li pos succ rd (Enc.encode new)
+    rmwWriteOf li pos succ rd (Enc.encode new)
     pure none
   else
     readMsg li fail rd
