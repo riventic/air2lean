@@ -379,6 +379,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "TwoLock",
+      "module": "ZigLean.Sep.Full.TwoLock",
+      "status": "target",
+      "approved": "coordinator 2026-12-22 (a program's two apart lock words, their resources and its facts, as data; its rules are Proto.WP rules over FLock.Pair and FLock.Fits; precedents FLock, FRw, FSem; PR #1337)"
+    },
+    {
       "name": "UpToReads",
       "module": "Air2Lean.SemView",
       "status": "target",

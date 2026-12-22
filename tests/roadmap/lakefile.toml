@@ -220,3 +220,11 @@ globs = ["QueueAdt.+"]
 name = "MapAdt"
 srcDir = "map-adt"
 globs = ["MapAdt.+"]
+
+# The client with two nested mutexes of two-locks/check.sh (ledger #two-lock-product): as NanBits,
+# one retained translation per Zig version; the client's proofs over every mutex, the wrong
+# clients' negatives and the mutants' failing schedules.
+[[lean_lib]]
+name = "TwoLocks"
+srcDir = "two-locks"
+globs = ["TwoLocks.+"]
