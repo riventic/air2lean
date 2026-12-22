@@ -90,8 +90,9 @@ def main(binary):
 
     # One uncovered instruction or operand: no entry, with the reason.
     off = "is not on the reviewed asm allowlist"
-    for new, why in (("smull x17, %[n:w], w9", "'smull' is not modelled"),
-                     ("ldr w17, [x9]", "'ldr' is not modelled"),
+    for new, why in (("smull x17, %[n:w], w9", "'smull' is not in the CPU-feature table"),
+                     ("ldr w17, [x9]", "'ldr' is not in the CPU-feature table"),
+                     ("isb", "'isb' is not modelled"),
                      ("mov w17, w31", "'w31'"),
                      ("udiv %[n], %[n:w], w9", "")):
         checks += reject(binary, "rem32", replace("udiv w17, %[n:w], w9", new), off, why)
