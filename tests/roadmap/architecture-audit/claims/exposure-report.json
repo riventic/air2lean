@@ -1293,10 +1293,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp",
     "Zig.FAssn.lift"
    ],
@@ -1318,10 +1318,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp",
     "Zig.FAssn.lift"
    ],
@@ -1335,14 +1335,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1480,7 +1480,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -1550,13 +1550,13 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1676,7 +1676,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "b1969771d43534e1306ab679b18b6482",
+     "fingerprint": "ba4642759604d03ec6874331bf06e741",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Triple",
      "name": "Zig.FTriple"
@@ -1724,20 +1724,20 @@
    "statement_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "opaque_dependencies": [
     "Lean.opaqueId",
@@ -1749,16 +1749,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1922,14 +1922,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -2060,7 +2060,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
