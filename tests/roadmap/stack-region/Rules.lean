@@ -102,7 +102,7 @@ def frames : MemM Unit := do
 
 theorem start_room : (room (.budget 0 16 0) 16 ⋆ (globals [] ⋆ unmetered)) r₀ := by
   have h := start_holds.2
-  rw [room_pos (by decide) (by decide : StackPos.Fits (.budget 0 16 0) 16)]
+  rw [room_pos (by decide) (show StackPos.Fits (.budget 0 16 0) 16 from Nat.le_refl 16)]
   exact ac_cast h (by simp only [stackStart, StackPos.tok]; ac_rfl)
 
 /-- **An operation that needs more stack than its contract declares has no total proof**: from

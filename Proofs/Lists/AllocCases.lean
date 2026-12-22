@@ -57,7 +57,9 @@ theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Optio
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
--- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
+-- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k.
+-- The stack position and room are given and `push` is sealed for the same reason.)
+seal push in
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract, with room for its stack need
 (`pushRoom`) in either stack mode. -/
@@ -66,14 +68,16 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
+seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
+  plain_of_room
+    (@push_room _ ctx vtp fns I e φ .noBudget pushRoom (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -196,7 +200,9 @@ theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Optio
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
--- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
+-- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k.
+-- The stack position and room are given and `push` is sealed for the same reason.)
+seal push in
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract, with room for its stack need
 (`pushRoom`) in either stack mode. -/
@@ -205,14 +211,16 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
+seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
+  plain_of_room
+    (@push_room _ ctx vtp fns I e φ .noBudget pushRoom (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 
@@ -335,7 +343,9 @@ theorem push_grant {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Optio
 -- (applied in explicit mode, `@` with `_` for the environment `Ext` and the implicit arguments:
 -- as an instance argument `Ext` stays a pending type-class problem while Lean matches the
 -- theorem's statement, which names `push`, so the match fails and Lean unfolds `push`'s code, on
--- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k)
+-- 0.15.2 and 0.16.0 about 780M heartbeats; as an explicit `_`, unification assigns it: about 100k.
+-- The stack position and room are given and `push` is sealed for the same reason.)
+seal push in
 /-- **`push`** takes a fee and returns a new node in front of `next`, or `error.OutOfMemory` and
 the fee back, for every allocator that meets the contract, with room for its stack need
 (`pushRoom`) in either stack mode. -/
@@ -344,14 +354,16 @@ theorem push_room {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (next : Option
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ room κ k) :=
-  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ _ _ hk next v hfit h)
+  @push_of_grant _ _ _ _ _ _ _ _ _ (@push_grant _ ctx vtp fns I e φ κ k hk next v hfit h)
 
+seal push in
 /-- **`push` in the plain mode** (`push_room` where no thread has a stack budget). -/
 theorem push_spec (next : Option Ptr) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (push ⟨ctx, vtp⟩ next v)
       (fun r => I.own ⋆ (pushed I φ next v r ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  plain_of_room (@push_room _ ctx vtp fns I e φ _ _ (Nat.le_refl _) next v hfit h)
+  plain_of_room
+    (@push_room _ ctx vtp fns I e φ .noBudget pushRoom (Nat.le_refl _) next v hfit h)
 
 /-! ## `freeAll` -/
 
