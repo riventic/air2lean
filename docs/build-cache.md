@@ -110,8 +110,9 @@ The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are on
 `.lake/build/lib/lean`, where proof receipts reject untracked compiled modules. Converted so far:
 `alloc-arena`, `alloc-fba`, `alloc-translated`, `lists-fba` (and the two `interfaces` modules it
 imports), the architecture-audit claim fixtures, the claim-strength fixtures
-(`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness` and
-`try-pointers/lifetimes`; the other checks still elaborate with `lake env lean`.
+(`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness`,
+`try-pointers/lifetimes`, `interfaces` and `callbacks`; the other checks still elaborate with
+`lake env lean`.
 
 `scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files:
 
@@ -119,15 +120,17 @@ imports), the architecture-audit claim fixtures, the claim-strength fixtures
 | --- | --- |
 | `fixtures.py build [TARGET...]` | `lake build` of fixture libraries or modules (no target: every library) in the package, through `cas.py run`. Lake also builds the root-package modules they import, into the root `.lake/build`. |
 | `fixtures.py audit M... [--declaration NAME]...` | `scripts/assumptions.py --no-build --all-declarations` over the built modules: the axioms come from the compiled environment, with kernel replay (`leanchecker`), not from a message log. Fails unless every theorem of the modules uses only `propext`, `Classical.choice`, `Quot.sound`, no declaration depends on `sorry`, the report has no violation in the modules (an axiom, opaque or unsafe declaration outside the policy, a float-semantics label issue), every named declaration exists in them, and each reaches only the standard axioms in the extractor's dependency graph (a definition whose value carries proofs, such as `AllocFba.FBA.ledger`, is checked like a theorem); every audited fixture module is the Lake-built olean. The extractor's driver (a file that runs the compiled extractor `.lake/build/bin/assurance`) is built by Lake (`assumptions.py --extract-in`, in the generated workspace `tests/roadmap/.lake/extraction`, which requires the package): its trace (the driver's text with the extractor's SHA-256, each audited module's trace, the toolchain) decides when the extraction runs again, and an unchanged one replays the build's stored log, which carries the report. The policy, the kernel replay and the freshness checks run on every audit. |
-| `fixtures.py mutant NAME --src DIR --fails M [--expect TEXT]...` | a negative check: DIR is the fixture's sources with one mutation, built as a workspace of its own (`tests/roadmap/.lake/mutants/NAME`). `lake build M` must fail on M itself: Lake's list of failed targets is exactly M, an error is located in M's source, and each `--expect` text occurs. A failed import, a missing module or a killed process is not a kill. |
+| `fixtures.py mutant NAME --src DIR --fails M [--expect TEXT]... [--messages FILE]` | a negative check: DIR is the fixture's sources with one mutation, built as a workspace of its own (`tests/roadmap/.lake/mutants/NAME`). `lake build M` must fail on M itself: Lake's list of failed targets is exactly M, an error is located in M's source, and each `--expect` text occurs. A failed import, a missing module or a killed process is not a kill. `--messages FILE` writes the output with Lean's own locations (`PATH:LINE:COL: error: ...`), for a check that requires the error in a named theorem. |
+| `fixtures.py workspace NAME --src DIR [M...]` | the positive counterpart: DIR is the fixture's sources with some modules replaced (another Zig version's translation under the same module names), built in `tests/roadmap/.lake/workspaces/NAME`; every module (or each M) must build. |
+| `fixtures.py axioms [--workspace NAME] M...` | every constant of the built modules uses only `propext`, `Classical.choice`, `Quot.sound` (`collectAxioms`, the source of `#print axioms`); fails unless the modules are up to date. `audit` adds the kernel replay and the policy. |
 | `fixtures.py instance PRIMARY --subst OLD=NEW... [--write]` | a module stated once for several Zig versions or targets: the instance is PRIMARY with each OLD name component (`V0_17_1`) replaced by NEW, in its text and its path. Fails unless the committed instance is that text byte for byte (`--write` writes it). |
-| `fixtures.py run OUTDIR M:DECL...` | runs each `IO Unit` DECL of a built module M in one `lean --run` of the package, its output to `OUTDIR/DECL.txt`; fails unless the modules are up to date in Lake's trace (`lake build --no-build`) |
+| `fixtures.py run [--workspace NAME] OUTDIR M:DECL...` | runs each `IO Unit` DECL of a built module M in one `lean --run` of the package, its output to `OUTDIR/DECL.txt`; fails unless the modules are up to date in Lake's trace (`lake build --no-build`) |
 | `fixtures.py files` | the package's module files (`lean-deps.py` does not treat them as standalone files) |
 
 **Reuse is Lake's trace, nothing else.** A module is elaborated again exactly when its trace
 changes: its source, the compiled artifacts of its imports (fixture or root-package modules), the
 toolchain, the options, the module and package names. A check that runs again on an unchanged tree
-elaborates nothing; an edit to a proof file, to an imported `ZigLean` module or to a retained
+elaborates only the modules that must fail (below); an edit to a proof file, to an imported `ZigLean` module or to a retained
 translation rebuilds that module, and every module above it whose import's compiled output
 changed (a comment that leaves the `.olean` as it was rebuilds the edited module alone). Measured
 (2026-10-19): a theorem added to `ZigLean/Sep/Alloc/Wrappers.lean` rebuilt it and
@@ -148,7 +151,9 @@ module names and namespaces (`NanBits.V0_16_0.Gen`, `NanBits.V0_16_0.Model`): tw
 modules cannot share a workspace, and distinct namespaces let one audit load every version. The
 model is written once, for the newest version; the check requires every other version's module to
 be that file with the version name replaced (`fixtures.py instance`), so no version's theorems can
-drift. A model's `main` (the lines compared with native output) runs from the built modules
+drift. A fixture whose other versions' translations are not retained (`interfaces`, `callbacks`)
+translates them afresh under the module names of the first and builds each version in its own
+`workspace`, with the hand-written modules unchanged. A model's `main` (the lines compared with native output) runs from the built modules
 (`fixtures.py run`), not by elaborating the file again.
 
 **Mutants** are other files: copying the fixture's modules with one changed keeps every module
@@ -156,7 +161,8 @@ name, and a workspace of their own keeps the two apart (in one workspace Lake wo
 one of two same-named modules). The mutant workspace has the package name `fixtures`, which is
 part of a module's trace: an unchanged copy has the fixture module's trace (an artifact-cache
 hit), the mutated module and its dependents have their own. A failing build is never cached, so
-the module that must fail is elaborated on every run.
+the module that must fail is elaborated on every run: a second run of an unchanged check costs
+its negative checks.
 
 **Module names are unique by check.** Lake builds only one of two modules with the same name in
 two libraries and reports success for both (seen with Lake 4.34: the second library's
@@ -181,8 +187,9 @@ uses 'sorry'` (a `sorry` in an `example` never reaches the `.olean`), which a La
 does not show. It loads the native code Lake would load for the file's import closure
 (`lake setup-file` with the closure's Lake imports, `--load-dynlib`), so a heartbeat budget the
 Lake build meets is met there too. The remaining `lake env
-lean` run in these checks is the audit driver of `assumptions.py`, which loads oleans and runs no
-tactic (`maxHeartbeats 0`).
+lean` runs in these checks are the drivers of `assumptions.py` and `fixtures.py`, which load oleans
+and run no tactic, and in `interfaces` three files outside the package: `KindsPadBytes.lean`
+(`--run`), `ListHeader.lean` and `container-contracts/Clients.lean`.
 
 **Builds in parallel.** Lake has no build lock. `scripts/full-build.sh` builds every fixture
 library once before the parallel fixture checks, so their `lake build` calls find the modules
