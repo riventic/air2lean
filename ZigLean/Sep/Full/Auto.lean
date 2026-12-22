@@ -2029,6 +2029,12 @@ def congrArgs (x y : Expr) (prove : Expr → Expr → TacticM (Option Expr)) : T
     return some pf
   catch _ => s.restore; return none
 
+/-- A number that the arithmetic solver reads by its operator, not as an atom. -/
+def isArithApp (x : Expr) : Bool :=
+  x.getAppFn.constName?.any fun c => c ∈ [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv,
+    ``HMod.hMod, ``HPow.hPow, ``Neg.neg, ``OfNat.ofNat, ``Nat.cast]
+
+mutual
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
 (`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`). -/
@@ -2040,14 +2046,26 @@ partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Op
     let m ← mkFreshExprMVar (← mkEq x y)
     if ← arithCore m.mvarId! (quick := true) (cases := cases) then return some (← instantiateMVars m)
     -- a number that the solver reads as opaque (an item `vs[i]`, `f n`) is an application too
-    if x.getAppFn.constName?.any fun c => c ∈ [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv,
-        ``HMod.hMod, ``HPow.hPow, ``Neg.neg, ``OfNat.ofNat, ``Nat.cast] then return none
+    if isArithApp x then return none
+  congrApp x y fuel cases
+
+/-- `x = y` for two applications of one function, equal argument by argument (`congrEq`). The solver
+reads a conversion between numbers by its argument, so where it has failed on the converted numbers
+it is not asked again about the arguments. -/
+partial def congrApp (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
+  if fuel == 0 then return none
   let (fx, fy) := (x.getAppFn, y.getAppFn)
   -- (one constant, or one local function: a caller's predicate `tok : Ptr → … → FAssn`)
   unless (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
       x.getAppNumArgs == y.getAppNumArgs do return none
   unless ← isDefEq fx fy do return none
-  congrArgs x y fun a b => congrEq a b (fuel - 1) cases
+  let conversion := fx.constName?.any fun c =>
+    c ∈ [``BitVec.ofNat, ``BitVec.ofInt, ``BitVec.toNat, ``BitVec.toInt, ``Int.toNat]
+  congrArgs x y fun a b =>
+    if !conversion then congrEq a b (fuel - 1) cases
+    else if isArithApp a then return none
+    else congrApp a b (fuel - 1) cases
+end
 
 /-- Close a goal that is not arithmetic by a hypothesis that is not arithmetic either, equal to
 it up to arithmetic in the arguments (`I.fits (n + 1) 0` for `I.fits x.toNat 0` with
@@ -2256,11 +2274,9 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if ← arithCore g quick cases (speculative := speculative) then return []
   -- a word equation between items of an array (`vs[i] = vs[j]`): the solver reads no items
   if let some (ty, x, y) := t.eq? then
-    unless quick do
-      if (← whnfR ty).isAppOfArity ``BitVec 1 && !t.hasExprMVar then
-        let s ← saveState
-        if let some e ← congrEq x y (cases := cases) then g.assign e; return []
-        s.restore
+    unless quick || isArithApp x || t.hasExprMVar do
+      if (← whnfR ty).isAppOfArity ``BitVec 1 then
+        if let some e ← congrApp x y (cases := cases) then g.assign e; return []
   unless quick do
     if ← closeWith g (← `(tactic| fsym_fact)) then return []
     if ← assumptionEq g cases then return []
