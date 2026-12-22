@@ -3788,6 +3788,20 @@
       },
       "block_sha256": "b08c9ca94756254b6476b79e3cb5ac6b599cf4d5c198d36d9720abd7f1f0c88f"
     },
+    "tests/roadmap/cond-start/mutations.py#condition-start-any-waiter": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-start/check.sh"
+      },
+      "block_sha256": "d68d9e37480d4828f72202b74ae77add85ef83ff05f77c7d5b63904ac434bed0"
+    },
+    "tests/roadmap/cond-start/mutations.py#rwlock-reader-clause-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-start/check.sh"
+      },
+      "block_sha256": "d68d9e37480d4828f72202b74ae77add85ef83ff05f77c7d5b63904ac434bed0"
+    },
     "tests/roadmap/deadline-cases/mutations.py#boundary-solves-at-deadline": {
       "killed_by": {
         "kind": "check",
