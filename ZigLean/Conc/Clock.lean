@@ -1708,6 +1708,11 @@ theorem FStepIn.acq (hc : m.current < m.clocks.size) (c : VClock) :
 theorem FStepIn.leaveSc (b : Bool) : FStepIn hF m (m.leaveSc b) hR :=
   .of_same (fun _ h => h) (hsc := Mem.onSc_scOffIf rfl)
 
+/-- The record of the addresses that threads off the SC order freed (`Mem.dirtyFree`) is no part of
+the step relation. -/
+theorem FStepIn.freed (d : Array (Nat × Nat)) : FStepIn hF m { m with dirtyFree := d } hR :=
+  .of_same fun _ h => h
+
 /-- The kernel's compare of a futex word that has no byte of the frame. -/
 theorem FStepIn.kernelCompare {b : BlockId} {o : Nat}
     (hoff : ∀ x, o ≤ x → x < o + 4 → hF (b, x) = none) : FStepIn hF m (m.kernelCompare b o) hR :=

@@ -1468,7 +1468,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   cases hb'
   refine ⟨rfl, ?_⟩
   refine WP.bind (WP.liftMem (fun e he => (free_noErr (b := 0)
-    (m := { m₁₂ with blocks := m₁₂.blocks.set! 1 { blk' with live := false } }) (by
+    (m := m₁₂.afterFree 1 blk') (by
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]; rw [hb₁₂]; simpa using hblk₀)
     hl₀ (hcl.freeRaces _ _) (by rw [hkc₀]; nofun) e he).elim) fun _ m₁₄ hfr' => ?_)
   obtain ⟨b'', blk'', hb'', hblk'', rfl⟩ := free_ok hfr'

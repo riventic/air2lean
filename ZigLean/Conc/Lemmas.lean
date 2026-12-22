@@ -482,7 +482,7 @@ theorem alloc_ok {m m' : Mem} {kind : BlockKind} {size align : Nat} {q : Ptr}
 theorem free_ok {m m' : Mem} {p : Ptr} {x : Unit}
     (h : ((free p).run m).run = some (.ok (x, m'))) :
     ∃ b blk, p.block = some b ∧ m.blocks[b]? = some blk ∧
-      m' = { m with blocks := m.blocks.set! b { blk with live := false } } := by
+      m' = m.afterFree b blk := by
   unfold free at h
   obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg

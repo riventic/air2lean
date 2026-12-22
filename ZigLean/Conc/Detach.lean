@@ -374,7 +374,7 @@ theorem frame_exit_kills {b : BlockId} (h : ((free ⟨some b, 0⟩).run m).run =
       some (.error .illegal)) := by
   obtain ⟨b', blk, hb', hblk, rfl⟩ := free_ok h
   cases hb'
-  have hdead : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).blocks[b]? =
+  have hdead : (m.afterFree b blk).blocks[b]? =
       some { blk with live := false } := by
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt
       (Array.getElem?_eq_some_iff.mp hblk).1]

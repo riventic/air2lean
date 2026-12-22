@@ -571,6 +571,9 @@ structure Mem where
   /-- `(t, b, o)`: thread `t` compared the futex word at offset `o` of block `b` with its newest
   value (`Thread.futexWait`), so a write of the word by another thread runs after that compare. -/
   compared : Array (ThreadId × BlockId × Nat) := #[]
+  /-- The address ranges `(address, bytes)` that threads off the SC order freed. A thread whose new
+  block reuses one runs after that free (`Mem.reusesDirty`). -/
+  dirtyFree : Array (Nat × Nat) := #[]
   /-- The step count (`Zig.tick`): one per loop-body run and per entry into a function of a
   recursive call group (`docs/sep-full-state.md` §Step ticks). An observation of the run only: no
   native counterpart, no other primitive reads or writes it, and it never fails (SEM-05). -/
@@ -801,9 +804,20 @@ variable (m : Mem) (b : Bool)
 @[simp] theorem Mem.leaveSc_arbitraryNext : (m.leaveSc b).arbitraryNext = m.arbitraryNext := rfl
 @[simp] theorem Mem.leaveSc_os : (m.leaveSc b).os = m.os := rfl
 @[simp] theorem Mem.leaveSc_compared : (m.leaveSc b).compared = m.compared := rfl
+@[simp] theorem Mem.leaveSc_dirtyFree : (m.leaveSc b).dirtyFree = m.dirtyFree := rfl
 @[simp] theorem Mem.leaveSc_ticks : (m.leaveSc b).ticks = m.ticks := rfl
 
 end
+
+/-- `Mem.dirtyFree` after the current thread frees the `n` bytes at address `A`. -/
+def Mem.freedRange (m : Mem) (A n : Nat) : Array (Nat × Nat) :=
+  if m.onSc m.current then m.dirtyFree else m.dirtyFree.push (A, n)
+
+/-- A new block of `n` bytes at address `A` reuses bytes that a thread off the SC order freed. The
+free happens before the allocation (C11 7.22.3), as the end of a thread does before its join, so
+the allocating thread leaves the SC order with it. -/
+def Mem.reusesDirty (m : Mem) (A n : Nat) : Bool :=
+  m.dirtyFree.any fun (B, k) => decide (A < B + k) && decide (B < A + n)
 
 /-- An access of the kind `kind` to the `n` bytes at offset `o` of block `b` is an atomic write of
 bytes in which another thread compared a futex word (`Mem.compared`). The compare read an older
@@ -1184,7 +1198,8 @@ def Mem.afterAlloc (m : Mem) (kind : BlockKind) (size align : Nat) : Mem :=
     blocks := m.blocks.push
       { bytes := Array.replicate size .undef, align, kind, live := true,
         addr := m.allocAddr kind size align }
-    stacks := m.stacksAfterAlloc kind size align }
+    stacks := m.stacksAfterAlloc kind size align
+    scOff := m.scOffIf (m.reusesDirty (m.allocAddr kind size align) size) }
 
 /-- A new block of `size` undefined bytes. Its id is new (`m.blocks.size`); its address is the
 placement's (`Mem.allocAddr`). The block is never placed above `Placement.addrLimit` (O-H): without
@@ -1213,6 +1228,13 @@ def Mem.freeRaces (m : Mem) (b : BlockId) (n : Nat) : Bool :=
     !VClock.le e.clock c && !VClock.le (m.clocks[e.tid]!) c &&
     !(m.threads[e.tid]?.any fun r => r.spawner == m.current && r.joined && !r.released)
 
+/-- The memory after `free` of block `b` (`blk`): the block is dead, and its addresses are in
+`Mem.dirtyFree` if the current thread is off the SC order. -/
+@[reducible] def Mem.afterFree (m : Mem) (b : BlockId) (blk : Block) : Mem :=
+  { m with
+    blocks := m.blocks.set! b { blk with live := false }
+    dirtyFree := m.freedRange blk.addr blk.bytes.size }
+
 /-- Free the block that `p` points to the start of. A dead block, an inner pointer or a `const`
 global (read-only static storage, which native code cannot free) throws `.illegal`; so does an
 end of the block that races with an access by another thread (`Mem.freeRaces`). It records
@@ -1227,7 +1249,7 @@ def free (p : Ptr) : MemM Unit := do
     | some blk =>
       if blk.live ∧ p.off = 0 ∧ blk.kind ≠ .constGlobal then
         if m.freeRaces b blk.bytes.size then throw .illegal
-        else set { m with blocks := m.blocks.set! b { blk with live := false } }
+        else set (m.afterFree b blk)
       else throw .illegal
     | none => throw .illegal
 

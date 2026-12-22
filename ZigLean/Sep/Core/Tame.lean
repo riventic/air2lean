@@ -215,7 +215,7 @@ theorem _root_.Zig.KMono.set_push {m m' : Mem} {b : BlockId} {blk nb x : Block}
 /-- `addrFree` survives a block's death. -/
 theorem _root_.Zig.Mem.addrFree_set_dead {m : Mem} {b : BlockId} {blk : Block} {A n : Nat}
     (h : m.addrFree A n = true) :
-    ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).addrFree A n = true := by
+    (m.afterFree b blk).addrFree A n = true := by
   unfold Mem.addrFree at h ⊢
   rw [Array.all_eq_true] at h ⊢
   intro i hi
@@ -242,7 +242,7 @@ theorem _root_.Zig.LDMono.set_dead_push {m m' : Mem} {b : BlockId} {blk x : Bloc
     (hf : M.addrFree x.addr x.bytes.size = true) (hbnd : x.addr + x.bytes.size ≤ 2 ^ 63)
     (h : m'.blocks = (m.blocks.set! b { blk with live := false }).push x) : LDMono m m' := by
   have hf' : m.addrFree x.addr x.bytes.size = true := by unfold Mem.addrFree at hf ⊢; rwa [← hM]
-  exact LDMono.trans (m₂ := { m with blocks := m.blocks.set! b { blk with live := false } })
+  exact LDMono.trans (m₂ := m.afterFree b blk)
     (LDMono.set (nb := { blk with live := false }) hb (by simp) rfl (Nat.le_refl _) rfl)
     (LDMono.push (fun _ => Mem.addrFree_set_dead hf') (fun _ => hbnd) h)
 
