@@ -193,8 +193,8 @@ theorem Of.fits (hP : T.Of P) :
     (fun _ _ _ _ _ _ _ _ _ _ _ hi _ hu hs _ _ => hu.lock hi hs (snd_upd rfl))
     (fun _ _ _ t _ hu => hu.atStop t)
     (Base.stepKeeps T _ _ fun _ _ => rfl) (Base.stepKeeps T _ _ fun _ _ => rfl)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => T.RA_un _)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => T.RB_un _)
+    (FLock.Gathers.of_R fun _ => T.RA_un _)
+    (FLock.Gathers.of_R fun _ => T.RB_un _)
 
 /-! ## The invariant's facts -/
 
