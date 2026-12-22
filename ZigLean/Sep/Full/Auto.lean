@@ -1980,11 +1980,26 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
 /-- `x = y` for two applications of one function: argument by argument, those that are not equal
 up to reducible unfolding by `prove`. An argument that others depend on may change where those are
 proofs or instances (the index of `vs[i]`, whose bound is a proof about it): they follow it, by
-the function's congruence theorem. -/
+the function's congruence theorem, which is made only for such a change (making it costs more than
+the other steps together). -/
 def congrArgs (x y : Expr) (prove : Expr → Expr → TacticM (Option Expr)) : TacticM (Option Expr) := do
   let s ← saveState
   try
     let (as, bs) := (x.getAppArgs, y.getAppArgs)
+    let params := (← getFunInfoNArgs x.getAppFn as.size).paramInfo
+    let mut plain := true
+    let mut pf ← mkEqRefl x.getAppFn
+    for (a, b) in as.zip bs, i in [0:as.size] do
+      if ← withReducibleAndInstances (isDefEq a b) then
+        pf ← mkCongrFun pf a
+      else if params[i]?.all (·.hasFwdDeps) then
+        plain := false
+        break
+      else
+        let some e ← prove a b | s.restore; return none
+        pf ← mkCongr pf e
+    if plain then return some pf
+    s.restore
     let some thm ← mkCongrSimp? x.getAppFn (maxArgs? := some as.size) | s.restore; return none
     unless thm.argKinds.size == as.size do s.restore; return none
     let mut pf := thm.proof
