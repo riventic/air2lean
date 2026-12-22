@@ -1230,14 +1230,26 @@ partial def arithAtoms (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet E
         | none => acc.insert e
     | _ => acc.insert e
 
-/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively), and those
-without atoms. All facts for a goal without atoms (`False`: a refutation of the context, which is
-how an unreachable branch is closed; a side goal on an unreachable path whose contradiction does
-not touch its atoms is left to that refutation). -/
+/-- `e` with the in-bounds proof of every item read `c[i]'h` replaced by one constant, for a
+comparison of terms only (the result is ill-typed). `omega` compares its atoms up to proof
+irrelevance, so two reads of one item with different proofs are one atom to it. -/
+partial def eraseReadProofs (e : Expr) : Expr :=
+  e.replace fun
+    | .app f _ => if f.isAppOfArity ``GetElem.getElem 7 then
+        some (.app (mkAppN f.getAppFn (f.getAppArgs.map eraseReadProofs)) (mkConst ``True.intro))
+      else none
+    | _ => none
+
+/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively; an item read
+is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without atoms. All facts
+for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
+is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
+to that refutation). -/
 def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) := Id.run do
-  let mut seen := arithAtoms ty
+  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
+  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
   if seen.isEmpty then return facts
-  let fa := facts.map fun (_, t) => (arithAtoms t).toArray
+  let fa := facts.map fun (_, t) => atoms t
   let mut used := Array.replicate facts.size false
   let mut changed := true
   while changed do
@@ -1860,11 +1872,12 @@ where
         if used.contains i || cur.expr == l || (cur.expr.find? (· == l)).isNone then continue
         let mot ← withLocalDeclD `z (← inferType l) fun z => do
           mkLambdaFVars #[z] (cur.expr.replace fun y => if y == l then some z else none)
-        -- (a dependent position, a width `BitVec w`, does not take another term)
-        unless ← isTypeCorrect mot do continue
-        let e' := (mkApp mot r).headBeta
-        let pf ← mkExpectedTypeHint (← mkCongrArg mot h) (← mkEq cur.expr e')
-        cur ← cur.mkEqTrans { expr := e', proof? := some pf }
+        let next? ← if ← isTypeCorrect mot then do
+            let e' := (mkApp mot r).headBeta
+            pure (some { expr := e', proof? := some (← mkExpectedTypeHint (← mkCongrArg mot h) (← mkEq cur.expr e')) })
+          else rewriteDep? cur.expr l r h
+        let some next := next? | continue
+        cur ← cur.mkEqTrans next
         used := used.push i; step := true; break
       unless step do break
     if used.isEmpty then return none
@@ -1874,6 +1887,16 @@ where
     if res.expr == t then return none
     let some pf := res.proof? | return none
     return some (← mkExpectedTypeHint pf (← mkEq t res.expr))
+  /-- `e` with `r` for `l` (`h : l = r`) where a proof in `e` mentions `l` (the index of an item
+  read `c[l]'p`): by `simp`'s congruence, which carries the proof over. `none` where nothing
+  changes: any other dependent position, a width `BitVec w`, does not take another term. -/
+  rewriteDep? (e l r h : Expr) : MetaM (Option Simp.Result) := do
+    -- (a side that contains the other would be rewritten again)
+    if (r.find? (· == l)).isSome then return none
+    let thms ← ({} : SimpTheorems).add (.other `atomCongr) #[] h
+    let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+    let (res, _) ← fsimp e ctx
+    return if res.expr == e || res.proof?.isNone then none else some res
 
 /-- `e` with the reducible aliases of `Nat` and `Int` (`ThreadId`) as those types: `omega` reads
 an order or a numeral only at `Nat` or `Int` itself (`t < m.threads.size` of a `t : ThreadId`). -/
@@ -4512,7 +4535,15 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
       catch ex => trace[fsym] "injection: {ex.toMessageData}"
       s.restore
     if l.isFVar || r.isFVar then
-      if let some g' ← substRecorded g h l r then return g'
+      -- (a local that becomes a constructor: the facts that match on it, a loop's exit post by
+      -- its exit, reduce and are split again, as after `substCtor`)
+      let (x, v) := if l.isFVar then (l, r) else (r, l)
+      let fs ← if ← isCaseCtorApp v then
+          (← getPropHyps).filterM fun d => do
+            let some m ← matchMatcherApp? (← instantiateMVars (← d.getType)).consumeMData | return false
+            return m.discrs.contains x
+        else pure #[]
+      if let some g' ← substRecorded g h l r then return ← destructAll g' fs
     if let some g' ← substCtor g h l r then return g'
     if let some g' ← etaProj g l r then return g'
     return g

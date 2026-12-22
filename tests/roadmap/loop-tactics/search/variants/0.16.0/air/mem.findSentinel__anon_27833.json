@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.findSentinel__anon_513",
+ "name": "mem.findSentinel__anon_27833",
  "module": "std",
  "src": {
   "file": "mem.zig",

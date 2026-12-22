@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...7.2-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,14 +43,14 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "mem.findSentinel__anon_17435",
+ "name": "mem.findSentinel__func_695",
  "module": "std",
  "src": {
   "file": "mem.zig",
   "module": "std",
-  "decl_line": 1127
+  "decl_line": 1195
  },
- "instance_key": "583bd97c811cb416823501802aaa1f10e050af7812a8444a10022d00f7ffa611",
+ "instance_key": "bffb17295bb9d08ed75a462579f18660703165d38bae8d71c4716656508448a4",
  "params": [
   0
  ],
@@ -83,7 +83,7 @@
   },
   {
    "id": 3,
-   "tag": "bitcast",
+   "tag": "ptr_cast",
    "ty": 4,
    "args": [
     {
@@ -368,12 +368,11 @@
    "size": "many",
    "const": true,
    "child": 8,
-   "ptr_align": 1,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
    "sentinel": true,
-   "sentinel_byte": "0",
    "host_size": 0,
    "abi_size": 8,
    "abi_align": 8
@@ -440,7 +439,7 @@
    "size": "one",
    "const": true,
    "child": 8,
-   "ptr_align": 1,
+   "ptr_align": 4,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -452,9 +451,9 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "bool",

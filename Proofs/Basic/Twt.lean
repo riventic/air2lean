@@ -3,7 +3,7 @@ import Proofs.Basic.Proofs
 /-!
 # Proof about `examples/basic/basic.zig`'s `totalWeightedTardiness`
 
-`tPre jobs k` is the sum of the first `k` job durations (like `psum`, for `Job.duration`).
+`tPre jobs k` is the sum of the first `k` job durations.
 `wt jobs k` is the weighted tardiness of job `k`, given the jobs before it set the start time.
 `twtPre jobs k` is the sum of `wt` over the first `k` jobs.
 -/

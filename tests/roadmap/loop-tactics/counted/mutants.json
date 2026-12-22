@@ -123,5 +123,95 @@
   "in": [
    "upNe_exact"
   ]
+ },
+ {
+  "name": "stride-overshoot-dropped",
+  "def": "blocks.loop5.inv",
+  "old": "(s.i.toNat = s0.i.toNat ∨ s.i.toNat < p1.toNat + 4) ∧",
+  "new": "True ∧",
+  "in": [
+   "blocks_total"
+  ]
+ },
+ {
+  "name": "stride-residue-dropped",
+  "def": "above.loop4.inv",
+  "old": "(s.i.toNat - s0.i.toNat) % 16 = 0 ∧",
+  "new": "True ∧",
+  "in": [
+   "above_total"
+  ]
+ },
+ {
+  "name": "stride-residue-wrong",
+  "def": "blocks.loop5.inv",
+  "old": "(s.i.toNat - s0.i.toNat) % 4 = 0 ∧",
+  "new": "(s.i.toNat - s0.i.toNat) % 8 = 0 ∧",
+  "in": [
+   "blocks_total"
+  ]
+ },
+ {
+  "name": "stride-no-wrap-strict",
+  "def": "roundUp.loop5.inv",
+  "old": "p0.toNat + p1.toNat ≤ 2 ^ 64⟫",
+  "new": "p0.toNat + p1.toNat < 2 ^ 64⟫",
+  "in": [
+   "roundUp_total"
+  ]
+ },
+ {
+  "name": "stride-cap-strict",
+  "def": "chunksOf.loop5.inv",
+  "old": "0 < p1.toNat ∧",
+  "new": "1 < p1.toNat ∧",
+  "in": [
+   "chunksOf_total"
+  ]
+ },
+ {
+  "name": "stride-measure-halved",
+  "def": "blocks.loop5.meas",
+  "old": "(p1.toNat - s.i.toNat + 3) / 4",
+  "new": "(p1.toNat - s.i.toNat + 3) / 8",
+  "in": [
+   "blocks_total"
+  ]
+ },
+ {
+  "name": "stride-last-chunk-uncounted",
+  "def": "chunks.loop5.inv",
+  "old": "((s.i.toNat - s0.i.toNat + 15) / 16)⟫",
+  "new": "((s.i.toNat - s0.i.toNat) / 16)⟫",
+  "in": [
+   "chunks_total"
+  ]
+ },
+ {
+  "name": "stride-exit-short",
+  "def": "chunks.loop5.post",
+  "old": "r.2.i.toNat = p1.toNat ∧",
+  "new": "r.2.i.toNat < p1.toNat ∧",
+  "in": [
+   "chunks_total"
+  ]
+ },
+ {
+  "name": "stride-down-exit",
+  "def": "rest.loop4.post",
+  "old": "r.2.r.toNat < 8 ∧",
+  "new": "r.2.r.toNat < 7 ∧",
+  "in": [
+   "rest_total"
+  ]
+ },
+ {
+  "name": "stride-credit-count",
+  "def": "blocks.loop5.credits.inv",
+  "old": "n = (p1.toNat - s.i.toNat + 3) / 4⟫",
+  "new": "n = (p1.toNat - s.i.toNat) / 4⟫",
+  "in": [
+   "blocks_exact"
+  ]
  }
 ]

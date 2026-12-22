@@ -79,7 +79,7 @@
    "ty": 1,
    "callee": {
     "ty": 3,
-    "func": "mem.len__func_557",
+    "func": "mem.len__func_555",
     "module": "std",
     "instance_key": "7a568c628d231bf1097ee9a22d9ec5abdafd3ba376fe8d18f718a56afb06a163",
     "noreturn": false
