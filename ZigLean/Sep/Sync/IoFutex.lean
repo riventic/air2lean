@@ -109,15 +109,14 @@ structure IoFutexImpl (Tgt : Type) where
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
     L.ph g = .out → m.current = t → waitPre t (L.part g) → P.inv (upd G t g) m →
-    (∀ G₁ m₁ (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
-      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁ with os := o }) →
+    (∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o }) →
     (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
       P.inv (upd G₁ t (K.pl.set g p)) m₁) →
     (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
       W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      (∃ c, ∃ v : BitVec 32, ((atomicLoadAt c .relaxed 4 W.ptr).run m₁).run =
-        some (.ok (v, m'))) →
+      W.Run m₁ m' →
       (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
         FStepIn hF m₁ m') →
       (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →

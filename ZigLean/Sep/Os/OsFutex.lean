@@ -240,20 +240,54 @@ theorem futexWake_pos {p : FutexKey} {n : Option Nat} (hn : ∀ k, n = some k �
 theorem takeInterrupt_run (m : Mem) :
     ((takeInterrupt.run m).run = some (.ok (m.os.interrupts.contains m.current,
       if m.os.interrupts.contains m.current then
-        { m with scOff := m.scOffIf true, os := { m.os with interrupts := m.os.interrupts.erase m.current } }
+        { m.leaveSc true with
+          os := { m.os with interrupts := m.os.interrupts.erase m.current } }
       else m))) := by
   unfold takeInterrupt
   by_cases h : m.current ∈ m.os.interrupts <;>
-    simp [h, zig_unfold, ExceptT.run, set, StateT.set, MonadStateOf.set]
+    simp [h, Mem.leaveSc, zig_unfold, ExceptT.run, set, StateT.set, MonadStateOf.set]
 
-/-- `takeInterrupt` changes at most the OS state and never consumes a clock read. -/
+/-- `takeInterrupt` changes at most the OS state and whether the thread is on the SC order; it
+never consumes a clock read. -/
 theorem takeInterrupt_os {m m' : Mem} {b : Bool}
     (h : (takeInterrupt.run m).run = some (.ok (b, m'))) :
-    ∃ so o, m' = { m with scOff := so, os := o } ∧ o.clockReads = m.os.clockReads := by
+    ∃ b o, m' = { m.leaveSc b with os := o } ∧ o.clockReads = m.os.clockReads := by
   rw [takeInterrupt_run] at h; cases h
   split
   · exact ⟨_, _, rfl, rfl⟩
-  · exact ⟨m.scOff, m.os, rfl, rfl⟩
+  · exact ⟨false, m.os, rfl, rfl⟩
+
+/-- **The kernel's compare** (`Os.futexWord`): an atomic read of the word (to the memory `M`),
+then the compare of the word's bytes (`Mem.kernelCompare`). -/
+theorem futexWord_ok {p : Ptr} {m m' : Mem} {v : BitVec 32}
+    (h : ((futexWord p).run m).run = some (.ok (v, m'))) :
+    ∃ M b blk o, ((atomicLoadAt 0 .relaxed 4 p).run m).run = some (.ok (v, M)) ∧
+      M.access p 4 4 = pure (b, blk, o) ∧ m' = M.kernelCompare b o := by
+  unfold futexWord at h
+  obtain ⟨v₀, M, hr, h⟩ := Conc.Proto.MemM.bind_ok h
+  obtain ⟨M', M₁, hg, h⟩ := Conc.Proto.MemM.bind_ok h
+  have hg : some (Except.ok (M, M)) = some (Except.ok (M', M₁)) := hg
+  cases hg
+  obtain ⟨⟨b, blk, o⟩, M₂, ha, h₂⟩ := Conc.Proto.MemM.bind_ok h
+  dsimp only at h₂
+  obtain ⟨ha, rfl⟩ := Conc.Proto.MemM.lift_ok ha
+  obtain ⟨_, _, hm, h₃⟩ := Conc.Proto.MemM.bind_ok h₂
+  obtain rfl := Conc.Proto.modify_ok hm
+  obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.pure_ok h₃
+  exact ⟨_, _, _, _, hr, ha, rfl⟩
+
+/-- The kernel's compare does not throw if its read does not and the word stays accessible. -/
+theorem futexWord_noErr {p : Ptr} {m : Mem}
+    (hr : ∀ e, ((atomicLoadAt (n := 32) 0 .relaxed 4 p).run m).run ≠ some (.error e))
+    (ha : ∀ v M, ((atomicLoadAt (n := 32) 0 .relaxed 4 p).run m).run = some (.ok (v, M)) →
+      ∃ x, M.access p 4 4 = pure x) (e : Error) :
+    ((futexWord p).run m).run ≠ some (.error e) := by
+  intro h
+  unfold futexWord at h
+  rcases Conc.Proto.MemM.bind_err h with h | ⟨v, M, hv, h⟩
+  · exact hr _ h
+  obtain ⟨⟨b, blk, o⟩, hx⟩ := ha v M hv
+  simp [zig_unfold, ExceptT.run, hx] at h
 
 /-! ## The return codes of the rows -/
 
@@ -401,8 +435,7 @@ theorem WP.osFutexWait {p : Ptr} {e : BitVec 32} {sh : Bool}
             t < m₃.threads.size → P.Step t (.wait p e sh) G₂ m₃ fun _ G₄ m₄ =>
               Q (if m₄.os.interrupts.contains m₄.current then .interrupted else .woken) G₄
                 (if m₄.os.interrupts.contains m₄.current then
-                  { m₄ with
-                    scOff := m₄.scOffIf true
+                  { m₄.leaveSc true with
                     os := { m₄.os with interrupts := m₄.os.interrupts.erase m₄.current } }
                   else m₄) k'))
     (hcost : P.cost = none := by first | rfl | assumption) :

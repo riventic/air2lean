@@ -44,14 +44,16 @@ precedes the actual array replacement, byte write and observation. -/
 theorem rmwM_last_eq {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block} {n : Nat}
     (hl : m.atomics[li]! = l) (hpos : pos + 1 = l.msgs.size)
     (hb : m.blocks[l.block]? = some blk) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) :
-    let m₂ := if ord.isAcq then acqM m rd.relClock else m
+    let m₁ := m.leaveSc (m.weakRead ord rd)
+    let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
     rmwM m li pos ord rd new = observeM { m₂ with
       atomics := m₂.atomics.set! li {l with msgs := l.msgs.push (rmwMsg m₂ ord rd new)},
       nextMsg := m₂.nextMsg + 1,
       blocks := m₂.blocks.set! l.block
         {blk with bytes := writeBytes blk.bytes l.off (rmwMsg m₂ ord rd new).bytes} }
       li m₂.nextMsg := by
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   have ha₂ : m₂.atomics = m.atomics := by
     simp only [m₂]
     split <;> rfl
@@ -441,17 +443,21 @@ theorem Inv.wordStep {G : ThreadId → γ} {rY : Res} {m m' : Mem}
 
 /-! ## A futex wait and a futex wake at the word -/
 
-/-- The same memory, but `current`, the futex queue and the woken threads, with ghost values `G'`
+/-- The same memory, but `current`, the futex queue, the woken threads and the SC order, with ghost values `G'`
 whose word invariant holds there and that have the same parts, resources and holders. -/
 theorem Inv.requeue {G G' : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
     (c : ThreadId) (ws : Array (ThreadId × FutexKey)) (wk : Array ThreadId)
-    (hw : L.WInv (L.pl G') { m with current := c, waiters := ws, woken := wk })
+    {so : Array ThreadId} {cp : Array (ThreadId × BlockId × Nat)}
+    (hw : L.WInv (L.pl G')
+      { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp })
     (hpart : ∀ u, L.part (G' u) = L.part (G u)) (hheld : ∀ u, L.held (G' u) = L.held (G u))
     (hholds : ∀ u, (L.ph (G' u)).held = true ↔ (L.ph (G u)).held = true)
     (hg : ∀ u, L.ph (G' u) ≠ .gone → L.ph (G u) ≠ .gone) (hR : ∀ r, L.R G r ↔ L.R G' r) :
-    L.Inv G' rX { m with current := c, waiters := ws, woken := wk } := by
+    L.Inv G' rX
+      { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp } := by
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
-  have hown : L.own G' { m with current := c, waiters := ws, woken := wk } = L.own G m := by
+  have hown : L.own G'
+    { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp } = L.own G m := by
     funext u; unfold FLock.own; rw [hpart, hheld]; rfl
   have hfree := free_iff_of (L := L) hholds
   refine ⟨hw, ⟨rL, ?_, hLoff, hLX, fun hF' => ?_, fun h => hnF fun h' => h (hfree.mpr h')⟩,
@@ -459,12 +465,22 @@ theorem Inv.requeue {G G' : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G 
     fun u hu => by rw [hheld]; exact hi.idle u (held_false_of_iff (hholds u) hu),
     fun u hu => by rw [hheld]; exact (hR _).mp (hi.res u ((hholds u).mp hu))⟩
   · rw [hown]
-    have : LockWord.wordR L.toLockWord { m with current := c, waiters := ws, woken := wk } =
+    have : LockWord.wordR L.toLockWord
+      { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp } =
         L.wordR m := rfl
     rw [this]; exact ho.keep rfl rfl rfl rfl rfl
   · obtain ⟨h1, h2⟩ := hF (hfree.mp hF')
     exact ⟨(hR _).mp h1, (h2.weaken hg).mono rfl rfl rfl (fun _ => VClock.le_refl _)
       fun e he => .inl he⟩
+
+/-- The kernel's compare of a futex word by the current thread `t` at bytes of the protocol's own
+rest: the lock's invariant holds (`Inv.recordX`). -/
+theorem Inv.compareX {G : ThreadId → γ} {rX : Res} {m : Mem} {t : ThreadId} {b : BlockId} {o : Nat}
+    (hi : L.Inv G rX m) (hc : m.current = t) (ht : t < m.threads.size) (hb : b < m.blocks.size)
+    (hX : ∀ x, o ≤ x → x < o + 4 → rX.heap (b, x) ≠ none) : L.Inv G rX (m.futexCompare b o) :=
+  have hr := hi.recordX (k := .atomicRead) (n := 4) (by decide) hc ht hb (by decide) hX
+  hr.requeue _ _ _ (hr.w.sc _ _) (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl) (fun _ h => h)
+    (fun _ => Iff.rfl)
 
 /-- Thread `t`, which does not hold the lock, goes to `out` at a stop (`current := t`) where the
 word's invariant holds with `t` at `out`. -/
@@ -529,8 +545,7 @@ theorem Inv.waitOff {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Mem
   have ha' : m.access W.ptr 4 4 = pure (bid, blk, o) := ha
   rw [ha₀] at ha'; cases ha'
   have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
-    (hi.cur t).recordX (by decide) rfl ht hWb (by decide)
-      (fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩)
+    (hi.cur t).compareX rfl ht hWb fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
   · simp only [↓reduceIte] at hw ⊢
     exact hiR.requeue t _ _ hw (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl) (fun _ h => h)
@@ -560,8 +575,7 @@ theorem Inv.waitNest {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Me
   have ha' : m.access W.ptr 4 4 = pure (bid, blk, o) := ha
   rw [ha₀] at ha'; cases ha'
   have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
-    (hi.cur t).recordX (by decide) rfl ht hWb (by decide)
-      (fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩)
+    (hi.cur t).compareX rfl ht hWb fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
   · exact hiR.requeue t _ _ hw (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl) (fun _ h => h)
       (fun _ => Iff.rfl)
@@ -1041,6 +1055,11 @@ theorem Ok.fields_native {m m' : Mem} (hw : W.Ok m A) (hb : m'.blocks = m.blocks
     W.Ok m' A ∧ W.hist m' = W.hist m :=
   hw.fields_size hb ha hf (congrArg Array.size ht) hcl
 
+/-- The kernel's compare of a futex word keeps every word's validity and history. -/
+theorem Ok.kernelCompare {m : Mem} {b : BlockId} {o : Nat} (hw : W.Ok m A) :
+    W.Ok (m.kernelCompare b o) A ∧ W.hist (m.kernelCompare b o) = W.hist m :=
+  hw.fields_native rfl rfl rfl rfl fun _ => VClock.le_refl _
+
 /-- Recording an access apart from the word preserves its validity and history.
 The footprint and clocks are checked directly, for every access kind and word width. -/
 theorem Ok.record_apart_native {m : Mem} {b o len : Nat} {k : AccessKind} (hw : W.Ok m A)
@@ -1238,13 +1257,9 @@ theorem Ok.read_native {m m₁ : Mem} {t li pos : Nat} {l : ALoc} {ord : AtomicO
       omega
   · rw [hist_get hl hlt]
     simp only [ent]
-    unfold loadM; simp only [hq, ↓reduceIte]
-    rw [← hc₁]
-    simp only [acqM, observeM]
-    rw [Proto.getElem!_set!_ite]
-    simp only [true_and, hcs₁, ↓reduceIte]
-    rw [← getElem!_pos l.msgs _ hlt]
-    exact VClock.le_merge_right _ _
+    rw [← getElem!_pos l.msgs _ hlt, loadM, if_pos hq, ← hc₁]
+    exact (congrArg (VClock.le _) (Proto.acqM_clock
+      ((observeM m₁ li (l.msgs[pos]!).id).leaveSc _) _ hcs₁)).trans (VClock.le_merge_right _ _)
 
 /-- All completed loads expose their actual value, floor, acquire, history and validity facts
 without a legacy operation premise or conclusion. -/
@@ -1264,11 +1279,12 @@ theorem Ok.load_native {m m' : Mem} {t c : Nat} {ord : AtomicOrder} {v : BitVec 
   have hs := prepare_fstep (hF := fun _ => none) hw (by rw [hc, hcs]; exact ht)
     (fun _ _ _ => rfl) hp
   have hl0 := (loc_get hl).2.2
-  have hlt := loadOpts_lt hpos
+  obtain ⟨_, hj⟩ := loadOpts_read hpos
+  have hlt := readOpts_lt hj
   rw [hl0] at hlt hv
   rw [hl0]
   have hct : t < m₁.clocks.size := by rw [hs.size, hcs]; exact ht
-  obtain ⟨hfloor, hacq, hh, hw'⟩ := hw₁.read_native (ord := ord) hl hc hs hct hlt (floor_le hpos)
+  obtain ⟨hfloor, hacq, hh, hw'⟩ := hw₁.read_native (ord := ord) hl hc hs hct hlt (floor_le hj)
   exact ⟨pos, by rw [← hh₁, hist_size hl]; exact hlt,
     by rw [← hh₁]; exact val_of hl hlt hv,
     by rw [← hh₁]; exact hfloor, by rw [← hh₁]; exact hacq,
@@ -1522,7 +1538,8 @@ theorem rmwM_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
   have hl0 := (loc_get hl).2.2
   obtain ⟨hlb, hlo'⟩ := loc_at hl
   let rd := (m.atomics[li]!).msgs[pos]!
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   let msg := rmwMsg m₂ ord rd new
   let M := rmwM m li pos ord rd new
   have h2 : m₂.atomics = m.atomics ∧ m₂.blocks = m.blocks ∧
@@ -1577,10 +1594,11 @@ theorem Ok.rmwAt_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrde
       (rmwM_fstep (pos := l.msgs.size - 1) hl hlen (by omega) hct hrec
         ⟨blk, hb⟩ (fun _ _ _ => rfl) ord new)
   let rd := l.msgs[l.msgs.size - 1]!
-  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
+  let m₀ := m₁.leaveSc (m₁.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₀ rd.relClock else m₀
   have h2 : m₂.atomics = m₁.atomics ∧ m₂.blocks = m₁.blocks ∧
       m₂.footprint = m₁.footprint ∧ m₂.current = m₁.current := by
-    simp only [m₂]; split <;> simp [acqM]
+    simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
   obtain ⟨ha₂, hb₂, hf₂, hc₂⟩ := h2
   have hl₂ : m₂.atomics[li]! = l := by rw [ha₂]; exact hl0
   have hblk₂ : m₂.blocks[(m₂.atomics[li]!).block]? = some blk := by
@@ -1664,8 +1682,8 @@ theorem Ok.rmwAt_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrde
     rw [hist_loc hl, hk, getElem!_pos _ _ (by simp; omega)]
     simp only [Array.getElem_mapIdx, ent]
     rw [hMc]; simp only [m₂, this, ↓reduceIte]
-    rw [Proto.acqM_clock _ _ hct, ← getElem!_pos l.msgs _ (by omega)]
-    exact VClock.le_merge_right _ _
+    rw [← getElem!_pos l.msgs _ (by omega)]
+    exact (congrArg (VClock.le _) (Proto.acqM_clock m₀ _ hct)).trans (VClock.le_merge_right _ _)
 
 /-- A completed RMW reads the newest value and appends the actual signed/unsigned result. -/
 theorem Ok.rmw_native {m m' : Mem} {t c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
@@ -2054,32 +2072,33 @@ theorem cmpxchgWeak_amap {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
   have hs := cmpxchgWeak_fstep hw hc hoff h
   exact ⟨hs.nextMsg, hs.atomics⟩
 
+variable (W) in
+/-- **An actual op at the word** `W`, from the memory `m` to `m'`: an atomic read, an RMW, a strong
+or a weak CAS (every width, order, signedness and CAS result), the compare of a scheduler's futex
+wait, or the read and the compare of an OS futex wait (`Os.futexWord`). -/
+inductive Run (m m' : Mem) : Prop
+  | load {c : Nat} {ord : AtomicOrder} {v : BitVec n}
+      (h : ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m')))
+  | rmw {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder} {v old : BitVec n}
+      (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m')))
+  | cas {c : Nat} {succ fail : AtomicOrder} {expected new : BitVec n} {r : Option (BitVec n)}
+      (h : ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m')))
+  | weakCas {c : Nat} {succ fail : AtomicOrder} {expected new : BitVec n} {r : Option (BitVec n)}
+      (h : ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m')))
+  | compare (h : m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+  | osCompare {c : Nat} {ord : AtomicOrder} {v : BitVec n} {M : Mem}
+      (h : ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, M)))
+      (hm : m' = M.kernelCompare W.b W.o)
+
 /-- Actual primitive runs at a valid word preserve every disjoint full-state frame.
 The alternatives retain every width, order, signedness and strong/weak CAS result. -/
 theorem actualRun_fstep {m m' : Mem} {hF : Heap} (hw : W.Ok m A)
     (hc : m.current < m.clocks.size)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     (h4 : 4 ≤ nb := by decide) :
     FStepIn hF m m' := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · exact atomicLoad_fstep hw hc hoff hr
   · exact atomicRmw_fstep hw hc hoff hr
   · exact cmpxchg_fstep hw hc hoff hr
@@ -2087,58 +2106,29 @@ theorem actualRun_fstep {m m' : Mem} {hF : Heap} (hw : W.Ok m A)
   · rw [hr]
     exact (record_fstep (k := .atomicRead) hw hc hoff).trans
       (.kernelCompare fun x h1 h2 => hoff x h1 (by omega))
+  · exact (atomicLoad_fstep hw hc hoff hr).trans
+      (.kernelCompare fun x h1 h2 => hoff x h1 (by omega))
 
 /-- **An actual primitive run at the word keeps the word** for a live set of the stepping thread:
 an op of a live thread does not race. -/
 theorem actualRun_ok {m m' : Mem} (hw : W.Ok m A) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
+    (hop : W.Run m m') :
     W.Ok m' A := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · obtain ⟨-, -, -, -, -, -, hw'⟩ := hw.load_native rfl ht hcs hr; exact hw'
   · exact (hw.rmw_native rfl ht hA hcs hr).2.1
   · exact (hw.cas_native rfl ht hA hcs hr).1
   · exact (hw.weakCas_native rfl ht hA hcs hr).1
-  · rw [hr]; exact (hw.record_native rfl ht hcs rfl).1
+  · rw [hr]; exact (hw.record_native rfl ht hcs rfl).1.kernelCompare.1
+  · obtain ⟨-, -, -, -, -, -, hw'⟩ := hw.load_native rfl ht hcs hr; exact hw'.kernelCompare.1
 
 /-- `actualRun_ok` for every live set `B`, given the word for the singleton live set of the
 stepping thread (its op does not race): the step adds no plain access, so a thread of `B` that
 is not the stepper keeps its bound. -/
 theorem actualRun_okOf {m m' : Mem} {B : ThreadId → Prop} (hw : W.Ok m (· = m.current))
     (hB : W.Ok m B) (ht : m.current < m.threads.size) (hcs : m.clocks.size = m.threads.size)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
+    (hop : W.Run m m') :
     W.Ok m' B :=
   (actualRun_ok (hB.union hw) ht (.inr rfl) hcs hop).anti fun _ => .inl
 
@@ -2316,8 +2306,8 @@ theorem rmwM_seen {m : Mem} {i : Nat} {l : ALoc} (hl : W.Loc m i l) (hf : W.Fres
       rmwM m i pos ord rd new = observeM (insertM m₂ i (pos + 1) (rmwMsg m₂ ord rd new)) i
         m₂.nextMsg := by
     unfold rmwM; dsimp only; split
-    · exact ⟨acqM m rd.relClock, rfl, rfl, rfl, rfl, rfl⟩
-    · exact ⟨m, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨acqM (m.leaveSc (m.weakRead ord rd)) rd.relClock, rfl, rfl, rfl, rfl, rfl⟩
+    · exact ⟨m.leaveSc (m.weakRead ord rd), rfl, rfl, rfl, rfl, rfl⟩
   rw [e]
   have hl₂ : W.Loc m₂ i l := by unfold Loc; rw [ha₂]; exact hl
   have hf₂ : W.Fresh m₂ := hf.of_eq ha₂ (Nat.le_of_eq hn₂.symm)
@@ -2357,14 +2347,17 @@ theorem rmwM_seen_last {m : Mem} {i pos : Nat} {l : ALoc} (hl : W.Loc m i l)
     W.ownPos (rmwM m i pos ord rd new) m.current =
       (W.hist (rmwM m i pos ord rd new)).size - 1 := by
   have hs : (W.hist (rmwM m i pos ord rd new)).size = l.msgs.size + 1 := by
+    have hl' : ∀ M : Mem, M.atomics = m.atomics → ∀ msg,
+        (W.hist (observeM (insertM M i (pos + 1) msg) i M.nextMsg)).size = l.msgs.size + 1 :=
+      fun M hM msg => by
+        have hlM : W.Loc M i l := by unfold Loc; rw [hM]; exact hl
+        change (W.hist (insertM M i (pos + 1) msg)).size = _
+        rw [hist_size (loc_insert_last hlM hp _)]; simp
     unfold rmwM
+    dsimp only
     split
-    · have hl' : W.Loc (acqM m rd.relClock) i l := hl
-      change (W.hist (insertM (acqM m rd.relClock) i (pos + 1)
-        (rmwMsg (acqM m rd.relClock) ord rd new))).size = l.msgs.size + 1
-      rw [hist_size (loc_insert_last hl' hp _)]; simp
-    · change (W.hist (insertM m i (pos + 1) (rmwMsg m ord rd new))).size = l.msgs.size + 1
-      rw [hist_size (loc_insert_last hl hp _)]; simp
+    · exact hl' (acqM (m.leaveSc (m.weakRead ord rd)) rd.relClock) rfl _
+    · exact hl' (m.leaveSc (m.weakRead ord rd)) rfl _
   rw [hs, Nat.add_sub_cancel]
   exact (rmwM_seen hl hf hp ord rd new).1
 
@@ -2393,7 +2386,7 @@ theorem atomicRmw_seen {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord 
   cases hacc
   obtain ⟨l, hl, _, h0, hchain, hf₁, he, hn, hc⟩ := prepare_seen hw hf rfl hp
   rw [(loc_get hl).2.2]
-  obtain ⟨hf', hm⟩ := rmwM_read_seen hl hf₁ h0 hchain hr ord (op.apply signed old v)
+  obtain ⟨hf', hm⟩ := rmwM_read_seen hl hf₁ h0 hchain hr (op.apply signed old v)
   refine ⟨hf', fun u => by rw [← he u]; exact hm u, Nat.le_trans hn ?_, ?_⟩
   · unfold rmwM
     split <;> dsimp only [observeM] <;> rw [insertM_nextMsg] <;> exact Nat.le_succ _
@@ -2788,7 +2781,8 @@ theorem rmwM_first_ne {m : Mem} {li pos : Nat} {active : ALoc} {blk : Block} {n 
   have hlt : li < m.atomics.size := (Array.getElem?_eq_some_iff.mp hl).1
   have hl0 : m.atomics[li]! = active := by
     rw [getElem!_pos m.atomics li hlt, (Array.getElem?_eq_some_iff.mp hl).2]
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   have ha₂ : m₂.atomics = m.atomics := by
     simp only [m₂]
     split <;> rfl
@@ -2809,7 +2803,8 @@ theorem rmwM_block_fields {m : Mem} {li pos : Nat} {active : ALoc} {blk : Block}
     {b : BlockId} {old : Block} (hlookup : m.blocks[b]? = some old) :
     ∃ next, (rmwM m li pos ord rd new).blocks[b]? = some next ∧
       next.live = old.live ∧ next.bytes.size = old.bytes.size ∧ next.kind = old.kind := by
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   have hb₂ : m₂.blocks = m.blocks := by
     simp only [m₂]
     split <;> rfl
@@ -3109,12 +3104,8 @@ theorem insertM_footprint (m : Mem) (li pos : Nat) (msg : Msg) :
 
 theorem rmwM_footprint {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder)
     (rd : Msg) (new : BitVec n) : (rmwM m li pos ord rd new).footprint = m.footprint := by
-  cases hq : ord.isAcq
-  · simpa only [rmwM, hq, Bool.false_eq_true, ↓reduceIte, observeM, acqM] using
-      insertM_footprint m li (pos + 1) (rmwMsg m ord rd new)
-  · simpa only [rmwM, hq, Bool.false_eq_true, ↓reduceIte, observeM, acqM] using
-      insertM_footprint (acqM m rd.relClock) li (pos + 1)
-        (rmwMsg (acqM m rd.relClock) ord rd new)
+  unfold rmwM
+  split <;> exact insertM_footprint _ li (pos + 1) _
 
 end Zig.Conc.Proto
 
@@ -3300,62 +3291,30 @@ theorem cmpxchgWeak_fpNew {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
 The alternatives include all widths, orders, signedness and strong/weak CAS results. -/
 theorem actualRun_rest {m m' : Mem} (hw : W.Ok m A)
     (hc : m.current < m.clocks.size)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
+    (hop : W.Run m m') :
     Zig.RestStep W.In m m' := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · exact atomicLoad_rest hw hc hr
   · exact atomicRmw_rest hw hc hr
   · exact cmpxchg_rest hw hc hr
   · exact cmpxchgWeak_rest hw hc hr
   · rw [hr]
-    exact record_rest (k := .atomicRead) hw hc
+    exact (record_rest (k := .atomicRead) hw hc).kernelCompare
+  · exact (atomicLoad_rest hw hc hr).kernelCompare
 
 /-- A new footprint entry of any actual primitive run is at the exact word address. -/
 theorem actualRun_fpAt {m m' : Mem} (hw : W.Ok m A)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     {e : FootprintEntry} (he : e ∈ m'.footprint) :
     e ∈ m.footprint ∨ (e.block = W.b ∧ e.off = W.o ∧ e.len = nb) := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · exact atomicLoad_fpAt hw hr he
   · exact atomicRmw_fpAt hw hr he
   · exact cmpxchg_fpAt hw hr he
   · exact cmpxchgWeak_fpAt hw hr he
   · rw [hr] at he
-    exact record_fpAt (W := W) he
+    exact record_fpAt (W := W) (k := .atomicRead) he
+  · exact atomicLoad_fpAt hw hr he
 
 /-- The footprint after a location preparation of a recorded atomic read has only reads as new
 entries. -/
@@ -3373,36 +3332,24 @@ word's history gets a new write (an RMW, a successful compare-exchange). A load,
 compare-exchange and the futex compare's record add only reads. -/
 theorem actualRun_fpWrite {m m' : Mem} (hw : W.Ok m A) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     {e : FootprintEntry} (he : e ∈ m'.footprint) (hk : e.kind.isWrite = true) :
     e ∈ m.footprint ∨ ∃ x, W.hist m' = (W.hist m).push x := by
   have hread : e ∈ m.footprint ∨ e.kind = .atomicRead → e ∈ m.footprint := fun h =>
     h.resolve_right fun h' => by rw [h'] at hk; cases hk
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
-  · obtain ⟨b, blk, o, li, m₁, pos, hacc, _, hp, _, _, rfl⟩ := atomicLoadAt_ok hr
+  have hload : ∀ {c : Nat} {ord : AtomicOrder} {v : BitVec n} {M : Mem},
+      ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, M)) →
+      e ∈ M.footprint → e ∈ m.footprint := by
+    intro c ord v M hr he
+    obtain ⟨b, blk, o, li, m₁, pos, hacc, _, hp, _, _, rfl⟩ := atomicLoadAt_ok hr
     obtain ⟨blk₀, _, _, _, ha, _⟩ := hw.access
     rw [W.sz_eq, ha] at hacc
     rw [W.sz_eq] at hp
     cases hacc
     rw [loadM_footprint] at he
-    exact .inl (hread (prepRead_fp hp he))
+    exact hread (prepRead_fp hp he)
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
+  · exact .inl (hload hr he)
   · obtain ⟨-, -, -, hh, -⟩ := hw.rmw_native rfl ht hA hcs hr
     exact .inr ⟨_, hh⟩
   · obtain ⟨b, blk, o, li, m₁, pos, old, hacc, _, hp, _, _, hcase⟩ := cmpxchgAt_ok hr
@@ -3429,73 +3376,42 @@ theorem actualRun_fpWrite {m m' : Mem} (hw : W.Ok m A) (ht : m.current < m.threa
     · rw [hm, loadM_footprint] at he
       exact .inl (hread (prepRead_fp hp he))
   · rw [hr] at he
-    simp only [Mem.recordAt, Array.mem_push] at he
-    rcases he with he | rfl
+    rcases Array.mem_push.mp (show e ∈ (m.recordAt W.b W.o nb .atomicRead).footprint from he)
+      with he | rfl
     · exact .inl he
     · cases hk
+  · exact .inl (hload hr he)
 
 /-- Every actual primitive run preserves each old block's live flag, byte-array
 size and kind. The queried block need not be live. -/
 theorem actualRun_block {m m' : Mem} (hw : W.Ok m A)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     {b : BlockId} {blk : Block} (hb : m.blocks[b]? = some blk) :
     ∃ blk', m'.blocks[b]? = some blk' ∧ blk'.live = blk.live ∧
       blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · exact atomicLoad_block hw hr hb
   · exact atomicRmw_block hw hr hb
   · exact cmpxchg_block hw hr hb
   · exact cmpxchgWeak_block hw hr hb
   · rw [hr]
     exact ⟨blk, hb, rfl, rfl, rfl⟩
+  · exact atomicLoad_block hw hr hb
 
 /-- Every actual primitive run retains an apart lock's complete first-address
 record at the same index, including all history and metadata. -/
 theorem actualRun_lockLoc {m m' : Mem} (hw : W.Ok m A)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     {L : Zig.LockWord} (hap : W.ApartL L) {i : Nat} {l : ALoc} (hl : L.Loc m i l) :
     L.Loc m' i l := by
-  rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ |
-    ⟨c, succ, fail, expected, new, r, hr⟩ | hr
+  rcases hop with ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | ⟨hr⟩ | hr | ⟨hr, rfl⟩
   · exact atomicLoad_lockLoc hw hr hl
   · exact atomicRmw_lockLoc hw hr hap hl
   · exact cmpxchg_lockLoc hw hr hap hl
   · exact cmpxchgWeak_lockLoc hw hr hap hl
   · rw [hr]
     exact hl
+  · exact atomicLoad_lockLoc (L := L) hw hr hl
 
 end Zig.Conc.Word
 
@@ -3568,7 +3484,8 @@ theorem Ok.futexWait_native {m m' : Mem} {t : ThreadId} {e : BitVec 32} {sh b : 
   rw [ha₀] at ha
   cases ha
   obtain ⟨hok, hh⟩ := hw.record_native (k := .atomicRead) hc ht hcs rfl
-  refine .inr ⟨hwk, _, hok, rfl, hh, rfl, ?_⟩
+  refine .inr ⟨hwk, m.futexCompare W.b W.o, hok.kernelCompare.1, rfl, hok.kernelCompare.2.trans hh,
+    rfl, ?_⟩
   rcases hcase with ⟨rfl, rfl, rfl⟩ | ⟨_, rfl, rfl⟩
   · subst hc
     exact .inl ⟨(holds_bytes hb₀).mpr hv, rfl, by rw [Mem.wordKey_of hb₀]; rfl⟩

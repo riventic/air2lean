@@ -1183,8 +1183,11 @@ keeps of `B`**, given `B`'s word invariant after it (`LockWord.WInv.requeue`, `W
 `WInv.wakeOff`). -/
 theorem Keeps.queue {rL rH rX : Res} (hk : B.Keeps G m rL rH rX) {c : ThreadId}
     {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId}
-    (hw : B.WInv (B.pl G) { m with current := c, waiters := ws, woken := wk }) :
-    B.Keeps G { m with current := c, waiters := ws, woken := wk } rL rH rX :=
+    {so : Array ThreadId} {cp : Array (ThreadId × BlockId × Nat)}
+    (hw : B.WInv (B.pl G)
+      { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp }) :
+    B.Keeps G { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp }
+      rL rH rX :=
   { hk with facts := { hk.facts with w := hw } }
 
 /-- **A stop keeps what the product keeps of `B`** (`current := t`). -/
@@ -1308,16 +1311,7 @@ theorem Keeps.wordStep {W : Zig.Loc → Prop} {G' : ThreadId → γ} {rL rH rX r
 (`Keeps.wordStep` at `Word.actualRun_rest` and `Word.actualRun_fstep`): `B`'s side is the same. -/
 theorem Keeps.wordRun {n nb : Nat} {W : Word n nb} {X : ThreadId → Prop} {rL rH rX : Res}
     {m' : Mem} (hk : B.Keeps G m rL rH rX) (hw : W.Ok m X) (hc : m.current < m.clocks.size)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder) (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n) (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n) (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     (hWo : ∀ l, W.In l → (side B m rL rH).owned l = none)
     (h4 : 4 ≤ nb := by decide) :
     side B m' rL rH = side B m rL rH ∧ B.Keeps G m' rL rH rX :=
@@ -1339,7 +1333,7 @@ theorem Keeps.sleepAt {W : Word 32 4} {X : ThreadId → Prop} {rL rH rX : Res} {
       B.Keeps G { (({ m with current := t } : Mem).futexCompare W.b W.o) with
         waiters := m.waiters.push (t, W.key m) } rL rH rX := by
   obtain ⟨he, hkM⟩ := Keeps.wordRun (m := { m with current := t }) (Keeps.cur hk t).2 hw hc
-    (.inr (.inr (.inr (.inr rfl)))) hWo
+    (.compare rfl) hWo
   exact ⟨he, Keeps.queue hkM (hkM.facts.w.push hkey ht)⟩
 
 /-- **A futex wake at another key keeps what the product keeps of `B`** (an event's or a

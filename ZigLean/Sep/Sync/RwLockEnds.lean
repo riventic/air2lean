@@ -76,22 +76,24 @@ namespace Base
 variable {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {rX : Res} {m : Mem}
 
 /-- **A change of one thread's ghost value outside both mutexes' code, in a memory with a new
-current thread, clocks and thread table, keeps the base** (the end of a thread, a join): the thread
+current thread, clocks, thread table and SC order, keeps the base** (the end of a thread, a join): the thread
 is `out` at both mutexes before, and `out` or `gone` after; its places in the rwlock's, the
 condition's and the semaphore's code stay (it is out of the latter two, `sout_of_m`); the resource
 stays at its new client part (`hRk`); there are as many threads and no clock is smaller. The
 program's facts (`hcl`) and the readers' shares (`hsh`) after the step are given: `Base.ghost` and
 `Base.join` supply them. -/
 theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadRec}
+    {so : Array ThreadId}
     (hu : W.Base E Sz K G rX m) (hm : M.ph (G t) = .out) (hl : L.ph (G t) = .out)
     (hwp : W.place.ph g = W.place.ph (G t))
     (hmg : M.ph g = .out ∨ M.ph g = .gone) (hlg : L.ph g = .out ∨ L.ph g = .gone)
     (hRk : ∀ r, W.R (W.xs G) r → W.R (W.xs (upd G t g)) r)
     (hsz : ts.size = m.threads.size)
     (hclk : ∀ u : Nat, VClock.le (m.clocks[u]!) (cs[u]!) = true)
-    (hcl : E.Holds (W.xs (upd G t g)) rX { m with current := c, clocks := cs, threads := ts })
-    (hsh : W.Shares (upd G t g) { m with current := c, clocks := cs, threads := ts }) :
-    W.Base E Sz K (upd G t g) rX { m with current := c, clocks := cs, threads := ts } := by
+    (hcl : E.Holds (W.xs (upd G t g)) rX
+      { m with current := c, clocks := cs, threads := ts, scOff := so })
+    (hsh : W.Shares (upd G t g) { m with current := c, clocks := cs, threads := ts, scOff := so }) :
+    W.Base E Sz K (upd G t g) rX { m with current := c, clocks := cs, threads := ts, scOff := so } := by
   obtain ⟨⟨hC, hW⟩, hS⟩ := hu.sub
   have hso := hu.sout_of_m (u := t) (.inl hm)
   have wph : W.ph g = W.ph (G t) := congrArg Prod.fst hwp
@@ -121,16 +123,16 @@ theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadR
     · rw [e, hl] at hh; cases hh
     · rwa [upd_ne _ _ e]
   have hfld : ∀ {Wd : Word 32 4} {A : ThreadId → Prop}, Wd.Ok m A →
-      Wd.Ok { m with current := c, clocks := cs, threads := ts } A ∧
-        Wd.hist { m with current := c, clocks := cs, threads := ts } = Wd.hist m :=
+      Wd.Ok { m with current := c, clocks := cs, threads := ts, scOff := so } A ∧
+        Wd.hist { m with current := c, clocks := cs, threads := ts, scOff := so } = Wd.hist m :=
     fun h => h.fields_size rfl rfl rfl hsz hclk
   have hS' := (hfld (hW C.S (.inl rfl)).1).2
   have hE' := (hfld (hW C.Ep (.inr rfl)).1).2
-  have hst := hu.winv.ok.fields_size (m' := { m with current := c, clocks := cs, threads := ts })
+  have hst := hu.winv.ok.fields_size (m' := { m with current := c, clocks := cs, threads := ts, scOff := so })
     rfl rfl rfl hsz hclk
   -- every clock before the lock's holder, its newest release or every live thread stays so
   have hHB : ∀ c', L.HB G m c' →
-      L.HB (upd G t g) { m with current := c, clocks := cs, threads := ts } c' := fun c' h => by
+      L.HB (upd G t g) { m with current := c, clocks := cs, threads := ts, scOff := so } c' := fun c' h => by
     rcases h with ⟨u, hu', hle⟩ | hb | hlive
     · exact .inl ⟨u, hheld u hu', VClock.le_trans hle (hclk u)⟩
     · exact .inr (.inl hb)

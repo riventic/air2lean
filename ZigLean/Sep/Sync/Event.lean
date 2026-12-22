@@ -283,22 +283,7 @@ inductive MStep (t : ThreadId) (m : Mem) : Mem → Prop
   | same : MStep t m m
   | op {m' : Mem} : E.W.Ok { m with current := t } (· = t) →
       t < m.clocks.size → m.clocks.size = m.threads.size →
-      ((∃ (c : Nat) (ord : AtomicOrder) (v : BitVec 32),
-          ((atomicLoadAt c ord 4 E.W.ptr).run { m with current := t }).run =
-            some (.ok (v, m'))) ∨
-        (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-            (v old : BitVec 32),
-          ((atomicRmwAt c op signed ord 4 E.W.ptr v).run { m with current := t }).run =
-            some (.ok (old, m'))) ∨
-        (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec 32)
-            (r : Option (BitVec 32)),
-          ((cmpxchgAt c succ fail 4 E.W.ptr expected new).run { m with current := t }).run =
-            some (.ok (r, m'))) ∨
-        (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec 32)
-            (r : Option (BitVec 32)),
-          ((cmpxchgWeakAt c succ fail 4 E.W.ptr expected new).run { m with current := t }).run =
-            some (.ok (r, m'))) ∨
-        m' = ({ m with current := t } : Mem).futexCompare E.W.b E.W.o) →
+      E.W.Run { m with current := t } m' →
       (E.W.hist m' = E.W.hist m ∨ ∃ (ord : AtomicOrder) (v : BitVec 32),
         E.W.hist m' = (E.W.hist m).push (Word.rmwEnt m' t ord (E.newest m) v)) →
       MStep t m m'
@@ -451,8 +436,8 @@ theorem fpNew (hs : E.MStep t m m') {e : FootprintEntry} (he : e ∈ m'.footprin
     · exact .inl h
     refine .inr ⟨htid, hcl, fun hk => ?_⟩
     rw [hr] at he'
-    simp only [Mem.recordAt, Array.mem_push] at he'
-    rcases he' with he' | rfl
+    rcases Array.mem_push.mp (show e ∈ (Mem.recordAt { m with current := t } E.W.b E.W.o 4
+      .atomicRead).footprint from he') with he' | rfl
     · exact absurd he' hm
     · cases hk
   | wake c cs h => rw [Proto.modify_ok h] at he; exact absurd he hm
@@ -611,7 +596,7 @@ theorem word {W' : Word 32 4} {B : ThreadId → Prop} (hs : E.MStep t m m') (hok
       ⟨rfl, Word.rmwEnt m' t ord (E.newest m) v, h⟩⟩
   | @sleep M hw hc hcs hr hh =>
     obtain ⟨hw'', hh'⟩ := (Word.actualRun_okOf hw hv (hcs ▸ hc) hcs
-      (.inr (.inr (.inr (.inr hr))))).fields_native
+      (.compare hr)).fields_native
       (m' := { M with waiters := M.waiters.push (t, E.W.key m) })
       rfl rfl rfl rfl (fun _ => VClock.le_refl _)
     exact ⟨hw'', .inl (hh'.trans hh)⟩
@@ -1734,7 +1719,7 @@ theorem wp_casAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok)
         (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct hwL.csize (by
           rw [FEvent.cur_eq hc₁]
           rcases hrun with ⟨c, r, hr⟩
-          exact .inr (.inr (.inl ⟨c, _, _, _, _, r, hr⟩)))
+          exact .cas hr)
       ⟨fun hv _ hh _ _hR => ?_,
       fun j b r hne hd hj hv hfl hacq hh _hR => ?_⟩
   · rw [he] at hv; rw [hn] at hh
@@ -1769,7 +1754,7 @@ theorem wp_cas (hE : L.Fits (E.prim L) P U ok) {succ fail : AtomicOrder}
         (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct hwL.csize (by
           rw [FEvent.cur_eq hc₁]
           rcases hrun with ⟨c, r, hr⟩
-          exact .inr (.inr (.inl ⟨c, _, _, _, _, r, hr⟩)))
+          exact .cas hr)
       ⟨fun hv _ hh _ _hR => ?_,
       fun j b hne hj hv hfl hacq hh _hR => ?_⟩
   · exact (h k hk G₁ m' (hop.current.trans hc₁)).1
@@ -1800,7 +1785,7 @@ theorem wp_load (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder}
         refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct
           hwL.csize ?_ (.inl hh)
         rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL hh hj hv hfl hacq)
+        exact (by rcases hrun with ⟨c, hr⟩; exact .load hr)) hA hS hL hh hj hv hfl hacq)
 
 /-- A waiter's load at the word with a decode (`atomicLoadAsC`). -/
 theorem wp_loadAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok)
@@ -1829,7 +1814,7 @@ theorem wp_loadAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok)
         refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct
           hwL.csize ?_ (.inl hh)
         rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL hh hj hv hfl hacq)
+        exact (by rcases hrun with ⟨c, hr⟩; exact .load hr)) hA hS hL hh hj hv hfl hacq)
 
 /-- A load at the word by a thread out of the event's code (`atomicLoadC`), out of the lock's code
 or gone from it, that may wait or set (live: `FEvent.Live`). -/
@@ -1850,7 +1835,7 @@ theorem wp_peek (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder}
         refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct
           hwL.csize ?_ (.inl hh)
         rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL hh hj hv
+        exact (by rcases hrun with ⟨c, hr⟩; exact .load hr)) hA hS hL hh hj hv
       h k hk G₁ m' b (hop.current.trans hc₁) h1 h2
 
 /-- A setter's `xchg(is_set)` with a decode (`atomicRmwAsC`, `Io.Event`), by a thread out of the
@@ -1884,7 +1869,7 @@ theorem wp_xchgAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok)
           rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct
           hwL.csize ?_ (.inr ⟨_, _, hh'⟩)
         rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, hr⟩; exact .inr (.inl ⟨c, _, _, _, _, _, hr⟩))) hA hS hL hv hh'
+        exact (by rcases hrun with ⟨c, hr⟩; exact .rmw hr)) hA hS hL hv hh'
       exact h k hk G₁ m' o r (hop.current.trans hc₁) ((hE.wInv _ _ _ hU).val3
         (by have := hist_pos ((hE.wRest rfl) _ _ _ hU).1; omega) hv) hd hs h1
 
@@ -1912,7 +1897,7 @@ theorem wp_xchg (hE : L.Fits (E.prim L) P U ok) {signed : Bool}
           rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct
           hwL.csize ?_ (.inr ⟨_, _, hh'⟩)
         rw [FEvent.cur_eq hc₁]
-        exact (by rcases hrun with ⟨c, hr⟩; exact .inr (.inl ⟨c, _, _, _, _, _, hr⟩))) hA hS hL hv hh'
+        exact (by rcases hrun with ⟨c, hr⟩; exact .rmw hr)) hA hS hL hv hh'
       exact h k hk G₁ m' o (hop.current.trans hc₁) hs h1
 
 /-- The setter's wake at the word (`std.Io`'s `futexWake` of `F`, at least one waiter) at `sw`:
@@ -1979,7 +1964,7 @@ theorem waitSleep (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
     U G₁ (rsum (E.W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, E.W.key m₁) } := by
   have hop : FStepIn (fun _ => none) { m₁ with current := t } M := by
     rw [hrecord]
-    exact Word.record_fstep hw₀ hct (fun _ _ _ => rfl)
+    exact Word.compare_fstep hw₀ hct (fun _ _ _ => rfl)
   have hga : E.ph (L.set g .away rnil) = .w1 := by rw [hE.ph_l]; exact hg
   have hgq : ∀ q, L.set (E.set (L.set g .away rnil) .w1) q rnil = L.set g q rnil := fun q => by
     rw [set_of hga, L.set_set]
@@ -2020,13 +2005,13 @@ theorem waitCompare (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L
 /-- An interrupt's delivery (`Os.takeInterrupt`) by the current thread `t`, out of the lock's code,
 keeps the protocol's invariant (`Fits.wOs`). -/
 theorem waitOs (hE : L.Fits (E.prim L) P U ok) (hgo : L.ph g = .out) (G₁ : ThreadId → γ)
-    (m₁ : Mem) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁)
+    (m₁ : Mem) (b : Bool) (o : OsState) (hg₁ : G₁ t = g) (hc : m₁.current = t) (hi : P.inv G₁ m₁)
     (hclock : o.clockReads = m₁.os.clockReads) :
-    P.inv G₁ { m₁ with os := o } :=
-  hE.wOs rfl (fun G' m' o' hI => hI.frame (t := t) (m' := { m' with os := o' })
+    P.inv G₁ { m₁.leaveSc b with os := o } :=
+  hE.wOs rfl (fun G' m' b' o' hI => hI.frame (t := t) (m' := { m'.leaveSc b' with os := o' })
      (fun _ _ => rfl) rfl rfl rfl rfl (fun _ => VClock.le_refl _) (Nat.le_refl _) id id hI.fresh
      rfl rfl)
-    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi o hclock
+    (show L.ph (G₁ t) = .out by rw [hg₁]; exact hgo) hc hi b o hclock
 
 /-- The waiter is back at `w1`, out of the lock's code: after the kernel's read, a wake that was
 pending, or a spurious return. -/
@@ -2048,7 +2033,7 @@ theorem waitBack (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     · exact .woken
     · exact .resume
     · exact .op (hw₀.single (hI.live (by rw [hg₁, hga]; exact .inr rfl))) hct
-        hwL.csize (.inr (.inr (.inr (.inr hr)))) (.inl hh)
+        hwL.csize (.compare hr) (.inl hh)
   have hwait : M.waiters = m₁.waiters := by
     rcases hM with rfl | rfl | ⟨_, _, hr, _, _, _⟩
     · rfl
@@ -2096,8 +2081,7 @@ theorem waitRead (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     (hY : ∀ l, E.W.In l → rY.heap l = none) (hh : E.W.hist m' = E.W.hist m₁)
     (hw' : E.W.Ok m' (fun u => E.Live (G₁ u))) (hw₀ : E.W.Ok m₁ (fun u => E.Live (G₁ u)))
     (hct : t < m₁.clocks.size)
-    (hrun : ∃ c, ∃ v : BitVec 32, ((atomicLoadAt c .relaxed 4 E.W.ptr).run m₁).run =
-      some (.ok (v, m')))
+    (hrun : E.W.Run m₁ m')
     (hA : ∀ hF, (∀ x, E.W.o ≤ x → x < E.W.o + 4 → hF (E.W.b, x) = none) → FStepIn hF m₁ m')
     (hS : E.W.Fresh m₁ → E.W.Fresh m' ∧ ∀ u, E.W.ownPos m₁ u ≤ E.W.ownPos m' u)
     (hL : L.Inv G₁ (rsum (E.W.cellsR m') rY) m') : P.inv G₁ m' :=
@@ -2106,7 +2090,7 @@ theorem waitRead (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct hwL.csize ?_
       (.inl hh)
     rw [FEvent.cur_eq hc₁]
-    exact (by rcases hrun with ⟨c, v, hr⟩; exact .inl ⟨c, _, _, hr⟩)) hA hS hL
+    exact hrun) hA hS hL
 
 /-- **The waiter's futex wait** at the word with the value `waiting` (`std.Io`'s
 `futexWaitUncancelable` of `F`, `IoFutexImpl.waitWord_wp`), at `w1`, the current thread: it goes
@@ -2125,7 +2109,7 @@ theorem wp_wait (F : IoFutexImpl Tgt) (hE : L.Fits (E.prim L) P U ok) {ε : Type
   have hlv := hE.liveWaiter hi (.inr hg)
   WP.callC (F.waitWord_wp io ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl) hcost hgo hc
     hpre hi
-    (fun G₁ m₁ o hg₁ => waitOs hE hgo G₁ m₁ o
+    (fun G₁ m₁ b o hg₁ => waitOs hE hgo G₁ m₁ b o
       (by rw [(E.prim L).pl.set_self, or_self] at hg₁; exact hg₁))
     (fun G₁ m₁ hg₁ _ hi₁ => by rw [(E.prim L).pl.set_self, ← hg₁, upd_same]; exact hi₁)
     (waitRead hE hg hgo hi) (waitAway hE hg hgo) (waitLive hE hg hlive) (waitSleep hE he hg)

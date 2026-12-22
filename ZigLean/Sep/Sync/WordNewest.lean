@@ -26,6 +26,8 @@ open Conc Proto Zig
 theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
     (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
   unfold rmwWrite rmwWriteOf
+  refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
   cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
   · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
       M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
@@ -89,10 +91,7 @@ theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) 
     split
     · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
         M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
-    · refine M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
-      split
-      · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.pure_run_ne_none _
-      · exact M.pure_run_ne_none _
+    · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
 namespace Thread
@@ -110,12 +109,14 @@ theorem futexWake_run_idle {m : Mem} {p : FutexKey} {n : Nat} {cs : List Nat}
     rw [hf]
     cases n <;> rfl
   have hrun : ((futexWake p n cs).run m).run = some (.ok ((), { m with
+      scOff := m.scOffIf (!(wakeSet m.waiters p n cs).isEmpty),
       waiters := m.waiters.filter (fun w => !(wakeSet m.waiters p n cs).contains w.1),
       woken := m.woken ++ wakeSet m.waiters p n cs })) := rfl
   have h1 : m.waiters.filter (fun w => !(#[] : Array ThreadId).contains w.1) = m.waiters := by
     simp
   rw [hrun, hs]
   simp only [h1, Array.append_empty]
+  rfl
 
 end Thread
 
@@ -132,17 +133,6 @@ theorem Entry.val_inj {x : Entry} {a b : BitVec n} (ha : x.Val a) (hb : x.Val b)
 
 /-- The first choice of a count. -/
 private theorem first_choice (k : Nat) : 0 < k ∨ k = 0 ∧ 0 = 0 := by omega
-
-/-- The first readable message of a filter that keeps it. -/
-private theorem filter_first {α : Type} {a : Array α} {x : α} {p : α → Bool} (h : a[0]? = some x)
-    (hp : p x = true) : (a.filter p)[0]? = some x := by
-  rcases a with ⟨l⟩
-  cases l with
-  | nil => simp at h
-  | cons y l =>
-    simp only [List.getElem?_toArray, List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h
-    simp [hp]
 
 /-- **A load of the newest write**: the first choice of a load at a valid word returns the
 value the word holds, and keeps it. -/
@@ -214,9 +204,11 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
       rw [readOpts_zero (m := m₁) (li := li) (by rw [hl0]; exact h0), hl0]
     have hc : (casOpts m₁ li succ fail exp)[0]? = some (l.msgs.size - 1) := by
       unfold casOpts casStrongOpts
-      refine filter_first hz ?_
+      refine filter_zero hz ?_
+      have hn : ∀ o, m₁.scReadOk li o (l.msgs.size - 1) = true := fun _ => by
+        rw [← hl0]; exact scReadOk_newest
       rw [hl0]
-      simp [ALoc.hasRmwAfter_last]
+      simp [ALoc.hasRmwAfter_last, hn]
     have hsz : 0 < ((casOpts m₁ li succ fail exp).map fun pos => (pos, false)).size := by
       rw [Array.size_map]
       obtain ⟨h0', _⟩ := Array.getElem?_eq_some_iff.mp hc
@@ -241,22 +233,7 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
 theorem Ok.apart_run {n' nb' : Nat} {V : Word n' nb'} {m m' : Mem} {B : ThreadId → Prop}
     (hw : W.Ok m A) (hv : V.Ok m B)
     (hc : m.current < m.clocks.size) (hap : W.b ≠ V.b ∨ W.o + nb ≤ V.o ∨ V.o + nb' ≤ W.o)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hop : W.Run m m')
     (h4 : 4 ≤ nb := by decide) :
     V.Ok m' B ∧ V.hist m' = V.hist m :=
   preserve_apart hv (fun _ hoff => actualRun_fstep hw hc hoff hop h4)
