@@ -10,10 +10,11 @@
 # arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic, a rule's binder
 # unified only by well-typed assignments) and the caller's
 # updates at returns (Updates: `fsym [u]` with `u : EUpd P Q`) and the fields of a stored struct
-# (Fields: `EncField`, whole and field access) and plain accesses of atomic words that keep
-# their tag (AtomicPlain) and accesses of a struct whose fields several parts own (Parts) and
-# thread steps by the sequential rules with the locality of their command (Threads) and views of
-# atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# (Fields: `EncField`, whole and field access) and of a stored tuple (Tuples: a tuple dictionary's
+# fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
+# of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
+# parts own (Parts) and thread steps by the sequential rules with the locality of their command
+# (Threads) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
 # floats, both byte orders, the payload of an error union or optional as a cell of its own;

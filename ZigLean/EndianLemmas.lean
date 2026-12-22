@@ -433,6 +433,16 @@ theorem optSliceEncOf_lawful (o : ByteOrder) : @LawfulEnc (Option Slice) (optSli
       rw [hne, @LawfulEnc.decode_encode _ (sliceEncOf o) hl]
       rfl
 
+-- The integer and slice instances of big-endian generated code (`Zig.BigEndian`) are lawful, as
+-- the little-endian ones are by their global instances: a store rule then applies to them.
+namespace BigEndian
+scoped instance (priority := 20000) {n : Nat} : @LawfulEnc (BitVec n) encBitVec :=
+  intEncOf_lawful .big n
+scoped instance (priority := 20000) : @LawfulEnc Slice encSlice := sliceEncOf_lawful .big
+scoped instance (priority := 20000) : @LawfulEnc (Option Slice) encOptSlice :=
+  optSliceEncOf_lawful .big
+end BigEndian
+
 /-! ## Vectors -/
 
 /-- A vector reads back as stored at both orders and every alignment cap (which changes only its

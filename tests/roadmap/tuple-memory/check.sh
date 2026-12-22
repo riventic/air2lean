@@ -3,9 +3,10 @@
 #
 #   check.sh [--check]            translate each retained export (0.14.1 0.15.2 0.16.0 0.17.1),
 #                                 compare with TupleMemory/<version>/Gen.lean, check that each
-#                                 version's Model.lean is the 0.17.1 one with the version renamed,
-#                                 build the library TupleMemory (tests/roadmap/lakefile.toml: the
-#                                 translations, the kernel proofs of the models and
+#                                 version's Model.lean and Walk.lean are the 0.17.1 ones with the
+#                                 version renamed, build the library TupleMemory
+#                                 (tests/roadmap/lakefile.toml: the translations, the kernel
+#                                 proofs of the models, `fsym`'s walks of the field accesses and
 #                                 RecordShape.lean: struct encodings emitted as `Zig.Enc.record`
 #                                 equal the literal instances), audit their axioms, compare
 #                                 the lines each model's `main` prints with the recorded
@@ -103,6 +104,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-tuple-memory.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 primary="$dir/TupleMemory/V0_17_1/Model.lean"
+walk="$dir/TupleMemory/V0_17_1/Walk.lean"
 models=() mains=() theorems=()
 for v in "${versions[@]}"; do
   t="V${v//./_}"
@@ -110,9 +112,13 @@ for v in "${versions[@]}"; do
   "$translator" "$dir/air/$v/tuple_memory" -o "$work/$t.lean" --namespace "TupleMemory.$t" \
     --prefix tuple_memory.
   cmp "$work/$t.lean" "$dir/TupleMemory/$t/Gen.lean"
-  # Every version's model states the same theorems: the 0.17.1 one, the version renamed.
-  [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance "$primary" --subst "V0_17_1=$t"
-  models+=("TupleMemory.$t.Model")
+  # Every version's model and field walks state the same theorems: the 0.17.1 ones, the version renamed.
+  if [ "$t" != V0_17_1 ]; then
+    python3 -B scripts/fixtures.py instance "$primary" --subst "V0_17_1=$t"
+    python3 -B scripts/fixtures.py instance "$walk" --subst "V0_17_1=$t"
+  fi
+  models+=("TupleMemory.$t.Model" "TupleMemory.$t.Walk")
+  for s in sumPtr fieldPtr nested inStruct; do theorems+=(--declaration "TupleMemory.$t.Walk.${s}_sep"); done
   mains+=("TupleMemory.$t.Model:TupleMemory.$t.Model.main")
   theorems+=(--declaration "TupleMemory.$t.Model.byteAt_order" --declaration "TupleMemory.$t.Model.t3_lawful")
 done

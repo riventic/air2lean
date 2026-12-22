@@ -776,8 +776,8 @@ structure RunCaches where
   detFail : IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr)))
   /-- The simp context that turns Boolean tests into propositions (`boolFactCtx`). -/
   boolCtx : IO.Ref (Option Simp.Context)
-  /-- Derived fields (`encFieldOf?`) by struct type, field type and offset: `get`, `set` and
-  the `EncField` proof (closed terms), or `none`. -/
+  /-- Derived fields (`encFieldOf?`) by the value's encoding, the field's encoding and offset:
+  `get`, `set` and the `EncField` proof (closed terms), or `none`. -/
   fields : IO.Ref (Std.HashMap (Expr × Expr × Nat) (Option (Expr × Expr × Expr)))
   /-- Derived struct layouts (`structLayoutOf?`) and `LawfulEnc` and `LawfulPacked` instances
   (`lawfulEncOf?`, `lawfulPackedOf?`) by type, or `none`. -/
@@ -2501,15 +2501,21 @@ The field rules (`FTotalTriple.encField_load`/`_store`, `Typed.lean`) take an `E
 set`: the `U` at byte `o` of a `T`. For a struct that decodes its fields one after the other (the
 translator's `do pure { f := ← Enc.decodeAt bs o, … }`, `Slice`'s), `encFieldOf?` reads the
 fields off the decoding and proves the field's `EncField` with the steps of `AutoRules.lean`
-(`result_bind_eq_pure`, `decode_write_*`); a field inside a field by `EncField.comp`. Any other
-encoding gives no field (the rules do not apply). -/
+(`result_bind_eq_pure`, `decode_write_*`). A tuple's fields are read off its dictionary
+(`Enc.tupleCons`, `Enc.tupleLast`; `tupleFields?`), each an `EncField` by the library's
+`EncField.tupleHead`/`tupleTail`/`tupleLast`. A field inside a field is `EncField.comp`. Any other
+encoding gives no field (the rules do not apply).
 
-/-- A field of a struct's decoding: its projection, its type, its bytes `[lo, hi)`, whether they
-are all of the struct's (a struct of one field that decodes the whole array) and the position
-of its decoding in the struct's `do` block. -/
+`T` and `U` are taken at the encodings the goal names, not at the registered instances: a tuple
+has a dictionary and no instance, and a field may be stored by a dictionary of its own. -/
+
+/-- A field of a struct's decoding: its projection, its type and the encoding it is stored with,
+its bytes `[lo, hi)`, whether they are all of the struct's (a struct of one field that decodes the
+whole array) and the position of its decoding in the struct's `do` block. -/
 structure FieldInfo where
   proj : Name
   ty : Expr
+  enc : Expr
   lo : Nat
   hi : Nat
   full : Bool
@@ -2591,47 +2597,50 @@ def normRecordGoal (g : MVarId) : MetaM MVarId := do
   g.replaceTargetDefEq (← normRecordDecodes (← instantiateMVars (← g.getType)))
 
 /-- The fields of a struct type `T` from its encoding's decoding (`FieldInfo`, in the order of
-the structure's fields), or `none` if the decoding is not one field after the other. -/
-partial def structFields? (T : Expr) : MetaM (Option (Array FieldInfo)) := do
+the structure's fields), or `none` if the decoding is not one field after the other. The encoding
+is `inst?`, or else `T`'s instance. -/
+partial def structFields? (T : Expr) (inst? : Option Expr := none) :
+    MetaM (Option (Array FieldInfo)) := do
   let T ← instantiateMVars T
   if T.hasExprMVar || T.hasFVar then return none
   let env ← getEnv
   let .const sn _ := (← whnfR T).getAppFn | return none
   unless isStructure env sn do return none
-  let some inst ← trySynth? (mkApp (mkConst ``Zig.Enc) T)
+  let some inst ← (if inst?.isSome then pure inst? else trySynth? (mkApp (mkConst ``Zig.Enc) T))
     | return none
   let some N ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) T inst) | return none
   withLocalDeclD `bs (mkApp (mkConst ``Array [levelZero]) (mkConst ``Zig.Byte)) fun bs => do
     let some dec ← structDecode? T inst bs | return none
     go env sn bs N dec #[]
 where
-  /-- The bytes `[lo, hi)` that the decoding `x` of a `α` reads, and whether they are all. -/
-  readField? (bs : Expr) (N : Nat) (α x : Expr) : MetaM (Option (Nat × Nat × Bool)) := do
+  /-- The encoding that the decoding `x` reads a field with, the field's bytes `[lo, hi)`, and
+  whether they are all. -/
+  readField? (bs : Expr) (N : Nat) (x : Expr) : MetaM (Option (Expr × Nat × Nat × Bool)) := do
     let x := x.consumeMData
-    -- (a step that reads no encoded value is no field: an array's items as an `Array`)
-    let some inst ← trySynth? (mkApp (mkConst ``Zig.Enc) α) | return none
-    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) α inst) | return none
-    if x.isAppOfArity ``Zig.Enc.decodeAt 4 && x.getArg! 2 == bs then
+    unless x.isAppOfArity ``Zig.Enc.decodeAt 4 || x.isAppOfArity ``Zig.Enc.decode 3 do return none
+    let enc := x.getArg! 1
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) (x.getArg! 0) enc) | return none
+    if x.isAppOf ``Zig.Enc.decodeAt then
+      unless x.getArg! 2 == bs do return none
       let some lo ← natVal? (x.getArg! 3) | return none
-      return if lo + n ≤ N then some (lo, lo + n, false) else none
-    if x.isAppOfArity ``Zig.Enc.decode 3 then
-      let a := x.getArg! 2
-      if a == bs then return if n == N then some (0, N, true) else none
-      if a.isAppOfArity ``Array.extract 4 && a.getArg! 1 == bs then
-        let some lo ← natVal? (a.getArg! 2) | return none
-        let some hi ← natVal? (a.getArg! 3) | return none
-        return if hi == lo + n && hi ≤ N then some (lo, hi, false) else none
+      return if lo + n ≤ N then some (enc, lo, lo + n, false) else none
+    let a := x.getArg! 2
+    if a == bs then return if n == N then some (enc, 0, N, true) else none
+    if a.isAppOfArity ``Array.extract 4 && a.getArg! 1 == bs then
+      let some lo ← natVal? (a.getArg! 2) | return none
+      let some hi ← natVal? (a.getArg! 3) | return none
+      return if hi == lo + n && hi ≤ N then some (enc, lo, hi, false) else none
     return none
   /-- Walk the decoding: `x >>= fun a => …` reads a field, `pure (mk a₁ … aₙ)` ends. -/
   go (env : Environment) (sn : Name) (bs : Expr) (N : Nat) (e : Expr)
-      (acc : Array (Expr × Nat × Nat × Bool × FVarId)) : MetaM (Option (Array FieldInfo)) := do
+      (acc : Array (Expr × (Expr × Nat × Nat × Bool) × FVarId)) :
+      MetaM (Option (Array FieldInfo)) := do
     let e := e.consumeMData.headBeta
     if e.isAppOfArity ``Bind.bind 6 then
-      let α := e.getArg! 2
-      let some (lo, hi, full) ← readField? bs N α (e.getArg! 4) | return none
+      let some r ← readField? bs N (e.getArg! 4) | return none
       let .lam n ty body _ := (e.getArg! 5).consumeMData | return none
       return ← withLocalDeclD n ty fun a =>
-        go env sn bs N (body.instantiate1 a) (acc.push (α, lo, hi, full, a.fvarId!))
+        go env sn bs N (body.instantiate1 a) (acc.push (e.getArg! 2, r, a.fvarId!))
     unless e.isAppOfArity ``Pure.pure 4 do return none
     let v ← whnfR (e.getArg! 3)
     let some ctor := v.getAppFn.constName? | return none
@@ -2642,11 +2651,11 @@ where
     unless args.size == acc.size && names.size == acc.size do return none
     let mut out := #[]
     for j in [0:args.size] do
-      let some pos := acc.findIdx? fun r => args[j]! == .fvar r.2.2.2.2 | return none
+      let some pos := acc.findIdx? fun r => args[j]! == .fvar r.2.2 | return none
       if out.any (·.pos == pos) then return none
-      let (α, lo, hi, full, _) := acc[pos]!
+      let (ty, (enc, lo, hi, full), _) := acc[pos]!
       let some proj := getProjFnForField? env sn names[j]! | return none
-      out := out.push { proj, ty := α, lo, hi, full, pos }
+      out := out.push { proj, ty, enc, lo, hi, full, pos }
     return some out
 
 /-- Run tactics one after the other from the goal `g`, each on every goal the ones before left;
@@ -2665,10 +2674,15 @@ def closeSeq (g : MVarId) (tacs : Array Syntax) : TacticM Bool := do
     trace[fsym] "closeSeq: {ex.toMessageData}"
     s.restore; return false
 
+/-- The proposition `EncField T U o get set` at the encodings `iT`, `iU`. -/
+def mkEncField (T U iT iU : Expr) (o : Nat) (get set : Expr) : Expr :=
+  mkAppN (mkConst ``Zig.Full.EncField) #[T, U, iT, iU, mkNatLit o, get, set]
+
 -- the steps name their hypotheses (`hd`, `hₚ`) and the pattern `rfl` across tactics
 set_option hygiene false in
-/-- The `EncField` of field `j` of the struct `T` (fields `fs`): `get`, `set` and its proof. -/
-def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
+/-- The `EncField` of field `j` of the struct `T` stored by `iT` (fields `fs`): `get`, `set` and
+its proof. -/
+def encFieldDirect (T iT : Expr) (fs : Array FieldInfo) (j : Nat) :
     TacticM (Option (Expr × Expr × Expr)) := do
   let f := fs[j]!
   let get ← withLocalDeclD `s T fun s => do mkLambdaFVars #[s] (← mkAppM f.proj #[s])
@@ -2678,9 +2692,10 @@ def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
     let .const sn us := Tw.getAppFn | throwError "fsym: not a structure"
     let ctor := getStructureCtor (← getEnv) sn
     mkLambdaFVars #[s, v] (mkAppN (mkAppN (mkConst ctor.name us) Tw.getAppArgs) parts)
-  let ty ← mkAppM ``Zig.Full.EncField #[T, f.ty, mkNatLit f.lo, get, set]
-  let pf ← mkFreshExprMVar ty
-  let some [gFit, gGet, gSet] ← observing? (evalTacticAt (← `(tactic| refine ⟨?_, ?_, ?_⟩)) pf.mvarId!)
+  let pf ← mkFreshExprMVar (mkEncField T f.ty iT f.enc f.lo get set)
+  -- (not a tactic: elaborated, `EncField.mk` would synthesize `f.enc`, which need not be an instance)
+  let some [gFit, gGet, gSet] ← observing? (pf.mvarId!.apply
+      (mkAppN (mkConst ``Zig.Full.EncField.mk) #[T, f.ty, iT, f.enc, mkNatLit f.lo, get, set]))
     | return none
   let id (s : String) : Ident := mkIdent (.mkSimple s)
   let (hs, hd, hc, hv) := (id "hs", id "hd", id "hc", id "hv")
@@ -2732,10 +2747,11 @@ def normView (e : Expr) : MetaM Expr := do
         if let some n ← natVal? x then return .done (mkNatLit n)
     return .continue)
 
-/-- The `EncField T U o get set` that the registered view `n` gives, as `encFieldOf?` returns it.
-A hypothesis `EncField T' U' o' _ _` of the view is the whole value or `search T' U' o'`; any other
-is proved by `decide`. -/
-def encView? (T U : Expr) (o : Nat) (search : Expr → Expr → Nat → TacticM (Option (Expr × Expr × Expr)))
+/-- The `EncField T U o get set` at the encodings `iT`, `iU` that the registered view `n` gives, as
+`encFieldOf?` returns it. A hypothesis `EncField T' U' o' _ _` of the view is the whole value or
+`search T' U' iT' iU' o'`; any other is proved by `decide`. -/
+def encView? (T U iT iU : Expr) (o : Nat)
+    (search : Expr → Expr → Expr → Expr → Nat → TacticM (Option (Expr × Expr × Expr)))
     (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
   let lem ← mkConstWithFreshMVarLevels n
   let (args, _, concl) ← forallMetaTelescope (← inferType lem)
@@ -2756,58 +2772,165 @@ def encView? (T U : Expr) (o : Nat) (search : Expr → Expr → Nat → TacticM 
       unless ← isDefEq ty (← inferType pf) do return none
       a.mvarId!.assign pf
     else unless ← closeWith a.mvarId! (← `(tactic| decide)) do return none
+  -- (the view is of the registered encodings; the goal's may be others)
+  unless ← isDefEq c[2]! iT <&&> isDefEq c[3]! iU do return none
   let pf ← instantiateMVars (mkAppN lem args)
   if pf.hasExprMVar then return none
-  let concl ← instantiateMVars concl
-  let c := concl.getAppArgs
+  let c := (← instantiateMVars concl).getAppArgs
   let (get, set) := (← normView c[5]!, ← normView c[6]!)
-  let ty := mkAppN concl.getAppFn #[T, U, c[2]!, c[3]!, mkNatLit o, get, set]
-  return some (get, set, ← mkExpectedTypeHint pf ty)
+  return some (get, set, ← mkExpectedTypeHint pf (mkEncField T U iT iU o get set))
 where inner (ty : Expr) : TacticM (Option Expr) := do
   let c := ty.getAppArgs
   let some o' ← natVal? c[4]! | return none
-  if c[0]! == c[1]! then
+  if c[0]! == c[1]! && c[2]! == c[3]! then
     if o' != 0 then return none
     return some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!])
-  return (← search c[0]! c[1]! o').map (·.2.2)
+  return (← search c[0]! c[1]! c[2]! c[3]! o').map (·.2.2)
 
-/-- The `EncField T U o get set` of the type `T`: `get`, `set` (beta-reduced) and its proof; cached
-per run. A struct's fields are read off its decoding, through fields of fields. A type that is no
-struct has the views that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`):
-the first whose types unify with `T` and `U` and whose hypotheses hold (an `EncField` by this
-search again, any other by `decide`). -/
-partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
+/-- The dictionary `e` unfolded to a tuple's (`Enc.tupleCons …` or `Enc.tupleLast …`), or `none`
+if it is another encoding. -/
+partial def tupleDict? (e : Expr) : MetaM (Option Expr) := do
+  let e ← whnfCore e
+  if e.isAppOfArity ``Zig.Enc.tupleCons 5 || e.isAppOfArity ``Zig.Enc.tupleLast 5 then return some e
+  let some e' ← unfoldDefinition? e | return none
+  tupleDict? e'
+
+/-- A field of a tuple's dictionary, first of its level: the field's type, dictionary, offset and
+bytes `[lo, hi)`, and its level: the type and dictionary of the fields after it (`tupleCons`), or
+the tuple's size and alignment (`tupleLast`). -/
+structure TupleField where
+  ty : Expr
+  enc : Expr
+  off : Expr
+  lo : Nat
+  hi : Nat
+  level : (Expr × Expr) ⊕ (Expr × Expr)
+
+instance : Inhabited TupleField := ⟨⟨default, default, default, 0, 0, .inl default⟩⟩
+
+/-- The fields of the tuple dictionary `D` (`tupleDict?`) in declaration order, and the tuple's
+size; `none` if an offset or a size is not a number or a field is not inside the tuple. -/
+partial def tupleFields? (D : Expr) : MetaM (Option (Array TupleField × Nat)) := do
+  let field (ty enc off : Expr) (level : (Expr × Expr) ⊕ (Expr × Expr)) (fs : Array TupleField)
+      (N : Nat) : MetaM (Option (Array TupleField × Nat)) := do
+    let some lo ← natVal? off | return none
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) ty enc) | return none
+    unless lo + n ≤ N do return none
+    return some (#[{ ty, enc, off, lo, hi := lo + n, level }] ++ fs, N)
+  match D.getAppFnArgs with
+  | (``Zig.Enc.tupleLast, #[α, size, align, off, enc]) =>
+    let some N ← natVal? size | return none
+    field α enc off (.inr (size, align)) #[] N
+  | (``Zig.Enc.tupleCons, #[α, β, off, enc, rest]) =>
+    let some rest ← tupleDict? rest | return none
+    let some (fs, N) ← tupleFields? rest | return none
+    field α enc off (.inl (β, rest)) fs N
+  | _ => return none
+
+/-- The `EncField` of field `j` of a tuple (fields `fs`): the first of its level
+(`EncField.tupleHead`, or `EncField.tupleLast`), under the fields before it
+(`EncField.tupleTail`); `none` if another field's bytes overlap its own. -/
+def tupleFieldDirect (fs : Array TupleField) (j : Nat) : MetaM (Option (Expr × Expr × Expr)) := do
+  let f := fs[j]!
+  for i in [0:fs.size] do
+    let g := fs[i]!
+    unless i == j || g.hi ≤ f.lo || f.hi ≤ g.lo do
+      trace[fsym] "tuple field {j}: its bytes overlap field {i}'s"; return none
+  let nat := mkConst ``Nat
+  let size (ty enc : Expr) := mkApp2 (mkConst ``Zig.Enc.size) ty enc
+  let le (o n N : Expr) : MetaM Expr := do mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[o, n], N]
+  -- a field lies inside its level's bytes
+  let fits (g : TupleField) : MetaM Expr := do
+    mkDecideProof (← le g.off (size g.ty g.enc)
+      (match g.level with | .inl (β, rest) => size β rest | .inr (N, _) => N))
+  -- the fields after `j`, from the last: their ranges, and that their decoding reads only them
+  let pairTy := mkApp2 (mkConst ``Prod [0, 0]) nat nat
+  let mut rs := mkApp (mkConst ``List.nil [0]) pairTy
+  let mut reads := default
+  for g in fs[j+1:].toArray.reverse do
+    let fit ← fits g
+    reads := match g.level with
+      | .inr (N, align) => mkAppN (mkConst ``Zig.Enc.tupleLast_readsOnly)
+          #[g.ty, N, align, g.off, g.enc, fit]
+      | .inl (β, rest) => mkAppN (mkConst ``Zig.Enc.tupleCons_readsOnly)
+          #[g.ty, β, g.off, rs, g.enc, rest, reads, fit]
+    rs := mkApp3 (mkConst ``List.cons [0]) pairTy
+      (mkApp4 (mkConst ``Prod.mk [0, 0]) nat nat g.off (size g.ty g.enc)) rs
+  -- the field, first of its level
+  let fit ← fits f
+  let miss ← mkExpectedTypeHint (← mkEqRefl (mkConst ``true))
+    (← mkEq (mkApp3 (mkConst ``Zig.rangesMiss) f.off (size f.ty f.enc) rs) (mkConst ``true))
+  let mut pf := match f.level with
+    | .inr (N, align) => mkAppN (mkConst ``Zig.Full.EncField.tupleLast)
+        #[f.ty, N, align, f.off, f.enc, fit]
+    | .inl (β, rest) => mkAppN (mkConst ``Zig.Full.EncField.tupleHead)
+        #[f.ty, β, f.off, rs, f.enc, rest, reads, fit, miss]
+  -- under the fields before it
+  for g in fs[:j].toArray.reverse do
+    let .inl (β, rest) := g.level | return none
+    let e := (← inferType pf).getAppArgs
+    let apart ← mkDecideProof (mkOr (← le f.off (size f.ty f.enc) g.off)
+      (← le g.off (size g.ty g.enc) f.off))
+    pf := mkAppN (mkConst ``Zig.Full.EncField.tupleTail)
+      #[g.ty, β, f.ty, g.off, f.off, g.enc, rest, f.enc, e[5]!, e[6]!, pf, ← fits g, apart]
+  let e := (← inferType pf).getAppArgs
+  let (get, set) := (← Core.betaReduce e[5]!, ← Core.betaReduce e[6]!)
+  return some (get, set, ← mkExpectedTypeHint pf (mkEncField e[0]! f.ty e[2]! f.enc f.lo get set))
+
+/-- The `EncField T U o get set` of a value `T` stored by `iT` and a field `U` stored by `iU`:
+`get`, `set` (beta-reduced) and its proof; cached per run. A struct's fields are read off its
+decoding and a tuple's off its dictionary, through fields of fields. Any other type has the views
+that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`): the first whose
+types and encodings unify with these and whose hypotheses hold (an `EncField` by this search
+again, any other by `decide`). -/
+partial def encFieldOf? (T U iT iU : Expr) (o : Nat) (fuel : Nat := 8) :
     TacticM (Option (Expr × Expr × Expr)) := do
-  -- a value is not a field of itself (a load of the whole value is the `pts` rule's)
-  if T == U then return none
+  -- A value is not a field of itself (a load of the whole value is the `pts` rule's); only a
+  -- one-field tuple has its field's type, with another dictionary.
+  if T == U then
+    unless (← tupleDict? iT).any (·.isAppOf ``Zig.Enc.tupleLast) do return none
   if fuel == 0 then outOfFuel; return none
-  cachedSearch (·.fields) (T, U, o) go
-where go : TacticM (Option (Expr × Expr × Expr)) := do
-  let some fs ← structFields? T | do
-    trace[fsym] "fields of {T}: not a struct's decoding"
+  cachedSearch (·.fields) (iT, iU, o) go
+where
+  go : TacticM (Option (Expr × Expr × Expr)) := do
+    -- each field's type, encoding and bytes, and its `EncField`
+    let (fs, direct) : Array (Expr × Expr × Nat × Nat) ×
+        (Nat → TacticM (Option (Expr × Expr × Expr))) ← do
+      if let some D ← tupleDict? iT then
+        let some (fs, _) ← tupleFields? D
+          | do trace[fsym] "fields of the tuple {T}: not at known offsets inside it"; return none
+        pure (fs.map fun f => (f.ty, f.enc, f.lo, f.hi), fun j => tupleFieldDirect fs j)
+      else
+        let some fs ← structFields? T iT
+          | do trace[fsym] "fields of {T}: not a struct's decoding"; return ← views
+        pure (fs.map fun f => (f.ty, f.enc, f.lo, f.hi), encFieldDirect T iT fs)
+    let some j := fs.findIdx? fun (_, _, lo, hi) => lo ≤ o && o < hi | return none
+    let (V, iV, lo, _) := fs[j]!
+    if o == lo && (← withNewMCtxDepth (isDefEq V U <&&> withReducibleAndInstances (isDefEq iV iU))) then
+      return ← direct j
+    let some (g₂, s₂, h₂) ← encFieldOf? V U iV iU (o - lo) (fuel - 1) | return none
+    -- the outer field through the cache (shared by every field inside it)
+    let some (g₁, s₁, h₁) ← encFieldOf? T V iT iV lo fuel | return none
+    let pf := mkAppN (mkConst ``Zig.Full.EncField.comp)
+      #[T, V, U, iT, iV, iU, mkNatLit lo, mkNatLit (o - lo), g₁, s₁, g₂, s₂, h₁, h₂]
+    let a := (← inferType pf).getAppArgs
+    let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
+    return some (get, set, ← mkExpectedTypeHint pf (mkEncField T U iT iU o get set))
+  /-- The first registered view that gives the field. -/
+  views : TacticM (Option (Expr × Expr × Expr)) := do
     for n in fsymEncViewExt.getState (← getEnv) do
       let s ← saveState
-      try if let some r ← encView? T U o (encFieldOf? · · · (fuel - 1)) n then return some r
+      try if let some r ← encView? T U iT iU o (encFieldOf? · · · · · (fuel - 1)) n then return some r
       catch ex => trace[fsym] "view {n} of {T}: {ex.toMessageData}"
       s.restore
     return none
-  let some j := fs.findIdx? fun f => f.lo ≤ o && o < f.hi | return none
-  let f := fs[j]!
-  if o == f.lo && (← withNewMCtxDepth (isDefEq f.ty U)) then return ← encFieldDirect T fs j
-  let some (_, _, h₂) ← encFieldOf? f.ty U (o - f.lo) (fuel - 1) | return none
-  -- the outer field through the cache (shared by every field inside it)
-  let some (_, _, h₁) ← encFieldOf? T f.ty f.lo fuel | return none
-  let pf ← mkAppM ``Zig.Full.EncField.comp #[h₁, h₂]
-  let a := (← inferType pf).getAppArgs
-  let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
-  let ty ← mkAppM ``Zig.Full.EncField #[T, U, mkNatLit o, get, set]
-  return some (get, set, ← mkExpectedTypeHint pf ty)
 
 /-- Prove a side goal `EncField T U o get set` (assigning `get` and `set`). -/
 def encFieldGoal (t : Expr) : TacticM (Option Expr) := do
   let a := t.getAppArgs
   let some o ← natVal? a[4]! | do trace[fsym] "field offset {a[4]!}: not a number"; return none
-  let some (get, set, pf) ← encFieldOf? (← instantiateMVars a[0]!) (← instantiateMVars a[1]!) o
+  let some (get, set, pf) ← encFieldOf? (← instantiateMVars a[0]!) (← instantiateMVars a[1]!)
+      (← instantiateMVars a[2]!) (← instantiateMVars a[3]!) o
     | return none
   unless ← isDefEq a[5]! get <&&> isDefEq a[6]! set <&&> isDefEq (← inferType pf) t do return none
   return some pf
@@ -8307,12 +8430,22 @@ def rewriteCmd (g : MVarId) (L : Bk) (α P Q c x : Expr) (r : Simp.Result) : Met
     else z) Q) x r
   applySimpResultToTarget g (mkT L α P c Q) rt
 
+/-- The pointer of an atom that owns consecutive bytes, and their number: a region's bytes, or a
+typed value's size. -/
+def ownedExtent? (a : Expr) : MetaM (Option (Expr × Expr)) := do
+  if let some r := regionArgs? a then return some (r[0]!, ← mkAppM ``Array.size #[r[5]!])
+  unless a.isAppOfArity ``Zig.Full.FAssn.up 1 && a.appArg!.isAppOfArity ``Zig.pts 5 do return none
+  let v := a.appArg!
+  let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) (v.getArg! 0) (v.getArg! 1)) | return none
+  return some (v.getArg! 2, mkNatLit n)
+
 /-- **A literal pointer of a command, rebased.** A literal pointer argument of the command `x`
-that the state `P` does not name (generated code's address of a global's item, evaluated: `⟨some 0, 15⟩`)
-restated from the state's region that holds it as `p.add (q.off - p.off)`
-(`ptr_eq_add_off_sub`; the state's regions are disjoint, so at most one holds it): the rules and
-providers about a pointer derived from a region's apply to it (`regionStoreAdd`,
-`ReadsAt.regionIn`). The command so restated and `x = x'`, or none. -/
+that the state `P` does not name (generated code's address of a global's item or field, evaluated:
+`⟨some 0, 15⟩`) restated from the state's region or typed value that holds it as
+`p.add (q.off - p.off)` (`ptr_eq_add_off_sub`; the state's atoms are disjoint, so at most one holds
+it): the rules and providers about a pointer derived from an atom's apply to it (`regionStoreAdd`,
+`ReadsAt.regionIn`, the field rules `encField_load`/`_store`). The command so restated and
+`x = x'`, or none. -/
 def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let ptr := mkConst ``Zig.Ptr
   unless x.getAppArgs.any (·.isAppOfArity ``Zig.Ptr.mk 2) do return none
@@ -8321,26 +8454,25 @@ def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let named := ats.flatMap fun a =>
     (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
   -- (the pointer arguments of the command that are closed literals `⟨b, o⟩` no atom names, not
-  -- ones derived by `Ptr.add` from a region's: a rebased pointer is never rebased again)
+  -- ones derived by `Ptr.add` from an atom's: a rebased pointer is never rebased again)
   let lits := x.getAppArgs.filter fun q =>
     q.isAppOfArity ``Zig.Ptr.mk 2 && !q.hasFVar && !q.hasMVar && !named.contains q
   if lits.isEmpty then return none
-  -- (the regions with a known block, once)
-  let regions ← (ats.filterMap regionArgs?).filterMapM fun r => do
-    if r[0]!.hasExprMVar then return none
-    return (← blockOf r[0]!).map (r, ·)
-  if regions.isEmpty then return none
+  -- (the owned bytes with a known block, once)
+  let extents ← ats.filterMapM fun a => do
+    let some (p, n) ← ownedExtent? a | return none
+    if p.hasExprMVar then return none
+    return (← blockOf p).map ((p, n), ·)
+  if extents.isEmpty then return none
   for q in lits do
     let s ← saveState
     try
       let some (bq, hq) ← blockOf q | s.restore; continue
-      for (r, b, hp) in regions do
-        let p := r[0]!
+      for ((p, n), b, hp) in extents do
         unless ← withReducible (isDefEq b bq) do continue
         let po ← mkAppM ``Zig.Ptr.off #[p]
         let qo ← mkAppM ``Zig.Ptr.off #[q]
-        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt,
-          ← mkAppM ``Array.size #[r[5]!]]
+        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt, n]
         unless (← proveArith (← mkAppM ``LE.le #[po, qo])).isSome &&
             (← proveArith (← mkAppM ``LT.lt #[qo, ← mkAppM ``HAdd.hAdd #[po, size]])).isSome do
           continue
@@ -9336,7 +9468,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Full.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
-  -- a literal pointer that the state does not name: from the region that holds it, before any
+  -- a literal pointer that the state does not name: from the atom that holds it, before any
   -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
   -- region at the literal out of the state's, which the post cannot join back)
   if let some (x', e) ← rebaseLitPtr? P x then

@@ -194,9 +194,22 @@ struct's decoding (`do pure { f := ← Enc.decodeAt bs o, … }`, as the transla
 (`result_bind_eq_pure`, `decode_write_*`) and descends into a field of a field by
 `EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`).
 
-A type that is no struct has the **views** that the library registers: a theorem `EncField T U o get
+A tuple in memory has a dictionary and no instance (`Enc.tupleCons`, `Enc.tupleLast`,
+[aggregate-casts.md §Tuples in memory](aggregate-casts.md#tuples-in-memory)), so a field is
+derived at the encodings that the goal names. `tupleFields?` reads the offsets and the fields'
+dictionaries off it, and the field is the library's `EncField.tupleHead` or `EncField.tupleLast`
+under one `EncField.tupleTail` for each field before it (`AutoRules.lean`, from
+`Enc.tupleCons_decode_extract` and `Enc.tupleCons_decode_write` of `ZigLean/Mem/TupleLaws.lean`):
+`get` is the right-nested projection (`fun s => s.2.1`), `set` the tuple with that component
+replaced. The lemmas are stated for every arity, offsets, element types and dictionaries (so both
+byte orders); `fsym` needs the offsets and sizes to be numbers. A field whose bytes overlap
+another's gives no field. A tuple in a struct, a struct in a tuple and a tuple in a tuple go
+through `EncField.comp`. Regression: `tests/roadmap/sep-auto/SepAuto/Tuples.lean` and, on
+translated code at each Zig version, `tests/roadmap/tuple-memory/TupleMemory/<version>/Walk.lean`.
+
+A type that is neither a struct nor a tuple has the **views** that the library registers: a theorem `EncField T U o get
 set` marked `@[fsym]` (`ZigLean/Sep/Full/EncViews.lean`). `encFieldOf?` takes the first one, in
-declaration order, whose `T` and `U` unify and whose hypotheses hold (an `EncField` by the same
+declaration order, whose types and encodings unify with the goal's and whose hypotheses hold (an `EncField` by the same
 search, any other by `decide`), and writes its `get` and `set` out (`normView`). Registered:
 `EncField.vectorItem` (an item of an array, or a view inside it) and `EncField.bits` (any two types
 stored as an integer without padding between its bytes, the class `BitRep` of
