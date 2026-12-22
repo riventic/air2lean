@@ -244,6 +244,10 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -256,9 +260,14 @@ structure Msg where
   relClock : VClock
   /-- For an RMW: the id of the message it read. It stays right after that message. -/
   rmwOf : Option Nat := none
-  /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
-  the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
+  /-- The thread of an atomic store or RMW (`none` for a plain write). It decides the owner check
+  of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`) and whether a read is of another
+  thread's message (`Mem.weakRead`). -/
   writer : Option ThreadId := none
+  /-- The write was `seq_cst` (`ALoc.lastSc`). -/
+  sc : Bool := false
+  /-- The writer was off the SC order when it wrote the message (`Mem.scOff`). -/
+  dirty : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
@@ -551,6 +560,13 @@ structure Mem where
   arbitraryNext : Nat := 0
   /-- The state of the trusted OS thread primitives (`ZigLean/Os/`). -/
   os : OsState := {}
+  /-- The threads off the SC order (premise ORD-07, `ZigLean/Mem/Thread.lean` §SC order): what
+  such a thread knows of the other threads came to it by an edge that the order of the `seq_cst`
+  operations need not respect, so no `seq_cst` floor holds for it. -/
+  scOff : Array ThreadId := #[]
+  /-- `(t, b, o)`: thread `t` compared the futex word at offset `o` of block `b` with its newest
+  value (`Thread.futexWait`), so a write of the word by another thread runs after that compare. -/
+  compared : Array (ThreadId × BlockId × Nat) := #[]
   /-- The step count (`Zig.tick`): one per loop-body run and per entry into a function of a
   recursive call group (`docs/sep-full-state.md` §Step ticks). An observation of the run only: no
   native counterpart, no other primitive reads or writes it, and it never fails (SEM-05). -/

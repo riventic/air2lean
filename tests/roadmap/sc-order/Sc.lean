@@ -38,6 +38,10 @@ inductive LOp where
   /-- An `unordered` store and load (`ZigLean/Mem/Unordered.lean`). -/
   | ust (loc : Nat) (v : Nat)
   | uld (loc : Nat) (reg : Nat)
+  /-- The compare of a futex wait for the value `e` (`Thread.futexWait`; the test goes on as after a
+  wake): `reg` gets 1 if the word is `e`, else 0. RC11 has no such event; the oracle takes a
+  relaxed read, the weakest one it may be. -/
+  | fcmp (loc : Nat) (reg : Nat) (e : Nat)
   deriving Inhabited
 
 structure Test where
@@ -53,7 +57,7 @@ structure Test where
   deriving Inhabited
 
 def LOp.loc : LOp → Nat
-  | .st l .. | .ld l .. | .cas l .. | .xchg l .. => l
+  | .st l .. | .ld l .. | .cas l .. | .xchg l .. | .ust l .. | .uld l .. | .fcmp l .. => l
 
 /-- The number of locations of `t`: x, y and any further one that it uses. -/
 def Test.locs (t : Test) : Nat := t.threads.flatten.foldl (fun n op => Nat.max n (op.loc + 1)) 2
@@ -107,10 +111,11 @@ def cell (loc : Nat) : Ptr := ⟨some loc, 0⟩
 def optionCount (m : Mem) (t : ThreadId) : LOp → Nat
   | .st loc _ ord => storeCount 32 ord 4 (cell loc) { m with current := t }
   | .ld loc _ ord => loadCount 32 ord 4 (cell loc) { m with current := t }
-  | .cas loc _ e _ succ _ => casCount 32 succ 4 (cell loc) (BitVec.ofNat 32 e) { m with current := t }
+  | .cas loc _ e _ succ fail => casCount 32 succ fail 4 (cell loc) (BitVec.ofNat 32 e) { m with current := t }
   | .xchg loc _ _ ord => rmwCount 32 ord 4 (cell loc) { m with current := t }
   | .ust loc _ => unorderedStoreCount 4 4 (cell loc) { m with current := t }
   | .uld loc _ => unorderedCount 4 4 (cell loc) { m with current := t }
+  | .fcmp .. => 1
 
 def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option (Mem × Array Nat)
   | .st loc v ord =>
@@ -137,6 +142,10 @@ def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option 
     match ((atomicStoreUnorderedAt (n := 32) c 4 (cell loc) (BitVec.ofNat 32 v)).run
         { m with current := t }).run with
     | some (.ok ((), m')) => some (m', regs)
+    | _ => none
+  | .fcmp loc reg e =>
+    match ((Thread.futexWait (cell loc) (BitVec.ofNat 32 e) false).run { m with current := t }).run with
+    | some (.ok (b, m')) => some (m', regs.set! reg b.toNat)
     | _ => none
   | .uld loc reg =>
     match ((atomicLoadUnorderedAt (n := 32) c 4 (cell loc)).run { m with current := t }).run with
@@ -191,6 +200,7 @@ partial def scExplore (final : Bool) (mem : Array Nat) (regs : Array Nat) (progs
     | .xchg loc reg new _ => scExplore final (mem.set! loc new) (regs.set! reg mem[loc]!) rest
     | .ust loc v => scExplore final (mem.set! loc v) regs rest
     | .uld loc reg => scExplore final mem (regs.set! reg mem[loc]!) rest
+    | .fcmp loc reg e => scExplore final mem (regs.set! reg (mem[loc]! == e).toNat) rest
 
 def scOutcomes (t : Test) : List String :=
   (scExplore t.final (Array.replicate t.locs 0) (Array.replicate t.regs 0) t.threads |>.map digits).eraseDups
@@ -272,6 +282,8 @@ structure Ev where
   ord : AtomicOrder
   /-- An `unordered` access (then `ord` is `relaxed`). -/
   unord : Bool := false
+  /-- A futex compare: its register gets 1 if the read value is this one, else 0. -/
+  cmp : Option Nat := none
   deriving Inhabited
 
 /-- Release and acquire as C11 reads the orders (`acq_rel` is both; `seq_cst` is both). -/
@@ -300,6 +312,10 @@ def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
   | .uld loc r =>
     { thread := some k, idx := i, write := false, read := true, loc, reg := r, ord := .relaxed,
       unord := true }
+  | .fcmp loc r e =>
+    { thread := some k, idx := i, write := false, read := true, loc, reg := r, ord := .relaxed,
+      cmp := some e }
+
 
 /-- The events of `t` when its `cmpxchg`s succeed as `oks` says (in thread, then program order). -/
 def events (t : Test) (oks : List Bool) : Array Ev := Id.run do
@@ -411,7 +427,9 @@ def oracleWith (rsPoLoc scAxiom : Bool) (t : Test) : List String :=
       mos.filterMap fun mo =>
         if !consistent ev rf mo rsPoLoc scAxiom then none else
         let regs := reads.foldl (fun rs b => match rf b with
-          | some w => rs.set! ev[b]!.reg ev[w]!.val
+          | some w => rs.set! ev[b]!.reg (match ev[b]!.cmp with
+            | some e => (ev[w]!.val == e).toNat
+            | none => ev[w]!.val)
           | none => rs) (Array.replicate t.regs 0)
         let fin := (mo.take 2).map fun ws => (ws.getLast?.map fun w => ev[w]!.val).getD 0
         some (digits (if t.final then regs ++ fin.toArray else regs))
@@ -423,7 +441,7 @@ def LOp.isSc : LOp → Bool
   | .st _ _ o | .ld _ _ o => o == .seqCst
   | .cas _ _ _ _ s f => s == .seqCst && f == .seqCst
   | .xchg _ _ _ o => o == .seqCst
-  | .ust .. | .uld .. => false
+  | .ust .. | .uld .. | .fcmp .. => false
 
 /-- The op with its load or its store `unordered`, as `uld` and `ust` say. -/
 def LOp.unorder (uld ust : Bool) : LOp → LOp
@@ -435,7 +453,7 @@ def LOp.unorder (uld ust : Bool) : LOp → LOp
 def LOp.noSc : LOp → Bool
   | .st _ _ o | .ld _ _ o | .xchg _ _ _ o => o != .seqCst
   | .cas _ _ _ _ s f => s != .seqCst && f != .seqCst
-  | .ust .. | .uld .. => true
+  | .ust .. | .uld .. | .fcmp .. => true
 
 /-- The litmus shapes of the family, each a function of the store and the load order. -/
 def shapes : List (String × Nat × Bool × (AtomicOrder → AtomicOrder → List (List LOp))) := [
@@ -528,7 +546,18 @@ def scRuleTests : List Test := [
       [[.st x 2 seqCst, .st y 1 relaxed], [.ld y 0 relaxed, .st x 1 relaxed], [.ld x 1 seqCst]] },
   { name := "sb+relay", variant := "sc_xy", regs := 4, threads :=
       [[.st x 1 seqCst, .st 2 1 relaxed], [.ld 2 0 relaxed, .ld y 1 seqCst],
-       [.st y 1 seqCst, .st 3 1 relaxed], [.ld 3 2 relaxed, .ld x 3 seqCst]] }]
+       [.st y 1 seqCst, .st 3 1 relaxed], [.ld 3 2 relaxed, .ld x 3 seqCst]] },
+  { name := "sb+futex", variant := "relaxed_store", regs := 2, threads :=
+      [[.st x 1 seqCst, .fcmp y 0 0], [.st y 1 relaxed, .ld x 1 seqCst]] },
+  { name := "sb+futex", variant := "seq_cst_store", regs := 2, threads :=
+      [[.st x 1 seqCst, .fcmp y 0 0], [.st y 1 seqCst, .ld x 1 seqCst]] },
+  { name := "sb+futex", variant := "xchg", regs := 3, threads :=
+      [[.st x 1 seqCst, .fcmp y 0 0], [.xchg y 2 1 relaxed, .ld x 1 seqCst]] },
+  { name := "sb+futex", variant := "store_first", regs := 2, final := true, threads :=
+      [[.st x 1 seqCst, .fcmp y 0 0], [.st y 1 relaxed, .st x 2 seqCst]] },
+  { name := "sb+flag", variant := "sc_xy", regs := 3, threads :=
+      [[.ld 2 0 relaxed, .st x 1 seqCst, .ld y 1 seqCst], [.st y 1 seqCst, .ld x 2 seqCst],
+       [.st 2 1 relaxed]] }]
 
 open AtomicOrder in
 /-- The family: every shape in every variant, the tests of `sc.zig` (whose mixes are per thread),
@@ -597,7 +626,7 @@ def perOpRows : List Row := perOpFamily.map rowOf
 
 -- Every load writes a register of its test (the outcome has a digit for each).
 #guard (family ++ perOpFamily).all fun t => t.threads.all (·.all fun
-  | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ | .uld _ r => r < t.regs
+  | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ | .uld _ r | .fcmp _ r _ => r < t.regs
   | .st .. | .ust .. => true)
 
 /-- The model's outcomes that RC11 forbids, per test. -/
