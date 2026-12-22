@@ -555,6 +555,9 @@ def scRuleTests : List Test := [
       [[.st x 1 seqCst, .fcmp y 0 0], [.xchg y 2 1 relaxed, .ld x 1 seqCst]] },
   { name := "sb+futex", variant := "store_first", regs := 2, final := true, threads :=
       [[.st x 1 seqCst, .fcmp y 0 0], [.st y 1 relaxed, .st x 2 seqCst]] },
+  { name := "mp+relay", variant := "sc_xy", regs := 3, threads :=
+      [[.st x 1 seqCst, .st 2 1 relaxed], [.ld 2 0 relaxed, .st y 1 seqCst],
+       [.ld y 1 seqCst, .ld x 2 seqCst]] },
   { name := "sb+flag", variant := "sc_xy", regs := 3, threads :=
       [[.ld 2 0 relaxed, .st x 1 seqCst, .ld y 1 seqCst], [.st y 1 seqCst, .ld x 2 seqCst],
        [.st 2 1 relaxed]] }]
