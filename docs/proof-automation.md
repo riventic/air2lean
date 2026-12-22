@@ -186,13 +186,27 @@ A struct of generated code is one typed value `up (pts p a s)`, read and written
 `pts` rules) and by field: `EncField T U o get set` (`AutoRules.lean`) says that the bytes
 `[o, o + size U)` of every encoding of `s : T` decode to `get s`, and that bytes decoding to `v`
 written there make an encoding of `set s v`. The `@[fsym]` rules `FTotalTriple.encField_load`/
-`_store` (`Typed.lean`, also at byte 0) load `get s` and store into `set s w`; their side goal
+`_store` (`Typed.lean`, also at byte 0 and through an item pointer `p.elem size i`) load `get s`
+and store into `set s w`; their side goal
 `EncField T U o ?get ?set` is solved by `encFieldOf?` (`Auto.lean`): it reads the fields off the
 struct's decoding (`do pure { f := ← Enc.decodeAt bs o, … }`, as the translator writes it and as
 `Slice` decodes), finds the field that holds byte `o`, proves its `EncField` from the decoding
 (`result_bind_eq_pure`, `decode_write_*`) and descends into a field of a field by
-`EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`). A decoding of
-another shape, or an access that straddles fields, gives no field: the rules do not apply.
+`EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`).
+
+A type that is no struct has the **views** that the library registers: a theorem `EncField T U o get
+set` marked `@[fsym]` (`ZigLean/Sep/Full/EncViews.lean`). `encFieldOf?` takes the first one, in
+declaration order, whose `T` and `U` unify and whose hypotheses hold (an `EncField` by the same
+search, any other by `decide`), and writes its `get` and `set` out (`normView`). Registered:
+`EncField.vectorItem` (an item of an array, or a view inside it) and `EncField.bits` (any two types
+stored as an integer without padding between its bytes, the class `BitRep` of
+`ZigLean/ByteViews.lean`: integers of whole bytes, floats, arrays of them; both byte orders). So a
+`u8` of a `u32` cell loads `x.extractLsb' 8 8`, and its store leaves `putBits x 8 y`. A byte
+is read alike at every whole-byte position of an integer (`byteBits_whole`), because `byteBits`
+reads a `Byte.part m` only for `m < 8`, which every write keeps (`Byte.PartLt`). A decoding of
+another shape, an access that straddles fields, or a type whose bytes are not data or not all valid
+(a pointer, `bool`, an enum) gives no field: the rules do not apply. Regression:
+`tests/roadmap/sep-auto/SepAuto/ByteViews.lean`.
 Equations of such values (`{ h with capacity := c }` against a module's `hdr ptr len cap`) are
 proved field by field up to arithmetic (`proveEq` unfolds a user definition of a value; a fact
 `p.elem 4 i = p.elem 4 j` by `congrEq`). Regression: `tests/roadmap/sep-auto/SepAuto/Fields.lean`.
@@ -266,8 +280,13 @@ An atom may stand for another assertion over the same bytes: a **view lemma** `E
 (`@[fsym_view]`, one atom `X`) shows `X` as `Y`. Registered: an atomic word as the region of its 8
 bytes (`apts_view`, `aptsE_view`, `wpts_view`, `AtomicPlain.lean`; one way, the region does not
 keep the bytes' tag), an atomic word as a word with any tag constraint (`apts_wpts_view`), a
-region as its owned bytes with its alignment and kind (`regionIn_view`) and owned
-bytes with those facts as a region again (`regionIn_fold`, `AutoRules.lean`). The planner notes
+region as its owned bytes with its alignment and kind (`regionIn_view`), owned
+bytes with those facts as a region again (`regionIn_fold`, `AutoRules.lean`), and an owned error
+union `.ok x` or optional `some x` as its payload's cell and the rest (`errPayload_split`,
+`optPayload_split`, `TryPayload.lean`; `PartOf` states both once), for a wanted typed atom of another
+type inside it. A view of several atoms, `EUpd (X₁ ⋆ X₂) Y`, is a **join**: a wanted typed atom `Y` is
+made of the state's atoms `X₁` and `X₂` (`errPayload_join`, `optPayload_join`; `joinLemma?`), as a
+struct is joined from its fields. The planner notes
 each atom it did not find in the state (a rule's precondition, a return's postcondition); when
 the step is stuck (no rule applies with more facts either; a return that neither the planner nor
 the caller's updates close), `fsym` views every state atom of that atom's block whose view

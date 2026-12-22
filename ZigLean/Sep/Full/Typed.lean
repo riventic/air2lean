@@ -232,6 +232,37 @@ field alike. -/
   FTotalTriple.field_load0 hn hb (by have := hf.fit; omega) fun _ hs hd => by
     simpa using hf.get_dec hs hd
 
+/-- `encField_load` through an item pointer (`*u32` as `*[4]u8`, item `i`), the index a `usize` of
+any width; `encField_loadElem` is the 64-bit instance. -/
+@[fsym] theorem FTotalTriple.encField_loadOf {size w : Nat} {i : BitVec w} {s : T} {get : T → U}
+    {set : T → U → T} (hf : EncField T U (size * i.toNat) get set) (hn : 0 < Enc.size U)
+    (hb : b ∣ a) (ho : b ∣ size * i.toNat) :
+    FTotalTriple (up (pts q a s)) (Zig.load U b (q.elemOf size i))
+      (fun x => ⟪x = get s⟫ ⋆ up (pts q a s)) :=
+  FTotalTriple.encField_load (k := ((size * i.toNat : Nat) : Int)) hf hn hb (by omega) ho
+
+@[fsym] theorem FTotalTriple.encField_loadElem {size : Nat} {i : BitVec 64} {s : T} {get : T → U}
+    {set : T → U → T} (hf : EncField T U (size * i.toNat) get set) (hn : 0 < Enc.size U)
+    (hb : b ∣ a) (ho : b ∣ size * i.toNat) :
+    FTotalTriple (up (pts q a s)) (Zig.load U b (q.elem size i))
+      (fun x => ⟪x = get s⟫ ⋆ up (pts q a s)) :=
+  FTotalTriple.encField_loadOf hf hn hb ho
+
+/-- `encField_store` through an item pointer, as `encField_loadOf`. -/
+@[fsym] theorem FTotalTriple.encField_storeOf [LawfulEnc U] {size w : Nat} {i : BitVec w} {s : T}
+    {get : T → U} {set : T → U → T} (v : U) (hf : EncField T U (size * i.toNat) get set)
+    (hn : 0 < Enc.size U) (hb : b ∣ a) (ho : b ∣ size * i.toNat) :
+    FTotalTriple (up (pts q a s)) (Zig.store b (q.elemOf size i) v)
+      (fun _ => up (pts q a (set s v))) :=
+  FTotalTriple.encField_store (k := ((size * i.toNat : Nat) : Int)) v hf hn hb (by omega) ho
+
+@[fsym] theorem FTotalTriple.encField_storeElem [LawfulEnc U] {size : Nat} {i : BitVec 64} {s : T}
+    {get : T → U} {set : T → U → T} (v : U) (hf : EncField T U (size * i.toNat) get set)
+    (hn : 0 < Enc.size U) (hb : b ∣ a) (ho : b ∣ size * i.toNat) :
+    FTotalTriple (up (pts q a s)) (Zig.store b (q.elem size i) v)
+      (fun _ => up (pts q a (set s v))) :=
+  FTotalTriple.encField_storeOf v hf hn hb ho
+
 /-- `encField_store` at byte 0. -/
 @[fsym] theorem FTotalTriple.encField_store0 [LawfulEnc U] {s : T} {get : T → U}
     {set : T → U → T} (w : U) (hf : EncField T U 0 get set) (hn : 0 < Enc.size U) (hb : b ∣ a) :

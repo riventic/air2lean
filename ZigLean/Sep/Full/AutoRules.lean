@@ -461,7 +461,8 @@ namespace Zig.Full
 `get s` there, and bytes that decode to `v` written there make an encoding of `set s v`. The
 field rules (`FTotalTriple.encField_load`/`_store`, `Typed.lean`) read and write the fields of a
 stored value through it. `fsym` derives it for any struct the translator generates (and for
-`Slice`), a field of a field by `EncField.comp` (`Auto.lean` `encFieldOf?`). -/
+`Slice`), a field of a field by `EncField.comp` (`Auto.lean` `encFieldOf?`); for a type that is not
+a struct it takes the views that the library registers (`@[fsym]`, `Full/EncViews.lean`). -/
 structure EncField (T U : Type) [Enc T] [Enc U] (o : Nat) (get : T → U) (set : T → U → T) :
     Prop where
   fit : o + Enc.size U ≤ Enc.size T
@@ -470,6 +471,12 @@ structure EncField (T U : Type) [Enc T] [Enc U] (o : Nat) (get : T → U) (set :
   set_dec : ∀ {bs cs : Array Byte} {s : T} {v : U}, bs.size = Enc.size T →
     Enc.decode bs = pure s → cs.size = Enc.size U → Enc.decode cs = pure v →
     Enc.decode (writeBytes bs o cs) = pure (set s v)
+
+/-- The whole value (a view inside a view that ends at the value itself). -/
+theorem EncField.refl {T : Type} [Enc T] : EncField T T 0 (fun s => s) (fun _ v => v) where
+  fit := by omega
+  get_dec {bs s} hs hd := by rwa [Nat.zero_add, Array.extract_eq_self_of_le (by omega)]
+  set_dec {bs cs s v} hs hd hc hv := by rwa [writeBytes_all (by omega)]
 
 /-- A field of a field. -/
 theorem EncField.comp {T V U : Type} [Enc T] [Enc V] [Enc U] {o₁ o₂ : Nat} {g₁ : T → V}

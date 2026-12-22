@@ -15,8 +15,11 @@
 # thread steps by the sequential rules with the locality of their command (Threads) and views of
 # atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
-# cases) and a packed value's bits read back (Packed: derived `LawfulPacked` of packed structs of
-# bool, integer, enum, float and packed fields, a stored `fromInt`, a packed union fails closed) and a
+# cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
+# floats, both byte orders, the payload of an error union or optional as a cell of its own;
+# oversized, misaligned, padded, `bool` and pointer accesses rejected) and a packed value's bits
+# read back (Packed: derived `LawfulPacked` of packed structs of bool, integer, enum, float and
+# packed fields, a stored `fromInt`, a packed union fails closed) and a
 # thread's run in a protocol (WP: `MemM` segments with inferred posts, `main`'s start at its
 # spawn from the start facts and the facts of the steps' runs; WPMutex: the generated
 # `Io.Mutex` lock, unlock and lock loop against the lock rules, for every protocol with the

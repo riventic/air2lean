@@ -58,6 +58,9 @@ theorem intEncOf_lawful (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
   have := intBytes_le_intSizeAt c n
   omega
 
+/-- The instance `Zig.BigEndian` opens for integers is lawful (`fsym`'s store rules ask for it). -/
+instance {n : Nat} : @LawfulEnc (BitVec n) (intEncOf .big n) := intEncOf_lawful .big n
+
 /-- An integer with padding bits stored and loaded as Zig 0.17.1 does (`intEncExt`) reads back as
 stored, at both orders, both signednesses and every alignment cap. -/
 theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n)

@@ -40,37 +40,19 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : 
       done
   trivial
 
-/-! ## Row typed-cell-other-elem: another element type under a typed cell
+/-! ## Row value-eq-user-def: a caller's definition of a value in a pure fact -/
 
-The reproducers of the row that are true goals and still fail. Its reproducer (3), a `u32` load
-from a `[4]u8` cell, is no true goal: a `[4]u8` can hold bytes no `u32` decodes
-(`not_encField_bytes4_bitVec32`, `Full/EncViews.lean`). Reproducer (5), a store at a region's own
-start pointer, walks (`SepAuto/Region.lean`, `store_start`). -/
+/-- `f` of the payload; an error stays. -/
+def onPayload {α β : Type} (f : α → β) : Except ErrName α → Except ErrName β
+  | .ok x => .ok (f x)
+  | .error e => .error e
 
-/-- (1) A `u8` store at byte 0 of a `u32` cell (`*u32` as `*[4]u8`). -/
-example (q : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
+/-- The two values are equal by arithmetic under `.ok`. -/
+example (p : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
   fail_if_success
-    have : FTotalTriple (up (pts q 4 x)) (Zig.store 1 q y)
-        (fun _ => up (pts q 4 (x.extractLsb' 8 24 ++ y : BitVec 32))) := by
-      fsym
-      done
-  trivial
-
-/-- (2) A `u8` load at byte 1 of a `u32` cell. -/
-example (q : Ptr) (x : BitVec 32) : True := by
-  fail_if_success
-    have : FTotalTriple (up (pts q 4 x)) (Zig.load (BitVec 8) 1 (q.add 1))
-        (fun r => ⟪r = x.extractLsb' 8 8⟫ ⋆ up (pts q 4 x)) := by
-      fsym
-      done
-  trivial
-
-/-- (4) A `u8` load at the payload of an owned `anyerror!u32` that holds `.ok x`. -/
-example (q : Ptr) (x : BitVec 32) : True := by
-  fail_if_success
-    have : FTotalTriple (up (pts q 4 (Except.ok x : Except ErrName (BitVec 32))))
-        (Zig.load (BitVec 8) 1 (errPayloadPtr (BitVec 32) q))
-        (fun r => ⟪r = x.extractLsb' 0 8⟫ ⋆ up (pts q 4 (Except.ok x : Except ErrName (BitVec 32)))) := by
+    have : FTotalTriple (up (pts p 4 x))
+        (pure (.ok ((putBits x 8 y).extractLsb' 24 8)) : MemM (Except ErrName (BitVec 8)))
+        (fun r => ⟪r = onPayload (·.extractLsb' 24 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
       fsym
       done
   trivial
