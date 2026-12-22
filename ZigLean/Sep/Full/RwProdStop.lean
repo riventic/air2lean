@@ -178,7 +178,7 @@ theorem takeIo {own : ThreadId → Res} {a : Res} {P : FAssn} (h : E.Holds xs rX
   rw [e] at ho
   have eo : (⟨r.heap, Know.none, Ghost.unit⟩ : Res).owned = r.heap.erase := Res.owned_eq_erase
   obtain ⟨hs, ho'⟩ := ho.takeOwned (Q := fun x => x = ⟨r.heap, Know.none, Ghost.unit⟩) ht hat hd
-    (.of_owns (by rw [eo]; exact hown)) (fun l => .inr ((Res.excl_eq_erase).2 l)) hP rfl
+    (.of_owns (by rw [eo]; exact hown)) (.none fun l => .inr ((Res.excl_eq_erase).2 l)) hP rfl
   exact ⟨⟨r.heap, Know.none, Ghost.unit⟩, rZ', ⟨r, hr, rfl⟩, rfl, rfl, hs, ho', hg⟩
 
 end FClient.Holds
@@ -285,17 +285,17 @@ theorem stop {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m
     · exact .inl (cellsAt_none hl)
   -- `t` takes the state word, the resource and the condition's words
   obtain ⟨hs1, ho1⟩ := ho.takeOwned (Q := fun r => r = W.st.cellsR m) ht hat hd1
-    (hstOk.ownsCells ht hg hall hfut) (fun l => .inr (hplain rfl l)) hP rfl
+    (hstOk.ownsCells ht hg hall hfut) (.none fun l => .inr (hplain rfl l)) hP rfl
   obtain ⟨hs2, ho2⟩ := ho1.takeOwned (Q := W.R (W.xs G)) ht (upd_self _ _ _) hdFO
     (hown.owns hstOk hmc ht hg hall fun u hu' => hu.winv.ex u fun h => by
       rw [h] at hu'; cases hu')
-    (fun l => .inr (hplain (W.R_plain _ _ hR).2 l)) hs1 hR
+    (.none fun l => .inr (hplain (W.R_plain _ _ hR).2 l)) hs1 hR
   rw [upd_upd] at ho2
   obtain ⟨hs3, ho3⟩ := ho2.takeOwned (Q := fun r => r = C.S.cellsR m) ht (upd_self _ _ _) hd3
-    (hSok.ownsCells ht trivial hall hfut) (fun l => .inr (hplain rfl l)) hs2 rfl
+    (hSok.ownsCells ht trivial hall hfut) (.none fun l => .inr (hplain rfl l)) hs2 rfl
   rw [upd_upd] at ho3
   obtain ⟨hs4, ho4⟩ := ho3.takeOwned (Q := fun r => r = C.Ep.cellsR m) ht (upd_self _ _ _) hd4
-    (hEok.ownsCells ht trivial hall hfut) (fun l => .inr (hplain rfl l)) hs3 rfl
+    (hEok.ownsCells ht trivial hall hfut) (.none fun l => .inr (hplain rfl l)) hs3 rfl
   rw [upd_upd] at ho4
   simp only [sep_assoc_eq] at hs4
   refine ⟨_, rZ, hs4, ho4, hu.pin.of_gh ?_, ⟨hu.cl.thr, hu.cl.sh, ?_⟩, fun l h => hu.live l ?_⟩
@@ -373,14 +373,13 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
       exact sep_emp.mp h'
   have hplain : ∀ {r : Res}, r.gh = Ghost.unit → ∀ l, r.shared l = none :=
     fun h l => (Res.excl_eq_erase (by rw [h]; rfl)).2 l
-  have hemp : ∀ r, (M b o).R G r → ∀ l, r.shared l = none := fun r h l => by
+  have hemp : ∀ G' : ThreadId → Gh Xc, ((M b o).R G').Unshared := fun G' r h l => by
     have h' : emp r := h
     exact hplain h'.2.2 l
   -- the two locks
   obtain ⟨r0, hs0, ho0⟩ := FLock.Pair.stop hi hs hk hFA hFB hgA hgB hall
-    (fun rL hR l => .inr (hemp rL hR l))
-    (fun rB hR l => .inr (hplain (hcnt rB hR).2.2 l))
-    (fun rA _ hA _ l => .inl (hemp rA hA l))
+    (.of_R hemp)
+    (fun _ rB _ hR => .none fun l => .inr (hplain (hcnt rB hR).2.2 l))
   have hs0' : ((fun r => r = (M b o).own G m t) ⋆
       ((fun r => r = (M b o (Xc := Xc)).wordR m) ⋆
       (up (pts ((p b o).add 8) 8 (0 : BitVec 64)) ⋆ fun r => r = (L b o R).wordR m))) r0 :=

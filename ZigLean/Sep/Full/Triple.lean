@@ -777,7 +777,7 @@ theorem Res.excl_eq_erase {r : Res} (hs : r.gh.share = fun _ => SCell.zero := by
 
 /-- **An assertion without partial shares**: every resource it holds has no shared byte
 (`Res.shared`), so its bytes are all exclusive. Such a resource never gathers a read share at a
-join or a lock acquire (`FOwned.join`, `FLock.NoGather.of_R`). It is closed under `⋆` and `∃`, and
+join or a lock acquire (`FOwned.join`, `FLock.Gathers.of_R`). It is closed under `⋆` and `∃`, and
 every assertion without ghost shares has it (`Unshared.of_share`). -/
 def FAssn.Unshared (P : FAssn) : Prop := ∀ r, P r → ∀ l, r.shared l = none
 

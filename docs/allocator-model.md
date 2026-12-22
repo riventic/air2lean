@@ -63,10 +63,6 @@ original rejection.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block at an
   arbitrary address from the same oracle. Other `undefined` operands stay rejected.
-- **`unordered` atomic loads** of integers, packed structs and pointers (`ZigLean/Conc/AtomicWord.lean`): the
-  load reads any message not older than the newest one that happened before it. It neither
-  uses nor updates the thread's own read view, so it admits every outcome of a `monotonic`
-  load and more. `unordered` stores stay rejected.
 - **Pointer-valued atomics** (`PageAllocator`'s address hint) are the thread model's pointer
   atomics, the same in both modes (`ZigLean/Mem/AtomicPtr.lean`, C09): messages keep the
   pointer's bytes and provenance, and a compare-exchange compares identities (`.unspecified`
@@ -105,10 +101,10 @@ reset) for x86_64-linux and aarch64-macos, elaborates them, evaluates the
 `FixedBufferAllocator` clients against the native results, and checks the negative cases.
 
 `std.heap.ArenaAllocator` (allocator milestone 2, [alloc-arena.md](alloc-arena.md),
-[`tests/roadmap/alloc-arena`](../tests/roadmap/alloc-arena/README.md)) needs three more
+[`tests/roadmap/alloc-arena`](../tests/roadmap/alloc-arena/README.md)) needs two more
 admissions, also translated mode only: pointer casts whose pointee graph is cyclic but provably
-free of error storage (`Node` and its bytes), `*anyopaque` fields in such a graph (the arena's
-`child_allocator.ptr`), and `unordered` loads of packed structs (`Node.Size`).
+free of error storage (`Node` and its bytes), and `*anyopaque` fields in such a graph (the arena's
+`child_allocator.ptr`).
 
 ## Removing the hand-written allocator models (plan)
 

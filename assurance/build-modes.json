@@ -26,7 +26,7 @@
       "backend": "llvm",
       "status": "qualified",
       "claim": "analyzed-air-model",
-      "scope": "The reference build. Proofs concern the analyzed AIR of this mode as recorded in the schema-12 profile. Native behaviour of this build is related to the model only by bounded differential tests and ABI probes; no backend preservation theorem. The native differential runs (aarch64-macos, x86_64-linux) of every example also compare this build with the model: no mismatch.",
+      "scope": "The reference build. Proofs concern the analyzed AIR of this mode as recorded in the schema-12 profile. Native behaviour of this build is related to the model only by bounded differential tests and ABI probes; no backend preservation theorem. The native differential runs (aarch64-macos, aarch64-linux, x86_64-linux) of the examples each version translates also compare this build with the model: no mismatch in the listed runs. On aarch64-macos at Zig 0.15.2 the binary links libSystem's libm, for whose transcendentals the model states no value (MTH-02); 583 inputs differ from the test's compiler_rt oracle within the host.txt kinds (at most 2 ulp, NaN payload, zero sign) and are counted as host_difference, not as matches. Zig 0.14.1 has no aarch64-macos record: 4 inputs mismatch there (docs/build-modes.md).",
       "premise": "The theorem's Lean model is the ReleaseSafe analyzed AIR named in the generated profile header (PRF-02), with safety-checked illegal behaviour as Zig.Error (SEM-01). The exporter/translator fidelity (TRU-02) and LLVM lowering of the same source with -OReleaseSafe -mcpu=baseline (TRU-03) are trusted, supported only by golden comparisons and bounded native differential tests.",
       "premises": [
         "PRF-02",
@@ -64,6 +64,26 @@
         },
         {
           "kind": "run",
+          "path": "assurance/build-mode-runs/0.14.1--aarch64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.14.1--x86_64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--aarch64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--aarch64-macos--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--x86_64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--aarch64-linux--ReleaseSafe--llvm.json"
         },
         {
@@ -73,6 +93,18 @@
         {
           "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--x86_64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--aarch64-linux--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--aarch64-macos--ReleaseSafe--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--x86_64-linux--ReleaseSafe--llvm.json"
         }
       ],
       "targets": [
@@ -178,7 +210,7 @@
       "backend": "llvm",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "Debug keeps every safety check. Its native behaviour on the differential inputs (values, returned errors and safety panics) equals the ReleaseSafe model. No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
+      "scope": "Debug keeps every safety check. Its native behaviour on the differential inputs (values, returned errors and safety panics) equals the ReleaseSafe model, except the libm transcendentals on aarch64-macos at Zig 0.15.2: the binary links libSystem, the model states no value for them (MTH-02), and 583 inputs differ from the test's compiler_rt oracle by at most 2 ulp or in a NaN payload or zero sign (counted as host_difference, not as a match). Zig 0.14.1 has no aarch64-macos record: 4 inputs mismatch there (docs/build-modes.md). No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
       "premise": "The Debug build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and LLVM lowering (TRU-03) are faithful. Evidence is the 0-mismatch differential runs only.",
       "premises": [
         "PRF-02",
@@ -187,6 +219,26 @@
         "TRU-03"
       ],
       "evidence": [
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.14.1--aarch64-linux--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.14.1--x86_64-linux--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--aarch64-linux--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--aarch64-macos--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.15.2--x86_64-linux--Debug--llvm.json"
+        },
         {
           "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--aarch64-linux--Debug--llvm.json"
@@ -198,6 +250,18 @@
         {
           "kind": "run",
           "path": "assurance/build-mode-runs/0.16.0--x86_64-linux--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--aarch64-linux--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--aarch64-macos--Debug--llvm.json"
+        },
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.17.1--x86_64-linux--Debug--llvm.json"
         }
       ],
       "targets": [

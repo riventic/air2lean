@@ -126,9 +126,11 @@ The contract of a semaphore is `SemImpl` (`ZigLean/Sep/Full/Sem.lean`: the compo
 
 The contract of a reader/writer lock is `RwLockImpl` (`ZigLean/Sep/Full/RwLockImpl.lean`: the component `FRw`, a state word (pending writers, `writing`, readers) next to an outer mutex and a semaphore; the protocol `FRw.Fits`; the rules of `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`), built like `MutexImpl` and `SemImpl` and over both. The translated `Io.RwLock` is its instance `Sync.ioRwLock` (`Proofs/Sync/IoRwLock.lean`, from `ZigLean/Sep/Full/IoRwLock.lean`), with one instance per golden case of `sync` in `Proofs/Sync/RwLockCases.lean`. `Proofs/Sync/RwLockFixture.lean` proves the clients `rwLockRead` and `rwLockSnapshotPair` over it. [rwlock-contracts.md](rwlock-contracts.md) has the scope.
 
+The contract of a wait group is `WaitGroupImpl` (`ZigLean/Sep/Full/WaitGroup.lean`: the component `FGroup`, a state word next to an event `FEvent`; the protocol `FGroup.Fits`; the rules of `startMany`, `finish` and `wait`; one waiter, once, without `reset` and `isDone`). The translated `Thread.WaitGroup` is its instance `Threadsync.WG.waitGroupImpl` (`Proofs/Threadsync/WaitGroup.lean`, from `ZigLean/Sep/Full/ThreadGroup.lean`, `ThreadGroupCode`, proved once over `EventImpl`), with one instance per golden case of `threadsync` in `Proofs/Threadsync/WaitGroupCases.lean`. `Proofs/Threadsync/WaitGroup.lean` is also its client.
+
 `Proto.WP` is irreducible (`ZigLean/Conc/Logic.lean`): the rules need `WP` only as a name, and a type check that unfolded it would run the program. A proof that needs the run says `unfold WP`.
 
-The sync contracts are full-state (`MutexImpl`, `EventImpl`, `CondImpl`), over the model futex that each OS futex row is proved against (`ZigLean/Sep/Full/OsFutex.lean`). [thread-specs.md](thread-specs.md) maps the retired `Conc/Spec` contracts (`FutexSpec`, `MutexSpec`, …) to them.
+The sync contracts are full-state (`MutexImpl`, `EventImpl`, `CondImpl`, `WaitGroupImpl`), over the model futex that each OS futex row is proved against (`ZigLean/Sep/Full/OsFutex.lean`). [thread-specs.md](thread-specs.md) maps the retired `Conc/Spec` contracts (`FutexSpec`, `MutexSpec`, …) to them.
 
 ### A shared atomic word
 

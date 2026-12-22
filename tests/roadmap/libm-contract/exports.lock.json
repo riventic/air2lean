@@ -1,0 +1,40 @@
+{
+  "air_sha256": {
+    "air/0.14.1/x86_64-linux-musl/logistic.logistic32.json": "12f79dc873a712ef0ee4d5dc609d02b1db8a606e85257abf5cfe718c8ac1a677",
+    "air/0.14.1/x86_64-linux-musl/logistic.logistic64.json": "e1058ffe3cf6ac50bddeacf6b5701ee378f69e558caa6ebaabd51a9a45a4ede0",
+    "air/0.14.1/x86_64-linux-musl/logistic.logistic__anon_185.json": "67a80ea67bcceebdbd039beea352b301b5477d5a380ab9aaa5efae62a1e773fd",
+    "air/0.14.1/x86_64-linux-musl/logistic.logistic__anon_191.json": "2b63090bc8906edb7f0a80c017a13196e2c69c70f14170c5d740b622554f0323",
+    "air/0.14.1/x86_64-linux/logistic.logistic32.json": "94d5be3af05686cbbba9379257214881bca9ec86a8145f47c00c9b5cf4e3d38f",
+    "air/0.14.1/x86_64-linux/logistic.logistic64.json": "8f5551cb2292e6a6c7385dfcfcda2b574771019928eefeeef3b2404a8a4c1c15",
+    "air/0.14.1/x86_64-linux/logistic.logistic__anon_185.json": "fd10e80db07cee3816f1b2b0b59a64423751a5ba0a3ffd50c3d9b77ad36261c3",
+    "air/0.14.1/x86_64-linux/logistic.logistic__anon_191.json": "d276483aef7da3d44fae075b1cebb8745a42e5f621f6858184c6ec0ea3fda614",
+    "air/0.15.2/aarch64-macos/logistic.logistic32.json": "17f3ab09d6881156cd604c37d75a94b6936bcaeba6bf2aaeaaac316fad26bc82",
+    "air/0.15.2/aarch64-macos/logistic.logistic64.json": "3ed2d09d806616b453c5dfca5308b548b1a8182f3f799ef652e5565c59806b53",
+    "air/0.15.2/aarch64-macos/logistic.logistic__anon_220.json": "97693e6eff5be95dda81d1325257eae128e6e25dbbe4e769562c7b0f0cd34a02",
+    "air/0.15.2/aarch64-macos/logistic.logistic__anon_226.json": "44667beb66c8aaa30d91f0b8f088c7a793b9c331a8344d6694331feee0c7d23b",
+    "air/0.15.2/x86_64-linux/logistic.logistic32.json": "8d15e6b86661051e7f0566da1d9ae4d5059eef3ebb46f9bccfc8c029d97e02d5",
+    "air/0.15.2/x86_64-linux/logistic.logistic64.json": "4c6fd0c1ab4c1c054d9ea98ac981d824eea01974533d81ed7ed7cedcb4d3f3d0",
+    "air/0.15.2/x86_64-linux/logistic.logistic__anon_220.json": "7d04194c048133c0320b69fd7efb8777db5c010c68c65de269753be204ef8988",
+    "air/0.15.2/x86_64-linux/logistic.logistic__anon_226.json": "01a6d60e20fb353308e16a0ba6b2c9a4609ff9c5cf2b8e7953b88d527ab8bcd2",
+    "air/0.16.0/x86_64-linux/logistic.logistic32.json": "0083ebf797b1aeb079dcc943d657f247d925a0631dd9a79216186b97ad596847",
+    "air/0.16.0/x86_64-linux/logistic.logistic64.json": "c6b9d75ed135d6cf2084b140a9d5c583e4d9aa2e792302ae7e086e5615a31074",
+    "air/0.16.0/x86_64-linux/logistic.logistic__anon_182.json": "f56e8cfbce9e223d30a3c06342265b49f385cd06ca7fa632af1f36bfbc4552f5",
+    "air/0.16.0/x86_64-linux/logistic.logistic__anon_188.json": "6ba0ee5b87b16ca1fc7001441f0c5195d76213da48be4fdf1346e98e1b8fa136",
+    "air/0.17.1/x86_64-linux/logistic.logistic32.json": "dcf0a1b2eb9d609d6259abcb703ab28c021a31d59e1116d968fa30af07f75012",
+    "air/0.17.1/x86_64-linux/logistic.logistic64.json": "8240b03d9b499f175dcc09a323cb495c458b2d64402357f257e86f1bb673452a",
+    "air/0.17.1/x86_64-linux/logistic.logistic__func_0.json": "34f17e7042aed4aed3cb3d7d5f733321720f1c4ef4909240d5d939593041481f",
+    "air/0.17.1/x86_64-linux/logistic.logistic__func_1.json": "e2b17d733f7af8631106deb026b3713bec6ea37fcf20bb41421913b6e905fb5b"
+  },
+  "compilers": {
+    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
+    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "4e46071096a30265739caeaf6a80b3510a360ca3ab2a330f04e3c4a3714e0d91",
+  "schema": 1,
+  "sources_sha256": {
+    "logistic.zig": "de2ad0652e15ba8252351741e716f4fa5aeacdccc187d077421dc206738f5609",
+    "native.zig": "79ce7d73a24cea694cf3799e5de17099c2a121f9933c554b6300177f7d4d4c25"
+  }
+}

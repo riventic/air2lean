@@ -1977,21 +1977,33 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     trace[fsym.arith] "exception {ex.toMessageData}"
     s.restore; return false
 
+/-- `a` is the rest of the list `x = i :: a` (`congrEq`, `proveEqGoal`: a smaller term). -/
+def isListRest (x a : Expr) : Bool := x.isAppOfArity ``List.cons 3 && x.appArg! == a
+
+/-- `x` and `y` apply one constant, or one local function (a caller's predicate
+`tok : Ptr → … → FAssn`), to as many arguments. -/
+def sameHead (x y : Expr) : Bool :=
+  let (fx, fy) := (x.getAppFn, y.getAppFn)
+  (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
+    x.getAppNumArgs == y.getAppNumArgs
+
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
-(`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`). -/
-partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
-  if ← withReducibleAndInstances (isDefEq x y) then return some (← mkEqRefl x)
+(`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`), a list item by
+item. Two applications of different functions are compared at their reducible head normal forms
+(an abbreviation `wr c := .write a 32 c.toNat` against `.write a 32 x.toNat`). -/
+partial def congrEq (x₀ y₀ : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
+  if ← withReducibleAndInstances (isDefEq x₀ y₀) then return some (← mkEqRefl x₀)
   if fuel == 0 then return none
-  let ty ← whnfR (← inferType x)
+  let ty ← whnfR (← inferType x₀)
   if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
-    let m ← mkFreshExprMVar (← mkEq x y)
+    let m ← mkFreshExprMVar (← mkEq x₀ y₀)
     unless ← arithCore m.mvarId! (quick := true) (cases := cases) do return none
     return some (← instantiateMVars m)
+  let asWritten := sameHead x₀ y₀
+  let (x, y) ← if asWritten then pure (x₀, y₀) else pure (← whnfR x₀, ← whnfR y₀)
+  unless asWritten || sameHead x y do return none
   let (fx, fy) := (x.getAppFn, y.getAppFn)
-  -- (one constant, or one local function: a caller's predicate `tok : Ptr → … → FAssn`)
-  unless (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
-      x.getAppNumArgs == y.getAppNumArgs do return none
   unless ← isDefEq fx fy do return none
   let s ← saveState
   try
@@ -2000,10 +2012,12 @@ partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Op
       if ← withReducibleAndInstances (isDefEq a b) then
         pf ← mkCongrFun pf a
       else
-        let some e ← congrEq a b (fuel - 1) cases | s.restore; return none
+        -- (a list's rest at the same fuel: a list of any length)
+        let fuel := if isListRest x a then fuel else fuel - 1
+        let some e ← congrEq a b fuel cases | s.restore; return none
         -- a dependent argument (`mkCongr` needs a nondependent function) fails
         pf ← mkCongr pf e
-    return some pf
+    return some (← if asWritten then pure pf else mkExpectedTypeHint pf (← mkEq x₀ y₀))
   catch _ => s.restore; return none
 
 /-- Close a goal that is not arithmetic by a hypothesis that is not arithmetic either, equal to
@@ -2090,11 +2104,17 @@ def noteAsk (t : Expr) : TacticM Unit := do
   (← caches).asks.modify fun a =>
     if a.contains t then a else (if a.size < maxAsks then a else a.eraseIdx! 0).push t
 
+/-- The pure lemmas applied one inside another at most (`pureLemma`; `wpChain`'s depth). -/
+def maxPureLemmas : Nat := 3
+
+mutual
+
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
-hypotheses up to arithmetic); `cases` off: no search through the case facts (`omegaFacts`). -/
-partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false) :
-    TacticM (List MVarId) :=
+hypotheses up to arithmetic, no pure lemmas); `cases` off: no search through the case facts
+(`omegaFacts`). `lemmas`: how many pure lemmas may be applied one inside another (`pureLemma`). -/
+partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false)
+    (lemmas : Nat := maxPureLemmas) : TacticM (List MVarId) :=
     g.withContext do
   if ← g.isAssigned then return []
   -- a hypothesis as stated first (an update's `hv : FV.Facts ctx s` that the context has whole:
@@ -2102,6 +2122,9 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if ← assumptionR g then return []
   let t ← instantiateMVars (← g.getType)
   let t0 ← whnfR t
+  -- a registered lemma that concludes the proposition as stated, before its definition is unfolded
+  unless quick do
+    if ← pureLemma g t0 cases speculative lemmas then return []
   -- (`t` unfolded once, `unfold1Eq?`, then reducibly: the latter definitional)
   let u : Simp.Result ← if t0.isAppOfArity ``And 2 then pure { expr := t0 } else
     match t.getAppFn with
@@ -2114,7 +2137,8 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if t'.isAppOfArity ``And 2 then
     let g ← applySimpResultToTarget g t u
     let [g1, g2] ← g.apply (mkConst ``And.intro) | return [g]
-    return (← arithGoals g1 quick cases speculative) ++ (← arithGoals g2 quick cases speculative)
+    return (← arithGoals g1 quick cases speculative lemmas) ++
+      (← arithGoals g2 quick cases speculative lemmas)
   -- an implication (`s.it = none → x0 = none`, a loop invariant's fact): its premise a fact for
   -- its conclusion (a premise the facts refute, `some p = none`, closes it); else the solver on
   -- the implication as stated
@@ -2122,7 +2146,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     if !body.hasLooseBVars && (← isProp dom) then
       let s ← saveState
       let (_, g') ← g.intro1
-      if (← arithGoals g' quick cases speculative).isEmpty then return []
+      if (← arithGoals g' quick cases speculative lemmas).isEmpty then return []
       s.restore
   -- a user definition (`w.FirstFacts`): its unfolding, a `match` by the case a hypothesis selects,
   -- or a hypothesis of the unfolded form (`w.Cov` destructured earlier)
@@ -2131,7 +2155,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     let r ← u.mkEqTrans (← reduceProjsEq t')
     let t'' := r.expr
     let g' ← applySimpResultToTarget g t r
-    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative
+    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative lemmas
     if ← assumptionR g' then return []
     -- an unfolding of library form (a result predicate `r = 1 ∨ r = 2 ∨ …`, a negation, an
     -- implication): the solver on it, as the arithmetic normalization does not unfold the user
@@ -2140,7 +2164,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
       | .const c _ => isLibrary c
       | _ => pure t''.isArrow
     if libHead then
-      if (← arithGoals g' quick cases speculative).isEmpty then return []
+      if (← arithGoals g' quick cases speculative lemmas).isEmpty then return []
     s.restore
   if !t.hasFVar && !t.hasMVar then
     if ← closeWith g (← `(tactic| decide)) then return []
@@ -2216,6 +2240,69 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     if ← assumptionEq g cases then return []
     noteAsk (← instantiateMVars t)
   return [g]
+
+/-- Close the determined goal `g`, `t` up to reducible unfolding, by a **pure lemma** (`@[fsym]` on
+a theorem that concludes a proposition `K …`): the newest whose conclusion unifies with `t` and
+whose premises hold (`purePremises`). At most `lemmas` of them one inside another. -/
+partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat) :
+    TacticM Bool := g.withContext do
+  if lemmas == 0 || t.hasExprMVar then return false
+  let some names := (fsymRuleExt.getState (← getEnv)).pures.find? (headKey t) | return false
+  for n in names.reverse do
+    let s ← saveState
+    try
+      let r ← mkConstWithFreshMVarLevels n
+      let (args, bis, concl) ← forallMetaTelescope (← inferType r)
+      if ← withReducibleAndInstances (isDefEq concl t) then
+        let mut prems := []
+        for a in args, bi in bis do
+          if ← a.mvarId!.isAssigned then continue
+          let ty ← instantiateMVars (← inferType a)
+          if bi.isInstImplicit then a.mvarId!.assign (← synthInstance ty)
+          else if ← isProp ty then prems := a.mvarId! :: prems
+        if ← purePremises prems.reverse cases speculative (lemmas - 1) then
+          let pf ← instantiateMVars (mkAppN r args)
+          unless pf.hasExprMVar do
+            trace[fsym] "pure lemma: {n}"
+            g.assign pf; return true
+    catch ex => trace[fsym] "pure lemma {n}: {ex.toMessageData}"
+    s.restore
+  return false
+
+/-- The premises of a pure lemma: one with unknowns (`ItemsOk ?bs xs`) takes each hypothesis equal
+to it up to arithmetic, or to its unfolding (the context at entry has user definitions of
+propositions unfolded), the newest first, with backtracking over the others; then the determined
+ones by the solver. A premise whose unknowns no hypothesis fixes fails. -/
+partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas : Nat) :
+    TacticM Bool := do
+  let unknown ← todo.filterM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar
+  -- (a bound of an unknown, `?m ≤ n`, last: another premise, `Good f ?m`, fixes `?m` first)
+  let other? ← unknown.findM? fun m => m.withContext do return !(← isArithProp (← m.getType))
+  let some m := other? <|> unknown.head?
+    | todo.allM fun m => return (← arithGoals m false cases speculative lemmas).isEmpty
+  let rest := todo.filter (· != m)
+  m.withContext do
+    let t ← instantiateMVars (← m.getType)
+    let u? ← match t.getAppFn with
+      | .const c _ => if ← isLibrary c then pure none else unfold1Eq? t
+      | _ => pure none
+    -- the hypothesis `d` as a proof of `t`
+    let byHyp? (d : LocalDecl) : TacticM (Option Expr) := do
+      let dt ← instantiateMVars d.type
+      if headKey dt == headKey t then
+        return ← (← congrEq dt t (cases := cases)).mapM (mkEqMP · d.toExpr)
+      let some u := u? | return none
+      unless ← withReducibleAndInstances (isDefEq dt u.expr) do return none
+      return some (← mprResult t u d.toExpr)
+    for d in (← propHyps).reverse do
+      let s ← saveState
+      if let some pf ← byHyp? d then
+        m.assign pf
+        if ← purePremises rest cases speculative lemmas then return true
+      s.restore
+    return false
+
+end
 
 def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) : TacticM Bool := g.withContext do
   -- cached per run: a proof where its free variables are in scope; a failure in the same
@@ -4816,8 +4903,11 @@ private def closePtrField (g : MVarId) : TacticM Bool := do
   return true
 
 /-- Prove `x = y`: pointers by block and offset, numbers by arithmetic, applications of one
-function by congruence (one level at a time). -/
-partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : TacticM Bool := g.withContext do
+function by congruence (one level at a time), different functions at their reducible head normal
+forms, lists in the normal form of lists, else item by item on it (`normal`: `x` and `y` are parts
+of that form). -/
+partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (normal := false) :
+    TacticM Bool := g.withContext do
   if fuel == 0 then return false
   let t ← instantiateMVars (← g.getType)
   let some (ty, x, y) := t.eq? | return false
@@ -4884,11 +4974,30 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
   -- a ghost list (a list family's items, `(ys.reverse ++ []).reverse` against `ys`): equal in the
   -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`); and bytes
   -- (an undefined memset's `memsetBytes n none` against `Array.replicate … .undef`)
-  if ty.isAppOfArity ``List 1 || ty.isAppOfArity ``Array 1 then
+  if ty.isAppOfArity ``Array 1 then
     if ← closeWith g (← `(tactic| simp only [fsym_arith])) then return true
+  if ty.isAppOfArity ``List 1 && !normal then
+    let s ← saveState
+    let gs? ← observing? <| withoutRecover <| evalTacticAt (← `(tactic| simp only [fsym_arith])) g
+    match gs? with
+    | some [] => return true
+    | some [g'] =>
+      -- (the items equal up to arithmetic only, `tr ++ [w x, e]` from the state's
+      -- `tr ++ [w x] ++ [e]` against `tr ++ [w c, e]`: the two sides in one shape)
+      if (← instantiateMVars (← g'.getType)) != t then
+        if ← proveEqGoal g' depth (fuel - 1) (normal := true) then return true
+    | _ => pure ()
+    s.restore
   let (fx, fy) := (x.getAppFn, y.getAppFn)
   -- (a constant's applications, or a local function's: a caller's `tok : Ptr → … → FAssn`)
   unless (fx.isConst || fx.isFVar) && fx == fy && x.getAppNumArgs == y.getAppNumArgs do
+    -- a reducible head (an abbreviation of an event, `wr c` against `.write a 32 x.toNat`)
+    let (x', y') := (← whnfR x, ← whnfR y)
+    if (x' != x || y' != y) && sameHead x' y' then
+      let s ← saveState
+      let g' ← g.replaceTargetDefEq (← mkEq x' y')
+      if ← proveEqGoal g' depth (fuel - 1) normal then return true
+      s.restore
     -- a user definition of a value (a struct value `hdr ptr len cap`) against its fields
     for (z, z₂, left) in [(x, y, true), (y, x, false)] do
       let .const c _ := z.getAppFn | continue
@@ -4912,7 +5021,12 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
         pf ← mkCongrFun pf a
       else
         let m ← mkFreshExprMVar (← mkEq a b)
-        unless ← proveEqGoal m.mvarId! depth (fuel - 1) do
+        -- (a list's rest at the same fuel: a list of any length)
+        let rest := isListRest x a
+        unless ← proveEqGoal m.mvarId! depth (if rest then fuel else fuel - 1) normal do
+          -- (the rest of a list, item by item: its items were tried by evaluation)
+          if rest && b.isAppOfArity ``List.cons 3 && a.isAppOfArity ``List.cons 3 then
+            s.restore; return false
           -- a value that is not a number (a list `[x, y].set 0 y` against `[y, y]`): equal by
           -- evaluation, as `congr 1`'s `rfl` did (numbers are the solver's: their unfolding is
           -- what cost, #46)
@@ -7871,7 +7985,7 @@ def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false)
     | some k => pure k
     | none => do
       let mut k := #[]
-      for n in (fsymRuleExt.getState (← getEnv)).reverse do
+      for n in (fsymRuleExt.getState (← getEnv)).steps.reverse do
         let key ← withNewMCtxDepth do
           let (_, _, concl) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels n))
           let concl ← whnfR concl

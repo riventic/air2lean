@@ -11,8 +11,8 @@ deleted (`docs/legacy-retirement.md`, the chain's deletion). The paragraphs belo
 "Reusable synchronization contracts" are the record of the snapshot client's first landing
 (PR104); where they name the adapter `RwLockContract.lean`, `ProtectedFacts`, `NPts` or `U.parts`,
 they describe that deleted proof, not the fixture. C14 remains partial (its register entry
-has the scope): what `RwLockImpl` covers of arbitrary readers and resources, and a WaitGroup
-contract (the event contract is `EventImpl`, for one waiter at a time).
+has the scope): what `RwLockImpl` covers of arbitrary readers and resources (the event contract is
+`EventImpl`, for one waiter at a time; the wait-group contract is `WaitGroupImpl`, for one wait).
 
 The legacy adapter `RwLockContract.lean` retained reader 0, writer 1, the fixed Zig 0.16 `std.Io`
 layout, count at most 2, concrete `Sync.Tgt`, and the full semaphore/protocol premises; it did not
@@ -84,7 +84,7 @@ Completed local checks and remaining validation:
 
 An arbitrary protected-resource kit requires refactoring `U.parts`, `Car`, `Res`, `wp_n`
 and the shared/exclusive transition lemmas, currently fixed to `NPts` at block 0 + 56.
-That larger extraction and generic Event/WaitGroup contracts are separate remaining scopes.
+That larger extraction is a separate remaining scope.
 
 ## Reusable synchronization contracts
 
@@ -134,8 +134,8 @@ Not covered, stated: fairness, termination and starvation freedom (every contrac
 correctness plus strict safety); what the reader/writer contract `RwLockImpl` covers of
 arbitrary readers and resources; an event with several waiters at a time (`EventImpl`, proved
 by `Sync.ioEvent` and `Threadsync.resetEvent`, is the event contract for one waiter at a time);
-WaitGroup (Zig 0.16.0's `examples/sync` has no translated `WaitGroup`; the 0.15.2 one is a
-fixed two-task client, and there is no `WaitGroupImpl`); a broadcast client of `Io.Condition`
+WaitGroup (Zig 0.16.0's `examples/sync` has no translated `WaitGroup`; the 0.14.1 and 0.15.2
+ones meet `WaitGroupImpl`, [thread-specs.md](thread-specs.md)); a broadcast client of `Io.Condition`
 (the contract has `CondImpl.broadcast_wp`, and 0.15.2's `threadsync.handoffAll` is proved
 through it: `tests/roadmap/cond-broadcast`), a client with several condition waiters, timeouts
 and cancellation. The two clients are Lean model clients: no Zig

@@ -29,9 +29,9 @@ the contract's preconditions are the client's premises, and its postconditions t
 * `refit_spec`: the in-place `resize` of a nonempty `[]u32` to `0 < n` items is `fit` at
   `n * 4` bytes; a byte count that does not fit a `usize` is `false`.
 
-`Interfaces/RawNeg.lean` has the same statements without one precondition each (a length of 0,
-another alignment or length than the grant's); `interfaces/check.sh` requires that each stops at
-that precondition. As in `SentinelSpec`, the entries are the environment's (`Ext`, premise
+`Interfaces/RawNeg.lean` refutes the same statements without one precondition each (a length of 0,
+another alignment or length than the grant's): none holds for every allocator that meets the
+contract. As in `SentinelSpec`, the entries are the environment's (`Ext`, premise
 EXT-05), and the theorems assume only `CAllocSpec`. These are `CTriple`s (partial correctness, no
 panic): the contract is one. They hold over the translations of Zig 0.17.1, 0.16.0, 0.15.2 and
 0.14.1.

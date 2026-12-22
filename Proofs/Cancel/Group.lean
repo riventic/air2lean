@@ -678,10 +678,10 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : 
   have ho := FOwned.join (hi.own.current 0) (by rw [hsz]; decide)
     (show (1 : ThreadId) ≠ 0 by decide) hj
     -- the task's part is its two words (`Words.A`), without read shares: the join gathers none
-    fun l => .inr (by
+    (.none fun l => .inr (by
       rw [hown1]
       exact (FAssn.Unshared.sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _)) :
-        FAssn.Unshared (Words.A _ _ _)) rT hTA l)
+        FAssn.Unshared (Words.A _ _ _)) rT hTA l))
   obtain ⟨rec, -, -, hm'⟩ := Proto.join_eq hj
   rw [hown0, hown1] at ho
   exact ⟨rT, s, d, hout, by rw [hm'], by rw [hm']; simp [hsz], ho, ⟨rG, rT, hdisj, rfl, hG, hTA⟩⟩

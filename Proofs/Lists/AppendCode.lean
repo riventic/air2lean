@@ -75,12 +75,14 @@ open Lists.Append (Growth)
 def ItemsOk (bs : Array Byte) (xs : List (BitVec 32)) : Prop :=
   ∀ i (hi : i < xs.length), bs.extract (4 * i) (4 * i + 4) = Enc.encode xs[i]
 
-theorem ItemsOk.of_length {bs : Array Byte} {xs : List (BitVec 32)} (h : xs.length = 0) :
+/-! What the postconditions say of a buffer's items after a step: `fsym`'s pure lemmas. -/
+
+@[fsym] theorem ItemsOk.of_length {bs : Array Byte} {xs : List (BitVec 32)} (h : xs.length = 0) :
     ItemsOk bs xs :=
   fun _ hi => absurd hi (by omega)
 
 /-- A buffer that keeps the prefix of `bs` keeps its items. -/
-theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk bs xs)
     (hk : keepsPrefix bs bs') (h1 : 4 * xs.length ≤ bs.size) (h2 : 4 * xs.length ≤ bs'.size) :
     ItemsOk bs' xs := by
   intro i hi
@@ -92,7 +94,7 @@ theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk 
   rw [e1, e2, hk]
 
 /-- The first `m` bytes of `bs` copied to the front of `bn` keep the items. -/
-theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h : ItemsOk bs xs)
     (h1 : 4 * xs.length ≤ m) (h2 : m ≤ bs.size) (h3 : m ≤ bn.size) :
     ItemsOk (writeBytes bn 0 (bs.extract 0 m)) xs := by
   intro i hi
@@ -101,7 +103,7 @@ theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h :
   congr 1 <;> omega
 
 /-- `v` stored after the items is the last item. -/
-theorem ItemsOk.push {bs : Array Byte} {xs : List (BitVec 32)} (v : BitVec 32) (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.push {bs : Array Byte} {xs : List (BitVec 32)} (v : BitVec 32) (h : ItemsOk bs xs)
     (hs : 4 * xs.length + 4 ≤ bs.size) {o : Nat} (ho : o = 4 * xs.length) :
     ItemsOk (writeBytes bs o (Enc.encode v)) (xs ++ [v]) := by
   subst ho

@@ -445,7 +445,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   have hcs : c < m.threads.size := (Array.getElem?_eq_some_iff.mp hrec).1
   have hjc : joinedB m c = false := by simp [joinedB, hrec]
   have ho' := FOwned.join (ho.current 0) (by simpa using hsz) (Nat.ne_of_gt hc0) hj
-    (fun l => .inl (by simp [ownOf, joinedB_zero, hg, Gh.res, hsh l]))
+    (.none fun l => .inl (by simp [ownOf, joinedB_zero, hg, Gh.res, hsh l]))
   have hjb : ∀ u, joinedB m' u = if u = c then true else joinedB m u := by
     intro u
     unfold joinedB

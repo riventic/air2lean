@@ -174,7 +174,8 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   `m.noFp` differ beyond the record (messages, release clocks, hence clocks after an acquire),
   and no `ThreadLocal` holds. So each op is proved natively, **once**: one analysis of its run at
   choice `0` (`atomicLoad_run`, `atomicStore_run`, `cmpxchgHit_run`, `atomicRmw_run`,
-  `atomicXchgPtr_run`, `cmpxchgWeakPtr_run`, `atomicLoadUnordered_run`), for every memory where
+  `atomicXchgPtr_run`, `cmpxchgWeakPtr_run`, `atomicLoadUnordered_run`, `storeUnordered_run`), for
+  every memory where
   the thread owns the word (`Mem.Owns`: the access races with nothing, `Owns.noRace`). It gives
   the thread rule of a `wpts`/`wptsE` word of any tag constraint (`FTTriple.atomicLoadW`, …, by
   `FTTriple.of_step`); the `apts`/`aptsE` thread rules are those with the stronger precondition
@@ -358,7 +359,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   reading answers itself; `WP.call_fowned` resumes with `FOwned`'s coverage). With it an owner's
   floor is the newest message (`newest_before`, `floor_newest`), so an atomic op at an owned word
   has one option (`loadCount_le`, `rmwCount_le`, `storeCount_le`, `casCount_le`,
-  `casPtrCount_le`, `unorderedCount_le`) and its pick is the choice `0` (`CTriple.pick_one`; the
+  `casPtrCount_le`, `unorderedCount_le`, `unorderedStoreCount_le`) and its pick is the choice `0` (`CTriple.pick_one`; the
   rules `CTriple.pick_load`, …, which `fsym` tries before `C.pick`, the rule for every choice). A
   weak `cmpxchg` keeps two options, a success and a spurious failure (`weakCasCount_le`,
   `weakCasPtrCount_le`, `CTriple.pick_le`: the choice is `0` or `1`). The choice `1` has no
@@ -382,7 +383,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   `monotonic` corresponding to C/C++ relaxed. These rules forbid an observation from going
   backwards; they allow a later observation to advance. `AtomicOrder` covers relaxed and
   stronger orders. LLVM `unordered` has no such coherence guarantee and uses separate
-  `atomicLoadUnorderedAt` semantics, not these word-floor facts.
+  semantics (`ZigLean/Mem/Unordered.lean`), not these word-floor facts.
 
   Equality in `AMap.own` has an additional, separate reason: `FStepIn hF` describes a step
   on a thread's own part, and the active atomic word is disjoint from the frame. Such a step

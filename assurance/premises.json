@@ -76,7 +76,11 @@
     "unqualified-build-mode": [],
     "no-libc": ["MTH-05"],
     "asm-cpu-features": ["ASM-09"],
-    "weak-exports": ["EXT-07"]
+    "weak-exports": ["EXT-07"],
+    "platform-libm": ["MTH-08"]
+  },
+  "admission_only": {
+    "MTH-08": "platform-libm"
   },
   "float_semantics": {
     "ieee": [],
@@ -111,6 +115,10 @@
     "ZigLean.External": ["EXT-01"],
     "ZigLean.External.Callback": ["EXT-01"],
     "ZigLean.Asm": ["ASM-03"],
+    "ZigLean.Isa.Core": ["ASM-07"],
+    "ZigLean.Isa.Placement": ["ASM-07"],
+    "ZigLean.Isa.A64": ["ASM-07"],
+    "ZigLean.Isa.A64Vectors": ["ASM-07"],
     "ZigLean.Isa.X86": ["ASM-07"],
     "ZigLean.Isa.X86Vectors": ["ASM-07"],
     "ZigLean.Isa.X86Placement": ["ASM-07"],
@@ -167,7 +175,8 @@
     "ZigLean.Conc.Share": ["THR-08"],
     "ZigLean.Conc.Detach": ["THR-08", "THR-10"],
     "ZigLean.Conc.Base.Word": ["THR-08", "THR-05", "ORD-01"],
-    "ZigLean.Conc.AtomicWord": ["ORD-01", "THR-01"],
+    "ZigLean.Mem.Unordered": ["ORD-08", "ORD-01", "THR-01"],
+    "ZigLean.Conc.AtomicWord": ["ORD-08", "ORD-01", "THR-01"],
     "ZigLean.Conc.WeakCas": ["ORD-04"],
     "ZigLean.Conc.Base.WeakCas": ["ORD-04"],
     "ZigLean.Mem.AtomicPtr": ["ORD-05"],
@@ -192,7 +201,11 @@
     "ZigLean.Float.Allowed": ["MTH-01"],
     "ZigLean.Float.RoundTrip": ["MTH-01"],
     "ZigLean.Float.Error": ["MTH-01"],
+    "ZigLean.Float.Between": ["MTH-01"],
+    "ZigLean.Float.Enclosure": ["MTH-01"],
     "ZigLean.Float.Libm": ["MTH-02"],
+    "ZigLean.Float.LibmContract": ["MTH-01"],
+    "ZigLean.Float.PlatformLibm": ["MTH-08"],
     "ZigLean.Float.CompilerRt": ["MTH-03"],
     "ZigLean.Sep.Heap": ["SEM-02"],
     "ZigLean.Sep.Assert": ["SEM-02"],
@@ -259,6 +272,7 @@
     "ZigLean.Sep.Full.AllocBridge": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Full.Init": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "STK-01", "STK-02"],
     "ZigLean.Sep.Full.WitnessStart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
+    "ZigLean.Sep.Full.AllocStrict": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Full.Strength": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Full.Witness": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Full.Cost": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "SEM-05", "ORD-01", "THR-08", "OSM-01"],
@@ -353,7 +367,9 @@
     "ZigLean.Sep.Full.ThreadFutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
     "ZigLean.Sep.Full.ThreadMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
     "ZigLean.Sep.Full.ThreadCond": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
-    "ZigLean.Sep.Full.ThreadEvent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
+    "ZigLean.Sep.Full.ThreadEvent": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"],
+    "ZigLean.Sep.Full.WaitGroup": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Full.ThreadGroup": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "OSF-01", "OSF-02", "OSG-01"]
   },
   "tactic_modules": {
     "fsym": ["ZigLean.Sep.Full.AutoAll"]
@@ -380,9 +396,11 @@
     {"premise": "ORD-03", "scope": "closure", "pattern": "seqCst"},
     {"premise": "ORD-04", "scope": "closure", "pattern": "cmpxchgWeak|WeakCas"},
     {"premise": "ORD-05", "scope": "closure", "pattern": "AtomicPtrVal|ptrValEq|(?:atomic(?:Load|Store|Xchg)|cmpxchg(?:Weak)?)Ptr(?:At|C)$"},
+    {"premise": "ORD-08", "scope": "closure", "pattern": "atomic(?:Load|Store)Unordered|storeUnordered"},
     {"premise": "TMR-02", "scope": "closure", "pattern": "TimedSched|AwakeEnvironment|NoCancellation"},
     {"premise": "ENV-02", "scope": "closure", "pattern": "(?:^|\\.)(?:[A-Za-z]*[oO]ps\\.clock|Req\\.clock|ClockLe|clockMonotone|withOsClock)$"},
     {"premise": "MTH-02", "scope": "closure", "pattern": "(?:^|\\.)libm(?:\\.|$)"},
+    {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"},
     {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused"},
     {"premise": "MTH-04", "scope": "closure", "pattern": "softF80Chk|Xf3$|fmaFused|fmaRtFused|sqrtF80ViaF64"},
     {"premise": "TRU-07", "scope": "closure", "pattern": "(?:^|\\.)boolEncLoose(?:_|$)"},
@@ -439,10 +457,12 @@
     "ORD-03": ["ORD-01"],
     "ORD-04": ["ORD-01"],
     "ORD-05": ["ORD-01"],
+    "ORD-08": ["ORD-01"],
     "OSM-01": ["SEM-02"],
     "MTH-02": ["MTH-01", "TRU-04"],
     "MTH-03": ["MTH-01"],
     "MTH-04": ["MTH-01"],
+    "MTH-08": ["MTH-02"],
     "ASM-01": ["TRU-04", "ASM-04"],
     "ASM-02": ["ASM-01"],
     "ASM-05": ["ASM-04"],
@@ -487,7 +507,7 @@
       }
     },
     "unqualified": {
-      "aarch64-linux": "No aarch64 instruction model: an aarch64 asm block is never a defined function (the allowlist's only aarch64 entry is the spin hint `isb`).",
+      "aarch64-linux": "No premise covers the aarch64 instruction model (ZigLean/Isa/A64.lean, compared with the CPU by tests/roadmap/asm-semantics/check-a64.sh), so the translator never makes an aarch64 asm block a defined function (the allowlist's only aarch64 entry is the spin hint `isb`).",
       "aarch64-macos": "As aarch64-linux."
     }
   },

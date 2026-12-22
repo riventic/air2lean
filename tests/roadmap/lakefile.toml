@@ -69,6 +69,12 @@ name = "ListsFba"
 srcDir = "lists-fba"
 globs = ["ListsFba.+"]
 
+# F02: a numeric client of `@exp`, proved for every routine with the transcendental contract.
+[[lean_lib]]
+name = "LibmClient"
+srcDir = "libm-contract"
+globs = ["LibmClient.+"]
+
 # The modules of tests/roadmap/interfaces that ListsFba imports (M04's sentinel programs and
 # their proofs); interfaces/check.sh still elaborates the fixture's other files itself.
 [[lean_lib]]

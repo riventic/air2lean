@@ -466,7 +466,7 @@ A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, 
 | an atomic op on an enum, a `bool` or a packed struct | the same with `Zig.atomicLoadAsC (T)`, `atomicStoreAsC`, `atomicRmwAsC`, `cmpxchgAsC`: the op on the value's `Zig.Packed` bits |
 | an atomic op on a `*T`, `[*]T` or `?*T` | `Zig.atomicLoadPtrC (T)`, `atomicStorePtrC (α := T)`, `atomicXchgPtrC` (`.Xchg` only), `cmpxchgPtrC`, `cmpxchgWeakPtrC` (`T`: `Zig.Ptr` or `Option (Zig.Ptr)`): messages keep the pointer's block; `cmpxchg` compares identities ([pointer-atomics.md](pointer-atomics.md)) |
 
-`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`; `unordered` is rejected). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
+`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`). An `unordered` load or store has its own op without `ord`: `atomicLoadUnorderedC`, `atomicStoreUnorderedC`, their `…AsC` forms for an enum, a `bool` or a packed struct, and their `…EncC` forms for a pointer (`ZigLean/Conc/AtomicWord.lean`). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
 | `call` of `Thread.spawn(config, f, args)` | `Zig.spawnC (Tgt.f args)` |
 | `call` of `Thread.join(handle)` | `Zig.joinC handle` |
 | `call` of `Io.futexWaitUncancelable(T, ptr, expected)` / `Io.futexWait` / `Io.futexWake(T, ptr, n)` (0.16.0) | `Zig.futexWaitC io ptr expected` / `Zig.futexWaitCancelableC …` / `Zig.futexWakeC io ptr n` |
@@ -664,7 +664,7 @@ M21 (register operands, x86_64): one pure function per distinct (source template
 **Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the allowlist entry is `semantics := .isa` and the template's statements are all instructions of the x86_64 instruction model (`ZigLean/Isa/X86.lean`; `air2lean --print-asm-isa-table`), the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`) into a `Zig.Isa.X86.Block` with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
 
 - `airIsa_<hash>_block`, the decoded block;
-- `airIsa_<hash>_wf : airIsa_<hash>_block.check = none := by decide`, the kernel-checked footprint check (no read of undefined bits, no write outside the outputs and clobbers, no read of an input, and no access to a memory operand (its address is in a register), after a write to an output that may share that register, every output written at its width). `Block.check_placement` (`ZigLean/Isa/X86Placement.lean`) proves once for all blocks that a block which passes it has the same outputs and fault under every admissible operand placement, whatever the registers held besides the inputs;
+- `airIsa_<hash>_wf : airIsa_<hash>_block.check = none := by decide`, the kernel-checked footprint check (no read of undefined bits, no write outside the outputs and clobbers, no read of an input, and no access to a memory operand (its address is in a register), after a write to an output that may share that register, every output written at its width). `Block.check_placement` (`ZigLean/Isa/Placement.lean`, for every architecture's model) proves once for all blocks that a block which passes it has the same outputs and fault under every admissible operand placement, whatever the registers held besides the inputs;
 - `def airIsa_<hash>`, the declared outputs after running the block from the inputs;
 - `airIsa_<hash>_fault` when an instruction can fault (`div`'s #DE); the wrapper then guards the call with `Zig.Asm.isaFault`, the instructions' own condition, not the allowlist entry's.
 
@@ -908,6 +908,26 @@ match {v} with
 
 `catch` does not use `try`: it lowers to `is_err`/`is_non_err` plus a `cond_br`, so it becomes a plain `if`/`else` on `Zig.isNonErr`/`Zig.isErr`, unwrapping with `Zig.unwrapPayload`/`Zig.unwrapErr` (`ZigLean/Basic.lean`) in each arm.
 
+
+## The `bool` encoding
+
+The loads, stores and struct fields of a `bool` take the dialect's dictionary
+(`Dialect.intPadding`): the registered `Zig.Enc Bool` for Zig 0.17.1 (`store i8`),
+`Zig.boolEncLoose` for 0.16.0 and older (`store i1`, bit 0 defined). A statement about `bool`
+memory (a representation predicate over a `[]bool`, a stored sentinel) has to name the same
+dictionary. The opt-in `--name-bool-enc` declares it, first in the namespace:
+
+```lean
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance  -- 0.16.0 and older: Zig.boolEncLoose
+```
+
+One proof text over `boolEnc` (`@arr Bool boolEnc p flags`) then holds over every version's
+translation. A name that does not match the code proves nothing false: the walk of the code
+fails. The flag changes no other declaration, and a source function named `boolEnc` is renamed
+by the allocator. `tests/roadmap/map-adt` and `tests/roadmap/interfaces` (`kinds`) use it. A
+client that is generic over the code of several programs takes the encoding as a parameter
+instead (`Zig.Full.BoolEnc`, `ZigLean/Sep/Full/Typed.lean`; `Proofs/Gate`, `Proofs/Handoff`).
 
 ## Stable proof interface (opt-in)
 

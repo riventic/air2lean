@@ -1,7 +1,7 @@
-import ZigLean.Mem.Thread
+import ZigLean.Mem.Unordered
 
-/-! C10: what the model's atomics (`ZigLean/Mem/Thread.lean`) can and cannot separate between
-relaxed, release/acquire and `seq_cst` (`docs/research/C10.md`).
+/-! C10: what the model's atomics (`ZigLean/Mem/Thread.lean`, `ZigLean/Mem/Unordered.lean`) can and
+cannot separate between `unordered`, relaxed, release/acquire and `seq_cst` (`docs/research/C10.md`).
 
 `modelOutcomes t` is the model's outcome set of litmus test `t` of `sc.zig`: every interleaving
 and, at each operation, every option the model offers (the harness of
@@ -35,6 +35,9 @@ inductive LOp where
   | cas (loc : Nat) (reg : Nat) (expected new : Nat) (succ fail : AtomicOrder)
   /-- An `atomic_rmw .Xchg` of `new`; `reg` gets the value it read. -/
   | xchg (loc : Nat) (reg : Nat) (new : Nat) (ord : AtomicOrder)
+  /-- An `unordered` store and load (`ZigLean/Mem/Unordered.lean`). -/
+  | ust (loc : Nat) (v : Nat)
+  | uld (loc : Nat) (reg : Nat)
   deriving Inhabited
 
 structure Test where
@@ -74,6 +77,16 @@ def tests : List Test := [
   { name := "iriw", variant := "seq_cst", regs := 4, allSc := true, threads :=
       [[.st x 1 seqCst], [.st y 1 seqCst], [.ld x 0 seqCst, .ld y 1 seqCst],
        [.ld y 2 seqCst, .ld x 3 seqCst]] },
+  { name := "sb", variant := "unordered", regs := 2, threads :=
+      [[.ust x 1, .uld y 0], [.ust y 1, .uld x 1]] },
+  { name := "mp", variant := "unordered", regs := 2, threads :=
+      [[.ust x 1, .ust y 1], [.uld y 0, .uld x 1]] },
+  { name := "2+2w", variant := "unordered", regs := 0, final := true, threads :=
+      [[.ust x 1, .ust y 2], [.ust y 1, .ust x 2]] },
+  { name := "corr", variant := "relaxed", regs := 2, threads :=
+      [[.st x 1 relaxed, .st x 2 relaxed], [.ld x 0 relaxed, .ld x 1 relaxed]] },
+  { name := "corr", variant := "unordered", regs := 2, threads :=
+      [[.ust x 1, .ust x 2], [.uld x 0, .uld x 1]] },
   -- `seq_cst` accesses of x with a weaker access of y between them: RC11 allows `10` and `121`
   -- (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md).
   { name := "mp", variant := "sc_x", regs := 2, threads :=
@@ -90,6 +103,8 @@ def optionCount (m : Mem) (t : ThreadId) : LOp → Nat
   | .ld loc _ ord => loadCount 32 ord 4 (cell loc) { m with current := t }
   | .cas loc _ e _ succ _ => casCount 32 succ 4 (cell loc) (BitVec.ofNat 32 e) { m with current := t }
   | .xchg loc _ _ ord => rmwCount 32 ord 4 (cell loc) { m with current := t }
+  | .ust loc _ => unorderedStoreCount 4 4 (cell loc) { m with current := t }
+  | .uld loc _ => unorderedCount 4 4 (cell loc) { m with current := t }
 
 def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option (Mem × Array Nat)
   | .st loc v ord =>
@@ -110,6 +125,15 @@ def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option 
   | .xchg loc reg new ord =>
     match ((atomicRmwAt (n := 32) c .xchg false ord 4 (cell loc) (BitVec.ofNat 32 new)).run
         { m with current := t }).run with
+    | some (.ok (v, m')) => some (m', regs.set! reg v.toNat)
+    | _ => none
+  | .ust loc v =>
+    match ((atomicStoreUnorderedAt (n := 32) c 4 (cell loc) (BitVec.ofNat 32 v)).run
+        { m with current := t }).run with
+    | some (.ok ((), m')) => some (m', regs)
+    | _ => none
+  | .uld loc reg =>
+    match ((atomicLoadUnorderedAt (n := 32) c 4 (cell loc)).run { m with current := t }).run with
     | some (.ok (v, m')) => some (m', regs.set! reg v.toNat)
     | _ => none
 
@@ -159,6 +183,8 @@ partial def scExplore (final : Bool) (mem : Array Nat) (regs : Array Nat) (progs
     | .cas loc reg e new _ _ =>
       scExplore final (if mem[loc]! == e then mem.set! loc new else mem) (regs.set! reg mem[loc]!) rest
     | .xchg loc reg new _ => scExplore final (mem.set! loc new) (regs.set! reg mem[loc]!) rest
+    | .ust loc v => scExplore final (mem.set! loc v) regs rest
+    | .uld loc reg => scExplore final mem (regs.set! reg mem[loc]!) rest
 
 def scOutcomes (t : Test) : List String :=
   (scExplore t.final #[0, 0] (Array.replicate t.regs 0) t.threads |>.map digits).eraseDups
@@ -181,6 +207,11 @@ def model (n v : String) : List String := (modelOutcomes (find n v)).toOption.ge
 #guard [("sb", "release_acquire", "00"), ("2+2w", "release", "11"), ("iriw", "acquire", "1010"),
     ("sb", "mixed", "00"), ("mp", "sc_x", "10"), ("mp", "sc_x_store_y", "10"),
     ("s", "sc_x", "121")].all fun (n, v, o) => (model n v).contains o
+
+-- `unordered` (phase 3) has no read-read coherence: a thread can read 2 and then 1 (`21`), or 1 and
+-- then 0. No relaxed load can, so a litmus test tells the two apart.
+#guard ["10", "20", "21"].all fun o =>
+  (model "corr" "unordered").contains o && !(model "corr" "relaxed").contains o
 
 def key (t : Test) : String := s!"{t.name} {t.variant}"
 
@@ -207,6 +238,14 @@ write to the location carry the release (`mp+rs` below shows the difference). Th
 are `po`-before every event and not `seq_cst`. `scAxiom := false` drops the SC axiom, the only
 rule that tells `seq_cst` from `acq_rel`: that is the reading of premise ORD-03.
 
+**`unordered`** (premise ORD-08, not a C11 order). An `unordered` access is an event whose order is
+weaker than relaxed: it is in no `sw` and not `seq_cst`, and an `unordered` store is in its
+location's `mo`. Coherence asks less of a pair `hb a b` with an `unordered` event (`excused`): a
+load `a` may have read a write that is `mo`-after the write that `b` is, or read, when `a` or `b`
+is `unordered`. So `unordered` keeps `mo` consistent with `hb`, a read reads no write that a later
+write that happened before it hides, and no write that happens after it; it loses the coherence of
+a read with the thread's later reads and writes.
+
 This is test evidence, not a judgment and not part of the trusted base: it is an executable
 reference that the model's outcome sets are compared with, over a finite family. -/
 
@@ -225,6 +264,8 @@ structure Ev where
   /-- A `cmpxchg`'s expected value. -/
   exp : Option Nat := none
   ord : AtomicOrder
+  /-- An `unordered` access (then `ord` is `relaxed`). -/
+  unord : Bool := false
   deriving Inhabited
 
 /-- Release and acquire as C11 reads the orders (`acq_rel` is both; `seq_cst` is both). -/
@@ -250,6 +291,11 @@ def LOp.event (k i : Nat) (ok : Bool) : LOp → Ev
       exp := some e, ord := if ok then succ else fail }
   | .xchg loc r new ord =>
     { thread := some k, idx := i, write := true, read := true, loc, val := new, reg := r, ord }
+  | .ust loc v =>
+    { thread := some k, idx := i, write := true, loc, val := v, ord := .relaxed, unord := true }
+  | .uld loc r =>
+    { thread := some k, idx := i, write := false, read := true, loc, reg := r, ord := .relaxed,
+      unord := true }
 
 /-- The events of `t` when its `cmpxchg`s succeed as `oks` says (in thread, then program order). -/
 def events (t : Test) (oks : List Bool) : Array Ev := Id.run do
@@ -327,8 +373,9 @@ def consistent (ev : Array Ev) (rf : Nat → Option Nat) (mo : List (List Nat))
     (List.range n).any fun w => rs n a w && rfR.at w b
   let hb := (Rel.of n fun a b => po.at a b || sw.at a b).plus
   let eco := (Rel.of n fun a b => rfR.at a b || moR.at a b || fr.at a b).plus
+  let excused := fun a b => (e a).read && !(e a).write && ((e a).unord || (e b).unord) && !rfR.at b a
   let coherent := (List.range n).all fun a => !hb.at a a &&
-    (List.range n).all fun b => !(hb.at a b && eco.at b a)
+    (List.range n).all fun b => !(hb.at a b && eco.at b a) || excused a b
   let atomic := (List.range n).all fun a => !rmw a || match rf a with
     | some w => moR.at w a && (List.range n).all fun c => !(moR.at w c && moR.at c a)
     | none => false
@@ -372,11 +419,19 @@ def LOp.isSc : LOp → Bool
   | .st _ _ o | .ld _ _ o => o == .seqCst
   | .cas _ _ _ _ s f => s == .seqCst && f == .seqCst
   | .xchg _ _ _ o => o == .seqCst
+  | .ust .. | .uld .. => false
+
+/-- The op with its load or its store `unordered`, as `uld` and `ust` say. -/
+def LOp.unorder (uld ust : Bool) : LOp → LOp
+  | .st loc v ord => if ust then .ust loc v else .st loc v ord
+  | .ld loc r ord => if uld then .uld loc r else .ld loc r ord
+  | op => op
 
 /-- An operation with no `seq_cst`: RC11's SC axiom does not see it. -/
 def LOp.noSc : LOp → Bool
   | .st _ _ o | .ld _ _ o | .xchg _ _ _ o => o != .seqCst
   | .cas _ _ _ _ s f => s != .seqCst && f != .seqCst
+  | .ust .. | .uld .. => true
 
 /-- The litmus shapes of the family, each a function of the store and the load order. -/
 def shapes : List (String × Nat × Bool × (AtomicOrder → AtomicOrder → List (List LOp))) := [
@@ -391,7 +446,8 @@ def shapes : List (String × Nat × Bool × (AtomicOrder → AtomicOrder → Lis
   ("iriw", 4, false, fun s l => [[.st x 1 s], [.st y 1 s], [.ld x 0 l, .ld y 1 l],
     [.ld y 2 l, .ld x 3 l]]),
   ("corr", 2, false, fun s l => [[.st x 1 s, .st x 2 s], [.ld x 0 l, .ld x 1 l]]),
-  ("cowr", 1, true, fun s l => [[.st x 1 s, .ld x 0 l], [.st x 2 s]])]
+  ("cowr", 1, true, fun s l => [[.st x 1 s, .ld x 0 l], [.st x 2 s]]),
+  ("corw", 1, true, fun s l => [[.ld x 0 l, .st x 1 s], [.st x 2 s]])]
 
 open AtomicOrder in
 /-- The (store, load) orders of each shape: all relaxed, release/acquire, all `seq_cst`, and the
@@ -399,6 +455,30 @@ two mixes in which only the stores or only the loads are `seq_cst`. -/
 def variants : List (String × AtomicOrder × AtomicOrder) :=
   [("relaxed", relaxed, relaxed), ("release_acquire", release, acquire), ("seq_cst", seqCst, seqCst),
    ("sc_stores", seqCst, acquire), ("sc_loads", release, seqCst)]
+
+open AtomicOrder in
+/-- The variants with `unordered` accesses: whether the loads and the stores are `unordered`, and
+the (store, load) orders of the others. All `unordered`, and one side `unordered` with the other
+relaxed or `seq_cst`. -/
+def unorderedVariants : List (String × Bool × Bool × AtomicOrder × AtomicOrder) :=
+  [("unordered", true, true, relaxed, relaxed), ("unordered_loads", true, false, relaxed, relaxed),
+   ("unordered_stores", false, true, relaxed, relaxed),
+   ("sc_stores_unordered_loads", true, false, seqCst, relaxed),
+   ("unordered_stores_sc_loads", false, true, relaxed, seqCst)]
+
+/-- `unordered` accesses beside RMWs and synchronization: `xchg+ust` and `xchg+xchg+ust` (an
+`unordered` store does not come between an RMW and the message it read), `mp+uld` (after the
+acquire load that read the release store, an `unordered` load reads what happened before it),
+`corr+ust` (an `unordered` store between two relaxed loads does not undo what the first one read),
+and `ld+uld` and `uld+ld` (a relaxed and an `unordered` load of x have no coherence, in either
+order; only tests with both kinds in one thread show it, as an `unordered` load leaves no view). -/
+def unorderedShapes : List (String × Nat × Bool × List (List LOp)) := [
+  ("ld+uld", 2, false, [[.st x 1 .relaxed, .st x 2 .relaxed], [.ld x 0 .relaxed, .uld x 1]]),
+  ("uld+ld", 2, false, [[.st x 1 .relaxed, .st x 2 .relaxed], [.uld x 0, .ld x 1 .relaxed]]),
+  ("corr+ust", 2, true, [[.st x 1 .relaxed], [.ld x 0 .relaxed, .ust x 2, .ld x 1 .relaxed]]),
+  ("xchg+ust", 1, true, [[.xchg x 0 1 .relaxed], [.ust x 2]]),
+  ("xchg+xchg+ust", 2, true, [[.xchg x 0 1 .relaxed], [.xchg x 1 2 .relaxed], [.ust x 2]]),
+  ("mp+uld", 2, false, [[.ust x 1, .st y 1 .release], [.ld y 0 .acquire, .uld x 1]])]
 
 open AtomicOrder in
 /-- `cmpxchg` mixed with `seq_cst` loads and stores: `sb+cas` (its first store is a `cmpxchg` that
@@ -432,6 +512,10 @@ open AtomicOrder in
 def family : List Test :=
   (shapes.flatMap fun (name, regs, final, th) => variants.map fun (v, s, l) =>
     { name, variant := v, regs, final, allSc := (th s l).all (·.all LOp.isSc), threads := th s l }) ++
+  (shapes.flatMap fun (name, regs, final, th) => unorderedVariants.map fun (v, uld, ust, s, l) =>
+    { name, variant := v, regs, final, threads := (th s l).map (·.map (LOp.unorder uld ust)) }) ++
+  (unorderedShapes.map fun (name, regs, final, threads) =>
+    { name, variant := "unordered", regs, final, threads }) ++
   (tests.filter fun t => t.variant == "mixed") ++
   [{ name := "mp+rs", variant := "release_acquire", regs := 2, threads :=
       [[.st x 1 relaxed, .st y 1 release, .st y 2 relaxed], [.ld y 0 acquire, .ld x 1 relaxed]] }] ++
@@ -443,8 +527,10 @@ def family : List Test :=
 open AtomicOrder in
 /-- A load or a store at each order of its kind, with a short name of the order. -/
 def LOp.perOrder : LOp → List (String × LOp)
-  | .st l v _ => [("rlx", relaxed), ("rel", release), ("sc", seqCst)].map fun (n, o) => (n, .st l v o)
-  | .ld l r _ => [("rlx", relaxed), ("acq", acquire), ("sc", seqCst)].map fun (n, o) => (n, .ld l r o)
+  | .st l v _ => ("uo", .ust l v) ::
+    [("rlx", relaxed), ("rel", release), ("sc", seqCst)].map fun (n, o) => (n, .st l v o)
+  | .ld l r _ => ("uo", .uld l r) ::
+    [("rlx", relaxed), ("acq", acquire), ("sc", seqCst)].map fun (n, o) => (n, .ld l r o)
   | op => [("", op)]
 
 /-- Every assignment of orders to the single loads and stores of `t`. -/
@@ -454,7 +540,7 @@ def perOp (t : Test) : List Test :=
     { t with threads, allSc := threads.all (·.all LOp.isSc),
              variant := ",".intercalate (ths.map fun ops => ".".intercalate (ops.map (·.1))) }
 
-/-- The two-thread, two-location shapes at every order of every operation (405 tests). `family` gives
+/-- The two-thread, two-location shapes at every order of every operation (1280 tests). `family` gives
 all stores one order and all loads one order (or mixes per thread), so it has no test in which two
 `seq_cst` accesses of a location surround weaker accesses of the other one; there RC11's SC order
 may contradict the order of execution. -/
@@ -482,12 +568,12 @@ def rows : List Row := family.map rowOf
 
 def perOpRows : List Row := perOpFamily.map rowOf
 
-#guard perOpFamily.length == 405
+#guard perOpFamily.length == 1280
 
 -- Every load writes a register of its test (the outcome has a digit for each).
 #guard (family ++ perOpFamily).all fun t => t.threads.all (·.all fun
-  | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ => r < t.regs
-  | .st .. => true)
+  | .ld _ r _ | .cas _ r _ _ _ _ | .xchg _ r _ _ | .uld _ r => r < t.regs
+  | .st .. | .ust .. => true)
 
 /-- The model's outcomes that RC11 forbids, per test. -/
 def divergence : List (String × List String) := rows.filterMap fun r =>
@@ -500,15 +586,17 @@ def divergence : List (String × List String) := rows.filterMap fun r =>
 #guard rows.all fun r => !r.test.allSc || sameSet r.rc11 (scOutcomes r.test)
 -- The model never misses an RC11 outcome (the soundness direction), for every test of the family.
 #guard rows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
--- The same at every order of every single operation. A floor that reads the scheduler's order as
--- the SC order passes the guard above and fails this one.
+-- The same at every order of every single operation. A read floor that takes the scheduler's order
+-- as the SC order passes the guard above and fails this one.
 #guard perOpRows.all fun r => !r.model.isEmpty && r.rc11.all r.model.contains
 -- The model is RC11 without the SC axiom (`seq_cst` is `acq_rel`, ORD-03) and nothing else: equal
 -- outcome sets.
 #guard (rows ++ perOpRows).all fun r => r.model == r.rc11NoSc
 -- The divergence that ORD-03 records, exactly: the outcomes that only the SC axiom forbids.
+-- (`2+2w` has no load, so its `sc_stores_unordered_loads` is `sc_stores` again.)
 #guard divergence == [("sb seq_cst", ["00"]), ("r seq_cst", ["012"]), ("2+2w seq_cst", ["11"]),
   ("2+2w sc_stores", ["11"]), ("rwc seq_cst", ["100"]), ("iriw seq_cst", ["1010"]),
+  ("2+2w sc_stores_unordered_loads", ["11"]),
   ("sb+cas seq_cst", ["000"]), ("sb+cas seq_cst_relaxed", ["000"]), ("sb+cas-r seq_cst", ["00"]),
   ("sb+cas-r seq_cst_relaxed", ["00"]), ("sb+cas-fail seq_cst", ["00"]),
   ("sb+xchg seq_cst", ["000"]), ("sb+xchg-r seq_cst", ["00"])]

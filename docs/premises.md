@@ -42,7 +42,8 @@ the tool:
    `-- air2lean-profile:` header selects PRF-02 (`abi64-le-v1`) or PRF-05 (`abi64-be-v1`); no
    header or `legacy-abi64-le` selects PRF-01. A generated import absent from the repository uses PRF-03.
    Each admission opt-in that the header records maps to its premises (`admissions`:
-   `no-libc` selects MTH-05); an admission without a mapping fails the check. A committed
+   `no-libc` selects MTH-05); an admission without a mapping fails the check. A premise in
+   `admission_only` (MTH-08) is accepted only when every generated module reached records its opt-in. A committed
    example translation (`Proofs/<Ex>/Gen.lean`, a canonical body without a header) takes the
    opt-ins of `examples/<ex>/translate.args`, which every translation of the example uses.
    Adds the caller obligations of every generated definition reached: the translator writes
@@ -117,11 +118,11 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
-| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) |
+| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-08](#ord-08) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
@@ -515,9 +516,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   distinct; a plain write of an equal value is its own message). The model admits more outcomes
   than RC11 (no SC order, read views not transferred through release/acquire), never fewer.
   Overlapping atomic accesses of another offset or size are `.unspecified`. Atomic pointees are
-  integers, enums, bools, packed structs or single/many pointers (ORD-05). Under
-  `--allocator-model translated` an `unordered` load may also read any message not older than
-  one that happened before it, ignoring and not updating the thread's own read view.
+  integers, enums, bools, packed structs or single/many pointers (ORD-05). `unordered` loads and
+  stores have a weaker rule (ORD-08).
 - Derived from: `ZigLean.Mem.Thread`, `ZigLean.Conc.Base.Word`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoad*`, `atomicStore*`, `atomicRmw*`, `cmpxchg*`, `AtomicOrder`, `RmwOp`.
 - Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Mem/Thread.lean`.
 
@@ -603,6 +603,23 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [research/C12.md](research/C12.md), [std-models.md](std-models.md#thread-model),
   [architecture-audit/concurrency.md](architecture-audit/concurrency.md),
   [architecture-audit/memory-model-target-binding.md](architecture-audit/memory-model-target-binding.md).
+
+<a id="ord-08"></a>
+### ORD-08 — LLVM `unordered` loads and stores
+
+- Kind: environment.
+- Statement: An `unordered` load reads any message of its location that is not older than the
+  newest one that happened before it. An `unordered` store takes any place after that message, but
+  not between an RMW and the message it read. Neither uses nor changes the thread's own read view,
+  and neither synchronizes. So two `unordered` loads of a thread may read two messages in the
+  wrong order. Accesses are not torn and no value comes out of thin air, as LLVM promises. One part
+  LLVM does not promise: `unordered` stores have a place in the location's modification order. For
+  `x = 1; r1 = x` beside `x = 2; r2 = x` (all `unordered`) LangRef permits `r1 = 2, r2 = 1`, and the
+  model excludes it. The compiled code has the order, because each store is one store instruction
+  to coherent memory. A wait for an `unordered` load to see a store has no progress guarantee.
+- Derived from: `ZigLean.Mem.Unordered`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoadUnordered*`,
+  `atomicStoreUnordered*`, `storeUnordered*`.
+- Sources: [research/C10.md](research/C10.md#unordered), `ZigLean/Mem/Unordered.lean`.
 
 ## Timers and clocks
 
@@ -770,6 +787,29 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`assurance/premises.json` `admissions`).
 - Sources: [floats.md](floats.md#targets), [air-json.md](air-json.md).
 
+<a id="mth-08"></a>
+### MTH-08 — Platform libm contract
+
+- Kind: environment.
+- Statement: The program is an executable that its Zig version links with libc, so its `f32` and
+  `f64` transcendental calls run the platform's libm (`platform_libm` in the header: `libsystem`,
+  or the `musl` that Zig bundles), and those routines have the contract `Zig.LibmContract` for
+  all eight operations: special values, domain, classification and, for the exponentials and
+  logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
+  version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
+  monotonicity and no equality between two calls. The translator admits it only where Zig is
+  recorded to link the platform's routines: aarch64-macos at 0.14.1 and 0.15.2, and
+  aarch64-linux and x86_64-linux with musl at 0.14.1. Everywhere else compiler_rt's routines win
+  or no native row covers the target, and the flag is rejected. LLVM's constant folding
+  uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
+  backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
+  property of these routines (MTH-02).
+- Derived from: a reached generated module whose header records the admission `platform-libm`;
+  `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
+  translation fails `scripts/premises.py` (`admission_only`).
+- Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
+  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
+
 ## Inline assembly
 
 <a id="asm-01"></a>
@@ -902,7 +942,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      exception is an entry with memory regions, whose template is exactly `rep` and one
      implicit-operand string instruction with its size suffix (`asmIsaStrStmt`, item 6).
   4. *Operand placement.* The compiler places operands as their constraints say
-     (`Placement.Admissible`, `ZigLean/Isa/X86Placement.lean`): a pinned operand is in its
+     (`Placement.Admissible`, `ZigLean/Isa/Placement.lean`): a pinned operand is in its
      register; no operand and no register of a memory operand's address is a clobbered
      register; every output has a register of its own, except that an input which is not an
      output too may share the register of an output that is not early-clobber (`=&`), and the
@@ -954,7 +994,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   records another target fails `scripts/premises.py`, and `scripts/claims.py` rejects such a
   goal. A module that records no target (PRF-01) carries it for x86_64 code only.
 - Sources: [generated-code.md](generated-code.md#inline-asm), [research/A02.md](research/A02.md),
-  `ZigLean/Isa/X86.lean`, `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
+  `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
+  `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
   `Proofs/Asm/Proofs.lean`.
 
 <a id="asm-09"></a>

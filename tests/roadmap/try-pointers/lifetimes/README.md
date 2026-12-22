@@ -72,9 +72,10 @@ in Docker `linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
   composition is not proved. No `CTriple` holds across a spawn or a join
   (`tests/roadmap/sep-full/SoloSpawnCX.lean`), so it is a statement in the protocol logic
   (`Proto.WP` with the threads' parts, `docs/sep-threads.md`), and the library has no protocol
-  for a plain fork and join, only for programs with a lock. `concurrentReads` also needs a join
-  that gathers the two readers' shares into the whole union, which `FOwned.join` rejects
-  (`tests/roadmap/sep-full/ShareRaceCX.lean`, `gather_not_ownsRes`).
+  for a plain fork and join, only for programs with a lock. The join that gathers the two readers'
+  shares into the whole union has its rule (`FOwned.join` with `Mem.OwnsGather.of_by`);
+  `tests/roadmap/sep-full/ShareGather.lean` proves a hand-written program of this shape with its
+  own protocol.
 
 ```sh
 lake build ZigLean Air2Lean air2lean

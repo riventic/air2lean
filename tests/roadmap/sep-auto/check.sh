@@ -39,6 +39,9 @@
 # and error outcomes (Errors: `FErrTriple` claims of a bounds check, a store into a `const`
 # global and a failing index check; a function that returns, a wrong error and a store into owned
 # bytes rejected).
+# and pure lemmas (PureLemmas: `@[fsym]` on a theorem that concludes a proposition, premises from
+# hypotheses, arithmetic and other lemmas; a false premise, too deep a nesting and an equation
+# rejected).
 # LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator

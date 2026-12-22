@@ -1,0 +1,1322 @@
+[
+  {
+    "zig": "0.17.1",
+    "target": "aarch64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "aarch64-linux",
+    "libc": "musl",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "c00d01b7fffffffffffffffffffffffe -> 0: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "1.00",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "aarch64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "aarch64-macos",
+    "libc": "system",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "x86_64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "x86_64-linux",
+    "libc": "musl",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.17.1",
+    "target": "x86_64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "0.503",
+        "exp2": "0.505",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.499"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "aarch64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "aarch64-linux",
+    "libc": "musl",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "c00d01b7fffffffffffffffffffffffe -> 0: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "1.00",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "aarch64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "aarch64-macos",
+    "libc": "system",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "x86_64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "x86_64-linux",
+    "libc": "musl",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.16.0",
+    "target": "x86_64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> bffd39b7257ed4a6f0d9da116048c4b1: error above 1 units",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 3ffee761623db0b6ffcace3e8cb0ba65: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> c0008db7162c7114540759a89377a2e3: error above 3 units"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.500",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "3.90e+16",
+        "cos": "2.37e+16",
+        "tan": "8.30e+16",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "aarch64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.632",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "aarch64-linux",
+    "libc": "musl",
+    "compiler_rt": false,
+    "violates": {
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "c00d01b7fffffffffffffffffffffffe -> 0: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "40073c7b4b8a37d20800000000000000 -> 3ffe761474d0ce2be40822dc6c6a5853: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.500",
+        "exp2": "0.500",
+        "log": "0.616",
+        "log2": "0.679",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "1.01",
+        "cos": "0.860",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "1.00",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "aarch64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.632",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "aarch64-macos",
+    "libc": "system",
+    "compiler_rt": false,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.828",
+        "cos": "0.742",
+        "tan": "0.643",
+        "exp": "0.505",
+        "exp2": "0.510",
+        "log": "0.513",
+        "log2": "0.500",
+        "log10": "0.500"
+      },
+      "f64": {
+        "sin": "0.658",
+        "cos": "0.734",
+        "tan": "2.30",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.501"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "x86_64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.632",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "x86_64-linux",
+    "libc": "musl",
+    "compiler_rt": false,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.500",
+        "exp2": "0.500",
+        "log": "0.616",
+        "log2": "0.679",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.15.2",
+    "target": "x86_64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "0.500",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "0.632",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "aarch64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f32 exp2": "c2fffffe -> 0: not faithfully rounded",
+      "f64 log": "1 -> c0875427f6acad6f: not faithfully rounded"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "2.10e+6",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "2.44e+13",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "aarch64-linux",
+    "libc": "musl",
+    "compiler_rt": false,
+    "violates": {
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "c00d01b7fffffffffffffffffffffffe -> 0: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "40073c7b4b8a37d20800000000000000 -> 3ffe761474d0ce2be40822dc6c6a5853: error above 1 units",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.500",
+        "exp2": "0.500",
+        "log": "0.616",
+        "log2": "0.679",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "1.01",
+        "cos": "0.860",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "1.00",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "aarch64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f32 exp2": "c2fffffe -> 0: not faithfully rounded",
+      "f64 log": "1 -> c0875427f6acad6f: not faithfully rounded"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "2.10e+6",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "2.44e+13",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "aarch64-macos",
+    "libc": "system",
+    "compiler_rt": false,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> 7fff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.828",
+        "cos": "0.742",
+        "tan": "0.643",
+        "exp": "0.505",
+        "exp2": "0.510",
+        "log": "0.513",
+        "log2": "0.500",
+        "log10": "0.500"
+      },
+      "f64": {
+        "sin": "0.658",
+        "cos": "0.734",
+        "tan": "2.30",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.501"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "x86_64-linux",
+    "libc": "gnu",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f32 exp2": "c2fffffe -> 0: not faithfully rounded",
+      "f64 log": "1 -> c0875427f6acad6f: not faithfully rounded"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "2.10e+6",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "2.44e+13",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "x86_64-linux",
+    "libc": "musl",
+    "compiler_rt": false,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b145769000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.500",
+        "exp2": "0.500",
+        "log": "0.616",
+        "log2": "0.679",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.501",
+        "exp2": "0.501",
+        "log": "0.500",
+        "log2": "0.500",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  },
+  {
+    "zig": "0.14.1",
+    "target": "x86_64-linux",
+    "libc": "none",
+    "compiler_rt": true,
+    "violates": {
+      "f128 cos": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 exp": "3ffefffffffffffffffffffffffffffe -> 40005bf0a8b14576a000000000000000: not faithfully rounded",
+      "f128 exp2": "3ffefffffffffffffffffffffffffffe -> 40000000000000000000000000000000: not faithfully rounded",
+      "f128 log": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log10": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 log2": "7ffeffffffffffffffffffffffffffff -> 7fff0000000000000000000000000000: infinite result",
+      "f128 sin": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f128 tan": "7ffeffffffffffffffffffffffffffff -> ffff8000000000000000000000000000: a NaN inside the domain",
+      "f32 exp2": "c2fffffe -> 0: not faithfully rounded",
+      "f64 log": "1 -> c0875427f6acad6f: not faithfully rounded"
+    },
+    "greatest_error": {
+      "f32": {
+        "sin": "0.500",
+        "cos": "0.500",
+        "tan": "0.769",
+        "exp": "0.750",
+        "exp2": "2.10e+6",
+        "log": "0.668",
+        "log2": "0.715",
+        "log10": "0.726"
+      },
+      "f64": {
+        "sin": "0.659",
+        "cos": "0.644",
+        "tan": "0.657",
+        "exp": "0.732",
+        "exp2": "0.554",
+        "log": "2.44e+13",
+        "log2": "0.521",
+        "log10": "0.525"
+      },
+      "f128": {
+        "sin": "7.94e+34",
+        "cos": "3.35e+34",
+        "tan": "1.50e+35",
+        "exp": "9.32e+33",
+        "exp2": "7.22e+33",
+        "log": "1.04e+34",
+        "log2": "7.49e+33",
+        "log10": "9.02e+33"
+      }
+    }
+  }
+]

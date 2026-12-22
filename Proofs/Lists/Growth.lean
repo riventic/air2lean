@@ -1,3 +1,4 @@
+import ZigLean.Loop
 import ZigLean.Sep.Full.Slice
 
 /-!
@@ -83,6 +84,28 @@ theorem value (x : BitVec 64) :
   rw [step_value, BitVec.toNat_ofNat]
   change _ = Min.min (x.toNat + (x.toNat / 2 + 32)) (2 ^ 64 - 1) % (2 ^ 64)
   rw [Nat.mod_eq_of_lt (by omega)]
+
+/-- **The growth loop from the capacity** (`while (true) { new = step(new); if (new >= n) return
+new; }`) of a full list returns after its first round: `hb` is that round of a translation's body
+over its locals `mk` and its exit `ret`. -/
+theorem loop_step {σ ε : Type} (mk : BitVec 64 → σ) (ret : BitVec 64 → ε) {body : Zig.M σ ε}
+    {again : ε → Bool} {c n : BitVec 64} (hn : n.toNat = c.toNat + 1)
+    (hb : n.ule (Zig.addSat false c (c / 2#64 + 32#64)) = true → body.run (mk c) =
+      pure (ret (Zig.addSat false c (c / 2#64 + 32#64)), mk (Zig.addSat false c (c / 2#64 + 32#64))))
+    (ha : ∀ g, again (ret g) = false) :
+    (Zig.loop body again).run (mk c) =
+      pure (ret (BitVec.ofNat 64 (fromCapacity.growTo n.toNat)),
+        mk (BitVec.ofNat 64 (fromCapacity.growTo n.toNat))) := by
+  have hle : n.ule (Zig.addSat false c (c / 2#64 + 32#64)) = true := by
+    have := n.isLt
+    simp [BitVec.ule, step_value]
+    omega
+  have hv : BitVec.ofNat 64 (fromCapacity.growTo n.toNat) =
+      Zig.addSat false c (c / 2#64 + 32#64) := by
+    rw [hn]
+    exact (value c).symm
+  rw [Zig.loop_run, hb hle, hv]
+  simp [ha]
 
 end Growth
 end Lists.Append

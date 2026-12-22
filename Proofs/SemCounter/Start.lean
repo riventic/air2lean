@@ -666,8 +666,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     hfin.1 hj (by rw [hg]; rfl) rfl rfl (fun r hR => by
       show R (fun u => (upd G₁ 0 g u).2) r
       rw [hX]; exact hR)
-    fun l => .inr (hL.own_unshared (by rw [show L.ph (G₁ 1) = .gone from hfin.1]; rfl)
-      hfin.2.2 l)
+    (.none fun l => .inr (hL.own_unshared (by rw [show L.ph (G₁ 1) = .gone from hfin.1]; rfl)
+      hfin.2.2 l))
   have hF : L.Free (upd G₁ 0 g) := by
     intro u hu'
     by_cases h0 : u = 0
@@ -682,7 +682,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       have := hcl u (by rw [hL'.w.csize]; exact hu'); rwa [hc'] at this
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
-    (FLock.NoGather.of_R _ fun _ => R_unshared _)
+    (.of_R fun _ => R_unshared _)
   have hR4 : (up (pts (sPtr.add 16) 8 (1 : BitVec 64)) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
     have hR' : R (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'

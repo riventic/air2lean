@@ -306,7 +306,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
         (fun r hr => by
           show R (fun u => (upd G₁ 0 (gO rp' .done) u).2.x) r
           unfold R; rw [cnt_upd0]; exact hr)
-        (fun l => .inr (hM.own_unshared hgone hfin.2.2.2 l))
+        (.none fun l => .inr (hM.own_unshared hgone hfin.2.2.2 l))
         (by
           show Thr (fun u => (upd G₁ 0 (gO rp' .done) u).2.x) m'.threads
           rw [hth]

@@ -1,6 +1,6 @@
-import Proofs.Threadsync.WaitGroup.Task
+import Proofs.Threadsync.WaitGroup.Group
 import Proofs.Threadsync.WaitGroup.Join
-import ZigLean.Sep.Full.ThreadMutex
+import ZigLean.Sep.Full.ThreadGroup
 import ZigLean.Sep.Full.AutoWP
 
 /-!
@@ -8,14 +8,15 @@ import ZigLean.Sep.Full.AutoWP
 
 `waitGroup` of `examples/threadsync` as a code structure (`ThreadWaitGroupCode`), as
 `ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`) is for its hand-off: the program's generated
-functions with their unfolding equations over a normal form (`startManyOf`, `finishOf`, `waitOf`,
-`taskFn`, `mainOf`), and the sync objects the code calls as contracts (`MutexImpl`, `EventImpl`).
-The walks (`task_wp`, `main_wp`) and the results (`run_spec`, `run_safe`) are stated once, for
-every instance: they use only the contracts' rules, the protocol's steps
-(`Proofs/Threadsync/WaitGroup/`) and `debug.assert` at `true` (`ThreadFutexCode.wp_dassert`), and
-never unfold an implementation. An instance supplies a translation's names (its spawn target,
-locals, exits, the `Tally` value its `main` stores, whose bytes are `tally0`, and the `Tally`'s
-decoding, `Decodes`) and the code equations; it proves nothing about the protocol.
+functions with their unfolding equations over a normal form (`taskFn`, `mainOf`), and the sync
+objects the code calls as contracts (`MutexImpl`, `WaitGroupImpl`). The walks (`task_wp`,
+`main_wp`) and the results (`run_spec`, `run_safe`) are stated once, for every instance: they use
+only the contracts' rules and the protocol's steps (`Proofs/Threadsync/WaitGroup/`), and never
+unfold an implementation. An instance supplies a translation's names (its spawn target, locals,
+exits, the `Tally` value its `main` stores, whose bytes are `tally0`, and the `Tally`'s decoding,
+`Decodes`) and the code equations; it proves nothing about the protocol. The program's
+`Thread.WaitGroup` is an instance of the contract by `ThreadGroupCode.impl`
+(`ZigLean/Sep/Full/ThreadGroup.lean`).
 
 The `Tally`: the group's state at 0, its event at 8, the mutex at 16 (contended value the
 mutex's: Linux `FutexImpl` 3, macOS `os_unfair_lock` 1), the counter at 20. The calls pass no
@@ -45,49 +46,6 @@ theorem bs0_facts : bs0.size = 24 ∧ bs0.extract 0 8 = Enc.encode (0 : BitVec 6
   decide +kernel
 
 variable {Tgt σ E μT : Type}
-
-/-- `WaitGroup.startMany(p, n)` in normal form: the group's state `+= 2n` (relaxed) and std's
-assertion `prev / one_pending < maxInt(usize) / one_pending`: the pending count before the add
-stays below `2^63 - 1`. `fin` is the generated match on the function's exit. -/
-def startManyOf [Inhabited σ] (dassert : Bool → Result Unit) (ret : E) (fin : E → ConcM Tgt Unit)
-    (p : Ptr) (n : BitVec 64) : ConcM Tgt Unit := do
-  let e ← StateT.run' ((do
-      let k ← Zig.mul false (2 : BitVec 64) n
-      let v ← atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.relaxed 8 p k
-      let h ← Zig.divTrunc false v (2 : BitVec 64)
-      let _ ← callRC (dassert (Zig.lt false h (9223372036854775807 : BitVec 64)))
-      pure ret) : CM Tgt σ E) default
-  fin e
-
-/-- `WaitGroup.finish(p)` in normal form: the group's state `-= 2` (acq-rel), the assertion that a
-task was pending; at 3 (the last task, `main` waits) the event's `set` (at `p + 8`). -/
-def finishOf [Inhabited σ] (dassert : Bool → Result Unit) (set : Ptr → Io → ConcM Tgt Unit)
-    (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
-  let e ← StateT.run' ((do
-      let v ← atomicRmwC Zig.RmwOp.sub false Zig.AtomicOrder.acqRel 8 p (2 : BitVec 64)
-      let h ← Zig.divTrunc false v (2 : BitVec 64)
-      let _ ← callRC (dassert (Zig.gt false h (0 : BitVec 64)))
-      if v == (3 : BitVec 64) then do
-        let pe ← callMC (ptrProject p (·.add 8))
-        let _ ← callC (set pe ⟨⟩)
-        pure ret
-      else pure ret) : CM Tgt σ E) default
-  fin e
-
-/-- `WaitGroup.wait(p)` in normal form: the group's state `+= 1` (acquire), the assertion that no
-other thread waits; with a task pending the event's wait (`ewait`, at `p + 8`). -/
-def waitOf [Inhabited σ] (dassert : Bool → Result Unit) (ewait : Ptr → Io → ConcM Tgt Unit)
-    (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) : ConcM Tgt Unit := do
-  let e ← StateT.run' ((do
-      let v ← atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.acquire 8 p (1 : BitVec 64)
-      let _ ← callRC (dassert ((v &&& (1 : BitVec 64)) == (0 : BitVec 64)))
-      let h ← Zig.divTrunc false v (2 : BitVec 64)
-      if Zig.gt false h (0 : BitVec 64) then do
-        let pe ← callMC (ptrProject p (·.add 8))
-        let _ ← callC (ewait pe ⟨⟩)
-        pure ret
-      else pure ret) : CM Tgt σ E) default
-  fin e
 
 /-- A task in normal form: under the mutex (`lock`, `unlock` at `p + 16`) the counter (at
 `p + 20`) `+= 1`, then the group's `finish`. -/
@@ -146,10 +104,9 @@ end ThreadWaitGroupCode
 
 /-- `threadsync.waitGroup`'s code in a program's generated code (module doc). -/
 structure ThreadWaitGroupCode (Tgt : Type) where
-  /-- The sync objects the code calls, and the program's `debug.assert` (`F.dassert`). -/
+  /-- The sync objects the code calls. -/
   M : MutexImpl Tgt
-  Ev : EventImpl Tgt
-  F : ThreadFutexCode Tgt
+  Wg : WaitGroupImpl Tgt
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   /-- The `Tally`: its start value, which `main` stores (its bytes are `tally0`), its counter, and
   its decoding. -/
@@ -164,23 +121,11 @@ structure ThreadWaitGroupCode (Tgt : Type) where
   sw : Ptr → Tgt
   taskOf : Tgt → Option Ptr
   hsw : ∀ p, taskOf (sw p) = some p := by intros; rfl
-  /-- `WaitGroup.startMany`, `finish` and `wait`, and the task: each with its locals and exits. -/
-  FS : UnitFrame Tgt
-  startMany : Ptr → BitVec 64 → ConcM Tgt Unit
-  startMany_eq : ∀ p n, startMany p n =
-    ThreadWaitGroupCode.startManyOf (σ := FS.σ) F.dassert FS.ret FS.fin p n
-  FF : UnitFrame Tgt
-  finish : Ptr → ConcM Tgt Unit
-  finish_eq : ∀ p, finish p =
-    ThreadWaitGroupCode.finishOf (σ := FF.σ) F.dassert Ev.set FF.ret FF.fin p
-  FW : UnitFrame Tgt
-  wait : Ptr → ConcM Tgt Unit
-  wait_eq : ∀ p, wait p =
-    ThreadWaitGroupCode.waitOf (σ := FW.σ) F.dassert Ev.wait FW.ret FW.fin p
+  /-- The task, with its locals and exits. -/
   FT : UnitFrame Tgt
   task : Ptr → ConcM Tgt Unit
   task_eq : ∀ p, task p =
-    ThreadWaitGroupCode.taskFn (σ := FT.σ) M.lock M.unlock finish FT.ret FT.fin p
+    ThreadWaitGroupCode.taskFn (σ := FT.σ) M.lock M.unlock Wg.finish FT.ret FT.fin p
   /-- The spawn targets: the tasks' target runs the task. -/
   dispatch : Tgt → ConcM Tgt Unit
   dispatch_eq : ∀ tgt p, taskOf tgt = some p → dispatch tgt = (fun _ => ()) <$> task p
@@ -195,7 +140,7 @@ structure ThreadWaitGroupCode (Tgt : Type) where
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
   main : ConcM Tgt (Except ErrName (BitVec 32))
-  main_eq : main = ThreadWaitGroupCode.mainOf sw zT startMany wait nOf ret fin init bOf
+  main_eq : main = ThreadWaitGroupCode.mainOf sw zT Wg.startMany Wg.wait nOf ret fin init bOf
 
 namespace ThreadWaitGroupCode
 
@@ -211,19 +156,16 @@ abbrev P : Proto Tgt Gh := proto K.lo K.taskOf
 
 /-! ## The tasks -/
 
-/-- **`finish`** at `un`: the group's `sub(2)`, at 3 the event's `set`; the task's end (`fin`,
-the task's part `rp` without shares). -/
+/-- **The group's `finish`** at `un` (`wp_finish`): the task's end (`fin`, the task's part `rp`
+without shares). -/
 theorem finish_wp {t : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
     (hpP : rp.Plain) (hrp : ∀ l, rp.shared l = none)
-    (hi : K.P.inv (upd G t (gO rp { ph := .un })) m) (hc : m.current = t) :
-    K.P.WP t (K.finish sPtr) (fun _ G' m' _ => m'.current = t ∧
+    (hi : K.P.inv (upd G t (gO rp { ph := .un })) m) :
+    K.P.WP t (K.Wg.finish sPtr) (fun _ G' m' _ => m'.current = t ∧
       ∃ g, K.P.fin g ∧ K.P.inv (upd G' t g) m') G m d := by
-  rw [K.finish_eq, finishOf]
-  fsym [WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
-    (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_tick_plain,
-    wp_finRmw (Lo := K.lo) (taskOf := K.taskOf), K.F.wp_dassert,
-    wp_setT (Lo := K.lo) (taskOf := K.taskOf) K.Ev rfl ⟨⟩ hpP, K.FF.fin_ret]
-  all_goals exact hrp _
+  refine WP.mono ?_ (wp_finish K.Wg hpP hi)
+  rintro _ G' m' d' ⟨-, hc, c, b, h⟩
+  exact ⟨hc, _, ⟨rfl, rfl, rfl, hrp⟩, h⟩
 
 set_option maxHeartbeats 800000 in
 /-- **A task** (thread 1 or 2, `lk`, plain part `rp`): `lock`, the counter's load, `+ 1` and
@@ -262,26 +204,6 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
 
 /-! ## `main` -/
 
-/-- **`main`'s `startMany(2)`** at `pre`: to `sm`. -/
-theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
-    (hi : K.P.inv (upd G 0 (gO rM { ph := .pre })) m) :
-    K.P.WP 0 (K.startMany sPtr 2) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
-      K.P.inv (upd G' 0 (gO rM { ph := .sm })) m') G m d := by
-  rw [K.startMany_eq, startManyOf]
-  fsym [wp_smRmw (Lo := K.lo) (taskOf := K.taskOf), K.F.wp_dassert, K.FS.fin_ret]
-
-set_option maxHeartbeats 800000 in
-/-- **`main`'s wait** at `run`: the group's `add(1)`; with a task pending the event's wait; to
-`rd`. -/
-theorem wp_wgWait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
-    (hi : K.P.inv (upd G 0 (gO rM { ph := .run })) m) :
-    K.P.WP 0 (K.wait sPtr) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
-      ∃ w, K.P.inv (upd G' 0 (gO rM { ph := .rd, wk := w })) m') G m d := by
-  rw [K.wait_eq, waitOf]
-  fsym [wp_waRmw (Lo := K.lo) (taskOf := K.taskOf), K.F.wp_dassert,
-    WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
-    wp_ewait (Lo := K.lo) (taskOf := K.taskOf) K.Ev rfl ⟨⟩ hpl, K.FW.fin_ret]
-
 /-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Tally` (block 0,
 a stack block in the plain mode, which `main` keeps) and its store; the protocol's start with
 `main`'s part (`inv_of_box`); `startMany(2)`; the two spawns; the group's wait; the read of the
@@ -296,8 +218,10 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   fsym [inv_of_box (Lo := K.lo) (taskOf := K.taskOf) (hs := hs) (hG := hG) (hE := hE) (hM := hM)
       (hN := hN),
     inv_spawn1 (Lo := K.lo) (taskOf := K.taskOf), inv_spawn2 (Lo := K.lo) (taskOf := K.taskOf),
-    WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl, K.wp_startMany,
-    K.wp_wgWait, wp_read (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
+    WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
+    wp_startMany (Lo := K.lo) (taskOf := K.taskOf) K.Wg,
+    wp_wait (Lo := K.lo) (taskOf := K.taskOf) K.Wg,
+    wp_read (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
     wp_join1 (Lo := K.lo) (taskOf := K.taskOf), wp_join2 (Lo := K.lo) (taskOf := K.taskOf),
     StructLo.BlkOk.freeable_races, joinedAll_of_threads, K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
 
