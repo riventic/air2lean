@@ -762,13 +762,14 @@ IN_CI = bool(os.environ.get('GITHUB_ACTIONS') or os.environ.get('CI'))
 # scratch paths, admission, worker counts and pass store, which differ per run and select no
 # result (the guard always sets ELAN_NO_OVERRIDE_NOTICE for the units; LEAN_NUM_THREADS and
 # AIR2LEAN_GUARD_MODE schedule, and differ between `--pending` and the guarded run); and the
-# shell's and the terminal's session state (RUN_PREFIXES). A variable not named here is an
-# input: a new one runs every unit again.
+# shell's and the terminal's session state (RUN_PREFIXES; WSL_INTEROP, a socket of each WSL
+# login). A variable not named here is an input: a new one runs every unit again.
 RUN_VARIABLES = ('AIR2LEAN_FIXTURE_REPLAY_CACHE', 'AIR2LEAN_TOOLCHAIN_RUNTIME_RUN', 'AIR2LEAN_GUARD_ADMISSION',
                  'AIR2LEAN_GUARD_MODE', 'AIR2LEAN_GUARD_PRIORITY', 'AIR2LEAN_JOBS', 'AIR2LEAN_MEM_MIB',
                  'AIR2LEAN_LOCK_WAIT', 'AIR2LEAN_BUILD_MEM_MIB',
                  'AIR2LEAN_FIXTURE_PASSES', 'AIR2LEAN_FULL_BUILD_INNER', 'GITHUB_WORKSPACE',
-                 'LEAN_NUM_THREADS', 'ELAN_NO_OVERRIDE_NOTICE', 'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM')
+                 'LEAN_NUM_THREADS', 'ELAN_NO_OVERRIDE_NOTICE', 'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM',
+                 'WSL_INTEROP')
 RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XPC_', '__CF', 'HIST')
 
 
