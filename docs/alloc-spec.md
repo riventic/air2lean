@@ -31,7 +31,7 @@ a page allocator a prefix of a mapping.
 
 **Logics.** `Logic` packages a Hoare logic over `MemM` with its structural rules
 (`ofTotal`, `conseq`, `frame`, `bind`, `ex`, `lift`, `congr`). `ofTotal` lifts a total triple
-of a program that keeps the atomic layout and every block's address (`Full.Tame`; every
+of a program that keeps the atomic layout and every block's address (`Tame`; every
 primitive of generated plain-memory code is). `Logic.partial` is `Triple` (a diverging call
 satisfies every triple), `Logic.total` is `TotalTriple`; both are `Logic.Sound` (their triples
 are partial triples). Every result below is stated for an arbitrary `L`. (The full-state

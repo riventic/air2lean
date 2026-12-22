@@ -24,7 +24,10 @@ is deleted, so the framework register has no `legacy-to-retire` entry left.
 
 1. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
    deletion PR. It preserves the old statements for comparison.
-2. Reorganize the proof directories separately from semantic changes.
+2. Done: the proof directories are grouped by subject (`ZigLean/Sep/{Base,Core,Mem,…}`) and the
+   logic's namespace is `Zig`, with no statement changed. The mapping is
+   [proof-dirs.json](assurance/relocations/proof-dirs.json); a branch made before the move applies
+   it to itself with `scripts/regen.sh --relocate`.
 
 For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
 It includes the proof interfaces, negative tests and exit checks for each stage.

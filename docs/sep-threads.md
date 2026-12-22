@@ -288,7 +288,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   to one throws `.illegal` before recording, now also an external model's write claim and a
   `loadBytes` with a write kind), so the read races with nothing, and nothing else reads its
   record (the consumer audit is MM-20 in `docs/architecture-audit/memory-model.md`). A `const`
-  load then leaves the memory unchanged (`Zig.load_const`, `Full.load_const_step`), the thread
+  load then leaves the memory unchanged (`Zig.load_const`, `Zig.load_const_step`), the thread
   rule is a read step (`FTTotalTriple.of_read`): `FTTotalTriple.load_const`, `cload`,
   `cfield_loadAt`, `cfield_load`, and the sequential rules are their `toFTotalTriple`. No
   `FConc` invariant is needed; the `ConstRO` plan is dropped. Regression

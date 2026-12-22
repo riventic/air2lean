@@ -6,7 +6,7 @@ import ZigLean.Sep.Thread.WPSteps
 
 The steps of `main` (`mailMain`, `Proofs/Sync/Mailbox/Code.lean`) that its walk uses, besides its
 wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of the semaphore
-(`Cfg`), with the ports of `handoff`'s (`Proofs/Handoff/{Start,Ops,Steps}.lean`):
+(`Cfg`), with the ports of `handoff`'s (`Proofs/Shared/Handoff/{Start,Ops,Steps}.lean`):
 
 - **The start** (`inv_of_box`): `main` owns the mailbox after its stores. It gives the condition's
   two words and the block's extent to the protocol's rest (`st.Rest`), the count and the mutex's
