@@ -2229,8 +2229,19 @@ def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) 
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
   (fc.valTyId? v |>.map (volatilePtrTy fc.types fc.layouts)).getD false
 
-/-- A derived pointer: the projection `project` (a `Ptr → Ptr` term such as `·.add off`,
-`·.elem size i`, `·.elemSub size i`) of the pointer `base`, whose term is `p`, with result type `result`. It is
+/-- The item pointer function for the index `i` of the pointer `base` (`sub`: items before it). The
+offset of a C pointer is signed (`Zig.Ptr.elemSigned`, any width); a constant index that is
+nonnegative as signed is the unsigned one. -/
+def FCtx.itemPtrFn (fc : FCtx) (base i : Val) (sub : Bool := false) : String :=
+  let nonneg := match i with
+    | .int _ k => 0 ≤ k && k < 2 ^ (fc.ptrBits - 1)
+    | _ => false
+  if ((fc.valTyId? base).any (cPtrTy fc.types)) && !nonneg then
+    if sub then "elemSubSigned" else "elemSigned"
+  else if sub then fc.widthFn "elemSub" "elemSubOf" else fc.widthFn "elem" "elemOf"
+
+/-- A derived pointer: the projection `project` (a `Ptr → Ptr` term such as `·.add off` or an
+item projection `FCtx.itemPtrFn`) of the pointer `base`, whose term is `p`, with result type `result`. It is
 `Zig.ptrProject` (`getelementptr inbounds`: `.illegal` unless base and result are in bounds of
 the base's block; MM-3), and the base itself for a constant offset 0 (`zero`; no instruction
 natively). From a C/allowzero base whose result the compiler types as a nonnullable pointer
@@ -2459,16 +2470,17 @@ def FCtx.threadCall (fc : FCtx) (env : Array (InstId × String)) (fn : ThreadFn)
     (args : Array Val) (ret : TyId := 0) : String :=
   (fc.lowerThreadCall env fn callee args ret).code
 
-/-- A load of item `i` of the slice, many-pointer or array pointer `v`, whose item pointer is
-`p`. -/
-def FCtx.loadItem (fc : FCtx) (v : Val) (p i : String) : String :=
+/-- A load of item `i` (whose term is `idx`) of the slice, many-pointer, C pointer or array
+pointer `v`, whose item pointer is `p`. -/
+def FCtx.loadItem (fc : FCtx) (v i : Val) (p idx : String) : String :=
   let item := fc.itemTyId v
+  let itemPtr := s!"({p}.{fc.itemPtrFn v i} {fc.sizeOf item} {idx})"
   -- L13 device mode: a volatile item read is one device event.
   if fc.isVolatileVal v then
-    s!"Zig.vload {deviceDefName} {fc.tyBits item} {fc.itemAlign v} ({p}.{fc.widthFn "elem" "elemOf"} {fc.sizeOf item} {i})"
+    s!"Zig.vload {deviceDefName} {fc.tyBits item} {fc.itemAlign v} {itemPtr}"
   else
   fc.storageExpr item s!"Zig.load ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId item)}) {fc.itemAlign v} \
-    ({p}.{fc.widthFn "elem" "elemOf"} {fc.sizeOf item} {i})"
+    {itemPtr}"
 
 /-! ## `alloc` → `<Fn>Locals` field prepass -/
 
@@ -3846,14 +3858,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A pure function has the items (`Array`); a function that uses memory reads them, after
     -- its own bounds check (`FCtx.indexCheck?`: `.illegal` where no Sema check precedes it).
     let expr := if fc.mem then
-        (fc.guardIndex s i rv (.act (fc.loadItem s s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
+        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
       else .act (fc.liftR s!"{fc.widthFn "Zig.index" "Zig.indexOf"} {rv s} {rv i}")
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .ptrAdd sub p n =>
     let size := fc.sizeOf ((ptrChild fc.types inst.ty).getD 0)
-    let f := if sub then fc.widthFn "elemSub" "elemSubOf" else fc.widthFn "elem" "elemOf"
     let (env, l) := bindLet fc env inst.id
-      (fc.projectExpr p inst.ty (rv p) s!"·.{f} {size} {rv n}" (zero := size == 0 || n matches .int _ 0))
+      (fc.projectExpr p inst.ty (rv p) s!"·.{fc.itemPtrFn p n sub} {size} {rv n}" (zero := size == 0 || n matches .int _ 0))
     (env, some l)
   -- `&v[i]` of a lane pointer type (bit-packed or element-stride vector): the vector's address;
   -- the lane is in the type.
@@ -3862,15 +3873,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id (rv p); (env, some l)
     else
     let size := fc.sizeOf ((ptrChild fc.types inst.ty).getD 0)
-    let elem := fc.widthFn "elem" "elemOf"
     let base := if fc.isSlice p then s!"{rv p}.ptr" else rv p
-    let expr := fc.projectExpr p inst.ty base s!"·.{elem} {size} {rv i}"
+    let expr := fc.projectExpr p inst.ty base s!"·.{fc.itemPtrFn p i} {size} {rv i}"
       (zero := size == 0 || i matches .int _ 0)
     -- Forming `&s[i]` past the length is illegal also when no access follows.
     let (env, l) := bindLet fc env inst.id (fc.guardIndex p i rv expr (lift := true)); (env, some l)
   | .ptrElemVal p i =>
     let (env, l) := bindLet fc env inst.id
-      ((fc.guardIndex p i rv (.act (fc.loadItem p (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
+      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
     (env, some l)
   | .arrayElemVal a i =>
     -- A vector's lanes are a `Vector` (`Zig.Vec.lanes`).

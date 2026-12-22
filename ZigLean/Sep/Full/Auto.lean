@@ -2102,38 +2102,101 @@ def sameHead (x y : Expr) : Bool :=
   (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
     x.getAppNumArgs == y.getAppNumArgs
 
+/-- `x = y` for two applications of one function by its congruence theorem: `congrArgs` where an
+argument that others depend on changes. -/
+def congrArgsDep (x y : Expr) (prove : Expr → Expr → TacticM (Option Expr)) :
+    TacticM (Option Expr) := do
+  let (as, bs) := (x.getAppArgs, y.getAppArgs)
+  let some thm ← mkCongrSimp? x.getAppFn (maxArgs? := some as.size) | return none
+  unless thm.argKinds.size == as.size do return none
+  let mut pf := thm.proof
+  let mut ty := thm.type
+  for (a, b) in as.zip bs, kind in thm.argKinds do
+    let mut args := #[a]
+    match kind with
+    | .fixed => unless ← withReducibleAndInstances (isDefEq a b) do return none
+    | .eq =>
+      if ← withReducibleAndInstances (isDefEq a b) then
+        args := #[a, a, ← mkEqRefl a]
+      else
+        let some e ← prove a b | return none
+        args := #[a, b, e]
+    | .cast => pure ()
+    | .subsingletonInst => args := #[a, b]
+    | _ => return none
+    pf := mkAppN pf args
+    ty ← instantiateForall ty args
+  -- (the right side has its own proofs: proof irrelevance)
+  unless ← withReducibleAndInstances (isDefEq ty (← mkEq x y)) do return none
+  return some (← mkExpectedTypeHint pf (← mkEq x y))
+
+/-- `x = y` for two applications of one function: argument by argument, those that are not equal
+up to reducible unfolding by `prove`. An argument that others depend on may change where those are
+proofs or instances (the index of `vs[i]`, whose bound is a proof about it): they follow it, by
+the function's congruence theorem (`congrArgsDep`), which is made only for such a change. -/
+def congrArgs (x y : Expr) (prove : Expr → Expr → TacticM (Option Expr)) : TacticM (Option Expr) := do
+  let s ← saveState
+  try
+    let (as, bs) := (x.getAppArgs, y.getAppArgs)
+    let params := (← getFunInfoNArgs x.getAppFn as.size).paramInfo
+    let mut pf ← mkEqRefl x.getAppFn
+    for (a, b) in as.zip bs, i in [0:as.size] do
+      if ← withReducibleAndInstances (isDefEq a b) then
+        pf ← mkCongrFun pf a
+      else if params[i]?.all (·.hasFwdDeps) then
+        s.restore
+        let r ← congrArgsDep x y prove
+        if r.isNone then s.restore
+        return r
+      else
+        let some e ← prove a b | s.restore; return none
+        pf ← mkCongr pf e
+    return some pf
+  catch _ => s.restore; return none
+
+/-- A number that the arithmetic solver reads by its operator, not as an atom. -/
+def isArithApp (x : Expr) : Bool :=
+  x.getAppFn.constName?.any fun c => c ∈ [``HAdd.hAdd, ``HSub.hSub, ``HMul.hMul, ``HDiv.hDiv,
+    ``HMod.hMod, ``HPow.hPow, ``Neg.neg, ``OfNat.ofNat, ``Nat.cast]
+
+mutual
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
 (`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`), a list item by
-item. Two applications of different functions are compared at their reducible head normal forms
-(an abbreviation `wr c := .write a 32 c.toNat` against `.write a 32 x.toNat`). -/
-partial def congrEq (x₀ y₀ : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
-  if ← withReducibleAndInstances (isDefEq x₀ y₀) then return some (← mkEqRefl x₀)
+item. -/
+partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
+  if ← withReducibleAndInstances (isDefEq x y) then return some (← mkEqRefl x)
   if fuel == 0 then return none
-  let ty ← whnfR (← inferType x₀)
+  let ty ← whnfR (← inferType x)
   if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
-    let m ← mkFreshExprMVar (← mkEq x₀ y₀)
-    unless ← arithCore m.mvarId! (quick := true) (cases := cases) do return none
-    return some (← instantiateMVars m)
+    let m ← mkFreshExprMVar (← mkEq x y)
+    if ← arithCore m.mvarId! (quick := true) (cases := cases) then return some (← instantiateMVars m)
+    -- a number that the solver reads as opaque (an item `vs[i]`, `f n`) is an application too
+    if isArithApp x then return none
+  congrApp x y fuel cases
+
+/-- `x = y` for two applications of one function, equal argument by argument (`congrEq`). Two
+applications of different functions are compared at their reducible head normal forms (an
+abbreviation `wr c := .write a 32 c.toNat` against `.write a 32 x.toNat`). The solver reads a
+conversion between numbers by its argument, so where it has failed on the converted numbers it is
+not asked again about the arguments. -/
+partial def congrApp (x₀ y₀ : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
+  if fuel == 0 then return none
   let asWritten := sameHead x₀ y₀
   let (x, y) ← if asWritten then pure (x₀, y₀) else pure (← whnfR x₀, ← whnfR y₀)
   unless asWritten || sameHead x y do return none
-  let (fx, fy) := (x.getAppFn, y.getAppFn)
-  unless ← isDefEq fx fy do return none
-  let s ← saveState
-  try
-    let mut pf ← mkEqRefl fx
-    for (a, b) in x.getAppArgs.zip y.getAppArgs do
-      if ← withReducibleAndInstances (isDefEq a b) then
-        pf ← mkCongrFun pf a
-      else
-        -- (a list's rest at the same fuel: a list of any length)
-        let fuel := if isListRest x a then fuel else fuel - 1
-        let some e ← congrEq a b fuel cases | s.restore; return none
-        -- a dependent argument (`mkCongr` needs a nondependent function) fails
-        pf ← mkCongr pf e
-    return some (← if asWritten then pure pf else mkExpectedTypeHint pf (← mkEq x₀ y₀))
-  catch _ => s.restore; return none
+  let fx := x.getAppFn
+  unless ← isDefEq fx y.getAppFn do return none
+  let conversion := fx.constName?.any fun c =>
+    c ∈ [``BitVec.ofNat, ``BitVec.ofInt, ``BitVec.toNat, ``BitVec.toInt, ``Int.toNat]
+  let some pf ← congrArgs x y fun a b =>
+      -- (a list's rest at the same fuel: a list of any length)
+      if !conversion then congrEq a b (if isListRest x a then fuel else fuel - 1) cases
+      else if isArithApp a then return none
+      else congrApp a b (fuel - 1) cases
+    | return none
+  return some (← if asWritten then pure pf else mkExpectedTypeHint pf (← mkEq x₀ y₀))
+end
 
 /-- Close a goal that is not arithmetic by a hypothesis that is not arithmetic either, equal to
 it up to arithmetic in the arguments (`I.fits (n + 1) 0` for `I.fits x.toNat 0` with
@@ -2350,6 +2413,11 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
         g.assign pf
         return []
   if ← arithCore g quick cases (speculative := speculative) then return []
+  -- a word equation between items of an array (`vs[i] = vs[j]`): the solver reads no items
+  if let some (ty, x, y) := t.eq? then
+    unless quick || isArithApp x || t.hasExprMVar do
+      if (← whnfR ty).isAppOfArity ``BitVec 1 then
+        if let some e ← congrApp x y (cases := cases) then g.assign e; return []
   unless quick do
     if ← closeWith g (← `(tactic| fsym_fact)) then return []
     if ← assumptionEq g cases then return []
@@ -4515,12 +4583,13 @@ partial def destructAll (g : MVarId) (hs : Array FVarId) : TacticM MVarId := do
   return g
 end
 
-/-- The pointer that `p` is derived from by `Ptr.add`/`elem`/`elemSub`/`elemOf`/`elemSubOf`
-(same block, `block_add`). -/
+/-- The pointer that `p` is derived from by `Ptr.add`/`elem`/`elemSub`/`elemOf`/`elemSubOf`/
+`elemSigned`/`elemSubSigned` (same block, `block_add`). -/
 partial def ptrBase (p : Expr) : Expr :=
   let p := p.consumeMData
   if p.isAppOfArity ``Zig.Ptr.add 2 || p.isAppOfArity ``Zig.Ptr.elem 3 || p.isAppOfArity ``Zig.Ptr.elemSub 3 ||
-      p.isAppOfArity `Zig.Ptr.elemOf 4 || p.isAppOfArity `Zig.Ptr.elemSubOf 4 then
+      p.isAppOfArity `Zig.Ptr.elemOf 4 || p.isAppOfArity `Zig.Ptr.elemSubOf 4 ||
+      p.isAppOfArity `Zig.Ptr.elemSigned 4 || p.isAppOfArity `Zig.Ptr.elemSubSigned 4 then
     ptrBase (p.getArg! 0) else p
 
 /-- A local declared at `BlockId` (`Nat` behind an `abbrev`: the declared type tells a block
@@ -5353,32 +5422,24 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
     return false
   -- argument by argument (not `congr 1`, whose closing `rfl` unfolds at default transparency:
   -- `(writeBytes bs o w).size =?= bs.size` evaluated the bytes, 400k heartbeats a return, #46)
-  let s ← saveState
-  try
-    let mut pf ← mkEqRefl fx
-    for (a, b) in x.getAppArgs.zip y.getAppArgs do
-      if ← withReducibleAndInstances (isDefEq a b) then
-        pf ← mkCongrFun pf a
-      else
-        let m ← mkFreshExprMVar (← mkEq a b)
-        -- (a list's rest at the same fuel: a list of any length)
-        let rest := isListRest x a
-        unless ← proveEqGoal m.mvarId! depth (if rest then fuel else fuel - 1) normal do
-          -- (the rest of a list, item by item: its items were tried by evaluation)
-          if rest && b.isAppOfArity ``List.cons 3 && a.isAppOfArity ``List.cons 3 then
-            s.restore; return false
-          -- a value that is not a number (a list `[x, y].set 0 y` against `[y, y]`): equal by
-          -- evaluation, as `congr 1`'s `rfl` did (numbers are the solver's: their unfolding is
-          -- what cost, #46)
-          let ty ← whnfR (← inferType a)
-          if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
-            s.restore; return false
-          unless ← withDefault (isDefEq a b) do s.restore; return false
-          m.mvarId!.assign (← mkEqRefl a)
-        pf ← mkCongr pf (← instantiateMVars m)
-    g.assign pf
-    return true
-  catch _ => s.restore; return false
+  let some pf ← congrArgs x y fun a b => do
+      let m ← mkFreshExprMVar (← mkEq a b)
+      -- (a list's rest at the same fuel: a list of any length)
+      let rest := isListRest x a
+      if ← proveEqGoal m.mvarId! depth (if rest then fuel else fuel - 1) normal then
+        return some (← instantiateMVars m)
+      -- (the rest of a list, item by item: its items were tried by evaluation)
+      if rest && b.isAppOfArity ``List.cons 3 && a.isAppOfArity ``List.cons 3 then return none
+      -- a value that is not a number (a list `[x, y].set 0 y` against `[y, y]`): equal by
+      -- evaluation, as `congr 1`'s `rfl` did (numbers are the solver's: their unfolding is
+      -- what cost, #46)
+      let ty ← whnfR (← inferType a)
+      if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then return none
+      unless ← withDefault (isDefEq a b) do return none
+      return some (← mkEqRefl a)
+    | return false
+  g.assign pf
+  return true
 
 def proveEq (x y : Expr) : TacticM (Option Expr) := do
   if x == y then return some (← mkEqRefl x)

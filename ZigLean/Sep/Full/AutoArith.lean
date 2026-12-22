@@ -277,6 +277,23 @@ end Values
     (p.elemOf s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
     (p.elemOf s i).block = p.block := rfl
+/-- An item pointer of a C pointer, whose index is signed (`Ptr.elemSigned`). -/
+@[fsym_arith] theorem off_elemSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSigned s i).off = p.off + (s : Int) * i.toInt := rfl
+@[fsym_arith] theorem block_elemSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSigned s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSubSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubSigned s i).off = p.off + -((s : Int) * i.toInt) := rfl
+@[fsym_arith] theorem block_elemSubSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubSigned s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSub (p : Ptr) (s : Nat) (i : BitVec 64) :
+    (p.elemSub s i).off = p.off + -((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemSub (p : Ptr) (s : Nat) (i : BitVec 64) :
+    (p.elemSub s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSubOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubOf s i).off = p.off + -((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemSubOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubOf s i).block = p.block := rfl
 
 /-- `Ptr.elemOf` as `Ptr.add` (`Ptr.elem_eq` for an index of any width). -/
 theorem _root_.Zig.Ptr.elemOf_eq (p : Ptr) (size : Nat) {w : Nat} (i : BitVec w) :

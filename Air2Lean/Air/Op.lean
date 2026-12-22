@@ -433,6 +433,18 @@ def nullablePtrTy (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool
   | some (.ptr size _ _) => size == "c" || (layouts[id]?.map (·.allowzero)).getD false
   | _ => false
 
+/-- A C pointer (`[*c]T`). Its item offsets are signed (`Zig.Ptr.elemSigned`). -/
+def cPtrTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.ptr size _ _) => size == "c"
+  | _ => false
+
+/-- The item offset that the constant `usize` index `k` of a pointer of type `base` stands for:
+its two's complement value for a C pointer, `k` for every other pointer. -/
+def constItemOffset (types : Array Ty) (layouts : Array Layout) (base : TyId) (k : Int) : Int :=
+  let bits := 8 * ptrBytesOf layouts
+  if cPtrTy types base && 2 ^ (bits - 1) ≤ k then k - 2 ^ bits else k
+
 /-- An optional of a C/allowzero pointer (`?*allowzero T`, `?[*c]T`): a flag after the payload,
 since the payload's address zero is a value. -/
 def optNullablePtrTy (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=

@@ -18,7 +18,9 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   edit supplies the proof of the unchanged view theorem for the mutant's operation. The committed
   certificate `Proofs/<Ex>/AirCert.lean` must fail in the named theorems and nowhere outside the
   certificate (scripts/lean_mutant.py `reject`): the generated code of that function no longer
-  agrees with the interpreter.
+  agrees with the interpreter. Where the view theorem itself is false for the mutant, `view` names
+  the declarations of `SemView.lean` that must fail (`reject`); every certificate imports that
+  module, so none is left to run.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
@@ -63,8 +65,10 @@ COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None, proof=(), view_proof=()):
-    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof)
+def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
+    assert not (cert and view), 'a certificate needs the view theorem that the mutant breaks'
+    return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof,
+                view=list(view))
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -456,9 +460,10 @@ SEM = {
         '  | .tryPtr _ errBody => do\n    match ← liftMem (evalMem c.func env i) with\n' + TRY_ERROR,
         'err.ptr.try.ok'),
     # Calls.
+    # The view of a call holds only for arguments that fit the callee's parameters in their order.
     'call-args-reversed': one('      let vs ← liftR (args.toList.mapM (operand c.func env))',
                               '      let vs ← liftR (args.toList.reverse.mapM (operand c.func env))',
-                              'call.args', ('Recursion', ['gcd_step'])),
+                              'call.args', view=['execBody_view']),
     'call-arg-error-set-unchecked': one('    | some (.errorUnion s _), .errErr name => errIn f s name\n',
                                         '    | some (.errorUnion _ _), .errErr _ => true\n',
                                         'call.arg.error.unknown'),
@@ -1021,6 +1026,10 @@ def kill(tree, work, name):
             if rc == 0 or missing:
                 raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
             killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
+        if mutant.get('view'):
+            rc, out = lean(tree, VIEW)
+            lean_mutant.reject(name, rc, out, tree / VIEW, mutant['view'])
+            killers += f'; {VIEW} ({", ".join(mutant["view"])})'
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'

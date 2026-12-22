@@ -134,7 +134,7 @@ LINE_MUTANTS = {
     # C pointer arithmetic with a 1-byte stride for `u16` items: the offset pointer is `n` bytes
     # past the base, and its item read is misaligned (n = 3) or another item (n = 4).
     "wasm32-c-pointer-u16-stride-1": ("CPtrs/V0_17_1/Wasm32", [
-        ("(Zig.ptrProject i12 (·.elemOf 2 p0))", "(Zig.ptrProject i12 (·.elemOf 1 p0))"),
+        ("(Zig.ptrProject i12 (·.elemSigned 2 p0))", "(Zig.ptrProject i12 (·.elemSigned 1 p0))"),
     ], "cptrs-wasm32.txt", ["cAddDiff", "cAddDiffEnd"]),
     # `@intFromPtr` of a null `?*T` at 32 bits gives 1, not 0.
     "wasm32-optional-null-address-one": ("CPtrs/V0_17_1/Wasm32", [
