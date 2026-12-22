@@ -1,6 +1,6 @@
 //! Zig 0.14.1, self-hosted x86_64 backend (`-fno-llvm`, x86_64-linux, `-mcpu=baseline`), Debug
-//! and ReleaseSafe. The translator accepts both functions on the stage2_x86_64 profile (with
-//! `--allow-unqualified-build-mode`) and its model differs from the binary:
+//! and ReleaseSafe. The binary differs from the model, so the translator rejects both functions on
+//! the stage2_x86_64 profile (`Dialect.masksPackedStruct`, `Dialect.mulSatLowered`):
 //!
 //!   eqP(1, 2)             model true      binary false      (0.15.2: true)
 //!   mulSat(0xffffff, 2)   model 0xffffff  binary 0x1fffffe  (0.15.2: 0xffffff)
