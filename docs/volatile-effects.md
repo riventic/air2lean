@@ -225,6 +225,12 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
    The CPU features that an entry's instructions need are checked against the profile
    ([CPU features](#cpu-features) below).
 
+   On aarch64 a block needs no entry when the instruction model covers each of its instructions
+   and operands ([ASM-07](premises.md#asm-07), aarch64 half): the block is then the function that
+   the model defines, whichever template it is, also when a device contract declares it (as for a
+   reviewed entry). A block that is not covered is reported with the first instruction or operand
+   that is not, and can still be a declared device event.
+
    | Template | Constraints | Clobbers | Target | Semantics | Faults | Fixture |
    | --- | --- | --- | --- | --- | --- | --- |
    | `bswap %[ret]` | `=r`, `0` | none | x86_64 | ASM-07 | never | `asm.bswap32` |
@@ -262,7 +268,7 @@ two counter reads are equal. The checker now accepts inline asm only in these tw
    the quotient always fits: the zero divisor is its only fault. Premise
    [ASM-04](premises.md#asm-04) states that each condition is the instruction's whole fault
    set; `scripts/claims.py` lists it for every no-panic or guaranteed-return goal over an asm
-   opaque. A block that the x86_64 instruction model covers (A02, premise
+   opaque. A block that the target's instruction model covers (A02, premise
    [ASM-07](premises.md#asm-07)) is a definition instead, and the wrapper guards it with the
    block's own fault function (`Zig.Asm.isaFault (airIsa_N_fault …) (airIsa_N …)`, `div`'s #DE);
    the translator rejects an entry whose `AsmFault` disagrees with the model on whether the

@@ -2779,8 +2779,8 @@ structure AsmDef where
   values) and writes (one `Array Zig.Byte` result each, after the outputs): A01, ASM-06. -/
   readRegions : Nat := 0
   writeRegions : Nat := 0
-  /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over
-  `Zig.Isa.X86` (`airIsa_<hash>`), not an `opaque`. -/
+  /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over the
+  target's instruction model (`airIsa_<hash>`), not an `opaque`. -/
   isa : Option IsaBlock := none
 
 /-- The identity of an asm op: the source template, the ordered constraint list and the operand
@@ -2941,19 +2941,20 @@ def emitAsmDef (d : AsmDef) : String :=
       s!"theorem {d.name}_wf : {d.name}_block.check = true := by decide",
       s!"def {d.name}{binders} : {ret} :=\n  {tuple (outs ++ written)}",
       s!"attribute [zig_unfold] {d.name}_block {d.name}"]
-  | some (.regs block) =>
+  | some (.regs arch block) =>
     -- A02 (premise ASM-07): the decoded block, the footprint check as a kernel-checked fact,
     -- the block's outputs as a function of the inputs and, if an instruction can fault, the
     -- block's fault. All are in `zig_unfold`: `simp [zig_unfold]` runs the block.
     let outs := d.outputWidths.toList.zipIdx.map fun (w, k) =>
       s!"({d.name}_block.out {vals} {k}).setWidth {w}"
     let body := tuple outs
-    let faults := block.mayFault
+    let model := arch.model
+    let faults := (IsaBlock.regs arch block).mayFault
     let faultDef := if faults then
-        [s!"def {d.name}_fault{binders} : Option Zig.Isa.X86.Fault :=\n  {d.name}_block.fault {vals}"]
+        [s!"def {d.name}_fault{binders} : Option {model.leanNamespace}.Fault :=\n  {d.name}_block.fault {vals}"]
       else []
     "\n\n".intercalate ([
-      s!"def {d.name}_block : Zig.Isa.X86.Block where\n{"\n".intercalate (asmIsaRenderBlock block)}",
+      s!"def {d.name}_block : {model.leanNamespace}.Block where\n{"\n".intercalate (asmIsaRenderBlock model block)}",
       s!"theorem {d.name}_wf : {d.name}_block.check = none := by decide",
       s!"def {d.name}{binders} : {ret} :=\n  {body}"] ++ faultDef ++
       [s!"attribute [zig_unfold] {d.name}_block {d.name}{if faults then s!" {d.name}_fault" else ""}"])
@@ -2963,7 +2964,7 @@ def AsmDef.declNames (d : AsmDef) : Array String :=
   match d.isa with
   | none => #[d.name]
   | some (.str _) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"]
-  | some (.regs block) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
+  | some block => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
       (if block.mayFault then #[s!"{d.name}_fault"] else #[])
 
 /-- One line of straight-line code and its effects (`SplitBound`): `let <name> ← <rhs>` (`bind?`,

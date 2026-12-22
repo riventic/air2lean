@@ -346,16 +346,17 @@ class ClassifyTests(unittest.TestCase):
 
     def test_defined_asm_block_carries_instruction_model_premise(self):
         """A02: a closure that reaches the instruction model (a defined `airIsa_<n>` block) carries
-        ASM-07 and no opaque premise; its fault set is the model's, so an absence claim adds no
-        ASM-04."""
-        report = copy.deepcopy(FIXTURE)
-        for theorem in report['theorems']:
-            if theorem['name'] in ('ClaimFixture.ret_run', 'ClaimFixture.panic_pure'):
-                theorem['runtime_modules'] = theorem['runtime_modules'] + ['ZigLean.Isa.X86']
-        theorems = classified(report)
-        self.assertEqual(theorems['ClaimFixture.ret_run']['premises'], ['ASM-07'])
-        self.assertEqual(theorems['ClaimFixture.panic_pure']['premises'], ['ASM-07'])
-        self.assertEqual(theorems['ClaimFixture.ret_some']['premises'], [])
+        that architecture's half of ASM-07 and no opaque premise; its fault set is the model's, so
+        an absence claim adds no ASM-04. The part that the architectures share adds nothing."""
+        for module, half in (('ZigLean.Isa.X86', 'ASM-07/x86_64'), ('ZigLean.Isa.A64', 'ASM-07/aarch64')):
+            report = copy.deepcopy(FIXTURE)
+            for theorem in report['theorems']:
+                if theorem['name'] in ('ClaimFixture.ret_run', 'ClaimFixture.panic_pure'):
+                    theorem['runtime_modules'] = theorem['runtime_modules'] + ['ZigLean.Isa.Core', module]
+            theorems = classified(report)
+            self.assertEqual(theorems['ClaimFixture.ret_run']['premises'], [half])
+            self.assertEqual(theorems['ClaimFixture.panic_pure']['premises'], [half])
+            self.assertEqual(theorems['ClaimFixture.ret_some']['premises'], [])
 
     def test_asm_closure_carries_fault_premise(self):
         """S7: a no-panic or guaranteed-return claim over an inline-asm opaque carries ASM-04

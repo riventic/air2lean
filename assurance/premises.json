@@ -119,12 +119,12 @@
     "ZigLean.Asm": ["ASM-03"],
     "ZigLean.Isa.Core": ["ASM-07"],
     "ZigLean.Isa.Placement": ["ASM-07"],
-    "ZigLean.Isa.A64": ["ASM-07"],
-    "ZigLean.Isa.A64Vectors": ["ASM-07"],
-    "ZigLean.Isa.X86": ["ASM-07"],
-    "ZigLean.Isa.X86Vectors": ["ASM-07"],
-    "ZigLean.Isa.X86Placement": ["ASM-07"],
-    "ZigLean.Isa.X86String": ["ASM-07"],
+    "ZigLean.Isa.A64": ["ASM-07/aarch64"],
+    "ZigLean.Isa.A64Vectors": ["ASM-07/aarch64"],
+    "ZigLean.Isa.X86": ["ASM-07/x86_64"],
+    "ZigLean.Isa.X86Vectors": ["ASM-07/x86_64"],
+    "ZigLean.Isa.X86Placement": ["ASM-07/x86_64"],
+    "ZigLean.Isa.X86String": ["ASM-07/x86_64"],
     "ZigLean.Time": ["TMR-02"],
     "ZigLean.Env": ["ENV-01"],
     "ZigLean.Env.Host": ["SEM-02"],
@@ -491,16 +491,13 @@
   },
   "target_qualified": [
     "memory_model",
-    "instruction_model"
+    "instruction_model_x86_64",
+    "instruction_model_aarch64"
   ],
-  "instruction_model": {
-    "premise": "ASM-07",
-    "modules": [
-      "ZigLean.Isa.X86",
-      "ZigLean.Isa.X86String"
-    ],
-    "note": "A02 decision 1 (docs/research/A02.md): an inline-asm block that the instruction model covers is a defined function over ZigLean/Isa/X86.lean, and every theorem or claim whose closure reaches the model lists ASM-07 (scripts/premises.py runtime_modules and rules; scripts/claims.py instruction_model.modules). targets: the targets whose compiled blocks the model has been compared with. unqualified: targets without an instruction model; the translator emits no defined block for them (Air2Lean/AsmIsa.lean asmIsaStmts), so no theorem can carry ASM-07 for them.",
-    "unrecorded": "A generated module without a recorded target (no profile header or the legacy profile: PRF-01) leaves the target unverified. The translator emits a defined block only for an allowlist entry of the x86_64 target, so a theorem over it carries ASM-07 for x86_64 code only: it claims nothing about the compiled block of any other architecture.",
+  "instruction_model_x86_64": {
+    "premise": "ASM-07/x86_64",
+    "note": "ASM-07 is stated per architecture (docs/premises.md; maintainer decision 2026-12-22): one record for each, whose premise is the ID with the architecture. An inline-asm block that an instruction model covers is a defined function over it (ZigLean/Isa), and every theorem or claim whose closure reaches the model of an architecture lists that half of ASM-07 (runtime_modules; scripts/premises.py, scripts/claims.py). What the architectures share (ZigLean.Isa.Core, the generated names airIsa_<n>) maps to the plain ID, which is dropped beside a half and is an error alone. targets: the targets whose compiled blocks the model has been compared with; a theorem that carries a half over a translation for any other target fails, so neither half can stand for the other.",
+    "unrecorded": "A generated module without a recorded target (no profile header or the legacy profile: PRF-01) leaves the target unverified. The translator reads such a module's asm as x86_64 (the reference target), so a theorem over it carries ASM-07 for x86_64 code only: it claims nothing about the compiled block of any other architecture.",
     "targets": {
       "x86_64-linux": {
         "evidence": [
@@ -512,8 +509,33 @@
       }
     },
     "unqualified": {
-      "aarch64-linux": "No premise covers the aarch64 instruction model (ZigLean/Isa/A64.lean, compared with the CPU by tests/roadmap/asm-semantics/check-a64.sh), so the translator never makes an aarch64 asm block a defined function (the allowlist's only aarch64 entry is the spin hint `isb`).",
+      "aarch64-linux": "The x86_64 half of ASM-07 says nothing about aarch64 instructions: a block there is defined over ZigLean/Isa/A64.lean (ASM-07/aarch64).",
       "aarch64-macos": "As aarch64-linux."
+    }
+  },
+  "instruction_model_aarch64": {
+    "premise": "ASM-07/aarch64",
+    "note": "As instruction_model_x86_64, for the instructions that ZigLean/Isa/A64.lean defines and Air2Lean/AsmIsaA64.lean decodes. There is no `unrecorded`: only a translation whose profile records an aarch64 target has a block over this model, so a theorem that carries this half over a module without a recorded target fails.",
+    "targets": {
+      "aarch64-linux": {
+        "evidence": [
+          "ZigLean/Isa/A64Vectors.lean",
+          "tests/roadmap/asm-semantics/A64Probe.lean",
+          "tests/roadmap/asm-semantics/check-a64.sh",
+          "tests/roadmap/asm-a64/native.sh"
+        ]
+      },
+      "aarch64-macos": {
+        "evidence": [
+          "ZigLean/Isa/A64Vectors.lean",
+          "tests/roadmap/asm-semantics/A64Probe.lean",
+          "tests/roadmap/asm-semantics/check-a64.sh",
+          "tests/roadmap/asm-a64/native.sh"
+        ]
+      }
+    },
+    "unqualified": {
+      "x86_64-linux": "The aarch64 half of ASM-07 says nothing about x86_64 instructions: a block there is defined over ZigLean/Isa/X86.lean (ASM-07/x86_64)."
     }
   },
   "memory_model": {

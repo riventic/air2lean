@@ -11,9 +11,9 @@ and extended register operands, immediates and the condition flags.
 What this file is: a hand-written reading of the Arm Architecture Reference Manual for A-profile
 (DDI 0487, C6.2 and the shared pseudocode functions named below). Its evidence is the
 differential test `tests/roadmap/asm-semantics/check-a64.sh`, which runs every form of the model
-natively and compares results and flags, and `ZigLean/Isa/A64Vectors.lean`. It is not yet a
-premise: ASM-07 (`docs/premises.md`) covers x86_64 only, so the translator emits no block over
-this model and every aarch64 asm block stays rejected (`Air2Lean/AsmIsa.lean` `asmIsaStmts`).
+natively and compares results and flags, and `ZigLean/Isa/A64Vectors.lean`. That the CPU and the
+compiled block do what this file says is the aarch64 half of premise ASM-07 (`docs/premises.md`);
+the translator defines a covered aarch64 asm block over this model (`Air2Lean/AsmIsaA64.lean`).
 
 ## Machine state
 
@@ -532,8 +532,31 @@ instance : PlacedInstrSet Instr Reg where
 
 @[zig_unfold] theorem fault_eq (i : Instr) (s : State Reg) : InstrSet.fault i s = none := rfl
 
+/-- The flags that a block wrote, read back. -/
+@[zig_unfold] theorem Flags.ofBits_toBits (f : Flags) : Flags.ofBits f.toBits = f := by
+  rcases f with ⟨n, z, c, v⟩
+  cases n <;> cases z <;> cases c <;> cases v <;> decide
+
 attribute [zig_unfold] Instr.step Instr.effect Instr.result Instr.vals Instr.operands State.write
   Op.srcWidths Op.setsFlags Op.eval Src.val Size.width arg Mod.eval Shift.eval Ext.eval
-  LogicOp.eval UnOp.eval addWithCarry flagsLoc
+  LogicOp.eval UnOp.eval addWithCarry flagsLoc Cond.holds
+
+/-- The sum and the carry of `addWithCarry` are the sum of the naturals: what a proof about a
+carry chain needs (`attribute [-zig_unfold] addWithCarry in` keeps `simp [zig_unfold]` from
+unfolding the sum). -/
+theorem addWithCarry_toNat {n : Nat} (x y : BitVec n) (c : Bool) :
+    (addWithCarry x y c).1.toNat + 2 ^ n * (addWithCarry x y c).2.c.toNat =
+      x.toNat + y.toNat + c.toNat := by
+  have hx := x.isLt
+  have hy := y.isLt
+  have hc : c.toNat ≤ 1 := by cases c <;> decide
+  simp only [addWithCarry, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_ofBool, ← Nat.add_mod]
+  generalize 2 ^ n = p at *
+  by_cases h : p ≤ x.toNat + y.toNat + c.toNat
+  · rw [Nat.mod_eq_sub_mod h, Nat.mod_eq_of_lt (by omega)]
+    simp only [h, decide_true, Bool.toNat_true]
+    omega
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    simp [h]
 
 end Zig.Isa.A64
