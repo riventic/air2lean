@@ -116,7 +116,7 @@ def take (α : Type) [Enc α] (slot : Ptr) : MemM α := do
   pure r
 
 /-- A cancelation request for the task `tid` (idempotent). -/
-def requestCancel (tid : ThreadId) : MemM Unit := modify fun m =>
+def requestCancel (tid : ThreadId) : MemM Unit := leaveScIf true *> modify fun m =>
   if m.cancels.contains tid then m else { m with cancels := m.cancels.push tid }
 
 /-- `cancel` returns: a request that the task did not acknowledge is dropped. -/
@@ -129,6 +129,7 @@ def takeCancel : MemM (Except ErrName Unit) := do
   let m ← get
   if m.cancels.contains m.current then
     set { m with cancels := m.cancels.erase m.current }
+    leaveScIf true
     pure (.error "Canceled")
   else pure (.ok ())
 

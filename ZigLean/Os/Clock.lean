@@ -32,6 +32,7 @@ variable {Tgt : Type}
 
 /-- The next clock read of clock `k` (module doc). -/
 def readClock (env : Env) (k : Clock) : MemM Nat := do
+  leaveScIf true
   let m ← get
   set { m with os := { m.os with clockReads := m.os.clockReads + 1 } }
   pure (env.clock k m.os.clockReads)
