@@ -116,8 +116,8 @@ python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && prove "$work/lines-0.16.0")
 # Zig 0.15.2 and 0.14.1: `realloc` passes unrounded lengths to `mremap`, and it ignores the
 # alignment, so the invariant grants alignments up to a page there (PageAlign.maxAlign, replaced
-# below). The same proof text as above for the x86_64-linux page allocator up to its clients, and the macOS PageSpec rules. PageEdge.lean's kernel run is too large
-# over these versions' `map`.
+# below). The same proof text as above for the x86_64-linux page allocator up to its clients, and
+# the macOS PageSpec rules. PageEdge.lean's kernel run is too large over these versions' `map`.
 sed 's/^\(@\[fsym_arith\] def maxAlign : Nat :=\) 2 ^ 63$/\1 4096/' "$here/PageAlign.lean" > "$work/PageAlign.lean"
 grep -qx '@\[fsym_arith\] def maxAlign : Nat := 4096' "$work/PageAlign.lean"
 for version in 0.15.2 0.14.1; do
