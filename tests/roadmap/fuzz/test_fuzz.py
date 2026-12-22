@@ -428,6 +428,15 @@ class ConcProfile(unittest.TestCase):
         single = zig_gen.lean_checks("def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do", "Fuzzc1",
                                      [{"ok": 1}] * 8)
         self.assertIn("(fun t => nomatch t)", single)
+        self.assertNotIn("HasEnv", text + single)
+        legacy = zig_gen.lean_checks("\ndef dispatch [Zig.Os.HasEnv] : Tgt → Zig.ConcM Tgt Unit\ndef entry [Zig.Os.HasEnv] "
+                                     "(p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do", "Fuzzc1", [{"ok": 1}] * 8)
+        self.assertIn("instance : Zig.Os.HasEnv", legacy)
+        self.assertIn("Fuzzc1.dispatch", legacy)
+        # A program whose block is never reached spawns nothing and keeps the `std.Io` parameter.
+        unreached = zig_gen.lean_checks("def entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.MemM (BitVec 32) := do",
+                                        "Fuzzc1", [{"ok": 1}] * 8)
+        self.assertIn("((Fuzzc1.entry {} 1#32 2#32).run' (Fuzzc1.mem0 .fresh))", unreached)
 
     def test_control_program_and_seeded_bugs(self):
         program = zig_gen.conc_control_program()

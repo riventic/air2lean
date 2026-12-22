@@ -6270,18 +6270,21 @@ def cmd_recorded(args):
 
 def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
-    head = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : "
-    memory, pure = head + "Zig.MemM" in gen_text, head + "Zig.Result" in gen_text
-    # A conc program may take the `std.Io` of its locks first.
-    io = "def entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt" in gen_text
+    # The locks of a conc program take a `std.Io` argument, or before 0.16 reach the OS environment.
+    entry = re.search(r"^def entry (\[Zig\.Os\.HasEnv\] )?(\(p0 : Zig\.Io\) )?(?:\(p\d : BitVec 32\) ){2}"
+                      r": Zig\.(MemM|Result|ConcM Tgt) ", gen_text, re.M)
+    if not entry:
+        raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
+    environment, io, monad = entry.groups()
+    memory = monad == "MemM"
     # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). A program with one
     # thread has the same outcome under every schedule oracle: it runs under two. One that spawns
     # (it has a `dispatch`) runs under `MODEL_SCHEDULES`, and `verify` sees every distinct outcome.
-    conc = io or head + "Zig.ConcM Tgt" in gen_text
-    threads = "\ndef dispatch : Tgt" in gen_text
-    if not (memory or pure or conc):
-        raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
+    conc = monad == "ConcM Tgt"
+    threads = re.search(r"^def dispatch (?:\[Zig\.Os\.HasEnv\] )?: Tgt", gen_text, re.M)
     lines = ["", f"namespace {namespace}.FuzzCheck"]
+    if environment:
+        lines.append("private instance : Zig.Os.HasEnv := ⟨Zig.Os.Env.example⟩")
     ext = any(isinstance(outcome, dict) for outcome in expected)
     if ext:
         # One outcome line per input, compared by `lean-verify` (a `#guard` would not show the value).
@@ -6304,7 +6307,7 @@ def lean_checks(gen_text, namespace, expected):
             lines += ["private def oracle (k n : Nat) : Nat :=",
                       "  (mixHash (hash k) (hash (n / [1, 2, 5, 16][k % 4]!))).toNat >>> 7"]
     for k, ((a, b), value) in enumerate(zip(EXT_INPUTS if ext else INPUTS, expected)):
-        call = f"({namespace}.entry {'{} ' * io}{a}#32 {b}#32)"
+        call = f"({namespace}.entry {'{} ' if io else ''}{a}#32 {b}#32)"
         if threads:
             lines += [f"#eval match ((List.range {MODEL_SCHEDULES}).map fun s => outcome (sched (oracle s) {call})).eraseDups with",
                       "  | [] => pure ()",
