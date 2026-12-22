@@ -10,15 +10,16 @@ two-lock pair's start and this lemma, with no proof of its own.
 
 - `Word.Ok.init`: a word no atomic op has touched is `Ok`, with one message, its current value,
   written at no clock. For every word (`Word n nb`), block and live set.
-- `FRw.Owns.of_allLe`: a resource whose every access happened before every thread is owned through
-  the word.
-- `FRw.Base.start`: the base at a fresh lock. Every thread is out of the rwlock's, the condition's
-  and the semaphore's code, and out of both mutexes' code or ended; the three words (the state
-  word, the condition's state and epoch) are `Ok` with one message each (the state word's
-  `RwState.encode 0 0 false`, the condition's state's `0`), the epoch's below every clock; no
-  thread is in the futex queue. The rest is the state word's cells, the protected resource `rF`
-  (with `R`, owned through the word) and the rest of the rest `rO`, which holds the condition's
-  words' cells, a pin of the lock's block and the program's read-shared bytes.
+- `FRw.Owns.of_allLe`: a resource whose every access happened before every live thread is owned
+  through the word.
+- `FRw.Base.start`: the base at a fresh lock, at any point of a program. Every thread is out of the
+  rwlock's, the condition's and the semaphore's code, and at the semaphore's mutex out of the code,
+  `away` or ended; the three words (the state word, the condition's state and epoch) are `Ok` at the
+  live threads with one message each (the state word's `RwState.encode 0 0 false`, the condition's
+  state's `0`), the epoch's below every clock; no thread waits at the condition's epoch (one can
+  wait at another futex). The rest is the state word's cells, the protected resource `rF` (with
+  `R`, owned through the word) and the rest of the rest `rO`, which holds the condition's words'
+  cells, a pin of the lock's block and the program's read-shared bytes.
 -/
 
 namespace Zig
@@ -64,12 +65,12 @@ namespace FRw
 
 variable {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C} {W : FRw γ X Y M L C S}
 
-/-- **A resource whose every access happened before every thread is owned through the word**
-(the start: the one thread that made the resource is every thread's ancestor). -/
+/-- **A resource whose every access happened before every live thread is owned through the word**
+(the start: the one thread that made the resource is every live thread's ancestor). -/
 theorem Owns.of_allLe {G : ThreadId → γ} {m : Mem} {r : Res}
     (h : ∀ e ∈ m.footprint, (e.Touches r.excl ∨ e.Touches r.shared ∨ m.blocks.size ≤ e.block) →
-      AllLe m e.clock) : W.Owns G m r :=
-  fun e he ht => .inl fun u hu _ => h e he ht u hu
+      AllLeOn (fun u => M.ph (G u) ≠ .gone) m e.clock) : W.Owns G m r :=
+  fun e he ht => .inl (h e he ht)
 
 namespace Base
 
@@ -81,13 +82,14 @@ primitive's rest asks), a pin of the lock's block (`hpin`) and the program's rea
 theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m : Mem}
     {rF rO : Res} {e0 : BitVec 32}
     (hw : ∀ u, W.ph (G u) = .out) (hc : ∀ u, C.ph (G u) = .out) (hs : ∀ u, S.ph (G u) = .out)
-    (hm : ∀ u, M.ph (G u) = .out ∨ M.ph (G u) = .gone)
-    (hl : ∀ u, L.ph (G u) = .out ∨ L.ph (G u) = .gone)
+    (hl : ∀ u, L.ph (G u) = .out ∨ L.ph (G u) = .away ∨ L.ph (G u) = .gone)
     (hst : W.st.Ok m fun u => M.ph (G u) ≠ .gone) (hst1 : (W.st.hist m).size = 1)
     (hst0 : (W.st.hist m)[0]!.Val (RwState.encode 0 0 false))
-    (hS : C.S.Ok m) (hS1 : (C.S.hist m).size = 1) (hS0 : (C.S.hist m)[0]!.Val (0 : BitVec 32))
-    (hE : C.Ep.Ok m) (hE1 : (C.Ep.hist m).size = 1) (hE0 : (C.Ep.hist m)[0]!.Val e0)
-    (hEc : AllLe m (C.Ep.hist m)[0]!.clock) (hq : m.waiters = #[])
+    (hS : C.S.Ok m fun u => L.ph (G u) ≠ .gone) (hS1 : (C.S.hist m).size = 1)
+    (hS0 : (C.S.hist m)[0]!.Val (0 : BitVec 32))
+    (hE : C.Ep.Ok m fun u => L.ph (G u) ≠ .gone) (hE1 : (C.Ep.hist m).size = 1)
+    (hE0 : (C.Ep.hist m)[0]!.Val e0)
+    (hEc : AllLe m (C.Ep.hist m)[0]!.clock) (hq : ∀ w ∈ m.waiters, w.2 ≠ C.Ep.key m)
     (hR : W.R (W.xs G) rF) (hown : W.Owns G m rF)
     (hoff : ∀ l, W.st.In l → rF.heap l = none ∧ rO.heap l = none)
     (hd : FHeap.Disjoint rF.heap rO.heap)
@@ -102,10 +104,11 @@ theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {
   -- a byte of `rO` is no byte of the state word and no byte of `rF`
   have hOst : ∀ l, rO.heap l ≠ none → ¬ W.st.In l := fun l h hin => h (hoff l hin).2
   have hOF : ∀ l, rO.heap l ≠ none → rF.heap l = none := fun l h => (hd l).resolve_right h
-  have hWok : ∀ Wd : Word 32 4, Wd = C.S ∨ Wd = C.Ep → Wd.Ok m := fun Wd h => by
-    rcases h with rfl | rfl
-    · exact hS
-    · exact hE
+  have hWok : ∀ Wd : Word 32 4, Wd = C.S ∨ Wd = C.Ep → Wd.Ok m fun u => C.Live L (G u) :=
+    fun Wd h => by
+      rcases h with rfl | rfl
+      · exact hS.anti fun u h => h (hc u)
+      · exact hE.anti fun u h => h (hc u)
   exact {
     cl := by
       obtain ⟨r, hr, hsub⟩ := hio
@@ -141,9 +144,10 @@ theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {
     pin := Res.Pins.right (Res.Pins.right hpin)
     wt := fun u h => by rw [hs u] at h; cases h
     nap := fun u h => by
-      rcases h with ⟨h1, -, h3⟩ | h
-      · rcases hl u with e | e
+      rcases h with ⟨h1, h2, h3⟩ | h
+      · rcases hl u with e | e | e
         · exact absurd e h1
+        · exact absurd e h2
         · exact absurd e h3
       · exact absurd (Prod.ext (hc u) (hs u)) h
     live := fun l h => by
@@ -155,7 +159,7 @@ theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {
         · exact hlF l h
         · exact hlO l h
     rdm := fun u h => by rw [hw u] at h; rcases h with h | h <;> cases h
-    mal := fun u h => by rcases hm u with e | e <;> rw [e] at h <;> cases h }
+    mal := fun u h => by rw [hw u] at h; rcases h with h | h <;> cases h }
 
 end Base
 

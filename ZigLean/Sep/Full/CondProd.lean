@@ -448,7 +448,8 @@ theorem Sub.otherLock {K : LockWord} {G : ThreadId → γ} {rX : Res} {m m' : Me
   obtain ⟨hok, rY, rfl, hY⟩ := hW Wd hWd
   have hcl : Wd.cellsR m' = Wd.cellsR m :=
     cellsAt_congr fun l hl => hs.heap ((hap Wd hWd).not_in hl)
-  exact ⟨(hok.lockStep hs (hap Wd hWd)).1, rY, by rw [hcl], hY⟩
+  exact ⟨(hok.lockStep hs (hap Wd hWd)).1.anti
+    (FCond.Live.of_upd (.congr ((congrArg Prod.fst hsp').trans hc.symm) hlph)), rY, by rw [hcl], hY⟩
 
 /-- **A step in a frame with the condition's words and the mutex's word keeps the semaphore's
 primitive's rest** (`FSem.prim`'s `Sub`: `Inv.fstepOut` for both invariants, and the condition's
@@ -485,7 +486,8 @@ theorem Sub.fstepOut {hF : Heap} {P : ThreadId → LPh} {G : ThreadId → γ} {r
       (hhist _ (.inl rfl))⟩
   obtain ⟨hok, rY, hrY, hY⟩ := hW Wd hWd
   obtain ⟨rY', h', hY'⟩ := cellsAt_swap hrY hY (hA Wd hWd) (hA' Wd hWd) (hm Wd hWd)
-  exact ⟨hok.fstep hfs (hwF Wd hWd) (hcells Wd hWd), rY', h', hY'⟩
+  exact ⟨(hok.fstep hfs (hwF Wd hWd) (hcells Wd hWd)).anti
+    (FCond.Live.of_upd (.congr ((congrArg Prod.fst hsp').trans hc.symm) hlph)), rY', h', hY'⟩
 
 end FSem
 

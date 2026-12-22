@@ -372,7 +372,7 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     (hu : U K G (rsum (W.cellsR m) rY) m) (hi : (L K).Inv G (rsum (W.cellsR m) rY) m)
     (hY : ∀ l, W.In l → rY.heap l = none)
     (hs : FStepIn (rsum ((L K).wordR m) (rsum (W.cellsR m) rY)).heap.erase m m')
-    (hw' : W.Ok m') (hh : W.hist m' = W.hist m)
+    (hcW : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hi' : (L K).Inv (upd G t g) (rsum (W.cellsR m') rY) m')
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph)
     (hS : (S K).Inv (upd G t g) m') :
@@ -395,21 +395,20 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
   have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
-    rcases twoW.apart hW2 hW' with rfl | hap
-    · exact ⟨hw', hh⟩
-    · have hw : W'.Ok m := by
-        rcases hW' with rfl | rfl
-        · exact hu.ws
-        · exact hu.we
-      have hcover : ∀ l, W'.In l →
-          (rsum ((L K).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
-        fun l hl => StructLo.frame_rest
-          (StructLo.rest_W hu.rest (fun _ => box_live hu.ws hu.we) (twoW.box hW' l hl))
-      have hnorm : ∀ l, W'.In l →
-          (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-        intro l hl
-        rw [hcs l (twoW.box hW' l hl) (hap l hl)]
-      exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
+    have hw : W'.Ok m := by
+      rcases hW' with rfl | rfl
+      · exact hu.ws
+      · exact hu.we
+    have hcover : ∀ l, W'.In l →
+        (rsum ((L K).wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
+      fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.rest (fun _ => box_live hu.ws hu.we) (twoW.box hW' l hl))
+    have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
+      intro l hl
+      rcases twoW.apart hW2 hW' with rfl | hap
+      · exact hcW l hl
+      · rw [hcs l (twoW.box hW' l hl) (hap l hl)]
+    exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
   exact U_frame hu hs (fun x h1 h2 => StructLo.frame_word hi h1 h2)
@@ -423,10 +422,10 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     ∃ rX', Res.Sim rX' rX ∧ U K G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (fun _ => ws_box) hu.rest
   subst hrX
-  obtain ⟨r, -, -, hi, hfs, hG, -, hw', hh, hi', hsim⟩ := hs.word hu.ws
+  obtain ⟨r, -, -, hi, hfs, hG, hcW, -, hh, hi', hsim⟩ := hs.word hu.ws
   have hS := hu.sinv.partStep (fun _ _ => rfl) (fun _ _ => rfl) hs hh
   subst hG
-  exact ⟨_, hsim, U_own (.inl rfl) hu hi hY hfs.cells hw' hh hi' rfl rfl hS⟩
+  exact ⟨_, hsim, U_own (.inl rfl) hu hi hY hfs.cells hcW hi' rfl rfl hS⟩
 
 /-- **The waiter's entry into the condition keeps `U`** (`FSem.Move.enter`). -/
 theorem enterStep {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} (hu : U K G rX m)
@@ -835,8 +834,10 @@ theorem fitsS : (S K).Fits (proto K swOf) (U K) ok where
   kjoins g h := by show ((g.2.c, g.2.s) : CPh × SPh) = (.out, .out); rw [h.2]
   sub _ _ _ hu := ⟨⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
-    · exact ⟨hu.ws, StructLo.Rest.split (S := st) (fun _ => ws_box) hu.rest⟩
-    · exact ⟨hu.we, StructLo.Rest.split (S := st) (fun _ => we_box) hu.rest⟩⟩, hu.sinv⟩
+    · exact ⟨hu.ws.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := st) (fun _ => ws_box) hu.rest⟩
+    · exact ⟨hu.we.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := st) (fun _ => we_box) hu.rest⟩⟩, hu.sinv⟩
   apart W hW := by rcases hW with rfl | rfl <;> first | exact apS | exact apE
   lph _ _ := rfl
   lpart _ _ := rfl
@@ -864,9 +865,9 @@ theorem fitsS : (S K).Fits (proto K swOf) (U K) ok where
     intro t G rX m G' rX' m' hs hu
     rcases hs with ⟨hSI, hs | ⟨hC, hmv⟩⟩
     · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-        ⟨p, q, h, ⟨hn, hq, hms, hEp, hsg, -⟩, hwL, rfl⟩ | ⟨r, -, hi, -, hfs, -, hw', hh, hL, rfl⟩⟩
+        ⟨p, q, h, ⟨hn, hq, hms, hEp, hsg, -⟩, hwL, rfl⟩ | ⟨r, -, hi, -, hfs, hcW, -, -, hL, rfl⟩⟩
       · exact cstep G rY m m' t p q h W hW hn hq hms hEp hsg hwL hu hY hI hSI
-      · exact U_own hW hu hi hY hfs.cells hw' hh hL rfl rfl hSI
+      · exact U_own hW hu hi hY hfs.cells hcW hL rfl rfl hSI
     · cases hmv with
       | enter _ _ _ _ _ => exact enterStep hu hC hSI
       | hold s h hh _ hL _ hfs hL' _ hgo => exact holdStep hu hh hL hfs.cells hL' hgo hC hSI

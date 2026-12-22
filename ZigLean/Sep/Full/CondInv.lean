@@ -379,14 +379,17 @@ structure Inv (L : FLock γ) (G : ThreadId → γ) (m : Mem) : Prop where
 
 variable {C}
 
-/-- **The condition at its start**: every thread out of its code, no thread in the futex queue,
-the state has its first write `(0, 0)` and the epoch its first write (any value `e0`). The
-invariant starts at a fresh condition (`.{}`, its initialising stores): `Inv.ep` relates each
-later epoch write to the one before it, so a start after earlier epoch writes is not admitted. -/
+/-- **The condition at its start**: every thread out of its code, no thread in the futex queue at
+the epoch, the state has its first write `(0, 0)` and the epoch its first write (any value `e0`).
+Other threads may wait at other futexes (`hq`; as for a lock, `FLock.Inv.make`), and earlier
+threads may have been joined: the words are then valid for the live threads (`FCond.Live`, the
+rest of `FCond.prim`). The invariant starts at a fresh condition (`.{}`, its initialising stores):
+`Inv.ep` relates each later epoch write to the one before it, so a start after earlier epoch
+writes is not admitted. -/
 theorem Inv.start {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hS : (C.S.hist m).size = 1)
     (hS0 : (C.S.hist m)[0]!.Val (0 : BitVec 32)) (hE : (C.Ep.hist m).size = 1)
     {e0 : BitVec 32} (hE0 : (C.Ep.hist m)[0]!.Val e0) (hout : ∀ u, C.ph (G u) = .out)
-    (hq : m.waiters = #[]) : C.Inv L G m where
+    (hq : ∀ w ∈ m.waiters, w.2 ≠ C.Ep.key m) : C.Inv L G m where
   spos := by omega
   sv k hk := by
     obtain rfl : k = 0 := by omega
@@ -400,8 +403,8 @@ theorem Inv.start {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hS : (C.S.hist
   inc v _ _ _ h := by rw [hout v] at h; cases h
   ld u _ _ h := by rw [hout u] at h; cases h
   reg u _ _ _ _ h := by rw [hout u] at h; cases h
-  q w hw := by simp [hq] at hw
-  qw w hw := by simp [hq] at hw
+  q w hw h := absurd h (hq w hw)
+  qw w _ h := by rw [hout w.1] at h; exact absurd h (by decide)
   cnt := ⟨0, fun u _ => hout u, by
     show wOf (C.S.hist m)[(C.S.hist m).size - 1]! = tsum 0 _
     rw [hS]; simp [wOf, val_of hS0], by
@@ -413,7 +416,8 @@ theorem Inv.start {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hS : (C.S.hist
   crit u h := by rw [hout u] at h; exact absurd h (by decide)
   lp u h := by rw [hout u] at h; exact absurd h (by decide)
   sx u h := by rw [hout u] at h; exact absurd h (by decide)
-  qnd := by simp [hq]
+  qnd := by
+    rw [Array.filter_eq_empty_iff.mpr fun w hw => by simpa using hq w hw]; exact List.nodup_nil
   snap u _ h := by rw [hout u] at h; cases h
   snapC u _ _ h := by rw [hout u] at h; cases h
 
@@ -1639,8 +1643,8 @@ words (`Word.Ok.lockStep`), the epoch's part of the futex queue (`LockWord.Step.
 other threads' pending wakes; `t`'s claim does not rest on a pending wake (it is not `away`), so
 it does not drop. -/
 theorem Inv.lstep {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {p : LPh} {h : Res}
-    (hI : C.Inv L G m) (hwS : C.S.Ok m) (hwE : C.Ep.Ok m) (hapS : C.S.ApartL L.toLockWord)
-    (hapE : C.Ep.ApartL L.toLockWord) (hkne : C.Ep.key m ≠ L.key m)
+    {A : ThreadId → Prop} (hI : C.Inv L G m) (hwS : C.S.Ok m A) (hwE : C.Ep.Ok m A)
+    (hapS : C.S.ApartL L.toLockWord) (hapE : C.Ep.ApartL L.toLockWord) (hkne : C.Ep.key m ≠ L.key m)
     (hb : (C.ph (G t)).busy = false) (ha : L.ph (G t) ≠ .away)
     (hph : ∀ g q h, C.ph (L.set g q h) = C.ph g) (hs : L.Step t m m') :
     C.Inv L (upd G t (L.set (G t) p h)) m' := by

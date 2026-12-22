@@ -14,9 +14,10 @@ the lock as bytes, with the block's extent. This file does the split once for ev
   `Io.RwLock`: the state word (`o`), the semaphore's count (`o + 8`), its mutex (`o + 16`), the
   condition's state (`o + 20`) and the outer mutex (`o + 32`) encode `0`, the epoch (`o + 24`)
   any value. Then `t`'s part is some `rM` with `Q`, and for every ghost value `G` with that part
-  the invariant holds. The program says what the bytes before and after the lock are (`hrest`:
-  the protected resource `R` and the rest `I`, which holds the bytes every thread reads, `hI`);
-  the lock's two paddings and the block's extent go to the rest.
+  the invariant holds, under `RwProd.start`'s premises on the threads (ended, away, waiting at
+  another futex) and on their clocks. The program says what the bytes before and after the lock
+  are (`hrest`: the protected resource `R` and the rest `I`, which holds the bytes every thread
+  reads, `hI`); the lock's two paddings and the block's extent go to the rest.
 -/
 
 namespace Zig
@@ -57,8 +58,8 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
     (hEp : bs.extract (o + 24) (o + 28) = Enc.encode e0)
     (hM : bs.extract (o + 32) (o + 36) = Enc.encode (0 : BitVec 32))
     (hat : ∀ l ∈ m.atomics, l.block = b → o + 40 ≤ l.off ∨ (l.off < o ∧ l.off + l.len ≤ o))
-    (hq : m.waiters = #[])
-    (hall : AllLe m (m.clocks[t]!)) :
+    (hsh : ∀ e ∈ m.footprint, E.Rg e → VClock.le e.clock (m.clocks[t]!) = true →
+      e.kind = .read ∨ AllLe m e.clock) :
     ∃ rM, Q rM ∧ ∀ (G : ThreadId → Gh Xc) (I : FAssn), (G t).1.part = rM →
       (∀ u, u ≠ t → (M b o).own G m u = own u) →
       (∀ r, (up (bytesAt (p b 0) A Sz K (bs.extract 0 o)) ⋆
@@ -67,10 +68,13 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
       (∀ r, I r → ∃ r', E.Io r' ∧ ∀ l fc, r'.heap l = some fc → r.heap l = some fc) →
       (∀ u, (G u).2.w = .out ∧ (G u).2.c = .out ∧ (G u).2.sp = .out ∧
         (G u).1.heldA = rnil ∧ (G u).1.heldB = rnil) →
-      (∀ u, ((G u).1.phA = .out ∧ u < m.threads.size ∧ joinedB m u = false) ∨
-        (G u).1.phA = .gone) →
-      (∀ u, ((G u).1.phB = .out ∧ u < m.threads.size ∧ joinedB m u = false) ∨
-        (G u).1.phB = .gone) →
+      (∀ u, (((G u).1.phA = .out ∨ (G u).1.phA = .away) ∧ u < m.threads.size ∧
+        joinedB m u = false) ∨ (G u).1.phA = .gone) →
+      (∀ u, (((G u).1.phB = .out ∨ (G u).1.phB = .away) ∧ u < m.threads.size ∧
+        joinedB m u = false) ∨ (G u).1.phB = .gone) →
+      (∀ w ∈ m.waiters, (w.2 ≠ (M b o (Xc := Xc)).key m ∧ w.2 ≠ (L b o R).key m ∧
+        w.2 ≠ (C b o (Xc := Xc)).Ep.key m) ∧ (G w.1).1.phA = .away ∧ (G w.1).1.phB = .away) →
+      AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m (m.clocks[t]!) →
       E.T (fun u => (G u).2.x) m.threads →
       ∃ rX, (M b o).Inv G rX m ∧
         FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rX m := by
@@ -103,7 +107,7 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
     ⟨rCnt, rWL, hdB, rfl, hCn, hWL⟩, rYw, _, hdY, rfl, hYw, rPS, rX, hdPX, rfl, hPS, hX⟩ := hc
   have hYu := sep_up (sep_mono_right (fun _ => sep_up) hYw)
   obtain ⟨rSt, _, -, rfl, hSt, rS, rEp, -, rfl, hS1, hEp1⟩ := hYw
-  refine ⟨rM, hQ, fun G I hGp hown hrest hI hG hphA hphB hthr => ?_⟩
+  refine ⟨rM, hQ, fun G I hGp hown hrest hI hG hphA hphB hq hall hthr => ?_⟩
   obtain ⟨rR, rIp, hdRI, rfl, hR, hIp⟩ := hrest _ hPS
   obtain ⟨r', hr', hsub⟩ := hI _ hIp
   have e' : own t = rsum rM (rsum rWM (rsum (rsum rCnt rWL)
@@ -146,7 +150,7 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
       show (intOfBytes 64 (curBytes m b o 8)).run = some (.ok (RwState.encode 0 0 false))
       rw [hcur o 8 (by omega), hst, h0]; exact intOfBytes_rmw 0)
     (hu32 (o + 20) 0 (by omega) hS) (hu32 (o + 24) e0 (by omega) hEp)
-    (hu32 (o + 32) 0 (by omega) hM) (hu32 (o + 16) 0 (by omega) hL) hall hthr
+    (hu32 (o + 32) 0 (by omega) hM) (hu32 (o + 16) 0 (by omega) hL) hall hthr hsh
     ⟨r', hr', fun l fc h => by
       show (rIp.heap l).or (rX.heap l) = some fc
       rw [hsub l fc h]; rfl⟩
