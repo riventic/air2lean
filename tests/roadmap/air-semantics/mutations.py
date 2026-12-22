@@ -527,8 +527,10 @@ SEM = {
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
     # `ret_load`: the result through the return pointer (`retLoadTy?`, `retLoadVal`, `regUse`).
+    # (A load of no bytes from a live block gives the one value too: only a pointer that no block
+    # backs tells the mutant from the arm.)
     'retload-bitless-loaded': one('    | some (size, _) => size != 0\n', '    | some _ => true\n',
-                                  'ret.load.bitless.cell ret.load.bitless.block'),
+                                  'ret.load.bitless.cell ret.load.bitless.null'),
     'retload-no-layout-loaded': one('    | some (size, _) => size != 0\n    | none => false\n',
                                     '    | some (size, _) => size != 0\n    | none => true\n',
                                     'ret.load.layout'),
