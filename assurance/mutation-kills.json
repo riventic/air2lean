@@ -2855,21 +2855,21 @@
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
       },
-      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
+      "block_sha256": "21b75779fd915fde1c0568e124f25913a63536cc2d348802712b690e61102eff"
     },
     "tests/roadmap/alloc-translated/mutant.sh#page-remap-keeps-old-length": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
       },
-      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
+      "block_sha256": "21b75779fd915fde1c0568e124f25913a63536cc2d348802712b690e61102eff"
     },
     "tests/roadmap/alloc-translated/mutant.sh#page-shrink-tail-kept-mapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
       },
-      "block_sha256": "d3bb90cb8857c0f94a6fac48cc37fb2340a5abb8d25c0edef07523ffde201e55"
+      "block_sha256": "21b75779fd915fde1c0568e124f25913a63536cc2d348802712b690e61102eff"
     },
     "tests/roadmap/allocation-policy/mutant.sh#budget-ignores-mappings": {
       "killed_by": {
