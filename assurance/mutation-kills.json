@@ -34,7 +34,7 @@
         "kind": "proof",
         "target": "Proofs.Atomics.Stack"
       },
-      "block_sha256": "cf54e0999d77d606b9110de837c81e3196d07fa3139214238505f2c63db111e5"
+      "block_sha256": "8bbaf2411d0f06462a3aabb8a96c23b3f9203c1c3a95a1bd1b7b6a8f2fa861aa"
     },
     "ae": {
       "killed_by": {
