@@ -5,3 +5,11 @@ casSwap: 1230066625199609624
 rmwMax: 3
 threadsAdd: 16713222
 heapWord: 167772173
+unorderedWidths: 566265752851744
+unorderedSigned: -33422339
+unorderedBool: true
+unorderedEnum: 197380
+unorderedPacked: 1157629851
+unorderedPointers: 42
+unorderedNull: 1
+unorderedJoin: 8
