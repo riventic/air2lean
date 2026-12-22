@@ -1221,10 +1221,53 @@ def replay_receipt(raw: str, module: str, coverage: list[str]) -> dict:
     return record
 
 
+def replay_prefixes(modules: list[str], roots: list[Path]) -> tuple[dict[str, list[str]], dict[str, str]]:
+    """The receipts of an audit of `modules` on the lookup roots `roots`: each receipt's module with
+    the modules it covers (`checked_modules`), and each requested module's receipt."""
+    coverage, owner = {}, {}
+    requested = set(modules)
+    if len(requested) != len(modules):
+        raise ValueError("duplicate requested kernel-replay module")
+    for module in sorted(modules):
+        # A component prefix sorts before its children. Only cover actual oleans selected
+        # by that prefix on this exact lookup path, including every unrequested sibling.
+        if module in owner:
+            continue
+        coverage[module] = checked_modules(module, roots)
+        owner.update((m, module) for m in coverage[module] if m in requested)
+    return coverage, owner
+
+
 def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runtime_sha: str,
-                       lean_path: str, root: Path = ROOT, *,
-                       build_env: dict | None = None) -> dict[str, dict] | None:
-    """Each module's `leanchecker` result as a Lake-built receipt (tools/KernelReplay.lean), in
+                       lean_path: str, root: Path = ROOT) -> dict[str, dict] | None:
+    """The kernel-replay result of each of an audit's `modules`, from the receipts that
+    `build_receipts` has Lake build or replay; None when it returns None."""
+    roots = [(root / entry).resolve() for entry in lean_path.split(os.pathsep)]
+    coverage, owner = replay_prefixes(modules, roots)
+    receipts = build_receipts(coverage, package, checker_sha, runtime_sha, lean_path, root)
+    if receipts is None:
+        return None
+    # A rejected prefix says nothing about which descendants passed. Keep the rejection
+    # and check its requested children separately, outside the workspace lock.
+    retry = []
+    for module, prefix in owner.items():
+        if module == prefix:
+            continue
+        if receipts[prefix]["status"] == "pass":
+            receipts[module] = dict(receipts[prefix], module=module)
+        else:
+            retry.append(module)
+    if retry:
+        children = lake_kernel_replay(retry, package, checker_sha, runtime_sha, lean_path, root)
+        if children is None:
+            raise ValueError("kernel-replay lookup changed after prefix rejection")
+        receipts.update(children)
+    return receipts
+
+
+def build_receipts(coverage: dict[str, list[str]], package: Path, checker_sha: str, runtime_sha: str,
+                   lean_path: str, root: Path = ROOT, build_env: dict | None = None) -> dict[str, dict] | None:
+    """Each `coverage` module's `leanchecker` result as a Lake-built receipt (tools/KernelReplay.lean), in
     the generated workspace `package/.lake/replay` that requires the Lake package `package`.
 
     A receipt module imports only tools.KernelReplay, never its module M: importing M would run
@@ -1248,18 +1291,7 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
     workspace = package / ".lake/replay"
     roots = [(root / entry).resolve() for entry in lean_path.split(os.pathsep)]
     sources, manifest, all_needs = {}, REPLAY_MANIFEST.format(package=json.dumps(name)), []
-    coverage, owner = {}, {}
-    requested = set(modules)
-    if len(requested) != len(modules):
-        raise ValueError("duplicate requested kernel-replay module")
-    for module in sorted(modules):
-        # A component prefix sorts before its children. Only cover actual oleans selected
-        # by that prefix on this exact lookup path, including every unrequested sibling.
-        if module in owner:
-            continue
-        checked = checked_modules(module, roots)
-        coverage[module] = checked
-        owner.update((m, module) for m in checked if m in requested)
+    for module, checked in sorted(coverage.items()):
         needs = module_needs(checked, roots, [root, package])
         if needs is None:
             return None  # no Lake package of this workspace builds it: replay afresh
@@ -1317,36 +1349,27 @@ def lake_kernel_replay(modules: list[str], package: Path, checker_sha: str, runt
             receipts[module] = replay_receipt(line[match.end():], module, coverage[module])
     if receipts.keys() != coverage.keys():
         raise ValueError("kernel-replay receipts missing for " + ", ".join(sorted(coverage.keys() - receipts.keys())))
-    # A rejected prefix says nothing about which descendants passed. Keep the rejection
-    # and check its requested children separately, outside the workspace lock.
-    retry = []
-    for module, prefix in owner.items():
-        if module == prefix:
-            continue
-        if receipts[prefix]["status"] == "pass":
-            receipts[module] = dict(receipts[prefix], module=module)
-        else:
-            retry.append(module)
-    if retry:
-        children = lake_kernel_replay(retry, package, checker_sha, runtime_sha, lean_path, root,
-                                      build_env=build_env)
-        if children is None:
-            raise ValueError("kernel-replay lookup changed after prefix rejection")
-        receipts.update(children)
     return receipts
 
 
-def prepare_replays(modules: list[str], package: Path, build_env: dict, root: Path = ROOT) -> int | None:
-    """Write the kernel-replay receipts of the built `modules` before the audits that read them
+def prepare_replays(closures: list[list[str]], package: Path, build_env: dict, root: Path = ROOT) -> int | None:
+    """Write the kernel-replay receipts of the audits to come before they read them
     (scripts/fixture-checks.py `prepare_shared`), and return their number (None: Lake resolves
     another lookup path, so none was written).
+
+    `closures`: for each audited module, the built modules it imports and itself. Which receipts an
+    audit asks for depends on all its modules: one that a prefix among them covers has none of its
+    own (`replay_prefixes`). An audit of several modules asks for no receipt but those of their own
+    closures: a module without a prefix in the union has none in its own closure. The union of the
+    closures would not do: one that imports `ZigLean` would leave the others a single receipt,
+    `ZigLean`, that none of them asks for.
 
     The audits of one package share its replay workspace, whose builds take turns, and an audit
     may run no more checkers at once than its own memory holds: the receipts of the units' audits
     were written one at a time, while the other audits waited. Here one build writes them, each
     process admitted on its own (`build_env`: build-guard.py --lean-processes). An audit still
     asks Lake for each of its receipts: one of the same inputs is replayed from its log, any
-    other is written then. So `modules` only decides how much is left to the audits, never what
+    other is written then. So `closures` only decides how much is left to the audits, never what
     an audit accepts; a rejected module is a receipt like any other and fails its audit there."""
     toolchain = Path(lake_env("LEAN_SYSROOT")).resolve()
     checker = toolchain / "bin/leanchecker"
@@ -1361,8 +1384,12 @@ def prepare_replays(modules: list[str], package: Path, build_env: dict, root: Pa
         raise RuntimeError(f"kernel replay: no lookup path of {package}: {lookup.stderr[-2000:]}")
     lean_path = os.pathsep.join(str((package / entry).resolve())
                                 for entry in lookup.stdout.strip().split(os.pathsep) if entry)
-    receipts = lake_kernel_replay(sorted(modules), package, file_sha256(checker),
-                                  toolchain_runtime_sha256(toolchain), lean_path, root, build_env=build_env)
+    roots = [Path(entry) for entry in lean_path.split(os.pathsep)]
+    coverage = {}
+    for closure in closures:
+        coverage |= replay_prefixes(closure, roots)[0]
+    receipts = build_receipts(coverage, package, file_sha256(checker), toolchain_runtime_sha256(toolchain),
+                              lean_path, root, build_env)
     return None if receipts is None else len(receipts)
 
 

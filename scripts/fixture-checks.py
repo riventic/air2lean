@@ -74,6 +74,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import functools
 import hashlib
 import importlib.util
 import json
@@ -631,35 +632,51 @@ def focused_libraries(units, package=None):
     return tuple(sorted(targets)) if targets else None
 
 
-def audited_modules(units):
-    """The built modules whose kernel replay the audits of UNITS will ask for: those of the fixture
-    libraries of each check that runs `fixtures.py audit` (by directory, as `focused_libraries`),
-    and every module of the two packages they import. An audit replays the modules its declarations
-    reach, so this may name a few more; one it misses is replayed by the audit itself."""
+def audit_closures(units):
+    """For each module that a `fixtures.py audit` of UNITS may name, itself and the built modules it
+    imports: the ones whose kernel replay the audit asks for (assumptions.py `prepare_replays`).
+    Those are the modules of the check's fixture libraries (by directory, as `focused_libraries`)
+    and every other one its script names, since its module lists are shell arrays. An audit checks
+    the modules this misses itself, and one that no audit names costs a check nobody asks for."""
     package = ROOT / 'tests/roadmap'
     config = package / 'lakefile.toml'
     if not config.is_file():
         return []
     sources = [(package / lib.get('srcDir', '.')).resolve()
                for lib in tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])]
-    checks = [ROOT / check for unit in units if not unit.get('error') for check in unit['checks']]
-    checks = [c.parent.resolve() for c in checks if c.is_file()
-              and re.search(r'fixtures\.py[ \t]+audit\b', c.read_text(encoding='utf-8'))]
-    pending = [(source, file) for source in sources
-               if any(source.is_relative_to(c) or c.is_relative_to(source) for c in checks)
-               for file in source.rglob('*.lean')]
-    pending = ['.'.join(file.relative_to(source).with_suffix('').parts) for source, file in pending]
-    found = set()
-    while pending:
-        module = pending.pop()
+    named = set()
+    for check in {ROOT / check for unit in units if not unit.get('error') for check in unit['checks']}:
+        text = check.read_text(encoding='utf-8') if check.is_file() else ''
+        text = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
+        if not re.search(r'fixtures\.py[ \t]+audit\b', text):
+            continue
+        directory = check.parent.resolve()
+        named |= {'.'.join(file.relative_to(source).with_suffix('').parts) for source in sources
+                  if source.is_relative_to(directory) or directory.is_relative_to(source)
+                  for file in source.rglob('*.lean')}
+        # Capitalized: `air2lean`, the executable, would find Air2Lean.olean on a Mac's disk.
+        named |= set(re.findall(r'(?<![\w./-])(?=[A-Z])' + DEPS.MODULE_NAME.pattern + r'(?![\w/-])', text))
+
+    @functools.cache
+    def imports(module):
+        """MODULE's imports; None for the toolchain's or one not built: no replay of it is stored."""
         relative = Path(*module.split('.'))
-        if module in found or not any((built / relative).with_suffix('.olean').is_file() for built in SHARED):
-            continue  # the toolchain's, or not built: no replay of it is stored
-        file = next((f for f in ((s / relative).with_suffix('.lean') for s in (ROOT, *sources)) if f.is_file()), None)
-        if file is not None:
-            found.add(module)
-            pending += DEPS.imports(file)
-    return sorted(found)
+        if not any((built / relative).with_suffix('.olean').is_file() for built in SHARED):
+            return None
+        files = ((source / relative).with_suffix('.lean') for source in (ROOT, *sources))
+        file = next((f for f in files if f.is_file()), None)
+        return None if file is None else DEPS.imports(file)
+
+    closures = set()
+    for module in named:
+        found, pending = set(), [module]
+        while pending:
+            module = pending.pop()
+            if module not in found and (below := imports(module)) is not None:
+                found.add(module)
+                pending += below
+        closures.add(tuple(sorted(found)))
+    return sorted(closures - {()})
 
 
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
@@ -670,9 +687,10 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
     Lean thread, so the slots they hold bound their memory, as in the full build's root phase.
     With the units' one thread the package (the largest modules of the tree) was built one module
-    at a time. In such an admission the kernel replays the audits will ask for (`audited_modules`)
+    at a time. In such an admission the kernel replays the audits will ask for (`audit_closures`)
     are written last, each process admitted the same way (assumptions.py `prepare_replays`): the
-    audits share one replay workspace and would write them one at a time, the others waiting.
+    audits share one replay workspace and would write them one at a time, the others waiting. That
+    only saves time: the audits write any that is missing, so its failure is reported and no more.
     Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
@@ -696,17 +714,18 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
             pass
     except (OSError, ValueError, RuntimeError) as error:
         return 'the assurance extractor: %s' % error
-    if (grant := elastic_grant()) and (modules := audited_modules(units)):
+    if (grant := elastic_grant()) and (closures := audit_closures(units)):
         started = time.monotonic()
         env = lean_processes_env(grant)
         if build_threads:
             env['LEAN_NUM_THREADS'] = str(build_threads)
         try:
-            count = assumptions.prepare_replays(modules, ROOT / 'tests/roadmap', env)
+            count = assumptions.prepare_replays(closures, ROOT / 'tests/roadmap', env)
+            outcome = '%s kernel replays prepared' % ('no' if count is None else count)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-            return 'the kernel replays: %s' % error
-        print('fixture-checks: %s kernel replays prepared in %.0f s'
-              % ('no' if count is None else count, time.monotonic() - started), flush=True)
+            # No verdict: it may concern a module that no audit reaches. The audits write what is missing.
+            outcome = 'kernel replays left to the audits, their preparation failed: %s' % error
+        print('fixture-checks: %s in %.0f s' % (outcome, time.monotonic() - started), flush=True)
     return None
 
 

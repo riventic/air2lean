@@ -509,51 +509,57 @@ class Passes(unittest.TestCase):
         marker, calls = self.temp / "unit-ran", []
         self.unit["run"] = 'touch "%s"\n' % marker
 
-        def prepare(modules, package, env):
+        def prepare(closures, package, env):
             self.assertFalse(marker.exists(), "a unit ran before the replays were prepared")
-            calls.append((modules, package, env))
-            return len(modules)
+            calls.append((closures, package, env))
+            return len(closures)
 
         grant = {"elastic": True, "lock": str(self.temp / "lock")}
-        with mock.patch.object(fc, "audited_modules", return_value=["A", "B"]), \
+        with mock.patch.object(fc, "audit_closures", return_value=[("A", "B")]), \
                 mock.patch.object(fc, "lean_processes_env", return_value={"LEAN": "wrapped"}), \
                 mock.patch.object(fc.assumptions, "prepare_replays", prepare):
             with mock.patch.object(fc, "elastic_grant", return_value=grant):
                 self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
-                self.assertEqual(calls, [(["A", "B"], fc.ROOT / "tests/roadmap",
+                self.assertEqual(calls, [([("A", "B")], fc.ROOT / "tests/roadmap",
                                           {"LEAN": "wrapped", "LEAN_NUM_THREADS": "6"})])
-                with mock.patch.object(fc.assumptions, "prepare_replays", side_effect=RuntimeError("killed")):
-                    self.assertEqual(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]),
-                                     "the kernel replays: killed")
+                # A failure may concern a module that no audit reaches: the audits decide.
+                with mock.patch.object(fc.assumptions, "prepare_replays", side_effect=RuntimeError("killed")), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
+                self.assertIn("left to the audits, their preparation failed: killed", out.getvalue())
             # Without processes admitted on their own the audits write them, within their own limits.
             with mock.patch.object(fc, "elastic_grant", return_value=None):
                 self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
         self.assertEqual(len(calls), 1)
 
-    def test_audited_modules_are_the_built_closure_of_audited_libraries(self):
+    def test_audit_closures_are_the_built_imports_of_each_audited_module(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             package = root / "tests/roadmap"
             built = (root / ".lake/build/lib/lean", package / ".lake/build/lib/lean")
             sources = {"ZigLean/Used.lean": "import Init\nimport ZigLean.Below\n", "ZigLean/Below.lean": "",
-                       "ZigLean/Unused.lean": "", "tests/roadmap/a/A.lean": "import A.One\nimport Unbuilt\n",
+                       "ZigLean/Unused.lean": "", "ZigLean/Named.lean": "import ZigLean.Below\n", "tests/roadmap/a/A.lean": "import A.One\nimport Unbuilt\n",
                        "tests/roadmap/a/A/One.lean": "import ZigLean.Used\n", "tests/roadmap/b/B.lean": "",
-                       "tests/roadmap/a/check.sh": "python3 -B scripts/fixtures.py audit --library A\n",
+                       "tests/roadmap/a/check.sh": "# ZigLean.Unused\nmodules=(ZigLean.Named)\n"
+                                                    'python3 -B scripts/fixtures.py audit A "${modules[@]}"\n',
                        "tests/roadmap/b/check.sh": "python3 -B scripts/fixtures.py build B\n"}
             for name, text in sources.items():
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 (root / name).write_text(text)
             (package / "lakefile.toml").write_text(
                 'name = "fixtures"\n[[lean_lib]]\nname = "A"\nsrcDir = "a"\n[[lean_lib]]\nname = "B"\nsrcDir = "b"\n')
-            for lib, names in zip(built, (("ZigLean/Used", "ZigLean/Below", "ZigLean/Unused"), ("A", "A/One", "B"))):
+            for lib, names in zip(built, (("ZigLean/Used", "ZigLean/Below", "ZigLean/Unused",
+                                                "ZigLean/Named"), ("A", "A/One", "B"))):
                 for name in names:
                     (lib / name).parent.mkdir(parents=True, exist_ok=True)
                     (lib / (name + ".olean")).write_text("")
             units = [{"checks": ["tests/roadmap/%s/check.sh" % d]} for d in "ab"]
             with mock.patch.object(fc, "ROOT", root), mock.patch.object(fc, "SHARED", built):
-                self.assertEqual(fc.audited_modules(units), ["A", "A.One", "ZigLean.Below", "ZigLean.Used"])
-                self.assertEqual(fc.audited_modules(units[1:]), [])
-                self.assertEqual(fc.audited_modules([dict(units[0], error="no toolchain")]), [])
+                self.assertEqual(fc.audit_closures(units), [
+                    ("A", "A.One", "ZigLean.Below", "ZigLean.Used"), ("A.One", "ZigLean.Below", "ZigLean.Used"),
+                    ("ZigLean.Below", "ZigLean.Named")])
+                self.assertEqual(fc.audit_closures(units[1:]), [])
+                self.assertEqual(fc.audit_closures([dict(units[0], error="no toolchain")]), [])
 
     def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
         (self.hidden / "input").write_text("ok\n")

@@ -432,19 +432,40 @@ class LakeKernelReplay(unittest.TestCase):
                 done = fx.lake(self.package, ["build", "AuditControl"], capture=True)
                 self.assertEqual(done.returncode, 0, done.stdout)
                 before = stamps()
-                self.assertEqual(self.assumptions.prepare_replays(["AuditControl"], self.package,
+                self.assertEqual(self.assumptions.prepare_replays([["AuditControl"]], self.package,
                                                                   {"LEAN_NUM_THREADS": "2"}), 1)
             prepared = stamps()
             self.assertNotEqual(prepared, before)  # the source changed: a new check
             self.assertEqual(self.replay(text)["status"], status)
             self.assertEqual(stamps(), prepared)  # replayed by the audit, not checked again
 
+    def test_receipts_are_prepared_for_each_audit_not_for_their_union(self):
+        # One audit reaches a module and its prefix, so the prefix's receipt covers both; another
+        # reaches the module only and asks for its own. Prepared for the union of the two, only the
+        # prefix had one: 155 of 192 receipts of five audits were missing (2026-12-22, `ZigLean`).
+        parent, child = names = ["AuditControl", "AuditControl.Child"]
+        (self.package / "AuditControl").mkdir()
+        (self.package / "AuditControl/Child.lean").write_text("theorem child_ok : True := trivial\n")
+        (self.package / "AuditControl.lean").write_text("import AuditControl.Child\n")
+        receipts = self.workspace / ".lake/build/lib/lean/KernelReplay"
+        stamps = lambda: {p.name: p.stat().st_mtime_ns for p in receipts.glob("*.olean")}
+        with without_cache():
+            done = fx.lake(self.package, ["build", *names], capture=True)
+            self.assertEqual(done.returncode, 0, done.stdout)
+            self.assertEqual(self.assumptions.prepare_replays([names, [child]], self.package, {}), 2)
+            prepared = stamps()
+            path = fx.lake(self.package, ["env", "printenv", "LEAN_PATH"], capture=True).stdout.strip()
+            for audit in (names, [child], [parent]):
+                found = self.assumptions.lake_kernel_replay(audit, self.package, self.checker, self.runtime, path)
+                self.assertEqual({m: r["status"] for m, r in found.items()}, dict.fromkeys(audit, "pass"))
+        self.assertEqual(stamps(), prepared)
+
     def test_prepared_receipts_need_the_toolchains_checker(self):
         overlay = self.package / "sysroot"
         (overlay / "bin").mkdir(parents=True)
         (overlay / "bin/leanchecker").write_text("#!/bin/sh\nexit 0\n")
         with self.assertRaisesRegex(ValueError, "another leanchecker"):
-            self.assumptions.prepare_replays(["AuditControl"], self.package, {"LEAN_SYSROOT": str(overlay)})
+            self.assumptions.prepare_replays([["AuditControl"]], self.package, {"LEAN_SYSROOT": str(overlay)})
         self.assertFalse(self.workspace.exists())
 
     def test_receipts_are_lakes_trace(self):

@@ -950,7 +950,7 @@ or the fixture package fails, naming the modules: every audit binds the compiled
 lookup path, so such a unit fails the others' audits ("imported inputs changed"). A check that
 rebuilds a library on purpose does it in a check tree (`architecture-audit/claims/test_cache.py`).
 In an elastic admission the runner last writes the kernel-replay receipts the units' audits will
-ask for (`audited_modules`: the built import closure of the libraries that a check audits), each
+ask for (`audit_closures`: per module that a check audits, its built import closure), each
 process admitted on its own (`assumptions.py` `prepare_replays`). The audits share one replay
 workspace whose builds take turns, and an audit runs only the checkers its own memory holds: before
 2026-12-22 four audits running at once spent 834 of their 2159 s waiting for each other's receipts,
