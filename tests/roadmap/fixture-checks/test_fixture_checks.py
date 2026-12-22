@@ -89,8 +89,8 @@ class FocusedLibraries(unittest.TestCase):
             self.assertIn("root", error)
             self.assertEqual(build.call_count, 1)
             self.assertEqual(build.call_args.args[0],
-                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Fsym.AutoAll",
-                              "ZigLean.Sep.Core.Cost", "air2lean"])
+                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
+                              "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
         unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
