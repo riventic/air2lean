@@ -240,16 +240,6 @@ theorem cPtr8_block : (cPtr.add 8).block = some 2 := rfl
 /-- `&ctx.flag` is at offset 8 of the `MpCtx`. -/
 theorem cPtr8_off : (cPtr.add 8).off = 8 := rfl
 
-/-- A field pointer that formed is the projection (the value of a `ptrProject` step's run).
-Workaround (engine ledger wp-raw-walk-facts): the library's `ptrProject_runFacts` gives only
-the memory. -/
-theorem ptrProject_val {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
-    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : q = f p := by
-  simp only [ptrProject, StateT.run] at h
-  split at h
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact h.1.symm
-  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at h
-
 /-- The writer's write of a `u32` to `data`: the writer goes from `start` to `wrote`. -/
 theorem step_data {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} {x : Unit} (hi : Inv G m)
     (hg : G 1 = .start) (hc : m.current = 1) (hcs : 1 < m.clocks.size)
@@ -415,19 +405,11 @@ theorem step_flagW {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {x : Unit} (hi :
 theorem flag_singleF {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) :
     SingleLoc m 1 fPtr.off.toNat (intSize 32) := flag_single hi.flag
 
-/-- **The writer's relaxed store of 1 to the flag** (a stop), at `wrote`: the oracle's pick,
-then the store (`atomicStoreAt`, walked from the invariant `Inv G₁ M` after the stop).
-Workaround (engine ledger wp-raw-walk-facts): the library has no `WP.atomicStoreC`. -/
-theorem wp_store_flag {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem}
-    {n : Nat} (hi : Inv (upd G 1 .wrote) m) {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ M c, G₁ 1 = .wrote → Inv G₁ M → M.current = 1 →
-      (proto wOf).WP 1 ((callMC (atomicStoreAt c .relaxed 4 fPtr 1#32) : CM Tgt σ Unit).run s)
-        Q G₁ M k) :
-    (proto wOf).WP 1 ((atomicStoreC .relaxed 4 fPtr 1#32 : CM Tgt σ Unit).run s) Q G m n := by
-  simp only [atomicStoreC, StateT.run_bind]
-  exact WP.bind (WP.pickC fun k hk => ⟨.wrote, hi, fun G₁ m₁ hg₁ hi₁ c _ => h k hk G₁ _ c hg₁
-    ((hi₁ : Inv G₁ m₁).congr rfl rfl rfl rfl (fun e he => he) (fun e he _ => he)
-      (fun e he => .inl he)) rfl⟩)
+/-- A change of the running thread keeps the invariant (a thread's start, its turn after a
+stop). -/
+theorem inv_turn {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hi : Inv G m) :
+    Inv G { m with current := u } :=
+  hi.congr rfl rfl rfl rfl (fun e he => he) (fun e he _ => he) (fun e he => .inl he)
 
 /-! ## Steps that only stop (audit soundness-2026-10-14 S4)
 
@@ -435,8 +417,9 @@ The proof is in partial correctness, so a step may throw, but only where the nat
 stops too: never `.unspecified`. `fsym` walks each raw step by `WP.liftMem_native`; the
 invariant gives the library's premises of the step's error outcome: the context's pointers are
 encoded (`Decodes.of_curBytes`), the flag is a word with one atomic location whose messages hold
-0 or 1 (`atomicStoreAt_native_single` by `flag_singleF`, `atomicLoadAt_native_single` by
-`ld_flag_native`), and `main`'s read of `data` after the writer ended races (`race_native`). -/
+0 or 1 (`atomicStoreAt_native_single` by `flag_singleF`, `atomicLoadAt_native_single` by it,
+`flag_msgs` and `flag_cur`), and `main`'s read of `data` after the writer ended races
+(`race_native`). -/
 
 /-- The flag's messages, and its bytes before it has a location, hold `u32`s. -/
 theorem flag_vals {G : ThreadId → Gh} {m : Mem} (hf : FlagOk G m) :
@@ -455,6 +438,17 @@ theorem flag_vals {G : ThreadId → Gh} {m : Mem} (hf : FlagOk G m) :
   · rcases hf with ⟨-, hu⟩ | ⟨l, ha', -⟩
     · exact ⟨0, hu⟩
     · rw [ha] at ha'; simp at ha'
+
+/-- Each message of the flag's location decodes (`flag_vals`), in the form of
+`atomicLoadAt_native_single`'s premise. -/
+theorem flag_msgs {G : ThreadId → Gh} {m : Mem} {l : ALoc} {k : Msg} (hi : Inv G m)
+    (ha : m.atomics = #[l]) (hk : k ∈ l.msgs) :
+    ∃ w, (intOfBytes 32 k.bytes).run = some (.ok w) := (flag_vals hi.flag).1 l ha k hk
+
+/-- … and so do the flag's bytes before it has a location. -/
+theorem flag_cur {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (ha : m.atomics = #[]) :
+    ∃ w, (intOfBytes 32 (curBytes m 1 fPtr.off.toNat (intSize 32))).run = some (.ok w) :=
+  (flag_vals hi.flag).2 ha
 
 /-- Every thread was spawned by `main`: the writer joined its own threads (none). -/
 theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (h : ThrOk G m) (hu : 0 < u) :
@@ -477,28 +471,22 @@ theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (h : ThrOk 
 
 set_option maxHeartbeats 1000000 in
 /-- The writer (thread 1): the read of `data`'s pointer, the write of 42, the read of `flag`'s
-pointer, the relaxed store of 1 (a stop, `wp_store_flag`), its end. The walk starts from the
-writer's memory as one local `M` (its invariant, its place). -/
+pointer, the relaxed store of 1 (a stop, `WP.atomicStoreC`), its end. -/
 theorem dispatch_spec (K : MPCode Tgt .relaxed .relaxed) (tgt : Tgt) (g : Gh)
     (hg : (proto K.wOf).init tgt g) (u : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hu : 0 < u) (hgu : G u = g) (hi : (proto K.wOf).inv G m) :
     (proto K.wOf).WP u (K.dispatch tgt) ((proto K.wOf).QKid u) G { m with current := u } d := by
   obtain ⟨hp, rfl⟩ := hg
-  have hi₀ : Inv G { m with current := u } := (hi : Inv G m).congr rfl rfl rfl rfl
-    (fun e he => he) (fun e he _ => he) (fun e he => .inl he)
+  have hi₀ : Inv G m := hi
   obtain ⟨hs2, hu2⟩ := thr_of hi₀.thr (.inr (.inr (.inl hgu)))
   have hu1 : u = 1 := by unfold ThreadId at *; omega
   subst hu1
-  have hcs₀ : 1 < ({ m with current := 1 } : Mem).clocks.size := by
-    rw [hi₀.thr.2.1, hs2]; decide
-  have hc₀ : ({ m with current := 1 } : Mem).current = 1 := rfl
+  have hcs₀ : 1 < m.clocks.size := by rw [hi₀.thr.2.1, hs2]; decide
   rw [K.dispatch_eq tgt cPtr hp, K.writer_eq, MPCode.writerOf]
-  clear hi
-  generalize ({ m with current := 1 } : Mem) = M at hi₀ hcs₀ hc₀ ⊢
   have hs : (proto K.wOf).strict = false := rfl
   fsym [@Decodes.of_curBytes, Full.Auto.enc_size_ptr, step_ctxD, step_ctxF, step_data,
-    ptrProject_val, cPtr8_block, cPtr8_off, wp_store_flag, flag_singleF, step_flagW, K.wfin_ret,
-    joinedAll_kid, Proto.QKid]
+    cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, joinedAll_kid,
+    Proto.QKid]
 
 /-! ## `main` -/
 
@@ -558,30 +546,6 @@ theorem step_loadW {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : BitVec 32} 
     rw [hc, hi.thr.2.1, (thr_of hi.thr (.inl hg)).1]; decide
   obtain ⟨hc', hth, -, hi', hv⟩ := step_load hi hc hcs h
   exact ⟨hc', hth, hi', hv⟩
-
-/-- The relaxed load of the flag stops the native program at each of its errors
-(`atomicLoadAt_native_single`: the flag is a word with one location whose values are `u32`s).
-Workaround (engine ledger wp-raw-walk-facts): the walk does not prove the fact's `∃` premise
-`hmsg` from the caller's lemmas. -/
-theorem ld_flag_native {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv G m) {e : Error}
-    (he : ((atomicLoadAt (n := 32) c .relaxed 4 fPtr).run m).run = some (.error e)) :
-    e.nativeStops :=
-  atomicLoadAt_native_single (fun _ hb => by cases hb; exact flag_single hi.flag)
-    (flag_vals hi.flag).1 (fun h0 _ hb => by cases hb; exact (flag_vals hi.flag).2 h0) e he
-
-/-- **`main`'s relaxed load of the flag** (a stop), at `run`: the oracle's pick, then the load
-(`atomicLoadAt`, walked from the invariant `Inv G₁ M` after the stop). -/
-theorem wp_load_flag {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem}
-    {n : Nat} (hi : Inv (upd G 0 .run) m)
-    {Q : BitVec 32 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ M c, G₁ 0 = .run → Inv G₁ M → M.current = 0 →
-      (proto wOf).WP 0 ((callMC (atomicLoadAt (n := 32) c .relaxed 4 fPtr) :
-        CM Tgt σ (BitVec 32)).run s) Q G₁ M k) :
-    (proto wOf).WP 0 ((atomicLoadC (n := 32) .relaxed 4 fPtr : CM Tgt σ (BitVec 32)).run s)
-      Q G m n :=
-  WP.atomicLoadC fun k hk => ⟨.run, hi, fun G₁ m₁ hg₁ hi₁ _ c _ => h k hk G₁ _ c hg₁
-    ((hi₁ : Inv G₁ m₁).congr rfl rfl rfl rfl (fun e he => he) (fun e he _ => he)
-      (fun e he => .inl he)) rfl⟩
 
 /-- **The race.** After the writer ended (a read of 1), `main`'s read of `data` races with the
 writer's write: the write is not below `main`'s clock (no acquire), and `main`'s clock is not
@@ -742,17 +706,6 @@ theorem wp_join {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId �
 writer's component by `pre_view`), the invariant at `pre` after the last. The pointers are the
 blocks' as the allocations return them (`⟨some b, 0⟩`). -/
 
-/-- Workaround (engine ledger wp-raw-walk-facts): the library has no `afterAlloc` facts for the
-walk's thread-count side goals. -/
-theorem afterAlloc_size (m : Mem) (k : BlockKind) (s a : Nat) :
-    (m.afterAlloc k s a).blocks.size = m.blocks.size + 1 := by simp [Mem.afterAlloc]
-
-theorem afterAlloc_threads (m : Mem) (k : BlockKind) (s a : Nat) :
-    (m.afterAlloc k s a).threads = m.threads := rfl
-
-/-- `K.avInit_zero` with the literal as the walk's normal form writes it. -/
-theorem avInit0 (K : MPCode Tgt .relaxed .relaxed) : K.avInit 0#32 = pure K.av0 := K.avInit_zero
-
 theorem pre_alloc0 {σ : Placement} {q : Ptr} {m' : Mem}
     (h : ((allocStack 4 4).run { Mem.ofGlobals σ [] with current := 0 }).run = some (.ok (q, m'))) :
     m' = ({ Mem.ofGlobals σ [] with current := 0 } : Mem).afterAlloc .stack 4 4 :=
@@ -801,8 +754,7 @@ theorem pre_storeF (K : MPCode Tgt .relaxed .relaxed) {m m' : Mem} {x : Unit} (h
   rw [h1, K.av0_bytes]
   exact intOfBytes_rmw 0
 
-/-- The `MpCtx`'s pointer to `data`. (The run is the first premise: a premise about decoded
-bytes, `ExceptT.run`, would be taken for it.) -/
+/-- The `MpCtx`'s pointer to `data`. -/
 theorem pre_storeC0 {m m' : Mem} {x : Unit}
     (h : ((store (α := Ptr) 8 ⟨some 2, 0⟩ ⟨some 0, 0⟩).run m).run = some (.ok (x, m')))
     (hp : Pre m) (hv : (m.clocks[0]!).get 1 = 0)
@@ -838,7 +790,7 @@ theorem pre_storeC8 {m m' : Mem} {x : Unit}
 
 set_option maxHeartbeats 1000000 in
 /-- `main`: three blocks, four stores, the spawn (`wp_spawn`), the relaxed load of the flag (a
-stop, `wp_load_flag`), the read of `data` if the flag is 1 (a race), the join (a stop,
+stop, `WP.atomicLoadC`), the read of `data` if the flag is 1 (a race), the join (a stop,
 `wp_join`), three frees; from the start memory of a translation with no globals. -/
 theorem main_spec (K : MPCode Tgt .relaxed .relaxed) (σ : Placement) (d : Nat) :
     (proto K.wOf).WP 0 K.main QM G0 { Mem.ofGlobals σ [] with current := 0 } d := by
@@ -846,9 +798,9 @@ theorem main_spec (K : MPCode Tgt .relaxed .relaxed) (σ : Placement) (d : Nat) 
   have hs : (proto K.wOf).strict = false := rfl
   have hsw : K.wOf (K.sw ⟨some 2, 0⟩) = some cPtr := K.hsw _
   fsym [pre_alloc0, pre_alloc1, pre_alloc2, pre_storeD, pre_storeF K, pre_storeC0, pre_storeC8,
-    ptrProject_val, Mem.ofGlobals_size, afterAlloc_size, afterAlloc_threads, List.length_nil,
-    Nat.zero_add, Nat.reduceAdd, avInit0 K, wp_spawn hsw, wp_load_flag, ld_flag_native,
-    step_loadW, race_native, race_ok, wp_join, K.d_init, K.f_init, K.c_init, K.fin_ret, QM]
+    Mem.ofGlobals_size, List.length_nil, Nat.zero_add, Nat.reduceAdd, K.avInit_zero, wp_spawn hsw,
+    inv_turn, flag_singleF, flag_msgs, flag_cur, step_loadW, race_native, race_ok, wp_join,
+    K.d_init, K.f_init, K.c_init, K.fin_ret, QM]
 
 /-! ## The result, for every instance -/
 

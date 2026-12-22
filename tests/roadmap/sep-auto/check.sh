@@ -27,7 +27,9 @@
 # lock; WPHold: the lock holder's steps by `FLock.Fits.wp_hold` with the holder's next place, the
 # protocol's lemmas backwards and forwards; WPCond: the same condition signal contract outside
 # or holding the mutex, preserving both complete resource components; ReadRest: a reader's rest-read race premise can
-# hold while an unrelated live thread has not acquired the publication; WPOsFutex: the OS futex
+# hold while an unrelated live thread has not acquired the publication; WPRaw: raw steps over a
+# memory that the invariant describes, by the caller's equations, `∃` lemmas and run lemmas, with
+# cases that must stay open; WPOsFutex: the OS futex
 # rows of std's Thread.Futex at a lock's word, by the rows' rules and the lock's OS wait and wake
 # rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`) and total stack
 # pushes of a thread with a stack budget
