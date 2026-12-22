@@ -80,7 +80,8 @@ for air in "$here"/air/*/signed/*; do
     grep -v 128 "$here/expected.txt" > "$dir/expected.txt"
     ;;
   esac
-  eval_signed "$dir" > "$dir/out.txt"
+  # (Lean prints its errors to stdout)
+  eval_signed "$dir" > "$dir/out.txt" || { cat "$dir/out.txt" >&2; exit 1; }
   diff "$dir/expected.txt" "$dir/out.txt"
   echo "c-ptr-arith: $air ok"
 done

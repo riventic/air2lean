@@ -4,7 +4,8 @@ import Signed.Gen
 `signed_native.zig`, in its format, and on the cases that leave the array, which are `.illegal`
 (native code has no check, so there is no native row). check.sh evaluates this file on the
 translation of each export: it names no version and no `usize` width. A row stands on one line
-(check.sh drops the `128` rows for the one export that has none). -/
+(check.sh drops the lines about 16-byte items, which name the width, for the one export without
+them). -/
 
 open Zig Signed
 
