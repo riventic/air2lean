@@ -417,7 +417,10 @@ def nodeBlk (m : Mem) : Block :=
 
 /-- The memory after A's allocation succeeded. -/
 def allocM (m : Mem) : Mem :=
-  { m with allocs := m.allocs + 1, blocks := m.blocks.push (nodeBlk m) }
+  { m with
+    allocs := m.allocs + 1
+    blocks := m.blocks.push (nodeBlk m)
+    scOff := m.scOffIf (m.reusesDirty (m.newAddr 4 4) 4) }
 
 /-- `create(u32)`: `OutOfMemory`, or a new heap block. -/
 theorem create_ok {m m' : Mem} {r : Except ErrName Ptr}
