@@ -28,6 +28,6 @@
   "sources_sha256": {
     "limbs.zig": "ed9dbcb783735519273a00162f436be33770620745fb32c7718489e44a2cbadf",
     "limbs_014.zig": "49a7dd6dd0ddc051a20bc8787b6340420063d5e782917f1a78c04bd8c1d5320c",
-    "native.zig": "e6024ba6d2af14147a8e6aa20ce041fc08bb6ba13b8f9cc64af6ffceda3154d1"
+    "native.zig": "e6391a359b79a132e660226dc7efc6f73daa3446f16f9e56d2f23226e86b7027"
   }
 }

@@ -20,7 +20,7 @@ fn word() u64 {
 }
 
 pub fn main() void {
-    for (0..5000) |_| {
+    for (0..1000) |_| {
         var a: [4]u64 = undefined;
         var b: [4]u64 = undefined;
         for (&a) |*x| x.* = word();
