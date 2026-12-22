@@ -1,6 +1,7 @@
 import EncExactness.V0_17_1.Expected
 import EncExactness.V0_17_1.Gen
 import EncExactness.V0_17_1.Opaque
+import EncExactness.V0_17_1.UnionPadding
 
 /-! `enc_exactness.zig` and `opaque_bytes.zig` from the translations of one Zig version's exports
 (`EncExactness.V0_17_1.Gen` and `EncExactness.V0_17_1.Opaque`): kernel-checked results that hold
@@ -57,6 +58,34 @@ theorem allocatorWord_unspecified :
       some (.error .unspecified) := by
   decide +kernel
 
+/-- A case of `union_padding.zig`: a function with a memory effect, or a pure one where the
+version keeps the union in a local. -/
+class RunUnion (β : Type) (n : outParam Nat) where
+  go : β → Option (Except Error (BitVec n))
+instance {n : Nat} : RunUnion (MemM (BitVec n)) n :=
+  ⟨fun f => ((f.run (UnionPadding.mem0 .fresh)).run).map (·.map Prod.fst)⟩
+instance {n : Nat} : RunUnion (Result (BitVec n)) n := ⟨fun f => f.run⟩
+
+/-- A packed union initialized through its `i24` field and read through its `u24` field: the
+version's own value (`Expected.initThenUnsigned24`): no value from 0.17, where the read is poison
+(the x86_64 Debug code of 0.17.1's LLVM backend returns `0xffffffff`), `0xffffff` up to 0.16.
+Before the fix the 0.17.1 model returned `0xffffff`
+(`docs/architecture-audit/enc-exactness.md`, BUG-4). -/
+theorem initThenUnsigned24_stored :
+    RunUnion.go (UnionPadding.initThenUnsigned24 (-1)) = Expected.initThenUnsigned24 := by
+  decide +kernel
+
+/-- The field that was written reads back, and so does the whole union, at every version. -/
+theorem sameField24_exact :
+    RunUnion.go (UnionPadding.sameField24 (-1)) = some (.ok (-1)) := by decide +kernel
+theorem wholeCast24_exact :
+    RunUnion.go (UnionPadding.wholeCast24 (-1)) = some (.ok 0xffffff) := by decide +kernel
+
+/-- A field without padding bits has a value at every version. -/
+theorem signedThenUnsigned32_exact :
+    RunUnion.go (UnionPadding.signedThenUnsigned32 (-1)) = some (.ok 0xffffffff) := by
+  decide +kernel
+
 def hexN (n : Nat) : String := "0x" ++ String.ofList (Nat.toDigits 16 n)
 
 def fmt {n : Nat} : Option (Except Zig.Error (BitVec n)) → String
@@ -88,5 +117,17 @@ def main : IO Unit := do
   -- once printed 0x1 here.
   let w := ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)
   line "allocatorWordIsZero" (w.map (·.map fun v => (if v = 0 then 1 else 0 : BitVec 8)))
+  line "signedThenUnsigned7" (RunUnion.go (UnionPadding.signedThenUnsigned7 (-1)))
+  line "signedThenUnsigned8" (RunUnion.go (UnionPadding.signedThenUnsigned8 (-1)))
+  line "signedThenUnsigned24" (RunUnion.go (UnionPadding.signedThenUnsigned24 (-1)))
+  line "unsignedThenSigned24" (RunUnion.go (UnionPadding.unsignedThenSigned24 (0xffffff)))
+  line "signedThenUnsigned32" (RunUnion.go (UnionPadding.signedThenUnsigned32 (-1)))
+  line "signedThenUnsigned33" (RunUnion.go (UnionPadding.signedThenUnsigned33 (-1)))
+  line "initThenUnsigned24" (RunUnion.go (UnionPadding.initThenUnsigned24 (-1)))
+  line "sameField24" (RunUnion.go (UnionPadding.sameField24 (-1)))
+  line "wholeCast24" (RunUnion.go (UnionPadding.wholeCast24 (-1)))
+  line "globalSignedThenUnsigned24" (RunUnion.go (UnionPadding.globalSignedThenUnsigned24 (-1)))
+  line "pointerSignedThenUnsigned24" (RunUnion.go (UnionPadding.pointerSignedThenUnsigned24 (-1)))
+  line "signedThenEnum" (RunUnion.go (UnionPadding.signedThenEnum (-1)))
 
 end EncExactness.V0_17_1.Model

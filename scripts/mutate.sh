@@ -171,6 +171,10 @@
 #     0x81, 0xff), which native `load i1` reads as no `bool`, gets a value.
 # (bb) a `bool` load reads a `Byte.part` byte, as the first draft did: bit 0 of a bit-pointer
 #     store over `undefined` gets a value, where native 0.14.1 ReleaseSafe reads the byte 0xaa.
+# (bc) a packed union whose field has padding bits stays in a local on 0.17 (translator;
+#     `Memory.paddedRawField`, BUG-4 of the same document): the `u24` read of a stored `i24` -1 gets
+#     a value, where 0.17.1's LLVM reads poison (0xffffffff on x86_64 Debug). Killed by the retained
+#     0.17.1 translation of union_padding.zig.
 #
 # Usage: mutate.sh
 # Env:
@@ -181,7 +185,7 @@
 #                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw)/(ba)/(bb), options (ap))
+#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw)/(ba)/(bb)/(bc), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -1452,6 +1456,13 @@ tree_mutation bb layout ZigLean/Endian.lean \
   '/^@\[instance_reducible\] def boolEncLoose/,/^$/ s#^    | _ => throw \.unspecified$#    | some (.part _ x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal | _ => throw .unspecified#' \
   '| some (.part _ x) => if x = 0' check tests/roadmap/enc-exactness/check.sh \
   'error: ZigLean/EndianLemmas.lean:'
+
+
+echo "== mutation (bc): a packed union with a padded field stays in a local on 0.17 (translator) ==" >&2
+tree_mutation bc layout Air2Lean/Memory.lean \
+  's#^  f\.dialect\.intPadding == \.extended \&\& ptrToRawUnion f\.types insts b \&\&$#  f.dialect.intPadding == .unknown \&\& ptrToRawUnion f.types insts b \&\&#' \
+  'f.dialect.intPadding == .unknown && ptrToRawUnion' check tests/roadmap/enc-exactness/check.sh \
+  ' differ: '
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }
