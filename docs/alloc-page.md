@@ -141,12 +141,12 @@ knowledge after `free` (`known`, O1).
 | | status | where |
 |---|---|---|
 | O2 | fixed: the page allocator's token owns the rest of the grant's last page and pins the mapping (`.mapped p.off`, `S = p.off + alignUp n P`); with block extents it also holds the mapping's extent authority with the fraction that the grant's share leaves (`PageTok.ptok`), and the claim on the mapping from the grant's end on (byte-range claims) | `PageTok.lean` |
-| `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageRemap.lean` (`remap_spec`), `PageSpecMacos.lean` |
+| `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageSpecMacos.lean` |
 | block extents | each entry collects the mapping's whole extent (the token's authority and the grant's share, `EUpd.unlend`), runs the full-state OS rules on it (`FTotalTriple.munmapWhole'`, `munmapTailR`, `mremapShrinkR`, `mremapMove'`, `ZigLean/Sep/Full/Mmap.lean`) and lends half of the new extent to the new grant. `PageSpec.inv_legacy` (the legacy reading of the invariant, for the removed wrapper contracts) is gone: a legacy grant has no extent share | `tests/roadmap/alloc-translated/PageSpec.lean`, `ZigLean/Sep/Full/Mmap.lean` |
 | size bounds | `fits n k := n + 2^k + P ≤ 2^64`; the token keeps `n + P ≤ 2^64` | `PageSpec.legacy` |
 | O1, O3 | resolved: the allocator state owns the hint word (`aptsE`) and knows its target's page-aligned address (`known`); one state for every page size | `PageTok.hown` (`PageAlloc.own`, `PageAllocMacos.own`) |
 | O4 | fixed in the memory model: an ambiguous `@ptrFromInt` gives a pointer without provenance | below |
-| `alloc` | proved for every alignment (`ainv` is `PageSpec.inv own`: `fits n k := n + 2^k + P ≤ 2^64`), partial correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.partial`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
+| `alloc` | proved for every alignment (`ainv` is `PageSpec.inv own`: `fits n k := n + 2^k + P ≤ 2^64`; for Zig 0.14.1 and 0.15.2 up to a page, `PageAlign.maxAlign`, below), partial correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.partial`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
 | thread triples | proved on both targets: the four entries as thread triples (`fthread_alloc` by `CTriple.toSoloThread`, the others by `fsym`'s thread backend) and `cAllocSpec : CAllocSpec (CVTable.ofRaw vt) c ainv`, the allocator as an environment of an open `std.mem.Allocator` ([interfaces.md](interfaces.md)), with its creation triple; every alignment, partial correctness. The hint word, an atomic, is the allocator's only shared state: no lock or thread primitive of the OS is reached, and the premises are those of `fallocSpec` | `tests/roadmap/alloc-translated/PageThread.lean` (and `PageCreation.lean`), `PageThreadMacos.lean` |
 | `alloc`, total | open: no judgment of the framework states it | below |
 | O5 | fixed in the OS model (OSM-01): `mmap` fails with `ENOMEM` above `Os.Target.addrLimit`; `alloc` is proved for alignments above a page too | below |
@@ -277,15 +277,15 @@ On x86_64-linux, `realloc` differs from Zig 0.16.0's in two ways:
   the page tail stays live and goes to the token ([os-mmap.md](os-mmap.md#the-page-tail)).
 - **It ignores the alignment.** `remap` of a block aligned above a page may return a misaligned
   one. This is a bug of those versions
-  ([draft](upstream/page-remap-misaligned.md)), so `PageSpec.remap_spec` is false for them:
-  `PageRemapOld.remap_misaligned` is the kernel-checked run. `PageSpec.remap_page_spec`, for
-  alignments up to a page, holds for all four versions and is what `PageAlloc.fallocSpec`
-  (`ainv.fits`: `k ≤ 12`) uses. `PageSpec.remap_spec`, for every alignment, is in `PageRemap.lean`
-  for 0.16.0 and later.
+  ([draft](upstream/page-remap-misaligned.md)), so `PageSpec.remap_spec` is false for them with an
+  invariant that grants every alignment:
+  `PageRemapOld.remap_misaligned` is the kernel-checked run. The invariant therefore grants
+  alignments up to `PageAlign.maxAlign` (`PageSpec.inv`): every alignment from 0.16.0 on
+  (`2 ^ 63`, the largest that `FAllocSpec` asks for), a page for these two. That definition is
+  the only difference; `check.sh` replaces it in their check trees.
 
 `check.sh` builds the page allocator's x86_64-linux proofs up to the clients of `ListsPage.lean`
-over both versions. An `ainv` for every alignment (ledger row `page-alloc-large-align`) has to keep
-the bound of a page for these versions, since their `remap` does not meet `FAllocSpec` above it.
+over both versions, with the same proof text.
 
 ### Negative checks
 
@@ -295,9 +295,9 @@ which runs without an error of its own, and rechecks `PageSpec.lean`, which then
 - the tail `munmap` is deleted (a shrink that leaks the cut pages): the size-pinning token
   rejects it (`resize_spec`);
 - a failed `mremap` unmaps the old mapping before `realloc` returns `null`: the failure case of
-  `remapPost` keeps the grant (`remap_page_spec`);
+  `remapPost` keeps the grant (`remap_spec`);
 - `mremap` is asked for the old page count: the returned block does not have the new length
-  (`remap_page_spec`).
+  (`remap_spec`).
 
 The last two are M02's designated mutants (failure cleanup, layout) over the translated
 allocator.
