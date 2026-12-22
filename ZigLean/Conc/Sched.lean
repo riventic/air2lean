@@ -1,5 +1,7 @@
-import ZigLean.Conc.Basic
-import ZigLean.Mem.Thread
+module
+
+public import ZigLean.Conc.Basic
+public import ZigLean.Mem.Thread
 
 /-!
 # The scheduler
@@ -47,6 +49,8 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
 `runTrace` also gives the number of options of each choice, for a search over schedules (the
 diff test, `tests/diff/Diff.lean`).
 -/
+
+@[expose] public section
 
 namespace Zig
 namespace Sched

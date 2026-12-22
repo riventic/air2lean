@@ -1,4 +1,6 @@
-import ZigLean.Mem.Enc
+module
+
+public import ZigLean.Mem.Enc
 
 /-!
 # Allocators
@@ -35,6 +37,8 @@ code (`Zig.Sched.run`) the program's allocator is assumed thread-safe (premise A
 `docs/premises.md`), so a non-thread-safe allocator shared by unordered threads is outside the
 model.
 -/
+
+@[expose] public section
 
 namespace Zig
 

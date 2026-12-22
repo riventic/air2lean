@@ -1,4 +1,6 @@
-import ZigLean.Sep.Base.Pts
+module
+
+public import ZigLean.Sep.Base.Pts
 
 /-!
 # Blocks: `alloc` and `free` on heaps
@@ -11,6 +13,8 @@ memories that differ only in their blocks.
 Vocabulary under the full-state logic (`ZigLean/Sep/Core/Triple.lean`); no program judgment is
 defined here (`docs/proof-framework.md`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

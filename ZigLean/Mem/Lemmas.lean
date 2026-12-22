@@ -1,6 +1,11 @@
-import ZigLean.Mem.Enc
-import ZigLean.Union
-import ZigLean.Simp
+module
+
+import all Init.Data.Array.Basic  -- `decide` on `Array.range`, `Array.finRange`
+import all Init.Data.Array.DecidableEq
+
+public import ZigLean.Mem.Enc
+public import ZigLean.Union
+public import ZigLean.Simp
 
 /-!
 # Lemmas about memory
@@ -10,6 +15,8 @@ accesses, and that a store to a `const` global throws `.illegal`. The round trip
 (`LawfulEnc`) of some integer widths and of error unions, and a field read of an `extern` union.
 `M17` builds separation logic on these.
 -/
+
+@[expose] public section
 
 namespace Zig
 

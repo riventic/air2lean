@@ -1,5 +1,7 @@
-import ZigLean.Basic
-import ZigLean.Float.Format
+module
+
+public import ZigLean.Basic
+public import ZigLean.Float.Format
 
 /-!
 # Float values
@@ -9,6 +11,8 @@ canonical encodings (`nan`, `inf`, `zero`). All arithmetic on the fields happens
 via `BitVec.toNat`/`BitVec.ofNat`: `fmt` is a variable, not a literal, so the field widths
 are not known at elaboration time.
 -/
+
+@[expose] public section
 
 namespace Zig
 

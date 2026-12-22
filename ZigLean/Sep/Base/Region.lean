@@ -1,4 +1,6 @@
-import ZigLean.Sep.Base.Pts
+module
+
+public import ZigLean.Sep.Base.Pts
 
 /-!
 # Region permissions
@@ -19,6 +21,8 @@ Vocabulary only, no program judgment: the full-state rules for the byte operatio
 are in `ZigLean/Sep/Alloc/Region.lean`. Nothing here is reachable from `ZigLean.lean`: it is
 proof-only.
 -/
+
+@[expose] public section
 
 namespace Zig
 

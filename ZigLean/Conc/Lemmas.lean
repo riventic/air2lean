@@ -1,5 +1,9 @@
-import ZigLean.Conc.Logic
-import ZigLean.Mem.Lemmas
+module
+
+import all Init.Data.Array.Basic  -- unfolds `Array.insertIdxIfInBounds`
+
+public import ZigLean.Conc.Logic
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Rules for generated concurrent code
@@ -14,6 +18,8 @@ from a result back to the memory. In strict mode each step also needs a proof th
 throw: the `*_noErr` lemmas, built from `MemM.bind_err` and the others (from an error back to the
 step that threw it), `noRace_of` and `join_run`.
 -/
+
+@[expose] public section
 
 namespace Zig
 

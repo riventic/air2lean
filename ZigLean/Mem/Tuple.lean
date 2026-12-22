@@ -1,4 +1,6 @@
-import ZigLean.Mem.Enc
+module
+
+public import ZigLean.Mem.Enc
 
 /-!
 # The storage dictionary of a tuple
@@ -16,6 +18,8 @@ version: a load, a store, a field of a struct, union payload, array item or opti
 memory, and a Zig ≤0.16 representation `@bitCast` of an array of tuples. The dictionary is lawful by `ZigLean/Mem/TupleLaws.lean` (`docs/aggregate-casts.md` §Tuples in
 memory).
 -/
+
+@[expose] public section
 
 namespace Zig
 

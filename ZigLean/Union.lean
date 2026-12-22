@@ -1,4 +1,6 @@
-import ZigLean.Packed
+module
+
+public import ZigLean.Packed
 
 /-!
 # `extern` and `packed` unions
@@ -25,6 +27,8 @@ bytes (docs/architecture-audit/2026-12-17-union-field-write-default.md).
   above the field in its last byte undefined (`intBytes`, `Byte.part`), and so are the
   field's undetermined bits (`Packed.bytes`: a NaN's).
 -/
+
+@[expose] public section
 
 namespace Zig
 

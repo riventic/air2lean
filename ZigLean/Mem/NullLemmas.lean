@@ -1,5 +1,10 @@
-import ZigLean.Mem.Lemmas
-import ZigLean.Mem.Null
+module
+
+import all Init.Data.Array.Basic  -- `decide` on `Array.finRange`
+import all Init.Data.Array.DecidableEq
+
+public import ZigLean.Mem.Lemmas
+public import ZigLean.Mem.Null
 
 /-!
 # Proof rules for stored and projected C/allowzero pointers (L05)
@@ -21,6 +26,8 @@ runtime umbrella (as `ZigLean.VecMem`). The runtime operations are in `ZigLean/M
   `ZigLean.Mem.Lemmas`); an access through any projection succeeds only inside a live block of
   the base's own provenance, so a projection never acquires an allocation.
 -/
+
+@[expose] public section
 
 namespace Zig
 

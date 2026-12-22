@@ -1,4 +1,6 @@
-import ZigLean.Sep.Base.Assert
+module
+
+public import ZigLean.Sep.Base.Assert
 
 /-!
 # Typed assertions over heaps
@@ -11,6 +13,8 @@ The `*_run` lemmas state what one memory operation does to a heap that owns the 
 accesses. They are vocabulary under the full-state logic (`ZigLean/Sep/Core/Res.lean` lifts
 these assertions with `up`); no program judgment is defined here (`docs/proof-framework.md`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

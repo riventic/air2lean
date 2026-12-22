@@ -1,4 +1,6 @@
-import ZigLean.Mem.Lemmas
+module
+
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Heaps
@@ -9,6 +11,8 @@ holds the address, the size and the kind of its block, so an assertion can state
 of a pointer, that it owns a whole block (for `free`), and that the allocator made the block (for
 `Allocator.free`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

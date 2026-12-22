@@ -1,5 +1,7 @@
-import ZigLean.Conc.Sched
-import ZigLean.Conc.Call
+module
+
+public import ZigLean.Conc.Sched
+public import ZigLean.Conc.Call
 
 /-!
 # Proofs over all schedules
@@ -47,6 +49,8 @@ The rules for generated code are on `WP` (the weakest precondition of a `ConcM` 
 gets the depth that is left: a loop repeat that passes a sync op has a smaller depth, so a loop
 with no measure (a spin-wait) is proved by induction on the depth.
 -/
+
+@[expose] public section
 
 namespace Zig
 namespace Conc

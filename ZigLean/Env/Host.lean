@@ -1,4 +1,6 @@
-import ZigLean.Os.ClockKind
+module
+
+public import ZigLean.Os.ClockKind
 
 /-!
 # The environment installed in `Zig.Mem` (E03)
@@ -10,6 +12,9 @@ ENV-01) and the operations' meaning are in `ZigLean/Env.lean` and `ZigLean/Env/L
 program or theorem that only carries the default host therefore depends on no environment
 premise.
 -/
+
+@[expose] public section
+
 namespace Zig.Env
 
 abbrev Handle := Nat

@@ -1,4 +1,6 @@
-import ZigLean.Mem.Enc
+module
+
+public import ZigLean.Mem.Enc
 
 /-!
 # `packed struct`
@@ -26,6 +28,8 @@ enum or packed struct of these; none for a NaN (the model's canonical NaN stands
 that someone can observe (`toBits?`, a bit-pointer store, a packed struct's memory image), an
 undetermined bit is undefined, never the model's choice.
 -/
+
+@[expose] public section
 
 namespace Zig
 

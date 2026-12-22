@@ -1,5 +1,7 @@
-import ZigLean.Mem.Basic
-import ZigLean.Float.Value
+module
+
+public import ZigLean.Mem.Basic
+public import ZigLean.Float.Value
 
 /-!
 # Memory encodings
@@ -11,6 +13,8 @@ exporter's `abi_size`/`abi_align` of each type, so a wrong rule here stops the t
 The translator writes the instances of structs and enums (`Emit.lean`), from the offsets that
 the exporter writes.
 -/
+
+@[expose] public section
 
 namespace Zig
 
