@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Typed values in the full-state logic (`ZigLean/Sep/Full/Typed.lean`), library-only
+# Typed values in the full-state logic (`ZigLean/Sep/Mem/Typed.lean`), library-only
 
 A struct `Pt` laid out like a generated one (`x` at 0, `y` at 2): `fsym` reads and writes its
 fields with the field rules, the field values given; a write through the bytes view; the payload
@@ -11,7 +11,7 @@ of an error union through its payload pointer (`@[fsym]`, nothing given); a read
 
 namespace OneLogic.Typed
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 structure Pt where
   x : BitVec 16

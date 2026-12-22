@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym` providers over the whole precondition (`docs/proof-automation.md` §Providers)
@@ -24,7 +24,7 @@ The programs are written by hand in the shape the translator generates.
 
 namespace SepAuto.Providers
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The end of a node's used buffer: the node's header is 24 bytes, `ei` bytes are used. -/
 def bufEnd (N : Ptr) (ei : BitVec 64) : MemM Ptr := Zig.ptrProject (N.add 24) (·.elem 1 ei)

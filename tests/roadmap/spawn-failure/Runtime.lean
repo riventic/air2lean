@@ -1,9 +1,9 @@
 import ZigLean
-import ZigLean.Sep.Full.ThreadSpawn
+import ZigLean.Sep.Thread.ThreadSpawn
 import ZigLean.Conc.Base.Lock
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 inductive Target where
   | worker

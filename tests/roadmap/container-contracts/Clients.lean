@@ -31,7 +31,7 @@ These are sequential partial-correctness contracts (`CTriple`, one thread) on ex
 generated model bodies; no new exporter/source correspondence qualification is claimed.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open Lists.Alloc (fees fees_succ)
 
 namespace ContainerClients
@@ -81,7 +81,7 @@ theorem addAll_room (S : SeqImpl Tgt) (κ : StackPos) (k : Nat) (h : S.H)
   induction vs generalizing h xs with
   | nil =>
     refine CTriple.ret' _ fun _ hp => sep_mono_left (fun _ hp => sep_mono_right (fun _ hp =>
-      sep_mono_left (fun _ hp => ?_) (Full.sep_assoc' hp)) hp) hp
+      sep_mono_left (fun _ hp => ?_) (Zig.sep_assoc' hp)) hp) hp
     refine ⟨[], sep_lift.mpr ⟨⟨List.prefix_refl _, rfl⟩, ?_⟩⟩
     rw [List.append_nil]
     exact hp
@@ -188,7 +188,7 @@ theorem addEvens_room (S : SeqImpl Tgt) (κ : StackPos) (k : Nat) (h : S.H)
   induction vs generalizing h xs with
   | nil =>
     refine CTriple.ret' _ fun _ hp => sep_mono_left (fun _ hp => sep_mono_right (fun _ hp =>
-      sep_mono_left (fun _ hp => ?_) (Full.sep_assoc' hp)) hp) hp
+      sep_mono_left (fun _ hp => ?_) (Zig.sep_assoc' hp)) hp) hp
     refine ⟨xs, sep_lift.mpr ⟨⟨List.prefix_refl _, by simp [evens], by simp [evens]⟩, ?_⟩⟩
     simpa [evens] using hp
   | cons v vs ih =>
@@ -378,7 +378,7 @@ theorem array_addAll_free (p : Ptr) (xs vs : List (BitVec 32))
       (fun r => (I.own ⋆ (Filled arraySeq I φ xs vs r ⋆ vtR vtp fns.toList)) ⋆ unmetered) := by
   have h := addAll_room ctx vtp fns I e φ arraySeq .noBudget 0 p xs vs
     (fun _ _ => Nat.le_refl 0) hfit hI
-  simp only [room_zero, Full.emp_sep_eq] at h
+  simp only [room_zero, Zig.emp_sep_eq] at h
   exact h
 
 end Lists.Container

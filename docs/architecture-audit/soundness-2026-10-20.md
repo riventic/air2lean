@@ -72,7 +72,7 @@ The recommendation is (1), with (2) as defence in depth.
 - **Control:** `tests/roadmap/assurance/ForgedReport.lean`. Its initializer writes a marker file and prints a forged passing report.
   - On the old extractor, the marker is written and the audit fails on two report lines.
   - Now no marker appears, and the report is the real one: it rejects the module's `sorry`.
-- **Option (2), refusing `[init]` in audited modules: considered, not adopted.** By construction, the extractor never executes an audited module's initializers, and `ForgedReport.lean` is the control for that. A refusal would add little. It would also conflict with `tests/roadmap/assurance/MetaCode.lean`, which pins an `initialize`d cache that no theorem reaches as passing engine code, and with the root library's own `initialize`d attributes (`ZigLean/Sep/Full/AutoAttr.lean` and others). A variant limited to non-library modules would be a special case. The maintainer can revisit this.
+- **Option (2), refusing `[init]` in audited modules: considered, not adopted.** By construction, the extractor never executes an audited module's initializers, and `ForgedReport.lean` is the control for that. A refusal would add little. It would also conflict with `tests/roadmap/assurance/MetaCode.lean`, which pins an `initialize`d cache that no theorem reaches as passing engine code, and with the root library's own `initialize`d attributes (`ZigLean/Sep/Fsym/AutoAttr.lean` and others). A variant limited to non-library modules would be a special case. The maintainer can revisit this.
 
 ## Related
 

@@ -17,7 +17,7 @@ Each block is the public module's, copied by `scripts/gen-integrity.py write-ins
 by `scripts/gen-integrity.py instances`, which requires one block per case.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 

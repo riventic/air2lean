@@ -4,7 +4,7 @@ import AllocArena.Core
 # The translated `ArenaAllocator`: `reset`'s ghost part
 
 `reset` (every mode) needs the arena's state with no grant outstanding, which the whole epoch token
-shows (`own_epTok_empty`, the reset ledger `ZigLean/Sep/Full/ResetLedger.lean`). From there the
+shows (`own_epTok_empty`, the reset ledger `ZigLean/Sep/Alloc/ResetLedger.lean`). From there the
 arena's resources are rearranged, without running code, into `Released`: the ledger at the next
 epoch with that epoch's whole token, and **both lists as lists of whole nodes** (`FreeList`: a
 node's header, its whole buffer, the child's token, the node's whole extent share and whole claim),
@@ -26,7 +26,7 @@ does not mention the generated code.
 
 namespace AllocArena.Core
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn
+open Zig Zig.Region Zig.FAssn
 
 /-! ## `reset`'s release: the nodes as whole nodes -/
 
@@ -115,7 +115,7 @@ def NodeDisj (a c : NodeV) : Prop :=
 
 /-- Junk covering a node's buffer: every byte of `[N + 24, N + sz)` of its block. -/
 def JunkCovers (hj : Heap) (nd : NodeV) : Prop :=
-  ∀ b, nd.N.block = some b → Zig.Covers b (nd.N.off.toNat + 24) (nd.N.off.toNat + nd.sz) hj
+  ∀ b, nd.N.block = some b → Zig.Heap.Covers b (nd.N.off.toNat + 24) (nd.N.off.toNat + nd.sz) hj
 
 /-- Cutting bytes of another node out of the junk keeps the coverage of a disjoint node. -/
 theorem JunkCovers.cutIn {hj : Heap} {nd nd' : NodeV} {b : BlockId} {lo hi : Nat}
@@ -233,7 +233,7 @@ theorem cov_rest {w : OV} {N : Ptr} (hw : w.Facts) (hM : w.M = GMap.empty) (hf :
 /-- With no grant, the junk covers the first node's buffer before its tail. -/
 theorem cov_first {w : OV} {N : Ptr} {b : BlockId} (hw : w.Facts) (hM : w.M = GMap.empty)
     (hf : w.first = some N) (hb : N.block = some b) :
-    Zig.Covers b (N.off.toNat + 24) (N.off.toNat + 24 + w.ei) w.jh := by
+    Zig.Heap.Covers b (N.off.toNat + 24) (N.off.toNat + 24 + w.ei) w.jh := by
   intro x h1 h2
   have hff := hw.2.1
   simp only [OV.FirstFacts, hf] at hff
@@ -355,10 +355,10 @@ theorem release_used {CI : Child} {γ e : Nat} {w : OV} (hw : w.Facts) (hM : w.M
         JunkAt w.jh) fun _ h => ?_) ?_
     · rw [ledgerRcpts_empty]
       simp only [NodeShares]
-      exact of_eq (by simp only [Full.emp_sep_eq, Full.sep_emp_eq]; ac_rfl) h
+      exact of_eq (by simp only [Zig.emp_sep_eq, Zig.sep_emp_eq]; ac_rfl) h
     refine EUpd.trans (EUpd.frame (reset_shares (Nat.lt_succ_self e) (by simp) (by simp) hfin hacct)) ?_
     refine EUpd.of_imp fun _ h => ?_
-    simp only [NodeShares, Full.sep_emp_eq] at h
+    simp only [NodeShares, Zig.sep_emp_eq] at h
     refine sep_mono_right (R := FAssn.ex fun jh => JunkAt jh ⋆ FreeListC CI none 0)
       (fun _ x => ⟨w.jh, sep_mono_right (R := FreeListC CI none 0)
         (fun _ y => ⟨[], sep_lift.mpr ⟨rfl, sep_emp.mpr y⟩⟩) (sep_emp.mpr x)⟩) h
@@ -387,7 +387,7 @@ theorem release_used {CI : Child} {γ e : Nat} {w : OV} (hw : w.Facts) (hM : w.M
       have h := sep_mono_left (Q := ChainH CI false w.rest w.nxt ⋆ NodeShares CI.tag NodeV.qh w.rest)
         (fun _ x => chain_split x) h
       rw [ledgerRcpts_empty]
-      simp only [NodeShares, Full.emp_sep_eq]
+      simp only [NodeShares, Zig.emp_sep_eq]
       exact of_eq (by ac_rfl) h
     -- the blocks of the nodes and the first node's kind
     refine EUpd.withFact (φ := (∃ b, N.block = some b) ∧ w.K ≠ .constGlobal ∧
@@ -609,7 +609,7 @@ theorem reset_release (CI : Child) (γ e : Nat) (ctx : Ptr) :
 
 `reset`'s retaining modes sum the buffer sizes of a list (`countListCapacity`) with an
 overflow-checked `+`. The list owns every byte of its nodes (header words, `next`, whole buffer),
-so their sizes sum to at most `2 ^ 63` (`Holds.owned_length_le`, `ZigLean/Sep/Full/OwnedBound.lean`:
+so their sizes sum to at most `2 ^ 63` (`Holds.owned_length_le`, `ZigLean/Sep/Core/OwnedBound.lean`:
 owned bytes have different addresses below `2 ^ 63`). -/
 
 /-- The bytes of a node: `[N, N + sz)` of its block. -/
@@ -753,8 +753,8 @@ theorem own_noFirst (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : Bl
         LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI fl cf)
       (ownC CI γ e ctx 0 cf) := by
   refine EUpd.of_imp fun r h => ⟨OV.noFirst Ac Sc Kc fl jh cf, sep_lift.mpr ⟨⟨facts_noFirst .., rfl, rfl⟩, ?_⟩⟩
-  simp only [OV.body, OV.cls, FirstCl, FirstPart, RestCl, UsedRest, Chain, Pool, Full.sepN,
-    OV.noFirst, Full.sep_emp_eq, Full.emp_sep_eq]
+  simp only [OV.body, OV.cls, FirstCl, FirstPart, RestCl, UsedRest, Chain, Pool, Zig.sepN,
+    OV.noFirst, Zig.sep_emp_eq, Zig.emp_sep_eq]
   exact of_eq (by ac_rfl) h
 
 /-- **An arena with no node** at epoch `e`, of capacity `0`: its struct with empty lists, the
@@ -765,7 +765,7 @@ theorem own_emptyC (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : Blo
         aptsE (ctx.add 24) (none : Option Ptr) ⋆ gauthP γ e GMap.empty CI.tag ⋆
         LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt jh)
       (ownC CI γ e ctx 0 0) :=
-  EUpd.trans (EUpd.of_imp fun _ h => by rw [freeListC_none, Full.sep_emp_eq]; exact h) (own_noFirst CI γ e ctx)
+  EUpd.trans (EUpd.of_imp fun _ h => by rw [freeListC_none, Zig.sep_emp_eq]; exact h) (own_noFirst CI γ e ctx)
 
 /-- `own_emptyC` without the capacity. -/
 theorem own_empty (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : BlockKind} {jh : Heap} :
@@ -836,14 +836,14 @@ theorem kept_freeList (CI : Child) {sz : Nat} (x : Option Ptr) {r : Res} (h : Ke
     let nd : NodeV := ⟨N, A, S, K, sz, q, q⟩
     refine ⟨[nd], sep_lift.mpr ⟨by simp [nd], ?_⟩⟩
     have e1 : FreeCl CI [nd] = pclaim N N.off.toNat (N.off.toNat + sz) CI.tag := by
-      simp only [FreeCl, Full.sep_emp_eq, nd]
+      simp only [FreeCl, Zig.sep_emp_eq, nd]
     show (Chain CI true [nd.full] (some N) ⋆ FreeCl CI [nd]) r
     rw [Chain, e1]
     refine sep_ex.mpr ⟨0, sep_ex.mpr ⟨none, sep_ex.mpr ⟨buf, ?_⟩⟩⟩
     show ((⟪N = N ∧ NodeFacts N A sz ∧ buf.size = (if true then sz - 24 else 0)⟫ ⋆
       (Header CI N A S K sz 0 none q q ⋆ up (regionIn (N.add 24) A S K 1 buf) ⋆ FAssn.emp)) ⋆
       pclaim N N.off.toNat (N.off.toNat + sz) CI.tag) r
-    rw [Full.sep_emp_eq]
+    rw [Zig.sep_emp_eq]
     exact sep_assoc' (sep_lift.mpr ⟨⟨rfl, hnf, by rw [if_pos rfl]; exact hbuf⟩, of_eq (by ac_rfl) h⟩)
 
 /-- **The kept nodes as the arena at the next epoch** (`reset`'s retaining modes): the kept used
@@ -912,8 +912,8 @@ theorem own_kept (CI : Child) (γ e : Nat) (ctx : Ptr) {Ac Sc : Nat} {Kc : Block
           aptsE (ctx.add 24) f ⋆ gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty ⋆ CI.cown ⋆
           vtR CI.vtp CI.fns.toList ⋆ JunkAt jh ⋆ FreeListC CI f cf)) _ :=
         sep_assoc ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', he', h3, h6⟩, h2⟩
-      simp only [OV.bodyU, OV.cls, FirstCl, RestCl, FirstPart, UsedRest, Chain, Pool, Full.sepN,
-        OV.noFirst, NodeV.full, Header, Full.sep_emp_eq, Full.emp_sep_eq] at hx ⊢
+      simp only [OV.bodyU, OV.cls, FirstCl, RestCl, FirstPart, UsedRest, Chain, Pool, Zig.sepN,
+        OV.noFirst, NodeV.full, Header, Zig.sep_emp_eq, Zig.emp_sep_eq] at hx ⊢
       exact of_eq (by ac_rfl) hx
     refine EUpd.trans (push_node_upd (facts_noFirst Ac Sc Kc f jh cf) (nd := nd.full) hnf) ?_
     refine EUpd.exAll fun jh' => EUpd.lift fun hjt => EUpd.of_imp fun r h => ?_

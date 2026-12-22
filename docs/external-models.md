@@ -302,7 +302,7 @@ opens such calls ([interfaces.md](interfaces.md)):
 
 ```json
 "interfaces": [{"interface": "std.mem.Allocator", "struct": "mem.Allocator.VTable",
-                "contract": "Zig.Full.CAllocSpec", "premise": "EXT-05"}]
+                "contract": "Zig.CAllocSpec", "premise": "EXT-05"}]
 ```
 
 `struct` opens the type of every function-pointer field of that struct; `function` (exactly one

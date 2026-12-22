@@ -1,16 +1,16 @@
 import Interfaces.Kinds
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Alloc.Region
 import ZigLean.ReprCast
 import ZigLean.EndianLemmas
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers of integers with padding bits, stored extended (M04, Zig 0.17.1)
@@ -30,7 +30,7 @@ sentinel item is then defined: `u24`'s `0xffffff` is `ff ff ff 00`, `i48`'s `-1`
 bytes, `u7`'s `0x7f` is `7f`. Zig 0.16.0 and older leave the padding unspecified
 (`IntPadding.loose`): `Interfaces/KindsPadLooseSpec.lean` states the same theorems over that
 encoding. So the statement is one per encoding, and its sentinel is `Enc.encode z` of the
-version's encoding; the generic statements and theorems of `ZigLean/Sep/Full/SentinelBuf.lean`
+version's encoding; the generic statements and theorems of `ZigLean/Sep/Alloc/SentinelBuf.lean`
 (`made`, `appended`, `resized`; `append_grant`, `resize_grant`) take those bytes as they are.
 `interfaces/check.sh` elaborates this file on the 0.17.1 translation (axioms printed) and checks
 that it fails on the older ones, whose bytes differ; `check.sh --native VERSION` compares the
@@ -44,7 +44,7 @@ environment's allocator. They are `CTriple`s (partial correctness, no panic).
 
 namespace Interfaces.KindsPadExtSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Kinds
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Kinds
 
 /-- The bytes of `v` as Zig 0.17.1 stores a `uN`/`iN` with padding bits: the extension. -/
 abbrev ext (signed : Bool) {n : Nat} (v : BitVec n) : Array Byte :=

@@ -13,7 +13,7 @@ theorems' statements word for word, over this translation's names
 (`assurance/theorem-list.json`: `cases`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Sync.Mailbox
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Sync.Mailbox
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.Mailbox
 

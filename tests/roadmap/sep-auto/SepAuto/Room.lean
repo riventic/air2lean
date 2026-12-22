@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Stack room in both stack modes (`docs/sep-full-state.md` §Stack room)
 
-`fsym` walks the stack blocks and frames of a program from `room κ k` by the rules of `Full/Room`:
+`fsym` walks the stack blocks and frames of a program from `room κ k` by the rules of `Core/Room`:
 at a variable position `κ` (no budget, or a thread's budget at some depth) and in every logic `L`
 that pushes there (`L.Pushes κ`: partial, or total under a budget). A call takes the room that is
 left, at the position of the call. Rejected (mutations): room below the charge, a callee's need
@@ -13,7 +13,7 @@ top block, a frame left open.
 
 namespace SepAuto.Room
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- A local whose address escapes: written, read back, freed. Its need is `8 + 8`. -/
 def local8 (v : BitVec 64) : MemM (BitVec 64) := do
@@ -52,13 +52,13 @@ the form that `WP.liftMem_fownedCurS` takes. -/
 theorem local8_part (κ : StackPos) (t : ThreadId) (hκ : κ.On t) (h : κ.Fits 16) (v : BitVec 64) :
     FTTriple ((emp ⋆ κ.part) ⋆ cur t) (local8 v) (fun x => (⟪x = v⟫ ⋆ κ.part) ⋆ cur t) :=
   FTTriple.of_room_part hκ h ((local8_thread κ 16 (Nat.le_refl _) v).conseq
-    (fun _ h => by rwa [Full.emp_sep_eq] at h) fun _ _ h => h)
+    (fun _ h => by rwa [Zig.emp_sep_eq] at h) fun _ _ h => h)
 
 /-- **In the plain mode**, from the one statement. -/
 theorem local8_plain (v : BitVec 64) :
     FTriple (emp ⋆ plain) (local8 v) (fun x => ⟪x = v⟫ ⋆ plain) :=
   FTriple.of_room_plain (k := 16) ((local8_room .partial .noBudget 16 (Nat.le_refl _) v).pre
-    fun _ h => by rwa [Full.emp_sep_eq] at h)
+    fun _ h => by rwa [Zig.emp_sep_eq] at h)
 
 /-- **Under a budget**, from the one statement. -/
 theorem local8_budget (t S D : Nat) (h : D + 16 ≤ S) (v : BitVec 64) :
@@ -66,7 +66,7 @@ theorem local8_budget (t S D : Nat) (h : D + 16 ≤ S) (v : BitVec 64) :
       (fun x => ⟪x = v⟫ ⋆ (cur t ⋆ sp t S D)) :=
   FLogic.of_room (L := .total) (κ := .budget t S D) h
     ((local8_total (.budget t S D) 16 (Nat.le_refl _) v).pre
-      fun _ h => by rwa [Full.emp_sep_eq] at h)
+      fun _ h => by rwa [Zig.emp_sep_eq] at h)
 
 /-- A call inside a frame and next to a live block: the callee takes the room left (`40 - 16 - 8`)
 at its own position. -/

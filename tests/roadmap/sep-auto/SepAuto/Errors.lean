@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Witness
 
 /-!
-# Error outcomes (`FErrTriple`, `ZigLean/Sep/Full/ErrTriple.lean`, engine-ledger #error-outcome-case)
+# Error outcomes (`FErrTriple`, `ZigLean/Sep/Core/ErrTriple.lean`, engine-ledger #error-outcome-case)
 
 `fsym` walks an error claim `FErrTriple (· = e) P c (fun _ => ⟪False⟫)` as any other goal: a
 `throw e'` ends a branch when the goal's predicate allows `e'`, a return must be unreachable (its
@@ -16,7 +16,7 @@ range claimed out of bounds. `FErrTriple (fun _ => False)` is `FTotalTriple` (`n
 
 namespace SepAuto.Errors
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- An array of three items behind a bounds check, as generated code checks it. -/
 def get3 (i : BitVec 64) : MemM (BitVec 32) := do

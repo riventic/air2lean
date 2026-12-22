@@ -99,7 +99,7 @@ the model, so making them a handle changes no op. The lock word is the `u32` tha
 own ops work on: an atomic `cmpxchg` and `xchg` on `BitVec 32`, a futex wait whose kernel compare
 reads the word as a `u32` (`Zig.threadFutexWaitC`), and the holder ghost `ALoc.holder` ("the
 first write that is not 0"). `Proofs/Threadsync/ThreadMutex.lean` (macOS half) and the rules
-`wp_casD`, `wp_waitD`, `wp_xchgRel` (`ZigLean/Sep/Full/LockRules.lean`) are proved about that
+`wp_casD`, `wp_waitD`, `wp_xchgRel` (`ZigLean/Sep/Sync/LockRules.lean`) are proved about that
 integer. Handle bytes for the held state mean new lock ops over a non-integer word: a new hand
 model of `os_unfair_lock`, which the lane rules forbid. No static rule is sound (option D).
 
@@ -331,7 +331,7 @@ trip, `@memcpy`), as it does today for `Allocator`, `Io` and `Thread`. Concretel
 
 Why this needs the maintainer: it changes the representation of a hand model (the lane's rules
 forbid extending a hand model's semantics), the generated code of every `Io.Group` client
-(`Io_Group` disappears from `Gen.lean`: the goldens and `Proofs/Iogroup`, `Proofs/Cancel`
+(`Io_Group` disappears from `Gen.lean`: the goldens and `Proofs/Iogroup`, `Proofs/Models/Cancel`
 change) and the block invariants of those proofs (as `BlkOk` did for `io` in BUG-2). It adds no
 premise: STD-08/09 stay. It goes with the hand models (§Retiring the hand models): a translated
 `Io.Group` has the native token.

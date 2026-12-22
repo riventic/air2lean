@@ -59,7 +59,7 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   On the way it may read one item field of the node, add the item or a constant to word locals
   (accumulators), and point the node back to a local that it then sets to the node (a
   reversal). The invariant is stated over the library list family `listSeg`
-  (`ZigLean/Sep/Full/ListSeg.lean`) at the node layout the body accesses (`F.loopN.node`: `next`,
+  (`ZigLean/Sep/Inv/ListSeg.lean`) at the node layout the body accesses (`F.loopN.node`: `next`,
   the item field if read, and the rest of each node as a parameter), with the nodes left as a
   ghost measure (`B.inv … s n`, `loop_ghost_ex`): the ghost lists `ys` (visited) and `zs` (left)
   with `xs = ys ++ zs` (a visit; `ys` the segment from the cursor's entry value) or
@@ -94,7 +94,7 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
 
 * **Prefix loops** (`scanCand`, `cmpCand`): an index `x` goes up by 1 while the item at it passes a
-  test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Full/Prefix.lean`: the items
+  test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Inv/Prefix.lean`: the items
   below `x` pass). A sentinel search has only that test; a comparison (`memcmp`, the loop of
   `std.mem.eql`) or a bounded search also has a bound `b`, `x < b`, and leaves by a side exit
   where the items' test fails. `P` is about the item and a value that the loop does not write, or
@@ -430,9 +430,9 @@ def ppLine (e : Expr) : MetaM String :=
 
 /-- The precondition, the command and the postcondition of a triple of the full-state logic. -/
 def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
-  if concl.isAppOfArity `Zig.Full.CTriple 5 then
+  if concl.isAppOfArity `Zig.CTriple 5 then
     some (concl.getArg! 2, concl.getArg! 3, concl.getArg! 4)
-  else [`Zig.Full.FTotalTriple, `Zig.Full.FTriple, `Zig.Full.FTTotalTriple, `Zig.Full.FTTriple].findSome?
+  else [`Zig.FTotalTriple, `Zig.FTriple, `Zig.FTTotalTriple, `Zig.FTTriple].findSome?
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
@@ -449,11 +449,11 @@ def contractOf (rule : Name) : MetaM Name := do
 reducible definitions on the way unfolded (a node written as its layout's name). -/
 partial def sepAtoms (e : Expr) : MetaM (Array Expr) := do
   let w ← whnfR e
-  if w.isAppOfArity `Zig.Full.FAssn.sep 2 then
+  if w.isAppOfArity `Zig.FAssn.sep 2 then
     return (← sepAtoms (w.getArg! 0)) ++ (← sepAtoms (w.getArg! 1))
   -- An atom keeps the form the contract states it in (`I.fee φ`, not the projection it reduces
   -- to), unless it reduces to a cell.
-  return #[if w.isAppOfArity `Zig.Full.FAssn.up 1 then w else e]
+  return #[if w.isAppOfArity `Zig.FAssn.up 1 then w else e]
 
 /-- A natural-number literal (raw or `OfNat.ofNat`). -/
 def natLit? (e : Expr) : Option Nat :=
@@ -671,7 +671,7 @@ def readContract (ctx : Ctx) (st : St) (rule : Name) (call : Expr) : MetaM Contr
     let mut fields := #[]
     let mut nodeVars := #[py]
     for a in pre do
-      unless a.isAppOfArity `Zig.Full.FAssn.up 1 do continue
+      unless a.isAppOfArity `Zig.FAssn.up 1 do continue
       let x := a.appArg!.consumeMData
       unless x.isAppOfArity `Zig.pts 5 do continue
       let (T, q, al, v) := (x.getArg! 0, x.getArg! 2, x.getArg! 3, x.getArg! 4)
@@ -1803,9 +1803,9 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
       unfold {q c.name} {q c.name}.inv {q c.name}.meas{unfoldPost}\n  fsym{c.fsymArgs}\n"
 
 /-- The opens of the generated file, which the pruning walks elaborate under too. -/
-def opens : String := "open Zig Zig.Full Zig.Full.FAssn"
+def opens : String := "open Zig Zig Zig.FAssn"
 
-/-- The prefix of `fsym`'s report message (`Zig.Full.Auto.Report.line`). -/
+/-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
 /-- One `fsym` walk of the step with the kept facts (`Cand.check`, elaborated in the current
@@ -1887,7 +1887,7 @@ def houdini (ns : Name) (c : Cand) : MetaM (Array Bool × Array Json) := do
 
 /-- The candidate invariant and exit post of the list walk `w`, the loop `name` (exit test
 `again`, the body's parameters `binders`/`args`, its locals `loc`, its exit type `exit`), over the
-library list family `listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) with a ghost measure `n`, the
+library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`) with a ghost measure `n`, the
 nodes left (`loop_ghost_ex`). The node layout `name.node` is read off the body: `next` at its
 offset, the item's field if the body reads one (the item then is that field's value and the rest
 of a node `X p`), else an abstract rest `D p v` of an item type `V` (the walk holds for every
@@ -1998,7 +1998,7 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
   let rules := match w.call? with
     | some k => #[k.use]
     | none => #[]
-  let upds := (if w.rev?.isSome || w.call?.isSome then #[] else #["Zig.Full.listSeg_snoc_upd"]) ++ rules
+  let upds := (if w.rev?.isSome || w.call?.isSome then #[] else #["Zig.listSeg_snoc_upd"]) ++ rules
   return {
     name, again, binders := binders ++ layout ++ s!"(xs : {LT}) ",
     tbinders := tbinders ++ layout ++ hyps ++ s!"(xs : {LT}) ", args := args ++ layoutArgs ++ " xs ",
@@ -2022,7 +2022,7 @@ def soleWrite (fields : Array Name) (c : Path) : MetaM (Name × Sym) := do
 def Path.idle (fields : Array Name) (p : Path) : Bool :=
   p.st.checked.isEmpty && (p.st.locals.zip fields).all fun (v, f) => v == .local f
 
-/-- **A search** (the prefix family, `ZigLean/Sep/Full/Prefix.lean`): an index local `x` that goes
+/-- **A search** (the prefix family, `ZigLean/Sep/Inv/Prefix.lean`): an index local `x` that goes
 up by 1 while the item at `x` of the region at loop parameter `j` differs from a value `s` (a
 literal or a loop parameter): `while (p[i] != s) i += 1` (`std.mem.findSentinel`). The body
 reads that item and nothing else of memory, runs no add besides the index's step and writes no
@@ -2088,7 +2088,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
     name, again := againName, binders, tbinders, args, run, triple, loc, entry, vargs := s!"{a} ",
     measEntry := entry, measArgs := s!"{a} ", facts, owned, meas := s!"{pl} - {X}", exit,
     postFacts := #[label] ++ pinned "r.2" ++ #[s!"r.2.{x}.toNat = {pl}"], postCells := #[],
-    imports := #[`ZigLean.Sep.Full.Arr, `ZigLean.Sep.Full.Prefix], fam? := some "prefix",
+    imports := #[`ZigLean.Sep.Mem.Arr, `ZigLean.Sep.Inv.Prefix], fam? := some "prefix",
     doc := s!"/-- The invariant of `{name}`, a search: `{x}` goes up by 1 while item `{x}` of \
       `{← pname j}` is not `{s}`.\n`s0` holds the locals at loop entry.\n`{a}` are the items of \
       `{← pname j}`; those below `{x}` are not `{s}` (`prefixLen`). -/\n" }
@@ -2255,7 +2255,7 @@ def cmpCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array
     owned := owned ++ if paths.any (·.st.tick) then #[Owned.plain] else #[],
     meas := s!"Min.min {paren bound} ({pl}) - {X}", exit,
     postFacts := pinned "r.2" ++ #[s!"(match r.1 with\n        {arms}\n        | _ => False)"], postCells := #[],
-    imports := (if regions.isEmpty then #[] else #[`ZigLean.Sep.Full.Arr]) ++ #[`ZigLean.Sep.Full.Prefix],
+    imports := (if regions.isEmpty then #[] else #[`ZigLean.Sep.Mem.Arr]) ++ #[`ZigLean.Sep.Inv.Prefix],
     fam? := some "prefix-bounded",
     doc := s!"/-- The invariant of `{name}`, a comparison: `{x}` goes up by 1 below `{bound}` while \
       `{pred}` holds of item `{x}`.\n`s0` holds the locals at loop entry; the items below `{x}` pass \
@@ -2717,7 +2717,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
           doc := doc.push s!"\n`v{k}` is `{name}` there, which goes up by {n} per iteration."
         else
           -- An increment `g u` over the counter's value `u` (a loop that counts up, `counted`):
-          -- with the library sum `tsum` (`ZigLean/Sep/Full/TSum.lean`), the increments still to
+          -- with the library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`), the increments still to
           -- come are `tsum e g - tsum x g` (`e` the counter's exit value), and the cell plus
           -- them stays at its entry value plus all of them: a linear fact for `fsym_arith`.
           let ts ← inc.terms.mapM (·.natText leaf)
@@ -2805,7 +2805,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         owned := owned.push (.read s!"up (pts {← pname i} {h.align} h{i})")
         doc := doc.push s!"\n`h{i}` is `*{← pname i}`, a `{relName ns h.struct}` that the loop only reads."
       -- The item move (S2e): the slice's items over the entry items `aᵢ` after the moves so far
-      -- (`arrMove`, `ZigLean/Sep/Full/ArrMove.lean`), at the exit after all of them. Candidate
+      -- (`arrMove`, `ZigLean/Sep/Inv/ArrMove.lean`), at the exit after all of them. Candidate
       -- facts: the distance fits below the counter's entry value (the first index `x₀ - d` does
       -- not wrap), the items are the slice's, and the exit value is within them (the index
       -- checks of the load and the store).
@@ -2831,11 +2831,11 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         lift,
         postOwned?,
         -- (the move's step and exit as caller's updates, until P09-E5 registers them)
-        fsymArgs := if c.move?.isSome then " [Zig.Full.arrMove_upd, Zig.Full.arrMove_exit_upd]" else "",
-        imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Full.Arr]) ++
-          (if c.move?.isSome then #[`ZigLean.Sep.Full.ArrMove] else #[]) ++
+        fsymArgs := if c.move?.isSome then " [Zig.arrMove_upd, Zig.arrMove_exit_upd]" else "",
+        imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Mem.Arr]) ++
+          (if c.move?.isSome then #[`ZigLean.Sep.Inv.ArrMove] else #[]) ++
           if tsumAcc || cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then
-            #[`ZigLean.Sep.Full.TSum] else #[],
+            #[`ZigLean.Sep.Inv.TSum] else #[],
         doc := s!"/-- The invariant of `{name}`, a counted loop: `{x}` goes {if c.down then "down" else "up"} \
           by 1 while `{x} {c.rel.text} {boundName}`.\n`s0` holds the locals at loop entry.{String.join doc.toList} -/\n" }
 
@@ -2917,7 +2917,7 @@ entry in `loops` names its family and the facts Houdini pruned (`pruned`), or wh
 invariant (`none`), and the function that runs the loop with its fingerprint (`function`,
 `fingerprint`, from `fingerprints`: `[definition, fingerprint]` of the translated functions,
 `docs/stable-generation.md`), so that a stale file says which loops' functions changed. The
-current environment must import `ZigLean.Sep.Full.AutoAll`: the pruning walks run `fsym`. -/
+current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
     (fingerprints : Array (String × String)) (pointees : Pointees := #[]) :
     MetaM (String × Array (String × String)) := do
@@ -2973,9 +2973,9 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
   let body := s!"import {module}\n\
     {String.join (specs.toList.map (s!"import {·}\n"))}\
     {String.join ((libs.qsort (·.toString < ·.toString)).toList.map (s!"import {·}\n"))}\
-    import ZigLean.Sep.Full.Ghost\n\
-    import ZigLean.Sep.Full.AutoAttr\n\
-    import ZigLean.Sep.Full.ListSeg\n\n\
+    import ZigLean.Sep.Core.Ghost\n\
+    import ZigLean.Sep.Fsym.AutoAttr\n\
+    import ZigLean.Sep.Inv.ListSeg\n\n\
     /-!\n\
     Generated by `air2lean-invgen` (`docs/invariant-synthesis.md`) from `{module}`: do not edit.\n\
     Untrusted: the proofs that use these definitions are checked by the kernel.\n\

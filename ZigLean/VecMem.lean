@@ -1,6 +1,6 @@
 import ZigLean.Vec
 import ZigLean.Mem.Lemmas
-import ZigLean.Sep.Full.AutoAttr
+import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
 # Bit-packed vectors in memory

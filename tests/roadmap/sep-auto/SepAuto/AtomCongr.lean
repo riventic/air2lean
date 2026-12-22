@@ -1,11 +1,11 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # The congruence of the arithmetic's atoms (`docs/proof-automation.md`, ledger #arith-atom-congruence)
 
 A loop whose cell adds a value of its counter (`acc.* += i`, `counted.tri`) has the invariant
 `v + (tsum n g - tsum i g) = v₀ + (tsum n g - tsum i₀ g)` over the library sum `tsum`
-(`ZigLean/Sep/Full/TSum.lean`). Its step leaves a fresh word `x` with `x.toNat = i.toNat + 1`:
+(`ZigLean/Sep/Inv/TSum.lean`). Its step leaves a fresh word `x` with `x.toNat = i.toNat + 1`:
 `omega` reads `tsum x.toNat g` and `tsum i.toNat g` as unrelated atoms, and the solver relates them
 (`atomCongr`: `tsum x.toNat g = tsum (i.toNat + 1) g`, in normal form `tsum i.toNat g + g i.toNat`).
 The goals below are the side goals of `tri.loop5`'s step as `fsym` states them.
@@ -13,7 +13,7 @@ The goals below are the side goals of `tri.loop5`'s step as `fsym` states them.
 
 namespace SepAuto.AtomCongr
 
-open Zig Zig.Full
+open Zig
 
 /-- The counter's step: the invariant at `x = i + 1` from the invariant at `i`, the cell's add
 `x₂ = v + i` and the loop test `i < n`. -/

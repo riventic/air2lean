@@ -5,7 +5,7 @@
     {
       "interface": "std.Io.Writer",
       "struct": "Io.Writer.VTable",
-      "contract": "Zig.Full.writerDrainPre",
+      "contract": "Zig.writerDrainPre",
       "premise": "EXT-05"
     }
   ]

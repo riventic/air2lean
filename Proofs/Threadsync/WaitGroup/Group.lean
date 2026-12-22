@@ -11,7 +11,7 @@ setter's end is `inv_end`, the waiter's `inv_rd`. No file of this client uses th
 or walks the group's code.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

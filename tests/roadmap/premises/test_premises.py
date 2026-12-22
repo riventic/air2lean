@@ -1655,7 +1655,7 @@ class RepositoryTests(unittest.TestCase):
         # reaches neither a TRU premise nor a generated module's profile premise PRF-01.)
         self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
-                                                  "Zig.Full.ThreadCondCode.w1_body")))
+                                                  "Zig.ThreadCondCode.w1_body")))
         # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
         # translation's profile: the public module's PRF-01, a golden case's PRF-02.
         self.assertLessEqual({"PRF-01", "TRU-02"},
@@ -1665,11 +1665,11 @@ class RepositoryTests(unittest.TestCase):
                              set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
                                                   "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Sync.gR_lph` itself is now the library's `IoCondCode.gR_lph`, stated once over the code
-        # structure `IoCondCode` (ZigLean/Sep/Full/IoCond.lean). A runtime module has no row: it
+        # structure `IoCondCode` (ZigLean/Sep/Std/IoCond.lean). A runtime module has no row: it
         # stands for its premise mapping, which holds the lock and memory premises and no
         # translation. The translation enters with the instance (`Sync.ioCond`, Proofs/Sync/Cond.lean),
         # so every client of the instance lists it.
-        (moved,) = [d for d in self.repo.table["Zig.Full.IoCondCode.gR_lph"] if d.kind == "theorem"]
+        (moved,) = [d for d in self.repo.table["Zig.IoCondCode.gR_lph"] if d.kind == "theorem"]
         library = set(premises.derive(self.repo, moved))
         self.assertLessEqual({"SEM-03", "ORD-01", "THR-05"}, library)
         config = self.repo.config

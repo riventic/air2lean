@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AutoPrim
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoPrim
 
 /-!
 # `fsym` on the primitive `Result` commands (`AutoRules.lean`, `AutoPrim.lean`)
@@ -17,7 +17,7 @@ widened words, each with a rejected attempt.
 
 namespace SepAuto.Prim
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- A checked unsigned `*` that does not overflow: the product's value. -/
 theorem mul_fits (P : FAssn) (a b : BitVec 16) (h : a.toNat * b.toNat < 2 ^ 16) :

@@ -1,16 +1,16 @@
 import Proofs.Threadsync.Futex
-import ZigLean.Sep.Full.ThreadMutex
-import ZigLean.Sep.Full.Mutex
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Std.ThreadMutex
+import ZigLean.Sep.Sync.Mutex
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `Thread.Mutex` of `examples/threadsync` as a mutex (`MutexImpl`, 0.15.2, x86_64-linux)
 
 The per-item obligation of `Thread.Mutex` (Zig 0.15.2's std code, Linux `FutexImpl`) in this
 program's generated code: `Thread_Mutex_lock` and `Thread_Mutex_unlock` satisfy the mutex contract
-(`ZigLean/Sep/Full/Mutex.lean`) for every protocol that has the lock (`FLock.Fits`). The program's
-code is an instance of `ThreadMutexCode` (`ZigLean/Sep/Full/ThreadMutex.lean`), which proves the
+(`ZigLean/Sep/Sync/Mutex.lean`) for every protocol that has the lock (`FLock.Fits`). The program's
+code is an instance of `ThreadMutexCode` (`ZigLean/Sep/Std/ThreadMutex.lean`), which proves the
 contract once for every program: `mutexCode` names the generated functions and proves their
 equations. The contended value is `3`. `tryLock_eq` takes either acquire (`or(1)`, or a weak
 `cmpxchg 0 → 1`).
@@ -22,7 +22,7 @@ case's translation by `scripts/gen-integrity.py write-instances`; the macOS one 
 `MutexImpl`, so their proofs are one text for every profile.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock
+open Zig Zig.Conc Zig.Conc.Proto Zig.FLock
 
 namespace Threadsync
 

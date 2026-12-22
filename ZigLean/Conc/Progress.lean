@@ -1,5 +1,5 @@
 import ZigLean.Conc.Logic
-import ZigLean.Sep.Full.AutoAttr
+import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
 # Source progress hints

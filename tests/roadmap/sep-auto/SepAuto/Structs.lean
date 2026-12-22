@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Alloc.Region
 
 /-!
 # Structs as their fields (`StructLayout`, engine ledger #78, #79)
@@ -8,7 +8,7 @@ import ZigLean.Sep.Full.Region
 A struct that the translator generates (its `Enc` is `Enc.record` over its fields' parts, which
 writes `Enc.fields N [(o, Enc.encode x), …]` and decodes `do pure { f := ← Enc.decodeAt bs o, … }`;
 an instance written in that literal shape is analysed the same way, `Swapped` below) has a
-layout (`ZigLean/Sep/Full/Struct.lean`),
+layout (`ZigLean/Sep/Mem/Struct.lean`),
 which `fsym` derives from the decoding (`structLayoutOf?`): its `LawfulEnc` (`lawfulEncOf?`, so
 owned bytes that are its encoding fold into its `pts`), its `pts` split into its fields' `pts` and
 its padding's bytes, and those joined back (views at a stuck step, `viewAtoms`). The structs below
@@ -19,7 +19,7 @@ get nothing (fail closed).
 
 namespace SepAuto.Structs
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- Two words (the `FixedBufferAllocator`'s struct). -/
 structure Fba where
@@ -485,7 +485,7 @@ instance : Zig.Enc N9 :=
     (fun t => ({ x := t } : N9))
     (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (N8)))
 
-open Lean Meta Zig.Full.Auto in
+open Lean Meta Zig.Auto in
 /-- **No field failure cached under the nesting budget** (`encFieldOf?`): `N9`'s word is past
 the budget; `N2`'s, queried next in the same run, is found. -/
 example : True := by
@@ -598,7 +598,7 @@ example (p : Ptr) (b : BlockId) (hb : p.block = some b)
       fsym_entail
   trivial
 
-open Lean Meta Zig.Full.Auto in
+open Lean Meta Zig.Auto in
 /-- The consumer contract retains the true target, including a known-only, opaque or
 multi-atom target. Prefix multiplicity is distinct from request deduplication. -/
 example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
@@ -607,8 +607,8 @@ example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
     let A := (← getLocalDeclFromUserName `A).toExpr
     let X := (← getLocalDeclFromUserName `X).toExpr
     let R := (← getLocalDeclFromUserName `R).toExpr
-    let k ← mkAppM ``Zig.Full.known #[b, A]
-    let lastTarget ← mkAppM ``Zig.Full.known #[b, ← mkAppM ``Nat.add #[A, mkNatLit 1]]
+    let k ← mkAppM ``Zig.known #[b, A]
+    let lastTarget ← mkAppM ``Zig.known #[b, ← mkAppM ``Nat.add #[A, mkNatLit 1]]
     let (target, hints) := viewDemand lastTarget
     unless target == lastTarget && hints.isEmpty do
       throwError "known-only failure became a hint"
@@ -908,7 +908,7 @@ instance : Zig.Enc Cap where
     | some v => pure v
     | none => throw .illegal
 
-open Lean Meta Zig.Full.Auto in
+open Lean Meta Zig.Auto in
 /-- The enum case gives exactly the emitted exhaustive enums of a lawful tag their law, a proof
 without `sorry` of the law at the enum's own encoding. -/
 example : True := by

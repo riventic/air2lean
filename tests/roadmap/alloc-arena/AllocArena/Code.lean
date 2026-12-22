@@ -22,7 +22,7 @@ differs (the patched arena's `free` and `resize`, a vtable's ids) has its own te
 
 namespace AllocArena
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core
+open Zig Zig.Region Zig.FAssn AllocArena.Core
 
 variable {Tgt : Type}
 

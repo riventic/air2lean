@@ -1871,7 +1871,7 @@
       ],
       "negative_tests": [
         {
-          "path": "Proofs/Cancel/Spurious.lean",
+          "path": "Proofs/Models/Cancel/Spurious.lean",
           "anchor": "theorem waitOnce_spurious"
         },
         {
@@ -2645,7 +2645,7 @@
           "anchor": "theorem append8"
         },
         {
-          "path": "ZigLean/Sep/Full/SentinelBuf.lean",
+          "path": "ZigLean/Sep/Alloc/SentinelBuf.lean",
           "anchor": "| .error e => ⟪e = \"OutOfMemory\"⟫ ⋆ (I.granted old k φ bs ⋆ I.fee φ)"
         },
         {
@@ -2775,7 +2775,7 @@
           "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Full/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Iface/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
     },
     "M05": {
       "categories": [
@@ -3740,7 +3740,7 @@
           "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. An implementation fails its proof when it declares less stack need than its block's charge, and a client when its room does not cover the push it calls. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence; and the flags' proof fails over another Zig version's bool encoding."
+      "note": "The ring buffer's proof of the queue contract (Zig.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. An implementation fails its proof when it declares less stack need than its block's charge, and a client when its room does not cover the push it calls. The map implementations' proofs of the map contract (ZigLean/Sep/Iface/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence; and the flags' proof fails over another Zig version's bool encoding."
     },
     "P05": {
       "categories": [],

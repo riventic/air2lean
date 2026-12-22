@@ -1,14 +1,14 @@
 import AllocTranslated.PageLinux
 import Proofs.Lists.Open
-import ZigLean.Sep.Full.Conc
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Core.Init
 
 /-! A concrete admissible page-allocator environment for the translated list
 client. Its callback runs the real translated PageAllocator; the start memory
 is that allocator's generated global memory and real vtable. -/
 
 namespace AllocTranslated.KernelBytes
-open Zig Zig.Full
+open Zig
 
 instance pageEnv : Lists.Open.Ext where
   call0 f c n a ra :=

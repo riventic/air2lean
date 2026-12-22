@@ -1,7 +1,7 @@
 import Proofs.Basic.Common
 import Proofs.Basic.Inv
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -12,9 +12,9 @@ extent the translation is faithful (see the differential tests in `tests/diff/`)
 -/
 
 open Basic
-open scoped Zig.Full
+open scoped Zig
 open Zig (MemM)
-open Zig.Full (FAssn FTotalTriple)
+open Zig (FAssn FTotalTriple)
 
 theorem tardiness_spec (a b : BitVec 32) :
     tardiness a b = pure (if b.toNat < a.toNat then a - b else 0) := by
@@ -88,7 +88,7 @@ theorem sum_total (P : FAssn) (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 64)
   fsym
 
 nonvacuity_witness sum_total :=
-  ⟨Zig.Full.FAssn.emp, #[1, 2], by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
+  ⟨Zig.FAssn.emp, #[1, 2], by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
 
 /-- `sum` never panics for fewer than 2^32 elements, and returns the exact sum. -/
 theorem sum_spec (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 32) :
@@ -96,4 +96,4 @@ theorem sum_spec (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 32) :
   have h := list_sum_le xs.toList
   rw [Array.length_toList] at h
   refine FTotalTriple.result_spec ?_
-  simpa only [Zig.Full.Auto.sep_emp_eq'] using sum_total .emp xs (by omega) (by omega)
+  simpa only [Zig.Auto.sep_emp_eq'] using sum_total .emp xs (by omega) (by omega)

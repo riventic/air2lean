@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Inferred posts and missed atoms (P09-E2, P09-E3)
@@ -22,7 +22,7 @@ The theorems are kernel-checked; incomplete walks are inspected as goals, never 
 -/
 
 namespace SepAuto.Infer
-open Lean Meta Elab Tactic Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig Zig.FAssn Zig.Auto Zig.Auto.Report
 
 /-! ## Function ends -/
 
@@ -65,7 +65,7 @@ report names it, also as JSON. -/
 private def inferPick (T : Name) : TacticM Unit := do
   withLocalDeclD `p (mkConst ``Zig.Ptr) fun p => withLocalDeclD `v w64 fun v =>
   withLocalDeclD `b (mkConst ``Bool) fun b => do
-    let Q ← mkFreshExprMVar (← mkArrow w64 (mkConst ``Zig.Full.FAssn))
+    let Q ← mkFreshExprMVar (← mkArrow w64 (mkConst ``Zig.FAssn))
     let pre ← mkAppM ``FAssn.up #[← mkAppM ``Zig.pts #[p, mkNatLit 8, v]]
     let prog ← deltaExpand (← mkAppM ``pick #[p, b]) (· == ``pick)
     let g ← mkFreshExprSyntheticOpaqueMVar (← mkAppM T #[pre, prog, Q])
@@ -246,7 +246,7 @@ private def nat : Expr := mkConst ``Nat
 (`postcondition_not_proved`), the assignment is kept. -/
 example : True := by
   run_tac do
-    let E ← mkFreshExprMVar (← mkArrow nat (mkConst ``Zig.Full.FAssn))
+    let E ← mkFreshExprMVar (← mkArrow nat (mkConst ``Zig.FAssn))
     withLocalDeclD `p (mkConst ``Zig.Ptr) fun p => withLocalDeclD `v w64 fun v => do
       let P ← mkAppM ``FAssn.up #[← mkAppM ``Zig.pts #[p, mkNatLit 8, v]]
       let g ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[P, mkApp E (mkNatLit 3)])
@@ -267,7 +267,7 @@ the post cannot abstract): the update is left, and the exit post stays unknown (
 unified with the state). -/
 example : True := by
   run_tac do
-    let E ← mkFreshExprMVar (← mkArrow nat (mkConst ``Zig.Full.FAssn))
+    let E ← mkFreshExprMVar (← mkArrow nat (mkConst ``Zig.FAssn))
     withLocalDeclD `p (mkConst ``Zig.Ptr) fun p => withLocalDeclD `n nat fun n => do
     withLocalDeclD `h (← mkAppM ``LT.lt #[n, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit 64]]) fun h => do
       let P ← mkAppM ``FAssn.up #[← mkAppM ``Zig.pts #[p, mkNatLit 8,
@@ -285,7 +285,7 @@ label `e` that is not a constructor): split on it, the repetition proved as befo
 noted with its condition as a fact, never an `?E` that the entailment assigns. -/
 example : True := by
   run_tac do
-    let E ← mkFreshExprMVar (← mkArrow (mkConst ``Exit) (mkConst ``Zig.Full.FAssn))
+    let E ← mkFreshExprMVar (← mkArrow (mkConst ``Exit) (mkConst ``Zig.FAssn))
     withLocalDeclD `p (mkConst ``Zig.Ptr) fun p => withLocalDeclD `v w64 fun v =>
     withLocalDeclD `e (mkConst ``Exit) fun e => do
       let P ← mkAppM ``FAssn.up #[← mkAppM ``Zig.pts #[p, mkNatLit 8, v]]
@@ -319,7 +319,7 @@ example (p : Ptr) : True := by
         r.residuals[0]!.origin.reason == "no_rule" do
       throwError "the load did not stop with no rule: {line r}"
     let plans := r.residuals[0]!.origin.plans
-    let cell (m : Missing) := m.atom.head == some "Zig.Full.FAssn.up" &&
+    let cell (m : Missing) := m.atom.head == some "Zig.FAssn.up" &&
       (m.atom.text.splitOn "pts p").length > 1 && !m.unknowns.isEmpty &&
       m.unknowns.all (·.name.startsWith "?u")
     unless plans.any (·.missing.any cell) do
@@ -356,7 +356,7 @@ example (p : Ptr) (n : BitVec 32) (v : BitVec 64) : True := by
     unless gs.length == 1 && r.residuals.size == 1 &&
         r.residuals[0]!.origin.reason == "invariant_not_established" do
       throwError "the entry was not reported: {line r}"
-    let loopRule (pl : Plan) := pl.rule.head == some "Zig.Full.FTotalTriple.loop_measure" &&
+    let loopRule (pl : Plan) := pl.rule.head == some "Zig.FTotalTriple.loop_measure" &&
       pl.missing.any fun m => (m.atom.text.splitOn "pts ").length > 1
     unless r.residuals[0]!.origin.plans.any loopRule do
       throwError "the loop rule's plan does not name the missed cell: {line r}"

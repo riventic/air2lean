@@ -1,18 +1,18 @@
 import Proofs.Iogroup.Gen
-import ZigLean.Sep.Full.IoMutex
-import ZigLean.Sep.Full.IoFutexHand
+import ZigLean.Sep.Std.IoMutex
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # `Io.Mutex` of `examples/iogroup` as a mutex (`MutexImpl`)
 
 The per-item obligation of `Io.Mutex` (Zig 0.16.0's std code) in this program's generated code:
 its `lockUncancelable` and `unlock` are `Io.Mutex`'s code (`IoMutexCode`,
-`ZigLean/Sep/Full/IoMutex.lean`), so they satisfy the mutex contract (`MutexImpl`) for every
+`ZigLean/Sep/Std/IoMutex.lean`), so they satisfy the mutex contract (`MutexImpl`) for every
 protocol that has the lock. This file gives the program's names and the unfolding equations; the
 program's `Io` futex slots are the hand model's (`IoFutexImpl.hand`, STD-05, transitional).
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Iogroup
 

@@ -140,11 +140,11 @@ The behaviour was measured on x86_64 Linux 7.0 (4096-byte pages) before the mode
 stricter than the kernel. The page allocator never passes such a length to `mmap`. The
 [audit note](architecture-audit/2026-12-19-page-tail.md) has the earlier model's counterexample.
 
-## Rules (`ZigLean/Sep/Full/Mmap.lean`, proof-only)
+## Rules (`ZigLean/Sep/Os/Mmap.lean`, proof-only)
 
 The full-state rules of the calls, with block extents (`docs/sep-full-state.md` §Block extents),
 proved on `Holds` from the runs of the calls. The module is not imported by `ZigLean.lean`; build
-it with `lake build ZigLean.Sep.Full.Mmap`.
+it with `lake build ZigLean.Sep.Os.Mmap`.
 
 | Theorem | Statement |
 |---|---|
@@ -176,7 +176,7 @@ middle-range `munmap`.
 Runtime regressions of every rule and its negative cases: `tests/roadmap/os-mmap/Check.lean`
 (`lake env lean tests/roadmap/os-mmap/Check.lean`).
 
-## Full-state rules (`ZigLean/Sep/Full/Mmap.lean`)
+## Full-state rules (`ZigLean/Sep/Os/Mmap.lean`)
 
 Over full-state resources with block extents (`docs/sep-full-state.md` §Block extents), a step
 that changes a mapping's size or live start needs the mapping's full extent `bext` and only the
@@ -184,7 +184,7 @@ bytes it releases; the bytes that stay live may be anyone's. `FTotalTriple.munma
 `munmapPrefix'` (the unmapped pages' bytes) and `mremapShrink'` (the cut bytes) are proved from
 the general step `Holds.reblock`; `mremapGrow'` (growth in place without `MAYMOVE`; the new bytes
 go to the caller) needs only the authority over the extent with any fraction (`Holds.grow`). A
-whole mapping needs every byte of it and uses the block steps of `ZigLean/Sep/Full/Block.lean`:
+whole mapping needs every byte of it and uses the block steps of `ZigLean/Sep/Mem/Block.lean`:
 `FTotalTriple.mmap'` pushes a new live block (`Holds.push`), `munmapWhole'` ends one
 (`Holds.free` from its live bytes `[lo, S)` and its extent), and `mremapMove'` (a growth that may
 move) ends the old block and pushes the grown copy, or grows in place as `mremapGrow'` with the

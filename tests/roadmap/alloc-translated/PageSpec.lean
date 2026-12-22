@@ -1,8 +1,8 @@
 import AllocTranslated.PageLinux
 import PageTok
 import PageAlign
-import ZigLean.Sep.Full.AutoClaims
-import ZigLean.Sep.Full.Mmap
+import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Os.Mmap
 
 /-!
 # The translated `PageAllocator`'s `resize`, `remap` and `free` against `FAllocSpec` (P4b)
@@ -14,13 +14,13 @@ proved from the generated code and the OS mapping model only (premise OSM-01,
 `ZigLean/Os/Mmap.lean`). No model of the allocator is used.
 
 `free_spec`, `resize_spec` and `remap_spec` are the `free`, (refined) `resize` and `remap` fields of
-`FAllocSpec FLogic.total vt ctx (inv own)` (`ZigLean/Sep/Full/AllocSpec.lean`) for every
+`FAllocSpec FLogic.total vt ctx (inv own)` (`ZigLean/Sep/Alloc/AllocSpec.lean`) for every
 allocator state `own : FAssn`. `alloc`, with the hint word as the allocator state, is in
 `PageAlloc.lean`.
 
 **The proofs are the invariant (`PageTok.lean`) and the general symbolic executor `fsym`**
-(`ZigLean/Sep/Full/Auto.lean`, `docs/proof-automation.md`). It walks the generated code down to
-the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Full/Mmap.lean`):
+(`ZigLean/Sep/Fsym/Auto.lean`, `docs/proof-automation.md`). It walks the generated code down to
+the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Os/Mmap.lean`):
 
 * `free`: the token's authority and the grant's share make the mapping's full extent, the grant
   and the token's tail its bytes; `munmap` of the whole mapping (`FTotalTriple.munmapWhole'`).
@@ -37,7 +37,7 @@ the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Full
 
 namespace AllocTranslated.PageSpec
 
-open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageLinux AllocTranslated.PageTok
+open Zig Zig.FAssn AllocTranslated.PageLinux AllocTranslated.PageTok
 
 abbrev P : Nat := 4096
 

@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Conc
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Witness
 
 /-!
 # A non-solo op has no in-thread reading: regressions (`docs/architecture-audit/structure-2026-10-13.md` #1)
@@ -22,9 +22,9 @@ never returns the caller's id and the spawned thread runs.
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.SoloSpawnCX
+namespace Zig.SoloSpawnCX
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Sched Zig.Witness
+open Zig Zig.FAssn Zig.Sched Zig.Witness
 
 /-- **The in-thread reading of a spawn fails closed.** -/
 theorem spawn_illegal {Tgt : Type} (t : Tgt) (n : Nat) (m : Mem) :
@@ -51,8 +51,8 @@ theorem no_spawn_triple {Tgt : Type} (t : Tgt) :
       (fun r => ⟪r = .ok 0⟫) :=
   no_triple (.spawn t) rfl emp_admit
 
-end Zig.Full.SoloSpawnCX
+end Zig.SoloSpawnCX
 
-#print axioms Zig.Full.SoloSpawnCX.spawn_illegal
-#print axioms Zig.Full.SoloSpawnCX.no_triple
-#print axioms Zig.Full.SoloSpawnCX.no_spawn_triple
+#print axioms Zig.SoloSpawnCX.spawn_illegal
+#print axioms Zig.SoloSpawnCX.no_triple
+#print axioms Zig.SoloSpawnCX.no_spawn_triple

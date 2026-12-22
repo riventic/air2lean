@@ -1,4 +1,4 @@
-import Proofs.RwRead.Code
+import Proofs.Sync.RwRead.Code
 import Proofs.Sync.RwLockCases
 
 /-!
@@ -6,7 +6,7 @@ import Proofs.Sync.RwLockCases
 
 As `Proofs/Sync/RwLockFixture.lean`, for the translations of the golden cases (Zig 0.17.1
 Linux, Zig 0.16.0 Linux and Darwin: `Proofs/Sync/Gen/<version>/<host>/Gen.lean`). It repeats no
-walk: the walks and the results are `RwReadCode`'s (`Proofs/RwRead/Code.lean`), once for every
+walk: the walks and the results are `RwReadCode`'s (`Proofs/Sync/RwRead/Code.lean`), once for every
 translation and every implementation of the contract. This file gives each translation's names,
 generated exit matches, start value of the lock and code equations (`RwRead.worker`,
 `RwRead.code`) with its `Io.RwLock` contract (`Proofs/Sync/RwLockCases.lean`). The four results

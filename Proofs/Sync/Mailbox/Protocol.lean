@@ -1,7 +1,7 @@
 import Proofs.Sync.Mailbox.Code
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.StructRest
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Sync.StructRest
 
 /-!
 # The mailbox's protocol
@@ -25,7 +25,7 @@ contract only (`SemImpl`), so the protocol keeps the semaphore (`fitsS : (S K).F
   histories and the memory's cells of the words; it reads no thread's part.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 

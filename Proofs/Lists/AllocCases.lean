@@ -17,7 +17,7 @@ module's, copied by `scripts/gen-integrity.py write-instances` and checked by
 `scripts/gen-integrity.py instances`, which requires one block per case.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc
 
@@ -33,7 +33,7 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
-stack mode (`Full/Room`). -/
+stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
     (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
@@ -41,7 +41,7 @@ theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
       (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
--- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
+-- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
@@ -176,7 +176,7 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
-stack mode (`Full/Room`). -/
+stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
     (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
@@ -184,7 +184,7 @@ theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
       (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
--- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
+-- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
@@ -319,7 +319,7 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
-stack mode (`Full/Room`). -/
+stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
     (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
@@ -327,7 +327,7 @@ theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
       (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
--- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
+-- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);
@@ -462,7 +462,7 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
-stack mode (`Full/Room`). -/
+stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
     (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
@@ -470,7 +470,7 @@ theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
       (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
--- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
+-- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);

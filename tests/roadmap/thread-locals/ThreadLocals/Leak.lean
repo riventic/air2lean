@@ -1,7 +1,7 @@
 import ThreadLocals.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ThreadSpawn
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Thread.ThreadSpawn
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # A thread-local pointer used after its thread ended
@@ -13,7 +13,7 @@ its synchronization boundaries. The original public no-success statement is unch
 The non-strict protocol over `FOwned` permits a native stopping error.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace ThreadLocals.Leak
 

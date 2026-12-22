@@ -1,19 +1,19 @@
 import Proofs.Sync.Gen
-import ZigLean.Sep.Full.IoEvent
-import ZigLean.Sep.Full.IoFutexHand
+import ZigLean.Sep.Std.IoEvent
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # `Io.Event` of `examples/sync` as an event (`EventImpl`)
 
 The per-item obligation of `Io.Event` (Zig 0.16.0's std code; 0.17.1 translates to the same code)
 in this program's generated code: its `waitUncancelable` and `set` are `Io.Event`'s code
-(`IoEventCode`, `ZigLean/Sep/Full/IoEvent.lean`), so they satisfy the event contract
+(`IoEventCode`, `ZigLean/Sep/Std/IoEvent.lean`), so they satisfy the event contract
 (`EventImpl`) for every protocol that has the event next to a lock. This file gives the program's
 names and the unfolding equations; the program's `Io` futex slots are the hand model's
 (`IoFutexImpl.hand`, STD-05, transitional).
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync
 

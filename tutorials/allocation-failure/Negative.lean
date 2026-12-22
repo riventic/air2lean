@@ -7,7 +7,7 @@ fact that the error is `OutOfMemory` (and the fee back). -/
 
 namespace AllocationFailure
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc
+open Zig Zig.FAssn Lists.Open Lists.Alloc
 
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
   (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I)
@@ -23,7 +23,7 @@ theorem push_never_fails (q : Option Ptr) (v : BitVec 32) (n : Nat) (m m' : Mem)
   rw [run] at t
   obtain ⟨r', hh', hq, -⟩ := t
   simp only [pushed] at hq
-  obtain ⟨oom, -⟩ := Full.sep_lift.mp (ac_cast hq (by ac_rfl) :
+  obtain ⟨oom, -⟩ := Zig.sep_lift.mp (ac_cast hq (by ac_rfl) :
     (⟪err = "OutOfMemory"⟫ ⋆ (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain)) r')
   exact oom
 

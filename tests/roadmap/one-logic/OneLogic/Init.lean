@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Core.Init
 
 /-!
-# The memory at program start (`ZigLean/Sep/Full/Init.lean`), library-only
+# The memory at program start (`ZigLean/Sep/Core/Init.lean`), library-only
 
 Two globals (a `var` and a `const`): the start memory is a `Mem.FSeq` memory under every
 placement, and it holds `globals` with the empty frame.
@@ -9,7 +9,7 @@ placement, and it holds `globals` with the empty frame.
 
 namespace OneLogic.Init
 
-open Zig Zig.Full
+open Zig
 
 def gs : List (Array Byte × Nat × BlockKind) :=
   [(Array.replicate 4 .undef, 4, .global), (#[.int 1], 1, .constGlobal)]

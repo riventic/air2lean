@@ -1,8 +1,8 @@
 import ThreadTuples.Gen
-import ZigLean.Sep.Full.ThreadSpawn
+import ZigLean.Sep.Thread.ThreadSpawn
 import ZigLean.Conc.Base.Lock
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 namespace ThreadTuples.Proofs
 
 -- These equalities inspect the generated dispatcher, including every captured pointer.

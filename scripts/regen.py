@@ -1311,7 +1311,8 @@ def compare_declarations(map_path, old_path, new_path):
       may differ beyond its name literals (a `match` on a renamed name, a quotation of a rewritten
       identifier); its module, kind and type are compared;
     - `context`: a hygienic name's context number follows its command's text, which the rewrite
-      changes: a declaration whose name differs only there is the same, compared like the rest."""
+      changes: a declaration whose name differs only there is the same, compared like the rest
+      (several such of one name are paired only if they agree, as a multiset, on what is compared)."""
     relocation = Relocation(map_path)
     old, new = (json.loads(Path(p).read_text()) for p in (old_path, new_path))
     problems = []
@@ -1332,10 +1333,16 @@ def compare_declarations(map_path, old_path, new_path):
         for name in side:
             only.setdefault(HYGIENIC_CONTEXT.sub('.#._hygCtx', name), []).append(name)
     notes = []
+    compared = lambda row: (row['module'], row['kind'], row['type_fingerprint'],
+                            row['fingerprint'] if row.get('logical') else '')
     for key in set(only_before) & set(only_after):
-        if len(only_before[key]) == len(only_after[key]) == 1:
-            pairs[only_before[key][0]] = only_after[key][0]
-            notes.append(f'context {only_before[key][0]} -> {only_after[key][0]}')
+        # several (two `initialize`s of a module): in the order of what is compared below
+        olds, news = (sorted(names, key=lambda name: (compared(rows[name]), name))
+                      for names, rows in ((only_before[key], before), (only_after[key], after)))
+        if len(olds) == len(news) and (len(olds) == 1 or [compared(before[n]) for n in olds]
+                                       == [compared(after[n]) for n in news]):
+            pairs.update(zip(olds, news))
+            notes += [f'context {old_name} -> {new_name}' for old_name, new_name in zip(olds, news)]
     for name in sorted((set(before) | set(after)) - set(pairs) - set(pairs.values())):
         row = before.get(name) or after[name]
         if row.get('reserved'):

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AtomicRules
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Atomic.AtomicRules
+import ZigLean.Sep.Core.Witness
 
 /-!
 # A `wpts` header word has a thread rule after memory reuse (kernel-checked, MM-21)
@@ -27,9 +27,9 @@ asked that of thread 1's bytes `0..8` too, and the load threw `.unspecified`.
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound` at most.
 -/
 
-namespace Zig.Full.HeaderMixCX
+namespace Zig.HeaderMixCX
 
-open Zig Zig.Full
+open Zig
 
 /-- The buffer: 32 zero bytes. -/
 def blk : Block :=
@@ -147,10 +147,10 @@ theorem size_load_rule (α : Type) [Packed α 64] (hv : Packed.valid (α := α) 
       exact ⟨.ok (Packed.ofBits 0), by simp only [hv', ↓reduceIte]; rfl, rfl⟩
     rw [hrun] at h ⊢
     obtain ⟨r', hh', hq, -⟩ := h
-    obtain ⟨hw, hap⟩ := Full.sep_lift.mp hq
+    obtain ⟨hw, hap⟩ := Zig.sep_lift.mp hq
     exact ⟨r', hh', hw, hap⟩
 
-end Zig.Full.HeaderMixCX
+end Zig.HeaderMixCX
 
-#print axioms Zig.Full.HeaderMixCX.size_load_reads
-#print axioms Zig.Full.HeaderMixCX.size_load_rule
+#print axioms Zig.HeaderMixCX.size_load_reads
+#print axioms Zig.HeaderMixCX.size_load_rule

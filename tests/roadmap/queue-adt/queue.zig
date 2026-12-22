@@ -1,8 +1,8 @@
 //! P04/P06: three fixed-capacity FIFO queues over a caller's buffer: `Ring`, a ring buffer of `u32`
 //! items whose operations run no loop, `Shift`, a linear array of `u16` items whose `pop` moves the
 //! rest down, one loop-body run per item, and `Spill`, the ring with operations that push a stack
-//! block. `push`, `pop` and `count` are the queue's interface (the contract `Zig.Full.QueueImpl`,
-//! ZigLean/Sep/Full/Queue.lean, with each operation's declared step count and stack need);
+//! block. `push`, `pop` and `count` are the queue's interface (the contract `Zig.QueueImpl`,
+//! ZigLean/Sep/Iface/Queue.lean, with each operation's declared step count and stack need);
 //! `rotate`, `pushAll`, `rotateShift` and `rotateSpill` are clients that use only that interface.
 //! Every index and every add is checked (ReleaseSafe): the proofs show that no check fails.
 

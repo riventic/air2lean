@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Alloc.Region
 
 /-!
 # Negative checks of `FAllocSpec`
@@ -17,7 +17,7 @@ whose precondition holds somewhere (for a fee-free allocator, `fee φ = emp`: `o
 
 namespace SepFull.AllocNeg
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-- A grant of nonempty bytes owns the cell at its start. -/
 theorem granted_cell {I : FAllocInv} {p : Ptr} {k : Nat} {φ : Frac} {bs : Array Byte} {r : Res}

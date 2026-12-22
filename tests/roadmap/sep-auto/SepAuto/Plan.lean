@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoClaims
+import ZigLean.Sep.Fsym.AutoClaims
 
 /-!
 # Range laws of `fsym` (`@[fsym_plan]`, `docs/proof-automation.md` §Range laws)
@@ -12,7 +12,7 @@ range law (when the attribute is added).
 
 namespace SepAuto.Plan
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 set_option linter.unusedVariables false
 

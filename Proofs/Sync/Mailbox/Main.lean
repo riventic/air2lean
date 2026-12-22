@@ -1,7 +1,7 @@
 import Proofs.Sync.Mailbox.Start
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.Local
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Mem.Local
 
 /-!
 # The mailbox's two threads against the protocol
@@ -24,7 +24,7 @@ The parameters: the spawn targets `Tgt` with the producer's target `sw` and its 
 `hLc`). `Proofs/Sync/Mailbox.lean` and `Proofs/Sync/MailboxCases.lean` instantiate them.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 

@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-Whole-array ownership in the full-state logic (`ZigLean/Sep/Full/Arr.lean`): the assertion
+Whole-array ownership in the full-state logic (`ZigLean/Sep/Mem/Arr.lean`): the assertion
 lemmas `arr_split`/`arr_focus` at their boundaries, and item loads and stores walked by `fsym`
 with `FTotalTriple.arr_load`/`arr_store` (item `0` through `p` itself: `arr_load_zero`/
 `arr_store_zero`), keeping the array whole and an independent allocation in the frame. Bounds are obligations: a one-past-end item is rejected, and a walk never drops
@@ -10,7 +10,7 @@ the frame, keeps an old value or changes a neighbour.
 
 namespace ProofTools.ArrayTest
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 -- The proof walks a real store command and keeps an independent heap allocation.
 def updateMiddle (p : Ptr) (w : BitVec 32) : MemM Unit := Zig.store 4 (p.elem 4 1) w

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Atomic
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Atomic.Atomic
+import ZigLean.Sep.Core.Witness
 
 /-!
 # Mixed-size atomics after memory reuse: regression (MM-21, `docs/sep-threads.md` S1 step 5)
@@ -31,7 +31,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 
 namespace Zig.MixedSizeCX
 
-open Zig Zig.Full
+open Zig
 
 /-- 16 zero bytes. -/
 def blk : Block :=
@@ -168,7 +168,7 @@ theorem arena_rule : ∃ m' r',
   · simp at hreads
   · simp at hreads
   · obtain ⟨r', hh', hq, -⟩ := h
-    obtain ⟨hv, hap⟩ := Full.sep_lift.mp hq
+    obtain ⟨hv, hap⟩ := Zig.sep_lift.mp hq
     exact ⟨m', r', by rw [hv], hh', hap⟩
 
 /-- **In the race memory thread 0 does not own the word**: thread 1's atomic access to its bytes

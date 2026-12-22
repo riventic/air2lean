@@ -1,16 +1,16 @@
 import Interfaces.Kinds
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Alloc.Region
 import ZigLean.ReprCast
 import ZigLean.EndianLemmas
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers of integers with padding bits, padding unspecified (M04, Zig 0.16.0 and older)
@@ -26,7 +26,7 @@ undefined bit stands for every value native code may leave there (here: whatever
 memory held; a load of a value never reads it, and a client that reads it as an integer gets
 `.unspecified`), so the statements hold for every value of the padding. Only the sentinel bytes
 differ from the 0.17.1 statement; the generic statements and theorems of
-`ZigLean/Sep/Full/SentinelBuf.lean` take them as they are. `interfaces/check.sh` elaborates this
+`ZigLean/Sep/Alloc/SentinelBuf.lean` take them as they are. `interfaces/check.sh` elaborates this
 file on the 0.16.0, 0.15.2 and 0.14.1 translations and checks that it fails on the 0.17.1 one;
 `check.sh --native VERSION` compares the sentinel bytes with a native run.
 
@@ -38,7 +38,7 @@ environment's allocator. They are `CTriple`s (partial correctness, no panic).
 
 namespace Interfaces.KindsPadLooseSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Kinds
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Kinds
 
 /-- The bytes of `v` as Zig 0.16.0 and older store a `uN`/`iN` with padding bits: the value
 bits, the padding undefined: the plain `Enc (BitVec n)` the translation uses (`intEncOf .little n`

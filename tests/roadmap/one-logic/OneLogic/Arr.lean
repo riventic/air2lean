@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Arrays in the full-state logic (`ZigLean/Sep/Full/Arr.lean`), library-only
+# Arrays in the full-state logic (`ZigLean/Sep/Mem/Arr.lean`), library-only
 
 `fsym` walks a read of item 1 and a write of item 0 of a `u32` array with the library's array
 rules; the array stays whole. A split and a join are updates (`EUpd`) of the precondition.
@@ -9,7 +9,7 @@ rules; the array stays whole. A split and a join are updates (`EUpd`) of the pre
 
 namespace OneLogic.Arr
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `a[0] = a[1]`. -/
 def copy10 (p : Ptr) : MemM Unit := do

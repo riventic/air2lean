@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import CPtrArith.Gen
 
 /-!
@@ -16,7 +16,7 @@ rule that the pointer stays in the array.
 
 namespace CPtrArith
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 variable {v : Ptr} {b A : Nat} {vs : List (BitVec 32)}
 

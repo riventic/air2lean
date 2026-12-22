@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym` on the scenarios of the retired step tactics (`docs/proof-automation.md`)
@@ -12,12 +12,12 @@ store through `p.elem` with the neighbours framed, and a side condition left to 
 rejected attempts show that a missing points-to, a dropped frame, a wrong value, a changed
 neighbour or a rule about another command is not accepted. The programs are written by hand in
 the shape the translator generates. (Whole-array ownership `arr p xs` with a symbolic index is
-in `tests/roadmap/proof-tools/`, on the library's array rules `Full/Arr`.)
+in `tests/roadmap/proof-tools/`, on the library's array rules `Mem/Arr`.)
 -/
 
 namespace SepAuto.Steps
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Copy one cell to another. -/
 def copy (p q : Ptr) : MemM Unit := do

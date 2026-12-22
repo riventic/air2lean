@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Extent
+import ZigLean.Sep.Core.Extent
 
 /-!
 # Nested tags: an outer reset revokes the inner shares transitively (regression,
@@ -22,7 +22,7 @@ memory that holds the result, so its share gives no bound (`Holds.bshare` needs 
 and `full_excl` applies to the block although the inner share was never given back.
 -/
 
-namespace Zig.Full.NestedCX
+namespace Zig.NestedCX
 open FAssn
 
 variable {b : BlockId} {S k : Nat} {K : BlockKind}
@@ -103,9 +103,9 @@ theorem inner_dead {γo γi : Nat} {R : FAssn} {m : Mem} {r rF : Res} (hh : Hold
   have := (hu _ _ _ _ _ h3 ho).1
   omega
 
-end Zig.Full.NestedCX
+end Zig.NestedCX
 
 -- The regression and the rules it uses (axioms: propext, Classical.choice, Quot.sound only).
-#print axioms Zig.Full.NestedCX.nested_reset
-#print axioms Zig.Full.NestedCX.inner_dead
-#print axioms Zig.Full.Ghost.valid_led_change
+#print axioms Zig.NestedCX.nested_reset
+#print axioms Zig.NestedCX.inner_dead
+#print axioms Zig.Ghost.valid_led_change

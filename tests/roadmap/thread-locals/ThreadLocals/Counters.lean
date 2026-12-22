@@ -1,9 +1,9 @@
 import ThreadLocals.Gen
 import ZigLean.Simp
-import ZigLean.Sep.Full.ThreadTls
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.ThreadRest
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Thread.ThreadTls
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Thread.ThreadRest
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # Three threads, three counters: `twoCounters` over all schedules
@@ -20,7 +20,7 @@ starts at the initial value 7, and the concurrent increments do not race.
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`), as
 `Proofs/Threads/Disjoint.lean`, with the thread-local blocks owned by their threads
-(`ZigLean/Sep/Full/ThreadTls.lean`). Each thread's walk is one `fsym` call (`dispatch_spec`,
+(`ZigLean/Sep/Thread/ThreadTls.lean`). Each thread's walk is one `fsym` call (`dispatch_spec`,
 `main_spec`); what the protocol does at a step is a lemma about its invariant:
 
 - `main` owns its instance (block 0 of `mem0`, `cnt`) from the start (`FOwned.one` with the
@@ -37,7 +37,7 @@ The proof is in the full-state concurrent separation logic (`docs/sep-threads.md
   thread end is the one hand step (`kid_exit`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace ThreadLocals.Counters
 
@@ -461,10 +461,10 @@ theorem kid_exit {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {r r' rO : Re
     (fun m'' r'' ho' hq _ ht' => ?_)
   · rw [upd_self, hT]
     show (tlsDying [b] ⋆ u32At out A .stack bo 9) r'
-    refine Full.sep_mono_left (fun r₀ hx => ?_) (Full.sep_comm hp)
+    refine Zig.sep_mono_left (fun r₀ hx => ?_) (Zig.sep_comm hp)
     simp only [tlsDying]
-    refine Full.sep_emp.mpr
-      ⟨Ai, Enc.encode v, Full.sep_lift.mpr ⟨by simp [LawfulEnc.size_encode_u32], ?_⟩⟩
+    refine Zig.sep_emp.mpr
+      ⟨Ai, Enc.encode v, Zig.sep_lift.mpr ⟨by simp [LawfulEnc.size_encode_u32], ?_⟩⟩
     simpa only [gblk, LawfulEnc.size_encode_u32] using hx
   · rw [upd_upd] at ho'
     have h₁ : m''.threads = (m.setTls u #[(k, b)]).threads := by rw [ht', hth]; rfl
@@ -561,7 +561,7 @@ theorem inv_start {m : Mem} {r rO : Res} {a b : Ptr} {ka kb : BlockId} {Aa Ab Ac
   obtain ⟨rB, rMode, hdMode, rfl, hBlocks, _⟩ := hF
   have ho' := ho.give (t := 0) (by rw [hth]; decide) (by rw [upd_self]) hdMode
   rw [upd_upd] at ho'
-  have hAll : MainA B .pre _ := Full.sep_mono_right (fun _ h => Full.sep_comm h) hBlocks
+  have hAll : MainA B .pre _ := Zig.sep_mono_right (fun _ h => Zig.sep_comm h) hBlocks
   obtain ⟨rM, rK, hd, rfl, hM, hK⟩ := sep_assoc' hBlocks
   refine ⟨B, rM, rK, rfl, hd, hM, hK, ⟨_, by rw [ownOf_main]; exact ho'⟩, fun u _ _ _ _ hu => ?_,
     ⟨.pre, rsum rM rK, B, upd_self _ _ _, hB, hAll, by rw [hth]; rfl, fun u hu => ?_⟩,

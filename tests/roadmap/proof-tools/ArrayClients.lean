@@ -1,17 +1,17 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import Proofs.Slices.Gen
 
 /-!
 Two clients of whole-array ownership: the generated public bodies of
 `examples/slices/slices.zig`, walked by `fsym` with the array rules of
-`ZigLean/Sep/Full/Arr.lean` (`FTotalTriple.arr_load`, `FTotalTriple.arr_store`) and the pointer
+`ZigLean/Sep/Mem/Arr.lean` (`FTotalTriple.arr_load`, `FTotalTriple.arr_store`) and the pointer
 formation rule (`ptrProject_elemOf_of`). No generated body is copied or hand-replaced. These are
 sequential memory contracts; no new exporter/source correspondence qualification is claimed.
 -/
 
 namespace ProofTools.ArrayClients
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The pointer-index reader `at` returns the selected item and keeps the array. -/
 theorem at_array (p : Ptr) (xs : List (BitVec 32)) (i : BitVec 64)

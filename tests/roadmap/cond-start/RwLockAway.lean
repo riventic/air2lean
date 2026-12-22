@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.RwLockGhost
+import ZigLean.Sep.Sync.RwLockGhost
 
 /-!
 # A thread that waits at an unrelated futex, in the reader/writer lock's invariant
 
-`FRw.Base.mal` (`ZigLean/Sep/Full/RwLockBase.lean`) says where a reader (at `rd` or `rp`) `away` from
+`FRw.Base.mal` (`ZigLean/Sep/Sync/RwLockBase.lean`) says where a reader (at `rd` or `rp`) `away` from
 the outer mutex is at the semaphore's mutex. It once ranged over every thread.
 
 1. `foreign_away`: a thread in the futex queue at a key that is none of the lock's three (the two
@@ -19,9 +19,9 @@ the outer mutex is at the semaphore's mutex. It once ranged over every thread.
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound` (check.sh).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
-namespace Zig.Full.RwLockAwayCX
+namespace Zig.RwLockAwayCX
 
 variable {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
   {W : FRw γ X Y M L C S} {E : FClient X} {Sz : Nat} {K : BlockKind}
@@ -61,8 +61,8 @@ theorem reader_refused {G : ThreadId → γ} {rX : Res} {m : Mem} {u : ThreadId}
     (hL : L.ph (G u) = .away) : ¬ W.Base E Sz K G rX m := fun hu =>
   (hu.mal u hr hM).1 hL
 
-end Zig.Full.RwLockAwayCX
+end Zig.RwLockAwayCX
 
-#print axioms Zig.Full.RwLockAwayCX.foreign_away
-#print axioms Zig.Full.RwLockAwayCX.old_mal_excludes
-#print axioms Zig.Full.RwLockAwayCX.reader_refused
+#print axioms Zig.RwLockAwayCX.foreign_away
+#print axioms Zig.RwLockAwayCX.old_mal_excludes
+#print axioms Zig.RwLockAwayCX.reader_refused

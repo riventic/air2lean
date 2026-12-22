@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # A packed value's bits read back (`ZigLean/PackedLayout.lean`, ledger #packed-roundtrip)
@@ -19,7 +19,7 @@ translator writes them (`tests/golden/0.17.1/layout/Gen.lean`).
 
 namespace SepAuto.Packed
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 inductive Mode where
   | off

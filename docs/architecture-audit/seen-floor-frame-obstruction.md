@@ -143,7 +143,7 @@ destination memories. The approved helper/relation corrections are discharged
 from actual semantic steps by
 generic rules, without an extra client assumption or a separate proof mechanism.
 
-The existing `RestStep` (`Sep/Full/ThreadRest.lean:48–66`) also lacks both
+The existing `RestStep` (`Sep/Thread/ThreadRest.lean:48–66`) also lacks both
 seen transport and counter monotonicity. Its current `FOwned.restStep` consumer
 needs neither: the missing consumer is the proposed multi-waiter protocol
 stability. `Inv.frame` already obtains both from framed `FStepIn`. `Inv.other`
@@ -153,8 +153,8 @@ selected-position or append facts. Queue append, wake, woken and resume keep
 atomics, views and counter directly; location preparation and initialization
 need freshness evidence.
 
-There are two current `RestStep` producers: `Word.Op.rest` (`Full/Word.lean`)
-and `LockWord.Step.rest` (`Full/Lock.lean`). `Word.Op.current` identifies the
+There are two current `RestStep` producers: `Word.Op.rest` (`Sync/Word.lean`)
+and `LockWord.Step.rest` (`Sync/Lock.lean`). `Word.Op.current` identifies the
 actor with the destination current thread; abstract `LockWord.Step` has no such
 field. `RestStep` itself has no actor parameter and permits a current-thread
 change. Any approved use of existing `AMap` here must therefore identify the
@@ -171,7 +171,7 @@ must remain until that proof is checked.
 Task 01 has not landed a nonlegacy word-vocabulary split. Do not copy the WIP's
 new `Conc/WordSeen` import of the legacy `Conc/Word` into a new legacy user or
 move the ratchet's structural entries without the required approval. The
-existing `Sep/Full/Word` library is the starting point for placement analysis.
+existing `Sep/Sync/Word` library is the starting point for placement analysis.
 
 Task 07's source analysis identified another acceptance obligation for the
 Condition generalization: semaphore signaling occurs while its mutex is held,
@@ -205,7 +205,7 @@ CondImpl and Handoff client headers remain unchanged:
 | Handoff `U_frame` | Arbitrary frame → frame covers all three sync words | Both existing callers' `rest_box`/`frame_rest` |
 
 `Word.ownPos`, `Word.Fresh` and their actual-operation facts are reusable model
-vocabulary in `Sep/Full/Word`; there is no new relation, judgment, tactic, bridge,
+vocabulary in `Sep/Sync/Word`; there is no new relation, judgment, tactic, bridge,
 premise or legacy-layer API. Event's invariant now preserves Fresh. Its old
 one-waiter/HB fields remain in this foundation, as do Condition's singleton and
 newest-epoch restrictions. A callback receives conditional information it may
@@ -296,8 +296,8 @@ root was included, and the new definitions, changed records and fixture helpers
 are covered by checked closures. Only standard assumptions were used.
 
 The new facts have no registered legacy dependency except four summary
-projections: `Zig.Full.FEvent.MStep.nextMsg`, `Zig.Full.FEvent.MStep.atomics`,
-`Zig.Full.FCond.MStep.nextMsg` and `Zig.Full.FCond.MStep.atomics`. Their existing
+projections: `Zig.FEvent.MStep.nextMsg`, `Zig.FEvent.MStep.atomics`,
+`Zig.FCond.MStep.nextMsg` and `Zig.FCond.MStep.atomics`. Their existing
 `Word.Op` type contains `Zig.Conc.Word.BlkStep` (defined in `ZigLean.Conc.Word`)
 and `Zig.Conc.LocsKeep` (`ZigLean.Conc.LockBase`), through `Word.Op.mk`.
 These are real retained dependencies, not strict-zero roots or new legacy proof
@@ -313,7 +313,7 @@ the multi-waiter obligations.
 Source-only finding; no new multi-waiter counterexample has been kernel checked.
 The current single-waiter theorem is not alleged unsound.
 
-`FEvent.Inv.wake` (`ZigLean/Sep/Full/Event.lean:693`), `Fits.afterWake` (1133)
+`FEvent.Inv.wake` (`ZigLean/Sep/Sync/Event.lean:693`), `Fits.afterWake` (1133)
 and `wp_wake` (1299) accept only `1 ≤ c` as their count condition. Their proofs
 use `Inv.one` to show that every queued event waiter is selected. If the invariant
 admits two queued waiters, a wake of one followed by the sole setter's

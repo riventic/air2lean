@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym` on concurrent programs (`CTriple`, `docs/proof-automation.md`)
@@ -12,7 +12,7 @@ for an open function type the last arm is the environment's call, `Table.callOr`
 
 namespace SepAuto.Conc
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable {Tgt : Type}
 

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Core.Witness
 
 /-!
 # P09 spike: a kernel-checked invariant can be vacuous
@@ -23,7 +23,7 @@ instance. Nothing here is a judgment or a tactic; this file is not part of CI.
 
 namespace InvariantSynthesis.Vacuity
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 /-- An allocator invariant that no resource satisfies. -/
 def falseInv : FAllocInv where

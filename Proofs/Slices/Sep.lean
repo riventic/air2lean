@@ -1,6 +1,6 @@
 import Proofs.Slices.Gen
 import Proofs.Slices.Reverse
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Core.Cost
 
 /-!
 # Separation-logic proofs about `examples/slices/slices.zig`
@@ -8,7 +8,7 @@ import ZigLean.Sep.Full.Cost
 `bump` on the global counter, `copyWithin` with overlapping ranges, `fill`, and `reverse` (a loop
 with a separation invariant). Each spec is a total triple of the full-state logic (`FTotalTriple`):
 the run returns and the frame (the rest of the memory) stays unchanged. `fsym` walks the
-generated code with the library's array rules (`ZigLean/Sep/Full/Arr.lean`: items, item pointers,
+generated code with the library's array rules (`ZigLean/Sep/Mem/Arr.lean`: items, item pointers,
 `@memset`, `@memmove`); the `reverse` loop is `Slices.Reverse.loop`
 (`Proofs/Slices/Reverse.lean`: the invariant, the measure and the loop proof, stated once for
 every translation), whose two facts about the loop body `fsym` walks here. These are the proofs
@@ -17,7 +17,7 @@ case with its own translation. The strength log
 (`tests/roadmap/strength-log/ProofsSlices.lean`) gives back the legacy statements.
 -/
 
-open Slices Zig Zig.Full FAssn
+open Slices Zig FAssn
 
 /-- At program start, the memory owns the counter with the value 0, for every placement `σ`:
 the counter's address is only known to be 4-aligned. -/

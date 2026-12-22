@@ -1,5 +1,5 @@
 import PageThread
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 Creation admission from the translated PageAllocator's actual initial memory. The generic
@@ -9,7 +9,7 @@ only the generated layout and encoded null facts. It constructs no memory or res
 
 namespace AllocTranslated.PageAlloc
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 /-- The exact null hint required by creation, in the actual generated start memory. -/
 theorem fallocSpec.creation_input_at (_c : Ptr) (σ : Placement)
@@ -46,7 +46,7 @@ end AllocTranslated.PageAlloc
 
 namespace AllocTranslated.PageThread
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 /-- Both the context pointer and the caller's target type are visible contract arguments. -/
 def cAllocSpec.creationParameters : FAllocCreationParameters := ⟨[0, 1], []⟩

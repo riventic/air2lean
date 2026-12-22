@@ -1,5 +1,5 @@
 import ZigLean.Env.Linux
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import EnvStd16.Gen
 
 /-!
@@ -15,12 +15,12 @@ proofs are the same for both versions.
 The statements are total triples of the full-state logic over the host fragment `hostOwn H`
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
 ENV-01's contract. `fsym` walks the generated code with the library's host rules
-(`ZigLean/Sep/Full/EnvHost.lean`: one case per answer of the host) and this program's
+(`ZigLean/Sep/Os/EnvHost.lean`: one case per answer of the host) and this program's
 `os.linux.errno` facts (`errno_ok`, `errno_err`).
 -/
 
 namespace EnvStd16.Proofs
-open Zig Zig.Env Zig.Env.Linux Zig.Full Zig.Full.FAssn
+open Zig Zig.Env Zig.Env.Linux Zig.FAssn
 
 theorem errno_err (e : IoError) :
     os_linux_errno (errReturn e) = pure ⟨BitVec.ofNat 16 (errno e)⟩ := by

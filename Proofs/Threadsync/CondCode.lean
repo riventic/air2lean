@@ -1,12 +1,12 @@
 import Proofs.Threadsync.Deadline
-import ZigLean.Sep.Full.ThreadCond
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Std.ThreadCond
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `Thread.Condition` (`FutexImpl`) is a condition (`CondImpl`), once for every program
 
 The generic part of `Thread.Condition`'s proof: the futex-epoch condition of
-`ZigLean/Sep/Full/Cond.lean` on bits, walked over `ThreadCondCode` (`ZigLean/Sep/Full/ThreadCond.lean`),
+`ZigLean/Sep/Sync/Cond.lean` on bits, walked over `ThreadCondCode` (`ZigLean/Sep/Std/ThreadCond.lean`),
 so the walk names no translation. `wait` (with no timeout; its `Deadline` block is on the waiter's
 stack, allocated while it holds the mutex and freed after it locked it again:
 `Proofs/Threadsync/Deadline.lean`, `FCond.wp_liftPart`), `signal` (`wake(.one)`) and `broadcast`
@@ -22,10 +22,10 @@ program discharges it for its target and instantiates `ThreadCondCode.impl` (`Th
 `Proofs/Threadsync/CondCases.lean`).
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
+open Zig Zig.Conc Zig.FAssn Zig.Conc.Proto
 open Threadsync (DPart bsD bsD_size dload dstore)
 
-namespace Zig.Full.ThreadCondCode
+namespace Zig.ThreadCondCode
 
 variable {Tgt : Type} (X : ThreadCondCode Tgt)
 
@@ -273,7 +273,7 @@ end wake
 /-! ## `wait`
 
 The waiter's ghost values (`gD`, `gRD`) and their rules are the library's
-(`ZigLean/Sep/Full/ThreadCond.lean`). -/
+(`ZigLean/Sep/Std/ThreadCond.lean`). -/
 
 /-- `Deadline.wait`'s call of `Thread.Futex.wait(epoch, e)` by the registered waiter whose part
 `r` admits the `timespec` block (`stackPre 24`; `FutexWaitCode.wait_wp`): on Linux the block's
@@ -692,4 +692,4 @@ def impl : CondImpl Tgt where
   signal_wp_resource hC := X.signal_wp_resource hwake hC.toFits
   broadcast_wp_resource hC := X.broadcast_wp_resource hwake hC.toFits
 
-end Zig.Full.ThreadCondCode
+end Zig.ThreadCondCode

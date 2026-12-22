@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Core.Init
 
 /-! O-H / STK-01 regression: a stack block without room in the address space.
 
@@ -8,12 +8,12 @@ STK-01). Partial triples read that outcome as they read a run that does not term
 triple excludes it, so a total statement that allocates needs room. No assertion states that room
 yet (the stack-depth resource, `sp` tokens from `Mem.withStack`, will); until then such a
 statement is partial and takes the start-memory run premise of `FTriple.run_init_ok`
-(`ZigLean/Sep/Full/Init.lean`). Checked: (1) the run's outcome, (2) no total triple, not even at
+(`ZigLean/Sep/Core/Init.lean`). Checked: (1) the run's outcome, (2) no total triple, not even at
 program start (the memory without room is a start memory), (3) the outcome is the differential
 harness's `stack_overflow` (`Zig.Error.stackOverflow`, `tests/diff/Outcome.lean` `errorKind`,
 `scripts/diff-report.py`). -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A placement whose address space ends at 4096: no block fits. -/
 def noRoom : Placement := { propose := fun _ => none, addrLimit := 4096 }

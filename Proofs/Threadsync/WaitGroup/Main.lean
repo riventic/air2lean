@@ -1,6 +1,6 @@
 import Proofs.Threadsync.WaitGroup.Start
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.WordNewest
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Sync.WordNewest
 
 /-!
 # `main`'s steps in `waitGroup`'s protocol
@@ -10,7 +10,7 @@ Once for every version: `main`'s RMWs at the group's state (`startMany`'s `add(4
 in `Read` and its joins in `Join`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

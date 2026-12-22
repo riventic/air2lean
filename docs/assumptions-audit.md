@@ -314,8 +314,8 @@ never runs in the process that writes the report
 own modules, compiled into the program, have run their initializers; they are the tool. Each
 module is held once. The `#assurance_audit` command this replaces ran in a `lean` process whose
 header had already imported the extractor's closure (the whole of `Lean` and the
-`ZigLean.Sep.Full` claim heads), and a second import copies a module already mapped at its base
-address. Measured on the remote build host (2026-11-04), auditing `ZigLean.Sep.Full.Triple`
+`ZigLean.Sep` claim heads), and a second import copies a module already mapped at its base
+address. Measured on the remote build host (2026-11-04), auditing `ZigLean.Sep.Core.Triple`
 with `--all-declarations` (121 checked theorems, the same report either way): the largest process
 of the audit fell from 3783 MiB to 1661 MiB, and the run took 50.9 s instead of 44.3 s (one
 warm run each, on a loaded host).

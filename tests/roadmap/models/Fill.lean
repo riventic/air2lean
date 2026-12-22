@@ -1,5 +1,5 @@
 import ZigLean.External
-import ZigLean.Sep.Heap
+import ZigLean.Sep.Base.Heap
 import ZigLean.Conc.Logic
 
 /-! A buffer-filling external with a declared write footprint (E01). `fill`, `contract`,

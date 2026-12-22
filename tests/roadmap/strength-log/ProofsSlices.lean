@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Proofs.Slices.Sep
 
 /-!
-Strength log of `Proofs/Slices` (`ZigLean/Sep/Full/Strength.lean`; deleted with the legacy logic):
+Strength log of `Proofs/Slices` (`ZigLean/Sep/Core/Strength.lean`; deleted with the legacy logic):
 each migrated triple gives back its legacy statement on every `Mem.FSeqPlain` memory (no stack
 budget, which the legacy logic does not have), total instead of partial (the legacy `bump_spec`, `copyWithin_spec`, `fill_sep` and `reverse_spec` were
 `Triple`s). No precondition delta. `counter_init` is unchanged (a statement about `mem0`).
@@ -11,7 +11,7 @@ Each statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/T
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn Slices
+open Zig Zig.FAssn Zig.Assn Slices
 
 namespace StrengthLog.ProofsSlices
 

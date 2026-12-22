@@ -1,7 +1,7 @@
 import AllocFba.Wrappers
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # The translated FBA client in the full-state logic
@@ -17,7 +17,7 @@ the client's own 24-byte frame and, behind it, for the slot of the wrappers it c
 start memory.
 -/
 
-open Zig Zig.Full Zig.Witness Zig.Full.FAssn AllocFba AllocFba.Gen AllocFba.FBA
+open Zig Zig.Witness Zig.FAssn AllocFba AllocFba.Gen AllocFba.FBA
 
 namespace AllocFba.Client
 

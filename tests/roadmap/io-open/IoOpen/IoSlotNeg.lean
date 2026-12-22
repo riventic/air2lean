@@ -16,7 +16,7 @@ where the change is (`check.sh` runs this file and checks each failure's message
 
 namespace IoOpen.IoSlotNeg
 
-open Zig Zig.Full Zig.Full.FAssn IoOpen.IoSlot IoOpen.IoSlotSpec
+open Zig Zig.FAssn IoOpen.IoSlot IoOpen.IoSlotSpec
 
 variable [Ext]
 

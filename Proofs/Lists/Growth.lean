@@ -1,5 +1,5 @@
 import ZigLean.Loop
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Growth of a full u32 list
@@ -11,7 +11,7 @@ by one. A case must prove the exact result of its translated function on those i
 
 namespace Lists.Append
 
-open Zig Zig.Full
+open Zig
 
 /-- The capacity a full list of `n - 1` items asks for when it grows to `n` items: at least `n`
 (for a word `n > 0`), a word, and within half the length and `init_capacity` (32 `u32` items) of
@@ -65,7 +65,7 @@ theorem Code.step (G : Code) {P : FAssn} (c n : BitVec 64) (h : n.toNat = c.toNa
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (G.lt _)]
   rw [G.run c n h]
   exact (FTotalTriple.ret (Q := fun g : BitVec 64 => ⟪g.toNat = G.growTo n.toNat ∧ n.toNat ≤ g.toNat⟫ ⋆ P)
-    _).pre fun _ hp => Full.sep_lift.mpr ⟨⟨hv, by rw [hv]; exact G.grows _ (by omega) n.isLt⟩, hp⟩
+    _).pre fun _ hp => Zig.sep_lift.mpr ⟨⟨hv, by rw [hv]; exact G.grows _ (by omega) n.isLt⟩, hp⟩
 
 theorem bump_safe (x : BitVec 64) : ¬ (x / 2#64).uaddOverflow 32#64 = true := by
   have hd : (x / 2#64).toNat = x.toNat / 2 := by simp [BitVec.toNat_udiv]
@@ -104,7 +104,7 @@ theorem loop_step {σ ε : Type} (mk : BitVec 64 → σ) (ret : BitVec 64 → ε
       Zig.addSat false c (c / 2#64 + 32#64) := by
     rw [hn]
     exact (value c).symm
-  rw [Zig.loop_run, hb hle, hv]
+  rw [Zig.M.loop_run, hb hle, hv]
   simp [ha]
 
 end Growth

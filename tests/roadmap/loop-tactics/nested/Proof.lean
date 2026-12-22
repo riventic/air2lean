@@ -1,7 +1,7 @@
 import Nested.Inv
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Tick
-import ZigLean.Sep.Full.TSum
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Inv.TSum
 
 /-!
 # A translated nested loop in the full-state logic
@@ -28,7 +28,7 @@ Its strength log (the legacy total triple on every `Mem.FSeqPlain` memory, the s
 -/
 
 namespace Nested.Proof
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `pairs` adds `0 + 1 + … + (n - 1)` to `*acc`, under the premise that the sum fits; its steps
 run in the plain mode. -/

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Open interfaces (docs/interfaces.md): calls through a `std.mem.Allocator`, a `std.Random` or
-# E02's `Visitor` callback that the caller passes in. Needs a built translator and `lake build ZigLean ZigLean.Sep.Full.Wrappers
-# ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Block ZigLean.Sep.Full.AutoPrim
-# ZigLean.Sep.Full.Typed ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region ZigLean.Sep.Full.SentinelBuf`;
+# E02's `Visitor` callback that the caller passes in. Needs a built translator and `lake build ZigLean ZigLean.Sep.Alloc.Wrappers
+# ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.Auto ZigLean.Sep.Mem.Block ZigLean.Sep.Fsym.AutoPrim
+# ZigLean.Sep.Mem.Typed ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region ZigLean.Sep.Alloc.SentinelBuf`;
 # runs no compiler. Every Zig version's exports translate under the registries and elaborate; the
 # 0.17.1 translations are the retained ones byte for byte, and the proofs over each version's
 # translations (Interfaces/*Spec.lean) check, with the standard axioms only, as do the refutations

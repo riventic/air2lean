@@ -128,7 +128,7 @@ PY
 
 # The proofs are total triples walked by `fsym` (the framework's one import, and the counted
 # loop rule for `putc`'s polling loop).
-lake build ZigLean ZigLean.Sep.Full.AutoAll ZigLean.Sep.Full.Cost
+lake build ZigLean ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Cost
 lean_path="$(lake env printenv LEAN_PATH)"
 for module in DeviceEffects DeviceAsm; do
   lake env lean -R "$work/base" -o "$work/base/$module/Gen.olean" "$work/base/$module/Gen.lean"

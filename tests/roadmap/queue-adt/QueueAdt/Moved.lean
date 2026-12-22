@@ -3,7 +3,7 @@
 
 The prefixes of `items` that the shifting array's `push` and `pop` read and write
 (`QueueAdt/Shift.lean`); the cells during `pop`'s moves are the library's item-move family
-(`Zig.Full.arrMove`, `ZigLean/Sep/Full/ArrMove.lean`).
+(`Zig.arrMove`, `ZigLean/Sep/Inv/ArrMove.lean`).
 
 * `take_eq_cons`: a full prefix is the front and the rest;
 * `take_set_succ`: a `push` writes the cell after the items.

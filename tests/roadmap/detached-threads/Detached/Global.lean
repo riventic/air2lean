@@ -1,9 +1,9 @@
 import Detached.Gen
 import ZigLean.Conc.Detach
-import ZigLean.Sep.Full.ThreadOwned
-import ZigLean.Sep.Full.ThreadTls
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Thread.ThreadOwned
+import ZigLean.Sep.Thread.ThreadTls
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # A detached worker that owns a global, on the translated code (C07)
@@ -19,7 +19,7 @@ fuel, in an environment where a spawn succeeds:
   join edge) (`detachGlobal_result`).
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`), as
-`Proofs/Detach/Worker.lean`, over the translated code: `main` owns both globals from the start
+`Proofs/Models/Detach/Worker.lean`, over the translated code: `main` owns both globals from the start
 (`FOwned.one` with the start memory's globals, `initRes_holds_plain`) and hands `slot` (block 1)
 to the worker at the spawn (`FOwned.fork`); the worker stores into the block it owns (one `fsym`
 walk) and keeps it: a detached thread is never joined, so its part never returns.
@@ -27,7 +27,7 @@ The negative side (a detached reader of a stack local whose frame exits, a join 
 is in `Witness.lean`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Conc.Detach Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.Conc.Detach Zig.FAssn
 
 namespace Detached.Global
 

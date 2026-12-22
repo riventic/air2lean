@@ -136,7 +136,7 @@ DEFINITION_BEFORE = re.compile(r"\b(?:def|abbrev|opaque|theorem|instance)\s+$")
 
 # The legacy logic is deleted (docs/legacy-retirement.md); the patterns stay so that none of it
 # comes back. The modules of the legacy concurrent chain are listed by name. The modules of the
-# legacy sequential logic (`ZigLean/Sep` outside `Full/`) are not: `ZigLean/Sep` is the directory
+# legacy sequential logic are not: `ZigLean/Sep` is the directory
 # of the one logic, and a module there may carry a name the legacy logic had (`Triple`, `Loop`,
 # `Block`, …). A legacy triple that came back would be named (`LEGACY_NAMES`) and would be a new
 # judgment.
@@ -347,7 +347,7 @@ def scan_file(path, text):
             legacy = f"imports {module}"
             break
     if legacy is None:
-        # Names are declarations and uses; an `import …Full.Triple` line names a module.
+        # Names are declarations and uses; an `import …Core.Triple` line names a module.
         m = LEGACY_NAMES.search(IMPORT_LINE.sub("", strip_comments_and_strings(text)))
         legacy = f"names {m.group(1)}" if m else None
     return judgments, tactics, legacy

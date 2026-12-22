@@ -1,8 +1,8 @@
 import Proofs.Threadsync.WaitGroup.Protocol
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.WPSteps
-import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Thread.WPSteps
+import ZigLean.Sep.Sync.LockSteps
 
 /-!
 # The start of `waitGroup`'s protocol
@@ -15,7 +15,7 @@ the lock (`FLock.Inv.make`). The event starts with every thread out of its code
 `Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

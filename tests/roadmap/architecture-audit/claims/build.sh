@@ -15,8 +15,8 @@ export LEAN_PATH="$repo_root/tests/roadmap/.lake/build/lib/lean"
 # The audits below share their kernel replays of identical Lake-built oleans (this build only).
 replay_cache=$out/replay-cache.json
 rm -f "$replay_cache"
-# Separate audits: Shadow declares its own Zig.Full.FTotalTriple, exactly as a project contract
-# audited alone with --module, and ShadowWithin its own Zig.Full.FTTotalTriple. The audit environment
+# Separate audits: Shadow declares its own Zig.FTotalTriple, exactly as a project contract
+# audited alone with --module, and ShadowWithin its own Zig.FTTotalTriple. The audit environment
 # imports the registered claim heads (tools/Assurance.lean), so both audits must fail with a
 # name clash; their stderr is kept.
 # Unchecked and Universal are audited apart because kernel replay (S1) rejects them and so

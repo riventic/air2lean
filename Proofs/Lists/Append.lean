@@ -15,7 +15,7 @@ proved contract.
 The instance (between the `case instances` markers) proves the per-function contracts of
 `AppendCode.lean` on this translation's generated code: `fsym` walks it with the allocator calls
 (`remap_spec`, `alignedAlloc_spec`, `free_spec`), the slice rules of
-`ZigLean/Sep/Full/Slice.lean` and the growth rule `growStep` as its rules. The golden Linux Open
+`ZigLean/Sep/Mem/Slice.lean` and the growth rule `growStep` as its rules. The golden Linux Open
 cases (`Proofs/Lists/AppendCases.lean`) are generated from that text
 (`scripts/gen-integrity.py write-instances`); the growth code and its rule, whose statement is the
 translation's call, stay before the markers (Zig 0.15.2 grows a full list from its capacity, later
@@ -33,7 +33,7 @@ versions from the new length: `Proofs/Lists/GrowthCases.lean`).
 
 namespace Lists.Append
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.ArrayList
+open Zig Zig.FAssn Lists.Open Lists.Alloc Lists.ArrayList
 
 /-! The growth code is this translation's `growCapacity(minimum)` (Zig 0.16.0 and later; Zig
 0.15.2's `growCapacity(current, minimum)` is its case's, `Growth.linux0152` in
@@ -107,7 +107,7 @@ theorem append_pos_cap :
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
 
--- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
+-- the store of `v` at item `0` of a new buffer (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 theorem append_zero_cap :
     AppendZero env mem_Allocator.mk hdrVal growthCode.growTo array_list_Aligned_u32_null_append := by

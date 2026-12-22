@@ -1,12 +1,12 @@
-import Proofs.Cancel.Spurious
-import Proofs.Cancel.Client
+import Proofs.Models.Cancel.Spurious
+import Proofs.Models.Cancel.Client
 
 /-!
 # C05 sampled schedules: spurious returns and cancelation
 
 Every oracle prefix of `bits` binary choices (then option 0) is run for each client, with the
 hand instance of `std.Io`'s futex slots (`IoFutexImpl.hand`). These are bounded samples; the
-all-schedules statements are `Proofs/Cancel/Group.lean` (for every implementation of the futex
+all-schedules statements are `Proofs/Models/Cancel/Group.lean` (for every implementation of the futex
 contract) and the rebuilt std sync proofs.
 
 - `waitOnce` (no recheck) gives `0` under some sampled schedule and `1` under another.

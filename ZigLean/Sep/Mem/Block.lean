@@ -1,0 +1,695 @@
+import ZigLean.Sep.Core.Claims
+import ZigLean.Sep.Core.Logic
+import ZigLean.Sep.Mem.Ops
+import ZigLean.Sep.Fsym.AutoAttr
+import ZigLean.Sep.Thread.ThreadStep
+import ZigLean.Mem.AllocLemmas
+
+/-!
+# Blocks in the full-state logic (`docs/proof-framework.md`, library `Mem/Block`)
+
+Step rules for `fsym` about making and ending blocks:
+
+* `FTotalTriple.free`: `free` of a whole block (its bytes and its full extent `bext`) returns and
+  leaves nothing (total).
+* `FTriple.alloc`, `FTriple.allocStack`: a new block of `size > 0` bytes: its bytes (undefined),
+  its full extent and a nonzero aligned address (`Mem.allocAddr_pos`: a null test of the
+  block's pointer is decided). These are partial: `alloc` throws `.stackOverflow`
+  when there is no room (`Mem.allocOk`: the address space, and for a stack block of a thread
+  with a budget its reserve; premise STK-01), which a partial triple counts as no result. A
+  total stack push needs the room as a resource of the precondition: the stack token `sp` of a
+  thread with a budget (`Core/Stack`, `FTotalTriple.allocStack_sp`).
+
+The rules are proved on `Holds` directly (no legacy lifting): `Holds.push` (the memory with a new
+live block pushed holds its live bytes and full extent, `pushRes`, with the same frame) and
+`Holds.free` (the memory with a block ended holds nothing more, from its live bytes and full
+extent). The page mappings (`Os/Mmap.lean`: `mmap`, `munmap` of a whole mapping, a moving
+`mremap`) use the same two steps. Each rule
+is also a thread rule with no copy of its own: `fsym` applies the sequential rule in a thread
+with the step's locality (`FTTriple.ofSeq`, the providers `ThreadLocal.alloc`, `ThreadLocal.free_of`
+of `Fsym/AutoThread.lean`), and a term-level bridge takes the step as `(by fsym : FTTriple P _ _)`
+(the post of one step is its rule's, `Auto.stepPost`).
+-/
+
+namespace Zig
+
+open FAssn
+
+/-! ## Making a block (native) -/
+
+/-- The live bytes after `alloc`: the new block's undefined bytes, and the old ones. -/
+theorem afterAlloc_heap (m : Mem) (kind : BlockKind) (size align : Nat) (l : Loc) :
+    (m.afterAlloc kind size align).heap l =
+      if l.1 = m.blocks.size ∧ l.2 < size ∧ kind.mappedLo ≤ l.2 then
+        some ⟨.undef, m.allocAddr kind size align, size, kind⟩
+      else m.heap l := by
+  obtain ⟨x, y⟩ := l
+  by_cases hx : x = m.blocks.size
+  · subst hx
+    have hn : m.heap (m.blocks.size, y) = none := by simp [Mem.heap]
+    rw [hn]
+    simp only [Mem.heap, Mem.afterAlloc, Array.getElem?_push_size, true_and, Array.size_replicate]
+    by_cases hc : y < size ∧ kind.mappedLo ≤ y
+    · rw [dite_eq_left hc, ite_eq_left hc]; simp
+    · rw [dite_eq_right hc, ite_eq_right hc]
+  · simp only [Mem.heap, Mem.afterAlloc, Array.getElem?_push, hx, ↓reduceIte, false_and]
+
+/-! What `alloc` adds and keeps, for a walk whose facts name the memory after it
+(`m.afterAlloc …`): one block more; the threads, their clocks and the thread protocol's state
+stay. The `WP` walk normalizes its facts and side goals with them (`wpHypCtxBase`,
+`Fsym/Auto.lean`): the pointer of the next allocation, a step's thread count. -/
+
+theorem afterAlloc_blocks_size (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).blocks.size = m.blocks.size + 1 := by simp [Mem.afterAlloc]
+
+theorem afterAlloc_threads (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).threads = m.threads := rfl
+
+theorem afterAlloc_current (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).current = m.current := rfl
+
+theorem afterAlloc_clocks (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).clocks = m.clocks := rfl
+
+theorem afterAlloc_footprint (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).footprint = m.footprint := rfl
+
+theorem afterAlloc_atomics (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).atomics = m.atomics := rfl
+
+theorem afterAlloc_waiters (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).waiters = m.waiters := rfl
+
+theorem afterAlloc_woken (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).woken = m.woken := rfl
+
+theorem afterAlloc_groups (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).groups = m.groups := rfl
+
+/-- The resource of a new live block `b` in state `nb`: its live bytes (from its mapping start,
+as `Mem.heap` shows them) and its full extent. -/
+def pushRes (b : BlockId) (nb : Block) : Res :=
+  ⟨fun l => if h : l.1 = b ∧ l.2 < nb.bytes.size ∧ nb.kind.mappedLo ≤ l.2 then
+      some ⟨⟨nb.bytes[l.2]'h.2.1, nb.addr, nb.bytes.size, nb.kind⟩, none⟩ else none,
+    Know.none, Ghost.exts (extOne b nb.bytes.size nb.kind)⟩
+
+/-- **A new block** (`alloc`, `mmap`, a moved `mremap`): the memory with the live block `nb`
+pushed holds its live bytes and full extent (`pushRes`) with the same frame. The frame has no byte
+of the block and no claim on it: it did not exist. The push keeps the counter cell's authority
+(`MemAuth.Keep`: the block lies clear of every stack reserve, `MemAuth.Keep.push`). -/
+theorem Holds.push {m : Mem} {r rF : Res} (hh : Holds m r rF) (hr : emp r) {nb : Block}
+    (hl : nb.live = true) (hlo : nb.kind.mappedLo < nb.bytes.size)
+    (hk : MemAuth.Keep m { m with blocks := m.blocks.push nb }) :
+    Holds { m with blocks := m.blocks.push nb } (pushRes m.blocks.size nb) rF := by
+  obtain ⟨hr0, -, hrg⟩ := hr
+  obtain ⟨b, hbe⟩ : ∃ b, b = m.blocks.size := ⟨_, rfl⟩
+  rw [← hbe]
+  have hget : ∀ x, ({ m with blocks := m.blocks.push nb } : Mem).blocks[x]? =
+      if x = b then some nb else m.blocks[x]? := fun x => by
+    simp only [Array.getElem?_push]; by_cases hx : x = b <;> simp [hx, hbe]
+  have hnone : m.blocks[b]? = none := by simp [hbe]
+  -- the frame's bytes and claims are on old blocks
+  have hFb : ∀ l fc, rF.heap l = some fc → l.1 ≠ b := fun l fc hl e => by
+    obtain ⟨blk, hb, -⟩ := hh.swap.block (b := l.1) (x := l.2) hl
+    rw [e, hnone] at hb; cases hb
+  have hok : Ghost.Ok (Ghost.exts fun _ => none) rF.gh := by
+    rw [Ghost.exts_none, ← hrg]; exact hh.ghost.1
+  have hdorm : (rF.gh.extent b).Dormant rF.gh.ls := by
+    have hv := hok.1.2.1 b
+    rw [show ((Ghost.exts fun _ => none).add rF.gh).extent b = rF.gh.extent b by simp,
+      Ghost.ls_exts_add] at hv
+    refine ECell.dormant_of_not_claims (fun hc => ?_) hv.2.2
+    have ht := hh.ghost.2.1 b
+    rw [hrg, Ghost.unit_add] at ht
+    rcases hc with ⟨S, K, h⟩ | ⟨k, h⟩
+    · obtain ⟨blk, hb, -⟩ := ht.1 S K h; rw [hnone] at hb; cases hb
+    · obtain ⟨blk, hb, -⟩ := ht.2 k h; rw [hnone] at hb; cases hb
+  -- the shares are the frame's, all on old blocks
+  have hm : SMatch m (r.heap ∪ rF.heap)
+      ((Ghost.exts (extOne b nb.bytes.size nb.kind)).add rF.gh).share :=
+    hh.heap.reShare (by rw [hrg]; exact Ghost.share_add₂ rfl rfl)
+  have hSb : ∀ l : Loc, l.1 = b →
+      SCells ((Ghost.exts (extOne b nb.bytes.size nb.kind)).add rF.gh).share l = none :=
+    fun l hc => Classical.byContradiction fun hs => hm.share_live hs (by
+      obtain ⟨x, y⟩ := l; simp only at hc; subst hc; simp [Mem.heap, hnone])
+  refine ⟨fun l => ?_, ⟨⟨fun l => ?_, fun l fc hfc => ?_⟩, fun l => ?_, hm.total⟩, Know.sub_none _,
+    hh.knowF.trans (KMono.push rfl), ⟨Ghost.ok_exts_change hok fun x hx => ?_, fun x => ?_, ?_,
+      by have := hh.ghost.2.2.2.keep hk; rw [hrg] at this; simpa [pushRes] using this⟩⟩
+  · -- disjoint: the frame has no byte of `b`
+    by_cases hc : l.1 = b
+    · right
+      cases e : rF.heap l with
+      | none => rfl
+      | some fc => exact absurd hc (hFb l fc e)
+    · left; simp only [pushRes]; rw [dif_neg fun h => hc h.1]
+  · -- the cells up to `Cell.norm`
+    rw [Mem.heap_push, ← hbe]
+    simp only [FHeap.union_apply, pushRes, hl, true_and]
+    by_cases hc : l.1 = b
+    · have hFn : rF.heap l = none := by
+        cases e : rF.heap l with
+        | none => rfl
+        | some fc => exact absurd hc (hFb l fc e)
+      rw [if_pos hc, hFn, hSb l hc, Option.or_none, Option.or_none]
+      by_cases hc' : l.2 < nb.bytes.size ∧ nb.kind.mappedLo ≤ l.2
+      · rw [dif_pos hc', dif_pos ⟨hc, hc'⟩]; rfl
+      · rw [dif_neg hc', dif_neg fun h => hc' h.2]; rfl
+    · rw [if_neg hc, dif_neg fun h => hc h.1, Option.none_or]
+      have := hm.whole.1 l
+      simp only [FHeap.union_apply, hr0, FHeap.empty, Option.none_or] at this
+      exact this
+  · -- tags: the new cells have none, the frame's and the shares' are as before
+    simp only [FHeap.union_apply, pushRes] at hfc
+    split at hfc
+    · simp only [Option.some_or, Option.some.injEq] at hfc; subst hfc; trivial
+    · exact hm.whole.2 l fc (by simpa [FHeap.union_apply, hr0, FHeap.empty] using hfc)
+  · -- no share on a byte of the new block or of the frame
+    by_cases hc : l.1 = b
+    · exact .inr (hSb l hc)
+    · rcases hm.apart l with e | e
+      · left
+        simp only [FHeap.union_apply, pushRes, hr0, FHeap.empty, Option.none_or] at e ⊢
+        rw [dif_neg fun h => hc h.1, Option.none_or]; exact e
+      · exact .inr e
+  · -- the frame has no claim on the new block
+    have : x = b := Classical.byContradiction fun hne => by simp [extOne, hne] at hx
+    subst this; exact hdorm
+  · -- the extent claims hold in the new memory
+    show ECell.TrueIn _ _ _ _
+    simp only [pushRes]
+    rw [Ghost.ls_exts_add]
+    have ht := hh.ghost.2.1 x
+    rw [hrg, Ghost.unit_add] at ht
+    by_cases hx : x = b
+    · rw [hx]
+      rw [show ((Ghost.exts (extOne b nb.bytes.size nb.kind)).add rF.gh).extent b =
+        (ECell.auth1 nb.bytes.size nb.kind Frac.one).add (rF.gh.extent b) by
+          simp [Ghost.add, Ghost.exts, extOne]]
+      refine ⟨fun S' K' hp' => ?_, fun k hk' => ?_⟩
+      · simp only [ECell.add, hdorm.1, Nat.add_zero, ECell.auth1] at hp'
+        split at hp'
+        · rename_i he; simp only [Prod.mk.injEq] at he; obtain ⟨rfl, rfl⟩ := he
+          exact ⟨nb, by rw [hget, if_pos rfl], hl, rfl, rfl, hlo⟩
+        · cases hp'
+      · rw [hdorm.req_auth1 hk']
+        exact ⟨nb, by rw [hget, if_pos rfl], hl, Nat.zero_le _, hlo⟩
+    · rw [show ((Ghost.exts (extOne b nb.bytes.size nb.kind)).add rF.gh).extent x = rF.gh.extent x by
+        simp [Ghost.add, Ghost.exts, extOne, hx]]
+      refine ⟨fun S' K' hp' => ?_, fun k hk' => ?_⟩
+      · obtain ⟨blk, hb, rest⟩ := ht.1 S' K' hp'
+        exact ⟨blk, by rw [hget, if_neg hx]; exact hb, rest⟩
+      · obtain ⟨blk, hb, rest⟩ := ht.2 k hk'
+        exact ⟨blk, by rw [hget, if_neg hx]; exact hb, rest⟩
+  · -- no byte claim on a block not yet made
+    have hc := ClFresh.frame (hrg ▸ hh.ghost.2.2.1 : ClFresh m (Ghost.unit.add rF.gh))
+    exact (hc.mono (by simp)).congr (Ghost.exts_add_cl _ _)
+
+/-- A new block's resource (`pushRes`) is its live bytes from its mapping start and its full
+extent. -/
+theorem pushRes_up (b : BlockId) (nb : Block) :
+    (up (bytesAt ⟨some b, (nb.kind.mappedLo : Int)⟩ nb.addr nb.bytes.size nb.kind
+        (nb.bytes.extract nb.kind.mappedLo nb.bytes.size)) ⋆ bext b nb.bytes.size nb.kind)
+      (pushRes b nb) := by
+  refine ⟨⟨(pushRes b nb).heap, Know.none, Ghost.unit⟩,
+    ⟨FHeap.empty, Know.none, Ghost.atExt b (ECell.auth1 nb.bytes.size nb.kind Frac.one)⟩,
+    FHeap.disjoint_empty _, ?_, ⟨⟨b, rfl, by simp, fun l => ?_⟩, rfl, rfl⟩, rfl, rfl, rfl⟩
+  · simp only [pushRes, FHeap.union_empty, Know.union_none, Ghost.unit_add, Ghost.exts_extOne]
+  · obtain ⟨x, y⟩ := l
+    simp only [FHeap.erase, pushRes, Int.toNat_natCast, Array.size_extract, Nat.min_self]
+    by_cases hc : x = b ∧ y < nb.bytes.size ∧ nb.kind.mappedLo ≤ y
+    · rw [dif_pos hc, if_pos ⟨hc.1, hc.2.2, by omega⟩]
+      simp only [Option.map_some, Option.some.injEq, Cell.mk.injEq, and_true]
+      rw [Array.getElem!_eq_getD, Array.getD_eq_getD_getElem?, Array.getElem?_extract]
+      simp [show nb.kind.mappedLo + (y - nb.kind.mappedLo) = y by omega,
+        show y - nb.kind.mappedLo < nb.bytes.size - nb.kind.mappedLo by omega,
+        Array.getElem?_eq_getElem hc.2.1]
+    · rw [dite_eq_right_iff.mpr fun h => absurd h hc,
+        ite_eq_right_iff.mpr fun h => absurd ⟨h.1, by omega, h.2.1⟩ hc]; rfl
+
+/-- A block kind that no stack budget charges (every kind but `.stack`). -/
+theorem _root_.Zig.Mem.stackBudget?_of_ne {m : Mem} {kind : BlockKind} (hks : kind ≠ .stack) :
+    m.stackBudget? kind = none := by
+  cases kind <;> first | rfl | exact absurd rfl hks
+
+/-- The block that `alloc` makes (`Mem.afterAlloc`). -/
+def _root_.Zig.Mem.allocBlock (m : Mem) (kind : BlockKind) (size align : Nat) : Block :=
+  { bytes := Array.replicate size .undef, align := align, kind := kind, live := true,
+    addr := m.allocAddr kind size align }
+
+/-- **A new block from `alloc`** that no stack budget charges (`size > 0`, a kind without a mapping
+start): the memory after it holds the new block's bytes and full extent. The block lies clear of
+every reserve and no stack state changes (`MemAuth.Keep`). -/
+theorem Holds.alloc {m : Mem} {r rF : Res} {kind : BlockKind} {size align : Nat}
+    (hh : Holds m r rF) (hp : emp r) (hkm : m.stackBudget? kind = none) (hk : kind.mappedLo = 0)
+    (hpos : 0 < size) :
+    Holds (m.afterAlloc kind size align) (pushRes m.blocks.size (m.allocBlock kind size align)) rF :=
+  Holds.congrMem (m := { m with blocks := m.blocks.push (m.allocBlock kind size align) }) rfl rfl
+    (hh.push hp rfl (by simp [Mem.allocBlock, hk, hpos])
+      (MemAuth.Keep.push rfl rfl rfl rfl fun t S hS => clearOf_of_apart (by
+        simpa [Mem.allocBlock] using
+          allocAddr_apart_none (size := size) (align := align) hkm t S hS)))
+    (MemAuth.Keep.of_blocks rfl (by simp [Mem.afterAlloc, Mem.stacksAfterAlloc, hkm]) rfl rfl)
+
+/-- `alloc` of `size > 0` bytes: the bytes and the new block's full extent (every kind but
+`.stack`, whose block a stack budget charges: `FTriple.allocStack`). -/
+theorem FTriple.alloc' (kind : BlockKind) (size align : Nat) (ha : 0 < align) (hpos : 0 < size)
+    (hks : kind ≠ .stack) (hk : kind.mappedLo = 0 := by first | rfl | simp_all [BlockKind.mappedLo]) :
+    FTriple emp (alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ bext b size kind)) := by
+  intro m r rF hh hp hs
+  cases hroom : m.allocOk kind size align
+  · rw [alloc_run_noRoom m hroom]
+  rw [alloc_run_eq m hroom]
+  let nb : Block :=
+    { bytes := Array.replicate size .undef, align := align, kind := kind, live := true,
+      addr := m.allocAddr kind size align }
+  have hq := pushRes_up m.blocks.size nb
+  simp only [nb, hk, Array.size_replicate, Int.ofNat_zero, Array.extract_replicate, Nat.min_self,
+    Nat.sub_zero] at hq
+  exact ⟨_, hh.alloc hp (Mem.stackBudget?_of_ne hks) hk hpos,
+    ⟨m.allocAddr kind size align, m.blocks.size,
+      sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom, m.allocAddr_mod kind size align ha⟩, hq⟩⟩,
+    ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
+
+/-- **The stack block of an escaping local without a stack budget** (`noStack`: no thread has one,
+so the block charges nothing): its bytes, its full extent and a nonzero aligned address (partial:
+the address space can be full, premise STK-01). Under a budget a stack block needs the thread's stack
+token (`tests/roadmap/stack-region/Tokens.lean`, `push_without_sp_cx`; the token rules are
+`Core/Stack`). -/
+theorem FTriple.allocStack_noStack (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple noStack (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
+          noStack)) := by
+  intro m r rF hh hp hs
+  have hns : m.NoStack := hh.noStack (by simp [hp.2.2])
+  have hkm : m.stackBudget? .stack = none := by simp [Mem.stackBudget?, hns m.current]
+  cases hroom : m.allocOk .stack size align
+  · rw [alloc_run_noRoom m hroom]
+  rw [alloc_run_eq m hroom]
+  let nb : Block :=
+    { bytes := Array.replicate size .undef, align := align, kind := .stack, live := true,
+      addr := m.allocAddr .stack size align }
+  have hq := pushRes_up m.blocks.size nb
+  simp only [nb, BlockKind.mappedLo, Array.size_replicate, Int.ofNat_zero, Array.extract_replicate,
+    Nat.min_self, Nat.sub_zero] at hq
+  have hpr : r = ⟨FHeap.empty ∪ r.heap, Know.none.union r.know, Ghost.unit.add r.gh⟩ := by
+    simp [FHeap.empty_union, Know.none_union, Ghost.unit_add]
+  rw [hpr] at hh
+  have h0 := Holds.split (r₁ := ⟨FHeap.empty, Know.none, Ghost.unit⟩) (r₂ := r)
+    (FHeap.disjoint_empty _).symm hh
+  have h1 := h0.alloc ⟨rfl, rfl, rfl⟩ hkm rfl hpos (align := align)
+  have hd : FHeap.Disjoint (pushRes m.blocks.size nb).heap r.heap := fun l => by
+    rw [hp.1]; exact .inr rfl
+  have hrF : FHeap.Disjoint r.heap rF.heap := fun l => by
+    rw [hp.1]; exact .inl rfl
+  exact ⟨_, Holds.join hd hrF h1,
+    ⟨m.allocAddr .stack size align, m.blocks.size, sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom,
+      m.allocAddr_mod .stack size align ha⟩, ⟨pushRes m.blocks.size nb, r, hd, rfl, hq, hp⟩⟩⟩,
+    ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
+
+/-- `FTriple.allocStack_noStack` in the plain mode (`plain`), which stays. -/
+theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple plain (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
+          plain)) :=
+  (FTriple.allocStack_noStack size align ha hpos).frame.post fun _ _ h => by
+    obtain ⟨A, h⟩ := sep_ex.mp h
+    obtain ⟨b, h⟩ := sep_ex.mp h
+    exact ⟨A, b, sep_mono_right (fun _ h => sep_assoc h) (sep_assoc h)⟩
+
+/-- `FTriple.allocStack'` that uses the plain mode up (its last use: `plain` is dropped). Not
+`@[fsym]` (the walk keeps the plain mode, `FTriple.allocStack`): a caller that uses it up passes it,
+`fsym [FTriple.allocStackDrop]`, in a thread too (`ofSeq`). -/
+theorem FTriple.allocStackDrop (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple plain (Zig.allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        (up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack)) :=
+  FTriple.drop (K := fun _ => plain)
+    ((FTriple.allocStack' size align ha hpos).post fun _ _ h => by
+      obtain ⟨A, b, h⟩ := h
+      exact sep_ex.mpr ⟨A, sep_ex.mpr ⟨b, sep_assoc' h⟩⟩)
+    fun _ _ h => ⟨(plain_ghost h).1, (plain_ghost h).2.2⟩
+
+/-- After `alloc` of no bytes that no stack budget charges, the memory holds what it held: the
+new block has no live byte. -/
+theorem Holds.allocZero {m : Mem} {r rF : Res} (hh : Holds m r rF) (kind : BlockKind) (align : Nat)
+    (hkm : m.stackBudget? kind = none) : Holds (m.afterAlloc kind 0 align) r rF := by
+  have e : (m.afterAlloc kind 0 align).heap = m.heap := funext fun l => by
+    rw [afterAlloc_heap]; exact ite_eq_right fun h => absurd h.2.1 (Nat.not_lt_zero _)
+  exact ⟨hh.disj, hh.heap.of_whole
+      ⟨fun l => by rw [e]; exact hh.heap.whole.1 l, fun l fc h => hh.heap.whole.2 l fc h⟩ fun _ => id,
+    hh.know.trans (KMono.push rfl), hh.knowF.trans (KMono.push rfl),
+    hh.ghost.keep (KeepsExt.push rfl) (by simp [Mem.afterAlloc]) (MemAuth.Keep.allocOther hkm)⟩
+
+/-- `alloc` of no bytes: a pointer to offset 0 of a new block (every kind but `.stack`). The
+block has no byte, so there is nothing to own (an extent needs a live byte: `Holds.bauth`). -/
+theorem FTriple.allocZero (kind : BlockKind) (align : Nat) (hks : kind ≠ .stack) :
+    FTriple emp (alloc kind 0 align) (fun p => ⟪p.block.isSome ∧ p.off = 0⟫) := by
+  intro m r rF hh hp hs
+  cases hroom : m.allocOk kind 0 align
+  · rw [alloc_run_noRoom m hroom]
+  rw [alloc_run_eq m hroom]
+  exact ⟨r, hh.allocZero kind align (Mem.stackBudget?_of_ne hks), ⟨⟨rfl, rfl⟩, hp⟩,
+    ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
+
+/-- A run of `alloc` creates the block it returns. -/
+theorem alloc_fresh {kind : BlockKind} {size align : Nat} {m m' : Mem} {p : Ptr} {b : BlockId}
+    (h : ((alloc kind size align).run m).run = some (.ok (p, m'))) (hb : p.block = some b) :
+    m.blocks.size ≤ b ∧ b < m'.blocks.size := by
+  unfold alloc at h
+  obtain ⟨_, m₁, h1, h2⟩ := Conc.Proto.MemM.bind_ok h
+  obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok h1
+  split at h2
+  · obtain ⟨_, m₂, h3, h4⟩ := Conc.Proto.MemM.bind_ok h2
+    have e := Conc.Proto.MemM.set_ok h3
+    obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.pure_ok h4
+    subst e
+    cases hb
+    simp [Mem.afterAlloc]
+  · exact (Conc.Proto.MemM.throw_ok h2).elim
+
+/-- **`alloc` with the claim on the new block's bytes** (`FTriple.mintClaimOpt`): the bytes, the
+full extent and the exclusive claim on `[0, size)`. -/
+theorem FTriple.allocC (kind : BlockKind) (size align : Nat) (ha : 0 < align) (hpos : 0 < size)
+    (hks : kind ≠ .stack) (hk : kind.mappedLo = 0 := by first | rfl | simp_all [BlockKind.mappedLo]) :
+    FTriple emp (alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ (bext b size kind ⋆ bclaim b 0 size))) := by
+  refine (FTriple.mintClaimOpt (fun p => p.block) (fun _ => 0) (fun _ => size)
+    (FTriple.alloc' kind size align ha hpos hks hk) (fun m v m' b h e => alloc_fresh h e)
+    fun _ b r _ hq => noCl_ex (fun A => noCl_ex fun b => noCl_sep (noCl_lift _)
+      (noCl_sep (noCl_up _) (noCl_bauth _ _ _ _))) r hq b).post fun p r h => ?_
+  obtain ⟨A, h⟩ := sep_ex.mp h
+  obtain ⟨b, h⟩ := sep_ex.mp h
+  obtain ⟨hφ, h⟩ := sep_lift.mp (sep_assoc h)
+  rw [hφ.1] at h
+  exact ⟨A, b, sep_lift.mpr ⟨hφ, sep_assoc h⟩⟩
+
+theorem noCl_plain : NoCl plain := by
+  rintro _ ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, ⟨-, -, g2⟩⟩ b x
+  simp [g1, g2, Ghost.ofAC, Ghost.add, Ghost.unit]
+
+/-- `allocStack` (a stack local whose address escapes) with the claim on its bytes, in the plain
+mode (`FTriple.allocStack'`). -/
+theorem FTriple.allocStackC (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple plain (allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ (bext b size .stack ⋆ bclaim b 0 size)) ⋆
+          plain)) := by
+  refine (FTriple.mintClaimOpt (fun p => p.block) (fun _ => 0) (fun _ => size)
+    (FTriple.allocStack' size align ha hpos) (fun m v m' b h e => alloc_fresh h e)
+    fun _ b r _ hq => noCl_ex (fun A => noCl_ex fun b => noCl_sep (noCl_lift _)
+      (noCl_sep (noCl_sep (noCl_up _) (noCl_bauth _ _ _ _)) noCl_plain)) r hq b).post fun p r h => ?_
+  obtain ⟨A, h⟩ := sep_ex.mp h
+  obtain ⟨b, h⟩ := sep_ex.mp h
+  obtain ⟨hφ, h⟩ := sep_lift.mp (sep_assoc h)
+  rw [hφ.1] at h
+  refine ⟨A, b, sep_lift.mpr ⟨hφ, ?_⟩⟩
+  -- `((bytes ⋆ bext) ⋆ plain) ⋆ claim` to `(bytes ⋆ (bext ⋆ claim)) ⋆ plain`
+  exact of_eq (by ac_rfl) h
+
+/-! ## Ending a block (native) -/
+
+/-- **A block ends under its bytes and its full extent**: the resource owns every live byte of
+block `b` (the `S` bytes from offset `p.off`, at or below the block's mapping start) and its full
+extent. The memory with `b` dead holds nothing with the same frame: the frame has no byte of `b`
+and only dormant claims on it. -/
+theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
+    {bs : Array Byte} {b : BlockId} {blk : Block} (hh : Holds m r rF)
+    (hp : (up (bytesAt p A S K bs) ⋆ bext b S K) r) (hpb : p.block = some b)
+    (hS : p.off.toNat + bs.size = S) (hlo : p.off.toNat ≤ K.mappedLo)
+    (hb : m.blocks[b]? = some blk) (hK : blk.kind ≠ .constGlobal) :
+    Holds { m with blocks := m.blocks.set! b { blk with live := false } }
+      ⟨FHeap.empty, Know.none, Ghost.unit⟩ rF := by
+  obtain ⟨⟨b', hb', -, hl⟩, -, hrg⟩ := up_sep_bext hp
+  rw [hpb] at hb'; cases hb'
+  replace hrg : r.gh = Ghost.exts (extOne b S K) := hrg
+  obtain ⟨blk', hb₁, -, hsz, hbk, -⟩ := hh.bauth (sep_comm hp)
+  rw [hb] at hb₁; cases hb₁
+  have hget := blocks_set_get hb (m' := { m with blocks := m.blocks.set! b { blk with live := false } }) rfl
+  -- the resource owns exactly the live bytes `[p.off, S)` of `b`; the frame none of `b`
+  have hown : ∀ y, K.mappedLo ≤ y → y < S → r.heap (b, y) ≠ none := fun y hy hy' => by
+    have e := hl (b, y)
+    rw [ite_eq_left ⟨rfl, by omega, by omega⟩] at e
+    intro hn; simp [FHeap.erase, hn] at e
+  have hrb : ∀ l : Loc, l.1 ≠ b → r.heap l = none := fun l hx => by
+    have e := hl l
+    rw [ite_eq_right fun h => hx h.1] at e
+    simpa [FHeap.erase] using e
+  have hFb : ∀ y, rF.heap (b, y) = none := fun y => by
+    cases e : rF.heap (b, y) with
+    | none => rfl
+    | some fc =>
+      obtain ⟨blk', hb', -, hy, hylo, -⟩ := hh.swap.block e
+      rw [hb] at hb'; cases hb'
+      exact absurd ((hh.disj (b, y)).resolve_left (hown y (hbk ▸ hylo) (by omega))) (by simp [e])
+  have hok : Ghost.Ok (Ghost.exts (extOne b S K)) rF.gh := hrg ▸ hh.ghost.1
+  have hdorm : (rF.gh.extent b).Dormant rF.gh.ls := by
+    have := full_excl hok (b := b) (S := S) (K := K) (by simp [Ghost.exts, extOne])
+    rwa [Ghost.ls_exts_add] at this
+  have hheap : ∀ l : Loc, ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).heap l =
+      if l.1 = b then none else m.heap l := fun ⟨x, y⟩ => by
+    simp only [Mem.heap, hget]
+    by_cases hx : x = b <;> simp [hx]
+  -- the shares are the frame's; none is on `b`, whose live bytes are all the resource's
+  have hm : SMatch m (r.heap ∪ rF.heap) (Ghost.unit.add rF.gh).share :=
+    hh.heap.reShare (by rw [hrg]; exact Ghost.share_add₂ rfl rfl)
+  have hSb : ∀ y, SCells (Ghost.unit.add rF.gh).share (b, y) = none := fun y =>
+    Classical.byContradiction fun hs => by
+      obtain ⟨c, hc⟩ := Option.ne_none_iff_exists'.mp (hm.share_live hs)
+      obtain ⟨blk', hb', -, hy, -⟩ := Mem.heap_some hc
+      obtain ⟨blk'', hb'', hylo⟩ := Mem.heap_some_lo hc
+      rw [hb] at hb' hb''; cases hb'; cases hb''
+      rcases hm.apart (b, y) with e | e
+      · rw [FHeap.union_apply, Option.or_eq_none_iff] at e
+        exact hown y (hbk ▸ hylo) (hsz ▸ hy) e.1
+      · exact hs e
+  refine ⟨fun _ => .inl rfl, ⟨⟨fun l => ?_, fun l fc hfc => ?_⟩, fun l => ?_, hm.total⟩,
+    Know.sub_none _, hh.knowF.trans (KMono.set (blk' := { blk with live := false }) hb rfl hK rfl),
+    ⟨?_, fun x => ?_, ?_, by
+      have := hh.ghost.2.2.2.keep
+        (MemAuth.Keep.kill (m' := { m with blocks := m.blocks.set! b { blk with live := false } })
+          hb rfl rfl rfl rfl)
+      rw [hrg] at this; simpa using this⟩⟩
+  · -- the frame's cells and the shares, outside `b`
+    rw [hheap]
+    by_cases hx : l.1 = b
+    · rw [ite_eq_left hx, show l = (b, l.2) from Prod.ext hx rfl]
+      simp only [FHeap.union_apply, FHeap.empty, hFb, hSb, Option.none_or]; rfl
+    · rw [ite_eq_right hx]
+      have := hm.whole.1 l
+      simp only [FHeap.union_apply, FHeap.empty, hrb l hx, Option.none_or] at this ⊢
+      exact this
+  · simp only [FHeap.union_apply, FHeap.empty, Option.none_or] at hfc
+    by_cases hx : l.1 = b
+    · rw [show l = (b, l.2) from Prod.ext hx rfl, hFb, hSb, Option.none_or] at hfc; cases hfc
+    · exact hm.whole.2 l fc (by simp only [FHeap.union_apply, hrb l hx, Option.none_or]; exact hfc)
+  · by_cases hx : l.1 = b
+    · exact .inr (by rw [show l = (b, l.2) from Prod.ext hx rfl]; exact hSb _)
+    · rcases hm.apart l with e | e
+      · left
+        simp only [FHeap.union_apply, FHeap.empty, hrb l hx, Option.none_or] at e ⊢; exact e
+      · exact .inr e
+  · -- the ghost states compose without `b`'s extent
+    have := Ghost.ok_exts_change (E' := fun _ => none) hok fun _ h => by simp at h
+    rwa [Ghost.exts_none] at this
+  · -- the frame's extent claims hold: on `b` it has none
+    show ECell.TrueIn _ _ _ _
+    rw [Ghost.unit_add]
+    by_cases hx : x = b
+    · subst hx
+      exact ⟨fun S' K' h => absurd (hdorm.1 (S', K') ▸ h) (Nat.lt_irrefl 0),
+        fun k h => (hdorm.2.1 k h).elim⟩
+    · have ht := hh.ghost.2.1 x
+      rw [hrg, Ghost.ls_exts_add,
+        show ((Ghost.exts (extOne b S K)).add rF.gh).extent x = rF.gh.extent x by
+          simp [Ghost.add, Ghost.exts, extOne, hx]] at ht
+      refine ⟨fun S' K' hp' => ?_, fun k hk' => ?_⟩
+      · obtain ⟨blk₀, hb₀, rest⟩ := ht.1 S' K' hp'
+        exact ⟨blk₀, by rw [hget, ite_eq_right hx]; exact hb₀, rest⟩
+      · obtain ⟨blk₀, hb₀, rest⟩ := ht.2 k hk'
+        exact ⟨blk₀, by rw [hget, ite_eq_right hx]; exact hb₀, rest⟩
+  · -- no byte claim on a block not yet made
+    rw [Ghost.unit_add]
+    exact (ClFresh.frame hh.ghost.2.2.1).mono (by simp)
+
+/-! ## Step rules (`fsym`) -/
+
+-- `hpos` is not needed (an extent of no bytes does not exist), but the rule keeps its statement.
+set_option linter.unusedVariables false in
+/-- **`free` of a whole block, with the knowledge that it is dead** (total): its bytes and its
+full extent go, and the block is dead from now on (`dead`). A `const` global is never freed
+(`free` of one is illegal). -/
+theorem FTotalTriple.free_dead {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {b : BlockId} (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) (hpos : 0 < S)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.free p) (fun _ => dead b) :=
+  FTotalTriple.of_run fun m r rF hh hp hs => by
+    obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth (sep_comm hp)
+    have hK' : blk.kind ≠ .constGlobal := hk ▸ hK
+    have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+    have hdk : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).kn (.dead b) :=
+      ⟨{ blk with live := false }, by simp [Array.set!_eq_setIfInBounds, hlt], rfl⟩
+    refine ⟨(), _, _, ?_, (hh.free hp hpb (by rw [h0]; simpa using hS) (by simp [h0]) hb hK').addKnow
+        (Know.sub_single hdk),
+      ⟨rfl, Know.none_union _, rfl⟩,
+      ⟨⟨hs.1.single⟩, hs.2.1, (LDMono.set (nb := { blk with live := false }) hb
+        (fun h => by cases h) rfl (Nat.le_refl _) rfl) hs.2.2⟩⟩
+    simp [Zig.free, hpb, hb, hl, h0, hsz, hK', freeRaces_of_singleThread hs.1.single, zig_unfold,
+      set, StateT.set, MonadStateOf.set]
+
+/-- **`free` of a whole block** (total): its bytes and its full extent go. A `const` global is
+never freed (`free` of one is illegal). -/
+@[fsym] theorem FTotalTriple.free {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
+    {b : BlockId} (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) (hpos : 0 < S)
+    (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.free p) (fun _ => emp) :=
+  (FTotalTriple.free_dead hpb hS h0 hpos hK).eupd_post fun _ => EUpd.dead_drop
+
+/-- `free` of a whole block, not a `const` global: its bytes and its full extent go. -/
+theorem FTriple.free' {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId}
+    (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) (hpos : 0 < S)
+    (hK : K ≠ .constGlobal := by decide) :
+    FTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (free p) (fun _ => emp) :=
+  (FTotalTriple.free hpb hS h0 hpos hK).1
+
+/-- `free` returns from every memory that holds a whole block with its full extent. -/
+theorem FReturns.free {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId}
+    (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) (hpos : 0 < S)
+    (hK : K ≠ .constGlobal) :
+    FReturns (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.free p) :=
+  (FTotalTriple.free hpb hS h0 hpos hK).2
+
+/-- **`alloc` of `size > 0` bytes** (partial: no room is a stack overflow): the bytes, the full
+extent of the new block and a nonzero aligned address. -/
+@[fsym] theorem FTriple.alloc (kind : BlockKind) (size align : Nat) (ha : 0 < align)
+    (hpos : 0 < size) (hks : kind ≠ .stack) (hk : kind.mappedLo = 0) :
+    FTriple emp (Zig.alloc kind size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        (up (bytesAt p A size kind (Array.replicate size .undef)) ⋆ bext b size kind)) :=
+  FTriple.alloc' kind size align ha hpos hks hk
+
+/-- **The stack block of an escaping local** (`allocStack`, partial as `FTriple.alloc`), in the
+plain mode: no thread has a stack budget (`plain`, `FTriple.allocStack'`). Under a budget the
+push needs the thread's stack token (`FTotalTriple.allocStack_sp`, `Core/Stack`). -/
+@[fsym] theorem FTriple.allocStack (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple plain (Zig.allocStack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆ plain)) :=
+  FTriple.allocStack' size align ha hpos
+
+/-! ## Frames of recursive calls in the plain mode
+
+Without a stack budget `enterFrame` and `leaveFrame` change nothing (`enterFrame_run_none`,
+`leaveFrame_run_none`), so in the plain mode they return and keep every resource. Under a budget
+a frame needs the thread's stack token (`FTotalTriple.enterFrame_sp`, `Core/Stack`). -/
+
+/-- A step that leaves a memory without stack budgets as it is keeps the fact. -/
+theorem FTotalTriple.of_noStack {c : MemM Unit}
+    (hc : ∀ m : Mem, m.NoStack → c.run m = pure ((), m)) :
+    FTotalTriple noStack c (fun _ => noStack) :=
+  FTotalTriple.of_run fun m r _ hh hp hs =>
+    ⟨(), m, r, hc m (hh.noStack (by simp [hp.2.2])), hh, hp, hs⟩
+
+/-- **Entering a frame without a stack budget** returns and changes nothing. -/
+theorem FTotalTriple.enterFrame_noStack :
+    FTotalTriple noStack Zig.enterFrame (fun _ => noStack) :=
+  .of_noStack fun m h => enterFrame_run_none (h m.current)
+
+/-- **Leaving a frame without a stack budget** returns and changes nothing. -/
+theorem FTotalTriple.leaveFrame_noStack :
+    FTotalTriple noStack Zig.leaveFrame (fun _ => noStack) :=
+  .of_noStack fun m h => leaveFrame_run_none (h m.current)
+
+/-- **Entering a frame in the plain mode** returns and changes nothing. -/
+@[fsym] theorem FTotalTriple.enterFrame_plain :
+    FTotalTriple plain Zig.enterFrame (fun _ => plain) :=
+  FTotalTriple.enterFrame_noStack.frame
+
+/-- **Leaving a frame in the plain mode** returns and changes nothing. -/
+@[fsym] theorem FTotalTriple.leaveFrame_plain :
+    FTotalTriple plain Zig.leaveFrame (fun _ => plain) :=
+  FTotalTriple.leaveFrame_noStack.frame
+
+/-! ## Heap blocks: `rawAlloc` and `poisonFree` (`ZigLean/Mem/Alloc.lean`) -/
+
+/-- What `rawAlloc n align` returns: `null` and nothing, or a new heap block of `n` undefined
+bytes with its full extent at a nonzero `align`-aligned address. -/
+def rawAllocPost (n align : Nat) : Option Ptr → FAssn
+  | none => emp
+  | some p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        (up (bytesAt p A n .heap (Array.replicate n .undef)) ⋆ bext b n .heap)
+
+/-- The memory after the attempt count of `rawAlloc` holds what the memory held. -/
+theorem allocs_holds {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq) :
+    Holds { m with allocs := m.allocs + 1 } r rF ∧ ({ m with allocs := m.allocs + 1 } : Mem).FSeq :=
+  ⟨Holds.congrMem (m := m) rfl rfl hh, ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩⟩
+
+/-- **`rawAlloc` of `n > 0` bytes** (total, for every failure policy): `null` and nothing (the
+failure decision, or no room in the address space), or a new heap block. -/
+@[fsym] theorem FTotalTriple.rawAlloc (n align : Nat) (ha : 0 < align) (hpos : 0 < n) :
+    FTotalTriple emp (Zig.rawAlloc n align) (rawAllocPost n align) := by
+  classical
+  refine FTotalTriple.of_run fun m r rF hh hp hs => ?_
+  obtain ⟨hh₁, hs₁⟩ := allocs_holds hh hs
+  rw [rawAlloc_eq]
+  by_cases hdn : m.allocDenied n
+  · exact ⟨none, _, r, by simp only [hdn, ↓reduceIte], hh₁, hp, hs₁⟩
+  cases hroom : m.roomFor n align
+  · exact ⟨none, _, r, by simp only [hdn, ↓reduceIte]; rfl, hh₁, hp, hs₁⟩
+  have hrun := alloc_run_eq { m with allocs := m.allocs + 1 } (kind := .heap)
+    (by simpa using hroom)
+  have ht := FTriple.alloc .heap n align ha hpos (by decide) rfl _ r rF hh₁ hp hs₁
+  rw [hrun] at ht
+  obtain ⟨r', hh', hq, hs'⟩ := ht
+  exact ⟨some _, _, r', by simp [hdn, hrun], hh', hq, hs'⟩
+
+/-- **`rawAlloc` of no bytes** (total): `null`, or a pointer to offset 0 of a new block without
+bytes, which nothing can own. -/
+theorem FTotalTriple.rawAllocZero (align : Nat) :
+    FTotalTriple emp (Zig.rawAlloc 0 align)
+      (fun q => ⟪∀ p, q = some p → p.block.isSome ∧ p.off = 0⟫) := by
+  classical
+  refine FTotalTriple.of_run fun m r rF hh hp hs => ?_
+  obtain ⟨hh₁, hs₁⟩ := allocs_holds hh hs
+  rw [rawAlloc_eq]
+  by_cases hdn : m.allocDenied 0
+  · exact ⟨none, _, r, by simp only [hdn, ↓reduceIte], hh₁, ⟨by simp, hp⟩, hs₁⟩
+  cases hroom : m.roomFor 0 align
+  · exact ⟨none, _, r, by simp only [hdn, ↓reduceIte]; rfl, hh₁, ⟨by simp, hp⟩, hs₁⟩
+  have hrun := alloc_run_eq { m with allocs := m.allocs + 1 } (kind := .heap)
+    (by simpa using hroom)
+  have ht := FTriple.allocZero .heap align (by decide) _ r rF hh₁ hp hs₁
+  rw [hrun] at ht
+  obtain ⟨r', hh', hq, hs'⟩ := ht
+  exact ⟨some ⟨some m.blocks.size, 0⟩, _, r', by simp [hdn, hrun], hh',
+    ⟨fun p e => by cases e; exact hq.1, hq.2⟩, hs'⟩
+
+/-- **`poisonFree` of a whole heap block** (total): the poison write and the free. Its bytes and
+its full extent go. -/
+@[fsym] theorem FTotalTriple.poisonFree {p : Ptr} {A S : Nat} {bs : Array Byte} {b : BlockId}
+    (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) :
+    FTotalTriple (up (bytesAt p A S .heap bs) ⋆ bext b S .heap) (Zig.poisonFree p S)
+      (fun _ => emp) := by
+  refine FTotalTriple.of_runEq fun m r rF hh hp hs => ?_
+  obtain ⟨blk, hb, hl, hsz, hK, hlo⟩ := hh.bauth (sep_comm hp)
+  simp only [BlockKind.mappedLo] at hlo
+  have hacc : m.access p S 1 = pure (b, blk, 0) := by
+    simp [Mem.access, hpb, hb, hl, h0, hsz, hK, BlockKind.mappedLo, Nat.mod_one]
+  let m₂ := m.recordAt b 0 S .write
+  have hacc₂ : m₂.access p S 1 = pure (b, blk, 0) := hacc
+  refine ⟨Zig.free p, m₂, ?_, Holds.congrMem (m := m) rfl rfl hh,
+    ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hs.2.2⟩,
+    FTotalTriple.free hpb hS h0 hlo (by decide)⟩
+  have e1 : (Zig.poisonFree p S).run m = (recordAccess b 0 S .write >>= fun _ => rawFree p S).run m := by
+    simp [Zig.poisonFree, zig_unfold, hacc, hK, hsz, get, getThe, MonadStateOf.get, StateT.get]
+  have e2 : (rawFree p S).run m₂ = (Zig.free p).run m₂ := by
+    simp [rawFree, zig_unfold, hacc₂, hK, hsz, get, getThe, MonadStateOf.get, StateT.get]
+  rw [e1, StateT.run_bind, recordAccess_run (noRace_of_singleThread hs.1.single _ _ _ _)]
+  exact e2
+
+end Zig

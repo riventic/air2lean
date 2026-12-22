@@ -28,7 +28,7 @@ assumptions = universe.assumptions
 HEADS = claims.load_heads()
 RESERVED = claims.reserved_names()
 RESERVED_MODULES = claims.load_registry()[1]
-FTOTAL = 'Zig.Full.FTotalTriple'
+FTOTAL = 'Zig.FTotalTriple'
 EVENTUALLY = 'Zig.Conc.Total.EventuallyReturns'
 WITHIN = 'Zig.Conc.Total.ReturnsWithin'
 UNDER = 'Zig.Conc.Total.EventuallyReturnsUnder'
@@ -224,8 +224,8 @@ class ClassifyTests(unittest.TestCase):
     def test_heads_are_registered_declarations(self):
         theorem = theorems_of(FIXTURE)['ClaimFixture.fret_total']
         self.assertEqual(claims.claims_of(theorem, HEADS), claims.EXACT_SUCCESS)
-        for change in ({'name': 'FTotalTriple'}, {'name': 'Foo.FTotalTriple'}, {'name': 'Zig.FTotalTriple'},
-                       {'name': 'Zig.Full.FTotalTriple.toPartial'}, {'name': 'Zig.Full.FTriple.frame'},
+        for change in ({'name': 'FTotalTriple'}, {'name': 'Foo.FTotalTriple'}, {'name': 'Zig.Sep.FTotalTriple'},
+                       {'name': 'Zig.FTotalTriple.toPartial'}, {'name': 'Zig.FTriple.frame'},
                        {'module': 'tests.roadmap.claims.Fixture'}, {'fingerprint': '0' * 32}):
             with self.subTest(change=change):
                 self.assertEqual(claims.claims_of(with_head(theorem, **change), HEADS), frozenset())
@@ -286,7 +286,7 @@ class ClassifyTests(unittest.TestCase):
             self.assertNotIn(f'import {module}\n', source)
 
     def test_invalid_registry_rejected(self):
-        entry = HEADS['Zig.Full.FTriple']
+        entry = HEADS['Zig.FTriple']
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / 'heads.json'
             for heads, reserved in (({'Eq': entry}, {}), ({'X': dict(entry, fingerprint='short')}, {}),

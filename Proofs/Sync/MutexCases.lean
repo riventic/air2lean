@@ -1,7 +1,7 @@
 import Proofs.Sync.Cases
-import ZigLean.Sep.Full.IoMutex
-import ZigLean.Sep.Full.IoFutexHand
-import Proofs.MutexCounter.IoCode
+import ZigLean.Sep.Std.IoMutex
+import ZigLean.Sep.Sync.IoFutexHand
+import Proofs.Shared.MutexCounter.IoCode
 import ZigLean.Conc.RunResult
 
 /-!
@@ -13,7 +13,7 @@ clients use the resulting `MutexImpl` rules with `fsym`. The profile-local types
 and functions remain distinct.
 
 `mutexCounter` (`Proofs/Sync/Mutex.lean`) over a golden case's mutex repeats no walk: the walks
-and the results are `IoMutexCounterCode`'s (`Proofs/MutexCounter/IoCode.lean`). A case gives its
+and the results are `IoMutexCounterCode`'s (`Proofs/Shared/MutexCounter/IoCode.lean`). A case gives its
 translation's names, generated exit matches, the mutex's start value and code equations
 (`worker`, `code`); `mutexCounter_spec` and `mutexCounter_safe` have the public theorems'
 statements word for word, over that translation's names (checked by
@@ -24,7 +24,7 @@ The marked blocks are copies of the public modules' (`Proofs/Sync/IoMutex.lean`:
 `scripts/gen-integrity.py write-instances`; edit the public block, never a copy.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 

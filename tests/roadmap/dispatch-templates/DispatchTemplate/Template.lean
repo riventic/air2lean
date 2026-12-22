@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Dispatch loops in the full-state logic: small machines
@@ -7,7 +7,7 @@ import ZigLean.Sep.Full.Auto
 `mach` has the shape the emitter gives a labelled `switch` (`f.loopN` reads `dispatchValueN`,
 stores the next selector on `.dispatchN`, `f.againN` repeats only on `.dispatchN`). Every machine
 here is an instance of the one dispatch-loop rule `FTotalTriple.loop_dispatch`
-(`ZigLean/Sep/Full/Loop.lean`): it supplies the selector, the state-indexed invariant, the
+(`ZigLean/Sep/Core/Loop.lean`): it supplies the selector, the state-indexed invariant, the
 consumed data and the state rank with a bound `B` above every rank (the measure
 `B * data + rank` is lexicographic over the two), and proves one body run by a case split on the
 selector and `fsym`.
@@ -20,7 +20,7 @@ invariant excludes the selectors outside `0, 1, 2`.
 -/
 
 namespace DispatchTemplateTest
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 inductive Phase where
   | idle | count | done

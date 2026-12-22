@@ -1,28 +1,28 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Arr
-import ZigLean.Sep.Full.Mmap
-import ZigLean.Sep.Full.Share
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.Tick
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Os.Mmap
+import ZigLean.Sep.Thread.Share
+import ZigLean.Sep.Thread.ThreadLoop
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `fsym` in a thread (`ZigLean/Sep/Full/AutoThread.lean`)
+# `fsym` in a thread (`ZigLean/Sep/Fsym/AutoThread.lean`)
 
 A thread's step (`FTTotalTriple`, `FTTriple`) is walked as a sequential program: each sequential
 `@[fsym]` rule applies with the locality of its command (`FTTotalTriple.ofSeq` and a
 `ThreadLocal` side goal, proved by the locality providers from the bytes the precondition
-owns). The thread rules below were hand-written copies of their sequential rules (`Full/Ops`,
-`Full/Region`, `Full/Typed`, `Full/Arr`); each is now one `fsym` call, with the sequential rule
+owns). The thread rules below were hand-written copies of their sequential rules (`Mem/Ops`,
+`Alloc/Region`, `Mem/Typed`, `Mem/Arr`); each is now one `fsym` call, with the sequential rule
 named where it is not `@[fsym]`. Programs of several commands walk with a frame in a thread
 logic, total and partial, and a command whose bytes the precondition does not own gets no
-thread rule (fail closed). A loop in a thread is a thread loop rule (`Full/ThreadLoop.lean`),
+thread rule (fail closed). A loop in a thread is a thread loop rule (`Thread/ThreadLoop.lean`),
 its body walked in the thread logic.
 -/
 
 namespace SepAuto.Threads
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 section Ops
 
@@ -34,7 +34,7 @@ theorem load {v : T} (hn : 0 < Enc.size T) :
   fsym
 
 /-- **Load** of a shared typed value (`spts`, a read share) in a thread: the sequential `sload`
-with the locality provider `ThreadLocal.sload` (`Full/Share.lean`). -/
+with the locality provider `ThreadLocal.sload` (`Thread/Share.lean`). -/
 theorem sload {v : T} {q' : Frac} (hn : 0 < Enc.size T) :
     FTTotalTriple (spts q a q' v) (Zig.load T a q) (fun x => ⟪x = v⟫ ⋆ spts q a q' v) := by
   fsym
@@ -349,7 +349,7 @@ theorem region_roundtrip (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
       (fun r => ⟪r = w⟫ ⋆ up (regionIn p A S K 8 (writeBytes bs 8 (Enc.encode w)))) := by
   fsym
 
-/-! ## Mappings (`Full/Mmap`)
+/-! ## Mappings (`Os/Mmap`)
 
 The former hand-written thread rules of `munmap`, `mmap` and the `mremap` shrink: the sequential
 rule with the locality providers `ThreadLocal.mmap`, `munmap_of`, `mremapShrink_of` (bytes owned,
@@ -675,7 +675,7 @@ end Heads
 
 section Tick
 
-/-! A step tick in a thread: the sequential tick rules (`Full/Tick`) with the provider
+/-! A step tick in a thread: the sequential tick rules (`Core/Tick`) with the provider
 `ThreadLocal.tick`; no hand-written thread rule. -/
 
 theorem tick_plain : FTTotalTriple plain Zig.tick (fun _ => plain ⋆ spent 1) := by
@@ -709,7 +709,7 @@ example (p q : Ptr) (v x : BitVec 32) :
       (fun _ => cpts p 4 v ⋆ up (pts q 4 v)) := by
   fsym
 
-/-! ## Loops in a thread (`Full/ThreadLoop.lean`) -/
+/-! ## Loops in a thread (`Thread/ThreadLoop.lean`) -/
 
 /-- A generated loop over its locals. -/
 def tcnt.loop6 : MM Nat Bool := do

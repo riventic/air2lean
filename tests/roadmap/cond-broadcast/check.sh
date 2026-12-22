@@ -79,9 +79,9 @@ echo 'condition broadcast gate passed: 0.15.2, 0.16.0 and 0.17.1 translate to th
 # The clients: `threadsync.handoffAll` (0.15.2) calls `Thread.Condition.broadcast` and
 # `sync.handoffAll` (0.16.0; 0.17.1 through its case theorems) `Io.Condition.broadcast`; each is
 # proved from the condition contract (`CondImpl.broadcast_wp`), `sync`'s once for every
-# translation and implementation (`Proofs/Handoff/IoCode.lean`). `sync.gatePair` (two waiters, one
+# translation and implementation (`Proofs/Shared/Handoff/IoCode.lean`). `sync.gatePair` (two waiters, one
 # broadcast; 0.16.0, 0.17.1 through its case theorems) is proved the same way
-# (`Proofs/Gate/IoCode.lean`) and has the kernel-computed run `gatePair_completes`, under a
+# (`Proofs/Sync/Gate/IoCode.lean`) and has the kernel-computed run `gatePair_completes`, under a
 # schedule in which both waiters sleep before the gate opens. Their mutants are each built in a
 # check tree and rejected in the client's module. Lake's own search path only (as the check trees).
 python3 -B "$here/mutations.py" --self-test

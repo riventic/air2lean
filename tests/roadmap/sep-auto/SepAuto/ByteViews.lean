@@ -1,11 +1,11 @@
 import ZigLean.EndianLemmas
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # A stored value read and written at another element type
 
 `*u32` as `*[4]u8` and the like: `fsym` finds the part's `EncField` among the registered views
-(`@[fsym]` on an `EncField`, `ZigLean/Sep/Full/EncViews.lean`) and splits an error union or an
+(`@[fsym]` on an `EncField`, `ZigLean/Sep/Mem/EncViews.lean`) and splits an error union or an
 optional into its payload's cell and the rest (`@[fsym_view]`, `TryPayload.lean`), joined again at the
 return. Engine ledger row `typed-cell-other-elem`; the generated functions are in
 `tests/roadmap/try-pointers/lifetimes` (`payloadBytes32`, `payloadHalves64`).
@@ -13,7 +13,7 @@ return. Engine ledger row `typed-cell-other-elem`; the generated functions are i
 
 namespace SepAuto.ByteViews
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-! ## A sub-word of an integer -/
 

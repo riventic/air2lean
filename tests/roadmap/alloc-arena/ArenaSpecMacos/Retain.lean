@@ -1,6 +1,6 @@
 import AllocArena.ArenaMacos
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpecMacos`: the child's tables and `reset`'s `loop78`
@@ -12,7 +12,7 @@ import ZigLean.Sep.Full.AutoAll
 
 namespace AllocArena.ArenaSpecMacos
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaMacos
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaMacos
 
 -- BEGIN case instances from tables
 /-- The alignment argument of the generated entries, from its log2. -/

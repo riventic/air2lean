@@ -7,7 +7,7 @@ import LibmClient.V0_15_2.Macos.Proofs
 as a hypothesis for a program that uses compiler_rt.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.LibmClient
+open Zig Zig.FAssn Zig.LibmClient
 
 namespace LibmClient.V0_14_1.Musl
 

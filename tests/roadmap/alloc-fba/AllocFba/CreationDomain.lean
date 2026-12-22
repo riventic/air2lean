@@ -9,7 +9,7 @@ resources required by the current invariant. No memory or ownership seed is cons
 
 namespace AllocFba.FBA.CreationDomain
 
-open Zig Zig.Full Zig.Full.FAssn Gen
+open Zig Zig.FAssn Gen
 
 /-- Initialization copies any zero-length slice and starts at index zero. This value-level
 fact does not assert pointer validity or admission of the invariant's backing resources. -/

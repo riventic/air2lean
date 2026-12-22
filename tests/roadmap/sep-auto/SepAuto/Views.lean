@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.WriterIface
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Iface.WriterIface
 
 /-!
 # Views of atoms (`@[fsym_view]`, `docs/proof-automation.md` §Views)
@@ -19,7 +19,7 @@ extent is lent off its authority (the lists witness's start resources).
 
 namespace SepAuto.Views
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-! ## A node given back, its header words as plain bytes -/
 

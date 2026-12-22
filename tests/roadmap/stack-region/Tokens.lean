@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.StackDepth
+import ZigLean.Sep.Core.StackDepth
 import ZigLean.Mem.Reuse
 
-/-! Stack depth tokens (`docs/sep-full-state.md` §Stack depth, `ZigLean/Sep/Full/StackDepth.lean`):
+/-! Stack depth tokens (`docs/sep-full-state.md` §Stack depth, `ZigLean/Sep/Core/StackDepth.lean`):
 kernel-checked instances on a start memory with a main-thread budget of 64 bytes.
 
 * `start_auth`: the start memory authorizes `sp 0 64 0` (the introduction, `StackAuth.withStack`).
@@ -18,7 +18,7 @@ kernel-checked instances on a start memory with a main-thread budget of 64 bytes
 * `placement_cx`: a placement with a smaller address space breaks the reserve layout
   (correction (c)). -/
 
-open Zig Zig.Full
+open Zig
 
 /-- An address space of 4096 + 256 bytes. -/
 def small : Placement := { propose := fun _ => none, addrLimit := 4096 + 256 }

@@ -4,7 +4,7 @@ import Proofs.Lists.Append
 
 namespace GenericContainers
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.Append
+open Zig Zig.FAssn Lists.Open Lists.Alloc Lists.Append
 
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
 

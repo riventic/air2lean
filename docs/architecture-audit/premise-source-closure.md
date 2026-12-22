@@ -51,7 +51,7 @@ main's unchanged premise tables to that graph yields 10,920 non-runtime records,
 gaps in main's source estimate.
 The additional record is `Lists.Alloc.freedSeg_snoc` in `Proofs/Lists/Alloc.lean`: its
 section variable `I : FAllocInv` is used through `I.freed`, whose projection belongs to
-`ZigLean.Sep.Full.AllocSpec`. Main's compiled baseline attributes ORD-01, ORD-02, SEM-03
+`ZigLean.Sep.Alloc.AllocSpec`. Main's compiled baseline attributes ORD-01, ORD-02, SEM-03
 and SEM-04 through that module, while the original source estimate misses them. Including
 the used variable's type conservatively recovers the owner module and all four IDs.
 The semantic need for each coarse attribution remains a separate precision question.

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Witness
 import AuditClaims.Gen
 
 /-!
@@ -9,7 +9,7 @@ classified by `scripts/claims.py` at the strength noted. None of them is evidenc
 (`FTriple`, `FTotalTriple`, `docs/sep-full-state.md`).
 -/
 
-open Zig Full FAssn Witness
+open Zig FAssn Witness
 
 namespace AuditClaims
 

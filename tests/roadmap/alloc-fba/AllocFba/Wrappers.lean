@@ -1,6 +1,6 @@
 import AllocFba.Full
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Dispatch
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.Dispatch
 
 /-!
 # Contracts of the generated `std.mem.Allocator` wrappers over `FAllocSpec`
@@ -29,7 +29,7 @@ version pushes (none in 0.16.0, whose walk frames the token). The statement name
 
 namespace AllocFba.Wrappers
 
-open Zig Zig.Full Zig.Full.FAssn Gen
+open Zig Zig.FAssn Gen
 
 theorem mulWithOverflow_one (x : BitVec 64) :
     Zig.mulWithOverflow false (1#64) x = (x, 0#1) := by

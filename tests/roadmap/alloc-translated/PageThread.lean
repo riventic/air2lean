@@ -1,14 +1,14 @@
 import PageAlloc
-import ZigLean.Sep.Full.AllocBridge
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Alloc.AllocBridge
+import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # The translated `PageAllocator`'s entries as thread triples (L4, fsym-engine ledger #72)
 
 An environment of an open `std.mem.Allocator` (`docs/interfaces.md`) that runs the translated
 `PageAllocator` in the caller's thread needs each entry as a **thread triple** (`FTTriple`): a
-thread calls it while other threads run (`CAllocSpec.ofRaw`, `ZigLean/Sep/Full/AllocBridge.lean`).
+thread calls it while other threads run (`CAllocSpec.ofRaw`, `ZigLean/Sep/Alloc/AllocBridge.lean`).
 The statements are `PageAlloc.fallocSpec`'s (`PageSpec.lean`, `PageAlloc.lean`):
 
 * `fthread_alloc`: `alloc` is a concurrent function (its hint word is an atomic); the vtable reads
@@ -16,7 +16,7 @@ The statements are `PageAlloc.fallocSpec`'s (`PageSpec.lean`, `PageAlloc.lean`):
   (`CTriple.toSoloThread` of `PageAlloc.alloc_ct`).
 * `fthread_free`, `fthread_resize`, `fthread_remap`: the invariant and `fsym`'s thread
   backend, which runs each sequential mapping rule in the thread with its locality provider
-  (`ZigLean/Sep/Full/Mmap.lean`), splitting on `mremap`'s growth-or-shrink condition as the
+  (`ZigLean/Sep/Os/Mmap.lean`), splitting on `mremap`'s growth-or-shrink condition as the
   sequential walk does.
 * `cAllocSpec`: the four entries give `CAllocSpec (CVTable.ofRaw vt) c ainv`
   (`CAllocSpec.ofRaw`): the page allocator as an environment, for every program's `Tgt`. Its
@@ -26,7 +26,7 @@ The statements are `PageAlloc.fallocSpec`'s (`PageSpec.lean`, `PageAlloc.lean`):
 
 namespace AllocTranslated.PageThread
 
-open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageLinux AllocTranslated.PageSpec
+open Zig Zig.FAssn AllocTranslated.PageLinux AllocTranslated.PageSpec
   AllocTranslated.PageAlloc
 
 theorem fthread_alloc (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)

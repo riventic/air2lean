@@ -8,7 +8,7 @@ import ZigLean.Conc.Clock
 A word of a sync object that no thread owns: the state and the epoch of an `Io.Condition`, the
 state of an `Io.Event`. It is 4 or 8 bytes (`n` = 32 or 64 bits) at offset `o` of block `b`, and
 each thread accesses it only with atomic ops (translated std code; the futex under it is the
-model). A lock's word owns a resource (`ZigLean/Sep/Full/Lock.lean`); a shared word owns nothing,
+model). A lock's word owns a resource (`ZigLean/Sep/Sync/Lock.lean`); a shared word owns nothing,
 so a proof keeps facts about its values and clocks in the rest of its invariant.
 
 - **The writes** (`Word.hist`): the messages of the word's atomic location, oldest first, without
@@ -27,7 +27,7 @@ so a proof keeps facts about its values and clocks in the rest of its invariant.
   `Ok.rmw_noErr`, `Ok.cas_noErr`), and a futex wait at the word runs (`Ok.futexWait_run`).
 
 This is the permanent vocabulary of a shared word; the native steps over it are in
-`ZigLean/Sep/Full/Word.lean`, the legacy part in `ZigLean/Conc/Word.lean`.
+`ZigLean/Sep/Sync/Word.lean`, the legacy part in `ZigLean/Conc/Word.lean`.
 -/
 
 namespace Zig
@@ -330,7 +330,7 @@ an invariant that `h` stays a prefix of the writes (`Prefix`). Every step keeps 
 writes (`Extends`): it keeps them (`Extends.of_eq`: a step that keeps the word, a lock step, a
 framed step, a fork, a load, a failed `cmpxchg`, a futex op) or adds one (`Extends.of_push`: an
 RMW, a successful `cmpxchg`), so a prefix stays one (`Prefix.extend`). The instances for the
-native steps are in `ZigLean/Sep/Full/Word.lean`. -/
+native steps are in `ZigLean/Sep/Sync/Word.lean`. -/
 
 variable (W) in
 /-- `h` is a prefix of the word's writes at `m`. -/

@@ -489,7 +489,7 @@ itself from `*T`, `[*]T` and a C/allowzero pointer, `ptrToOptional` to `?*T`.
 `abiPtr_nonNull_eq`, `abiPtr_align_eq` and `abiPtrOpt_eq` state that the conversion agrees with
 `ptrRequireNonNull`, `checkAlign` and `ptrToOptional` where only that requirement applies. The
 test reads no byte as an access: it changes no state (`abiPtrCheck_run`), and the full-state
-rules `FTotalTriple.abiPtrCheck_*` (`ZigLean/Sep/Full/Abi.lean`) let `fsym` walk it.
+rules `FTotalTriple.abiPtrCheck_*` (`ZigLean/Sep/Mem/Abi.lean`) let `fsym` walk it.
 
 The sentinel test is a conservative over-approximation. A `strcmp` of two unterminated buffers
 that differ before their end does not fail natively, but the model says `.illegal`. A pointer

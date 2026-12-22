@@ -1,7 +1,7 @@
 import Proofs.Lists.AllocCases
 import Proofs.Lists.LinkedCases
 import Proofs.Lists.ClientGeneric
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Witness
 
 /-!
 # The client of the list functions for each Open interface case with its own translation
@@ -16,7 +16,7 @@ the public module's, copied by `scripts/gen-integrity.py write-instances` and ch
 `scripts/gen-integrity.py instances`, which requires one block per case.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Client
 
@@ -134,7 +134,7 @@ theorem buildThenFree_noIllegal (xs : List (BitVec 32)) :
 theorem buildThenFree_noLeak (xs : List (BitVec 32)) :
     NoLeak xs.length (buildThenFree · xs) :=
   NoLeak.of_spec fun ctx vtp fns I e φ hfit h =>
-    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Full.sep_lift.mp hr).2
+    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Zig.sep_lift.mp hr).2
 -- END case instances
 
 end Lists.OpenContracts.V0_15_2.H_6c696e7578.Client
@@ -255,7 +255,7 @@ theorem buildThenFree_noIllegal (xs : List (BitVec 32)) :
 theorem buildThenFree_noLeak (xs : List (BitVec 32)) :
     NoLeak xs.length (buildThenFree · xs) :=
   NoLeak.of_spec fun ctx vtp fns I e φ hfit h =>
-    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Full.sep_lift.mp hr).2
+    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Zig.sep_lift.mp hr).2
 -- END case instances
 
 end Lists.OpenContracts.V0_16_0.H_6c696e7578.Client
@@ -376,7 +376,7 @@ theorem buildThenFree_noIllegal (xs : List (BitVec 32)) :
 theorem buildThenFree_noLeak (xs : List (BitVec 32)) :
     NoLeak xs.length (buildThenFree · xs) :=
   NoLeak.of_spec fun ctx vtp fns I e φ hfit h =>
-    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Full.sep_lift.mp hr).2
+    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Zig.sep_lift.mp hr).2
 -- END case instances
 
 end Lists.OpenContracts.V0_17_1.H_6c696e7578.Client
@@ -497,7 +497,7 @@ theorem buildThenFree_noIllegal (xs : List (BitVec 32)) :
 theorem buildThenFree_noLeak (xs : List (BitVec 32)) :
     NoLeak xs.length (buildThenFree · xs) :=
   NoLeak.of_spec fun ctx vtp fns I e φ hfit h =>
-    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Full.sep_lift.mp hr).2
+    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Zig.sep_lift.mp hr).2
 -- END case instances
 
 end Lists.OpenContracts.V0_14_1.H_6c696e7578.Client

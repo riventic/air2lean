@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Open engine-ledger rows: the smallest goal `fsym` does not close
@@ -12,7 +12,7 @@ closes.
 
 namespace SepAuto.LedgerOpen
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 set_option linter.unusedVariables false
 

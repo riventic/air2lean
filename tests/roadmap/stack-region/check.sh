@@ -30,7 +30,7 @@ python3 -B scripts/lean-deps.py --build tests/roadmap/stack-region
 fail() { echo "stack-region: $1" >&2; exit 1; }
 
 lake build ZigLean.Mem.Lemmas ZigLean.Mem.Alloc ZigLean.Os ZigLean.Os.Mmap ZigLean.Conc.Sched \
-  ZigLean.Sep.Full.StackDepth ZigLean.Mem.Reuse
+  ZigLean.Sep.Core.StackDepth ZigLean.Mem.Reuse
 out=$(lake env lean "$here/Regressions.lean" 2>&1) || { echo "$out"; fail 'Regressions.lean does not check'; }
 # MM-19: a thread's locals in the stack part of its thread mapping.
 out2=$(lake env lean "$here/ThreadStack.lean" 2>&1) || { echo "$out2"; fail 'ThreadStack.lean does not check'; }

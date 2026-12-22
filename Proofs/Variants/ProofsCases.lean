@@ -1,6 +1,6 @@
 import Proofs.Variants.Inv.V0_14_1.H_6c696e7578
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -15,10 +15,10 @@ with the invariants generated from its translation (`Proofs/Variants/Inv/V…/H_
 (`scripts/gen-integrity.py write-instances`).
 -/
 
--- Only these names: `Zig.Full` has a `Shape` of its own.
-open scoped Zig.Full
+-- Only these names: `Zig` has a `Shape` of its own.
+open scoped Zig
 open Zig (MemM)
-open Zig.Full (FAssn FTotalTriple)
+open Zig (FAssn FTotalTriple)
 
 namespace Variants.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -164,16 +164,16 @@ theorem scale_empty (P : FAssn) (k : BitVec 32) :
 
 /-! ## Non-vacuity witnesses: the premises and an admissible start (`emp`) -/
 
-nonvacuity_witness scale_circle := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness scale_circle := ⟨Zig.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness scale_rect :=
-  ⟨Zig.Full.FAssn.emp, 3, 4, 2, by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
-nonvacuity_witness scale_square := ⟨Zig.Full.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
-nonvacuity_witness area_circle := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
-nonvacuity_witness area_rect := ⟨Zig.Full.FAssn.emp, 3, 4, by decide, Zig.Witness.FAdmit.of_emp⟩
-nonvacuity_witness area_square := ⟨Zig.Full.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+  ⟨Zig.FAssn.emp, 3, 4, 2, by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness scale_square := ⟨Zig.FAssn.emp, 3, 2, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_circle := ⟨Zig.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_rect := ⟨Zig.FAssn.emp, 3, 4, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness area_square := ⟨Zig.FAssn.emp, 3, by decide, Zig.Witness.FAdmit.of_emp⟩
 nonvacuity_witness lightOf_invalid := ⟨3, by decide, trivial⟩
 nonvacuity_witness totalArea_spec :=
-  ⟨Zig.Full.FAssn.emp, #[.square 3, .empty], by decide, by simp, by decide,
+  ⟨Zig.FAssn.emp, #[.square 3, .empty], by decide, by simp, by decide,
     Zig.Witness.FAdmit.of_emp⟩
 -- END case instances
 

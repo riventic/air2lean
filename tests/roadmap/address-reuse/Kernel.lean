@@ -1,10 +1,10 @@
 import ZigLean.Mem.Reuse
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! The M05 acceptance theorems (`docs/address-reuse.md`), checked by the kernel. `check.sh`
 rejects `sorryAx`. -/
 
-open Zig Zig.Full
+open Zig
 
 -- (a) Lifetime safety from provenance: after a free, any number of allocations at any
 -- addresses (also the freed block's) leave the stale pointer dangling.
@@ -79,12 +79,12 @@ example : runValue staleIntRun (({} : Mem).withPlacement reuseFirst) ≠ some (.
 #print axioms Zig.alloc_new_id
 #print axioms Zig.access_stale
 #print axioms Zig.free_stale
-#print axioms Zig.Full.Holds.withPlacement
-#print axioms Zig.Full.FTriple.withPlacement
-#print axioms Zig.Full.FTotalTriple.withPlacement
-#print axioms Zig.Full.FTriple.alloc
-#print axioms Zig.Full.FTotalTriple.rawAlloc
-#print axioms Zig.Full.FTotalTriple.free
+#print axioms Zig.Holds.withPlacement
+#print axioms Zig.FTriple.withPlacement
+#print axioms Zig.FTotalTriple.withPlacement
+#print axioms Zig.FTriple.alloc
+#print axioms Zig.FTotalTriple.rawAlloc
+#print axioms Zig.FTotalTriple.free
 #print axioms reuseCycle_spec
 #print axioms Zig.reuse_witness
 #print axioms Zig.fresh_witness

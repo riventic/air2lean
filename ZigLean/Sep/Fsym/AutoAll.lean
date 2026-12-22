@@ -1,0 +1,70 @@
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Thread.WPSteps
+import ZigLean.Sep.Core.Const
+import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Inv.ArrMove
+import ZigLean.Sep.Inv.Prefix
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Thread.Share
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Mem.TryPayload
+import ZigLean.Sep.Mem.EncViews
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
+import ZigLean.Sep.Mem.IntSteps
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Core.Stack
+import ZigLean.Sep.Thread.StackPart
+import ZigLean.Sep.Core.Room
+import ZigLean.Sep.Os.Malloc
+import ZigLean.Sep.Os.Mmap
+import ZigLean.Sep.Mem.Abi
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Thread.ThreadLoop
+import ZigLean.Sep.Thread.ThreadTls
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Witness
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Alloc.ResetLedger
+import ZigLean.Sep.Os.OsFutex
+import ZigLean.Sep.Mem.Device
+import ZigLean.Sep.Os.EnvHost
+import ZigLean.Sep.Inv.TSum
+import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Iface.MapIface
+import ZigLean.Sep.Iface.WriterIface
+import ZigLean.VecMem
+import ZigLean.ReprCast
+import ZigLean.Sep.Thread.WPSolo
+import ZigLean.Conc.Progress
+import ZigLean.Conc.Detach
+
+/-!
+# The proof framework in one import (`docs/proof-framework.md`)
+
+A proof of generated code in the full-state logic imports this module and nothing else from the
+library: `fsym` (`Auto`) with every `@[fsym]`, `@[fsym_facts]`, `@[fsym_plan]`, `@[fsym_drop]` and
+provider rule of the library (primitive commands, byte-range claims, `const` globals, arrays,
+the items a loop moves down an array (`ArrMove`), typed values and fields, loads of shared values (`Share`), error unions and optionals through pointers, regions, slices, the
+`std.mem.Allocator` wrappers, the checked integer divisions, remainders, negations and shifts
+(`IntSteps`), blocks, the stack pushes of a budget (`Stack`), a caller part's stack blocks
+(`StackPart`), the stack room of a contract in both stack modes (`Room`), the page-mapping
+primitives), the loop and recursion rules (`Loop`, a thread's `ThreadLoop`), the
+thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),
+the full-state witnesses of claims (`Witness`), the step ticks
+(`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
+`futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
+(`EnvHost`: `Env.Linux.write`/`read`/`close`), declared device accesses (`Device`), the library sum's arithmetic
+(`TSum`), the library list family (`ListSeg`), Writer calls through a vtable (`WriterIface`),
+the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
+the payload of an error union or optional as a cell of its own (`TryPayload`) and the WP-walk stops
+for the spin hint (`Conc.Progress`) and a detach (`Conc.Detach`).
+
+A module of the library that declares a rule is imported here (directly or through another);
+`tests/roadmap/one-logic/check.sh` fails otherwise, so a proof never misses a rule because of
+its imports.
+-/

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.ListSeg
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Inv.ListSeg
+import ZigLean.Sep.Core.Cost
 
 /-!
 # The nodes and lists of `examples/lists/lists.zig`, for every translation
@@ -12,12 +12,12 @@ BoundedCases.lean, over Proofs/Lists/Open/V…/H_…/Gen.lean).
 -/
 
 namespace Lists.Linked
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 variable (X : Ptr → FAssn)
 
 /-- A node at `p` with the item `v` and the next pointer `q`, and `X p`: the library's node
-layout (`ZigLean/Sep/Full/ListSeg.lean`: `next`, the item, the rest), reducible, so that its
+layout (`ZigLean/Sep/Inv/ListSeg.lean`: `next`, the item, the rest), reducible, so that its
 lists are those of the generated invariants (`Proofs/Lists/OpenInv.lean`). -/
 abbrev node (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
   up (pts p 8 q) ⋆ (up (pts (p.add 8) 4 v) ⋆ X p)

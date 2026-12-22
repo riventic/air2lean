@@ -3,7 +3,7 @@ import ZigLean.Conc.RunResult
 import ZigLean.Conc.Base.Lock
 import ZigLean.Conc.Lemmas
 import ZigLean.Mem.Witness
-import ZigLean.Sep.AllocSpec.Norm
+import ZigLean.Sep.Base.Norm
 
 /-!
 # `parallelCounter` over all schedules, once for every translation

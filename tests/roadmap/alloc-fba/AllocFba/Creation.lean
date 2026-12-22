@@ -12,7 +12,7 @@ obligations, so this module supplies no admission witness.
 
 namespace AllocFba.FBA
 
-open Zig Zig.Full Zig.Full.FAssn Gen
+open Zig Zig.FAssn Gen
 
 attribute [local fsym_facts] MemFacts.bshare_bound
 

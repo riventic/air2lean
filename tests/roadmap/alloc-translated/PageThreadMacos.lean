@@ -1,7 +1,7 @@
 import PageAllocMacos
-import ZigLean.Sep.Full.AllocBridge
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Alloc.AllocBridge
+import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # The translated `PageAllocator`'s entries as thread triples on aarch64-macos
@@ -23,7 +23,7 @@ lock primitive of the OS is reached: the premises are those of `PageAllocMacos.f
 
 namespace AllocTranslated.PageThreadMacos
 
-open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageMacos AllocTranslated.PageSpecMacos
+open Zig Zig.FAssn AllocTranslated.PageMacos AllocTranslated.PageSpecMacos
   AllocTranslated.PageAllocMacos Zig.Witness
 
 theorem fthread_alloc (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)

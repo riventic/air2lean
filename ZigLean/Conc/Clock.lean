@@ -1,12 +1,12 @@
 import ZigLean.Conc.Lemmas
-import ZigLean.Sep.Heap
+import ZigLean.Sep.Base.Heap
 
 /-!
 # Ownership by clocks
 
 Which bytes a thread may access without a race, read from the recorded accesses (the footprint)
 and the threads' vector clocks. The full-state thread triples (`FTTriple`,
-`ZigLean/Sep/Full/Thread.lean`) use it.
+`ZigLean/Sep/Thread/Thread.lean`) use it.
 
 - **Ownership** (`Mem.OwnsC`, `Mem.Owns`). The clock `c` owns the heap `h` if every recorded
   access to a byte of `h` happened before `c`. Thread `t` owns `h` if its clock does. Then a
@@ -249,7 +249,7 @@ end Record
 
 /-! ## The step relation of the full-state thread triples
 
-The full-state thread triples (`FTTriple`, `ZigLean/Sep/Full/Thread.lean`) use the relation
+The full-state thread triples (`FTTriple`, `ZigLean/Sep/Thread/Thread.lean`) use the relation
 `FStepIn hF`: the current thread, the threads, their wait state and the other threads' clocks stay,
 the current thread's clock does not get smaller, and
 
@@ -390,7 +390,7 @@ recorded access (a store, an RMW, a `cmpxchg`), of the plain writes to the bytes
 `retireAt`: `plainClock`), or joined with the release clock of a message it read (an acquiring
 RMW). The step relation states it relative to any record in front (`Mem.withFp`), as the
 thread rules of the memory primitives run a step without the record (`Mem.noFp`,
-`ZigLean/Sep/Full/ThreadStep.lean`). Spawns, joins and the futex queue change neither the
+`ZigLean/Sep/Thread/ThreadStep.lean`). Spawns, joins and the futex queue change neither the
 locations nor the record. The invariant is not one of `Mem.FSeq` (`MsgFloorCX.fseq`); the
 concurrent logics carry it (`FOwned`, the resumption of `CTriple.Run`). -/
 

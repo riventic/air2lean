@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The general symbolic executor `fsym` (ZigLean/Sep/Full/Auto.lean, docs/proof-automation.md) on
+# The general symbolic executor `fsym` (ZigLean/Sep/Fsym/Auto.lean, docs/proof-automation.md) on
 # small library-only examples: the arithmetic solver, walks/returns, the concurrent backend,
 # variable pointers (Facts), a large generated body (Large), and the scenarios of the retired
 # step/frame tactics and total-correctness checks (Steps, Frame, Total), range laws (Plan),

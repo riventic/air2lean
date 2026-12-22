@@ -310,7 +310,7 @@ features that consume it and serve as its oracle.**
 * The generator `air2lean-invgen` is a Lean executable (a `def main`, no `syntax`/`macro`/`elab`).
   It imports the generated module and the library, calls `fsym` through its single entry point
   for checking and pruning, and writes `<Module>/Inv.lean`. Engine row #14 (open) is to expose
-  that entry point as `Zig.Full.Auto.run`.
+  that entry point as `Zig.Auto.run`.
   The driver prepares private overlays one at a time and runs independent generators
   concurrently within the guard's job and memory limits. It finishes ordinary targets
   before preparing specifications, since `AllocNode` imports `OpenInv` through `Linked`.
@@ -532,7 +532,7 @@ walk that pays its steps with credits ("Implemented: the credit mode" below).
 `air2lean-invgen` (`Air2Lean/InvGen.lean`, executable `Air2Lean/InvGenMain.lean`, lake target
 `air2lean-invgen`) is the generator of decision 5: a compiled Lean program in this package, with
 no `syntax`, `macro`, `elab`, tactic or command. `air2lean-invgen MODULE NAMESPACE --source SRC -o FILE`, run
-under `lake env`, imports the translated module (and `ZigLean.Sep.Full.AutoAll`, for the
+under `lake env`, imports the translated module (and `ZigLean.Sep.Fsym.AutoAll`, for the
 pruning walks of S2f), finds every `Zig.loop body again` in its
 definitions and reads the body as the elaborated term that `fsym` walks: a symbolic run over
 `bind`, `pure`, `get`, `modify`, `ite`, the lifted `Zig.load`/`Zig.store`/`Zig.add`/`Zig.sub`/
@@ -662,7 +662,7 @@ Three more shapes of the counted family, each a general reading (no per-loop cas
 * **A cell that goes up by a value of the counter.** In a loop that counts up, an increment may be
   a value `g u` of the counter's value `u` at the iteration's start (also of the parameters, the
   locals the body does not write and the cells it only reads; the constant part joins `g`). With
-  the library sum `tsum n g` (`ZigLean/Sep/Full/TSum.lean`, `g u` over `u < n`) the invariant is
+  the library sum `tsum n g` (`ZigLean/Sep/Inv/TSum.lean`, `g u` over `u < n`) the invariant is
   linear: `v + (tsum e g - tsum x g) = vₖ + (tsum e g - tsum x₀ g)` (`e` the counter's exit
   value: the increments still to come plus the cell stay at the entry value plus all of them),
   with the no-overflow fact `vₖ + (tsum e g - tsum x₀ g) < 2 ^ w`, and the exit post
@@ -690,8 +690,8 @@ An outer body that runs an inner loop which takes steps gets no credit-mode defi
 says why): one run of it takes more than the one step that the counted loop rule pays with one
 credit, so its exact count is not the outer measure.
 
-A file whose definitions name `arr` or `tsum` imports `ZigLean.Sep.Full.Arr` or
-`ZigLean.Sep.Full.TSum` (`Cand.imports`), and only then.
+A file whose definitions name `arr` or `tsum` imports `ZigLean.Sep.Mem.Arr` or
+`ZigLean.Sep.Inv.TSum` (`Cand.imports`), and only then.
 
 ### Implemented: Houdini pruning (S2f)
 
@@ -718,7 +718,7 @@ the checker does. Pruning works in four steps:
    memory).
 2. It elaborates the check with `Lean.Elab.process` in its own environment, with the opens of
    the generated file. `InvGenMain` imports the translated module and
-   `ZigLean.Sep.Full.AutoAll`, so the step's proof is `unfold …; fsym` with `fsym.report` on:
+   `ZigLean.Sep.Fsym.AutoAll`, so the step's proof is `unfold …; fsym` with `fsym.report` on:
    `Auto.runReport`, the single entry point.
 3. It reads the report (P09-E1). A residual whose origin is the postcondition and whose goal is
    a candidate's definition names that candidate: a candidate named as a definition stays folded
@@ -803,7 +803,7 @@ check only, and the check walks the call by the contract (`fsym [fun p v q => @R
 A client's walk passes the contract itself, as for any call.
 
 **Why `listSegRev`.** The nodes passed are the segment at the `done` layout *told from its end*
-(`ZigLean/Sep/Full/ListSeg.lean`: `listSegRev N hd tl (v :: vs) = ∃ p, N p v tl ⋆ listSegRev N hd
+(`ZigLean/Sep/Inv/ListSeg.lean`: `listSegRev N hd tl (v :: vs) = ∃ p, N p v tl ⋆ listSegRev N hd
 (some p) vs`, and `listSeg_of_listSegRev`: it is `listSeg N hd tl vs.reverse`). A visit without a
 call joins a node to `listSeg` at its end by the update `listSeg_snoc_upd`, whose arguments (the
 item `v`, the next pointer `q`) `fsym` reads from the node's atoms. What `destroy` leaves of a
@@ -845,7 +845,7 @@ attribute, tactic or judgment, and the updates registry (P09-E5) is not needed.
 
 * **The registry's key** is the loop body and the mode (`LoopMode`: `plain`, `credits`), read off
   the registered name: `B.inv`, `B.meas`, `B.post` are the plain mode's, `B.credits.inv` and
-  `B.credits.post` the credit mode's (`ZigLean/Sep/Full/AutoAttr.lean`).
+  `B.credits.post` the credit mode's (`ZigLean/Sep/Fsym/AutoAttr.lean`).
 * **Selection** (`docs/proof-automation.md`, §Loops): the walk is in the credit mode at a loop
   when its state holds `credits n` and neither `plain` nor `unmetered`. `fsym` then applies the
   counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`) with the credit parts; the
@@ -893,7 +893,7 @@ A loop that runs an index over the items of a region and tests the item at the i
 fact about the items below it. Examples are a sentinel search `while (p[i] != 0) i += 1`
 (`std.mem.findSentinel`, so `std.mem.len` and the C `strlen`), a scalar search, and a prefix
 comparison with a side exit (`memcmp`, `std.mem.eql`, `boundedOrderZ`). The family's library is
-`ZigLean/Sep/Full/Prefix.lean`. It is stated once for every item type (any `α`, so an `arr`'s
+`ZigLean/Sep/Inv/Prefix.lean`. It is stated once for every item type (any `α`, so an `arr`'s
 items of any `Enc` type, width and stride) and every test `P : Nat → α → Prop`:
 
 * `prefixLen P ws` is the length of the longest prefix of `ws` whose items satisfy `P` at their
@@ -1043,7 +1043,7 @@ the fact that the exit's counter is a multiple of it (`roundUp_total` bounds the
 
 A pure function (`Zig.Result`) runs its loops over `Zig.M σ ε`, which has no memory; a caller
 runs such a loop lifted into memory, `StateT.lift ((Zig.loop body again).run s)`, and `fsym` steps
-it with the lifted loop rules (`FTotalTriple.liftLoop_measure`, `ZigLean/Sep/Full/Loop.lean`) and
+it with the lifted loop rules (`FTotalTriple.liftLoop_measure`, `ZigLean/Sep/Core/Loop.lean`) and
 the same `@[fsym_inv]` registrations as a memory loop's. The generator reads such a body too
 (`candLoop`: a body whose declared type is `Zig.M σ ε`), and its step check is the lifted run
 (`Cand.lift`, `Cand.cmd`). It reads `Zig.call` of a pure computation: an item of an array
@@ -1152,7 +1152,7 @@ What was measured (2026-11-26):
   among the rejected files). A specification that survives a change of layout has to state a
   node through the translated type (`pts p 8 (n : Node)`, with the `Enc` instance the translator
   writes) and the generated layout has to be the pieces of that (`StructLayout.split`/`join`,
-  `ZigLean/Sep/Full/Struct.lean`): the struct atoms of S3.
+  `ZigLean/Sep/Mem/Struct.lean`): the struct atoms of S3.
 * **Names from the translation in hand-written statements.** `sum_loop_exact` (and
   `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
   `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR
@@ -1167,8 +1167,8 @@ What the slices do not have yet (next slices, sizes S < M < L):
 |---|---|---|
 | S2b | **Done** (2026-11-25): each loop's entry in the record names its function and that function's semantic fingerprint, and `scripts/invgen.py check` names the functions that changed (above) | S |
 | S2c′ | **Done** (2026-11-25): array items, counter-dependent sums and inner counted loops ("Implemented: array items, counter-dependent sums, inner loops"). Still outside: a counter-dependent increment in a loop that counts down, an inner loop whose increments are not constants, loops nested three deep | M |
-| S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Full/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24, "a list walk with a call" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
-| S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.Full.arrMove` (ZigLean/Sep/Full/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). Later: `Proofs/Slices/Reverse.lean`'s `Slices.Reverse.inv` (quantified item facts from a permutation template) | L |
+| S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24, "a list walk with a call" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
+| S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.arrMove` (ZigLean/Sep/Inv/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). Later: `Proofs/Slices/Reverse.lean`'s `Slices.Reverse.inv` (quantified item facts from a permutation template) | L |
 
 S3 to S6 follow the staging table above.
 
@@ -1207,4 +1207,4 @@ walks over the arena's state), #58, #59, #61 (arena planning), #62 (struct owner
 4. **Hint producers: local solvers only.** CHC solvers such as Z3/Spacer and Eldarica may produce
    hints. They run offline, never in CI, and their results are committed as hints. No external
    AI service is used: no repository source is sent out. The acceptance targets need no producer.
-5. **Generator home: the `Air2Lean` package**, a Lean executable importing `ZigLean.Sep.Full.Auto`.
+5. **Generator home: the `Air2Lean` package**, a Lean executable importing `ZigLean.Sep.Fsym.Auto`.

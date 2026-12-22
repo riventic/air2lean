@@ -1,11 +1,11 @@
 import Proofs.Sync.CondCases
-import ZigLean.Sep.Full.IoSem
+import ZigLean.Sep.Std.IoSem
 
 /-!
 # The semaphore contract for every enrolled Sync profile
 
 Each instance supplies only its generated locals, exits and code equations to the `IoSemCode`
-interface (`ZigLean/Sep/Full/IoSem.lean`), with its profile's own mutex and condition
+interface (`ZigLean/Sep/Std/IoSem.lean`), with its profile's own mutex and condition
 (`Proofs/Sync/MutexCases.lean`, `Proofs/Sync/CondCases.lean`). Its general walks prove `SemImpl`
 once; clients use the resulting `SemImpl` rules. `Io.Semaphore`'s `waitUncancelable` and `post`
 are the same generated code in every profile; the instances differ only in the profile's names.
@@ -13,7 +13,7 @@ The public `Sync.ioSem` (`Proofs/Sync/IoSemaphore.lean`) is the instance for the
 translation.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 

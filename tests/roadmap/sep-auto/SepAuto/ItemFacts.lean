@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AutoPrim
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoPrim
 
 /-!
 # Facts of items at their reads (`itemFacts`, `Auto.lean`; ledger #variants-specs-fsym)
@@ -17,7 +17,7 @@ whose index may be past the end, each leave the panic unrefuted.
 
 namespace SepAuto.ItemFacts
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- An item with a value, or one whose payload a retag left undefined. -/
 inductive Item where
@@ -136,7 +136,7 @@ payload), or at the read's bound (an index past the end). The goals are inspecte
 admitted. -/
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 set_option hygiene false
 set_option linter.unusedVariables false
 

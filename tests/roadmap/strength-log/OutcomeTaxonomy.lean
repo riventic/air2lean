@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Outcomes.Taxonomy
 
 /-!
-Strength log of `tests/roadmap/outcome-taxonomy/Outcomes/Taxonomy.lean` (`ZigLean/Sep/Full/Strength.lean`;
+Strength log of `tests/roadmap/outcome-taxonomy/Outcomes/Taxonomy.lean` (`ZigLean/Sep/Core/Strength.lean`;
 deleted with the legacy logic): each migrated theorem gives back its legacy statement on every
 `Mem.FSeqPlain` memory (no stack budget, which the legacy logic does not have), for a size-free
 precondition. The legacy failure statements did not elaborate once a partial triple admits
@@ -13,7 +13,7 @@ Each statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/T
 does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn OutcomeTaxonomy
+open Zig Zig.FAssn Zig.Assn OutcomeTaxonomy
 
 namespace StrengthLog.OutcomeTaxonomy
 

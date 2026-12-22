@@ -1,7 +1,7 @@
 import Interfaces.Grow
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.AllocStrict
-import ZigLean.Sep.Full.SentinelBuf
+import ZigLean.Sep.Iface.AllocStrict
+import ZigLean.Sep.Alloc.SentinelBuf
 
 /-!
 # Growth of a sentinel slice itself has no specification on Zig 0.15.2 and 0.14.1 (M04)
@@ -11,7 +11,7 @@ The std of Zig 0.15.2 and 0.14.1 hands the allocator `mem.sliceAsBytes(old_mem)`
 `allocSentinel` made (`docs/upstream/realloc-empty-sentinel-leak.md`, "Related"; natively the
 size-checking `std.testing.allocator` reports it). Each theorem below refutes the statement that
 `Interfaces/GrowSpec.lean` proves over the Zig 0.17.1 translation: it does not hold for every
-allocator that meets `CAllocSpec`. The witness is the strict sink (`ZigLean/Sep/Full/AllocStrict.lean`),
+allocator that meets `CAllocSpec`. The witness is the strict sink (`ZigLean/Sep/Iface/AllocStrict.lean`),
 which meets the contract and refuses a memory of `len * sz` bytes, from the program-start memory,
 in which the statement's precondition holds.
 
@@ -23,7 +23,7 @@ compile time, and over 0.17.1 `GrowSpec` proves the statements.
 
 namespace Interfaces.GrowNeg
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Grow
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Grow
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
@@ -74,7 +74,7 @@ theorem refute {sz k : Nat} {α : Type} {x : ConcM Tgt α} {Q : α → FAssn}
       ¬ CTriple ((J sz).own ⋆ ((J sz).granted s.ptr k Frac.one (bs sz) ⋆
         vtR a.vtable VTableFns.sink.toList) ⋆ plain) x Q :=
   ⟨FAllocInv.sink_refute (bs := bs sz) (k := k) Frac.one h1 h2 hk hbad (R := emp)
-      (Zig.Full.sep_emp_eq _).symm hr,
+      (Zig.sep_emp_eq _).symm hr,
     FAllocInv.sink_refute (bs := bs sz) (k := k) Frac.one h1 h2 hk hbad (R := (J sz).fee Frac.one)
       (by simp only [s, a]; ac_rfl) hr⟩
 

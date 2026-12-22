@@ -3,10 +3,10 @@ import Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578
 import Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Thread.ThreadLoop
+import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # The linked list for each Open interface case with its own translation
@@ -22,7 +22,7 @@ copied by
 which requires one block per Open case, opening that case's translation.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 

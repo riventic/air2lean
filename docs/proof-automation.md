@@ -9,7 +9,7 @@ nothing else: the generated code is walked by general rules from the library (CL
 "General tactics over module-specific ones").
 
 ```lean
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 theorem ffree_spec (ctx : Ptr) (B : FBuf) (γ e : Nat) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (bs : Array Byte) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
@@ -22,7 +22,7 @@ The arguments of `fsym [u, …]` are the module's updates of the state at the re
 here the ledger's part of each branch of `free`, plain lemmas over the invariant built from the
 library's ledger updates); everything else is the library's.
 
-`ZigLean.Sep.Full.AutoAll` is the one import of a proof: `fsym` with every rule of the library
+`ZigLean.Sep.Fsym.AutoAll` is the one import of a proof: `fsym` with every rule of the library
 (arrays, typed values, error unions and optionals through pointers, regions, blocks, the
 allocator wrappers, the mapping primitives), the loop rules, the start memory and the claim
 witnesses. `tests/roadmap/one-logic/check.sh` fails when a library module that declares an `fsym`
@@ -35,7 +35,7 @@ thread triple `FTTotalTriple` and read in one thread for `FAllocSpec`) and the t
 `PageSpecMacos.lean` for aarch64-macos: `free`, refined `resize`, `remap`; the invariant is
 `PageTok.lean`; `PageAlloc.lean` proves the concurrent `alloc` with the `CTriple` backend). The page
 proofs walk the generated code down to the OS mapping primitives (`mmap`, `munmap`, `mremap`,
-premise OSM-01) with the library rules of `ZigLean/Sep/Full/Mmap.lean`. Small library-only
+premise OSM-01) with the library rules of `ZigLean/Sep/Os/Mmap.lean`. Small library-only
 examples are in `tests/roadmap/sep-auto/` (CI: the `lean` part, step "Full-state separation
 logic"; `Conc.lean` for the concurrent backend: atomics, an indirect call through a table, a loop
 with its invariant).
@@ -63,7 +63,7 @@ calls with 20 to 30 facts.
 
 ## Modules
 
-* `ZigLean/Sep/Full/AutoAttr.lean`: the registries. `@[fsym]` marks a step rule (a triple about
+* `ZigLean/Sep/Fsym/AutoAttr.lean`: the registries. `@[fsym]` marks a step rule (a triple about
   one command) or a pure lemma (§How it works, "Pure lemmas"); `@[fsym_atom]` marks an assertion
   that `fsym` keeps opaque (also for imported constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
   (arithmetic side goals); `@[fsym_plan]` registers a **range law**
@@ -73,20 +73,20 @@ calls with 20 to 30 facts.
   `EUpd (X ⋆ R) R` for atoms left over (knowledge, claims), `@[fsym_view]` a view lemma
   `EUpd X Y` of one atom (§Views), `@[fsym_inv]` a loop's invariant, measure and exit post, per
   mode of the walk (plain, credits; §Loops).
-* `ZigLean/Sep/Full/AutoClaims.lean`: byte-range claims (`docs/sep-full-state.md` §Byte-range
+* `ZigLean/Sep/Fsym/AutoClaims.lean`: byte-range claims (`docs/sep-full-state.md` §Byte-range
   claims): `bclaim_split` is their range law, and claims left over are dropped (`claim_drop`).
   Import it (not just `Auto`) to prove allocator specifications: grants carry claims.
-* `ZigLean/Sep/Full/AutoRules.lean`: the rule library. Structural steps over any `FLogic`, step
+* `ZigLean/Sep/Fsym/AutoRules.lean`: the rule library. Structural steps over any `FLogic`, step
   rules (loads, stores, pointer operations, checked `+ - % /`), the fields of typed values
   (`EncField`, §Fields),
   providers (`AddrOf`, `Reaches`, `Live`, `Active`; §Providers), pointer `==` across live blocks
   (`ptrEqAddr_live`), the planner's local updates (region
   split/join/weaken, share halves/join/weaken/raise), entailment combinators, and the arithmetic
   lemmas (masks, overflow bits, shifts, no-wrap rewrites, atoms for `omega`).
-* `ZigLean/Sep/Full/AutoConc.lean`: the concurrent backend's rules (`C.step` & co., the oracle
+* `ZigLean/Sep/Fsym/AutoConc.lean`: the concurrent backend's rules (`C.step` & co., the oracle
   pick, indirect calls), the `fsym_norm` lemmas of concurrent bodies, the atomic rules as
   `@[fsym]` rules, and sequential rules that concurrent code reaches (`@ptrFromInt`, `@divExact`).
-* `ZigLean/Sep/Full/IntSteps.lean`: the step rules of the other checked integer operations, each
+* `ZigLean/Sep/Mem/IntSteps.lean`: the step rules of the other checked integer operations, each
   for both signednesses and every width: `@mod`, `@divFloor`, `@divCeil`, signed `/`,
   `@divExact` and `@rem`, negation, the checked shifts of a width that is not a power of two
   (`shlChk`, `shrChk`) and `@shlExact`/`@shrExact`. Each premise is the model's own condition (a
@@ -95,25 +95,25 @@ calls with 20 to 30 facts.
   (`toNat_sdiv`; `srem_eq_zero` for an exact division, a C pointer difference). The
   signed-overflow and shift-count conditions are in `fsym_arith` as values, so the generated
   guards prove them (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
-* `ZigLean/Sep/Full/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
+* `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
-* `ZigLean/Sep/Full/ErrTriple.lean`: the error-outcome judgment `FErrTriple`, its structural
+* `ZigLean/Sep/Core/ErrTriple.lean`: the error-outcome judgment `FErrTriple`, its structural
   rules, the rules of the commands that throw and the structural steps of its backend (`Er.*`;
   §Error outcomes).
-* `ZigLean/Sep/Full/AutoWP.lean`: the library's rules of a thread's run in a protocol
+* `ZigLean/Sep/Fsym/AutoWP.lean`: the library's rules of a thread's run in a protocol
   (`Proto.WP`: `MemM` segments of a thread that owns its part, `spawn`, `join`; §A thread's run
   in a protocol).
-* `ZigLean/Sep/Full/AtomicPlain.lean`: plain loads and stores of owned words that keep their
+* `ZigLean/Sep/Atomic/AtomicPlain.lean`: plain loads and stores of owned words that keep their
   tag constraint, one family for every constraint (§Atomic words).
-* `ZigLean/Sep/Full/Parts.lean`: loads and stores of a struct whose fields several parts own
+* `ZigLean/Sep/Mem/Parts.lean`: loads and stores of a struct whose fields several parts own
   (`ReadsAt`, `AlignedAt`, `load_reads`, `storeBytes_parts`; §Parts).
-* `ZigLean/Sep/Full/Region.lean`: the region library (`up (regionIn …)`): `@memset(_, undefined)`,
+* `ZigLean/Sep/Alloc/Region.lean`: the region library (`up (regionIn …)`): `@memset(_, undefined)`,
   item stores and the read-back of a stored item, `@memcpy` between separate regions, the
   pointer order `ptrLe`/`ptrLt`, and the memory fact `MemFacts.regions_apart` (two separately
   owned regions lie at disjoint address ranges; `@[fsym_facts]`: `fsym` adds it for a pair of
   regions when it needs more facts, `MemFacts.pre` puts it in the context by hand).
-* `ZigLean/Sep/Full/Auto.lean`: the tactic.
+* `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
 
@@ -209,7 +209,7 @@ through `EncField.comp`. Regression: `tests/roadmap/sep-auto/SepAuto/Tuples.lean
 translated code at each Zig version, `tests/roadmap/tuple-memory/TupleMemory/<version>/Walk.lean`.
 
 A type that is neither a struct nor a tuple has the **views** that the library registers: a theorem `EncField T U o get
-set` marked `@[fsym]` (`ZigLean/Sep/Full/EncViews.lean`). `encFieldOf?` takes the first one, in
+set` marked `@[fsym]` (`ZigLean/Sep/Mem/EncViews.lean`). `encFieldOf?` takes the first one, in
 declaration order, whose types and encodings unify with the goal's and whose hypotheses hold (an `EncField` by the same
 search, any other by `decide`), and writes its `get` and `set` out (`normView`). Registered:
 `EncField.vectorItem` (an item of an array, or a view inside it) and `EncField.bits` (any two types
@@ -225,7 +225,7 @@ Equations of such values (`{ h with capacity := c }` against a module's `hdr ptr
 proved field by field up to arithmetic (`proveEq` unfolds a user definition of a value; a fact
 `p.elem 4 i = p.elem 4 j` by `congrEq`). Regression: `tests/roadmap/sep-auto/SepAuto/Fields.lean`.
 
-An owned array `arr p vs` is accessed at `p.elem size i` by the item rules (`Full/Arr.lean`) and
+An owned array `arr p vs` is accessed at `p.elem size i` by the item rules (`Mem/Arr.lean`) and
 through any other pointer of its block by its offset (`arr_loadAt`, `arr_storeAt`): a pointer that
 moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSigned`). The item is
 `(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
@@ -240,7 +240,7 @@ A word that atomic ops use (`apts p v`, `aptsE p v`: owned bytes `abytesAt` with
 out as plain bytes) is also read and written by plain loads and stores: the arena's `reset`
 stores its list heads and a node's header words, `allocatedSliceUnsafe` loads a node's packed size
 word. A plain access checks no tag, and a write keeps every cell's tag (`Holds.write`), so the
-rules of `ZigLean/Sep/Full/AtomicPlain.lean` keep the word's tag constraint, and the atomic ops
+rules of `ZigLean/Sep/Atomic/AtomicPlain.lean` keep the word's tag constraint, and the atomic ops
 still apply afterwards. They are stated once, for `tptsE p tg v` with the constraint `tg`
 explicit: `tptsE_load`/`_store`/`_storeBytes` (a value of any 8-byte type, or bytes that decode to
 one) and `tptsE_loadPacked`/`_storePacked` (a packed struct over a `BitVec 64` word, whose
@@ -270,7 +270,7 @@ examples reject oversized, under-aligned and unrelated allocations.
 
 A struct whose bytes several parts of the precondition own (the arena's header: its child
 allocator's bytes as a region, its list heads as atomic words; a list header as one atom per
-field) is loaded and stored whole by the parts' own rules (`ZigLean/Sep/Full/Parts.lean`), so each
+field) is loaded and stored whole by the parts' own rules (`ZigLean/Sep/Mem/Parts.lean`), so each
 part keeps its view and an atomic word its tag:
 
 * **Loads** read. The provider kind `ReadsAt q n D P` says that the `n` bytes at `q` are in a
@@ -333,7 +333,7 @@ atoms, a region viewed as bytes for a rule and folded back at the return).
 
 A struct that the translator generates (its `Enc` writes `Enc.fields N [(o, Enc.encode x), …]` and
 decodes `do pure { f := ← Enc.decodeAt bs o, … }`) has a **layout** (`StructLayout T`,
-`ZigLean/Sep/Full/Struct.lean`): its pieces in address order, each field (`SField`: its type's
+`ZigLean/Sep/Mem/Struct.lean`): its pieces in address order, each field (`SField`: its type's
 encoding, offset, its type's alignment, value) or a gap of padding, with the shape tiling its
 bytes, `get` (the bytes of an encoding hold each field) and `of_pieces` (bytes that hold each field
 decode to the struct: the decoding reads no padding). Everything else is stated once for all
@@ -621,7 +621,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
 
 ## The concurrent backend (`CTriple`)
 
-A goal `CTriple P x Q` (a concurrent function read in one thread, `ZigLean/Sep/Full/Conc.lean`)
+A goal `CTriple P x Q` (a concurrent function read in one thread, `ZigLean/Sep/Core/Conc.lean`)
 is walked like a sequential one, by the `C.*` counterparts of the structural steps:
 
 * the body monad `CM` is normalized (`CNorm`, the atomic ops of `CM` as an oracle pick and a
@@ -665,9 +665,9 @@ a total goal.
 
 ## Threads (`FTTotalTriple`, `FTTriple`)
 
-A thread's step (`ZigLean/Sep/Full/Thread.lean`) is walked like a sequential program, in the
+A thread's step (`ZigLean/Sep/Thread/Thread.lean`) is walked like a sequential program, in the
 logic record `TLogic` (`TLogic.total`: `FTTotalTriple`, `TLogic.partial`: `FTTriple`;
-`ZigLean/Sep/Full/AutoThread.lean`) by the `Th.*` counterparts of the structural steps. A thread
+`ZigLean/Sep/Fsym/AutoThread.lean`) by the `Th.*` counterparts of the structural steps. A thread
 logic has no `ofTotal`: a sequential rule reads its part of the state without a race check.
 
 * **Sequential rules in a thread.** A sequential `@[fsym]` rule `FTotalTriple P₀ c Q₀` (in the
@@ -685,7 +685,7 @@ logic has no `ofTotal`: a sequential rule reads its part of the state without a 
   `alloc`, `pure`, `throw` and pure steps (`liftR`, `StateT.lift`) always are, and
   so is `mmap` (`ThreadLocal.mmap`); `munmap` and the `mremap` shrink are local when `P₀` owns the
   bytes they remove and holds the block's extent (`ThreadLocal.munmap_of`, `mremapShrink_of`;
-  the provider kind `BlockIs` of `Full/Mmap`: size and kind from `bext`). A
+  the provider kind `BlockIs` of `Os/Mmap`: size and kind from `bext`). A
   provider goal's assertion is its last argument of type `FAssn` (`ThreadLocal P c`), and a
   provider lemma about another command is not tried.
 * **A rule's case that its locality needs.** The `mremap` move (`mremapMoveC`) needs
@@ -697,8 +697,8 @@ logic has no `ofTotal`: a sequential rule reads its part of the state without a 
   (§How it works, rules), and the page allocator's `remap` is a thread triple by plain `fsym`
   (ledger #75; regression `Threads.resizeTo_thread`).
 * **Native thread rules**: a rule with an `FTTotalTriple`/`FTTriple` conclusion applies directly
-  in a thread goal (the pointer operations and bounds checks of `Full/Ops` and `Full/Region`,
-  which read only the blocks, and the `const` read `FTTotalTriple.cload` of `Full/Const`, which
+  in a thread goal (the pointer operations and bounds checks of `Mem/Ops` and `Alloc/Region`,
+  which read only the blocks, and the `const` read `FTTotalTriple.cload` of `Core/Const`, which
   records nothing (MM-20), are `@[fsym]` this way). Sequential goals do not use them (they have
   their sequential rules).
 * **Fail closed.** A command that no provider shows local gets no rule from its sequential one: a
@@ -719,14 +719,14 @@ logic has no `ofTotal`: a sequential rule reads its part of the state without a 
   taken. The positive and missing-target controls are in `SepAuto.Stack`.
 
 Regressions: `tests/roadmap/sep-auto/SepAuto/Threads.lean` (the former hand-written thread rules of
-`Full/Ops`, `Full/Region`, `Full/Typed`, `Full/Arr` and `Full/Mmap`, each one `fsym` call; programs in both
+`Mem/Ops`, `Alloc/Region`, `Mem/Typed`, `Mem/Arr` and `Os/Mmap`, each one `fsym` call; programs in both
 thread logics; `const` reads; the rejected store to unowned bytes; a packed struct stored into
 an owned word, `packedWord`; §Bridges: one step's post, a `free` among two blocks of one size).
 
 ## Error outcomes (`FErrTriple`)
 
 A total triple with an error postcondition, `FErrTriple E P c Q` (sep-full-state.md §Error
-outcomes, `ZigLean/Sep/Full/ErrTriple.lean`), is walked like a total sequential goal, in the
+outcomes, `ZigLean/Sep/Core/ErrTriple.lean`), is walked like a total sequential goal, in the
 backend `Bk.err` whose logic argument is the error predicate `E`, by the `Er.*` counterparts of
 the structural steps (`Er.step`, `Er.stepAll`, `Er.ret`, `Er.ex_sep`, `Er.lift_sep`, `Er.pre_eq`,
 `Er.pre_eupd`, `Er.pre_mfact`, `Er.of_false`, `Er.join_l`/`join_r`, `Er.bind_pure`):
@@ -762,15 +762,15 @@ backend):
 
 * **Rules** are `@[fsym]` theorems (or the caller's terms `fsym [r]`) whose conclusion is a `WP`
   of one command, keyed by its head through `StateT.run`. They are tried only in a `WP` walk.
-  The library's (`ZigLean/Sep/Full/AutoWP.lean`): the `MemM` segments of a thread that owns its
+  The library's (`ZigLean/Sep/Fsym/AutoWP.lean`): the `MemM` segments of a thread that owns its
   part (`WP.liftMem_fowned`, partial, and `WP.liftMem_fownedT`, total), a pure step
   (`WP.liftMem_liftR`; a checked `+`/`-`/`*` without overflow, `WP.liftMem_add`/`_sub`/`_mul`,
   with its value as a fact, as `add_step`/`sub_step` of a thread's walk; a bounds check of an
-  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Full/WPSteps.lean`) an item
+  index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Thread/WPSteps.lean`) an item
   of a vector value (`WP.liftMem_vindex`, the vector's value taken from a fact of the context,
   `nextOf st = #v[…]`) and the free of a block that may be freed (`WP.liftMem_free`; its premise
   `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_clocksLe` at `main`'s end after its
-  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Full/WPSolo.lean`) `main`
+  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Thread/WPSolo.lean`) `main`
   before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
   layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
   `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
@@ -779,11 +779,11 @@ backend):
   and `WP.atomicStoreAsC` (`ZigLean/Conc/WeakCas.lean`, instances of `WP.pickC_callMC`), after the
   caller's rules; `WP.cmpxchgWeakC` beside them opens a weak CAS in a protocol's rule. A protocol's own
   rules are passed with its arguments:
-  the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
+  the steps of a lock's code (`Sync/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
   run a protocol lemma gives (`WP.liftMem_pure h`), a call of a concurrent function by its
-  `CTriple` contract (`WP.call_fowned hf hcost hres hinv hloc hpost`, `Full/ThreadCall.lean`).
-  The plain steps every protocol with a lock has are the library's (`Full/LockSteps.lean`), stated
+  `CTriple` contract (`WP.call_fowned hf hcost hres hinv hloc hpost`, `Thread/ThreadCall.lean`).
+  The plain steps every protocol with a lock has are the library's (`Sync/LockSteps.lean`), stated
   once for every protocol: a read of read-shared bytes of the protocol's rest, passed with the
   protocol's obligations (`fsym [hF.wp_readRest hpb hn rest shared covers record]`, the `io`
   prefix), and the lock holder's step on the lock's resource, passed with the holder's next ghost
@@ -919,7 +919,7 @@ waiter, no block):
 
 * **facts of a step's run**: a segment's rule gives its continuation the step's run
   `(x.run m).run = some (.ok (a, m'))`; the run lemmas (`@[fsym_run]`: `store_runFacts`,
-  `alloc_runFacts`, `ptrProject_runFacts`, `load_runFacts`, … in `Full/AutoWP`; a caller's lemma
+  `alloc_runFacts`, `ptrProject_runFacts`, `load_runFacts`, … in `Fsym/AutoWP`; a caller's lemma
   with a run premise, such as
   a protocol's spawn lemma `inv_spawn`) give what the segment's step relation does not carry: the
   new block's pointer, the atomic locations and the futex queue a step keeps, the child of a
@@ -960,13 +960,13 @@ stack block and its fields, `block_fields`; the facts of the steps' runs, `run_f
 `bool_case`; a conjunction's part again, `and_retry`; a protocol's start at `main`'s spawn from
 `FOwned.start0_facts`, backwards with a caller's run lemma for the fork and the `init`
 equation, `main_start`, and forwards, `main_start_ex`), the
-`main` walks of `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/SnapshotCache/Client.lean` and
+`main` walks of `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Sync/SnapshotCache/Client.lean` and
 `Proofs/Threadsync/{Mutex,Handoff}.lean`, and `WPMutex.lean` (the generated `Io.Mutex` of
 `examples/iogroup`: `lock`, `unlock` and the lock loop's body for every protocol with the lock,
 the statements of `Proofs/Iogroup/Lock.lean`; 3 `fsym` calls for the 25 hand steps of the
 hand walk) and `WPHold.lean` (the lock holder's loads and stores by `FLock.Fits.wp_hold` with the
 holder's next places, `U` by the protocol's lemma backwards, a bound forwards; its clients are
-the walks of `Proofs/SnapshotCache/Client.lean`, `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
+the walks of `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Threadsync/{Mutex,Handoff}.lean`
 and `Proofs/Iogroup/Counter.lean`). Limits: a segment's post is inferred at its first return (a segment with branches
 whose states differ needs the caller's rule for it); a protocol's ghost update at a stop is
 the protocol's rule (its `Fits` lemmas), not inferred.
@@ -986,7 +986,7 @@ goal. This final pass adds no rewrite rules to the walk. See `SepAuto.Arith` and
 factorial and Euclidean algorithm contracts in `Proofs/Recursion/Proofs.lean`.
 
 Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, also the tactic
-`fsym_arith`; its normal forms and lemmas are `ZigLean/Sep/Full/AutoArith.lean`):
+`fsym_arith`; its normal forms and lemmas are `ZigLean/Sep/Fsym/AutoArith.lean`):
 
 1. turns the hypotheses into **facts in normal form**, each once per run and each normalized with
    the facts before it: values of words and pointers as natural numbers, user definitions of
@@ -1049,7 +1049,7 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    the atom with `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is
    `tsum i.toNat g + g i.toNat`). Each fact rewrites an atom at most once, an equation to a
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
-   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Full/TSum.lean`) has the
+   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).
@@ -1154,7 +1154,7 @@ body `B`, named by their part.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
     backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Full/Cost.lean`, which the proof imports), whose precondition is
+    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,
@@ -1197,7 +1197,7 @@ body `B`, named by their part.
   `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
   command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
   way, and `fsym` applies the lifted loop rule (`FTotalTriple.liftLoop_measure`,
-  `liftLoop_ghost_ex`, `FTriple.liftLoop`, `ZigLean/Sep/Full/Loop.lean`; in a thread
+  `liftLoop_ghost_ex`, `FTriple.liftLoop`, `ZigLean/Sep/Core/Loop.lean`; in a thread
   `FTTotalTriple.liftLoop_measure`, `liftLoop_ghost_ex` and `FTTriple.liftLoop`, the sequential
   rule with the locality of a pure step, `AutoThread.lean`), whose step is
   `∀ s, T (B.inv … s) (StateT.lift ((B xs).run s)) …`. The invariant is an assertion: the memory
@@ -1270,13 +1270,13 @@ unknown is not assigned from it.
 
 ## Recursive groups
 
-`FTotalTriple.rec_group_wf` (`Full/Loop`) proves all members of a recursive group together.
+`FTotalTriple.rec_group_wf` (`Core/Loop`) proves all members of a recursive group together.
 The supplied invocation type is a tagged union of the members' arguments and their logical
 contract parameters; each invocation has its own precondition, postcondition and result type.
 The measure maps invocations into any well-founded order. Its natural-number specialization,
 `FTotalTriple.rec_group`, uses the same strict-decrease order as `loop_measure` and `loop_ghost`;
 the latter is itself an instance of this rule. `FTTotalTriple.rec_group_wf` and `rec_group`
-(`Full/ThreadLoop`) retain the stronger thread-total contract, including locality and frame
+(`Thread/ThreadLoop`) retain the stronger thread-total contract, including locality and frame
 safety, for every smaller invocation.
 
 The step proves one unfolding of each actual generated member, using its `partial_fixpoint`
@@ -1378,7 +1378,7 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   its side conditions as hypotheses (blocks `p.block = some b`, providers `AddrOf`/`Reaches`,
   arithmetic). Prefer a postcondition that states a word result by a fact about `r.toNat`.
   A rule on a view of owned bytes (a region, a typed value: labels and facts over `bytesAt`) is
-  the rule of owned bytes (`Full/Ops`: `load_bytesAt`, `storeBytes_bytesAt`, …) through
+  the rule of owned bytes (`Mem/Ops`: `load_bytesAt`, `storeBytes_bytesAt`, …) through
   `FTotalTriple.up_view`/`up_view'`, not a proof of its own.
 * A loop: its invariant, measure and exit post as `@[fsym_inv] def B.inv`/`B.meas`/`B.post` next
   to the body `B` (§Loops), not a lemma about the loop passed as `fsym [h]`; for a statement with
@@ -1481,8 +1481,8 @@ index identifies a residual within one report, not across proof runs. Reports de
 residuals of a normally returning walk; an elaboration error or a heartbeat/recursion limit
 still raises the existing diagnostic.
 
-Meta-level clients use `Zig.Full.Auto.run g user extra` for the ordinary entry, including its
-introductions, context preparation and per-run caches. `Zig.Full.Auto.runReport g user extra`
+Meta-level clients use `Zig.Auto.run g user extra` for the ordinary entry, including its
+introductions, context preparation and per-run caches. `Zig.Auto.runReport g user extra`
 uses that entry and returns `(goals, report)` without logging the report. The goals retain their
 original labels and contexts. Both entries also accept the original `userCtx` and the classified
 `chain`, `forward`, `runFwd` and `forwardEx` caller facts that `fsym [...]` supplies to its

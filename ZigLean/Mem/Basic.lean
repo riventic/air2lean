@@ -577,7 +577,7 @@ def arbitraryWord : MemM (BitVec 64) := do
 /-- **One step** (`Mem.ticks`): the counter goes up by one. It never fails and never blocks, and
 nothing else changes. Loop bodies and the entries of recursive call groups are to start with it
 (the translator does not emit it yet, `docs/sep-full-state.md` §Step ticks); the full-state logic
-pays it with a credit or runs it unmetered (`ZigLean/Sep/Full/Tick.lean`). -/
+pays it with a credit or runs it unmetered (`ZigLean/Sep/Core/Tick.lean`). -/
 def tick : MemM Unit := modify fun m => { m with ticks := m.ticks + 1 }
 
 /-- `@returnAddress()`: an arbitrary `usize` (`arbitraryWord`). Allocators only pass it along

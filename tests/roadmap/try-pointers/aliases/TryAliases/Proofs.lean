@@ -17,7 +17,7 @@ errors' membership in the declared domain is the one side goal it leaves. -/
 
 open Zig
 open scoped Zig
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open TryPointersAliasProofs
 
 namespace TryAliasesProofs

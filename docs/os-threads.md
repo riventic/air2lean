@@ -4,8 +4,8 @@
 code ([thread-io-translation.md](thread-io-translation.md), phase T2). Only the OS calls
 below them get a trusted model, one premise per group
 ([premises.md](premises.md#os-thread-primitives)). The models are in `ZigLean/Os/`, imported by
-`ZigLean.lean` through `ZigLean/Os.lean`. The proof-only rules are in `ZigLean/Sep/Full/Malloc.lean`
-and `ZigLean/Conc/OsRules.lean`, which `ZigLean.lean` does not import.
+`ZigLean.lean` through `ZigLean/Os.lean`. The proof-only rules are in `ZigLean/Sep/Os/Malloc.lean`
+and `ZigLean/Sep/Os/OsRules.lean`, which `ZigLean.lean` does not import.
 
 The cut is at the named OS wrapper: on Linux the `std.os.linux` function above `syscallN`, on
 macOS the `extern "c"` symbol (bound by symbol, `codex/extern-calls`). Zig 0.16.0,

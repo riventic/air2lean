@@ -15,7 +15,7 @@ container keeps the fee of each item it added. `add_spec` holds for every alloca
 environment entries meet the allocator contract `CAllocSpec` (`Proofs/Lists/Alloc.lean`), with
 the room `Room I xs` that the container's request needs of the contract (`FAllocInv.fits`), and in
 both stack modes: an implementation declares the stack that its own locals need (`addRoom`), and
-`add` runs with that room or more, under a budget or without one (`Full/Room`). So a client is
+`add` runs with that room or more, under a budget or without one (`Core/Room`). So a client is
 proved once for both modes, with the declared needs of the adds it calls.
 
 The instances are the generated linked list and `std.ArrayListUnmanaged(u32)` of each
@@ -28,7 +28,7 @@ allocator contract is. This module names no translation.
 
 namespace Lists.Container
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The abstract outcome of an `add` of `v` for the fee `fee` to the sequence `xs` held at `h`. -/
 def Added {H : Type} (fee : FAssn) (Rep : H → List (BitVec 32) → FAssn) (h : H)

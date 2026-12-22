@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.Witness
-import ZigLean.Sep.Full.WitnessStart
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Core.Witness
+import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 Claim-strength fixtures. `scripts/claims.py` classifies each theorem from the statement
@@ -17,7 +17,7 @@ open Zig
 
 namespace ClaimAllocator
 
-open Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 def vt : RawVTable where
   alloc _ _ _ _ := pure none
@@ -225,7 +225,7 @@ theorem ret_pure_ok (v : Nat) (m : Mem) : ((ret v).run m).run = pure (Except.ok 
 telescope of the partial triple inside; a concurrent one (`CTriple`) a thread triple's at a
 depth, and its liveness is the run read in the thread (`CLive`). -/
 
-open Full Witness
+open Zig Witness
 
 theorem fret_total (P : FAssn) (v : Nat) : FTotalTriple P (ret v) (fun _ => P) :=
   FTotalTriple.ret (Q := fun _ => P) v
@@ -307,7 +307,7 @@ start (`mem0`): a claim about its root needs a reachability companion
 
 namespace ClaimStart
 
-open Full Witness
+open Zig Witness
 
 def mem0 (σ : Placement) : Mem := Mem.ofGlobals σ []
 

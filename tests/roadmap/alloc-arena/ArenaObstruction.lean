@@ -1,7 +1,7 @@
 import AllocArena.ArenaLinux
-import ZigLean.Sep.Full.Dispatch
+import ZigLean.Sep.Iface.Dispatch
 import ZigLean.Conc.RunResult
-import ZigLean.Sep.Full.Reclaim
+import ZigLean.Sep.Alloc.Reclaim
 
 /-!
 # Obstructions O-A, O-E and O-H (kernel-checked)
@@ -18,7 +18,7 @@ fresh arena: the translated program panics, as the native one does
 So an `FAllocSpec` invariant `I` of the arena that holds for an empty arena must make
 `I.own ⋆ I.granted p k bs` unsatisfiable there: the token must say that the arena issued the region
 in its current generation. Owned bytes and duplicable block knowledge cannot say that; the
-ghost epoch ledgers of `ZigLean/Sep/Full/Ghost.lean` can: `ArenaSpec.lean`'s token is a ghost token
+ghost epoch ledgers of `ZigLean/Sep/Core/Ghost.lean` can: `ArenaSpec.lean`'s token is a ghost token
 of the current epoch that names the region, which shows that the arena granted it and so has a
 node (`Core.grant_first`).
 
@@ -45,7 +45,7 @@ memory of the full-state invariant has its live blocks below `2^63` (`Mem.LiveBo
 
 namespace AllocArena.ArenaObstruction
 
-open Zig Zig.Full Zig.Full.FAssn AllocArena.ArenaLinux
+open Zig Zig.FAssn AllocArena.ArenaLinux
 
 /-- The one-thread schedule of a whole program (oracle `0`). -/
 def solo {α : Type} (main : ConcM Tgt α) : Option (Except Error α) :=
@@ -193,9 +193,9 @@ theorem client_ct (I : FAllocInv) (h : CAllocSpec vt arena I) (h8 : I.fits 8 0) 
     have hr' : ((I.own ⋆ Any) ⋆ G) r := by
       cases v <;> exact sep_mono_left (fun r h => sep_mono_right (fun _ _ => trivial) h) hr
     obtain ⟨bs, hb⟩ := sep_ex.mp (sep_comm hr')
-    obtain ⟨hbs, hb⟩ := Full.sep_lift.mp (sep_assoc hb)
+    obtain ⟨hbs, hb⟩ := Zig.sep_lift.mp (sep_assoc hb)
     -- `granted ⋆ (own ⋆ Any)` to `(own ⋆ granted) ⋆ Any`.
-    exact ⟨bs, Full.sep_lift.mpr ⟨hbs, sep_mono_left (fun _ h => sep_comm h) (sep_assoc' hb)⟩⟩
+    exact ⟨bs, Zig.sep_lift.mpr ⟨hbs, sep_mono_left (fun _ h => sep_comm h) (sep_assoc' hb)⟩⟩
 
 /-- **O-E, kernel-checked: no `FAllocSpec` of the stock arena holds after `init`.** For every
 invariant `I` with `CAllocSpec vt arena I` whose `fits` admits the client's two requests, `I.own`
@@ -227,7 +227,7 @@ So a sound `reset` precondition must hand back every outstanding grant's bytes. 
 the kernel run of that client needs more than the build's memory cap.)
 
 **The sound form** (`docs/sep-full-state.md` §The fee of a grant): the arena's fee is a nonzero
-part of its epoch token (`Zig.Full.epFee`, kept by the state with each grant's receipt), and
+part of its epoch token (`Zig.epFee`, kept by the state with each grant's receipt), and
 `reset` takes the whole token: `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
 The theorem below does not refute it: its precondition is not `I.own` alone. Next to the whole
 token the state has no grant (`Core.own_epTok_empty`), and a client that still holds a grant
@@ -267,7 +267,7 @@ def keeps (I I' : FAllocInv) (φ₁ φ₂ : Frac) : Option Ptr × Option Ptr →
 theorem g8_owns {I : FAllocInv} {φ : Frac} {p : Ptr} {b : BlockId} (hb : p.block = some b) {r : Res}
     (h : G8 I φ p r) : ∃ fc, r.heap (b, p.off.toNat) = some fc := by
   obtain ⟨bs, h⟩ := h
-  obtain ⟨hbs, A, S, K, q, r₁, r₂, -, rfl, h1, -⟩ := Full.sep_lift.mp h
+  obtain ⟨hbs, A, S, K, q, r₁, r₂, -, rfl, h1, -⟩ := Zig.sep_lift.mp h
   obtain ⟨fc, hx, -⟩ := Owns.region (i := 0) hb (by rw [hbs]; decide) r₁ h1
   exact ⟨fc, by show (r₁.heap _).or _ = _; rw [← Nat.add_zero p.off.toNat, hx]; rfl⟩
 

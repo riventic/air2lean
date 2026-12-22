@@ -75,6 +75,6 @@
   "schema": 1,
   "sources_sha256": {
     "native.zig": "3a8c89b78177a3780050f6f754dfea5863ec1e61cd52efd5258ec35a11c4f334",
-    "queue.zig": "7c1c4fb16127ea5f0c9e72638f55898fb61169dc6d4e04e06b0aada7d83275fb"
+    "queue.zig": "c4c2895f547ca48629b3448debc516f496be4a0b757ac4d6fb1e66b5c6f25095"
   }
 }

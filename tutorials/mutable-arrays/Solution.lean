@@ -4,7 +4,7 @@ import Proofs.Slices.Sep
 
 namespace MutableArrays
 
-open Slices Zig Zig.Full FAssn
+open Slices Zig FAssn
 
 theorem reverse_one (sl : Slice) (x : BitVec 32) (hlen : sl.len.toNat = 1) :
     FTotalTriple (up (arr sl.ptr [x]) ⋆ plain) (reverse sl) (fun _ => up (arr sl.ptr [x]) ⋆ plain) := by

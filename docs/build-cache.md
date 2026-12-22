@@ -89,8 +89,8 @@ To find downstream proofs after editing a shared module, preview the import grap
 build the module and its transitive importers in one guarded Lake invocation.
 
 ```sh
-python3 -B scripts/lean-deps.py --importers ZigLean.Sep.Full.AutoAll
-scripts/fixture-checks.sh --build-importers ZigLean.Sep.Full.AutoAll
+python3 -B scripts/lean-deps.py --importers ZigLean.Sep.Fsym.AutoAll
+scripts/fixture-checks.sh --build-importers ZigLean.Sep.Fsym.AutoAll
 ```
 
 This scans literal imports in the root package and the proof fixtures. Standalone
@@ -130,7 +130,7 @@ toolchain, the options, the module and package names. A check that runs again on
 elaborates nothing; an edit to a proof file, to an imported `ZigLean` module or to a retained
 translation rebuilds that module, and every module above it whose import's compiled output
 changed (a comment that leaves the `.olean` as it was rebuilds the edited module alone). Measured
-(2026-10-19): a theorem added to `ZigLean/Sep/Full/Wrappers.lean` rebuilt it and
+(2026-10-19): a theorem added to `ZigLean/Sep/Alloc/Wrappers.lean` rebuilt it and
 `AllocFba.Wrappers`; a definition added to `AllocTranslated/FbaMacos.lean` rebuilt it and
 `AllocTranslated.Eval`; restoring either file restored the earlier artifacts from the cache with
 no elaboration. Every check still runs every
@@ -200,9 +200,9 @@ step. The hard-linked outputs it finds in `.lake/build` are ordinary up-to-date 
 
 ## Precompiled fsym
 
-`fsym` (`ZigLean/Sep/Full/Auto.lean`, with the attribute handlers, arithmetic solver and rule
+`fsym` (`ZigLean/Sep/Fsym/Auto.lean`, with the attribute handlers, arithmetic solver and rule
 tables of the modules below it) runs as native code in every Lake build of a module that imports
-`ZigLean.Sep.Full.Auto`, directly or through `AutoAll`, in the root package, the proof-fixture
+`ZigLean.Sep.Fsym.Auto`, directly or through `AutoAll`, in the root package, the proof-fixture
 package and `tests/diff`. Lean's interpreter runs the same code otherwise. This is a build mode,
 not a proof rule: the elaborator produces the same terms and the kernel checks them as before
 (the `.olean` of every measured module is byte-identical in both modes, on aarch64-macos and
@@ -213,7 +213,7 @@ evaluate a closure function with compiled code. Both are already rejected
 
 Two libraries of `lakefile.toml` do it:
 
-- `Fsym` (`precompileModules = true`) holds `ZigLean.Sep.Full.Auto` alone. Lake compiles it to
+- `Fsym` (`precompileModules = true`) holds `ZigLean.Sep.Fsym.Auto` alone. Lake compiles it to
   C, an object file and the shared library `libair2lean_Fsym`. It passes that library, and the
   `FsymDeps` library it depends on, to every importer as `--load-dynlib`.
 - `FsymDeps` holds the import closure of `Auto`. It is not precompiled: Lake builds its shared

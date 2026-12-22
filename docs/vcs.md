@@ -14,7 +14,7 @@ symbolic executor `fsym` (`docs/proof-automation.md`) leaves over the generated 
 * A **`Result` contract** of a pure generated function is `∃ v, f xs = pure v ∧ post v`. It
   follows from the total triple of its lifted program,
   `FTotalTriple emp (StateT.lift (f xs)) (fun v => ⟪post v⟫)`, by `FTotalTriple.result_spec`
-  (`ZigLean/Sep/Full/Init.lean`). `fsym` inlines a pure generated function under `StateT.lift`,
+  (`ZigLean/Sep/Core/Init.lean`). `fsym` inlines a pure generated function under `StateT.lift`,
   so the walk is the same as for memory code.
 
 A proof states the contract and runs `fsym`. The goals it leaves are the VCs, and closing them
@@ -26,7 +26,7 @@ goal that is false.
 ## Kinds of obligations
 
 `set_option fsym.report true in fsym` emits one `fsym-report {json}` line (schema version 1,
-`ZigLean/Sep/Full/AutoReport.lean`). It lists every residual goal with its origin: the judgment and
+`ZigLean/Sep/Fsym/AutoReport.lean`). It lists every residual goal with its origin: the judgment and
 command at that point, the rule, and why the goal was left. The kinds of P02 are read from the
 origin and, where two kinds share one, from the command (`program`) or the goal:
 
@@ -54,7 +54,7 @@ A call of another generated function is compositional through its proved contrac
 uses the contract `c` as a step rule before inlining the callee. The contract is the total triple
 of the callee (its lifted program for a pure function), `∀ xs, FTotalTriple pre (g xs) post`
 (`fsym [tardiness_total]` in `tests/roadmap/vcs/Extract.lean`). A `Result` contract
-`pre → ∃ v, g xs = pure v ∧ post v` becomes one with `Zig.Full.Auto.result_step` (`ZigLean/Sep/Full/AutoRules.lean`):
+`pre → ∃ v, g xs = pure v ∧ post v` becomes one with `Zig.Auto.result_step` (`ZigLean/Sep/Fsym/AutoRules.lean`):
 its precondition is a side goal and its summary a fact. Without a contract, a non-recursive callee
 is inlined, so its obligations appear in the caller's.
 
@@ -62,7 +62,7 @@ is inlined, so its obligations appear in the caller's.
 
 `fsym` guesses no invariant. A generated loop that no supplied rule executes stops the walk. The
 loop's triple is then the residual (`program`, `no_rule`): the request for its invariant and variant.
-It is proved with the loop rules of `ZigLean/Sep/Full/Loop.lean` (`FTotalTriple.loop_ghost inv
+It is proved with the loop rules of `ZigLean/Sep/Core/Loop.lean` (`FTotalTriple.loop_ghost inv
 post`, the measure carried by `inv s n`; `FTriple.loop inv post`) and then given to callers as a
 contract. A recursive function is proved by `FTotalTriple.rec_group` with its measure
 (`docs/proof-automation.md`). Without it, the walk stops at a command it cannot execute.
@@ -98,5 +98,5 @@ writes them:
   side condition is the overflow bound;
 * stores of bytes (`docs/architecture-audit/nan-bits.md`) are walked.
 
-Once `ZigLean.Sep.Full.AutoAll` and `Proofs.{Basic,Errors,Pointers}.Gen` are built, check each
+Once `ZigLean.Sep.Fsym.AutoAll` and `Proofs.{Basic,Errors,Pointers}.Gen` are built, check each
 file with `lake env lean tests/roadmap/vcs/<name>.lean`.

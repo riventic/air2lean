@@ -72,7 +72,7 @@ In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only b
   late as the awaiter's join. The translation's `--spawn-policy` does not change this; every
   proof covers both executions.
 - **Ownership.** The task gets its by-value argument tuple as a spawn target. `Tgt.captures`
-  classifies every field for `Zig.Full.FCapture.grant`, as for `Thread.spawn`. The task owns the
+  classifies every field for `Zig.FCapture.grant`, as for `Thread.spawn`. The task owns the
   result cells of its record until the join returns them to the awaiter. The record is not a
   capture.
 
@@ -100,7 +100,7 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
 `awaitOwned_safe` and `awaitPair_safe` over both translations. For every schedule and fuel with
 `env.spawn = .available`, the scheduler cannot return an error other than stack overflow.
 A Zig error such as `error.Zero` or `error.Canceled` is a task result. These theorems use
-`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Full/Future.lean`.
+`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Thread/Future.lean`.
 
 The spawner retains the task ID. The task receives the result cells, the record's extent
 and its captured resources. The join returns them to the spawner before it frees the record.

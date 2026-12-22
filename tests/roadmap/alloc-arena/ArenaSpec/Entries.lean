@@ -1,6 +1,6 @@
 import AllocArena.ArenaLinux
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpec`: the walks of `free`, `resize` and `remap`
@@ -15,7 +15,7 @@ other translations (`ArenaSpecMacos/Entries.lean`, `ArenaSpecFixed/Entries.lean`
 
 namespace AllocArena.ArenaSpec
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source free
 set_option maxHeartbeats 350000 in

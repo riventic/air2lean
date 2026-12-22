@@ -1,7 +1,7 @@
 import AllocFba.Impl
-import ZigLean.Sep.Full.AutoClaims
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.ResetLedger
+import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Alloc.ResetLedger
 import ZigLean.Os.MmapRun
 
 /-!
@@ -10,9 +10,9 @@ import ZigLean.Os.MmapRun
 `FBA.fallocSpec`: the four vtable entries of the translated `FixedBufferAllocator` (`Gen.lean`)
 satisfy `FAllocSpec FLogic.total impl ctx (finv ctx B γ e)` for every allocator struct `ctx`, every
 buffer `B` and every epoch `e` of a ledger `γ`, proved natively in the full-state logic
-(`ZigLean/Sep/Full`) from the generated code; `FBA.freset_spec`: `reset` takes the whole epoch token
+(`ZigLean/Sep`) from the generated code; `FBA.freset_spec`: `reset` takes the whole epoch token
 and gives the next epoch's back. The fixed buffer is the second instance of the reset ledger
-(`ZigLean/Sep/Full/ResetLedger.lean`, `FBA.ledger`; the arena is the first): `reset` makes the whole
+(`ZigLean/Sep/Alloc/ResetLedger.lean`, `FBA.ledger`; the arena is the first): `reset` makes the whole
 buffer free again, so a client that kept a grant would get its bytes twice, and the whole epoch
 token, which every outstanding grant holds a part of, is the evidence that none is out.
 
@@ -51,7 +51,7 @@ at `end_index = 0`. A non-vacuity witness of a client that holds a grant runs `a
 (`tests/roadmap/lists-fba/ListsFba/Witness.lean`, `granted_admissible`).
 
 **The proofs are the invariant, the general symbolic executor `fsym`**
-(`ZigLean/Sep/Full/Auto.lean`, `docs/proof-automation.md`) **and the updates of the state at the
+(`ZigLean/Sep/Fsym/Auto.lean`, `docs/proof-automation.md`) **and the updates of the state at the
 returns** (`fsym [u]`): each entry is `fsym` on its `FAllocSpec` field as a thread triple
 (`fthread_*`; the sequential field is its reading in one thread), which walks the generated
 code with the library's step rules and plans the returns (carving and joining regions and claims);
@@ -63,7 +63,7 @@ updates. `resize` is the refined field (`FAllocInv.held`/`relBytes`/`rresizePost
 
 namespace AllocFba
 
-open Zig Zig.Full Zig.Full.FAssn Gen
+open Zig Zig.FAssn Gen
 
 namespace FBA
 
@@ -502,7 +502,7 @@ theorem resize_other_upd (n len : Nat) (q' : Frac) (tl : Array Byte) {ei mN i : 
         hg.1, hf⟩, x⟩⟩) (of_eq (Q := (LG ⋆ (JunkAt jh' ⋆ fparts ctx B qb b' cb)) ⋆
           pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e))) (by ac_rfl) h)
     · rw [if_neg hlt]
-      exact EUpd.trans (EUpd.of_imp fun _ h => of_eq (by rw [Full.emp_sep_eq]; ac_rfl) h)
+      exact EUpd.trans (EUpd.of_imp fun _ h => of_eq (by rw [Zig.emp_sep_eq]; ac_rfl) h)
         (H jh (fun x h1 h2 => absurd h2 (by omega)) (fun _ h => h) (fun _ _ h => Or.inl h))
   intro jh' hrel hjh hf
   refine EUpd.withFact (fun m r rF hh hp hs =>
@@ -671,7 +671,7 @@ end Upd
 Each entry is proved once, as a **total thread triple** (`FTTotalTriple`): each step of its code
 is local to the thread that owns the invariant and the grant (`ThreadLocal`, discharged by
 `fsym`'s locality providers), so a thread may call it while other threads run
-(`CAllocSpec.ofRaw`, `ZigLean/Sep/Full/AllocBridge.lean`). The sequential triples are their
+(`CAllocSpec.ofRaw`, `ZigLean/Sep/Alloc/AllocBridge.lean`). The sequential triples are their
 readings in one thread (`FTTotalTriple.toFTotalTriple`). -/
 
 /-! ### The padding: `mem.alignPointerOffset` -/
@@ -862,7 +862,7 @@ structure FW where
   M : GMap
   jh : Heap
 
-/-- **The fixed buffer is a reset ledger** (`ZigLean/Sep/Full/ResetLedger.lean`; the arena is the
+/-- **The fixed buffer is a reset ledger** (`ZigLean/Sep/Alloc/ResetLedger.lean`; the arena is the
 other instance): its state is the ledger's authority and receipts next to its other resources,
 its token names a grant of the ledger and says that the grant lies in the buffer (`FTok`), its fee
 is a part of the epoch token, and a grant goes back by `fret`. -/
@@ -920,7 +920,7 @@ theorem fown_init_at {ctx : Ptr} {B : FBuf} {q : Frac} {b cb : BlockId} {bs : Ar
         (frcpt B b γ 0 ⋆ (JunkAt (fun _ => none) ⋆ fcov B b 0 0 GMap.empty (fun _ => none))))))) ⋆
       epTok γ 0 Frac.one) r :=
     of_eq (by
-        simp only [fcov, fclaim, frcpt, ftail, e0, ledgerRcpts_empty, Nat.add_zero, Full.sep_emp_eq]
+        simp only [fcov, fclaim, frcpt, ftail, e0, ledgerRcpts_empty, Nat.add_zero, Zig.sep_emp_eq]
         ac_rfl)
       (sep_lift.mpr ⟨(show FFacts ctx B 0 bs b cb from
         ⟨⟨Nat.zero_le _, by omega, hA, hp0, hal, hc0⟩, hb, hcb⟩), sep_lift.mpr ⟨hc, h⟩⟩)

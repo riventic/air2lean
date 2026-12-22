@@ -1,4 +1,4 @@
-import Proofs.SnapshotCache.Client
+import Proofs.Sync.SnapshotCache.Client
 import Proofs.Sync.MutexCases
 
 /-!
@@ -7,7 +7,7 @@ import Proofs.Sync.MutexCases
 `Proofs/Sync/SnapshotCache.lean` for the actual Zig 0.17.1 Linux translation
 (`Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean`). It repeats no walk: the cache's code, its
 protocol, its walks and its results are stated once, for every translation's spawn targets and
-every mutex implementation (`Proofs/SnapshotCache/Client.lean`); this file instantiates them with
+every mutex implementation (`Proofs/Sync/SnapshotCache/Client.lean`); this file instantiates them with
 that translation's spawn target `Tgt.work` (read back by `workOf`) and its `Io.Mutex` contract
 (`mutex`, `Proofs/Sync/MutexCases.lean`). `cache_spec` and `cache_safe` have the public theorems'
 statements word for word, over this translation's names (checked by
@@ -16,7 +16,7 @@ block is a renamed copy of the public module's, kept fresh by
 `scripts/gen-integrity.py write-instances`; edit the public block, never the copy.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.SnapshotCache
 

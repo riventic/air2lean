@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Proof
 
 /-!
-Strength log of `tests/roadmap/loop-tactics/nested/Proof.lean` (`ZigLean/Sep/Full/Strength.lean`;
+Strength log of `tests/roadmap/loop-tactics/nested/Proof.lean` (`ZigLean/Sep/Core/Strength.lean`;
 deleted with the legacy logic): `pairs_total` gives back the legacy total triple on every
 `Mem.FSeqPlain` memory. Its loops run in the plain mode (`FTotalTriple.toTotal_on_plain`).
 
@@ -10,7 +10,7 @@ The statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/To
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Nested Nested.Proof
+open Zig Zig.FAssn Zig.Auto Nested Nested.Proof
 
 namespace StrengthLog.LoopTactics
 

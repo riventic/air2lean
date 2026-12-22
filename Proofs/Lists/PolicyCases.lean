@@ -8,7 +8,7 @@ text between the `case instances` markers is generated from the public instance
 (`Proofs/Lists/Policy.lean`) by `scripts/gen-integrity.py write-instances`.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Lists.ArrayList
+open Zig Zig.FAssn Lists.ArrayList
 
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Append
 

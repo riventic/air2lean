@@ -1,5 +1,5 @@
 import PageSpec
-import ZigLean.Sep.Full.Wrappers
+import ZigLean.Sep.Alloc.Wrappers
 
 /-!
 # The translated `PageAllocator` against `FAllocSpec`, `alloc` included (P4b)
@@ -20,7 +20,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   `free` frame `own` (`PageSpec.lean`).
 * **The call.** `alloc` is a concurrent function (its hint is an atomic). A sequential caller
   runs it in its own thread, each atomic op's oracle choice `0` (`Sched.soloRun`,
-  `CTriple`, `ZigLean/Sep/Full/Conc.lean`). `alloc_threadFree` and `alloc_run`: the one-thread
+  `CTriple`, `ZigLean/Sep/Core/Conc.lean`). `alloc_threadFree` and `alloc_run`: the one-thread
   scheduler run is the same tree read sequentially (`Sched.run_eq_seqRun`). The scheduler's run
   itself (`PageObstruction.vt`) is not a `FAllocSpec` entry: it starts thread `0` from any
   memory and ends it (`checkJoinedByChild`), which an `FSeq` memory with another current thread
@@ -43,7 +43,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
 
 namespace AllocTranslated.PageAlloc
 
-open Zig Zig.Region AllocTranslated.PageLinux AllocTranslated.PageSpec Zig.Full Zig.Full.FAssn
+open Zig Zig.Region AllocTranslated.PageLinux AllocTranslated.PageSpec Zig.FAssn
 
 /-! ## The allocator state: the hint word -/
 

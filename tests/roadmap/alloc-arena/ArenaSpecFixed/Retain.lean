@@ -1,6 +1,6 @@
 import AllocArena.ArenaFixedLinux
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpecFixed`: the child's tables and `reset`'s `loop78`
@@ -13,7 +13,7 @@ numbers its functions differently, so the vtable ids differ), the rest generated
 
 namespace AllocArena.ArenaSpecFixed
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 -- BEGIN case instances source tables
 /-- The alignment argument of the generated entries, from its log2. -/

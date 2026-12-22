@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Residual attribution from `fsym` (P09-E1)
@@ -9,7 +9,7 @@ ordinary entry and the reporting entry must return the same obligations and proo
 
 namespace SepAuto.Report
 
-open Lean Meta Elab Tactic Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig Zig.FAssn Zig.Auto Zig.Auto.Report
 
 private def targetTypes (gs : List MVarId) : MetaM (List Expr) :=
   gs.mapM fun g => do instantiateMVars (← g.getType)
@@ -324,7 +324,7 @@ example (w q : Ptr) : True := by
 example {Tgt : Type} (fp : Ptr) (arms : List (Ptr × ConcM Tgt Unit)) : True := by
   run_tac do
     let ty ← elabTerm (← `(CTriple (Tgt := $(mkIdent `Tgt)) emp
-      (Full.callIndirect $(mkIdent `fp) $(mkIdent `arms) (throw .illegal))
+      (Zig.callIndirect $(mkIdent `fp) $(mkIdent `arms) (throw .illegal))
       (fun _ => emp))) none
     inspect ty "indirect_targets_not_literal" "program"
   trivial

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # List walks from their invariants (ledger #list-walk-step)
@@ -21,7 +21,7 @@ A wrong invariant is rejected by the walk of its step.
 -/
 
 namespace SepAuto.ListWalk
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- A node at `p`: `next` at offset 0, the item at 8. -/
 def node (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
@@ -219,7 +219,7 @@ example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) :
   fsym_entail
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 -- The claims below are quoted inside `run_tac`: unhygienic, so they name the example's variables.
 set_option hygiene false
 

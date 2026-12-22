@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.WitnessStart
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Core.WitnessStart
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 Actual-application controls for allocator creation admission. These are audit fixtures, using
@@ -8,7 +8,7 @@ only existing full-state judgments. A generic client carries the exact creation 
 `FAdmit` hypothesis; an existential witness at another argument cannot supply it.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 namespace AllocatorApplications
 

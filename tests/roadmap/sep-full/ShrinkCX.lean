@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Mmap
+import ZigLean.Sep.Os.Mmap
 
 /-!
 # Why a shrink takes the grant's whole share (regression, `docs/sep-full-state.md` §`FAllocSpec` refined)
@@ -23,7 +23,7 @@ the whole extent (`bext`) the frame has no live claim on the block (`full_excl`)
 holds: `FTotalTriple.munmapTail'`.
 -/
 
-namespace Zig.Full.ShrinkCX
+namespace Zig.ShrinkCX
 open FAssn
 
 /-! ## The memory: one live mapping of two pages at address 4096 -/
@@ -217,7 +217,7 @@ theorem no_partial_shrink (Q : Unit → FAssn) :
   obtain ⟨r', hh', -, -⟩ := this
   exact frame_breaks hb hs r' hh'
 
-end Zig.Full.ShrinkCX
+end Zig.ShrinkCX
 
-#print axioms Zig.Full.ShrinkCX.frame_breaks
-#print axioms Zig.Full.ShrinkCX.no_partial_shrink
+#print axioms Zig.ShrinkCX.frame_breaks
+#print axioms Zig.ShrinkCX.no_partial_shrink

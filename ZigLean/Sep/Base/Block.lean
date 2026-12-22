@@ -8,7 +8,7 @@ whole block (every byte, from offset 0) and takes it away. A stack local whose a
 (`Zig.allocStack` at function entry, `Zig.free` at the return) uses both. `Mem.SameThreads`: two
 memories that differ only in their blocks.
 
-Vocabulary under the full-state logic (`ZigLean/Sep/Full/Triple.lean`); no program judgment is
+Vocabulary under the full-state logic (`ZigLean/Sep/Core/Triple.lean`); no program judgment is
 defined here (`docs/proof-framework.md`).
 -/
 

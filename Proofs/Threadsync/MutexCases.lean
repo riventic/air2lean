@@ -1,15 +1,15 @@
 import ZigLean.Witness
 import ZigLean.Conc.RunResult
 import Proofs.Threadsync.FutexCases
-import ZigLean.Sep.Full.ThreadMutex
-import Proofs.MutexCounter.ThreadCode
+import ZigLean.Sep.Std.ThreadMutex
+import Proofs.Shared.MutexCounter.ThreadCode
 
 /-!
 # `Thread.Mutex` as a mutex for every enrolled threadsync profile (0.14.1, 0.15.2)
 
 Each Linux instance supplies only its generated names and code equations to `ThreadMutexCode`
-(`ZigLean/Sep/Full/ThreadMutex.lean`) and its `Thread.Futex.wake` to `LinuxWakeCode`
-(`ZigLean/Sep/Full/ThreadFutex.lean`); the walks of both are shared, and `mutex` is the
+(`ZigLean/Sep/Std/ThreadMutex.lean`) and its `Thread.Futex.wake` to `LinuxWakeCode`
+(`ZigLean/Sep/Std/ThreadFutex.lean`); the walks of both are shared, and `mutex` is the
 resulting `MutexImpl`. The Linux instances are the public one (`Threadsync.ThreadMutex.mutexCode`,
 `Proofs/Threadsync/ThreadMutex.lean`) written by `scripts/gen-integrity.py write-instances`, which
 fits its generated names (numbered exits and loop helpers) to each case's translation. The Linux
@@ -23,7 +23,7 @@ Each profile instantiates the public mutex counter code, safety and result theor
 concrete completion witness with its own mutex and generated program.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
 

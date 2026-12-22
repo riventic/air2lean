@@ -19,7 +19,7 @@ that room, `spill_rotate_plain` in the plain mode, both from the one client theo
 -/
 
 namespace QueueAdt
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- `rotate` on the ring buffer moves the front item to the back. -/
 theorem ring_rotate (q : Ptr) (C : Nat) (xs : List (BitVec 32)) :
@@ -62,7 +62,7 @@ theorem ring_pushAll_spec (q : Ptr) (C : Nat) (xs ys : List (BitVec 32)) (vs : S
           spent (min ys.length (C - xs.length) + 1)) := by
   have h : FTotalTriple _ _ _ := pushAll_spec ringQueue q C xs ys vs .total (.budget 0 0 0) 0 hlen
     (Nat.le_of_eq (pushAllRoom_free ringQueue (fun _ _ _ => rfl) C xs ys))
-  simp only [pushAllSteps_free ringQueue (fun _ _ _ => rfl), room_zero, Full.sep_emp_eq] at h
+  simp only [pushAllSteps_free ringQueue (fun _ _ _ => rfl), room_zero, Zig.sep_emp_eq] at h
   exact h
 
 /-- A rotation of the shifting array runs one step per item: the moves of its `pop`. -/
@@ -109,7 +109,7 @@ theorem spill_rotate_plain (q : Ptr) (C : Nat) (xs : List (BitVec 32)) :
   have hs := rotateSpill_spec .partial .noBudget 8 (spillQueue ringQueue) q C xs
     (Nat.le_of_eq (spill_rotateRoom C xs))
   rw [spill_rotateSteps] at hs
-  simp only [credits_zero, spent_zero, Full.sep_emp_eq] at hs
+  simp only [credits_zero, spent_zero, Zig.sep_emp_eq] at hs
   exact FTriple.of_room_plain hs
 
 end QueueAdt

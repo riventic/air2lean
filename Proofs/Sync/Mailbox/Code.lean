@@ -1,6 +1,6 @@
 import ZigLean
-import ZigLean.Sep.Full.Sem
-import ZigLean.Sep.Full.StructRest
+import ZigLean.Sep.Sync.Sem
+import ZigLean.Sep.Sync.StructRest
 
 /-!
 # The mailbox: its code and its sync objects
@@ -11,7 +11,7 @@ condition's state and epoch at 12 and 16, padding at 20) and a two-field message
 `b` (28..32). `main` stores zeros, spawns a producer and hands it the message cells. The producer
 writes `a = 3`, `b = 4` and `post`s; `main` `wait`s, reads both fields, joins the producer and
 returns `10 * a + b`. The code takes the semaphore as a `SemImpl` (`I.wait`, `I.post`): the proof
-uses only that contract (`ZigLean/Sep/Full/Sem.lean`). The code and its proof are once for every
+uses only that contract (`ZigLean/Sep/Sync/Sem.lean`). The code and its proof are once for every
 translation of the Sync profile: they take the translation's spawn targets and its semaphore
 value as parameters and do not import a translation. The results instantiate them with the
 translated std semaphore: `Proofs/Sync/Mailbox.lean` for the public translation (`Sync.ioSem`),
@@ -28,7 +28,7 @@ The sync objects, for every mutex value `c` of the semaphore's mutex (`Cfg`):
   before its take waits (`wx`, ledger row `sem-wait-role`).
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 namespace Sync.Mailbox
 

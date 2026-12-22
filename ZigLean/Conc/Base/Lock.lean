@@ -50,7 +50,7 @@ first try from `out` to `spin`, `wait` or `holds`; `lock`'s loop from `spin` to 
 and its futex wait from `wait` to `spin`; `unlock`'s release from `holds` to `out` or `wake`, and
 its futex wake from `wake` to `out`; and every step that keeps the place (a load, a spurious wake,
 an interrupt's delivery). No step of the lock's code starts at `gone`, `away` or `holdsAway`. The
-set is the rules' (`ZigLean/Sep/Full/LockRules.lean`, its table). -/
+set is the rules' (`ZigLean/Sep/Sync/LockRules.lean`, its table). -/
 def LPh.next : LPh → LPh → Bool
   | .out, .out | .out, .spin | .out, .wait | .out, .holds => true
   | .spin, .spin | .spin, .wait | .spin, .holds => true

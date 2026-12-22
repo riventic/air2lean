@@ -1,14 +1,14 @@
 import Interfaces.Grow
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Growth of a sentinel slice itself, for every allocator (M04)
@@ -18,7 +18,7 @@ import ZigLean.Sep.Full.Slice
 the new length. Zig 0.17's std counts the sentinel item of the old slice in each of them
 (`mem.absorbSentinel`): the memory it hands to the vtable is the whole grant of
 `(len + 1) * sz` bytes. The statements are the generic ones of
-`ZigLean/Sep/Full/SentinelBuf.lean` (`appended`, `resized`, `moved`, `fitted`, for every item
+`ZigLean/Sep/Alloc/SentinelBuf.lean` (`appended`, `resized`, `moved`, `fitted`, for every item
 size, alignment and sentinel bytes); an instance supplies the size of its encoding and the walk of
 its code by `fsym`. As in `SentinelSpec`, every call through the allocator reaches the environment
 (`Ext`, premise EXT-05), so the theorems assume only the contract `CAllocSpec` of the
@@ -51,7 +51,7 @@ These are `CTriple`s (partial correctness, no panic): the contract `CAllocSpec` 
 
 namespace Interfaces.GrowSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Grow
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Grow
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

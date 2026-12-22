@@ -1,6 +1,6 @@
 import Proofs.Threadsync.WaitGroup.Wait
 import ZigLean.ResultRun
-import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Sync.LockSteps
 import ZigLean.Witness
 
 /-!
@@ -15,7 +15,7 @@ read is of every translation's `Tally` type whose decoding reads the counter fro
 (`Decodes`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

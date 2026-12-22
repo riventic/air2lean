@@ -1,4 +1,4 @@
-import Proofs.Handoff.ThreadCode
+import Proofs.Shared.Handoff.ThreadCode
 import Proofs.Threadsync.Cond
 import Proofs.Threadsync.Event
 import ZigLean.Conc.RunResult
@@ -15,9 +15,9 @@ no data race, no deadlock at a futex, no `unreachable`.
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the contracts of the sync objects (`MutexImpl`, `CondImpl`, `EventImpl`). It is stated once, over
-the `std.Thread` hand-off's code structure `ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`:
+the `std.Thread` hand-off's code structure `ThreadHandoffCode` (`Proofs/Shared/Handoff/ThreadCode.lean`:
 the walks of `main` and the producer and the results, for every translation and every
-implementation of the three contracts; the protocol and its steps are `Proofs/Handoff/`, once for
+implementation of the three contracts; the protocol and its steps are `Proofs/Shared/Handoff/`, once for
 every version). This file has no walk: it gives the two programs' generated code as instances
 (`code`, `allCode`: this translation's names, its code equations, and its `Thread.Mutex`,
 `Thread.Condition` and `Thread.ResetEvent` as `Threadsync.threadMutex`, `Threadsync.threadCond` and
@@ -29,7 +29,7 @@ instances are in `Proofs/Threadsync/HandoffCases.lean`.
 (`Handoff.wp_broadcast`, from `CondImpl.broadcast_wp`). The program has one waiter, `main`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff Threadsync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff Threadsync
 
 namespace Threadsync.HO
 

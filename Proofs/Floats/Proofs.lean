@@ -199,7 +199,7 @@ theorem dot_nil : dot (#[] : Array Zig.F64) (#[] : Array Zig.F64) =
       pure (dotExit.br14, ({ s := Zig.Float.ofBits (0 : BitVec 64), local4 := 0 } : dotLocals)) := by
     unfold dot.loop15
     simp [zig_unfold, Zig.lt]
-  have hloop := Zig.loop_run (dot.loop15 (#[] : Array Zig.F64) #[] (0 : BitVec 64)) dot.again15
+  have hloop := Zig.M.loop_run (dot.loop15 (#[] : Array Zig.F64) #[] (0 : BitVec 64)) dot.again15
     ({ s := Zig.Float.ofBits (0 : BitVec 64), local4 := 0 } : dotLocals)
   rw [hbody] at hloop
   simp [zig_unfold, dot.again15] at hloop

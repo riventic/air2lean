@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.RwLockImpl
-import ZigLean.Sep.Full.Share
+import ZigLean.Sep.Sync.RwLockImpl
+import ZigLean.Sep.Thread.Share
 
 /-!
 # Read shares and the race clocks: regressions (`ZigLean/Conc/Clock.lean` §Read ownership)
@@ -79,7 +79,7 @@ theorem writer_races : ¬ NoRace (twoReaders) 0 0 1 .write := by
 
 /-! ## The ownership of a resource (option R, `Mem.OwnsRes`) -/
 
-open Zig.Full
+open Zig
 
 /-- The heap of the byte as one cell. -/
 def cellH (c : Cell) : FHeap := fun l => if l = (0, 0) then some ⟨c, none⟩ else none

@@ -1,5 +1,5 @@
 import TryLifetimes.V0_17_1.PayloadsGen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! L04: the alias and cleanup rules of pointer try for every payload shape (`try_payloads.zig`),
 on the translation of the retained export of one Zig version (`TryLifetimes.V0_17_1.PayloadsGen`;
@@ -24,13 +24,13 @@ whose error set is `anyerror` (the operations without a declared domain):
   stay. Their native values are kernel-checked too.
 
 Every `_owned` theorem is a total full-state triple walked by `fsym` on each shape of the union
-(`ZigLean/Sep/Full/Try.lean`, `Typed.lean`); nothing here is specific to a payload type. `main`
+(`ZigLean/Sep/Mem/Try.lean`, `Typed.lean`); nothing here is specific to a payload type. `main`
 checks the same functions on concrete memories against the values that the native tests of
 `try_payloads.zig` assert. -/
 
 open Zig
 open scoped Zig
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open TryLifetimes.V0_17_1.Payloads
 
 namespace TryLifetimes.V0_17_1.PayloadRules
@@ -285,8 +285,8 @@ private def resetCase {α : Type} [Enc α] [DecidableEq α] (name : String) (a :
 
 The pointer-try result is cast to an array of smaller elements: one element is written, another
 read, the error code is not touched. `fsym` takes the payload as a cell of its own
-(`errPayload_split`/`errPayload_join`, `ZigLean/Sep/Full/TryPayload.lean`) and the element as a view
-of it (`EncField.bits`, `ZigLean/Sep/Full/EncViews.lean`). The native tests' values are also
+(`errPayload_split`/`errPayload_join`, `ZigLean/Sep/Mem/TryPayload.lean`) and the element as a view
+of it (`EncField.bits`, `ZigLean/Sep/Mem/EncViews.lean`). The native tests' values are also
 kernel-checked on concrete memories (`aliased`: the element read, and the union after the element
 write). -/
 

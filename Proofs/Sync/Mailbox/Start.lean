@@ -1,12 +1,12 @@
 import Proofs.Sync.Mailbox.Steps
-import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Thread.WPSteps
 
 /-!
 # `main`'s side of the mailbox's protocol
 
 The steps of `main` (`mailMain`, `Proofs/Sync/Mailbox/Code.lean`) that its walk uses, besides its
 wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of the semaphore
-(`Cfg`), with the ports of `handoff`'s (`Proofs/Handoff/{Start,Ops,Steps}.lean`):
+(`Cfg`), with the ports of `handoff`'s (`Proofs/Shared/Handoff/{Start,Ops,Steps}.lean`):
 
 - **The start** (`inv_of_box`): `main` owns the mailbox after its stores. It gives the condition's
   two words and the block's extent to the protocol's rest (`st.Rest`), the count and the mutex's
@@ -24,7 +24,7 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
   `FLock.Fits.inv_cur`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 

@@ -1,4 +1,4 @@
-import Proofs.Gate.IoCode
+import Proofs.Sync.Gate.IoCode
 import Proofs.Sync.CondCases
 
 /-!
@@ -8,14 +8,14 @@ import Proofs.Sync.CondCases
 (`Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean`), Zig 0.16.0 Linux
 (`Proofs/Sync/Gen/V0_16_0/H_6c696e7578/Gen.lean`) and Zig 0.16.0 Darwin
 (`Proofs/Sync/Gen/V0_16_0/H_64617277696e/Gen.lean`). It repeats no walk: the walks and the results
-are `IoGateCode`'s (`Proofs/Gate/IoCode.lean`), once for every translation and every
+are `IoGateCode`'s (`Proofs/Sync/Gate/IoCode.lean`), once for every translation and every
 implementation of the contracts. This file gives each translation's names and code equations
 (`code`) with its `Io.Mutex` and `Io.Condition` contracts (`Proofs/Sync/MutexCases.lean`,
 `CondCases.lean`). The theorems have the public theorems' statements word for word, over each
 translation's names (`assurance/theorem-list.json`: `cases`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Gate
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Gate
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.Gate
 

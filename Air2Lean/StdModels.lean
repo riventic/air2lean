@@ -409,11 +409,11 @@ sits in such a slot is not followed (the export closure's cut, `scripts/fixture-
 `io_vtable_cut`; the translator gives it the `.illegal` arm, never the environment's). A slot
 enters this table when its contract exists in the library; its clients and implementations
 are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` before 0.16.0).
-* `random` (`io.random(buffer)`): `std.Random`'s fill contract (`Zig.Full.randomFillPre`,
-  `randomFillPost`, `FnSpec.randomFill`; `ZigLean/Sep/Full/Dispatch.lean`): the buffer gets
+* `random` (`io.random(buffer)`): `std.Random`'s fill contract (`Zig.randomFillPre`,
+  `randomFillPost`, `FnSpec.randomFill`; `ZigLean/Sep/Iface/Dispatch.lean`): the buffer gets
   integer bytes, the implementation's state `R` is kept, nothing else is touched. -/
 def ioSlotContracts : Array (String × String) := #[
-  ("random", "Zig.Full.randomFillPre")]
+  ("random", "Zig.randomFillPre")]
 
 /-- The slot `slot` of `Io.VTable` has a contract (`ioSlotContracts`). -/
 def ioSlotHasContract (slot : String) : Bool := ioSlotContracts.any (·.1 == slot)

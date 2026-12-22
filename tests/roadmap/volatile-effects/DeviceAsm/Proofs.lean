@@ -1,5 +1,5 @@
 import DeviceAsm.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Device asm proofs on the generated `rdtsc` client (L13)
@@ -14,11 +14,11 @@ DEV-01).
 The compositional statements are total triples of the full-state logic over the device state `devOwn D`
 (`docs/sep-full-state.md` §Device state), for every device state `D` (its oracles and its trace
 so far); `fsym` walks the generated code with the library's device rules
-(`ZigLean/Sep/Full/Device.lean`), of which the `cpu` contract is an instance.
+(`ZigLean/Sep/Mem/Device.lean`), of which the `cpu` contract is an instance.
 -/
 
 namespace DeviceAsmProofs
-open Zig Zig.Full Zig.Full.FAssn DeviceAsm
+open Zig Zig.FAssn DeviceAsm
 
 /-- The declared template (`tsc.json`). -/
 abbrev tsc : String := "rdtsc\n\tshlq $32, %%rdx\n\torq %%rdx, %%rax"

@@ -6,7 +6,7 @@ contended value (3) with the 0.15.2 aarch64-macos golden case, whose `mutex.c` i
 
 namespace CrossTarget
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 open Threadsync.Gen.V0_15_2.H_64617277696e Threadsync.CaseContracts.V0_15_2.H_64617277696e
 
 variable {γ : Type} {L : FLock γ} {K : FPrim γ}

@@ -1,12 +1,12 @@
 import Interfaces.Callbacks
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
 
 /-!
 # E02's callbacks on the interface seam (`docs/interfaces.md`)
@@ -22,7 +22,7 @@ whatever the environment (`Table.contract_of_sel`).
 
 namespace Interfaces.CallbacksSpec
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Callbacks
+open Zig Zig.FAssn Interfaces.Callbacks
 
 /-- The precondition of a `Visitor` (`fn (*u32, u32) callconv(.c) bool`) call with the arguments
 `a`: the `u32` its context points at holds `v` (a logical variable). -/

@@ -1,10 +1,10 @@
-import ZigLean.Sep.Full.AtomicRules
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Atomic.AtomicRules
+import ZigLean.Sep.Core.Witness
 
 /-!
 # An owned atomic word can still offer an old message: regression (`docs/sep-threads.md`, S4)
 
-`CTriple` (`ZigLean/Sep/Full/Conc.lean`) resumes a thread at an atomic op's oracle pick with
+`CTriple` (`ZigLean/Sep/Core/Conc.lean`) resumes a thread at an atomic op's oracle pick with
 **every** choice `c < count m₂` (as `Proto.Step` does). The thread rules of the atomic ops on an
 owned word (`FTTriple.atomicLoad`, ...) are proved for choice `0`, the newest message. They give
 every choice only if an owned word offers one message: the newest message of the word's location
@@ -35,7 +35,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 
 namespace Zig.MsgFloorCX
 
-open Zig Zig.Full Zig.Sched
+open Zig Zig.Sched
 
 /-- The word `1`, little-endian. -/
 def one : Array Byte := #[.int 1, .int 0, .int 0, .int 0, .int 0, .int 0, .int 0, .int 0]

@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import TokenizerProof
 
 /-!
 Strength log of `tests/roadmap/dispatch-templates/TokenizerProof.lean`
-(`ZigLean/Sep/Full/Strength.lean`; deleted with the legacy logic): `countTokens_total` gives back
+(`ZigLean/Sep/Core/Strength.lean`; deleted with the legacy logic): `countTokens_total` gives back
 the legacy total triple on every `Mem.FSeqPlain` memory. Its loop runs in the plain mode
 (`FTotalTriple.toTotal_on_plain`).
 
@@ -11,7 +11,7 @@ The statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/To
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Tok Tok.Proof
+open Zig Zig.FAssn Zig.Auto Tok Tok.Proof
 
 namespace StrengthLog.DispatchTemplates
 
@@ -23,7 +23,7 @@ example (p : Ptr) (xs : List (BitVec 8)) (hlen : xs.length < 2 ^ 64) :
         Heap.Disjoint hQ hF ∧ m'.heap = hQ ∪ hF ∧
         (⌜v.toNat = tokens .start xs % 2 ^ 32⌝ ∗ arr p xs) hQ ∧ m'.Seq :=
   FTotalTriple.toTotal_on_plain ((countTokens_total p xs hlen).post fun _ _ h =>
-      sep_mono_left (fun _ h => up_lift.mpr (sep_lift.mp h)) (Full.sep_assoc' h))
+      sep_mono_left (fun _ h => up_lift.mpr (sep_lift.mp h)) (Zig.sep_assoc' h))
     fun _ => SizeFree.sep SizeFree.lift (SizeFree.arr _ _)
 
 end StrengthLog.DispatchTemplates

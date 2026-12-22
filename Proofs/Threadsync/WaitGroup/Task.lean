@@ -1,5 +1,5 @@
 import Proofs.Threadsync.WaitGroup.Start
-import ZigLean.Sep.Full.WordNewest
+import ZigLean.Sep.Sync.WordNewest
 
 /-!
 # A task of `waitGroup` (full-state logic)
@@ -17,7 +17,7 @@ after its RMW is `inv_fin`, after the setter's `set` `inv_end`). `fsym` walks `t
 (`ThreadWaitGroupCode.task_wp`, `Proofs/Threadsync/WaitGroup/Code.lean`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

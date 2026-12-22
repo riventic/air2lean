@@ -161,7 +161,7 @@ the child's `fits` must be one that the arena's own `alloc` contract allows to f
 `reset`'s retaining modes (§What is proved) ask for a node of up to the sum of a list's
 buffer sizes, at most `2 ^ 63` bytes (`chain_sizes_le`), so their contract takes the hypothesis
 `CI.FitsUpTo (2 ^ 63) 3` (`FAllocInv.FitsUpTo I n k`: `I.fits m k` for every `m ≤ n`, in
-`ZigLean/Sep/Full/AllocSpec.lean`). It is a hypothesis on the child parameter, not an environment
+`ZigLean/Sep/Alloc/AllocSpec.lean`). It is a hypothesis on the child parameter, not an environment
 premise: the page allocator has it (`PageTok.pinv_fitsUpTo`: `n + 2 ^ k + P ≤ 2 ^ 64`), a
 `FixedBufferAllocator` has it when its capacity is at most `2 ^ 63 - 8` (`FBA.finv_fitsUpTo`:
 `cap + 2 ^ k + n ≤ 2 ^ 64`).
@@ -214,7 +214,7 @@ were consistent with the invariant, because the old nodes' bytes are held by cli
 decision O1 (2026-10-12): **byte-range claims** next to the extent shares
 ([sep-full-state.md](sep-full-state.md) §Byte-range claims). A grant will carry the exclusive
 claim on its bytes, tagged with the allocator's tag; two claims of one active world on one byte
-make the ghost state invalid. Done: the library (`ZigLean/Sep/Full/Claims.lean`: `bclaim`,
+make the ghost state invalid. Done: the library (`ZigLean/Sep/Core/Claims.lean`: `bclaim`,
 `bcrcpt`, `pclaim`, split/join, `Holds.bclaim_disjoint`, `FTriple.mintClaim`) and the kernel-checked
 regressions `tests/roadmap/sep-full/ClaimsCX.lean` (`overlap_invalid`; `arena_nodes_disjoint`: the
 O1 scenario is impossible); `FAllocInv.granted` carries the claim (a client still gets exclusive
@@ -234,7 +234,7 @@ the new bytes and lends it into the tail (`grow_cls`). A free-list node holds it
 (`FreeCl`). Next: `reset`, which revokes the receipts (`EUpd.prevokeC`) and gives the child back
 the claim on each whole node.
 
-**O-D: one thread.** The atomic rules (`ZigLean/Sep/Full/Atomic.lean`, `AtomicPtr.lean`,
+**O-D: one thread.** The atomic rules (`ZigLean/Sep/Atomic/Atomic.lean`, `AtomicPtr.lean`,
 `AtomicRules.lean`) read an atomic op with the oracle's choice `0`, as one thread does. A
 multi-threaded specification of the lock-free code (the `resizing` bit as a lock, the stolen
 free list) is not attempted.
@@ -264,7 +264,7 @@ free list) is not attempted.
   and `alloc`'s padding leaked back), one receipt per grant together with the grant's fee
   (`LedgerRcpts`, `ledgerRcpt`; the receipt at any bound) and the pool of shares that frees gave back
   (`Pool`). The ledger, its receipts and the fee are the generic reset ledger
-  (`ZigLean/Sep/Full/ResetLedger.lean`, [sep-full-state.md](sep-full-state.md) §The fee of a
+  (`ZigLean/Sep/Alloc/ResetLedger.lean`, [sep-full-state.md](sep-full-state.md) §The fee of a
   grant); the arena is an instance of it (`Core.ledger`). The fee is
   `epFee γ e φ = epTok γ e φ ⋆ ⟪0 < φ⟫`, a nonzero part of the epoch token
   ([sep-full-state.md](sep-full-state.md) §The fee of a grant). The token of a
@@ -359,17 +359,17 @@ free list) is not attempted.
   allocation gets the second one's bytes; two allocations do not show it, the first comes from a
   new node).
 * Library rules the entries need (each its own commit): **indirect calls through a read-only
-  vtable** (`ZigLean/Sep/Full/Dispatch.lean`, generic over the interface): `callIndirect` is the
+  vtable** (`ZigLean/Sep/Iface/Dispatch.lean`, generic over the interface): `callIndirect` is the
   generated chain that tests the loaded function pointer against the program's candidates
   (folded by `rfl` lemmas), `CTriple.callIndirect`/`tableCall` read it by the selected arm,
   `vtR` is persistent knowledge of a `const` vtable's entries (below); for `std.mem.Allocator`,
   `CAllocSpec.dispatch`: the
   dispatch through a vtable meets the specification of the implementation it selects. The
   named-grant ledger
-  (`ZigLean/Sep/Full/Ghost.lean`: `Upd.issue`/`retire`/`reassign`/`bump`, `gfrag_mem`);
+  (`ZigLean/Sep/Core/Ghost.lean`: `Upd.issue`/`retire`/`reassign`/`bump`, `gfrag_mem`);
   the thread rules `FTTriple.atomicLoadPtr`, `FTTriple.cmpxchgHit`, `FTTriple.atomicLoadAs` and
-  the picks `CTriple.pick_load`/`pick_loadE`/`pick_cas` (`ZigLean/Sep/Full/AtomicRules.lean`); the
-  `CTriple` step rules `pureStep`, `pickStep`, `facts`, `preM`, `readStep`, `upd`; and **fixpoint induction for `CTriple`** (`ZigLean/Sep/Full/Conc.lean`): the
+  the picks `CTriple.pick_load`/`pick_loadE`/`pick_cas` (`ZigLean/Sep/Atomic/AtomicRules.lean`); the
+  `CTriple` step rules `pureStep`, `pickStep`, `facts`, `preM`, `readStep`, `upd`; and **fixpoint induction for `CTriple`** (`ZigLean/Sep/Core/Conc.lean`): the
   in-thread reading of a chain's least upper bound is an element's (`Sched.soloTree_sup`), so
   `CTriple P · Q` is admissible (`CTriple.admissible`, `_fun`, `_run`) and `partial_fixpoint`'s
   generated `fixpoint_induct` reads a recursive group such as `alloc`'s; `CTriple.loop` is the
@@ -378,7 +378,7 @@ free list) is not attempted.
 **The child's vtable is knowledge, not ownership** (`codex/const-global-know`,
 [sep-full-state.md](sep-full-state.md) §Const globals). `own` holds the child's vtable as
 `vtR vtp fns.toList`: persistent knowledge of the `const` global's entries
-(`ZigLean/Sep/Full/Const.lean`), duplicable (`vtR_dup`) and read without being consumed
+(`ZigLean/Sep/Core/Const.lean`), duplicable (`vtR_dup`) and read without being consumed
 (`vtR_load`, `vtR_project`). So a client that holds the arena and another allocator with the same
 child vtable (or the child itself through its own handle) frames both in; the exclusive form
 `up (vtOwn …)` cannot be held twice (`ConstKnow.vtOwn_twice`). The model fact behind it: a `const`
@@ -405,7 +405,7 @@ Not proved yet, in order:
   with the child's vtable as persistent knowledge, `vtR`, it selects the child's entry),
   `Upd.issue` under a fresh id for each grant, `defer pushFreeList`. The child's specification
   enters as `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`
-  (`Full/Dispatch.lean`), for the child `CI : Core.Child` that the invariant names.
+  (`Iface/Dispatch.lean`), for the child `CI : Core.Child` that the invariant names.
 * `reset` (stock and patched): `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
   **Ghost part done** (`AllocArena/Reset.lean`, `reset_release`): from `own e ⋆ epTok γ e 1` to
   `Released`: the ledger at epoch `e + 1` with no grant and that epoch's whole token, the child

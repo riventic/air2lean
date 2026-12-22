@@ -1,9 +1,9 @@
 import SpawnFailure.Gen
-import ZigLean.Sep.Full.ThreadSpawn
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Thread.ThreadSpawn
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `groupAsync`: the same result for assignment and caller fallback
@@ -32,7 +32,7 @@ invariant, passed as hints: `wp_async` (both outcomes, from `afterAsync_spec`) a
 child. The fallback's own write is a walk too (`fallback_inv`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn SpawnFailure
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn SpawnFailure
 
 namespace SpawnFailure.Group
 

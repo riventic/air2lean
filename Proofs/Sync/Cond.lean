@@ -1,19 +1,19 @@
 import Proofs.Sync.IoMutex
-import ZigLean.Sep.Full.IoCond
+import ZigLean.Sep.Std.IoCond
 
 /-!
 # `Io.Condition` of `examples/sync` as a condition (`CondImpl`)
 
 The per-item obligation of `Io.Condition` (Zig 0.16.0's std code) in this program's generated
 code: its `signal`, `broadcast`, `waitInner(…, true)` and `waitUncancelable` are `Io.Condition`'s code
-(`IoCondCode`, `ZigLean/Sep/Full/IoCond.lean`), with the program's `Io.Mutex` (`ioMutex`), so
+(`IoCondCode`, `ZigLean/Sep/Std/IoCond.lean`), with the program's `Io.Mutex` (`ioMutex`), so
 they satisfy the condition contract (`CondImpl`) for every protocol that has the condition next
 to its mutex. This file gives the program's names and the unfolding equations. Every golden case
 of `sync` (Zig 0.16.0 and 0.17.1, whose `waitUncancelable` inlines `waitInner`'s loops) has its
 own instance in `Proofs/Sync/CondCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync
 

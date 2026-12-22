@@ -6,7 +6,7 @@ import BigEnumSparse.Gen
 import BigEnumSigned.Gen
 import BigEnumOpen200.Gen
 import BigEnumOpenwide.Gen
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Large enums against their fresh translations (`check.sh`, `big_enum.py`)
@@ -20,7 +20,7 @@ non-exhaustive enum's `isNamed` and `tagName` (`@tagName`) find the named tags a
 others, at 200 and 300 names.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace BigEnum
 
@@ -73,7 +73,7 @@ theorem signed_store (q : Ptr) (v w : BigEnumSigned.E) :
     FTotalTriple (up (pts q 1 v)) (Zig.store 1 q w) (fun _ => up (pts q 1 w)) := by
   fsym
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 /-- Each exhaustive enum's packed law (`LawfulPacked`, through `EnumTags`): derived, a proof of the
 law at the enum's own `Packed` instance. -/
 example : True := by

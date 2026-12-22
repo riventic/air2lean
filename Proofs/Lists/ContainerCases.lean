@@ -15,7 +15,7 @@ docs/interfaces.md): that case's linked list from its `push_spec`
 which requires one block per case.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Container
 

@@ -758,7 +758,7 @@
       "domain": "one access: an atomic access does not race when every earlier access to its block is atomic"
     },
     {
-      "name": "Zig.readOpts_zero",
+      "name": "Zig.readOpts_zero_of_floor",
       "module": "Proofs.Threads.Proofs",
       "example": "threads",
       "scope": "single-step",

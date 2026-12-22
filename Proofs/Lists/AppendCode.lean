@@ -1,14 +1,14 @@
 import Proofs.Lists.Growth
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Fields
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # `ArrayListUnmanaged(u32).append` for every translation and every allocator
@@ -66,7 +66,7 @@ versions); `Growth.Code.step` is its rule for `fsym`.
 
 namespace Lists.ArrayList
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open Lists.Append (Growth)
 
 /-! ## Items -/
@@ -427,8 +427,8 @@ theorem append_cap_spec (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32) (c : N
     · exact C.zero ctx vtp fns I e φ p ptr len cap xs v hcap hlen hle hfit h
     · exact C.pos ctx vtp fns I e φ p ptr len cap xs v hlen hle hc4 hcap hfit h
   · obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
-    obtain ⟨hf, h5⟩ := Full.sep_lift.mp h5
-    exact ⟨ptr, len, cap, Full.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
+    obtain ⟨hf, h5⟩ := Zig.sep_lift.mp h5
+    exact ⟨ptr, len, cap, Zig.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
       r₅, r₆, hd'', rfl, h5, h6⟩⟩
 
 omit C ctx e in
@@ -475,9 +475,9 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
         around_mono vtp fns I φ (fun _ h => Hdr.bounded_of_cap C.hdr I φ C.growth hc h) h)
     fun _ h => ?_
   obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
-  obtain ⟨⟨hb, hf⟩, h5⟩ := Full.sep_lift.mp h5
-  exact ⟨cap.toNat, Full.sep_lift.mpr ⟨hb, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'',
-    rfl, ⟨ptr, len, cap, Full.sep_lift.mpr ⟨⟨rfl, hf⟩, h5⟩⟩, h6⟩⟩
+  obtain ⟨⟨hb, hf⟩, h5⟩ := Zig.sep_lift.mp h5
+  exact ⟨cap.toNat, Zig.sep_lift.mpr ⟨hb, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'',
+    rfl, ⟨ptr, len, cap, Zig.sep_lift.mpr ⟨⟨rfl, hf⟩, h5⟩⟩, h6⟩⟩
 
 /-! ## An `append` loop for every allocator (M03)
 

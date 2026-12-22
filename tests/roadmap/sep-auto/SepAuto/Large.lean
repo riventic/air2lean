@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym` on a large generated body (`docs/proof-automation.md`)
@@ -12,7 +12,7 @@ copies for `ite_chain`. The programs are written in the shape the translator gen
 
 namespace SepAuto.Large
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- 64 instructions, each an `if` that the facts decide. -/
 def iteChain (x : BitVec 64) : MemM (BitVec 64) := do

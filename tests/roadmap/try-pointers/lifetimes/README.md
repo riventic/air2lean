@@ -29,7 +29,7 @@
   at another element type: `*u32` as `*[4]u8`, `*u64` as `*[2]u32`; one element written, another
   read).
 
-The rules are the general ones of `ZigLean/Sep/Full/Try.lean`, `Typed.lean`, `TryPayload.lean` and
+The rules are the general ones of `ZigLean/Sep/Mem/Try.lean`, `Typed.lean`, `TryPayload.lean` and
 `EncViews.lean`. No rule was added
 for a payload type: each `_owned` theorem of `Payloads.lean` is `fsym` on each shape of the
 union. `payloadBytes32` and `payloadHalves64` have kernel-checked native values besides.
@@ -53,7 +53,7 @@ in Docker `linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
 - **A payload at another element type under another `--error-limit`.** `payloadBytes32` and
   `payloadHalves64` are proved for the default 16-bit error code: `fsym` splits the owned union into
   the payload's cell and the rest (`errPayload_split`, `errPayload_join`,
-  `ZigLean/Sep/Full/TryPayload.lean`), which are stated for `errPayloadPtr`, not for
+  `ZigLean/Sep/Mem/TryPayload.lean`), which are stated for `errPayloadPtr`, not for
   `errPayloadPtrW`.
 - **Overlapping, unequal unions.** Two error unions that share some bytes exist only after a
   pointer cast that exposes the error code as bytes. The translator rejects that cast

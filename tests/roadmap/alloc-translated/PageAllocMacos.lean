@@ -1,5 +1,5 @@
 import PageSpecMacos
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # The translated `PageAllocator` on aarch64-macos against `FAllocSpec`, `alloc` included
@@ -27,7 +27,7 @@ The macOS counterpart of `PageAlloc.lean`: `fallocSpec`, the translated
 
 namespace AllocTranslated.PageAllocMacos
 
-open Zig Zig.Region AllocTranslated.PageMacos AllocTranslated.PageSpecMacos Zig.Full Zig.Full.FAssn
+open Zig Zig.Region AllocTranslated.PageMacos AllocTranslated.PageSpecMacos Zig.FAssn
   Zig.Witness
 
 /-- `PageAllocator`'s hint word `addr_hint` (`PageTok.hint`: global block 0). -/

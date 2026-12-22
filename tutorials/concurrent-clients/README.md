@@ -89,7 +89,7 @@ lake env lean tutorials/concurrent-clients/Negative.lean   # must fail
   [SEM-04](../../docs/premises.md#sem-04), [OSM-01](../../docs/premises.md#osm-01): not used by
   this proof (the mutex word is a plain atomic and has no `unordered` access, the theorems are
   partial, no memory is mapped). The index conservatively assumes every `@[fsym]` rule module
-  (`tactic_modules`, `ZigLean.Sep.Full.AutoAll`) was applied, including the pointer-atomic,
+  (`tactic_modules`, `ZigLean.Sep.Fsym.AutoAll`) was applied, including the pointer-atomic,
   `unordered`, total and mmap rules.
 - [ORD-06](../../docs/premises.md#ord-06): the compiled code's behaviours on the target are among the model's outcomes
   (memory-model adequacy).

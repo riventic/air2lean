@@ -6,7 +6,7 @@
 #   scripts/full-build.sh --targets      print the root package's targets, one per line
 #
 # A bare `lake build` builds only the default targets (ZigLean, Air2Lean, air2lean): the ZigLean
-# root imports neither the full-state logic (ZigLean.Sep.Full.*) nor Proofs, so a check run with
+# root imports neither the full-state logic (ZigLean.Sep.*) nor Proofs, so a check run with
 # `lake env lean` after it can read stale oleans. "Full build" (docs/ci.md#full-build) means this
 # script:
 #   - first, in every tracked Lake package, the compiled outputs of modules deleted since they

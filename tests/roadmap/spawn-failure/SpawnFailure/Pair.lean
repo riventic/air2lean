@@ -29,7 +29,7 @@ The proof is in the full-state concurrent separation logic (`docs/sep-threads.md
 (`FCapture.fork_grant`), and a join returns it (`FOwned.join`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn SpawnFailure
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn SpawnFailure
 open SpawnFailure.Group (flagA flagA_unshared KidA writeWorker_spec)
 
 namespace SpawnFailure.Pair

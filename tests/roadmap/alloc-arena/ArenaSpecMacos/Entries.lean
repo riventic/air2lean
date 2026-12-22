@@ -1,6 +1,6 @@
 import AllocArena.ArenaMacos
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpecMacos`: the walks of `free`, `resize` and `remap`
@@ -12,7 +12,7 @@ with `reset`'s walks.
 
 namespace AllocArena.ArenaSpecMacos
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaMacos
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaMacos
 
 -- BEGIN case instances from free
 set_option maxHeartbeats 350000 in

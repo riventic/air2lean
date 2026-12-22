@@ -33,14 +33,14 @@ Own-target branches retain the block's continuation. Target
 membership is prepared once per emission context, including bare public contexts.
 Void and nonvoid nested-branch runtime fixtures retain original error names and values.
 Existing layout/encoding
-checks still apply: these ownership and alias rules (`ZigLean/Sep/Full/Try.lean`)
+checks still apply: these ownership and alias rules (`ZigLean/Sep/Mem/Try.lean`)
 cover the default two-byte error code only (the `…W` operations emitted for another
 `--error-limit` width have no ownership rules), a 64-bit
 little-endian pointer ABI, and payload offsets from `errUnionOffsets`. Unmodeled error
 unions, volatile/allowzero pointers and unsupported layouts remain rejected. No claim
 is made for representations that erase the error tag, or other target ABIs.
 
-`ZigLean/Sep/Full/Try.lean` provides the total full-state read rules (`FTotalTriple`) for the
+`ZigLean/Sep/Mem/Try.lean` provides the total full-state read rules (`FTotalTriple`) for the
 tag-only helper and for the preceding discarded read, over readable bytes (`ReadAt`: owned
 bytes of any block kind, or the persistent bytes of a `const` global). The tag rule needs
 only the aligned tag bytes (`TryPointers/Proofs.lean`: `errorTag`, `readableBytes`), keeps
@@ -63,7 +63,7 @@ command's provenance, rather than facts independently recovered from its AIR.
 Only the root's serialized compiler queue should run the following commands:
 
 ```sh
-lake build Air2Lean.Check Air2Lean.Emit air2lean ZigLean.Sep.Full.Try
+lake build Air2Lean.Check Air2Lean.Emit air2lean ZigLean.Sep.Mem.Try
 # air/0.16.0 is the retained schema-11 export; today's exporter writes schema 12 (air-fresh,
 # exports.json: scripts/fixture-exports.py verify|export try-pointers).
 .lake/build/bin/air2lean tests/roadmap/try-pointers/air/0.16.0 -o tests/roadmap/try-pointers/TryPointers/Gen.lean --namespace TryPointers --prefix try_pointers.
@@ -152,7 +152,7 @@ runtime qualification of this caller update remain ROOT's responsibility.
 ## Aliasing and cleanup rules
 
 The tag-only rule above does not say what a payload alias observes. The `@[fsym]` rules of
-`ZigLean/Sep/Full/Try.lean` and `Full/Typed.lean` (not imported by the `ZigLean` runtime
+`ZigLean/Sep/Mem/Try.lean` and `Mem/Typed.lean` (not imported by the `ZigLean` runtime
 umbrella) own the whole typed union `up (pts p a u)`: every pointer try on `p` returns
 `tryView α p u` (the same payload address, or the original error); a load through any such
 address reads the payload in place (`errPayload_load`); a store through it turns
@@ -197,7 +197,7 @@ accessed at another element type, overlapping unequal unions, and general rules 
 union and for spawn and join).
 
 ```sh
-lake build ZigLean.Sep.Full.Try ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Strength
+lake build ZigLean.Sep.Mem.Try ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Strength
 python3 tests/roadmap/try-pointers/aliases/check-artifacts.py
 bash tests/roadmap/try-pointers/aliases/check.sh --check-artifacts
 AIR2LEAN_ZIG_NATIVE=/qualified/stock/zig bash tests/roadmap/try-pointers/aliases/check.sh --native

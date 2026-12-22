@@ -1,5 +1,5 @@
 import Limbs.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Two aarch64 asm blocks, proved from the instruction model (A02)
@@ -13,7 +13,7 @@ premise ASM-07 and no other fact about an instruction.
 * `rem32_spec`: `udiv` and `msub` give the remainder, and `n` for a zero divisor.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Isa.A64
+open Zig Zig.FAssn Zig.Isa.A64
 
 namespace Limbs
 

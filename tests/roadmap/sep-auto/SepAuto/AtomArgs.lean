@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # An existential's witnesses in a state atom's arguments (`docs/proof-automation.md`, ledger #atom-args-normal-form)
@@ -12,7 +12,7 @@ proved (`proveEq`) and checked by the kernel.
 
 namespace SepAuto.AtomArgs
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Two stores into a two-item array, into an invariant's existential list. -/
 theorem store_pair (p : Ptr) (a b x y : BitVec 64) :

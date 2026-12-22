@@ -1,12 +1,12 @@
 import Futures.Proofs
-import ZigLean.Sep.Full.Future
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Thread.Future
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # C08 strict mode: the future clients' tasks over the threads' parts
 
-Instances of the strict future protocol (`ZigLean/Sep/Full/Future.lean`, `FutureS.proto`) for the
+Instances of the strict future protocol (`ZigLean/Sep/Thread/Future.lean`, `FutureS.proto`) for the
 generated code `tests/roadmap/futures/futures.zig` (`Futures/Gen.lean`). Each instance picks the
 protocol's parameters (the spawn target's record `slotOf`, the task's capture `Cap`, its end
 state `Done`, the result's property `R`) and discharges the per-item obligations; the protocol's
@@ -19,7 +19,7 @@ the older of two handles while preserving the newer handle. For all five clients
 `run_safe` rules out scheduler errors other than stack overflow under available spawn.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Futures.Strict
 
@@ -549,9 +549,9 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
     fun p m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
-  obtain ⟨A, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
-  obtain ⟨b, hq⟩ := Full.sep_ex.mp hq
-  obtain ⟨⟨hb, h0, -, ha⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  obtain ⟨A, hq⟩ := Zig.sep_ex.mp (Zig.sep_comm hq₂)
+  obtain ⟨b, hq⟩ := Zig.sep_ex.mp hq
+  obtain ⟨⟨hb, h0, -, ha⟩, hq⟩ := sep_lift_right (Zig.sep_comm hq)
   have hal : (A + p.off.toNat) % Future.align Unit = 0 := by rw [h0]; exact ha
   have ht₂' : m₂.threads = #[{ spawner := 0, joined := true }] := by rw [ht₂, ht₁]; exact ht
   refine WP.bind ?_
@@ -566,8 +566,8 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
   rw [writeBytes_all (by simp [LawfulEnc.size_encode_u32])] at hq₃
   have hr : ((bext b 8 .stack ⋆ up (bytesAt p A 8 .stack (Array.replicate 8 .undef))) ⋆
       output out 0) r₃ :=
-    Full.sep_mono (fun _ h => Full.sep_comm h)
-      (fun _ h => ⟨Ax, bx, sep_lift.mpr ⟨⟨hxb, hx0, hxa⟩, h⟩⟩) (Full.sep_comm hq₃)
+    Zig.sep_mono (fun _ h => Zig.sep_comm h)
+      (fun _ h => ⟨Ax, bx, sep_lift.mpr ⟨⟨hxb, hx0, hxa⟩, h⟩⟩) (Zig.sep_comm hq₃)
   refine wp_async_capture (io := io) (D := fun _ => output out x) hi hr (Unshared.bext _ _ _)
     (fun _ => rfl) (fun _ => rfl) (fun _ _ => rfl) (.inl rfl) ?_
     hal (by decide) (by decide) (by decide) (by decide) (fun _ => rfl) (fun _ _ => rfl)
@@ -580,13 +580,13 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       fun _ m' r' _ _ ho' hpost hc' ht' _ _ _ _ _ => ?_
     obtain ⟨-, hpost'⟩ := sep_lift_right hpost
     exact ⟨trivial, hc', r', by rw [upd_upd]; exact Inv.mainStep hi₀ ho' ht',
-      Full.sep_assoc' (Full.sep_mono_right (fun _ h => Full.sep_comm h) (Full.sep_assoc hpost'))⟩
+      Zig.sep_assoc' (Zig.sep_mono_right (fun _ h => Zig.sep_comm h) (Zig.sep_assoc hpost'))⟩
   · intro _ G m k r _ hi₄ hc₄ hpost
     have ho₄ := hi₄.own
-    have hret := Full.sep_assoc (Full.sep_mono_left (fun _ h => Full.sep_comm h) hpost)
-    obtain ⟨Ay, hret⟩ := Full.sep_ex.mp hret
-    obtain ⟨by', hret⟩ := Full.sep_ex.mp hret
-    obtain ⟨⟨hyb, hy0, hya⟩, hret⟩ := sep_lift.mp (Full.sep_assoc hret)
+    have hret := Zig.sep_assoc (Zig.sep_mono_left (fun _ h => Zig.sep_comm h) hpost)
+    obtain ⟨Ay, hret⟩ := Zig.sep_ex.mp hret
+    obtain ⟨by', hret⟩ := Zig.sep_ex.mp hret
+    obtain ⟨⟨hyb, hy0, hya⟩, hret⟩ := sep_lift.mp (Zig.sep_assoc hret)
     have hld : FTTriple (up (bytesAt out Ay 4 .stack (Enc.encode x)) ⋆ bext by' 4 .stack)
         (load (BitVec 32) 4 out)
         (fun v => ⟪v = x⟫ ⋆ (up (bytesAt out Ay 4 .stack (Enc.encode x)) ⋆ bext by' 4 .stack)) := by
@@ -595,7 +595,7 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
         (LawfulEnc.decode_extract x) (by simp [hy0, hya])]
     refine WP.bind (WP.liftM_fowned hld.frame ho₄ hc₄ (Array.getElem?_eq_some_iff.mp hi₄.t0).1
       (by rw [ownOf_main]; exact hret) fun v m₅ r₅ _ ho₅ hq₅ hc₅ ht₅ => WP.pure' ?_)
-    obtain ⟨hv, hpost₅⟩ := sep_lift.mp (Full.sep_assoc hq₅)
+    obtain ⟨hv, hpost₅⟩ := sep_lift.mp (Zig.sep_assoc hq₅)
     subst v
     have hi₅ := Inv.mainStep hi₄ ho₅ ht₅
     have ho₅' := hi₅.own
@@ -603,9 +603,9 @@ theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0
       (by decide) (by decide)).1 (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
     refine WP.bind (WP.liftMem_fowned hf.frameL ho₅' hc₅ (Array.getElem?_eq_some_iff.mp hi₅.t0).1
-      (by rw [ownOf_main]; exact Full.sep_mono_right (fun _ h => Full.sep_comm h) hpost₅)
+      (by rw [ownOf_main]; exact Zig.sep_mono_right (fun _ h => Zig.sep_comm h) hpost₅)
       fun _ m₆ r₆ _ _ ho₆ hq₆ hc₆ ht₆ _ _ _ _ _ => ?_)
-    exact wp_free_last (Inv.mainStep hi₅ ho₆ ht₆) hc₆ (Full.sep_comm (Full.sep_emp.mp hq₆))
+    exact wp_free_last (Inv.mainStep hi₅ ho₆ ht₆) hc₆ (Zig.sep_comm (Zig.sep_emp.mp hq₆))
       hyb hy0 (LawfulEnc.size_encode_u32 x) (by decide) fun _ hj hf => ⟨rfl, hj, hf⟩
 
 theorem awaitOwned_safe (env : Env) (henv : env.spawn = .available) {σ : Placement}
@@ -656,9 +656,9 @@ theorem awaitPair_main (σ : Placement) (io : Io) (x y : BitVec 32) (n : Nat) :
   refine WP.bind (WP.liftMem_fowned (by fsym [FTriple.allocStackDrop] : FTTriple plain _ _).frameL
     ho₁ hc₁ (by rw [ht₁]; simp [Futures.mem0, Mem.ofGlobals]) hx
     fun q m₂ r₂ _ _ ho₂ hq₂ hc₂ ht₂ _ _ _ _ _ => ?_)
-  obtain ⟨B, hq⟩ := Full.sep_ex.mp (Full.sep_comm hq₂)
-  obtain ⟨d, hq⟩ := Full.sep_ex.mp hq
-  obtain ⟨⟨hd, hd0, -, hdA⟩, hq⟩ := sep_lift_right (Full.sep_comm hq)
+  obtain ⟨B, hq⟩ := Zig.sep_ex.mp (Zig.sep_comm hq₂)
+  obtain ⟨d, hq⟩ := Zig.sep_ex.mp hq
+  obtain ⟨⟨hd, hd0, -, hdA⟩, hq⟩ := sep_lift_right (Zig.sep_comm hq)
   have hal : (A + p.off.toNat) % Future.align (BitVec 32) = 0 := by rw [h0]; exact ha
   have hal' : (B + q.off.toNat) % Future.align (BitVec 32) = 0 := by rw [hd0]; exact hdA
   rw [upd_upd, upd_upd] at ho₂
@@ -702,7 +702,7 @@ theorem awaitPair_main (σ : Placement) (io : Io) (x y : BitVec 32) (n : Nat) :
     ho₆ hc₆ (Array.getElem?_eq_some_iff.mp hi₆.t0).1
     (by rw [ownOf_main]; exact of_eq (by unfold E; ac_rfl) h₆)
     fun _ m₇ r₇ _ _ ho₇ hq₇ hc₇ ht₇ _ _ _ _ _ => ?_)
-  exact wp_free_last (Inv.mainStep hi₆ ho₇ ht₇) hc₇ (Full.sep_emp.mp hq₇)
+  exact wp_free_last (Inv.mainStep hi₆ ho₇ ht₇) hc₇ (Zig.sep_emp.mp hq₇)
     hb h0 (FutureProto.consumed_size (LawfulEnc.size_encode a)) (by decide) fun _ hj hf => ⟨hj, hf⟩
 
 /-- The first task can be joined while a later task is still outstanding. -/

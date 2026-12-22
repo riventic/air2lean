@@ -40,13 +40,13 @@ extracted statements in `test_claims.py`.
 
 | Conclusion head | Claims | Type-derived strength |
 |---|---|---|
-| `Zig.Full.FTriple`, `Zig.Full.CTriple`, `Zig.Full.FTTriple` | no-panic, correct-if-returned | `partial_correctness` |
-| `Zig.Full.FTotalTriple`, `Zig.Full.FTTotalTriple` | no-panic, correct-if-returned, guaranteed-return | `total_correctness` |
+| `Zig.FTriple`, `Zig.CTriple`, `Zig.FTTriple` | no-panic, correct-if-returned | `partial_correctness` |
+| `Zig.FTotalTriple`, `Zig.FTTotalTriple` | no-panic, correct-if-returned, guaranteed-return | `total_correctness` |
 | a reserved name | none (rejected, with a reason naming the reserved head) | none |
 | `Eq` with right side `pure _` in `Zig.Result`, `Zig.MemM`, `Zig.MM` or `Zig.M`, or `some (Except.ok _)` / `pure (Except.ok _)` in `Option` | all three (exact result) | `total_correctness` |
 | anything else (`Not`, `And`, `Exists`, `Iff`, wrapper definitions, unregistered heads, `Eq` to `ite`/`throw`, `pure` in another monad) | none | none |
 
-`Zig.Full.CTriple` reads its concurrent function in the caller's thread. That reading answers
+`Zig.CTriple` reads its concurrent function in the caller's thread. That reading answers
 only solo stops (`yield`, a `choose`, an atomic op's `pick`); a stop at a spawn, join, futex wait
 or wake, gate or async choice fails closed (`.illegal`), so a `CTriple` holds only if no run
 from a state that meets its precondition reaches such a stop, and its claims are those of
@@ -99,7 +99,7 @@ all have `Nonempty` instances is `trivial` (no companion needed).
 The companions of the shipped theorems are concrete: arguments, a memory that satisfies the
 precondition (`Witness.mem1 bs`, one block holding `bs`, and `Witness.mem2`, in
 `ZigLean/Mem/Witness.lean`; for the full-state heads `FAdmit`/`FLive`, `CAdmit`/`CLive` and
-`FTTAdmit`/`FTTLive` in `ZigLean/Sep/Full/Witness.lean`, over `Mem.FSeq` memories such as
+`FTTAdmit`/`FTTLive` in `ZigLean/Sep/Core/Witness.lean`, over `Mem.FSeq` memories such as
 `fseq_default` and `mem1_fseq`), and for a
 partial triple a run that the kernel evaluates (`ok_of_okb (by decide +kernel)`) or that a
 total triple of the same program gives (`FLive.of_total`, `FTTLive.of_total`). The reserved
@@ -114,7 +114,7 @@ theorems of `Proofs/Asm/Proofs.lean`) has no companion: the kernel cannot evalua
 theorems support no claim.
 
 A precondition over an allocator's invariant holds ghost state (extent shares, byte-range claims,
-the vtable's knowledge) that only updates create. `ZigLean/Sep/Full/WitnessStart.lean` shows it
+the vtable's knowledge) that only updates create. `ZigLean/Sep/Core/WitnessStart.lean` shows it
 admissible in the memory at program start: `FAdmit.init_claims` (the globals with the claim on
 every global's bytes), carried by updates that keep the memory (`FAdmit.eupd`), with leftovers in
 the frame (`FAdmit.frame`). A theorem whose premise is an allocator contract (`CAllocSpec` of

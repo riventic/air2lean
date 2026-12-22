@@ -152,6 +152,6 @@
     "lists/layout/lists.zig": "3f9f540aee128a3f475d40dfcedc63c9c02a098c4e9f8dea806f6727e678dc5b",
     "lists/permuted/lists.zig": "447c72d305c7ace1fc5a8166a4383c2d68e787da1a32e176d73aa1c57456fe31",
     "nested/nested.zig": "fb72e5d37ab5042dec5fd283aa6ec3305dd5418aa53deddc7aa93db789faaf41",
-    "search/search.zig": "de7b8fb3dd987d216f978641e6d06370ac8a96a0cb0900eaadf65c01f03f66b3"
+    "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532"
   }
 }

@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Extract
 
 /-!
 Strength log of the memory contracts of `tests/roadmap/vcs/Extract.lean`
-(`ZigLean/Sep/Full/Strength.lean`; deleted with the legacy logic): each contract gives back the
+(`ZigLean/Sep/Core/Strength.lean`; deleted with the legacy logic): each contract gives back the
 legacy statement that it replaces, on every `Mem.FSeqPlain` memory (the memories a run reaches,
 `Mem.init_fseq`, without a stack budget, which the legacy logic does not have), and total
 instead of partial.
@@ -15,7 +15,7 @@ its definition unfolded, word for word, so the log does not use the legacy layer
 namespace StrengthLog.Vcs
 
 open Zig Assn VCExtract
-open Zig.Full FAssn
+open Zig FAssn
 
 example (p : Ptr) (delta : BitVec 32) (old : BitVec 64)
     (fits : old.toNat + (delta.setWidth 64).toNat < 2 ^ 64) :

@@ -881,7 +881,7 @@ difference. Then `scripts/regen.sh --pr` rewrites the headers and certificates.
 
 "Full build" means `scripts/full-build.sh`, nothing less. A bare `lake build` builds only the
 default targets (`ZigLean`, `Air2Lean`, `air2lean`); the `ZigLean` root imports neither the
-full-state logic (`ZigLean.Sep.Full.*`) nor `Proofs`, so a check that runs `lake env lean` after
+full-state logic (`ZigLean.Sep.*`) nor `Proofs`, so a check that runs `lake env lean` after
 it reads whatever oleans an earlier build left, possibly stale ones. The full build is every
 library and executable of `lakefile.toml` with every tracked module of `ZigLean/`, `Air2Lean/` and
 `Proofs/`, and the `tests/diff` libraries, under `scripts/build-guard.py` (an elastic admission:

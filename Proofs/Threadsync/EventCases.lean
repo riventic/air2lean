@@ -5,7 +5,7 @@ import Proofs.Threadsync.EventCode
 /-! Every enrolled `Thread.ResetEvent` implements `EventImpl`. Each instance is
 derived from `Event.lean` and uses its own translated deadline and OS wake. -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
+open Zig Zig.Conc Zig.FAssn Zig.Conc.Proto
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -13,7 +13,7 @@ open Threadsync.Gen.V0_14_1.H_6c696e7578
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals
@@ -83,7 +83,7 @@ open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals
@@ -153,7 +153,7 @@ open Threadsync.Gen.V0_15_2.H_64617277696e
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals
@@ -223,7 +223,7 @@ open Threadsync.Gen.V0_15_2.H_6c696e7578
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals
@@ -293,7 +293,7 @@ open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals

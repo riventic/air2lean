@@ -1,5 +1,5 @@
 import ZigLean.Lemmas
-import ZigLean.Sep.Full.AutoAttr
+import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
 # Arithmetic ranges and BitVec/Int/Nat conversions
@@ -9,7 +9,7 @@ premise holds, range bounds for sums of fixed-width values, and the propositiona
 `Bool` results. Every lemma is an ordinary kernel-checked theorem (no compiled decision
 procedure, no evaluation of large numerals). The premises are ordinary hypotheses. Proofs in the
 full-state logic reach them through `fsym`'s step rules and its arithmetic solver `fsym_arith`
-(`ZigLean/Sep/Full/AutoRules.lean`).
+(`ZigLean/Sep/Fsym/AutoRules.lean`).
 -/
 
 namespace Zig

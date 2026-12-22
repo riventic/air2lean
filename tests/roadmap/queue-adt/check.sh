@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# P04/P06: the three queues of queue.zig against the queue contract Zig.Full.QueueImpl
-# (ZigLean/Sep/Full/Queue.lean), over the translations of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1.
+# P04/P06: the three queues of queue.zig against the queue contract Zig.QueueImpl
+# (ZigLean/Sep/Iface/Queue.lean), over the translations of Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1.
 # The retained AIR is its fixture's export (exports.lock.json, one directory per version) and the
 # retained translation QueueAdt/Gen.lean is the fresh 0.17.1 one, byte for byte; the ring buffer
 # (QueueAdt/Ring.lean) and the shifting array (QueueAdt/Shift.lean, its pop in exactly xs.length
@@ -37,7 +37,7 @@ cmp "$work/Gen-0.17.1.lean" "$here/QueueAdt/Gen.lean"
 # The generated loop invariant of the shifting array's pop (QueueAdt/Inv.lean), reproduced byte for
 # byte from the retained translation (scripts/invgen.py, its target for this fixture).
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/QueueAdt/Inv.lean"
-python3 -B scripts/fixtures.py build QueueAdt ZigLean.Sep.Full.Queue
+python3 -B scripts/fixtures.py build QueueAdt ZigLean.Sep.Iface.Queue
 # The same proofs over the other versions' translations, in a check tree each (the tree clones
 # the checkout's build: only Gen and the proofs rebuild there). 0.15.2 and 0.14.1 read a slice's
 # length by loading the whole slice where 0.16.0 and later load the length field alone.

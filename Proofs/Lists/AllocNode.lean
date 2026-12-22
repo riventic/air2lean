@@ -23,7 +23,7 @@ translation (`Proofs/Lists/AllocNodeCases.lean`: the block below, copied by
 
 namespace Lists.Alloc
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Linked
+open Zig Zig.FAssn Lists.Open Lists.Linked
 
 -- BEGIN case instances
 /-! ## The allocator -/

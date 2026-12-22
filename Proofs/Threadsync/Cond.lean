@@ -7,7 +7,7 @@ import Proofs.Threadsync.CondCode
 
 The per-item obligation of `Thread.Condition` (0.15.2's `FutexImpl`) in this program's generated
 code: its names and the equations of its functions (`condCode`, a `ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`) with the program's `Thread.Mutex` (`threadMutex`), and the
+`ZigLean/Sep/Std/ThreadCond.lean`) with the program's `Thread.Mutex` (`threadMutex`), and the
 target's wake at the epoch. The condition contract is proved once over the code
 (`ThreadCondCode.impl`, `Proofs/Threadsync/CondCode.lean`): `wait` (with no timeout; its
 `Deadline` block is on the waiter's stack), `signal` (`wake(1)`) and `broadcast` (`wake(.all)`),
@@ -16,13 +16,13 @@ for every protocol that has the condition next to its mutex. `wait` reaches the 
 `[Zig.Os.HasEnv]`. The golden cases' instances are in `Proofs/Threadsync/CondCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
+open Zig Zig.Conc Zig.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
 -- BEGIN case instances source publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := threadMutex

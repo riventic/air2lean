@@ -41,7 +41,7 @@ except if `trunc` (a bit-cast of a wider integer: a `packed` union field).
 makes such bytes (`Byte.PartLt`, `ZigLean/ByteViews.lean`), and a byte with all 8 bits defined is
 `.int`. So a byte in which the integer has 8 bits or more is read the same at every position of
 every width (`byteBits_whole`), which the views of an integer's bytes at another element type
-rest on (`ZigLean/Sep/Full/EncViews.lean`). -/
+rest on (`ZigLean/Sep/Mem/EncViews.lean`). -/
 def byteBits (n i : Nat) (trunc : Bool) : Byte → Option (BitVec 8)
   | .int x => if !trunc ∧ n - 8 * i < 8 ∧ 2 ^ (n - 8 * i) ≤ x.toNat then none else some x
   | .part m x =>

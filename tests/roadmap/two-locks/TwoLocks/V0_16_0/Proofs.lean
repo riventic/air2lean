@@ -1,8 +1,8 @@
 import TwoLocks.Code
 import TwoLocks.V0_16_0.Gen
 import ZigLean.Conc.RunResult
-import ZigLean.Sep.Full.IoFutexHand
-import ZigLean.Sep.Full.IoMutex
+import ZigLean.Sep.Sync.IoFutexHand
+import ZigLean.Sep.Std.IoMutex
 
 /-!
 # `twoLocks` of two_locks.zig over all schedules
@@ -14,7 +14,7 @@ hand model's (`IoFutexImpl.hand`, STD-05, transitional). This file is the 0.17.1
 other version's is its copy with the version renamed (`scripts/fixtures.py instance`, check.sh).
 -/
 
-open Zig Zig.Conc Zig.Full Zig.TwoLocksClient
+open Zig Zig.Conc Zig.TwoLocksClient
 
 namespace TwoLocks.V0_16_0
 
