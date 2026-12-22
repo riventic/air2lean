@@ -1,18 +1,18 @@
 import Proofs.Sync.MutexCases
-import ZigLean.Sep.Full.IoCond
+import ZigLean.Sep.Std.IoCond
 
 /-!
 # The condition contract for every enrolled Sync profile
 
 Each instance supplies only its generated states, locals, exits and code equations to the
-`IoCondCode` interface (`ZigLean/Sep/Full/IoCond.lean`), with its profile's own mutex
+`IoCondCode` interface (`ZigLean/Sep/Std/IoCond.lean`), with its profile's own mutex
 (`Proofs/Sync/MutexCases.lean`). Its general walks prove `CondImpl` once for both shapes of the
 wait: Zig 0.16.0's `waitUncancelable` calls `waitInner(…, true)` (`WaitShape.call`), Zig 0.17.1's
 holds the inlined loops itself (`WaitShape.direct`). Clients use the resulting `CondImpl` rules.
 The public `Sync.ioCond` (`Proofs/Sync/Cond.lean`) is the instance for the public translation.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 

@@ -1,14 +1,14 @@
 import Interfaces.Raw
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # The lower-level allocator entry points, for every allocator (M04)
@@ -39,7 +39,7 @@ panic): the contract is one. They hold over the translations of Zig 0.17.1, 0.16
 
 namespace Interfaces.RawSpec
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Raw
+open Zig Zig.FAssn Interfaces.Raw
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

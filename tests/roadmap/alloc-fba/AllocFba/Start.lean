@@ -1,7 +1,7 @@
 import AllocFba.Client
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # The strength example: the FBA client from the program's start
@@ -18,7 +18,7 @@ slice, none in 0.16.0 and 0.17.1) stay a frame (`run_init_stack_claims_prefix`),
 text holds for every version.
 -/
 
-open Zig Zig.Full Zig.Witness Zig.Full.FAssn AllocFba AllocFba.Gen AllocFba.FBA
+open Zig Zig.Witness Zig.FAssn AllocFba AllocFba.Gen AllocFba.FBA
 
 namespace AllocFba.Client
 
@@ -77,7 +77,7 @@ theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤
   simp only [globals, gclaims, stackStart, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, vtBytes_size,
     Array.size_replicate, List.size_toArray, sep_ex_eq, sep_ex_eq_right]
-  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Full.sep_emp_eq, Nat.zero_lt_one]
+  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Zig.sep_emp_eq, Nat.zero_lt_one]
   refine FTotalTriple.ex fun a0 => FTotalTriple.ex fun a1 => FTotalTriple.ex fun a2 =>
     FTotalTriple.ex fun a3 => FTotalTriple.ex fun a4 => FTotalTriple.ex fun a5 => ?_
   -- the address facts first; the buffer's and the vtable's parts next to each other

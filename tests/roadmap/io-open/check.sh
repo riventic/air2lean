@@ -3,9 +3,9 @@
 # of every `Io` that calls through the vtable's `random` slot, proved from the slot's library
 # contract, a toy implementation of the program that meets it, and the negatives (a call through
 # a slot without a contract is rejected; a client outside its slot's contract has no proof).
-# Needs a built translator and `lake build ZigLean ZigLean.Sep.Full.Wrappers
-# ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Block ZigLean.Sep.Full.AutoPrim
-# ZigLean.Sep.Full.Typed ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region`; runs no compiler. Each Zig
+# Needs a built translator and `lake build ZigLean ZigLean.Sep.Alloc.Wrappers
+# ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.Auto ZigLean.Sep.Mem.Block ZigLean.Sep.Fsym.AutoPrim
+# ZigLean.Sep.Mem.Typed ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region`; runs no compiler. Each Zig
 # version's export translates under the registry and elaborates, the proofs hold over it, and the
 # 0.17.1 translation is the retained one byte for byte.
 set -euo pipefail

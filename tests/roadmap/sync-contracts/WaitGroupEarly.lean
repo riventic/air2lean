@@ -2,7 +2,7 @@ import Proofs.Threadsync.WaitGroup
 import ZigLean.Conc.RunResult
 
 /-!
-# What `WaitGroupImpl` excludes (`ZigLean/Sep/Full/WaitGroup.lean`)
+# What `WaitGroupImpl` excludes (`ZigLean/Sep/Sync/WaitGroup.lean`)
 
 The contract is not vacuous: std's `Thread.WaitGroup` keeps it (`Threadsync.WG.waitGroupImpl`), and
 two broken groups do not. `codeOf I` is `examples/threadsync`'s `waitGroup` with its group's calls
@@ -21,7 +21,7 @@ completes (`Threadsync.WG.waitGroup_completes`). The runs use the oracle that al
 and the kernel computes them (see `EventSet.lean`).
 -/
 
-open Zig Zig.Full
+open Zig
 
 namespace Threadsync.WG.Early
 

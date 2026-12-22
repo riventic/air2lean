@@ -79,9 +79,9 @@ for name in foreign_free_panics oob_free_illegal aligned_index_overflows memTop_
   theorems+=(--declaration "AllocArena.ArenaObstruction.$name")
 done
 for name in fresh_node no_apts no_header_apts_triple header_wpts; do
-  theorems+=(--declaration "Zig.Full.HeaderTagCX.$name")
+  theorems+=(--declaration "Zig.HeaderTagCX.$name")
 done
-theorems+=(--declaration Zig.Full.HeaderMixCX.size_load_reads --declaration Zig.Full.HeaderMixCX.size_load_rule)
+theorems+=(--declaration Zig.HeaderMixCX.size_load_reads --declaration Zig.HeaderMixCX.size_load_rule)
 for name in grant_return own_epTok_empty granted_epTok_false reset_release reset_releaseC \
     ownC_even own_kept chain_sizes_le granted_in_node; do
   theorems+=(--declaration "AllocArena.Core.$name")

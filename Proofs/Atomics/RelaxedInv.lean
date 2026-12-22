@@ -1,5 +1,5 @@
 import Proofs.Atomics.MessagePassingInv
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # Relaxed message passing over all schedules, for every translation: a relaxed flag passes no message
@@ -484,7 +484,7 @@ theorem dispatch_spec (K : MPCode Tgt .relaxed .relaxed) (tgt : Tgt) (g : Gh)
   have hcs₀ : 1 < m.clocks.size := by rw [hi₀.thr.2.1, hs2]; decide
   rw [K.dispatch_eq tgt cPtr hp, K.writer_eq, MPCode.writerOf]
   have hs : (proto K.wOf).strict = false := rfl
-  fsym [@Decodes.of_curBytes, Full.Auto.enc_size_ptr, step_ctxD, step_ctxF, step_data,
+  fsym [@Decodes.of_curBytes, Zig.Auto.enc_size_ptr, step_ctxD, step_ctxF, step_data,
     cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, joinedAll_kid,
     Proto.QKid]
 

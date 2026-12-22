@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-Memory-backed array reassembly (`ZigLean/Sep/Full/Arr.lean`). Disjoint parts alone need not agree
+Memory-backed array reassembly (`ZigLean/Sep/Mem/Arr.lean`). Disjoint parts alone need not agree
 on their block's labels, so `arr_append_of_heap` and `arr_reassemble` take the actual memory's
 heap; in the full-state logic the joins are updates (`EUpd.arr_join`, `EUpd.arr_unfocus`) that
 read the labels from the memory, and `fsym` walks item stores with the array kept whole.
@@ -9,7 +9,7 @@ read the labels from the memory, and `fsym` walks item stores with the array kep
 
 namespace ProofTools.ReassembleTest
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-! ## Assertion lemmas -/
 

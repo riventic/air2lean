@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import Proofs.Basic.Gen
 import Proofs.Pointers.Gen
 
@@ -16,7 +16,7 @@ Zig lines (`expected.txt`). docs/counterexamples.md §Residual goals.
 
 namespace ResidualSites
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-! ## 1. Each rebinding rewrite keeps the generated name or gives none -/
 

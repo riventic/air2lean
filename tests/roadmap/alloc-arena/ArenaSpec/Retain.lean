@@ -1,6 +1,6 @@
 import AllocArena.ArenaLinux
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpec`: the child's tables and `reset`'s `loop78`
@@ -15,7 +15,7 @@ blocks between the `case instances` markers are the public text that
 
 namespace AllocArena.ArenaSpec
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source tables
 /-- The alignment argument of the generated entries, from its log2. -/

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Claims
+import ZigLean.Sep.Core.Claims
 
 /-!
 # Byte-range claims: regressions (`docs/sep-full-state.md` §Byte-range claims)
@@ -13,9 +13,9 @@ import ZigLean.Sep.Full.Claims
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.ClaimsCX
+namespace Zig.ClaimsCX
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- **Two overlapping claims are invalid.** -/
 theorem overlap_invalid {r : Res} (h : (bclaim 0 0 64 ⋆ bclaim 0 32 96) r) : ¬ r.gh.Valid := by
@@ -35,7 +35,7 @@ theorem arena_nodes_disjoint {m : Mem} {r rF : Res} {R : FAssn} {p : Ptr} {x : N
   have := hh.pclaim_disjoint h ha
   omega
 
-end Zig.Full.ClaimsCX
+end Zig.ClaimsCX
 
-#print axioms Zig.Full.ClaimsCX.overlap_invalid
-#print axioms Zig.Full.ClaimsCX.arena_nodes_disjoint
+#print axioms Zig.ClaimsCX.overlap_invalid
+#print axioms Zig.ClaimsCX.arena_nodes_disjoint

@@ -10,7 +10,7 @@ import ArenaSpecFixed.Retain
 
 namespace AllocArena.ArenaSpecFixed
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 -- BEGIN case instances from loop66c1
 section Retain

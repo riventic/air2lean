@@ -153,8 +153,8 @@ of every tuple: the first field of a level (`tupleCons_decode_extract`, `tupleCo
 a field after it (`tupleCons_decode_rest`, `tupleCons_decode_write_rest`), and the last field
 (`tupleLast_decode_write`; its read is `tupleLast`'s decode itself). The bytes `bs` are any that
 decode to the tuple: padding is not constrained, and the bytes written are any that decode to the
-field's new value. `Zig.Full.EncField.tupleHead`/`tupleTail`/`tupleLast`
-(`ZigLean/Sep/Full/AutoRules.lean`) are these as the field views of `fsym`. -/
+field's new value. `Zig.EncField.tupleHead`/`tupleTail`/`tupleLast`
+(`ZigLean/Sep/Fsym/AutoRules.lean`) are these as the field views of `fsym`. -/
 
 /-- **A field read**: the bytes at the first field's offset decode to it. -/
 theorem Enc.tupleCons_decode_extract {α β : Type} {off : Nat} {enc : Enc α} {rest : Enc β}

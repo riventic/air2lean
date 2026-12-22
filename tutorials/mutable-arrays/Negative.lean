@@ -6,7 +6,7 @@ reversed, so the proof of `reverse_twice` cannot establish the changed postcondi
 
 namespace MutableArrays
 
-open Slices Zig Zig.Full FAssn
+open Slices Zig FAssn
 
 theorem reverse_twice_wrong (sl : Slice) (vs : List (BitVec 32))
     (hlen : sl.len.toNat = vs.length) :

@@ -179,7 +179,7 @@ theorem access_eq {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o
 The generic facts that a protocol needs about the key of its word: the key of a pointer into an
 existing block, its stability while the block keeps its address, the key of a word that an
 access resolves (`Block.key`), and when two addresses give different keys (`futexAddr_inj`; for
-two live words, `Mem.keyAt_ne` in `ZigLean/Sep/Full/Disjoint.lean`). -/
+two live words, `Mem.keyAt_ne` in `ZigLean/Sep/Core/Disjoint.lean`). -/
 
 /-- The key of a pointer into block `b`. -/
 theorem Mem.keyAt_block {m : Mem} {b : BlockId} {blk : Block} (h : m.blocks[b]? = some blk)
@@ -577,7 +577,7 @@ The parts of a memory that only the environment's own primitives change: the dev
 (`Mem.dev`, L13: `vload`, `vstore`, `vasm`, `vasmEffect`), the installed host (`Mem.host`, ENV-01/03:
 `Env.Linux.read`/`write`/`close`) and the clock-read count (`Mem.os.clockReads`, OSK-01:
 `Os.readClock`). The full-state logic owns each as one exclusive fragment of one cell
-(`ZigLean/Sep/Full/MemAuth.lean`, `docs/sep-full-state.md` §Environment fragments); every other
+(`ZigLean/Sep/Core/MemAuth.lean`, `docs/sep-full-state.md` §Environment fragments); every other
 primitive keeps all of them at once (`Mem.env`). -/
 
 /-- An environment component (module section above). -/
@@ -657,7 +657,7 @@ theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
 only records accesses, reads, writes bytes, or changes the threads' vector clocks (`Mem.clocks`,
 not the clock-read count `Mem.os.clockReads`), threads' views or atomic locations.
 (The stack tokens, the step meter and the environment fragments of the full-state logic read only
-these and the blocks: `ZigLean/Sep/Full/MemAuth.lean`.) -/
+these and the blocks: `ZigLean/Sep/Core/MemAuth.lean`.) -/
 def Mem.Aux (m m' : Mem) : Prop :=
   m'.stacks = m.stacks ∧ m'.place = m.place ∧ m'.ticks = m.ticks ∧ m'.env = m.env
 
@@ -1230,7 +1230,7 @@ enum (`Air2Lean/Emit.lean`) writes the tag `toBits v` with the tag's encoding `t
 a tag with it, then names the value through the continuation `k` (`ofInt?` of the tag, `.illegal`
 for a tag that names no value). If the tag's encoding reads back and each value's tag names that
 value, the enum reads back. `fsym` instantiates it for every exhaustive enum
-(`ZigLean/Sep/Full/Auto.lean`, `enumLawfulEnc?`). -/
+(`ZigLean/Sep/Fsym/Auto.lean`, `enumLawfulEnc?`). -/
 theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : @LawfulEnc _ tagEnc)
     [Enc α] (toBits : α → BitVec n) (k : BitVec n → Result α)
     (hsize : Enc.size α = tagEnc.size)

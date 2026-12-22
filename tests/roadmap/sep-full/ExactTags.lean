@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Atomic
+import ZigLean.Sep.Atomic.Atomic
 
 /-!
 # Why atomic tags are constraints (regression, `docs/sep-full-state.md` §Atomic tags)
@@ -16,7 +16,7 @@ true. The same store from the same plain bytes has a triple (`plain_atomic_tripl
 postcondition is an `apts`.
 -/
 
-namespace Zig.Full.CX
+namespace Zig.CX
 open FAssn
 
 /-- The old `Holds`: the memory's full heap, tags included, is exactly the union. -/
@@ -138,8 +138,8 @@ theorem plain_atomic_triple :
   FTriple.untag (fun _ h => wpts_of_up (v := 0) (by decide) (by decide) rfl rfl h)
     (FTriple.atomicStoreW p8 0 0 .relaxed)
 
-end Zig.Full.CX
+end Zig.CX
 
 -- `ci.yml` (Full-state separation logic) requires only the standard axioms.
-#print axioms Zig.Full.CX.no_plain_atomic_triple
-#print axioms Zig.Full.CX.plain_atomic_triple
+#print axioms Zig.CX.no_plain_atomic_triple
+#print axioms Zig.CX.plain_atomic_triple

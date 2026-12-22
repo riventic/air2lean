@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.Extent
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Core.Extent
 
 /-!
 # Why cells no longer carry their block's size (regression, `docs/sep-full-state.md` §Block extents)
@@ -23,7 +23,7 @@ What a cell no longer gives, and where it comes from now:
   since the frame may own its extent; `FTriple.free'` takes the extent.
 -/
 
-namespace Zig.Full.ExtCX
+namespace Zig.ExtCX
 open FAssn
 
 /-! ## The memory: one live 1-byte heap block at address 16 -/
@@ -199,28 +199,28 @@ theorem no_free_without_ext (Q : Unit → FAssn) :
   rw [hb] at hblk; cases hblk
   simp at hlive
 
-end Zig.Full.ExtCX
+end Zig.ExtCX
 
 -- `ci.yml` (Full-state separation logic) requires only the standard axioms.
-#print axioms Zig.Full.ExtCX.cell_size_old
-#print axioms Zig.Full.ExtCX.no_cell_size
-#print axioms Zig.Full.ExtCX.cell_size_bext
-#print axioms Zig.Full.ExtCX.no_free_without_ext
--- The extent updates (`ZigLean/Sep/Full/Extent.lean`): lend, give back, join at the higher
+#print axioms Zig.ExtCX.cell_size_old
+#print axioms Zig.ExtCX.no_cell_size
+#print axioms Zig.ExtCX.cell_size_bext
+#print axioms Zig.ExtCX.no_free_without_ext
+-- The extent updates (`ZigLean/Sep/Core/Extent.lean`): lend, give back, join at the higher
 -- bound, weaken, and the fact a share gives.
-#print axioms Zig.Full.EUpd.lend
-#print axioms Zig.Full.EUpd.unlend
-#print axioms Zig.Full.EUpd.join
-#print axioms Zig.Full.EUpd.weaken
-#print axioms Zig.Full.bshare_split
-#print axioms Zig.Full.Holds.bshare
+#print axioms Zig.EUpd.lend
+#print axioms Zig.EUpd.unlend
+#print axioms Zig.EUpd.join
+#print axioms Zig.EUpd.weaken
+#print axioms Zig.bshare_split
+#print axioms Zig.Holds.bshare
 -- Epoch-tagged shares (`docs/sep-full-state.md` §Epoch-tagged shares): lend a tagged share with
 -- a receipt, give it back during its epoch, revoke a past epoch's share, the fact a tagged share
 -- gives, the ledger updates that read the tags (new ledger, next epoch), the full extent leaving
 -- only dormant claims.
-#print axioms Zig.Full.EUpd.lendT
-#print axioms Zig.Full.EUpd.returnT
-#print axioms Zig.Full.EUpd.revoke
-#print axioms Zig.Full.Upd.alloc
-#print axioms Zig.Full.Upd.bump
-#print axioms Zig.Full.full_excl
+#print axioms Zig.EUpd.lendT
+#print axioms Zig.EUpd.returnT
+#print axioms Zig.EUpd.revoke
+#print axioms Zig.Upd.alloc
+#print axioms Zig.Upd.bump
+#print axioms Zig.full_excl

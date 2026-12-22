@@ -1,6 +1,6 @@
 import Tally.Gen
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Init
 
 /-!
 # One contract over a whole and a split recursive body
@@ -16,7 +16,7 @@ Stack premise: `tally` is pure, so the model charges no frames; the contract hol
 stack of `d.toNat + 1` frames (STK-01, `docs/premises.md`).
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Tally
+open Zig Zig.FAssn Tally
 
 namespace TallyChecks
 

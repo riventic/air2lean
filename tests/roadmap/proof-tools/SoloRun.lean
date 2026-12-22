@@ -1,5 +1,5 @@
 import ZigLean.Conc.RunResult
-import ZigLean.Sep.Full.Conc
+import ZigLean.Sep.Core.Conc
 
 open Zig
 

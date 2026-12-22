@@ -1,6 +1,6 @@
 import Proofs.Lists.Alloc
 import Proofs.Lists.ClientGeneric
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Witness
 
 /-!
 # A client of the generated list functions, for every allocator
@@ -40,7 +40,7 @@ its own translation (`Proofs/Lists/ClientCases.lean`: the block below, copied by
 
 namespace Lists.Client
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc
+open Zig Zig.FAssn Lists.Open Lists.Alloc
 
 -- BEGIN case instances
 /-! ## The properties -/
@@ -151,7 +151,7 @@ theorem buildThenFree_noIllegal (xs : List (BitVec 32)) :
 theorem buildThenFree_noLeak (xs : List (BitVec 32)) :
     NoLeak xs.length (buildThenFree · xs) :=
   NoLeak.of_spec fun ctx vtp fns I e φ hfit h =>
-    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Full.sep_lift.mp hr).2
+    (buildThenFree_spec ctx vtp fns I e φ hfit h xs).post fun _ _ hr => (Zig.sep_lift.mp hr).2
 -- END case instances
 
 end Lists.Client

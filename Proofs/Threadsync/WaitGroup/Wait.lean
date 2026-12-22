@@ -9,7 +9,7 @@ protocol after the `add(1)` (`inv_wa`), the sleep that is no deadlock (`ewait_li
 after both finishes and the set (`inv_rd`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

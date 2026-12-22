@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! The token rules of a stack budget (`docs/sep-full-state.md` §Stack depth, step 5,
-`ZigLean/Sep/Full/Stack.lean`): kernel-checked instances on the start memory with a main-thread
+`ZigLean/Sep/Core/Stack.lean`): kernel-checked instances on the start memory with a main-thread
 budget of 16 bytes (`FTotalTriple.run_init_stack`'s memory).
 
 * `start_holds`: the start memory holds `main`'s stack mode `cur 0 ⋆ sp 0 16 0 ⋆ unmetered`
@@ -15,11 +15,11 @@ budget of 16 bytes (`FTotalTriple.run_init_stack`'s memory).
   up): in the memory after one frame the push overflows. So the fit premise `D + c ≤ S` of the
   push rules is needed.
 * `short_room_cx`: the same for a contract's declared stack need (`room κ k`,
-  `ZigLean/Sep/Full/Room.lean`): an operation of two frames (32 bytes) has no total proof from
+  `ZigLean/Sep/Core/Room.lean`): an operation of two frames (32 bytes) has no total proof from
   `room κ 16`, so an implementation cannot declare less than it needs.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 namespace StackRules
 

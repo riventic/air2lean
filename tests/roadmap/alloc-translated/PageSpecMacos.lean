@@ -1,7 +1,7 @@
 import AllocTranslated.PageMacos
 import PageTok
-import ZigLean.Sep.Full.AutoClaims
-import ZigLean.Sep.Full.Mmap
+import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Os.Mmap
 
 /-!
 # The translated `PageAllocator` on aarch64-macos: `resize`, `remap` and `free` against `FAllocSpec`
@@ -15,7 +15,7 @@ pointer. Proved from the generated code and OSM-01 only, by the invariant and `f
 
 namespace AllocTranslated.PageSpecMacos
 
-open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageMacos AllocTranslated.PageTok
+open Zig Zig.FAssn AllocTranslated.PageMacos AllocTranslated.PageTok
 
 abbrev P : Nat := 16384
 

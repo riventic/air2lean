@@ -3,7 +3,7 @@ import ListsFba.Witness
 /-!
 # A `FixedBufferAllocator` free does not end a block (`dead` regression)
 
-`dead b` (`ZigLean/Sep/Full/Res.lean`, `KFact.dead`) is knowledge that block `b` is dead. Only
+`dead b` (`ZigLean/Sep/Core/Res.lean`, `KFact.dead`) is knowledge that block `b` is dead. Only
 the steps that end a block give it (`FTotalTriple.free_dead`, `FTotalTriple.munmapWhole_dead`);
 the allocator contract (`FAllocSpec`, `CAllocSpec`) does not promise it, because an allocator's
 `free` need not end a block. This file shows it for the translated `FixedBufferAllocator`: from
@@ -16,7 +16,7 @@ that a freed grant's block is dead, and the contract must not say so.
 
 namespace ListsFba.NotDead
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- `alloc(16)` at alignment `2 ^ 3`, then `free` of the grant; whether the grant was in the
 buffer's block (1). -/

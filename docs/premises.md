@@ -99,7 +99,7 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   theorem in the closure unfolds: a statement, or a generated definition that applies a runtime
   definition, keeps the constant, and a type (inductive, structure, class) has no body.
 - A tactic applies library lemmas that the source does not name. `tactic_modules` maps the tactic
-  token to the runtime modules whose lemmas it applies; `fsym` reaches `ZigLean.Sep.Full.AutoAll`,
+  token to the runtime modules whose lemmas it applies; `fsym` reaches `ZigLean.Sep.Fsym.AutoAll`,
   the union of every `@[fsym]` rule module (THR-01, ORD-01, OSM-01, THR-08, SEM-04 for the
   concurrent and mmap rules).
 - A model binding's extern premise (EXT-03) is derived from a generated module's
@@ -388,7 +388,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   waiter leaves the waiters only through a wake, a cancelation request or an OS interrupt
   (OSG-01). A wake adds no
   happens-before edge. No runnable thread with an unfinished thread is `Zig.Error.deadlock`.
-- Derived from: `ZigLean.Conc.Base.Word`, the full-state lock and word modules (`ZigLean.Sep.Full.Lock*`, `Word*`, …); tokens `futex`, `Futex` (not in the OS rows `Os.*`, OSF-01/OSF-02, and not where the occurrence is the key layer's word `FutexKey`, `futexAddr` or `futexKeyOf`, e.g. `futexKeyOf_run`; `futexWait_futexAddr_eq` still derives THR-05).
+- Derived from: `ZigLean.Conc.Base.Word`, the full-state lock and word modules (`ZigLean.Sep.Sync.Lock*`, `Word*`, …); tokens `futex`, `Futex` (not in the OS rows `Os.*`, OSF-01/OSF-02, and not where the occurrence is the key layer's word `FutexKey`, `futexAddr` or `futexKeyOf`, e.g. `futexKeyOf_run`; `futexWait_futexAddr_eq` still derives THR-05).
 - Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Conc/Call.lean`.
 
 <a id="thr-07"></a>
@@ -445,7 +445,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   consumed and no end check reports it). A
   strict-safety proof may order joins by a protocol rank (`Proto.rank`) instead of thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `transferHandle`, `Thread.detach`.
-- Sources: [std-models.md](std-models.md#thread-model), `Proofs/Detach/`.
+- Sources: [std-models.md](std-models.md#thread-model), `Proofs/Models/Detach/`.
 
 <a id="thr-11"></a>
 ### THR-11 — `Io.Future` tasks and cancelation (0.16.0, 0.17.1)
@@ -481,7 +481,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`FLock.PartStep`, the tick-only `PartTick` until 2026-12-21) to every gone thread was
   rejected. A setter out of the lock's code (`out`) does not use it.
 - Derived from: tokens `set_wp_resource`, `EventImpl.set_wp`.
-- Sources: `ZigLean/Sep/Full/Event.lean` (`EventImpl`),
+- Sources: `ZigLean/Sep/Sync/Event.lean` (`EventImpl`),
   [soundness-2026-10-14.md](architecture-audit/soundness-2026-10-14.md) (S6 finding 4).
 
 <a id="sch-01"></a>
@@ -1117,14 +1117,14 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   for every satisfying state (or every oracle and sufficiently large fuel). They are stronger
   than SEM-03 and only cover their stated finite clients. An `FTotalTriple` that holds `B`
   credits additionally bounds the steps (`Zig.tick`) of the run by `B`
-  (`FTotalTriple.ticks_le`, `ZigLean/Sep/Full/Cost.lean`); `ReturnsWithin B` bounds the scheduler
+  (`FTotalTriple.ticks_le`, `ZigLean/Sep/Core/Cost.lean`); `ReturnsWithin B` bounds the scheduler
   budget uniformly in the oracle. `EventuallyReturnsUnder Fair` covers only the oracles that
   satisfy its stated premise and is not an unconditional total result. `Proto.returnsWithin`
   (a protocol that counts turns, `Proto.cost`) bounds every schedule's turns by `main`'s
   starting credits, uniformly in the oracle and without a fairness premise; its result is
   `main`'s value or a stack overflow (STK-01).
-- Derived from: `ZigLean.Sep.Full.Logic`, `ZigLean.Sep.Full.Loop`, `ZigLean.Sep.Full.Cost`, `ZigLean.Conc.Total`, `ZigLean.Conc.Returns`.
-- Sources: `ZigLean/Sep/Full/Logic.lean`, [progress-hints.md](progress-hints.md).
+- Derived from: `ZigLean.Sep.Core.Logic`, `ZigLean.Sep.Core.Loop`, `ZigLean.Sep.Core.Cost`, `ZigLean.Conc.Total`, `ZigLean.Conc.Returns`.
+- Sources: `ZigLean/Sep/Core/Logic.lean`, [progress-hints.md](progress-hints.md).
 
 <a id="sem-05"></a>
 ### SEM-05 — Model step and allocation counts are not time or memory measurements
@@ -1135,8 +1135,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   [sep-full-state.md](sep-full-state.md#step-ticks)) of successful runs.
   A count does not measure CPU time, instruction count, cache behavior or native allocator
   memory use. Relating one to those needs a separate calibration argument.
-- Derived from: `ZigLean.Sep.Full.MemAuth`, `ZigLean.Sep.Full.Tick`, `ZigLean.Sep.Full.Cost`.
-- Sources: [proof-tools.md](proof-tools.md#model-cost-step-counts-p06), `ZigLean/Sep/Full/Cost.lean`.
+- Derived from: `ZigLean.Sep.Core.MemAuth`, `ZigLean.Sep.Core.Tick`, `ZigLean.Sep.Core.Cost`.
+- Sources: [proof-tools.md](proof-tools.md#model-cost-step-counts-p06), `ZigLean/Sep/Core/Cost.lean`.
 
 <a id="sem-06"></a>
 ### SEM-06 — Canonical AIR fragment semantics
@@ -1511,7 +1511,7 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   message from before). Page size: 4 KiB
   (`linux`), 16 KiB (`macos`), fixed per target (`Os.Target.pageSize`). An address can be
   reused after `munmap` (the placement oracle).
-- Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Full.Mmap`; tokens `Zig.Os`;
+- Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Os.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
   `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, the four reviewed
@@ -1573,7 +1573,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (0.15.2 on), `os.linux.futex_wait` (0.14.1, the same system call) and libc's `__ulock_wait2`/
   `__ulock_wait` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`), so
   `std.Thread.Futex.timedWait` (0.14.1, 0.15.2) is translated from its std code.
-- Derived from: `ZigLean.Os.Futex`, `ZigLean.Conc.OsRules`, `ZigLean.Sep.Full.OsFutex` (the
+- Derived from: `ZigLean.Os.Futex`, `ZigLean.Sep.Os.OsRules`, `ZigLean.Sep.Os.OsFutex` (the
   rules of the rows in a protocol); tokens `Os.futexWait`,
   `Os.Linux.futex_4arg`, `Os.Darwin.__ulock_wait2`, `Os.Darwin.__ulock_wait`; implies THR-01,
   ORD-01.
@@ -1610,7 +1610,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   waiters by the key (`FutexKey`: the domain and the `usize` of the numeric address,
   `Mem.keyAt`), as `get_futex_key`; two live words of a memory with the live layout have
   different keys (`Mem.keyAt_ne`). No caller alignment or address-domain premise is added.
-- Derived from: `ZigLean.Os.Futex`, `ZigLean.Conc.OsRules`, `ZigLean.Sep.Full.OsFutex` (the
+- Derived from: `ZigLean.Os.Futex`, `ZigLean.Sep.Os.OsRules`, `ZigLean.Sep.Os.OsFutex` (the
   rules of the rows in a protocol); tokens `Os.futexWake`,
   `Os.Linux.futex_3arg`, `Os.Darwin.__ulock_wake`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#futex), `ZigLean/Os/Futex.lean`,
@@ -1652,7 +1652,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   regression `cleartid_wakes_one` of
   [S6](architecture-audit/soundness-2026-10-14.md#s6-os-futex-keys-validation-and-child_cleartid-soundness-fixed-for-the-os-rows)).
   Its wake matches waiters by the shared-domain key of `ctid`'s numeric address (`FutexKey`).
-- Derived from: `ZigLean.Os.Thread`, `ZigLean.Conc.OsRules`; tokens `Os.Linux.cloneThread`,
+- Derived from: `ZigLean.Os.Thread`, `ZigLean.Sep.Os.OsRules`; tokens `Os.Linux.cloneThread`,
   `Os.Linux.cloneExit`, `Os.Darwin.pthread_join`, `Os.Darwin.pthread_detach`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#threads), `ZigLean/Os/Thread.lean`, Linux v6.16
   [`mm_release`](https://github.com/torvalds/linux/blob/038d61fd642278bab63ee8ef722c50d10ab01e8f/kernel/fork.c#L1418-L1428),
@@ -1725,7 +1725,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   its start without forcing `EINTR`. An unknown, exited (Linux) or joined (macOS) thread gives
   `ESRCH`; a detached macOS thread stays signalable, also after it ended. Installing the
   handler has no memory effect. Any other signal is outside the model.
-- Derived from: `ZigLean.Os.Thread`, `ZigLean.Conc.OsRules`; tokens `Os.interrupt`,
+- Derived from: `ZigLean.Os.Thread`, `ZigLean.Sep.Os.OsRules`; tokens `Os.interrupt`,
   `Os.Linux.tgkill`, `Os.Darwin.pthread_kill`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#interrupts), `ZigLean/Os/Thread.lean`, Zig 0.16.0
   `lib/std/Io/Threaded.zig` (`signalCanceledSyscall`).
@@ -1773,9 +1773,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (`Thread.mutexOwnerCheck`), releases with a release RMW `unfairHeld` → `0` and wakes one
   sleeper. Bytes that are neither (the program wrote the word while the lock was in use) are
   `.illegal` at the next try or unlock. The mutex contract is proved once over this code
-  (`DarwinMutexCode.impl : MutexImpl`, `ZigLean/Sep/Full/ThreadMutex.lean`, with the rules
+  (`DarwinMutexCode.impl : MutexImpl`, `ZigLean/Sep/Std/ThreadMutex.lean`, with the rules
   `wp_unfairTry`, `wp_recursionCheck`, `wp_unfairWait`, `wp_unfairRelease` of
-  `ZigLean/Sep/Full/LockRules.lean`) and instantiated for the 0.15.2 aarch64-macos golden case
+  `ZigLean/Sep/Sync/LockRules.lean`) and instantiated for the 0.15.2 aarch64-macos golden case
   (`Proofs/Threadsync/MutexCases.lean`). Regressions: `tests/roadmap/sep-full/UnfairWordCX.lean`
   (the held word has no value, a free word reads `0`, misuse is `.illegal`) and the `unfair`
   rows of `tests/roadmap/aarch64-abi/Futex.lean` (native results against the model's runs).
@@ -1800,7 +1800,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   of all its bytes. Any other pointer (double free, inner pointer, stack, global, mapping or
   arena block) is `.illegal`. `malloc_size` returns the block's byte count (`0` for `null`) and
   is `.illegal` for other pointers, which is stricter than macOS.
-- Derived from: `ZigLean.Os.Malloc`, `ZigLean.Sep.Full.Malloc`; tokens `Os.Darwin.malloc`,
+- Derived from: `ZigLean.Os.Malloc`, `ZigLean.Sep.Os.Malloc`; tokens `Os.Darwin.malloc`,
   `Os.Darwin.free`, `Os.Darwin.malloc_size`; implies SEM-02, ALC-02.
 - Sources: [os-threads.md](os-threads.md#malloc), `ZigLean/Os/Malloc.lean`, Zig 0.16.0
   `lib/std/heap.zig` (`c_allocator`).

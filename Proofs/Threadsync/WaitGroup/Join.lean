@@ -15,7 +15,7 @@ After its read of the `Tally` (`rdd`), `main` joins task 1 and then task 2. Both
   (`freeRaces_of_joined`). These are the premises of the free (`WP.liftMem_free`) and of `main`'s post `QM`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

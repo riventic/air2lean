@@ -7,7 +7,7 @@ import Proofs.Threadsync.EventCode
 
 The per-item obligation of `Thread.ResetEvent` (`FutexImpl`) in this program's generated code:
 its names and the equations of its functions (`eventCode`, a `ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`) with the program's futex code (`futexCode`), and the target's
+`ZigLean/Sep/Std/ThreadEvent.lean`) with the program's futex code (`futexCode`), and the target's
 wake of the setter. The event contract is proved once over the code (`ThreadEventCode.impl`,
 `Proofs/Threadsync/EventCode.lean`): `wait` (`isSet`, then `waitUntilSet` with no timeout, whose
 `Deadline` block is on the waiter's stack) and `set`, for every protocol that has the event next to
@@ -20,13 +20,13 @@ module and its client `Proofs/Threadsync/WaitGroup.lean` too. The golden cases' 
 `Proofs/Threadsync/EventCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
+open Zig Zig.Conc Zig.FAssn Zig.Conc.Proto
 
 namespace Threadsync
 
 -- BEGIN case instances
 /-- `Thread.ResetEvent`'s code in this program's translation (`ThreadEventCode`,
-`ZigLean/Sep/Full/ThreadEvent.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadEvent.lean`): its names and the equations of its functions. -/
 def eventCode [Zig.Os.HasEnv] : ThreadEventCode Tgt where
   toThreadFutexCode := futexCode
   σi := Thread_ResetEvent_FutexImpl_isSetLocals

@@ -1,6 +1,6 @@
 import GlobalInit.Gen
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Init
 
 /-!
 # Clients of explicit external initial state (L12)
@@ -66,14 +66,14 @@ theorem counter_init (σ : Placement) (ext : ExternInit) :
   exact ⟨h, hF, hd, hm, A, _, _, _, by simpa using hA, LawfulEnc.size_encode _,
     LawfulEnc.decode_encode _, hbytes, by simp⟩
 
-open Full FAssn in
+open Zig FAssn in
 /-- `bump` adds 1 to the counter and returns the new value. -/
 theorem bump_spec (x : BitVec 32) (hx : x.toNat + 1 < 2 ^ 32) :
     FTotalTriple (up (pts counter 4 x)) bump
       (fun r => ⟪r = x + 1⟫ ⋆ up (pts counter 4 (x + 1))) := by
   unfold bump; fsym
 
-open Full FAssn in
+open Zig FAssn in
 /-- From program start, `bump` returns the external initial counter plus one: it returns, and
 neither panics nor overflows the stack. The assumption about external storage is the explicit
 hypothesis on `ext.counter`. The proof is `bump_spec` from program start (`globals_pts`,

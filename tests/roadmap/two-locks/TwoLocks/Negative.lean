@@ -20,7 +20,7 @@ which the translated program fails (`TwoLocks/Mutant/*/Fails.lean`).
 namespace Zig
 namespace TwoLocksClient
 
-open Conc Conc.Proto Full Full.FAssn Full.TwoLock
+open Conc Conc.Proto Zig Zig.FAssn Zig.TwoLock
 
 /-! ## A thread out of a lock cannot claim it -/
 

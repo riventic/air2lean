@@ -1,6 +1,6 @@
 import Proofs.Pointers.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # Separation-logic proofs about `examples/pointers/pointers.zig`
@@ -11,7 +11,7 @@ returns. `fsym` walks the generated code with the library's load and store rules
 log (`tests/roadmap/strength-log/ProofsPointers.lean`) gives back the legacy statements.
 -/
 
-open Pointers Zig Zig.Full FAssn
+open Pointers Zig FAssn
 
 theorem swap_sep (p q : Ptr) (x y : BitVec 32) :
     FTotalTriple (up (pts p 4 x) ⋆ up (pts q 4 y)) (swap p q)

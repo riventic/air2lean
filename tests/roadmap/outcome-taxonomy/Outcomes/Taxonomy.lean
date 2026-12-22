@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Witness
 
 /-!
 Outcome-taxonomy fixtures (V06). The contract type keeps a Zig error return apart from a model
@@ -11,7 +11,7 @@ program but of its stack budget (STK-01): a partial triple holds for it, as for 
 neither is a guaranteed-return claim.
 -/
 
-open Zig Full FAssn Witness
+open Zig FAssn Witness
 
 namespace OutcomeTaxonomy
 

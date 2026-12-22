@@ -39,7 +39,7 @@ is cut there, above the syscall (Linux) and libc (macOS) layers, so their inline
 `extern` functions are never translated. A translated AIR file named `posix.mmap` is rejected
 as a conflict with the built-in row. The definitions are the page-mapping model of premise
 [OSM-01](premises.md#osm-01) ([os-mmap.md](os-mmap.md)); its separation-logic rules are in
-`ZigLean/Sep/Full/Mmap.lean`.
+`ZigLean/Sep/Os/Mmap.lean`.
 
 ## What translated mode admits
 
@@ -157,7 +157,7 @@ Steps, one PR each, in this order:
 3. **Client contract over `FAllocSpec`** (prerequisite of L3 and L4). A function that takes a
    `std.mem.Allocator` is proved for every allocator that satisfies `FAllocSpec` (in place of
    ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave
-   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Full/AllocSpec.lean`,
+   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Alloc/AllocSpec.lean`,
    "No embedding of the legacy logic"). Re-prove the std-mode allocation corpora (`Proofs/Lists`,
    `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it, and make
    `--allocator-model translated` the default for every Zig version whose `posix.zig` is

@@ -78,7 +78,7 @@ premise and `--proof-api` are rejected; without the registry every call keeps th
   and `copy_spec`: the copy's grant holds the source's bytes and the sentinel after them. Also
   checked over the 0.16.0, 0.15.2 and 0.14.1 translations. A float has no `LawfulEnc` instance
   (a NaN's bytes are undefined), so its walk takes the value-wise region rules of
-  `ZigLean/Sep/Full/Region.lean` (§Items of any encoding); the sentinel `+0.0` reads back because
+  `ZigLean/Sep/Alloc/Region.lean` (§Items of any encoding); the sentinel `+0.0` reads back because
   it is not a NaN;
 - `KindsIntSpec.lean`: the same for the integer-like items of `kinds` (`makeS8_spec` …
   `releaseBool_spec`: signed integers of 8 to 128 bits, `u128` at alignment 16, an
@@ -120,10 +120,10 @@ premise and `--proof-api` are rejected; without the registry every call keeps th
   client's. Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations. `RawNeg.lean` refutes,
   over all four translations, the same statements without one precondition each: a length that may
   be 0, a length that is not the grant's, a grant at another alignment. The witness of both
-  negative files is the strict allocator of `ZigLean/Sep/Full/AllocStrict.lean`, which meets
+  negative files is the strict allocator of `ZigLean/Sep/Iface/AllocStrict.lean`, which meets
   `CAllocSpec` and answers a call outside it with `.illegal`.
 
-The sentinel statements are generic (`ZigLean/Sep/Full/SentinelBuf.lean`): `made`, `appended`
+The sentinel statements are generic (`ZigLean/Sep/Alloc/SentinelBuf.lean`): `made`, `appended`
 and `resized` are stated once for every item size `sz`, log2 alignment `k` and sentinel bytes (a
 buffer of `len` items is a grant of `(len + 1) * sz` bytes at alignment `2 ^ k`, the sentinel
 item last), and `append_grant` and `resize_grant` are proved once from the shape of an instance's

@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.ThreadCond
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.StackPart
-import ZigLean.Sep.Full.LockRules
+import ZigLean.Sep.Std.ThreadCond
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Thread.StackPart
+import ZigLean.Sep.Sync.LockRules
 import ZigLean.Witness
 
 /-!
@@ -25,7 +25,7 @@ namespace Threadsync
 
 /-- The deadline with no timeout, as `Deadline.init(null)` returns it: the bytes of
 `timeout = null`, and `started` undefined (`ThreadFutexCode.dl0`). -/
-abbrev dl0 : Array Byte := Zig.Full.ThreadFutexCode.dl0
+abbrev dl0 : Array Byte := Zig.ThreadFutexCode.dl0
 
 /-- The deadline block after the store of `dl0`. -/
 def bsD : Array Byte := writeBytes (Array.replicate 48 Byte.undef) 0 dl0
@@ -96,18 +96,18 @@ nonvacuity_witness none_of_isNone := ⟨pure none, rfl, trivial⟩
 
 The waiter's part while it runs `Condition.wait` or `ResetEvent.waitUntilSet`: the deadline
 block `q` with bytes `bs`, and its actual residual assertion `P b` (`DPart`), one instance of the
-generic stack block of `ZigLean/Sep/Full/StackPart.lean` (`SPart 48 8`). Its allocation and free
+generic stack block of `ZigLean/Sep/Thread/StackPart.lean` (`SPart 48 8`). Its allocation and free
 rules are the generic ones (`SPart.alloc`, `SPart.alloc_sp`, …); the store of `dl0` and the read
 of `timeout` are the deadline's own. -/
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- The deadline block and its actual block-indexed residual resource: the stack block
 `SPart 48 8`, whose rules (`SPart.alloc`, `dstore`, `dload`, `SPart.free`, …) are its
 interface. -/
 abbrev DPart (P : BlockId → FAssn) (q : Ptr) (bs : Array Byte) : FAssn := SPart 48 8 P q bs
 
 section DPart
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The store of `dl0` (`Deadline.init(null)`) in the deadline block. -/
 theorem dstore {P : BlockId → FAssn} {q : Ptr} {bs : Array Byte} (hbs : bs.size = 48) :

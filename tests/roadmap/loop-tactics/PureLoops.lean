@@ -1,5 +1,5 @@
 import Proofs.Basic.Inv
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # A generated invariant of a pure function's loop rejects a mutated body
@@ -16,7 +16,7 @@ are registered for two copies of the loop body:
 -/
 
 namespace PureLoops
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Basic
+open Zig Zig.FAssn Zig.Auto Basic
 
 /-- The body of `Basic.sum.loop7`, unchanged. -/
 def same.loop7 (p0 : Array (BitVec 32)) (i5 : BitVec 64) : Zig.M sumLocals sumExit :=
@@ -70,7 +70,7 @@ theorem same_total (xs : Array (BitVec 32)) (hs : xs.size < 2 ^ 64)
   fsym
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 set_option hygiene false
 
 set_option linter.unusedVariables false in

@@ -6,7 +6,7 @@ import ZigLean.Endian
 # The bytes of an integer, one by one, at both byte orders
 
 What the views of a value's bytes at another element type rest on
-(`ZigLean/Sep/Full/EncViews.lean`): an integer of a whole number of bytes is decoded byte by byte,
+(`ZigLean/Sep/Mem/EncViews.lean`): an integer of a whole number of bytes is decoded byte by byte,
 each byte the same way wherever it lies (`intOfBytesOf_iff`).
 
 * `Byte.PartLt`: the invariant `0 < m < 8` of `Byte.part m`, with a lemma for every operation that

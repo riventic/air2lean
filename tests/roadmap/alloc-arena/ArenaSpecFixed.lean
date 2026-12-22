@@ -20,7 +20,7 @@ ones this translation owns (`source`): its `free` and `resize` walks and its vta
 
 namespace AllocArena.ArenaSpecFixed
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 -- BEGIN case instances from reset
 /-! ## `deinit` and `reset`
@@ -30,7 +30,7 @@ module's allocators (`tables`, `CVTable.dispatch`). Each loop is `CTriple.loop` 
 the bodies and the entries are walked by `fsym`. -/
 
 /-- `countListCapacity`'s loop over a list from `it`, by induction on the list (the loop unfolded
-once, `Full.loop_run`), in the caller's thread (`reset` runs it). -/
+once, `Zig.loop_run`), in the caller's thread (`reset` runs it). -/
 theorem count_loop (CI : Child) (free : Bool) :
     ∀ (ns : List NodeV) (it : Option Ptr) (c : BitVec 64),
       FTTotalTriple (⟪c.toNat + capOf ns < 2 ^ 64⟫ ⋆ (Chain CI free ns it ⋆ plain))
@@ -39,17 +39,17 @@ theorem count_loop (CI : Child) (free : Bool) :
         (fun r => FAssn.ex fun c' : BitVec 64 =>
           ⟪r = (.br5, ⟨c', none⟩) ∧ c'.toNat = c.toNat + capOf ns⟫ ⋆ (Chain CI free ns it ⋆ plain))
   | [], none, c => by
-    rw [Full.loop_run]
+    rw [Zig.loop_run]
     conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
       rw [heap_ArenaAllocator_countListCapacity.loop6]
     fsym [heap_ArenaAllocator_countListCapacity.again6.eq_def]
   | nd :: ns, some N, c => by
-    rw [Full.loop_run]
+    rw [Zig.loop_run]
     conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
       rw [heap_ArenaAllocator_countListCapacity.loop6]
     fsym [heap_ArenaAllocator_countListCapacity.again6.eq_def, count_loop CI free]
   | [], some _, _ | _ :: _, none, _ => by
-    rw [Full.loop_run]
+    rw [Zig.loop_run]
     conv in StateT.run heap_ArenaAllocator_countListCapacity.loop6 _ =>
       rw [heap_ArenaAllocator_countListCapacity.loop6]
     fsym

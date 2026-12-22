@@ -133,8 +133,8 @@ unchanged; every word includes the buffer's end index. Its proof is `FBA.fallocS
 
 ## Status with the full-state logic (`codex/alloc-p4b-page`)
 
-The full-state separation logic (`ZigLean/Sep/Full`, [sep-full-state.md](sep-full-state.md))
-restates the specification as `FAllocSpec` (`ZigLean/Sep/Full/AllocSpec.lean`): the same entries,
+The full-state separation logic (`ZigLean/Sep`, [sep-full-state.md](sep-full-state.md))
+restates the specification as `FAllocSpec` (`ZigLean/Sep/Alloc/AllocSpec.lean`): the same entries,
 pre- and postconditions, over assertions that can own atomic layouts (`apts`, O3) and keep block
 knowledge after `free` (`known`, O1).
 
@@ -142,7 +142,7 @@ knowledge after `free` (`known`, O1).
 |---|---|---|
 | O2 | fixed: the page allocator's token owns the rest of the grant's last page and pins the mapping (`.mapped p.off`, `S = p.off + alignUp n P`); with block extents it also holds the mapping's extent authority with the fraction that the grant's share leaves (`PageTok.ptok`), and the claim on the mapping from the grant's end on (byte-range claims) | `PageTok.lean` |
 | `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageSpecMacos.lean` |
-| block extents | each entry collects the mapping's whole extent (the token's authority and the grant's share, `EUpd.unlend`), runs the full-state OS rules on it (`FTotalTriple.munmapWhole'`, `munmapTailR`, `mremapShrinkR`, `mremapMove'`, `ZigLean/Sep/Full/Mmap.lean`) and lends half of the new extent to the new grant. `PageSpec.inv_legacy` (the legacy reading of the invariant, for the removed wrapper contracts) is gone: a legacy grant has no extent share | `tests/roadmap/alloc-translated/PageSpec.lean`, `ZigLean/Sep/Full/Mmap.lean` |
+| block extents | each entry collects the mapping's whole extent (the token's authority and the grant's share, `EUpd.unlend`), runs the full-state OS rules on it (`FTotalTriple.munmapWhole'`, `munmapTailR`, `mremapShrinkR`, `mremapMove'`, `ZigLean/Sep/Os/Mmap.lean`) and lends half of the new extent to the new grant. `PageSpec.inv_legacy` (the legacy reading of the invariant, for the removed wrapper contracts) is gone: a legacy grant has no extent share | `tests/roadmap/alloc-translated/PageSpec.lean`, `ZigLean/Sep/Os/Mmap.lean` |
 | size bounds | `fits n k := n + 2^k + P ≤ 2^64`; the token keeps `n + P ≤ 2^64` | `PageSpec.legacy` |
 | O1, O3 | resolved: the allocator state owns the hint word (`aptsE`) and knows its target's page-aligned address (`known`); one state for every page size | `PageTok.hown` (`PageAlloc.own`, `PageAllocMacos.own`) |
 | O4 | fixed in the memory model: an ambiguous `@ptrFromInt` gives a pointer without provenance | below |
@@ -186,7 +186,7 @@ it (`known_of_region`). `fsym` walks the generated code (`alloc_ct`); the caller
 `len` bytes with the token.
 
 `alloc` is a concurrent function. The vtable entry is its call in the caller's thread, each
-atomic op's oracle choice `0` (`Sched.soloRun`; `CTriple`, `ZigLean/Sep/Full/Conc.lean`).
+atomic op's oracle choice `0` (`Sched.soloRun`; `CTriple`, `ZigLean/Sep/Core/Conc.lean`).
 `alloc_threadFree` shows it stops only at the two oracle picks, so the one-thread scheduler run
 is the same reading (`alloc_run`, `Sched.run_eq_seqRun`). The scheduler's run itself is not an
 `FAllocSpec` entry: it runs as thread `0` from any memory and ends the thread
@@ -201,7 +201,7 @@ current framework can make it one:
 * `alloc` is a `ConcM` function (its two atomic ops stop at an oracle pick). The framework's
   judgment for a `ConcM` call is `CTriple`, which is partial correctness by definition: a run
   tree that is `leaf none` (no result at this depth) satisfies `CTriple.Run`
-  (`ZigLean/Sep/Full/Conc.lean`). There is no total judgment for a `ConcM` call.
+  (`ZigLean/Sep/Core/Conc.lean`). There is no total judgment for a `ConcM` call.
 * The vtable entry is the `MemM` program `Sched.soloRun 16 (heap_PageAllocator_alloc …)`. Its
   total statement `FTotalTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost
   len.toNat k φ)` is well-formed, but `fsym` has no rule and no backend for the in-thread
@@ -210,7 +210,7 @@ current framework can make it one:
   `soloRun` through a bind: the depth left for the rest of a bind is the depth at which the
   first part's run ended, so `soloRun n (x >>= f)` is not a `MemM` bind of `soloRun n x`.
 * The atomic rules of the hint word (`FTTriple.atomicLoadUnorderedEnc`, `FTTriple.cmpxchgPtr`,
-  `ZigLean/Sep/Full/AtomicPtr.lean`) are partial too: they are proved by `FTTriple.of_step`,
+  `ZigLean/Sep/Atomic/AtomicPtr.lean`) are partial too: they are proved by `FTTriple.of_step`,
   which leaves the run without a result unconstrained.
 
 What a proof needs is a decision on the framework (a total reading of a `ConcM` call with the
@@ -245,10 +245,10 @@ alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_rest`); it was r
 `ainv.fits` required `k ≤ 12` (`k ≤ 14` on aarch64-macos). What the walk uses, all general:
 
 * the region form of the prefix `munmap`, `FTotalTriple.munmapPrefixR` (`@[fsym]`,
-  `ZigLean/Sep/Full/Mmap.lean`, next to `munmapTailR`): the first pages' region and the extent
+  `ZigLean/Sep/Os/Mmap.lean`, next to `munmapTailR`): the first pages' region and the extent
   in, the extent with the mapping's live start moved past them out. Its thread form comes from
   the existing provider `ThreadLocal.munmap_of`;
-* power-of-two facts of the arithmetic solver (`extraFacts`, `ZigLean/Sep/Full/AutoArith.lean`):
+* power-of-two facts of the arithmetic solver (`extraFacts`, `ZigLean/Sep/Fsym/AutoArith.lean`):
   exponent bounds from `c < 2 ^ x` and `c ≤ 2 ^ x`, a literal page `L = 2 ^ c` dividing `2 ^ x`
   and `z % 2 ^ x % L = z % L` when `c ≤ x`, a multiple of `L` staying one modulo `2 ^ x` and
   `(2 ^ x - L) % L = 0` (the hint's `@ptrFromInt` check before the order of `2 ^ k` and the

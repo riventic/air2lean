@@ -1,11 +1,11 @@
 import ZigLean
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Core.Witness
 
 /-!
 # Audit 2026-10-14, finding F2: an allocator contract with an empty fee holds for any code
 
-`FAllocSpec L vt ctx I` (`ZigLean/Sep/Full/AllocSpec.lean`) is a contract that each allocator
+`FAllocSpec L vt ctx I` (`ZigLean/Sep/Alloc/AllocSpec.lean`) is a contract that each allocator
 implementation proves for an invariant `I` of its own choosing. Nothing asks the implementation
 to show that `I` can hold: that `I.own ⋆ I.fee φ` holds in some memory (better: in the memory
 right after the allocator's own `init`), or that `I.fits` admits some request. The fee of #302
@@ -20,7 +20,7 @@ fee holds somewhere (`hsat`); that premise is not part of the contract and no al
 `CAllocSpec` (the concurrent form).
 -/
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 namespace Audit1014.FeeFalse
 
@@ -64,7 +64,7 @@ theorem trap_spec.creation (_ctx : Ptr) :
     FTotalTriple emp (pure ())
       (fun _ => ⟪∃ len : BitVec 64, ∃ k, 0 < len.toNat ∧ k < 64 ∧ I.fits len.toNat k⟫ ⋆ I.own) :=
   (FTotalTriple.ret (Q := fun _ : Unit => emp) ()).post fun _ _ hp =>
-    Full.sep_lift.mpr ⟨⟨1, 0, by decide, by decide, trivial⟩, hp⟩
+    Zig.sep_lift.mpr ⟨⟨1, 0, by decide, by decide, trivial⟩, hp⟩
 
 nonvacuity_witness trap_spec.creation :=
   ⟨⟨none, 0⟩, Zig.Witness.FAdmit.of_emp⟩
@@ -73,7 +73,7 @@ theorem no_creation {P : FAssn} {c : MemM Unit}
     (ht : FTotalTriple P c (fun _ => I.creationPost)) (ha : Zig.Witness.FAdmit P) : False := by
   obtain ⟨_, _, _, _, _, hp, _, _⟩ := Zig.Witness.FAdmit.of_total ht ha
   obtain ⟨_, hp⟩ := hp
-  obtain ⟨_, hp⟩ := Full.sep_lift.mp hp
+  obtain ⟨_, hp⟩ := Zig.sep_lift.mp hp
   obtain ⟨_, _, _, _, _, hfee⟩ := hp
   exact hfee
 

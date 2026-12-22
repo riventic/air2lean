@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Null tests of a new block's pointer (ledger #alloc-addr-nonzero)
@@ -13,7 +13,7 @@ A pointer into a block whose address has no such fact still leaves the side goal
 
 namespace SepAuto.NonNull
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A stack block, then its pointer as `?*T` (strfns.c's `char buf[16]` passed to `memset`): the
 null test is decided by the allocation's `0 < A`. -/

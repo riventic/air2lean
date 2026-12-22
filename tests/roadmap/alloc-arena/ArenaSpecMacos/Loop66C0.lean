@@ -10,7 +10,7 @@ import ArenaSpecMacos.Retain
 
 namespace AllocArena.ArenaSpecMacos
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaMacos
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaMacos
 
 -- BEGIN case instances from loop66c0
 section Retain

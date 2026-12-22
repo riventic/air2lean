@@ -11,7 +11,7 @@ block is the public module's `case instances` block over the case's own names
 (`scripts/gen-integrity.py instances` checks the copy).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threads.CaseContracts.V0_15_2.H_6c696e7578.Disjoint
 

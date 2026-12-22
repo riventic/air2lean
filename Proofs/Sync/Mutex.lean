@@ -1,4 +1,4 @@
-import Proofs.MutexCounter.IoCode
+import Proofs.Shared.MutexCounter.IoCode
 import Proofs.Sync.IoMutex
 import ZigLean.Conc.RunResult
 
@@ -12,9 +12,9 @@ result is 4 under every schedule (`mutexCounter_spec`), and no schedule gives an
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the mutex contract (`MutexImpl`): this program's `Io.Mutex` is `Sync.ioMutex`. It repeats no
-walk: the walks and the results are `IoMutexCounterCode`'s (`Proofs/MutexCounter/IoCode.lean`),
+walk: the walks and the results are `IoMutexCounterCode`'s (`Proofs/Shared/MutexCounter/IoCode.lean`),
 once for every translation and every implementation of the contract, on the protocol of every
-version (`Proofs/MutexCounter/Protocol.lean`). This file gives the translation's names, generated
+version (`Proofs/Shared/MutexCounter/Protocol.lean`). This file gives the translation's names, generated
 exit matches, the mutex's start value and the code equations (`worker`, `code`). The golden
 cases' instances (`Proofs/Sync/MutexCases.lean`) are copies of the marked block, renamed and
 checked by `scripts/gen-integrity.py instances`.

@@ -1,9 +1,9 @@
 import Proofs.Threadsync.DeadlineInit
-import ZigLean.Sep.Full.Event
+import ZigLean.Sep.Sync.Event
 import ZigLean.Conc.RunResult
 
 /-!
-# Why `EventImpl.set` must order memory (`ZigLean/Sep/Full/Event.lean`, **Setters**)
+# Why `EventImpl.set` must order memory (`ZigLean/Sep/Sync/Event.lean`, **Setters**)
 
 Two sets that are wrong for a client, run in 0.15.2's `threadsync.waitGroup` (its tasks' last
 `finish` sets the event after its `fetchSub`; `main` waits and then reads the whole `Tally`,
@@ -21,7 +21,7 @@ whose bytes 8..12 are the event's word):
 
 Both met the earlier `EventImpl.set_wp` statement (kernel-checked against the event library of
 96e635910): its `FEvent.wp_xchg` took any order, and admitted a setter back at `out` after its
-write, so the proof of `ResetEvent.futexSet_wp` (now `Zig.Full.ThreadEventCode.fset_wp`,
+write, so the proof of `ResetEvent.futexSet_wp` (now `Zig.ThreadEventCode.fset_wp`,
 `Proofs/Threadsync/EventCode.lean`) went through for `futexSetR` verbatim and two
 `setX` steps composed. The contract now excludes both (`FEvent.Next`):
 * each `is_set` write of the event's code is a release RMW of the newest write by a setter from
@@ -183,7 +183,7 @@ theorem oneSet_completes :
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-open Zig.Conc Zig.Full
+open Zig.Conc Zig
 
 variable {γ : Type} (E : FEvent γ) {t : ThreadId} {g : γ} {p : EPh} {m m' : Mem}
 

@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from lean_mutant import edit, reject, run  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
-FULL = "ZigLean/Sep/Full/"
+FULL = "ZigLean/Sep/"
 # name -> (module, (anchor, replacement), the declarations that must fail)
 MUTANTS = {
     # The condition starts while a thread waits at its own epoch (CondStart.lean,

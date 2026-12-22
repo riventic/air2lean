@@ -58,7 +58,7 @@ the same way. The cost: after a detach or a `clone` thread's exit, `main`'s acce
 Every program that detaches a thread (0.16.0, the only version where `Thread.detach` is
 qualified) and then lets `main` access memory that the detached thread accessed, and every
 translated OS-thread program whose `main` goes on after a `clone` thread's exit. No committed
-proof covered such a program: `Proofs/Detach/Worker.lean`'s `main` makes no access after the
+proof covered such a program: `Proofs/Models/Detach/Worker.lean`'s `main` makes no access after the
 detach, and the full-state proofs reason with `raceAt` (`NoRace`), not with the skip.
 
 ## Mutant

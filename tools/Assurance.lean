@@ -5,11 +5,11 @@ import ZigLean.Witness
 -- module that defines a declaration with the same name fails with a name clash instead of
 -- spoofing it. Its reserved (retired) head names are not imported: scripts/claims.py rejects
 -- every theorem concluding in one, whatever declaration it is.
-import ZigLean.Sep.Full.Triple
-import ZigLean.Sep.Full.Logic
-import ZigLean.Sep.Full.Conc
-import ZigLean.Sep.Full.Thread
-import ZigLean.Sep.Full.AllocSpec
+import ZigLean.Sep.Core.Triple
+import ZigLean.Sep.Core.Logic
+import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Thread.Thread
+import ZigLean.Sep.Alloc.AllocSpec
 import tools.OutcomeContracts
 
 /-!
@@ -663,7 +663,7 @@ private def witnessJson (env : Environment) (thm : Name) (suffix : Name)
 invariant. The contract's final argument is its invariant in both existing contract heads. -/
 private def allocatorInvariant? (type : Expr) : Option Expr :=
   let body := stripBinders type
-  if body.isAppOf `Zig.Full.FAllocSpec || body.isAppOf `Zig.Full.CAllocSpec then
+  if body.isAppOf `Zig.FAllocSpec || body.isAppOf `Zig.CAllocSpec then
     let inv := body.appArg!
     if inv.getAppFn.isBVar then none else some inv
   else none
@@ -674,7 +674,7 @@ private partial def specializedAllocator (type : Expr) (args : Array Expr) (bind
   match type.consumeMData with
   | .forallE _ _ body _ => specializedAllocator body args (binders + 1)
   | body =>
-    if body.isAppOf `Zig.Full.FAllocSpec || body.isAppOf `Zig.Full.CAllocSpec then
+    if body.isAppOf `Zig.FAllocSpec || body.isAppOf `Zig.CAllocSpec then
       match body.appArg!.getAppFn with
       | .bvar i =>
         if i < binders then
@@ -690,7 +690,7 @@ codomain is Prop; recursive aliases are visited once, and ordinary program bodie
 private partial def concreteAllocatorApplication (env : Environment) (expr : Expr)
     (seen : NameSet := {}) : Bool := Id.run do
   let expr := expr.consumeMData.headBeta
-  if expr.isAppOfArity `Zig.Full.FAllocSpec 4 || expr.isAppOfArity `Zig.Full.CAllocSpec 4 then
+  if expr.isAppOfArity `Zig.FAllocSpec 4 || expr.isAppOfArity `Zig.CAllocSpec 4 then
     return !expr.appArg!.getAppFn.isBVar && !expr.appArg!.getAppFn.isFVar
   let .const name levels := expr.getAppFn | return false
   if seen.contains name then return false
@@ -709,7 +709,7 @@ private def unnamedAllocator (env : Environment) (c : ConstantInfo) (ds : Array 
   for name in ds do
     if let some called := env.checked.get.find? name then
       let body := stripBinders called.type
-      if (body.isAppOf `Zig.Full.FAllocSpec || body.isAppOf `Zig.Full.CAllocSpec) &&
+      if (body.isAppOf `Zig.FAllocSpec || body.isAppOf `Zig.CAllocSpec) &&
           body.appArg!.getAppFn.isBVar then producers := producers.insert name
   if producers.isEmpty then return false
   return ((c.value? (allowOpaque := true)).bind fun value => value.find? fun expr =>
@@ -772,9 +772,9 @@ private def creationParameters? (env : Environment) (contract : Name) :
     MetaM (Option (List Nat × List Nat)) := do
   let name := contract ++ `creationParameters
   let some c := env.checked.get.find? name | return none
-  unless c.type.isConstOf ``Zig.Full.FAllocCreationParameters && kind c == "definition" do return none
+  unless c.type.isConstOf ``Zig.FAllocCreationParameters && kind c == "definition" do return none
   let value ← whnf (mkConst name)
-  unless value.isAppOfArity ``Zig.Full.FAllocCreationParameters.mk 2 do return none
+  unless value.isAppOfArity ``Zig.FAllocCreationParameters.mk 2 do return none
   let args := value.getAppArgs
   let some visible ← creationIndices? args[0]! | return none
   let some fresh ← creationIndices? args[1]! | return none
@@ -790,7 +790,7 @@ private def allocatorCreationPost (type : Expr) (visible fresh : List Nat) (ys :
     -- Roles are specification, but cannot relabel a parameter already captured by the
     -- executable contract (logic, vtable, context) or its client-visible request bound.
     let captured := body.getAppArgs.pop
-    let fits ← whnf (← mkAppM ``Zig.Full.FAllocInv.fits #[body.appArg!])
+    let fits ← whnf (← mkAppM ``Zig.FAllocInv.fits #[body.appArg!])
     for index in fresh do
       let id := xs[index]!.fvarId!
       if captured.any (·.containsFVar id) || fits.containsFVar id then return none
@@ -801,8 +801,8 @@ private def allocatorCreationPost (type : Expr) (visible fresh : List Nat) (ys :
       unless ← isDefEq ((← inferType x).replaceFVars sources replacements) (← inferType y) do return none
       sources := sources.push x
       replacements := replacements.push y
-    let post ← mkAppM `Zig.Full.FAllocInv.creationPost #[body.appArg!]
-    withLocalDeclD `r (mkConst `Zig.Full.Res) fun r => do
+    let post ← mkAppM `Zig.FAllocInv.creationPost #[body.appArg!]
+    withLocalDeclD `r (mkConst `Zig.Res) fun r => do
       let mut acc := mkApp post r
       for index in fresh.reverse do
         let x := xs[index]!
@@ -831,7 +831,7 @@ private def allocatorCreationJson (env : Environment) (contract : Name) : MetaM 
     return (Json.mkObj (base ++ [("status", toJson "absent"), ("admissibility", Json.null)]), [])
   let parameters ← creationParameters? env contract
   let (matchesPost, admissionBound, positions) ← forallTelescope c.type fun ys body => do
-    unless c.isTheorem && body.isAppOfArity `Zig.Full.FTotalTriple 4 do return (false, false, [])
+    unless c.isTheorem && body.isAppOfArity `Zig.FTotalTriple 4 do return (false, false, [])
     let some (visible, fresh) := parameters | return (false, false, [])
     let some target ← allocatorCreationPost contractInfo.type visible fresh ys | return (false, false, [])
     let args := body.getAppArgs
@@ -865,8 +865,8 @@ private def allocatorRelevant (deps : Std.HashMap Name (Array Name))
   let mut reverse : Std.HashMap Name (Array Name) := {}
   for (name, ds) in deps do
     for d in ds do reverse := reverse.insert d (((reverse.get? d).getD #[]).push name)
-  let mut pending := (contracts ++ #[`Zig.Full.FAllocSpec, `Zig.Full.CAllocSpec,
-    `Zig.Full.FAllocSpec.mk, `Zig.Full.CAllocSpec.mk]).toList
+  let mut pending := (contracts ++ #[`Zig.FAllocSpec, `Zig.CAllocSpec,
+    `Zig.FAllocSpec.mk, `Zig.CAllocSpec.mk]).toList
   let mut seen : NameSet := {}
   while !pending.isEmpty do
     let name := pending.head!
@@ -903,7 +903,7 @@ private def appliedAllocatorAdmission (env : Environment) (expr : Expr) : MetaM 
     ty := body.instantiate1 actual
   let appliedType ← instantiateMVars ty
   if appliedType.hasMVar || appliedType.isForall then return none
-  unless appliedType.isAppOfArity `Zig.Full.FTotalTriple 4 do return none
+  unless appliedType.isAppOfArity `Zig.FTotalTriple 4 do return none
   let expected ← instantiateMVars (← Zig.Witness.nonvacuityType appliedType)
   if expected.hasMVar then return none
   return some expected

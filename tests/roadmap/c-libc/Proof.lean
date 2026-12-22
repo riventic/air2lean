@@ -1,5 +1,5 @@
 import CLibc.Inv
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! The libc calls of `strfns.c` that run one loop, in the full-state framework, on the translations
 of their definitions (compiler_rt, Zig 0.17.1): `memcmp` and `strlen`. `fsym` walks each loop with
@@ -8,7 +8,7 @@ the prefix family, docs/invariant-synthesis.md). -/
 
 namespace CLibc.Proof
 
-open Zig Zig.Full Zig.Full.FAssn CLibc
+open Zig Zig.FAssn CLibc
 
 /-- compiler_rt's `memcmp`: 0 if the first `n` bytes agree, else the difference of the first two
 bytes that differ (as unsigned bytes), a `c_int` with that sign. -/

@@ -9,7 +9,7 @@ module so that it builds in parallel with `loop66_c0` (`ArenaSpec/Loop66C0.lean`
 
 namespace AllocArena.ArenaSpec
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 
 -- BEGIN case instances source loop66c1
 section Retain

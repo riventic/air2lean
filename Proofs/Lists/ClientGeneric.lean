@@ -15,7 +15,7 @@ its specifications are these over their theorems: the public translation's
 
 namespace Lists.Client
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Alloc
+open Zig Zig.FAssn Lists.Alloc
 
 /-- What a client of the allocator at `⟨ctx, vtp⟩` starts and ends with: the allocator's state,
 `k` fees and the vtable, in the plain mode. -/
@@ -80,7 +80,7 @@ theorem pushAllWith_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
       (fun r => I.own ⋆ (built I φ (xs.reverse ++ ys) r ⋆ R) ⋆ plain) := by
   induction xs generalizing hd ys with
   | nil => exact CTriple.ret' _ fun _ hr => sep_mono_right (fun _ hr =>
-      sep_mono_left (fun _ hr => Full.sep_emp.mp (sep_comm hr)) hr) hr
+      sep_mono_left (fun _ hr => Zig.sep_emp.mp (sep_comm hr)) hr) hr
   | cons v vs ih =>
     rw [pushAllWith]
     refine CTriple.bind (((hpush hd v).frame (R := fees I φ vs.length ⋆ list I φ hd ys)).pre
@@ -97,7 +97,7 @@ theorem pushAllWith_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
       dsimp only [built]
       have e : ((v :: vs).reverse ++ ys).length = (vs.length + 1) + ys.length := by simp; omega
       rw [e, fees_add, fees_succ]
-      exact ac_cast (Full.sep_lift.mpr ⟨he, hr⟩ : (⟪e' = "OutOfMemory"⟫ ⋆ _) _) (by ac_rfl)
+      exact ac_cast (Zig.sep_lift.mpr ⟨he, hr⟩ : (⟪e' = "OutOfMemory"⟫ ⋆ _) _) (by ac_rfl)
     | ok p =>
       -- the new node is the head of the list of `v :: ys`
       dsimp only [pushed]
@@ -107,7 +107,7 @@ theorem pushAllWith_spec (xs ys : List (BitVec 32)) (hd : Option Ptr) :
           plain) _ :=
         ac_cast hr (by ac_rfl)
       exact sep_mono_right (fun _ h' => sep_mono_left (fun _ h' => sep_mono_right (fun _ h' =>
-        sep_mono_left (fun _ h'' => ⟨p, hd, Full.sep_lift.mpr ⟨rfl, h''⟩⟩) h') h') h') hr'
+        sep_mono_left (fun _ h'' => ⟨p, hd, Zig.sep_lift.mpr ⟨rfl, h''⟩⟩) h') h') h') hr'
 
 variable (hrev : ∀ (hd : Option Ptr) (xs : List (BitVec 32)),
   FTTotalTriple (list I φ hd xs ⋆ plain) (reverse hd) (fun r => list I φ r xs.reverse ⋆ plain))
@@ -121,7 +121,7 @@ theorem buildWith_spec (xs : List (BitVec 32)) :
       (fun r => I.own ⋆ (built I φ xs r ⋆ R) ⋆ plain) := by
   refine CTriple.bind ((pushAllWith_spec hpush hfree xs [] none).pre fun _ hr =>
     sep_mono_right (fun _ h' => sep_mono_left (fun _ h' => sep_mono_right (fun _ h' =>
-      ac_cast (Full.sep_lift.mpr ⟨rfl, h'⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ R) _) rfl) h') h') hr)
+      ac_cast (Zig.sep_lift.mpr ⟨rfl, h'⟩ : (⟪(none : Option Ptr) = none⟫ ⋆ R) _) rfl) h') h') hr)
     fun r => ?_
   cases r with
   | error e' =>
@@ -144,11 +144,11 @@ theorem buildThenFreeWith_spec (xs : List (BitVec 32)) :
   cases r with
   | error e' =>
     refine CTriple.pre (P := ⟪e' = "OutOfMemory"⟫ ⋆ (I.own ⋆ (fees I φ xs.length ⋆ R) ⋆ plain))
-      (CTriple.lift fun he => CTriple.ret' _ fun _ hr => Full.sep_lift.mpr ⟨Or.inr (by rw [he]), hr⟩)
+      (CTriple.lift fun he => CTriple.ret' _ fun _ hr => Zig.sep_lift.mpr ⟨Or.inr (by rw [he]), hr⟩)
       fun _ hr => ac_cast hr (by dsimp only [built]; ac_rfl)
   | ok hd =>
     exact CTriple.bind ((hfree hd xs).pre fun _ hr => by simpa only [built] using hr) fun _ =>
-      CTriple.ret' _ fun _ hr => Full.sep_lift.mpr ⟨Or.inl rfl, ac_cast hr (by ac_rfl)⟩
+      CTriple.ret' _ fun _ hr => Zig.sep_lift.mpr ⟨Or.inl rfl, ac_cast hr (by ac_rfl)⟩
 
 end Client
 

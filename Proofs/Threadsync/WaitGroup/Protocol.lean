@@ -1,8 +1,8 @@
 import ZigLean
-import ZigLean.Sep.Full.Mutex
-import ZigLean.Sep.Full.WaitGroup
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.StructRest
+import ZigLean.Sep.Sync.Mutex
+import ZigLean.Sep.Sync.WaitGroup
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Sync.StructRest
 import ZigLean.Conc.Share
 
 /-!
@@ -43,7 +43,7 @@ code are `Proofs/Threadsync/WaitGroup/Code.lean`'s.
   their finish (`lg`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

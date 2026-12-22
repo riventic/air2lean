@@ -8,7 +8,7 @@ The failure decision of an allocation attempt (`Mem.allocDenied`) and `rawAlloc`
 its three outcomes (`rawAlloc_eq`); the finite policy as a failure oracle (`AllocPolicy.asOracle`,
 M03: the same decision for every `usize` request, `allocDenied_asOracle`, `rawAlloc_asOracle`;
 `mapDenied_asOracle` in `ZigLean/Os/MmapRun.lean` for the page mappings of the translated
-allocators). The full-state rules (`ZigLean/Sep/Full/Block.lean`) use them. Proof-only: this module imports
+allocators). The full-state rules (`ZigLean/Sep/Mem/Block.lean`) use them. Proof-only: this module imports
 `ZigLean.Mem.Lemmas`, so it stays out of the runtime umbrella.
 -/
 

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Disjoint
+import ZigLean.Sep.Core.Disjoint
 
 /-! O-H regression: globals at program start (`Mem.globalPlace`, `Mem.ofGlobals_liveBounded`).
 

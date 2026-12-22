@@ -8,7 +8,7 @@ successful join. The fourteen pure headers are unchanged in the client migration
 No legacy judgment or strength adapter is needed to state these obligations.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 namespace StrengthLog.ThreadFixtures
 

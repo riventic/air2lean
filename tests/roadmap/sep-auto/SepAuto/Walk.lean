@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.MapIface
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Iface.MapIface
 
 /-!
 # `fsym` on small programs (`docs/proof-automation.md`)
@@ -14,7 +14,7 @@ translator generates.
 
 namespace SepAuto.Walk
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-! ## A rule or a goal in a generic logic `L.T` -/
 

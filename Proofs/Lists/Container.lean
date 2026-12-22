@@ -30,7 +30,7 @@ once and instantiate to every instance unchanged.
 
 namespace Lists.Container
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open
+open Zig Zig.FAssn Lists.Open
 open Lists.Alloc (list node pushed pushRoom fees)
 
 -- BEGIN case instances

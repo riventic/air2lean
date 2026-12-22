@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Device accesses by the library's rules (`ZigLean/Sep/Full/Device.lean`)
+# Device accesses by the library's rules (`ZigLean/Sep/Mem/Device.lean`)
 
 Handwritten programs in the shapes the translator emits under `--device-contract`, for **every**
 declared device `d`, register and device state `D`: a statement names the register by the
@@ -24,7 +24,7 @@ The generated UART driver and `rdtsc` client (`tests/roadmap/volatile-effects`) 
 -/
 
 namespace SepAuto.Device
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable {d : Zig.Device} {bits align addr : Nat} {p : Ptr} {D : DevState}
 

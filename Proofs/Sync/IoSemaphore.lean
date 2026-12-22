@@ -1,19 +1,19 @@
 import Proofs.Sync.Cond
-import ZigLean.Sep.Full.IoSem
+import ZigLean.Sep.Std.IoSem
 
 /-!
 # `Io.Semaphore` of `examples/sync` as a semaphore (`SemImpl`)
 
 The per-item obligation of `Io.Semaphore` (Zig 0.16.0's std code) in this program's generated
 code: its `waitUncancelable` and `post` are `Io.Semaphore`'s code (`IoSemCode`,
-`ZigLean/Sep/Full/IoSem.lean`), with the program's `Io.Mutex` (`ioMutex`) and `Io.Condition`
+`ZigLean/Sep/Std/IoSem.lean`), with the program's `Io.Mutex` (`ioMutex`) and `Io.Condition`
 (`ioCond`), so they satisfy the semaphore contract (`SemImpl`) for every protocol that has the
 semaphore, with any number of waiters and posters. This file gives the program's names and the
 unfolding equations. Every golden case of `sync` has its own instance in
 `Proofs/Sync/SemCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync
 

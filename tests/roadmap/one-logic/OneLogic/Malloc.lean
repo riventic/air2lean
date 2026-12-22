@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# macOS `malloc`/`free` in the full-state logic (`ZigLean/Sep/Full/Malloc.lean`), library-only
+# macOS `malloc`/`free` in the full-state logic (`ZigLean/Sep/Os/Malloc.lean`), library-only
 
 A `malloc` block is written and freed again; `fsym` walks it with the library's `malloc`, `store`
 and `free` rules. Total: `malloc` finds no room as `null`, never as a stack overflow.
@@ -9,7 +9,7 @@ and `free` rules. Total: `malloc` finds no room as `null`, never as a stack over
 
 namespace OneLogic.Malloc
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Allocate 8 bytes, store into the last byte, free the block; `null` does nothing. -/
 def cycle (env : Os.Env) : MemM Unit := do

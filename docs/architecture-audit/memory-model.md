@@ -73,7 +73,7 @@ build for each fixed finding below.
 | MM-14 | fixed | the race scan is skipped while only the main thread can run (`Mem.solo`) |
 | MM-16 | fixed | per-call `noalias` scopes over the footprint (`Zig.naEnter`/`naMark`/`naExit`), roots from `Air2Lean/Noalias.lean`; untrackable functions rejected (`tests/roadmap/noalias/check.sh`) |
 | MM-17 | fixed | a float's memory encoding leaves a NaN's bits undefined (`Float.detMask`, the defined-bit masks of `Zig.Packed`); NaN constants keep their bits (`nanConstParts`); `tests/roadmap/nan-bits/check.sh` |
-| MM-18 | model fixed (step 1); resource done: memory side (3a), wiring (3b), token rules, `cur t` and start (5, `Full/Stack`); child budgets open (engine ledger `stack-child-budget`) | per-thread stack regions with a LIFO budget and a reserve (§MM-18, `tests/roadmap/stack-region`) |
+| MM-18 | model fixed (step 1); resource done: memory side (3a), wiring (3b), token rules, `cur t` and start (5, `Core/Stack`); child budgets open (engine ledger `stack-child-budget`) | per-thread stack regions with a LIFO budget and a reserve (§MM-18, `tests/roadmap/stack-region`) |
 | MM-19 | fixed | `clone` hands the child the stack part of the mapping; blocks occupy their live bytes (§MM-19, `tests/roadmap/stack-region/ThreadStack.lean`) |
 | MM-20 | fixed | a read of a `const` global records nothing (`recordAccessIn`); a write claim or write-kind load of one is `.illegal` (§MM-20, `tests/roadmap/sep-full/ConstReadCX.lean`) |
 
@@ -705,7 +705,7 @@ form): the native stack of `t` holds every call chain whose model charge stays w
 1. A thread without a budget has no `sp` resource (`docs/sep-full-state.md`): a total stack
    allocation is not provable there; the partial rules are unchanged.
 2. A budget whose reserve does not fit: the start memory with `S > 2^40` or globals that do
-   not fit is excluded by the adequacy premise (Full/Init); a child spawn fails as above.
+   not fit is excluded by the adequacy premise (Core/Init); a child spawn fails as above.
 3. Out-of-order frees: conservative, as above.
 4. Heap-kind runtime cells without an out-of-memory path (`Future.slotAlloc`: `alloc .heap`)
    keep today's `.stackOverflow` without address room: partial only, listed as follow-up (not a
@@ -809,7 +809,7 @@ outside a mapping, munmap after join, restored bytes undefined).
 * **The fallback is checked at run time** (`Mem.fitOk`): a fallback that met a live block or left
   the address space would throw `.stackOverflow`. In every memory that a run reaches it never
   does (the reserve holds only the thread's own fallback blocks, below the held entries); step 3
-  proves that from the `sp` invariant (`StackAuth.allocOk`, `ZigLean/Sep/Full/StackDepth.lean`:
+  proves that from the `sp` invariant (`StackAuth.allocOk`, `ZigLean/Sep/Core/StackDepth.lean`:
   the layout invariant `StackLayoutOk` is part of the tokens' memory authority). The check keeps the
   partial rules free of any new invariant.
 * **Reserves.** `Mem.withStack S` gives the main thread its budget: the placement's
@@ -832,13 +832,13 @@ outside a mapping, munmap after join, restored bytes undefined).
 2. MM-19: `Os.clone` hands the child the stack part of its mapping (done, §MM-19).
 3. Logic: the `sp` resource, Holds conjunct, total rules (`docs/sep-full-state.md`), as one
    instance of the generic authoritative-counter pattern shared with the credits (done: 3a
-   `Full/StackDepth`, 3b `Full/MemAuth`, rules in step 5).
-4. Full/Init gives the main thread `sp 0 S 0` under `Mem.withStack S` (done with step 5:
+   `Core/StackDepth`, 3b `Core/MemAuth`, rules in step 5).
+4. Core/Init gives the main thread `sp 0 S 0` under `Mem.withStack S` (done with step 5:
    `FTotalTriple.run_init_stack`); replaces interim (C) for programs with a budget. The legacy
-   `TotalTripleIn` statements (Full/Strength, memory-hardening/NoRoom, one-logic/Strength) move
+   `TotalTripleIn` statements (Core/Strength, memory-hardening/NoRoom, one-logic/Strength) move
    with their clients (L6).
 5. Threads: the token rules with the running thread `cur t` and its thread rules (done,
-   `Full/Stack`, `FOwned.noCur`); child budgets from the spawn, reserve release at thread end and
+   `Core/Stack`, `FOwned.noCur`); child budgets from the spawn, reserve release at thread end and
    the cells are open (model change in `fork`, engine ledger `stack-child-budget`).
 
 ---

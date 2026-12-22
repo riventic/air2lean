@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
-# Plain accesses of atomic words (`ZigLean/Sep/Full/AtomicPlain.lean`)
+# Plain accesses of atomic words (`ZigLean/Sep/Atomic/AtomicPlain.lean`)
 
 A word that atomic ops use is also read and written by plain loads and stores (the arena's list
 heads, a node's packed size word). `fsym` walks them with the word's own rules, and the word keeps
@@ -11,7 +11,7 @@ tag constraint (`wpts`/`wptsE`) keeps its constraint.
 
 namespace SepAuto.AtomicPlain
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A packed struct over a 64-bit word, as the translator writes it. -/
 structure Size where

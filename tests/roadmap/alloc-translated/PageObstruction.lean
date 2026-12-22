@@ -1,5 +1,5 @@
 import AllocTranslated.PageLinux
-import ZigLean.Sep.Full.AllocSpec
+import ZigLean.Sep.Alloc.AllocSpec
 
 /-!
 # Checked counterexamples behind the legacy page-allocator obstruction (P4b finding)
@@ -29,7 +29,7 @@ bytes) splits into the precondition's part and a frame. Two parts of `Mem` that 
 Natively both are fine: the hint is a plain integer and the location has one size. The fix is a
 logic whose assertions can constrain these parts of the memory (`docs/alloc-page.md`).
 
-The full-state logic (`ZigLean/Sep/Full`, `FAllocSpec`) resolves O1 and O3 (`known`, `apts`).
+The full-state logic (`ZigLean/Sep`, `FAllocSpec`) resolves O1 and O3 (`known`, `apts`).
 The former `alloc_no_triple_after_free` claim about the retired heap-only `AllocSpec` is recorded
 in `docs/alloc-page.md`; its counterexample remains checked here as `hinted_heap`,
 `alloc_hintedLost` and `alloc_hinted`, together with the real-run `cycle` guards. These facts

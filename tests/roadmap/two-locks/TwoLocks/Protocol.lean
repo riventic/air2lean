@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.TwoLockThreads
-import ZigLean.Sep.Full.StructRest
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Sync.TwoLockThreads
+import ZigLean.Sep.Sync.StructRest
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # The protocol of `twoLocks`
@@ -18,7 +18,7 @@ program's: where a thread is (`Ph`, with its increments of `x` and of `y`), that
 namespace Zig
 namespace TwoLocksClient
 
-open Conc Conc.Proto Full Full.FAssn Full.TwoLock
+open Conc Conc.Proto Zig Zig.FAssn Zig.TwoLock
 
 /-- Where a thread is in the program. -/
 inductive Ph where

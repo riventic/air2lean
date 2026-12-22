@@ -1,13 +1,13 @@
 import LibmClient.Logistic
 import LibmClient.V0_15_2.Macos.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 `logistic` of this translation, for every `@exp` with the contract. The numbers are the bits of
 `1.0` in each format.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.LibmClient
+open Zig Zig.FAssn Zig.LibmClient
 
 namespace LibmClient.V0_15_2.Macos
 

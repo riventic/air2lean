@@ -1,7 +1,7 @@
 import Proofs.Layout.Gen
 import ZigLean.Mem.Lemmas
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.WitnessStart
 import ZigLean.Simp
 import ZigLean.Witness
 
@@ -75,7 +75,7 @@ theorem twice_spec (m : Mem) (x : BitVec 32) :
 
 section Triples
 
-open Zig.Full FAssn
+open Zig FAssn
 
 /-- `@bitCast` of a byte with mode 3 to `Ctl` is illegal behaviour: an error outcome
 (`FErrTriple`), walked by `fsym` with the library's rule for bits that are no packed value

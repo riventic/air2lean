@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The list theorems over an open std.mem.Allocator (Proofs/Lists/Append.lean, Alloc.lean) are not
 # vacuous: ListsFba/Witness.lean meets their premises with the translated FixedBufferAllocator of
-# tests/roadmap/alloc-fba (its proved FAllocSpec, through ZigLean/Sep/Full/AllocBridge.lean) in the
-# memory at program start (ZigLean/Sep/Full/WitnessStart.lean). The witnesses use only the standard
+# tests/roadmap/alloc-fba (its proved FAllocSpec, through ZigLean/Sep/Alloc/AllocBridge.lean) in the
+# memory at program start (ZigLean/Sep/Core/WitnessStart.lean). The witnesses use only the standard
 # axioms, and the claims extractor (scripts/assumptions.py, docs/claim-strength.md) reports the
 # companions Lists.Append.append_spec.nonvacuous, Lists.Alloc.push_spec.nonvacuous,
 # Lists.Alloc.freeAll_spec.nonvacuous and Lists.Alloc.freeAll_freed.nonvacuous as verified

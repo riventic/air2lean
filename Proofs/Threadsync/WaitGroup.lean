@@ -28,7 +28,7 @@ are the structure's results at it, with one run that the kernel computes (`waitG
 The golden cases' instances are in `Proofs/Threadsync/WaitGroupCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threadsync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Threadsync
 
 namespace Threadsync.WG
 

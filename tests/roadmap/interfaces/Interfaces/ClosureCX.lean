@@ -1,5 +1,5 @@
 import Interfaces.MixSpec
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Core.Init
 
 /-!
 # The environment's contract never speaks for a function of the program (kernel-checked)
@@ -22,7 +22,7 @@ entries is a function of the program (`CAllocSpec.dispatch_env` and its `AllocTa
 
 namespace Interfaces.ClosureCX
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Mix
+open Zig Zig.FAssn Interfaces.Mix
 
 /-! ## 1. `mix.zig`: the FixedBufferAllocator's vtable -/
 

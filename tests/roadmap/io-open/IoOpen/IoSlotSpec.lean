@@ -1,12 +1,12 @@
 import IoOpen.IoSlot
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
 
 /-!
 # `ioslot.zig`: a client of every `std.Io` (docs/interfaces.md, "std.Io")
@@ -22,7 +22,7 @@ vtable (`vtR` at the slot).
 
 namespace IoOpen.IoSlotSpec
 
-open Zig Zig.Full Zig.Full.FAssn IoOpen.IoSlot
+open Zig Zig.FAssn IoOpen.IoSlot
 
 variable [Ext]
 

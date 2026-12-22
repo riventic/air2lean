@@ -1,5 +1,5 @@
 import Proofs.Sync.Mailbox.Steps
-import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Thread.WPSteps
 
 /-!
 # `main`'s side of the mailbox's protocol
@@ -24,7 +24,7 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
   `FLock.Fits.inv_cur`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 

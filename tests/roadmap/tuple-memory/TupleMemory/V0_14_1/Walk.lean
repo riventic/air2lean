@@ -1,11 +1,11 @@
 import TupleMemory.V0_14_1.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 /-! `fsym` walks the translated accesses of `tuple_memory.zig` through field pointers of a tuple in
 memory (`TupleMemory.V0_14_1.Gen`), for every value the tuple held before and every operand: the
 tuple is one typed value at the dictionary the translation binds, and each field access is an
 `EncField` of it (`docs/proof-automation.md` §Fields). It is written for Zig 0.17.1; the modules
 of 0.14.1, 0.15.2 and 0.16.0 are this one with the version renamed (`check.sh`). -/
-open Zig Zig.Full Zig.Full.FAssn TupleMemory.V0_14_1
+open Zig Zig.FAssn TupleMemory.V0_14_1
 namespace TupleMemory.V0_14_1.Walk
 
 /-- `struct { u16, u64 }`. -/

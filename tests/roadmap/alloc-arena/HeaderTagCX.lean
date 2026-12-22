@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Atomic
+import ZigLean.Sep.Atomic.Atomic
 
 /-!
 # Why the arena's node header words are `wpts`, not `apts` (kernel-checked failure scenario)
@@ -28,7 +28,7 @@ The memory `m0`: one 16-byte heap block (the fresh node's header) with one 16-by
 over it, the stale one.
 -/
 
-namespace Zig.Full.HeaderTagCX
+namespace Zig.HeaderTagCX
 open FAssn
 
 def z8 : Array Byte := Array.replicate 8 (.int 0)
@@ -178,10 +178,10 @@ theorem header_wpts : Holds m0 r0 rE ∧ (wpts N0 0 ⋆ wpts (N0.add 8) 0) r0 :=
       · simp [h2, N0, z8, Ptr.add]
     · simp [h1]
 
-end Zig.Full.HeaderTagCX
+end Zig.HeaderTagCX
 
 -- check.sh: only the standard axioms.
-#print axioms Zig.Full.HeaderTagCX.fresh_node
-#print axioms Zig.Full.HeaderTagCX.no_apts
-#print axioms Zig.Full.HeaderTagCX.no_header_apts_triple
-#print axioms Zig.Full.HeaderTagCX.header_wpts
+#print axioms Zig.HeaderTagCX.fresh_node
+#print axioms Zig.HeaderTagCX.no_apts
+#print axioms Zig.HeaderTagCX.no_header_apts_triple
+#print axioms Zig.HeaderTagCX.header_wpts

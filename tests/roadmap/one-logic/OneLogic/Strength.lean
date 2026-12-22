@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 
 /-!
 # Strength harness (Plan A, D1a)
@@ -13,7 +13,7 @@ statement is deleted only after its entry checks. The log is the `#print axioms`
 
 namespace OneLogic.Strength
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn
+open Zig Zig.FAssn Zig.Assn
 
 /-- The library's typed load: the legacy total triple's statement on every `Mem.FSeqPlain` memory. -/
 theorem load {T : Type} [Enc T] {a : Nat} {q : Ptr} {v : T} (hn : 0 < Enc.size T) :

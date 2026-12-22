@@ -5,7 +5,7 @@
 `FutexImpl.wake(.all)` (0.14.1, 0.15.2), with `Thread.Futex.wake`. `exports.json` exports it
 for every supported version into `air/<version>` (pinned by `exports.lock.json`).
 
-The contract is `CondImpl.broadcast_wp` (`ZigLean/Sep/Full/Cond.lean`): a thread out of the
+The contract is `CondImpl.broadcast_wp` (`ZigLean/Sep/Sync/Cond.lean`): a thread out of the
 condition's code, outside or holding the mutex, returns with its caller part and the history post
 `FCond.SigPost … true`: the state write it read or wrote at or after every write that happened
 before its call is served (`waiters ≤ signals`), so every waiter registered before the call has
@@ -36,15 +36,15 @@ translator rejects 0.14.1 (`the callee 'math.cast…' has no AIR file and no mod
 the hand-off whose producer, `producerAll`, calls the condition's broadcast
 (`Thread.Condition.broadcast`, `Io.Condition.broadcast`). The proofs use only the contracts:
 
-- `Handoff.wp_broadcast` (`Proofs/Handoff/Ops.lean`), once for every layout and every
+- `Handoff.wp_broadcast` (`Proofs/Shared/Handoff/Ops.lean`), once for every layout and every
   `CondImpl`: the producer's broadcast step from `CondImpl.broadcast_wp`. The post with
   `all = true` gives the signal's post (`FCond.SigPost.mono`), so the registered waiter is
   signalled.
 - `Threadsync.HO.handoffAll_spec` (every completed run returns 7) and `handoffAll_safe` (no data
   race, no deadlock, no panic, under every schedule) in `Proofs/Threadsync/Handoff.lean`: the
-  results of the code structure `ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`) at the
+  results of the code structure `ThreadHandoffCode` (`Proofs/Shared/Handoff/ThreadCode.lean`) at the
   instance `allCode`, with `Threadsync.threadMutex`, `threadCond` and `resetEvent`.
-- `IoHandoffCode.run_spec` and `run_safe` (`Proofs/Handoff/IoCode.lean`): the `Io` hand-off as a
+- `IoHandoffCode.run_spec` and `run_safe` (`Proofs/Shared/Handoff/IoCode.lean`): the `Io` hand-off as a
   code structure, proved once for every translation and every `MutexImpl`, `CondImpl` and
   `EventImpl` (the walks use the contracts' rules and never unfold an implementation; the
   producer's wake-up is the contract's `signal` or `broadcast`). `Sync.Handoff.handoffAll_spec`
@@ -60,7 +60,7 @@ the hand-off whose producer, `producerAll`, calls the condition's broadcast
 (`gateOpen`: `open = true` under the mutex, then one `broadcast`), joins both and returns the
 number of waiters that passed, 2. `Sync.Gate.gatePair_spec` (`Proofs/Sync/Gate.lean`): a run
 that finishes gives 2, under every schedule; `gatePair_safe`: no run gives an error. Both are the
-results of the `Io` gate's code structure `IoGateCode` (`Proofs/Gate/IoCode.lean`, once for every
+results of the `Io` gate's code structure `IoGateCode` (`Proofs/Sync/Gate/IoCode.lean`, once for every
 translation and every implementation of the mutex and condition contracts) at the public
 translation's instance `code`; `Proofs/Sync/GateCases.lean` has the same statements at the golden
 cases' instances (0.17.1 Linux, 0.16.0 Linux and Darwin). The broadcast wakes both waiters by the

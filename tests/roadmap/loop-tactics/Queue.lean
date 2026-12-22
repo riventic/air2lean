@@ -17,7 +17,7 @@ The legacy statement of the same triple on every `Mem.FSeq` memory is in
 -/
 
 namespace Lists.Queue
-open Zig Zig.Full Zig.Full.FAssn Lists.Open
+open Zig Zig.FAssn Lists.Open
 
 /-- The queue from `hd` holds `xs`: a list of bare nodes. -/
 abbrev list (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn := Linked.list (fun _ => emp) hd xs
@@ -29,8 +29,8 @@ theorem sum_total (hd : Option Ptr) (xs : List (BitVec 32)) (hlen : xs.length �
       (fun r => ⟪r.toNat = (xs.map BitVec.toNat).sum⟫ ⋆ (list hd xs ⋆ plain)) :=
   have htot := sum_toNat_lt (k := 32) xs hlen
   (Linked.sum_total hd xs htot).post fun _ _ h => by
-    obtain ⟨hr, hl⟩ := Full.sep_lift.mp h
-    exact Full.sep_lift.mpr ⟨by simp [hr, Nat.mod_eq_of_lt htot], hl⟩
+    obtain ⟨hr, hl⟩ := Zig.sep_lift.mp h
+    exact Zig.sep_lift.mpr ⟨by simp [hr, Nat.mod_eq_of_lt htot], hl⟩
 
 end Lists.Queue
 
@@ -46,7 +46,7 @@ control on the queue, then twice mutated; each mutant must be rejected:
 The CI step that elaborates this file records their kills (`scripts/mutation_kill_log.py`). -/
 
 namespace Lists.Queue.Mutants
-open Zig Zig.Full Zig.Full.FAssn Lists.Open
+open Zig Zig.FAssn Lists.Open
 
 set_option linter.unusedVariables false
 

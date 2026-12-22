@@ -1,12 +1,12 @@
 import Proofs.Sync.IoSemaphore
-import ZigLean.Sep.Full.IoRwLock
+import ZigLean.Sep.Std.IoRwLock
 
 /-!
 # `Io.RwLock` of `examples/sync` as a reader/writer lock (`RwLockImpl`)
 
 The per-item obligation of `Io.RwLock` (Zig 0.16.0's std code) in this program's generated code:
 its `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared` are `Io.RwLock`'s
-code (`IoRwLockCode`, `ZigLean/Sep/Full/IoRwLock.lean`) over the program's `Io.Mutex` (`ioMutex`)
+code (`IoRwLockCode`, `ZigLean/Sep/Std/IoRwLock.lean`) over the program's `Io.Mutex` (`ioMutex`)
 and `Io.Semaphore` (`ioSem`, whose wait admits a positive unmetered fragment and keeps that part:
 `payUnmetered`, `keepPart`), so they satisfy the reader/writer contract (`RwLockImpl`) for every
 protocol that has the lock. This file gives the program's names and the unfolding equations. The
@@ -14,7 +14,7 @@ continuations' equations at their exits are `by rfl` blocks: they run after the 
 block has fixed the continuations (a term `rfl` would be elaborated first and guess them).
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync
 

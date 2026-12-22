@@ -1,8 +1,8 @@
 import ZigLean.Conc.Base.Lock
 import ZigLean.Conc.RunResult
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.RwLockImpl
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Sync.RwLockImpl
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # Two readers, both joined, then a write (`docs/sep-full-state.md` §Read shares)
@@ -28,7 +28,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 
 namespace Zig.ShareGather
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 /-! ## The program -/
 
@@ -203,7 +203,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
       half_pos (by decide) hi.word).1 (ho.current u) rfl
     (by show u < m.threads.size; rw [hi.threads]; exact (live_lt hl).2)
     (by rw [hown]; exact shareRes_sheap _ _) fun x m' r' hF _ ho' hq _ hth _ _ _ _ hs => ?_)
-  obtain ⟨-, hq⟩ := Full.sep_lift.mp hq
+  obtain ⟨-, hq⟩ := Zig.sep_lift.mp hq
   obtain rfl := sheap_eq hq
   rw [← hown, upd_same] at ho'
   refine ⟨.kid S.p true, ⟨ph, S, by rw [upd_ne _ _ (Ne.symm hu0)]; exact hi.main, hi.word, hi.rest,
@@ -393,7 +393,7 @@ theorem main_spec (σ : Placement) (d : Nat) :
   refine WP.callMC_fownedS (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
     ⟨S.E, shareRes S.H Frac.one, fun _ => .inr rfl, rfl, h₅.rest, by decide, S.H, h₅.word,
       shareRes_sheap _ _⟩ fun x m₆ r₆ _ _ _ hq hs₆ => ?_
-  refine ⟨(Full.sep_lift.mp hq).1, ?_⟩
+  refine ⟨(Zig.sep_lift.mp hq).1, ?_⟩
   unfold joinedAll
   rw [hs₆.threads, h₅.threads]; simp [recs]
 

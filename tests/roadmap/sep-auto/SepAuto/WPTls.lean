@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Thread-local lifetime knowledge in protocol walks
@@ -8,7 +8,7 @@ partial protocol can use it to show a read cannot return. The rule must leave or
 loads available when an unrelated dead block is framed, and must reject strict protocols.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace SepAuto.WPTls
 

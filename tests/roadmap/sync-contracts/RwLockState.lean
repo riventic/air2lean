@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.RwLock
+import ZigLean.Sep.Sync.RwLock
 import ZigLean.Mem.Thread
 
 /- Value algebra controls for the real ABI64 Gen operands and the mathematical
@@ -8,7 +8,7 @@ Run under build-guard after the changed module build:
   lake env lean -R . tests/roadmap/sync-contracts/RwLockState.lean
 These are library instances and closed boundary values, not scheduler runs. -/
 
-namespace Zig.Full.RwLockStateTest
+namespace Zig.RwLockStateTest
 
 open RwState
 
@@ -181,4 +181,4 @@ theorem retire_before_writer :
   ⟨(Family.last_reader_guard (by decide) (by decide) (by decide) false).mpr rfl,
     old_writer_guard 1 0 false⟩
 
-end Zig.Full.RwLockStateTest
+end Zig.RwLockStateTest

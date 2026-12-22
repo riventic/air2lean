@@ -3,7 +3,7 @@
 //! supplies. Two implementations, `Direct` (a flag and a value per key) and `Bits` (a word of
 //! present bits and a value per key), and two clients, `swap` and `bump`, that use only the
 //! interface. The contract of the two functions is the library's finite-map contract
-//! (ZigLean/Sep/Full/MapIface.lean): `get` returns the key's value, `put` stores it or fails, and
+//! (ZigLean/Sep/Iface/MapIface.lean): `get` returns the key's value, `put` stores it or fails, and
 //! never fails for a key that is present. Every index and every add is checked (ReleaseSafe): the
 //! proofs show that no check fails.
 

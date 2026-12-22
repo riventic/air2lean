@@ -1,4 +1,4 @@
-import Proofs.SnapshotCache.Client
+import Proofs.Sync.SnapshotCache.Client
 import Proofs.Sync.IoMutex
 
 /-!
@@ -14,7 +14,7 @@ update.
 
 The client's code, its protocol and its walks are stated once, in the full-state concurrent
 separation logic, for every mutex implementation with the contended value 2 and every
-translation's spawn targets (`Proofs/SnapshotCache/Client.lean`: `Zig.SnapshotCache.run_spec`,
+translation's spawn targets (`Proofs/Sync/SnapshotCache/Client.lean`: `Zig.SnapshotCache.run_spec`,
 `run_safe`); they use only the mutex contract's rules and never unfold an implementation. This
 file instantiates them for the public translation: the writer's spawn target `Tgt.work` (read back
 by `workOf`) and the translated `Io.Mutex` (`Sync.ioMutex`, `Proofs/Sync/IoMutex.lean`), whose
@@ -26,7 +26,7 @@ Scope: one reader, one writer, two updates; no fairness, no termination claim (p
 correctness and strict safety under every schedule of the model).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Sync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Sync
 
 namespace Sync.SnapshotCache
 

@@ -1,7 +1,7 @@
 import Proofs.Options.Inv
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -12,9 +12,9 @@ absent. `firstIndexPlusOne` panics when `x` is absent.
 -/
 
 open Options
-open scoped Zig.Full
+open scoped Zig
 open Zig (MemM)
-open Zig.Full (FAssn FTotalTriple prefixLen prefixLen_spec prefixLen_stop prefixLen_le_length)
+open Zig (FAssn FTotalTriple prefixLen prefixLen_spec prefixLen_stop prefixLen_le_length)
 
 /-- `find` in `FTotalTriple`, inlined under `StateT.lift`: `fsym` walks its loop with the invariant
 `air2lean-invgen` generated (`Proofs/Options/Inv.lean`, a bounded search), over the length of the

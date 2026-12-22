@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.WordRules
+import ZigLean.Sep.Sync.WordRules
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Full.FLock
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.FLock
 
 namespace SepAuto.WordWidths
 

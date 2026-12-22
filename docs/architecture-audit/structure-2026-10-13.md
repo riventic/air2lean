@@ -45,12 +45,12 @@ write path (`accessW` for stores, RMW, CAS and atomic stores; `recordAccessIn` f
 
 ## 1. `CTriple` gives non-solo ops a solo reading (SOUNDNESS of claims; fix now)
 
-**Evidence.** `CTriple P x Q := ∀ n, FTriple P (soloRun n x) Q` (landing:ZigLean/Sep/Full/Conc.lean:139).
-`soloRun` answers **every** sync op with `soloResp` (landing:ZigLean/Sep/Full/Seq.lean:28-38):
+**Evidence.** `CTriple P x Q := ∀ n, FTriple P (soloRun n x) Q` (landing:ZigLean/Sep/Core/Conc.lean:139).
+`soloRun` answers **every** sync op with `soloResp` (landing:ZigLean/Sep/Core/Seq.lean:28-38):
 `.spawn _ => .ok 0`, `.join _ => ()`, `.wait .. => ()`, `.spawnGated _ => 0`, `.gate => ()`. But
 `SyncOp.Solo` (Seq.lean:23) admits only `yield`/`choose`/`pick`. The connection to real runs
 (`run_solo`) needs `ThreadFree` (Seq.lean:13-14, 152), while `CTriple` and its claim head do not.
-assurance/claim-heads.json:19 registers `Zig.Full.CTriple` with claims `no-panic` and
+assurance/claim-heads.json:19 registers `Zig.CTriple` with claims `no-panic` and
 `correct-if-returned` for its program. docs/claim-strength.md:33 lists it next to `FTriple`.
 
 **Counterexample (kernel-checked on the landing, axioms `propext, Classical.choice, Quot.sound`):**
@@ -82,13 +82,13 @@ theorem above must no longer be provable, and its negation should be provable.
 ## 2. Two concurrent logics with no bridge; the allocator contract sits in the solo one (fix now)
 
 **Evidence.**
-- Interface contracts: `FnSpec P Q g := ∀ a, CTriple (P a) (g a) (Q a)` (landing:ZigLean/Sep/Full/Dispatch.lean:247).
+- Interface contracts: `FnSpec P Q g := ∀ a, CTriple (P a) (g a) (Q a)` (landing:ZigLean/Sep/Iface/Dispatch.lean:247).
   `CAllocSpec vt ctx I := ∀ fuel, FAllocSpec FLogic.partial (vt.solo fuel) ctx I` (Dispatch.lean:499)
   is defined directly over `soloRun`. It is neither four `FnSpec`s nor a `CTriple`, despite the
   coordinator ruling of 00:21 ("interface contracts = instances of ONE generic FnSpec").
 - Sync contracts: `MutexImpl`, `EventImpl` and `CondImpl` are stated over `Proto.WP`
-  (mig-sync-handoff4:ZigLean/Sep/Full/Mutex.lean:37, Event.lean:1215, Cond.lean:1786).
-- No rule moves a `CTriple` into `Proto.WP`: `CTriple` occurs in none of `Full/Thread*`, `Lock*`,
+  (mig-sync-handoff4:ZigLean/Sep/Sync/Mutex.lean:37, Event.lean:1215, Cond.lean:1786).
+- No rule moves a `CTriple` into `Proto.WP`: `CTriple` occurs in none of `Thread/Thread*`, `Lock*`,
   `Mutex`, `Cond` or `Event` on any lane tip. `WP.call_fowned` is only planned (S4).
 - CLAUDE.md calls `CTriple` "concurrent". It is the single-thread reading (finding 1).
 
@@ -114,20 +114,20 @@ would still be solo while its clients claim the new meaning.
 **Evidence.** `Proto.WP` (landing:ZigLean/Conc/Logic.lean:245) is "the one concurrent logic"
 (docs/sep-threads.md:206-212), and every sync proof is written in it. It has 1955 mentions in 41
 files on the landing and 2354 in 50 files on mig-sync-handoff4. `fsym`'s backends are
-`FTriple`/`FTotalTriple`/`CTriple`/`FTTriple`/`FTTotalTriple` (fsym-views:ZigLean/Sep/Full/AutoAttr.lean
+`FTriple`/`FTotalTriple`/`CTriple`/`FTTriple`/`FTTotalTriple` (fsym-views:ZigLean/Sep/Fsym/AutoAttr.lean
 module doc); docs/proof-automation.md plans no `WP` backend. Sync lane files and their `fsym` uses:
 
 | File (mig-sync-handoff4) | Lines | `fsym` | `WP.` steps |
 |---|---|---|---|
-| ZigLean/Sep/Full/Cond.lean | 1816 | 0 | lemmas |
-| ZigLean/Sep/Full/Event.lean | 1239 | 0 | lemmas |
+| ZigLean/Sep/Sync/Cond.lean | 1816 | 0 | lemmas |
+| ZigLean/Sep/Sync/Event.lean | 1239 | 0 | lemmas |
 | Proofs/Iogroup/Counter.lean | 1583 | 0 | 51 |
 | Proofs/Sync/Cond.lean | 724 | 0 | 78 |
 | Proofs/Threadsync/Cond.lean | 507 | 0 | 69 |
 | Proofs/Threadsync/Event.lean | 418 | 0 | 70 |
 
 To get generic instances anyway, the lane writes the std code's shape by hand.
-`IoMutexCode.bodyOf`/`lockOf`/`unlockOf` (mig-sync-handoff4:ZigLean/Sep/Full/IoMutex.lean:29,39,58)
+`IoMutexCode.bodyOf`/`lockOf`/`unlockOf` (mig-sync-handoff4:ZigLean/Sep/Std/IoMutex.lean:29,39,58)
 restate `Io.Mutex`'s 0.16.0 code in normal form, and each program proves its `Gen` equal to it by
 `rfl`/`simp`. A change of `Io.Mutex` in 0.18 means a new normal form and new equations: this is
 the "upstream changes need no proof edits" rule broken by construction.
@@ -155,7 +155,7 @@ hand normal form. This is the one design that cannot scale to std coverage.
 ## 4. The event and condition contracts allow only one waiter (fix now)
 
 **Evidence.** `EventImpl.wait_wp` assumes `∀ u, u ≠ t → E.ph (G u) = .out ∨ E.ph (G u) = .sw`
-(mig-sync-handoff4:ZigLean/Sep/Full/Event.lean:1222; module doc :30 "Scope (one waiter at a
+(mig-sync-handoff4:ZigLean/Sep/Sync/Event.lean:1222; module doc :30 "Scope (one waiter at a
 time)"). `CondImpl.wait_wp` assumes `∀ u, u ≠ t → C.ph (G u) = .out` (Cond.lean:1796): every other
 thread is outside the condition's code. The reason given (Event.lean:30-37) is that the full-state
 frame (`Word.Keep`, `FStepIn`) does not keep `Mem.seen`, so read-read coherence is lost across
@@ -181,8 +181,8 @@ the meaning of a shared definition under each other:
 
 | Change (lane) | Built against the old meaning (lane) |
 |---|---|
-| `FAllocInv.tok` gets a fee `Frac`; `alloc` takes `I.own ⋆ I.fee φ`; `granted p k φ bs`; `allocPost … φ` (arena-reset:ZigLean/Sep/Full/AllocSpec.lean, +182) | lists-append: `Proofs/Lists/Alloc.lean:101-340`, `Append.lean` (40M-heartbeat proofs), `Container.lean`, `interfaces/ListsSpec`. All use `I.granted p 3 bs` with no fee, and the fee commits are not ancestors of lists-append |
-| `FTTriple`'s step relation `StepIn` → `FStepIn`; `FLock.Inv.wp_liftMem` and `recordX` restated (csl-s1-const:ZigLean/Sep/Full/Lock.lean) | mig-sync-handoff4: the new `Event.lean`/`Cond.lean` (3k lines) quantify over `StepIn` (Event.lean:153). 17 files are shared with CSL, among them Lock, LockWord, Local, Block, Conc/Word |
+| `FAllocInv.tok` gets a fee `Frac`; `alloc` takes `I.own ⋆ I.fee φ`; `granted p k φ bs`; `allocPost … φ` (arena-reset:ZigLean/Sep/Alloc/AllocSpec.lean, +182) | lists-append: `Proofs/Lists/Alloc.lean:101-340`, `Append.lean` (40M-heartbeat proofs), `Container.lean`, `interfaces/ListsSpec`. All use `I.granted p 3 bs` with no fee, and the fee commits are not ancestors of lists-append |
+| `FTTriple`'s step relation `StepIn` → `FStepIn`; `FLock.Inv.wp_liftMem` and `recordX` restated (csl-s1-const:ZigLean/Sep/Sync/Lock.lean) | mig-sync-handoff4: the new `Event.lean`/`Cond.lean` (3k lines) quantify over `StepIn` (Event.lean:153). 17 files are shared with CSL, among them Lock, LockWord, Local, Block, Conc/Word |
 | `Enc Io`/`Enc Allocator`/`Enc ThreadId` decode only handle bytes; proofs that load `io` need `BlkOk` facts (enc-exactness-2) | mig-sync-handoff4 rewrote `Proofs/Iogroup/Counter.lean` (1625 lines changed); csl-s1-const edits `Proofs/Sync/{Mutex,Handoff,SemCounter,RwLock}` and `ZigLean/Mem/{Basic,Thread,Alloc,Enc}` too |
 
 **Failure scenario.** Each pair merges textually and then fails to build. The fix-ups land in the
@@ -267,12 +267,12 @@ existentials, provider depth 6) and fix it in the engine.
 `fsym` is still one engine with registries (`@[fsym]`, `fsym_provider` by the `.of_within`
 convention, `fsym_plan` range laws, `fsym_view`, `fsym_facts`, `fsym_drop`). The registries do
 not carry everything, though:
-- **Library heads hard-coded in the engine** (fsym-views:ZigLean/Sep/Full/Auto.lean, 4077 lines,
+- **Library heads hard-coded in the engine** (fsym-views:ZigLean/Sep/Fsym/Auto.lean, 4077 lines,
   +866 over the landing): the share/authority planner over `bshare`/`bauth` (`St.auth` :2276,
   `lendShare` :2296, `planShares` :2524), region carving over `regionIn` (`carve` :2375),
   struct parts (`ReadsAt.base/field/mono` :1482-1590, `load_reads` pushed last for every load
   :3537, `storeSplitRule?` :3618), `EncField` (:1371), `callIndirect`, `Frac.half`.
-- **Rule variants per resource shape** (csl-s1-const:ZigLean/Sep/Full/Mmap.lean): `mmap'`/`mmapC`,
+- **Rule variants per resource shape** (csl-s1-const:ZigLean/Sep/Os/Mmap.lean): `mmap'`/`mmapC`,
   `mremapMove'`/`mremapMoveC`/`mremapMoveCore`, `munmapTail'`/`munmapTailR`,
   `mremapShrink'`/`mremapShrinkR`, `munmapWhole'`/`munmapWholeCore`, plus providers
   `mremapShrink_of`/`_at`/`_cut`.
@@ -293,8 +293,8 @@ and to 27 on csl-s1-const, which contains fsym-ofseq. No `Proofs/` file register
 
 ## 10. The full-state library's roots still import the legacy layer (later; before A7)
 
-landing:ZigLean/Sep/Full/Res.lean:1 `import ZigLean.Sep.Triple`; Full/Logic.lean:2
-`import ZigLean.Sep.Total` (→ `Sep.Loop`); Full/Triple.lean:2-3 `import ZigLean.Conc.Lemmas`,
+landing:ZigLean/Sep/Core/Res.lean:1 `import ZigLean.Sep.Triple`; Core/Logic.lean:2
+`import ZigLean.Sep.Total` (→ `Sep.Loop`); Core/Triple.lean:2-3 `import ZigLean.Conc.Lemmas`,
 `ZigLean.Sep.Block`. 12 Full modules import `ZigLean.Conc.*` (13 on mig-sync-handoff4, which adds
 `Conc.Word`/`WeakWord`; its module docs now say memory-model facts only). Plan A's `Sep/Base`
 split has not started, so A7 (delete the legacy layer) cannot happen without first re-rooting
@@ -302,7 +302,7 @@ split has not started, so A7 (delete the legacy layer) cannot happen without fir
 
 **Fix.** Move the vocabulary that Full uses (Heap, Assert, `pts`/`arr` defs and run lemmas,
 `AllocSpec.Region`/`Norm`, `Mem` lemmas from `Conc.Lemmas`) into `ZigLean/Sep/Base/*`. Full
-imports only Base and Mem. Add a check-tree ratchet: no `ZigLean/Sep/Full/*` import of a
+imports only Base and Mem. Add a check-tree ratchet: no `ZigLean/Sep/*` import of a
 `LEGACY_MODULES` module.
 
 ## 11. CI discovery is hard-coded (later; cheap)
@@ -318,10 +318,10 @@ axioms) and one generic runner. The CX stanzas become one table.
 
 ## 12. `Ghost` is a closed record (later)
 
-landing:ZigLean/Sep/Full/Res.lean:1157: `structure Ghost where led extent cl cr`, built with
+landing:ZigLean/Sep/Core/Res.lean:1157: `structure Ghost where led extent cl cr`, built with
 anonymous constructors (`Ghost.unit`, `Ghost.add`). Each new resource kind (epoch tokens went into
 `led`; the stack depth and step ticks on codex/stack-sp) touches `Ghost`, `GOk`, `Valid` and every
-proof that destructures them. `ACell` (codex/stack-sp:ZigLean/Sep/Full/ACell.lean) is the right
+proof that destructures them. `ACell` (codex/stack-sp:ZigLean/Sep/Core/ACell.lean) is the right
 generic cell. Finish the move: `Ghost` becomes a keyed family of ACell-style cells, `cr` its first
 key, and `sp`/ticks keys rather than fields.
 

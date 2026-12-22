@@ -16,7 +16,7 @@ generated code. Edit the marked declarations in WaitGroup.lean and regenerate wi
 `python3 scripts/gen-integrity.py write-instances`.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.WG
 

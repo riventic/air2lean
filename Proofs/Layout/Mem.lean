@@ -1,6 +1,6 @@
 import Proofs.Layout.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.WitnessStart
 import ZigLean.Simp
 
 /-!
@@ -8,7 +8,7 @@ import ZigLean.Simp
 
 `Num` is a bare union: in `ReleaseSafe` it has a hidden tag, so the translator makes it a tagged
 union (`Enc.tagged`). Its encoding laws are the library's, for every tagged union
-(`ZigLean/Sep/Full/Tagged.lean`): `numInt` reads the payload of a `Num` that holds `int`
+(`ZigLean/Sep/Mem/Tagged.lean`): `numInt` reads the payload of a `Num` that holds `int`
 (`FTotalTriple.unionPayload_load0`), and `setNum` writes the tag and the payload, in the order the
 compiler emits them, which `fsym` folds into the value (`pts_fold_decodes_region`). A payload that a
 retag left undefined (`undef_*`) encodes as undefined bytes, so `Num` is not `LawfulEnc` (MM-13).
@@ -17,12 +17,12 @@ retag left undefined (`undef_*`) encodes as undefined bytes, so `Num` is not `La
 union facts are general: `Zig.Raw.get_init`, `Zig.Raw.get_set` (`ZigLean/Mem/Lemmas.lean`).
 
 The triples are total, in the full-state logic, walked by `fsym` with the library's typed-value
-rules (`ZigLean/Sep/Full/Typed.lean`, `Tagged.lean`); the write to `table` is an error outcome
-(`FErrTriple`, `ZigLean/Sep/Full/ErrTriple.lean`). The strength log
+rules (`ZigLean/Sep/Mem/Typed.lean`, `Tagged.lean`); the write to `table` is an error outcome
+(`FErrTriple`, `ZigLean/Sep/Core/ErrTriple.lean`). The strength log
 (`tests/roadmap/strength-log/ProofsLayout.lean`) gives back the legacy statements.
 -/
 
-open Layout Zig Zig.Full FAssn
+open Layout Zig FAssn
 
 /-- `numInt` reads the payload of a `Num` that holds `int`. -/
 theorem numInt_spec (p : Ptr) (x : BitVec 32) :

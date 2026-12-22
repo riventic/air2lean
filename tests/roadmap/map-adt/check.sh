@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # P04: finite maps behind an interface (docs/interfaces.md). map.zig's `Map` is a context pointer
 # and two function pointers, opened by registry-map.json (premise EXT-05); the library's map
-# contract (ZigLean/Sep/Full/MapIface.lean, `FnSpec` with `mapGetPre`/`mapGetPost`/`mapPutPre`/
+# contract (ZigLean/Sep/Iface/MapIface.lean, `FnSpec` with `mapGetPre`/`mapGetPost`/`mapPutPre`/
 # `mapPutPost`) is met by both implementations, `Direct` (MapAdt/Direct.lean) and `Bits`
 # (MapAdt/Bits.lean), each function one fsym walk of its translated code; the clients `swap` and
 # `bump` are proved once from the contract with the representation as a parameter

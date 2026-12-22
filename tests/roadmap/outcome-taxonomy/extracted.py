@@ -17,7 +17,7 @@ nodes = claims.nodes_of(report)
 heads = claims.load_heads()
 
 # The audit graph includes every witness and auxiliary root as well as the program proofs.
-legacy_bridges = {'ZigLean.Sep.Full.Strength', 'ZigLean.Sep.Full.AllocBridge'}
+legacy_bridges = {'ZigLean.Sep.Core.Strength', 'ZigLean.Sep.Alloc.AllocBridge'}
 bridge_nodes = [node['name'] for node in report['nodes'] if node.get('module') in legacy_bridges]
 assert not bridge_nodes, ('full-state claims depend on legacy bridge declarations', bridge_nodes)
 framework = json.loads((ROOT / 'assurance/proof-framework.json').read_text())

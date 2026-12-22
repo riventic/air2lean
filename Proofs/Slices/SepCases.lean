@@ -10,7 +10,7 @@ copies the tag to the stack). `fsym` walks that case's own code, and the `revers
 case's instance of `Slices.Reverse.loop` (`Proofs/Slices/Reverse.lean`).
 -/
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 namespace Slices.CaseContracts.V0_15_2.H_6c696e7578
 

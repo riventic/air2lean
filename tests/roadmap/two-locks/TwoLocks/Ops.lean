@@ -1,7 +1,7 @@
 import TwoLocks.Protocol
-import ZigLean.Sep.Full.BytesCut
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Mem.BytesCut
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Thread.WPSteps
 
 /-!
 # The steps of `twoLocks`
@@ -15,7 +15,7 @@ rule only for that lock's counter.
 namespace Zig
 namespace TwoLocksClient
 
-open Conc Conc.Proto Full Full.FAssn Full.TwoLock
+open Conc Conc.Proto Zig Zig.FAssn Zig.TwoLock
 
 variable {Tgt : Type} {c : Nat} {hc : c = 1 ∨ c = 2 ∨ c = 3} {wOf : Tgt → Option Ptr}
   {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {rA rB rp : Res} {a b : LPh} {x : Ph} {d : Nat}
@@ -73,9 +73,9 @@ theorem wp_loadX {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (proto c hc wOf).WP t
       (ConcM.liftMem (load (BitVec 32) 4 (sPtr.add 20)) : ConcM Tgt (BitVec 32)) Q G m d := by
   have hle := (thr_of hi).le.1
-  refine isP.holdA_wp x hi hcur load_u32 (fun _ hr => hr) (fun v r hq => (Full.sep_lift.mp hq).2)
+  refine isP.holdA_wp x hi hcur load_u32 (fun _ hr => hr) (fun v r hq => (Zig.sep_lift.mp hq).2)
     (fun _ hr => hr) (fun hT => hT) fun v m' r hc' hth hq hi' => ?_
-  obtain rfl := (Full.sep_lift.mp hq).1
+  obtain rfl := (Zig.sep_lift.mp hq).1
   have e := toNat_small hle (by decide)
   exact h _ m' r e (by rw [e]; exact hle) hc' hth hi'
 
@@ -88,9 +88,9 @@ theorem wp_loadY {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
     (proto c hc wOf).WP t
       (ConcM.liftMem (load (BitVec 32) 4 (sPtr.add 28)) : ConcM Tgt (BitVec 32)) Q G m d := by
   have hle := (thr_of hi).le.2
-  refine isP.holdB_wp x hi hcur load_u32 (fun _ hr => hr) (fun v r hq => (Full.sep_lift.mp hq).2)
+  refine isP.holdB_wp x hi hcur load_u32 (fun _ hr => hr) (fun v r hq => (Zig.sep_lift.mp hq).2)
     (fun _ hr => hr) (fun hT => hT) fun v m' r hc' hth hq hi' => ?_
-  obtain rfl := (Full.sep_lift.mp hq).1
+  obtain rfl := (Zig.sep_lift.mp hq).1
   have e := toNat_small hle (by decide)
   exact h _ m' r e (by rw [e]; exact hle) hc' hth hi'
 

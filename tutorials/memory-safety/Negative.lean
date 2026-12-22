@@ -8,7 +8,7 @@ the fee. The proof attempt treats the leaked node as freed. -/
 
 namespace MemorySafety.NegativeControl
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc
+open Zig Zig.FAssn Lists.Open Lists.Alloc
 
 variable [Ext]
 

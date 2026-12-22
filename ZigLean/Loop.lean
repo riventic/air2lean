@@ -33,7 +33,7 @@ theorem loop_eq_unroll {m : Type → Type} [Monad m] [∀ α, Lean.Order.CCPO (m
   | zero => rfl
   | succ n ih => rw [loop, loopUnroll, ← ih]
 
-theorem loop_run {σ ε : Type} (body : M σ ε) (again : ε → Bool) (s : σ) :
+theorem M.loop_run {σ ε : Type} (body : M σ ε) (again : ε → Bool) (s : σ) :
     (loop body again).run s =
       (do let (e, s') ← body.run s
           if again e then (loop body again).run s' else pure (e, s')) := by
@@ -54,7 +54,7 @@ theorem loop_spec {σ ε : Type} (body : M σ ε) (again : ε → Bool)
   | _ n ih =>
     intro hs
     obtain ⟨e, s', hrun, hnext⟩ := step s hs
-    rw [loop_run, hrun]
+    rw [M.loop_run, hrun]
     cases ha : again e
     · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hnext
       exact ⟨(e, s'), by simp [ha], hnext⟩

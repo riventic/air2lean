@@ -277,7 +277,7 @@ def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
 The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
 `mem0` places, so a proof from `mem0` states the globals it uses as a prefix
 (`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
-`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
@@ -377,7 +377,7 @@ def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
 - **Ownership.** An instance belongs to its thread. Passing its address to another thread
   transfers nothing: a concurrent access without a happens-before edge is a data race
   (`.illegal`), and a proof hands the cells over explicitly, as for any captured pointer
-  (`Zig.Full.FCapture.grant`, `ZigLean/Sep/Full/ThreadSpawn.lean`).
+  (`Zig.FCapture.grant`, `ZigLean/Sep/Thread/ThreadSpawn.lean`).
 
 The checker accepts a named, non-`extern` `threadlocal var` with an initial value (wholly
 defined or wholly `undefined`) of an error-free type that the model encodes, and a
@@ -483,7 +483,7 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .writeFlag a => discard (Zig.ConcM.liftMem (writeFlag a))
 ```
 
-An empty capture has type `Unit`; a single field preserves the scalar constructor shown above. A four-field mixed capture has type `BitVec 32 × Zig.Ptr × BitVec 32 × Zig.Ptr`; the dispatcher calls `worker a.1 a.2.1 a.2.2.1 a.2.2.2` in source order. Pure workers receive a `Zig.readSlice` conversion for each captured slice. For programs containing an empty or multi-field capture, `Tgt.spawnInit P target ghost` is an alias of `P.init target ghost` for expressing the ownership or sharing obligation over the full capture. Such programs also get `Tgt.captures : Tgt → List Zig.Conc.Capture`, which classifies each field in source order from its AIR type. A pointer-free value is `.value`, a pointer is `.ptr p`, a slice is `.slice s`, and any other field is `.other`, for example an aggregate holding a pointer, an allocator, `Io`, or a thread handle. `Zig.Full.FCapture.grant` (`ZigLean/Sep/Full/ThreadSpawn.lean`) turns this list into the per-argument ownership obligation; see [proofs.md](proofs.md#concurrent-separation-logic).
+An empty capture has type `Unit`; a single field preserves the scalar constructor shown above. A four-field mixed capture has type `BitVec 32 × Zig.Ptr × BitVec 32 × Zig.Ptr`; the dispatcher calls `worker a.1 a.2.1 a.2.2.1 a.2.2.2` in source order. Pure workers receive a `Zig.readSlice` conversion for each captured slice. For programs containing an empty or multi-field capture, `Tgt.spawnInit P target ghost` is an alias of `P.init target ghost` for expressing the ownership or sharing obligation over the full capture. Such programs also get `Tgt.captures : Tgt → List Zig.Conc.Capture`, which classifies each field in source order from its AIR type. A pointer-free value is `.value`, a pointer is `.ptr p`, a slice is `.slice s`, and any other field is `.other`, for example an aggregate holding a pointer, an allocator, `Io`, or a thread handle. `Zig.FCapture.grant` (`ZigLean/Sep/Thread/ThreadSpawn.lean`) turns this list into the per-argument ownership obligation; see [proofs.md](proofs.md#concurrent-separation-logic).
 
 Every access, plain or atomic, is one `Zig.AccessKind`: `.read`, `.write`, `.atomicRead` or `.atomicWrite`. Each access is one `Zig.FootprintEntry` (block, byte range, kind, and the thread's vector clock at the time), kept in `Zig.Mem.footprint`. `Zig.recordAccess` checks a new access against every earlier entry that overlaps its bytes with a concurrent clock (`Zig.VClock.concurrent`: neither clock is `≤` the other) via `Zig.racePair`: at least one write and at least one plain access is a data race, `.illegal`; anything else is no race. The spawn and join edges, and the release and acquire edges of atomics, are in std-models.md §Thread model. `Thread.yield` is translated from std; its OS call is `Zig.callC Zig.Os.Linux.sched_yield` (or `Zig.Os.Darwin.sched_yield`, OSY-01). Audited inline `std.atomic.spinLoopHint` instructions emit `Zig.spinLoopHintC`; both expose scheduling opportunities with no fairness guarantee ([progress-hints.md](progress-hints.md)). `Thread.detach` (0.16.0) emits `Zig.detachC`, which consumes the handle without a stop ([std-models.md](std-models.md#thread-model)). `Io.futexWaitTimeout` is rejected at translation time (`stdModels`, `Air2Lean/StdModels.lean`) with its reason. `Thread.Futex.wait`/`wake` are modelled; the supported `Thread.Mutex` and `Thread.Condition` methods are translated from std code, with the macOS mutex boundary modelled ([std-models.md](std-models.md#thread-model)).
 
@@ -927,7 +927,7 @@ translation. A name that does not match the code proves nothing false: the walk 
 fails. The flag changes no other declaration, and a source function named `boolEnc` is renamed
 by the allocator. `tests/roadmap/map-adt` and `tests/roadmap/interfaces` (`kinds`) use it. A
 client that is generic over the code of several programs takes the encoding as a parameter
-instead (`Zig.Full.BoolEnc`, `ZigLean/Sep/Full/Typed.lean`; `Proofs/Gate`, `Proofs/Handoff`).
+instead (`Zig.BoolEnc`, `ZigLean/Sep/Mem/Typed.lean`; `Proofs/Sync/Gate`, `Proofs/Shared/Handoff`).
 
 ## Stable proof interface (opt-in)
 

@@ -1,10 +1,10 @@
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ArrMove
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Inv.ArrMove
 
 /-!
 # An invariant in closed form at its loop's entry (`@[fsym_inv]`, ledger #p09-closed-form-entry)
 
-The item-move family (`ZigLean/Sep/Full/ArrMove.lean`, P09 S2e): a counted loop that copies the
+The item-move family (`ZigLean/Sep/Inv/ArrMove.lean`, P09 S2e): a counted loop that copies the
 item `i` of an array to the cell `i - 1` owns the array as `arr p (arrMove a0 s0.i.toNat 1 s.i.toNat)`
 over its entry items `a0`, an unknown that the plan at the loop's entry assigns. There the state
 holds `arr p w`, and the invariant's atom is `arr p (arrMove ?a0 1 1 1)`: the planner reads the
@@ -18,7 +18,7 @@ closed form in the list normal form (`fsym_arith`: the entry equation `arrMove_s
 -/
 
 namespace SepAuto.LoopMove
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- **An atom in closed form with unknown items**: `?a := w` from the normal form of
 `arrMove ?a 1 1 1`. -/

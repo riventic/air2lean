@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 import ZigLean.Mem.Width
 
 /-!
@@ -23,7 +23,7 @@ The cases come from the generated `std.mem.Allocator` wrappers (`tests/roadmap/a
 
 namespace SepAuto.Unify
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A grant after its bytes were written: the token still has the allocation's size. -/
 theorem granted_after_write (I : FAllocInv) (p : Ptr) (A S : Nat) (K : BlockKind) (q φ : Frac)
@@ -145,7 +145,7 @@ example (R : Prop) (hA : FTotalTriple emp (allocAt Align.«1») (fun _ => ⟪R�
   trivial
 
 -- Local equations can form a cycle even when neither right side contains its own left side.
-open Lean Zig.Full.Auto in
+open Lean Zig.Auto in
 run_meta do
   let x := mkConst `x
   let y := mkConst `y
@@ -168,7 +168,7 @@ run_meta do
       (mkApp (mkConst ``Fin) (mkNatLit 3), true), (mkConst ``Ordering, true),
       (← mkAppM ``MemM #[mkConst ``Unit], false), (mkConst ``Zig.Ptr, false),
       (mkConst ``String, false), (← mkArrow (mkConst ``Nat) (mkConst ``Nat), false)] do
-    unless (← Zig.Full.Auto.isValueType ty) == want do
+    unless (← Zig.Auto.isValueType ty) == want do
       throwError "isValueType {ty}: expected {want}"
 
 /-- A buffer: nothing when empty, else a region (a list's `buf`, `Proofs/Lists/Append.lean`). -/
@@ -185,7 +185,7 @@ theorem post_if_exists (p : Ptr) (A S : Nat) (K : BlockKind) (cs : Array Byte) (
 /-! ### A rule's binder unifies only by well-typed assignments (ledger unify-binder-ill-typed) -/
 
 section UnifyBinder
-open Lean Meta Zig.Full.Auto
+open Lean Meta Zig.Auto
 
 /-- `unifyKeyed` on the 64-bit item-pointer pattern of `ptrProject_elem_of`,
 `fun x => x.elem 1 ?i` (`?i : BitVec 64`), and the 32-bit item pointer of a wasm32 translation,

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Lock
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Sync.Lock
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # Audit 2026-10-14, finding 4, step D3: a lock's protocol may forbid the stack push of the
@@ -28,7 +28,7 @@ longer elaborates: after a `PartStep` the memory is any framed step's, which may
 invariant over the push).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace AuditS6D3
 

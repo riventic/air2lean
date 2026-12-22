@@ -1,5 +1,5 @@
 import Proofs.Layout.Cases
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Simp
 
 /-!
@@ -8,13 +8,13 @@ import ZigLean.Simp
 The triples of `Proofs/Layout/Mem.lean`, with the same statements, over the committed module of
 each golden case whose translation is not the public one (0.14.1: `setNum` stores the payload
 before the tag; 0.17.1: the tag's and the integers' extended encodings). `fsym` walks each case's
-own code with the library's tagged-union laws (`ZigLean/Sep/Full/Tagged.lean`), derived from that
+own code with the library's tagged-union laws (`ZigLean/Sep/Mem/Tagged.lean`), derived from that
 case's generated `Num` (ledger #layout-types-case), and the error outcome
 `writeTable_illegal_spec` (`FErrTriple`) with the library's rule for a store into a `const`
 block (ledger #error-outcome-case).
 -/
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 namespace Layout.CaseContracts.V0_14_1.H_6c696e7578
 

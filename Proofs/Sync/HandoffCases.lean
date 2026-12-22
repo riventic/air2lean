@@ -1,4 +1,4 @@
-import Proofs.Handoff.IoCode
+import Proofs.Shared.Handoff.IoCode
 import Proofs.Sync.CondCases
 import Proofs.Sync.EventCases
 
@@ -9,7 +9,7 @@ import Proofs.Sync.EventCases
 (`Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean`), Zig 0.16.0 Linux
 (`Proofs/Sync/Gen/V0_16_0/H_6c696e7578/Gen.lean`) and Zig 0.16.0 Darwin
 (`Proofs/Sync/Gen/V0_16_0/H_64617277696e/Gen.lean`). It repeats no walk: the walks and the results
-are `IoHandoffCode`'s (`Proofs/Handoff/IoCode.lean`), once for every translation and every
+are `IoHandoffCode`'s (`Proofs/Shared/Handoff/IoCode.lean`), once for every translation and every
 implementation of the contracts. This file gives each translation's names and code equations
 (`code`, `allCode`) with its `Io.Mutex`, `Io.Condition` and `Io.Event` contracts
 (`Proofs/Sync/MutexCases.lean`, `CondCases.lean`, `EventCases.lean`). The theorems have the public
@@ -17,7 +17,7 @@ theorems' statements word for word, over each translation's names
 (`assurance/theorem-list.json`: `cases`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff
 

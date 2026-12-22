@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Alloc.Region
 
 /-!
-# Accesses over several owned parts (`ZigLean/Sep/Full/Parts.lean`, `docs/proof-automation.md` §Parts)
+# Accesses over several owned parts (`ZigLean/Sep/Mem/Parts.lean`, `docs/proof-automation.md` §Parts)
 
 A struct whose bytes several parts own: the arena's header (its child allocator's bytes as a
 region, its two list heads as atomic words, which the atomic ops need), a list header as one atom
@@ -15,7 +15,7 @@ atomic tag). The structs are written as the translator writes them (Zig 0.17's
 
 namespace SepAuto.Parts
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 structure Alloc where
   ptr : Zig.Ptr

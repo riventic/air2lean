@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym` on variable pointers (`docs/proof-automation.md`)
@@ -14,7 +14,7 @@ generates.
 
 namespace SepAuto.Facts
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `@intFromPtr` of a pointer and its alignment check (`std.mem.isAligned`). -/
 def checkAligned (p : Ptr) : MemM Unit := do

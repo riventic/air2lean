@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Item pointers however they were computed (`docs/proof-automation.md`)
@@ -11,7 +11,7 @@ proofs (`congrArgs`).
 
 namespace SepAuto.ItemPtr
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 variable {p : Ptr} {b A : Nat}
 

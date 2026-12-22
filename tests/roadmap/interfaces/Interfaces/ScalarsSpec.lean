@@ -1,16 +1,16 @@
 import Interfaces.Scalars
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Core.WitnessStart
 import ZigLean.ReprCast
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers of the remaining scalar item kinds, for every allocator (M04)
@@ -27,7 +27,7 @@ import ZigLean.Sep.Full.Slice
 * `Open`: `[:@enumFromInt(9)]N`, `N` a non-exhaustive `enum(u16)` and a sentinel that is none of
   its named values (`sz = 2`, `k = 1`).
 
-They are instances of the generic statements and theorems of `ZigLean/Sep/Full/SentinelBuf.lean`,
+They are instances of the generic statements and theorems of `ZigLean/Sep/Alloc/SentinelBuf.lean`,
 exactly as `KindsSpec`'s: each supplies the walk of its own copy of the generated code (`fsym`),
 from the contract `CAllocSpec` of the environment's allocator alone. They are `CTriple`s (partial
 correctness, no panic). For `P` and `N` the walk leaves one goal that `fsym` does not close: that
@@ -36,7 +36,7 @@ the stored sentinel decodes to itself (engine ledger row `packed-open-enum-lawfu
 
 namespace Interfaces.ScalarsSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Scalars
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Scalars
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

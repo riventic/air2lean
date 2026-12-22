@@ -18,7 +18,7 @@ is one, so a client of an arbitrary allocator gets no more.
 
 namespace Lists.Append
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.ArrayList
+open Zig Zig.FAssn Lists.Open Lists.Alloc Lists.ArrayList
 
 variable [Ext]
 

@@ -24,7 +24,7 @@ Proofs/Lists/BoundedCases.lean states the three for each Open interface case, fr
 -/
 
 namespace Lists.Linked
-open Zig Zig.Full Zig.Full.FAssn Lists.Open
+open Zig Zig.FAssn Lists.Open
 
 variable {X : Ptr → FAssn}
 

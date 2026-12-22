@@ -38,7 +38,7 @@ be stated, let alone proved.
 * **One registry.** The model registry (`--model-registry`, [external-models.md](external-models.md))
   gets an optional `interfaces` array. An entry declares a set of function types open:
   `{"interface": "std.mem.Allocator", "struct": "mem.Allocator.VTable", "contract":
-  "Zig.Full.CAllocSpec", "premise": "EXT-05"}` opens the type of every function-pointer field of
+  "Zig.CAllocSpec", "premise": "EXT-05"}` opens the type of every function-pointer field of
   the struct; `"function": "<fn type name>"` opens one function type (a bare callback). The
   contract is a Lean identifier for the report; the premise must be EXT-05. An entry that opens
   no indirect call of the program, a struct without function-pointer fields and a type opened
@@ -58,7 +58,7 @@ be stated, let alone proved.
   rejected. All four Zig versions take the same path: the entry names the struct, not the
   version's signatures.
 
-## Proof side (`ZigLean/Sep/Full/Dispatch.lean`)
+## Proof side (`ZigLean/Sep/Iface/Dispatch.lean`)
 
 The proof side belongs to the full-state framework (on main since the arena landing,
 [#279](https://github.com/riventic/air2lean/pull/279)).
@@ -109,9 +109,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   the contract's preconditions; `Interfaces/RawNeg.lean` refutes each statement
   without one of them). A refutation takes one allocator that meets the contract and answers every
   other call with `.illegal` (`CAllocSpec.strict`, `CAllocSpec.sink`,
-  `ZigLean/Sep/Full/AllocStrict.lean`), and runs the client on it from the program's start. The sentinel statements and
+  `ZigLean/Sep/Iface/AllocStrict.lean`), and runs the client on it from the program's start. The sentinel statements and
   the theorems of `append`, `resize` and the copy are
-  generic (`ZigLean/Sep/Full/SentinelBuf.lean`: every item size, alignment and sentinel bytes);
+  generic (`ZigLean/Sep/Alloc/SentinelBuf.lean`: every item size, alignment and sentinel bytes);
   the copies of the generated code are instances that supply the
   walk of their code and the size of their encoding.
 * **One contract form for every interface function: `FnSpec P Q g := ∀ a, CTriple (P a) (g a)
@@ -120,14 +120,14 @@ The proof side belongs to the full-state framework (on main since the arena land
   is no per-interface judgment. `CAllocSpec` is the allocator's four entries as four `CTriple`s
   with `FAllocSpec`'s pre- and postconditions; the one-thread reading `FAllocSpec` at every depth
   is derived (`CAllocSpec.solo`).
-* **A declared stack need** (`ZigLean/Sep/Full/Room.lean`,
+* **A declared stack need** (`ZigLean/Sep/Core/Room.lean`,
   [sep-full-state.md](sep-full-state.md) §Stack room). Implementations push different stack
   blocks, so a contract has a field for each operation's need and states the operation with
   `room κ k` for every `k` that covers it, at every stack position `κ` (a budget or none). The
   implementation proves that its blocks fit, the client provides the room, and one proof of
   either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
   pushes no block declares 0 and names no stack resource.
-* **A proved allocator behind the open interface** (`ZigLean/Sep/Full/AllocBridge.lean`): a
+* **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`): a
   translated allocator's entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
   postconditions; `fsym` proves them as it proves the sequential ones, each primitive local to
   the thread by its providers) give `CAllocSpec (CVTable.ofRaw vt)` (`CAllocSpec.ofRaw`), so an
@@ -148,7 +148,7 @@ The proof side belongs to the full-state framework (on main since the arena land
   call runs.
 * **An abstract data type behind an interface** (P04): a finite map that the caller passes as a
   context pointer and two function pointers. Its contract is stated once in the library
-  (`ZigLean/Sep/Full/MapIface.lean`), for every key type, value type and implementation:
+  (`ZigLean/Sep/Iface/MapIface.lean`), for every key type, value type and implementation:
   `mapGetPre`/`mapGetPost` and `mapPutPre`/`mapPutPost` over the implementation's
   representation predicate `R : Ptr → (K → Option V) → FAssn`, a parameter, so a client proved
   from it sees `R` only as an opaque assertion; `FnSpec.mapGet`/`FnSpec.mapPut` are its call
@@ -215,7 +215,7 @@ The proof side belongs to the full-state framework (on main since the arena land
   real `Io`. Engine-ledger row `io-open-interface` holds the deletion plan of each hand row and
   of the flag, and the clients that still use them.
 
-## The futex slots of `std.Io` (`ZigLean/Sep/Full/IoFutex.lean`)
+## The futex slots of `std.Io` (`ZigLean/Sep/Sync/IoFutex.lean`)
 
 `std.Io`'s `futexWaitUncancelable`, `futexWait` (no timeout) and `futexWake` (Zig 0.16.0 and
 0.17.1) call the implementation that the `Io` value carries. Their contract is `IoFutexImpl Tgt`,
@@ -238,13 +238,13 @@ cancel state (`Thread.status`). Every wait may also return without a wake. A wai
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: `IoMutexCode`, `IoEventCode` and
 `IoCondCode` take `F` as a parameter, as do the rules `FLock.wp_waitOn`/`wp_wakeOn`,
-`FEvent.wp_wait`/`wp_wake` and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Cancel` states the
+`FEvent.wp_wait`/`wp_wake` and `FCond.wp_waitEp`/`wp_wakeEp`, and `Proofs/Models/Cancel` states the
 cancelation client over any `F` (with the client's admission premise `AdminKeeps F`). Two negative
 tests show that the contract does not give more: `Cancel.completed_not_provable` (a client that
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
 
-Each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Full/IoFutexHand.lean`): the hand model
+Each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
 of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
 `Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS `pthread_t`; and the futex
 slots have no `ioSlotContracts` row), and once its futex slots prove `IoFutexImpl` the hand

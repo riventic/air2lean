@@ -10,7 +10,7 @@ a given memory, independent of any program logic: the page arithmetic, the `unma
 whole mapping, its prefix and its tail, the run of each call, and that an access to an unmapped
 byte and a second `munmap` are `.illegal` (`Os.munmap_whole_then_illegal` and its prefix and
 tail forms). The full-state rules
-(`ZigLean/Sep/Full/Mmap.lean`) are proved from these.
+(`ZigLean/Sep/Os/Mmap.lean`) are proved from these.
 -/
 
 namespace Zig

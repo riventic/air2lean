@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.RwProdStart
+import ZigLean.Sep.Sync.RwProdStart
 
 /-!
 # A condition's and a reader/writer lock's start after a join, beside a thread at another futex
@@ -23,9 +23,9 @@ is `away` from both mutexes.
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound` (check.sh).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
-namespace Zig.Full.CondStartAnywhere
+namespace Zig.CondStartAnywhere
 
 /-! ## The memory -/
 
@@ -311,12 +311,12 @@ theorem sleeper_first_refused {L : LockWord} (hb : L.b = 1) (ho : L.o = 32)
     ⟨h1.trans hb.symm, 32, by omega, by omega, by omega, by omega⟩ ha
   rw [hw.1, hc] at this; cases this
 
-end Zig.Full.CondStartAnywhere
+end Zig.CondStartAnywhere
 
-#print axioms Zig.Full.CondStartAnywhere.mem_ran
-#print axioms Zig.Full.CondStartAnywhere.queue_not_empty
-#print axioms Zig.Full.CondStartAnywhere.cond_starts
-#print axioms Zig.Full.CondStartAnywhere.rwlock_starts
-#print axioms Zig.Full.CondStartAnywhere.not_every_thread
-#print axioms Zig.Full.CondStartAnywhere.start_own_key_refused
-#print axioms Zig.Full.CondStartAnywhere.sleeper_first_refused
+#print axioms Zig.CondStartAnywhere.mem_ran
+#print axioms Zig.CondStartAnywhere.queue_not_empty
+#print axioms Zig.CondStartAnywhere.cond_starts
+#print axioms Zig.CondStartAnywhere.rwlock_starts
+#print axioms Zig.CondStartAnywhere.not_every_thread
+#print axioms Zig.CondStartAnywhere.start_own_key_refused
+#print axioms Zig.CondStartAnywhere.sleeper_first_refused

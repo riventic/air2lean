@@ -1,11 +1,11 @@
 import ThreadTuples.Proofs
 import ZigLean.Mem.Reuse
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.ThreadRest
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Thread.ThreadRest
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -24,7 +24,7 @@ and seven Runtime contracts are not changed or discharged merely by these names.
 
 namespace ThreadTuples.Nonvacuity
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 /-- Permanent per-item construction of the resources in the tuple grants. -/
 def makeZeroPair : MemM (Ptr × Ptr) := do

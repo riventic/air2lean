@@ -170,7 +170,7 @@ the write, dropping the unused read, and an ordinary repeatable `Zig.load` for t
 `check-device.sh --export DIR` re-exports with `$AIR2LEAN_ZIG_AIR` and requires the same
 translation. `writeAll` is translated and pinned, but has no theorem.
 
-**Device rules** (`ZigLean/Sep/Full/Device.lean`, `@[fsym]`; `docs/sep-full-state.md` §Environment
+**Device rules** (`ZigLean/Sep/Mem/Device.lean`, `@[fsym]`; `docs/sep-full-state.md` §Environment
 fragments). In the full-state logic the device state is an exclusive ghost component (maintainer
 decision 2026-11-25): `devOwn D` says the memory's device state (oracles and trace) is `D`, and
 only a device step changes it. The rules are stated once, for every declared device `d`, register
@@ -192,15 +192,15 @@ undeclared register, direction or template and a pointer into a model block have
 without `devOwn` no triple of a read exists (`tests/roadmap/sep-full/DeviceCX.lean`). There is no
 thread rule: a device access of a spawned thread is not modelled. A run gets `devOwn D` from the
 start memory with the device state `D` (`FTotalTriple.run_init_dev`, `initRes_holds_dev`,
-`ZigLean/Sep/Full/Init.lean`); `Holds.env` reads the final device state off the postcondition
+`ZigLean/Sep/Core/Init.lean`); `Holds.env` reads the final device state off the postcondition
 (`DeviceAsm/Proofs.lean`, `elapsed_start`). Library regression for every device:
 `tests/roadmap/sep-auto/SepAuto/Device.lean`. The run equations of `ZigLean/Mem/Device.lean` stay
 as run-level lemmas (the rules are proved from them).
 
 **What a triple says about a run.** From every `Mem.FSeq` memory that holds a resource and a
 frame without a device fragment, a device triple gives the returned value and the final device
-state (`FTotalTriple.run_dev`, `run_dev_val`, `ZigLean/Sep/Full/Device.lean`) and, with credits,
-the exact step count (`FTotalTriple.run_dev_ticks`, `run_dev_steps`, `ZigLean/Sep/Full/Cost.lean`).
+state (`FTotalTriple.run_dev`, `run_dev_val`, `ZigLean/Sep/Mem/Device.lean`) and, with credits,
+the exact step count (`FTotalTriple.run_dev_ticks`, `run_dev_steps`, `ZigLean/Sep/Core/Cost.lean`).
 The fixture states these as `elapsed_run`, `statusTwice_run`, `clearStatus_run`,
 `sendThenStatus_run`, `putc_run` and `putc_eventually_run`. A triple does not give a run equation
 over every memory that fixes the whole final memory: it says nothing about a memory that is not

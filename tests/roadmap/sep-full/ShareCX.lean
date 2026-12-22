@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.Extent
-import ZigLean.Sep.Full.Share
-import ZigLean.Sep.Full.ThreadStep
+import ZigLean.Sep.Core.Extent
+import ZigLean.Sep.Thread.Share
+import ZigLean.Sep.Thread.ThreadStep
 
 /-!
-# Read shares: regressions (`ZigLean/Sep/Full/Res.lean` §Read shares)
+# Read shares: regressions (`ZigLean/Sep/Core/Res.lean` §Read shares)
 
 1. `halves_read`: two halves of one cell compose (validly) and both read that cell.
 2. `disagree_invalid`: shares of two different cells of one byte do not compose, at any fractions.
@@ -18,9 +18,9 @@ import ZigLean.Sep.Full.ThreadStep
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.ShareCX
+namespace Zig.ShareCX
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-- **Two halves of one cell compose and read it.** -/
 theorem halves_read (c : FCell) :
@@ -49,7 +49,7 @@ theorem whole_excludes (c : FCell) {b : SCell} (hv : ((SCell.of c Frac.one).add 
     b.Empty :=
   hv.whole (by rw [SCell.of_self]; rfl)
 
-/-! ## Shared bytes (`ZigLean/Sep/Full/Share.lean`) -/
+/-! ## Shared bytes (`ZigLean/Sep/Thread/Share.lean`) -/
 
 variable {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
 
@@ -105,4 +105,4 @@ theorem share_no_store {T : Type} [Enc T] {a : Nat} {v : T} {q : Frac} {r : Res}
 #print axioms half_reads
 #print axioms share_no_store
 
-end Zig.Full.ShareCX
+end Zig.ShareCX

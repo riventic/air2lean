@@ -1036,7 +1036,7 @@ class Shapes(unittest.TestCase):
         self.assertEqual((data['classification'], data['reason'], data['source']['unspecified']), ('unsolved', 'search_exhausted', 0))
 
 
-# The queue contract `Zig.Full.QueueImpl` (ZigLean/Sep/Full/Queue.lean) of tests/roadmap/queue-adt, stated over the
+# The queue contract `Zig.QueueImpl` (ZigLean/Sep/Iface/Queue.lean) of tests/roadmap/queue-adt, stated over the
 # contents of the queue `p0` (its header) and of its buffer `p0_items`, before and after the call: the ring's
 # representation `QueueAdt.ring` (QueueAdt/Ring.lean; `window` of QueueAdt/Window.lean) and the shifting array's.
 RING = dict(

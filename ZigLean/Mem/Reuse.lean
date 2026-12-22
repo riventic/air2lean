@@ -19,7 +19,7 @@ pointer's provenance names, never an address. These are facts of the block primi
   to the freed block is still dangling.
 
 Every full-state triple holds under every placement and provenance mode
-(`FTriple.withPlacement`, `FTotalTriple.withPlacement` in `ZigLean/Sep/Full/Strength.lean`).
+(`FTriple.withPlacement`, `FTotalTriple.withPlacement` in `ZigLean/Sep/Core/Strength.lean`).
 
 The address-sensitive operations are separate: `@ptrFromInt` (`ptrFromAddr`) of an address that
 a dead and a reused block both cover gives a pointer with no provenance (`⟨none, n⟩`: its address,

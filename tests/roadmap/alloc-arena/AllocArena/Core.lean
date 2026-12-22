@@ -1,17 +1,17 @@
-import ZigLean.Sep.AllocSpec.Region
-import ZigLean.Sep.AllocSpec.Ops
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.Conc
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.AtomicRules
-import ZigLean.Sep.Full.Ghost
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.Reclaim
-import ZigLean.Sep.Full.ResetLedger
-import ZigLean.Sep.Full.Parts
-import ZigLean.Sep.Full.AutoAttr
-import ZigLean.Sep.Full.OwnedBound
-import ZigLean.Sep.Full.AutoClaims
+import ZigLean.Sep.Base.Region
+import ZigLean.Sep.Base.Ops
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Atomic.AtomicRules
+import ZigLean.Sep.Core.Ghost
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Alloc.Reclaim
+import ZigLean.Sep.Alloc.ResetLedger
+import ZigLean.Sep.Mem.Parts
+import ZigLean.Sep.Fsym.AutoAttr
+import ZigLean.Sep.Core.OwnedBound
+import ZigLean.Sep.Fsym.AutoClaims
 import ZigLean.Range
 
 /-!
@@ -33,9 +33,9 @@ The invariant and the proof are documented in `ArenaSpec.lean` and `docs/alloc-a
 
 namespace AllocArena.Core
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn
+open Zig Zig.Region Zig.FAssn
 
-/-! ## Owned cells (`Owns` and its lemmas: `ZigLean/Sep/Full/Reclaim.lean`) -/
+/-! ## Owned cells (`Owns` and its lemmas: `ZigLean/Sep/Alloc/Reclaim.lean`) -/
 
 /-- Two regions held separately in one block do not overlap. -/
 theorem region_apart {p q : Ptr} {b : BlockId} {A S A₂ S₂ : Nat} {K K₂ : BlockKind} {a a₂ : Nat}
@@ -294,7 +294,7 @@ theorem chain_owns {CI : Child} {free : Bool} {b : BlockId} {nd : NodeV}
 /-! The arena's fee for a grant is `epFee γ e φ` (`FAllocInv.fee`, `docs/sep-full-state.md` §The fee
 of a grant), a nonzero part of the epoch token of its ledger, and the arena keeps the receipt and
 the fee of each grant in `LedgerRcpts` (decision 1 of step 4, `docs/alloc-arena.md`): the reset
-ledger of `ZigLean/Sep/Full/ResetLedger.lean`, of which the arena is an instance (`ledger`). -/
+ledger of `ZigLean/Sep/Alloc/ResetLedger.lean`, of which the arena is an instance (`ledger`). -/
 
 /-- Shares (tagged `t`) that frees gave back, `n` pieces `f j = (block, fraction, bound)`: they
 belong to the blocks of the arena's nodes and go back to the child with the nodes. -/
@@ -395,7 +395,7 @@ def poolOn (b : BlockId) (n : Nat) (f : Nat → BlockId × Frac × Nat) : Rat :=
 `reset` gives every used node back to the child, whose `free` takes the node's whole region. The
 arena holds a node's buffer in pieces: the bytes that frees and shrinks leaked and the padding of
 `alloc` are junk, the outstanding grants' bytes are the clients', and the first node's unused tail
-is the arena's. So the junk is exactly a heap `jh` (`JunkAt`, `ZigLean/Sep/Full/Reclaim.lean`), and
+is the arena's. So the junk is exactly a heap `jh` (`JunkAt`, `ZigLean/Sep/Alloc/Reclaim.lean`), and
 every byte of a used node's buffer is in `jh`, in a grant, or in the first node's tail (`OV.Cov`).
 A reset with no outstanding grant turns the junk of each buffer back into a region
 (`EUpd.junkRegion`). -/
@@ -752,7 +752,7 @@ receipt (`LedgerRcpts`). `free` gives the share back against that receipt and ke
 untagged-by-`γ` share in its pool (`ledger_return`); a shrink weakens the share's bound
 (`ledger_shrink`); a growth in the first node takes back the part of the share the client gives,
 joins it into the node's and lends it again at the new end (`ledger_regrow`). These are the
-generic updates of the reset ledger (`ZigLean/Sep/Full/ResetLedger.lean`). -/
+generic updates of the reset ledger (`ZigLean/Sep/Alloc/ResetLedger.lean`). -/
 
 /-! ## The ends of `free` and `resize`
 
@@ -1151,7 +1151,7 @@ theorem resize_grow_upd {r : Bool} {v : FV} {wv : BitVec 64} (hv : v.Facts ctx s
     fun _ h => ?_) ?_
   · -- the new bytes' claim comes off the front of the tail's (`tailCl_join`)
     simp only [FV.R0, FV.xs, FV.F, FV.nS, FV.gA, FV.gT, relB, FAllocInv.relBytes,
-      if_neg (show ¬ n < s.len.toNat by omega), Full.emp_sep_eq, FV.cl] at h
+      if_neg (show ¬ n < s.len.toNat by omega), Zig.emp_sep_eq, FV.cl] at h
     exact of_eq (by
       simp only [FV.cl]
       rw [← tailCl_join (p := s.ptr) (lo := s.ptr.off.toNat + s.len.toNat) (hi := s.ptr.off.toNat + n)
@@ -1240,7 +1240,7 @@ theorem OV.body_gauth {CI : Child} {γ e : Nat} {ctx : Ptr} (w : OV) :
     w.body CI γ e ctx = ((gauthP γ e w.M CI.tag ⋆ LedgerRcpts γ e w.M) ⋆ w.bodyG CI γ e ctx) := by
   simp only [OV.body, OV.bodyG]; ac_rfl
 
-/-- **The arena is a reset ledger** (`ZigLean/Sep/Full/ResetLedger.lean`): its state is the
+/-- **The arena is a reset ledger** (`ZigLean/Sep/Alloc/ResetLedger.lean`): its state is the
 ledger's authority and receipts next to the rest of its resources (`OV.body_gauth`), its token
 names a grant of the ledger, its fee is a part of the epoch token, and a grant goes back by
 `grant_return`. -/
@@ -1908,7 +1908,7 @@ theorem cls_revoke {CI : Child} {γ e e' : Nat} {M : GMap} {w : OV} (he : e < e'
   | none =>
     simp only [OV.FirstFacts, hf] at hff
     simp only [OV.cls, FirstCl, hf, OV.nodes, hff.2.1, RestCl, FreeCl]
-    exact EUpd.of_imp fun _ h => sep_mono_right (fun _ x => of_eq (Full.emp_sep_eq _) x) h
+    exact EUpd.of_imp fun _ h => sep_mono_right (fun _ x => of_eq (Zig.emp_sep_eq _) x) h
   | some N =>
     simp only [OV.FirstFacts, hf] at hff
     simp only [OV.cls, FirstCl, hf, OV.nodes]

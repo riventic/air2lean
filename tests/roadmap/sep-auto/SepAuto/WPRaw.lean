@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # Raw memory steps of a `WP` walk: the caller's lemmas and the library's facts
@@ -10,7 +10,7 @@ name, and the atomic stores of every width, order and value type (engine ledger 
 wp-raw-walk-facts). Each has cases that must stay open.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace SepAuto.WPRaw
 

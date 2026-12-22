@@ -1,13 +1,13 @@
 import Proofs.Threadsync.WaitGroup.Group
 import Proofs.Threadsync.WaitGroup.Join
-import ZigLean.Sep.Full.ThreadGroup
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Std.ThreadGroup
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `threadsync.waitGroup`, once for every translation and every implementation
 
 `waitGroup` of `examples/threadsync` as a code structure (`ThreadWaitGroupCode`), as
-`ThreadHandoffCode` (`Proofs/Handoff/ThreadCode.lean`) is for its hand-off: the program's generated
+`ThreadHandoffCode` (`Proofs/Shared/Handoff/ThreadCode.lean`) is for its hand-off: the program's generated
 functions with their unfolding equations over a normal form (`taskFn`, `mainOf`), and the sync
 objects the code calls as contracts (`MutexImpl`, `WaitGroupImpl`). The walks (`task_wp`,
 `main_wp`) and the results (`run_spec`, `run_safe`) are stated once, for every instance: they use
@@ -16,14 +16,14 @@ unfold an implementation. An instance supplies a translation's names (its spawn 
 exits, the `Tally` value its `main` stores, whose bytes are `tally0`, and the `Tally`'s decoding,
 `Decodes`) and the code equations; it proves nothing about the protocol. The program's
 `Thread.WaitGroup` is an instance of the contract by `ThreadGroupCode.impl`
-(`ZigLean/Sep/Full/ThreadGroup.lean`).
+(`ZigLean/Sep/Std/ThreadGroup.lean`).
 
 The `Tally`: the group's state at 0, its event at 8, the mutex at 16 (contended value the
 mutex's: Linux `FutexImpl` 3, macOS `os_unfair_lock` 1), the counter at 20. The calls pass no
 `Io` (the contracts' `Io` argument is `⟨⟩`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 

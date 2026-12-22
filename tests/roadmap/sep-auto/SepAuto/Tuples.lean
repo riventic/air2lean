@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Typed
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Typed
 import ZigLean.Endian
 
 /-!
@@ -15,7 +15,7 @@ them (`tests/roadmap/tuple-memory`, whose generated accesses `Walk.lean` there w
 
 namespace SepAuto.Tuples
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-! ## Arities, offsets and byte orders -/
 

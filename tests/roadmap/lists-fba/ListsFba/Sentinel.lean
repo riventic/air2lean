@@ -22,7 +22,7 @@ for the list theorems (`ListsFba.Witness`):
 
 namespace ListsFba.Sentinel
 
-open Zig Zig.Full Zig.Witness Zig.Full.FAssn AllocFba.FBA ListsFba
+open Zig Zig.Witness Zig.FAssn AllocFba.FBA ListsFba
 
 /-- The environment of the sentinel program: the allocator's entries at `fns`, nothing elsewhere. -/
 instance ext : Interfaces.Sentinel.Ext where
@@ -55,7 +55,7 @@ theorem fba_spec (A1 A0 γ : Nat) :
     (fun s k n ra φ bs h1 h2 h3 h4 h5 =>
       (fthread_remap ctx (B A1 A0) γ 0 s k n ra φ bs h1 h2 h3 h4 h5).toPartial)
     (fun s k ra φ bs _ h2 h3 => (fthread_free ctx (B A1 A0) γ 0 s k ra φ bs h2 h3).toPartial.post
-      fun _ _ h => Full.sep_emp.mpr h))
+      fun _ _ h => Zig.sep_emp.mpr h))
 
 -- `make` of one item at program start (`make_admissible`).
 nonvacuity_witness Interfaces.SentinelSpec.make_spec := by

@@ -1,12 +1,12 @@
 import Proofs.Iogroup.Lock
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Sync.LockSteps
 import ZigLean.Conc.Share
 import ZigLean.Conc.SpawnLemmas
 import ZigLean.Conc.RunResult
 import ZigLean.Witness
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `groupCounter` over all schedules
@@ -20,8 +20,8 @@ schedule and every choice (`groupCounter_spec`), and no schedule gives an error
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`): the threads'
 parts are full-state resources (`FOwned`), a thread's `MemM` step is a thread triple
-(`FTTriple`), and the mutex is a lock that owns a resource (`ZigLean/Sep/Full/Lock.lean`). The
-client uses only the mutex contract (`MutexImpl`, `ZigLean/Sep/Full/Mutex.lean`): `lock` and
+(`FTTriple`), and the mutex is a lock that owns a resource (`ZigLean/Sep/Sync/Lock.lean`). The
+client uses only the mutex contract (`MutexImpl`, `ZigLean/Sep/Sync/Mutex.lean`): `lock` and
 `unlock` of this program's `Io.Mutex` are `ioMutex` (`Proofs/Iogroup/Lock.lean`). The mutex
 (bytes 16..20 of the `Counter`, block 0) owns the counter (bytes 20..24, `R`), whose value is the
 number of increments done. This file proves the rest:
@@ -44,7 +44,7 @@ number of increments done. This file proves the rest:
   then `main` takes the counter back (`FLock.Inv.take`) and reads 3.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Iogroup
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Iogroup
 
 namespace Iogroup.GroupCounter
 

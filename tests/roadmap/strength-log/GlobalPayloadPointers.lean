@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Model
 
 /-!
-Strength log of `tests/roadmap/global-payload-pointers/Model.lean` (`ZigLean/Sep/Full/Strength.lean`;
+Strength log of `tests/roadmap/global-payload-pointers/Model.lean` (`ZigLean/Sep/Core/Strength.lean`;
 deleted with the legacy logic): each migrated theorem gives back its legacy statement on every
 `Mem.FSeqPlain` memory (no stack budget, which the legacy logic does not have), for a size-free
 frame `R`.
@@ -11,7 +11,7 @@ Each statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/T
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn GlobalPayloads
+open Zig Zig.FAssn Zig.Assn GlobalPayloads
 
 namespace StrengthLog.GlobalPayloadPointers
 

@@ -1,6 +1,6 @@
 import MapAdt.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.MapIface
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.MapIface
 
 /-!
 # The clients of `map.zig`, for every implementation of the map contract (P04)
@@ -9,14 +9,14 @@ import ZigLean.Sep.Full.MapIface
 `getFn` and `putFn`. A call through `getFn` is the program's dispatch over its `get` functions
 (`Bits.get`, `Direct.get`) with the environment's (`Ext.call0`, premise EXT-05) for any other
 pointer: `Table.callOr getTable getEnv`. Each theorem assumes only the library's map contract
-(`ZigLean/Sep/Full/MapIface.lean`) of the two functions that the interface value `mp` reaches,
+(`ZigLean/Sep/Iface/MapIface.lean`) of the two functions that the interface value `mp` reaches,
 for a representation predicate `R` that is a parameter: the proofs see `R` as an opaque
 assertion, so they hold for every implementation, of the program or of the environment, and for
 every representation (the instances are in `Instances.lean`).
 -/
 
 namespace MapAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable [Ext]
 

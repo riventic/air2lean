@@ -1,13 +1,13 @@
 import Proofs.Lists.AllocInv
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Fields
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
 
 /-!
 # `examples/lists/lists.zig` for every allocator
@@ -52,7 +52,7 @@ block below, copied by `scripts/gen-integrity.py write-instances`).
 
 namespace Lists.Alloc
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Linked
+open Zig Zig.FAssn Lists.Open Lists.Linked
 
 -- BEGIN case instances
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
@@ -62,7 +62,7 @@ variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv T
 -- (the walk of Zig 0.14.1's `create` nests deeper than the default limit)
 set_option maxRecDepth 20000 in
 /-- `create`: its result slot is a stack local, so it needs room for it (`pushRoom`), in either
-stack mode (`Full/Room`). -/
+stack mode (`Core/Room`). -/
 theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
     (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ room κ k)
@@ -70,7 +70,7 @@ theorem create_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k)
       (fun r => I.own ⋆ (I.allocResult 3 16 φ r ⋆ vtR vtp fns.toList) ⋆ room κ k) := by
   fsym [CAllocSpec.alloc h]
 
--- the store of `next` at the start of the node's region (not a default rule, `Full/Region.lean`)
+-- the store of `next` at the start of the node's region (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 -- the 0.15.2 and 0.16.0 translations of `create` take longer to walk (`Proofs/Lists/Append.lean`);

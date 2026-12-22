@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Sync.LockSteps
 
 /-!
 # `fsym` applies a lock holder's step itself (`FLock.Fits.wp_hold`, ledger #70)
@@ -27,7 +27,7 @@ The holder-transfer walks use `wp_holdParts` for both directions of an arbitrary
 including its knowledge and ghost resources, alongside an actual owned-word load.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Full.FLock
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.FLock
 
 namespace SepAuto.WPHold
 

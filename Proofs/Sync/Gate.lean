@@ -1,4 +1,4 @@
-import Proofs.Gate.IoCode
+import Proofs.Sync.Gate.IoCode
 import Proofs.Sync.Cond
 import ZigLean.Conc.RunResult
 
@@ -14,9 +14,9 @@ signal wakes one, and `main`'s join of the other waits for good.
 
 The result is 2 under every schedule (`gatePair_spec`), and no schedule gives an error
 (`gatePair_safe`): no data race, no deadlock at a futex, no `unreachable`. Both are stated once,
-over the `Io` gate's code structure `IoGateCode` (`Proofs/Gate/IoCode.lean`: the walks of `main`
+over the `Io` gate's code structure `IoGateCode` (`Proofs/Sync/Gate/IoCode.lean`: the walks of `main`
 and the waiters and the results, for every translation and every implementation of the mutex and
-condition contracts; the protocol and its steps are `Proofs/Gate/`). This file gives the program's
+condition contracts; the protocol and its steps are `Proofs/Sync/Gate/`). This file gives the program's
 generated code as an instance (`code`: this translation's names, its code equations, and its
 `Io.Mutex` and `Io.Condition` as `Sync.ioMutex` and `Sync.ioCond`, translated from Zig's std code,
 0.16.0; the futex under them is the model). The broadcast's wake-up of both waiters is the
@@ -30,7 +30,7 @@ open: the partial results above say what a finished run returns and that no run 
 run finishes (register C14; fairness, C13).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Gate Sync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Gate Sync
 
 namespace Sync.Gate
 

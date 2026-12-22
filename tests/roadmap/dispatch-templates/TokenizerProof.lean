@@ -1,8 +1,8 @@
 import DispatchTokenizer
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Arr
-import ZigLean.Sep.Full.Tick
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Core.Tick
 
 /-!
 # Total correctness of a generated tokenizer state machine
@@ -13,7 +13,7 @@ by `check.sh` into the module `DispatchTokenizer` (namespace `Tok`). The loop is
 (countTokens.loop10 i4) countTokens.again10`, with the selector in the locals field
 `dispatchValue10`.
 
-The proof is in the full-state logic (`ZigLean/Sep/Full/Loop.lean`, walked by `fsym`):
+The proof is in the full-state logic (`ZigLean/Sep/Core/Loop.lean`, walked by `fsym`):
 
 * `isAlpha_step`/`isDigit_step`: the generated classifiers agree with `alpha`/`digit` on all 256
   bytes (kernel evaluation), as rules for `fsym`.
@@ -36,7 +36,7 @@ Its strength log (the legacy total triple on every `Mem.FSeqPlain` memory) is
 -/
 
 namespace Tok.Proof
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 def alpha (c : BitVec 8) : Bool :=
   (97 ≤ c.toNat && c.toNat ≤ 122) || (65 ≤ c.toNat && c.toNat ≤ 90) || c.toNat == 95

@@ -1,10 +1,10 @@
 import Proofs.Recursion.Gen
 import ZigLean.Witness
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.Slice
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Mem.Slice
+import ZigLean.Sep.Core.Witness
 
 /-!
 # Proofs about `examples/recursion/recursion.zig`
@@ -35,7 +35,7 @@ theorem succ_parity0 (k : Nat) : ((k + 1) % 2 == 0) = (k % 2 == 1) := by
 theorem succ_parity1 (k : Nat) : ((k + 1) % 2 == 1) = (k % 2 == 0) := by
   rcases Nat.mod_two_eq_zero_or_one k with h | h <;> simp [h, Nat.add_mod]
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A tag selects the generated member; both members take every 32-bit unsigned input. -/
 private abbrev ParityInvocation := Sum (BitVec 32) (BitVec 32)

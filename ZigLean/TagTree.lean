@@ -7,7 +7,7 @@ The translator emits the tree balanced over the sorted tags, so the term's depth
 elaboration and a lookup are logarithmic in the number of names, for every enum: every size, tag
 width and signedness, dense, sparse or unordered tags (`docs/generated-code.md` §Enums and
 unions). Proofs read a tree only through the lemmas below (`fsym`'s enum cases,
-`ZigLean/Sep/Full/Auto.lean`), never through its shape.
+`ZigLean/Sep/Fsym/Auto.lean`), never through its shape.
 -/
 
 namespace Zig

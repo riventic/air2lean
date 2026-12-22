@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Pure lemmas (`@[fsym]`, `docs/proof-automation.md`)
@@ -18,7 +18,7 @@ values of a function below `n`.
 
 namespace SepAuto.PureLemmas
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Every value of `f` below `n` is at most `n`. -/
 def Good (f : Nat → Nat) (n : Nat) : Prop := ∀ i, i < n → f i ≤ n

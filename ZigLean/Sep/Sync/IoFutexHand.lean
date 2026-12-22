@@ -1,0 +1,367 @@
+import ZigLean.Sep.Sync.IoFutex
+
+/-!
+# The hand model of `std.Io`'s futex slots as an `IoFutexImpl` (STD-05; transitional)
+
+The rows `Io.futexWait`, `Io.futexWaitUncancelable` and `Io.futexWake` (premise STD-05,
+`Air2Lean/StdModels.lean`) emit `Zig.futexWaitCancelableC`, `Zig.futexWaitC` and
+`Zig.futexWakeC` (`ZigLean/Conc/Call.lean`): one scheduler wait or wake at the word's private key,
+the cancelation check of `Mem.cancels` around the cancelable wait. `IoFutexImpl.hand` is that
+model as an instance of the contract (`ZigLean/Sep/Sync/IoFutex.lean`): `hand.waitC`,
+`hand.waitCancelableC` and `hand.wakeC` are the emitted calls (`futexWaitC_hand`,
+`futexWakeC_hand`), and each rule of the contract is proved from the scheduler's wait and wake
+(`Proto.Step` of `SyncOp.wait`/`.wake`), at the lock's word, at a word next to it and for a
+protocol that does not read the scheduler's state. Its cancelation state is `Mem.cancels`
+(`handPending`); it has no steps of its own beyond the scheduler's (`Admin` is empty).
+
+A program's code structure (`IoMutexCode`, `IoEventCode`, `IoCondCode`) takes this instance
+until `Io.Threaded`'s translated slots prove the contract; then this file, the rows and the
+premise are deleted (engine ledger row `s6-futex-hand-rows`, step E3). No client proof uses
+anything of this file but the instance.
+-/
+
+namespace Zig
+
+open Conc Proto FAssn
+
+namespace IoFutexImpl
+
+variable {Tgt : Type}
+
+/-- The hand model of `futexWaitUncancelable` (`Zig.futexWaitC`). -/
+def handWait (_ : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt Unit :=
+  discard (ConcM.sync (Tgt := Tgt) (.wait p e false))
+
+/-- The hand model of `futexWake` (`Zig.futexWakeC`). -/
+def handWake (_ : Io) (p : Ptr) (c : BitVec 32) : ConcM Tgt Unit :=
+  discard (ConcM.sync (Tgt := Tgt) (.wake p c.toNat))
+
+/-- The hand model of `futexWait` without a timeout (`Zig.futexWaitCancelableC`). -/
+def handWaitCancelable (io : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) :=
+  (futexWaitCancelableC io p e : CM Tgt Unit (Except ErrName Unit)).run' ()
+
+/-- The hand model's cancelation state: a request of the `Io` task `t` in `Mem.cancels`. -/
+def handPending (t : ThreadId) (m : Mem) : Prop := t ≠ 0 ∧ m.cancels.contains t = true
+
+variable {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
+
+/-- The hand wait: one stop at the scheduler's wait (as `WP.futexWaitC`). -/
+theorem wp_handWait {io : Io} {p : Ptr} {e : BitVec 32}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+        (P.strict = true → ∃ b m',
+          ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+        (∀ e₁, ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.error e₁) →
+          e₁.nativeStops) ∧
+        ∀ b m', ((Thread.futexWait p e false).run { m₁ with current := t }).run =
+            some (.ok (b, m')) →
+          if b then P.inv G₁ m' ∧ Q () G₁ { m₁ with current := t } k
+          else Q () G₁ m' k))
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWait io p e : ConcM Tgt Unit) Q G m n := by
+  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wait p e false)) Q G m n
+  refine WP.map (WP.sync (fun k hk => ?_) hcost)
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- The hand wake: one stop at the scheduler's wake at `p`'s private key (as `WP.futexWakeC`). -/
+theorem wp_handWake {io : Io} {p : Ptr} {c : BitVec 32}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
+        some (.ok ((), m')) → Q () G₁ m' k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWake io p c : ConcM Tgt Unit) Q G m n := by
+  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) Q G m n
+  refine WP.map (WP.sync (fun k hk => ?_) hcost)
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- A step of the thread model whose run is known and keeps the threads. -/
+private theorem wp_callMC_run {σ α : Type} {x : MemM α} {s : σ} {a₀ : α} {m' : Mem}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hx : (x.run m).run = some (.ok (a₀, m'))) (hth : m'.threads = m.threads)
+    (h : Q (a₀, s) G m' n) : P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n :=
+  WP.callMC (fun e he => by rw [hx] at he; cases he) (fun a m'' hr => by
+    rw [hx] at hr
+    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    exact ⟨by rw [hth], h⟩) (fun hn => by rw [hx] at hn; cases hn)
+
+/-- A change of `current` only is a scheduler step. -/
+theorem schedOnly_current (m : Mem) (u : ThreadId) : m.SchedOnly { m with current := u } :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+
+end IoFutexImpl
+
+namespace FLock
+
+open IoFutexImpl
+
+variable {Tgt : Type} {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+  {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+
+/-- The hand wait at the lock's word for `c` by thread `t` at `spin`: it goes to `wait` (no
+memory step, `Fits.toWait`), stops at the scheduler's wait and goes on at `spin`. -/
+theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : BitVec 32}
+    (he : e = BitVec.ofNat 32 L.c) (hg : L.ph g = .spin) (hok : ok g) (hi : P.inv (upd G t g) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWait io L.ptr e : ConcM Tgt Unit) Q G m n := by
+  subst he
+  have hgw : L.ph (L.set g .wait rnil) = .wait := L.ph_set _ _ _
+  have hokw : ok (L.set g .wait rnil) := (hP.ok_set _ _ _).mpr hok
+  have hgs : L.set (L.set g .wait rnil) .spin rnil = g := by
+    rw [L.set_set, ← hg, ← hP.held (by rw [hg]; decide) hi, L.set_self]
+  refine wp_handWait fun k hk => ⟨L.set g .wait rnil, hP.toWait hok hg hi, fun G₁ m₁ hg₁ hi₁ => ?_⟩
+  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
+  have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hgw]
+  have hok₁ : ok (G₁ t) := by rw [hg₁]; exact hokw
+  have hng : L.ph (G₁ t) ≠ .gone := by rw [hg₁, hgw]; decide
+  have hwo := hiL.w.wait_ok (e := BitVec.ofNat 32 L.c) (sh := false) hc1 (hiL.ht hng).1 hng
+  refine ⟨fun _ => hP.live hiL hU (by rw [hg₁]; exact hgw), fun hq => ⟨fun _ => hwo,
+    fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩
+  obtain ⟨hst, hb⟩ := hiL.w.wait hc1 hph hq hw
+  cases b
+  · simp only [Bool.false_eq_true, ↓reduceIte] at hb ⊢
+    have := hP.stepAt hg₁ hokw (LPh.next_of_eq hgw rfl) (fun h => nomatch hgw.symm.trans h)
+      (by rw [hgw]; decide) (by decide) hiL hU hst hb.2
+    rw [hgs] at this
+    exact h k (by omega) G₁ m' hb.1 this
+  · simp only [↓reduceIte] at hb ⊢
+    obtain ⟨hst', hcu', hl'⟩ := hiL.w.spurious hph hq
+    have := hP.stepAt hg₁ hokw (LPh.next_of_eq hgw rfl) (fun h => nomatch hgw.symm.trans h)
+      (by rw [hgw]; decide) (by decide) hiL hU hst' hl'
+    rw [hgs] at this
+    exact ⟨hP.stay hiL hU hok₁ hng (by rw [hg₁, hgw]; decide) (by rw [hg₁, hgw]; decide)
+        (by rw [hg₁, hgw]; nofun) hst (hiL.lstay hst hb),
+      h k (by omega) G₁ _ hcu' this⟩
+
+variable {A : γ → Prop} {W : Word 32 4}
+
+/-- The hand wait at a word next to the lock (`Fits.wordWaitStepTo` at its one stop): it goes on
+at `g` with the primitive's place `p`. -/
+theorem wp_handWaitWord (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
+    (p : K.Ph) {io : Io} {e : BitVec 32} (hg : L.ph g = .out) (hi : P.inv (upd G t g) m)
+    (hUa : ∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
+      U (upd G₁ t (L.set g .away rnil)) rX m₁)
+    (hlive : ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁)
+    (hUs : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
+      m₁.waiters.any (·.1 == t) = false →
+      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
+      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
+    (hUo : ∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
+        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
+          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
+      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M)
+    (hlva : A (L.set g .away rnil))
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      Q () G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWait io W.ptr e : ConcM Tgt Unit) Q G m n :=
+  wp_handWait fun k hk =>
+    ⟨L.set g .away rnil, hP.goAway hg hi (hUa G · m), fun G₁ m₁ hg₁ hi₁ =>
+      hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
+        (K' := fun _ G' m' => Q () G' m' k) (fun G₂ m' hc hi' => h k (by omega) G₂ m' hc hi')
+        hg₁ hi₁ hlva⟩
+
+/-- The hand wake at a word next to the lock: the scheduler's wake of `c` waiters at the word's
+key (`Word.Ok.keyAt`), which is at least `min c k` of the `k` there. -/
+theorem wp_handWakeWord (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
+    {io : Io} {c : BitVec 32} (hi : P.inv (upd G t g) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ rX m₁ (j : Nat) cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
+      Min.min c.toNat (Thread.waitersAt m₁.waiters (W.key m₁)) ≤ j →
+      ((Thread.futexWake (W.key m₁) j cs).run { m₁ with current := t }).run =
+        some (.ok ((), m')) → L.Inv G₁ rX m' → Q () G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWake io W.ptr c : ConcM Tgt Unit) Q G m n := by
+  refine wp_handWake fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ cs m' hw => ?_⟩
+  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
+  have hWo := (hW _ _ _ hU).1
+  have hL := hiL.wakeOff hWo hap hw
+  rw [Thread.futexWakePtr_eq (m := { m₁ with current := t }) hWo.keyAt] at hw
+  exact h k (by omega) G₁ rX m₁ c.toNat cs m' hg₁ hU hiL.w (Nat.min_le_left _ _) hw hL
+
+end FLock
+
+namespace IoFutexImpl
+
+variable {Tgt γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
+  {g : γ}
+
+/-- The scheduler's wait of `t` on its own word, for a protocol that does not read the
+scheduler's state (`Mem.SchedOnly`) and is kept by the kernel's recorded read of the word: it
+goes on with its ghost value; `K` is the continuation at its return. -/
+theorem stepSched {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hbytes : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v)
+    (hread : ∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+      m₁.access p 4 4 = pure (bid, blk, o) →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
+    {K : Unit → (ThreadId → γ) → Mem → Prop}
+    (hK : ∀ G₁ m', G₁ t = g → m'.current = t → P.inv G₁ m' → K () G₁ m')
+    {G₁ : ThreadId → γ} {m₁ : Mem} (hg₁ : G₁ t = g) (hi₁ : P.inv G₁ m₁) :
+    (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+      (P.strict = true → ∃ b m',
+        ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+      (∀ e₁, ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.error e₁) →
+        e₁.nativeStops) ∧
+      ∀ b m', ((Thread.futexWait p e false).run { m₁ with current := t }).run =
+          some (.ok (b, m')) →
+        if b then P.inv G₁ m' ∧ K () G₁ { m₁ with current := t } else K () G₁ m') := by
+  have hi₀ : P.inv G₁ { m₁ with current := t } := hkeep G₁ m₁ _ hg₁ hi₁ (schedOnly_current _ _)
+  obtain ⟨v, hv⟩ := hbytes G₁ m₁ hg₁ hi₁
+  have hns' : ¬ P.strict = true := by rw [hns]; decide
+  refine ⟨fun h => absurd h hns', fun _ => ⟨fun h => absurd h hns',
+    futexWait_native_of_curBytes (m := { m₁ with current := t }) hv, fun b m' hr => ?_⟩⟩
+  rcases futexWait_ok hr with ⟨-, rfl, rfl⟩ |
+    ⟨-, bid, blk, o, v', m₂, ha, hrec, -, ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩⟩
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    exact hK G₁ _ hg₁ rfl (hkeep G₁ _ _ hg₁ hi₀ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩)
+  · simp only [↓reduceIte]
+    have hI₂ := hread G₁ _ m₂ bid blk o hg₁ hi₀ rfl ha hrec
+    obtain ⟨-, rfl⟩ := recordAccess_ok hrec
+    exact ⟨hkeep G₁ _ _ hg₁ hI₂ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩,
+      hK G₁ _ hg₁ rfl hi₀⟩
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    have hI₂ := hread G₁ _ _ bid blk o hg₁ hi₀ rfl ha hrec
+    obtain ⟨-, rfl⟩ := recordAccess_ok hrec
+    exact hK G₁ _ hg₁ rfl hI₂
+
+/-- The hand wait for `waitSched_wp`'s protocols. -/
+theorem wp_handWaitSched {io : Io} {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
+    (hi : P.inv (upd G t g) m)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hbytes : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v)
+    (hread : ∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+      m₁.access p 4 4 = pure (bid, blk, o) →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWait io p e : ConcM Tgt Unit) Q G m n :=
+  wp_handWait fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ =>
+    stepSched hns hkeep hbytes hread (K := fun _ G' m' => Q () G' m' k)
+      (fun G₂ m' hg₂ hc hi' => h k (by omega) G₂ m' hc (by rw [← hg₂, upd_same]; exact hi'))
+      hg₁ hi₁⟩
+
+/-- `Thread.cancelPending`'s `true` at `m` is a pending request of the current thread. -/
+theorem pending_of (hc : m.current = t)
+    (h : (m.current != 0 && m.cancels.contains m.current) = true) : handPending t m := by
+  rw [hc] at h
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
+  exact h
+
+/-- The hand model's late cancelation check (`lateCancelC`) at a state of the invariant: it
+returns `ok`, or `error.Canceled` with the request pending there. -/
+theorem wp_handLateCancel (hc : m.current = t) (hi : P.inv (upd G t g) m)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    {Q : Except ErrName Unit × Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
+      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ handPending t m₀) →
+      Q (r, ()) G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((lateCancelC : CM Tgt Unit _).run ()) Q G m n := by
+  have hk' : ∀ G₁ m₁, P.inv (upd G₁ t g) m₁ → ∀ c,
+      P.inv (upd G₁ t g) { m₁ with cancels := c } := fun G₁ m₁ hi₁ c =>
+    hkeep _ m₁ _ (upd_self _ _ _) hi₁ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
+  unfold lateCancelC
+  simp only [StateT.run_bind]
+  refine WP.bind (wp_callMC_run (x := Thread.cancelPending) rfl rfl ?_)
+  dsimp only
+  split
+  · rename_i hpend
+    have hpd : handPending t m := pending_of hc hpend
+    simp only [StateT.run_bind]
+    refine WP.bind (WP.pickC fun k hk => ⟨g, hi, fun G₂ m₂ hg₂ hi₂ c _ => ?_⟩)
+    have hi₂' : P.inv (upd G₂ t g) { m₂ with current := t } := by
+      rw [← hg₂, upd_same]; exact hkeep _ _ _ hg₂ hi₂ (schedOnly_current _ _)
+    dsimp only
+    split
+    · simp only [StateT.run_bind]
+      refine WP.bind (wp_callMC_run (x := Thread.takeCancel) rfl rfl ?_)
+      exact WP.pure' (h k (by omega) _ G₂ _ rfl (hk' _ _ hi₂' _) (.inr ⟨rfl, G, m, hi, hpd⟩))
+    · exact WP.pure' (h k (by omega) _ G₂ _ rfl hi₂' (.inl rfl))
+  · exact WP.pure' (h n (Nat.le_refl _) _ G m hc hi (.inl rfl))
+
+/-- The hand cancelable wait for `waitCancelableSched_wp`'s protocols: a request pending at the
+call is delivered at once; else the scheduler's wait (`stepSched`), then the late check. -/
+theorem wp_handWaitCancelableSched {io : Io} {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
+    (hc : m.current = t) (hi : P.inv (upd G t g) m)
+    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hbytes : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v)
+    (hread : ∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+      m₁.access p 4 4 = pure (bid, blk, o) →
+      ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂)
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
+      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ handPending t m₀) →
+      Q r G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWaitCancelable io p e : ConcM Tgt (Except ErrName Unit)) Q G m n := by
+  show P.WP t ((·.1) <$> (futexWaitCancelableC io p e : CM Tgt Unit _).run ()) Q G m n
+  refine WP.map ?_
+  unfold futexWaitCancelableC
+  simp only [StateT.run_bind]
+  refine WP.bind (wp_callMC_run (x := Thread.cancelPending) rfl rfl ?_)
+  dsimp only
+  split
+  · rename_i hpend
+    simp only [StateT.run_bind]
+    refine WP.bind (wp_callMC_run (x := Thread.takeCancel) rfl rfl ?_)
+    exact WP.pure' (h n (Nat.le_refl _) _ G _ hc
+      (hkeep _ m _ (upd_self _ _ _) hi ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩)
+      (.inr ⟨rfl, G, m, hi, pending_of hc hpend⟩))
+  · simp only [StateT.run_bind]
+    refine WP.bind (WP.futexWaitC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ =>
+      stepSched hns hkeep hbytes hread
+        (K := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
+        (fun G₂ m' hg₂ hc' hi' => wp_handLateCancel hc' (by rw [← hg₂, upd_same]; exact hi')
+          hkeep (fun d hd => h d (by omega)) hcost) hg₁ hi₁⟩)
+
+/-- **The hand model is an `IoFutexImpl`** (STD-05; transitional, module doc). -/
+def hand : IoFutexImpl Tgt where
+  wait := handWait
+  waitCancelable := handWaitCancelable
+  wake := handWake
+  Pending := handPending
+  Admin _ _ _ := False
+  waitPre := anyPart
+  waitPre_plain _ _ _ := trivial
+  waitLock_wp _ hP hcost hc1 he _ hg hok _ hi h := FLock.wp_handWaitLock hP hc1 he hg hok hi h hcost
+  wakeLock_wp _ hP hcost hc _ hg hok hi h := FLock.wp_syncWakeOn hP hc hg hok hi h hcost
+  waitWord_wp _ p hP hW hap hcost hg _ _ hi _ _ _ hUa hlive hUs hUo _ hlva h :=
+    FLock.wp_handWaitWord hP hW hap p hg hi hUa hlive hUs hUo hlva h hcost
+  wakeWord_wp _ hP hW hap hcost _ hi h := FLock.wp_handWakeWord hP hW hap hi h hcost
+  waitSched_wp _ hcost hns _ hi hkeep _ hbytes hread h :=
+    wp_handWaitSched hns hi hkeep hbytes hread h hcost
+  waitCancelableSched_wp _ hcost hns hc hi hkeep _ hbytes hread h :=
+    wp_handWaitCancelableSched hns hc hi hkeep hbytes hread h hcost
+
+/-- The emitted `Zig.futexWaitC` is the hand instance's wait. -/
+@[simp] theorem futexWaitC_hand {σ α : Type} {w : Nat} [Packed α w] (io : Io) (p : Ptr) (e : α) :
+    (futexWaitC io p e : CM Tgt σ Unit) = (hand : IoFutexImpl Tgt).waitC io p e := rfl
+
+/-- The emitted `Zig.futexWakeC` is the hand instance's wake. -/
+@[simp] theorem futexWakeC_hand {σ : Type} (io : Io) (p : Ptr) (c : BitVec 32) :
+    (futexWakeC io p c : CM Tgt σ Unit) = (hand : IoFutexImpl Tgt).wakeC io p c := rfl
+
+end IoFutexImpl
+
+end Zig

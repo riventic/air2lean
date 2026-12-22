@@ -231,7 +231,7 @@ option 1 in effect, through the general model-handle mechanism instead of a per-
   misuses are `.illegal` where native is `signal9`
   ([aarch64-abi.md](../aarch64-abi.md#os_unfair_lock)).
 - The mutex contract is proved from these operations (`DarwinMutexCode.impl`,
-  `ZigLean/Sep/Full/ThreadMutex.lean`); client statements are unchanged.
+  `ZigLean/Sep/Std/ThreadMutex.lean`); client statements are unchanged.
 
 ## Not checked
 

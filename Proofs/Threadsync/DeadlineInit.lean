@@ -39,10 +39,10 @@ theorem dinit_eq [Zig.Os.HasEnv] : Thread_Futex_Deadline_init none = (pure dl0 :
   rfl
 
 /-- The futex code of this program's translation (`ThreadFutexCode`,
-`ZigLean/Sep/Full/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
+`ZigLean/Sep/Std/ThreadFutex.lean`): `Thread.Futex.wake` and `wait`, `debug.assert`, and
 `Thread.Futex.Deadline`'s `init` and `wait`, which `Thread.Condition` and `Thread.ResetEvent` call
 (`condCode`, `eventCode`). -/
-def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
+def futexCode [Zig.Os.HasEnv] : Zig.ThreadFutexCode Tgt where
   wake := Thread_Futex_wake
   FW := Futex.futexWait
   dassert := debug_assert
@@ -53,7 +53,7 @@ def futexCode [Zig.Os.HasEnv] : Zig.Full.ThreadFutexCode Tgt where
   dret := .ret
   dwait := Thread_Futex_Deadline_wait
   dwait_eq := ⟨_, _, fun _ _ _ => by
-    simp only [Thread_Futex_Deadline_wait, Zig.Full.ThreadFutexCode.dwaitOf, bind_assoc,
+    simp only [Thread_Futex_Deadline_wait, Zig.ThreadFutexCode.dwaitOf, bind_assoc,
       pure_bind, Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
 -- END case instances

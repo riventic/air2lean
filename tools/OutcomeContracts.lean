@@ -1,7 +1,7 @@
 import Lean
-import ZigLean.Sep.Full.Logic
-import ZigLean.Sep.Full.Conc
-import ZigLean.Sep.Full.Thread
+import ZigLean.Sep.Core.Logic
+import ZigLean.Sep.Core.Conc
+import ZigLean.Sep.Thread.Thread
 
 /-!
 Conservative outcome extraction from a kernel conclusion. This is claim tooling, not a
@@ -343,9 +343,9 @@ def peelComputation (e : Expr) : MetaM (Except String ComputationView) := withIn
 
 /-- The computation argument is shared by statement binding and outcome extraction. -/
 def computationArgument? (body : Expr) : Option Nat :=
-  if body.isAppOfArity ``Zig.Full.FTotalTriple 4 || body.isAppOfArity ``Zig.Full.FTTotalTriple 4 ||
-      body.isAppOfArity ``Zig.Full.FTriple 4 || body.isAppOfArity ``Zig.Full.FTTriple 4 then some 2
-  else if body.isAppOfArity ``Zig.Full.CTriple 5 then some 3
+  if body.isAppOfArity ``Zig.FTotalTriple 4 || body.isAppOfArity ``Zig.FTTotalTriple 4 ||
+      body.isAppOfArity ``Zig.FTriple 4 || body.isAppOfArity ``Zig.FTTriple 4 then some 2
+  else if body.isAppOfArity ``Zig.CTriple 5 then some 3
   else if body.isAppOfArity ``Eq 3 then some 1
   else none
 
@@ -380,7 +380,7 @@ def statementComputation (body : Expr) : MetaM (Except String ComputationView) :
     else
       let some layers := view.layers |
         return .error "computation has an unknown declared function effect"
-      let expected := if body.isAppOfArity ``Zig.Full.CTriple 5 then [] else [true]
+      let expected := if body.isAppOfArity ``Zig.CTriple 5 then [] else [true]
       unless layers == expected do
         return .error "triple computation does not expose its declared terminal effect"
     return .ok view) fun error => do
@@ -405,7 +405,7 @@ private def tripleOutcomes (body : Expr) (view : ComputationView) (typeIndex pos
     (total : Bool) (concurrent : Bool := false) : MetaM Json := do
   let post := body.getArg! postIndex
   let checks ← visitStateReturns 12 view.pairs (body.getArg! typeIndex) fun _ v => do
-    withLocalDeclD `resource (mkConst ``Zig.Full.Res) fun r =>
+    withLocalDeclD `resource (mkConst ``Zig.Res) fun r =>
       probe 64 v (mkApp2 post v r)
   let unexcluded := if total then #[] else #["divergence", "stack_overflow"]
   let result := outcomeResult checks unexcluded (if total then "all_outcomes" else "conditional_on_return")
@@ -463,11 +463,11 @@ def outcomeJson (body : Expr) (computationView : Option (Except String Computati
     match checked with
     | .error reason => return unsupportedOutcome reason
     | .ok view =>
-      if body.isAppOfArity ``Zig.Full.FTotalTriple 4 || body.isAppOfArity ``Zig.Full.FTTotalTriple 4 then
+      if body.isAppOfArity ``Zig.FTotalTriple 4 || body.isAppOfArity ``Zig.FTTotalTriple 4 then
         return ← tripleOutcomes body view 0 3 true
-      if body.isAppOfArity ``Zig.Full.FTriple 4 || body.isAppOfArity ``Zig.Full.FTTriple 4 then
+      if body.isAppOfArity ``Zig.FTriple 4 || body.isAppOfArity ``Zig.FTTriple 4 then
         return ← tripleOutcomes body view 0 3 false
-      if body.isAppOfArity ``Zig.Full.CTriple 5 then
+      if body.isAppOfArity ``Zig.CTriple 5 then
         return ← tripleOutcomes body view 1 4 false true
       if body.isAppOfArity ``Eq 3 then
         let lhs := body.getArg! 1

@@ -1,6 +1,6 @@
 import PageThread
 import Proofs.Lists.Client
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # Refuted clients of the memory-safety tutorial, over the translated `PageAllocator`
@@ -46,7 +46,7 @@ unchanged suffix as a list for that (`ZigLean/Mem/Basic.lean`, engine ledger #77
 
 namespace AllocTranslated.ListsPage
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness Lists.Open Lists.Alloc Lists.Client
+open Zig Zig.FAssn Zig.Witness Lists.Open Lists.Alloc Lists.Client
 
 /-! ## The clients -/
 
@@ -195,9 +195,9 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
     pre PageAlloc.ainv Frac.one vtp fns 1 r := by
   have e : pre PageAlloc.ainv Frac.one vtp fns 1 =
       (PageAlloc.own ⋆ ((FAssn.emp ⋆ FAssn.emp) ⋆ vtR vtp fns.toList) ⋆ plain) := rfl
-  rw [e, Full.sep_emp_eq, Full.emp_sep_eq]
+  rw [e, Zig.sep_emp_eq, Zig.emp_sep_eq]
   unfold PageAlloc.own
-  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Full.sep_emp.mpr h) h⟩
+  exact sep_ex.mpr ⟨none, sep_mono_left (fun _ h => Zig.sep_emp.mpr h) h⟩
 
 /-- **The precondition holds at program start**, under every placement: the hint word (`null`)
 as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
@@ -208,7 +208,7 @@ theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.on
     obtain ⟨hh, hg⟩ := initRes_holds_plain σ prog lo
     exact ⟨_, _, hh, hg⟩
   -- the program's other globals join the frame
-  rw [prog, globals_append, Full.sep_assoc_eq] at h
+  rw [prog, globals_append, Zig.sep_assoc_eq] at h
   have h := h.dropL
   simp only [globals, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, bs0_size, bs1_size,
@@ -229,8 +229,8 @@ theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.on
     (by ac_rfl)
   -- the hint word: an atomic
   have h := h.aptsE (v := (none : Option Ptr)) rfl (by simpa using h0) (by decide) bs0_size bs0_decode
-  exact (h.mono fun _ h => sep_mono_left (fun _ h => pre_intro (Full.sep_assoc h))
-    (Full.sep_assoc' (Full.sep_assoc' h))).frame
+  exact (h.mono fun _ h => sep_mono_left (fun _ h => pre_intro (Zig.sep_assoc h))
+    (Zig.sep_assoc' (Zig.sep_assoc' h))).frame
 
 /-! ## The runs, by the kernel -/
 

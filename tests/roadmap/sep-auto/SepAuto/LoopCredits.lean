@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Cost
 
 /-!
 # Loops with a second registered invariant, for the credit mode (`@[fsym_inv]`, P09)
@@ -22,7 +22,7 @@ returns `spent (n + 1)`.
 -/
 
 namespace SepAuto.LoopCredits
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 structure Locals where
   i : BitVec 32
@@ -175,7 +175,7 @@ def plainOnly.loop.credits.inv (p : Ptr) (n : BitVec 32) (v0 : BitVec 64) (s : L
   count.loop.inv p n v0 s
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 -- The claims below are quoted inside `run_tac`: unhygienic, so they name the example's variables.
 set_option hygiene false
 

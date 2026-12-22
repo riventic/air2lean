@@ -34,7 +34,7 @@ The counts are steps of the model (loop-body runs, SEM-05), not CPU time.
 -/
 
 namespace QueueAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 section Steps
 
@@ -368,7 +368,7 @@ theorem pushAll_exact_free :
         spent (ys.length + 1)) := by
   have h : FTotalTriple _ _ _ :=
     pushAll_exact S q C xs ys vs .total (.budget 0 0 0) 0 hlen hroom (Nat.le_of_eq hs)
-  simpa only [hz, Nat.add_zero, room_zero, Full.sep_emp_eq] using h
+  simpa only [hz, Nat.add_zero, room_zero, Zig.sep_emp_eq] using h
 
 theorem pushAll_total_free :
     FTotalTriple ((S.Rep q C xs ⋆ up (arr vs.ptr ys)) ⋆ plain) (pushAll q vs)
@@ -386,8 +386,8 @@ theorem pushAll_steps_free :
         SMatch m' (r'.heap ∪ rF.heap) (r'.gh.add rF.gh).share ∧
         (S.Rep q C (xs ++ ys) ⋆ up (arr vs.ptr ys)) r' ∧ m'.FSeq := by
   have h := pushAll_steps S q C xs ys vs (.budget 0 0 0) 0 hlen (Nat.le_of_eq hs) hh
-    (by simpa only [room_zero, Full.sep_emp_eq] using hl) hseq hc hroom
-  simpa only [hz, Nat.add_zero, room_zero, Full.sep_emp_eq] using h
+    (by simpa only [room_zero, Zig.sep_emp_eq] using hl) hseq hc hroom
+  simpa only [hz, Nat.add_zero, room_zero, Zig.sep_emp_eq] using h
 
 theorem pushAll_not_within_free (Q : BitVec 64 → FAssn) :
     ¬ FTotalTriple ((S.Rep q C xs ⋆ up (arr vs.ptr ys)) ⋆ credits ys.length) (pushAll q vs) Q :=

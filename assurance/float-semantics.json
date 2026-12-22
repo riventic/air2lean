@@ -7148,7 +7148,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Sep.Full.Try::Zig.Float.prefixDecode": {
+    "ZigLean.Sep.Mem.Try::Zig.Float.prefixDecode": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
@@ -7829,7 +7829,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Sep.Full.EncViews::Zig.BitRep.toBits_float": {
+    "ZigLean.Sep.Mem.EncViews::Zig.BitRep.toBits_float": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
@@ -7838,7 +7838,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Sep.Full.EncViews::Zig.BitRep.ofBits_float": {
+    "ZigLean.Sep.Mem.EncViews::Zig.BitRep.ofBits_float": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
@@ -7847,7 +7847,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Sep.Full.EncViews::Zig.BitRep.toBits_floatOf": {
+    "ZigLean.Sep.Mem.EncViews::Zig.BitRep.toBits_floatOf": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",
@@ -7856,7 +7856,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Sep.Full.EncViews::Zig.BitRep.ofBits_floatOf": {
+    "ZigLean.Sep.Mem.EncViews::Zig.BitRep.ofBits_floatOf": {
       "semantics": "abstract-spec",
       "targets": [
         "aarch64-linux",

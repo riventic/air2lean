@@ -68,8 +68,8 @@ from pathlib import Path
 root, fixtures = map(Path, sys.argv[1:])
 module = 'AssuranceAllDeclarations'
 fixture = root / (module + '.lean')
-fixture.write_text('''import ZigLean.Sep.Full.Triple
-import ZigLean.Sep.Full.Conc
+fixture.write_text('''import ZigLean.Sep.Core.Triple
+import ZigLean.Sep.Core.Conc
 namespace AssuranceAllDeclarations
 private def unusedHelper : Nat := 41
 def unusedValue : Nat := unusedHelper + 1
@@ -419,10 +419,10 @@ import theorem_universe
 
 out = Path(sys.argv[1])
 contexts = [
-    ('full-triple', ['ZigLean.Mem.Basic', 'ZigLean.Sep.Full.Triple'],
-     [('Zig.Full.Tame', 'ZigLean.Sep.Full.Triple', 'Zig.MemM')]),
-    ('full-thread-step', ['ZigLean.Sep.Full.ThreadStep'],
-     [('Zig.Full.RunFp', 'ZigLean.Sep.Full.ThreadStep', 'Zig.MemM')]),
+    ('full-triple', ['ZigLean.Mem.Basic', 'ZigLean.Sep.Core.Triple'],
+     [('Zig.Tame', 'ZigLean.Sep.Core.Triple', 'Zig.MemM')]),
+    ('full-thread-step', ['ZigLean.Sep.Thread.ThreadStep'],
+     [('Zig.RunFp', 'ZigLean.Sep.Thread.ThreadStep', 'Zig.MemM')]),
     ('lists-client', ['Proofs.Lists.Client'],
      [('Lists.Client.NoIllegal', 'Proofs.Lists.Client', 'Zig.ConcM'),
       ('Lists.Client.NoLeak', 'Proofs.Lists.Client', 'Zig.ConcM')]),

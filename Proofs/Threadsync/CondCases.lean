@@ -6,7 +6,7 @@ import Proofs.Threadsync.CondCode
 # `Thread.Condition`'s code in the threadsync golden cases
 
 Each instance supplies only its generated names and code equations to `ThreadCondCode`
-(`ZigLean/Sep/Full/ThreadCond.lean`), with its profile's own `Thread.Mutex`
+(`ZigLean/Sep/Std/ThreadCond.lean`), with its profile's own `Thread.Mutex`
 (`Proofs/Threadsync/MutexCases.lean`, `mutex`) and `Thread.Futex.wake`. 0.14.1 differs from
 0.15.2 (the public instance `Threadsync.condCode`, `Proofs/Threadsync/Cond.lean`) in the numbering
 of `FutexImpl.wait`'s inner loop (`loop108`, `.br107`, `.rep108`) and in the payload unwraps after
@@ -21,7 +21,7 @@ translation). Each case's `cond` is the contract (`CondImpl`) from the generic p
 mutex is `DarwinMutexCode`).
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 
@@ -29,7 +29,7 @@ open Threadsync.Gen.V0_14_1.H_6c696e7578
 
 -- BEGIN case instances source condition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -124,7 +124,7 @@ open Threadsync.Gen.V0_14_1.H_6c696e75782d61617263683634
 
 -- BEGIN case instances from condition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -219,7 +219,7 @@ open Threadsync.Gen.V0_15_2.H_6c696e7578
 
 -- BEGIN case instances from publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -314,7 +314,7 @@ open Threadsync.Gen.V0_15_2.H_6c696e75782d61617263683634
 
 -- BEGIN case instances from publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex
@@ -409,7 +409,7 @@ open Threadsync.Gen.V0_15_2.H_64617277696e
 
 -- BEGIN case instances from publicCondition
 /-- `Thread.Condition`'s code in this program's translation (`ThreadCondCode`,
-`ZigLean/Sep/Full/ThreadCond.lean`): its names and the equations of its functions. -/
+`ZigLean/Sep/Std/ThreadCond.lean`): its names and the equations of its functions. -/
 def condCode [Zig.Os.HasEnv] : ThreadCondCode Tgt where
   toThreadFutexCode := futexCode
   M := mutex

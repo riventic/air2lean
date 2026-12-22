@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Frame inference of `fsym` (`docs/proof-automation.md`)
@@ -13,7 +13,7 @@ command before its precondition is matched, and a framed total step stays total.
 
 namespace SepAuto.Frame
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 set_option linter.unusedVariables false
 

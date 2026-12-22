@@ -14,7 +14,7 @@ never unfold an implementation.
 namespace Zig
 namespace TwoLocksClient
 
-open Conc Conc.Proto Full Full.FAssn Full.TwoLock
+open Conc Conc.Proto Zig Zig.FAssn Zig.TwoLock
 
 /-- A generated function's frame: its locals, its exits and the generated match on them. -/
 structure Frame (Tgt α : Type) where

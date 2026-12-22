@@ -1,7 +1,7 @@
 import Counted.Inv
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Tick
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Core.Cost
 
 /-!
 # Translated counted loops with generated invariants, in the full-state logic
@@ -25,7 +25,7 @@ Two more shapes widen the family (S2c′): `pairAt` writes two items of an array
 -/
 
 namespace Counted.Proof
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `down` (`while (i > 0) : (i -= 1) acc.* += 3`) adds `3 * n` to `*acc`, under the premise that
 the sum fits. -/

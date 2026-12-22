@@ -1,12 +1,12 @@
 import Interfaces.Rnd
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
 
 /-!
 # `rnd.zig` for every `std.Random` (`docs/interfaces.md`, the second interface)
@@ -20,7 +20,7 @@ that the call runs, for any generator state `R`.
 
 namespace Interfaces.RndSpec
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Rnd
+open Zig Zig.FAssn Interfaces.Rnd
 
 variable [Ext]
 

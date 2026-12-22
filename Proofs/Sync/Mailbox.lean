@@ -13,7 +13,7 @@ every schedule (`mailbox_spec`) and no schedule gives an error (`mailbox_safe`):
 the message, no deadlock (the consumer may sleep at the condition before the producer posts).
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`). The client's
-code takes the semaphore as a `SemImpl` (`ZigLean/Sep/Full/Sem.lean`) and its proof uses only that
+code takes the semaphore as a `SemImpl` (`ZigLean/Sep/Sync/Sem.lean`) and its proof uses only that
 contract: `dispatch_spec` and `main_spec` (`Proofs/Sync/Mailbox/Main.lean`) hold for every
 implementation `I`, every value of its mutex (`Cfg`) and every translation's spawn targets and
 semaphore value. This file instantiates them with the public translation: its spawn target
@@ -33,7 +33,7 @@ Scope: one producer, one consumer, one message; at most one thread waits at the 
 No fairness or termination claim.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Sync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Sync
 
 namespace Sync.Mailbox
 

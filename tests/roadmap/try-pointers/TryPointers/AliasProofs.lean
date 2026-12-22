@@ -1,6 +1,6 @@
 import TryPointers.Gen
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Fsym.Auto
 
 /-! Whole-union memory rules for the actual retained generated `writeAlias`, `cleanup` and
 `coldPayload` definitions. Unlike `Proofs.lean` (tag/readable-byte ownership of `payload8` and
@@ -18,12 +18,12 @@ observe and what the cleanup paths write:
 
 The result value is captured before cleanup runs. Counter increments use `add_safe`, so each
 rule requires the counter to have room for its increments. The triples are total full-state
-ones, each proved by `fsym` on each shape of the union (`ZigLean/Sep/Full/Try.lean`); the error's
+ones, each proved by `fsym` on each shape of the union (`ZigLean/Sep/Mem/Try.lean`); the error's
 membership in the declared domain is the one side goal it leaves. -/
 
 open Zig
 open scoped Zig
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace TryPointersAliasProofs
 

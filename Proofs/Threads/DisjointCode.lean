@@ -2,12 +2,12 @@ import ZigLean
 import ZigLean.Simp
 import ZigLean.Conc.RunResult
 import ZigLean.Conc.Base.Lock
-import ZigLean.Sep.Full.ThreadOwned
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Witness
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Thread.ThreadOwned
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Witness
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `disjoint` over all schedules, once for every translation
@@ -41,7 +41,7 @@ joins.
   (`FOwned.join`), with the flag written.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threads.Disjoint
 

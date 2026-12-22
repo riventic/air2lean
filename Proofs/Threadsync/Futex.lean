@@ -1,5 +1,5 @@
 import Proofs.Threadsync.Gen
-import ZigLean.Sep.Full.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutex
 
 /-!
 # `Thread.Futex.wake` of `examples/threadsync` down to the OS wake (0.15.2, premise OSF-02)
@@ -13,7 +13,7 @@ their primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp
 - **Linux** (`LinuxImpl.wake`): `futex_3arg(ptr, WAKE | PRIVATE, @min(max_waiters, maxInt(i32)))`,
   so it wakes at most `min(max_waiters, 2^31 − 1)` threads; the count the kernel returns is not an
   errno (`errno_nonneg`), so the `else => unreachable` of std's `switch` is not reached. The walk
-  is `LinuxWakeCode.wake_wp` (`ZigLean/Sep/Full/ThreadFutex.lean`), once for every program; this
+  is `LinuxWakeCode.wake_wp` (`ZigLean/Sep/Std/ThreadFutex.lean`), once for every program; this
   file gives the program's code as its instance (`wakeCode`). The instance's proofs name no
   exit, block or `FUTEX_OP` of the translation, so the same text holds for 0.15.2 (`@min` and two
   casts, a packed `FUTEX_OP`) and 0.14.1 (`math.cast(i32, …) orelse maxInt(i32)`, the literal
@@ -21,12 +21,12 @@ their primitive at the OS wake (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp
   over its own translation.
 - **macOS** (`DarwinImpl.wake`): a loop of `__ulock_wake` with `COMPARE_AND_WAIT | NO_ERRNO`
   (and `WAKE_ALL` for more than one waiter), again after a spurious `EINTR`. The walk is
-  `DarwinWakeCode.wake_wp` (`ZigLean/Sep/Full/ThreadFutex.lean`), once for every program; the
+  `DarwinWakeCode.wake_wp` (`ZigLean/Sep/Std/ThreadFutex.lean`), once for every program; the
   0.15.2 macOS profile's instance (its locals, exits, `c.darwin.E` and the `UL` request
   `ul_bits`) is in `Proofs/Threadsync/FutexCases.lean`, over that profile's translation.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace Threadsync
 

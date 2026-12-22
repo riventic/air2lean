@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.Mmap
-import ZigLean.Sep.Full.Const
-import ZigLean.Sep.Full.AtomicPtr
-import ZigLean.Sep.Full.AutoRules
+import ZigLean.Sep.Os.Mmap
+import ZigLean.Sep.Core.Const
+import ZigLean.Sep.Atomic.AtomicPtr
+import ZigLean.Sep.Fsym.AutoRules
 
 /-!
 # The page allocator's invariant over full-state resources (both targets)
@@ -11,7 +11,7 @@ x86_64-linux, `PageSpecMacos.lean` for aarch64-macos; `PageAlloc.lean` and `Page
 with `alloc`), for a page size `P`. Only definitions: the proofs are the general symbolic
 executor `fsym`
 (`docs/proof-automation.md`), which walks the generated code down to the OS mapping primitives
-(`ZigLean/Sep/Full/Mmap.lean`, premise OSM-01).
+(`ZigLean/Sep/Os/Mmap.lean`, premise OSM-01).
 
 A grant of `n` bytes at `p` is the start of the live range of a mapping (kind `.mapped p.off`)
 that ends at the grant's page end (`S = p.off + alignUp n P`); addresses are page-aligned. The
@@ -33,7 +33,7 @@ token owns
 
 namespace AllocTranslated.PageTok
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The page allocator's token of a grant of `n` bytes at `p` (module doc). The allocator charges
 no fee (`FAllocInv.fee` is `emp`), so the token ignores it. -/
@@ -99,7 +99,7 @@ hint for null gives `fsym` no case split on it). -/
 @[fsym_drop] theorem HintKn_drop {P : Nat} {h : Option Ptr} {R : FAssn} :
     EUpd (HintKn P h ⋆ R) R :=
   match h with
-  | none => Auto.atom_eq (Zig.Full.emp_sep_eq R)
+  | none => Auto.atom_eq (Zig.emp_sep_eq R)
   | some _ => Auto.eupd_ex_pre fun _ => Auto.eupd_ex_pre fun _ =>
       Auto.eupd_pre_eq (sep_assoc_eq _ _ _) (Auto.eupd_lift_pre fun _ => Auto.known_drop)
 

@@ -93,10 +93,10 @@ translated Zig 0.16.0 std code. All four are full-state contracts, for every imp
 
 | Contract | Proved once by | Lock invariant / ownership transfer | Scope |
 |---|---|---|---|
-| `MutexImpl` (`ZigLean/Sep/Full/Mutex.lean`) | `Sync.ioMutex` (`Proofs/Sync/IoMutex.lean`) | `lock` moves the lock's resource to the holder; `unlock` moves it back | every protocol with the lock (`FLock.Fits`), any resource, any thread count |
-| `SemImpl` (`ZigLean/Sep/Full/Sem.lean`) | `Sync.ioSem` (`Proofs/Sync/IoSemaphore.lean`) | `post` moves a heap from the caller into the free permits' resource; `wait` moves one out | every protocol with the semaphore (`FSem.Fits`) |
-| `CondImpl` (`ZigLean/Sep/Full/Cond.lean`) | `Sync.ioCond` (`Proofs/Sync/Cond.lean`), `Threadsync.threadCond` (`Proofs/Threadsync/Cond.lean`) | `wait` gives the mutex's resource back and returns holding it again; the caller rechecks its predicate; `signal` posts a signal or finds every waiter served; `broadcast` finds every waiter registered before its call served | any number of waiters |
-| `RwLockImpl` (`ZigLean/Sep/Full/RwLockImpl.lean`) | `Sync.ioRwLock` (`Proofs/Sync/IoRwLock.lean`) | the rules of `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`, over the outer mutex (`MutexImpl`) and the semaphore (`SemImpl`) | every protocol with the lock (`FRw.Fits`) |
+| `MutexImpl` (`ZigLean/Sep/Sync/Mutex.lean`) | `Sync.ioMutex` (`Proofs/Sync/IoMutex.lean`) | `lock` moves the lock's resource to the holder; `unlock` moves it back | every protocol with the lock (`FLock.Fits`), any resource, any thread count |
+| `SemImpl` (`ZigLean/Sep/Sync/Sem.lean`) | `Sync.ioSem` (`Proofs/Sync/IoSemaphore.lean`) | `post` moves a heap from the caller into the free permits' resource; `wait` moves one out | every protocol with the semaphore (`FSem.Fits`) |
+| `CondImpl` (`ZigLean/Sep/Sync/Cond.lean`) | `Sync.ioCond` (`Proofs/Sync/Cond.lean`), `Threadsync.threadCond` (`Proofs/Threadsync/Cond.lean`) | `wait` gives the mutex's resource back and returns holding it again; the caller rechecks its predicate; `signal` posts a signal or finds every waiter served; `broadcast` finds every waiter registered before its call served | any number of waiters |
+| `RwLockImpl` (`ZigLean/Sep/Sync/RwLockImpl.lean`) | `Sync.ioRwLock` (`Proofs/Sync/IoRwLock.lean`) | the rules of `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`, over the outer mutex (`MutexImpl`) and the semaphore (`SemImpl`) | every protocol with the lock (`FRw.Fits`) |
 
 The legacy-protocol `MutexContract`, `SemContract` and `CondContract` (PR125) had no client left
 after SnapshotCache and Mailbox moved to the full-state contracts; they were removed (L12,
@@ -115,7 +115,7 @@ in Lean, not Zig exports; they call the translated std operations) are proved th
   `cache_spec` (result 10) and `cache_safe` quantify over every fuel and every oracle of
   `Sched.run`. The proof is in the full-state logic and holds for every mutex implementation
   with the contended value 2: it uses only the full-state mutex contract (`MutexImpl`,
-  `ZigLean/Sep/Full/Mutex.lean`) and `FLock.Fits`, and the final theorems instantiate it with
+  `ZigLean/Sep/Sync/Mutex.lean`) and `FLock.Fits`, and the final theorems instantiate it with
   `Sync.ioMutex`. A thread in the middle of an update runs no lock code (`ok`) and holds the
   mutex, so the holder `main` cannot observe it.
 - `Proofs/Sync/Mailbox.lean`: a producer owns the message cells from the spawn, writes

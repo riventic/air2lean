@@ -10,7 +10,7 @@ public module's, copied by `scripts/gen-integrity.py write-instances` and checke
 `scripts/gen-integrity.py instances`, which requires one block per Open case.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Linked
 

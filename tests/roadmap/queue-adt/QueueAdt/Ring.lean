@@ -1,7 +1,7 @@
 import QueueAdt.Gen
 import QueueAdt.Window
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Queue
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.Queue
 
 /-!
 # The ring buffer of `queue.zig` meets the queue contract (P04)
@@ -14,7 +14,7 @@ on, to 0 after the last cell.
 
 `ring q C xs` is the representation predicate: the header at `q` with a buffer of `C` cells
 `items`, and `xs` is the window of `len` cells from `head` (`QueueAdt.window`, wrap-around
-included). `ringQueue` proves the contract `Zig.Full.QueueImpl` (`ZigLean/Sep/Full/Queue.lean`)
+included). `ringQueue` proves the contract `Zig.QueueImpl` (`ZigLean/Sep/Iface/Queue.lean`)
 for the generated `Ring_push`, `Ring_pop` and `Ring_count`: each operation is one `fsym` walk of
 the generated code (no bounds check and no overflow check fails, it returns). The module supplies
 the invariant `ring` and its two updates at the returns (`fsym [pushed_upd v]`, `fsym
@@ -23,7 +23,7 @@ the invariant `ring` and its two updates at the returns (`fsym [pushed_upd v]`, 
 -/
 
 namespace QueueAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 abbrev ringHeader (buf : Ptr) (cap head len : BitVec 64) : Ring :=
   { items := { ptr := buf, len := cap }, head, len }

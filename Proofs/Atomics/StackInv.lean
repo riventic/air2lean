@@ -2,8 +2,8 @@ import ZigLean.Conc.RunResult
 import ZigLean.Conc.Base.WeakCas
 import ZigLean.Conc.Lemmas
 import ZigLean.Mem.Witness
-import ZigLean.Sep.Full.WPSteps
-import ZigLean.Sep.Full.WPSolo
+import ZigLean.Sep.Thread.WPSteps
+import ZigLean.Sep.Thread.WPSolo
 
 /-!
 # The lock-free stack of `examples/atomics`: the protocol, for every translation

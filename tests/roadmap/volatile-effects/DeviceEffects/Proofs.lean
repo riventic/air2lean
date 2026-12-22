@@ -1,6 +1,6 @@
 import DeviceEffects.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Cost
 
 /-!
 # Device-effect proofs on the generated UART driver (L13)
@@ -10,12 +10,12 @@ import ZigLean.Sep.Full.Cost
 full-state logic over the device state `devOwn D` (`docs/sep-full-state.md` §Device state), for
 every device state `D`: its oracle, and its trace so far. The device contract (premise DEV-01)
 is only that the device answers the reads that a theorem names. `fsym` walks the generated code
-with the library's device rules (`ZigLean/Sep/Full/Device.lean`), of which the `uart` contract
+with the library's device rules (`ZigLean/Sep/Mem/Device.lean`), of which the `uart` contract
 is an instance. The triples preserve framed resources. The exact run equations below also fix every other field.
 -/
 
 namespace DeviceEffectsProofs
-open Zig Zig.Full Zig.Full.FAssn DeviceEffects
+open Zig Zig.FAssn DeviceEffects
 
 /-- The register block's address (`uart.json`). -/
 abbrev base : Nat := 268435456

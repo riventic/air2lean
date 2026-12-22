@@ -1,6 +1,6 @@
 import QueueAdt.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Queue
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.Queue
 
 /-!
 # The ring with operations that push a stack block meets the queue contract (P04, P06)
@@ -8,7 +8,7 @@ import ZigLean.Sep.Full.Queue
 `Spill` of `queue.zig` is a third set of queue operations: `push` and `pop` pass the item through a
 local whose address the callee gets, so the generated code pushes a stack block (`Zig.allocStack 4
 4`), and they run the ring's own operations next to it. `spillQueue S` proves the contract
-`Zig.Full.QueueImpl` for them from **any** implementation `S` of the ring's operations: the
+`Zig.QueueImpl` for them from **any** implementation `S` of the ring's operations: the
 representation and the step counts are those of `S`, and each stack need is the block's charge
 plus the declared need of the operation it calls. So the two implementations `S` and `spillQueue
 S` have different needs, and a client of either (`QueueAdt/Clients.lean`) takes its need from the
@@ -20,7 +20,7 @@ charge back (`FTotalTriple.free_room`).
 -/
 
 namespace QueueAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count)
   (L : FLogic) (κ : StackPos) [L.Pushes κ] (k : Nat)

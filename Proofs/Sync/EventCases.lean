@@ -1,6 +1,6 @@
 import Proofs.Sync.Cases
-import ZigLean.Sep.Full.IoEvent
-import ZigLean.Sep.Full.IoFutexHand
+import ZigLean.Sep.Std.IoEvent
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # The event contract for the Sync golden cases
@@ -8,13 +8,13 @@ import ZigLean.Sep.Full.IoFutexHand
 `Io.Event`'s `waitUncancelable` and `set` in each golden case's translation
 (`Proofs/Sync/Gen/V0_17_1/H_6c696e7578/Gen.lean`, `Proofs/Sync/Gen/V0_16_0/H_6c696e7578/Gen.lean`,
 `Proofs/Sync/Gen/V0_16_0/H_64617277696e/Gen.lean`) are `Io.Event`'s code (`IoEventCode`,
-`ZigLean/Sep/Full/IoEvent.lean`), as the public translation's (`Proofs/Sync/Event.lean`): each
+`ZigLean/Sep/Std/IoEvent.lean`), as the public translation's (`Proofs/Sync/Event.lean`): each
 case gives its names and the unfolding equations, and its event contract is the structure's
 (`IoEventCode.impl`), for its client proofs (`Proofs/Sync/HandoffCases.lean`). No walk is
 repeated.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 

@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Alloc.Region
 
 /-!
-# `fsym` with the region library (`ZigLean/Sep/Full/Region.lean`)
+# `fsym` with the region library (`ZigLean/Sep/Alloc/Region.lean`)
 
 Library-only examples of the byte operations on regions that allocator wrappers run: the store
 of a sentinel item and its read-back, `@memset(_, undefined)` of a whole region, `@memcpy`
@@ -14,7 +14,7 @@ shape the translator generates.
 
 namespace SepAuto.Region
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable (p q : Ptr) (A S A' S' : Nat) (K K' : BlockKind)
 

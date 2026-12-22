@@ -3,8 +3,8 @@ import ZigLean.Conc.Detach
 /-!
 # Detached threads and handle ownership: run-level witnesses (C07)
 
-The all-schedules results are kernel theorems: `Proofs/Detach/Worker.lean` (a detached worker
-that owns and frees its heap buffer) and `Proofs/Detach/Transfer.lean` (a transferred handle
+The all-schedules results are kernel theorems: `Proofs/Models/Detach/Worker.lean` (a detached worker
+that owns and frees its heap buffer) and `Proofs/Models/Detach/Transfer.lean` (a transferred handle
 joined by its one owner), over the model rules of `ZigLean/Conc/Detach.lean`. This file pins,
 by kernel evaluation of `Sched.run` under concrete schedules, that the model rejects the misuses:
 

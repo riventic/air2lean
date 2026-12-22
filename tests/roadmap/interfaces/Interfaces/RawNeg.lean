@@ -1,12 +1,12 @@
 import Interfaces.RawSpec
-import ZigLean.Sep.Full.AllocStrict
+import ZigLean.Sep.Iface.AllocStrict
 
 /-!
 # A raw call outside the contract's preconditions has no specification (M04)
 
 Each theorem below refutes a statement of `Interfaces/RawSpec.lean` without one precondition of
 `CAllocSpec`: the statement does not hold for every allocator that meets the contract. The witness
-is one allocator family, the strict sink (`ZigLean/Sep/Full/AllocStrict.lean`: it meets the
+is one allocator family, the strict sink (`ZigLean/Sep/Iface/AllocStrict.lean`: it meets the
 contract, `ext_spec`, and a malformed call to it is `.illegal`), and the program-start memory, in
 which the statement's precondition holds (`FAllocInv.sink_start`) and the client's translated code
 runs into `.illegal` (the kernel runs it).
@@ -24,7 +24,7 @@ runs into `.illegal` (the kernel runs it).
 
 namespace Interfaces.RawNeg
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Raw Interfaces.RawSpec
+open Zig Zig.FAssn Interfaces.Raw Interfaces.RawSpec
 
 /-- The environment whose allocator at the sink's vtable is the strict sink. -/
 @[reducible] def ext (bad : Nat → Nat → Bool) : Ext where

@@ -178,7 +178,7 @@ same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on th
 code, from ENV-01 and the ENV-03 models only. No std function has a hand-written model. Each
 is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
-`ZigLean/Sep/Full/EnvHost.lean`; the loops' invariants are `@[fsym_inv]` definitions in the
+`ZigLean/Sep/Os/EnvHost.lean`; the loops' invariants are `@[fsym_inv]` definitions in the
 proof files (hand-written: no generator family covers them yet, engine-ledger row
 `env-host-resource`).
 

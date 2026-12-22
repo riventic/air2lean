@@ -27,7 +27,7 @@ theorem noRace_of_atomic {m : Mem} {b : BlockId} {o n : Nat} {k : AccessKind}
 
 /-- Option 0 of a read is the newest message: the first schedule of a search is the sequentially
 consistent one. -/
-theorem readOpts_zero (m : Mem) (li : Nat) (h : floorPos m li < (m.atomics[li]!).msgs.size) :
+theorem readOpts_zero_of_floor (m : Mem) (li : Nat) (h : floorPos m li < (m.atomics[li]!).msgs.size) :
     (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
   Conc.Proto.readOpts_newest (by omega)
 -- END case instances

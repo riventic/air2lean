@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoRules
+import ZigLean.Sep.Fsym.AutoRules
 
 /-!
 # The largest alignment of the translated `PageAllocator`'s grants (x86_64-linux), by Zig version

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import Proofs.Basic.Gen
 import Proofs.Pointers.Gen
 import Proofs.Errors.Gen
@@ -14,7 +14,7 @@ statements and the closing of the obligations.
 
 namespace VCExtract
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-! ## A contracted loop-free function receives complete obligations
 
@@ -160,7 +160,7 @@ theorem digitOrZero_contract (c : BitVec 8) :
 Here the walk discharges every obligation: overflow from `fits`, ownership and the heap
 postcondition by the planner.
 
-Each contract has a strength example (`ZigLean/Sep/Full/Strength.lean`): the legacy statement that
+Each contract has a strength example (`ZigLean/Sep/Core/Strength.lean`): the legacy statement that
 it replaces, on every `Mem.FSeqPlain` memory (the memories a run reaches, `Mem.init_fseq`, no
 stack budget), and total instead of partial. The examples are in
 `tests/roadmap/strength-log/Vcs.lean`. -/
@@ -273,7 +273,7 @@ end Memory
 /-! ## Loops request explicit invariants and variants; recursion needs a measure
 
 The walk guesses no invariant: it stops at a generated loop, which is left as the request. It is
-proved with the loop rules of `ZigLean/Sep/Full/Loop.lean` (`FTotalTriple.loop_ghost`,
+proved with the loop rules of `ZigLean/Sep/Core/Loop.lean` (`FTotalTriple.loop_ghost`,
 `FTriple.loop`) and then given to callers as a contract. -/
 
 /--

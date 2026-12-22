@@ -1,14 +1,14 @@
 import Proofs.Iogroup.Gen
-import ZigLean.Sep.Full.LockRules
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.IoFutexHand
+import ZigLean.Sep.Sync.LockRules
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # `fsym` on `Io.Mutex` (Zig 0.16.0's std code) as a mutex, in every protocol with the lock
 
 The generated `lockUncancelable` and `unlock` of `examples/iogroup` walked by `fsym`'s `WP`
-backend against the rules of a lock's code (`ZigLean/Sep/Full/LockRules.lean`) and of `std.Io`'s
+backend against the rules of a lock's code (`ZigLean/Sep/Sync/LockRules.lean`) and of `std.Io`'s
 futex slots (`IoFutexImpl`, at the program's hand instance `IoFutexImpl.hand`), for every
 protocol that has the lock (`FLock.Fits`): the statements of `Proofs/Iogroup/Lock.lean`
 (`codex/mig-sync-iogroup2`), whose proofs walk the same code by hand (`WP.bind`, `simp only`
@@ -16,7 +16,7 @@ normal forms, `rcases` of each stop's cases). Here the proofs name the lock's ru
 lock's states, the loop's invariant, and the `FLock` laws as simp terms; the walk is `fsym`'s.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Iogroup
+open Zig Zig.Conc Zig.Conc.Proto Zig.FLock Iogroup
 
 namespace SepAuto.WPMutex
 

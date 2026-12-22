@@ -65,7 +65,7 @@ def collectUses (env : Environment) (root : Name) (contracts relevant : NameSet)
           value.getUsedConstants.any relevant.contains
   let unboundResult (expr : Expr) : MetaM Bool := do
     let ty ← whnf (← inferType expr)
-    if ty.isAppOfArity `Zig.Full.FAllocSpec 4 || ty.isAppOfArity `Zig.Full.CAllocSpec 4 then
+    if ty.isAppOfArity `Zig.FAllocSpec 4 || ty.isAppOfArity `Zig.CAllocSpec 4 then
       if let some result ← ownResult.get then
         -- A foreign generic field can become concrete at a later named call. The named
         -- body's creation post authenticates only its exact own contract result.
@@ -76,7 +76,7 @@ def collectUses (env : Environment) (root : Name) (contracts relevant : NameSet)
         return !inv.isFVar && !inv.isBVar
     return false
   let checkConstructor (name : Name) (expr : Expr) : MetaM Unit := do
-    if name == `Zig.Full.FAllocSpec.mk || name == `Zig.Full.CAllocSpec.mk then
+    if name == `Zig.FAllocSpec.mk || name == `Zig.CAllocSpec.mk then
       match ← ownResult.get with
       | some result =>
         -- Definitional equality remains valid under every later actual substitution.

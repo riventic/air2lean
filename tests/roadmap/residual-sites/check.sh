@@ -10,7 +10,7 @@
 # Needs the translator and the imported modules; run it under scripts/build-guard.py.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
-lake build air2lean ZigLean.Sep.Full.AutoAll Proofs.Basic.Gen Proofs.Pointers.Gen
+lake build air2lean ZigLean.Sep.Fsym.AutoAll Proofs.Basic.Gen Proofs.Pointers.Gen
 out=$(mktemp "${TMPDIR:-/tmp}/air2lean-residual-sites.XXXXXX")
 trap 'rm -f "$out"' EXIT
 lake env lean tests/roadmap/residual-sites/Sites.lean > "$out" 2>&1 || { cat "$out"; exit 1; }

@@ -12,8 +12,8 @@
     python3 -B scripts/lean-deps.py --lean [LEAN-OPTION...] FILE.lean [ARG...]
 
 Prints the imports of the given `.lean` files (a directory: every `.lean` file below it) that are
-modules of this package's libraries (`lakefile.toml`; `import ZigLean.Sep.Full.Auto` with
-`ZigLean/Sep/Full/Auto.lean` present), one per line, sorted. Imports of other modules (Lean's own,
+modules of this package's libraries (`lakefile.toml`; `import ZigLean.Sep.Fsym.Auto` with
+`ZigLean/Sep/Fsym/Auto.lean` present), one per line, sorted. Imports of other modules (Lean's own,
 a fixture's own modules, generated files under a check's work directory) are left out. `--build`
 runs `lake build` on them instead (nothing if there are none). `--all` prints every target of the
 full build (`all_targets`; scripts/full-build.sh builds them).

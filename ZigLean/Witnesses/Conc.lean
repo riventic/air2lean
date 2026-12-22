@@ -3,7 +3,7 @@ import ZigLean.Conc.Total
 import ZigLean.Conc.Base.Word
 import ZigLean.Conc.Base.WeakCas
 import ZigLean.Conc.TimedCompare
-import ZigLean.Sep.Full.LockWord
+import ZigLean.Sep.Sync.LockWord
 
 /-!
 # Non-vacuity witnesses: concurrency protocol lemmas
@@ -51,10 +51,10 @@ nonvacuity_witness Total.countdown_run := ⟨⟨.any, .available⟩, 0, 0, fun _
 nonvacuity_witness Total.go_countdown :=
   ⟨⟨.any, .available⟩, 0, 0, 1, 0, #[], fun _ => 0, Nat.le_refl 0, Nat.le_refl 1, trivial⟩
 
-/-! ## Lock states and words (`ZigLean/Sep/Full/LockWord.lean`, `ZigLean/Conc/Base/Word.lean`) -/
+/-! ## Lock states and words (`ZigLean/Sep/Sync/LockWord.lean`, `ZigLean/Conc/Base/Word.lean`) -/
 
 /-- The states `0`, `1`, `3` of a `u32` mutex word. -/
-def statesU32 : Full.LockWord.States (BitVec 32) where
+def statesU32 : Zig.LockWord.States (BitVec 32) where
   unl := 0
   one := 1
   two := 3
@@ -69,9 +69,9 @@ def statesU32 : Full.LockWord.States (BitVec 32) where
   ne02 := by decide
   ne12 := by decide
 
-nonvacuity_witness Full.LockWord.States.dec0 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
-nonvacuity_witness Full.LockWord.States.dec1 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
-nonvacuity_witness Full.LockWord.States.dec2 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
+nonvacuity_witness Zig.LockWord.States.dec0 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
+nonvacuity_witness Zig.LockWord.States.dec1 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
+nonvacuity_witness Zig.LockWord.States.dec2 := ⟨BitVec 32, inferInstance, statesU32, trivial⟩
 
 nonvacuity_witness Word.enc_val := ⟨32, 4, ⟨0, 0, by decide⟩, 0, trivial⟩
 

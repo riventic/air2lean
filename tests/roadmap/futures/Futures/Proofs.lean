@@ -1,6 +1,6 @@
 import Futures.Gen
 import ZigLean.Conc.FutureLemmas
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # C08: `Io.Future` proofs over every schedule

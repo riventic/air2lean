@@ -1,5 +1,5 @@
 import ThreadLocals.Leak
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -12,7 +12,7 @@ Its strength-log comparison stays exact. This new initializer's actual FTTriple 
 own computed nonvacuity and liveness companions; none is inferred from a theorem's name.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 namespace ThreadLocals.LeakNonvacuity
 
@@ -41,7 +41,7 @@ theorem prepareSlot_spec :
   obtain ⟨ha, hs⟩ := sep_lift.mp hs
   rw [Leak.slot_undef] at hs
   refine ⟨b, A, sep_lift.mpr ⟨ha, ?_⟩⟩
-  rw [Full.sep_left_comm_eq]
+  rw [Zig.sep_left_comm_eq]
   exact ⟨rg, rs, hd, he, hg, hs⟩
 
 /-- The actual constructor returns the output-slot pointer required by the original program.

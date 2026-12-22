@@ -1,6 +1,6 @@
 import MapAdt.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.MapIface
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.MapIface
 
 /-!
 # `Direct` of `map.zig` meets the map contract (P04)
@@ -14,7 +14,7 @@ flags are stored in the translation's own `bool` encoding, which it names (`bool
 -/
 
 namespace MapAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The abstract map of the flags and values: the value of a key whose flag is set. -/
 def directAbs (flags : List Bool) (vals : List (BitVec 32)) (k : BitVec 8) : Option (BitVec 32) :=

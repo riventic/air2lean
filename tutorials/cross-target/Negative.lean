@@ -7,7 +7,7 @@ by changing the constant. -/
 
 namespace CrossTarget
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Threadsync.Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}

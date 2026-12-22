@@ -1,5 +1,5 @@
 import Proofs.Layout.Cases
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Simp
 
 /-!
@@ -17,7 +17,7 @@ instances), `Ctl`'s valid bytes (`decide`), `setMode`, the indirect calls (by ev
 #error-outcome-case).
 -/
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 namespace Layout.CaseContracts.V0_14_1.H_6c696e7578
 

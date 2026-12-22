@@ -5,7 +5,7 @@
     {
       "interface": "map.Map",
       "struct": "map.Map",
-      "contract": "Zig.Full.mapGetPre",
+      "contract": "Zig.mapGetPre",
       "premise": "EXT-05"
     }
   ]

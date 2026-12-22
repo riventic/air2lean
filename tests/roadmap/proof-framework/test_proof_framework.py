@@ -157,7 +157,7 @@ class Scan(unittest.TestCase):
     def test_legacy(self):
         self.assertEqual(pf.scan_file("A.lean", "theorem t : TTriple P c Q := h\n")[2], "names TTriple")
         # An import line is not a use of the name `Triple`; a Conc-cluster import is a legacy use.
-        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Full.Triple\ndef x := 1\n")[2])
+        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Core.Triple\ndef x := 1\n")[2])
         # `ZigLean/Sep` is the one logic's directory: a module there is not legacy by its name.
         for module in ("Triple", "Loop", "Block", "Try", "Cost", "Witness", "Mmap", "AllocSpec"):
             self.assertIsNone(pf.scan_file("A.lean", f"import ZigLean.Sep.{module}\ndef x := 1\n")[2])
@@ -165,7 +165,7 @@ class Scan(unittest.TestCase):
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.TlsLemmas\n")[2],
                          "imports ZigLean.Conc.TlsLemmas")
         self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Conc.Logic\n")[2])
-        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Full.Logic\n"
+        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Core.Logic\n"
                                                   "theorem t : FTriple P c Q := FTriple.ofTriple h\n"
                                                   "-- Triple\ndef s := \"Triple\"\n")[2])
 

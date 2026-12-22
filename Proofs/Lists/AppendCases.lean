@@ -17,7 +17,7 @@ Zig 0.14.1's std names the list `ArrayListAlignedUnmanaged`; the generator renam
 text's names for it (`STD_NAMES`).
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Lists.ArrayList
+open Zig Zig.FAssn Lists.ArrayList
 open Lists.Append (Growth)
 
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Append
@@ -89,7 +89,7 @@ theorem append_pos_cap :
     array_list_ArrayListAlignedUnmanaged_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
 
--- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
+-- the store of `v` at item `0` of a new buffer (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 theorem append_zero_cap :
     AppendZero env mem_Allocator.mk hdrVal growthCode.growTo array_list_ArrayListAlignedUnmanaged_u32_null_append := by
@@ -264,7 +264,7 @@ theorem append_pos_cap :
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
 
--- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
+-- the store of `v` at item `0` of a new buffer (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 theorem append_zero_cap :
     AppendZero env mem_Allocator.mk hdrVal growthCode.growTo array_list_Aligned_u32_null_append := by
@@ -439,7 +439,7 @@ theorem append_pos_cap :
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
 
--- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
+-- the store of `v` at item `0` of a new buffer (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 theorem append_zero_cap :
     AppendZero env mem_Allocator.mk hdrVal growthCode.growTo array_list_Aligned_u32_null_append := by
@@ -614,7 +614,7 @@ theorem append_pos_cap :
     array_list_Aligned_u32_null_ensureTotalCapacity
   fsym [precise_pos ctx vtp fns I e φ (_h := h), growStep]
 
--- the store of `v` at item `0` of a new buffer (not a default rule, `Full/Region.lean`)
+-- the store of `v` at item `0` of a new buffer (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0 in
 theorem append_zero_cap :
     AppendZero env mem_Allocator.mk hdrVal growthCode.growTo array_list_Aligned_u32_null_append := by
