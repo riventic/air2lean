@@ -424,19 +424,29 @@ Not proved yet, in order:
   words, runs `deinit`, stores the empty list heads and ends in the arena with no node at epoch
   `e + 1` (`own_empty`).
   **The retaining modes done** (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`,
-  each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both preserve
-  the arena's ownership contract, as `free_all` does (the postcondition is `own (e+1) ⋆ epTok`).
-  What they keep is only in the internal `loop66_ct`: every node goes back to the child except
-  at most one per list. The amount of retained capacity and its relation to the limit are NOT
-  stated: `Kept`'s `sz` is existential (open, engine-ledger row `arena-retained-capacity`). Their
+  each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both state the
+  capacity they keep. The arena's state names the capacity of each list (`ownC CI γ e ctx cu cf`:
+  `cu` the sum `capOf` of the used nodes' buffer sizes, `cf` the free list's, a ghost field `fc`
+  of the state; `own` is `∃ cu cf, ownC …`, `own_eq_ownC`). From `ownC … e … cu cf ⋆ epTok e`,
+  `retain_capacity` ends in `ownC … (e+1) … cu' cf' ⋆ epTok (e+1)` with `cu' ≤ cu`, `cf' ≤ cf`,
+  and `cu' = cu`, `cf' = cf` when it returns `true`. `retain_with_limit` with limit `l` keeps
+  `v0 = min l cu` for the used list and `v1 = min (l - v0) cf` for the free list, rounded down
+  to even (`std.mem.alignBackward(24 + v, 2)` is `24 + v - v % 2`): `cu' = v0 - v0 % 2`,
+  `cf' = v1 - v1 % 2` when it returns `true`, and at most `cu`, `cf` always
+  (`Code.RetainPost`). Every node size is even (`ownC_even`), so `retain_capacity` keeps the
+  exact capacity. When the child has no room for a list's new node, the result is `false` and
+  the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
   `countListCapacity` (`count_spec`: the sum `capOf` of a list's buffer sizes; its loop by
   induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
   per list (`chain_capOf_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
-  a list before its turn is `FreeList`, after it `KeptAt`): `loop78` gives every node but the
-  last back to the child (`loop78_ct`), and the last is kept: given back if the list's share of
+  a list before its turn is its nodes `nsu` or `nsf`, after it `KeptAt` with the list's share
+  `v` and capacity `capOf ns`, the kept size tied to the result `ok`): `loop78` gives every node
+  but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
+  capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
+  most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the
   child's `resize` (`CAllocSpec.resize_upTo`, the walk splitting on its released bytes' `if`), or replaced by a new node from
   the child's `alloc` (`CAllocSpec.alloc_upTo`; the old one given back, the new header's words
@@ -447,7 +457,8 @@ Not proved yet, in order:
   next node, which `fsym` folds from the node's parts (the stored size read back,
   `packedRoundTrip`; the regions relabelled and joined). The kept nodes are the arena at epoch
   `e + 1` (`own_kept`: the kept used node is the first used node with its whole buffer as the
-  tail, the kept free node the free list); a limit of `0` takes `free_all`'s path.
+  tail, the kept free node the free list; the arena's capacities are the kept buffers' sizes);
+  a limit of `0` takes `free_all`'s path (`own_emptyC`).
   **The child's fee** (coordinator decision 2026-10-13): the arena pays its child's fee for each
   node, so `own` keeps a reservoir of it, `Child.cown = CI.own ⋆ ∃ φc > 0, CI.fee φc`. The arena's
   creator supplies the reservoir; it is the arena's share of its child's fee. A node's fee is
@@ -512,12 +523,14 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   so no triple admits it. Natively a foreign free panics (`ArenaObstruction.foreign_free_panics`).
 * reset: `reset(.free_all)` keeps every other resource (`reset_free_all_frame`, any frame) and
   ends at the next epoch with no grant (`reset_free_all_spec`); `deinit` gives every node back to
-  the child (`deinit_ct`). The retaining modes preserve the same ownership contract
-  (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`): the postcondition is
-  `reset_free_all_spec`'s, the next epoch with no grant. The internal `loop66_ct` gives every
-  node back to the child except at most one per list, which is kept as it is, shrunk or grown
-  in place, or replaced. The amount of retained capacity and its relation to the limit are NOT
-  stated (open: engine-ledger row `arena-retained-capacity`).
+  the child (`deinit_ct`). The retaining modes end at the next epoch with no grant too and state
+  the capacity they keep (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`, over
+  `ownC`, the arena's state with the capacity `cu` of its used list and `cf` of its free list):
+  `retain_capacity` keeps exactly `cu` and `cf` when it returns `true`, and `retain_with_limit`
+  keeps each list's share of the limit rounded down to even (`v0 = min l cu`,
+  `v1 = min (l - v0) cf`; `v - v % 2` each); either keeps at most `cu` and `cf` always. Every
+  node goes back to the child except at most one per list, which is kept as it is, shrunk or
+  grown in place, or replaced (`loop66_ct`).
 * the production-style session client: pending. It is to be proved once over `FAllocSpec` and a
   reset ledger for every allocator, and is blocked on `alloc`: the stock arena meets `FAllocSpec`'s
   `alloc` for no child (O-E, O-B) and the patched arena's `alloc` is not proved yet.

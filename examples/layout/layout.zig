@@ -1,7 +1,7 @@
 //! M20: casts (`@intFromPtr`, `@ptrFromInt`, `@ptrCast`, `@constCast`, `@volatileCast`,
 //! `@alignCast`), `@fieldParentPtr`, `packed` and `extern` structs, function pointers, tagged,
-//! bare, `extern` and `packed` unions and error unions in memory, and a write to a `const`
-//! global.
+//! bare, `extern` and `packed` unions and error unions in memory, `noreturn` in memory (`?noreturn`,
+//! `E!noreturn`), and a write to a `const` global.
 
 pub const Point = struct {
     x: u32,
@@ -464,6 +464,65 @@ pub fn writeTable(i: usize, v: u32) u32 {
     return table[i];
 }
 
+/// A `?noreturn` field (`std.Io.Threaded.Thread.futex_waiter` off the parking-futex targets): it
+/// is always null and has no bytes, so it shares its offset with the field after it. 8 bytes.
+pub const Waiter = struct {
+    next: u32,
+    waiter: ?noreturn,
+    flag: u8,
+};
+
+/// Write all of `p.*`, then an `undefined` over the `?noreturn` field (no bytes), then read it
+/// back: `next +% flag`, or 1000 if `waiter` were not null.
+pub fn waiterInit(p: *Waiter, n: u32, f: u8) u32 {
+    p.* = .{ .next = n, .waiter = null, .flag = f };
+    p.waiter = undefined;
+    if (p.waiter) |_| return 1000;
+    return p.next +% p.flag;
+}
+
+/// Copy `src.*` to `dst.*` and return the copy's `flag` if its `waiter` is null (always).
+pub fn waiterCopy(dst: *Waiter, src: *const Waiter) u8 {
+    dst.* = src.*;
+    return if (dst.waiter == null) dst.flag else 0;
+}
+
+/// `??noreturn` is a flag byte (null or the inner null); `[3]?noreturn` has no bytes. 2 bytes.
+pub const Nest = struct {
+    x: ??noreturn,
+    w: [3]?noreturn,
+    y: u8,
+};
+
+/// Store the inner null (`inner`) or null in `p.x`, then read its flag: 2 for the inner null, 1
+/// for null, plus `p.y`.
+pub fn nestSet(p: *Nest, inner: bool) u8 {
+    p.x = if (inner) @as(?noreturn, null) else null;
+    p.w[1] = null;
+    return (if (p.x != null) @as(u8, 2) else 1) +% p.y;
+}
+
+pub const Failure = error{ Alpha, Beta };
+
+/// An error union whose payload is `noreturn` holds an error only: its error code (2 bytes),
+/// here at byte 4.
+pub const Failed = struct {
+    a: u32,
+    r: Failure!noreturn,
+};
+
+/// Store `error.Alpha` (`alpha`) or `error.Beta` in `p.r`, then read it back: 1 or 2, plus `p.a`.
+/// (`if (p.r) |_| … else |e| …` crashes Zig 0.15.2's Sema:
+/// docs/upstream/noreturn-error-union-capture.md; tests/roadmap/noreturn-memory has it for the
+/// other versions.)
+pub fn failedSet(p: *Failed, alpha: bool) u32 {
+    p.r = if (alpha) error.Alpha else error.Beta;
+    p.r catch |e| return p.a +% @as(u32, switch (e) {
+        error.Alpha => 1,
+        error.Beta => 2,
+    });
+}
+
 comptime {
     _ = &addrEq;
     _ = &ptrRoundTrip;
@@ -512,4 +571,8 @@ comptime {
     _ = &maskStore;
     _ = &maskCount;
     _ = &laneSet;
+    _ = &waiterInit;
+    _ = &waiterCopy;
+    _ = &nestSet;
+    _ = &failedSet;
 }

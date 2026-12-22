@@ -566,7 +566,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
   rw [C.unlock_eq, callOf]
   unfold osUnfairUnlockC
   fsym [WP.liftMem_pure (x := Thread.mutexOwnerCheck L.ptr) hrun rfl,
-    wp_unfairRelease hP hc, wp_wakeOn hP, threadFutexWakeC_eq,
+    wp_unfairRelease hP hc, wp_threadWakeOn hP,
     L.ph_set, L.set_set, hP.ok_set, C.FV.fin_ret]
 
 /-- **`Thread.Mutex` (`DarwinImpl`) is a mutex** (`MutexImpl`), in every program whose code it

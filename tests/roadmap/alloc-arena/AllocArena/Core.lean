@@ -240,6 +240,40 @@ theorem freeList_none (CI : Child) : FreeList CI none = emp := by
     | cons nd ns => obtain ⟨_, _, -, -, h, -⟩ := h; exact h.1.elim
   · intro h; exact ⟨[], sep_emp.mpr h⟩
 
+/-- The buffer sizes of a list's nodes: its capacity, what `countListCapacity` sums. -/
+def capOf (ns : List NodeV) : Nat := (ns.map fun nd => nd.sz - 24).sum
+
+@[simp, fsym_arith] theorem capOf_nil : capOf [] = 0 := rfl
+
+@[simp, fsym_arith] theorem capOf_cons (nd : NodeV) (ns : List NodeV) :
+    capOf (nd :: ns) = (nd.sz - 24) + capOf ns := by
+  simp [capOf]
+
+/-- A node keeps its size when the arena keeps its whole share. -/
+@[simp, fsym_arith] theorem capOf_map_full (ns : List NodeV) : capOf (ns.map NodeV.full) = capOf ns := by
+  induction ns with
+  | nil => rfl
+  | cons nd ns ih => simp only [List.map_cons, capOf_cons, ih, NodeV.full]
+
+theorem capOf_le : ∀ ns : List NodeV, capOf ns ≤ (ns.map NodeV.sz).sum
+  | [] => Nat.le_refl _
+  | nd :: ns => by simp only [capOf_cons, List.map_cons, List.sum_cons]; have := capOf_le ns; omega
+
+/-- **The free list with its capacity** `c` (`capOf` of its nodes): the arena's state names it
+(`OV.fc`), so a statement can say what capacity `reset`'s retaining modes keep. -/
+def FreeListC (CI : Child) (fl : Option Ptr) (c : Nat) : FAssn :=
+  FAssn.ex fun ns => ⟪capOf ns = c⟫ ⋆ (Chain CI true (ns.map NodeV.full) fl ⋆ FreeCl CI ns)
+
+theorem FreeListC.freeList {CI : Child} {fl : Option Ptr} {c : Nat} {r : Res}
+    (h : FreeListC CI fl c r) : FreeList CI fl r := by
+  obtain ⟨ns, h⟩ := h
+  exact ⟨ns, (sep_lift.mp h).2⟩
+
+theorem freeListC_none (CI : Child) : FreeListC CI none 0 = emp := by
+  funext r; apply propext; constructor
+  · intro h; rw [← freeList_none CI]; exact h.freeList
+  · intro h; exact ⟨[], sep_lift.mpr ⟨rfl, sep_emp.mpr h⟩⟩
+
 theorem encode_nxt_size (nxt : Option Ptr) : (Enc.encode nxt).size = 8 := LawfulEnc.size_encode nxt
 
 /-- The `next` word of every node of a chain is owned, with the node's labels. -/
@@ -280,7 +314,8 @@ theorem pool_add {t : STag} {b : BlockId} {q : Frac} {k : Nat} {n : Nat}
 /-- The arena's variables: the struct's labels (`Ac`, `Sc`, `Kc`; its first 16 bytes are the
 child allocator's, `Child.bytes`), the lists' heads, the grant map `M` (no grant at an id `≥ mN`), the first node (`nxt`, `A`, `S`, `K`,
 `sz`, `ei`, `tail`, the token's fraction `qn` and the kept share `qh`; unused without one), the
-used nodes after it (`rest`), the pool (`pn` pieces `pf`) and the junk's heap `jh`. -/
+used nodes after it (`rest`), the pool (`pn` pieces `pf`), the junk's heap `jh` and the free
+list's capacity `fc` (`FreeListC`). -/
 structure OV where
   Ac : Nat
   Sc : Nat
@@ -302,6 +337,7 @@ structure OV where
   pn : Nat
   pf : Nat → BlockId × Frac × Nat
   jh : Heap
+  fc : Nat
 
 /-- The first node at `N`, as a node. -/
 def OV.node (w : OV) (N : Ptr) : NodeV := ⟨N, w.A, w.S, w.K, w.sz, w.qn, w.qh⟩
@@ -518,7 +554,7 @@ pool, the nodes, and the used nodes' claims. -/
 def OV.body (CI : Child) (γ e : Nat) (ctx : Ptr) (w : OV) : FAssn :=
   (up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆ aptsE (ctx.add 24) w.fl ⋆
     gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆
-    UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl) ⋆ w.cls CI γ e
+    UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc) ⋆ w.cls CI γ e
 
 /-- The arena's state (module doc). -/
 def own (CI : Child) (γ e : Nat) (ctx : Ptr) : FAssn :=
@@ -596,7 +632,7 @@ def FV.nS (v : FV) : FAssn :=
 /-- What the entries do not touch. -/
 def FV.F (v : FV) : FAssn :=
   wpts v.N (BitVec.ofNat 64 v.w.sz) ⋆ v.nS CI ⋆ aptsE (ctx.add 24) v.w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆
-    UsedRest CI v.w.rest v.w.nxt ⋆ FreeList CI v.w.fl
+    UsedRest CI v.w.rest v.w.nxt ⋆ FreeListC CI v.w.fl v.w.fc
 /-- The claims of the used nodes: the first node's (`NodeCl`, `TailCl`) and the others'. -/
 def FV.cl (v : FV) (ei : Nat) : FAssn :=
   NodeCl CI γ e v.N v.w.sz ⋆ TailCl γ e v.N ei v.w.sz ⋆ RestCl CI γ e v.w.rest
@@ -1110,7 +1146,7 @@ theorem resize_grow_upd {r : Bool} {v : FV} {wv : BitVec 64} (hv : v.Facts ctx s
       (Pool CI.tag v.w.pn v.w.pf ⋆ wpts (v.N.add 8) (BitVec.ofNat 64 (v.w.ei + (n - s.len.toNat))) ⋆
         v.uW ctx ⋆ v.nR ⋆ v.cR CI ctx ⋆ v.tR v.w.ei v.w.tail ⋆ JunkAt v.w.jh ⋆ wpts v.N (BitVec.ofNat 64 v.w.sz) ⋆
         CI.ntok v.N v.w.sz 3 v.w.A v.w.S v.w.K v.w.qn ⋆ aptsE (ctx.add 24) v.w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆
-        UsedRest CI v.w.rest v.w.nxt ⋆ FreeList CI v.w.fl ⋆ pclaim s.ptr (s.ptr.off.toNat + s.len.toNat) (s.ptr.off.toNat + n) (some (γ, e)) ⋆
+        UsedRest CI v.w.rest v.w.nxt ⋆ FreeListC CI v.w.fl v.w.fc ⋆ pclaim s.ptr (s.ptr.off.toNat + s.len.toNat) (s.ptr.off.toNat + n) (some (γ, e)) ⋆
         v.cl CI γ e (v.w.ei + (n - s.len.toNat))))
     fun _ h => ?_) ?_
   · -- the new bytes' claim comes off the front of the tail's (`tailCl_join`)
@@ -1138,7 +1174,7 @@ theorem resize_grow_upd {r : Bool} {v : FV} {wv : BitVec 64} (hv : v.Facts ctx s
       (Pool CI.tag v.w.pn v.w.pf ⋆ wpts (v.N.add 8) (BitVec.ofNat 64 (v.w.ei + (n - s.len.toNat))) ⋆
         v.uW ctx ⋆ v.nR ⋆ v.cR CI ctx ⋆ JunkAt v.w.jh ⋆ wpts v.N (BitVec.ofNat 64 v.w.sz) ⋆
         CI.ntok v.N v.w.sz 3 v.w.A v.w.S v.w.K v.w.qn ⋆ aptsE (ctx.add 24) v.w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆
-        UsedRest CI v.w.rest v.w.nxt ⋆ FreeList CI v.w.fl ⋆ pclaim s.ptr (s.ptr.off.toNat + s.len.toNat) (s.ptr.off.toNat + n) (some (γ, e)) ⋆
+        UsedRest CI v.w.rest v.w.nxt ⋆ FreeListC CI v.w.fl v.w.fc ⋆ pclaim s.ptr (s.ptr.off.toNat + s.len.toNat) (s.ptr.off.toNat + n) (some (γ, e)) ⋆
         v.cl CI γ e (v.w.ei + (n - s.len.toNat))))) (by ac_rfl) h
   have h := sep_mono_left (Q := up (regionIn (v.N.add (24 + (v.w.ei : Int))) v.w.A v.w.S v.w.K 1
       (v.w.tail.extract 0 (n - s.len.toNat))) ⋆ up (regionIn ((v.N.add (24 + (v.w.ei : Int))).add
@@ -1198,7 +1234,7 @@ theorem grant_return (CI : Child) (γ e : Nat) (ctx : Ptr) (s : Slice) (k : Nat)
 def OV.bodyG (CI : Child) (γ e : Nat) (ctx : Ptr) (w : OV) : FAssn :=
   up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆ aptsE (ctx.add 24) w.fl ⋆
     CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆
-    UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl ⋆ w.cls CI γ e
+    UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc ⋆ w.cls CI γ e
 
 theorem OV.body_gauth {CI : Child} {γ e : Nat} {ctx : Ptr} (w : OV) :
     w.body CI γ e ctx = ((gauthP γ e w.M CI.tag ⋆ LedgerRcpts γ e w.M) ⋆ w.bodyG CI γ e ctx) := by
@@ -1275,7 +1311,7 @@ theorem granted_in_node (CI : Child) (γ e : Nat) (ctx p : Ptr) {k : Nat} {φ : 
         pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e))) ⋆
       up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) w.first ⋆ aptsE (ctx.add 24) w.fl ⋆
       CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆
-      FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl ⋆ w.cls CI γ e))
+      FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc ⋆ w.cls CI γ e))
       (by simp only [OV.body]; ac_rfl) hg
     obtain ⟨r₁, r₂, -, rfl, h1, -⟩ := hg'
     exact gfrag_mem h1 (Ghost.Ok.assoc.mp hh.ghost.1)
@@ -1296,7 +1332,7 @@ def OV.bodyE (CI : Child) (γ e : Nat) (ctx : Ptr) (w : OV) (N : Ptr) : FAssn :=
     gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆
     wpts N (BitVec.ofNat 64 w.sz) ⋆ up (regionIn (N.add 16) w.A w.S w.K 8 (Enc.encode w.nxt)) ⋆
     (CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ pshare N w.qh (N.off.toNat + w.sz) CI.tag) ⋆
-    up (regionIn (N.add (24 + w.ei)) w.A w.S w.K 1 w.tail) ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    up (regionIn (N.add (24 + w.ei)) w.A w.S w.K 1 w.tail) ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
 
 theorem OV.body_split {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} {N : Ptr}
     (hfirst : w.first = some N) :
@@ -1379,7 +1415,7 @@ theorem alloc_carve_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} {N : Ptr}
     Pool CI.tag w.pn w.pf ⋆
     wpts N (BitVec.ofNat 64 w.sz) ⋆ up (regionIn (N.add 16) w.A w.S w.K 8 (Enc.encode w.nxt)) ⋆
     CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ up (regionIn (N.add (24 + ((ai + n : Nat) : Int))) w.A w.S w.K 1 t2) ⋆
-    UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
   let G0 : FAssn := gauthP γ e w.M CI.tag ⋆ (pshare N w.qh (N.off.toNat + w.sz) CI.tag ⋆ LedgerRcpts γ e w.M)
   -- the padding joins the junk
   have himp : ∀ r, (wpts (N.add 8) (BitVec.ofNat 64 (ai + n)) ⋆ w.bodyE CI γ e ctx N) r →
@@ -1392,7 +1428,7 @@ theorem alloc_carve_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} {N : Ptr}
       up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (some N) ⋆ aptsE (ctx.add 24) w.fl ⋆
       gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆
       wpts N (BitVec.ofNat 64 w.sz) ⋆ up (regionIn (N.add 16) w.A w.S w.K 8 (Enc.encode w.nxt)) ⋆
-      CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl)))) (by ac_rfl) h
+      CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc)))) (by ac_rfl) h
     have h := sep_mono_left (fun r x => htsplit r x) h
     have h := of_eq (Q := (up (regionIn (N.add (24 + w.ei)) w.A w.S w.K 1 (w.tail.extract 0 (ai - w.ei))) ⋆
       JunkAt w.jh) ⋆ (pshare N w.qh (N.off.toNat + w.sz) CI.tag ⋆ (up (regionIn (N.add (24 + ai)) w.A w.S w.K (2 ^ k) bs) ⋆
@@ -1400,7 +1436,7 @@ theorem alloc_carve_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} {N : Ptr}
       up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (some N) ⋆ aptsE (ctx.add 24) w.fl ⋆
       gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆
       wpts N (BitVec.ofNat 64 w.sz) ⋆ up (regionIn (N.add 16) w.A w.S w.K 8 (Enc.encode w.nxt)) ⋆
-      CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl)))) (by ac_rfl) h
+      CI.ntok N w.sz 3 w.A w.S w.K w.qn ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc)))) (by ac_rfl) h
     obtain ⟨jh, hg, -, h⟩ := junk_grew (p := N) (q := N.add (24 + w.ei)) (lo := 24 + w.ei) h0 rfl
       (by simp [Ptr.add]) h
     have hsz : 24 + w.ei + (w.tail.extract 0 (ai - w.ei)).size = 24 + ai := by simp; omega
@@ -1509,7 +1545,7 @@ theorem up_region_nil {p : Ptr} {A S : Nat} {K : BlockKind} {a : Nat} {bs : Arra
 def OV.bodyU (CI : Child) (γ e : Nat) (ctx : Ptr) (w : OV) : FAssn :=
   up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 24) w.fl ⋆
     gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆
-    UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
 
 theorem OV.body_used {CI : Child} {γ e : Nat} {ctx : Ptr} (w : OV) :
     w.body CI γ e ctx = ((aptsE (ctx.add 16) w.first ⋆ w.bodyU CI γ e ctx) ⋆ w.cls CI γ e) := by
@@ -1608,7 +1644,7 @@ theorem push_node_body {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} (hw : w.Fa
         up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf) ⋆
         (CI.ntok nd.N nd.sz 3 nd.A nd.S nd.K nd.qn ⋆ pshare nd.N nd.qh (nd.N.off.toNat + nd.sz) CI.tag)) ⋆
       up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 24) w.fl ⋆
-      gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ FreeList CI w.fl))
+      gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ FreeListC CI w.fl w.fc))
     (by ac_rfl) h
   obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
   obtain ⟨jh, hjh, h1⟩ := hc _ h1
@@ -1668,7 +1704,7 @@ theorem push_node_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} (hw : w.Fac
     up (regionIn (nd.N.add 24) nd.A nd.S nd.K 1 buf) ⋆
     (CI.ntok nd.N nd.sz 3 nd.A nd.S nd.K nd.qn ⋆ pshare nd.N nd.qh (nd.N.off.toNat + nd.sz) CI.tag)) ⋆
     up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 24) w.fl ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆
-    Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    Pool CI.tag w.pn w.pf ⋆ FirstPart CI w ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
   refine EUpd.trans (EUpd.of_imp (P' := (gauthP γ e w.M CI.tag ⋆
       (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag ⋆ w.cls CI γ e)) ⋆ X)
     fun _ h => of_eq (by simp only [OV.bodyU, X]; ac_rfl) h) ?_
@@ -1690,7 +1726,7 @@ theorem push_node_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} (hw : w.Fac
 def OV.restE (CI : Child) (γ e : Nat) (ctx : Ptr) (w : OV) (N : Ptr) : FAssn :=
   up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (some N) ⋆ aptsE (ctx.add 24) w.fl ⋆
     gauthP γ e w.M CI.tag ⋆ CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆
-    UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
 
 theorem OV.bodyE_eq {CI : Child} {γ e : Nat} {ctx : Ptr} (w : OV) (N : Ptr) :
     w.bodyE CI γ e ctx N = ((wpts N (BitVec.ofNat 64 w.sz) ⋆
@@ -1808,7 +1844,7 @@ theorem grow_node_upd {CI : Child} {γ e : Nat} {ctx : Ptr} {w : OV} (hw : w.Fac
     (CI.ntok N sz' 3 w.A S' K' w.qn ⋆ pshare N w.qh (N.off.toNat + sz') CI.tag) ⋆
     up (regionIn (N.add (24 + w.ei)) w.A w.S w.K 1 w.tail) ⋆ up (regionIn (N.add w.sz) w.A S' K' 1 t)) ⋆
     up (regionIn ctx w.Ac w.Sc w.Kc 8 CI.bytes) ⋆ aptsE (ctx.add 16) (some N) ⋆ aptsE (ctx.add 24) w.fl ⋆
-    CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ UsedRest CI w.rest w.nxt ⋆ FreeList CI w.fl
+    CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ JunkAt w.jh ⋆ LedgerRcpts γ e w.M ⋆ Pool CI.tag w.pn w.pf ⋆ UsedRest CI w.rest w.nxt ⋆ FreeListC CI w.fl w.fc
   refine EUpd.trans (EUpd.of_imp (P' := (gauthP γ e w.M CI.tag ⋆
       (pclaim N (N.off.toNat + w.sz) (N.off.toNat + sz') CI.tag ⋆ w.cls CI γ e)) ⋆ X)
     fun _ h => of_eq (by simp only [OV.restE, X]; ac_rfl) h) ?_

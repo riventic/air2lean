@@ -341,9 +341,6 @@ theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl
 
-theorem threadFutexWakeC_eq (p : Ptr) (c : BitVec 32) :
-    (threadFutexWakeC p c : CM Tgt σ Unit) = futexWakeC ⟨⟩ p c := rfl
-
 /-- An RMW on bits is the RMW `As` of `BitVec`, whose bits are always valid. -/
 theorem atomicRmwC_eq {k : Nat} (op : RmwOp) (ord : AtomicOrder) (align : Nat) (p : Ptr)
     (v : BitVec k) : (atomicRmwC op false ord align p v : CM Tgt σ (BitVec k)) =

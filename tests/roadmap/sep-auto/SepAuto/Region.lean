@@ -442,4 +442,24 @@ theorem literal_store_offset (p : Ptr) (hb : p.block = some 0) (ho : p.off = 0)
         (writeBytes cs 3 (Enc.encode x)))) := by
   fsym
 
+/-- A store at a region's own start pointer (`regionStoreEnc0`; engine ledger row
+`typed-cell-other-elem`, reproducer 5), updated in place. -/
+theorem store_start (bs : Array Byte) (hs : bs.size = 4) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 bs)) (Zig.store 1 p y)
+      (fun _ => up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
+/-- Its read-back at the start pointer (`regionLoadEnc0`). -/
+theorem load_start (bs : Array Byte) (hs : bs.size = 4) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y))))
+      (Zig.load (BitVec 32) 1 p)
+      (fun r => ⟪r = y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
+/-- Both in one walk, in a region larger than the item. -/
+theorem store_load_start (bs : Array Byte) (hs : bs.size = 8) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 bs)) (do Zig.store 4 p y; Zig.load (BitVec 32) 4 p)
+      (fun r => ⟪r = y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
 end SepAuto.Region

@@ -230,7 +230,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .float bits => floatFmtName bits
   | .bool => "Bool"
   | .void => "Unit"
-  | .noreturn => "Unit"
+  | .noreturn => "Empty"
   | .ptr "slice" true child =>
     if pureSlice then s!"Array ({emitTy structNames types types[child]!})" else slice
   | .ptr "slice" .. => slice
@@ -1232,6 +1232,8 @@ structure FCtx where
   dialect : Dialect
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `Func.ioModel` (`--io-model`). -/
+  ioModel : IoModel := .std
   /-- `Func.targetOs`: the trusted OS model's target (`Zig.Os.Target`). -/
   targetOs : String := ""
   /-- This function uses memory (`Air2Lean/Memory.lean`): it returns `Zig.MemM`, and its body
@@ -2322,6 +2324,8 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "toBits"} {arg i})"
   -- The OS environment of an `OsFn.env` model: the definition's `[Zig.Os.HasEnv]` instance.
   let osEnv := "Zig.Os.HasEnv.env"
+  -- The target's futex ABI (byte order, errno numbering), written unless it is the default.
+  let abi := (fc.dialect.linuxAbiArg?.map (" " ++ ·)).getD ""
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
@@ -2333,13 +2337,13 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .cErrno => mem "Zig.Os.Darwin.__error"
   | .clockGettime => s!"Zig.callC (Zig.Os.Linux.clock_gettime {osEnv} {enumBits 0} {arg 1})"
   | .cClockGettime => s!"Zig.callC (Zig.Os.Darwin.clock_gettime {osEnv} {enumBits 0} {arg 1})"
-  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3})"
-  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3})"
+  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3}{abi})"
+  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3}{abi})"
   | .ulockWait2 =>
     s!"Zig.callC (Zig.Os.Darwin.__ulock_wait2 {bits 0} {arg 1} {arg 2} {arg 3} {arg 4})"
   | .ulockWait => s!"Zig.callC (Zig.Os.Darwin.__ulock_wait {bits 0} {arg 1} {arg 2} {arg 3})"
-  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2})"
-  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2})"
+  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2}{abi})"
+  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2}{abi})"
   | .ulockWake => s!"Zig.callC (Zig.Os.Darwin.__ulock_wake {bits 0} {arg 1} {arg 2})"
 
 /-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`), a `Zig.MemM` term. `ret`: the
@@ -3016,13 +3020,19 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
   else if let some fn := allocFn? source fc.allocatorModel then
     call (EmittedCode.literal s!"{fc.callMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
-  else if let some fn := threadFn? source then
+  else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
+      -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
+      -- rejects any other target without AIR): its address is the program's, so the call throws
+      -- `.illegal`, and the environment never runs for it.
+      if fc.ioModel == .translated && !(fc.funcNames.any (·.1 == name)) then
+        EmittedCode.literal s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then throw .illegal else "
+      else
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
       let memCallee := fc.memFuncs.contains name
       let (argsStr, nested) := fc.callArgs env memCallee args
@@ -3549,15 +3559,15 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .wrapOptional a => let (env, l) := bindVal fc env inst.id s!"(some {rv a})"; (env, some l)
   | .isNullPtr isNull p =>
-    -- `?*T`: the payload is the flag (null = address 0). Every other `?T` (also `?*allowzero T`)
-    -- but an error set: a flag byte after the payload.
+    -- `?*T`: the payload is the flag (null = address 0). `?noreturn`: no bytes, always null.
+    -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
+    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. =>
-          if nullablePtrTy fc.types fc.layouts c then flagged c
-          else s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
+        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
+        | .noreturn => loaded
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
@@ -3567,9 +3577,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>
         -- An ordinary optional pointer or error set has no flag: the payload write sets it.
+        -- `?noreturn` has none either, and no payload can be written (native code: a no-op).
         let noFlag := match fc.tyOfId c with
           | .ptr .. => !nullablePtrTy fc.types fc.layouts c
-          | .errorSet _ => true
+          | .errorSet _ | .noreturn => true
           | _ => false
         if noFlag then .val (rv p) else .act <| fc.storageExpr c
           s!"Zig.optSetSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
@@ -4863,7 +4874,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
-      allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
+      allocatorModel := f.allocatorModel, ioModel := f.ioModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
@@ -5381,7 +5392,7 @@ private def lowerSpawnFallbacksWithStorage (funcs : Array Func)
   let workers := funcs.foldl (fun workers f => f.allInsts.foldl (fun workers i =>
     match i.op with
     | .call (.func name _ (some worker)) _ =>
-      if threadFn? name == some .groupAsync then workers.insert worker else workers
+      if threadFn? name f.ioModel == some .groupAsync then workers.insert worker else workers
     | _ => workers) workers) empty
   descriptions.filterMap fun (worker, name, args, kind) =>
     if workers.contains worker then

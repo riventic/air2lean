@@ -212,6 +212,9 @@ FIXTURES = [
     ("tests/roadmap/interfaces/Interfaces/Rnd.lean", "tests/roadmap/interfaces/air/0.17.1/rnd",
      ["--namespace", "Interfaces.Rnd", "--prefix", "rnd.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-random.json"], "exact"),
+    ("tests/roadmap/io-open/IoOpen/IoSlot.lean", "tests/roadmap/io-open/air/0.17.1",
+     ["--namespace", "IoOpen.IoSlot", "--prefix", "ioslot.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -329,7 +332,7 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/Conc/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/concurrency/{target}",
      ["--namespace", f"BigEndian.Conc.V{v.replace('.', '_')}.{ns}", "--prefix", "concurrency."], "exact")
-    for v in ("0.15.2", "0.17.1")
+    for v in ("0.14.1", "0.15.2", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed

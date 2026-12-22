@@ -39,11 +39,11 @@ theorem _root_.Zig.Os.Darwin.malloc_eq (env : Os.Env) (n : BitVec 64) (m : Mem) 
       (rawAlloc (n.toNat + env.mallocSlack m.allocs n.toNat) Darwin.mallocAlign).run m := rfl
 
 /-- What `malloc(n)` returns: `null` and nothing, or a new heap block of `S ≥ n` undefined bytes at
-a 16-byte-aligned address, owned from offset 0 as a region with its full extent. -/
+a nonzero 16-byte-aligned address, owned from offset 0 as a region with its full extent. -/
 def fmallocPost (n : Nat) : Option Ptr → FAssn
   | none => emp
   | some p => FAssn.ex fun S : Nat => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
-      ⟪p.block = some b ∧ p.off = 0 ∧ n ≤ S ∧ A % Darwin.mallocAlign = 0⟫ ⋆
+      ⟪p.block = some b ∧ p.off = 0 ∧ n ≤ S ∧ 0 < A ∧ A % Darwin.mallocAlign = 0⟫ ⋆
         (up (regionIn p A S .heap Darwin.mallocAlign (Array.replicate S .undef)) ⋆ bext b S .heap)
 
 /-- `malloc` from a memory `m`, as the `rawAlloc` of the slack that `m` decides. -/
@@ -61,8 +61,8 @@ theorem rawAlloc_fmalloc {n S : Nat} (hS : n ≤ S) (hpos : 0 < S) :
     | none => exact h
     | some p =>
       obtain ⟨A, b, h⟩ := h
-      obtain ⟨⟨h1, h2, h3⟩, h⟩ := sep_lift.mp h
-      refine ⟨S, A, b, sep_lift.mpr ⟨⟨h1, h2, hS, h3⟩, sep_mono_left (fun _ hu => ?_) h⟩⟩
+      obtain ⟨⟨h1, h2, h0, h3⟩, h⟩ := sep_lift.mp h
+      refine ⟨S, A, b, sep_lift.mpr ⟨⟨h1, h2, hS, h0, h3⟩, sep_mono_left (fun _ hu => ?_) h⟩⟩
       exact ⟨⟨by rw [h2]; simpa using h3, nofun, hu.1⟩, hu.2⟩
 
 /-- **`malloc(n)`, `n > 0`** (total, every failure policy and slack): `null` and nothing, or a

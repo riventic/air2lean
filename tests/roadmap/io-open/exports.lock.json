@@ -1,0 +1,35 @@
+{
+  "air_sha256": {
+    "air-clock-passed/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air-clock-passed/0.16.0/ioslot.callNow.json": "9e8464ac6bcbd99f98ca3ace27a5f7a16de34c027245afdf6ce93ce41fa7937f",
+    "air-clock-passed/0.16.0/ioslot.clockPassed.json": "e5f03d329afbfa5095ab3d0cab3d318b2bfd3629381597894f656e72ff96db09",
+    "air-clock-passed/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
+    "air-clock-passed/0.17.1/ioslot.callNow.json": "abe68630dd026de53237bf9941700eaf01a6301793bee6f7545e1761aed47863",
+    "air-clock-passed/0.17.1/ioslot.clockPassed.json": "4aeec7e63d72c0fc2bb71a59b4fe018f8696c31e16be887d25617c60e6a84826",
+    "air-clock/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air-clock/0.16.0/ioslot.clock.json": "5d4cd557d32535916c0a70eebf8395dbb4d707cae398ea10334ec3d41d0152a7",
+    "air-clock/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
+    "air-clock/0.17.1/ioslot.clock.json": "c373bc7eb7178ccf1deaac3bf139fbe78a1df56b51daab45d3538cdd05f80d0e",
+    "air/0.16.0/Io.random.json": "389cc32fc9e3df2baca0e43d505292c825b728a7ac291df293097afbf610abe1",
+    "air/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air/0.16.0/ioslot.Toy.io.json": "1c32a7e7be48c900b9c7e60d065480b9af94c46dfa12b6e775b740702448167b",
+    "air/0.16.0/ioslot.Toy.random.json": "2f4a8b76f42d7791eaf6515800f8fc8a9e657b78374c5eae3362b0e1f3a1ee2a",
+    "air/0.16.0/ioslot.roll.json": "0a9000e8cf0753a9680e1b5b4b6a7e8aceb8a31f0f27c149fef5af00959eba2f",
+    "air/0.16.0/ioslot.rollToy.json": "af4538a9ca78cf2a1175da460c215b2e366f00c623d492baa785c0a075491bbd",
+    "air/0.17.1/Io.random.json": "8396ce27f3dd620cd6dca454e4259aff615ea34f9ae62ff4c448d95bfce02c18",
+    "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
+    "air/0.17.1/ioslot.Toy.io.json": "f6bb5631bf6a2663ecc0ab637a859ba7902b10174ce7ca5540f80c888f9ece39",
+    "air/0.17.1/ioslot.Toy.random.json": "90b0f27224d69c34792695cc7d39975bbcd443f4299b71165a404baa346aa8dc",
+    "air/0.17.1/ioslot.roll.json": "83cca514b2fa261b36590d07a1fd3e806882b8abd5745edbf0237d09aaa6ff8c",
+    "air/0.17.1/ioslot.rollToy.json": "2401178083746d52cfa4b67885def734e3a616d73891ca999397cea7a109b67a"
+  },
+  "compilers": {
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "efcffa081cb01433b1afb9eb5c21b8708c5b36685efafdcd132331979ff919c7",
+  "schema": 1,
+  "sources_sha256": {
+    "ioslot.zig": "5ccda28c48855e7272cc50324e102e09d39138186f180d2b2c2c741bd78bc888"
+  }
+}

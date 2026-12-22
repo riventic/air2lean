@@ -383,11 +383,19 @@ Integer atomics are admitted at both orders. The atomic messages of
 store and the `cmpxchg` operands are swapped first, and an RMW applies its op to the swapped old
 value (`atomicRmwFnAt`). Generated code calls the `…COf .big` ops; each `…COf .little` op is the
 existing one by `rfl`. Pointer atomics keep their symbolic bytes. The std allocator and thread
-models read no integer from memory, so they are admitted too. The OS rows are models of
-little-endian targets (the futex compares its word as it reads it), so a call of any of them on a
-big-endian target is rejected (`checkOsCall`: "has no OS model for a big-endian target");
-`Thread.Futex.wait` (0.14.1, 0.15.2), translated down to `futex_4arg`/`futex_wait`, is rejected
-with it (`futex_reject.zig`, `test_cli.py`).
+models read no integer from memory, so they are admitted too. Of the OS rows, the Linux futex
+rows take the target's ABI (`Zig.Os.Linux.Abi`, premises OSF-01/OSF-02, maintainer decision of
+2026-12-21 on [#1295](https://github.com/riventic/air2lean/pull/1295#issuecomment-7918201403)):
+the kernel compares the 32-bit word by value, read in the target's byte order, so WAIT compares
+the word's message with `order.swapBits val`, and it reads a `timespec` at that order; MIPS
+numbers `ETIMEDOUT` 145 (`errnos := .mips`); and s390x's `access_ok` admits a high address, so
+the rows refuse one there (`kernelHigh := false`) where x86_64, aarch64 and mips64 return
+`-EFAULT`. WAKE reads no memory. The translator writes the ABI for each big-endian target
+(`Dialect.linuxAbiArg?`; x86_64 and aarch64 keep the default). So `Thread.Futex.wait` and
+`timedWait` (0.14.1, 0.15.2), translated down to `futex_4arg`/`futex_wait`, translate on s390x
+and mips64 (`test_cli.py`, `concurrency.sh`). The other OS rows are models of little-endian
+targets (a clock writes its `timespec` as little-endian stores), so a call of one of them on a
+big-endian target is rejected (`checkOsCall`: "has no OS model for a big-endian target").
 
 The translation is admitted; a concurrency theorem about it is not. s390x-linux and mips64-linux
 have no memory-model qualification (premise [ORD-06](premises.md#ord-06), `memory_model.unqualified`
@@ -473,6 +481,8 @@ model's lines of `f80_native.zig` equal the native output on each target and ver
 (`observed/f80-<version>-<arch>-linux.txt`). Zig 0.17 writes the 6 padding bytes as zeros; the
 model leaves them undefined, an over-approximation (a read of them is `.unspecified`).
 `concurrency.sh` does the same for atomics, threads and the
-allocator model (and the futex case on x86_64 only), exported with Zig 0.17.1 and 0.15.2, under 24 scheduler oracles per case. These
+allocator model, exported with Zig 0.17.1, 0.15.2 and 0.14.1, and for the futex cases
+(`Thread.Futex.wait` and `timedWait`, 0.15.2 and 0.14.1) on every target, under 24 scheduler
+oracles per case. These
 are bounded observations for those targets, backend and mode; they are not a binary
 correspondence claim.

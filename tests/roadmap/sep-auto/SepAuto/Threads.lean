@@ -672,7 +672,7 @@ the step with its post unknown; `exact` then checks the post `fsym` set. -/
 
 /-- One `alloc` of the heap: `FTriple.alloc`'s post. -/
 theorem alloc_post : FTTriple emp (Zig.alloc .heap 4 4) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 4 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 4 = 0⟫ ⋆
       (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext b 4 .heap)) := by
   have h := (by fsym : FTTriple emp (Zig.alloc .heap 4 4) _)
   exact h
@@ -680,13 +680,13 @@ theorem alloc_post : FTTriple emp (Zig.alloc .heap 4 4) (fun p => FAssn.ex fun A
 /-- A stack block in the plain mode (`alloc .stack` is `allocStack`): `FTriple.allocStack`'s post,
 the plain mode kept; `FTriple.allocStackDrop` (a caller's rule) uses it up. -/
 theorem allocStack_post : FTTriple plain (Zig.alloc .stack 16 8) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 8 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 8 = 0⟫ ⋆
       ((up (bytesAt p A 16 .stack (Array.replicate 16 .undef)) ⋆ bext b 16 .stack) ⋆ plain)) := by
   have h := (by fsym : FTTriple plain (Zig.alloc .stack 16 8) _)
   exact h
 
 theorem allocStackDrop_post : FTTriple plain (Zig.allocStack 16 8) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 8 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 8 = 0⟫ ⋆
       (up (bytesAt p A 16 .stack (Array.replicate 16 .undef)) ⋆ bext b 16 .stack)) := by
   have h := (by fsym [FTriple.allocStackDrop] : FTTriple plain (Zig.allocStack 16 8) _)
   exact h

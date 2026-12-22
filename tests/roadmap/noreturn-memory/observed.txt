@@ -1,0 +1,98 @@
+# Native output of layout_probe.zig (stock compilers, -OReleaseSafe), 2026-12-21; README.md has the commands.
+# Each block is one output; the runs listed above it printed it (after their first line, the version and target).
+
+## runs: 0.16.0-wasm32-wasi 0.17.1-wasm32-wasi
+?noreturn size=0 align=1
+??noreturn size=1 align=1
+[3]?noreturn size=0 align=1
+[0]?noreturn size=0 align=1
+?[3]?noreturn size=1 align=1
+anyerror!noreturn size=2 align=2
+?(anyerror!noreturn) size=4 align=2
+S size=8 align=4
+S off a=0 w=4 b=4
+SN size=0 align=1
+?SN size=1 align=1
+SArr size=4 align=2
+SArr off a=0 w=4 b=2
+SE size=8 align=4
+SE off a=0 r=4
+U size=4 align=4
+UT size=4 align=4
+UT1 size=8 align=8
+UT2 size=1 align=1
+UT tag a=0 n=1; UT1 tag n=0 a=1; tagsize UT=1
+?SNR (uninstantiable) size=0 align=4
+*SNR size=4 align=4
+S.w null=true
+UT1 bytes 88 77 66 55 44 33 22 11
+
+## runs: 0.16.0-aarch64-linux 0.16.0-aarch64-macos 0.16.0-x86_64-linux 0.17.1-aarch64-linux 0.17.1-aarch64-macos 0.17.1-x86_64-linux
+?noreturn size=0 align=1
+??noreturn size=1 align=1
+[3]?noreturn size=0 align=1
+[0]?noreturn size=0 align=1
+?[3]?noreturn size=1 align=1
+anyerror!noreturn size=2 align=2
+?(anyerror!noreturn) size=4 align=2
+S size=8 align=4
+S off a=0 w=4 b=4
+SN size=0 align=1
+?SN size=1 align=1
+SArr size=4 align=2
+SArr off a=0 w=4 b=2
+SE size=8 align=4
+SE off a=0 r=4
+U size=4 align=4
+UT size=4 align=4
+UT1 size=8 align=8
+UT2 size=1 align=1
+UT tag a=0 n=1; UT1 tag n=0 a=1; tagsize UT=1
+?SNR (uninstantiable) size=0 align=4
+*SNR size=8 align=8
+S.w null=true
+UT1 bytes 88 77 66 55 44 33 22 11
+
+## runs: 0.14.1-aarch64-linux 0.14.1-aarch64-macos 0.14.1-wasm32-wasi 0.14.1-x86_64-linux 0.15.2-aarch64-linux 0.15.2-wasm32-wasi 0.15.2-x86_64-linux
+?noreturn size=0 align=1
+??noreturn size=1 align=1
+[3]?noreturn size=0 align=1
+[0]?noreturn size=0 align=1
+?[3]?noreturn size=1 align=1
+S size=8 align=4
+S off a=0 w=4 b=4
+SN size=0 align=1
+?SN size=1 align=1
+SArr size=4 align=2
+SArr off a=0 w=4 b=2
+SE size=8 align=4
+SE off a=0 r=4
+U size=8 align=4
+UT size=8 align=4
+UT1 size=16 align=8
+UT2 size=2 align=1
+UT tag a=0 n=1; UT1 tag n=0 a=1; tagsize UT=1
+S.w null=true
+UT1 bytes 88 77 66 55 44 33 22 11 01 00 00 00 00 00 00 00
+
+## runs: 0.15.2-aarch64-macos
+?noreturn size=0 align=1
+??noreturn size=1 align=1
+[3]?noreturn size=0 align=1
+[0]?noreturn size=0 align=1
+?[3]?noreturn size=1 align=1
+S size=8 align=4
+S off a=0 w=4 b=4
+SN size=0 align=1
+?SN size=1 align=1
+SArr size=4 align=2
+SArr off a=0 w=4 b=2
+SE size=8 align=4
+SE off a=0 r=4
+U size=8 align=4
+UT size=8 align=4
+UT1 size=16 align=8
+UT2 size=2 align=1
+UT tag a=0 n=1; UT1 tag n=0 a=1; tagsize UT=1
+S.w null=true
+UT1 bytes 88 77 66 55 44 33 22 11 01 05 00 00 00 00 00 00

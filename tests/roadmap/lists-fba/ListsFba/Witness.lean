@@ -195,7 +195,8 @@ theorem start_admissible_at : ∃ A1 A0 γ, FAdmit.Start (startPreAt A1 A0 γ �
   refine h.eupd (EUpd.frame ?_)
   -- the address facts first; the buffer's and the vtable's parts next to each other
   refine EUpd.trans (EUpd.of_imp fun r h => ac_cast h
-    (Q := ⟪A3 % 8 = 0⟫ ⋆ (⟪A2 % 8 = 0⟫ ⋆ (⟪A1 % 8 = 0⟫ ⋆ (⟪A0 % 8 = 0⟫ ⋆
+    (Q := ⟪0 < A3 ∧ A3 % 8 = 0⟫ ⋆ (⟪0 < A2 ∧ A2 % 8 = 0⟫ ⋆ (⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆
+      (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
       ((up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
           (bext 1 16 .global ⋆ bclaim 1 0 16)) ⋆
         (up (bytesAt ⟨some 2, 0⟩ A2 32 .constGlobal bs2) ⋆
@@ -203,7 +204,8 @@ theorem start_admissible_at : ∃ A1 A0 γ, FAdmit.Start (startPreAt A1 A0 γ �
             known 3 A3) ⋆ (known 0 A0 ⋆ (known 1 A1 ⋆ (known 2 A2 ⋆ (bext 0 24 .global ⋆
               (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
                 (bclaim 3 0 32 ⋆ (bclaim 2 0 32 ⋆ bclaim 0 0 24)))))))))))))))) (by ac_rfl)) ?_
-  refine EUpd.lift fun h3 => EUpd.lift fun h2 => EUpd.lift fun h1 => EUpd.lift fun h0 => ?_
+  refine EUpd.lift fun ⟨_, h3⟩ => EUpd.lift fun ⟨_, h2⟩ => EUpd.lift fun ⟨_, h1⟩ =>
+    EUpd.lift fun ⟨_, h0⟩ => ?_
   refine EUpd.trans (EUpd.frame (buffer_parts A1 A0)) ?_
   refine EUpd.trans (EUpd.frameL (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
     (by simpa [vtp] using h2) (by rw [bs2_size]; rfl) (by decide) bs2_decode))) ?_
