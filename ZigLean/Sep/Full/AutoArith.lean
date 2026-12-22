@@ -167,6 +167,12 @@ theorem subAtom_zero {a b : Nat} (h : a ≤ b) : subAtom a b = 0 := by unfold su
 /-- `x.toNat` as an atom for `omega` where `0 ≤ x` is known. -/
 @[irreducible] def toNatAtom (x : Int) : Nat := x.toNat
 theorem toNatAtom_eq {x : Int} (h : 0 ≤ x) : (toNatAtom x : Int) = x := by unfold toNatAtom; omega
+/-- A disequality as the strict order that `omega` reads without a case split, where one side's
+order is known. -/
+theorem lt_of_ne_le {a b : Nat} (hn : ¬a = b) (h : a ≤ b) : a < b := by omega
+theorem lt_of_ne_ge {a b : Nat} (hn : ¬a = b) (h : b ≤ a) : b < a := by omega
+theorem int_lt_of_ne_le {a b : Int} (hn : ¬a = b) (h : a ≤ b) : a < b := by omega
+theorem int_lt_of_ne_ge {a b : Int} (hn : ¬a = b) (h : b ≤ a) : b < a := by omega
 /-- `min a b`/`max a b` as an atom where the order is known. -/
 @[irreducible] def minAtom (a b : Nat) : Nat := Min.min a b
 theorem minAtom_left {a b : Nat} (h : a ≤ b) : minAtom a b = a := by unfold minAtom; omega

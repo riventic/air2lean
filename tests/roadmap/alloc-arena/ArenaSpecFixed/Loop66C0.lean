@@ -19,10 +19,9 @@ variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx C
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
 include h in
-set_option maxHeartbeats 4450000 in
-/-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`). The limit is split before
-the walk: a node of just a header (`v0 < 2`, the node goes back) or a kept node (ledger
-#undecided-eq-branch-cost). -/
+set_option maxHeartbeats 5050000 in
+/-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`): a node of just a header
+(`v0 < 2`) goes back, any other is kept. -/
 theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
     (nsu nsf : List NodeV) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
     (hu : v0.toNat ≤ capOf nsu) (ok : Bool) (it : Option Ptr) :
@@ -33,11 +32,10 @@ theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option 
         else Exit66 CI ctx Ac Sc Kc pu pf nsu nsf v0.toNat v1.toNat r) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset.loop66
-  by_cases hsm : v0.toNat < 2 <;>
-    fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsu) ok, CAllocSpec.free' h,
-      CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, Child.cown_refund,
-      FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
-      FTotalTriple.region_storeAll]
+  fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsu) ok, CAllocSpec.free' h,
+    CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, Child.cown_refund,
+    FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
+    FTotalTriple.region_storeAll]
 
 end Retain
 -- END case instances

@@ -1327,16 +1327,12 @@
   {
    "id": "chain-case-unfold",
    "title": "A recursive list predicate unfolded by the case the loop tests",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (loop78 of the retaining reset)",
-   "progress": "open, unchanged (checked 2026-11-24): `loop78_step` still splits the list by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`, ArenaSpec.lean) in the three arena specs. The uniform walk is the list-walk engine work of row list-walk-step (owned by running work); this row closes with it.",
+   "progress": "DONE (lane CHN, PR #1316, 2026-12-22). Where the walk would stop with a folded list predicate (a command without a rule, a return that does not close), `forcedSplit?` (ZigLean/Sep/Full/Auto.lean) looks for a ghost list of which the atom's other arguments leave at most one case (every other constructor unfolds the atom to `False`, `clashAssn`), also under a map (`Chain (ns.map f) cur`), and the walk takes that case. It asks only that the definition is by cases on a recursive type, so it holds for every such predicate, not for `Chain` alone; the rest stays folded as the invariant names it. `loop78_step` is one `fsym [CAllocSpec.free' h, Child.cown_refund]` in the three arena specs, and `loop19_step` lost its case split too. Regression: `last_total` (tests/roadmap/sep-auto/SepAuto/ListWalk.lean).",
    "request": "**A loop over a linked list whose invariant names the rest of the list as one recursive predicate is not walked uniformly.** The arena's `loop78` keeps the last node: its invariant is `Chain CI true (ns.map NodeV.full) s.it` (`Chain` recursive over the list, its next pointer null at the last node). `fsym` needs the list's cases split by hand (`rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it`), `Chain` kept folded (`attribute [local fsym_atom] Chain FreeCl`) and, per case, a hand unfolding of the first node and the folded rest (`chain_one`, `chain_full_cons2`, Reset.lean) with its own rule list. Needed: unfold a recursive predicate of the state by one constructor at the step that tests its pointer (the `if next == null` of the body), keeping the rest folded where the invariant names it again; then `loop78_step` takes the shape of `loop19_step` (one `cases … <;> simp only … <;> fsym`).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean"
-   ],
-   "deletion_plan": "replace the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one uniform `fsym` walk, drop the local `fsym_atom` attribute and delete `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean) if no other proof uses them, once fsym unfolds a recursive list predicate by the case the step tests."
+   "workaround_sites": [],
+   "deletion_plan": "replaced the per-case bullets of `loop78_step` (ArenaSpec/Retain.lean, ArenaSpecMacos/Retain.lean, ArenaSpecFixed/Retain.lean) with one `fsym` walk, dropped the local `fsym_atom` attribute and deleted `chain_one`, `chain_cons2`, `chain_full_cons2` and `chain_head` (Reset.lean)."
   },
   {
    "id": "77",
@@ -1900,19 +1896,12 @@
   {
    "id": "undecided-eq-branch-cost",
    "title": "(perf) A walk through an undecided equality branch of a computed value exceeds the budget",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (loop66 of the retaining reset)",
-   "progress": "open (workaround: the limit split before the walk)",
+   "progress": "DONE (lane CHN, PR #1316, 2026-12-22). Cause: the negative branch's `¬ adj = 24`. `omega` reads a disequality by a split of its own, and where it comes before case facts that it decides, a goal that fails costs about twice as much with each of them (SepAuto/Arith.lean's facts: 310, 1310, 5458, 22663 heartbeats at 4, 6, 8, 10 case facts; under 100 with the disequality after them). `omegaFactsOn` (ZigLean/Sep/Full/Auto.lean) now turns a disequality whose side the linear facts decide (`24 ≤ adj`) into the strict order. `loop66_c0` and `loop66_c1` walk the undecided branch in one `fsym`: 4031590 and 3843104 heartbeats, against 3523892 and 3475794 with the limit split first (14% and 11% more), so their recorded budgets rise to 5050000 and 4850000. Without the rule `loop66_c0`'s walk was killed at an 8 GB guard before it ended (its heartbeats are not known); with it one walk peaked at 3.4 GB. Regression: section Budget of tests/roadmap/sep-auto/SepAuto/Arith.lean.",
    "request": "**(perf)** The arena's `loop66` body computes a kept node's size `adj = (24 + v) &&& ~1` from a list's limit `v` and branches on `adj == 24` (give the node back) before the long keep path (resize in place, or a new node from the child). Walked once with the branch undecided, both list indices time out at 4M heartbeats each (one file, 428 s, 11 GB peak) and one index alone is killed at 16M (12 GB guard, 315 s); split before the walk on `v.toNat < 2` (which decides the branch) both paths of both indices take 247 s and 7 GB together. Suspected: the negative branch's fact `¬ adj = 24` (a disequality of a masked value) makes every later `omega` problem of the keep path split. Needed: the walk's cost with an undecided branch near that of the split cases (a disequality fact that `omega` does not split when the goal does not need it).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C1.lean"
-   ],
-   "deletion_plan": "delete the `by_cases hsm : v.toNat < 2` before `fsym` in `loop66_c0` and `loop66_c1` of each ArenaSpec*/Loop66C0.lean, Loop66C1.lean once one walk of the body with the undecided branch stays within the budget."
+   "workaround_sites": [],
+   "deletion_plan": "deleted the `by_cases hsm : v.toNat < 2` before `fsym` in `loop66_c0` and `loop66_c1` of each ArenaSpec*/Loop66C0.lean, Loop66C1.lean."
   },
   {
    "id": "per-translation-walks",

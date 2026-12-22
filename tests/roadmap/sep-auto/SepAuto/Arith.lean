@@ -345,7 +345,7 @@ A probe searches the case facts within a budget of heartbeats of its own. These 
 budget at once (`IO.addHeartbeats`); a misbehaving engine fails the elaboration. -/
 
 section Budget
-open Lean Meta Zig.Full.Auto
+open Lean Meta Elab Tactic Zig.Full.Auto
 
 /-- **A budget hit outside `omega`** (the rewrite of a split term, `omegaFactsOn`): the probe
 fails with `none`; the heartbeat exception does not escape to end the run. -/
@@ -396,6 +396,28 @@ def budget_within_limit : MetaM Unit := do
   if r.isSome then throwError "budget_within_limit: the budget raised the context's limit"
 
 run_meta budget_within_limit
+
+/-- **A disequality whose side the facts decide is a strict order** (ledger
+#undecided-eq-branch-cost): `¬x = 24` with `24 ≤ x`, the negative branch of a test on a computed
+size, decides the twelve case facts `x ≤ 24 ∨ y i ≤ 5`. With the disequality before them, the cost
+of a goal that fails about doubles with each case fact for `omega` alone (22k heartbeats at ten of
+them); as `24 < x` it prunes each. After them it costs nothing, so the order here matters. -/
+example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl : 24 ≤ x) (hn : ¬x = 24) :
+    True := by
+  run_tac withMainContext do withRunCaches do
+    let [y, hc, hl, hn] ← [`y, `hc, `hl, `hn].mapM fun n =>
+      return (← getLocalDeclFromUserName n).toExpr | failure
+    let cs ← (Array.finRange 12).mapM fun i => do
+      let pf := mkApp hc (toExpr i)
+      return (pf, ← instantiateMVars (← inferType pf))
+    let facts := #[(hl, ← inferType hl), (hn, ← inferType hn)] ++ cs
+    let bound (n : Nat) := mkAppM ``LE.le #[mkApp y (toExpr (0 : Fin 12)), mkNatLit n]
+    if (← omegaFactsOn facts (← bound 5)).isNone then throwError "a true goal was not proved"
+    let h0 ← IO.getNumHeartbeats
+    if (← omegaFactsOn facts (← bound 4)).isSome then throwError "a false goal was proved"
+    let used := ((← IO.getNumHeartbeats) - h0) / 1000
+    if used > 5000 then throwError "the case facts were searched: {used} heartbeats"
+  trivial
 
 end Budget
 

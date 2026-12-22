@@ -446,7 +446,14 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   **ghost argument** of a recursive type (a list, not `Nat`) of a state atom that does not unfold
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
-  unfolds and its facts go into the context; ledger #list-walk-step). A
+  unfolds and its facts go into the context; ledger #list-walk-step). The ghost argument may be
+  part of the atom's list (`Chain (ns.map f) cur`). Where the walk would
+  stop with a folded list (a load of the node at the cursor, a return at the end of the list, after
+  the facts and views of the atoms), and the atom's other
+  arguments leave one case of the ghost list (`Chain ns none` has `ns = []`, `Chain ns (some p)`
+  has `ns = nd :: ns'`: at every other constructor the atom unfolds to `False`), that case is
+  taken (`forcedSplit?`): the list unfolds to the node and the rest, which stays folded as the
+  invariant names it (ledger #chain-case-unfold; regression `SepAuto/ListWalk.lean`, `last`). A
   `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
   would stop (a return that neither the planner nor the caller's updates close, a command without
   a rule, a loop invariant without a plan at the entry): it is closed when its context is
@@ -1000,7 +1007,11 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque
    atom with a linear defining fact (`subAtom`, also a subtraction truncated to `0`, `toNatAtom`,
-   `minAtom`, `maxAtom`), so no split is explored for it. A case probe is not retried with a
+   `minAtom`, `maxAtom`), so no split is explored for it. A disequality is a case split too
+   (`x < y ∨ y < x`): where the linear facts decide its side it becomes the strict order (the
+   negative branch of the retaining reset's `size == 24`, with `24 ≤ size`, is `24 < size`), which
+   prunes the case facts that a goal failing later in the branch would search (ledger
+   #undecided-eq-branch-cost; regression in `SepAuto/Arith.lean`). A case probe is not retried with a
    subset of the facts it failed with (`detProbe`; an undecided `min 4096 (2 ^ k)` of the page
    allocator's `alloc` was probed again for every side goal: 100k heartbeats, now 89k);
 5. unless the call is a probe (`quick`), `t % M = c` follows from a fact `u % M = c` with `t = u`;

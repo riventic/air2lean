@@ -80,11 +80,9 @@ reservoir). -/
 theorem loop19_step (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :
     CTriple (Tgt := Tgt) (Inv19 CI l s) ((heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩).run s)
       (fun r => if heap_ArenaAllocator_deinit.again19 r.1 then Inv19 CI l r.2 else Exit19 CI l r) := by
-  refine CTriple.ex fun ns => ?_
   rcases s with ⟨l', it⟩
   unfold heap_ArenaAllocator_deinit.loop19
-  cases ns <;> cases it <;> simp only [List.map_cons, List.map_nil] <;>
-    fsym [CAllocSpec.free' h, Child.cown_refund]
+  fsym [CAllocSpec.free' h, Child.cown_refund]
 
 include h in
 theorem loop19_ct (st : heap_ArenaAllocator_State) (l : BitVec 64) (s : heap_ArenaAllocator_deinitLocals) :

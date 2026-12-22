@@ -79,12 +79,11 @@ def Exit78 (c : Nat) (ok : Bool) (p : Ptr) (x0 : Option Ptr) :
   | (.br68, s) => ⟪s.ok = ok ∧ x0 = none ∧ c = 0⟫ ⋆ (aptsE p x0 ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
   | _ => ⟪False⟫
 
-attribute [local fsym_atom] Chain FreeCl in
 include h in
 /-- One run of `loop78`'s body: the list's last node is kept (`br77`); any other node goes back to
-the child (`free` through the vtable; the refund joins the reservoir). The list's cases are split
-before `fsym`: its first node, and the rest as a chain (`fsym_atom`), which the invariant names
-again at the next node (ledger #chain-case-unfold). -/
+the child (`free` through the vtable; the refund joins the reservoir). The loop tests the cursor
+and the node's `next`, which fix the list's cases: `fsym` unfolds the first node where the body
+reads it and keeps the rest as the chain that the invariant names again at the next node. -/
 theorem loop78_step (c : Nat) (ok0 : Bool) (p : Ptr) (x0 : Option Ptr)
     (s : heap_ArenaAllocator_resetLocals) :
     CTriple (Tgt := Tgt) (Inv78 CI ctx Ac Sc Kc c ok0 p x0 s)
@@ -92,22 +91,8 @@ theorem loop78_step (c : Nat) (ok0 : Bool) (p : Ptr) (x0 : Option Ptr)
       (fun r => if heap_ArenaAllocator_reset.again78 r.1 then Inv78 CI ctx Ac Sc Kc c ok0 p x0 r.2
         else Exit78 CI ctx Ac Sc Kc c ok0 p x0 r) := by
   have hd := child_decode CI
-  refine CTriple.ex fun ns => ?_
-  rcases s with ⟨ok, l, it⟩
   unfold heap_ArenaAllocator_reset.loop78
-  rcases ns with _ | ⟨nd, _ | ⟨nd2, ns⟩⟩ <;> cases it
-  · simp only [List.map_nil, Chain, FreeCl]
-    fsym
-  · simp only [List.map_nil, Chain]
-    fsym
-  · simp only [List.map_cons, List.map_nil, Chain]
-    fsym
-  · rw [List.map_cons, List.map_nil, chain_one, FreeCl.eq_2, FreeCl.eq_1]
-    fsym [CAllocSpec.free' h, Child.cown_refund]
-  · simp only [List.map_cons, Chain]
-    fsym
-  · rw [chain_full_cons2, FreeCl.eq_2]
-    fsym [CAllocSpec.free' h, Child.cown_refund]
+  fsym [CAllocSpec.free' h, Child.cown_refund]
 
 include h in
 /-- From any state satisfying the invariant, `loop78` returns every remaining node

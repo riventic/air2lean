@@ -1235,23 +1235,44 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Ex
       seen := fa[i]!.foldl (·.insert ·) seen
   return (facts.zip used).filterMap fun (f, u) => if u then some f else none
 
+/-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
+`x < y` and `y < x`, and whether they are integers. -/
+def diseq? (t : Expr) : Option (Bool × Expr × Expr) := do
+  let (α, x, y) ← if t.isAppOfArity ``Not 1 then t.appArg!.eq? else t.ne?
+  if α.isConstOf ``Nat then return (false, x, y)
+  if α.isConstOf ``Int then return (true, x, y)
+  none
+
 /-- `omega` proves `ty` from `facts`: only arithmetic facts; the split terms whose case the
 linear facts decide become opaque atoms with linear defining facts (`subAtom`, `toNatAtom`,
-`minAtom`, `maxAtom`): `omega` explores no case split for them. (The facts: arithmetic, relevant
+`minAtom`, `maxAtom`), and a disequality `¬x = y` whose side they decide (`x ≤ y` or `y ≤ x`, an
+undecided branch's `¬size = 24` where `24 ≤ size`) becomes the strict order (ledger
+#undecided-eq-branch-cost): `omega` explores no case split for them. (The facts: arithmetic, relevant
 to `ty`, `omegaFacts`.) -/
 def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr) := do
-  let hasSplit := (arith.any fun (_, t) => (t.find? isSplitTerm).isSome) || (ty.find? isSplitTerm).isSome
+  let hasSplit := (arith.any fun (_, t) => (diseq? t).isSome || (t.find? isSplitTerm).isSome) ||
+    (ty.find? isSplitTerm).isSome
   unless hasSplit do return ← omegaRaw (arith.map (·.1)) ty
   -- the linear facts, and the facts that the atoms make linear
   let linRef ← IO.mkRef ((arith.filter fun (_, t) => isLinearProp t).map (·.1))
   let atomsRef ← IO.mkRef (({} : Std.HashMap Expr Expr), (#[] : Array Expr))
+  -- a proof of `prop`, a case of the split term or disequality `x`, from the linear facts so far
+  let decide (x prop : Expr) : MetaM (Option Expr) := do
+    let base := (← linRef.get) ++ (← atomsRef.get).2
+    detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+  -- the strict order of a disequality `f : t` whose side the linear facts decide
+  let order? (f t : Expr) : MetaM (Option (Expr × Expr)) := do
+    let some (int, x, y) := diseq? t | return none
+    for (lem, a, b) in [(if int then ``int_lt_of_ne_le else ``lt_of_ne_le, x, y),
+        (if int then ``int_lt_of_ne_ge else ``lt_of_ne_ge, y, x)] do
+      if let some h ← decide t (← mkAppM ``LE.le #[a, b]) then
+        return some (← mkAppM lem #[f, h], ← mkAppM ``LT.lt #[a, b])
+    return none
   let rw (e : Expr) : MetaM Expr := Meta.transform e (post := fun x => do
     unless isSplitTerm x do return .continue
-    let (m, defs) ← atomsRef.get
+    let (m, _) ← atomsRef.get
     if let some a := m.get? x then return .done a
-    let base := (← linRef.get) ++ defs
-    let decide (prop : Expr) : MetaM (Option Expr) :=
-      detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+    let decide := decide x
     let args := x.getAppArgs
     let r : Option (Expr × Expr) ← do
       if x.isAppOfArity ``Int.toNat 1 then
@@ -1293,6 +1314,7 @@ def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr
       if isLinearProp t then next := next.push (f, t); continue
       let t' ← rw t
       let f' ← if t' == t then pure f else mkExpectedTypeHint f t'
+      let (f', t') := (← order? f' t').getD (f', t')
       if isLinearProp t' then linRef.modify (·.push f')
       next := next.push (f', t')
     cur := next
@@ -5021,6 +5043,36 @@ def stuckRecArgs (a : Expr) (keep : Expr → MetaM Bool) : MetaM (Array Expr) :=
   if ds.isEmpty || (← unfoldAtom a).expr != a then return #[]
   return ds
 
+/-- The variables of a recursive type (a list) that the atom `a` is stuck on (`stuckRecArgs`): an
+argument itself (`lseg X cur none zs`), or one in it (`Chain (ns.map f) cur`, a list that evaluates
+by the cases of `ns`). -/
+def stuckRecVars (a : Expr) : MetaM (Array Expr) := do
+  let mut out := #[]
+  for d in ← stuckRecArgs a (pure ·.hasFVar) do
+    for f in (Lean.collectFVars {} d).fvarIds do
+      let f := mkFVar f
+      if !out.contains f && (← recCaseType? (← inferType f)).isSome then out := out.push f
+  return out
+
+/-- The unfolded assertion `e` is `False` by its constructors: a fact `False`, or an equation of
+two different constructors (`none = some p`), also under its existentials. -/
+partial def clashAssn (e : Expr) : MetaM Bool := do
+  (atoms e).anyM fun a => do
+    if a.isAppOfArity liftN 1 then return ← clashFact a.appArg!
+    unless a.isAppOfArity exN 2 do return false
+    let F := a.appArg!
+    withLocalDeclD `x (← whnfD (← inferType F)).bindingDomain! fun x =>
+      clashAssn (mkApp F x).headBeta
+where
+  clashFact (φ : Expr) : MetaM Bool := do
+    let φ ← whnfR φ
+    if φ.isConstOf ``False then return true
+    if φ.isAppOfArity ``And 2 then
+      return (← clashFact (φ.getArg! 0)) || (← clashFact (φ.getArg! 1))
+    let some (_, l, r) := φ.eq? | return false
+    let (l, r) := (← whnfR l, ← whnfR r)
+    return (← isCaseCtorApp l) && (← isCaseCtorApp r) && l.getAppFn != r.getAppFn
+
 /-- An unknown `?m` of a recursive type (a list; not `Nat`, which is arithmetic) that an atom of
 `Q` is stuck on (its definition is by cases on it: `lseg X hd tl ?m` does not unfold), with its
 type's constructors and parameters: the planner's constructor fold (`closeEntail`). -/
@@ -8692,7 +8744,7 @@ state is restored, and the caller splits `d` (`casesWalk`). -/
 def ghostSplit? (g : MVarId) (P : Expr) : TacticM (Option Expr) := g.withContext do
   let mut seen : Array FVarId := #[]
   for a in atoms (← instantiateMVars P) do
-    for d in ← stuckRecArgs a (pure ·.isFVar) do
+    for d in ← stuckRecVars a do
       let f := d.fvarId!
       if seen.contains f then continue
       seen := seen.push f
@@ -8729,6 +8781,41 @@ where
     finally
       s.restore
       restoreArith
+
+/-- **A ghost argument whose case the state fixes** (ledger #chain-case-unfold): a variable `d` of a
+recursive type (a list) that a state atom is stuck on (`stuckRecVars`), where the atom's other
+arguments leave one constructor of `d`: at every other one the atom unfolds to `False`
+(`clashAssn`). A list predicate whose cursor the program has tested is one: `Chain ns none` has
+`ns = []`, `Chain ns (some p)` has `ns = nd :: ns'`, and the split unfolds the list to the node at
+the cursor and the rest, which stays folded. The walk splits `d` (`casesWalk`) only where it would
+stop with the folded atom (a command without a rule, a return that does not close: `fixedCase`), so
+a rest that the invariant names again is never unfolded; the split adds no case, as the walk of
+every other constructor ends at `False`. -/
+def forcedSplit? (P : Expr) : MetaM (Option Expr) := do
+  for a in atoms (← instantiateMVars P) do
+    for d in ← stuckRecVars a do
+      if ← forced a d then
+        trace[fsym] "ghost split of {d} in {a}: one case is left"
+        return some d
+  return none
+where
+  /-- `a` unfolds at every constructor of `d`, to `False` at all but at most one (`d` of a type
+  without indices: each constructor has `d`'s type). -/
+  forced (a d : Expr) : MetaM Bool := do
+    let some (ii, args) ← recCaseType? (← inferType d) | return false
+    unless ii.numIndices == 0 do return false
+    let params := (args.extract 0 ii.numParams).map some
+    let mut live := 0
+    for ctor in ii.ctors do
+      let c ← mkAppOptM ctor params
+      let clash? ← forallTelescope (← inferType c) fun fs _ => do
+        let a' := a.replaceFVar d (mkAppN c fs)
+        let r := (← unfoldAtom a').expr
+        if r == a' then return none
+        return some (← clashAssn r)
+      let some clash := clash? | return false
+      unless clash do live := live + 1
+    return live ≤ 1
 
 /-- The backend's loop rule (`Full/Loop`, `Full/ThreadLoop`, `Conc`): with a measure in a total
 logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
@@ -9112,6 +9199,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       else if c.isAppOfArity ``ite 5 then c.getArg! 1 else c
     if let some g' ← itemFacts g cmd then return some (← walk g' user extra (fuel - 1))
     (← addFacts g).mapM (walk · user extra (fuel - 1))
+  -- the step again with the case of a ghost list that the state fixes (`forcedSplit?`): when
+  -- neither facts nor views of the folded atoms give the step what it needs
+  let fixedCase : TacticM (Option (List MVarId)) := do
+    (← forcedSplit? P).mapM (casesWalk g · user extra fuel)
   -- the step again with the views of the atoms that provide what the planner did not find
   -- (`viewStep`); kept only if the walk gets past the step (not stuck at the same program, nor
   -- at the same return)
@@ -9299,6 +9390,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some r ← moreFacts then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
+    if let some r ← fixedCase then return r
     if let some (s2, left) := part? then s2.restore; return left
     -- no update applies here: the caller's atoms unfolded as any other
     let unfold := (← caches).updUnfold
@@ -9659,6 +9751,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
+  if let some r ← fixedCase then return r
   return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
     (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}")
 
