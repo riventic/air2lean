@@ -354,7 +354,7 @@ def retries : Nat := 3
 def bound : String := "Zig.Error.unspecified"
 
 def cas (expected new : BitVec 32) : ConcM Tgt (Option (BitVec 32)) := do
-  let c ← pick (casCount 32 .acquire 4 p0 expected)
+  let c ← pick (casCount 32 .acquire .relaxed 4 p0 expected)
   lift (cmpxchgAt c .acquire .relaxed 4 p0 expected new)
 
 def xchg (v : BitVec 32) (ord : AtomicOrder) : ConcM Tgt (BitVec 32) := do

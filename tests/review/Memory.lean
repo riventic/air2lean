@@ -113,7 +113,7 @@ private def casSummary (succeeds : Bool) : MemM
     (Option (BitVec 8) × Array AccessKind × Nat × Nat × Nat) := do
   let p ← alloc .heap 1 1
   store 1 p (42#8)
-  let count := casCount 8 .relaxed 1 p (if succeeds then 42#8 else 99#8) (← get)
+  let count := casCount 8 .relaxed .relaxed 1 p (if succeeds then 42#8 else 99#8) (← get)
   let r ← cmpxchgAt 0 .relaxed .relaxed 1 p (if succeeds then 42#8 else 99#8) (7#8)
   let m ← get
   pure (r, m.footprint.map (·.kind), m.clocks[0]!.get 0, m.atomics[0]!.msgs.size, count)
