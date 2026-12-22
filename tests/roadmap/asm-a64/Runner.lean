@@ -18,7 +18,7 @@ native rows must refute each one:
 - `"quotient-returned"`: `mov` in place of `msub`.
 -/
 
-open Zig Zig.Isa.A64
+open Zig Zig.Isa Zig.Isa.A64
 
 namespace Limbs.Native
 
@@ -61,14 +61,14 @@ def row? (line : String) : Option Row := do
   | _, _ => none
 
 /-- Block `b` with instruction `k` changed. -/
-def change (b : Block) (k : Nat) (f : Instr → Instr) : Block :=
+def change (b : A64.Block) (k : Nat) (f : Instr → Instr) : A64.Block :=
   { b with instrs := b.instrs.modify k f }
 
-def addBlock : Block := airIsaFx_HADD_block
-def remBlock : Block := airIsa_HREM_block
+def addBlock : A64.Block := airIsa_1378607901_block
+def remBlock : A64.Block := airIsa_3548619926_block
 
 /-- The mutated blocks, each with the function it belongs to. -/
-def mutants : List (String × Bool × Block) := [
+def mutants : List (String × Bool × A64.Block) := [
   ("carry-dropped", true, change addBlock 1 fun i => { i with op := .addSub false true (.shift .lsl 0) }),
   ("limb-swapped", true, change addBlock 2 fun i =>
     { i with srcs := i.srcs.take 1 ++ ((addBlock.instrs[3]?.map (·.srcs.drop 1)).getD []) }),
@@ -79,7 +79,7 @@ def mutants : List (String × Bool × Block) := [
     { i with op := .logic .orr false false .lsl 0, srcs := [.zr, .loc (.reg (.x 17))] })]
 
 /-- The outputs of a block in the order of a row: `r0` to `r3` and the carry, or the result. -/
-def outputs (isAdd : Bool) (b : Block) (xs : List (BitVec 64)) : List (BitVec 64) :=
+def outputs (isAdd : Bool) (b : A64.Block) (xs : List (BitVec 64)) : List (BitVec 64) :=
   (if isAdd then [1, 2, 3, 4, 0] else [0]).map (b.out xs)
 
 def main (path : System.FilePath) : IO UInt32 := do

@@ -30,7 +30,7 @@ def limbs (n : Nat) : List (BitVec 64) :=
 /-- The block of `add256` is the 256-bit addition. -/
 theorem add256_block (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) :
     let n := value [a0, a1, a2, a3] + value [b0, b1, b2, b3]
-    airIsaFx_HADD a0 a1 a2 a3 b0 b1 b2 b3 =
+    airIsa_1378607901 a0 a1 a2 a3 b0 b1 b2 b3 =
       (BitVec.ofNat 64 (n / 2 ^ 256), BitVec.ofNat 64 n, BitVec.ofNat 64 (n / 2 ^ 64),
         BitVec.ofNat 64 (n / 2 ^ 128), BitVec.ofNat 64 (n / 2 ^ 192)) := by
   simp only [value]

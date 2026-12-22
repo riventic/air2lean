@@ -2,10 +2,11 @@
 """CLI regressions for aarch64 asm blocks (A02, the aarch64 half of premise ASM-07).
 
 `air/<os>/<version>` are fresh exports of `limbs.zig` (exports.json). The 0.17.1 aarch64-linux
-translation is the retained `Limbs/Gen.lean`; every other version and aarch64-macos translate to
-the same text apart from the profile header. A block with one uncovered instruction, a wrong
-clobber, a missing CPU feature, an unprobed backend or another architecture is rejected, and names
-the reason. Never builds or invokes compilers.
+translation is the retained `Limbs/Gen.lean`; 0.16.0, 0.15.2 and aarch64-macos translate to the
+same text apart from the profile header. 0.14.1 exports no inline asm on any architecture, so its
+functions are rejected. A block with one uncovered instruction, a wrong clobber, a missing CPU
+feature, an unprobed backend or another architecture is rejected, and names the reason. Never
+builds or invokes compilers.
 """
 import json
 from pathlib import Path
@@ -15,7 +16,7 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 RETAINED = HERE / "Limbs" / "Gen.lean"
-VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
+VERSIONS = ("0.17.1", "0.16.0", "0.15.2")
 CRC = {"schema": 1, "device": "cpu", "registers": [], "asm": [
     {"template": "crc32w %[r:w], %[n:w], w9", "constraints": ["=r", "r", "{w9}"], "clobbers": ["x17"]}]}
 
@@ -75,6 +76,11 @@ def main(binary):
             if (system, version) == ("linux", "0.17.1"):
                 assert text == retained, "Limbs/Gen.lean is not the fresh 0.17.1 aarch64-linux translation"
             assert text.splitlines()[1:] == retained.splitlines()[1:], (system, version)
+            checks += 1
+        for name, document in load(system, "0.14.1").items():
+            result, text = translate(binary, {name: document})
+            assert result.returncode == 1 and text == "sentinel\n", (system, name, result.stderr)
+            assert "0.14.1 inline-assembly AIR uses a layout the exporter does not decode" in result.stderr, result.stderr
             checks += 1
     # Both blocks are definitions over the aarch64 model with their footprint theorems.
     assert retained.count("_block : Zig.Isa.A64.Block where") == 2, retained
