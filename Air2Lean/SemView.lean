@@ -2415,8 +2415,8 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
   case case27 =>
     intro i rest env p errBody hop ihok iherr hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    have hri := roNested_inst hro
-    simp only [roNested, Bool.and_eq_true] at hro
+    have hri := Walk.everyInst_self hro
+    simp only [Walk.everyInst, Bool.and_eq_true] at hro
     simp only [execInst]
     refine sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun w hw => ?_
     cases w with
@@ -2561,11 +2561,11 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     simp only [Walk.everyBody, Bool.and_eq_true] at hc
     simp only [execBody]
     exact ih hc.1 hc.2
-  case case28 =>
+  case case29 =>
     intro s w x el env ih _ hel
     simp only [execSwitch]
     exact ih hel
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm hc hel
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -2573,7 +2573,7 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     split
     · exact ihb hc.1
     · exact ihm hc.2 hel
-  case case30 =>
+  case case31 =>
     intro id body env ih hc
     simp only [execLoop, iteration, ih hc]
   case case20 =>
