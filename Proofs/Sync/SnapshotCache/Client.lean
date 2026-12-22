@@ -557,8 +557,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       show R (fun u => (upd (upd G m.threads.size (gOut rP (.wk 0 false))) 0 (gRun rM) u).2) r
       rw [hs1]
       exact R_congr (Y := fun u => (G u).2) (by rw [hX, hG1]; rfl) (by rw [hX, hG1]; rfl) hR
-  rw [hs1] at hL'
-  refine ⟨hs1, rfl, rX, hL', ⟨⟨?_, .inr ⟨by simp [hs1], ?_,
+  rw [hs1] at hL' ⊢
+  refine ⟨rfl, rfl, rX, hL', ⟨⟨?_, .inr ⟨by simp [hs1], ?_,
       .inl (by dsimp only; rw [hX]; rfl),
       .inr ⟨0, by decide, false, by dsimp only; rw [hX]; rfl, fun h => by cases h⟩,
       fun u hu => ?_⟩⟩, hu.rest, fun u hu' => ?_⟩⟩

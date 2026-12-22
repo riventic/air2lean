@@ -360,7 +360,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
         · rw [← e, upd_self, show (G 2).2 = {} from e ▸ hGk]; rfl
         · rw [upd_ne _ _ e]
   obtain ⟨rfl, rfl⟩ := hfork
-  rw [hsz] at hL' ⊢
+  rw [hsz] at hL' hwS hhS hwE hhE hjB ⊢
   refine ⟨rfl, rfl, ?_⟩
   have hclk := clk_fork (cs := m.clocks) (t := 0) (by rw [hcs]; exact ht0)
   -- the new ghost values
@@ -382,10 +382,12 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
     (by show (upd G k _ 0).2.c = _; rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hG0c) rfl
   have hS : (C Lo).S.hist _ = (C Lo).S.hist m := hhS
   -- the threads' shape after the spawn
-  have hsh : Shape (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2)
+  have hsh : ∀ so, Shape (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2)
       { m with
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0)
-        threads := m.threads.push { spawner := 0, joined := false, gated := false } } := by
+        threads := m.threads.push { spawner := 0, joined := false, gated := false }
+        scOff := so } := by
+    intro so
     have hnew : (m.threads.push { spawner := 0, joined := false, gated := false })[k]? =
         some { spawner := 0, joined := false } := by
       simp only [Array.getElem?_push, hsz, ↓reduceIte]
@@ -412,7 +414,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
             fun h => by simpa only [hXo 1 (by decide) (by decide)] using hf1 h⟩,
           hKk, fun u hu' => hzero 3 (by decide) u hu'⟩)
       · exact absurd (hsz.symm.trans hs) (by decide)
-  refine ⟨rX, hL', ⟨hsh, ?_, hu.rest.congr fun _ _ => rfl, hu.blk, hwS, hwE, hI',
+  refine ⟨rX, hL', ⟨hsh #[], ?_, hu.rest.congr fun _ _ => rfl, hu.blk, hwS, hwE, hI',
     by rw [hX0]; rfl, fun h => by rw [hX0] at h; exact absurd h hp₁.2.1,
     fun _ => by rw [hhE]; exact hu.ep1 (by rw [hG0]; exact hp₀.2.1),
     by have := hu.epB; rw [hG0] at this; rw [upd_self, hhE, FCond.lastS_congr hS]; exact this,

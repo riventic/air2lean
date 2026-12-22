@@ -480,8 +480,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
           (upd (upd G 1 (gOut rP 0)) 0 (gOut rM 0) 1).2.count = (G 0).2.count + (G 1).2.count
         rw [hX, hX, hg, hG1]; rfl
       unfold R at hR' ⊢; rw [e]; exact hR'
-  rw [hs1] at hL'
-  refine ⟨hs1, rfl, rX, hL', ⟨⟨?_, .inr ⟨by simp [hs1], ?_,
+  rw [hs1] at hL' ⊢
+  refine ⟨rfl, rfl, rX, hL', ⟨⟨?_, .inr ⟨by simp [hs1], ?_,
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩,
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩, fun u hu => ?_⟩⟩, ?_, hu.rest⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00

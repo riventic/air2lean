@@ -910,8 +910,9 @@ theorem step_cas {G : ThreadId → Gh} {m m' : Mem} {c u : Nat} {h : BitVec 32}
       rw [hl0, hfl.1]; exact hbr
     let mw₀ := ({ mr with atomics := #[l], nextMsg := k } : Mem).recordAt 0 0 (intSize 32) .atomicWrite
     let mw := mw₀.leaveSc (mw₀.weakRead .release (l.msgs[l.msgs.size - 1]!))
-    have hiW : Inv G mw := hiM.record (by change mr.current < mr.threads.size; rw [hcur, hthr]; exact ht) hact'
+    have hiW₀ : Inv G mw₀ := hiM.record (by change mr.current < mr.threads.size; rw [hcur, hthr]; exact ht) hact'
       (fun _ h => by cases h) (.inr (.inl ⟨rfl, rfl, show intSize 32 ≤ 4 by decide, rfl⟩))
+    have hiW : Inv G mw := hiW₀.congr rfl rfl rfl rfl rfl
     have hlw : mw.atomics[0]! = l := rfl
     unfold rmwM
     simp only [AtomicOrder.isAcq, Bool.false_eq_true, ↓reduceIte]

@@ -363,7 +363,7 @@ theorem step_flag {G : ThreadId → Gh} {m m' : Mem} {c : Nat} (hi : Inv G m) (h
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_flag hir.flag hl
   obtain ⟨hlb, hlo, hll, hlast, hpl, ⟨m0, hms, h0⟩ | ⟨-, -, -, -, -, hfin⟩⟩ := hfl
   · have hl0 : ({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-    obtain ⟨hf1, hs1⟩ := writeSlots_bounds hs
+    obtain ⟨hf1, hs1⟩ := storeSlots_bounds hs
     rw [hl0, hms] at hs1
     have hslot : slot = (({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs.size := by
       rw [hl0, hms]; simp at hs1 ⊢; omega
@@ -514,12 +514,14 @@ theorem step_load {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : BitVec 32} (
     { hir with flag := .inr ⟨l, rfl, hfl⟩ }
   have hload : loadM { mr with atomics := #[l], nextMsg := k } 0 .relaxed
       ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!) =
-      observeM { mr with atomics := #[l], nextMsg := k } 0
-        ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!).id := by
+      (observeM { mr with atomics := #[l], nextMsg := k } 0
+        ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!).id).leaveSc
+        (({ mr with atomics := #[l], nextMsg := k } : Mem).weakRead .relaxed
+          ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!)) := by
     unfold loadM; simp [AtomicOrder.isAcq]
   rw [hload]
   refine ⟨hcur, hthr, hcsz, hiM.congr rfl rfl rfl rfl (fun e he => he) (fun e he _ => he) (fun e he => .inl he), ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt hv
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, hfin⟩⟩ := hfl
   · rw [hms] at hlt hv

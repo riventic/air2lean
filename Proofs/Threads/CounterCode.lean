@@ -33,10 +33,10 @@ invariant (`Inv`):
 - The counter is one atomic location whose messages are an RMW chain (each one an RMW of the one
   before, `ALoc.Chain`); message `j` holds `j`, and the number of increments of all threads is
   the number of messages after the first. So an RMW reads the newest message only
-  (`readOpts_chain`): no increment is lost.
+  (`loadOpts_chain`): no increment is lost.
 - Each message's clock is `≤` the clock of some thread; `main` joined the threads in `J`, and a
   joined thread's clock is `≤` `main`'s clock. After the 4 joins, `main`'s clock is `≥` every
-  message's clock, so its load reads the newest message only (`readOpts_floor`): `4 * n`.
+  message's clock, so its load reads the newest message only (`loadOpts_floor`): `4 * n`.
 - Thread `k + 1`'s context (block 0, slot `k`) holds the counter's address and `n`.
 
 **No error** (`CounterCode.run_safe`). The protocol is in strict mode (`Proto.strict`), so the
@@ -379,7 +379,7 @@ message `tot + 1`. -/
 theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntAt tot li m₁)
     (hcur : m₁.current < m₁.threads.size) (hcs : m₁.clocks.size = m₁.threads.size)
     (hb1 : ∃ blk, m₁.blocks[1]? = some blk ∧ 4 ≤ blk.bytes.size)
-    (hpos : (readOpts m₁ li true)[c]? = some pos)
+    (hpos : (loadOpts m₁ li .seqCst true)[c]? = some pos)
     (hd : (intOfBytes 32 ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok old)) :
     old = BitVec.ofNat 32 tot ∧
     CntAt (tot + 1) li (Proto.rmwM m₁ li pos .seqCst ((m₁.atomics[li]!).msgs[pos]!)
@@ -401,7 +401,7 @@ theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntA
       (RmwOp.add.apply false old 1)).current = m₁.current := by
   obtain ⟨hlt, hblk, hoff, hlen⟩ := cntAt_len hc
   have hsz := hc.size
-  rw [Proto.readOpts_chain (by omega) hc.chain] at hpos
+  rw [Proto.loadOpts_chain (by omega) hc.chain] at hpos
   have hcp : c = 0 ∧ pos = tot := by
     rcases c with _ | c
     · simp at hpos; omega
@@ -416,16 +416,16 @@ theorem cntAt_rmw {tot li c pos : Nat} {m₁ : Mem} {old : BitVec 32} (hc : CntA
   generalize hrd : (m₁.atomics[li]!).msgs[pos]! = rd
   have hrd' : rd = (m₁.atomics[li]!).msgs[pos] := by rw [← hrd, getElem!_pos (m₁.atomics[li]!).msgs pos hpos']
   -- The memory after the RMW, field by field.
-  have hins := insertM_last (m := Proto.acqM m₁ rd.relClock) (li := li)
-    (msg := Proto.rmwMsg (Proto.acqM m₁ rd.relClock) .seqCst rd (RmwOp.add.apply false (BitVec.ofNat 32 pos) 1))
+  have hins := insertM_last (m := Proto.acqM (m₁.leaveSc (m₁.weakRead .seqCst rd)) rd.relClock) (li := li)
+    (msg := Proto.rmwMsg (Proto.acqM (m₁.leaveSc (m₁.weakRead .seqCst rd)) rd.relClock) .seqCst rd (RmwOp.add.apply false (BitVec.ofNat 32 pos) 1))
     (blk := blk) (by simpa [Proto.acqM, hblk] using hb)
-  simp only [Proto.acqM] at hins
+  simp only [Proto.acqM, Mem.leaveSc] at hins
   have hM : Proto.rmwM m₁ li pos .seqCst rd (RmwOp.add.apply false (BitVec.ofNat 32 pos) 1) =
-      Proto.observeM (Proto.insertM (Proto.acqM m₁ rd.relClock) li (pos + 1)
-        (Proto.rmwMsg (Proto.acqM m₁ rd.relClock) .seqCst rd
+      Proto.observeM (Proto.insertM (Proto.acqM (m₁.leaveSc (m₁.weakRead .seqCst rd)) rd.relClock) li (pos + 1)
+        (Proto.rmwMsg (Proto.acqM (m₁.leaveSc (m₁.weakRead .seqCst rd)) rd.relClock) .seqCst rd
           (RmwOp.add.apply false (BitVec.ofNat 32 pos) 1))) li m₁.nextMsg := rfl
   rw [hM, ← hsz]
-  simp only [Proto.acqM] at hins ⊢
+  simp only [Proto.acqM, Mem.leaveSc] at hins ⊢
   rw [hins]
   have hcl : m₁.current < m₁.clocks.size := hcs ▸ hcur
   refine ⟨?_, rfl, rfl, rfl, ?_, ?_, rfl⟩
@@ -888,7 +888,7 @@ theorem cnt_prep {G : ThreadId → Gh} {m m₁ : Mem} {li : Nat} {opts : Array N
   simp only [counterPtr, Option.some.injEq] at hb ho
   subst hb; subst ho
   obtain ⟨tot, hc⟩ := cnt_loc n hi hnd hcur rfl hl
-  exact ⟨tot, hc, Proto.readOpts_chain (by rw [hc.size]; exact Nat.succ_pos _) hc.chain⟩
+  exact ⟨tot, hc, Proto.loadOpts_chain (by rw [hc.size]; exact Nat.succ_pos _) hc.chain⟩
 
 /-- A kid's RMW at the counter gives no error: the access, the race check and the location are
 fine, and the oracle's choice is the only option. -/
@@ -1641,7 +1641,7 @@ theorem final_load {G : ThreadId → Gh} {m m' : Mem} {J : List Nat} {c : Nat} {
     have h1 := Proto.le_floorPos (by omega) hle
     have h2 := Proto.floorPos_lt (m := m₁) (li := li) (by omega)
     omega
-  rw [Proto.readOpts_floor (by omega) hf] at hpos
+  rw [Proto.loadOpts_floor (by omega) hf] at hpos
   have hcp : c = 0 ∧ pos = 4 * n.toNat := by
     rcases c with _ | c
     · simp at hpos; omega
@@ -1716,7 +1716,7 @@ theorem final_prep {G : ThreadId → Gh} {m m₁ : Mem} {J : List Nat} {li : Nat
     have h1 := Proto.le_floorPos (by omega) hle
     have h2 := Proto.floorPos_lt (m := m₁) (li := li) (by omega)
     omega
-  exact ⟨hcat, Proto.readOpts_floor (by omega) hf⟩
+  exact ⟨hcat, Proto.loadOpts_floor (by omega) hf⟩
 
 /-- `main`'s load after the 4 joins gives no error. -/
 theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {c : Nat}
