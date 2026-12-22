@@ -268,7 +268,7 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
     have e := Proto.modify_ok h5
     subst e
     refine ⟨hset rfl rfl,
-      LDMono.set (nb := { blk with bytes := blk.bytes.extract 0 (lo + newLen.toNat) }) hb id rfl ?_ rfl⟩
+      LDMono.set (nb := { blk with bytes := blk.bytes.extract 0 (lo + alignUp newLen.toNat os.pageSize) }) hb id rfl ?_ rfl⟩
     simp only [Array.size_extract]; omega
   · obtain ⟨_, m₂, h3, h4⟩ := Proto.MemM.bind_ok h
     obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok h3
@@ -299,7 +299,8 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
         simp only [Array.size_append, Array.size_extract, mremapFill, Array.size_map,
           Array.size_range, Nat.min_self, Mem.mapAddr, Mem.newAddr_allocs, Mem.newAddr_recordAt]
           at hfit ⊢
-        have := le_alignUp (newLen.toNat) os.pageSize
+        have := le_alignUp (alignUp newLen.toNat os.pageSize) os.pageSize
+        have := le_alignUp newLen.toNat os.pageSize
         omega
     split at h6
     · obtain ⟨-, rfl⟩ := Proto.MemM.pure_ok h6
@@ -309,7 +310,9 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
       have e := Proto.modify_ok h7
       subst e
       refine ⟨hset rfl rfl, LDMono.grow (lo := lo) (len := alignUp newLen.toNat os.pageSize)
-        (nb := { blk with bytes := blk.bytes ++ mremapFill os.pageSize (blk.bytes.size - lo) newLen.toNat })
+        (nb := { blk with
+          bytes := blk.bytes ++ mremapFill os.pageSize (blk.bytes.size - lo)
+            (alignUp newLen.toNat os.pageSize) })
         hb hl rfl hlo ?_ (fun j o hj ho => Mem.mappingRoom_clear (by simpa using ‹¬_ = false›) j o hj ho)
         (Nat.le_trans (Mem.mappingRoom_le (by simpa using ‹¬_ = false›)) os.addrLimit_le) rfl
         (by simp [hkl])⟩

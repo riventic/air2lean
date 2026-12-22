@@ -4,12 +4,25 @@
   {
    "id": "page-unrounded-remap",
    "title": "Page allocator proofs for mappings whose logical extent ends inside a page",
-   "status": "open",
+   "status": "closed",
    "requester": "OSM-01 qualification, #1193",
-   "progress": "Both 0.14.1 and 0.15.2 Linux and macOS page translations elaborate, and PageSpecMacos builds. In the Linux check trees, PageSpec.resize_spec leaves an EUpd with bauth ending at p.off + n while PageTok requires p.off + alignUp n P. PageSpec.remap_spec reaches the heartbeat limit. ListsPage depends on PageSpec. The older Linux PageAllocator passes unrounded lengths to mremap. A successful shrink from 8192 to 4095 bytes ends the logical mapping at 4095, one byte short of the page end at 4096. The current token cannot supply that byte. The OS model intentionally distinguishes logical extent from physical pages.",
+   "progress": "Both 0.14.1 and 0.15.2 Linux and macOS page translations elaborate, and PageSpecMacos builds. In the Linux check trees, PageSpec.resize_spec leaves an EUpd with bauth ending at p.off + n while PageTok requires p.off + alignUp n P. PageSpec.remap_spec reaches the heartbeat limit. ListsPage depends on PageSpec. The older Linux PageAllocator passes unrounded lengths to mremap. A successful shrink from 8192 to 4095 bytes ends the logical mapping at 4095, one byte short of the page end at 4096. The current token cannot supply that byte. The OS model intentionally distinguishes logical extent from physical pages. DONE (PR #1325): `Os.mremap` keeps whole pages. The returned slice has the requested length, and the rest of the last page stays live, reserved and owned by the caller, for every page size (ZigLean/Os/Mmap.lean); the kernel's behaviour was measured first (docs/os-mmap.md, The page tail). The text of OSM-01, FAllocSpec, `mmap` and `munmap` are unchanged. New `@[fsym]` rules FTotalTriple.mremapShrinkSame and mremapGrowR; mremapShrinkR cuts at the page end. PageSpec, PageAlloc, PageThread, PageCreation and ListsPage build over the 0.14.1 and 0.15.2 Linux translations and are audited there (alloc-translated/check.sh). `remap` for an alignment above a page is false for these versions, whose `realloc` ignores the alignment (PageRemapOld.remap_misaligned; docs/upstream/page-remap-misaligned.md): PageSpec.remap_page_spec covers alignments up to a page for every version, and PageSpec.remap_spec, unchanged, is in PageRemap.lean for 0.16.0 and later.",
    "request": "Model the accessible tail of the last mapped page separately from the requested length. After shrinking 8192 to 4095 bytes, a resize to 4096 returns the pointer without an OS call and the last byte is inaccessible in the model. An invariant for the exact prefix alone cannot grant that byte. Preserve FAllocSpec and the trusted OS boundary. Build PageSpec and ListsPage in the older check trees before claiming those clients.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "conjunct-power-bound",
+   "title": "the bound `2 ^ x ≤ 2 ^ c` is not derived from `x ≤ c` inside a conjunction",
+   "status": "open",
+   "requester": "lane page-unrounded-remap (PR #1325)",
+   "progress": "`extraFacts` (ZigLean/Sep/Full/Auto.lean) gives `omega` the bound `2 ^ x < 2 ^ c` or `2 ^ x ≤ 2 ^ c` only from a fact whose type is itself `x < c` or `x ≤ c`. A precondition such as `ainv.fits` (`len + 2 ^ k ≤ N ∧ k ≤ 12`) keeps its bound inside the conjunction: `omega` splits it, but `2 ^ k` stays an unbounded atom. Observed on `PageAlloc.alloc_ct` over the 0.14.1 and 0.15.2 translations, whose `map` branches on `2 ^ k - min 4096 (2 ^ k)`: the branch that needs `2 ^ k > 4096` is not refuted.",
+   "request": "Read the conjuncts of a hypothesis as facts of their own when `extraFacts` looks for bounds on an exponent (and for `2 ^ x ≤ c`, the bound the other way).",
+   "workaround_sites": [
+    "tests/roadmap/alloc-translated/PageAlloc.lean"
+   ],
+   "deletion_plan": "Delete `obtain ⟨hfit, hk⟩ := hfit` in `PageAlloc.alloc_ct` when `fsym` proves it over the 0.14.1 and 0.15.2 translations without the line.",
+   "note": "Incomplete, not unsound: the missing fact only leaves a reachable-looking branch that the walk cannot close."
   },
   {
    "id": "canonical-tick-certification",
@@ -2209,9 +2222,10 @@
    "progress": "Since #699, `arithCore` normalizes the relevant facts again after every failed `omega` that is not a probe (`renormFacts`, then `atomCongr` and a second `omega`). The side goals of rules tried in turn (`mremapShrinkR` and its siblings, `ptrEqAddr_live`'s cases) fail by design, and each failure pays the pass. #702 caches the discharger's failures by fact set (ArenaSpec `free_ct`: 12M heartbeats a call to 0.35M); #703 makes a normalized fact state its simp result (`mpResult`): simp's proof stated the side before its last proof-less folds, so the second pass read `bs.size ≤ 18446744073709551616 - 4096` and folded it again (PageSpec `remap_spec`: 41 times, each rerunning `extraFacts` and a second `omega`). What remains is `renormFacts`' own `fsimp` of every relevant fact: PageThread `fthread_remap` 19.7M heartbeats over 25 failed goals, about 10% of its cost (180k-200k heartbeats before #699, 200k-220k with #703).",
    "request": "Run the second pass only for a side goal the walk needs: a rule's premise that decides whether the rule applies runs it within a probe's budget (or not at all), the walk's own obligations in full.",
    "workaround_sites": [
-    "tests/roadmap/alloc-translated/PageThread.lean"
+    "tests/roadmap/alloc-translated/PageThread.lean",
+    "tests/roadmap/alloc-translated/PageRemap.lean"
    ],
-   "deletion_plan": "Delete `fthread_remap`'s `set_option maxHeartbeats 300000` when a failed rule premise no longer pays the second pass and `fthread_remap` elaborates within 180k heartbeats (a margin under the default 200k, which it reached before #699).",
+   "deletion_plan": "Delete `set_option maxHeartbeats 300000` of `fthread_remap_page` (PageThread.lean) and `fthread_remap` (PageRemap.lean) when a failed rule premise no longer pays the second pass and both elaborate within 180k heartbeats (a margin under the default 200k, which `fthread_remap` reached before #699).",
    "note": "Cost only: the second pass adds facts, never a premise; a goal it fails on fails as before."
   },
   {

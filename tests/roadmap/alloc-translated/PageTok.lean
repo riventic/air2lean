@@ -1,6 +1,7 @@
 import ZigLean.Sep.Full.Mmap
 import ZigLean.Sep.Full.Const
 import ZigLean.Sep.Full.AtomicPtr
+import ZigLean.Sep.Full.AutoRules
 
 /-!
 # The page allocator's invariant over full-state resources (both targets)
@@ -92,6 +93,15 @@ theorem HintKn_linux_eq (h : Ptr) :
   show (FAssn.ex fun b => FAssn.ex fun A : Nat =>
     ⟪h.block = some b ∧ 0 ≤ h.off ∧ (A + h.off.toNat) % 4096 = 0⟫ ⋆ known b A) = _
   simp only [e]
+
+/-- The knowledge of a replaced hint is forgotten, whichever hint it was (code that never tests the
+hint for null gives `fsym` no case split on it). -/
+@[fsym_drop] theorem HintKn_drop {P : Nat} {h : Option Ptr} {R : FAssn} :
+    EUpd (HintKn P h ⋆ R) R :=
+  match h with
+  | none => Auto.atom_eq (Zig.Full.emp_sep_eq R)
+  | some _ => Auto.eupd_ex_pre fun _ => Auto.eupd_ex_pre fun _ =>
+      Auto.eupd_pre_eq (sep_assoc_eq _ _ _) (Auto.eupd_lift_pre fun _ => Auto.known_drop)
 
 /-- The allocator state for page size `P`: the hint word with its atomic layout (`aptsE`, O3),
 and the knowledge of its target (`known`, O1: the hinted mapping may be unmapped).

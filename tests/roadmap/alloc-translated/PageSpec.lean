@@ -1,5 +1,6 @@
 import AllocTranslated.PageLinux
 import PageTok
+import PageAlign
 import ZigLean.Sep.Full.AutoClaims
 import ZigLean.Sep.Full.Mmap
 
@@ -7,11 +8,12 @@ import ZigLean.Sep.Full.Mmap
 # The translated `PageAllocator`'s `resize`, `remap` and `free` against `FAllocSpec` (P4b)
 
 The vtable entries of the translated `std.heap.PageAllocator` (`AllocTranslated/PageLinux.lean`,
-Zig 0.16.0, x86_64-linux, `--allocator-model translated`) that do not touch the address hint,
+x86_64-linux, `--allocator-model translated`; Zig 0.17.1, and 0.16.0, 0.15.2 and 0.14.1 in
+`check.sh`'s check trees) that do not touch the address hint,
 proved from the generated code and the OS mapping model only (premise OSM-01,
 `ZigLean/Os/Mmap.lean`). No model of the allocator is used.
 
-`free_spec`, `resize_spec`, `remap_spec` are the `free`, (refined) `resize` and `remap` fields of
+`free_spec`, `resize_spec` and `remap_spec` are the `free`, (refined) `resize` and `remap` fields of
 `FAllocSpec FLogic.total vt ctx (inv own)` (`ZigLean/Sep/Full/AllocSpec.lean`) for every
 allocator state `own : FAssn`. `alloc`, with the hint word as the allocator state, is in
 `PageAlloc.lean`.
@@ -25,7 +27,10 @@ the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Full
 * `resize` (`realloc` without `MAYMOVE`): the same pages keep the mapping (the token's tail gives
   or takes the bytes, the share is raised with the authority or weakened); fewer pages unmap the
   cut pages (`FTotalTriple.munmapTailR`) and lend the share back out of the new extent; more
-  pages fail (x86_64-linux never grows in place: the stack grows down).
+  pages fail (x86_64-linux never grows in place: the stack grows down). Zig 0.14.1 and 0.15.2 call
+  `mremap` without `MAYMOVE` for both, with the unrounded new length: it cuts the pages
+  (`FTotalTriple.mremapShrinkR`) or grows in place (`FTotalTriple.mremapGrowR`), and the page tail
+  past the new length goes to the token.
 * `remap` (`realloc` with `MAYMOVE`): `mremap` shrinks in place (`FTotalTriple.mremapShrinkR`) or
   grows in place or moved (`FTotalTriple.mremapMove'`), or fails with the grant unchanged.
 -/
@@ -37,8 +42,10 @@ open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageLinux AllocTranslated.PageT
 abbrev P : Nat := 4096
 
 /-- The page allocator's invariant for an allocator state `own` (the hint word in `PageAlloc.lean`),
-which `resize`, `remap` and `free` never touch. -/
-def inv (own : FAssn) : FAllocInv := pinv P own
+which `resize`, `remap` and `free` never touch: every request up to the alignment that this Zig
+version's `realloc` keeps (`PageAlign.maxAlign`). -/
+def inv (own : FAssn) : FAllocInv :=
+  { pinv P own with fits := fun n k => n + 2 ^ k + P ≤ 2 ^ 64 ∧ 2 ^ k ≤ PageAlign.maxAlign }
 
 /-- The translated vtable entries, as `RawVTable` fields. `alloc` reaches sync ops (the atomics on
 `addr_hint`); a sequential call is the scheduler's run of one thread (`PageObstruction.lean`), in
@@ -80,7 +87,9 @@ theorem resize_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Na
   fsym
 
 set_option maxHeartbeats 400000 in
-/-- **`remap`**: in place, moved (`mremap` may move), or `null` and nothing changed. -/
+/-- **`remap`**: in place, moved (`mremap` may move), or `null` and nothing changed. A move keeps
+an alignment up to a page; above it, `realloc` returns `null` (Zig 0.16.0 and later) or the
+invariant grants no such block (`PageAlign.maxAlign`). -/
 theorem remap_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Array Byte)
     (hk : k < 64) (hn : 0 < n.toNat) (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size)
     (hpos : 0 < bs.size) :

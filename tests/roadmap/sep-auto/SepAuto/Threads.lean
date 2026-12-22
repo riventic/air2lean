@@ -450,26 +450,46 @@ theorem mmapC (hint : Option Ptr) (len : BitVec 64) (hlen : 0 < len.toNat) :
   fsym [FTotalTriple.mmapC os hint len hlen]
 
 theorem mremapShrink' (hhas : os.hasMremap = true) {flags : BitVec 32}
-    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo : Nat} {K' : BlockKind}
+    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' S₁ lo : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTTotalTriple (up (bytesAt ⟨some b, ((lo + newLen.toNat : Nat) : Int)⟩ A S' K' cut) ⋆
-        bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS₁ : S₁ = Min.min (lo + alignUp newLen.toNat os.pageSize) S) (hcut : cut.size = S - S₁)
+    (hpage : lo + alignUp newLen.toNat os.pageSize ≤ S) :
+    FTTotalTriple (up (bytesAt ⟨some b, (S₁ : Int)⟩ A S' K' cut) ⋆ bext b S (.mapped lo))
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
-  fsym [FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 hn hcut]
+      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b S₁ (.mapped lo)) := by
+  obtain rfl : S₁ = lo + alignUp newLen.toNat os.pageSize := by omega
+  fsym [FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 hn hS₁ hcut]
 
 theorem mremapShrinkR (hhas : os.hasMremap = true) {flags : BitVec 32}
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo a : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTTotalTriple (up (regionIn (p.add newLen.toNat) A S' K' a cut) ⋆ bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + alignUp newLen.toNat os.pageSize ≤ S)
+    (hcut : cut.size = S - (lo + alignUp newLen.toNat os.pageSize)) :
+    FTTotalTriple (up (regionIn (p.add (alignUp newLen.toNat os.pageSize)) A S' K' a cut) ⋆
+        bext b S (.mapped lo))
       (Os.mremap os (some p) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆
+        bext b (lo + alignUp newLen.toNat os.pageSize) (.mapped lo)) := by
+  -- (that the request is a shrink; a target's literal page size gives it by itself)
+  have := le_alignUp newLen.toNat os.pageSize
   fsym [FTotalTriple.mremapShrinkR os hhas hfl hpb hp0 hold0 hold hn0 hn hcut]
+
+/-- A shrink of a mapping that ends inside the page of the last requested byte cuts nothing: the
+thread needs the extent alone. -/
+theorem mremapShrinkSame (hhas : os.hasMremap = true) {flags : BitVec 32}
+    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {S lo : Nat}
+    {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS : S < lo + alignUp newLen.toNat os.pageSize) :
+    FTTotalTriple (bext b S (.mapped lo)) (Os.mremap os (some p) oldLen newLen flags none)
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b S (.mapped lo)) := by
+  fsym [FTotalTriple.mremapShrinkSame os hhas hfl hpb hp0 hold0 hold hn0 hn hS]
 
 theorem mremapGrow' (hhas : os.hasMremap = true) {b : BlockId} {S lo : Nat} {q : Frac}
     {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
@@ -477,8 +497,19 @@ theorem mremapGrow' (hhas : os.hasMremap = true) {b : BlockId} {S lo : Nat} {q :
     (hn : S - lo < newLen.toNat) :
     FTTotalTriple (bauth b S (.mapped lo) q)
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen 0 none)
-      (mremapGrowPost os.pageSize b S lo newLen.toNat q newLen) := by
+      (mremapGrowPost os.pageSize b S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
   fsym [FTotalTriple.mremapGrow' os hhas hold0 hold hn]
+
+/-- The growth in place over regions: a fraction of the authority and the address suffice. -/
+theorem mremapGrowR (hhas : os.hasMremap = true) {flags : BitVec 32} (hfl : flags = 0) {p : Ptr}
+    {b : BlockId} {A S lo : Nat} {q : Frac} {oldLen newLen : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlt : lo < S) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn : S - lo < newLen.toNat) :
+    FTTotalTriple (bauth b S (.mapped lo) q ⋆ known b A)
+      (Os.mremap os (some p) oldLen newLen flags none)
+      (mremapGrowPostR os.pageSize p b A S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
+  fsym [FTotalTriple.mremapGrowR os hhas hfl hpb hp0 hlt hold0 hold hn]
 
 theorem mremapMove' (hhas : os.hasMremap = true) {flags : BitVec 32}
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {p : Ptr} {b : BlockId} {A S lo a : Nat}
