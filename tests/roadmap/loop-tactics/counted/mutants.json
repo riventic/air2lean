@@ -154,8 +154,8 @@
  {
   "name": "stride-no-wrap-dropped",
   "def": "roundUp.loop5.inv",
-  "old": "p0.toNat + p1.toNat ≤ 2 ^ 64 ∧",
-  "new": "True ∧",
+  "old": "p0.toNat + p1.toNat ≤ 2 ^ 64⟫",
+  "new": "True⟫",
   "in": [
    "roundUp_total"
   ]
@@ -163,8 +163,8 @@
  {
   "name": "stride-zero-step",
   "def": "chunksOf.loop5.inv",
-  "old": "0 < p1.toNat⟫",
-  "new": "0 ≤ p1.toNat⟫",
+  "old": "0 < p1.toNat ∧",
+  "new": "0 ≤ p1.toNat ∧",
   "in": [
    "chunksOf_total"
   ]

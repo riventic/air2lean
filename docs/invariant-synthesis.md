@@ -987,10 +987,14 @@ mode. The exit post is a `match` on the exit: at the bound, `x = b ≤ prefixLen
 `x = prefixLen P a < b`, with the exit's payload as a value of the items there. Both facts are a
 disjunction when the two exits have one label (`break`).
 
-No engine change was needed. The rules are general operations at every width (`@[fsym_arith]`):
-`sub_eq_zero_iff_eq` (a wrapping difference is 0 exactly for equal words), `toNat_ofInt_toNat` (an
-unsigned value widened to a signed word keeps its value), and for the pair test at an index inside
-both lists `getElem?_eq_some_iff_item` and `getD_eq_item`.
+The rules are general operations at every width (`@[fsym_arith]`): `sub_eq_zero_iff_eq` (a wrapping
+difference is 0 exactly for equal words), `toNat_ofInt_toNat` (an unsigned value widened to a signed
+word keeps its value), for the pair test at an index inside both lists `le_prefixLen_of_eq`,
+`le_prefixLen_of_ne` (the two rewrites above with the two items in the side condition) and
+`getD_eq_item`, and `le_prefixLen_of_length_le` (a prefix that reaches the end of the list ends
+there). The engine needed one correction: the solver selects the facts for a goal by shared atoms, and
+it now compares item reads up to their in-bounds proof, as `omega` does (`eraseReadProofs`). A rule's
+side condition about `ws[k]` carries its own proof of the bound.
 
 Clients: `cmp8_total`, `cmp8_exact`, `eql16_total` and `find32_total` in
 `tests/roadmap/loop-tactics/search`, with seven seeded mutants (`compare-…`), and compiler_rt's own

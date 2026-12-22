@@ -1217,14 +1217,26 @@ partial def arithAtoms (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet E
         | none => acc.insert e
     | _ => acc.insert e
 
-/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively), and those
-without atoms. All facts for a goal without atoms (`False`: a refutation of the context, which is
-how an unreachable branch is closed; a side goal on an unreachable path whose contradiction does
-not touch its atoms is left to that refutation). -/
+/-- `e` with the in-bounds proof of every item read `c[i]'h` replaced by one constant, for a
+comparison of terms only (the result is ill-typed). `omega` compares its atoms up to proof
+irrelevance, so two reads of one item with different proofs are one atom to it. -/
+partial def eraseReadProofs (e : Expr) : Expr :=
+  e.replace fun
+    | .app f _ => if f.isAppOfArity ``GetElem.getElem 7 then
+        some (.app (mkAppN f.getAppFn (f.getAppArgs.map eraseReadProofs)) (mkConst ``True.intro))
+      else none
+    | _ => none
+
+/-- The facts relevant to `ty`: those connected to it by shared atoms (transitively; an item read
+is one atom whatever its in-bounds proof, `eraseReadProofs`), and those without atoms. All facts
+for a goal without atoms (`False`: a refutation of the context, which is how an unreachable branch
+is closed; a side goal on an unreachable path whose contradiction does not touch its atoms is left
+to that refutation). -/
 def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Expr) := Id.run do
-  let mut seen := arithAtoms ty
+  let atoms (t : Expr) : Array Expr := (arithAtoms t).toArray.map eraseReadProofs
+  let mut seen : Std.HashSet Expr := .ofArray (atoms ty)
   if seen.isEmpty then return facts
-  let fa := facts.map fun (_, t) => (arithAtoms t).toArray
+  let fa := facts.map fun (_, t) => atoms t
   let mut used := Array.replicate facts.size false
   let mut changed := true
   while changed do

@@ -121,25 +121,49 @@ as a proposition over `ws[k]` (`not_decide_eq`, `Bool.beq_eq_decide_eq`), or ove
 from it (`memcmp`'s difference). These rules rewrite the invariant's fact `k ≤ prefixLen P ws`, not
 the test: their side condition is the test's outcome, `P k ws[k]` or its negation, which the
 solver's discharger proves from the items' values in whatever form the code computed the test. So
-they apply only where the item at `k` was tested: a goal about the next index stays as it is. -/
+they apply only where the item at `k` was tested: a goal about the next index stays as it is. The
+`Decidable` instance is an implicit argument, taken from the fact: the normal form of a test
+(`v ≠ 0` as `¬ v.toNat = 0`) keeps the instance of the stated one, not the one that synthesis finds. -/
 
 /-- **The item at `k` passes**: the prefix goes on past `k`. -/
-@[fsym_arith] theorem le_prefixLen_of_pass {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
+@[fsym_arith] theorem le_prefixLen_of_pass {P : Nat → α → Prop} {inst : ∀ k x, Decidable (P k x)}
     {ws : List α} {k : Nat} (h : k < ws.length) (hp : P k ws[k]) :
     (k ≤ prefixLen P ws) = (k < prefixLen P ws) :=
   propext ⟨fun hk => (prefixLen_step hk h).mp hp, Nat.le_of_lt⟩
 
 /-- **The item at `k` fails**: the prefix ends at `k`. -/
-@[fsym_arith] theorem le_prefixLen_of_fail {P : Nat → α → Prop} [∀ k x, Decidable (P k x)]
+@[fsym_arith] theorem le_prefixLen_of_fail {P : Nat → α → Prop} {inst : ∀ k x, Decidable (P k x)}
     {ws : List α} {k : Nat} (h : k < ws.length) (hp : ¬ P k ws[k]) :
     (k ≤ prefixLen P ws) = (k = prefixLen P ws) :=
   propext ⟨fun hk => Nat.le_antisymm hk (Nat.le_of_not_lt fun hl => hp ((prefixLen_step hk h).mpr hl)),
     Nat.le_of_eq⟩
 
-/-- The pair test at an index inside the other list: the two items are equal. -/
-@[fsym_arith] theorem getElem?_eq_some_iff_item {l : List α} {k : Nat} (h : k < l.length) {x : α} :
-    (l[k]? = some x) = (l[k] = x) := by
-  rw [List.getElem?_eq_getElem h, Option.some.injEq]
+/-- **Every item passes**: a prefix that reaches the end of the list ends there (the exit at the
+bound of a loop over all items). -/
+@[fsym_arith] theorem le_prefixLen_of_length_le {P : Nat → α → Prop}
+    {inst : ∀ k x, Decidable (P k x)} {ws : List α} {k : Nat} (h : ws.length ≤ k) :
+    (k ≤ prefixLen P ws) = (k = prefixLen P ws) :=
+  propext ⟨fun hk => Nat.le_antisymm hk (Nat.le_trans (prefixLen_le_length P ws) h), Nat.le_of_eq⟩
+
+/-- **The pair test passes** at an index inside both lists: the common prefix goes on. The side
+conditions of the pair rules name the two items (`bs[k] = ws[k]`), not the test `bs[k]? = some ws[k]`:
+the discharger does not discharge a rewrite's side condition inside a side condition. -/
+@[fsym_arith] theorem le_prefixLen_of_eq {ws bs : List α}
+    {inst : ∀ k x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length) (h' : k < bs.length)
+    (hp : bs[k] = ws[k]) :
+    (k ≤ prefixLen (fun k v => bs[k]? = some v) ws) =
+      (k < prefixLen (fun k v => bs[k]? = some v) ws) :=
+  le_prefixLen_of_pass (P := fun k v => bs[k]? = some v) h
+    (by rw [List.getElem?_eq_getElem h', hp])
+
+/-- **The pair test fails** at an index inside both lists: the common prefix ends there. -/
+@[fsym_arith] theorem le_prefixLen_of_ne {ws bs : List α}
+    {inst : ∀ k x, Decidable (bs[k]? = some x)} {k : Nat} (h : k < ws.length) (h' : k < bs.length)
+    (hp : bs[k] ≠ ws[k]) :
+    (k ≤ prefixLen (fun k v => bs[k]? = some v) ws) =
+      (k = prefixLen (fun k v => bs[k]? = some v) ws) :=
+  le_prefixLen_of_fail (P := fun k v => bs[k]? = some v) h
+    (by rw [List.getElem?_eq_getElem h', Option.some.injEq]; exact hp)
 
 /-- An item by a total index (as a generated exit post names it) inside the list. -/
 @[fsym_arith] theorem getD_eq_item {l : List α} {k : Nat} (h : k < l.length) {d : α} :
