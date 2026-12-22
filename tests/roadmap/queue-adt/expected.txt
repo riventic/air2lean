@@ -23,3 +23,7 @@ shift push 1
 shift rotated: len 3 cells 3 5 2
 shift pop 3 5 2 null
 shift rotated empty: len 0 cells 2 2 2
+spill empty: pop null
+spill push 1 1 1 full 0
+spill rotated: head 1 len 3 cells 1 2 3
+spill pop 2 3 1 null

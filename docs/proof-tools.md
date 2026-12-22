@@ -56,7 +56,9 @@ representation predicate `Rep I φ h xs` (in grants of the allocator with invari
 `φ`, `docs/sep-full-state.md` §The fee of a grant), the room `Room I xs` an add needs of the
 allocator contract, and `add` with `add_spec` stating only that, for one fee `I.fee φ`, the
 abstract sequence becomes `xs ++ [v]` or stays `xs` with `error.OutOfMemory` and the fee back, for
-every allocator whose entries meet `CAllocSpec`. Two generated containers from
+every allocator whose entries meet `CAllocSpec`, in both stack modes with room for the declared
+stack need `addRoom xs` (`pushRoom` for the linked list, whose `create` pushes its result slot; 0
+for the array list). Two generated containers from
 `examples/lists/lists.zig` implement it, in the public translation (`Proofs/Lists/Container.lean`
 over `Proofs/Lists/Open.lean`) and in each Open case's (`Proofs/Lists/ContainerCases.lean`, the
 same instance text, `scripts/gen-integrity.py write-instances`).
@@ -85,21 +87,26 @@ exactly when it is full: `QueueImpl.Pushed`), `pop` (the front item and the rest
 `lenSteps`: functions of the capacity and the abstract queue), paid with as many credits and
 returning as many receipts. The operations are parameters, so a generated client, whose body
 names the generated operations, is stated for every contract over them; a step-free
-implementation enters through `QueueImpl.ofStepFree`. The specifications hold no stack resource:
-an operation pushes no stack block (engine ledger `contract-stack-room`).
-`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has two implementations over a
+implementation enters through `QueueImpl.ofStepFree`. Each operation also has a **declared stack
+need** (`pushRoom`, `popRoom`, `lenRoom`) and is specified with that room or more in both stack
+modes (`room κ k`, `docs/sep-full-state.md` §Stack room); an operation that pushes no block
+declares 0 (`QueueImpl.ofStackFree`).
+`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has three implementations over a
 caller's buffer:
 `QueueAdt/Ring.lean` proves the contract for the ring buffer's `Ring_push`, `Ring_pop` and
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
-`xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
+`xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`),
+`QueueAdt/Spill.lean` for operations that pass the item through a stack block to any ring
+(`spillQueue S`: the block's charge on top of the needs of `S`), and
 `QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
 (`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
 invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
 implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the
-back in the declared steps of the `pop` and the `push`; the `catch unreachable` of its `push` is
-not reached) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
+back in the declared steps of the `pop` and the `push`, with room for the larger of their declared
+stack needs; the `catch unreachable` of its `push` is not reached; `spill_rotate_budget` and
+`spill_rotate_plain` are one client theorem in the two stack modes) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
 `min ys.length (C - xs.length)` items for exactly `pushAllSteps S C xs ys` credits (one body run
 and the declared count of the push per item; a full queue ends the loop at the push that fails),
 and `pushAll_exact`: under the capacity premise `xs.length + ys.length ≤ C` every item, for
@@ -113,10 +120,11 @@ them. The counts are loop-body runs of the model (SEM-05), not CPU time. `check.
 retranslates the retained AIR of every version, builds the same proof text over each version's
 translation (0.16.0's equals 0.17.1's; 0.15.2 and 0.14.1 read a slice's length by loading the
 whole slice where later versions load the length field, and the same walks take both), audits the
-axioms, runs eight seeded mutants (`mutants.sh`: a ring
+axioms, runs eleven seeded mutants (`mutants.sh`: a ring
 push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
-the capacity premise weakened, and `pushAll`'s count without the final test's credit or the
-failing push's count, or pushing past a full queue) and compares the native run with `expected.txt`. The sequence
+the capacity premise weakened, `pushAll`'s count without the final test's credit or the
+failing push's count, or pushing past a full queue, and a stack need below an implementation's
+block or below a client's callee) and compares the native run with `expected.txt`. The sequence
 contract `SeqImpl` above is stated over the lists program's allocator type and is not yet an
 instance of one shared library contract.
 

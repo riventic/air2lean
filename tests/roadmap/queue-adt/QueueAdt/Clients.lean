@@ -48,27 +48,51 @@ def rotPushSteps (C : Nat) : List α → Nat
 def rotateSteps (C : Nat) (xs : List α) : Nat :=
   S.popSteps C xs + rotPushSteps S C xs
 
+/-- The stack need of the `push` of a rotation, by the declared need. -/
+def rotPushRoom (C : Nat) : List α → Nat
+  | [] => 0
+  | x :: xs => S.pushRoom C xs x
+
+/-- The stack need of a rotation, by the declared needs: the `pop` gives its room back before
+the `push`. -/
+def rotateRoom (C : Nat) (xs : List α) : Nat :=
+  Max.max (S.popRoom C xs) (rotPushRoom S C xs)
+
 end Rotate
 
 variable (S : QueueImpl Ptr (BitVec 32) Ring_push Ring_pop Ring_count)
+  (L : FLogic) (κ : StackPos) [L.Pushes κ] (k : Nat)
 
 /-- **`rotate`** moves the front item to the back, for every queue implementation over the
-generated operations, in exactly the steps of its `pop` and its `push` (`rotateSteps`). Its
-`push` cannot fail: the `pop` left room. The `pop` and the `push` take their credits from the
-`rotateSteps` held, and their receipts are that sum (`fsym`'s sum laws). -/
-theorem rotate_spec (q : Ptr) (C : Nat) (xs : List (BitVec 32)) :
-    FTotalTriple (S.Rep q C xs ⋆ credits (rotateSteps S C xs)) (rotate q)
-      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) := by
+generated operations, in exactly the steps of its `pop` and its `push` (`rotateSteps`), with the
+room on the stack that they need (`rotateRoom`): partially correct in both stack modes, totally
+under a budget. Its `push` cannot fail: the `pop` left room. The `pop` and the `push` take their
+credits from the `rotateSteps` held, and their receipts are that sum (`fsym`'s sum laws). -/
+theorem rotate_spec (q : Ptr) (C : Nat) (xs : List (BitVec 32)) (hk : rotateRoom S C xs ≤ k) :
+    L.T ((S.Rep q C xs ⋆ room κ k) ⋆ credits (rotateSteps S C xs)) (rotate q)
+      (fun _ => (Rotated S q C xs ⋆ room κ k) ⋆ spent (rotateSteps S C xs)) := by
+  unfold rotateRoom at hk
   unfold rotate rotateSteps
   fsym [S.push_spec, S.pop_spec]
 
 /-- **`rotateShift`**, the same program over the operations of `Shift`, for every queue
 implementation over them. -/
 theorem rotateShift_spec (S : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count)
-    (q : Ptr) (C : Nat) (xs : List (BitVec 16)) :
-    FTotalTriple (S.Rep q C xs ⋆ credits (rotateSteps S C xs)) (rotateShift q)
-      (fun _ => Rotated S q C xs ⋆ spent (rotateSteps S C xs)) := by
+    (q : Ptr) (C : Nat) (xs : List (BitVec 16)) (hk : rotateRoom S C xs ≤ k) :
+    L.T ((S.Rep q C xs ⋆ room κ k) ⋆ credits (rotateSteps S C xs)) (rotateShift q)
+      (fun _ => (Rotated S q C xs ⋆ room κ k) ⋆ spent (rotateSteps S C xs)) := by
+  unfold rotateRoom at hk
   unfold rotateShift rotateSteps
+  fsym [S.push_spec, S.pop_spec]
+
+/-- **`rotateSpill`**, the same program over the operations of `Spill`, for every queue
+implementation over them. -/
+theorem rotateSpill_spec (S : QueueImpl Ptr (BitVec 32) Spill_push Spill_pop Ring_count)
+    (q : Ptr) (C : Nat) (xs : List (BitVec 32)) (hk : rotateRoom S C xs ≤ k) :
+    L.T ((S.Rep q C xs ⋆ room κ k) ⋆ credits (rotateSteps S C xs)) (rotateSpill q)
+      (fun _ => (Rotated S q C xs ⋆ room κ k) ⋆ spent (rotateSteps S C xs)) := by
+  unfold rotateRoom at hk
+  unfold rotateSpill rotateSteps
   fsym [S.push_spec, S.pop_spec]
 
 /-! ## Client 2: `pushAll` (its step count: `QueueAdt/Bounds.lean`) -/

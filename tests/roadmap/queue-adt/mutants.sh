@@ -26,6 +26,14 @@
 #                                       QueueAdt.Bounds fails.
 #   "pushall-pushes-past-full"          pushAll is stated to push every item whether or not
 #                                       there is room (Bounds.lean): QueueAdt.Bounds fails.
+#   "spill-push-room-short"             Spill's push declares the ring's stack need without the
+#                                       charge of its own block (Spill.lean): the implementation
+#                                       needs more than it declares, QueueAdt.Spill fails.
+#   "rotate-room-short"                 a rotation is given room for its pop only (Clients.lean):
+#                                       the client has too little room for the push it calls,
+#                                       QueueAdt.Clients fails.
+#   "pushall-room-short"                pushAll's need is its first push's only (Bounds.lean): a
+#                                       later push may declare more, QueueAdt.Bounds fails.
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -117,8 +125,23 @@ echo "queue-adt mutant: pushall-failed-push-unpaid rejected (the push that fails
 bounds_mutant pushall-pushes-past-full 'r.2.n.toNat = min ys.length (C - xs.length)⟫' \
   'r.2.n.toNat = ys.length⟫'
 echo "queue-adt mutant: pushall-pushes-past-full rejected (on a queue that fills pushAll pushes only as many items as there is room for)"
+# 9.-11. The declared stack needs: an implementation above its need, a client below its callees'.
+bounds_mutant pushall-room-short \
+  'Max.max (S.pushRoom C xs y) (if xs.length < C then pushAllRoom C (xs ++ [y]) ys else 0)' \
+  'S.pushRoom C xs y'
+echo "queue-adt mutant: pushall-room-short rejected (the first push's stack need does not cover the later ones)"
+room_mutant() {  # NAME MODULE OLD NEW: MODULE.lean with every OLD replaced by NEW must fail
+  mkdir -p "$work/$1/QueueAdt"
+  mutate "$here/QueueAdt/$2.lean" "" "$3" "$4" "$work/$1/QueueAdt/$2.lean"
+  cp "$here/QueueAdt/Gen.lean" "$work/$1/QueueAdt/"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$work/$1" --fails "QueueAdt.$2"
+}
+room_mutant spill-push-room-short Spill 'stackCharge 4 4 + S.pushRoom C xs v' 'S.pushRoom C xs v'
+echo "queue-adt mutant: spill-push-room-short rejected (a push that needs more stack than it declares is no implementation)"
+room_mutant rotate-room-short Clients 'Max.max (S.popRoom C xs) (rotPushRoom S C xs)' 'S.popRoom C xs'
+echo "queue-adt mutant: rotate-room-short rejected (a rotation without room for its push calls it below its declared need)"
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/queue-adt/check.sh "$here/mutants.sh" \
   ring-push-no-wrap ring-pop-no-wrap pushall-capacity-premise-dropped shift-pop-no-move \
   shift-pop-steps-short pushall-final-test-unpaid pushall-failed-push-unpaid \
-  pushall-pushes-past-full
+  pushall-pushes-past-full pushall-room-short spill-push-room-short rotate-room-short
 echo "queue-adt mutants: ok"

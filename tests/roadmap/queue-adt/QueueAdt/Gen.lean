@@ -392,6 +392,102 @@ def Shift_push (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (U
 
 attribute [zig_run] Shift_push
 
+structure Spill_popIntoLocals where
+  deriving Inhabited
+
+inductive Spill_popIntoExit where
+  | ret (v : Bool)
+  | br2 (v : BitVec 32)
+
+def Spill_popInto (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Bool) := do
+  let e ← ((do
+    match ← ((do
+      let i3 ← Zig.callM (Ring_pop p0)
+      let i4 ← pure ((i3).isSome)
+      if i4 then (do
+        let i6 ← Zig.optPayload i3
+        pure (.br2 i6))
+      else (do
+        pure (.ret false))) : Zig.MM Spill_popIntoLocals Spill_popIntoExit) with
+    | .br2 v2 => (do
+      Zig.store (α := BitVec 32) 4 p1 v2
+      pure (.ret true))
+    | e => pure e) : Zig.MM Spill_popIntoLocals Spill_popIntoExit).run' (default : Spill_popIntoLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Spill_popInto
+
+structure Spill_popLocals where
+  item : Zig.Ptr
+  deriving Inhabited
+
+inductive Spill_popExit where
+  | ret (v : Option (BitVec 32))
+  | br3
+
+def Spill_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 32)) := do
+  let s1 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i1 ← pure (← get).item
+    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    match ← ((do
+      let i4 ← Zig.callM (Spill_popInto p0 i1)
+      let i5 ← pure (!i4)
+      if i5 then (do
+        pure (.ret none))
+      else (do
+        pure .br3)) : Zig.MM Spill_popLocals Spill_popExit) with
+    | .br3 => (do
+      let i9 ← Zig.load (BitVec 32) 4 i1
+      let i10 ← pure (some i9)
+      pure (.ret i10))
+    | e => pure e) : Zig.MM Spill_popLocals Spill_popExit).run' { (default : Spill_popLocals) with item := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Spill_pop
+
+structure Spill_pushFromLocals where
+  deriving Inhabited
+
+inductive Spill_pushFromExit where
+  | ret (v : Except Zig.ErrName (Unit))
+
+def Spill_pushFrom (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (Unit)) := do
+  let e ← ((do
+    let i2 ← Zig.load (BitVec 32) 4 p1
+    let i3 ← Zig.callM (Ring_push p0 i2)
+    pure (.ret i3)) : Zig.MM Spill_pushFromLocals Spill_pushFromExit).run' (default : Spill_pushFromLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] Spill_pushFrom
+
+structure Spill_pushLocals where
+  item : Zig.Ptr
+  deriving Inhabited
+
+inductive Spill_pushExit where
+  | ret (v : Except Zig.ErrName (Unit))
+
+def Spill_push (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Unit)) := do
+  let s2 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i2 ← pure (← get).item
+    Zig.store (α := BitVec 32) 4 i2 p1
+    let i4 ← pure (i2)
+    let i5 ← Zig.callM (Spill_pushFrom p0 i4)
+    pure (.ret i5)) : Zig.MM Spill_pushLocals Spill_pushExit).run' { (default : Spill_pushLocals) with item := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] Spill_push
+
 structure pushAllLocals where
   n : BitVec 64
   deriving Inhabited
@@ -538,5 +634,43 @@ def rotateShift (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   | _ => throw .panic
 
 attribute [zig_run] rotateShift
+
+structure rotateSpillLocals where
+  deriving Inhabited
+
+inductive rotateSpillExit where
+  | ret
+  | br6
+  | br1
+
+def rotateSpill (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    match ← ((do
+      let i2 ← Zig.callM (Spill_pop p0)
+      let i3 ← pure ((i2).isSome)
+      if i3 then (do
+        let i5 ← Zig.optPayload i2
+        match ← ((do
+          let i7 ← Zig.callM (Spill_push p0 i5)
+          let i8 ← pure (Zig.isNonErr i7)
+          if i8 then (do
+            pure .br6)
+          else (do
+            let i11 ← Zig.callR (Zig.unwrapErr i7)
+            let _i12 ← pure (i11)
+            throw .panic)) : Zig.MM rotateSpillLocals rotateSpillExit) with
+        | .br6 => (do
+          pure .br1)
+        | e => pure e)
+      else (do
+        pure .br1)) : Zig.MM rotateSpillLocals rotateSpillExit) with
+    | .br1 => (do
+      pure .ret)
+    | e => pure e) : Zig.MM rotateSpillLocals rotateSpillExit).run' (default : rotateSpillLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] rotateSpill
 
 end QueueAdt

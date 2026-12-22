@@ -114,13 +114,10 @@ theorem count_spec (q : Ptr) (C : Nat) (xs : List (BitVec 16)) :
 end Shift
 
 /-- The generated shifting array is a bounded FIFO queue whose `pop` runs one step per item. -/
-def shiftQueue : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count where
-  Rep := shift
-  pushSteps _ _ _ := 0
-  popSteps _ xs := xs.length
-  lenSteps _ _ := 0
-  push_spec q C xs v := FTotalTriple.credits_zero_iff.mpr (Shift.push_spec q C xs v)
-  pop_spec := Shift.pop_spec
-  len_spec q C xs := FTotalTriple.credits_zero_iff.mpr (Shift.count_spec q C xs)
+def shiftQueue : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count :=
+  .ofStackFree shift (fun _ _ _ => 0) (fun _ xs => xs.length) (fun _ _ => 0)
+    (fun q C xs v => FTotalTriple.credits_zero_iff.mpr (Shift.push_spec q C xs v))
+    Shift.pop_spec
+    (fun q C xs => FTotalTriple.credits_zero_iff.mpr (Shift.count_spec q C xs))
 
 end QueueAdt

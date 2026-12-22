@@ -92,14 +92,24 @@ theorem EUpd.credits_mint (n : Nat) : EUpd unmetered (unmetered ⋆ credits n) :
     obtain ⟨h0, k0, g0⟩ := hp
     exact ⟨_, hh.mintCredits n (by simp [g0, Ghost.ofAC]; omega), sep_credits_intro ⟨h0, k0, g0⟩ n⟩
 
-/-- **A cost proof gives the plain-mode proof**: a program proved with `n` credits runs in the
-plain mode, with the same postcondition. -/
+/-- **A cost proof gives the unmetered proof**, in every logic: a program proved with `n` credits
+runs where no meter runs, with the same postcondition. -/
+theorem FLogic.of_credits_unmetered (L : FLogic) {α : Type} {P : FAssn} {c : MemM α}
+    {Q : α → FAssn} {n : Nat} (h : L.T (P ⋆ credits n) c Q) :
+    L.T (P ⋆ unmetered) c (fun v => Q v ⋆ unmetered) :=
+  have hu : EUpd (P ⋆ unmetered) ((P ⋆ credits n) ⋆ unmetered) :=
+    (EUpd.credits_mint n).frameL.trans (EUpd.of_imp fun _ h => by
+      rwa [show (P ⋆ (unmetered ⋆ credits n)) = ((P ⋆ credits n) ⋆ unmetered) by ac_rfl] at h)
+  L.congr (c := pure () >>= fun _ => c) (fun _ _ => rfl)
+    (L.bind (Q := fun _ => (P ⋆ credits n) ⋆ unmetered)
+      (L.ofTotal (FTotalTriple.eupd hu
+        (FTotalTriple.ret (Q := fun _ => (P ⋆ credits n) ⋆ unmetered) ()))) fun _ => L.frame h)
+
+/-- `FLogic.of_credits_unmetered` for total correctness. -/
 theorem FTotalTriple.of_credits_unmetered {α : Type} {P : FAssn} {c : MemM α} {Q : α → FAssn}
     {n : Nat} (h : FTotalTriple (P ⋆ credits n) c Q) :
     FTotalTriple (P ⋆ unmetered) c (fun v => Q v ⋆ unmetered) :=
-  FTotalTriple.eupd ((EUpd.credits_mint n).frameL.trans (EUpd.of_imp fun _ h => by
-    rwa [show (P ⋆ (unmetered ⋆ credits n)) = ((P ⋆ credits n) ⋆ unmetered) by ac_rfl] at h))
-    h.frame
+  FLogic.total.of_credits_unmetered h
 
 /-- `of_credits_unmetered` in the plain mode. -/
 theorem FTotalTriple.of_credits_plain {α : Type} {P : FAssn} {c : MemM α} {Q : α → FAssn}

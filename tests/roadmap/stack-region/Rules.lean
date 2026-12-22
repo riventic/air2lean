@@ -14,6 +14,9 @@ budget of 16 bytes (`FTotalTriple.run_init_stack`'s memory).
 * `push_over_cx`: no total push from `sp 0 16 16` (a frame of 16 bytes when the budget is used
   up): in the memory after one frame the push overflows. So the fit premise `D + c ≤ S` of the
   push rules is needed.
+* `short_room_cx`: the same for a contract's declared stack need (`room κ k`,
+  `ZigLean/Sep/Full/Room.lean`): an operation of two frames (32 bytes) has no total proof from
+  `room κ 16`, so an implementation cannot declare less than it needs.
 -/
 
 open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
@@ -92,9 +95,35 @@ theorem push_over_cx (Q : Unit → FAssn) : ¬ FTotalTriple (cur 0 ⋆ sp 0 16 1
     rw [hrun₂] at hov
     cases hov
 
+/-- Two nested frames: an operation that needs 32 bytes of stack. -/
+def frames : MemM Unit := do
+  Zig.enterFrame
+  Zig.enterFrame
+
+theorem start_room : (room (.budget 0 16 0) 16 ⋆ (globals [] ⋆ unmetered)) r₀ := by
+  have h := start_holds.2
+  rw [room_pos (by decide) (show StackPos.Fits (.budget 0 16 0) 16 from Nat.le_refl 16)]
+  exact ac_cast h (by simp only [stackStart, StackPos.tok]; ac_rfl)
+
+/-- **An operation that needs more stack than its contract declares has no total proof**: from
+room for 16 bytes (`room κ 16`) at the start of a budget of 16, the two frames do not return,
+whatever the postcondition. So a contract's declared need binds its implementation. -/
+theorem short_room_cx (Q : Unit → FAssn) :
+    ¬ FTotalTriple (room (.budget 0 16 0) 16) frames Q := fun ht => by
+  obtain ⟨ra, rb, hd, he, ha, -⟩ := start_room
+  have hh := start_holds.1
+  rw [he] at hh
+  obtain ⟨w, m₂, hrun⟩ := ht.2 _ ra _ (Holds.split hd hh) ha fseq₀
+  have hov : (frames.run m₀).run = some (.error .stackOverflow) := by
+    rw [frames, StateT.run_bind, enterFrame_run_fits budget₀ depth₀]
+    exact enterFrame_overflow budget₁ over₁
+  rw [hrun] at hov
+  cases hov
+
 end StackRules
 
 #print axioms StackRules.start_holds
 #print axioms StackRules.cur_stop_cx
 #print axioms StackRules.cur_no_mint
 #print axioms StackRules.push_over_cx
+#print axioms StackRules.short_room_cx

@@ -19,6 +19,7 @@ import ZigLean.Sep.Full.Wrappers
 import ZigLean.Sep.Full.Block
 import ZigLean.Sep.Full.Stack
 import ZigLean.Sep.Full.StackPart
+import ZigLean.Sep.Full.Room
 import ZigLean.Sep.Full.Malloc
 import ZigLean.Sep.Full.Mmap
 import ZigLean.Sep.Full.Abi
@@ -51,7 +52,7 @@ provider rule of the library (primitive commands, byte-range claims, `const` glo
 the items a loop moves down an array (`ArrMove`), typed values and fields, loads of shared values (`Share`), error unions and optionals through pointers, regions, slices, the
 `std.mem.Allocator` wrappers, the checked integer divisions, remainders, negations and shifts
 (`IntSteps`), blocks, the stack pushes of a budget (`Stack`), a caller part's stack blocks
-(`StackPart`), the page-mapping
+(`StackPart`), the stack room of a contract in both stack modes (`Room`), the page-mapping
 primitives), the loop and recursion rules (`Loop`, a thread's `ThreadLoop`), the
 thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),
 the full-state witnesses of claims (`Witness`), the step ticks
