@@ -1,5 +1,5 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.Sem
+import Air2Lean.SemView
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -8,11 +8,11 @@ namespace Errors.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `errors.digitOrZero`, `errors.parseDigit`
+/-! Certified: `errors.digitOrZero`, `errors.parseDigit`, `errors.sumDigits`
 
 Outside the certificate fragment:
 
-* `errors.sumDigits`: a function with a slice parameter that calls a function (a view function calls only panic handlers, `Sem.roBody`)
+(none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -4121,6 +4121,17 @@ theorem entry_parseDigit : program.entryTicked "errors.parseDigit" = false :=
 theorem frame_parseDigit : program.framed "errors.parseDigit" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
+/-- The decoded canonical AIR of `errors.sumDigits` in the original program. -/
+def air_sumDigits : _root_.Air2Lean.Func := source_2
+
+theorem lookup_sumDigits : program.lookup "errors.sumDigits" = some air_sumDigits := rfl
+theorem policy_sumDigits : program.ticked "errors.sumDigits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_sumDigits : program.framed "errors.sumDigits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
 
 /-- The certified functions, by fully qualified name. -/
@@ -4239,5 +4250,344 @@ theorem digitOrZero_eq (p0 : BitVec 8) (m : Zig.Mem) :
     (runOn program table "errors.digitOrZero" [(Value.int false 8 p0)]).run m =
       (fun v => ((Value.int false 8 v), m)) <$> Errors.digitOrZero p0 :=
   Lean.Order.PartialOrder.rel_antisymm (digitOrZero_sound p0 m) (digitOrZero_complete p0 m)
+
+def typed_parseDigit (args : List Value) : Bool := argsOk air_parseDigit air_parseDigit.params.toList args
+theorem typed_parseDigit_ok (p0 : BitVec 8) : typed_parseDigit [(Value.int false 8 p0)] = true := rfl
+
+def typed_sumDigits (args : List Value) : Bool := argsOk air_sumDigits air_sumDigits.params.toList args
+theorem typed_sumDigits_ok (p0 : Zig.Slice) : typed_sumDigits [Value.slice p0] = true := rfl
+
+/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
+def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
+  | "errors.parseDigit", _ => True
+  | "errors.sumDigits", args =>
+    (∀ s, args[0]? = some (Value.slice s) → ∃ a, readAt m₀ (Zig.readSlice (BitVec 8) 1 s) = pure a)
+  | _, _ => True
+
+/-- The generated definitions as the answers to a view's calls, from the memory `m₀` of the
+outermost call: each gets the items that `Zig.readSlice` reads there (`readAt`). -/
+def viewGen (m₀ : Zig.Mem) : Oracle
+  | "errors.parseDigit", args =>
+    if typed_parseDigit args then StateT.lift (do
+      (fun v => (Value.ofExcept (fun x => (Value.int false 8 x)) v)) <$> Errors.parseDigit ((args.getD 0 .void).toBV 8))
+    else StateT.lift stuck
+  | "errors.sumDigits", args =>
+    if typed_sumDigits args then StateT.lift (do
+      let a0 ← readAt m₀ (Zig.readSlice (BitVec 8) 1 ((args.getD 0 .void).toSlice))
+      (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Errors.sumDigits a0)
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem viewGen_parseDigit (m₀ : Zig.Mem) (p0 : BitVec 8) (m : Zig.Mem) :
+    (viewGen m₀ "errors.parseDigit" [(Value.int false 8 p0)]).run m = (fun v => ((Value.ofExcept (fun x => (Value.int false 8 x)) v), m)) <$> Errors.parseDigit p0 := by
+  simp only [viewGen, typed_parseDigit_ok, air_sem]
+
+theorem viewGen_sumDigits (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8)) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (m : Zig.Mem) :
+    (viewGen m₀ "errors.sumDigits" [Value.slice p0]).run m = (fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0 := by
+  simp only [viewGen, typed_sumDigits_ok, r0, air_sem]
+
+/-- The certified functions of `table` call only each other. -/
+theorem closed : (table.all fun n => (program.lookup n).all fun f =>
+    Walk.everyBody (callsIn table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_digitOrZero, air_digitOrZero, source_0, callee_0, lookup_parseDigit, air_parseDigit, source_1]
+
+theorem parseDigit_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "errors.parseDigit" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "errors.parseDigit" args).run m) ((viewGen m₀ "errors.parseDigit" args).run m₀) := by
+  intro m₀ args m _
+  by_cases h : typed_parseDigit args = true
+  ·
+    replace h : argsOk air_parseDigit [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.int false 8) v0 = true := h0
+    rw [valOk_int h0]
+    intro _ hm
+    generalize (v0.toBV 8) = p0
+    rw [viewGen_parseDigit m₀ p0, ← runOn_eq_run closed (by decide)]
+    exact relLe_answer _ (.of_eq (parseDigit_run p0 m)) (by intro v; first | rfl | (cases v <;> rfl)) hm
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [run_of_lookup lookup_parseDigit, execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+/-- The items of `errors.sumDigits`'s slice parameters, by their `arg` instruction. -/
+def view_sumDigits (a0 : Array (BitVec 8)) : InstId → Option (Array Value) :=
+  fun k => if k = 0 then some (a0.map (fun x => (Value.int false 8 x))) else none
+
+/-- The item type of each viewed slice. -/
+def viewTy_sumDigits : InstId → TyId :=
+  fun k => if k = 0 then 10 else 0
+
+theorem air_sumDigits_name : air_sumDigits.name = "errors.sumDigits" := rfl
+theorem air_sumDigits_body : air_sumDigits.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨32, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 4 (0 : Int)))⟩,
+    ⟨33, 2, (.dbg (some "total") (some (.inst 1)))⟩,
+    ⟨3, 5, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 6 (0 : Int)))⟩,
+    ⟨34, 2, (.line 3)⟩,
+    ⟨5, 6, (.sliceLen (.inst 0))⟩,
+    ⟨6, 2, (.block #[⟨7, 7, (.loop #[⟨8, 6, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
+    ⟨11, 8, (.bitcast false (.inst 5))⟩,
+    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨15, 4, (.load (.inst 1))⟩,
+    ⟨37, 2, (.line 4)⟩,
+    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
+    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
+    ⟨21, 4, (.intCast false (.inst 17))⟩,
+    ⟨39, 2, (.line 4)⟩,
+    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
+    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 2, (.dbg none none)⟩,
+    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
+    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
+    ⟨28, 7, (.repeat 7)⟩])⟩])⟩,
+    ⟨42, 2, (.line 6)⟩,
+    ⟨29, 4, (.load (.inst 1))⟩,
+    ⟨43, 2, (.line 6)⟩,
+    ⟨30, 1, (.wrapErrPayload (.inst 29))⟩,
+    ⟨31, 7, (.ret (.inst 30))⟩] := rfl
+theorem air_sumDigits_types : air_sumDigits.types = #[(.ptr "slice" true 10), (.errorUnion 13 4), .void, (.ptr "one" false 4), (.int false 32), (.ptr "one" false 6), (.int false 64), .noreturn, (.int false 64), .bool, (.int false 8), (.errorUnion 13 10), (.other "fn (u8) error{NotDigit}!u8"), (.errorSet (some #["NotDigit"]))] := rfl
+theorem air_sumDigits_layouts : air_sumDigits.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_sumDigits_params : air_sumDigits.params = #[0] := rfl
+
+/-- The generated exits of `errors.sumDigits` as AIR exits. -/
+def enc_sumDigits : Errors.sumDigitsExit → Exit
+  | .ret v => .ret (Value.ofExcept (fun x => (Value.int false 32 x)) v)
+  | .br9 => .br 9 .void
+  | .br6 => .br 6 .void
+  | .rep7 => .rep 7
+
+theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0)⟩ (Array.toList #[⟨8, 6, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
+    ⟨11, 8, (.bitcast false (.inst 5))⟩,
+    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨15, 4, (.load (.inst 1))⟩,
+    ⟨37, 2, (.line 4)⟩,
+    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
+    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
+    ⟨21, 4, (.intCast false (.inst 17))⟩,
+    ⟨39, 2, (.line 4)⟩,
+    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
+    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 2, (.dbg none none)⟩,
+    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
+    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
+    ⟨28, 7, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
+      (fun r => ((enc_sumDigits r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Errors.sumDigits.loop7 a0 x5).run s := by
+  conv => rhs; rw [Errors.sumDigits.loop7]
+  simp only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))
+
+theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0)⟩ 7 #[⟨8, 6, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
+    ⟨11, 8, (.bitcast false (.inst 5))⟩,
+    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨15, 4, (.load (.inst 1))⟩,
+    ⟨37, 2, (.line 4)⟩,
+    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
+    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
+    ⟨21, 4, (.intCast false (.inst 17))⟩,
+    ⟨39, 2, (.line 4)⟩,
+    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
+    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 2, (.dbg none none)⟩,
+    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
+    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
+    ⟨28, 7, (.repeat 7)⟩] env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
+      (fun r => (mapRes enc_sumDigits (fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Errors.sumDigits.loop7 a0 x5) Errors.sumDigits.again7).run s := by
+  unfold execLoop
+  exact loop_comm_pure _ _ (Exit.again 7) Errors.sumDigits.again7 enc_sumDigits (fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3))))
+    (fun s m => sumDigits_loop7_body m₀ a0 p0 hs0 r0 args env st x5 h0 h5 h1 h3 s m)
+    (by intro e; cases e <;> rfl) s m
+
+theorem sumDigits_loop7_exits (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (x5 : BitVec 64) (s : Errors.sumDigitsLocals) (r : Errors.sumDigitsExit × Errors.sumDigitsLocals)
+    (hr : ((Zig.loop (Errors.sumDigits.loop7 a0 x5) Errors.sumDigits.again7).run s).run = some (.ok r)) :
+    Exit.again 7 (enc_sumDigits r.1) = false ∧ exitOk [6] [] (enc_sumDigits r.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 6 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 5 (.cell 3))
+  exact ok_transfer_pure (F := fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3))))
+    (fun m => sumDigits_loop7_comm m₀ a0 p0 hs0 r0 [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
+
+theorem sumDigits_loop7 (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨8, 6, (.load (.inst 3))⟩,
+    ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
+    ⟨11, 8, (.bitcast false (.inst 5))⟩,
+    ⟨12, 9, (.cmp .lt (.inst 10) (.inst 11))⟩,
+    ⟨13, 7, (.condBr (.inst 12) #[⟨14, 10, (.sliceElemVal (.inst 0) (.inst 8))⟩,
+    ⟨35, 2, (.dbg (some "c") (some (.inst 14)))⟩,
+    ⟨36, 2, (.line 4)⟩,
+    ⟨15, 4, (.load (.inst 1))⟩,
+    ⟨37, 2, (.line 4)⟩,
+    ⟨16, 11, (.call (.func "errors.parseDigit" false none) #[(.inst 14)])⟩,
+    ⟨17, 10, (.try (.inst 16) #[⟨18, 13, (.errCode (.inst 16))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 7, (.ret (.inst 19))⟩])⟩,
+    ⟨21, 4, (.intCast false (.inst 17))⟩,
+    ⟨39, 2, (.line 4)⟩,
+    ⟨22, 4, (.arith .add .checked (.inst 15) (.inst 21))⟩,
+    ⟨23, 2, (.store (.inst 1) (.inst 22))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨41, 2, (.dbg none none)⟩,
+    ⟨24, 7, (.br 9 .void)⟩] #[⟨25, 7, (.br 6 .void)⟩])⟩])⟩,
+    ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
+    ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
+    ⟨28, 7, (.repeat 7)⟩])
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (6, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 (Value.toSlice (env.val 0))) = pure a0)
+    (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
+    (execLoop ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0)⟩ 7 B env).run st =
+      StateT.lift (mapRes enc_sumDigits (fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))) <$>
+        (Zig.loop (Errors.sumDigits.loop7 a0 (Value.toBV 64 (env.val 5))) Errors.sumDigits.again7).run { (default : Errors.sumDigitsLocals) with total := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 { (default : Errors.sumDigitsLocals) with total := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.total))) 3 (some (Value.int false 64 { (default : Errors.sumDigitsLocals) with total := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }.local3))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
+  conv => lhs; rw [← e]
+  apply StateT.ext; intro m
+  rw [lift_map_run]
+  exact sumDigits_loop7_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Errors.sumDigitsLocals) with total := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+
+/-- `errors.sumDigits` run with the items of its slices as a view equals the generated definition. -/
+theorem sumDigits_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8)) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (m : Zig.Mem) :
+    (execFuncV program (viewGen m₀) (view_sumDigits a0) air_sumDigits [Value.slice p0]).run m =
+      (fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0 := by
+  conv => rhs; rw [Errors.sumDigits]
+  simp only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr_ok _ _ (fun r hr => sumDigits_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
+       rintro ⟨e, s⟩ ⟨h1, h2⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))
+
+/-- `errors.sumDigits` at a caller: when its calls answer as `viewGen`, so does the function. -/
+theorem sumDigits_call (le : Bool) (call : Oracle)
+    (hcall : ∀ n ∈ (["errors.parseDigit"] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ n args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((call n args).run m) ((viewGen m₀ n args).run m₀)) :
+    ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "errors.sumDigits" args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((execFunc program call air_sumDigits args).run m) ((viewGen m₀ "errors.sumDigits" args).run m₀) := by
+  intro m₀ args m hwf
+  by_cases h : typed_sumDigits args = true
+  ·
+    replace h : argsOk air_sumDigits [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "slice" true 10) v0 = true := h0
+    rw [valOk_slice h0]
+    generalize v0.toSlice = p0
+    intro hr hm
+    simp only [viewReady] at hr
+    obtain ⟨a0, r0⟩ := hr _ rfl
+    obtain ⟨m0, l0⟩ := readAt_ok r0
+    obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_sumDigits) (t := 10) (a := 1)
+      (fun x => (Value.int false 8 x)) l0 hwf (fun q al => by simp only [air_sumDigits, air_sem, source_2, callee_0])
+      (fun size al h => by
+        simp only [air_sumDigits, air_sem, source_2, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        decide)
+    rw [viewGen_sumDigits m₀ p0 a0 r0]
+    refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
+    rw [← sumDigits_view m₀ p0 a0 hs0 r0 m₀]
+    refine execFunc_viewCalls le program air_sumDigits _ call (viewGen m₀) (view_sumDigits a0) viewTy_sumDigits [⟨"errors.parseDigit", []⟩]
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sumDigits, air_sem, source_2, callee_0, view_sumDigits, viewTy_sumDigits,
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
+      ⟨by simp [Value.noPtr], ?_⟩ policy_sumDigits (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
+    ·
+      intro k items idx t hk ha
+      simp only [view_sumDigits] at hk
+      split at hk
+      · cases hk
+        subst_vars
+        rw [show argAt air_sumDigits 0 = some (0, 0) from rfl] at ha
+        cases ha
+        exact ⟨p0, 1, rfl, rfl, v0, by simp [Value.noPtr]⟩
+      all_goals cases hk
+    · intro c hc vs m hs hm
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl
+      · refine hcall "errors.parseDigit" (by decide) m₀ vs m hwf ?_ hm
+        simp only [viewReady]
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+theorem sumDigits_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "errors.sumDigits" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "errors.sumDigits" args).run m) ((viewGen m₀ "errors.sumDigits" args).run m₀) := by
+  intro m₀ args m hwf hr hm
+  rw [run_of_lookup lookup_sumDigits]
+  refine sumDigits_call false (run program) ?_ m₀ args m hwf hr hm
+  intro n hn
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+  rcases hn with rfl
+  · exact parseDigit_answer
+
+/-- `errors.sumDigits`, called with the items its caller read (`Zig.readSlice`, from `m`): the program
+has the generated definition's values and errors, and its memory is `m` up to read entries of
+the running thread (`UpToReads`). -/
+theorem sumDigits_run (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (BitVec 8)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (BitVec 8) 1 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "errors.sumDigits" [Value.slice p0]).run m)
+      ((fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0) := by
+  have h := sumDigits_answer m [Value.slice p0] m hwf
+    (by simp only [viewReady]; exact (fun s h => by cases h; exact ⟨a0, readAt_of_run r0⟩)) (UpToReads.refl m)
+  rw [viewGen_sumDigits m p0 a0 (readAt_of_run r0)] at h
+  exact relR_mono (relLe_false.1 h) fun _ _ h => ⟨h.1, h.2.2⟩
+
+/-- The functions certified through a view of their slices, by fully qualified name. -/
+def views : Table := [
+  "errors.sumDigits"]
 
 end Errors.AirCert

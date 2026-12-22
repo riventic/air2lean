@@ -5,7 +5,7 @@ import ZigLean.Mem.Basic
 
 The translator turns every accepted `assembly` instruction into a pure function and an explicit
 wrapper (`docs/generated-code.md` §Inline asm). The function is defined over the instruction
-model when the model covers the block (`airIsa_<hash>`, `ZigLean/Isa/X86.lean`, premise ASM-07),
+model when the model covers the block (`airIsa_<hash>`, `ZigLean/Isa`, premise ASM-07),
 else it is an `opaque` (`airAsm_<hash>`, premise ASM-01). Its type is the contract: it takes
 the register inputs and the old value of each read-write (`+r`, `+m`) output, and returns one
 value per output. It cannot touch `Mem` or the locals. Every memory effect of the block is in

@@ -179,6 +179,9 @@ FIXTURES = [
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",
       "--prefix", "strfns."], "exact"),
+    # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
+    ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
+     ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
@@ -231,6 +234,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
+     ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/loop-tactics/nested/Nested/Gen.lean", "tests/roadmap/loop-tactics/nested/air",
@@ -421,6 +426,16 @@ FIXTURES = [
      f"tests/roadmap/union-field-write/air/{v}/union_field_write",
      ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    # two-locks/check.sh (ledger #two-lock-product): one translation per version, and its mutants.
+    (f"tests/roadmap/two-locks/TwoLocks/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/two-locks/air/{v}",
+     ["--namespace", f"TwoLocks.V{v.replace('.', '_')}", "--prefix", "two_locks."], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/two-locks/TwoLocks/Mutant/{module}/Gen.lean", f"tests/roadmap/two-locks/mutants/air/{name}",
+     ["--namespace", f"TwoLocks.Mutant.{module}", "--prefix", f"{name}."], "exact")
+    for name, module in (("wrong_release", "WrongRelease"), ("other_resource", "OtherResource"),
+                         ("lock_order", "LockOrder"))
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",

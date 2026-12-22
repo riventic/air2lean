@@ -71,9 +71,6 @@ theorem fork {t c : ThreadId} {g₁ g₀ : γ} {gt : Bool} (hu : W.Base E Sz K G
   obtain ⟨⟨hC, hW⟩, hS⟩ := hu.sub
   have hjb := joinedB_fork hf
   have hcl' := FClient.Holds.fork hu.cl ht hcs hf hT
-  have hWf : ∀ Wd : Word 32 4, (Wd = C.S ∨ Wd = C.Ep) →
-      Wd.Ok m' (fun _ => True) ∧ Wd.hist m' = Wd.hist m :=
-    fun Wd hWd => (hW Wd hWd).1.fork_native ht hcs hf
   obtain ⟨hclk, hnew⟩ := fork_mem_clocks ht hcs hf
   obtain ⟨hcN, -, -⟩ := hMw.fork (gt := gt) (by exact hmo) hf
   subst hcN
@@ -120,6 +117,11 @@ theorem fork {t c : ThreadId} {g₁ g₀ : γ} {gt : Bool} (hu : W.Base E Sz K G
     · rw [hGo u h1 h2]
   have hmN : M.ph (G' m.threads.size) = .out := by rw [hGN]; exact hm0
   have hlN : L.ph (G' m.threads.size) = .out := by rw [hGN]; exact hl0
+  -- the condition's words at its live threads after the spawn
+  have hWf : ∀ Wd : Word 32 4, (Wd = C.S ∨ Wd = C.Ep) →
+      Wd.Ok m' (fun u => C.Live L (G' u)) ∧ Wd.hist m' = Wd.hist m := fun Wd hWd =>
+    Word.Ok.forkLive (A' := fun u => C.Live L (G' u)) (hW Wd hWd).1 ht hcs hf
+      (fun u hu' => .congr (hcph u) (hlph u (Nat.ne_of_lt hu'))) (fun _ _ => by rw [hlo]; decide)
   -- the state word at the threads that have not ended after the spawn
   obtain ⟨hokW, hhW⟩ := Word.Ok.forkLive (A' := fun u => M.ph (G' u) ≠ .gone) hu.winv.ok ht hcs hf
     (fun u hu' h => by
@@ -211,10 +213,10 @@ theorem fork {t c : ThreadId} {g₁ g₀ : γ} {gt : Bool} (hu : W.Base E Sz K G
       have e : u ≠ m.threads.size := fun e => by
         rw [e, hwN] at hr; rcases hr with h | h <;> cases h
       rw [hmph u e]; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       by_cases e : u = m.threads.size
       · rw [e, hmN] at ha; cases ha
-      · rw [hlph u e]; exact hu.mal u (by rwa [hmph u e] at ha) }
+      · rw [hlph u e]; exact hu.mal u (by rwa [hwph u] at hr) (by rwa [hmph u e] at ha) }
 
 /-- **A spawn keeps the invariant of a protocol with the reader/writer lock** (module doc): the
 outer mutex's invariant and the two-lock product at the base (`FLock.Pair.fork`, `Base.fork`).

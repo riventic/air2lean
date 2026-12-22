@@ -1,6 +1,6 @@
 import Std.Data.HashMap
 import Air2Lean.Air.Effects
-import Air2Lean.AsmAllowlist
+import Air2Lean.AsmIsa
 import ZigLean.Float.Value
 
 /-!
@@ -567,10 +567,14 @@ def escapingAllocs (f : Func) : Array InstId :=
 def asmConstraints (outputs inputs : Array AsmOperand) : List String :=
   (outputs.map (·.constraint) ++ inputs.map (·.constraint)).toList
 
-/-- The reviewed allowlist entry of an asm op on the target `arch`, if any. -/
+/-- The allowlist entry of an asm op on the target `arch`, if any: a reviewed one, else, on an
+architecture whose instruction model needs no review, the entry of a block that the model covers
+(`asmIsaEntry?`; it does not read the operand values). -/
 def Op.asmAllowEntry? (arch : String) : Op → Option AsmAllowEntry
   | .asm source _ clobbers outputs inputs =>
-    asmAllowed? arch source (asmConstraints outputs inputs) clobbers.toList
+    let shape (os : Array AsmOperand) := os.map fun o => { o with ref := none }
+    asmAllowed? arch source (asmConstraints outputs inputs) clobbers.toList <|>
+      asmIsaEntry? arch source (shape outputs) (shape inputs) clobbers.toList
   | _ => none  -- keep: only `asm` has an allowlist entry
 
 /-- An inline asm op that is not on the reviewed allowlist for the target `arch`. The checker

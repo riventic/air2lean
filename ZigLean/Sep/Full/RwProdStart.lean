@@ -10,15 +10,16 @@ thread that owns the lock's bytes and gives them to the rest. This file proves t
 there once for every program: the two-lock pair's start (`FLock.Pair.start`) and the base at a
 fresh lock (`FRw.Base.start`).
 
-- `RwProd.start`: thread `t`, whose clock happened before every thread's, has in its part the
-  outer mutex's word, the semaphore's count (`0`) and its mutex's word, the state word and the
-  condition's two words (`rYw`), the protected resource `rR` and the rest of the program's rest
-  `rI` (a pin of the lock's block, the bytes every thread reads). The five words hold `0` (the
-  epoch any value), no atomic location overlaps the lock's 40 bytes (one can be elsewhere in its
-  block), no thread waits at a futex, and every thread is out of every code (and alive) or ended.
-  Then the invariant holds. The clock and waiter premises range over every thread and the whole
-  queue because the condition's start (`FCond.Inv.start`) and words (`Word.Ok` at every thread)
-  ask that (ledger #cond-start-anywhere).
+- `RwProd.start`: at any point of a program, thread `t`, whose clock happened before every thread's
+  that has not ended at one of the mutexes (`hall`), has in its part the outer mutex's word, the
+  semaphore's count (`0`) and its mutex's word, the state word and the condition's two words
+  (`rYw`), the protected resource `rR` and the rest of the program's rest `rI` (a pin of the lock's
+  block, the bytes every thread reads). The five words hold `0` (the epoch any value) and no atomic
+  location overlaps the lock's 40 bytes (one can be elsewhere in its block). Every thread is out of
+  each mutex's code or `away` (and alive), or ended; a thread that waits at a futex waits at none of
+  the lock's keys and is `away` from both mutexes (`hq`). Each write `t` knows of in the program's
+  read-shared region happened before every thread (`hsh`: a program's facts are about all its
+  threads, ended ones too). Then the invariant holds.
 -/
 
 namespace Zig
@@ -68,19 +69,22 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     (hR : R (fun u => (G u).2.x) rR) (hpin : rI.Pins b Sz K)
     (hG : ∀ u, (G u).2.w = .out ∧ (G u).2.c = .out ∧ (G u).2.sp = .out ∧
       (G u).1.heldA = rnil ∧ (G u).1.heldB = rnil)
-    (hphA : ∀ u, ((G u).1.phA = .out ∧ u < m.threads.size ∧ joinedB m u = false) ∨
-      (G u).1.phA = .gone)
-    (hphB : ∀ u, ((G u).1.phB = .out ∧ u < m.threads.size ∧ joinedB m u = false) ∨
-      (G u).1.phB = .gone)
+    (hphA : ∀ u, (((G u).1.phA = .out ∨ (G u).1.phA = .away) ∧ u < m.threads.size ∧
+      joinedB m u = false) ∨ (G u).1.phA = .gone)
+    (hphB : ∀ u, (((G u).1.phB = .out ∨ (G u).1.phB = .away) ∧ u < m.threads.size ∧
+      joinedB m u = false) ∨ (G u).1.phB = .gone)
     (hblk : ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧ o + 40 ≤ blk.bytes.size ∧
       (blk.addr + o) % 8 = 0 ∧ blk.kind ≠ .constGlobal ∧ blk.kind.mappedLo ≤ o)
     (hat : ∀ l ∈ m.atomics, l.block = b → o + 40 ≤ l.off ∨ (l.off < o ∧ l.off + l.len ≤ o))
-    (hq : m.waiters = #[])
+    (hq : ∀ w ∈ m.waiters, (w.2 ≠ (M b o (Xc := Xc)).key m ∧ w.2 ≠ (L b o R).key m ∧
+      w.2 ≠ (C b o (Xc := Xc)).Ep.key m) ∧ (G w.1).1.phA = .away ∧ (G w.1).1.phB = .away)
     (hst : (W b o R R_plain R_fixed).st.Holds m (RwState.encode 0 0 false))
     (hS0 : (C b o (Xc := Xc)).S.Holds m 0) (hE0 : (C b o (Xc := Xc)).Ep.Holds m e0)
     (hM0 : (M b o (Xc := Xc)).U32 m 0) (hL0 : (L b o R).U32 m 0)
-    (hall : AllLe m (m.clocks[t]!))
+    (hall : AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m (m.clocks[t]!))
     (hthr : E.T (fun u => (G u).2.x) m.threads)
+    (hsh : ∀ e ∈ m.footprint, E.Rg e → VClock.le e.clock (m.clocks[t]!) = true →
+      e.kind = .read ∨ AllLe m e.clock)
     (hio : ∃ r, E.Io r ∧ ∀ l fc, r.heap l = some fc → rI.heap l = some fc) :
     ∃ rX, (M b o).Inv G rX m ∧
       FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rX m := by
@@ -101,9 +105,7 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     exact sep_emp.mpr hCnt
   obtain ⟨hi, hk⟩ := FLock.Pair.start (A := M b o) (B := L b o R) (G := G) (rLA := rnil)
     (rY := rsum rR rI) ho hjt ht hown hsplit hdP (fun _ => .inl rfl) hdAB hdB hdBY hdY hYw hYwk
-    hYwg hWM hWMk hWMg hWL hWLk hWLg
-    (fun u => (hphA u).imp_left fun h => ⟨.inl h.1, h.2⟩)
-    (fun u => (hphB u).imp_left fun h => ⟨.inl h.1, h.2⟩)
+    hYwg hWM hWMk hWMg hWL hWLk hWLg hphA hphB
     (fun u => (hG u).2.2.2.1) (fun u => (hG u).2.2.2.2)
     ⟨rfl, rfl, rfl⟩ hRB
     ⟨blk, hb, hlv, by show o + 32 + 4 ≤ _; omega, by show (blk.addr + (o + 32)) % 4 = 0; omega,
@@ -111,11 +113,11 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     ⟨blk, hb, hlv, by show o + 16 + 4 ≤ _; omega, by show (blk.addr + (o + 16)) % 4 = 0; omega,
       hkd, by show _ ≤ o + 16; omega⟩ hL0
     (hin (o + 32) 4 (by omega) (by omega)) (hin (o + 16) 4 (by omega) (by omega))
-    (LockWord.waiters_empty hq) (LockWord.waiters_empty hq) (hall.on _)
-  -- `t` owns the pieces of its part: an access to them happened before every thread
+    (fun w hw => ⟨(hq w hw).1.1, (hq w hw).2.1⟩) (fun w hw => ⟨(hq w hw).1.2.1, (hq w hw).2.2⟩) hall
+  -- `t` owns the pieces of its part: an access to them happened before every live thread
   have hown0 : ∀ e ∈ m.footprint, (e.Touches (own t).excl ∨ m.blocks.size ≤ e.block) →
-      AllLe m e.clock := fun e he htc u hu =>
-    VClock.le_trans ((ho.owns t ht).1 e he htc) (hall u hu)
+      AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m e.clock :=
+    fun e he htc u hu hg => VClock.le_trans ((ho.owns t ht).1 e he htc) (hall u hu hg)
   have hYwT : ∀ l, rYw.heap l ≠ none → (own t).heap l ≠ none := fun l h => by
     rw [hsplit]; exact heap_r (heap_r (heap_r (heap_l h)))
   have hRT : ∀ l, rR.heap l ≠ none → (own t).heap l ≠ none := fun l h => by
@@ -171,24 +173,27 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
   rw [eX] at hi hk
   -- the three words at the start
   have htouch : ∀ {n nb : Nat} (V : Word n nb), (∀ l, V.In l → rYw.heap l ≠ none) →
-      ∀ e ∈ m.footprint, V.Hits e → AllLe m e.clock := fun V hV e he hh =>
+      ∀ e ∈ m.footprint, V.Hits e →
+        AllLeOn (fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) m e.clock := fun V hV e he hh =>
     hown0 e he (.inl (Word.touches_of hh fun x h1 h2 =>
       Res.excl_of_heap (hYwT _ (hV (V.b, x) ⟨rfl, h1, h2⟩))))
   obtain ⟨hstOk, hst1, hstV, -⟩ := Word.Ok.init (W := (W b o R R_plain R_fixed).st)
     (A := fun u => (M b o).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 8 ≤ _; omega, hal, hkd, hlo⟩
     (hin o 8 (Nat.le_refl o) (by omega)) hst
-    fun e he hh => (htouch _ hstin e he hh).on _
-  obtain ⟨hSOk, hS1, hSV, -⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).S) (A := fun _ => True)
+    fun e he hh => (htouch _ hstin e he hh).anti fun _ => .inl
+  obtain ⟨hSOk, hS1, hSV, -⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).S)
+    (A := fun u => (L b o R).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 20 + 4 ≤ _; omega, by show (blk.addr + (o + 20)) % 4 = 0; omega,
       hkd, by show _ ≤ o + 20; omega⟩
     (hin (o + 20) 4 (by omega) (by omega)) hS0
-    fun e he hh => (htouch _ hSin e he hh).on _
-  obtain ⟨hEOk, hE1, hEV, hEc⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).Ep) (A := fun _ => True)
+    fun e he hh => (htouch _ hSin e he hh).anti fun _ => .inr
+  obtain ⟨hEOk, hE1, hEV, hEc⟩ := Word.Ok.init (W := (C b o (Xc := Xc)).Ep)
+    (A := fun u => (L b o R).ph (G u) ≠ .gone)
     ⟨blk, hb, hlv, by show o + 24 + 4 ≤ _; omega, by show (blk.addr + (o + 24)) % 4 = 0; omega,
       hkd, by show _ ≤ o + 24; omega⟩
     (hin (o + 24) 4 (by omega) (by omega)) hE0
-    fun e he hh => (htouch _ hEin e he hh).on _
+    fun e he hh => (htouch _ hEin e he hh).anti fun _ => .inr
   -- the rest of the rest
   have hRO : FHeap.Disjoint rR.heap rO.heap := hOoff hRT
   have hIO : FHeap.Disjoint rI.heap rO.heap := hOoff hIT
@@ -198,9 +203,10 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
     (rF := rR) (rO := rsum ((C b o (Xc := Xc)).S.cellsR m)
       (rsum ((C b o (Xc := Xc)).Ep.cellsR m) (rsum rI rO))) (e0 := e0)
     (fun u => (hG u).1) (fun u => (hG u).2.1) (fun u => (hG u).2.2.1)
-    (fun u => (hphA u).imp (·.1) id) (fun u => (hphB u).imp (·.1) id)
-    hstOk hst1 hstV hSOk hS1 hSV hEOk hE1 hEV (fun u _ => hEc _) hq hR
+    (fun u => (hphB u).elim (fun h => h.1.imp_right .inl) fun h => .inr (.inr h))
+    hstOk hst1 hstV hSOk hS1 hSV hEOk hE1 hEV (fun u _ => hEc _) (fun w hw => (hq w hw).1.2.2) hR
     (FRw.Owns.of_allLe fun e he htc => by
+      refine AllLeOn.anti (A := fun u => (G u).1.phA ≠ .gone ∨ (G u).1.phB ≠ .gone) ?_ fun _ => .inl
       rcases htc with ⟨x, h1, h2, h3⟩ | ⟨x, h1, h2, h3⟩ | hbe
       · exact hown0 e he (.inl ⟨x, h1, h2, by
           rw [hsplit]
@@ -230,10 +236,12 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
           (hWoff l (hEin l h)).2.1, (hWoff l (hEin l h)).2.2]; rfl)
     (Res.Pins.right (Res.Pins.right (Res.Pins.left hpin)))
     hthr
-    (fun e he hRg => .inr (by
+    (fun e he hRg => by
       obtain ⟨x, h1, h2, h3⟩ := E.touch r e hr hRg
       obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp h3
-      exact hown0 e he (.inl ⟨x, h1, h2, Res.excl_of_heap (hIT _ (by rw [hsub _ _ hfc]; nofun))⟩)))
+      have hle := (ho.owns t ht).1 e he
+        (.inl ⟨x, h1, h2, Res.excl_of_heap (hIT _ (by rw [hsub _ _ hfc]; nofun))⟩)
+      exact (hsh e he hRg hle).imp_left fun hk => ⟨hk, t, ht, hle⟩)
     ⟨r, hr, fun l fc hfc => by
       have hI := hsub l fc hfc
       have hIn : rI.heap l ≠ none := by rw [hI]; nofun

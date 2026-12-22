@@ -137,7 +137,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
     (hu : UM G (rsum (W.cellsR m) rY) m)
     (hY : ∀ l, W.In l → rY.heap l = none)
     (hs : FStepIn (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase m m')
-    (hw' : W.Ok m') (hh : W.hist m' = W.hist m)
+    (hcW : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hi' : L.Inv G' (rsum (W.cellsR m') rY) m') (hX : xs G' = xs G) :
     UM G' (rsum (W.cellsR m') rY) m' ∧ WS.hist m' = WS.hist m ∧ WE.hist m' = WE.hist m := by
   have hWb := twoW.box hW2
@@ -158,20 +158,20 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
   have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
-    rcases twoW.apart hW2 hW' with rfl | hap
-    · exact ⟨hw', hh⟩
-    · have hw : W'.Ok m := by
-        rcases hW' with rfl | rfl
-        · exact hu.ws
-        · exact hu.we
-      have hcover : ∀ l, W'.In l →
-          (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
-        fun l hl => StructLo.frame_rest
-          (StructLo.rest_W hu.rest (fun _ => box_live hu) (twoW.box hW' l hl))
-      have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
-        intro l hl
-        rw [hcs l (twoW.box hW' l hl) (hap l hl)]
-      exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
+    have hw : W'.Ok m := by
+      rcases hW' with rfl | rfl
+      · exact hu.ws
+      · exact hu.we
+    have hcover : ∀ l, W'.In l →
+        (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase l ≠ none :=
+      fun l hl => StructLo.frame_rest
+        (StructLo.rest_W hu.rest (fun _ => box_live hu) (twoW.box hW' l hl))
+    have hnorm : ∀ l, W'.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := by
+      intro l hl
+      rcases twoW.apart hW2 hW' with rfl | hap
+      · exact hcW l hl
+      · rw [hcs l (twoW.box hW' l hl) (hap l hl)]
+    exact ⟨hw.fstep hs hcover hnorm, Word.hist_fstep hw hs hcover hnorm⟩
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
   exact ⟨UM_frame_native hu hs

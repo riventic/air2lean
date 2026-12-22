@@ -1042,8 +1042,10 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
   kjoins g h := h.2.2
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
-    · exact ⟨hu.ws, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
-    · exact ⟨hu.we, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_cw) hu.rest⟩⟩
+    · exact ⟨hu.ws.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
+    · exact ⟨hu.we.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_cw) hu.rest⟩⟩
   apart W hW := by rcases hW with rfl | rfl <;> first | exact apS Lo | exact apE Lo
   lph _ _ := rfl
   lpart _ _ := rfl

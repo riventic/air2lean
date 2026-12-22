@@ -1,0 +1,33 @@
+{
+  "air_sha256": {
+    "air/linux/0.14.1/limbs_014.add256.json": "df999772221089b8414a8cb0cd5bd9bc4e835f182e9cf77c16ab24d4fb9859bd",
+    "air/linux/0.14.1/limbs_014.rem32.json": "6678b4a1710d562d6b1e78218114d6cc40b9ad634e5bef7c325d1946fc056141",
+    "air/linux/0.15.2/limbs.add256.json": "8bc0ee8e422da72c90c8cb24e7034c656470a37c0296aa31be0af1332a7d3c9e",
+    "air/linux/0.15.2/limbs.rem32.json": "488d1b2d54199a03a84f9a924b944f6d576366648b2c5f110f32aa53b85e8a53",
+    "air/linux/0.16.0/limbs.add256.json": "9f05fe04b7a4e6c3492df89fae31e8627f2fbf922d33656f57c9aacad7768d61",
+    "air/linux/0.16.0/limbs.rem32.json": "710298d48e521c23a2fe0eea1d632e12c7fb0f5bfac49d136188eac58e8336f8",
+    "air/linux/0.17.1/limbs.add256.json": "e4370976da3d147cd2d8e38241019ce9ab57fb5b1483df8c86f9c7217343bd2c",
+    "air/linux/0.17.1/limbs.rem32.json": "08227a9e371dae3f8df28f1c5345f59ec3dbe60a09a5af836b96240665f9da14",
+    "air/macos/0.14.1/limbs_014.add256.json": "33b8ba92ff34457fcd48e9035f7699e036b8681bac533e4e01b84f80ce66ed2a",
+    "air/macos/0.14.1/limbs_014.rem32.json": "b5a201f1338ef2fd66e66b226221fa4dfc724aee764ab3148ce6da8a6fbd2842",
+    "air/macos/0.15.2/limbs.add256.json": "fbf19a95b7eea6dbde49f23a8ac68b226ca6536ced6f83542e1fe6b5716e1131",
+    "air/macos/0.15.2/limbs.rem32.json": "7dc0b29ec6250f24b46a422829e98193cecfccf5c1c82b2e12eefc490c0505d5",
+    "air/macos/0.16.0/limbs.add256.json": "ad70951af841b4e82c0e619d0052385926eaaf6b9ce0e9947d0d8aae362bd911",
+    "air/macos/0.16.0/limbs.rem32.json": "2cb030013003bfd35b719761aa3c1c86d241df110580d54b03140463ccb32470",
+    "air/macos/0.17.1/limbs.add256.json": "98376bf92a0e70d3ced3991aaade142ce00649865ce83c87b2491a7d92ff7b53",
+    "air/macos/0.17.1/limbs.rem32.json": "c1d8a2cf1b77c9ea44133ac832dc8ab60ed3f4797aaba70fd834417e51ac94f3"
+  },
+  "compilers": {
+    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
+    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "6122dc220e61d88a524e66954ee48e32f3a304fa6676a947df0496add71207df",
+  "schema": 1,
+  "sources_sha256": {
+    "limbs.zig": "ed9dbcb783735519273a00162f436be33770620745fb32c7718489e44a2cbadf",
+    "limbs_014.zig": "49a7dd6dd0ddc051a20bc8787b6340420063d5e782917f1a78c04bd8c1d5320c",
+    "native.zig": "e6391a359b79a132e660226dc7efc6f73daa3446f16f9e56d2f23226e86b7027"
+  }
+}

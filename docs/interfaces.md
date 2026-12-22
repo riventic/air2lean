@@ -120,6 +120,13 @@ The proof side belongs to the full-state framework (on main since the arena land
   is no per-interface judgment. `CAllocSpec` is the allocator's four entries as four `CTriple`s
   with `FAllocSpec`'s pre- and postconditions; the one-thread reading `FAllocSpec` at every depth
   is derived (`CAllocSpec.solo`).
+* **A declared stack need** (`ZigLean/Sep/Full/Room.lean`,
+  [sep-full-state.md](sep-full-state.md) §Stack room). Implementations push different stack
+  blocks, so a contract has a field for each operation's need and states the operation with
+  `room κ k` for every `k` that covers it, at every stack position `κ` (a budget or none). The
+  implementation proves that its blocks fit, the client provides the room, and one proof of
+  either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
+  pushes no block declares 0 and names no stack resource.
 * **A proved allocator behind the open interface** (`ZigLean/Sep/Full/AllocBridge.lean`): a
   translated allocator's entries as thread triples (`FTTriple`, `FAllocSpec`'s pre- and
   postconditions; `fsym` proves them as it proves the sequential ones, each primitive local to

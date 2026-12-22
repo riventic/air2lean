@@ -71,6 +71,8 @@ for v in "${versions[@]}"; do
   theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
     --declaration "TryLifetimes.$t.PayloadRules.cleanup64_owned"
     --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_owned"
     --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_native"
     --declaration "TryLifetimes.$t.PayloadRules.payloadHalves64_native"
     --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_error"

@@ -163,6 +163,54 @@ theorem len_total (hd : Option Ptr) (xs : List (BitVec 32)) (hfit : xs.length < 
   unfold len
   fsym [lseg_snoc_upd]
 
+/-- A list from `hd` by cases on the list and the cursor together: no other case than `[]` at
+`null` and a node at `some p`. -/
+def chain : List (BitVec 32) → Option Ptr → FAssn
+  | [], none => FAssn.emp
+  | v :: vs, some p => FAssn.ex fun q => node p v q ⋆ chain vs q
+  | _, _ => ⟪False⟫
+
+/-- `while (p) |n| { p = n.next orelse return p; }`: stops at the last node. -/
+def last.loop : MM LenLocals Exit := do
+  match ← ((do
+    let p ← pure ((← get).p)
+    if p.isSome then (do
+      let n ← Zig.optPayload p
+      let nx ← Zig.load (Option Ptr) 8 n
+      if nx.isSome then (do
+        modify (fun s => { s with p := nx })
+        pure .brk)
+      else (do
+        pure .ret))
+    else (do
+      pure .done)) : MM LenLocals Exit) with
+  | .brk => pure .rep
+  | e => pure e
+
+/-- The nodes left are a list under a map (`zs.map f`), named as one atom at the cursor. -/
+@[fsym_inv] def last.loop.inv (hd : Option Ptr) (f : BitVec 32 → BitVec 32) (xs : List (BitVec 32))
+    (s : LenLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys ++ zs.map f ∧ zs.length = n⟫ ⋆ (lseg hd s.p ys ⋆ chain (zs.map f) s.p)
+
+/-- At `.ret`, the list up to its last node, and that node at `p`; at `.done`, the empty list. -/
+@[fsym_inv] def last.loop.post (hd : Option Ptr) (xs : List (BitVec 32)) (r : Exit × LenLocals) :
+    FAssn :=
+  match r.1 with
+  | .ret => FAssn.ex fun p => FAssn.ex fun ys => FAssn.ex fun v =>
+      ⟪r.2.p = some p ∧ xs = ys ++ [v]⟫ ⋆ (lseg hd (some p) ys ⋆ node p v none)
+  | .done => lseg hd none xs
+  | _ => ⟪False⟫
+
+/-- **A step whose tests fix the ghost list** (ledger #chain-case-unfold): at the cursor's test,
+`chain (zs.map f) (some p)` has one case of `zs` left (`forcedSplit?`), which the load of `next`
+unfolds; the test of `next` does the same to the rest, which is `[]` at the last node (the return
+takes that case) and stays folded, as the invariant names it, at any other. -/
+theorem last_total (hd : Option Ptr) (f : BitVec 32 → BitVec 32) (xs : List (BitVec 32)) :
+    FTotalTriple (chain (xs.map f) hd) ((Zig.loop last.loop again).run { c := 0, p := hd })
+      (last.loop.post hd (xs.map f)) := by
+  fsym [lseg_snoc_upd]
+
 /-- The planner's constructor fold on its own: the node and the list after it are the list from
 the node, an unknown list (`?l := z :: ys`). -/
 example (ys : List (BitVec 32)) (z : BitVec 32) (pr : Option Ptr) (p : Ptr) :

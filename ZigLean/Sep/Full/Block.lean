@@ -55,6 +55,38 @@ theorem afterAlloc_heap (m : Mem) (kind : BlockKind) (size align : Nat) (l : Loc
     · rw [dite_eq_right hc, ite_eq_right hc]
   · simp only [Mem.heap, Mem.afterAlloc, Array.getElem?_push, hx, ↓reduceIte, false_and]
 
+/-! What `alloc` adds and keeps, for a walk whose facts name the memory after it
+(`m.afterAlloc …`): one block more; the threads, their clocks and the thread protocol's state
+stay. The `WP` walk normalizes its facts and side goals with them (`wpHypCtxBase`,
+`Full/Auto.lean`): the pointer of the next allocation, a step's thread count. -/
+
+theorem afterAlloc_blocks_size (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).blocks.size = m.blocks.size + 1 := by simp [Mem.afterAlloc]
+
+theorem afterAlloc_threads (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).threads = m.threads := rfl
+
+theorem afterAlloc_current (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).current = m.current := rfl
+
+theorem afterAlloc_clocks (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).clocks = m.clocks := rfl
+
+theorem afterAlloc_footprint (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).footprint = m.footprint := rfl
+
+theorem afterAlloc_atomics (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).atomics = m.atomics := rfl
+
+theorem afterAlloc_waiters (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).waiters = m.waiters := rfl
+
+theorem afterAlloc_woken (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).woken = m.woken := rfl
+
+theorem afterAlloc_groups (m : Mem) (kind : BlockKind) (size align : Nat) :
+    (m.afterAlloc kind size align).groups = m.groups := rfl
+
 /-- The resource of a new live block `b` in state `nb`: its live bytes (from its mapping start,
 as `Mem.heap` shows them) and its full extent. -/
 def pushRes (b : BlockId) (nb : Block) : Res :=
@@ -241,18 +273,18 @@ theorem FTriple.alloc' (kind : BlockKind) (size align : Nat) (ha : 0 < align) (h
       sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom, m.allocAddr_mod kind size align ha⟩, hq⟩⟩,
     ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
 
-/-- **The stack block of an escaping local in the plain mode** (`plain`: no thread has a stack
-budget, so the block charges nothing): its bytes, its full extent and a nonzero aligned address
-(partial: the address space can be full, premise STK-01). Under a budget a stack block needs the
-thread's stack token (`tests/roadmap/stack-region/Tokens.lean`, `push_without_sp_cx`; the token
-rules are `Full/Stack`). -/
-theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
-    FTriple plain (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+/-- **The stack block of an escaping local without a stack budget** (`noStack`: no thread has one,
+so the block charges nothing): its bytes, its full extent and a nonzero aligned address (partial:
+the address space can be full, premise STK-01). Under a budget a stack block needs the thread's stack
+token (`tests/roadmap/stack-region/Tokens.lean`, `push_without_sp_cx`; the token rules are
+`Full/Stack`). -/
+theorem FTriple.allocStack_noStack (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple noStack (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
       ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
         ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
-          plain)) := by
+          noStack)) := by
   intro m r rF hh hp hs
-  have hns : m.NoStack := hh.noStack (plain_noStack (sep_emp.mpr hp))
+  have hns : m.NoStack := hh.noStack (by simp [hp.2.2])
   have hkm : m.stackBudget? .stack = none := by simp [Mem.stackBudget?, hns m.current]
   cases hroom : m.allocOk .stack size align
   · rw [alloc_run_noRoom m hroom]
@@ -270,13 +302,24 @@ theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size
     (FHeap.disjoint_empty _).symm hh
   have h1 := h0.alloc ⟨rfl, rfl, rfl⟩ hkm rfl hpos (align := align)
   have hd : FHeap.Disjoint (pushRes m.blocks.size nb).heap r.heap := fun l => by
-    rw [(plain_ghost hp).1]; exact .inr rfl
+    rw [hp.1]; exact .inr rfl
   have hrF : FHeap.Disjoint r.heap rF.heap := fun l => by
-    rw [(plain_ghost hp).1]; exact .inl rfl
+    rw [hp.1]; exact .inl rfl
   exact ⟨_, Holds.join hd hrF h1,
     ⟨m.allocAddr .stack size align, m.blocks.size, sep_lift.mpr ⟨⟨rfl, rfl, Mem.allocAddr_pos hroom,
       m.allocAddr_mod .stack size align ha⟩, ⟨pushRes m.blocks.size nb, r, hd, rfl, hq, hp⟩⟩⟩,
     ⟨⟨hs.1.single⟩, hs.2.1, LDMono.alloc hroom rfl (by simp) rfl hs.2.2⟩⟩
+
+/-- `FTriple.allocStack_noStack` in the plain mode (`plain`), which stays. -/
+theorem FTriple.allocStack' (size align : Nat) (ha : 0 < align) (hpos : 0 < size) :
+    FTriple plain (alloc .stack size align) (fun p => FAssn.ex fun A : Nat => FAssn.ex fun b : BlockId =>
+      ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % align = 0⟫ ⋆
+        ((up (bytesAt p A size .stack (Array.replicate size .undef)) ⋆ bext b size .stack) ⋆
+          plain)) :=
+  (FTriple.allocStack_noStack size align ha hpos).frame.post fun _ _ h => by
+    obtain ⟨A, h⟩ := sep_ex.mp h
+    obtain ⟨b, h⟩ := sep_ex.mp h
+    exact ⟨A, b, sep_mono_right (fun _ h => sep_assoc h) (sep_assoc h)⟩
 
 /-- `FTriple.allocStack'` that uses the plain mode up (its last use: `plain` is dropped). Not
 `@[fsym]` (the walk keeps the plain mode, `FTriple.allocStack`): a caller that uses it up passes it,
@@ -545,24 +588,32 @@ Without a stack budget `enterFrame` and `leaveFrame` change nothing (`enterFrame
 `leaveFrame_run_none`), so in the plain mode they return and keep every resource. Under a budget
 a frame needs the thread's stack token (`FTotalTriple.enterFrame_sp`, `Full/Stack`). -/
 
-/-- A step that leaves a memory without stack budgets as it is: the plain mode and a frame stay. -/
-theorem FTotalTriple.of_noStack {c : MemM Unit} {R : FAssn}
+/-- A step that leaves a memory without stack budgets as it is keeps the fact. -/
+theorem FTotalTriple.of_noStack {c : MemM Unit}
     (hc : ∀ m : Mem, m.NoStack → c.run m = pure ((), m)) :
-    FTotalTriple (plain ⋆ R) c (fun _ => plain ⋆ R) :=
+    FTotalTriple noStack c (fun _ => noStack) :=
   FTotalTriple.of_run fun m r _ hh hp hs =>
-    ⟨(), m, r, hc m (hh.noStack (plain_noStack hp)), hh, hp, hs⟩
+    ⟨(), m, r, hc m (hh.noStack (by simp [hp.2.2])), hh, hp, hs⟩
+
+/-- **Entering a frame without a stack budget** returns and changes nothing. -/
+theorem FTotalTriple.enterFrame_noStack :
+    FTotalTriple noStack Zig.enterFrame (fun _ => noStack) :=
+  .of_noStack fun m h => enterFrame_run_none (h m.current)
+
+/-- **Leaving a frame without a stack budget** returns and changes nothing. -/
+theorem FTotalTriple.leaveFrame_noStack :
+    FTotalTriple noStack Zig.leaveFrame (fun _ => noStack) :=
+  .of_noStack fun m h => leaveFrame_run_none (h m.current)
 
 /-- **Entering a frame in the plain mode** returns and changes nothing. -/
 @[fsym] theorem FTotalTriple.enterFrame_plain :
     FTotalTriple plain Zig.enterFrame (fun _ => plain) :=
-  (FTotalTriple.of_noStack (R := emp) fun m h => enterFrame_run_none (h m.current)).conseq
-    (fun _ h => sep_emp.mpr h) (fun _ _ h => sep_emp.mp h)
+  FTotalTriple.enterFrame_noStack.frame
 
 /-- **Leaving a frame in the plain mode** returns and changes nothing. -/
 @[fsym] theorem FTotalTriple.leaveFrame_plain :
     FTotalTriple plain Zig.leaveFrame (fun _ => plain) :=
-  (FTotalTriple.of_noStack (R := emp) fun m h => leaveFrame_run_none (h m.current)).conseq
-    (fun _ h => sep_emp.mpr h) (fun _ _ h => sep_emp.mp h)
+  FTotalTriple.leaveFrame_noStack.frame
 
 /-! ## Heap blocks: `rawAlloc` and `poisonFree` (`ZigLean/Mem/Alloc.lean`) -/
 

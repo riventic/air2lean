@@ -1822,7 +1822,7 @@ def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except Stri
     effects and nondeterministic outputs (rdtsc, rdrand, port I/O, barriers, output-less asm, \
     memory clobbers); declare it as a device event with an `asm` entry of `--device-contract`, \
     or add a reviewed entry to Air2Lean/AsmAllowlist.lean if its outputs depend only on its \
-    inputs (docs/volatile-effects.md)"
+    inputs (docs/volatile-effects.md)" ++ asmIsaNoEntryNote cx.targetArch source outputs inputs
   let some contract := cx.device
     | cx.fail line s!"asm {source.quote} (constraints {constraints}, clobbers {clobbers.toList}) is \
         not on the reviewed asm allowlist: {guidance}"
@@ -2976,7 +2976,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           -- The program's backend assembled the block: each instruction must be one that this
           -- backend is shown to encode as the decoded instruction (`Air2Lean/AsmBackends.lean`).
           if let .error e :=
-              checkAsmIsaBackend cx.dialect cx.targetArch source outputs inputs block then
+              checkAsmIsaBackend cx.dialect source outputs inputs block then
             throw s!"{fnName}: near line {line}: asm {source.quote} is rejected: {e} (A02)"
     pure line
   -- The operator must exist for the lane type (Sema: bitwise ops on `bool` and integer lanes,
@@ -3620,6 +3620,15 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
     let sourceTy (p : Val) : Option TyId := do
       let pty ← aliasValueTy? insts p
       (globalAliasPointer? f pty).map (·.2)
+    -- The fixed offset of item `n` after (before, `sub`) the item pointer `p`.
+    let itemOffset (p n : Val) (off : Nat) (sub : Bool) : Option Nat := do
+      let .int _ k := n | none
+      if k < 0 then none else
+      let (_, child) ← globalAliasPointer? f i.ty
+      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
+      let delta := constItemOffset f.types f.layouts (← aliasValueTy? insts p) k * size
+      let target : Int := if sub then off - delta else off + delta
+      if target < 0 then none else some target.toNat
     match i.op with
     | .block _ =>
       let branches := insts.filterMap fun j => match j.op with
@@ -3653,22 +3662,12 @@ private partial def fixedGlobalOrigin? (f : Func) (insts : Array Inst) (v : Val)
       some (g, off + delta)
     | .ptrAdd sub p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
-      let .int _ k := n | none
-      if k < 0 then none else
-      let (_, child) ← globalAliasPointer? f i.ty
-      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      let delta := k.toNat * size
-      if sub then if off < delta then none else some (g, off - delta)
-      else some (g, off + delta)
+      return (g, ← itemOffset p n off sub)
     | .elemPtr p n =>
       let (g, off) ← fixedGlobalOrigin? f insts p (fuel - 1)
       -- A lane pointer is the vector's address (`CheckCtx.lanePtr`).
       if lanePtrTy f.layouts i.ty then return (g, off)
-      let .int _ k := n | none
-      if k < 0 then none else
-      let (_, child) ← globalAliasPointer? f i.ty
-      let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      some (g, off + k.toNat * size)
+      return (g, ← itemOffset p n off false)
     | _ => none
   | _ => none
 

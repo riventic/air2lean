@@ -157,7 +157,7 @@ theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadR
         (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_of_eq hsz.symm) hclk,
       fun Wd hWd => by
         obtain ⟨hok, rY, e, hY⟩ := hW Wd hWd
-        exact ⟨(hfld hok).1, rY, e, hY⟩⟩,
+        exact ⟨(hfld hok).1.anti (FCond.Live.of_upd fun _ _ => by rw [hl]; nofun), rY, e, hY⟩⟩,
       hS.keep (G' := upd G t g) (hup S.ph sph) (hup C.ph cph) hpv
         (fun u hp => by
           by_cases e : u = t
@@ -182,10 +182,10 @@ theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadR
       by_cases e : u = t
       · rw [e, upd_self]; rcases hmg with h | h <;> rw [h] <;> exact ⟨nofun, nofun⟩
       · rw [upd_ne _ _ e] at hr ⊢; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       by_cases e : u = t
       · rw [e, upd_self] at ha; rcases hmg with h | h <;> rw [h] at ha <;> cases ha
-      · rw [upd_ne _ _ e] at ha ⊢; exact hu.mal u ha }
+      · rw [upd_ne _ _ e] at hr ha ⊢; exact hu.mal u hr ha }
 
 /-- **The end of a thread keeps the base**: thread `t`, out of both mutexes' code, goes to `gone`
 at them (or stays `out`: `main` before its joins), keeping its places in the rwlock's, the

@@ -167,6 +167,12 @@ theorem subAtom_zero {a b : Nat} (h : a ≤ b) : subAtom a b = 0 := by unfold su
 /-- `x.toNat` as an atom for `omega` where `0 ≤ x` is known. -/
 @[irreducible] def toNatAtom (x : Int) : Nat := x.toNat
 theorem toNatAtom_eq {x : Int} (h : 0 ≤ x) : (toNatAtom x : Int) = x := by unfold toNatAtom; omega
+/-- A disequality as the strict order that `omega` reads without a case split, where one side's
+order is known. -/
+theorem lt_of_ne_le {a b : Nat} (hn : ¬a = b) (h : a ≤ b) : a < b := by omega
+theorem lt_of_ne_ge {a b : Nat} (hn : ¬a = b) (h : b ≤ a) : b < a := by omega
+theorem int_lt_of_ne_le {a b : Int} (hn : ¬a = b) (h : a ≤ b) : a < b := by omega
+theorem int_lt_of_ne_ge {a b : Int} (hn : ¬a = b) (h : b ≤ a) : b < a := by omega
 /-- `min a b`/`max a b` as an atom where the order is known. -/
 @[irreducible] def minAtom (a b : Nat) : Nat := Min.min a b
 theorem minAtom_left {a b : Nat} (h : a ≤ b) : minAtom a b = a := by unfold minAtom; omega
@@ -246,6 +252,23 @@ end Values
     (p.elemOf s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elemOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
     (p.elemOf s i).block = p.block := rfl
+/-- An item pointer of a C pointer, whose index is signed (`Ptr.elemSigned`). -/
+@[fsym_arith] theorem off_elemSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSigned s i).off = p.off + (s : Int) * i.toInt := rfl
+@[fsym_arith] theorem block_elemSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSigned s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSubSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubSigned s i).off = p.off + -((s : Int) * i.toInt) := rfl
+@[fsym_arith] theorem block_elemSubSigned (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubSigned s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSub (p : Ptr) (s : Nat) (i : BitVec 64) :
+    (p.elemSub s i).off = p.off + -((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemSub (p : Ptr) (s : Nat) (i : BitVec 64) :
+    (p.elemSub s i).block = p.block := rfl
+@[fsym_arith] theorem off_elemSubOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubOf s i).off = p.off + -((s * i.toNat : Nat) : Int) := rfl
+@[fsym_arith] theorem block_elemSubOf (p : Ptr) (s : Nat) {w : Nat} (i : BitVec w) :
+    (p.elemSubOf s i).block = p.block := rfl
 
 /-- `Ptr.elemOf` as `Ptr.add` (`Ptr.elem_eq` for an index of any width). -/
 theorem _root_.Zig.Ptr.elemOf_eq (p : Ptr) (size : Nat) {w : Nat} (i : BitVec w) :
@@ -316,6 +339,19 @@ open Lean Meta Simp in
 the size of an encoded value, `(Enc.encode v).size`). -/
 dsimproc [fsym_arith] reduceEncSize (Enc.size _) := fun e => do
   unless e.isAppOfArity ``Enc.size 2 && !e.hasFVar && !e.hasMVar do return .continue
+  let v ← whnfD e
+  let some n := v.nat? <|> v.rawNatLit? | return .continue
+  return .done (mkNatLit n)
+
+/-- The payload pointer of an error union is the payload's offset past the union. -/
+@[fsym_arith] theorem errPayloadPtr_off (α : Type) [Enc α] (p : Ptr) : (errPayloadPtr α p).off =
+    p.off + ((errUnionOffsets (Enc.size α) (Enc.align α)).2 : Nat) := rfl
+
+open Lean Meta Simp in
+/-- The payload's offset in an error union of a closed type, as a literal (`reduceEncSize` gives the
+union's size). -/
+dsimproc [fsym_arith] reduceErrPayloadOffset (Prod.snd (errUnionOffsets _ _)) := fun e => do
+  unless !e.hasFVar && !e.hasMVar do return .continue
   let v ← whnfD e
   let some n := v.nat? <|> v.rawNatLit? | return .continue
   return .done (mkNatLit n)
@@ -400,6 +436,51 @@ theorem le_of_two_pow_le {x c j : Nat} (h : 2 ^ x ≤ c) (hc : c < 2 ^ (j + 1)) 
   · have : 2 ^ (j + 1) ≤ 2 ^ x := Nat.pow_le_pow_right (by decide) (by omega)
     omega
   · exact hx
+
+/-- An exponent bounded below by a power of two's literal bound (`c < 2 ^ x`, `2 ^ j ≤ c`). -/
+theorem lt_of_lt_two_pow {x c j : Nat} (h : c < 2 ^ x) (hc : 2 ^ j ≤ c) : j < x := by
+  rcases Nat.lt_or_ge j x with hx | hx
+  · exact hx
+  · have : 2 ^ x ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) hx
+    omega
+
+/-- An exponent bounded below by a power of two's literal bound (`c ≤ 2 ^ x`, `2 ^ j < c`). -/
+theorem lt_of_le_two_pow {x c j : Nat} (h : c ≤ 2 ^ x) (hc : 2 ^ j < c) : j < x :=
+  lt_of_lt_two_pow (Nat.lt_of_lt_of_le hc h) (Nat.le_refl _)
+
+/-- A literal power of two `L = 2 ^ c` divides every power of two of exponent at least `c`. -/
+theorem two_pow_mod_of_le {x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) : 2 ^ x % L = 0 := by
+  subst hL; exact Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 h)
+
+/-- A remainder by a power of two keeps the remainder by a smaller literal power of two
+`L = 2 ^ c` (`L ∣ 2 ^ x`): `omega` reads `z % L` and `(z % 2 ^ x) % L` for a literal `L`, not
+`z % 2 ^ x`. -/
+theorem mod_pow_mod_of_le {z x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) :
+    z % 2 ^ x % L = z % L := by
+  subst hL; exact Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h)
+
+/-- A power of two's truncated difference to a literal power of two `L` is a multiple of `L`
+(zero below it, `two_pow_mod_of_le` above it), whatever the order of the exponents. -/
+theorem two_pow_sub_mod {x c L : Nat} (hL : L = 2 ^ c) : (2 ^ x - L) % L = 0 := by
+  rcases Nat.lt_or_ge x c with h | h
+  · subst hL; rw [Nat.sub_eq_zero_of_le (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))]; rfl
+  · exact Nat.sub_mod_eq_zero_of_mod_eq (by rw [two_pow_mod_of_le hL h, Nat.mod_self])
+
+/-- Remainders by two powers of two commute (one divides the other): `mod_pow_of_le` and
+`mod_pow_mod_of_le` in one equation, where the facts do not order the exponents. -/
+theorem mod_two_pow_mod_comm {z x c L : Nat} (hL : L = 2 ^ c) : z % 2 ^ x % L = z % L % 2 ^ x := by
+  subst hL
+  rcases Nat.le_total x c with h | h
+  · rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt z (Nat.two_pow_pos x))
+      (Nat.pow_le_pow_right (by decide) h)), Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h)]
+  · rw [Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le
+      (Nat.mod_lt z (Nat.two_pow_pos c)) (Nat.pow_le_pow_right (by decide) h))]
+
+/-- A multiple of a literal power of two `L` stays one modulo any power of two, whatever the order
+of the exponents (`mod_two_pow_mod_comm`). -/
+theorem mod_two_pow_mod_of_mod {z x c L : Nat} (hL : L = 2 ^ c) (h : z % L = 0) :
+    z % 2 ^ x % L = 0 := by
+  rw [mod_two_pow_mod_comm hL, h, Nat.zero_mod]
 
 open Lean Meta Simp in
 /-- `2 ^ k ∣ L` for a literal power of two `L = 2 ^ j`: `k ≤ j` (for `omega`). -/

@@ -22,7 +22,8 @@ unfolded in a `WP` walk.
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
   one, for every protocol). The segment's triple is walked by the thread backend, its post
   inferred.
-- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result; the checked `+`/`-`/`*`
+- **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result, of a program's own
+  function by the caller's lemma of its run, `fsym [square_run]`; the checked `+`/`-`/`*`
   that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
@@ -114,17 +115,6 @@ theorem WP.liftMem_liftR {x : Result α} {Q : α → (ThreadId → γ) → Mem �
     | none, _ => rfl
     | some (.error _), hn => simp at hn
     | some (.ok _), hn => simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
-
-/-- **A pure step whose result is known** (`hx`, a lemma of the program: `square_run`), as the
-caller's rule `fsym [WP.liftMem_lift_of hx]`: no stop, no error, its value. -/
-theorem WP.liftMem_lift_of {x : Result α} {v : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
-    (hx : x.run = some (.ok v)) (h : Q v G m n) :
-    P.WP t (ConcM.liftMem (StateT.lift x : MemM α) : ConcM Tgt α) Q G m n :=
-  WP.liftMem_pure (by
-    simp only [StateT.run, StateT.lift]
-    apply ExceptT.ext
-    simp [ExceptT.run_map, hx]
-    rfl) rfl h
 
 /-- **A checked unsigned `+` that does not overflow** (as `add_step` of a thread's walk): its
 value as a fact. -/
@@ -267,12 +257,12 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
     (h : ((StateT.lift x : MemM α).run m).run = some (.ok (a, m'))) : m'.clocks = m.clocks := by
   rw [(MemM.lift_ok h).2]
 
-/-- A field pointer leaves the memory as it is. -/
+/-- A field pointer that formed is the projection, and leaves the memory as it is. -/
 @[fsym_run] theorem ptrProject_runFacts {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
-    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m := by
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : q = f p ∧ m' = m := by
   simp only [ptrProject, StateT.run] at h
   split at h
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact h.2.symm
+  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact ⟨h.1.symm, h.2.symm⟩
   · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at h
 
 /-- `WP.spawnC` with the new thread's ghost value chosen after the fork: the fork's result is a
@@ -371,6 +361,9 @@ attribute [fsym] WP.liftMem_fowned
 -- the spawn with the new thread's start value per fork result (`WP.spawnC_after`): a start value
 -- that the parent's split at the fork determines comes from the facts of that fork
 attribute [fsym] WP.spawnC_after WP.joinC
+-- the atomic loads and stores of every width, order and value type: the oracle's pick is a stop at
+-- the thread's ghost value, then the op is a raw memory step (after the caller's protocol rules)
+attribute [fsym] WP.atomicLoadC WP.atomicLoadAsC WP.atomicStoreC WP.atomicStoreAsC
 
 end Proto
 end Conc

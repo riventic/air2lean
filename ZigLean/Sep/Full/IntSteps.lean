@@ -39,6 +39,28 @@ attribute [fsym_arith] BitVec.sdivOverflow_eq Zig.remOverflows BitVec.neg_one_eq
   simp only [Zig.shr, Bool.false_eq_true, ↓reduceIte, BitVec.toNat_ushiftRight,
     Nat.shiftRight_eq_div_pow]
 
+/-- The test of an exact signed division (`@divExact`, a C pointer difference) in values. `high`:
+before the equality of words is read as one of unsigned values. -/
+@[fsym_arith high] theorem srem_eq_zero (a b : BitVec w) :
+    (a.srem b = 0#w) = (a.toInt % b.toInt = 0) := by
+  rw [← BitVec.toInt_inj, BitVec.toInt_srem, BitVec.toInt_zero]
+  exact propext ⟨fun h => Int.emod_eq_zero_of_dvd (Int.dvd_of_tmod_eq_zero h),
+    fun h => Int.tmod_eq_zero_of_dvd (Int.dvd_of_emod_eq_zero h)⟩
+
+/-- The unsigned value of a signed quotient (rounded toward zero), by the division `omega` reads. -/
+@[fsym_arith] theorem toNat_sdiv (a b : BitVec w) :
+    (a.sdiv b).toNat =
+      ((if 0 ≤ a.toInt then a.toInt / b.toInt else -(-a.toInt / b.toInt)) % 2 ^ w).toNat := by
+  have h : (a.sdiv b).toNat = ((a.sdiv b).toInt % 2 ^ w).toNat := by
+    rw [toInt_eq_div, Int.sub_mul_emod_self_left,
+      Int.emod_eq_of_lt (by omega) (by exact_mod_cast (a.sdiv b).isLt), Int.toNat_natCast]
+  have e : a.toInt.tdiv b.toInt =
+      if 0 ≤ a.toInt then a.toInt / b.toInt else -(-a.toInt / b.toInt) := by
+    split
+    · next h => exact Int.tdiv_eq_ediv_of_nonneg h
+    · next h => rw [← Int.tdiv_eq_ediv_of_nonneg (by omega), Int.neg_tdiv, Int.neg_neg]
+  rw [h, BitVec.toInt_sdiv, e, show ((2 : Int) ^ w) = ((2 ^ w : Nat) : Int) by simp, Int.bmod_emod]
+
 /-! ## Unsigned -/
 
 /-- A checked unsigned `@mod` by a nonzero divisor (the same value as `%`). -/

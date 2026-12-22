@@ -1,0 +1,32 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/signed/x86_64-linux",
+      "source": "signed.zig",
+      "filter": "signed.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/{version}/signed/wasm32-wasi",
+      "source": "signed.zig",
+      "filter": "signed.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-wasi"]
+    },
+    {
+      "out": "air/{version}/signed/wasm32-wasi",
+      "source": "signed.zig",
+      "filter": "signed.read8,signed.read16,signed.read32,signed.read64,signed.read96,signed.write8,signed.write16,signed.write32,signed.write64,signed.write96,signed.step8,signed.step16,signed.step32,signed.step64,signed.step96,signed.fixed,signed.many",
+      "versions": ["0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "wasm32-wasi"]
+    },
+    {
+      "out": "air/{version}/cursor",
+      "source": "cursor.zig",
+      "filter": "cursor.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline"]
+    }
+  ]
+}

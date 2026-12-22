@@ -211,10 +211,11 @@ namespace Base
 
 /-- **The base's end** (module doc; the dual of `Base.start`), for every reader/writer lock and
 every program's facts `E`. The parts and the base's rest `rX` are `FOwned`; thread `t`'s part is
-`a`, with `P`. Every thread is out of the rwlock's code, `t` has not ended at the outer mutex and
-its clock is above every thread's. The state word is apart from the condition's words (`hst`),
-no resource with `R` has a byte of them (`hRoff`), and the program's read-shared bytes are none
-of the bytes the lock's code changes (`hIo`; both as `FRw.Base.fits` takes them).
+`a`, with `P`. Every thread is out of the rwlock's code, `t` has not ended at the outer mutex, is
+live at the condition (`hgC`: it owns the condition's words) and its clock is above every
+thread's. The state word is apart from the condition's words (`hst`), no resource with `R` has a
+byte of them (`hRoff`), and the program's read-shared bytes are none of the bytes the lock's code
+changes (`hIo`; both as `FRw.Base.fits` takes them).
 
 Then `t` takes the state word's cells, the protected resource (with `R`) and the cells of the
 condition's two words: its new part `r` is its old part and these, apart from each other. The
@@ -224,6 +225,7 @@ theorem stop {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m
     {rX a : Res} {own : ThreadId → Res} {t : ThreadId} {P : FAssn}
     (hu : W.Base E Sz K G rX m) (ho : FOwned own rX m) (ht : t < m.threads.size)
     (hat : own t = a) (hP : P a) (hout : ∀ u, W.ph (G u) = .out) (hg : M.ph (G t) ≠ .gone)
+    (hgC : C.Live L (G t))
     (hall : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m.clocks[t]!) = true)
     (hst : ∀ l, W.st.In l → ¬ (C.S.In l ∨ C.Ep.In l))
     (hRoff : ∀ xs r l, W.R xs r → (C.S.In l ∨ C.Ep.In l) → r.heap l = none)
@@ -292,10 +294,10 @@ theorem stop {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m
     (.none fun l => .inr (hplain (W.R_plain _ _ hR).2 l)) hs1 hR
   rw [upd_upd] at ho2
   obtain ⟨hs3, ho3⟩ := ho2.takeOwned (Q := fun r => r = C.S.cellsR m) ht (upd_self _ _ _) hd3
-    (hSok.ownsCells ht trivial hall hfut) (.none fun l => .inr (hplain rfl l)) hs2 rfl
+    (hSok.ownsCells ht hgC hall hfut) (.none fun l => .inr (hplain rfl l)) hs2 rfl
   rw [upd_upd] at ho3
   obtain ⟨hs4, ho4⟩ := ho3.takeOwned (Q := fun r => r = C.Ep.cellsR m) ht (upd_self _ _ _) hd4
-    (hEok.ownsCells ht trivial hall hfut) (.none fun l => .inr (hplain rfl l)) hs3 rfl
+    (hEok.ownsCells ht hgC hall hfut) (.none fun l => .inr (hplain rfl l)) hs3 rfl
   rw [upd_upd] at ho4
   simp only [sep_assoc_eq] at hs4
   refine ⟨_, rZ, hs4, ho4, hu.pin.of_gh ?_, ⟨hu.cl.thr, hu.cl.sh, ?_⟩, fun l h => hu.live l ?_⟩
@@ -387,7 +389,7 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
       (fun r hr => hcnt r hr) h2) (sep_emp.mp (sep_comm h))) hs0
   -- the base
   obtain ⟨r, rZ, hsr, hor, hpin, hcl, hlive⟩ := FRw.Base.stop hb ho0 ht (upd_self _ _ _) hs0' hw
-    hgA hall
+    hgA (fun _ => hgB) hall
     (fun l h hC => by
       have h1 : l.2 < o + 8 := h.2.2
       rcases hC with h' | h'

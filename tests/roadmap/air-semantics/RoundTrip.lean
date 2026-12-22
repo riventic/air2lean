@@ -43,6 +43,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.table Basic.AirCert.program
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.views Basic.AirCert.program
 #eval checkTable "tests/golden/errors/air" Errors.AirCert.table Errors.AirCert.program
+#eval checkTable "tests/golden/errors/air" Errors.AirCert.views Errors.AirCert.program
 #eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table Iogroup.AirCert.program
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program

@@ -752,9 +752,11 @@ cell step of one block's claim cells to an update, so `EUpd.lendC`, `EUpd.return
 **Creation rules.** `FTriple.mintClaimOpt` mints the claim of a block a run creates, for the runs
 whose result names one (`nb v = some b`), with bounds that may depend on the result.
 `FTriple.allocC`/`allocStackC` add `bclaim b 0 size` to `alloc`; `FTotalTriple.mmapC` adds the
-claim on `[0, 2^64)` of a new mapping (past its end, so that an in-place `mremap` growth, which
-mints nothing, finds the new bytes claimed), and `FTotalTriple.mremapMoveC` passes the mapping's
-claim `[lo, lo + 2^64)` on: in place it stays, a moved mapping gets a fresh one. The two mapping
+claim on `[0, 2^65)` of a new mapping (past its end, so that an in-place `mremap` growth, which
+mints nothing, finds the new bytes claimed, and past `lo + 2^64` for every live start `lo` that a
+`munmap` of the mapping's first pages moves it to, `FTotalTriple.munmapPrefixR`), and
+`FTotalTriple.mremapMoveC` passes the mapping's claim `[lo, lo + 2^64)` on: in place it stays, a
+moved mapping gets a fresh one. The two mapping
 rules are `fsym`'s rules for `mmap` and `mremap` growth.
 
 **Use.** An allocator's grant carries the claim on its bytes tagged with the allocator's tag:
@@ -1148,7 +1150,7 @@ is step 3, as an instance of the same authoritative counter cell as the credits
 `cur t` are step 5 (`ZigLean/Sep/Full/Stack.lean`, §Status of step 3).
 
 **Two modes of a stack push.** Without a budget the partial `allocStack`/`enterFrame`/`leaveFrame`
-rules take the plain mode `plain` (§Plain mode); no room resource exists there, so a total push
+rules take the plain mode `plain` (§Plain mode); no depth token exists there, so a total push
 is not provable (fail-closed point 1 of MM-18). Under a budget the total rules take
 `cur t ⋆ sp t S D` and the fact `D + c ≤ S` (§Rules below). `fsym` tries the token rules first
 and falls back to the plain mode.
@@ -1257,6 +1259,60 @@ premise is no longer needed: `FTotalTriple.run_init_stack` gives a total run fro
 `sp 0 S 0` alone (premise STK-02 for the reserve). Without a budget it stays: such a thread has
 no room resource (MM-18 fail-closed point 1), so `FTriple.run_init_ok` keeps the run premise for
 plain-mode programs.
+
+### Stack room (a contract's declared need)
+
+An interface contract (`docs/interfaces.md`) covers implementations that push different stack
+blocks, and its clients run with a stack budget or without one. The token `sp t S D` exists only
+under a budget and `noStack` only without one, so a contract that named either would have its
+clients proved for one mode. `ZigLean/Sep/Full/Room.lean` gives the one assertion that both modes
+provide:
+
+* A **position** `κ : StackPos` is `.noBudget`, or `.budget t S D` (the running thread, its budget
+  and its depth). `κ.push c` is the position after a push charged `c`.
+* `room κ k` is the running thread's stack at `κ` with room for `k` bytes: `noStack`, or
+  `cur t ⋆ sp t S D` with `D + k ≤ S`. **`room κ 0` is `emp`**: a need of 0 asks for nothing.
+* `taken κ o c k` is a live entry charged `c` out of `room κ k`. A push turns `room κ k` into
+  `room (κ.push c) (k - c) ⋆ taken κ o c k`, and the `free` of the top block or the end of the
+  frame turns that back.
+* `L.Pushes κ` says that the logic `L` (`FLogic`) pushes at `κ`: partial correctness everywhere,
+  total correctness under a budget (without one a push can find the address space full, STK-01).
+
+The room is exclusive and does not split (§Stack depth, why not splittable credits), but a larger
+room serves a smaller need (`room_split`, `FLogic.room_mono`, `CTriple.room_mono`).
+
+**How a contract declares a need.** A field gives the need as a number (a function of the
+abstract state), and the operation's specification is stated for every logic, position and room
+that covers it. For `QueueImpl` (`Full/Queue`):
+
+```lean
+push_spec : ∀ (L : FLogic) (κ : StackPos) [L.Pushes κ] (k : Nat) …, pushRoom C xs v ≤ k →
+  L.T ((Rep h C xs ⋆ room κ k) ⋆ credits …) (push h v) (fun r => (Pushed … ⋆ room κ k) ⋆ spent …)
+```
+
+* An implementation proves it by one `fsym` walk with `L` and `κ` variables; each push has the side
+  goal that its charge is at most the room left. A need below the charge is not provable
+  (`short_room_cx`, `tests/roadmap/stack-region/Rules.lean`).
+* A client states its own need from the declared ones: the maximum for calls one after the other
+  (a call gives its room back), a sum with the charge of a block that is live at the call.
+* An operation that pushes nothing declares 0 and is proved without a stack resource
+  (`QueueImpl.ofStackFree`), and at the need 0 the contract gives exactly that statement back
+  (`push_spec_free`, …), so a contract that gains a need loses nothing for such an operation.
+* A closed program picks the mode: `FLogic.of_room`/`CTriple.of_room` exchange the room for
+  `cur t ⋆ sp t S D` or `noStack`, `FTriple.of_room_plain`, `CTriple.of_room_plain` and
+  `CTriple.of_room_unmetered` for `plain`. In a protocol a part holds no `cur t`:
+  `FTTriple.of_room_part` gives the step form of `WP.liftMem_fownedCurS`, and `stackPre.of_part`
+  the admission `stackPre` of the sync contracts.
+
+A contract of a concurrent function (`SeqImpl`, `Proofs/Lists/ContainerGeneric.lean`) has one
+`CTriple` over `κ`; it is partial, and like every partial statement it admits a run that ends in
+`.stackOverflow` (STK-01), so only the total statements exclude one.
+
+Not covered (engine ledger `contract-stack-room`): the allocator contracts (`FAllocSpec`,
+`CAllocSpec`) declare no need for the allocator's own blocks; of the sync contracts, which declare
+theirs as an admission of the caller's part (`lock_pre`, `wait_pre`, … by `stackPre`),
+`RwLockImpl` takes only a plain part; and a `CTriple` with room under a budget cannot be called
+inside a protocol, where `WP.call_fowned` keeps `cur t` in the frame.
 
 ### Authoritative counters (`ACell`)
 

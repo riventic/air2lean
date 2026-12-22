@@ -1595,7 +1595,7 @@ jobs:
               | tee "$fuzz_dir/fuzz-$zig.log"
           done
 
-      # Q01 heavy differential, capped at 3 seeds per profile (core and wide): generated Zig is run natively (stock Zig),
+      # Q01 heavy differential, capped at 3 seeds per profile: generated Zig is run natively (stock Zig),
       # exported with the patched compiler, translated, and the Lean values must equal native.
       # Larger ranges are a manual job (docs/fuzzing.md).
       - name: Generated Zig differential fuzzing
@@ -1618,6 +1618,8 @@ jobs:
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
           # The lang profile (packed, vectors, tuples, enums, error sets, recursion, labels, atomics, ...).
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 lang
+          # The conc profile (threads, locks, atomics, publication): every schedule gives one value.
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 conc
           tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
           tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
@@ -1653,6 +1655,8 @@ jobs:
           bash tests/roadmap/extern-abi/check.sh
           # X01: libc calls run on their definitions in the program's compilation.
           bash tests/roadmap/c-libc/check.sh
+          # X01: signed item offsets of C pointers, on every Zig version and both pointer widths.
+          bash tests/roadmap/c-ptr-arith/check.sh
 
       # E02: function-pointer call sites bound to registry contracts (`&ext_visit` in a vtable
       # and as a callback, also from a spawned thread), proofs from the callback contract alone.
@@ -2116,6 +2120,18 @@ jobs:
       - name: Condition broadcast exports (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
+
+      # C14: a condition and a reader/writer lock start after a join and beside a thread that
+      # waits at another futex; what the starts refuse; the mutants of the two premises.
+      - name: Condition and reader/writer lock starts (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/cond-start/check.sh
+
+      # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
+      # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
+      - name: Two nested mutexes
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/two-locks/check.sh
 
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
@@ -2943,6 +2959,14 @@ jobs:
           lake build ZigLean Proofs.Asm.Effects
           bash tests/roadmap/asm-effects/check.sh
 
+      # A02: aarch64 asm blocks as definitions over the instruction model. Exports of every version
+      # for aarch64-linux and aarch64-macos, one retained translation, its proofs, CLI rejections.
+      - name: aarch64 asm blocks (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/asm-a64/check.sh
+
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
         env:
@@ -3453,14 +3477,15 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: lake build
 
-      # A02: the aarch64 instruction model against this CPU, result and flags of every form, with
-      # its designated mutants (docs/research/A02.md).
+      # A02: the aarch64 instruction model against this CPU, result and flags of every form, and
+      # whole translated blocks, with their designated mutants (docs/research/A02.md).
       - name: aarch64 instruction model native differential (A02)
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: |
           set -euo pipefail
-          lake build Air2Lean.AsmIsaA64
+          lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-a64/native.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

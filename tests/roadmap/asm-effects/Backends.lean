@@ -44,7 +44,7 @@ def verdict (backend : String) (version : ZigVersion) (source : String)
       (outputs.map (·.2.2)).toArray (inputs.map (·.2.2)).toArray #[] [] with
   | .error _ => false
   | .ok block =>
-    (checkAsmIsaBackend (some (dialect backend version)) "x86_64" source (asOperands outputs)
+    (checkAsmIsaBackend (some (dialect backend version)) source (asOperands outputs)
       (asOperands inputs) block).toBool
 
 def stage2Rejects (source : String) (outputs inputs : List Op) : Bool :=

@@ -1,15 +1,16 @@
 # `std.heap.PageAllocator` against `AllocSpec` (phase P4b): findings
 
-Status: the translated `PageAllocator` (Zig 0.17.1 and 0.16.0: one proof text over both
-versions' translations, `tests/roadmap/alloc-translated/check.sh`; x86_64-linux and aarch64-macos, from
+Status: the translated `PageAllocator` (one proof text over the versions' translations,
+`tests/roadmap/alloc-translated/check.sh`: Zig 0.17.1 and 0.16.0, and on x86_64-linux also 0.15.2
+and 0.14.1, "Zig 0.14.1 and 0.15.2" below; x86_64-linux and aarch64-macos, from
 `posix.mmap`/`munmap`/`mremap` only, premise [OSM-01](premises.md#osm-01)) does **not** satisfy
 `AllocSpec` ([alloc-spec.md](alloc-spec.md)) as it is stated, in any sound logic and for any invariant
 that holds at program start. This is a limit of the specification's logic, not a bug of the
 allocator or of the OS model: the native program is fine. This page records the obstructions,
 their kernel-checked evidence, two upstream Zig bugs, the native comparison, and the status with
 the full-state logic: the whole vtable is proved against `FAllocSpec` on x86_64-linux and
-aarch64-macos (`free`/`resize`/`remap` total; `alloc` partial, for alignments up to a page: the
-two open points are below, "Open: total correctness of `alloc`" and "O5"). O5, the model's unbounded fallback address, is
+aarch64-macos (`free`/`resize`/`remap` total; `alloc` partial, for every alignment: the open
+point is below, "Open: total correctness of `alloc`"). O5, the model's unbounded fallback address, is
 fixed in the OS model: no mapping ends above the target's user address space.
 
 ## The obstructions
@@ -145,10 +146,10 @@ knowledge after `free` (`known`, O1).
 | size bounds | `fits n k := n + 2^k + P ≤ 2^64`; the token keeps `n + P ≤ 2^64` | `PageSpec.legacy` |
 | O1, O3 | resolved: the allocator state owns the hint word (`aptsE`) and knows its target's page-aligned address (`known`); one state for every page size | `PageTok.hown` (`PageAlloc.own`, `PageAllocMacos.own`) |
 | O4 | fixed in the memory model: an ambiguous `@ptrFromInt` gives a pointer without provenance | below |
-| `alloc` | proved for alignments up to a page (`ainv.fits`: `k ≤ 12` on x86_64-linux, `k ≤ 14` on aarch64-macos), partial correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.partial`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
-| thread triples | proved on both targets: the four entries as thread triples (`fthread_alloc` by `CTriple.toSoloThread`, the others by `fsym`'s thread backend) and `cAllocSpec : CAllocSpec (CVTable.ofRaw vt) c ainv`, the allocator as an environment of an open `std.mem.Allocator` ([interfaces.md](interfaces.md)), with its creation triple; the same alignments, partial correctness. The hint word, an atomic, is the allocator's only shared state: no lock or thread primitive of the OS is reached, and the premises are those of `fallocSpec` | `tests/roadmap/alloc-translated/PageThread.lean` (and `PageCreation.lean`), `PageThreadMacos.lean` |
+| `alloc` | proved for every alignment (`ainv` is `PageSpec.inv own`: `fits n k := n + 2^k + P ≤ 2^64`; for Zig 0.14.1 and 0.15.2 up to a page, `PageAlign.maxAlign`, below), partial correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.partial`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
+| thread triples | proved on both targets: the four entries as thread triples (`fthread_alloc` by `CTriple.toSoloThread`, the others by `fsym`'s thread backend) and `cAllocSpec : CAllocSpec (CVTable.ofRaw vt) c ainv`, the allocator as an environment of an open `std.mem.Allocator` ([interfaces.md](interfaces.md)), with its creation triple; every alignment, partial correctness. The hint word, an atomic, is the allocator's only shared state: no lock or thread primitive of the OS is reached, and the premises are those of `fallocSpec` | `tests/roadmap/alloc-translated/PageThread.lean` (and `PageCreation.lean`), `PageThreadMacos.lean` |
 | `alloc`, total | open: no judgment of the framework states it | below |
-| O5 | fixed in the OS model (OSM-01): `mmap` fails with `ENOMEM` above `Os.Target.addrLimit`; the proof of `alloc` for alignments above a page is open | below |
+| O5 | fixed in the OS model (OSM-01): `mmap` fails with `ENOMEM` above `Os.Target.addrLimit`; `alloc` is proved for alignments above a page too | below |
 
 ### O4: an ambiguous `@ptrFromInt` (fixed)
 
@@ -216,7 +217,7 @@ What a proof needs is a decision on the framework (a total reading of a `ConcM` 
 depth as a resource, and `fsym`'s walk of it), then the two atomic rules as total rules; the
 invariant and the statement above stay as they are. Engine ledger row `conc-call-total`.
 
-### O5: alignments above a page (fixed in the model; the proof is open)
+### O5: alignments above a page (fixed in the model; proved)
 
 For `2^k > P`, `map` asks for `2^k - P` extra bytes, and `std.mem.alignPointer` adds
 `2^k - 1` to the mapping's address with an overflow check. A placement proposal is taken only
@@ -225,8 +226,8 @@ But the fallback address after every block (`Mem.top`, when the proposal is not 
 `Nat` without a bound. From a memory whose last block ends just below `2^64 - 4096`,
 `alloc(1, align 8192)` maps two pages at `2^64 - 4096`, the check overflows, `alignPointer`
 returned `null` and `map` panicked (`PageAlloc.alloc_high`, kernel-checked before the fix).
-So no invariant that such a memory satisfies admitted `k ≥ 13`, and `ainv.fits` required
-`k ≤ 12`. Natively the kernel never maps that high.
+So before the fix no invariant that such a memory satisfies admitted `k ≥ 13`. Natively the
+kernel never maps that high.
 
 The fix is in the OS model (OSM-01, user-approved): an `mmap` or `mremap` move or growth whose
 mapping would end above the target's user address space (`Os.Target.addrLimit`: `2^47` on
@@ -236,19 +237,28 @@ at the fallback `Mem.top`, fails with `ENOMEM`, and `TotalTriple.mmap` gives the
 `A + 2^k - 1 < 2^64` always passes: the aligned pointer is `alignUp A 2^k - A` bytes in, and
 `map` unmaps those bytes and the pages above the granted ones.
 
-**The proof for `k` above the page's is open.** A hand-walked proof over the legacy judgment
-covered every alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_rest`,
-`TotalTriple.munmapPrefix`/`munmapTail`); it was removed when `alloc` moved to the invariant and
-`fsym` (2026-10-12), and since then `ainv.fits` again requires `k ≤ 12` (`k ≤ 14` on
-aarch64-macos). With the unrestricted `fits` of `PageSpec.inv`, `fsym` stops in the branch that
-unmaps the pages above the granted ones: at the default heartbeat limit in the rule
-`FTTotalTriple.ptrProject_elem_of` on `ptrProject (a.ptr.elem 1 …) fun x => x.elem 1 (… &&&
-~~~4095#64)`, and with fifteen times the limit one step later, in `FTotalTriple.munmapTailR` on
-that tail's `munmap`. The offsets there are terms in a symbolic `2 ^ k`, which the arithmetic
-solver does not decide. The rule for the bytes before the aligned address,
-`FTotalTriple.munmapPrefix'` (`ZigLean/Sep/Full/Mmap.lean`), is not a step rule of `fsym` and is
-stated over `bytesAt`; only the tail has a region form (`munmapTailR`). Engine ledger row
-`page-alloc-large-align`.
+**The proof covers every `k`** (engine ledger row `page-alloc-large-align`, closed):
+`PageAlloc.alloc_ct` and `PageAllocMacos.alloc_ct` are walked by `fsym` under the unrestricted
+`fits` of `PageSpec.inv`. A hand-walked proof over the legacy judgment had covered every
+alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_rest`); it was removed when
+`alloc` moved to the invariant and `fsym` (2026-10-12), and from then until this row
+`ainv.fits` required `k ≤ 12` (`k ≤ 14` on aarch64-macos). What the walk uses, all general:
+
+* the region form of the prefix `munmap`, `FTotalTriple.munmapPrefixR` (`@[fsym]`,
+  `ZigLean/Sep/Full/Mmap.lean`, next to `munmapTailR`): the first pages' region and the extent
+  in, the extent with the mapping's live start moved past them out. Its thread form comes from
+  the existing provider `ThreadLocal.munmap_of`;
+* power-of-two facts of the arithmetic solver (`extraFacts`, `ZigLean/Sep/Full/AutoArith.lean`):
+  exponent bounds from `c < 2 ^ x` and `c ≤ 2 ^ x`, a literal page `L = 2 ^ c` dividing `2 ^ x`
+  and `z % 2 ^ x % L = z % L` when `c ≤ x`, a multiple of `L` staying one modulo `2 ^ x` and
+  `(2 ^ x - L) % L = 0` (the hint's `@ptrFromInt` check before the order of `2 ^ k` and the
+  page is known), and `Os.Target.addrLimit` unfolded (the overflow of `alignPointer`'s check is
+  refuted from `mmap`'s bound);
+* the planner realigns a region at an address the program computed (`up_region_realign`), and
+  relabels a kind `.mapped lo` whatever its start;
+* `mmap`'s claim covers `[0, 2^65)` (`FTotalTriple.mmapC`), so that the grant's token after a
+  prefix `munmap` (live start `d > 0`) finds its claim `[d + n, d + 2^64)`
+  ([sep-full-state.md](sep-full-state.md) §Byte-range claims).
 
 `PageAlloc.alloc_high` is now the regression: from the same memory the
 `mmap` fails and `alloc` returns `null`. `PageAlloc.alloc_top` runs the prefix `munmap` on a
@@ -256,6 +266,26 @@ mapping that a placement proposal puts three pages below `2^47`, `PageAlloc.allo
 `munmap` on an aligned mapping that ends exactly at `2^47`. Still open: the model never
 places a later mapping into the unmapped prefix while the rest is live, which the kernel may do
 ([os-mmap.md](os-mmap.md)).
+
+### Zig 0.14.1 and 0.15.2
+
+On x86_64-linux, `realloc` differs from Zig 0.16.0's in two ways:
+
+- **It passes the unrounded length to `mremap`**, also for `resize` (without `MAYMOVE`). Later
+  calls round the length up, so after 8192 to 4095 bytes a `resize` to 4096 returns `true` without
+  a system call and the caller uses byte 4095. The kernel maps whole pages, and so does the model:
+  the page tail stays live and goes to the token ([os-mmap.md](os-mmap.md#the-page-tail)).
+- **It ignores the alignment.** `remap` of a block aligned above a page may return a misaligned
+  one. This is a bug of those versions
+  ([draft](upstream/page-remap-misaligned.md)), so `PageSpec.remap_spec` is false for them with an
+  invariant that grants every alignment:
+  `PageRemapOld.remap_misaligned` is the kernel-checked run. The invariant therefore grants
+  alignments up to `PageAlign.maxAlign` (`PageSpec.inv`): every alignment from 0.16.0 on
+  (`2 ^ 63`, the largest that `FAllocSpec` asks for), a page for these two. That definition is
+  the only difference; `check.sh` replaces it in their check trees.
+
+`check.sh` builds the page allocator's x86_64-linux proofs up to the clients of `ListsPage.lean`
+over both versions, with the same proof text.
 
 ### Negative checks
 

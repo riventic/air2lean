@@ -50,8 +50,8 @@ for name, (before, after) in edits.items():
     out.write_text(text[:start] + body.replace(before, after) + text[end:])
 EOF
 for name in "${mutants[@]}"; do
-  cp "$here/PageTok.lean" "$here/PageSpec.lean" "$work/$name/"
-  # The proof fails in PageSpec itself (the mutated translation and PageTok build).
+  cp "$here/PageTok.lean" "$here/PageAlign.lean" "$here/PageSpec.lean" "$work/$name/"
+  # The proof fails in PageSpec itself (the mutated translation, PageTok and PageAlign build).
   python3 -B scripts/fixtures.py mutant alloc-translated --src "$work/$name" --fails PageSpec
   echo "alloc-translated mutant $name: rejected (PageSpec fails for it)"
 done

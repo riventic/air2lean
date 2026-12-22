@@ -238,7 +238,7 @@ def okInst (i : Inst) : Bool :=
   if D i.id then isDebug i.op || (r != .eq && stuckIn D f i.ty i.op)
   else (r != .ub || T i.id == some i.ty) && match _h : i.op with
     | .alloc => regAlloc f' i.id == regAlloc f i.id
-    | .block b | .loop b | .«try» _ b => okBody b.toList
+    | .block b | .loop b | .«try» _ b | .tryPtr _ b => okBody b.toList
     | .condBr _ t e => okBody t.toList && okBody e.toList
     | .switchBr _ cs e => okCases cs.toList && okBody e.toList
     | _ => true
@@ -662,16 +662,16 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     intro i rest env ih
     exact ⟨fun henv hok => by simp only [execBody]; exact ih.1 henv hok,
       fun _ _ hl => by cases hl; exact ih.2⟩
-  case case28 =>
+  case case29 =>
     intro s w x el env ih henv _ hel
     simp only [dropCases, execSwitch]
     exact ih.1 henv hel
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm henv hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [dropCases, execSwitch, dctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb.1 henv hcs.1) (ihm henv hcs.2 hel)
-  case case30 =>
+  case case31 =>
     intro id body env ih henv hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
@@ -970,7 +970,24 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       exact Rl.refl _
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case27 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih
+    intro i rest env p eb hop ihr ihe
+    refine ⟨fun henv hok => ?_, fun q hq => by rw [hop] at hq; cases hq⟩
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    cases hD : D id
+    · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
+      have hT := okInst_ty hD hi
+      unfold okInst at hi
+      simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hi
+      rw [dropBody_keep D F rest hD hF]
+      simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
+      refine Rl.bind (Rl.refl _) fun w => ?_
+      cases w
+      case errOk x => exact (ihr x).1 (henv.set hD hT _) hrest
+      case errErr n => exact ihe.1 henv hi.2
+      all_goals exact Rl.refl _
+    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+  case case28 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩
     obtain ⟨id, ty, op⟩ := i
     cases hD : D id
@@ -984,7 +1001,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           obtain ⟨hr, hform, hTx, hfree, hrest⟩ := okBody_alone hok hfu
           subst hr
           rw [dropBody_alone D F rest hD hF,
-            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19]
+            Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
+              h20]
           refine Ub.silent (evalMem_silent c.func env id ty hform) fun v => ?_
           have h := (ih v).1 (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
           rwa [execBody_off (dctx c b) id _ _ _ (EnvOff.unset id env ty v) hfree] at h
@@ -1025,16 +1043,13 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         case loopSwitchBr v cs el =>
           simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
           exact Rl.bind (Rl.refl _) ih'
-        case tryPtr v eb =>
-          simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
-          exact Rl.bind (Rl.refl _) ih'
         all_goals first
           | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
           | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
           | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
           | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
           | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
-          | exact (h19 _ rfl).elim
+          | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
           | (simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
              exact Rl.bind_right ih')
     · rcases okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1 with h | ⟨hs, h⟩
