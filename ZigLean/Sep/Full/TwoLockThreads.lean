@@ -315,7 +315,7 @@ theorem Of.join_wp (hP : T.Of P) (hfs : ∀ g, P.fin g → ∀ l, g.1.part.share
     (fun r hr => by
       show T.RB (fun v => (upd G₁ t _ v).2) r
       rw [hxs]; exact hRB _ r hx hr)
-    (fun l => .inr (hA.own_unshared (by rw [hgone]; rfl) (hfs _ hfin) l))
+    (.none fun l => .inr (hA.own_unshared (by rw [hgone]; rfl) (hfs _ hfin) l))
     fun _ _ _ _ _ _ _ _ hu => ⟨hu.cl.join hjn (by
       rw [hxs, hth]; exact hT _ _ _ hfin rfl hx hu.cl.thr), hu.pin,
       fun l hl => by rw [hbl]; exact hu.live l hl⟩

@@ -362,7 +362,7 @@ end Lists.OpenContracts.V0_17_1.H_6c696e7578.Container
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Container
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Alloc (list node pushed fees)
+open Lists.Alloc (list node pushed pushRoom fees)
 open Lists.Container (Added SeqImpl)
 
 -- BEGIN case instances
