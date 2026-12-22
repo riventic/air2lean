@@ -292,14 +292,28 @@ theorem _root_.Zig.Mem.OwnsRes.join_other {m m' : Mem} {t u w : ThreadId} {r : R
     m'.OwnsRes w r :=
   ⟨ho.1.join_other hw hj, ho.2.join_other hw hj⟩
 
-/-- **No gathering** (`hg`: at every byte one of `a`, `b` holds no partial share): an exclusive
-byte of `a ⋆ b` is exclusive in `a` or in `b`. -/
-theorem _root_.Zig.Full.Res.excl_rsum {a b : Res} (hg : ∀ l, a.shared l = none ∨ b.shared l = none)
-    (l : Loc) (hl : (rsum a b).excl l ≠ none) : (a.excl ∪ b.excl) l ≠ none := fun hn => by
-  simp only [Heap.union_apply, Option.or_eq_none_iff] at hn
+/-- **The bytes that `a ⋆ b` gathers**: exclusive in the sum, in neither part. Two partial shares
+add up to a whole one there. -/
+noncomputable def _root_.Zig.Full.Res.gathered (a b : Res) : Heap :=
+  (rsum a b).excl.diff (a.excl ∪ b.excl)
+
+theorem _root_.Zig.Full.Res.gathered_ne {a b : Res} {l : Loc} :
+    Res.gathered a b l ≠ none ↔ (rsum a b).excl l ≠ none ∧ a.excl l = none ∧ b.excl l = none := by
+  unfold Res.gathered Heap.diff
+  simp only [Heap.union_apply, Option.or_eq_none_iff]
+  split
+  · rename_i h; exact ⟨fun hl => ⟨hl, h⟩, fun hl => hl.1⟩
+  · rename_i h; exact ⟨fun hl => absurd rfl hl, fun hl => absurd hl.2 h⟩
+
+/-- **Without two partial shares nothing is gathered**: where one of `a`, `b` holds no partial
+share, an exclusive byte of `a ⋆ b` is exclusive in `a` or in `b`. -/
+theorem _root_.Zig.Full.Res.gathered_none {a b : Res} {l : Loc}
+    (hg : a.shared l = none ∨ b.shared l = none) : Res.gathered a b l = none := by
+  refine Classical.byContradiction fun hl' => ?_
+  obtain ⟨hl, hn⟩ := Res.gathered_ne.mp hl'
   have hnone {r : Res} (hx : r.excl l = none) (hs : r.shared l = none) : r.owned l = none :=
     Classical.byContradiction fun ho => (Res.excl_or_shared ho).elim (· hx) (· hs)
-  rcases hg l with e | e
+  rcases hg with e | e
   · have hl' : Res.excl ⟨b.heap ∪ a.heap, b.know.union a.know, b.gh.add a.gh⟩ l ≠ none := by
       have ha := hnone hn.1 e
       rcases Res.excl_ne.mp hl with e' | e'
@@ -313,6 +327,54 @@ theorem _root_.Zig.Full.Res.excl_rsum {a b : Res} (hg : ∀ l, a.shared l = none
     exact Res.excl_of_sep_none (hnone hn.1 e) hl' hn.2
   · exact Res.excl_of_sep_none (hnone hn.2 e) hl hn.1
 
+/-- A gathered byte is a partial share of both parts. -/
+theorem _root_.Zig.Full.Res.shared_of_gathered {a b : Res} {l : Loc}
+    (hl : Res.gathered a b l ≠ none) : a.shared l ≠ none ∧ b.shared l ≠ none :=
+  ⟨fun e => hl (Res.gathered_none (.inl e)), fun e => hl (Res.gathered_none (.inr e))⟩
+
+/-- Resources without ghost shares gather nothing new. -/
+theorem _root_.Zig.Full.Res.gathered_plain {a b w w' : Res}
+    (hw : w.gh.share = fun _ => SCell.zero) (hw' : w'.gh.share = fun _ => SCell.zero) {l : Loc}
+    (hl : Res.gathered (rsum a w) (rsum b w') l ≠ none) : Res.gathered a b l ≠ none := by
+  obtain ⟨hx, ha, hb⟩ := Res.gathered_ne.mp hl
+  have none_of {r r₁ r₂ : Res} (e : r = rsum r₁ r₂) (h : r.excl l = none) :
+      r.heap l = none ∧ r₁.excl l = none := by
+    subst e
+    exact ⟨Classical.byContradiction fun e => Res.excl_of_heap e h,
+      Classical.byContradiction fun e => Res.excl_sep rfl rfl (.inl e) h⟩
+  obtain ⟨ha0, ha⟩ := none_of rfl ha
+  obtain ⟨hb0, hb⟩ := none_of rfl hb
+  refine Res.gathered_ne.mpr ⟨Res.excl_ne.mpr (.inr ?_), ha, hb⟩
+  have h := (Res.excl_ne.mp hx).resolve_left fun h => h (rsum_heap_none.mpr ⟨ha0, hb0⟩)
+  simpa only [Ghost.add_share, hw, hw', SCell.add_zero] using h
+
+/-- **Thread `t` owns the bytes that `a ⋆ b` gathers** (`docs/sep-full-state.md` §Read shares): if
+there are any (`Res.gathered`), every recorded access to them happened before `t`'s clock
+(`Mem.Owns`). Read ownership of the two shares orders only the writes, so a rule that puts two
+owners' resources together has this premise. Resources that never hold a partial share of one byte
+meet it at once (`none`); a protocol that shares bytes orders its holders' reads before `t`
+(`of_by`). `tests/roadmap/sep-full/ShareRaceCX.lean`: without the order the gathered byte races. -/
+def _root_.Zig.Mem.OwnsGather (m : Mem) (t : ThreadId) (a b : Res) : Prop :=
+  ∀ l, Res.gathered a b l ≠ none → m.Owns t (Res.gathered a b)
+
+/-- Nothing is gathered where one of the two resources holds no partial share. -/
+theorem _root_.Zig.Mem.OwnsGather.none {m : Mem} {t : ThreadId} {a b : Res}
+    (hg : ∀ l, a.shared l = none ∨ b.shared l = none) : m.OwnsGather t a b :=
+  fun l hl => absurd (Res.gathered_none (hg l)) hl
+
+/-- **The last holder owns what it gathers**: `t` is the only holder left of a heap `h` that has
+the gathered bytes (`Mem.OwnsBy`: each join takes the joined thread out of the holders). -/
+theorem _root_.Zig.Mem.OwnsGather.of_by {m : Mem} {t : ThreadId} {a b : Res}
+    {S : ThreadId → Prop} {h : Heap} (ho : m.OwnsBy S h) (hS : ∀ v, S v → v = t)
+    (hsub : ∀ l, a.shared l ≠ none → b.shared l ≠ none → h l ≠ none) : m.OwnsGather t a b :=
+  fun _ _ => (ho.owns hS).sub fun l hl =>
+    hsub l (Res.shared_of_gathered hl).1 (Res.shared_of_gathered hl).2
+
+theorem _root_.Zig.Mem.OwnsGather.plain {m : Mem} {t : ThreadId} {a b w w' : Res}
+    (hg : m.OwnsGather t a b) (hw : w.gh.share = fun _ => SCell.zero)
+    (hw' : w'.gh.share = fun _ => SCell.zero) : m.OwnsGather t (rsum a w) (rsum b w') :=
+  fun l hl => (hg l (Res.gathered_plain hw hw' hl)).sub fun _ => Res.gathered_plain hw hw'
+
 /-- A shared byte of `a ⋆ b` is a byte of `a` or of `b`. -/
 theorem _root_.Zig.Full.Res.shared_rsum {a b : Res} (l : Loc) (hl : (rsum a b).shared l ≠ none) :
     (a.owned ∪ b.owned) l ≠ none := fun hn => by
@@ -321,24 +383,32 @@ theorem _root_.Zig.Full.Res.shared_rsum {a b : Res} (l : Loc) (hl : (rsum a b).s
   · exact e hn.1
   · exact e hn.2
 
-/-- **Join without gathering a share**: when at every byte one of the two resources holds no
-partial share (`hg`), each exclusive byte of the joined resource is exclusive in one of them,
-and the parent owns the join. Gathering two partial shares into a whole one would need
-`Mem.Owns` of the byte: `OwnsR` does not order their holders' reads (`ShareRaceCX`). -/
+/-- **Ownership of a sum**: an exclusive byte of `a ⋆ b` is exclusive in one of them, which `t`
+owns, or gathered from both, which needs `Mem.Owns` of its own (`hg`): `OwnsR` does not order the
+reads of the two shares' holders (`ShareRaceCX`). -/
+theorem _root_.Zig.Mem.OwnsRes.gather {m : Mem} {t : ThreadId} {a b : Res} (ha : m.OwnsRes t a)
+    (hb : m.OwnsRes t b) (hg : m.OwnsGather t a b) : m.OwnsRes t (rsum a b) := by
+  refine ⟨fun e he htc => ?_, (Mem.OwnsRC.union ha.ownsR hb.ownsR).sub Res.shared_rsum⟩
+  rcases htc with ⟨x, h1, h2, h3⟩ | hb'
+  · by_cases hn : (a.excl ∪ b.excl) (e.block, x) = none
+    · have hl : Res.gathered a b (e.block, x) ≠ none := Res.gathered_ne.mpr
+        ⟨h3, by simpa only [Heap.union_apply, Option.or_eq_none_iff] using hn⟩
+      exact hg _ hl e he (.inl ⟨x, h1, h2, hl⟩)
+    · exact Mem.OwnsC.union ha.1 hb.1 e he (.inl ⟨x, h1, h2, hn⟩)
+  · exact ha.1 e he (.inr hb')
+
+/-- **Join**: the parent owns both parts after it, and their sum with the bytes that it gathers
+(`hg`, in the memory after the join, whose clock of `t` is above `u`'s). -/
 theorem _root_.Zig.Mem.OwnsRes.join {m m' : Mem} {t u : ThreadId} {a b : Res}
     (h₁ : m.OwnsRes t a) (h₂ : m.OwnsRes u b) (ht : t < m.clocks.size)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
-    (hg : ∀ l, a.shared l = none ∨ b.shared l = none) :
-    m'.OwnsRes t (rsum a b) :=
-  ⟨(Mem.Owns.join h₁.1 h₂.1 ht hj).sub (Res.excl_rsum hg),
-    (Mem.OwnsR.join h₁.ownsR h₂.ownsR ht hj).sub Res.shared_rsum⟩
-
-/-- **Ownership of a sum without gathering a share** (`hg`, as `Mem.OwnsRes.join`). -/
-theorem _root_.Zig.Mem.OwnsRes.gather {m : Mem} {t : ThreadId} {a b : Res} (ha : m.OwnsRes t a)
-    (hb : m.OwnsRes t b) (hg : ∀ l, a.shared l = none ∨ b.shared l = none) :
-    m.OwnsRes t (rsum a b) :=
-  ⟨(Mem.OwnsC.union ha.1 hb.1).sub (Res.excl_rsum hg),
-    (Mem.OwnsRC.union ha.ownsR hb.ownsR).sub Res.shared_rsum⟩
+    (hg : m'.OwnsGather t a b) : m'.OwnsRes t (rsum a b) :=
+  have hx := Mem.Owns.join h₁.1 h₂.1 ht hj
+  have hs := Mem.OwnsR.join h₁.2 h₂.2 ht hj
+  Mem.OwnsRes.gather
+    ⟨hx.left, hs.sub fun l hl => by simp only [Heap.union_apply]; cases e : a.shared l <;> simp_all⟩
+    ⟨hx.right, hs.sub fun l hl => by simp only [Heap.union_apply]; cases e : a.shared l <;> simp_all⟩
+    hg
 
 /-- **Ownership of a sum with an owned resource**: with `Mem.Owns` of every byte of `b`, a whole
 share that `a ⋆ b` gathers is owned (a lock's acquire of a resource without partial shares,
@@ -400,7 +470,7 @@ theorem part_noCur (ho : FOwned own rO m) {rR : Res}
 sum as `t`'s part and the rest (e.g. a resource moves between them: in a two-lock product, the
 other lock's held resource, which one lock's view keeps in the rest and the other's in the
 part). The new part must be `t`'s (`Mem.OwnsRes`: a share it gathers into a whole one needs
-`Mem.Owns` of the byte, engine ledger #share-gather); the other parts stay. -/
+`Mem.Owns` of the byte, `Mem.OwnsRes.gather`); the other parts stay. -/
 theorem move {o' rO' : Res} (ho : FOwned own rO m) (ht : t < m.threads.size)
     (hd : FHeap.Disjoint o'.heap rO'.heap) (he : rsum o' rO' = rsum (own t) rO)
     (hown : m.OwnsRes t o') : FOwned (upd own t o') rO' m := by
@@ -676,11 +746,14 @@ theorem disj_any (ho : FOwned own rO m) {u v : ThreadId} (huv : u ≠ v) :
   · rw [(ho.outside u (Nat.le_of_not_lt hu)).1]
     exact (FHeap.disjoint_empty _).symm
 
-/-- **Join**: the parent `t` takes the part of thread `u`, which has ended; `u` keeps nothing. -/
+/-- **Join**: the parent `t` takes the part of thread `u`, which has ended; `u` keeps nothing. The
+parent owns the bytes that the two parts gather (`hg`, `Mem.OwnsGather`): none when its part is
+share-free (the default), otherwise once every holder's reads are ordered before it, e.g. when `u`
+is the last reader joined (`Mem.OwnsGather.of_by`, `Mem.OwnsBy.join`). -/
 theorem join {u : ThreadId} (ho : FOwned own rO m) (ht : t < m.threads.size) (hut : u ≠ t)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
-    (hg : ∀ l, (own t).shared l = none ∨ (own u).shared l = none := by
-      intro l; exact .inl ((Res.excl_eq_erase).2 l)) :
+    (hg : m'.OwnsGather t (own t) (own u) := by
+      exact .none fun l => .inl ((Res.excl_eq_erase).2 l)) :
     FOwned (upd (upd own u rnil) t (rsum (own t) (own u))) rO m' := by
   obtain ⟨rec, hr, -, hm⟩ := Proto.join_eq hj
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1

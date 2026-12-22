@@ -76,8 +76,8 @@ theorem Keeps.join {m' : Mem} {t u : ThreadId} {g : γ} (hk : B.Keeps G m rL rH 
   · have h1 := hk.owns t ht
     have h2 := hk.owns u hul
     rw [e1] at h1; rw [e2] at h2
-    have h := h1.join h2 (by rw [hf.w.csize]; exact ht) hj fun l =>
-      .inl (FAssn.Unshared.emp _ ⟨rfl, rfl, rfl⟩ l)
+    have h := h1.join h2 (by rw [hf.w.csize]; exact ht) hj
+      (.none fun l => .inl (FAssn.Unshared.emp _ ⟨rfl, rfl, rfl⟩ l))
     rw [rsum_rnil] at h
     rw [e, e1]; exact h
   · exact (hk.owns w (hsz ▸ hw)).join_other e hj
@@ -132,7 +132,7 @@ theorem inv_ghost {t : ThreadId} {g : γ} (hi : A.Inv G rXA m) (hU : Pair.U B U 
     U_ghost hU hB hgB hhB hRB hcl⟩
 
 /-- **The product over a join of `u` by `t`**, both out of both locks' code (`FLock.Inv.join` at
-`A`, `U_join`): the joiner takes the ended thread's part and gathers no read share (`hgat`), both
+`A`, `U_join`): the joiner takes the ended thread's part and owns what it gathers (`hgat`), both
 locks' resources stay (`hRA`, `hRB`), and the protocol's own `U` is kept (`hcl`). -/
 theorem inv_join {m' : Mem} {t u : ThreadId} {g : γ} (hi : A.Inv G rXA m)
     (hU : Pair.U B U G rXA m) (hut : u ≠ t) (hu0 : u ≠ 0)
@@ -142,7 +142,7 @@ theorem inv_join {m' : Mem} {t u : ThreadId} {g : γ} (hi : A.Inv G rXA m)
     (hhA : A.held g = rnil) (hRA : ∀ r, A.R G r → A.R (upd G t g) r)
     (hB : B.ph (G t) = .out) (huB : B.ph (G u) = .gone) (hgB : B.ph g = .out)
     (hhB : B.held g = rnil) (hRB : ∀ r, B.R G r → B.R (upd G t g) r)
-    (hgat : ∀ l, (A.own G m t).shared l = none ∨ (A.own G m u).shared l = none)
+    (hgat : m'.OwnsGather t (A.own G m t) (A.own G m u))
     (hcl : ∀ sB rL rH rX, rXA = rsum sB rX → Res.Sim sB (side B m rL rH) →
       B.Keeps G m rL rH rX → B.Keeps (upd G t g) m' rL rH rX → U G rX m →
       U (upd G t g) rX m') :

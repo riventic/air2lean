@@ -563,7 +563,7 @@ theorem join_part {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {rk : Res} {
     simp [ownOf, joinedB, r, hf, Gh.res]
   have h0 : 0 < m.threads.size := Nat.lt_of_le_of_lt (Nat.zero_le _) hut
   have ho := FOwned.join (hi.own.current 0) h0 (Nat.pos_iff_ne_zero.mp hu) hj
-    fun l => .inr (by rw [e1]; exact flagA_unshared _ _ _ _ rk hka l)
+    (.none fun l => .inr (by rw [e1]; exact flagA_unshared _ _ _ _ rk hka l))
   have hd : FHeap.Disjoint (ownOf G m 0).heap rk.heap := by
     have := hi.own.disj (u := 0) (v := u) h0 hut (Nat.pos_iff_ne_zero.mp hu).symm
     rwa [e1] at this

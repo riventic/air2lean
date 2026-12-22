@@ -764,7 +764,7 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r rk1 : Res} 
   have hun : (u32At B.a B.A1 .stack B.ka 9 ⋆ FAssn.ex tlsDead).Unshared :=
     .sep (u32At_unshared _ _ _ _ _) (.ex tlsDead_unshared)
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
-    fun l => .inr (by rw [e1]; exact hun rk1 hka1 l)
+    (.none fun l => .inr (by rw [e1]; exact hun rk1 hka1 l))
   rw [e0, e1] at ho'
   have hjb : ∀ u, joinedB m' u = if u = 1 then true else joinedB m u := by
     intro u
@@ -828,7 +828,7 @@ theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r rk2 : Res} 
   have hun : (u32At B.b B.A2 .stack B.kb 9 ⋆ FAssn.ex tlsDead).Unshared :=
     .sep (u32At_unshared _ _ _ _ _) (.ex tlsDead_unshared)
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
-    fun l => .inr (by rw [e2]; exact hun rk2 hka2 l)
+    (.none fun l => .inr (by rw [e2]; exact hun rk2 hka2 l))
   have hd : FHeap.Disjoint r.heap rk2.heap := by
     have := ho.disj (u := 0) (v := 2) (by rw [hsz]; decide) (by rw [hsz]; decide) (by decide)
     rwa [e0, e2] at this

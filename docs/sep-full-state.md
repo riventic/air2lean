@@ -952,25 +952,38 @@ ownership of the cells. The layer moves to it in one step:
   it. Its read ownership orders every write before the load (`Mem.OwnsR.noRace`), the other holders
   may read the byte meanwhile, and the share stays.
 
-**Gathering fails closed** (engine ledger `share-gather`). When two partial shares held by
-different owners become one whole share, the byte turns exclusive. It then needs every *read* of
-it ordered before the gatherer, which read ownership does not record (`gather_not_ownsRes`). The
-rules that could gather reject it with an explicit premise:
-- `FOwned.join` and `FCapture.join_regain` take `hg`: at each byte, the joiner's part or the joined
-  part has no partial share (an autoParam for share-free parts).
-- `FLock.Inv.join` takes `hgat : FLock.NoGather`.
-- A lock acquire (`FLock.Inv.acq`, `Inv.take`) takes `FLock.NoGather`. A resource without partial
-  shares discharges it by `NoGather.of_R`, from `FAssn.Unshared`: no partial shares, closed under
-  `⋆` and `∃`, and every assertion without ghost shares has it (`Unshared.of_share`).
-- The protocols' final states carry `∀ l, g.1.part.shared l = none` (MutexCounter, Iogroup,
-  SemCounter, WaitGroup), so their joins discharge `hg`.
+**Gathering needs the reads ordered** (engine ledger `share-gather`). When two partial shares held
+by different owners become one whole share, the byte turns exclusive. It then needs every *read* of
+it ordered before the gatherer, which read ownership does not record (`gather_not_ownsRes`). Each
+rule that can gather has the premise `Mem.OwnsGather m t a b`: thread `t` owns (`Mem.Owns`) the
+bytes `Res.gathered a b` that are exclusive in the sum of its part `a` and the resource `b` but in
+neither of them, in the memory after the step. It is vacuous where nothing is gathered.
+- `FOwned.join`, `FCapture.join_regain` and `FLock.Inv.join` take it for the joiner's and the joined
+  part (an autoParam for a joiner's part without shares).
+- A lock acquire (`FLock.Inv.acq`, `Inv.take`) takes `FLock.OwnsGather` for the thread's part and
+  the free lock's resource. A protocol gives it once, as the obligation `Fits.gather`
+  (`FLock.Gathers`), from its invariant before the acquire and the acquire's order (`LockWord.Acq`).
 - `FOwned.take` and `FOwned.move` take the gatherer's `Mem.OwnsRes` (with `Mem.OwnsRes.addOwns`
-  when its clock owns the taken bytes).
+  when its clock owns the taken bytes, `Mem.OwnsRes.gather` for a gathering one).
 
-This loses joining two reader threads to recover a whole share, and a mutex-protected partial share
-whose complement the acquirer holds. RwLock does not need it: its readers return their shares
-through the state word's RMWs, whose release/acquire orders their reads. The ledger row's deletion
-plan replaces the no-gather premises by an explicit `Mem.Owns` premise over the gathered bytes.
+A client discharges it in one of these ways:
+- **No partial shares** (`Mem.OwnsGather.none`): at each byte one of the two resources has no
+  partial share. A lock's resource gives it by `Gathers.of_R`, from `FAssn.Unshared`: no partial
+  shares, closed under `⋆` and `∃`, and every assertion without ghost shares has it
+  (`Unshared.of_share`). The protocols' final states carry `∀ l, g.1.part.shared l = none`
+  (MutexCounter, Iogroup, SemCounter, WaitGroup) for their joins.
+- **Joined readers** (`Mem.OwnsGather.of_by`): the invariant records the holders of the shared bytes
+  (`Mem.OwnsBy S h`: every access to `h` happened before some thread of `S`). A holder's step and a
+  spawn keep it, and a join takes the joined thread out of `S`. With one holder left that thread
+  owns the bytes. `tests/roadmap/sep-full/ShareGather.lean`: two concurrent readers with half
+  shares, both joined, then `main` writes, for every schedule.
+- **A lock's release order** (`FLock.OwnsGather.of_before`): each read of a gathered byte happened
+  before the acquirer, before every live thread or before the lock's newest release.
+
+Without that order the premise is false: `twoReaders` (`ShareRaceCX.gather_not_owned`). The change
+of view of a two-lock product (`FLock.Pair.swap`) is no synchronization, so it has no order to
+gather by and keeps the premise that no thread's part and held resource share a byte partially
+(`FLock.NoGatherHeld`).
 
 ### The fee of a grant (coordinator decision 2026-10-12)
 

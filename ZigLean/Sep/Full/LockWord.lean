@@ -436,10 +436,12 @@ theorem ownsW_false {m : Mem} {c : VClock} {h : Heap} : OwnsW false m c h ↔ m.
 theorem ownsW_true {m : Mem} {c : VClock} {h : Heap} : OwnsW true m c h ↔ m.OwnsRC c h :=
   ⟨fun ho e he hw ht => ho e he (fun _ => hw) ht, fun ho e he hw ht => ho e he (hw rfl) ht⟩
 
-/-- An acquire of thread `t` from `m` to `m'`: each heap without the word's bytes that the free
-lock owns in `m` at the places `P` (or may read: `w`), `t`'s clock owns (may read) in `m'`. -/
+/-- An acquire of thread `t` from `m` to `m'`: what happened before the free lock in `m` at the
+places `P` (before every thread that has not ended, or before the release clock of the word's
+newest message) happened before `t`'s clock in `m'`. So `t` owns (may read) what the free lock
+owns (may read), `Acq.ownsW`. -/
 def Acq (P : ThreadId → LPh) (t : ThreadId) (m m' : Mem) : Prop :=
-  ∀ h w, L.Owns P m h w → L.Off h → OwnsW w m' (m'.clocks[t]!) h
+  ∀ c, LiveLe P m c ∨ L.Before m c → VClock.le c (m'.clocks[t]!) = true
 
 /-- A release of thread `t` from `m` to `m'`: each heap without the word's bytes that `t`'s clock
 owns (may read: `w`) in `m`, the free lock owns (may read) in `m'` at the places `P'`. -/
@@ -1268,13 +1270,22 @@ theorem Owns.step {P P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {h : Hea
 
 /-- An acquire after a lock step without a place change. -/
 theorem Acq.pre {P : ThreadId → LPh} {t : ThreadId} {m m₁ M : Mem} (hs : L.Step t m m₁)
-    (hbl : L.b < m.blocks.size) (h : L.Acq P t m₁ M) : L.Acq P t m M :=
-  fun h' w ho hoff => h h' w (ho.step hs hoff hbl fun _ h => h) hoff
+    (h : L.Acq P t m₁ M) : L.Acq P t m M :=
+  fun c hc => h c (hc.imp (hs.liveLe fun _ h => h) (hs.before _))
 
-/-- An acquire followed by a lock step. -/
-theorem Acq.post {P : ThreadId → LPh} {t : ThreadId} {m M M' : Mem} (h : L.Acq P t m M)
-    (hs : L.Step t M M') (hbl : L.b < M.blocks.size) : L.Acq P t m M' :=
-  fun h' w ho hoff => OwnsW.step hs hoff hbl (h h' w ho hoff)
+/-- **An acquire over a lock step**: each heap without the word's bytes that the free lock owns
+before it (or may read: `w`), the acquiring thread's clock owns (may read) after it. -/
+theorem Acq.ownsW {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {h : Heap} {w : Bool}
+    (ha : L.Acq P t m m') (hs : L.Step t m m') (hbl : L.b < m.blocks.size) (ho : L.Owns P m h w)
+    (hoff : L.Off h) : OwnsW w m' (m'.clocks[t]!) h := by
+  intro e he hw htc
+  by_cases hm : e ∈ m.footprint
+  · exact ha _ (ho e hm hw (htc.imp id fun h => by rw [← hs.bsize]; exact h))
+  · rcases htc with htc | hbe
+    · exact absurd htc (hs.fpOff hoff he hm)
+    · rcases hs.fp e he with h | ⟨heb, -⟩
+      · exact absurd h hm
+      · rw [heb, hs.bsize] at hbe; exact absurd hbl (Nat.not_lt.mpr hbe)
 
 /-- A release after a lock step. -/
 theorem Rel.pre {P' : ThreadId → LPh} {t : ThreadId} {m m₁ M : Mem} (hs : L.Step t m m₁)
@@ -1318,12 +1329,10 @@ theorem OwnsRes.stepIn {P : ThreadId → LPh} {m m' : Mem} {hF hR : Heap} {r : R
 
 /-- An acquire: the free lock's resource `r` is the acquiring thread's (`Mem.OwnsRes`). -/
 theorem Acq.ownsRes {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {r : Res}
-    (h : L.Acq P t m m') (ho : L.OwnsRes P m r) (hoff : L.Off r.owned) :
+    (h : L.Acq P t m m') (hs : L.Step t m m') (hbl : L.b < m.blocks.size)
+    (ho : L.OwnsRes P m r) (hoff : L.Off r.owned) :
     m'.Owns t r.excl ∧ m'.OwnsR t r.shared :=
-  ⟨ownsW_false.mp (h _ false ho.1 (fun x h1 h2 => Classical.byContradiction fun hn =>
-      Res.owned_of_excl hn (hoff x h1 h2))),
-    ownsW_true.mp (h _ true ho.2 (fun x h1 h2 => Classical.byContradiction fun hn =>
-      Res.owned_of_shared hn (hoff x h1 h2)))⟩
+  ⟨ownsW_false.mp (h.ownsW hs hbl ho.1 hoff.excl), ownsW_true.mp (h.ownsW hs hbl ho.2 hoff.shared)⟩
 
 /-- A release: the releasing thread's resource `r` is the free lock's. -/
 theorem Rel.ownsRes {P' : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {r : Res}
@@ -2071,7 +2080,7 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     (fun u hu => ?_) ?_ (fun u v hu hv => ?_) ?_
     (by rw [hwM]; exact (fq_keep hi hnw hna hnA).of_step hst) (fun hU hp => ?_)
     hpt (by rw [hclM]; exact rmwMsg_clock (by simp [acqM, hc])) (fun u hu => ?_),
-    fun h w ho hoff => ?_⟩
+    fun c hbf => ?_⟩
   · rw [hphu] at hu
     split at hu
     · rename_i h; subst h; exact hpt
@@ -2113,18 +2122,11 @@ theorem WInv.acquire {P : ThreadId → LPh} {m₁ M : Mem} {t li : Nat} {l : ALo
     · rename_i h; subst h; exact .inl ⟨hF, by simp [rmwMsgB, acqM, hc]⟩
     · exact (hF.not hu).elim
   · -- the acquire adopts the release clock of the newest message
-    intro e he hw htc
-    by_cases hm : e ∈ m₁.footprint
-    · rcases ho e hm hw (htc.imp id fun h => by rw [← hst.bsize]; exact h) with h | ⟨i, l₀, hl₀, hle⟩
-      · exact VClock.le_trans (h t ht hpt) (hst.clocks t)
-      · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl
-        rw [hct]
-        exact VClock.le_trans hle (VClock.le_merge_right _ _)
-    · rcases htc with htc | hbe
-      · exact absurd htc (hst.fpOff hoff he hm)
-      · rcases hst.fp e he with h | ⟨heb, -⟩
-        · exact absurd h hm
-        · rw [heb, hst.bsize] at hbe; exact absurd hbl (Nat.not_lt.mpr hbe)
+    rcases hbf with h | ⟨i, l₀, hl₀, hle⟩
+    · exact VClock.le_trans (h t ht hpt) (hst.clocks t)
+    · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl
+      rw [hct]
+      exact VClock.le_trans hle (VClock.le_merge_right _ _)
 
 /-- Thread `t` in `lock`'s loop writes `c` to the held lock (an acquire RMW): the holder stays,
 and `t` goes to the futex wait (`p = wait`: the wait is the next step) or stays at `spin`
@@ -2904,9 +2906,8 @@ theorem WInv.casCore {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {o : Option
     obtain ⟨hst₂, hcM, hi', hacq⟩ := hi₂.acquire (w' := 1) hl' hcu₁
       (rec_recordAt hcu₁ (by rw [hi₁.csize]; exact ht₁)) (.inl ⟨hph, rfl⟩) hF (bs4 _)
       ((L.bytes_int hc1).mpr (intOfBytes_rmw _)) hm'
-    have hbl₁ : L.b < m₁.blocks.size := hi₁.bl
     exact ⟨hst₁.trans (hstR.trans hst₂ (.inl rfl)) (.inl hb₁), hcM,
-      .inl ⟨rfl, hF, hi', (hacq.pre hstR hbl₁).pre hst₁ hi.bl⟩⟩
+      .inl ⟨rfl, hF, hi', (hacq.pre hstR).pre hst₁⟩⟩
   · obtain ⟨hlt, -⟩ := casOpts_pos hpos
     rw [hl0] at hlt
     obtain ⟨w, hw, rfl, -⟩ := hi₁.msgVal hl' hlt hold
@@ -3008,7 +3009,7 @@ theorem WInv.xchgLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {α : Type
     obtain ⟨hst₂, hcM, hi', hacq⟩ := hi₁.acquire (w' := L.c) hl' hcu₁ hrec₁ (.inr ⟨hph, rfl⟩) hF
       (bs4 _) ((L.bytes_int hc1).mpr (intOfBytes_rmw _)) hm'
     rcases hcase with ⟨-, rfl⟩ | ⟨h, -⟩ | ⟨h, -⟩
-    · exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inl ⟨rfl, hF, hi', hacq.pre hst₁ hi.bl⟩⟩
+    · exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inl ⟨rfl, hF, hi', hacq.pre hst₁⟩⟩
     · cases h
     · exact absurd h.symm L.c_ne0
   · have hnF : ¬ Free P := fun hF => hw0 ((hi₁.free_iff hw ((L.word_u32 hc1).mpr hU)).mpr hF)
@@ -3068,7 +3069,7 @@ theorem WInv.orLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {b : BitVec 
     rw [he] at hm'
     obtain ⟨hst₂, hcM, hi', hacq⟩ := hi₁.acquire (w' := 1) hl' hcu₁ hrec₁ (.inl ⟨hph, rfl⟩) hF
       (bs4 _) ((L.bytes_int hc1).mpr (intOfBytes_rmw _)) hm'
-    exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inl ⟨rfl, hF, hi', hacq.pre hst₁ hi.bl⟩⟩
+    exact ⟨hst₁.trans hst₂ (.inl hb₁), hcM, .inl ⟨rfl, hF, hi', hacq.pre hst₁⟩⟩
   · have he : RmwOp.or.apply false (BitVec.ofNat 32 1) (1 : BitVec 32) = BitVec.ofNat 32 1 := by
       decide
     rw [he] at hm'
@@ -3347,7 +3348,7 @@ theorem WInv.unfairTry {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Bool
       (hph.elim (fun h => .inl ⟨h, rfl⟩) fun h => .inr ⟨h, hc1.symm⟩) hF
       (handleBytes_size _ (by decide)) ((L.bytes_held hc1 Nat.one_ne_zero).mpr rfl) hm'
     exact ⟨hst₁.trans (hstR.trans hst₂ (.inl rfl)) (.inl hb₁), hcM,
-      .inl ⟨rfl, hF, hi', (hacq.pre hstR hi₁.bl).pre hst₁ hi.bl⟩⟩
+      .inl ⟨rfl, hF, hi', (hacq.pre hstR).pre hst₁⟩⟩
   · -- a lock in use: a relaxed read
     have hi' : L.WInv P m' := by rw [hm']; exact hi₁.observe
     have hq := hi'.queue (c := m'.current) (ws := m'.waiters) (wk := m'.woken) (p := .wait) hnh hng
@@ -3483,7 +3484,7 @@ theorem WInv.casWeakLock {P : ThreadId → LPh} {m m' : Mem} {t c : Nat} {r : Op
       (rec_recordAt hcu₁ (by rw [hi₁.csize]; exact ht₁)) (.inl ⟨hph, rfl⟩) hF (bs4 _)
       ((L.bytes_int hc1).mpr (intOfBytes_rmw _)) hm'
     exact ⟨hst₁.trans (hstR.trans hst₂ (.inl rfl)) (.inl hb₁), hcM,
-      .inl ⟨rfl, hF, hi', (hacq.pre hstR hi₁.bl).pre hst₁ hi.bl⟩⟩
+      .inl ⟨rfl, hF, hi', (hacq.pre hstR).pre hst₁⟩⟩
   · -- failure: a relaxed read
     have hmM : m' = observeM m₁ li ((m₁.atomics[li]!).msgs[pos]!).id := by
       rw [hm']; unfold loadM; rfl
