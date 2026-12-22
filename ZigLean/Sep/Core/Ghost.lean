@@ -1260,6 +1260,16 @@ theorem _root_.Zig.Mem.FSeq.putEnv {m : Mem} (h : m.FSeq) (k : EnvKey) (v : k.Va
     (m.putEnv k v).FSeq := by
   cases k <;> exact ⟨⟨h.1.single⟩, h.2.1, h.2.2⟩
 
+/-- Who is on the SC order (`Mem.scOff`) is no part of the sequential well-formedness. -/
+theorem _root_.Zig.Mem.FSeq.leaveSc {m : Mem} (h : m.FSeq) (b : Bool) : (m.leaveSc b).FSeq :=
+  ⟨⟨h.1.single⟩, h.2.1, h.2.2⟩
+
+/-- Nor does a resource hold it: a thread leaves the SC order under every resource. -/
+theorem Holds.leaveSc {m : Mem} {r rF : Res} (hh : Holds m r rF) (b : Bool) :
+    Holds (m.leaveSc b) r rF := by
+  obtain ⟨hd, hm, hk, hkF, hok, ht, hcf, hM⟩ := hh
+  exact ⟨hd, hm, hk, hkF, hok, ht, hcf, hM.keep (.of_blocks rfl rfl rfl rfl rfl rfl)⟩
+
 /-- **Only the environment cell and one component change**: the memory with `k` set to `v'` holds
 the resource with the ghost state `g'`, which differs from `r`'s only in the environment cell
 (`he`), if it authorizes the new cell. -/

@@ -1521,6 +1521,14 @@ theorem loadOpts_ne {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool}
     (h : 0 < (m.atomics[li]!).msgs.size) : 0 < (loadOpts m li ord rmw).size :=
   (Array.getElem?_eq_some_iff.mp (loadOpts_newest h)).1
 
+/-- A thread that has seen the newest message has one option, at every order. -/
+theorem loadOpts_floor {m : Mem} {li : Nat} {ord : AtomicOrder} (h : 0 < (m.atomics[li]!).msgs.size)
+    (hf : floorPos m li = (m.atomics[li]!).msgs.size - 1) :
+    loadOpts m li ord false = #[(m.atomics[li]!).msgs.size - 1] := by
+  unfold loadOpts
+  rw [readOpts_floor h hf]
+  simp [scReadOk_newest]
+
 /-- Slot 0 of a store is the end, under every write floor. -/
 theorem storeSlots_end {m : Mem} {li : Nat} {ord : AtomicOrder}
     (h : 0 < (m.atomics[li]!).msgs.size) :
@@ -2531,7 +2539,7 @@ theorem forkWith_run (gt : Bool) (m : Mem) :
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
       threads := m.threads.push { spawner := m.current, joined := false, gated := gt },
-      scOff := if m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
+      scOff := if !gt && m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
 
 /-! ## Frames: steps that change only clocks, `current` or `seen` -/
 

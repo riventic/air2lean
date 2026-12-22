@@ -621,7 +621,9 @@ def checkJoinedByChild (t : ThreadId) : MemM Unit := do
 
 /-- The bookkeeping of a spawn: a new thread, spawned by the current one, whose clock is the
 spawner's clock after a bump (the fork edge of the happens-before order). The current thread
-does not change. `gated`: the record of a deferred task (`forkGated`). -/
+does not change. `gated`: the record of a deferred task (`forkGated`). The child is on the SC order
+if the parent is; a deferred task is not, as its start waits for the group's `groupTake`, an edge
+that the C11 model does not have (ORD-07). -/
 def forkWith (gated : Bool) : MemM ThreadId := do
   let m ← get
   let parent := m.current
@@ -630,7 +632,7 @@ def forkWith (gated : Bool) : MemM ThreadId := do
   set { m with
     clocks := (m.clocks.set! parent parentClock).push parentClock
     threads := m.threads.push { spawner := parent, joined := false, gated }
-    scOff := if m.onSc parent then m.scOff else m.scOff.push child }
+    scOff := if !gated && m.onSc parent then m.scOff else m.scOff.push child }
   pure child
 
 /-- `Thread.spawn`'s bookkeeping (`forkWith`). -/

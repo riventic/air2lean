@@ -237,7 +237,7 @@ theorem fork_eq {m m' : Mem} {t c : ThreadId} {gt : Bool}
       current := t,
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
       threads := m.threads.push { spawner := t, joined := false, gated := gt },
-      scOff := if m.onSc t then m.scOff else m.scOff.push m.threads.size } := by
+      scOff := if !gt && m.onSc t then m.scOff else m.scOff.push m.threads.size } := by
   rw [Proto.forkWith_run] at hf
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
   obtain ⟨rfl, rfl⟩ := hf

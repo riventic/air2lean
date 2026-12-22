@@ -657,7 +657,7 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' : Mem} {child : ThreadI
     (hf : ((Thread.forkWith gt).run { m₁ with current := 0 }).run = some (.ok (child, m'))) :
     child = k + 1 ∧ m'.current = 0 ∧
       proto.inv (upd (upd G₁ child (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)))
-        { m' with groups := m'.groups.push (gPtr, child) } := by
+        { m' with scOff := m'.scOffIf true, groups := m'.groups.push (gPtr, child) } := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   have hX0 : (G₁ 0).2 = .spawn j k := by rw [hg]; rfl
@@ -747,7 +747,7 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' : Mem} {child : ThreadI
 /-- `Group.await` takes the three tasks: `main` goes to its joins. -/
 theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
     (hi : proto.inv (upd G 0 (gSpawn rM 3 k)) m) :
-    proto.inv (upd G 0 (gJoins rM 0 k)) { m with groups := #[] } := by
+    proto.inv (upd G 0 (gJoins rM 0 k)) { m with scOff := m.scOffIf true, groups := #[] } := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   have hX0 : (upd G 0 (gSpawn rM 3 k) 0).2 = .spawn 3 k := by rw [upd_self]; rfl
@@ -1043,7 +1043,7 @@ theorem groups_spawn3 {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
 /-- `Group.await`'s take of the group's `k` tasks: 1 … k; the group is empty after it. -/
 theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k) :
     ((Thread.groupTake gPtr).run m).run =
-      some (.ok (⟨List.range' 1 k⟩, { m with groups := #[] })) := by
+      some (.ok (⟨List.range' 1 k⟩, { m with scOff := m.scOffIf true, groups := #[] })) := by
   unfold Thread.groupTake
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
   rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl
@@ -1435,7 +1435,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   have hiA := inv_await hi₇
   rw [← Array.forIn_toList]
   simp only [StateT.run_bind]
-  refine WP.bind (joins_spec (k := k) (m := { m₇ with groups := #[] }) k 0 (by omega) hc₇ hiA
+  refine WP.bind (joins_spec (k := k) (m := { m₇ with scOff := m₇.scOffIf true, groups := #[] }) k 0 (by omega) hc₇ hiA
     fun rJoined G₄ m₁₁ d₄ hc₁₁ hi₁₁ => ?_)
   simp only [StateT.run_pure]
   refine WP.pure' ?_

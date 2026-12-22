@@ -744,17 +744,17 @@ theorem rload_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} {ord : AtomicOrder
   obtain ⟨rfl, rfl, -, -⟩ := acc_head hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_head hir.head hl
   have hl0 : ({ m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-  have hcount : loadCount 32 ord 4 sPtr m = (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := optCount_eq hp
-  have hne : 0 < (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := readOpts_ne (by rw [hl0]; exact hfl.pos)
+  have hcount : loadCount 32 ord 4 sPtr m = (loadOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 ord false).size := optCount_eq hp
+  have hne : 0 < (loadOpts { m.recordAt 0 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 ord false).size := loadOpts_ne (by rw [hl0]; exact hfl.pos)
   rw [hcount] at hcr
-  have hc : c < (readOpts { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 false).size := by
+  have hc : c < (loadOpts { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 ord false).size := by
     rcases hcr with h | ⟨h0, -⟩
     · exact h
     · exact absurd h0 (Nat.pos_iff_ne_zero.mp hne)
   refine ⟨_, Array.getElem?_eq_getElem hc, ?_⟩
-  have hlt := readOpts_lt (Array.getElem?_eq_getElem hc)
+  have hlt := loadOpts_lt (Array.getElem?_eq_getElem hc)
   rw [hl0] at hlt ⊢
   exact hfl.val hlt
 
@@ -908,7 +908,8 @@ theorem step_cas {G : ThreadId → Gh} {m m' : Mem} {c u : Nat} {h : BitVec 32}
     have hbM : ({ mr with atomics := #[l], nextMsg := k } : Mem).blocks[
         (({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).block]? = some blk := by
       rw [hl0, hfl.1]; exact hbr
-    let mw := ({ mr with atomics := #[l], nextMsg := k } : Mem).recordAt 0 0 (intSize 32) .atomicWrite
+    let mw₀ := ({ mr with atomics := #[l], nextMsg := k } : Mem).recordAt 0 0 (intSize 32) .atomicWrite
+    let mw := mw₀.leaveSc (mw₀.weakRead .release (l.msgs[l.msgs.size - 1]!))
     have hiW : Inv G mw := hiM.record (by change mr.current < mr.threads.size; rw [hcur, hthr]; exact ht) hact'
       (fun _ h => by cases h) (.inr (.inl ⟨rfl, rfl, show intSize 32 ≤ 4 by decide, rfl⟩))
     have hlw : mw.atomics[0]! = l := rfl
@@ -943,9 +944,9 @@ theorem step_cas {G : ThreadId → Gh} {m m' : Mem} {c u : Nat} {h : BitVec 32}
     exact ⟨by rw [loadM_current]; exact hcur.trans hc, hthr,
       .inr ⟨_, rfl, hiM.grow (growsAt_loadM _ _ _ mr.current) hact'⟩⟩
 
-theorem cas_noErr {succ fail : AtomicOrder} {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (hi : Inv G m)
+theorem cas_noErr {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (hi : Inv G m)
     (hu : u = 1 ∨ u = 2) (hg : G u = .cas h) (hc : m.current = u)
-    (hcr : c < weakCasCount 32 .release 4 sPtr h m ∨ weakCasCount 32 .release 4 sPtr h m = 0 ∧ c = 0)
+    (hcr : c < weakCasCount 32 .release .relaxed 4 sPtr h m ∨ weakCasCount 32 .release .relaxed 4 sPtr h m = 0 ∧ c = 0)
     (e : Error) :
     ((cmpxchgWeakAt c .release .relaxed 4 sPtr h (BitVec.ofNat 32 u)).run m).run ≠ some (.error e) := by
   have hk0 : Kid u (G u) := .inr (.inl ⟨h, hg⟩)
@@ -965,16 +966,16 @@ theorem cas_noErr {succ fail : AtomicOrder} {G : ThreadId → Gh} {m : Mem} {c u
     have hl0 : ({ m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
     let prepared : Mem := { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k }
     have hcount := weakOptCount_eq (succ := .release) hp
-    have hne : 0 < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size := by
-      have hs := casOpts_ne (e := h) (m := prepared) (li := 0) (by rw [hl0]; exact hfl.pos)
+    have hne : 0 < (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h)).size := by
+      have hs := casOpts_ne (succ := .release) (fail := .relaxed) (e := h) (m := prepared) (li := 0) (by rw [hl0]; exact hfl.pos)
       simp only [weakCasOpts_eq, Array.size_append, Array.size_map]
       omega
     rw [hcount] at hcr
-    change c < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size ∨
-      (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size = 0 ∧ c = 0 at hcr
-    have hc' : c < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size := by omega
-    let choice := (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h))[c]
-    have hchoice : (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h))[c]? = some choice :=
+    change c < (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h)).size ∨
+      (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h)).size = 0 ∧ c = 0 at hcr
+    have hc' : c < (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h)).size := by omega
+    let choice := (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h))[c]
+    have hchoice : (weakCasOpts prepared 0 .relaxed h (casOpts prepared 0 .release .relaxed h))[c]? = some choice :=
       Array.getElem?_eq_getElem hc'
     obtain ⟨j, hread⟩ := weakCasOpts_read hchoice
     refine ⟨choice.1, choice.2, hchoice, ?_⟩
@@ -1350,7 +1351,7 @@ theorem step_top {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : BitVec 32} (h
     have hlt := floorPos_lt (m := { mr with atomics := #[l], nextMsg := k }) (li := 0) (by rw [hl0]; omega)
     rw [hl0, hsz3] at hlt
     omega
-  have hro := readOpts_floor (m := { mr with atomics := #[l], nextMsg := k }) (li := 0)
+  have hro := loadOpts_floor (ord := .acquire) (m := { mr with atomics := #[l], nextMsg := k }) (li := 0)
     (by rw [hl0]; omega) (by rw [hfl0, hl0, hsz3])
   rw [hro, hl0, hsz3] at hpos
   have hp2 : pos = 2 := by

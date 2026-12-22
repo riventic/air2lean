@@ -54,6 +54,17 @@ def byteValues? : List Byte → Option (List UInt8)
   | .int b :: rest => (byteValues? rest).map (UInt8.ofNat b.toNat :: ·)
   | _ :: _ => none
 
+/-- The memory after a call of the host, which is `H` now. The host's state is shared with every
+thread and no edge of the C11 model orders its calls, so the caller leaves the SC order
+(`Mem.scOff`, ORD-07). -/
+def _root_.Zig.Mem.hostStep (m : Mem) (H : Host) : Mem := (m.putEnv .host H).leaveSc true
+
+@[simp] theorem _root_.Zig.Mem.hostStep_footprint (m : Mem) (H : Host) :
+    (m.hostStep H).footprint = m.footprint := rfl
+
+@[simp] theorem _root_.Zig.Mem.hostStep_blocks (m : Mem) (H : Host) :
+    (m.hostStep H).blocks = m.blocks := rfl
+
 /-- The host after a write request on `h` with the result `r` and state `s'`. -/
 def _root_.Zig.Env.Host.afterWrite (host : Host) (h : Handle) (buf : List UInt8) : BitVec 64 × Host :=
   match host.ops.write host.env h buf with
@@ -73,11 +84,11 @@ the `count` bytes at `buf` are read (a checked, recorded access) and offered to 
 def write (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
   match (openHandle args.1 m).run with
   | some (.ok h) =>
-    if args.2.2.toNat = 0 then pure (0, m) else
+    if args.2.2.toNat = 0 then pure (0, m.leaveSc true) else
     match ((loadBytes args.2.1 args.2.2.toNat 1).run m).run with
     | some (.ok (bytes, m1)) =>
       match byteValues? bytes.toList with
-      | some buf => pure ((m1.host.afterWrite h buf).1, { m1 with host := (m1.host.afterWrite h buf).2 })
+      | some buf => pure ((m1.host.afterWrite h buf).1, m1.hostStep (m1.host.afterWrite h buf).2)
       | none => throw .unspecified
     | some (.error e) => throw e
     | none => ExceptT.mk none
@@ -92,8 +103,8 @@ access). -/
 def read (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
   match (openHandle args.1 m).run with
   | some (.ok h) =>
-    if args.2.2.toNat = 0 then pure (0, m) else
-    let m1 := { m with host := (m.host.afterRead h args.2.2.toNat).2 }
+    if args.2.2.toNat = 0 then pure (0, m.leaveSc true) else
+    let m1 := m.hostStep (m.host.afterRead h args.2.2.toNat).2
     match (m.host.afterRead h args.2.2.toNat).1 with
     | .error e => pure (errReturn e, m1)
     | .ok bytes =>
@@ -107,7 +118,7 @@ def read (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
 /-- `os.linux.close(fd) usize`. -/
 def close (fd : BitVec 32) : MemM (BitVec 64) := fun m =>
   match (openHandle fd m).run with
-  | some (.ok h) => pure (0, { m with host := m.host.afterClose h })
+  | some (.ok h) => pure (0, m.hostStep (m.host.afterClose h))
   | _ => throw .illegal
 
 /-! ## Run lemmas -/
@@ -228,7 +239,7 @@ footprint; `write` reads its buffer (`footprint.reads = [1]`); `read` writes it
 def closeContract : External.Contract (BitVec 32) (BitVec 64) where
   pre := fun _ _ => True
   post := fun fd before r after => ∃ h, OpenAt fd before h ∧ r = 0 ∧
-    after = { before with host := before.host.afterClose h }
+    after = before.hostStep (before.host.afterClose h)
   frame := fun _ before after => after.blocks = before.blocks ∧ after.footprint = before.footprint
   access := fun _ _ _ => False
   failure := fun fd before error => error = .illegal ∧ NotOpen fd before
@@ -246,11 +257,11 @@ theorem closeEvidence : closeContract.Holds .total [.illegal] .tracked close := 
 def writeContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
   pre := fun _ _ => True
   post := fun args before r after => ∃ h, OpenAt args.1 before h ∧ after.blocks = before.blocks ∧
-    ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
+    ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before.leaveSc true) ∨
      (args.2.2.toNat ≠ 0 ∧ ∃ bytes m1 buf,
        ((loadBytes args.2.1 args.2.2.toNat 1).run before).run = some (.ok (bytes, m1)) ∧
        byteValues? bytes.toList = some buf ∧ r = (m1.host.afterWrite h buf).1 ∧
-       after = m1.putEnv .host (m1.host.afterWrite h buf).2))
+       after = m1.hostStep (m1.host.afterWrite h buf).2))
   frame := fun _ before after => after.blocks = before.blocks
   access := fun args _ entry => some entry.block = args.2.1.block ∧ entry.kind = .read
   failure := fun args before error =>
@@ -315,15 +326,15 @@ theorem writeEvidence :
 def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
   pre := fun _ _ => True
   post := fun args before r after => ∃ h, OpenAt args.1 before h ∧
-    ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before) ∨
+    ((args.2.2.toNat = 0 ∧ r = 0 ∧ after = before.leaveSc true) ∨
      (args.2.2.toNat ≠ 0 ∧ after.host = (before.host.afterRead h args.2.2.toNat).2 ∧
       match (before.host.afterRead h args.2.2.toNat).1 with
       | .error e => r = errReturn e ∧
-        after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2
+        after = before.hostStep (before.host.afterRead h args.2.2.toNat).2
       | .ok bytes => r = BitVec.ofNat 64 bytes.length ∧
-        ((bytes = [] ∧ after = before.putEnv .host (before.host.afterRead h args.2.2.toNat).2) ∨
+        ((bytes = [] ∧ after = before.hostStep (before.host.afterRead h args.2.2.toNat).2) ∨
          (bytes ≠ [] ∧ ((storeBytes args.2.1 1 (received bytes)).run
-            (before.putEnv .host (before.host.afterRead h args.2.2.toNat).2)).run =
+            (before.hostStep (before.host.afterRead h args.2.2.toNat).2)).run =
           some (.ok ((), after))))))
   frame := fun args before after =>
     ∀ b, some b ≠ args.2.1.block → after.blocks[b]? = before.blocks[b]?
@@ -332,7 +343,7 @@ def readContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64)
     ∃ h bytes, OpenAt args.1 before h ∧ args.2.2.toNat ≠ 0 ∧
       (before.host.afterRead h args.2.2.toNat).1 = .ok bytes ∧ bytes ≠ [] ∧
       ((storeBytes args.2.1 1 (received bytes)).run
-        (before.putEnv .host (before.host.afterRead h args.2.2.toNat).2)).run = some (.error .illegal))
+        (before.hostStep (before.host.afterRead h args.2.2.toNat).2)).run = some (.error .illegal))
   divergence := fun _ _ => False
 
 def readFootprint : External.Footprint (BitVec 32 × Ptr × BitVec 64) where
@@ -369,7 +380,7 @@ theorem readEvidence :
             exact ⟨by trivial, .inl ⟨by trivial, by trivial⟩⟩
           · simp only [he, if_false]
             rcases storeBytes_cases p 1 (received bytes)
-                { before with host := (before.host.afterRead h n.toNat).2 }
+                (before.hostStep (before.host.afterRead h n.toNat).2)
               with hs | ⟨b, blk, o, hacc, hs⟩
             · simp only [hs]
               exact ⟨by simp, rfl, .inr ⟨h, bytes, hopen, hn, hr, fun e => he (by simp [e]), hs⟩⟩
@@ -382,7 +393,7 @@ theorem readEvidence :
               · intro b' hne
                 have : b ≠ b' := fun e => hne (e ▸ hb.symm)
                 simp only [Mem.write, Mem.recordAt, Array.set!_eq_setIfInBounds,
-                  Array.getElem?_setIfInBounds_ne this]
+                  Array.getElem?_setIfInBounds_ne this, Mem.hostStep_blocks]
               · simp only [List.mem_singleton] at mem
                 subst mem
                 exact ⟨hb.symm, rfl⟩
@@ -418,7 +429,7 @@ theorem received_size (bytes : List UInt8) : (received bytes).size = bytes.lengt
 
 /-- `close` of an open descriptor. -/
 theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
-    close fd m = pure (0, { m with host := m.host.afterClose h }) := by
+    close fd m = pure (0, m.hostStep (m.host.afterClose h)) := by
   simp only [close, ho.run]
 
 /-- **`write` of loaded, defined bytes**, read off its contract (`writeEvidence`): on an open
@@ -429,7 +440,7 @@ theorem write_ok {m m1 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
     (hl : ((loadBytes p n 1).run m).run = some (.ok (bytes, m1)))
     (hb : byteValues? bytes.toList = some buf) :
     write (fd, p, BitVec.ofNat 64 n) m =
-      pure ((m1.host.afterWrite h buf).1, m1.putEnv .host (m1.host.afterWrite h buf).2) := by
+      pure ((m1.host.afterWrite h buf).1, m1.hostStep (m1.host.afterWrite h buf).2) := by
   have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
   have hev := writeEvidence.1 (fd, p, BitVec.ofNat 64 n) m trivial
   revert hev
@@ -463,7 +474,7 @@ theorem read_ok {m m2 : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
     {bytes : List UInt8} (ho : OpenAt fd m h) (hn : n ≠ 0) (hn64 : n < 2 ^ 64)
     (hr : (m.host.afterRead h n).1 = .ok bytes) (hne : bytes ≠ [])
     (hs : ((storeBytes p 1 (received bytes)).run
-      (m.putEnv .host (m.host.afterRead h n).2)).run = some (.ok ((), m2))) :
+      (m.hostStep (m.host.afterRead h n).2)).run = some (.ok ((), m2))) :
     read (fd, p, BitVec.ofNat 64 n) m = pure (BitVec.ofNat 64 bytes.length, m2) := by
   have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
   have hev := readEvidence.1 (fd, p, BitVec.ofNat 64 n) m trivial
@@ -501,7 +512,7 @@ theorem read_ok_none {m : Mem} {fd : BitVec 32} {h : Handle} {p : Ptr} {n : Nat}
     (ho : OpenAt fd m h) (hn : n ≠ 0) (hn64 : n < 2 ^ 64)
     (hr : readGot (m.host.afterRead h n).1 = []) :
     read (fd, p, BitVec.ofNat 64 n) m =
-      pure (readRet (m.host.afterRead h n).1, m.putEnv .host (m.host.afterRead h n).2) := by
+      pure (readRet (m.host.afterRead h n).1, m.hostStep (m.host.afterRead h n).2) := by
   have hN : (BitVec.ofNat 64 n).toNat = n := by simp [Nat.mod_eq_of_lt hn64]
   simp only [read, ho.run, hN, hn, ↓reduceIte]
   revert hr
@@ -575,12 +586,12 @@ def writev (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
     if iovMax < args.2.2.toNat then throw .illegal else
     match (loadIovecs args.2.1 0 iovByteLimit args.2.2.toNat >>= gather) m with
     | some (.ok (bytes, m1)) =>
-      if bytes.isEmpty then pure (0, m1) else
+      if bytes.isEmpty then pure (0, m1.leaveSc true) else
       match byteValues? bytes with
       | some buf =>
         if validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 then
           let out := m1.host.afterWrite h buf
-          pure (out.1, { m1 with host := out.2 })
+          pure (out.1, m1.hostStep out.2)
         else throw .illegal
       | none => throw .unspecified
     | some (.error e) => throw e
@@ -598,8 +609,8 @@ def readv (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
     match loadIovecs args.2.1 0 iovByteLimit args.2.2.toNat m with
     | some (.ok (iovs, m1)) =>
       let total := (iovs.map (·.2)).sum
-      if total = 0 then pure (0, m1) else
-      let m2 := { m1 with host := (m1.host.afterRead h total).2 }
+      if total = 0 then pure (0, m1.leaveSc true) else
+      let m2 := m1.hostStep (m1.host.afterRead h total).2
       match (m1.host.afterRead h total).1 with
       | .error e => pure (errReturn e, m2)
       | .ok bytes =>
@@ -797,7 +808,7 @@ theorem writevEvidence : writevContract.Holds .total iovErrors .tracked writev :
       | some buf =>
         by_cases hvw : validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 = true <;>
           simp only [hvw, Bool.false_eq_true, ↓reduceIte]
-        · exact ⟨⟨h, hopen, hb, .inr ⟨buf, by rw [hh]⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
+        · exact ⟨⟨h, hopen, hb, .inr ⟨buf, by rw [← hh]; rfl⟩⟩, hb, ⟨d, hd, hk⟩, fun h => nomatch h⟩
         · exact ⟨by simp, .inl rfl, .inr hn⟩
 
 def readvContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
@@ -852,18 +863,19 @@ theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := b
       | ok bytes =>
         dsimp only
         have h2 := bytesOnly_scatter iovs bytes ()
-          { m1 with host := (before.host.afterRead h (iovs.map (·.2)).sum).2 } trivial
+          (m1.hostStep (before.host.afterRead h (iovs.map (·.2)).sum).2) trivial
         dsimp only at h2
         revert h2
-        rcases (scatter iovs bytes
-            { m1 with host := (before.host.afterRead h (iovs.map (·.2)).sum).2 } :
-            Option (Except Error (Unit × Mem))) with _ | e | ⟨⟨⟩, m3⟩
+        generalize (scatter iovs bytes
+            (m1.hostStep (before.host.afterRead h (iovs.map (·.2)).sum).2) :
+            Option (Except Error (Unit × Mem))) = z
+        rcases z with _ | e | ⟨⟨⟩, m3⟩
         · exact fun h => nomatch h.1
         · rintro ⟨he, -⟩
           exact ⟨he, by simpa using he, .inr hn⟩
         · rintro ⟨⟨hh3, hb3⟩, -, ⟨d3, hd3, hk3⟩, -⟩
           refine ⟨⟨h, hopen, .inr ⟨_, ht, hh3, by simp [readRet, hrd]⟩⟩,
-            fun b => (hb3 b).trans (hb b), ⟨d ++ d3, by rw [hd3, hd, Array.append_assoc], ?_⟩,
+            fun b => (hb3 b).trans (hb b), ⟨d ++ d3, by rw [hd3, Mem.hostStep_footprint, hd, Array.append_assoc], ?_⟩,
             fun h => nomatch h⟩
           intro e he
           simp only [Array.toList_append, List.mem_append] at he
