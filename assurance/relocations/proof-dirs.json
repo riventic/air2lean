@@ -49,7 +49,7 @@
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Core", "whole": true,
       "why": "`Full/` named the full-state logic beside the legacy one, which is deleted; its modules become ZigLean/Sep's own directories. Core: the resources, the three judgments and FErrTriple, structural, loop, cost and stack rules, ghost state, claims and admissible inputs.",
-      "modules": ["ACell", "Claims", "Conc", "Const", "Cost", "Disjoint", "ErrTriple", "Extent", "Ghost", "Init", "Logic", "Loop", "MemAuth", "OwnedBound", "Res", "Seq", "Stack", "StackDepth", "Strength", "Tame", "Tick", "Triple", "Witness", "WitnessStart"]
+      "modules": ["ACell", "Claims", "Conc", "Const", "Cost", "Disjoint", "ErrTriple", "Extent", "Ghost", "Init", "Logic", "Loop", "MemAuth", "OwnedBound", "Res", "Room", "Seq", "Stack", "StackDepth", "Strength", "Tame", "Tick", "Triple", "Witness", "WitnessStart"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Mem", "whole": true,
@@ -89,17 +89,17 @@
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Sync", "whole": true,
       "why": "The sync contracts and their models (MutexImpl, CondImpl, EventImpl, SemImpl, RwLockImpl over FLock, FCond, FSem, FRw, shared words; IoFutexImpl), for every implementation.",
-      "modules": ["Cond", "CondEpoch", "CondInv", "CondProd", "CondWindow", "Event", "IoFutex", "IoFutexHand", "Lock", "LockOrder", "LockPair", "LockProd", "LockProdEnds", "LockProdStop", "LockProdThreads", "LockRest", "LockRules", "LockSteps", "LockWord", "Mutex", "RwLock", "RwLockBase", "RwLockEnds", "RwLockGhost", "RwLockImpl", "RwLockProd", "RwLockStart", "RwLockThreads", "RwProdBytes", "RwProdStart", "RwProdStop", "Sem", "StructRest", "Word", "WordNewest", "WordRules"]
+      "modules": ["Cond", "CondEpoch", "CondInv", "CondProd", "CondWindow", "Event", "IoFutex", "IoFutexHand", "Lock", "LockOrder", "LockPair", "LockProd", "LockProdEnds", "LockProdStop", "LockProdThreads", "LockRest", "LockRules", "LockSteps", "LockWord", "Mutex", "RwLock", "RwLockBase", "RwLockEnds", "RwLockGhost", "RwLockImpl", "RwLockProd", "RwLockStart", "RwLockThreads", "RwProdBytes", "RwProdStart", "RwProdStop", "Sem", "StructRest", "TwoLock", "TwoLockThreads", "WaitGroup", "Word", "WordNewest", "WordRules"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Std", "whole": true,
       "why": "Translated std implementations proved against those contracts once for every program and version (Io.Mutex, Io.Condition, Io.Event, Io.Semaphore, Io.RwLock, Thread.Mutex, Thread.Condition, Thread.ResetEvent, Thread.Futex.wake).",
-      "modules": ["IoCond", "IoEvent", "IoMutex", "IoRwLock", "IoSem", "ThreadCond", "ThreadEvent", "ThreadFutex", "ThreadMutex"]
+      "modules": ["IoCond", "IoEvent", "IoMutex", "IoRwLock", "IoSem", "ThreadCond", "ThreadEvent", "ThreadFutex", "ThreadGroup", "ThreadMutex"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Iface", "whole": true,
       "why": "Calls through vtables and the interface contracts (FnSpec, CAllocSpec, maps, queues, writers; docs/interfaces.md).",
-      "modules": ["Dispatch", "MapIface", "Queue", "WriterIface"]
+      "modules": ["AllocStrict", "Dispatch", "MapIface", "Queue", "WriterIface"]
     },
     {
       "from": "ZigLean.Sep.Full", "to": "ZigLean.Sep.Fsym", "whole": true,
