@@ -282,7 +282,7 @@ example (w q : Ptr) : True := by
   run_tac do
     let ty ← elabTerm (← `(CTriple (Tgt := Unit)
       (aptsE $(mkIdent `w) (none : Option Ptr))
-      ((ConcM.sync (.pick (weakCasPtrCount 8 $(mkIdent `w) (none : Option Ptr))) :
+      ((ConcM.sync (.pick (weakCasPtrCount .relaxed .relaxed 8 $(mkIdent `w) (none : Option Ptr))) :
           ConcM Unit Nat) >>= fun k =>
         (ConcM.liftMem (cmpxchgWeakPtrAt k .relaxed .relaxed 8 $(mkIdent `w)
           (none : Option Ptr) (some $(mkIdent `q))) :
