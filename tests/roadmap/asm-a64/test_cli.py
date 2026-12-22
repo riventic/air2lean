@@ -112,7 +112,8 @@ def main(binary):
     checks += reject(binary, "rem32", self_hosted, "stage2_aarch64", "(A02)", extra=("--allow-unqualified-build-mode",))
     # The template of one architecture is no block of the other's model.
     def other(_, d):
-        d["profile"]["target_triple"] = "x86_64-linux.5.10...7.2-musl"
+        d["profile"]["target_triple"] = d["profile"]["target_triple"].replace("aarch64", "x86_64")
+        d["profile"]["features"] = ["sse", "sse2"]
     checks += reject(binary, "rem32", other, off)
     # A missing CPU feature, whichever way the block is accepted.
     def crc(i, d):
