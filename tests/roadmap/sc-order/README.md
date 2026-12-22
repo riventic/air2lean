@@ -6,10 +6,10 @@ release/acquire and `seq_cst`.
 
 | File | What it is |
 | --- | --- |
-| `sc.zig` | The native litmus program (`sb`, `2+2w`, `iriw` in their relaxed, release/acquire, `seq_cst` and mixed variants). |
+| `sc.zig` | The native litmus program (`sb`, `2+2w`, `iriw` in their relaxed, release/acquire, `seq_cst` and mixed variants, `mp` and `s` with `seq_cst` accesses around weaker ones). |
 | `observed/` | Its output, one file per target, written by `scripts/weak-ordering.py observe --suite sc-order`. The `host` of the `meta` line says where it ran; `-rosetta` is x86_64 code under Rosetta on Apple silicon, not x86 silicon. |
 | `Sc.lean` | The model's outcome sets (`modelOutcomes`), the sequentially consistent interleavings (`scOutcomes`), the RC11 oracle (`oracle`), the `#guard`s that compare them, and `main`, the check of observation files. |
-| `mutations.py` | Wrong observations and designated mutants of `Sc.lean`'s oracles and check. |
+| `mutations.py` | Wrong observations, and designated mutants of the model's `seq_cst` rule and of `Sc.lean`'s oracles and check. |
 | `check.sh` | Runs all of it; no compiler (CI: "SC order litmus evidence (C10)"; the native run is the step "aarch64-linux SC order litmus tests (C10)"). |
 
 ## The RC11 oracle
@@ -17,19 +17,26 @@ release/acquire and `seq_cst`.
 `Sc.lean`'s `oracle` enumerates every candidate execution of a litmus test (reads-from and
 modification order) and keeps the RC11-consistent ones (Lahav et al., PLDI 2017: coherence, no
 thin air, `psc` acyclic; release sequences as in C++20). A `cmpxchg` is a read event, plus a
-write event when it succeeds. The oracle is compared with the model over the family `family`:
+write event when it succeeds. The oracle is compared with the model over two sets of tests. `family`
+has:
 * 11 shapes in 5 order variants;
 * the mixed `sb` and `mp+rs`;
 * four `cmpxchg` shapes in 3 variants;
 * two exchange shapes in 2 variants.
 
+`perOpFamily` has `mp`, `sb`, `s`, `r` and `2+2w` at every order of every single operation (405 tests).
+
 The comparison checks three things:
 * the model never misses an RC11 outcome;
-* every test without `cmpxchg` has equal outcome sets. The SC floors of C10's phase 2 are in the
-  model, so this includes `seq_cst`;
-* the tests where the model allows more are a recorded list: `sb+cas-r` and `sb+cas-fail` with a
-  `seq_cst` `cmpxchg`, outcome `00`. `cmpxchg` keeps the `acq_rel` reading (premise ORD-03),
-  because its floor needs the failure order in its counts.
+* the model's outcome sets equal those of RC11 without its SC axiom, so `seq_cst` is `acq_rel`
+  (premise ORD-03) and nothing else differs;
+* the tests of `family` where the model allows more than RC11 are a recorded list, all with
+  `seq_cst`: `sb`, `r`, `2+2w`, `rwc`, `iriw` and the `sb` shapes with a `cmpxchg` or an exchange.
+
+`perOpFamily` is there because the first set missed a soundness defect: C10's phase 2 enforced an SC
+order with two floors, which passed every test of `family` and excluded outcomes of programs that
+mix orders ([audit](../../../docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md)). `sc.zig`
+runs three of those tests natively (`mp sc_x`, `mp sc_x_store_y`, `s sc_x`).
 
 **What it is not.** The oracle is test evidence. It is not a judgment, not a semantics the
 proofs use, and not part of the trusted base: no theorem depends on it. Its checks are `#guard`s
