@@ -15,20 +15,19 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from lean_mutant import edit, reject, run  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
-FULL = "ZigLean/Sep/"
 # name -> (module, (anchor, replacement), the declarations that must fail)
 MUTANTS = {
     # The condition starts while a thread waits at its own epoch (CondStart.lean,
     # `start_own_key_refused`: no invariant holds there).
     "condition-start-any-waiter": (
-        FULL + "CondInv.lean",
+        "ZigLean/Sep/Sync/CondInv.lean",
         ("(hq : ∀ w ∈ m.waiters, w.2 ≠ C.Ep.key m) : C.Inv L G m where",
          "(hq : ∀ w ∈ m.waiters, True) : C.Inv L G m where"),
         ["Inv.start"]),
     # A reader may be `away` from both mutexes (RwLockAway.lean, `reader_refused`): it can sleep
     # behind the writer that waits for it, so the writer's liveness is not provable.
     "rwlock-reader-clause-dropped": (
-        FULL + "RwLockBase.lean",
+        "ZigLean/Sep/Sync/RwLockBase.lean",
         ("    M.ph (G u) = .away → L.ph (G u) ≠ .away ∧ L.ph (G u) ≠ .holdsAway\n\nvariable (W) in",
          "    M.ph (G u) = .away → True\n\nvariable (W) in"),
         ["wlive"]),
