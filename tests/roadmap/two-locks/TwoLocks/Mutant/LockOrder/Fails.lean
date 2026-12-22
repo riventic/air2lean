@@ -16,7 +16,7 @@ namespace TwoLocks.Mutant.LockOrder
 theorem fails : ∃ σ, Witness.errOf (Sched.run ⟨.any, .available⟩ dispatch 1000
     (fun n => if n < 11 then 0 else 1) (twoLocks ⟨⟩) (mem0 σ)) = some .deadlock := by
   refine ⟨.fresh, ?_⟩
-  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 end TwoLocks.Mutant.LockOrder

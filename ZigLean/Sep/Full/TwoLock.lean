@@ -134,9 +134,10 @@ that the rest's bytes are live. -/
 theorem step {L : FLock (FLG2 × X)} {G₁ : ThreadId → FLG2 × X} {r w : Res} (h : T.Base G rX m)
     (hs : FStepIn (rsum w rX).heap.erase m m') (hi' : L.Inv G₁ (rsum r rX) m')
     (hT : T.E.T (fun u => (G' u).2) m.threads) : T.Base G' rX m' :=
-  ⟨(h.cl.fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) (hs.weaken fun l hl => by
-      simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
-      exact fun e => hl (rsum_heap_none.mp e).2)
+  have hs' : FStepIn rX.heap.erase m m' := hs.weaken fun l hl => by
+    simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
+    exact fun e => hl (rsum_heap_none.mp e).2
+  ⟨(h.cl.fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) hs'
       (fun l hl _ => ⟨by simpa [FHeap.erase] using hl, rfl⟩) fun _ _ _ hl => hl).relabel
     (by rw [hs.threads]; exact hT), h.pin,
     fun _ hl => hi'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr (Res.owned_of_heap hl)))⟩
