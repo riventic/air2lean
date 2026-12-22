@@ -753,9 +753,10 @@ RUN_VARIABLES = ('AIR2LEAN_FIXTURE_REPLAY_CACHE', 'AIR2LEAN_TOOLCHAIN_RUNTIME_RU
 RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XPC_', '__CF', 'HIST')
 
 
-# The worktree directories that are no input of a later run (the one list `worktree_records` leaves out of the digest, at the start and at the end of a
-# run alike: a run's leftovers must not change the next run's key either). A directory is here
-# only when it is rebuilt from scratch or overwritten before anything reads it:
+# The worktree directories that are no input of a later run (the one list `worktree_records` leaves
+# out of the digest, at the start and at the end of a run alike: a run's leftovers must not change
+# the next run's key either). A directory is here only when it is rebuilt from scratch or
+# overwritten before anything reads it:
 #   .lake/check-tree/                  derived workspaces (scripts/check-tree.py `create` removes
 #                                      DEST first); a copy of the checkout, never its source
 #   .lake/architecture-audit/claims/   the audit claims' reports (build.sh, test_cache.py), each

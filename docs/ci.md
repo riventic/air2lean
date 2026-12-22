@@ -995,7 +995,11 @@ the host, the inherited environment (every variable but the run's own scratch, a
 session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
 `scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
 tree reuses passes. The runner records a pass only when the inputs match at the start and
-end of the run. Use `--rerun` to run every selected unit.
+end of the run. Left out are only the directories of `OUTPUT_ROOTS` in the same script: reports
+that each run writes before it reads them, and the generated Lake workspaces (kernel replay,
+extraction, mutants), whose stored results Lake uses only after comparing their trace with the
+inputs above. Until 2026-12-22 the first run after any change wrote those and so recorded no pass.
+Use `--rerun` to run every selected unit.
 
 Local passes live under `~/.cache/air2lean/fixture-checks/passes`, grouped by checkout path
 and Git state. When that directory is missing, `fixture-checks.py --pending` requests a
