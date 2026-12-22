@@ -732,7 +732,7 @@ theorem fits : S.Fits (proto semOf) U ok where
     kstep := kstep
     pstep := partStable
     holdLive := fun _ _ _ _ hi _ hv => FLock.holdLive_none (fun _ h => h) hi hv
-    noGather := fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => R_unshared _ }
+    gather := .of_R fun _ => R_unshared _ }
 
 end SemCounter
 end Zig

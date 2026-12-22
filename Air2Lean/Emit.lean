@@ -2014,7 +2014,8 @@ def FCtx.checkAddr (fc : FCtx) (tid : TyId) (nonNull : Bool) (n : String) : Stri
   if align ≤ 1 && !nonNull then "" else
   s!"Zig.checkAddr {align} {nonNull} ({n}).toNat >>= fun _ => "
 
-/-- The Lean term of an atomic ordering (`Zig.AtomicOrder`; `Check.lean` rejects `unordered`). -/
+/-- The Lean term of an atomic ordering (`Zig.AtomicOrder`). An `unordered` load or store has its
+own op without an order, so its term is not used; `Check.lean` rejects any other `unordered` op. -/
 def orderTerm : AtomicOrder → String
   | .unordered | .monotonic => "Zig.AtomicOrder.relaxed"
   | .acquire => "Zig.AtomicOrder.acquire"
@@ -3795,11 +3796,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .atomicLoad ptr order =>
     let bits := fc.tyBits inst.ty
     let o := orderTerm order
-    -- `unordered`: `--allocator-model translated` only (`Check.lean`).
+    -- `unordered` has its own ops, without the order (`ZigLean/Conc/AtomicWord.lean`).
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
-        -- Big-endian: `atomicLoadUnorderedAsCOf` does not exist yet, so the output fails to
-        -- elaborate (fail closed) rather than decoding with the little-endian layout.
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
@@ -3807,9 +3806,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
-    let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
-      else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
-    (env, some <| .act s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+    let args := s!"{fc.ptrAlign ptr} {rv ptr} {rv v}"
+    let expr := if order == .unordered then
+        if fc.atomicPtr ptr then s!"Zig.atomicStoreUnorderedEncC (α := {fc.pointeeTy ptr}) {args}"
+        else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicStoreUnorderedAsC"} {args}"
+        else s!"{fc.atomicFn "atomicStoreUnorderedC"} {args}"
+      else
+        let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
+          else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
+        s!"{f} {orderTerm order} {args}"
+    (env, some <| .act expr)
   | .atomicRmw op order ptr v =>
     -- `RmwOp`'s constructors have the same names in `Air2Lean.RmwOp` (parsed AIR) and
     -- `Zig.RmwOp` (the model, `ZigLean/Mem/Thread.lean`).

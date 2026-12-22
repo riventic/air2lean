@@ -289,7 +289,8 @@ attribute [fsym_norm] callIndirect_run List.map_cons List.map_nil StateT.run_set
   liftMem_throw
   atomicLoadC atomicStoreC atomicRmwC cmpxchgC atomicLoadAsC atomicStoreAsC atomicRmwAsC cmpxchgAsC
   cmpxchgWeakC atomicLoadUnorderedC atomicLoadUnorderedEncC atomicLoadUnorderedAsC atomicLoadPtrC
-  atomicStorePtrC atomicXchgPtrC cmpxchgPtrC cmpxchgWeakPtrC
+  atomicStorePtrC atomicXchgPtrC cmpxchgPtrC cmpxchgWeakPtrC atomicStoreUnorderedC
+  atomicStoreUnorderedAsC atomicStoreUnorderedEncC
 
 open Lean Meta Simp in
 /-- The common continuation of the arms of an indirect call is pulled out
@@ -350,11 +351,15 @@ attribute [fsym] FTTriple.atomicLoadUnorderedEnc FTTriple.cmpxchgPtr FTTriple.at
   FTTriple.atomicLoadW FTTriple.atomicStoreW FTTriple.atomicRmwW FTTriple.cmpxchgHitW
   FTTriple.atomicLoadAsW FTTriple.atomicRmwAsW FTTriple.atomicStoreAsW FTTriple.atomicXchgPtrW
   FTTriple.cmpxchgWeakPtrW FTTriple.atomicLoadUnorderedW FTTriple.atomicLoadUnorderedAsW
+  FTTriple.atomicStoreUnordered FTTriple.atomicStoreUnorderedAs FTTriple.atomicStoreUnorderedEnc
+  FTTriple.atomicStoreUnorderedW FTTriple.atomicStoreUnorderedAsW FTTriple.atomicStoreUnorderedEncW
 
 attribute [fsym] FTriple.atomicLoadUnorderedEnc FTriple.cmpxchgPtr FTriple.atomicLoadPtr
   FTriple.cmpxchgHit FTriple.atomicLoadAs FTriple.atomicRmwAs FTriple.atomicLoad FTriple.atomicStore
   FTriple.atomicXchgPtrW FTriple.cmpxchgWeakPtrW FTriple.atomicRmwW FTriple.atomicLoadUnorderedW
   FTriple.atomicRmw FTriple.atomicXchgPtr FTriple.cmpxchgWeakPtr FTriple.atomicLoadUnordered
+  FTriple.atomicStoreUnordered FTriple.atomicStoreUnorderedAs FTriple.atomicStoreUnorderedEnc
+  FTriple.atomicStoreUnorderedW FTriple.atomicStoreUnorderedAsW FTriple.atomicStoreUnorderedEncW
 
 -- The oracle's choice at an owned word (`AtomicRules.lean`, `CTriple.pick_one`): the one option
 -- of a load, a store, an RMW or a strong `cmpxchg`, both of a weak one. `fsym` tries them before
@@ -365,6 +370,8 @@ attribute [fsym] CTriple.pick_load CTriple.pick_loadE CTriple.pick_rmw CTriple.p
   CTriple.pick_loadW CTriple.pick_loadWE CTriple.pick_rmwW CTriple.pick_rmwWE CTriple.pick_storeW
   CTriple.pick_storeWE CTriple.pick_casW CTriple.pick_casPtrW CTriple.pick_weakCasW
   CTriple.pick_weakCasPtrW CTriple.pick_unorderedW CTriple.pick_unorderedWE
+  CTriple.pick_unorderedStore CTriple.pick_unorderedStoreE CTriple.pick_unorderedStoreW
+  CTriple.pick_unorderedStoreWE
 
 -- A pick with its op and the rest of the program (a bind rule: its premises are the triples of
 -- the resumptions, which the walk goes on with): a weak pointer `cmpxchg`'s two outcomes, the

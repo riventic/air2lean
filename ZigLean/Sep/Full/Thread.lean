@@ -25,8 +25,8 @@ It replaces the legacy `TTriple` (`ZigLean/Conc/Own.lean`).
   share of a byte record a read of it, unordered with the writer who later takes the byte whole
   (maintainer decision 2026-11-09, option (A); `docs/sep-full-state.md` §Read shares).
 - Which bytes a resource holds is fixed by the memory and the frame (`Holds.owned_sub`), so an
-  update in a thread gains no byte. Gathering partial shares of different owners into a whole share
-  fails closed (engine ledger `share-gather`).
+  update in a thread gains no byte. A join or a lock acquire that gathers partial shares of
+  different owners into a whole share needs `Mem.Owns` of the gathered bytes (`Mem.OwnsGather`).
 
 - **Memory invariant** (`Mem.FConc`): the current thread exists, the atomic layout is well formed
   and live blocks lie apart (`FSeq` without `Seq`).

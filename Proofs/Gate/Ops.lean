@@ -362,8 +362,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
       show R Lo (fun u => (upd G₁ 0 g u).2) r
       rw [R_upd0 (g₀ := G₁ 0) (by show g.2.ph.hasOpen = _; rw [hX0]; rfl), upd_same]
       exact hR)
-    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl)
-      hfin.2.2 l)
+    (.none fun l => .inr (hL.own_unshared
+      (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl) hfin.2.2 l))
   have hU := U_join1 (r := rsum rM ((L Lo).own G₁ m₁ 1)) hu hX0 hfin.2.1 hL.w.csize hj
   have hc : m'.current = 0 := by obtain ⟨_, _, _, hm'⟩ := join_eq hj; rw [hm']
   exact h k G₁ m' _ hk hc ⟨rX, hl, hU⟩
@@ -428,8 +428,8 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     hfin.1 hj (by rw [hg]; rfl) rfl rfl (fun r hR => by
       show R Lo (fun u => (upd G₁ 0 g u).2) r
       rw [hX]; exact hR)
-    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 2) = .gone from hfin.1]; rfl)
-      hfin.2.2 l)
+    (.none fun l => .inr (hL.own_unshared
+      (by rw [show (L Lo).ph (G₁ 2) = .gone from hfin.1]; rfl) hfin.2.2 l))
   -- the mutex is free: `main` is out, waiter 2 gone, waiter 1 joined
   have hF : (L Lo).Free (upd G₁ 0 g) := by
     intro u hu'
@@ -450,7 +450,7 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
       have := hcl u (by rw [hL'.w.csize]; exact hu'); rwa [hc'] at this
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
-    (FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _))
+    (.of_R fun _ => .sep (.up _) (.up _))
   have hR2 : (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
       up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) rL := by
     have hR' : R Lo (fun u => (upd G₁ 0 g u).2) rL := hR

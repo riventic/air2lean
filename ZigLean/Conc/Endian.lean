@@ -58,6 +58,10 @@ def atomicStoreCOf (o : ByteOrder) {n : Nat} (ord : AtomicOrder) (align : Nat) (
     (v : BitVec n) : CM Tgt σ Unit :=
   atomicStoreC ord align p (o.swapBits v)
 
+def atomicStoreUnorderedCOf (o : ByteOrder) {n : Nat} (align : Nat) (p : Ptr) (v : BitVec n) :
+    CM Tgt σ Unit :=
+  atomicStoreUnorderedC align p (o.swapBits v)
+
 def atomicRmwCOf (o : ByteOrder) {n : Nat} (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
     (align : Nat) (p : Ptr) (v : BitVec n) : CM Tgt σ (BitVec n) :=
   match o with
@@ -88,6 +92,14 @@ def atomicLoadAsCOf (o : ByteOrder) (α : Type) {n : Nat} [Packed α n] (ord : A
 def atomicStoreAsCOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (ord : AtomicOrder)
     (align : Nat) (p : Ptr) (v : α) : CM Tgt σ Unit :=
   atomicStoreCOf o ord align p (Packed.toBits v)
+
+def atomicLoadUnorderedAsCOf (o : ByteOrder) (α : Type) {n : Nat} [Packed α n] (align : Nat)
+    (p : Ptr) : CM Tgt σ α := do
+  callRC (Packed.ofBits? (← atomicLoadUnorderedCOf o (n := n) align p))
+
+def atomicStoreUnorderedAsCOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (align : Nat)
+    (p : Ptr) (v : α) : CM Tgt σ Unit :=
+  atomicStoreUnorderedCOf o align p (Packed.toBits v)
 
 def atomicRmwAsCOf (o : ByteOrder) {α : Type} {n : Nat} [Packed α n] (op : RmwOp)
     (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : α) : CM Tgt σ α := do
@@ -128,6 +140,14 @@ theorem atomicLoadCOf_little {n : Nat} (ord : AtomicOrder) (align : Nat) (p : Pt
 
 theorem atomicStoreCOf_little {n : Nat} (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : BitVec n) :
     (atomicStoreCOf .little ord align p v : CM Tgt σ Unit) = atomicStoreC ord align p v := rfl
+
+theorem atomicLoadUnorderedCOf_little {n : Nat} (align : Nat) (p : Ptr) :
+    (atomicLoadUnorderedCOf .little align p : CM Tgt σ (BitVec n)) =
+      atomicLoadUnorderedC align p := rfl
+
+theorem atomicStoreUnorderedCOf_little {n : Nat} (align : Nat) (p : Ptr) (v : BitVec n) :
+    (atomicStoreUnorderedCOf .little align p v : CM Tgt σ Unit) =
+      atomicStoreUnorderedC align p v := rfl
 
 theorem atomicRmwCOf_little {n : Nat} (op : RmwOp) (signed : Bool) (ord : AtomicOrder) (align : Nat)
     (p : Ptr) (v : BitVec n) :

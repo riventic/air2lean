@@ -932,7 +932,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
+    (.of_R fun _ => .up _)
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fitsL with

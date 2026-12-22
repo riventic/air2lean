@@ -81,7 +81,7 @@ theorem fits :
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ hRA) (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ hRB)
+    (.of_R hRA) (.of_R hRB)
 
 /-- **`nested` over every mutex implementation** (module doc): walked by the contract's rules for
 each lock (`MutexImpl.lock_wp`, `unlock_wp_to`, `unlock_wp`) with the builder's `Fits`, and the

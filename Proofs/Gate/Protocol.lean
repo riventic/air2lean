@@ -1024,7 +1024,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
+    (.of_R fun _ => .sep (.up _) (.up _))
 
 /-- `R` reads the program places only. -/
 theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Lo Y' = R Lo Y := by
