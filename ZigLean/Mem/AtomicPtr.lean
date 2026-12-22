@@ -84,8 +84,7 @@ def atomicStorePtrAt (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : 
   let cl := m.clocks[m.current]!
   let id := m.nextMsg
   insertMsg li slot
-    { id, bytes := Enc.encode v, clock := cl, relClock := (if ord.isRel then cl else #[]),
-      sc := ord.isSc }
+    { id, bytes := Enc.encode v, clock := cl, relClock := (if ord.isRel then cl else #[]) }
   observe li id
 
 /-- `rmwWrite` with the bytes of the new value. -/
@@ -96,8 +95,7 @@ def rmwWriteBytes (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array B
   let id := m.nextMsg
   insertMsg li (pos + 1)
     { id, bytes, clock := cl,
-      relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-      sc := ord.isSc }
+      relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id }
   observe li id
 
 /-- `atomic_rmw .Xchg` of a pointer: option `c` of `rmwCount 64`. Returns the old pointer. -/
