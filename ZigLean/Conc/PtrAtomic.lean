@@ -28,12 +28,12 @@ def atomicXchgPtrC (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : α) : CM Tgt
 
 def cmpxchgPtrC (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected new : α) :
     CM Tgt σ (Option α) := do
-  let c ← pickC (casPtrCount align p expected)
+  let c ← pickC (casPtrCount succ fail align p expected)
   callMC (cmpxchgPtrAt c succ fail align p expected new)
 
 def cmpxchgWeakPtrC (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected new : α) :
     CM Tgt σ (Option α) := do
-  let c ← pickC (weakCasPtrCount align p expected)
+  let c ← pickC (weakCasPtrCount succ fail align p expected)
   callMC (cmpxchgWeakPtrAt c succ fail align p expected new)
 
 end Zig

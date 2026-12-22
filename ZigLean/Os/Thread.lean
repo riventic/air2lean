@@ -73,9 +73,10 @@ def _root_.Zig.Mem.threadAlive (m : Mem) (t : ThreadId) : Bool :=
 
 /-- A signal to thread `t` (OSG-01): it wakes if it sleeps at a futex; the interrupt is pending
 until its next futex wait or sleep delivers it. -/
-def interrupt (t : ThreadId) : MemM Unit := leaveScIf true *> modify fun m =>
+def interrupt (t : ThreadId) : MemM Unit := modify fun m =>
   let asleep := m.waiters.any (·.1 == t)
   { m with
+    scOff := m.scOffIf true,
     os := { m.os with interrupts := if m.os.interrupts.contains t then m.os.interrupts
                                     else m.os.interrupts.push t }
     waiters := if asleep then m.waiters.filter (·.1 != t) else m.waiters

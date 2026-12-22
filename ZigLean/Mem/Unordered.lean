@@ -92,7 +92,6 @@ def unorderedStorePrep (size align : Nat) (p : Ptr) : MemM (Nat × Array Nat) :=
   let (b, _, o) ← (← get).accessW p size align
   recordAccess b o size .atomicWrite
   let li ← locIdx b o size
-  leaveScIf ((← get).comparedByOther b o size)
   pure (li, unorderedSlots (← get) li)
 
 def unorderedStoreCount (size align : Nat) (p : Ptr) : Mem → Nat :=

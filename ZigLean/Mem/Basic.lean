@@ -191,6 +191,10 @@ def AccessKind.isWrite : AccessKind → Bool
   | .write | .atomicWrite => true
   | _ => false
 
+def AccessKind.isAtomicWrite : AccessKind → Bool
+  | .atomicWrite => true
+  | _ => false
+
 def AccessKind.isAtomic : AccessKind → Bool
   | .atomicRead | .atomicWrite => true
   | _ => false
@@ -758,6 +762,23 @@ def raceCheck (m : Mem) (clock : VClock) (block : BlockId) (off len : Nat) (kind
     Option Error :=
   if m.solo then none else raceAt m.footprint clock block off len kind
 
+/-- Thread `t` is on the SC order. -/
+def Mem.onSc (m : Mem) (t : ThreadId) : Bool := !m.scOff.contains t
+
+/-- `Mem.scOff` after the current thread leaves the SC order if `b`. -/
+def Mem.scOffIf (m : Mem) (b : Bool) : Array ThreadId :=
+  if b && m.onSc m.current then m.scOff.push m.current else m.scOff
+
+/-- The current thread leaves the SC order if `b`; nothing else changes. -/
+def Mem.leaveSc (m : Mem) (b : Bool) : Mem := { m with scOff := m.scOffIf b }
+
+/-- An access of the kind `kind` to the `n` bytes at offset `o` of block `b` is an atomic write of
+bytes in which another thread compared a futex word (`Mem.compared`). The compare read an older
+value, and that edge is not in the SC order: the writer leaves it. -/
+def Mem.writesCompared (m : Mem) (b : BlockId) (o n : Nat) (kind : AccessKind) : Bool :=
+  kind.isAtomicWrite &&
+    m.compared.any fun (t, b', o') => t != m.current && b' == b && o' < o + n && o < o' + 4
+
 /-- Record one access at `block`/`off`/`len` by the current thread (`ZigLean/Mem/Thread.lean`),
 checking it against every earlier overlapping access from a concurrent thread (`racePair`, via
 `raceCheck`). Throws the race's error before recording anything. -/
@@ -770,7 +791,8 @@ def recordAccess (block : BlockId) (off len : Nat) (kind : AccessKind) : MemM Un
   | none =>
     set { m with
       clocks := m.clocks.set! t clock,
-      footprint := m.footprint.push { tid := t, clock, block, off, len, kind } }
+      footprint := m.footprint.push { tid := t, clock, block, off, len, kind },
+      scOff := m.scOffIf (m.writesCompared block off len kind) }
 
 /-- Recording an access always returns or reports a race, including in malformed memories. -/
 theorem recordAccess_run_ne_none (block : BlockId) (off len : Nat) (kind : AccessKind) :

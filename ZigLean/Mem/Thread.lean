@@ -208,15 +208,8 @@ edge between two threads is one that the SC order respects too. A thread is *off
 (`Mem.scOff`) once it depends on another thread by any other edge; it stays off. The floors
 (`Mem.scReadOk`, `Mem.scSlotOk`) hold for the operations of a thread that is not off. -/
 
-/-- Thread `t` is on the SC order. -/
-def _root_.Zig.Mem.onSc (m : Mem) (t : ThreadId) : Bool := !m.scOff.contains t
-
-/-- Thread `t` leaves the SC order. -/
-def _root_.Zig.Mem.leaveSc (m : Mem) (t : ThreadId) : Mem :=
-  if m.onSc t then { m with scOff := m.scOff.push t } else m
-
-/-- The current thread leaves the SC order if `b`. -/
-def leaveScIf (b : Bool) : MemM Unit := modify fun m => if b then m.leaveSc m.current else m
+/-- `Mem.leaveSc` as a step. -/
+def leaveScIf (b : Bool) : MemM Unit := modify fun m => m.leaveSc b
 
 /-- A read of `msg` with the order `ord` by the current thread depends on another thread by an edge
 that is not in the SC order: the message is another thread's, and not both are `seq_cst`, or its
@@ -241,11 +234,6 @@ message. -/
 def _root_.Zig.Mem.scSlotOk (m : Mem) (li : Nat) (ord : AtomicOrder) (p : Nat) : Bool :=
   !(ord.isSc && m.onSc m.current) || (m.atomics[li]!).lastSc.all (· < p)
 
-/-- Another thread compared a futex word in the `n` bytes at offset `o` of block `b`
-(`Mem.compared`). -/
-def _root_.Zig.Mem.comparedByOther (m : Mem) (b : BlockId) (o n : Nat) : Bool :=
-  m.compared.any fun (t, b', o') => t != m.current && b' == b && o' < o + n && o < o' + 4
-
 /-- The positions that a read can read, newest first. `rmw`: only a message without an RMW after
 it. -/
 def readOpts (m : Mem) (li : Nat) (rmw : Bool) : Array Nat :=
@@ -260,6 +248,14 @@ def writeSlots (m : Mem) (li : Nat) : Array Nat :=
   let n := l.msgs.size
   let f := floorPos m li
   ((Array.range (n - f)).map fun k => n - k).filter fun p => p == n || !l.hasRmwAfter (p - 1)
+
+/-- The options of a load or an RMW with the order `ord`: the positions within its read floor. -/
+def loadOpts (m : Mem) (li : Nat) (ord : AtomicOrder) (rmw : Bool) : Array Nat :=
+  (readOpts m li rmw).filter (m.scReadOk li ord)
+
+/-- The places of a store with the order `ord`: the ones within its write floor. -/
+def storeSlots (m : Mem) (li : Nat) (ord : AtomicOrder) : Array Nat :=
+  (writeSlots m li).filter (m.scSlotOk li ord)
 
 /-- The current thread has read or written message `id` of location `li`. -/
 def observe (li id : Nat) : MemM Unit := modify fun m =>
@@ -293,9 +289,8 @@ def loadPrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) 
   let (b, _, o) ← (if rmw then m.accessW p (intSize n) align else m.access p (intSize n) align)
   recordAccess b o (intSize n) (if rmw then .atomicWrite else .atomicRead)
   let li ← locIdx b o (intSize n)
-  leaveScIf (rmw && (← get).comparedByOther b o (intSize n))
   let m ← get
-  pure (li, (readOpts m li rmw).filter (m.scReadOk li ord))
+  pure (li, loadOpts m li ord rmw)
 
 /-- Atomic read preparation returns options or an error for every input and memory. -/
 theorem loadPrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
@@ -309,9 +304,7 @@ theorem loadPrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Pt
   · obtain ⟨b, _, o⟩ := r
     refine M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
       M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ => ?_
-    exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
-        M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+    exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
 def loadCount (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : Mem → Nat :=
   optCount ((·.2) <$> loadPrep n ord align p false)
@@ -350,9 +343,8 @@ def storePrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : MemM (Nat 
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicWrite
   let li ← locIdx b o (intSize n)
-  leaveScIf ((← get).comparedByOther b o (intSize n))
   let m ← get
-  pure (li, (writeSlots m li).filter (m.scSlotOk li ord))
+  pure (li, storeSlots m li ord)
 
 /-- Atomic write preparation returns slots or an error for every input and memory. -/
 theorem storePrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -363,9 +355,7 @@ theorem storePrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : P
   obtain ⟨b, _, o⟩ := r
   refine M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
     M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ => ?_
-  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-    M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
-      M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
 def storeCount (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : Mem → Nat :=
   optCount ((·.2) <$> storePrep n ord align p)
@@ -471,7 +461,6 @@ def casReadPrep (n align : Nat) (p : Ptr) : MemM (Nat × Array Nat) := do
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicRead
   let li ← locIdx b o (intSize n)
-  leaveScIf ((← get).comparedByOther b o (intSize n))
   pure (li, readOpts (← get) li false)
 
 /-- Message `pos` of location `li` holds the value `expected`. -/
@@ -665,9 +654,9 @@ def join (tid : ThreadId) : MemM Unit := do
   let callerClock := VClock.bump (m.clocks[m.current]!) m.current
   let merged := VClock.merge callerClock (m.clocks[tid]!)
   set { m with
+    scOff := m.scOffIf (!m.onSc tid),
     clocks := m.clocks.set! m.current merged
     threads := m.threads.set! tid { rec with joined := true } }
-  leaveScIf (!m.onSc tid)
 
 /-- `std.Thread.detach` (C07): the owner of the handle `tid` releases its obligation to join
 it. The thread goes on running independently of its parent; the parent may end, and its stack
@@ -817,9 +806,8 @@ def unfairReleaseAt (c : Nat) (p : Ptr) : MemM Unit := do
 orders the current thread after its writer and before every later write of the word by another
 thread (`Mem.comparedByOther`), and neither edge is in the SC order: the current thread leaves
 it here, a writer when it writes. -/
-def kernelCompare (b : BlockId) (o : Nat) : MemM Unit := do
-  leaveScIf true
-  modify fun m => { m with compared := m.compared.push (m.current, b, o) }
+def _root_.Zig.Mem.kernelCompare (m : Mem) (b : BlockId) (o : Nat) : Mem :=
+  { m with scOff := m.scOffIf true, compared := m.compared.push (m.current, b, o) }
 
 /-- The sleep of `os_unfair_lock_lock` at the word `p` (`SyncOp.unfairWait`): `true` if the
 current thread sleeps (it joins `waiters` at the word's private key). A woken thread goes on.
@@ -834,24 +822,22 @@ def unfairWait (p : Ptr) : MemM Bool := do
   else
     let (b, blk, o) ← m.access p 4 4
     recordAccess b o 4 .atomicRead
-    kernelCompare b o
-    let m ← get
+    let m := (← get).kernelCompare b o
+    set m
     if blk.bytes.extract o (o + 4) == unfairHeld then
       set { m with waiters := m.waiters.push (m.current, blk.key o false) }
       pure true
     else pure false
 
 /-- `Io.Group`: the task `tid` belongs to the group at `g`. -/
-def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
-  leaveScIf true
-  modify fun m => { m with groups := m.groups.push (g, tid) }
+def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
+  { m with scOff := m.scOffIf true, groups := m.groups.push (g, tid) }
 
 /-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
 which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now. -/
 def groupTake (g : Ptr) : MemM (Array ThreadId) := do
-  leaveScIf true
   let m ← get
-  set { m with groups := m.groups.filter (·.1 != g) }
+  set { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) }
   pure ((m.groups.filter (·.1 == g)).map (·.2))
 
 /-! ## Cancelation (`Io.Group.cancel`, 0.16.0; `docs/std-models.md` §Cancelation)
@@ -871,16 +857,15 @@ def cancelPending : MemM Bool := do
   pure (m.current != 0 && m.cancels.contains m.current)
 
 /-- A cancelation point delivers the current thread's request: `error.Canceled`. -/
-def takeCancel : MemM Unit := do
-  leaveScIf true
-  modify fun m => { m with cancels := m.cancels.erase m.current }
+def takeCancel : MemM Unit := modify fun m =>
+  { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }
 
 /-- `Io.Group.cancel`: a cancelation request for each task in `tids`. A task that sleeps at a
 futex wakes: a cancelable wait is interrupted (std signals the blocked syscall); for an
 uncancelable wait this is a spurious return, which the futex API permits. -/
-def requestCancel (tids : Array ThreadId) : MemM Unit := do
-  leaveScIf true
-  modify fun m => { m with
+def requestCancel (tids : Array ThreadId) : MemM Unit := modify fun m =>
+  { m with
+    scOff := m.scOffIf true,
     cancels := m.cancels ++ tids.filter (· != 0)
     waiters := m.waiters.filter (fun w => !tids.contains w.1)
     woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) }
@@ -908,8 +893,8 @@ def futexWait (p : Ptr) (e : BitVec 32) (shared : Bool) : MemM Bool := do
   else
     let (b, blk, o) ← m.access p 4 4
     recordAccess b o 4 .atomicRead
-    kernelCompare b o
-    let m ← get
+    let m := (← get).kernelCompare b o
+    set m
     let v ← intOfBytes 32 (blk.bytes.extract o (o + 4))
     if v = e then
       set { m with waiters := m.waiters.push (m.current, blk.key o shared) }
@@ -937,8 +922,9 @@ choices `cs` pick (`wakeSet`; the scheduler takes them from the oracle). No happ
 (the std code reads the value again with an acquire). -/
 def futexWake (k : FutexKey) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
   let woke := wakeSet m.waiters k n cs
-  let m := if woke.isEmpty then m else m.leaveSc m.current
-  { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+  { m with
+           scOff := m.scOffIf (!woke.isEmpty),
+           waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
 
 /-- A futex wake at `p` (`Io.futexWake`, `Thread.Futex.wake`): `futexWake` at `p`'s private key
 (`Mem.keyAt`), resolved in the step that wakes, as the kernel resolves it in the syscall. A
@@ -950,8 +936,9 @@ def futexWakePtr (p : Ptr) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m
   match m.keyAt p false with
   | some k =>
     let woke := wakeSet m.waiters k n cs
-    let m := if woke.isEmpty then m else m.leaveSc m.current
-    { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+    { m with
+           scOff := m.scOffIf (!woke.isEmpty),
+           waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
   | none => m
 
 /-- The wake at a pointer with a key is the wake at the key. -/
