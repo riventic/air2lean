@@ -307,7 +307,7 @@
         "kind": "diff",
         "target": "layout"
       },
-      "block_sha256": "cfe8ac979b304a9a148d0d85949eb5a4f7d051913ed51b26c2b8f084e42d653e"
+      "block_sha256": "d94856822f2ec3db3677769b1e48c877de669aa947293ff5a77ed8a707db166e"
     },
     "p": {
       "killed_by": {
@@ -2926,6 +2926,34 @@
         "target": "tests/roadmap/allocation-policy/mutations.py"
       },
       "block_sha256": "38cc291c279750ed50bb182ae4dfb4d69a8409a3bb28fa7abe1e4fc5623fa625"
+    },
+    "tests/roadmap/asm-a64/Runner.lean#carry-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-a64/native.sh"
+      },
+      "block_sha256": "57bee0a7cc685c0fba05607b89fb1f111f51425aeea922ecc61df06c12f57213"
+    },
+    "tests/roadmap/asm-a64/Runner.lean#flag-inverted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-a64/native.sh"
+      },
+      "block_sha256": "57bee0a7cc685c0fba05607b89fb1f111f51425aeea922ecc61df06c12f57213"
+    },
+    "tests/roadmap/asm-a64/Runner.lean#limb-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-a64/native.sh"
+      },
+      "block_sha256": "57bee0a7cc685c0fba05607b89fb1f111f51425aeea922ecc61df06c12f57213"
+    },
+    "tests/roadmap/asm-a64/Runner.lean#quotient-returned": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-a64/native.sh"
+      },
+      "block_sha256": "57bee0a7cc685c0fba05607b89fb1f111f51425aeea922ecc61df06c12f57213"
     },
     "tests/roadmap/asm-effects/Backends.lean#pin-unchecked": {
       "killed_by": {
