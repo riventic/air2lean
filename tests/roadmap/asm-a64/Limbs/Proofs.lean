@@ -27,6 +27,7 @@ def limbs (n : Nat) : List (BitVec 64) :=
   [BitVec.ofNat 64 n, BitVec.ofNat 64 (n / 2 ^ 64), BitVec.ofNat 64 (n / 2 ^ 128),
     BitVec.ofNat 64 (n / 2 ^ 192)]
 
+attribute [-zig_unfold] Zig.Isa.A64.addWithCarry in
 /-- The block of `add256` is the 256-bit addition. -/
 theorem add256_block (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) :
     let n := value [a0, a1, a2, a3] + value [b0, b1, b2, b3]
@@ -34,7 +35,7 @@ theorem add256_block (a0 a1 a2 a3 b0 b1 b2 b3 : BitVec 64) :
       (BitVec.ofNat 64 (n / 2 ^ 256), BitVec.ofNat 64 n, BitVec.ofNat 64 (n / 2 ^ 64),
         BitVec.ofNat 64 (n / 2 ^ 128), BitVec.ofNat 64 (n / 2 ^ 192)) := by
   simp only [value]
-  simp [zig_unfold, -addWithCarry]
+  simp [zig_unfold]
   have h0 := addWithCarry_toNat a0 b0 false
   generalize addWithCarry a0 b0 false = s0 at *
   have h1 := addWithCarry_toNat a1 b1 s0.2.c
@@ -58,8 +59,7 @@ theorem add256_spec (out a b : Ptr) (os as bs : List (BitVec 64)) (ho : os.lengt
         up (arr out (limbs (value as + value bs))) ⋆ up (arr a as) ⋆ up (arr b bs)) := by
   match os, as, bs with
   | [o0, o1, o2, o3], [a0, a1, a2, a3], [b0, b1, b2, b3] =>
-    have h := add256_block a0 a1 a2 a3 b0 b1 b2 b3
-    fsym
+    fsym [add256_block]
 
 /-- The quotient times the divisor, taken off: the remainder, also for a zero divisor. -/
 theorem sub_udiv_mul {w : Nat} (n d : BitVec w) : n - n / d * d = n % d := by

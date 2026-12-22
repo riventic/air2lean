@@ -307,10 +307,26 @@ end Block
 A generated `airIsa_<hash>` is `Block.out` of a literal block. `simp [zig_unfold]` runs the
 block: the definitions above unfold (they are in `zig_unfold`), each architecture adds the
 definitions of its instructions, and the state is a function that is applied to literal
-locations. What is left is a `BitVec` term over the function's parameters. -/
+locations. What is left is a `BitVec` term over the function's parameters.
 
-attribute [zig_unfold] Block.out Block.fault runInstrs faultInstrs initState State.get State.set
-  Width.bits Loc.isMem
+`runInstrs` and `faultInstrs` unfold by lemmas that are not `rfl`: `simp` then puts each step into
+the proof. As `rfl` steps the kernel would have to find them again by unfolding, which costs
+exponentially much in the instructions that read a result of the one before (a carry chain). -/
+
+@[zig_unfold] theorem runInstrs_nil [InstrSet I R] (s : State R) :
+    runInstrs ([] : List I) s = s := by rw [runInstrs]
+
+@[zig_unfold] theorem runInstrs_cons [InstrSet I R] (i : I) (rest : List I) (s : State R) :
+    runInstrs (i :: rest) s = runInstrs rest (InstrSet.step i s) := by rw [runInstrs]
+
+@[zig_unfold] theorem faultInstrs_nil [InstrSet I R] (s : State R) :
+    faultInstrs ([] : List I) s = none := by rw [faultInstrs]
+
+@[zig_unfold] theorem faultInstrs_cons [InstrSet I R] (i : I) (rest : List I) (s : State R) :
+    faultInstrs (i :: rest) s =
+      (InstrSet.fault i s).or (faultInstrs rest (InstrSet.step i s)) := by rw [faultInstrs]
+
+attribute [zig_unfold] Block.out Block.fault initState State.get State.set Width.bits Loc.isMem
 
 end Zig.Isa
 

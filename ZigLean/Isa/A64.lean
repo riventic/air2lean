@@ -542,7 +542,8 @@ attribute [zig_unfold] Instr.step Instr.effect Instr.result Instr.vals Instr.ope
   LogicOp.eval UnOp.eval addWithCarry flagsLoc Cond.holds
 
 /-- The sum and the carry of `addWithCarry` are the sum of the naturals: what a proof about a
-carry chain needs (with `simp [zig_unfold, -addWithCarry]`). -/
+carry chain needs (`attribute [-zig_unfold] addWithCarry in` keeps `simp [zig_unfold]` from
+unfolding the sum). -/
 theorem addWithCarry_toNat {n : Nat} (x y : BitVec n) (c : Bool) :
     (addWithCarry x y c).1.toNat + 2 ^ n * (addWithCarry x y c).2.c.toNat =
       x.toNat + y.toNat + c.toNat := by
