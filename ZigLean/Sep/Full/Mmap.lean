@@ -24,7 +24,8 @@ record the block's size or live start (`Cell.norm`), so they stay true.
 * `FTotalTriple.munmapPrefix'`: `bext` and the unmapped first pages; the mapping's live start
   moves (a kind of the same normal form, so the kept cells stay true).
 * `FTotalTriple.mremapGrow'`: growth in place (no `MAYMOVE`) from `bext` alone; the new bytes go
-  to the caller (`mremapGrowPost`), `LDMono.grow` from `Mem.mappingRoom`.
+  to the caller (`mremapGrowPost`), `LDMono.grow` from `Mem.mappingRoom`. `mremapGrowR` is its
+  `@[fsym]` form over regions.
 
 A whole mapping (`mmap`, `munmap` of the whole mapping, a growth that may move) needs every byte
 of it; those steps are the block steps `Holds.push` and `Holds.free` (`Full/Block.lean`). Every
@@ -564,7 +565,8 @@ theorem growRes_up {m m' : Mem} {b : BlockId} {nb : Block} {q : Frac} {P : Assn}
 
 /-- What `mremap` without `MAYMOVE` returns for a growth under the authority `q` over the
 mapping's extent: the authority over the grown extent and the new bytes `[S, lo + n)`
-(`mremapFill`), or `error.OutOfMemory` and the authority unchanged. -/
+(`mremapFill`; the rule's `n` is `newLen` rounded up to whole pages, so the page tail past the
+returned slice is included), or `error.OutOfMemory` and the authority unchanged. -/
 def mremapGrowPost (P : Nat) (b : BlockId) (S lo n : Nat) (q : Frac) (newLen : BitVec 64) :
     Except ErrName Slice → FAssn
   | .ok s => ⟪s = ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ FAssn.ex fun A : Nat =>
@@ -582,30 +584,31 @@ theorem FTotalTriple.mremapGrow' (os : Os.Target) (hhas : os.hasMremap = true) {
     (hn : S - lo < newLen.toNat) :
     FTotalTriple (bauth b S (.mapped lo) q)
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen 0 none)
-      (mremapGrowPost os.pageSize b S lo newLen.toNat q newLen) := by
+      (mremapGrowPost os.pageSize b S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
   refine FTotalTriple.of_run fun m r rF hh hpre hs => ?_
   obtain ⟨blk, hb, hl, hsz, hK, hlo⟩ := hh.bauth (sep_emp.mpr hpre)
   simp only [BlockKind.mappedLo] at hlo
   subst hsz
-  let n := newLen.toNat
+  let n := alignUp newLen.toNat os.pageSize
+  have hnN : newLen.toNat ≤ n := le_alignUp _ _
   let m₁ : Mem := { m with allocs := m.allocs + 1 }
   have hh₁ : Holds m₁ r rF := Holds.congrMem (m := m) rfl rfl hh
   have hs₁ : m₁.FSeq := ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
   have hrun := (Os.mremap_eq (m := m) (oldLen := oldLen) (newLen := newLen) os hhas (.inl rfl) hb hl
     hK (by omega) hold).trans (Os.mremapLive_grow os _ b blk lo newLen 0 hn hs.1.single)
-  have hmv : ¬ ((0 : BitVec 32) = Os.mremapMayMove ∧ (m.allocPolicy.os.mremapMoves m.allocs n = true ∨
-      m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false)) := fun h => by
+  have hmv : ¬ ((0 : BitVec 32) = Os.mremapMayMove ∧ (m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true ∨
+      m.mappingRoom os.addrLimit b blk lo n = false)) := fun h => by
     have := h.1; simp [Os.mremapMayMove] at this
   rw [if_neg hmv] at hrun
-  by_cases hd : m.mapDenied n
+  by_cases hd : m.mapDenied newLen.toNat
   · rw [if_pos hd] at hrun
     exact ⟨_, m₁, r, hrun, hh₁, sep_lift.mpr ⟨rfl, hpre⟩, hs₁⟩
   rw [if_neg hd] at hrun
-  by_cases ht : m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false
+  by_cases ht : m.mappingRoom os.addrLimit b blk lo n = false
   · rw [if_pos ht] at hrun
     exact ⟨_, m₁, r, hrun, hh₁, sep_lift.mpr ⟨rfl, hpre⟩, hs₁⟩
   rw [if_neg ht] at hrun
-  have hroom : m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = true := by simpa using ht
+  have hroom : m.mappingRoom os.addrLimit b blk lo n = true := by simpa using ht
   -- in place
   let fill := mremapFill os.pageSize (blk.bytes.size - lo) n
   have hfs : fill.size = n - (blk.bytes.size - lo) := mremapFill_size _ _ _
@@ -625,7 +628,6 @@ theorem FTotalTriple.mremapGrow' (os : Os.Target) (hhas : os.hasMremap = true) {
       simp [nb, Array.getElem_append_left ho1])
     (MemAuth.Keep.growClear hb₁ hl rfl (fun t S hS => by
       have h1 := Mem.reservesFree_apart (m := m) (Mem.mappingRoom_reserves hroom) t S hS
-      have h2 := le_alignUp n os.pageSize
       have h3 : nb.bytes.size = lo + n := hnbs
       apply Block.clearOf_of_liveApart
       show nb.bytes.size ≤ blk.kind.mappedLo ∨ S = 0 ∨
@@ -634,8 +636,8 @@ theorem FTotalTriple.mremapGrow' (os : Os.Target) (hhas : os.hasMremap = true) {
       rw [h3, hK, BlockKind.mappedLo_mapped]; omega) ⟨rfl, rfl, rfl, rfl⟩)
   refine ⟨_, m₂, _, hrun, hh₂, sep_lift.mpr ⟨rfl, ⟨blk.addr, ?_⟩⟩,
     ⟨⟨Mem.SingleThread.forgetFrom (m := m₁) hs.1.single _ _⟩,
-    hs.2.1, LDMono.grow (nb := nb) (lo := lo) (len := alignUp n os.pageSize) hb₁ hl rfl (by omega)
-      (by rw [hnbs]; have := le_alignUp n os.pageSize; omega)
+    hs.2.1, LDMono.grow (nb := nb) (lo := lo) (len := n) hb₁ hl rfl (by omega)
+      (by rw [hnbs]; omega)
       (fun j o hj ho => Mem.mappingRoom_clear hroom j o hj ho)
       (Nat.le_trans (Mem.mappingRoom_le hroom) os.addrLimit_le) rfl (by simp [nb, hK]) hs₁.2.2⟩⟩
   have hup := growRes_up (m := m₁) (m' := m₂) (b := b) (nb := nb) (q := q)
@@ -672,29 +674,34 @@ theorem FTotalTriple.mremapGrow' (os : Os.Target) (hhas : os.hasMremap = true) {
 
 /-! ## `mremap` shrink -/
 
-/-- **mremap, shrink, from the extent.** The mapping's full extent and the cut bytes
-`[lo + n, S)` (any labels): `mremap` to `n` bytes stays in place and leaves the extent of the
-first `lo + n` bytes; the kept bytes stay with whoever owns them. -/
+/-- **mremap, shrink, from the extent.** The mapping's full extent and the cut bytes `[S₁, S)` (any
+labels): `mremap` to `newLen` bytes stays in place and leaves the extent of the first `S₁` bytes,
+which end with the page of the last requested byte (or with the mapping, when that ends inside
+this page). The kept bytes, the page tail past `newLen` included, stay with whoever owns them. -/
 theorem FTotalTriple.mremapShrink' (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
-    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo : Nat} {K' : BlockKind}
+    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' S₁ lo : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTotalTriple (up (bytesAt ⟨some b, ((lo + newLen.toNat : Nat) : Int)⟩ A S' K' cut) ⋆
-        bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS₁ : S₁ = Min.min (lo + alignUp newLen.toNat os.pageSize) S) (hcut : cut.size = S - S₁) :
+    FTotalTriple (up (bytesAt ⟨some b, (S₁ : Int)⟩ A S' K' cut) ⋆ bext b S (.mapped lo))
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
+      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b S₁ (.mapped lo)) := by
   refine FTotalTriple.of_run fun m r rF hh hpre hs => ?_
   obtain ⟨blk, hb, hl, hsz, hK, -⟩ := hh.bauth (sep_comm hpre)
   rw [← hsz] at hold
+  have hN := le_alignUp newLen.toNat os.pageSize
   have hrun := (Os.mremap_eq (m := m) (oldLen := oldLen) (newLen := newLen) os hhas hfl hb hl hK
     (by omega) hold).trans
       (Os.mremapLive_shrink os _ b blk lo newLen flags (by omega) (by omega) hs.1.single)
-  let m' : Mem := { m.recordAt b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat)) .write with
-    blocks := m.blocks.set! b { blk with bytes := blk.bytes.extract 0 (lo + newLen.toNat) } }
+  let N := lo + alignUp newLen.toNat os.pageSize
+  let m' : Mem := { m.recordAt b N (blk.bytes.size - N) .write with
+    blocks := m.blocks.set! b { blk with bytes := blk.bytes.extract 0 N } }
+  have hx : blk.bytes.extract 0 N = blk.bytes.extract 0 S₁ := by
+    rw [hS₁, ← hsz]; simp only [N, Array.extract_eq_extract_right]; omega
   obtain ⟨hh', hpost, hld⟩ := Holds.trim (m' := m')
-    (hi := lo + newLen.toNat) hh hpre hb hl hsz hK rfl (by show ((lo + newLen.toNat : Nat) : Int).toNat = _; omega)
-    (by omega) hn hcut rfl rfl ⟨rfl, rfl, rfl, rfl⟩
+    (hi := S₁) hh hpre hb hl hsz hK rfl (by show ((S₁ : Nat) : Int).toNat = _; omega)
+    (by omega) (by omega) hcut (by simp only [m', hx]) rfl ⟨rfl, rfl, rfl, rfl⟩
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hld hs.2.2⟩
   exact ⟨_, _, _, hrun, hh'.retire hs'.2.1 _ _ _, sep_lift.mpr ⟨rfl, hpost⟩, Mem.FSeq.retire hs' _ _ _⟩
 
@@ -823,8 +830,8 @@ def fmremapPost (P : Nat) (p : Ptr) (b : BlockId) (A S lo a : Nat) (bs : Array B
     (newLen : BitVec 64) : Except ErrName Slice → FAssn
   | .ok s => ⟪s.len = newLen⟫ ⋆ FAssn.ex fun b' => FAssn.ex fun A' : Nat => FAssn.ex fun lo' : Nat =>
       ⟪s.ptr.block = some b' ∧ s.ptr.off = (lo' : Int) ∧ A' % P = 0 ∧ lo' % P = 0⟫ ⋆
-        (up (regionIn s.ptr A' (lo' + newLen.toNat) (.mapped lo') P
-          (bs ++ mremapFill P bs.size newLen.toNat)) ⋆ bext b' (lo' + newLen.toNat) (.mapped lo'))
+        (up (regionIn s.ptr A' (lo' + alignUp newLen.toNat P) (.mapped lo') P
+          (bs ++ mremapFill P bs.size (alignUp newLen.toNat P))) ⋆ bext b' (lo' + alignUp newLen.toNat P) (.mapped lo'))
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ (up (regionIn p A S (.mapped lo) a bs) ⋆ bext b S (.mapped lo))
 
 theorem FTotalTriple.mremapMoveCore (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
@@ -851,7 +858,8 @@ theorem FTotalTriple.mremapMoveCore (os : Os.Target) (hhas : os.hasMremap = true
   have hrun := (Os.mremap_eq (m := m) (oldLen := oldLen) (newLen := newLen) os hhas hfl hb hl hK
     (by omega) (by rw [hcur]; exact hold)).trans
       (Os.mremapLive_grow os _ b blk lo newLen flags (by omega) hs.1.single)
-  let n := newLen.toNat
+  let n := alignUp newLen.toNat os.pageSize
+  have hnN : newLen.toNat ≤ n := le_alignUp _ _
   let m₁ : Mem := { m with allocs := m.allocs + 1 }
   have hh₁ : Holds m₁ r rF := Holds.congrMem (m := m) rfl rfl hh
   have hs₁ : m₁.FSeq := ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
@@ -859,12 +867,12 @@ theorem FTotalTriple.mremapMoveCore (os : Os.Target) (hhas : os.hasMremap = true
     rw [hcur]
   have hfs : (mremapFill os.pageSize bs.size n).size = n - bs.size := mremapFill_size _ _ _
   -- the failures leave the mapping as it was
-  by_cases hd₁ : m.mapDenied n
+  by_cases hd₁ : m.mapDenied newLen.toNat
   · rw [if_pos hd₁] at hrun
     exact ⟨_, m₁, r, hrun, hh₁, sep_lift.mpr ⟨rfl, hpre⟩, hs₁⟩
   rw [if_neg hd₁] at hrun
-  by_cases hmv : flags = Os.mremapMayMove ∧ (m.allocPolicy.os.mremapMoves m.allocs n = true ∨
-      m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false)
+  by_cases hmv : flags = Os.mremapMayMove ∧ (m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true ∨
+      m.mappingRoom os.addrLimit b blk lo n = false)
   · rw [if_pos hmv] at hrun
     by_cases hf : os.fits (m.mapAddr os.pageSize n) n = false
     · rw [if_pos hf] at hrun
@@ -907,7 +915,7 @@ theorem FTotalTriple.mremapMoveCore (os : Os.Target) (hhas : os.hasMremap = true
     refine sep_mono_left (fun _ h => ?_) hq
     exact ⟨⟨by simpa using halig, nofun, h.1⟩, h.2⟩
   rw [if_neg hmv] at hrun
-  by_cases ht : m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false
+  by_cases ht : m.mappingRoom os.addrLimit b blk lo n = false
   · rw [if_pos ht] at hrun
     exact ⟨_, m₁, r, hrun, hh₁, sep_lift.mpr ⟨rfl, hpre⟩, hs₁⟩
   rw [if_neg ht] at hrun
@@ -1089,9 +1097,9 @@ def fmremapPostC (P : Nat) (p : Ptr) (b : BlockId) (A S lo a : Nat) (bs : Array 
     (newLen : BitVec 64) : Except ErrName Slice → FAssn
   | .ok s => ⟪s.len = newLen⟫ ⋆ FAssn.ex fun b' => FAssn.ex fun A' : Nat => FAssn.ex fun lo' : Nat =>
       ⟪s.ptr.block = some b' ∧ s.ptr.off = (lo' : Int) ∧ A' % P = 0 ∧ lo' % P = 0⟫ ⋆
-        (up (regionIn s.ptr A' (lo' + newLen.toNat) (.mapped lo') P
-          (bs ++ mremapFill P bs.size newLen.toNat)) ⋆
-          (bext b' (lo' + newLen.toNat) (.mapped lo') ⋆ bclaim b' lo' (lo' + claimEnd)))
+        (up (regionIn s.ptr A' (lo' + alignUp newLen.toNat P) (.mapped lo') P
+          (bs ++ mremapFill P bs.size (alignUp newLen.toNat P))) ⋆
+          (bext b' (lo' + alignUp newLen.toNat P) (.mapped lo') ⋆ bclaim b' lo' (lo' + claimEnd)))
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ (up (regionIn p A S (.mapped lo) a bs) ⋆
       (bext b S (.mapped lo) ⋆ bclaim b lo (lo + claimEnd)))
 
@@ -1185,32 +1193,108 @@ theorem FTotalTriple.munmapTailR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
   rw [e] at t
   exact t.pre fun _ h => up_regionIn_bytesAt h
 
-/-- `mremap` shrinking a mapping (live from `lo`, at `p`) to `newLen` bytes, from the cut bytes'
-region and the extent. -/
+/-- `mremap` shrinking a mapping (live from `lo`, at `p`) to the pages of `newLen` bytes, from the
+cut pages' region and the extent. The page tail `[newLen, alignUp newLen page)` is not cut. -/
 theorem FTotalTriple.mremapShrinkR (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo a : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTotalTriple (up (regionIn (p.add newLen.toNat) A S' K' a cut) ⋆ bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + alignUp newLen.toNat os.pageSize ≤ S)
+    (hcut : cut.size = S - (lo + alignUp newLen.toNat os.pageSize)) :
+    FTotalTriple (up (regionIn (p.add (alignUp newLen.toNat os.pageSize)) A S' K' a cut) ⋆
+        bext b S (.mapped lo))
       (Os.mremap os (some p) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆
+        bext b (lo + alignUp newLen.toNat os.pageSize) (.mapped lo)) := by
   obtain ⟨pb, po⟩ := p
   simp only at hpb hp0; subst hpb hp0
-  have e : (⟨some b, (lo : Int)⟩ : Ptr).add newLen.toNat = ⟨some b, ((lo + newLen.toNat : Nat) : Int)⟩ := by
-    simp [Ptr.add]
+  have hN := le_alignUp newLen.toNat os.pageSize
+  have e : (⟨some b, (lo : Int)⟩ : Ptr).add (alignUp newLen.toNat os.pageSize) =
+      ⟨some b, ((lo + alignUp newLen.toNat os.pageSize : Nat) : Int)⟩ := by simp [Ptr.add]
   rw [e]
-  exact (FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 hn hcut).pre fun _ h => up_regionIn_bytesAt h
+  exact (FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 (by omega) (by omega) hcut).pre
+    fun _ h => up_regionIn_bytesAt h
+
+/-- `mremap` shrinking a mapping that ends inside the page of the last requested byte (an `mmap` of
+an unrounded length): nothing is cut and the extent stays. -/
+theorem FTotalTriple.mremapShrinkSame (os : Os.Target) (hhas : os.hasMremap = true)
+    {flags : BitVec 32} (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {S lo : Nat}
+    {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS : S < lo + alignUp newLen.toNat os.pageSize) :
+    FTotalTriple (bext b S (.mapped lo)) (Os.mremap os (some p) oldLen newLen flags none)
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b S (.mapped lo)) := by
+  obtain ⟨pb, po⟩ := p
+  simp only at hpb hp0; subst hpb hp0
+  refine (FTotalTriple.mremapShrink' os hhas hfl (A := 0) (S' := 0) (K' := .heap) (cut := #[]) hold0
+    hold hn0 hn (S₁ := S) (by omega) (by simp)).pre fun _ h => ?_
+  refine sep_mono_left (fun _ h => ⟨⟨b, rfl, Int.natCast_nonneg _, fun l => ?_⟩, h.2⟩)
+    (sep_comm (sep_emp.mpr h))
+  rw [if_neg (by simp), h.1]; rfl
+
+/-- What `mremap` without `MAYMOVE` returns for a growth of the mapping (live from `lo`, at `p`)
+under the authority `q` over its extent, over regions (`mremapGrowPost`): in place, the authority
+over the grown extent `[lo, lo + N)` and the new bytes, or `error.OutOfMemory` and nothing
+changed. -/
+def mremapGrowPostR (P : Nat) (p : Ptr) (b : BlockId) (A S lo N : Nat) (q : Frac)
+    (newLen : BitVec 64) : Except ErrName Slice → FAssn
+  | .ok s => ⟪s = ⟨p, newLen⟩⟫ ⋆
+      (up (regionIn (p.add (S - lo : Nat)) A (lo + N) (.mapped lo) 1 (mremapFill P (S - lo) N)) ⋆
+        (bauth b (lo + N) (.mapped lo) q ⋆ known b A))
+  | .error e => ⟪e = "OutOfMemory"⟫ ⋆ (bauth b S (.mapped lo) q ⋆ known b A)
+
+/-- **mremap, growth in place, over regions** (`FTotalTriple.mremapGrow'`): from the authority alone
+(any fraction) and the block's address. The mapping's bytes may be anyone's. -/
+theorem FTotalTriple.mremapGrowR (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
+    (hfl : flags = 0) {p : Ptr} {b : BlockId} {A S lo : Nat} {q : Frac} {oldLen newLen : BitVec 64}
+    (hpb : p.block = some b) (hp0 : p.off = (lo : Int)) (hlt : lo < S) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn : S - lo < newLen.toNat) :
+    FTotalTriple (bauth b S (.mapped lo) q ⋆ known b A)
+      (Os.mremap os (some p) oldLen newLen flags none)
+      (mremapGrowPostR os.pageSize p b A S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
+  obtain ⟨pb, po⟩ := p
+  simp only at hpb hp0; subst hpb hp0 hfl
+  have hN := le_alignUp newLen.toNat os.pageSize
+  refine ((FTotalTriple.mremapGrow' os hhas (q := q) hold0 hold hn).frame
+    (R := known b A)).eupd_post fun v m r rF hh hq _ => ⟨r, hh, ?_⟩
+  cases v with
+  | error e => exact sep_assoc hq
+  | ok s =>
+    obtain ⟨hs, hq⟩ := sep_lift.mp (sep_assoc hq)
+    obtain ⟨A₀, hq⟩ := sep_ex.mp hq
+    obtain ⟨blk, hb, hA⟩ := (AddrOf.known.sepR (R := _)) m r rF hh hq
+    obtain rfl : A₀ = A := (hh.addr_of_bytes (sep_assoc hq) rfl hb
+      (by rw [mremapFill_size]; omega)).trans hA
+    have e : (⟨some b, (lo : Int)⟩ : Ptr).add (S - lo : Nat) = ⟨some b, (S : Int)⟩ := by
+      simp only [Ptr.add, Ptr.mk.injEq, true_and]; omega
+    refine sep_lift.mpr ⟨hs, sep_mono_left (fun _ h => ?_) (sep_assoc hq)⟩
+    rw [e]
+    exact ⟨⟨Nat.mod_one _, nofun, h.1⟩, h.2⟩
 
 /-- `alignUp` by a positive size, for the arithmetic solver (`omega` divides by a literal). -/
 theorem alignUp_pos_eq {n a : Nat} (h : 0 < a) : alignUp n a = (n + a - 1) / a * a := by
   unfold alignUp; rw [if_neg (by omega)]
 
+/-- A length already rounded to pages stays as it is, in the solver's normal forms of what
+`mem.alignForward` returns (a masked sum) and of a rounded length: the rules of `mremap` round
+their argument, and `omega` should not divide twice. -/
+theorem alignUp_land {x c P : Nat} (h0 : P ≠ 0) (hP : P &&& (P - 1) = 0) (hc : c % P = 0) :
+    alignUp (x &&& c) P = x &&& c := by
+  obtain ⟨k, rfl⟩ := (Nat.and_sub_one_eq_zero_iff_isPowerOfTwo h0).mp hP
+  exact alignUp_of_mod (Nat.two_pow_pos k) (by rw [Nat.and_mod_two_pow, hc, Nat.and_zero])
+theorem alignUp_div_mul {x P : Nat} (h : 0 < P) : alignUp (x / P * P) P = x / P * P :=
+  alignUp_of_mod h (Nat.mul_mod_left _ _)
+
+attribute [fsym_arith high] alignUp_land alignUp_div_mul
 attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.hasMremap mremapFill_size claimEnd
 
 attribute [fsym] FTotalTriple.mmapC FTotalTriple.munmapWhole' FTotalTriple.mremapMoveC
-  FTotalTriple.munmapTailR FTotalTriple.mremapShrinkR
+  FTotalTriple.munmapTailR FTotalTriple.mremapShrinkR FTotalTriple.mremapShrinkSame
+  FTotalTriple.mremapGrowR
 
 /-! ## Thread rules (`docs/sep-threads.md`, S2)
 
@@ -1225,7 +1309,7 @@ and the block's extent, `BlockIs`), and leave a block with no byte live that was
 (`Mem.NoRevive.setBlock`). An empty cut records a zero-length write, which touches no byte and
 races with nothing (`noRace_zero`). The growth in place brings bytes to life
 whose history it forgets (`Mem.forgetFrom`), so they are the thread's (`Mem.RevivesOwned`,
-`Mem.mremapGrown_step`): `ThreadLocal.mremapGrow` (no `MAYMOVE`, from the authority) and
+`Mem.mremapGrown_step`): `ThreadLocal.mremapGrow` (no `MAYMOVE`, from the block's extent) and
 `ThreadLocal.mremapMove` (either flag; the move records a write of the owned old bytes, ends the
 block and adds one; provider form `mremapMove_of`). `fsym` makes their thread rules as the
 others' (regressions in `tests/roadmap/sep-auto/Threads.lean`); no thread rule is stated. -/
@@ -1338,8 +1422,8 @@ neither memory. -/
 theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
     (hshr : ∀ b blk lo, p.block = some b → m₀.blocks[b]? = some blk → blk.kind = .mapped lo →
       newLen.toNat ≤ blk.bytes.size - lo ∧
-      NoRace m₀ b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat)) .write ∧
-      NoRace (m₀.withFp F) b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat)) .write) :
+      NoRace m₀ b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) .write ∧
+      NoRace (m₀.withFp F) b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) .write) :
     RunFp F m₀ (Os.mremap os (some p) oldLen newLen flags none) := by
   unfold Os.mremap
   simp only
@@ -1406,10 +1490,11 @@ theorem _root_.Zig.FStepIn.push {m : Mem} {hF : Heap} (x : Block) :
       exact (Array.getElem?_eq_getElem hb').trans e1', e2⟩
   cov := Mem.MsgCov.keepFp (fun _ hl _ => hl) (fun _ _ _ hin => hin.push x rfl) fun _ he => he
 
-/-- Every memory that holds `P` has block `b` with `S` bytes, of kind `K` (an `fsym` provider
+/-- Every memory that holds `P` has block `b`, live, with `S` bytes, of kind `K` (an `fsym` provider
 kind: the extent `bext b S K` gives it). -/
 def BlockIs (b : BlockId) (S : Nat) (K : BlockKind) (P : FAssn) : Prop :=
-  ∀ m r rF, Holds m r rF → P r → ∃ blk, m.blocks[b]? = some blk ∧ blk.bytes.size = S ∧ blk.kind = K
+  ∀ m r rF, Holds m r rF → P r → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
+    blk.bytes.size = S ∧ blk.kind = K
 
 theorem BlockIs.of_within {b : BlockId} {S : Nat} {K : BlockKind} {X P : FAssn}
     (h : BlockIs b S K X) (hw : Within X P) : BlockIs b S K P := fun m r rF hh hp => by
@@ -1420,8 +1505,8 @@ theorem BlockIs.of_within {b : BlockId} {S : Nat} {K : BlockKind} {X P : FAssn}
 size and kind. -/
 @[fsym_provider] theorem BlockIs.bauth {b : BlockId} {S : Nat} {K : BlockKind} {q : Frac} :
     BlockIs b S K (bauth b S K q) := fun _ _ _ hh hp => by
-  obtain ⟨blk, hb, -, hS, hK, -⟩ := hh.bauth (sep_emp.mpr hp)
-  exact ⟨blk, hb, hS, hK⟩
+  obtain ⟨blk, hb, hl, hS, hK, -⟩ := hh.bauth (sep_emp.mpr hp)
+  exact ⟨blk, hb, hl, hS, hK⟩
 
 /-- `fsym` provider: `BlockIs.bauth` for the whole extent `bext` (as rules state it). -/
 @[fsym_provider] theorem BlockIs.bext {b : BlockId} {S : Nat} {K : BlockKind} :
@@ -1553,12 +1638,12 @@ theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags 
     exact ⟨(hst.trans (FStepIn.push _)).reads, Mem.NoRevive.push rfl⟩
 
 /-- **The `mremap` shrink of bytes that `P` owns is local**: in every memory of `P` the request
-shrinks the mapping at `p`, and `P` owns the cut bytes (none for an empty cut, whose zero-length
+shrinks the mapping at `p`, and `P` owns the cut pages (none for an empty cut, whose zero-length
 write races with nothing). -/
 theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
     (hown : ∀ m r rF, Holds m r rF → P r → ∀ b blk lo, p.block = some b → m.blocks[b]? = some blk →
       blk.kind = .mapped lo → lo + newLen.toNat ≤ blk.bytes.size ∧
-        ∀ x, lo + newLen.toNat ≤ x → x < blk.bytes.size → r.heap.erase (b, x) ≠ none) :
+        ∀ x, lo + alignUp newLen.toNat os.pageSize ≤ x → x < blk.bytes.size → r.heap.erase (b, x) ≠ none) :
     ThreadLocal P (Os.mremap os (some p) oldLen newLen flags none) := by
   refine ThreadLocal.intro fun m r rF hh hp hc ho =>
     ⟨RunFp.mremapShrink os p oldLen newLen flags fun b blk lo hpb hb hk => ?_, fun v m₀ e => ?_⟩
@@ -1590,16 +1675,16 @@ theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (fla
     obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h8
     have e1 := Conc.Proto.modify_ok h7
     subst e1
-    have hin' : ∀ x, lo + newLen.toNat ≤ x →
-        x < lo + newLen.toNat + (blk.bytes.size - (lo + newLen.toNat)) →
+    have hin' : ∀ x, lo + alignUp newLen.toNat os.pageSize ≤ x →
+        x < lo + alignUp newLen.toNat os.pageSize + (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) →
         r.heap.erase (b, x) ≠ none := fun x h1 h2 => hin x h1 (by omega)
     -- a location of the block that the cut keeps lies before the cut
-    have hsz : ∀ l ∈ ((m.noFp.recordAt b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat))
-          .write).retire b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat))).atomics,
+    have hsz : ∀ l ∈ ((m.noFp.recordAt b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize))
+          .write).retire b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize))).atomics,
         l.block = b → 0 < l.len →
-        l.InBlock ((m.noFp.recordAt b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat))
-          .write).retire b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat))) →
-        l.off + l.len ≤ (blk.bytes.extract 0 (lo + newLen.toNat)).size := by
+        l.InBlock ((m.noFp.recordAt b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize))
+          .write).retire b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize))) →
+        l.off + l.len ≤ (blk.bytes.extract 0 (lo + alignUp newLen.toNat os.pageSize)).size := by
       intro l hl e hlen hlb
       unfold ALoc.InBlock at hlb
       obtain ⟨blk', h1, h2⟩ := hlb
@@ -1608,7 +1693,7 @@ theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (fla
       rw [hb] at h1'; cases h1'
       simp only [Array.size_extract]
       refine Nat.le_of_not_lt fun hlt => ?_
-      have hh' : l.hits b (lo + newLen.toNat) (blk.bytes.size - (lo + newLen.toNat)) = true := by
+      have hh' : l.hits b (lo + alignUp newLen.toNat os.pageSize) (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) = true := by
         unfold ALoc.hits
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
         exact ⟨⟨⟨⟨e, by omega⟩, hlen⟩, by omega⟩, by omega⟩
@@ -1650,15 +1735,19 @@ theorem _root_.Zig.Mem.mremapGrown_step {m : Mem} {hF : Heap} {P : Nat} {b : Blo
       unfold Mem.heap; dsimp only; rw [hget, if_neg e']
     rw [e2]; exact hd
 
-/-- **A growth in place without `MAYMOVE` is local** under the mapping's authority: it reads no
+/-- **A growth in place without `MAYMOVE` is local** for every precondition that holds the mapping's
+extent (`BlockIs`, from any fraction of its authority): it reads no
 record (`Os.mremapLive_grow0`) and revives only the grown offsets, whose history it forgets. -/
-theorem mremapGrow (os : Os.Target) (hhas : os.hasMremap = true) {b : BlockId} {S lo : Nat}
-    {q : Frac} {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
+theorem mremapGrow (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
+    (hfl : flags = 0) {p : Ptr} {b : BlockId} {S lo : Nat} {oldLen newLen : BitVec 64}
+    (hpb : p.block = some b) (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn : S - lo < newLen.toNat) :
-    ThreadLocal (bauth b S (.mapped lo) q) (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen 0 none) := by
+    (hn : S - lo < newLen.toNat) (hblk : BlockIs b S (.mapped lo) P) :
+    ThreadLocal P (Os.mremap os (some p) oldLen newLen flags none) := by
+  obtain ⟨pb, po⟩ := p
+  simp only at hpb hp0; subst hpb hp0 hfl
   intro m r rF hh hp hc ho
-  obtain ⟨blk, hb, hl, hsz, hK, -⟩ := hh.bauth (sep_emp.mpr hp)
+  obtain ⟨blk, hb, hl, hsz, hK⟩ := hblk m r rF hh hp
   subst hsz
   have hrun : ∀ m₀ : Mem, m₀.blocks[b]? = some blk →
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen 0 none).run m₀ =
@@ -1667,7 +1756,7 @@ theorem mremapGrow (os : Os.Target) (hhas : os.hasMremap = true) {b : BlockId} {
         else if m₀.mappingRoom os.addrLimit b blk lo (alignUp newLen.toNat os.pageSize) = false then
           Pure.pure (Except.error "OutOfMemory", { m₀ with allocs := m₀.allocs + 1 })
         else Pure.pure (Except.ok ⟨⟨some b, (lo : Int)⟩, newLen⟩,
-          ({ m₀ with allocs := m₀.allocs + 1 } : Mem).mremapGrown os.pageSize b blk lo newLen.toNat) :=
+          ({ m₀ with allocs := m₀.allocs + 1 } : Mem).mremapGrown os.pageSize b blk lo (alignUp newLen.toNat os.pageSize)) :=
     fun m₀ hb₀ => (Os.mremap_eq (m := m₀) os hhas (.inl rfl) hb₀ hl hK (by omega) hold).trans
       (Os.mremapLive_grow0 os _ b blk lo newLen (by omega))
   have e1 : m.noFp.mapDenied newLen.toNat = m.mapDenied newLen.toNat := rfl
@@ -1687,7 +1776,7 @@ theorem mremapGrow (os : Os.Target) (hhas : os.hasMremap = true) {b : BlockId} {
       exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
       obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.owned) (P := os.pageSize)
-        (n := newLen.toNat) hb₁ hl hK
+        (n := alignUp newLen.toNat os.pageSize) hb₁ hl hK
       exact ⟨(hst₁.trans hst₂).reads, hrev₂⟩
 
 /-- **A growth of a whole mapping that `P` owns is local**, with or without `MAYMOVE`: in every
@@ -1714,26 +1803,26 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
     fun x h1 h2 => hin x h1 (by omega)
   have hnr := noRace_owned (k := .write) hc ho hin'
   rw [Mem.noFp_withFp] at hnr
-  let n := newLen.toNat
+  let n := alignUp newLen.toNat os.pageSize
   have hrun : ∀ m₀ : Mem, m₀.blocks[b]? = some blk → NoRace m₀ b lo (blk.bytes.size - lo) .write →
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen flags none).run m₀ =
-        if m₀.mapDenied n then Pure.pure (Except.error "OutOfMemory", { m₀ with allocs := m₀.allocs + 1 })
-        else if flags = Os.mremapMayMove ∧ (m₀.allocPolicy.os.mremapMoves m₀.allocs n = true ∨
-            m₀.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false) then
+        if m₀.mapDenied newLen.toNat then Pure.pure (Except.error "OutOfMemory", { m₀ with allocs := m₀.allocs + 1 })
+        else if flags = Os.mremapMayMove ∧ (m₀.allocPolicy.os.mremapMoves m₀.allocs newLen.toNat = true ∨
+            m₀.mappingRoom os.addrLimit b blk lo n = false) then
           if os.fits (m₀.mapAddr os.pageSize n) n = false then
             Pure.pure (Except.error "OutOfMemory", { m₀ with allocs := m₀.allocs + 1 })
           else Pure.pure (Except.ok ⟨⟨some m₀.blocks.size, 0⟩, newLen⟩,
             (({ m₀ with allocs := m₀.allocs + 1 } : Mem).recordAt b lo (blk.bytes.size - lo)
               .write).mremapMoved os.pageSize b blk lo n)
-        else if m₀.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false then
+        else if m₀.mappingRoom os.addrLimit b blk lo n = false then
           Pure.pure (Except.error "OutOfMemory", { m₀ with allocs := m₀.allocs + 1 })
         else Pure.pure (Except.ok ⟨⟨some b, (lo : Int)⟩, newLen⟩,
           ({ m₀ with allocs := m₀.allocs + 1 } : Mem).mremapGrown os.pageSize b blk lo n) :=
     fun m₀ hb₀ hnr₀ => (Os.mremap_eq (m := m₀) os hhas hfl hb₀ hl hK (by omega) hold).trans
       (Os.mremapLive_grow_of os _ b blk lo newLen flags hn hnr₀)
-  have e1 : m.noFp.mapDenied n = m.mapDenied n := rfl
-  have e2 : m.noFp.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) =
-      m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) := rfl
+  have e1 : m.noFp.mapDenied newLen.toNat = m.mapDenied newLen.toNat := rfl
+  have e2 : m.noFp.mappingRoom os.addrLimit b blk lo n =
+      m.mappingRoom os.addrLimit b blk lo n := rfl
   have e3 : m.noFp.allocPolicy = m.allocPolicy := rfl
   have e4 : m.noFp.allocs = m.allocs := rfl
   have e5 : m.noFp.mapAddr os.pageSize n = m.mapAddr os.pageSize n := rfl
@@ -1777,7 +1866,7 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
       exact ⟨hst₁.reads, (Mem.NoRevive.refl m).revivesOwned⟩
     · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
       obtain ⟨hst₂, hrev₂⟩ := Mem.mremapGrown_step (hF := rF.owned) (P := os.pageSize)
-        (n := newLen.toNat) hb₁ hl hK
+        (n := alignUp newLen.toNat os.pageSize) hb₁ hl hK
       exact ⟨(hst₁.trans hst₂).reads, hrev₂⟩
 
 /-- **The move or growth of a mapping of `S` bytes from offset `lo`** (provider form of
@@ -1790,15 +1879,8 @@ theorem mremapMove_of (os : Os.Target) (hhas : os.hasMremap = true) {flags : Bit
     (hn : S - lo < newLen.toNat) (hblk : BlockIs b S (.mapped lo) P) (hown : OwnsPtr P p (S - lo)) :
     ThreadLocal P (Os.mremap os (some p) oldLen newLen flags none) :=
   mremapMove os hhas hfl hpb hp0 hold0 fun m r rF hh hp => by
-    obtain ⟨blk, hb, hS, hK⟩ := hblk m r rF hh hp
+    obtain ⟨blk, hb, hl, hS, hK⟩ := hblk m r rF hh hp
     have hoff : p.off.toNat = lo := by rw [hp0]; omega
-    have hx := hown b hpb r hp lo (by omega) (by omega)
-    obtain ⟨fc, hfc⟩ : ∃ fc, r.heap (b, lo) = some fc := by
-      cases e : r.heap (b, lo) with
-      | none => simp [FHeap.erase, e] at hx
-      | some fc => exact ⟨fc, rfl⟩
-    obtain ⟨blk', hb', hl, -⟩ := hh.block hfc
-    rw [hb] at hb'; cases hb'
     exact ⟨blk, hb, hl, hK, by rw [hS]; exact hold, by rw [hS]; exact hn,
       fun x h1 h2 => hown b hpb r hp x (by omega) (by omega)⟩
 
@@ -1815,34 +1897,34 @@ theorem munmap_of (os : Os.Target) (p : Ptr) (len : BitVec 64) {b : BlockId} {S 
     ThreadLocal P (Os.munmap os ⟨p, len⟩) :=
   munmap os ⟨p, len⟩ fun m r rF hh hp b' blk hpb' hb x h1 h2 => by
     rw [hpb] at hpb'; cases hpb'
-    obtain ⟨blk', hb', hS, -⟩ := hblk m r rF hh hp
+    obtain ⟨blk', hb', -, hS, -⟩ := hblk m r rF hh hp
     rw [hb] at hb'; cases hb'
     simp only at h1 h2
     rw [hS] at h2
     change x < Min.min _ S at h2
     exact hown b hpb r hp x h1 (by omega)
 
-/-- **The `mremap` shrink** of a mapping of `S` bytes from offset `lo` whose cut bytes (from
-`lo + newLen` to its end) the precondition owns. -/
+/-- **The `mremap` shrink** of a mapping of `S` bytes from offset `lo` whose cut bytes (from the
+page end after `lo + newLen` to its end) the precondition owns. -/
 theorem mremapShrink_cut (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64)
     (flags : BitVec 32) {b : BlockId} {S lo : Nat} (hblk : BlockIs b S (.mapped lo) P)
     (hpb : p.block = some b) (hn : lo + newLen.toNat ≤ S)
-    (hown : OwnsPtr P ⟨some b, ((lo + newLen.toNat : Nat) : Int)⟩ (S - (lo + newLen.toNat))) :
+    (hown : OwnsPtr P ⟨some b, ((lo + alignUp newLen.toNat os.pageSize : Nat) : Int)⟩ (S - (lo + alignUp newLen.toNat os.pageSize))) :
     ThreadLocal P (Os.mremap os (some p) oldLen newLen flags none) :=
   mremapShrink os p oldLen newLen flags fun m r rF hh hp b' blk lo' hpb' hb hk => by
     rw [hpb] at hpb'; cases hpb'
-    obtain ⟨blk', hb', hS, hK⟩ := hblk m r rF hh hp
+    obtain ⟨blk', hb', -, hS, hK⟩ := hblk m r rF hh hp
     rw [hb] at hb'; cases hb'
     rw [hk] at hK; cases hK
     refine ⟨by omega, fun x h1 h2 => hown b rfl r hp x ?_ ?_⟩ <;>
       simp only [Int.toNat_natCast] <;> omega
 
 /-- `mremapShrink_cut` at the mapping's pointer `p` (offset `lo`): the cut bytes are at
-`p.add newLen`. -/
+`p.add (alignUp newLen page)`. -/
 theorem mremapShrink_of (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
     {b : BlockId} {S lo : Nat} (hblk : BlockIs b S (.mapped lo) P) (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hn : lo + newLen.toNat ≤ S)
-    (hown : OwnsPtr P (p.add newLen.toNat) (S - (lo + newLen.toNat))) :
+    (hown : OwnsPtr P (p.add (alignUp newLen.toNat os.pageSize)) (S - (lo + alignUp newLen.toNat os.pageSize))) :
     ThreadLocal P (Os.mremap os (some p) oldLen newLen flags none) := by
   refine mremapShrink_cut os p oldLen newLen flags hblk hpb hn ?_
   obtain ⟨pb, po⟩ := p

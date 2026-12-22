@@ -7,11 +7,12 @@ import ZigLean.Sep.Full.Mmap
 # The translated `PageAllocator`'s `resize`, `remap` and `free` against `FAllocSpec` (P4b)
 
 The vtable entries of the translated `std.heap.PageAllocator` (`AllocTranslated/PageLinux.lean`,
-Zig 0.16.0, x86_64-linux, `--allocator-model translated`) that do not touch the address hint,
+x86_64-linux, `--allocator-model translated`; Zig 0.17.1, and 0.16.0, 0.15.2 and 0.14.1 in
+`check.sh`'s check trees) that do not touch the address hint,
 proved from the generated code and the OS mapping model only (premise OSM-01,
 `ZigLean/Os/Mmap.lean`). No model of the allocator is used.
 
-`free_spec`, `resize_spec`, `remap_spec` are the `free`, (refined) `resize` and `remap` fields of
+`free_spec`, `resize_spec` and `remap_spec` (`PageRemap.lean`) are the `free`, (refined) `resize` and `remap` fields of
 `FAllocSpec FLogic.total vt ctx (inv own)` (`ZigLean/Sep/Full/AllocSpec.lean`) for every
 allocator state `own : FAssn`. `alloc`, with the hint word as the allocator state, is in
 `PageAlloc.lean`.
@@ -25,7 +26,10 @@ the OS primitives with the library's full-state mapping rules (`ZigLean/Sep/Full
 * `resize` (`realloc` without `MAYMOVE`): the same pages keep the mapping (the token's tail gives
   or takes the bytes, the share is raised with the authority or weakened); fewer pages unmap the
   cut pages (`FTotalTriple.munmapTailR`) and lend the share back out of the new extent; more
-  pages fail (x86_64-linux never grows in place: the stack grows down).
+  pages fail (x86_64-linux never grows in place: the stack grows down). Zig 0.14.1 and 0.15.2 call
+  `mremap` without `MAYMOVE` for both, with the unrounded new length: it cuts the pages
+  (`FTotalTriple.mremapShrinkR`) or grows in place (`FTotalTriple.mremapGrowR`), and the page tail
+  past the new length goes to the token.
 * `remap` (`realloc` with `MAYMOVE`): `mremap` shrinks in place (`FTotalTriple.mremapShrinkR`) or
   grows in place or moved (`FTotalTriple.mremapMove'`), or fails with the grant unchanged.
 -/
@@ -79,10 +83,12 @@ theorem resize_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Na
       (vt.resize c s k n ra) ((inv own).rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl) := by
   fsym
 
-/-- **`remap`**: in place, moved (`mremap` may move), or `null` and nothing changed. -/
-theorem remap_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Array Byte)
-    (hk : k < 64) (hn : 0 < n.toNat) (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size)
-    (hpos : 0 < bs.size) :
+/-- **`remap`** for alignments up to a page: in place, moved (`mremap` may move), or `null` and
+nothing changed. Every version's code has it; `PageRemap.lean` has it for every alignment, which
+needs the alignment check that Zig 0.16.0 added to `realloc`. -/
+theorem remap_page_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
+    (bs : Array Byte) (hk : k < 64) (hal : 2 ^ k ≤ P) (hn : 0 < n.toNat)
+    (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
     FTotalTriple (own ⋆ (inv own).granted s.ptr k φ bs) (vt.remap c s k n ra)
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym

@@ -1,7 +1,8 @@
 # `std.heap.PageAllocator` against `AllocSpec` (phase P4b): findings
 
-Status: the translated `PageAllocator` (Zig 0.17.1 and 0.16.0: one proof text over both
-versions' translations, `tests/roadmap/alloc-translated/check.sh`; x86_64-linux and aarch64-macos, from
+Status: the translated `PageAllocator` (one proof text over the versions' translations,
+`tests/roadmap/alloc-translated/check.sh`: Zig 0.17.1 and 0.16.0, and on x86_64-linux also 0.15.2
+and 0.14.1, "Zig 0.14.1 and 0.15.2" below; x86_64-linux and aarch64-macos, from
 `posix.mmap`/`munmap`/`mremap` only, premise [OSM-01](premises.md#osm-01)) does **not** satisfy
 `AllocSpec` ([alloc-spec.md](alloc-spec.md)) as it is stated, in any sound logic and for any invariant
 that holds at program start. This is a limit of the specification's logic, not a bug of the
@@ -140,7 +141,7 @@ knowledge after `free` (`known`, O1).
 | | status | where |
 |---|---|---|
 | O2 | fixed: the page allocator's token owns the rest of the grant's last page and pins the mapping (`.mapped p.off`, `S = p.off + alignUp n P`); with block extents it also holds the mapping's extent authority with the fraction that the grant's share leaves (`PageTok.ptok`), and the claim on the mapping from the grant's end on (byte-range claims) | `PageTok.lean` |
-| `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageSpecMacos.lean` |
+| `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageRemap.lean` (`remap_spec`), `PageSpecMacos.lean` |
 | block extents | each entry collects the mapping's whole extent (the token's authority and the grant's share, `EUpd.unlend`), runs the full-state OS rules on it (`FTotalTriple.munmapWhole'`, `munmapTailR`, `mremapShrinkR`, `mremapMove'`, `ZigLean/Sep/Full/Mmap.lean`) and lends half of the new extent to the new grant. `PageSpec.inv_legacy` (the legacy reading of the invariant, for the removed wrapper contracts) is gone: a legacy grant has no extent share | `tests/roadmap/alloc-translated/PageSpec.lean`, `ZigLean/Sep/Full/Mmap.lean` |
 | size bounds | `fits n k := n + 2^k + P ≤ 2^64`; the token keeps `n + P ≤ 2^64` | `PageSpec.legacy` |
 | O1, O3 | resolved: the allocator state owns the hint word (`aptsE`) and knows its target's page-aligned address (`known`); one state for every page size | `PageTok.hown` (`PageAlloc.own`, `PageAllocMacos.own`) |
@@ -242,8 +243,8 @@ covered every alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_re
 `fsym` (2026-10-12), and since then `ainv.fits` again requires `k ≤ 12` (`k ≤ 14` on
 aarch64-macos). With the unrestricted `fits` of `PageSpec.inv`, `fsym` stops in the branch that
 unmaps the pages above the granted ones: at the default heartbeat limit in the rule
-`FTTotalTriple.ptrProject_elem_of` on `ptrProject (a.ptr.elem 1 …) fun x => x.elem 1 (… &&&
-~~~4095#64)`, and with fifteen times the limit one step later, in `FTotalTriple.munmapTailR` on
+`FTTotalTriple.ptrProject_elem_of` on
+`ptrProject (a.ptr.elem 1 …) fun x => x.elem 1 (… &&& ~~~4095#64)`, and with fifteen times the limit one step later, in `FTotalTriple.munmapTailR` on
 that tail's `munmap`. The offsets there are terms in a symbolic `2 ^ k`, which the arithmetic
 solver does not decide. The rule for the bytes before the aligned address,
 `FTotalTriple.munmapPrefix'` (`ZigLean/Sep/Full/Mmap.lean`), is not a step rule of `fsym` and is
@@ -257,6 +258,26 @@ mapping that a placement proposal puts three pages below `2^47`, `PageAlloc.allo
 places a later mapping into the unmapped prefix while the rest is live, which the kernel may do
 ([os-mmap.md](os-mmap.md)).
 
+### Zig 0.14.1 and 0.15.2
+
+On x86_64-linux, `realloc` differs from Zig 0.16.0's in two ways:
+
+- **It passes the unrounded length to `mremap`**, also for `resize` (without `MAYMOVE`). Later
+  calls round the length up, so after 8192 to 4095 bytes a `resize` to 4096 returns `true` without
+  a system call and the caller uses byte 4095. The kernel maps whole pages, and so does the model:
+  the page tail stays live and goes to the token ([os-mmap.md](os-mmap.md#the-page-tail)).
+- **It ignores the alignment.** `remap` of a block aligned above a page may return a misaligned
+  one. This is a bug of those versions
+  ([draft](upstream/page-remap-misaligned.md)), so `PageSpec.remap_spec` is false for them:
+  `PageRemapOld.remap_misaligned` is the kernel-checked run. `PageSpec.remap_page_spec`, for
+  alignments up to a page, holds for all four versions and is what `PageAlloc.fallocSpec`
+  (`ainv.fits`: `k ≤ 12`) uses. `PageSpec.remap_spec`, for every alignment, is in `PageRemap.lean`
+  for 0.16.0 and later.
+
+`check.sh` builds the page allocator's x86_64-linux proofs up to the clients of `ListsPage.lean`
+over both versions. An `ainv` for every alignment (ledger row `page-alloc-large-align`) has to keep
+the bound of a page for these versions, since their `remap` does not meet `FAllocSpec` above it.
+
 ### Negative checks
 
 `tests/roadmap/alloc-translated/mutant.sh` mutates the translated `realloc` three ways, each of
@@ -265,9 +286,9 @@ which runs without an error of its own, and rechecks `PageSpec.lean`, which then
 - the tail `munmap` is deleted (a shrink that leaks the cut pages): the size-pinning token
   rejects it (`resize_spec`);
 - a failed `mremap` unmaps the old mapping before `realloc` returns `null`: the failure case of
-  `remapPost` keeps the grant (`remap_spec`);
+  `remapPost` keeps the grant (`remap_page_spec`);
 - `mremap` is asked for the old page count: the returned block does not have the new length
-  (`remap_spec`).
+  (`remap_page_spec`).
 
 The last two are M02's designated mutants (failure cleanup, layout) over the translated
 allocator.

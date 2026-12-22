@@ -236,6 +236,7 @@ Compiler:
 [16-byte outline CAS failure read](upstream/outline-cas16-failure-read.md),
 [packed vector lane pointers](upstream/packed-vector-lane-ptr.md),
 [padded atomic min/max](upstream/padded-rmw-minmax.md),
+[`PageAllocator.remap` of an over-aligned block (0.14.1, 0.15.2)](upstream/page-remap-misaligned.md),
 [`realloc` of an empty sentinel slice](upstream/realloc-empty-sentinel-leak.md),
 [128-bit seq_cst load with LSE2](upstream/sc-load-128-lse2.md),
 [`@shrExact` check poison](upstream/shr-exact-check-poison.md),

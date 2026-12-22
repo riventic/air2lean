@@ -2510,7 +2510,7 @@
           "category": "layout"
         }
       ],
-      "note": "The page-* mutants mutate the translated PageAllocator's realloc (alloc-translated/AllocTranslated/PageLinux.lean) and are rejected by the unchanged PageSpec.remap_spec: a failed mremap that unmaps the old mapping, and an mremap asked for the old page count. Their negative tests are the native lines of the translated allocator: the old address of a moved block faults, and a growth the kernel refuses returns the old block (4 bytes). The hand-written byte remap policy of the std model and its patch-only mutants (tests/roadmap/resize-remap) are deleted (docs/allocator-model.md, step 4)."
+      "note": "The page-* mutants mutate the translated PageAllocator's realloc (alloc-translated/AllocTranslated/PageLinux.lean) and are rejected by the unchanged PageSpec.remap_page_spec: a failed mremap that unmaps the old mapping, and an mremap asked for the old page count. Their negative tests are the native lines of the translated allocator: the old address of a moved block faults, and a growth the kernel refuses returns the old block (4 bytes). The hand-written byte remap policy of the std model and its patch-only mutants (tests/roadmap/resize-remap) are deleted (docs/allocator-model.md, step 4)."
     },
     "M03": {
       "categories": [
