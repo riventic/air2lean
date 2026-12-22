@@ -1317,11 +1317,12 @@ theorem Keeps.wordRun {n nb : Nat} {W : Word n nb} {X : ThreadId → Prop} {rL r
         ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) ∨
       (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n) (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead)
-    (hWo : ∀ l, W.In l → (side B m rL rH).owned l = none) :
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (hWo : ∀ l, W.In l → (side B m rL rH).owned l = none)
+    (h4 : 4 ≤ nb := by decide) :
     side B m' rL rH = side B m rL rH ∧ B.Keeps G m' rL rH rX :=
   Keeps.wordStep hk (Word.actualRun_rest hw hc hop)
-    (fun _ h0 => Word.actualRun_fstep hw hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop) hWo
+    (fun _ h0 => Word.actualRun_fstep hw hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop h4) hWo
     (fun _ => ⟨rfl, rfl⟩) (fun _ h => h) hk.facts.pdisj hk.xdisj hk.xoff
 
 /-- **The sleep of a futex wait at another word keeps what the product keeps of `B`** (an event's
@@ -1333,9 +1334,9 @@ theorem Keeps.sleepAt {W : Word 32 4} {X : ThreadId → Prop} {rL rH rX : Res} {
     (hWo : ∀ l, W.In l → (side B m rL rH).owned l = none) (hkey : W.key m ≠ B.key m)
     (ht : (t, W.key m) ∉ m.waiters →
       B.ph (G t) = .away ∨ (B.ph (G t) = .holdsAway ∧ B.toLockWord.NestKey m (W.key m))) :
-    side B { (({ m with current := t } : Mem).recordAt W.b W.o 4 .atomicRead) with
+    side B { (({ m with current := t } : Mem).futexCompare W.b W.o) with
         waiters := m.waiters.push (t, W.key m) } rL rH = side B m rL rH ∧
-      B.Keeps G { (({ m with current := t } : Mem).recordAt W.b W.o 4 .atomicRead) with
+      B.Keeps G { (({ m with current := t } : Mem).futexCompare W.b W.o) with
         waiters := m.waiters.push (t, W.key m) } rL rH rX := by
   obtain ⟨he, hkM⟩ := Keeps.wordRun (m := { m with current := t }) (Keeps.cur hk t).2 hw hc
     (.inr (.inr (.inr (.inr rfl)))) hWo

@@ -528,7 +528,7 @@ theorem Inv.waitOff {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Mem
       (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl) (fun _ h => h) (fun _ => Iff.rfl)) rfl hw.2⟩
   have ha' : m.access W.ptr 4 4 = pure (bid, blk, o) := ha
   rw [ha₀] at ha'; cases ha'
-  have hiR : L.Inv G rX (({ m with current := t } : Mem).recordAt W.b W.o 4 .atomicRead) :=
+  have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
     (hi.cur t).recordX (by decide) rfl ht hWb (by decide)
       (fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩)
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
@@ -559,7 +559,7 @@ theorem Inv.waitNest {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Me
       (fun _ h => h) (fun _ => Iff.rfl)
   have ha' : m.access W.ptr 4 4 = pure (bid, blk, o) := ha
   rw [ha₀] at ha'; cases ha'
-  have hiR : L.Inv G rX (({ m with current := t } : Mem).recordAt W.b W.o 4 .atomicRead) :=
+  have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
     (hi.cur t).recordX (by decide) rfl ht hWb (by decide)
       (fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩)
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
@@ -913,6 +913,13 @@ theorem record_fstep {m : Mem} {k : AccessKind} {hF : Heap} (hw : W.Ok m A)
     exact hk hk'
   exact FStepIn.recordAt_of hc hoff (Array.getElem?_eq_some_iff.mp hb).1 (fun _ => hnot)
 
+/-- The kernel's compare of the word in a futex wait. -/
+theorem compare_fstep {W : Word 32 4} {m : Mem} {hF : Heap} (hw : W.Ok m A)
+    (hc : m.current < m.clocks.size)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) :
+    FStepIn hF m (m.futexCompare W.b W.o) :=
+  (record_fstep (k := .atomicRead) hw hc hoff).trans (.kernelCompare hoff)
+
 /-- Actual preparation composes the native recorded-access and location-index steps. -/
 theorem prepare_fstep {m m' : Mem} {li : Nat} {k : AccessKind} {hF : Heap} (hw : W.Ok m A)
     (hc : m.current < m.clocks.size)
@@ -1257,7 +1264,7 @@ theorem Ok.load_native {m m' : Mem} {t c : Nat} {ord : AtomicOrder} {v : BitVec 
   have hs := prepare_fstep (hF := fun _ => none) hw (by rw [hc, hcs]; exact ht)
     (fun _ _ _ => rfl) hp
   have hl0 := (loc_get hl).2.2
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt hv
   rw [hl0]
   have hct : t < m₁.clocks.size := by rw [hs.size, hcs]; exact ht
@@ -1352,12 +1359,12 @@ theorem Ok.load_noErr_native {m : Mem} {c : Nat} {ord : AtomicOrder} (hw : W.Ok 
   simp only [Bool.false_eq_true, ↓reduceIte] at ha' hl
   rw [ha] at ha'; cases ha'
   obtain ⟨h0, _, hval⟩ := hw.opts_native ht hcs rfl hl
-  have hne := readOpts_ne (li := li) h0
-  have hcnt : loadCount n ord nb W.ptr m = (readOpts m₁ li false).size := by
+  have hne := loadOpts_ne (li := li) (ord := ord) (rmw := false) h0
+  have hcnt : loadCount n ord nb W.ptr m = (loadOpts m₁ li ord false).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
+  have hc : c < (loadOpts m₁ li ord false).size := by rw [hcnt] at hcr; omega
   exact ⟨_, Array.getElem?_eq_getElem hc,
-    hval _ (readOpts_lt (Array.getElem?_eq_getElem hc))⟩
+    hval _ (loadOpts_lt (Array.getElem?_eq_getElem hc))⟩
 
 /-- All admitted RMW selectors and signed operations are error-free natively. -/
 theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
@@ -1372,7 +1379,7 @@ theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
   simp only [↓reduceIte] at ha' hl
   rw [haw] at ha'; cases ha'
   obtain ⟨h0, hchain, hval⟩ := hw.opts_native ht hcs rfl hl
-  have hro := readOpts_chain h0 hchain
+  have hro := loadOpts_chain (ord := ord) h0 hchain
   have hcnt : rmwCount n ord nb W.ptr m = 1 := by
     unfold rmwCount; rw [optCount_eq hp, hro]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
@@ -1383,20 +1390,20 @@ theorem Ok.rmw_noErr_native {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
 theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
     {exp new : BitVec n} (hw : W.Ok m A) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
-    (hcr : c < casCount n succ nb W.ptr exp m ∨ casCount n succ nb W.ptr exp m = 0 ∧ c = 0)
+    (hcr : c < casCount n succ fail nb W.ptr exp m ∨ casCount n succ fail nb W.ptr exp m = 0 ∧ c = 0)
     (e : Error) : ((cmpxchgAt c succ fail nb W.ptr exp new).run m).run ≠ some (.error e) := by
   obtain ⟨blk, _, haw, hnr, hloc⟩ := hw.prep_ok ht hA (k := .atomicRead) rfl
-  have hprep : ∀ e, ((casPrep n nb W.ptr exp).run m).run ≠ some (.error e) :=
+  have hprep : ∀ e, ((casPrep n succ fail nb W.ptr exp).run m).run ≠ some (.error e) :=
     casPrep_noErr haw hnr hloc
   refine cmpxchgAt_noErr hprep (fun li opts m₁ hp => ?_)
     (fun li opts m₁ hp e he => ?_) e
   · obtain ⟨b, blk', o, ha, _, hl, rfl⟩ := casPrep_ok hp
     rw [haw] at ha; cases ha
     obtain ⟨h0, _, hval⟩ := hw.opts_native ht hcs rfl hl
-    have hne := casOpts_ne (e := exp) (m := m₁) (li := li) h0
-    have hcnt : casCount n succ nb W.ptr exp m = (casOpts m₁ li exp).size := by
+    have hne := casOpts_ne (succ := succ) (fail := fail) (e := exp) (m := m₁) (li := li) h0
+    have hcnt : casCount n succ fail nb W.ptr exp m = (casOpts m₁ li succ fail exp).size := by
       unfold casCount; rw [optCount_eq hp]
-    have hc : c < (casOpts m₁ li exp).size := by rw [hcnt] at hcr; omega
+    have hc : c < (casOpts m₁ li succ fail exp).size := by rw [hcnt] at hcr; omega
     exact ⟨_, Array.getElem?_eq_getElem hc,
       hval _ (casOpts_pos (Array.getElem?_eq_getElem hc)).1⟩
   · obtain ⟨b, blk', o, ha, _, hl, _⟩ := casPrep_ok hp
@@ -1415,25 +1422,25 @@ theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
 theorem Ok.weakCas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
     {exp new : BitVec n} (hw : W.Ok m A) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
-    (hcr : c < weakCasCount n succ nb W.ptr exp m ∨
-      weakCasCount n succ nb W.ptr exp m = 0 ∧ c = 0)
+    (hcr : c < weakCasCount n succ fail nb W.ptr exp m ∨
+      weakCasCount n succ fail nb W.ptr exp m = 0 ∧ c = 0)
     (e : Error) : ((cmpxchgWeakAt c succ fail nb W.ptr exp new).run m).run ≠ some (.error e) := by
   obtain ⟨blk, _, haw, hnr, hloc⟩ := hw.prep_ok ht hA (k := .atomicRead) rfl
-  have hprep : ∀ e, ((weakCasPrep n nb W.ptr exp).run m).run ≠ some (.error e) :=
+  have hprep : ∀ e, ((weakCasPrep n succ fail nb W.ptr exp).run m).run ≠ some (.error e) :=
     weakCasPrep_noErr (casPrep_noErr haw hnr hloc)
   refine cmpxchgWeakAt_noErr hprep (fun li opts m₁ hp => ?_)
     (fun li opts m₁ hp e he => ?_) e
   · obtain ⟨b, blk', o, ha, _, hl, rfl⟩ := weakCasPrep_ok hp
     rw [haw] at ha; cases ha
     obtain ⟨h0, _, hval⟩ := hw.opts_native ht hcs rfl hl
-    have hne := casOpts_ne (e := exp) (m := m₁) (li := li) h0
+    have hne := casOpts_ne (succ := succ) (fail := fail) (e := exp) (m := m₁) (li := li) h0
     have hcnt := weakOptCount_eq (succ := succ) hp
-    have hsz : 0 < (weakCasOpts m₁ li exp (casOpts m₁ li exp)).size := by
+    have hsz : 0 < (weakCasOpts m₁ li fail exp (casOpts m₁ li succ fail exp)).size := by
       simp only [weakCasOpts_eq, Array.size_append, Array.size_map]
       omega
-    have hc : c < (weakCasOpts m₁ li exp (casOpts m₁ li exp)).size := by rw [hcnt] at hcr; omega
-    let choice := (weakCasOpts m₁ li exp (casOpts m₁ li exp))[c]
-    have hchoice : (weakCasOpts m₁ li exp (casOpts m₁ li exp))[c]? = some choice :=
+    have hc : c < (weakCasOpts m₁ li fail exp (casOpts m₁ li succ fail exp)).size := by rw [hcnt] at hcr; omega
+    let choice := (weakCasOpts m₁ li fail exp (casOpts m₁ li succ fail exp))[c]
+    have hchoice : (weakCasOpts m₁ li fail exp (casOpts m₁ li succ fail exp))[c]? = some choice :=
       Array.getElem?_eq_getElem hc
     obtain ⟨j, hread⟩ := weakCasOpts_read hchoice
     exact ⟨choice.1, choice.2, hchoice, hval _ (readOpts_lt hread)⟩
@@ -1864,9 +1871,9 @@ theorem atomicRmw_amap {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord 
   exact ⟨hs.nextMsg, hs.atomics⟩
 
 /-- A successful CAS records its write, then performs the actual newest-message RMW. -/
-theorem casRmw_amap {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
+theorem casRmw_amap {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
     {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
-    (hr : (casOpts m li expected)[c]? = some pos)
+    (hr : (casOpts m li succ fail expected)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
     (hc : m.current < m.clocks.size) (hb : ∃ blk, m.blocks[W.b]? = some blk)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none) (ord : AtomicOrder) :
@@ -1885,9 +1892,9 @@ theorem casRmw_amap {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
 
 /-- A successful CAS records its actual write and performs a native newest-message RMW.
 The non-constant block is supplied by the valid source word, not a client admission. -/
-theorem casRmw_fstep {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
+theorem casRmw_fstep {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
     {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
-    (hr : (casOpts m li expected)[c]? = some pos)
+    (hr : (casOpts m li succ fail expected)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
     (hc : m.current < m.clocks.size)
     (hb : ∃ blk, m.blocks[W.b]? = some blk ∧ blk.kind ≠ .constGlobal)
@@ -1910,9 +1917,9 @@ theorem casRmw_fstep {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
     (hs.cur hc) (rec_recordAt rfl hc) ⟨blk, hb⟩ hoff ord new)
 
 /-- A successful CAS preserves the resource rest through its actual write record and RMW. -/
-theorem casRmw_rest {m : Mem} {li c pos : Nat} {l : ALoc} {blk : Block}
+theorem casRmw_rest {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {blk : Block}
     {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
-    (hr : (casOpts m li expected)[c]? = some pos)
+    (hr : (casOpts m li succ fail expected)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
     (hc : m.current < m.clocks.size) (hb : m.blocks[W.b]? = some blk)
     (hlive : blk.live = true) (hsize : W.o + nb ≤ blk.bytes.size)
@@ -2067,7 +2074,8 @@ theorem actualRun_fstep {m m' : Mem} {hF : Heap} (hw : W.Ok m A)
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead) :
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
+    (h4 : 4 ≤ nb := by decide) :
     FStepIn hF m m' := by
   rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
     ⟨c, succ, fail, expected, new, r, hr⟩ |
@@ -2077,7 +2085,8 @@ theorem actualRun_fstep {m m' : Mem} {hF : Heap} (hw : W.Ok m A)
   · exact cmpxchg_fstep hw hc hoff hr
   · exact cmpxchgWeak_fstep hw hc hoff hr
   · rw [hr]
-    exact record_fstep (k := .atomicRead) hw hc hoff
+    exact (record_fstep (k := .atomicRead) hw hc hoff).trans
+      (.kernelCompare fun x h1 h2 => hoff x h1 (by omega))
 
 /-- **An actual primitive run at the word keeps the word** for a live set of the stepping thread:
 an op of a live thread does not race. -/
@@ -2098,7 +2107,7 @@ theorem actualRun_ok {m m' : Mem} (hw : W.Ok m A) (ht : m.current < m.threads.si
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead) :
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
     W.Ok m' A := by
   rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
     ⟨c, succ, fail, expected, new, r, hr⟩ |
@@ -2129,7 +2138,7 @@ theorem actualRun_okOf {m m' : Mem} {B : ThreadId → Prop} (hw : W.Ok m (· = m
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead) :
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
     W.Ok m' B :=
   (actualRun_ok (hB.union hw) ht (.inr rfl) hcs hop).anti fun _ => .inl
 
@@ -2218,6 +2227,7 @@ theorem atomicLoad_seen {m m' : Mem} {c : Nat} {ord : AtomicOrder} {v : BitVec n
   cases hacc
   obtain ⟨l, hl, _, _, _, hf₁, he, hn, hc⟩ := prepare_seen hw hf rfl hp
   rw [(loc_get hl).2.2]
+  obtain ⟨_, hr⟩ := loadOpts_read hr
   obtain ⟨hf', hm⟩ := loadM_read_seen hl hf₁ hr ord
   refine ⟨hf', fun u => by rw [← he u]; exact hm u, ?_, (loadM_current _ _ _ _).trans hc⟩
   exact Nat.le_trans hn (by unfold loadM; split <;> exact Nat.le_refl _)
@@ -2237,7 +2247,7 @@ theorem atomicLoad_read_seen {m m' : Mem} {c : Nat} {ord : AtomicOrder} {v : Bit
   rw [W.sz_eq] at hp
   cases hacc
   obtain ⟨l, hl, _, _, _, hf₁, _, _, hc⟩ := prepare_seen hw hf rfl hp
-  have hj := readOpts_lt hr
+  have hj := loadOpts_lt hr
   rw [(loc_get hl).2.2] at hj hv ⊢
   refine ⟨pos, ?_⟩
   rw [← hc]
@@ -2361,7 +2371,7 @@ theorem rmwM_seen_last {m : Mem} {i pos : Nat} {l : ALoc} (hl : W.Loc m i l)
 /-- An RMW's actual read choice in a chain selects its newest message. -/
 theorem rmwM_read_seen {m : Mem} {i c pos : Nat} {l : ALoc} (hl : W.Loc m i l)
     (hf : W.Fresh m) (h0 : 0 < l.msgs.size) (hc : l.Chain)
-    (hr : (readOpts m i true)[c]? = some pos) (ord : AtomicOrder) (new : BitVec n) :
+    {ord : AtomicOrder} (hr : (loadOpts m i ord true)[c]? = some pos) (new : BitVec n) :
     W.Fresh (rmwM m i pos ord (l.msgs[pos]!) new) ∧
       ∀ u, W.ownPos m u ≤ W.ownPos (rmwM m i pos ord (l.msgs[pos]!) new) u := by
   have hp : pos + 1 = l.msgs.size := by
@@ -2409,9 +2419,9 @@ theorem atomicRmw_write_seen {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
 
 /-- Success of a CAS uses the newest message of a chain. Recording its write does not change
 the floors or freshness before the RMW. -/
-theorem casRmw_seen {m : Mem} {i c pos : Nat} {l : ALoc} {expected new : BitVec n}
+theorem casRmw_seen {succ fail : AtomicOrder} {m : Mem} {i c pos : Nat} {l : ALoc} {expected new : BitVec n}
     (hl : W.Loc m i l) (hf : W.Fresh m) (hc : l.Chain)
-    (hr : (casOpts m i expected)[c]? = some pos)
+    (hr : (casOpts m i succ fail expected)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[i]!).msgs[pos]!).bytes).run = some (.ok expected))
     (ord : AtomicOrder) :
     W.Fresh (rmwM (m.recordAt W.b W.o nb .atomicWrite) i pos ord (l.msgs[pos]!) new) ∧
@@ -3305,7 +3315,7 @@ theorem actualRun_rest {m m' : Mem} (hw : W.Ok m A)
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead) :
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o) :
     Zig.RestStep W.In m m' := by
   rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
     ⟨c, succ, fail, expected, new, r, hr⟩ |
@@ -3334,7 +3344,7 @@ theorem actualRun_fpAt {m m' : Mem} (hw : W.Ok m A)
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead)
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
     {e : FootprintEntry} (he : e ∈ m'.footprint) :
     e ∈ m.footprint ∨ (e.block = W.b ∧ e.off = W.o ∧ e.len = nb) := by
   rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
@@ -3378,7 +3388,7 @@ theorem actualRun_fpWrite {m m' : Mem} (hw : W.Ok m A) (ht : m.current < m.threa
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead)
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
     {e : FootprintEntry} (he : e ∈ m'.footprint) (hk : e.kind.isWrite = true) :
     e ∈ m.footprint ∨ ∃ x, W.hist m' = (W.hist m).push x := by
   have hread : e ∈ m.footprint ∨ e.kind = .atomicRead → e ∈ m.footprint := fun h =>
@@ -3442,7 +3452,7 @@ theorem actualRun_block {m m' : Mem} (hw : W.Ok m A)
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead)
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
     {b : BlockId} {blk : Block} (hb : m.blocks[b]? = some blk) :
     ∃ blk', m'.blocks[b]? = some blk' ∧ blk'.live = blk.live ∧
       blk'.bytes.size = blk.bytes.size ∧ blk'.kind = blk.kind := by
@@ -3474,7 +3484,7 @@ theorem actualRun_lockLoc {m m' : Mem} (hw : W.Ok m A)
           (r : Option (BitVec n)),
         ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
           some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead)
+      m' = (m.recordAt W.b W.o nb .atomicRead).kernelCompare W.b W.o)
     {L : Zig.LockWord} (hap : W.ApartL L) {i : Nat} {l : ALoc} (hl : L.Loc m i l) :
     L.Loc m' i l := by
   rcases hop with ⟨c, ord, v, hr⟩ | ⟨c, op, signed, ord, v, old, hr⟩ |
@@ -3547,7 +3557,7 @@ theorem Ok.futexWait_native {m m' : Mem} {t : ThreadId} {e : BitVec 32} {sh b : 
     (m.woken.contains m.current = true ∧ b = false ∧
       m' = { m with woken := m.woken.erase m.current }) ∨
     (m.woken.contains m.current = false ∧ ∃ M, W.Ok M A ∧
-      M = m.recordAt W.b W.o 4 .atomicRead ∧ W.hist M = W.hist m ∧
+      M = m.futexCompare W.b W.o ∧ W.hist M = W.hist m ∧
       M.blocks = m.blocks ∧
       ((W.Holds m e ∧ b = true ∧
           m' = { M with waiters := M.waiters.push (t, m.wordKey W.b W.o sh) }) ∨

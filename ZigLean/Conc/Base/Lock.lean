@@ -236,7 +236,8 @@ theorem fork_eq {m m' : Mem} {t c : ThreadId} {gt : Bool}
     c = m.threads.size ∧ m' = { m with
       current := t,
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-      threads := m.threads.push { spawner := t, joined := false, gated := gt } } := by
+      threads := m.threads.push { spawner := t, joined := false, gated := gt },
+      scOff := if m.onSc t then m.scOff else m.scOff.push m.threads.size } := by
   rw [Proto.forkWith_run] at hf
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf
   obtain ⟨rfl, rfl⟩ := hf
@@ -299,13 +300,14 @@ theorem joinedB_join {m m' : Mem} {t u : ThreadId} (hu0 : u ≠ 0)
 
 /-- **The memory after a join by `t`**: the current thread is `t`, the clocks grew, and there are
 as many threads; the blocks, the atomic locations, the record of accesses and the futex queue
-stay. -/
+stay. Only `t` may leave the SC order. -/
 theorem join_mem {m m' : Mem} {t u : ThreadId}
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
-    ∃ cs ts, m' = { m with current := t, clocks := cs, threads := ts } ∧
-      ts.size = m.threads.size ∧ ∀ w : Nat, VClock.le (m.clocks[w]!) (cs[w]!) = true := by
+    ∃ cs ts so, m' = { m with current := t, clocks := cs, threads := ts, scOff := so } ∧
+      ts.size = m.threads.size ∧ (∀ w : Nat, VClock.le (m.clocks[w]!) (cs[w]!) = true) ∧
+      ∀ w, w ≠ t → m'.onSc w = m.onSc w := by
   obtain ⟨rec, -, -, rfl⟩ := Proto.join_eq hj
-  refine ⟨_, _, rfl, by simp, fun w => ?_⟩
+  refine ⟨_, _, _, rfl, by simp, fun w => ?_, Mem.onSc_scOffIf (m := { m with current := t }) rfl⟩
   show VClock.le (m.clocks[w]!) ((m.clocks.set! t _)[w]!) = true
   rw [Proto.getElem!_set!_ite]
   split

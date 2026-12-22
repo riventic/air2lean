@@ -772,6 +772,39 @@ def Mem.scOffIf (m : Mem) (b : Bool) : Array ThreadId :=
 /-- The current thread leaves the SC order if `b`; nothing else changes. -/
 def Mem.leaveSc (m : Mem) (b : Bool) : Mem := { m with scOff := m.scOffIf b }
 
+section
+
+variable (m : Mem) (b : Bool)
+
+@[simp] theorem Mem.leaveSc_blocks : (m.leaveSc b).blocks = m.blocks := rfl
+@[simp] theorem Mem.leaveSc_place : (m.leaveSc b).place = m.place := rfl
+@[simp] theorem Mem.leaveSc_allocs : (m.leaveSc b).allocs = m.allocs := rfl
+@[simp] theorem Mem.leaveSc_failAt : (m.leaveSc b).failAt = m.failAt := rfl
+@[simp] theorem Mem.leaveSc_allocPolicy : (m.leaveSc b).allocPolicy = m.allocPolicy := rfl
+@[simp] theorem Mem.leaveSc_current : (m.leaveSc b).current = m.current := rfl
+@[simp] theorem Mem.leaveSc_clocks : (m.leaveSc b).clocks = m.clocks := rfl
+@[simp] theorem Mem.leaveSc_threads : (m.leaveSc b).threads = m.threads := rfl
+@[simp] theorem Mem.leaveSc_footprint : (m.leaveSc b).footprint = m.footprint := rfl
+@[simp] theorem Mem.leaveSc_atomics : (m.leaveSc b).atomics = m.atomics := rfl
+@[simp] theorem Mem.leaveSc_seen : (m.leaveSc b).seen = m.seen := rfl
+@[simp] theorem Mem.leaveSc_nextMsg : (m.leaveSc b).nextMsg = m.nextMsg := rfl
+@[simp] theorem Mem.leaveSc_waiters : (m.leaveSc b).waiters = m.waiters := rfl
+@[simp] theorem Mem.leaveSc_woken : (m.leaveSc b).woken = m.woken := rfl
+@[simp] theorem Mem.leaveSc_groups : (m.leaveSc b).groups = m.groups := rfl
+@[simp] theorem Mem.leaveSc_spawnLimit : (m.leaveSc b).spawnLimit = m.spawnLimit := rfl
+@[simp] theorem Mem.leaveSc_cancels : (m.leaveSc b).cancels = m.cancels := rfl
+@[simp] theorem Mem.leaveSc_dev : (m.leaveSc b).dev = m.dev := rfl
+@[simp] theorem Mem.leaveSc_host : (m.leaveSc b).host = m.host := rfl
+@[simp] theorem Mem.leaveSc_stacks : (m.leaveSc b).stacks = m.stacks := rfl
+@[simp] theorem Mem.leaveSc_noalias : (m.leaveSc b).noalias = m.noalias := rfl
+@[simp] theorem Mem.leaveSc_arbitrary : (m.leaveSc b).arbitrary = m.arbitrary := rfl
+@[simp] theorem Mem.leaveSc_arbitraryNext : (m.leaveSc b).arbitraryNext = m.arbitraryNext := rfl
+@[simp] theorem Mem.leaveSc_os : (m.leaveSc b).os = m.os := rfl
+@[simp] theorem Mem.leaveSc_compared : (m.leaveSc b).compared = m.compared := rfl
+@[simp] theorem Mem.leaveSc_ticks : (m.leaveSc b).ticks = m.ticks := rfl
+
+end
+
 /-- An access of the kind `kind` to the `n` bytes at offset `o` of block `b` is an atomic write of
 bytes in which another thread compared a futex word (`Mem.compared`). The compare read an older
 value, and that edge is not in the SC order: the writer leaves it. -/

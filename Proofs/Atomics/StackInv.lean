@@ -943,7 +943,7 @@ theorem step_cas {G : ThreadId → Gh} {m m' : Mem} {c u : Nat} {h : BitVec 32}
     exact ⟨by rw [loadM_current]; exact hcur.trans hc, hthr,
       .inr ⟨_, rfl, hiM.grow (growsAt_loadM _ _ _ mr.current) hact'⟩⟩
 
-theorem cas_noErr {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (hi : Inv G m)
+theorem cas_noErr {succ fail : AtomicOrder} {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (hi : Inv G m)
     (hu : u = 1 ∨ u = 2) (hg : G u = .cas h) (hc : m.current = u)
     (hcr : c < weakCasCount 32 .release 4 sPtr h m ∨ weakCasCount 32 .release 4 sPtr h m = 0 ∧ c = 0)
     (e : Error) :
@@ -965,16 +965,16 @@ theorem cas_noErr {G : ThreadId → Gh} {m : Mem} {c u : Nat} {h : BitVec 32} (h
     have hl0 : ({ m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
     let prepared : Mem := { m.recordAt 0 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k }
     have hcount := weakOptCount_eq (succ := .release) hp
-    have hne : 0 < (weakCasOpts prepared 0 h (casOpts prepared 0 h)).size := by
+    have hne : 0 < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size := by
       have hs := casOpts_ne (e := h) (m := prepared) (li := 0) (by rw [hl0]; exact hfl.pos)
       simp only [weakCasOpts_eq, Array.size_append, Array.size_map]
       omega
     rw [hcount] at hcr
-    change c < (weakCasOpts prepared 0 h (casOpts prepared 0 h)).size ∨
-      (weakCasOpts prepared 0 h (casOpts prepared 0 h)).size = 0 ∧ c = 0 at hcr
-    have hc' : c < (weakCasOpts prepared 0 h (casOpts prepared 0 h)).size := by omega
-    let choice := (weakCasOpts prepared 0 h (casOpts prepared 0 h))[c]
-    have hchoice : (weakCasOpts prepared 0 h (casOpts prepared 0 h))[c]? = some choice :=
+    change c < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size ∨
+      (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size = 0 ∧ c = 0 at hcr
+    have hc' : c < (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h)).size := by omega
+    let choice := (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h))[c]
+    have hchoice : (weakCasOpts prepared 0 fail h (casOpts prepared 0 succ fail h))[c]? = some choice :=
       Array.getElem?_eq_getElem hc'
     obtain ⟨j, hread⟩ := weakCasOpts_read hchoice
     refine ⟨choice.1, choice.2, hchoice, ?_⟩

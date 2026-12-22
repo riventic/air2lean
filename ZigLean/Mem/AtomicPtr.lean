@@ -70,9 +70,7 @@ def atomicLoadPtrAt (α : Type) [Enc α] (c : Nat) (ord : AtomicOrder) (align : 
   let (li, opts) ← loadPrep 64 ord align p false
   let some pos := opts[c]? | throw .illegal
   let msg := (← get).atomics[li]!.msgs[pos]!
-  observe li msg.id
-  leaveScIf ((← get).weakRead ord msg)
-  if ord.isAcq then acquireClock msg.relClock
+  readMsg li ord msg
   StateT.lift (Enc.decode msg.bytes)
 
 /-- `atomic_store_*` of a pointer: place `c` of `storeCount 64`. The message holds the pointer's
@@ -133,9 +131,7 @@ def casPtrFinish (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (li pos : Nat
     rmwWriteBytes li pos succ rd (Enc.encode new)
     pure none
   else
-    observe li rd.id
-    leaveScIf ((← get).weakRead fail rd)
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-- `cmpxchg_strong` of a pointer: option `c` of `casPtrCount`. `none` on success, `some` of the

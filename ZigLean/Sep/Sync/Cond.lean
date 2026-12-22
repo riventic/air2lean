@@ -107,7 +107,7 @@ inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
             (r : Option (BitVec 32)),
           ((cmpxchgWeakAt c succ fail 4 W.ptr expected new).run { m with current := t }).run =
             some (.ok (r, m'))) ∨
-        m' = ({ m with current := t } : Mem).recordAt W.b W.o 4 .atomicRead) →
+        m' = ({ m with current := t } : Mem).futexCompare W.b W.o) →
       m.clocks.size = m.threads.size →
       (W.hist m' = W.hist m ∨ ∃ (ord : AtomicOrder) (v : BitVec 32),
         W.hist m' = (W.hist m).push
@@ -115,7 +115,7 @@ inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
       MStep W t m m'
   | sleep {M : Mem} : C.Ep.Ok { m with current := t } (· = t) →
       t < m.clocks.size →
-      M = ({ m with current := t } : Mem).recordAt C.Ep.b C.Ep.o 4 .atomicRead →
+      M = ({ m with current := t } : Mem).futexCompare C.Ep.b C.Ep.o →
       C.Ep.hist M = C.Ep.hist m → m.clocks.size = m.threads.size →
       MStep W t m { M with waiters := M.waiters.push (t, C.Ep.key m) }
   | woken : MStep W t m { m with current := t, woken := m.woken.erase t }
@@ -347,7 +347,7 @@ theorem clocks (hs : C.MStep W t m m') (u : Nat) :
     exact hs.clock u
   | @sleep M hw hc hr _ _ =>
     subst M
-    exact (Word.record_fstep (hF := fun _ => none) (k := .atomicRead)
+    exact (Word.compare_fstep (hF := fun _ => none)
       hw hc (fun _ _ _ => rfl)).clock u
   | wake c cs h => rw [Proto.modify_ok h]; exact VClock.le_refl _
   | _ => exact VClock.le_refl _
@@ -362,7 +362,7 @@ theorem others (hs : C.MStep W t m m') {u : Nat} (hu : u ≠ t) :
     exact hs.others u hu
   | @sleep M hw hc hr _ _ =>
     subst M
-    exact (Word.record_fstep (hF := fun _ => none) (k := .atomicRead)
+    exact (Word.compare_fstep (hF := fun _ => none)
       hw hc (fun _ _ _ => rfl)).others u hu
   | wake c cs h => rw [Proto.modify_ok h]
   | _ => rfl
@@ -523,7 +523,7 @@ theorem word_rmw {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m'
             FStepIn hF { m with current := t } M := by
           intro hF hoff
           rw [hr]
-          exact Word.record_fstep (k := .atomicRead) hw hc hoff
+          exact Word.compare_fstep hw hc hoff
         have hcells : ∀ l, ¬ C.Ep.In l →
             M.heap l = ({ m with current := t } : Mem).heap l :=
           fun l _ => by rw [hr]; rfl
@@ -570,7 +570,7 @@ theorem mstep_op {W : Word 32 4} {A : ThreadId → Prop} {m₁ m' : Mem} (hc : m
             (r : Option (BitVec 32)),
           ((cmpxchgWeakAt c succ fail 4 W.ptr expected new).run m₁).run =
             some (.ok (r, m'))) ∨
-        m' = (m₁ : Mem).recordAt W.b W.o 4 .atomicRead)) (hcs : m₁.clocks.size = m₁.threads.size)
+        m' = m₁.futexCompare W.b W.o)) (hcs : m₁.clocks.size = m₁.threads.size)
     (hh : W.hist m' = W.hist m₁ ∨ ∃ (ord : AtomicOrder) (v : BitVec 32),
       W.hist m' = (W.hist m₁).push (Word.rmwEnt m' t ord (W.hist m₁)[(W.hist m₁).size - 1]! v)) :
     C.MStep W t m₁ m' :=
@@ -1645,7 +1645,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
       L.WInv (L.pl G₁) m₁ → (∀ l, C.Ep.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       C.Ep.Ok { m₁ with current := t } (fun u => C.Live L (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt C.Ep.b C.Ep.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare C.Ep.b C.Ep.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       C.Ep.hist M = C.Ep.hist m₁ → C.Ep.Ok M (fun u => C.Live L (G₁ u)) → M.blocks = m₁.blocks →
       C.Ep.Holds m₁ e →
@@ -1656,7 +1656,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (C.Ep.Ok { m₁ with current := t } (fun u => C.Live L (G₁ u)) ∧ t < m₁.clocks.size ∧
-        M = ({ m₁ with current := t } : Mem).recordAt C.Ep.b C.Ep.o 4 .atomicRead ∧
+        M = ({ m₁ with current := t } : Mem).futexCompare C.Ep.b C.Ep.o ∧
         C.Ep.hist M = C.Ep.hist m₁ ∧ C.Ep.Ok M (fun u => C.Live L (G₁ u)) ∧
         M.blocks = m₁.blocks)) →
       U (upd G₁ t (C.set g (afterWait i jr e))) (rsum (C.Ep.cellsR m₁) rY) M) := by

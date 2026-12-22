@@ -673,6 +673,24 @@ structure FStepIn (hF : Heap) (m m' : Mem) (hR : Heap := Heap.empty) : Prop wher
   const : ∀ b, b < m.blocks.size → m'.IsConst b → m.IsConst b
   /-- The messages stay covered, relative to any record in front (`Mem.MsgCov`). -/
   cov : ∀ F, (m.withFp F).MsgCov → (m'.withFp F).MsgCov
+  /-- Only the thread itself leaves the SC order (`Mem.leaveSc`): another one that is on it stays
+  on it. -/
+  scOthers : ∀ u, u ≠ m.current → m'.onSc u = m.onSc u := by exact fun _ _ => rfl
+  /-- A futex word that the step compares (`Mem.kernelCompare`) has no byte of the frame. So a
+  thread's writes of words that it owns stay on the SC order (`Mem.writesCompared`). -/
+  compared : ∀ c ∈ m'.compared, c ∈ m.compared ∨
+    (c.1 = m.current ∧ ∀ x, c.2.2 ≤ x → x < c.2.2 + 4 → hF (c.2.1, x) = none) := by
+      exact fun _ h => .inl h
+
+/-- Leaving the SC order concerns only the current thread. -/
+theorem Mem.onSc_scOffIf {m m' : Mem} {b : Bool} (h : m'.scOff = m.scOffIf b) (u : ThreadId)
+    (hu : u ≠ m.current) : m'.onSc u = m.onSc u := by
+  unfold Mem.onSc
+  rw [h]
+  unfold Mem.scOffIf
+  split
+  · simp [Array.contains_push, hu]
+  · rfl
 
 /-- No block disappears. -/
 theorem FStepIn.blocks {hF hR : Heap} {m m' : Mem} (hs : FStepIn hF m m' hR) :
@@ -1113,7 +1131,11 @@ theorem FStepIn.of_same (hcov : ∀ F, (m.withFp F).MsgCov → (m'.withFp F).Msg
     (hg : m'.groups = m.groups := by rfl) (hcl : m'.clocks = m.clocks := by rfl)
     (hb : m'.blocks = m.blocks := by rfl) (ha : m'.atomics = m.atomics := by rfl)
     (hs : m'.seen = m.seen := by rfl) (hn : m'.nextMsg = m.nextMsg := by rfl)
-    (hfp : m'.footprint = m.footprint := by rfl) :
+    (hfp : m'.footprint = m.footprint := by rfl)
+    (hsc : ∀ u, u ≠ m.current → m'.onSc u = m.onSc u := by exact fun _ _ => rfl)
+    (hcm : ∀ c ∈ m'.compared, c ∈ m.compared ∨
+      (c.1 = m.current ∧ ∀ x, c.2.2 ≤ x → x < c.2.2 + 4 → hF (c.2.1, x) = none) := by
+        exact fun _ h => .inl h) :
     FStepIn hF m m' hR where
   current := hc
   threads := ht
@@ -1130,6 +1152,8 @@ theorem FStepIn.of_same (hcov : ∀ F, (m.withFp F).MsgCov → (m'.withFp F).Msg
   fpc e he := .inl ⟨e, hfp ▸ he, .refl e⟩
   const _ _ h := by unfold Mem.IsConst at h ⊢; rwa [hb] at h
   cov := hcov
+  scOthers := hsc
+  compared := hcm
 
 theorem FStepIn.refl (m : Mem) (hF : Heap) : FStepIn hF m m hR where
   current := rfl
@@ -1165,7 +1189,10 @@ theorem FStepIn.trans (h₁ : FStepIn hF m m' hR) (h₂ : FStepIn hF m' m'' hR) 
     h₁.addrs.trans h₂.addrs, Nat.le_trans h₁.nextMsg h₂.nextMsg,
     ⟨_, ha.trans ha' h₁.current⟩, fun e he => ?_, fun e he => ?_,
     fun b hb hc => h₁.const b hb (h₂.const b (Nat.lt_of_lt_of_le hb h₁.blocks) hc),
-    fun F h => h₂.cov F (h₁.cov F h)⟩
+    fun F h => h₂.cov F (h₁.cov F h),
+    fun u hu => (h₂.scOthers u (h₁.current ▸ hu)).trans (h₁.scOthers u hu),
+    fun c hc => (h₂.compared c hc).elim (h₁.compared c)
+      fun ⟨ht, ho⟩ => .inr ⟨ht.trans h₁.current, ho⟩⟩
   · rcases h₂.fp e he with ⟨e₁, he₁, hn⟩ | ⟨ht, hnt, hb, hw⟩
     · rcases h₁.fp e₁ he₁ with ⟨e₀, he₀, hn'⟩ | ⟨ht, hnt, hb, hw⟩
       · exact .inl ⟨e₀, he₀, hn.trans hn'⟩
@@ -1188,7 +1215,11 @@ theorem FStepIn.weakenR (hs : FStepIn hF m m' hR) (hsub : ∀ l, hF' l ≠ none 
   { hs with
     atomics := let ⟨σ, ha⟩ := hs.atomics; ⟨σ, ha.weaken hsub⟩
     fp := fun e he => (hs.fp e he).imp id fun ⟨ht, hnt, hb, hw⟩ =>
-      ⟨ht, hnt.weaken hsub hRs, hb, hw⟩ }
+      ⟨ht, hnt.weaken hsub hRs, hb, hw⟩
+    compared := fun c hc => (hs.compared c hc).imp_right fun ⟨ht, ho⟩ => ⟨ht, fun x h1 h2 => by
+      cases e : hF' (c.2.1, x) with
+      | none => rfl
+      | some _ => exact absurd (ho x h1 h2) (hsub _ (by simp [e]))⟩ }
 
 theorem FStepIn.weaken (hs : FStepIn hF m m' hR) (hsub : ∀ l, hF' l ≠ none → hF l ≠ none) :
     FStepIn hF' m m' hR :=
@@ -1383,6 +1414,7 @@ theorem FStepIn.recordAt_reads {b : BlockId} {off len : Nat} {kind : AccessKind}
   const _ _ h := h
   cov := Mem.MsgCov.keepFp (fun _ hl _ => hl) (fun _ _ _ h => h) fun _ he => by
     simp only [Mem.recordAt, Array.mem_push]; exact .inl he
+  scOthers := Mem.onSc_scOffIf rfl
 
 /-- A recorded access by the current thread that touches no byte of `hF` and writes no `const`
 global. -/
@@ -1487,7 +1519,8 @@ theorem FStepIn.ofAMap {σ : Nat → Option Nat} (ha : AMap hF m m' σ) (hn : m.
     (congrArg Mem.groups he).trans rfl, by rw [hcl], fun u _ => by rw [hcl],
     by rw [hcl]; exact VClock.le_refl _, .of_blocks hbl, hn, ⟨σ, ha⟩,
     fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩, fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩,
-    fun b _ hc => ?_, hcov⟩
+    fun b _ hc => ?_, hcov, fun u _ => by unfold Mem.onSc; rw [congrArg Mem.scOff he],
+    fun c hc => .inl (((congrArg Mem.compared he).trans rfl : m'.compared = m.compared) ▸ hc)⟩
   obtain ⟨blk, h1, h2⟩ := hc
   exact ⟨blk, hbl ▸ h1, h2⟩
 
@@ -1671,6 +1704,16 @@ theorem FStepIn.acq (hc : m.current < m.clocks.size) (c : VClock) :
   const _ _ h := h
   cov _ h := h
 
+/-- The current thread leaves the SC order. -/
+theorem FStepIn.leaveSc (b : Bool) : FStepIn hF m (m.leaveSc b) hR :=
+  .of_same (fun _ h => h) (hsc := Mem.onSc_scOffIf rfl)
+
+/-- The kernel's compare of a futex word that has no byte of the frame. -/
+theorem FStepIn.kernelCompare {b : BlockId} {o : Nat}
+    (hoff : ∀ x, o ≤ x → x < o + 4 → hF (b, x) = none) : FStepIn hF m (m.kernelCompare b o) hR :=
+  .of_same (fun _ h => h) (hsc := Mem.onSc_scOffIf rfl)
+    (hcm := fun _ hc => (Array.mem_push.mp hc).imp_right fun h => by subst h; exact ⟨rfl, hoff⟩)
+
 /-- An atomic read of a message (`atomicLoadAt` after `loadPrep`). -/
 theorem FStepIn.loadM (hc : m.current < m.clocks.size) {li : Nat} (ord : AtomicOrder) (msg : Msg)
     (hnot : ¬ (m.atomics[li]!).In hF) :
@@ -1678,8 +1721,9 @@ theorem FStepIn.loadM (hc : m.current < m.clocks.size) {li : Nat} (ord : AtomicO
   unfold Conc.Proto.loadM
   dsimp only
   split
-  · exact (FStepIn.observe msg.id hnot).trans (FStepIn.acq (m := observeM m li msg.id) hc _)
-  · exact FStepIn.observe msg.id hnot
+  · exact ((FStepIn.observe msg.id hnot).trans (.leaveSc _)).trans
+      (FStepIn.acq (m := (observeM m li msg.id).leaveSc _) hc _)
+  · exact (FStepIn.observe msg.id hnot).trans (.leaveSc _)
 
 /-- A message at the end of a location with a byte that is not the frame's: the location gets
 it, and the block its bytes. -/
@@ -1745,11 +1789,11 @@ theorem FStepIn.rmwMB {li pos : Nat} {blk : Block} {e : FootprintEntry} (ord : A
     exact (hs.trans (FStepIn.insertLast (by rw [ha, hbl]; exact hb) hnot'
       hm)).trans (FStepIn.observe _ ((not_congr insertM_in).mpr hnot'))
   split
-  · refine key _ (FStepIn.acq hc _) rfl rfl rfl (.inr ?_)
+  · refine key _ ((FStepIn.leaveSc _).trans (FStepIn.acq (m := m.leaveSc _) hc _)) rfl rfl rfl (.inr ?_)
     show (m.clocks.set! m.current (VClock.merge (m.clocks[m.current]!) rd.relClock))[m.current]! =
       VClock.merge e.clock rd.relClock
     rw [Array.getElem!_set!_self _ _ _ hc, hec]
-  · exact key _ (FStepIn.refl m hF) rfl rfl rfl (.inl hec.symm)
+  · exact key _ (FStepIn.leaveSc _) rfl rfl rfl (.inl hec.symm)
 
 /-- `FStepIn.rmwMB` for an integer RMW. -/
 theorem FStepIn.rmwM {n : Nat} {li pos : Nat} {blk : Block} {e : FootprintEntry} (ord : AtomicOrder)

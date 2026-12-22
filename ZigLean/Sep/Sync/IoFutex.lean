@@ -129,7 +129,7 @@ structure IoFutexImpl (Tgt : Type) where
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
@@ -138,7 +138,7 @@ structure IoFutexImpl (Tgt : Type) where
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
     A g → A (L.set g .away rnil) →

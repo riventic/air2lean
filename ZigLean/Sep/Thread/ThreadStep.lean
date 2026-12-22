@@ -89,6 +89,8 @@ theorem _root_.Zig.FStepIn.withFp {hF hR : Heap} {m m₀ : Mem} (hs : FStepIn hF
     have e2 : (m₀.withFp m.footprint).withFp F = m₀.withFp (F ++ m.footprint) := by
       simp [Mem.withFp, Array.append_assoc]
     rw [e2]; exact hs.cov _ (e1 ▸ h)
+  scOthers := hs.scOthers
+  compared := hs.compared
 
 /-- **A byte that comes alive is the thread's**: a byte of a block of `m` that is live in `m'`
 but not in `m` has only recorded accesses that happened before the thread's clock in `m'`. A
@@ -412,6 +414,7 @@ theorem _root_.Zig.Mem.recordAt_withFp (m₀ : Mem) (F : Array FootprintEntry) (
     (k : AccessKind) : (m₀.withFp F).recordAt b o n k = (m₀.recordAt b o n k).withFp F := by
   simp only [Mem.recordAt, Mem.withFp]
   rw [Array.push_eq_append, Array.push_eq_append, Array.append_assoc]
+  rfl
 
 /-- A recorded access that races in neither memory. -/
 theorem recordAccess {b o n : Nat} {k : AccessKind} (h₀ : NoRace m₀ b o n k)

@@ -566,7 +566,8 @@ theorem val_of {m : Mem} {i : Nat} {l : ALoc} (hl : W.Loc m i l) {j : Nat} (hj :
 theorem loadM_others (m : Mem) (li : Nat) (ord : AtomicOrder) (msg : Msg) {u : Nat}
     (hu : u ≠ m.current) : (loadM m li ord msg).clocks[u]! = m.clocks[u]! := by
   unfold loadM; split
-  · simp only [acqM, observeM]; rw [Proto.getElem!_set!_ite, if_neg (fun h => hu h.1)]
+  · simp only [acqM, observeM, Mem.leaveSc_clocks]
+    rw [Proto.getElem!_set!_ite, if_neg (fun h => hu h.1)]
   · rfl
 
 /-- The floor property of a read of write `j`: each write that happened before the reader is
@@ -575,7 +576,7 @@ def Floor (h : Array Entry) (c : VClock) (j : Nat) : Prop :=
   ∀ k < h.size, VClock.le h[k]!.clock c = true → k ≤ j
 
 /-- A `cmpxchg` option is at least the floor. -/
-theorem casOpts_floor {m : Mem} {li c pos : Nat} {e : BitVec n} (h : (casOpts m li e)[c]? = some pos) :
+theorem casOpts_floor {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {e : BitVec n} (h : (casOpts m li succ fail e)[c]? = some pos) :
     floorPos m li ≤ pos := by
   have hm := Array.mem_of_getElem? h
   unfold casOpts at hm
@@ -630,11 +631,11 @@ theorem Ok.load_noErr {m : Mem} {c : Nat} {ord : AtomicOrder} (hw : W.Ok m A)
   simp only [Bool.false_eq_true, ↓reduceIte] at ha' hl
   rw [ha] at ha'; cases ha'
   obtain ⟨h0, -, hval⟩ := hw.opts ht hcs rfl hl
-  have hne := readOpts_ne (li := li) h0
-  have hcnt : loadCount n ord nb W.ptr m = (readOpts m₁ li false).size := by
+  have hne := loadOpts_ne (li := li) (ord := ord) (rmw := false) h0
+  have hcnt : loadCount n ord nb W.ptr m = (loadOpts m₁ li ord false).size := by
     unfold loadCount; rw [optCount_eq hp]
-  have hc : c < (readOpts m₁ li false).size := by rw [hcnt] at hcr; omega
-  exact ⟨_, Array.getElem?_eq_getElem hc, hval _ (readOpts_lt (Array.getElem?_eq_getElem hc))⟩
+  have hc : c < (loadOpts m₁ li ord false).size := by rw [hcnt] at hcr; omega
+  exact ⟨_, Array.getElem?_eq_getElem hc, hval _ (loadOpts_lt (Array.getElem?_eq_getElem hc))⟩
 
 /-- An RMW at the word does not throw. -/
 theorem Ok.rmw_noErr {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
@@ -649,7 +650,7 @@ theorem Ok.rmw_noErr {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : Ato
   simp only [↓reduceIte] at ha' hl
   rw [haw] at ha'; cases ha'
   obtain ⟨h0, hch, hval⟩ := hw.opts ht hcs rfl hl
-  have hro := readOpts_chain h0 hch
+  have hro := loadOpts_chain (ord := ord) h0 hch
   have hcnt : rmwCount n ord nb W.ptr m = 1 := by
     unfold rmwCount; rw [optCount_eq hp, hro]; rfl
   have hc0 : c = 0 := by rw [hcnt] at hcr; omega
@@ -660,20 +661,20 @@ theorem Ok.rmw_noErr {m : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : Ato
 theorem Ok.cas_noErr {m : Mem} {c : Nat} {succ fail : AtomicOrder} {exp new : BitVec n}
     (hw : W.Ok m A) (ht : m.current < m.threads.size) (hA : A m.current)
     (hcs : m.clocks.size = m.threads.size)
-    (hcr : c < casCount n succ nb W.ptr exp m ∨ casCount n succ nb W.ptr exp m = 0 ∧ c = 0)
+    (hcr : c < casCount n succ fail nb W.ptr exp m ∨ casCount n succ fail nb W.ptr exp m = 0 ∧ c = 0)
     (e : Error) : ((cmpxchgAt c succ fail nb W.ptr exp new).run m).run ≠ some (.error e) := by
   obtain ⟨blk, -, haw, hnr, hloc⟩ := hw.prep_ok ht hA (k := .atomicRead) rfl
-  have hprep : ∀ e, ((casPrep n nb W.ptr exp).run m).run ≠ some (.error e) :=
+  have hprep : ∀ e, ((casPrep n succ fail nb W.ptr exp).run m).run ≠ some (.error e) :=
     casPrep_noErr haw hnr hloc
   refine cmpxchgAt_noErr hprep (fun li opts m₁ hp => ?_)
     (fun li opts m₁ hp e he => ?_) e
   · obtain ⟨b, blk', o, ha, -, hl, rfl⟩ := casPrep_ok hp
     rw [haw] at ha; cases ha
     obtain ⟨h0, -, hval⟩ := hw.opts ht hcs rfl hl
-    have hne := casOpts_ne (e := exp) (m := m₁) (li := li) h0
-    have hcnt : casCount n succ nb W.ptr exp m = (casOpts m₁ li exp).size := by
+    have hne := casOpts_ne (succ := succ) (fail := fail) (e := exp) (m := m₁) (li := li) h0
+    have hcnt : casCount n succ fail nb W.ptr exp m = (casOpts m₁ li succ fail exp).size := by
       unfold casCount; rw [optCount_eq hp]
-    have hc : c < (casOpts m₁ li exp).size := by rw [hcnt] at hcr; omega
+    have hc : c < (casOpts m₁ li succ fail exp).size := by rw [hcnt] at hcr; omega
     exact ⟨_, Array.getElem?_eq_getElem hc, hval _ (casOpts_pos (Array.getElem?_eq_getElem hc)).1⟩
 
   · obtain ⟨b, blk', o, ha, -, hl, -⟩ := casPrep_ok hp

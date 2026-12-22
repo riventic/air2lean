@@ -240,7 +240,8 @@ theorem futexWake_pos {p : FutexKey} {n : Option Nat} (hn : ∀ k, n = some k �
 theorem takeInterrupt_run (m : Mem) :
     ((takeInterrupt.run m).run = some (.ok (m.os.interrupts.contains m.current,
       if m.os.interrupts.contains m.current then
-        { m with os := { m.os with interrupts := m.os.interrupts.erase m.current } } else m))) := by
+        { m with scOff := m.scOffIf true, os := { m.os with interrupts := m.os.interrupts.erase m.current } }
+      else m))) := by
   unfold takeInterrupt
   by_cases h : m.current ∈ m.os.interrupts <;>
     simp [h, zig_unfold, ExceptT.run, set, StateT.set, MonadStateOf.set]
@@ -248,11 +249,11 @@ theorem takeInterrupt_run (m : Mem) :
 /-- `takeInterrupt` changes at most the OS state and never consumes a clock read. -/
 theorem takeInterrupt_os {m m' : Mem} {b : Bool}
     (h : (takeInterrupt.run m).run = some (.ok (b, m'))) :
-    ∃ o, m' = { m with os := o } ∧ o.clockReads = m.os.clockReads := by
+    ∃ so o, m' = { m with scOff := so, os := o } ∧ o.clockReads = m.os.clockReads := by
   rw [takeInterrupt_run] at h; cases h
   split
-  · exact ⟨_, rfl, rfl⟩
-  · exact ⟨m.os, rfl, rfl⟩
+  · exact ⟨_, _, rfl, rfl⟩
+  · exact ⟨m.scOff, m.os, rfl, rfl⟩
 
 /-! ## The return codes of the rows -/
 
@@ -400,7 +401,9 @@ theorem WP.osFutexWait {p : Ptr} {e : BitVec 32} {sh : Bool}
             t < m₃.threads.size → P.Step t (.wait p e sh) G₂ m₃ fun _ G₄ m₄ =>
               Q (if m₄.os.interrupts.contains m₄.current then .interrupted else .woken) G₄
                 (if m₄.os.interrupts.contains m₄.current then
-                  { m₄ with os := { m₄.os with interrupts := m₄.os.interrupts.erase m₄.current } }
+                  { m₄ with
+                    scOff := m₄.scOffIf true
+                    os := { m₄.os with interrupts := m₄.os.interrupts.erase m₄.current } }
                   else m₄) k'))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWait p e false sh : ConcM Tgt WaitResult) Q G m n := by

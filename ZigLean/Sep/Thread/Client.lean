@@ -164,7 +164,7 @@ theorem threads {xs' : ThreadId → X} (h : E.Holds xs rX m) (hT : E.T xs' m'.th
 theorem join {xs' : ThreadId → X} {t u : ThreadId} (h : E.Holds xs rX m)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
     (hT : E.T xs' m'.threads) : E.Holds xs' rX m' := by
-  obtain ⟨cs, ts, rfl, hsz, hcl⟩ := join_mem hj
+  obtain ⟨cs, ts, so, rfl, hsz, hcl, -⟩ := join_mem hj
   exact h.threads hT hsz hcl rfl
 
 /-- **A spawn keeps the program's facts**: the new thread holds a share of every read of the

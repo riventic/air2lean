@@ -36,7 +36,7 @@ theorem atomicLoadPtrAt_ok {α : Type} [Enc α] {c : Nat} {ord : AtomicOrder} {a
     ∃ b blk o li m₁ pos, m.access p (intSize 64) align = pure (b, blk, o) ∧
       ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) .atomicRead)).run =
         some (.ok (li, m₁)) ∧
-      (readOpts m₁ li false)[c]? = some pos ∧
+      (loadOpts m₁ li ord false)[c]? = some pos ∧
       (Enc.decode ((m₁.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok v) ∧
       m' = loadM m₁ li ord ((m₁.atomics[li]!).msgs[pos]!) := by
   unfold atomicLoadPtrAt at h
@@ -50,18 +50,9 @@ theorem atomicLoadPtrAt_ok {α : Type} [Enc α] {c : Nat} {ord : AtomicOrder} {a
     refine ⟨pos, ha, hl, hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok ho
-    subst this
-    unfold loadM
-    cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₃ ⊢
-    · obtain ⟨hd, rfl⟩ := MemM.lift_ok h₃
-      exact ⟨hd, rfl⟩
-    · obtain ⟨_, m₄, hc, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok hc
-      subst this
-      obtain ⟨hd, rfl⟩ := MemM.lift_ok h₄
-      exact ⟨hd, rfl⟩
+    rw [MemM.readMsg_run] at h₂
+    obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
+    exact ⟨hd, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 theorem atomicLoadPtrAt_noErr {α : Type} [Enc α] {c : Nat} {ord : AtomicOrder} {align : Nat}
@@ -81,18 +72,9 @@ theorem atomicLoadPtrAt_noErr {α : Type} [Enc α] {c : Nat} {ord : AtomicOrder}
   rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
   · exact MemM.get_err he2
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-  rcases MemM.bind_err h2 with he3 | ⟨_, m₃, ho, h3⟩
-  · exact MemM.modify_err he3
-  have := modify_ok ho; subst this
-  have hw' : (Enc.decode ((m₂.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok w) := hw
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h3
-  · have := MemM.lift_err h3
-    rw [hw'] at this; cases this
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, hc, h4⟩
-    · exact MemM.modify_err he4
-    have := modify_ok hc; subst this
-    have := MemM.lift_err h4
-    rw [hw'] at this; cases this
+  rw [MemM.readMsg_run] at h2
+  have := MemM.lift_err h2
+  rw [hw] at this; cases this
 
 /-- **Atomic load** of an owned pointer-valued word in a thread (choice 0: the newest message),
 any order. -/
@@ -118,7 +100,7 @@ theorem FTTriple.atomicLoadPtr {α : Type} [Enc α] (p : Ptr) (v : α) (ord : At
   have hdec : (Enc.decode bs : Result α).run = some (.ok v) := by rw [hv]; rfl
   have hnewest : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      (readOpts m₁ li false)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      (loadOpts m₁ li ord false)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicRead with atomics := a, seen := sn, nextMsg := next }) ∧
       ¬ (m₁.atomics[li]!).In rF.owned ∧ ShapesWF (shapes m₁) ∧
@@ -128,7 +110,7 @@ theorem FTTriple.atomicLoadPtr {α : Type} [Enc α] (p : Ptr) (v : α) (ord : At
     rw [intSize_64] at hl
     obtain ⟨hupd, hli, hb, ho, hpos, hlast, hwf, htag⟩ :=
       locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicRead) hwf (by decide) (by rw [hcur, hsz]) hl
-    exact ⟨readOpts_zero hpos, by rw [lastBytes_eq hpos, hlast, hcur], hupd,
+    exact ⟨loadOpts_newest hpos, by rw [lastBytes_eq hpos, hlast, hcur], hupd,
       loc_not_in hwf hli hb ho (frame_off hh hab hsz hpb _ (Nat.le_refl _) (by omega)), hwf, htag⟩
   refine ⟨fun e hrun => ?_, fun w m' hrun => ?_⟩
   · refine atomicLoadPtrAt_noErr (fun e' => ?_) (fun li opts m₁ hp => ?_) e hrun
@@ -208,7 +190,7 @@ theorem cmpxchgHit_run (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrder) {
   have hdec : (intOfBytes 64 bs).run = some (.ok v) := by rw [hv]; rfl
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      (casOpts m₁ li v)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      (casOpts m₁ li succ fail v)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicRead with atomics := a, seen := sn, nextMsg := next }) ∧
@@ -308,10 +290,6 @@ theorem FTriple.cmpxchgHit (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrde
     FTriple (apts p v) (cmpxchgAt 0 succ fail 8 p v new) (fun r => ⟪r = none⟫ ⋆ apts p new) :=
   (FTTriple.cmpxchgHit p v new succ fail).toFTriple
 
-theorem readOpts_zero_rmw {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (readOpts m li true)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
-  readOpts_newest h
-
 /-- **The run of an atomic RMW** of an owned word (choice 0, the newest message): it returns the
 old value `v`, and the word holds `op.apply signed v x`. -/
 theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
@@ -350,7 +328,7 @@ theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
   have hdec : (intOfBytes 64 bs).run = some (.ok v) := by rw [hv]; rfl
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicWrite)).run = some (.ok (li, m₁)) →
-      (readOpts m₁ li true)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      (loadOpts m₁ li ord true)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicWrite with atomics := a, seen := sn, nextMsg := next }) ∧
@@ -362,7 +340,7 @@ theorem atomicRmw_run (p : Ptr) (v x : BitVec 64) (op : RmwOp) (signed : Bool)
     rw [intSize_64] at hl
     obtain ⟨hupd, hli, hb, ho, hpos, hlast, hwf, htag⟩ :=
       locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) (by rw [hcur, hsz]) hl
-    exact ⟨readOpts_zero_rmw hpos, by rw [lastBytes_eq hpos, hlast, hcur], hli, hb, ho,
+    exact ⟨loadOpts_newest hpos, by rw [lastBytes_eq hpos, hlast, hcur], hli, hb, ho,
       hupd, hwf, htag, hpos⟩
   refine ⟨fun e hrun => ?_, fun old m' hrun => ?_⟩
   · refine atomicRmwAt_noErr (fun e' => ?_) (fun li opts m₁ hp => ?_) e hrun
@@ -540,7 +518,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
   have hdec : (Enc.decode bs : Result α).run = some (.ok v) := by rw [hv]; rfl
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicWrite)).run = some (.ok (li, m₁)) →
-      (readOpts m₁ li true)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      (loadOpts m₁ li ord true)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicWrite with atomics := a, seen := sn, nextMsg := next }) ∧
@@ -552,7 +530,7 @@ theorem atomicXchgPtr_run {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α
     rw [intSize_64] at hl
     obtain ⟨hupd, hli, hb, ho, hpos, hlast, hwf, htag⟩ :=
       locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) (by rw [hcur, hsz]) hl
-    exact ⟨readOpts_zero_rmw hpos, by rw [lastBytes_eq hpos, hlast, hcur], hli, hb, ho,
+    exact ⟨loadOpts_newest hpos, by rw [lastBytes_eq hpos, hlast, hcur], hli, hb, ho,
       hupd, hwf, htag, hpos⟩
   unfold atomicXchgPtrAt
   refine ⟨fun e hrun => ?_, fun res m' hrun => ?_⟩
@@ -686,8 +664,8 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
   have hdec : (Enc.decode bs : Result α).run = some (.ok v) := by rw [hv]; rfl
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      ((casPtrStrongOpts m₁ li v (readOpts m₁ li false)).map (·, false) ++
-        ((readOpts m₁ li false).filter fun pos => ptrMsgEq m₁ li pos v).map (·, true))[0]? =
+      ((casPtrStrongOpts m₁ li succ fail v (readOpts m₁ li false)).map (·, false) ++
+        ((readOpts m₁ li false).filter fun pos => ptrMsgEq m₁ li pos v && m₁.scReadOk li fail pos).map (·, true))[0]? =
         some ((m₁.atomics[li]!).msgs.size - 1, false) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
@@ -910,8 +888,8 @@ theorem cmpxchgWeakPtr_spurious_run {α : Type} [Enc α] [LawfulEnc α] [Decidab
   -- the options: the newest message's success and its forced failure
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      ((casPtrStrongOpts m₁ li v (readOpts m₁ li false)).map (·, false) ++
-        ((readOpts m₁ li false).filter fun pos => ptrMsgEq m₁ li pos v).map (·, true))[1]? =
+      ((casPtrStrongOpts m₁ li succ fail v (readOpts m₁ li false)).map (·, false) ++
+        ((readOpts m₁ li false).filter fun pos => ptrMsgEq m₁ li pos v && m₁.scReadOk li fail pos).map (·, true))[1]? =
         some ((m₁.atomics[li]!).msgs.size - 1, true) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicRead with atomics := a, seen := sn, nextMsg := next }) ∧
@@ -1401,8 +1379,8 @@ theorem loadPrep_count_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.c
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := loadPrep_ok hrun
   cases rmw <;> simp only [Bool.false_eq_true, ↓reduceIte] at hacc hl
-  · exact readOpts_size_le (floor_at hh hc ho hmc hw hacc hl)
-  · exact readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
+  · exact Nat.le_trans loadOpts_size_le (readOpts_size_le (floor_at hh hc ho hmc hw hacc hl))
+  · exact Nat.le_trans loadOpts_size_le (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 theorem loadCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
     (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : loadCount 64 ord 8 p m ≤ 1 :=
@@ -1417,7 +1395,7 @@ theorem storeCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.curre
     (hmc : m.MsgCov) (hw : OwnedWord p r) (ord : AtomicOrder) : storeCount 64 ord 8 p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := storePrep_ok hrun
-  exact writeSlots_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
+  exact Nat.le_trans storeSlots_size_le (writeSlots_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 /-- The readable messages of a `cmpxchg` at an owned word: one. -/
 theorem casReadPrep_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
@@ -1425,19 +1403,19 @@ theorem casReadPrep_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.curr
     (hrun : ((casReadPrep 64 8 p).run m).run = some (.ok ((li, readable), m'))) :
     readable.size ≤ 1 := by
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := casReadPrep_ok hrun
-  exact readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl)
+  exact Nat.le_trans loadOpts_size_le (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 /-- A strong `cmpxchg` of an owned word has one option. -/
 theorem casCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ : AtomicOrder) (expected : BitVec 64) :
-    casCount 64 succ 8 p expected m ≤ 1 := by
+    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    casCount 64 succ fail 8 p expected m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := casPrep_ok hrun
   exact Nat.le_trans Array.size_filter_le
     (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
 /-- A strong pointer `cmpxchg` of an owned word has one option. -/
-theorem casPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (hh : Holds m r rF)
+theorem casPtrCount_le {succ fail : AtomicOrder} {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (hh : Holds m r rF)
     (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord p r)
     (expected : α) : casPtrCount 8 p expected m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
@@ -1462,7 +1440,7 @@ theorem two_filters {xs : Array Nat} (h : xs.size ≤ 1) {f g : Nat → Bool} {�
 
 /-- A weak pointer `cmpxchg` of an owned word has two options at most: a success and a spurious
 failure. -/
-theorem weakCasPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (hh : Holds m r rF)
+theorem weakCasPtrCount_le {succ fail : AtomicOrder} {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] (hh : Holds m r rF)
     (hc : m.FConc) (ho : m.OwnsRes m.current r) (hmc : m.MsgCov) (hw : OwnedWord p r)
     (expected : α) : weakCasPtrCount 8 p expected m ≤ 2 := by
   refine optCount_snd_le (by decide) fun li opts m' hrun => ?_
@@ -1477,8 +1455,8 @@ theorem weakCasPtrCount_le {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal �
 
 /-- A weak `cmpxchg` of an owned word has two options at most. -/
 theorem weakCasCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
-    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ : AtomicOrder) (expected : BitVec 64) :
-    weakCasCount 64 succ 8 p expected m ≤ 2 := by
+    (hmc : m.MsgCov) (hw : OwnedWord p r) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    weakCasCount 64 succ fail 8 p expected m ≤ 2 := by
   refine optCount_snd_le (by decide) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := weakCasPrep_ok hrun
   rw [weakCasOpts_eq]
@@ -1559,8 +1537,8 @@ theorem pick_storeE {α : Type} [Enc α] (p : Ptr) (v : α) (ord : AtomicOrder) 
       (fun c : Nat => ⟪c = 0⟫ ⋆ aptsE p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => storeCount_le hh hc ho hmc (aptsE_owned hp) ord
 
-theorem pick_cas (p : Ptr) (v : BitVec 64) (succ : AtomicOrder) (expected : BitVec 64) :
-    CTriple (apts p v) (ConcM.sync (.pick (casCount 64 succ 8 p expected)) : ConcM Tgt Nat)
+theorem pick_cas (p : Ptr) (v : BitVec 64) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    CTriple (apts p v) (ConcM.sync (.pick (casCount 64 succ fail 8 p expected)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ apts p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => casCount_le hh hc ho hmc (apts_owned hp) succ expected
 
@@ -1576,8 +1554,8 @@ theorem pick_weakCasPtr {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α] 
       (fun c : Nat => ⟪c ≤ 1⟫ ⋆ aptsE p v) :=
   pick_le fun _ _ _ hh hp hc ho hmc => weakCasPtrCount_le hh hc ho hmc (aptsE_owned hp) expected
 
-theorem pick_weakCas (p : Ptr) (v : BitVec 64) (succ : AtomicOrder) (expected : BitVec 64) :
-    CTriple (apts p v) (ConcM.sync (.pick (weakCasCount 64 succ 8 p expected)) : ConcM Tgt Nat)
+theorem pick_weakCas (p : Ptr) (v : BitVec 64) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    CTriple (apts p v) (ConcM.sync (.pick (weakCasCount 64 succ fail 8 p expected)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c ≤ 1⟫ ⋆ apts p v) :=
   pick_le fun _ _ _ hh hp hc ho hmc => weakCasCount_le hh hc ho hmc (apts_owned hp) succ expected
 
@@ -1703,8 +1681,8 @@ theorem pick_storeWE {α : Type} [Enc α] (p : Ptr) (v : α) (ord : AtomicOrder)
       (fun c : Nat => ⟪c = 0⟫ ⋆ wptsE p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => storeCount_le hh hc ho hmc (wptsE_owned hp) ord
 
-theorem pick_casW (p : Ptr) (v : BitVec 64) (succ : AtomicOrder) (expected : BitVec 64) :
-    CTriple (wpts p v) (ConcM.sync (.pick (casCount 64 succ 8 p expected)) : ConcM Tgt Nat)
+theorem pick_casW (p : Ptr) (v : BitVec 64) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    CTriple (wpts p v) (ConcM.sync (.pick (casCount 64 succ fail 8 p expected)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ wpts p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => casCount_le hh hc ho hmc (wpts_owned hp) succ expected
 
@@ -1719,8 +1697,8 @@ theorem pick_weakCasPtrW {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
       (fun c : Nat => ⟪c ≤ 1⟫ ⋆ wptsE p v) :=
   pick_le fun _ _ _ hh hp hc ho hmc => weakCasPtrCount_le hh hc ho hmc (wptsE_owned hp) expected
 
-theorem pick_weakCasW (p : Ptr) (v : BitVec 64) (succ : AtomicOrder) (expected : BitVec 64) :
-    CTriple (wpts p v) (ConcM.sync (.pick (weakCasCount 64 succ 8 p expected)) : ConcM Tgt Nat)
+theorem pick_weakCasW (p : Ptr) (v : BitVec 64) (succ fail : AtomicOrder) (expected : BitVec 64) :
+    CTriple (wpts p v) (ConcM.sync (.pick (weakCasCount 64 succ fail 8 p expected)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c ≤ 1⟫ ⋆ wpts p v) :=
   pick_le fun _ _ _ hh hp hc ho hmc => weakCasCount_le hh hc ho hmc (wpts_owned hp) succ expected
 

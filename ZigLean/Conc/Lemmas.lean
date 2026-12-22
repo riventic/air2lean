@@ -933,6 +933,11 @@ left it. -/
 theorem MemM.leaveScIf_run {β : Type} {g : Mem → Bool} {k : MemM β} {m : Mem} :
     (do leaveScIf (g (← get)); k : MemM β).run m = k.run (m.leaveSc (g m)) := rfl
 
+/-- A read of a message, then `k`: `k` runs from the memory after the read. -/
+theorem MemM.readMsg_run {β : Type} {li : Nat} {ord : AtomicOrder} {rd : Msg} {k : MemM β}
+    {m : Mem} : (do readMsg li ord rd; k : MemM β).run m = k.run (loadM m li ord rd) := by
+  unfold loadM; cases h : ord.isAcq <;> simp only [readMsg, h] <;> rfl
+
 theorem loadPrep_ok {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw : Bool}
     {m m' : Mem} {li : Nat} {opts : Array Nat}
     (h : ((loadPrep n ord align p rmw).run m).run = some (.ok ((li, opts), m'))) :
@@ -1040,19 +1045,9 @@ theorem atomicLoadAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} 
     refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok ho
-    subst this
-    rw [MemM.leaveScIf_run] at h₃
-    unfold loadM
-    cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₃ ⊢
-    · obtain ⟨hd, rfl⟩ := MemM.lift_ok h₃
-      exact ⟨hd, rfl⟩
-    · obtain ⟨_, m₄, hc, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok hc
-      subst this
-      obtain ⟨hd, rfl⟩ := MemM.lift_ok h₄
-      exact ⟨hd, rfl⟩
+    rw [MemM.readMsg_run] at h₂
+    obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
+    exact ⟨hd, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 
@@ -1200,20 +1195,9 @@ theorem cmpxchgAt_ok {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Pt
       obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₅
       exact .inl ⟨he, rfl, hnw, rmwWrite_ok hw⟩
     · rename_i he
-      obtain ⟨_, m₄, ho, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok ho
-      subst this
-      refine .inr ⟨he, ?_⟩
-      rw [MemM.leaveScIf_run] at h₄
-      unfold loadM
-      cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₄ ⊢
-      · obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
-        exact ⟨rfl, rfl⟩
-      · obtain ⟨_, m₅, hc, h₅⟩ := MemM.bind_ok h₄
-        have := modify_ok hc
-        subst this
-        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₅
-        exact ⟨rfl, rfl⟩
+      rw [MemM.readMsg_run] at h₃
+      obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₃
+      exact .inr ⟨he, rfl, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 /-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) that read message `pos` of location `li`:
@@ -1231,7 +1215,7 @@ theorem unfairTryAt_ok {c : Nat} {p : Ptr} {r : Bool} {m m' : Mem}
           m' = rmwMB (m₁.recordAt b o (intSize 32) .atomicWrite) li pos .acquire
             ((m₁.atomics[li]!).msgs[pos]!) unfairHeld) ∨
        (((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld ∧ r = false ∧
-          m' = observeM m₁ li ((m₁.atomics[li]!).msgs[pos]!).id)) := by
+          m' = loadM m₁ li .relaxed ((m₁.atomics[li]!).msgs[pos]!))) := by
   unfold Thread.unfairTryAt at h
   obtain ⟨⟨li, opts⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := casPrep_ok hp
@@ -1251,10 +1235,8 @@ theorem unfairTryAt_ok {c : Nat} {p : Ptr} {r : Bool} {m m' : Mem}
       exact .inl ⟨he, rfl, hnw, rmwWriteOf_ok hw⟩
     · split at h₂
       · rename_i he
-        obtain ⟨_, m₄, ho, h₄⟩ := MemM.bind_ok h₂
-        have := modify_ok ho
-        subst this
-        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
+        rw [MemM.readMsg_run] at h₂
+        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₂
         exact .inr ⟨by simpa using he, rfl, rfl⟩
       · exact (MemM.throw_ok h₂).elim
   · exact (MemM.throw_ok h₁).elim
@@ -2053,21 +2035,10 @@ theorem atomicLoadAt_noErr {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Pt
   rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
   · exact MemM.get_err he2
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-  rcases MemM.bind_err h2 with he3 | ⟨_, m₃, ho, h3⟩
-  · exact MemM.modify_err he3
-  have := modify_ok ho; subst this
-  rw [MemM.leaveScIf_run] at h3
-  have hw' : (intOfBytes n ((m₂.atomics[li]!).msgs[pos]!).bytes).run = some (.ok w) := hw
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h3
-  · have := MemM.lift_err h3
-    change ExceptT.run (intOfBytes n _) = _ at this
-    rw [hw'] at this; cases this
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, hc, h4⟩
-    · exact MemM.modify_err he4
-    have := modify_ok hc; subst this
-    have := MemM.lift_err h4
-    change ExceptT.run (intOfBytes n _) = _ at this
-    rw [hw'] at this; cases this
+  rw [MemM.readMsg_run] at h2
+  have := MemM.lift_err h2
+  change ExceptT.run (intOfBytes n _) = _ at this
+  rw [hw] at this; cases this
 
 /-- The number of options of an op is at most 1 if every result of its preparation has at most
 1. -/
@@ -2136,8 +2107,13 @@ theorem cmpxchgAs_ok {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ fail : 
     obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
     exact .inr ⟨b, v, rfl, ho, hd⟩
 
-/-- What a futex wait did (`futexWait_ok`), with the recorded atomic read of the word spelled
-out: no race, and the memory `m.recordAt b o 4 .atomicRead`. -/
+/-- The memory after the kernel's compare of the futex word at offset `o` of block `b`: a recorded
+atomic read, and the current thread leaves the SC order (`Mem.kernelCompare`). -/
+def _root_.Zig.Mem.futexCompare (m : Mem) (b : BlockId) (o : Nat) : Mem :=
+  (m.recordAt b o 4 .atomicRead).kernelCompare b o
+
+/-- What a futex wait did (`futexWait_ok`), with the kernel's compare of the word spelled out: no
+race, and the memory `m.futexCompare b o`. -/
 theorem futexWait_eq {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Bool}
     (h : ((Thread.futexWait p e sh).run m).run = some (.ok (b, m'))) :
     (m.woken.contains m.current = true ∧ b = false ∧
@@ -2145,9 +2121,9 @@ theorem futexWait_eq {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Boo
     (m.woken.contains m.current = false ∧ ∃ bid blk o v, m.access p 4 4 = pure (bid, blk, o) ∧
       NoRace m bid o 4 .atomicRead ∧
       (intOfBytes 32 (blk.bytes.extract o (o + 4))).run = some (.ok v) ∧
-      ((v = e ∧ b = true ∧ m' = { (m.recordAt bid o 4 .atomicRead).kernelCompare bid o with
+      ((v = e ∧ b = true ∧ m' = { m.futexCompare bid o with
           waiters := m.waiters.push (m.current, blk.key o sh) }) ∨
-       (v ≠ e ∧ b = false ∧ m' = (m.recordAt bid o 4 .atomicRead).kernelCompare bid o))) := by
+       (v ≠ e ∧ b = false ∧ m' = m.futexCompare bid o))) := by
   rcases futexWait_ok h with hw | ⟨hw, bid, blk, o, v, m₁, ha, hr, hv, hc⟩
   · exact .inl hw
   obtain ⟨hnr, rfl⟩ := recordAccess_ok hr
@@ -2170,14 +2146,14 @@ theorem futexWait_run_go {p : Ptr} {e : BitVec 32} {sh : Bool} {m : Mem} {bid : 
     (ha : m.access p 4 4 = pure (bid, blk, o)) (hnr : NoRace m bid o 4 .atomicRead)
     (hv : intOfBytes 32 (blk.bytes.extract o (o + 4)) = pure v) :
     ((Thread.futexWait p e sh).run m).run = some (.ok (decide (v = e),
-      if v = e then { (m.recordAt bid o 4 .atomicRead).kernelCompare bid o with waiters := m.waiters.push (m.current, blk.key o sh) }
-      else (m.recordAt bid o 4 .atomicRead).kernelCompare bid o)) := by
+      if v = e then { m.futexCompare bid o with waiters := m.waiters.push (m.current, blk.key o sh) }
+      else m.futexCompare bid o)) := by
   unfold Thread.futexWait
   have hrec := recordAccess_run hnr
   simp only [hw, ha, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
   split <;> simp_all [StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift, set,
     StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
-    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.kernelCompare,
+    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.futexCompare, Mem.kernelCompare,
     Mem.scOffIf]
 
 /-- What the sleep of `os_unfair_lock_lock` did (`unfairWait_ok`), with the recorded atomic read
@@ -2188,9 +2164,9 @@ theorem unfairWait_eq {p : Ptr} {m m' : Mem} {b : Bool}
       m' = { m with woken := m.woken.erase m.current }) ∨
     (m.woken.contains m.current = false ∧ ∃ bid blk o, m.access p 4 4 = pure (bid, blk, o) ∧
       NoRace m bid o 4 .atomicRead ∧
-      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { (m.recordAt bid o 4 .atomicRead).kernelCompare bid o with
+      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { m.futexCompare bid o with
           waiters := m.waiters.push (m.current, blk.key o false) }) ∨
-       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = (m.recordAt bid o 4 .atomicRead).kernelCompare bid o))) := by
+       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m.futexCompare bid o))) := by
   rcases unfairWait_ok h with hw | ⟨hw, bid, blk, o, m₁, ha, hr, hc⟩
   · exact .inl hw
   obtain ⟨hnr, rfl⟩ := recordAccess_ok hr
@@ -2212,14 +2188,14 @@ theorem unfairWait_run_go {p : Ptr} {m : Mem} {bid : BlockId} {blk : Block} {o :
     (ha : m.access p 4 4 = pure (bid, blk, o)) (hnr : NoRace m bid o 4 .atomicRead) :
     ((Thread.unfairWait p).run m).run = some (.ok ((blk.bytes.extract o (o + 4) == unfairHeld),
       if (blk.bytes.extract o (o + 4) == unfairHeld) = true then
-        { (m.recordAt bid o 4 .atomicRead).kernelCompare bid o with waiters := m.waiters.push (m.current, blk.key o false) }
-      else (m.recordAt bid o 4 .atomicRead).kernelCompare bid o)) := by
+        { m.futexCompare bid o with waiters := m.waiters.push (m.current, blk.key o false) }
+      else m.futexCompare bid o)) := by
   unfold Thread.unfairWait
   have hrec := recordAccess_run hnr
   simp only [hw, ha, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
   split <;> simp_all [StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift, set,
     StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
-    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.kernelCompare,
+    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.futexCompare, Mem.kernelCompare,
     Mem.scOffIf]
 
 /-- `Zig.add` of 1 that gave a result: no overflow, one more (`add_safe` and plain `add` alike). -/
@@ -2329,14 +2305,8 @@ theorem cmpxchgAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p :
     · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hr, h5⟩
       · exact rmwWrite_noErr e he5
       · exact MemM.pure_err h5
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, ho, h4⟩
-    · exact MemM.modify_err he4
-    rw [MemM.leaveScIf_run] at h4
-    cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h4
-    · exact MemM.pure_err h4
-    · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hc, h5⟩
-      · exact MemM.modify_err he5
-      · exact MemM.pure_err h5
+  · rw [MemM.readMsg_run] at h3
+    exact MemM.pure_err h3
 
 /-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) does not throw if its preparation does not,
 its choice is a message that holds `0` or the lock's handle bytes, and a success may write. -/
@@ -2367,9 +2337,8 @@ theorem unfairTryAt_noErr {c : Nat} {p : Ptr} {m : Mem}
       · exact MemM.pure_err h5
   · rename_i h0
     split at h2
-    · rcases MemM.bind_err h2 with he4 | ⟨_, m₄, ho, h4⟩
-      · exact MemM.modify_err he4
-      · exact MemM.pure_err h4
+    · rw [MemM.readMsg_run] at h2
+      exact MemM.pure_err h2
     · rename_i hne
       rcases hv with hv | hv
       · exact h0 hv
@@ -3072,14 +3041,9 @@ theorem atomicLoadAt_native {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : P
     obtain ⟨w, hw⟩ := hv li opts m₁ hp pos hpos
     refine MemM.native_bind MemM.native_get fun a₂ m₂ hg => ?_
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    refine MemM.native_bind MemM.native_modify fun _ m₃ ho => ?_
-    have := modify_ok ho; subst this
-    rw [MemM.leaveScIf_run]
-    split
-    · exact MemM.native_bind MemM.native_modify fun _ _ _ => MemM.native_lift fun e he => by
-        change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
-    · exact MemM.native_lift fun e he => by
-        change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
+    rw [MemM.readMsg_run]
+    exact MemM.native_lift fun e he => by
+      change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
   · exact MemM.native_throw rfl
 
 /-! ### A word with one atomic location

@@ -265,6 +265,25 @@ def observe (li id : Nat) : MemM Unit := modify fun m =>
 def acquireClock (c : VClock) : MemM Unit := modify fun m =>
   { m with clocks := m.clocks.set! m.current (VClock.merge (m.clocks[m.current]!) c) }
 
+/-- The current thread reads message `rd` of location `li` with the order `ord`: it has seen the
+message, leaves the SC order if the read is an edge outside it (`Mem.weakRead`), and an acquire
+adopts the message's release clock. Every atomic read that does not write goes through it; an RMW's
+read is in `rmwWriteOf`. -/
+def readMsg (li : Nat) (ord : AtomicOrder) (rd : Msg) : MemM Unit := do
+  observe li rd.id
+  leaveScIf ((← get).weakRead ord rd)
+  if ord.isAcq then acquireClock rd.relClock
+
+theorem readMsg_run_ne_none (li : Nat) (ord : AtomicOrder) (rd : Msg) :
+    ∀ m, ((readMsg li ord rd).run m).run ≠ none := by
+  unfold readMsg
+  refine M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
+  split
+  · exact M.modify_run_ne_none _
+  · exact M.pure_run_ne_none _
+
 /-- Put `msg` at place `p` of location `li`; at the end it is also the block's bytes. -/
 def insertMsg (li p : Nat) (msg : Msg) : MemM Unit := modify fun m =>
   let l := m.atomics[li]!
@@ -315,9 +334,7 @@ def atomicLoadAt {n : Nat} (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr)
   let (li, opts) ← loadPrep n ord align p false
   let some pos := opts[c]? | throw .illegal
   let msg := (← get).atomics[li]!.msgs[pos]!
-  observe li msg.id
-  leaveScIf ((← get).weakRead ord msg)
-  if ord.isAcq then acquireClock msg.relClock
+  readMsg li ord msg
   intOfBytes n msg.bytes
 
 /-- An atomic load returns a value or an error, even for an invalid pointer or oracle choice. -/
@@ -328,14 +345,9 @@ theorem atomicLoadAt_run_ne_none {n : Nat} (c : Nat) (ord : AtomicOrder) (align 
   obtain ⟨li, opts⟩ := r
   dsimp only
   split
-  · refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
-        M.bind_run_ne_none M.get_run_ne_none fun _ =>
-          M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
-    split
-    · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
+  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ =>
         M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
-    · exact M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
   · exact M.throw_run_ne_none _
 
 /-- An atomic write of `n` bits at `p`: the access, the race record, the location, the slots. -/
@@ -508,9 +520,7 @@ def cmpxchgAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : P
     rmwWrite li pos succ rd new
     pure none
   else
-    observe li rd.id
-    leaveScIf ((← get).weakRead fail rd)
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-- Internal builder. The operation supplies the array returned by `casReadPrep` on this same
@@ -561,9 +571,7 @@ def cmpxchgWeakAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p
     rmwWrite li pos succ rd new
     pure none
   else
-    observe li rd.id
-    leaveScIf ((← get).weakRead fail rd)
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-! ### Atomics on an enum or a `bool`
@@ -780,7 +788,7 @@ def unfairTryAt (c : Nat) (p : Ptr) : MemM Bool := do
     rmwWriteOf li pos .acquire rd unfairHeld
     pure true
   else if rd.bytes == unfairHeld then
-    observe li rd.id
+    readMsg li .relaxed rd
     pure false
   else throw .illegal
 

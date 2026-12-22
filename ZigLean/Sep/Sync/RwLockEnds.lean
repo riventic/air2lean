@@ -221,7 +221,7 @@ theorem join {m' : Mem} {t u : ThreadId} {g : γ} (hu : W.Base E Sz K G rX m) (h
     (hT : E.T (W.xs (upd G t g)) m'.threads) : W.Base E Sz K (upd G t g) rX m' := by
   have hsh := hu.shares.join hu0 hj (congrArg Prod.fst hwp) hwu hhu hpart
   have hcl := hu.cl.join hj hT
-  obtain ⟨cs, ts, rfl, hsz, hclk⟩ := join_mem hj
+  obtain ⟨cs, ts, so, rfl, hsz, hclk, -⟩ := join_mem hj
   exact hu.thread hm hl hwp (.inl hmg) (.inl hlg) hRk hsz hclk hcl hsh
 
 /-- **The invariant of a protocol with the reader/writer lock, after the end of a thread**
