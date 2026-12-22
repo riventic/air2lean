@@ -496,6 +496,24 @@ class Compare(unittest.TestCase):
         after[-1]['type_fingerprint'] = 'b' * 32
         self.assertIn('type_fingerprint', self.compare(before, after)[0][0])
 
+    def test_several_hygienic_contexts_of_one_name(self):
+        # two `initialize`s of a module changed their context numbers: paired by what is compared
+        init = lambda uniq, **kw: row(f'_private.ZigLean.Xc.Keep.0.initFn._@.ZigLean.Xc.Keep.{uniq}._hygCtx._hyg.2',
+                                      'ZigLean.Xc.Keep', kind='definition', logical=False, **kw)
+        other = {'type_fingerprint': 'b' * 32}
+        before = self.before + [init(1), init(2, **other)]
+        after = self.after + [init(3, **other), init(4)]
+        problems, count, notes = self.compare(before, after)
+        self.assertEqual((problems, count), ([], 4))
+        self.assertEqual([[w.split('.')[-4] for w in n.split()[1::2]] for n in notes], [['1', '4'], ['2', '3']])
+        # another type, another value of a declaration a theorem uses, or one more: not paired
+        for changed in ([init(3, type_fingerprint='c' * 32), init(4)], after[2:] + [init(5)],
+                        [init(3, **other), {**init(4, fingerprint='c' * 32), 'logical': True}]):
+            with self.subTest(changed):
+                logical = [{**r, 'logical': changed[-1].get('logical')} if r is before[2] else r for r in before]
+                problems = self.compare(logical, self.after + changed)[0]
+                self.assertEqual(len(problems), 2 + len(changed), problems)
+
     def test_changes_are_reported(self):
         changed = lambda **kw: [row(**{'name': 'Zq.t', 'module': 'ZigLean.Xb.Core.Res', **kw}), self.after[1]]
         cases = [
