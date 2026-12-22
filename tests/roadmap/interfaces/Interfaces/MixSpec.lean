@@ -1,16 +1,16 @@
 import Interfaces.Mix
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
 
 namespace Interfaces.MixSpec
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Mix
+open Zig Zig.FAssn Interfaces.Mix
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩
@@ -56,7 +56,7 @@ def makeResult (v : BitVec 32) : Except ErrName Ptr → FAssn
   | .ok p => I.granted p 2 φ (writeBytes (Array.replicate 4 .undef) 0 (Enc.encode v))
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ I.fee φ
 
--- the store of `v` at the start of the grant (not a default rule, `Full/Region.lean`)
+-- the store of `v` at the start of the grant (not a default rule, `Alloc/Region.lean`)
 attribute [local fsym] FTotalTriple.regionStore0
 
 set_option maxHeartbeats 2000000 in

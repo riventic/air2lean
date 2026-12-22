@@ -26,7 +26,7 @@ fixed layout, for running programs.
 ## What does not depend on fresh addresses
 
 `ZigLean/Mem/Reuse.lean` states the lifetime rules for every reuse policy (the triples: the
-full-state `FTriple.withPlacement`, `FTotalTriple.withPlacement` in `ZigLean/Sep/Full/Ops.lean`; the
+full-state `FTriple.withPlacement`, `FTotalTriple.withPlacement` in `ZigLean/Sep/Mem/Ops.lean`; the
 legacy `Sep/AddrReuse.lean` is deleted):
 
 | Theorem | Statement |

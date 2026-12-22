@@ -19,7 +19,7 @@ See tutorials/cross-target/README.md for the two targets, the exercise and the n
 
 namespace CrossTarget
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}

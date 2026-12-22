@@ -158,6 +158,8 @@ check reports and proof receipts copy with the rest of the header. `--assume-no-
 `"unqualified-build-mode,no-libc"`), and so is `--assume-asm-cpu-features <f,...>`
 ([volatile-effects.md](volatile-effects.md#cpu-features)): `"asm-cpu-features"`, with the
 admitted features in a second field, `"asm_cpu_features": ["lzcnt", "popcnt"]`.
+`--assume-platform-libm` ([floats.md](floats.md#contract-of-a-transcendental-function)) records
+`"platform-libm"` and the platform's libm, `"platform_libm": "libsystem"` or `"musl"`.
 
 ## Type
 

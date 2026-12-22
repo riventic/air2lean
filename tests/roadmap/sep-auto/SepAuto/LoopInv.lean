@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Loops with a registered invariant (`@[fsym_inv]`, P09-E4)
@@ -14,7 +14,7 @@ A wrong invariant (one that the body does not keep) is rejected: the walk of the
 -/
 
 namespace SepAuto.LoopInv
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 structure Locals where
   i : BitVec 32
@@ -215,7 +215,7 @@ theorem find_total (p : Ptr) (n : BitVec 32) (v : BitVec 64) :
   fsym
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 -- The claims below are quoted inside `run_tac`: unhygienic, so they name the example's variables.
 set_option hygiene false
 
@@ -420,7 +420,7 @@ def climb.loop (n : BitVec 32) : Zig.M CLocals CExit := twice.loop n
   ⟪r.1 = .brk ∧ r.2.acc.toNat = 2 * n.toNat⟫
 
 section
-open Lean Meta Elab Tactic Zig.Full.Auto.Report
+open Lean Meta Elab Tactic Zig.Auto.Report
 set_option hygiene false
 
 set_option linter.unusedVariables false in

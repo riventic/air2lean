@@ -41,8 +41,8 @@ def translator : Revision.Translator := translator_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated]\n" ++
-    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--name-bool-enc] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
+    "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--allocator-model std|translated] [--io-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
     "       air2lean --print-asm-isa-table\n" ++
@@ -63,6 +63,8 @@ def help : String :=
   "                               docs/build-modes.md does not qualify (recorded in the header).\n" ++
   "  --assume-no-libc             The program links no libc: admit the f128 ops that call long double\n" ++
   "                               libm routines where c_longdouble is f128 (recorded in the header).\n" ++
+  "  --assume-platform-libm       The platform's f32/f64 transcendental routines meet LibmContract\n" ++
+  "                               (premise MTH-08; recorded in the header); see docs/floats.md.\n" ++
   "  --assume-asm-cpu-features <f,...>  Admit inline asm that needs these CPU features (lzcnt,popcnt)\n" ++
   "                               although the profile's CPU lacks them: the running CPU has them\n" ++
   "                               (premise ASM-09; recorded in the header). Other asm whose feature\n" ++
@@ -72,6 +74,8 @@ def help : String :=
   "  --model-registry <json>      Bind external calls to user models; see docs/external-models.md.\n" ++
   "  --model-registry-template    Write a registry template to -o instead of Lean.\n" ++
   "  --proof-api                  Emit stable model/unfold/loop-step lemmas; see docs/generated-code.md.\n" ++
+  "  --name-bool-enc              Declare `boolEnc`, the translation's `bool` encoding, for statements\n" ++
+  "                               about `bool` memory; see docs/generated-code.md#the-bool-encoding.\n" ++
   "  --split-weight <n>           Split bodies heavier than n into part definitions (default: the\n" ++
   "                               measured bound); see docs/generated-code.md#split-bodies.\n" ++
   "  --split-group-weight <n>     Reject a recursive declaration group (one mutual block) whose total\n" ++
@@ -81,6 +85,8 @@ def help : String :=
   "                               (default: the measured bound).\n" ++
   "  --device-contract <json>     Model volatile integer accesses as device events; see docs/volatile-effects.md.\n" ++
   "  --allocator-model <mode>     std (default) or translated; see docs/allocator-model.md.\n" ++
+  "  --io-model <mode>            std (default) or translated: std.Io as an open interface; see\n" ++
+  "                               docs/interfaces.md.\n" ++
   "  --assume-no-lb               Accept relaxed load-then-store code (premise ORD-02); see docs/std-models.md.\n" ++
   "  --diagnostics-json           Check only and print JSON diagnostics; see docs/diagnostics.md.\n" ++
   "  --diagnostic-limit <n>       Diagnostics to report in that mode (1..4096).\n" ++
@@ -122,6 +128,8 @@ structure Args where
   modelRegistry : Option String
   registryTemplate : Bool := false
   proofApi : Bool := false
+  /-- `--name-bool-enc`: declare the `bool` dictionary as `boolEnc` (`emitBoolEnc`). -/
+  nameBoolEnc : Bool := false
   /-- `--allow-unqualified-build-mode`: admit a profile outside `BuildProfile.qualifiedBuilds`
   (`docs/build-modes.md`); recorded in the generated header. -/
   allowUnqualified : Bool := false
@@ -129,6 +137,9 @@ structure Args where
   assumeNoLb : Bool := false
   /-- `--assume-no-libc` (`Dialect.noLibc`); recorded in the generated header. -/
   assumeNoLibc : Bool := false
+  /-- `--assume-platform-libm` (`BuildProfile.platformLibm`, premise MTH-08); recorded in the
+  generated header with the platform's libm. -/
+  assumePlatformLibm : Bool := false
   /-- `--assume-asm-cpu-features <f,...>`: the features that `checkAsmCpuFeatures` admits
   although the profile lacks them (premise ASM-09; `parseAsmCpuFeatures`); recorded in the
   generated header. -/
@@ -165,21 +176,25 @@ structure Args where
   canonTraceJson : Option String := none
   /-- `--allocator-model` (default `std`; `docs/allocator-model.md`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
+  ioModel : IoModel := .std
 
-/-- Remove `--allocator-model V` (or `--allocator-model=V`) from `args`; at most once. -/
-private def takeAllocatorModel (args : List String) :
-    Except String (Option AllocatorModel × List String) := do
-  let rec go (args : List String) (seen : Option AllocatorModel) (acc : List String) :
-      Except String (Option AllocatorModel × List String) := do
+/-- Remove `--<flag> V` (or `--<flag>=V`) from `args`; at most once. -/
+private def takeModelFlag {α : Type} (flag : String) (parse : String → Except String α)
+    (args : List String) : Except String (Option α × List String) := do
+  let rec go (args : List String) (seen : Option α) (acc : List String) :
+      Except String (Option α × List String) := do
     match args with
     | [] => pure (seen, acc.reverse)
-    | ["--allocator-model"] => throw s!"missing value for --allocator-model\n{usage}"
-    | "--allocator-model" :: v :: rest =>
-      if seen.isSome then throw s!"duplicate --allocator-model\n{usage}"
-      let mode ← (parseAllocatorModel v).mapError (fun message => s!"{message}\n{usage}")
-      go rest (some mode) acc
-    | a :: rest => go rest seen (a :: acc)
-  go (splitAllocatorModelFlag args) none []
+    | a :: rest =>
+      if a != flag then go rest seen (a :: acc) else
+      match rest with
+      | [] => throw s!"missing value for {flag}\n{usage}"
+      | v :: rest =>
+        if seen.isSome then throw s!"duplicate {flag}\n{usage}"
+        let mode ← (parse v).mapError (fun message => s!"{message}\n{usage}")
+        go rest (some mode) acc
+  go (splitModelFlags args) none []
 
 private partial def parseArgsGo (args : List String)
     (airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy : Option String)
@@ -210,6 +225,9 @@ private partial def parseArgsGo (args : List String)
   | "--proof-api" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with proofApi := true })
+  | "--name-bool-enc" :: rest =>
+    (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
+      (fun a => { a with nameBoolEnc := true })
   | "--allow-unqualified-build-mode" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with allowUnqualified := true })
@@ -219,6 +237,9 @@ private partial def parseArgsGo (args : List String)
   | "--assume-no-libc" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with assumeNoLibc := true })
+  | "--assume-platform-libm" :: rest =>
+    (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
+      (fun a => { a with assumePlatformLibm := true })
   | "--assume-weak-exports" :: rest =>
     (parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate).map
       (fun a => { a with assumeWeakExports := true })
@@ -286,9 +307,10 @@ private partial def parseArgsGo (args : List String)
     else .error s!"unexpected argument: '{v}'\n{usage}"
 
 def parseArgs (args : List String) : Except String Args := do
-  let (allocatorModel, args) ← takeAllocatorModel args
+  let (allocatorModel, args) ← takeModelFlag "--allocator-model" parseAllocatorModel args
+  let (ioModel, args) ← takeModelFlag "--io-model" parseIoModel args
   let a ← parseArgsGo args none none none none none none none none false
-  let a := { a with allocatorModel := allocatorModel.getD .std }
+  let a := { a with allocatorModel := allocatorModel.getD .std, ioModel := ioModel.getD .std }
   if a.registryTemplate && a.modelRegistry.isSome then
     throw "--model-registry-template cannot be combined with --model-registry"
   if a.registryTemplate && a.spawnSemantics == .fallible then
@@ -494,7 +516,7 @@ private def run (args : List String) : IO UInt32 := do
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
           -- Same stage order as `processRaw` (preflight, normalize, check), timed separately.
-          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel
+          let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel a.ioModel
           times := { times with parse := times.parse + parseNs }
           match parsed with
           | .error e => err := some s!"{path}: {e}"
@@ -560,6 +582,12 @@ private def run (args : List String) : IO UInt32 := do
         | .ok profile =>
           if a.assumeNoLibc && profile.linkLibc == some true then
             return ← die "--assume-no-libc contradicts profile.link_libc = true"
+          let platformLibm ← if !a.assumePlatformLibm then pure none else
+            match profile.platformLibm with
+            | .error e => return ← die e
+            | .ok platform => pure (some platform)
+          if platformLibm.isSome && !funcs.any (·.allInsts.any (·.op matches .libm ..)) then
+            return ← die "--assume-platform-libm: the program calls no transcendental function"
           if !a.registryTemplate || a.canonCertificate then
             if let .error e := checkAsmCpuFeatures funcs profile (a.asmCpuFeatures.getD []) then
               return ← die e
@@ -588,15 +616,22 @@ private def run (args : List String) : IO UInt32 := do
             let optIns := (if a.allowUnqualified then ["unqualified-build-mode"] else []) ++
               (if a.assumeNoLibc then ["no-libc"] else []) ++
               (if a.asmCpuFeatures.isSome then ["asm-cpu-features"] else []) ++
-              (if a.assumeWeakExports then ["weak-exports"] else [])
+              (if a.assumeWeakExports then ["weak-exports"] else []) ++
+              (if platformLibm.isSome then ["platform-libm"] else [])
             let admission := if optIns.isEmpty then [] else
               [("admission", Lean.Json.str (",".intercalate optIns))]
             -- ASM-09 names its features: the claim is about exactly these.
             let admission := admission ++ match a.asmCpuFeatures with
               | some features => [("asm_cpu_features", Lean.toJson features)]
               | none => []
+            -- MTH-08 names the platform's libm.
+            let admission := admission ++ match platformLibm with
+              | some platform => [("platform_libm", Lean.Json.str platform)]
+              | none => []
             let admission := admission ++ if a.allocatorModel == .translated then
               [("allocator_model", Lean.Json.str "translated")] else []
+            let admission := admission ++ if a.ioModel == .translated then
+              [("io_model", Lean.Json.str "translated")] else []
             let metadata := Lean.Json.mkObj ([("profile", profile.toJson),
               ("float_semantics", .str semantics), ("correspondence", .str "model")] ++ admission)
             let header := "-- air2lean-profile: " ++ metadata.compress ++ "\n" ++
@@ -615,7 +650,7 @@ private def run (args : List String) : IO UInt32 := do
             let split := a.splitGroupMembers.elim split fun groupMembers => { split with groupMembers }
             let ((src, parts), emitNs) ← timed fun _ =>
               let parts := emitProgramParts program a.prefix_ a.spawnSemantics
-                a.proofApi device split
+                a.proofApi device split a.nameBoolEnc
               (header ++ parts.render a.ns, parts)
             let declNames := parts.declNames
             times := { times with emit := emitNs }
@@ -713,7 +748,7 @@ private def run (args : List String) : IO UInt32 := do
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let definition := declOf.getD f.name f.name
                 let api := if a.proofApi then some (proofLemmaIndex f) else none
-                let sites ← match Raw.parseFile text a.allocatorModel >>= Diagnostics.siteTable with
+                let sites ← match Raw.parseFile text a.allocatorModel a.ioModel >>= Diagnostics.siteTable with
                   | .ok sites => pure sites
                   | .error e => throw (IO.userError s!"{airPath}: {e}")
                 let locals := localsStructName definition
@@ -764,6 +799,8 @@ def asmIsaTableJson : Lean.Json :=
     ("instructions", Lean.toJson asmIsaStems),
     ("string_model", .str "ZigLean/Isa/X86String.lean"),
     ("string_instructions", Lean.toJson asmIsaStrMnemonics),
+    ("aarch64_model", .str "ZigLean/Isa/A64.lean"),
+    ("aarch64_instructions", Lean.toJson asmIsaA64Mnemonics),
     ("allowlist", .arr (asmAllowlist.toArray.map fun e => Lean.Json.mkObj ([
       ("template", .str e.template), ("target", .str e.target),
       ("constraints", Lean.toJson e.constraints), ("clobbers", Lean.toJson e.clobbers),

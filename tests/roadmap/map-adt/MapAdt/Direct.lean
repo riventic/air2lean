@@ -1,7 +1,6 @@
 import MapAdt.Gen
-import MapAdt.Layout
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.MapIface
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.MapIface
 
 /-!
 # `Direct` of `map.zig` meets the map contract (P04)
@@ -10,11 +9,12 @@ import ZigLean.Sep.Full.MapIface
 length. `directAbs flags vals` is the abstract map they hold; `direct self m` is the
 representation predicate: the header at `self` (8-aligned: `get` and `put` recover it from the
 interface's `*anyopaque` with `@alignCast`), its two buffers, and `m` their abstract map. The
-flags are stored in the translation's `bool` encoding (`flagEnc`, `MapAdt/Layout.lean`).
+flags are stored in the translation's own `bool` encoding, which it names (`boolEnc`,
+`--name-bool-enc`), so this text holds over every Zig version's translation.
 -/
 
 namespace MapAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The abstract map of the flags and values: the value of a key whose flag is set. -/
 def directAbs (flags : List Bool) (vals : List (BitVec 32)) (k : BitVec 8) : Option (BitVec 32) :=
@@ -29,7 +29,7 @@ def direct (self : Ptr) (m : BitVec 8 → Option (BitVec 32)) : FAssn :=
           vals.length = cap.toNat ∧ m = directAbs flags vals⟫ ⋆
         (known b A ⋆
           (up (pts self 8 ({ present := { ptr := pb, len := cap }, vals := { ptr := vb, len := cap } } : Direct)) ⋆
-            (up (@arr Bool flagEnc pb flags) ⋆ up (arr vb vals))))
+            (up (@arr Bool boolEnc pb flags) ⋆ up (arr vb vals))))
 
 /-! The abstract map at the three exits of `get` and after the writes of `put`. -/
 

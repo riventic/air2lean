@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Sum laws of `fsym` (`@[fsym_plan]`, `docs/proof-automation.md` §Sum laws; engine ledger #T1)
@@ -12,7 +12,7 @@ head (when the attribute is added; a statement that is neither kind of law: `Pla
 
 namespace SepAuto.Sums
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 set_option linter.unusedVariables false
 

@@ -17,7 +17,7 @@ results. `Proofs/Threads/DisjointCases.lean` has the same block for each other g
 that case's translation (`scripts/gen-integrity.py instances` checks the copies).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Threads
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Threads
 
 namespace Threads.Disjoint
 

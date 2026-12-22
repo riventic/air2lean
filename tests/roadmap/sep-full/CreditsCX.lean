@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.Logic
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Core.Logic
 
 /-!
 # Credits are not mintable: regressions (`docs/sep-full-state.md` §Credits and room)
@@ -18,9 +18,9 @@ import ZigLean.Sep.Full.Logic
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.CreditsCX
+namespace Zig.CreditsCX
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The memory at program start with no globals. -/
 abbrev m0 : Mem := Mem.ofGlobals Placement.fresh []
@@ -75,9 +75,9 @@ theorem no_mint_ep :
   have : Frac.one.val = 1 := rfl
   grind
 
-end Zig.Full.CreditsCX
+end Zig.CreditsCX
 
-#print axioms Zig.Full.CreditsCX.start_holds_auth
-#print axioms Zig.Full.CreditsCX.no_mint_eupd
-#print axioms Zig.Full.CreditsCX.no_mint_upd
-#print axioms Zig.Full.CreditsCX.no_mint_ep
+#print axioms Zig.CreditsCX.start_holds_auth
+#print axioms Zig.CreditsCX.no_mint_eupd
+#print axioms Zig.CreditsCX.no_mint_upd
+#print axioms Zig.CreditsCX.no_mint_ep

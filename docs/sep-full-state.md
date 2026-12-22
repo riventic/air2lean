@@ -1,7 +1,7 @@
 # Separation logic over the full state
 
 Status: this logic is the project's one proof framework ([proof-framework.md](proof-framework.md));
-its modules are in `ZigLean/Sep/Full/`, proof-only (the runtime root `ZigLean.lean` does not import
+its modules are in `ZigLean/Sep/`, proof-only (the runtime root `ZigLean.lean` does not import
 them). Sections that describe its build-up (the prototype, §Migration, the phases) are kept as the
 design record. CI builds them (`Full-state separation logic`). The axioms are `propext`, `Classical.choice` and `Quot.sound`. There is no `sorry`, `admit` or
 `native_decide`.
@@ -31,7 +31,7 @@ keeps integer or pointer handles to freed memory, has the same problem.
 
 ## The design: full-state resources
 
-A resource (`Res`, in `ZigLean/Sep/Full/Res.lean`) has two parts.
+A resource (`Res`, in `ZigLean/Sep/Core/Res.lean`) has two parts.
 
 1. **Owned bytes with a constraint on their atomic layout.** `heap : FHeap` maps each location
    to an `FCell`, which is the legacy `Cell` plus `atom : Option (Nat × Nat)`, a **tag
@@ -67,7 +67,7 @@ below). `locIdx` only creates a location where none overlaps (after retiring the
 ones), and every new block is placed clear of the live ones (`Mem.ofGlobals_liveDisjoint` for the
 start), so every reachable memory satisfies this.
 
-`FTriple P c Q` (in `ZigLean/Sep/Full/Triple.lean`) is `Triple` with `Holds` in place of the heap
+`FTriple P c Q` (in `ZigLean/Sep/Core/Triple.lean`) is `Triple` with `Holds` in place of the heap
 split and `FSeq` in place of `Seq`.
 
 ```
@@ -149,7 +149,7 @@ This also removes FBA's pin byte: the allocator invariant keeps `known buf A`.
 **Deadness is knowledge too** (`KFact.dead b`, the assertion `dead b`, L4 2026-10-15): block `b`
 exists and is dead. No primitive revives a block (`KMono`, and for allocations
 `kn_dead_afterAlloc` from `afterAlloc_old`), so it stays true. Only the steps that end a block give
-it: `FTotalTriple.free_dead` (`Full/Block`) and `FTotalTriple.munmapWhole_dead` (`Full/Mmap`); the
+it: `FTotalTriple.free_dead` (`Mem/Block`) and `FTotalTriple.munmapWhole_dead` (`Os/Mmap`); the
 default rules `free` and `munmapWhole'` forget it (`EUpd.dead_drop`). `Holds.dead` reads it back
 as a fact of the memory, so a later access or `munmap` of `b` is `.illegal` (`access_illegal`,
 `Os.munmap_dead`, `ZigLean/Os/MmapRun.lean`). An allocator contract (`FAllocSpec`, `CAllocSpec`)
@@ -172,7 +172,7 @@ does not promise it: a `FixedBufferAllocator` `free` leaves the grant's block li
 
 ## Comparing array results
 
-Use [`FTotalTriple.runs_arr`](../ZigLean/Sep/Full/ArrRead.lean) when a client needs to read
+Use [`FTotalTriple.runs_arr`](../ZigLean/Sep/Mem/ArrRead.lean) when a client needs to read
 back the contents of a computed array. Supply the total contract, show where the array
 occurs in its postcondition, and prove that the element size is positive and divisible by
 its alignment. The result retains the postcondition and the frame. Every in-bounds typed
@@ -199,6 +199,7 @@ about unrelated state, timing, or correspondence with compiled binaries.
 | `Atomic` | `FTriple.atomicLoad` | `{apts p v} atomicLoadAt 0 ord 8 p {w. ⟪w = v⟫ ⋆ apts p v}`, any order |
 | `Atomic` | `FTriple.atomicStore` | `{apts p v} atomicStoreAt 0 ord 8 p w {apts p w}`, any order |
 | `AtomicPtr` | `FTriple.atomicLoadUnorderedEnc`, `FTriple.cmpxchgPtr` | pointer-valued `aptsE`: the `unordered` load reads the value; a strong `cmpxchg` with the held value succeeds |
+| `AtomicRules` | `FTriple.atomicStoreUnorderedW`, `…AsW`, `…EncW` | an `unordered` store to an owned 64-bit word (integer, packed value, pointer) |
 | `Seq` | `Sched.run_solo`, `Sched.run_eq_seqRun`, `ThreadFreeC.*` | a one-thread scheduler run of a `ThreadFree` concurrent function is its sequential reading |
 | `Conc` | `CTriple.bind`, `liftMem`, `pick_bind`, `step`, `know_intro`, `forget`, the `CNorm` lemmas (in `fsym_norm`) | full-state triples for a concurrent function called in one thread (`Sched.soloRun`, oracle `0`) |
 | `Atomic` | `apts_layout` | **O3**: a memory that holds a word as `apts` has no atomic location of another offset or size over it (`docs/alloc-page.md`'s `odd` memory holds no `apts` of the hint) |
@@ -211,7 +212,7 @@ pointer-valued `aptsE` (O3) and, for a non-null hint, only the knowledge `known 
 block's address (O1), so `free` keeps it and the next `alloc` reads the dangling pointer's
 address. The obstruction memories `odd` and `hintedLost`, with the same heap as a good memory,
 differ from it in the resources a precondition can see (`PageObstruction.lean`). The toy's block
-rules (`FTriple.alloc'`, `free'`, `allocC`) moved to `Full/Block`, and `apts_layout` to `Full/Atomic`.
+rules (`FTriple.alloc'`, `free'`, `allocC`) moved to `Mem/Block`, and `apts_layout` to `Atomic/Atomic`.
 
 ## Soundness
 
@@ -238,7 +239,7 @@ rules (`FTriple.alloc'`, `free'`, `allocC`) moved to `Full/Block`, and `apts_lay
   (`locIdx_post`). `tagOf` is the first location covering a byte. Under `ShapesWF` it is the only
   one (`tagOf_of_mem`), so a constraint over owned bytes bounds what `locIdx` finds.
 * **Adequacy.** A client proof starts from a memory that holds its precondition (the start
-  memory, `Full/Init`: `Mem.init_fseq` and the program-start adequacy theorems). A
+  memory, `Core/Init`: `Mem.init_fseq` and the program-start adequacy theorems). A
   full triple quantifies over fewer memories than `Triple (up P)`: exactly those whose full state
   fits. This is intended, since it is what makes the allocator's `alloc` specifiable.
 
@@ -270,7 +271,7 @@ rules (`FTriple.alloc'`, `free'`, `allocC`) moved to `Full/Block`, and `apts_lay
 
 `FTriple` admits only `.stackOverflow` as an error, `FTotalTriple` none, and every `FLogic` implies
 `FTriple` (`FLogic.toPartial`). A claim that a program *does* throw (illegal behaviour, a safety
-panic) is the judgment `FErrTriple E P c Q` (`ZigLean/Sep/Full/ErrTriple.lean`): **total
+panic) is the judgment `FErrTriple E P c Q` (`ZigLean/Sep/Core/ErrTriple.lean`): **total
 correctness with an error postcondition**. From every `Mem.FSeq` memory that holds `P` with a
 frame, `c` terminates; a return of `v` holds `Q v` with the frame kept; an error `e` meets
 `E e`. `E` is a predicate on the error alone: `MemM` (`StateT Mem (ExceptT Error Option)`) drops
@@ -336,7 +337,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   triple of a size-free or pinned precondition. It is deleted with its helpers (`upPost`, `Keeps`,
   `ofTriple_up`, `forgetExt`): its last users, the OS mapping rules of a whole mapping, are proved
   on `Holds` (`Holds.push`, `Holds.free`). `SizeFree` and `upE` stay for the strength log only.
-* **Extent updates** (`ZigLean/Sep/Full/Extent.lean`): `EUpd P P'` is a frame-preserving update
+* **Extent updates** (`ZigLean/Sep/Core/Extent.lean`): `EUpd P P'` is a frame-preserving update
   in a memory (it may change extent claims, unlike `Upd`); `FTriple.eupd`/`eupd_post` (and the
   `FTotalTriple`, `CTriple` versions), `EUpd.frame`. Rules: `EUpd.lend` (`bauth b S K (q₁+q₂)` to
   `bauth b S K q₁ ⋆ bshare b q₂ k`, `k ≤ S`), `EUpd.unlend` (back, from any bound),
@@ -350,7 +351,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   get the share back. The token sees the fraction `q`: an allocator that must collect its whole
   extent (`munmap`) knows that `free` returns exactly what it lent. `AllocInv.toFull` and the
   `up_granted` family are gone (a legacy `granted` has no share).
-* **Native rules for generated code** (`ZigLean/Sep/Full/Ops.lean`): `ptrAddr`, `checkAlign`,
+* **Native rules for generated code** (`ZigLean/Sep/Mem/Ops.lean`): `ptrAddr`, `checkAlign`,
   `ptrEqAddr` and `ptrProject` as total full-state rules that read the memory through providers
   (`AddrOf`: knowledge or an owned cell; `Reaches`: an owned byte or an extent share), and the
   lifted `load`/`store` of `pts`. The FixedBufferAllocator is proved with them
@@ -363,7 +364,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   `FAllocSpec` fields. A legacy grant has no claim, so the route cannot build a grant
   (§Byte-range claims); the page allocator is proved natively by `fsym` (`PageSpec.lean`).
   The rest of the module (`CTriple.step_bext`, legacy steps on a pinned block, unused) is gone
-  too; its helper `EUpd.drop` (now `Full/Extent.lean`) stays.
+  too; its helper `EUpd.drop` (now `Core/Extent.lean`) stays.
 * **Epoch-tagged shares** (step 3b, §Epoch-tagged shares below). `ECell` also holds tagged
   shares `tsh γ e k` and receipts `rc γ e k`. Validity and truth read the ledgers
   (3b: `Ghost.ep g γ e`, since 3c `Ghost.ls g γ e p`: ledger `γ` is at epoch `e`): in 3b, `ECell.TagOk` bounded the counted fraction
@@ -408,7 +409,7 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
     region's cells with another size label and a kind of the same normal form: labels carry no
     information), `Mem.LiveDisjoint.addr_ne` (two live blocks share no byte address), `Junk` (one
     definition for every allocator), `sepN` (an indexed separating conjunction).
-* **Native OS mapping rules** (step 5, `ZigLean/Sep/Full/Mmap.lean`): one general step
+* **Native OS mapping rules** (step 5, `ZigLean/Sep/Os/Mmap.lean`): one general step
   `Holds.reblock` (a block's extent changes under its `bext`; the resource gives up exactly the
   bytes that stop being live and gets those that become live; frame bytes keep their normalized
   cells), `Holds.trim`, and the rules `FTotalTriple.munmapTail'`, `munmapPrefix'` (the live start
@@ -419,10 +420,10 @@ stronger `FAllocSpec`; the arena's `alloc` and `reset` follow, see the table. It
   grants hold shares of a block (the page allocator's token keeps `bauth (1 - q)`) grows it in
   place without collecting them. A whole mapping (`mmap`, a whole `munmap`, a
   growth that may move) needs every byte and uses the block steps `Holds.push` and `Holds.free`
-  (`Full/Block`); no mapping rule lifts a legacy triple.
-* Blocks (`Full/Block`): `FTriple.alloc'` returns the new block's `bext`; `FTriple.free'` takes it.
+  (`Mem/Block`); no mapping rule lifts a legacy triple.
+* Blocks (`Mem/Block`): `FTriple.alloc'` returns the new block's `bext`; `FTriple.free'` takes it.
 * Removed: `FAllocSpec.ofTotal`, `FLogic.legacy`, `LegacyTokens`, `FAllocSpec.toLegacy` and
-  the wrapper contracts built on them (the earlier `ZigLean/Sep/Full/Wrappers.lean`; the module of
+  the wrapper contracts built on them (the earlier `ZigLean/Sep/Alloc/Wrappers.lean`; the module of
   that name now states the wrappers' contracts on their generated code over `FAllocSpec`). They
   read every legacy assertion as `up P`, which is unsound here
   (`tests/roadmap/sep-full/BlockExtentsCX.lean`, `no_cell_size`).
@@ -493,7 +494,7 @@ why the size leaves the cells.
 ### `FAllocSpec` refined (a stronger contract)
 
 **As implemented (step 7a; coordinator decision 2026-10-11).** One `resize` field, both
-directions (`ZigLean/Sep/Full/AllocSpec.lean`): the precondition is `I.own ⋆ (I.held p len k A S
+directions (`ZigLean/Sep/Alloc/AllocSpec.lean`): the precondition is `I.own ⋆ (I.held p len k A S
 K q q' ⋆ I.relBytes p A S K n len tl)`, where `I.held` is the token and a part `q'` of the grant's
 extent share at the grant's end, and `I.relBytes` the bytes `tl` that a shrink releases (`[n, len)`,
 with their claim, §Byte-range claims; nothing for a growth). The client keeps the bytes it keeps. On success (`rresizePost`) the token
@@ -554,7 +555,7 @@ There is none any more. With block extents, `FTriple.ofTriple` and `FTotalTriple
 lifted a legacy triple of a size-free precondition (`SizeFree P`: invariant under changing the
 sizes and `lo`s of the cells) or of a pinned one (`up P ⋆ bext …`, for example the
 `mapping` of the deleted legacy `Sep/Mmap.lean`). Their last users were the OS mapping rules of a whole mapping; those are proved on
-`Holds` now (`Full/Mmap.lean`), and the bridge is deleted. The legacy layer is migrated client by
+`Holds` now (`Os/Mmap.lean`), and the bridge is deleted. The legacy layer is migrated client by
 client and deleted (`docs/proof-framework.md`).
 
 ### Epoch-tagged shares (step 3b, coordinator decision 2026-10-11)
@@ -670,7 +671,7 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   (every primitive's `Tame` step) keeps all three: `KMono.set` takes `blk.kind ≠ .constGlobal`,
   which each primitive gets from the model's guards above, and that the new block is not live if
   the old one was dead.
-* **Assertions** (`ZigLean/Sep/Full/Const.lean`): `cbytesAt p A bs` (the live `const` global at
+* **Assertions** (`ZigLean/Sep/Core/Const.lean`): `cbytesAt p A bs` (the live `const` global at
   `p`, block address `A`, holds `bs`) and the typed `cpts p a v` (`ptsR` as knowledge). Both are
   `Persistent` (no bytes, no ghost state): `Persistent.dup` (`P ⊢ P ⋆ P`), `Persistent.drop`
   (forgotten by an update), `Persistent.absorb`, `cbytesAt_part`.
@@ -682,7 +683,7 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   (`@[fsym_provider]`). A read of a `const` global records nothing (MM-20), so the load leaves
   the memory unchanged and the rules are thread rules (`FTTotalTriple.load_const`, `cload`,
   `cfield_loadAt`, `cfield_load`; the sequential rules are their `toFTotalTriple`).
-* **Vtables** (`ZigLean/Sep/Full/Dispatch.lean`): `vtR vtp fns` is now the persistent sep-list of
+* **Vtables** (`ZigLean/Sep/Iface/Dispatch.lean`): `vtR vtp fns` is now the persistent sep-list of
   `cpts` entries (`vtR_dup`, `vtR_drop`, `vtR_load`, `vtR_project`, `vtR_intro` from the global's
   owned bytes). The owned form, for a vtable in any block (built at run time), is the old
   predicate renamed `vtOwn` (an `Assn`, used under `up`) with the old rules (`vtOwn_load`,
@@ -698,7 +699,7 @@ store) throws `.illegal` unless the block is live, `0 ≤ off ≤ size`, `A + of
 `mappedLo ≤ off`, and, for a store, the block is not a `const` global. Natively such an access
 touches no memory and cannot fault, so the model is stricter than native code here: a fail-closed
 over-approximation (a program whose zero-size access the model rejects is rejected, never
-mis-modelled). The rules `FTotalTriple.load_zeroSize` and `store_zeroSize` (`ZigLean/Sep/Full/Ops.lean`,
+mis-modelled). The rules `FTotalTriple.load_zeroSize` and `store_zeroSize` (`ZigLean/Sep/Mem/Ops.lean`,
 `@[fsym]`) take liveness, size and kind from the block's extent authority `bauth b S K q` (any
 fraction `q`) and the address from `known b A`, and each other conjunct of the check from a
 hypothesis. A share (`bshare`) is not enough: it fixes neither the kind nor the first live offset.
@@ -716,7 +717,7 @@ clients, and the child's specification relates no new grant to the outstanding o
 
 **The design.** `Ghost` has a third component, `cl : BlockId → Nat → ECell`: one claim cell per
 byte of every block, the same kind of cell as a block's extent claims, used at bound `0`
-(`ZigLean/Sep/Full/Claims.lean`).
+(`ZigLean/Sep/Core/Claims.lean`).
 
 * `bclaim b lo hi t`: the whole fraction `1` of the cell of every byte of `[lo, hi)` in world `t`
   (`ECell.shareT t 1 0`); `bcrcpt b lo hi γ e`: the receipts (`ECell.rcpt γ e 1 0`) of a claim lent
@@ -751,9 +752,11 @@ cell step of one block's claim cells to an update, so `EUpd.lendC`, `EUpd.return
 **Creation rules.** `FTriple.mintClaimOpt` mints the claim of a block a run creates, for the runs
 whose result names one (`nb v = some b`), with bounds that may depend on the result.
 `FTriple.allocC`/`allocStackC` add `bclaim b 0 size` to `alloc`; `FTotalTriple.mmapC` adds the
-claim on `[0, 2^64)` of a new mapping (past its end, so that an in-place `mremap` growth, which
-mints nothing, finds the new bytes claimed), and `FTotalTriple.mremapMoveC` passes the mapping's
-claim `[lo, lo + 2^64)` on: in place it stays, a moved mapping gets a fresh one. The two mapping
+claim on `[0, 2^65)` of a new mapping (past its end, so that an in-place `mremap` growth, which
+mints nothing, finds the new bytes claimed, and past `lo + 2^64` for every live start `lo` that a
+`munmap` of the mapping's first pages moves it to, `FTotalTriple.munmapPrefixR`), and
+`FTotalTriple.mremapMoveC` passes the mapping's claim `[lo, lo + 2^64)` on: in place it stays, a
+moved mapping gets a fresh one. The two mapping
 rules are `fsym`'s rules for `mmap` and `mremap` growth.
 
 **Use.** An allocator's grant carries the claim on its bytes tagged with the allocator's tag:
@@ -812,7 +815,7 @@ every ownership fact of the concurrency layer is over that set: thread ownership
 free resource (`LockWord.Owns … rL.owned`). A share therefore races with no exclusive access,
 and the protocol's rest holds its cells as no one's share (`FOwned.rest_noShare`).
 
-**Shared resources** (`ZigLean/Sep/Full/Share.lean`). The share is stated once, for any heap:
+**Shared resources** (`ZigLean/Sep/Thread/Share.lean`). The share is stated once, for any heap:
 `sheap H q` holds the fraction `q` of each cell of `H`, and `shared P q` is `q` of a heap the
 exclusive assertion `P` holds alone. The whole share is the heap (`Holds.toShares`,
 `Holds.ofShares`: the same cells, split differently), so any `P` without knowledge or ghost state
@@ -838,7 +841,7 @@ algebra). The free lock's fraction halves at each shared acquire (`sheap_add`,
 (ledger `rwlock-reader-admission-room`), and `RwLockImpl` carries that room as `hroom` premises,
 as `CondImpl`/`SemImpl` carry the condition's 65535-waiter limit (maintainer decision 2026-11-06).
 
-**The contract** (`ZigLean/Sep/Full/RwLockImpl.lean`, B2). `RwLockImpl` states the four
+**The contract** (`ZigLean/Sep/Sync/RwLockImpl.lean`, B2). `RwLockImpl` states the four
 uncancelable entry points of `std.Io.RwLock` for every protocol with the component
 `FRw γ X Y M L C S` (`FRw.Fits`): the outer mutex `M` with the rwlock as its primitive
 (`M.Fits W.prim`) and the semaphore next to its mutex `L` (`S.Fits`), `M` and `L` one pair over
@@ -870,7 +873,7 @@ step of the lock's code only along the code's own transitions (`LPh.next`: `out`
 `wait` or `holds`; `spin` to `wait` or `holds`; `wait` to `spin`; `holds` to `wake` or `out`;
 `wake` to `out`; each place to itself) and, from `out`, only at an entry place of the primitive
 next to the lock (`FPrim.enter`: where the primitive's code calls `lock`). Before, it quantified
-over every place change. Counterexample (`Zig.Full.FRw.cx_nap_wait`, kernel-checked): the writer
+over every place change. Counterexample (`Zig.FRw.cx_nap_wait`, kernel-checked): the writer
 naps `M` (`holdsAway`) asleep in the semaphore's wait at `C.Ep`, in `M`'s nest; the slow reader
 just out of its `M.unlock` (at `M.out`, `rd`, the semaphore's mutex `away`) took any step into
 `M`'s futex queue, so with both asleep `M.holdLive` at the writer and `FRw.Fits.wlive` were
@@ -951,25 +954,38 @@ ownership of the cells. The layer moves to it in one step:
   it. Its read ownership orders every write before the load (`Mem.OwnsR.noRace`), the other holders
   may read the byte meanwhile, and the share stays.
 
-**Gathering fails closed** (engine ledger `share-gather`). When two partial shares held by
-different owners become one whole share, the byte turns exclusive. It then needs every *read* of
-it ordered before the gatherer, which read ownership does not record (`gather_not_ownsRes`). The
-rules that could gather reject it with an explicit premise:
-- `FOwned.join` and `FCapture.join_regain` take `hg`: at each byte, the joiner's part or the joined
-  part has no partial share (an autoParam for share-free parts).
-- `FLock.Inv.join` takes `hgat : FLock.NoGather`.
-- A lock acquire (`FLock.Inv.acq`, `Inv.take`) takes `FLock.NoGather`. A resource without partial
-  shares discharges it by `NoGather.of_R`, from `FAssn.Unshared`: no partial shares, closed under
-  `⋆` and `∃`, and every assertion without ghost shares has it (`Unshared.of_share`).
-- The protocols' final states carry `∀ l, g.1.part.shared l = none` (MutexCounter, Iogroup,
-  SemCounter, WaitGroup), so their joins discharge `hg`.
+**Gathering needs the reads ordered** (engine ledger `share-gather`). When two partial shares held
+by different owners become one whole share, the byte turns exclusive. It then needs every *read* of
+it ordered before the gatherer, which read ownership does not record (`gather_not_ownsRes`). Each
+rule that can gather has the premise `Mem.OwnsGather m t a b`: thread `t` owns (`Mem.Owns`) the
+bytes `Res.gathered a b` that are exclusive in the sum of its part `a` and the resource `b` but in
+neither of them, in the memory after the step. It is vacuous where nothing is gathered.
+- `FOwned.join`, `FCapture.join_regain` and `FLock.Inv.join` take it for the joiner's and the joined
+  part (an autoParam for a joiner's part without shares).
+- A lock acquire (`FLock.Inv.acq`, `Inv.take`) takes `FLock.OwnsGather` for the thread's part and
+  the free lock's resource. A protocol gives it once, as the obligation `Fits.gather`
+  (`FLock.Gathers`), from its invariant before the acquire and the acquire's order (`LockWord.Acq`).
 - `FOwned.take` and `FOwned.move` take the gatherer's `Mem.OwnsRes` (with `Mem.OwnsRes.addOwns`
-  when its clock owns the taken bytes).
+  when its clock owns the taken bytes, `Mem.OwnsRes.gather` for a gathering one).
 
-This loses joining two reader threads to recover a whole share, and a mutex-protected partial share
-whose complement the acquirer holds. RwLock does not need it: its readers return their shares
-through the state word's RMWs, whose release/acquire orders their reads. The ledger row's deletion
-plan replaces the no-gather premises by an explicit `Mem.Owns` premise over the gathered bytes.
+A client discharges it in one of these ways:
+- **No partial shares** (`Mem.OwnsGather.none`): at each byte one of the two resources has no
+  partial share. A lock's resource gives it by `Gathers.of_R`, from `FAssn.Unshared`: no partial
+  shares, closed under `⋆` and `∃`, and every assertion without ghost shares has it
+  (`Unshared.of_share`). The protocols' final states carry `∀ l, g.1.part.shared l = none`
+  (MutexCounter, Iogroup, SemCounter, WaitGroup) for their joins.
+- **Joined readers** (`Mem.OwnsGather.of_by`): the invariant records the holders of the shared bytes
+  (`Mem.OwnsBy S h`: every access to `h` happened before some thread of `S`). A holder's step and a
+  spawn keep it, and a join takes the joined thread out of `S`. With one holder left that thread
+  owns the bytes. `tests/roadmap/sep-full/ShareGather.lean`: two concurrent readers with half
+  shares, both joined, then `main` writes, for every schedule.
+- **A lock's release order** (`FLock.OwnsGather.of_before`): each read of a gathered byte happened
+  before the acquirer, before every live thread or before the lock's newest release.
+
+Without that order the premise is false: `twoReaders` (`ShareRaceCX.gather_not_owned`). The change
+of view of a two-lock product (`FLock.Pair.swap`) is no synchronization, so it has no order to
+gather by and keeps the premise that no thread's part and held resource share a byte partially
+(`FLock.NoGatherHeld`).
 
 ### The fee of a grant (coordinator decision 2026-10-12)
 
@@ -985,7 +1001,7 @@ for a grant. `FAllocSpec.alloc` takes `I.own ⋆ I.fee φ` for any `φ` the clie
 records `φ` (`FAllocInv.tok`'s last argument), and with it `granted p k φ bs`, `held … φ`,
 `allocPost len k φ`, `resizePost`, `rresizePost` and `remapPost`. A failed `alloc` gives `I.fee φ`
 back (`allocPost … none = own ⋆ fee φ`), `free` gives it back (`fun _ => own ⋆ fee φ`), and
-`resize` and `remap` keep the grant's `φ`. The wrapper contracts (`Full/Wrappers`) carry it too:
+`resize` and `remap` keep the grant's `φ`. The wrapper contracts (`Alloc/Wrappers`) carry it too:
 `owned k φ p bs` is the unspent fee for zero bytes (the wrapper does not call the allocator), and
 `allocResult`, `sliceResult`, `bytesResult` give the fee back with `error.OutOfMemory`.
 
@@ -994,7 +1010,7 @@ An arena charges a fraction of its epoch token (§Epoch tokens; `epFee γ e φ =
 takes the whole epoch token next to `own`: holding fraction `1` while the state holds the fees of
 the grants of `M` forces `M = ∅` (`gauth_epTok_whole`, `ledgerOwn_epTok_empty`).
 
-**The reset ledger is generic** (`ZigLean/Sep/Full/ResetLedger.lean`). Any allocator with a bulk
+**The reset ledger is generic** (`ZigLean/Sep/Alloc/ResetLedger.lean`). Any allocator with a bulk
 reset has this shape, so the ledger and the fee are library code, not the arena's:
 `epFee`, the receipts `LedgerRcpts`, the ghost parts of the entries (`ledger_return`: a grant
 goes back with its share and refunds its fee; `ledger_shrink`, `ledger_regrow`), the empty-map
@@ -1115,7 +1131,7 @@ Coordinator decision (2026-10-12): the target is (A), a native-faithful separate
 `alloc` (stack locals, thread-local instances, runtime cells) with its own bump/LIFO pointer, so
 that room is the stack region's slack, authoritative in `Holds` exactly as credits are, consumed by
 `alloc` and returned by `free` of the top block, with no change to the allocator rules (new
-memory-model lane). Until (A) lands: (C), a premise of the adequacy theorem (`Full/Init`) about the
+memory-model lane). Until (A) lands: (C), a premise of the adequacy theorem (`Core/Init`) about the
 start memory, not a judgment parameter and not a new judgment. (A) has landed (§Stack depth: the
 stack token `sp` of the counter cell, its authority tied to the memory in `GOk`); (C) remains only
 for programs without a stack budget.
@@ -1129,12 +1145,12 @@ replaces the "room" half of §Credits and room above. Status: the model is imple
 step 1: `Mem.stacks`, `alloc .stack` charges the budget, `Mem.withStack`). The resource below
 is step 3, as an instance of the same authoritative counter cell as the credits
 (§Authoritative counters). Its memory side is implemented and kernel-checked
-(`ZigLean/Sep/Full/StackDepth.lean`, step 3a), it is wired into `Ghost`/`GOk` (step 3b,
-`ZigLean/Sep/Full/MemAuth.lean`), and the token rules (`sp`, `ent`) with the current thread
-`cur t` are step 5 (`ZigLean/Sep/Full/Stack.lean`, §Status of step 3).
+(`ZigLean/Sep/Core/StackDepth.lean`, step 3a), it is wired into `Ghost`/`GOk` (step 3b,
+`ZigLean/Sep/Core/MemAuth.lean`), and the token rules (`sp`, `ent`) with the current thread
+`cur t` are step 5 (`ZigLean/Sep/Core/Stack.lean`, §Status of step 3).
 
 **Two modes of a stack push.** Without a budget the partial `allocStack`/`enterFrame`/`leaveFrame`
-rules take the plain mode `plain` (§Plain mode); no room resource exists there, so a total push
+rules take the plain mode `plain` (§Plain mode); no depth token exists there, so a total push
 is not provable (fail-closed point 1 of MM-18). Under a budget the total rules take
 `cur t ⋆ sp t S D` and the fact `D + c ≤ S` (§Rules below). `fsym` tries the token rules first
 and falls back to the plain mode.
@@ -1175,7 +1191,7 @@ is in separation logic for assembly.
   `[ℓ, ℓ + c)` follow each other, the last ends at or below `D`, and each entry's real end
   (`Mem.used` at its push plus `c`) is at or below its logical end `ℓ + c`.
 
-**Rules** (`@[fsym]`, total, `Full/Stack`, with the current thread `t`, below):
+**Rules** (`@[fsym]`, total, `Core/Stack`, with the current thread `t`, below):
 
 * `FTotalTriple.allocStack_sp`, `allocStack size align`, `c = stackCharge size align`
   (`size + max align 1`), with the fact `D + c ≤ S`:
@@ -1205,7 +1221,7 @@ frame used the budget up).
 thread somewhere in `r ⊔ rF`, so `EUpd emp (sp t S D)` fails in every memory (a second fragment
 is invalid), and no judgment can produce an `sp` from nothing. Unlike the credits, this needs
 no new conjunct in `EUpd`/`FTriple`/`FTotalTriple`/`CTriple`/`Upd`. The only introductions are
-the start memory (`Full/Init`: `sp 0 S 0` under `Mem.withStack S`; the main thread has no cells
+the start memory (`Core/Init`: `sp 0 S 0` under `Mem.withStack S`; the main thread has no cells
 yet, MM-18 "Cells are deferred") and the spawn rule (the child's `sp c S_c k_c`; the model gives
 a child no budget yet, engine ledger `stack-child-budget`). Regressions: no second `sp 0` next
 to an authorized cell (`no_mint_start`), `¬ (sp t S D ⋆ sp t S D')` (`no_second_sp`, both
@@ -1220,7 +1236,7 @@ as `noStack` is, so that `KMono` does not change). The memory authorizes it when
 (`MemAuth.cur`), every `MemM` primitive keeps the current thread (`MemAuth.Keep.current`), and
 since the key is exclusive at most one such token exists:
 
-* `Full/Init` gives `cur 0` to `main` (`stackStart S = cur 0 ⋆ (sp 0 S 0 ⋆ unmetered)`,
+* `Core/Init` gives `cur 0` to `main` (`stackStart S = cur 0 ⋆ (sp 0 S 0 ⋆ unmetered)`,
   `FTotalTriple.run_init_stack`).
 * In a protocol (`FOwned`) no part and not the rest holds `cur` (`FOwned.noCur`), so a stop
   keeps the parts (`FOwned.current`, `Holds.stop`). A thread rule hands the token to the step:
@@ -1244,9 +1260,63 @@ premise is no longer needed: `FTotalTriple.run_init_stack` gives a total run fro
 no room resource (MM-18 fail-closed point 1), so `FTriple.run_init_ok` keeps the run premise for
 plain-mode programs.
 
+### Stack room (a contract's declared need)
+
+An interface contract (`docs/interfaces.md`) covers implementations that push different stack
+blocks, and its clients run with a stack budget or without one. The token `sp t S D` exists only
+under a budget and `noStack` only without one, so a contract that named either would have its
+clients proved for one mode. `ZigLean/Sep/Core/Room.lean` gives the one assertion that both modes
+provide:
+
+* A **position** `κ : StackPos` is `.noBudget`, or `.budget t S D` (the running thread, its budget
+  and its depth). `κ.push c` is the position after a push charged `c`.
+* `room κ k` is the running thread's stack at `κ` with room for `k` bytes: `noStack`, or
+  `cur t ⋆ sp t S D` with `D + k ≤ S`. **`room κ 0` is `emp`**: a need of 0 asks for nothing.
+* `taken κ o c k` is a live entry charged `c` out of `room κ k`. A push turns `room κ k` into
+  `room (κ.push c) (k - c) ⋆ taken κ o c k`, and the `free` of the top block or the end of the
+  frame turns that back.
+* `L.Pushes κ` says that the logic `L` (`FLogic`) pushes at `κ`: partial correctness everywhere,
+  total correctness under a budget (without one a push can find the address space full, STK-01).
+
+The room is exclusive and does not split (§Stack depth, why not splittable credits), but a larger
+room serves a smaller need (`room_split`, `FLogic.room_mono`, `CTriple.room_mono`).
+
+**How a contract declares a need.** A field gives the need as a number (a function of the
+abstract state), and the operation's specification is stated for every logic, position and room
+that covers it. For `QueueImpl` (`Iface/Queue`):
+
+```lean
+push_spec : ∀ (L : FLogic) (κ : StackPos) [L.Pushes κ] (k : Nat) …, pushRoom C xs v ≤ k →
+  L.T ((Rep h C xs ⋆ room κ k) ⋆ credits …) (push h v) (fun r => (Pushed … ⋆ room κ k) ⋆ spent …)
+```
+
+* An implementation proves it by one `fsym` walk with `L` and `κ` variables; each push has the side
+  goal that its charge is at most the room left. A need below the charge is not provable
+  (`short_room_cx`, `tests/roadmap/stack-region/Rules.lean`).
+* A client states its own need from the declared ones: the maximum for calls one after the other
+  (a call gives its room back), a sum with the charge of a block that is live at the call.
+* An operation that pushes nothing declares 0 and is proved without a stack resource
+  (`QueueImpl.ofStackFree`), and at the need 0 the contract gives exactly that statement back
+  (`push_spec_free`, …), so a contract that gains a need loses nothing for such an operation.
+* A closed program picks the mode: `FLogic.of_room`/`CTriple.of_room` exchange the room for
+  `cur t ⋆ sp t S D` or `noStack`, `FTriple.of_room_plain`, `CTriple.of_room_plain` and
+  `CTriple.of_room_unmetered` for `plain`. In a protocol a part holds no `cur t`:
+  `FTTriple.of_room_part` gives the step form of `WP.liftMem_fownedCurS`, and `stackPre.of_part`
+  the admission `stackPre` of the sync contracts.
+
+A contract of a concurrent function (`SeqImpl`, `Proofs/Lists/ContainerGeneric.lean`) has one
+`CTriple` over `κ`; it is partial, and like every partial statement it admits a run that ends in
+`.stackOverflow` (STK-01), so only the total statements exclude one.
+
+Not covered (engine ledger `contract-stack-room`): the allocator contracts (`FAllocSpec`,
+`CAllocSpec`) declare no need for the allocator's own blocks; of the sync contracts, which declare
+theirs as an admission of the caller's part (`lock_pre`, `wait_pre`, … by `stackPre`),
+`RwLockImpl` takes only a plain part; and a `CTriple` with room under a budget cannot be called
+inside a protocol, where `WP.call_fowned` keeps `cur t` in the frame.
+
 ### Authoritative counters (`ACell`)
 
-`ZigLean/Sep/Full/ACell.lean` defines one ghost cell for every counted, non-mintable resource. Per
+`ZigLean/Sep/Core/ACell.lean` defines one ghost cell for every counted, non-mintable resource. Per
 key `k` it holds counted fragments `frag k` (`◯n`, they split and join by addition), exclusive
 fragments `ex k v` (at most one per key is valid) and frame authorities `auth k N` (`●N`, at most
 one per key, the counted fragments at most `N`). Composition adds the three counts pointwise.
@@ -1264,7 +1334,7 @@ The keys of the full-state logic are `AKey`: `cred` (the credits), `sp t`, `blk 
 `frm t ℓ` (the stack tokens below), `cur` (the running thread, §Stack depth), `spent` and
 `unmetered` (§Step ticks) and `noStack` (§Plain mode). The cell is `Ghost.ac : ACell AKey (Nat × Nat)` (`KCell`), and `GOk` has one
 conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
-(`ZigLean/Sep/Full/MemAuth.lean`):
+(`ZigLean/Sep/Core/MemAuth.lean`):
 
 | field | says |
 |---|---|
@@ -1292,7 +1362,7 @@ with a budget authorizes `sp 0 64 0` and does not authorize the cell without it.
 
 ### Status of step 3
 
-**Step 3a (memory side, `ZigLean/Sep/Full/StackDepth.lean`).** `sp t S D` is `spCell t S D`. The
+**Step 3a (memory side, `ZigLean/Sep/Core/StackDepth.lean`).** `sp t S D` is `spCell t S D`. The
 entry token `ent t o ℓ c` is `entCell t o ℓ c`: key `blk t b` for a stack block, `frm t ℓ` for a
 frame. `StackAuth m c` is the memory-authority conjunct. For a thread with a budget it demands:
 exactly one `sp` fragment; the reserve layout (`StackLayoutOk`: only the thread's own fallback blocks
@@ -1312,7 +1382,7 @@ token. The reserves of two threads are apart. Lemmas, each the memory side of on
 
 Kernel regressions: `tests/roadmap/stack-region/Tokens.lean`.
 
-**Step 3b (wiring, `ZigLean/Sep/Full/MemAuth.lean`).** `Ghost.ac` and the `GOk` conjunct
+**Step 3b (wiring, `ZigLean/Sep/Core/MemAuth.lean`).** `Ghost.ac` and the `GOk` conjunct
 `MemAuth` (§Authoritative counters); every rule that re-establishes `GOk` proves
 `MemAuth.Keep` of its step. The `sp` token rules and `cur t` are step 5 (below). Statements
 that change, each forced by a kernel-checked counterexample (approved 2026-10-14):
@@ -1336,10 +1406,10 @@ that change, each forced by a kernel-checked counterexample (approved 2026-10-14
   thread's reserve (`placement_cx`: the reserve of the main thread at 4096 lies above a limit
   of 16, so `StackLayoutOk.limit` fails for every cell).
 
-**Step 5 (rules, `ZigLean/Sep/Full/Stack.lean`).** The total `@[fsym]` rules of §Stack depth
+**Step 5 (rules, `ZigLean/Sep/Core/Stack.lean`).** The total `@[fsym]` rules of §Stack depth
 (`FTotalTriple.allocStack_sp`, `free_sp`, `enterFrame_sp`, `leaveFrame_sp`), the frame providers
 (`ThreadLocal.enterFrame`/`leaveFrame`), the running thread's token `cur t` with its thread rules
-(§The current thread) and the adequacy at program start with a budget (`Full/Init`:
+(§The current thread) and the adequacy at program start with a budget (`Core/Init`:
 `stackStart`, `initRes_holds_stack`, `FTriple.run_init_stack`, `FTotalTriple.run_init_stack`).
 Statements that change, each forced by the model or a kernel-checked counterexample:
 
@@ -1354,7 +1424,7 @@ Statements that change, each forced by the model or a kernel-checked counterexam
 * **`RestStep.auth` keeps the authority up to the current thread** (`MemAuth.Keep m
   { m' with current := m.current }`): a lock step may resume another thread.
 
-**Stack blocks in a caller's part (`ZigLean/Sep/Full/StackPart.lean`).** A std function that
+**Stack blocks in a caller's part (`ZigLean/Sep/Thread/StackPart.lean`).** A std function that
 keeps a local on its stack inside a call with a caller part (the `Deadline` of
 `Condition.wait`, the futex wait's `timespec`) uses one library for every size `n` and alignment
 `a`: the atom `SPart n a P q bs` (the block, its extent and its block-indexed residual), its
@@ -1365,7 +1435,7 @@ token, `SPart.storeBytes`) and the admission `stackPre c` (a Plain part, or `sp 
 
 ### Plain mode
 
-`plain := noStack ⋆ unmetered` (`Full/Ghost`, an `fsym` atom) is the mode of a program without a
+`plain := noStack ⋆ unmetered` (`Core/Ghost`, an `fsym` atom) is the mode of a program without a
 stack budget and without a meter: `noStack` (a counted fragment of the key `noStack`) says that
 no thread has a stack budget (`MemAuth.noStack`), and `unmetered` that no credit authority is
 in any frame (`TickAuth.plain`). Neither can be created under a budget or a meter
@@ -1373,7 +1443,7 @@ in any frame (`TickAuth.plain`). Neither can be created under a budget or a mete
 and every step of a plain program can use it.
 
 It is introduced only by the adequacy theorems: `initRes_holds_plain`, `FTriple.run_init_plain`
-and `FTotalTriple.run_init_plain` (`Full/Init`), and for threads `FOwned.start_plain` (`main`
+and `FTotalTriple.run_init_plain` (`Core/Init`), and for threads `FOwned.start_plain` (`main`
 owns it; `plainOwn`) or `FOwned.start_plainRest` (the protocol's rest holds it and a thread
 copies it into its part, `FOwned.dupPlain`; `FOwned.start0_plain` for a program without
 globals). Clients that push stack blocks state `⋆ plain` in their pre- and postconditions; the
@@ -1387,7 +1457,7 @@ protocol's thread part `(· = L.part g)`: the sync contracts (`CondImpl.wait_wp`
 `EventImpl.wait_wp`) take `(L.part g).Plain`, since an implementation may push a stack block in
 the waiter's part (`Thread.Condition` and `Thread.ResetEvent` 0.15.2: the deadline,
 `Proofs/Threadsync/Deadline.lean` `dalloc`). A client keeps the plain mode in the part it waits
-with (`Proofs/Handoff`: `main` starts with it, `inv_of_box`).
+with (`Proofs/Shared/Handoff`: `main` starts with it, `inv_of_box`).
 
 ### Step ticks
 
@@ -1401,7 +1471,7 @@ The memory meters the credits (`TickAuth`):
 * `spent`: the receipts `spent n` are at most the steps run;
 * `plain`: an `unmetered` fragment excludes every credit authority.
 
-So a step needs a credit or the plain mode (`ZigLean/Sep/Full/Tick.lean`):
+So a step needs a credit or the plain mode (`ZigLean/Sep/Core/Tick.lean`):
 `tick_credit : credits 1 ⊢ spent 1`, `tick_unmetered : unmetered ⊢ unmetered ⋆ spent 1` and
 `tick_plain : plain ⊢ plain ⋆ spent 1`, total, as `FTotalTriple` `@[fsym]` rules. In a thread,
 `fsym` derives them with the locality provider `ThreadLocal.tick` (`@[fsym_provider]`). Unused receipts and credits are dropped (`EUpd.spent_drop`, `EUpd.credits_drop`,
@@ -1411,7 +1481,7 @@ authorized before a step and not after it), `tick_without_credit`
 `no_plain_under_meter` and the positive control `tick_credit_live`.
 
 **A step on a thread's own part in a protocol with a lock** (`FLock.Fits`,
-`ZigLean/Sep/Full/LockSteps.lean`): a tick, a stack block of a sync object's code (`allocStack`,
+`ZigLean/Sep/Sync/LockSteps.lean`): a tick, a stack block of a sync object's code (`allocStack`,
 its stores and loads, `free`; the translated `Thread.Futex.LinuxImpl.wait` pushes its `timespec`
 inside `Thread.Mutex.lock`) and every other step a thread triple pays on the thread's part. The
 protocol's rest `U` is kept by the contract's `pstep` obligation at `FLock.PartStep` (maintainer
@@ -1433,7 +1503,7 @@ is not `gone`, where the lock's invariant gives both facts, `Inv.ht`); the tick 
 (`tests/roadmap/architecture-audit/soundness-1014/futex-wait/`) checks that a rest pinning the
 block count no longer meets `Fits` and that every protocol keeps its invariant over the push.
 
-**Cost bounds** (`ZigLean/Sep/Full/Cost.lean`) are statements over these resources, not a
+**Cost bounds** (`ZigLean/Sep/Core/Cost.lean`) are statements over these resources, not a
 judgment of their own:
 
 * *Plain mode from a cost proof.* No meter runs where `unmetered` is held, so credits can be
@@ -1471,7 +1541,7 @@ The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family
 an atom per component. Every property below is proved once, for every component:
 
 * `Ghost.env : EnvCell` counts the exclusive fragments `⟨k, v⟩ : EnvFrag`
-  (`ZigLean/Sep/Full/MemAuth.lean`); composition adds the counts.
+  (`ZigLean/Sep/Core/MemAuth.lean`); composition adds the counts.
 * `MemAuth.env`: every fragment of a resource and its frame names the memory's value of its
   component, at most once. So two fragments of one component never compose
   (`Holds.envOwn_excl`); fragments of different components do.
@@ -1483,7 +1553,7 @@ an atom per component. Every property below is proved once, for every component:
   the signal preserves the cursor by construction. Both paths use `Mem.Aux.osState`.
   Allowing an arbitrary OS replacement would also allow advancing `clockReads` from zero
   to one, invalidating a protocol invariant that requires zero reads.
-* `envOwn k v` (`ZigLean/Sep/Full/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
+* `envOwn k v` (`ZigLean/Sep/Core/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
   `k` is `v` (`Holds.env`). The component's own primitive changes both together
   (`Holds.putEnv`, over `MemAuth.putEnv`; the memory side is `Mem.putEnv`). A component nobody
   owns may change under any resource (`MemAuth.putEnv_free`). A frame-preserving ghost update
@@ -1500,7 +1570,7 @@ rules of the device operations build on this (engine-ledger row `device-read-rul
 those of the host requests and the clock read (row `env-host-resource`). The run equations of
 `ZigLean/Mem/Device.lean` stay as run-level lemmas beside them.
 
-`ZigLean/Sep/Full/EnvHost.lean` gives the scalar Linux rules for any installed host.
+`ZigLean/Sep/Os/EnvHost.lean` gives the scalar Linux rules for any installed host.
 An open descriptor and `hostOwn H` suffice for `close` and zero-count `read` or `write`.
 A positive count requires ownership of the buffer. A write offers defined bytes to the
 host. A read uses ENV-01's `readBound` to store only the returned prefix, preserving
@@ -1542,7 +1612,7 @@ revoked. This is what ghost state is for: logical resources that live only in th
 ### The design
 
 `Res` gets a third component, `gh : Ghost`, with `Ghost := Nat → GCell` (names to cells). A cell
-is an **epoch ledger of named grants** (`ZigLean/Sep/Full/Res.lean`, rules in `Ghost.lean`):
+is an **epoch ledger of named grants** (`ZigLean/Sep/Core/Res.lean`, rules in `Ghost.lean`):
 
 ```
 abbrev GRegion := Ptr × Nat × Frac × Nat × BlockKind
@@ -1671,7 +1741,7 @@ model argument, standards references and necessity/advancing-read controls.
 
 * **Ownership by threads** (`Mem.Owns`; the legacy `Owned` of the deleted `Conc/Csl.lean`) was
   about legacy heaps. It carried over by putting `FHeap`s in the parts (`FOwned`,
-  `Full/ThreadOwned.lean`). A thread's part then owns its constraints too,
+  `Thread/ThreadOwned.lean`). A thread's part then owns its constraints too,
   so an atomic op of thread `t` on its own word keeps another part's constraints (`holds_after`
   generalises: the new location covers only `t`'s bytes). With several threads a retire can
   throw `.unspecified` (a racing access to the old location); a concurrent rule needs the
@@ -1744,10 +1814,10 @@ model argument, standards references and necessity/advancing-read controls.
       (`AllocInv.toFull`). The `Tame` lemmas cover normalized generated code (`fsym_norm`), and the
       OS mappings (`Os.mmap`, `munmap`, `mremap`) are `Tame`. (`FAllocSpec.ofTotal` is gone with
       block extents; the FixedBufferAllocator's `FBA.fallocSpec` is now a native full-state proof,
-      `tests/roadmap/alloc-fba/AllocFba/Full.lean`, with the rules of `ZigLean/Sep/Full/Ops.lean`.) The page
+      `tests/roadmap/alloc-fba/AllocFba/Full.lean`, with the rules of `ZigLean/Sep/Mem/Ops.lean`.) The page
       allocator's `free`, `resize` and `remap` are proved against it
       (`tests/roadmap/alloc-translated/PageSpec.lean`), and its `alloc` for alignments up to a
-      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts (`ZigLean/Sep/Full/Wrappers.lean`) and the FBA
+      page (`PageAlloc.lean`, `docs/alloc-page.md`; larger alignments: O5). The wrapper contracts (`ZigLean/Sep/Alloc/Wrappers.lean`) and the FBA
       client (`tests/roadmap/alloc-fba/AllocFba/`) are now over `FAllocSpec`; the legacy
       `AllocSpec` left with the legacy layer ([legacy-retirement.md](legacy-retirement.md)).
    3. Done (`Disjoint.lean`, `Triple.lean`, `Tame.lean`): `LiveDisjoint` in `FSeq`, `LDMono` in
@@ -1805,7 +1875,8 @@ a page (`PageAlloc.own`). Item 6's rule exists (stage 3); the FBA proof still us
   (`FTriple.atomicLoadUnorderedEnc`) and the strong pointer `cmpxchg` that succeeds
   (`FTriple.cmpxchgPtr`). `AtomicRules.lean` adds RMW (`atomicRmwW`, `atomicRmwAsW`), pointer
   `.Xchg` and weak pointer `cmpxchg` (`atomicXchgPtrW`, `cmpxchgWeakPtrW`) and `unordered`
-  integer/packed loads (`atomicLoadUnorderedW`/`AsW`), all on any owned word. `Seq.lean` reads a one-thread scheduler run
+  loads and stores (`atomicLoadUnorderedW`/`AsW`, `atomicStoreUnorderedW`/`AsW`/`EncW`), all on any
+  owned word. `Seq.lean` reads a one-thread scheduler run
   with the oracle `0` as a `MemM` program (`Sched.run_eq_seqRun`, for a `ThreadFree` function).
 * `FTriple.ptrFromAddr` frames everything but says nothing about the result's provenance: an
   ambiguous address gives `⟨none, n⟩` (O4 fix), so a proof that dereferences the result needs

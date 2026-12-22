@@ -59,7 +59,7 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   On the way it may read one item field of the node, add the item or a constant to word locals
   (accumulators), and point the node back to a local that it then sets to the node (a
   reversal). The invariant is stated over the library list family `listSeg`
-  (`ZigLean/Sep/Full/ListSeg.lean`) at the node layout the body accesses (`F.loopN.node`: `next`,
+  (`ZigLean/Sep/Inv/ListSeg.lean`) at the node layout the body accesses (`F.loopN.node`: `next`,
   the item field if read, and the rest of each node as a parameter), with the nodes left as a
   ghost measure (`B.inv … s n`, `loop_ghost_ex`): the ghost lists `ys` (visited) and `zs` (left)
   with `xs = ys ++ zs` (a visit; `ys` the segment from the cursor's entry value) or
@@ -92,6 +92,19 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   as a `match`), with the accumulator plus the items not yet read at its entry value plus those
   from the counter's entry value on, the no-overflow fact over them and the items where the callee
   fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
+
+* **Prefix loops** (`scanCand`, `cmpCand`): an index `x` goes up by 1 while the item at it passes a
+  test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Inv/Prefix.lean`: the items
+  below `x` pass). A sentinel search has only that test; a comparison (`memcmp`, the loop of
+  `std.mem.eql`) or a bounded search also has a bound `b`, `x < b`, and leaves by a side exit
+  where the items' test fails. `P` is about the item and a value that the loop does not write, or
+  about the items of two regions at `x`, compared directly or by their wrapping difference. The
+  exit post says which exit was taken, the index there and the exit's payload.
+
+* **Stride loops** (`strideCand`): the counter moves by a literal other than 1, by a value that the
+  loop does not write, or by a chunk (`@min` of what is left and a cap). The facts are the
+  counter's distance from its entry value (a multiple of a literal stride) and that it passes the
+  bound by less than one stride; the measure is the rounded-up number of iterations left.
 
 A loop body is a program of `MM σ ε` (its step is checked as an `FTotalTriple`), of `CM Tgt σ ε`
 (a `CTriple`) or of a pure function's `M σ ε` (an `FTotalTriple` of its run lifted into memory,
@@ -214,7 +227,17 @@ inductive Sym where
   /-- A value over the fields of a known constructor (in a callee summary, `Ctx.summary`): a term
   that is not a word operation, as `whnf` leaves it (a field `v`, a projection `v.w`). -/
   | ex (e : Expr)
-  /-- An exit with its payload (in a callee summary). -/
+  /-- `=` of two words. -/
+  | eq (a b : Sym)
+  /-- The wrapping difference `a -% b` (it never fails). -/
+  | subWrap (a b : Sym)
+  /-- An unsigned value cast to a signed word of `m` bits, wider than it (its value is kept). -/
+  | toSigned (m : Nat) (a : Sym)
+  /-- The smaller of two unsigned words (`@min`). -/
+  | min (a b : Sym)
+  /-- The item pointer of the slice that is loop parameter `i`. -/
+  | sptr (i : Nat)
+  /-- An exit with its payload. -/
   | ctor (c : Name) (a : Sym)
   deriving Inhabited, BEq
 
@@ -240,8 +263,9 @@ partial def Sym.partialSums (s leaf : Sym) : Array Sym :=
 /-- Whether `s` reads the start value of the local `f`. -/
 partial def Sym.mentions (f : Name) : Sym → Bool
   | .local g => g == f
-  | .add a b | .sub a b | .mul a b | .lt a b | .le a b | .ne a b => a.mentions f || b.mentions f
-  | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
+  | .add a b | .sub a b | .mul a b | .lt a b | .le a b | .ne a b | .eq a b | .subWrap a b
+  | .min a b => a.mentions f || b.mentions f
+  | .toSigned _ a | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
   | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a | .aval _ a | .pcall _ a | .ctor _ a =>
     a.mentions f
   | _ => false
@@ -341,8 +365,11 @@ structure St where
   snaps : Array (Array Sym) := #[]
   /-- Whether the path took a step (`Zig.tick`). -/
   tick : Bool := false
-  /-- The test the path passed, with its outcome (the families test once per iteration). -/
+  /-- The test the path passed, with its outcome. -/
   cond : Option (Sym × Bool) := none
+  /-- The second test it passed: only a comparison has one (`cmpCand`, the side exit); every other
+  family tests once per iteration. -/
+  cond2 : Option (Sym × Bool) := none
   /-- The accesses through node pointers, in order (the list-walk family). -/
   nodeOps : Array NodeOp := #[]
   /-- The calls with a contract, in order, each with the number of node accesses before it. -/
@@ -403,9 +430,9 @@ def ppLine (e : Expr) : MetaM String :=
 
 /-- The precondition, the command and the postcondition of a triple of the full-state logic. -/
 def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
-  if concl.isAppOfArity `Zig.Full.CTriple 5 then
+  if concl.isAppOfArity `Zig.CTriple 5 then
     some (concl.getArg! 2, concl.getArg! 3, concl.getArg! 4)
-  else [`Zig.Full.FTotalTriple, `Zig.Full.FTriple, `Zig.Full.FTTotalTriple, `Zig.Full.FTTriple].findSome?
+  else [`Zig.FTotalTriple, `Zig.FTriple, `Zig.FTTotalTriple, `Zig.FTTriple].findSome?
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
@@ -422,11 +449,11 @@ def contractOf (rule : Name) : MetaM Name := do
 reducible definitions on the way unfolded (a node written as its layout's name). -/
 partial def sepAtoms (e : Expr) : MetaM (Array Expr) := do
   let w ← whnfR e
-  if w.isAppOfArity `Zig.Full.FAssn.sep 2 then
+  if w.isAppOfArity `Zig.FAssn.sep 2 then
     return (← sepAtoms (w.getArg! 0)) ++ (← sepAtoms (w.getArg! 1))
   -- An atom keeps the form the contract states it in (`I.fee φ`, not the projection it reduces
   -- to), unless it reduces to a cell.
-  return #[if w.isAppOfArity `Zig.Full.FAssn.up 1 then w else e]
+  return #[if w.isAppOfArity `Zig.FAssn.up 1 then w else e]
 
 /-- A natural-number literal (raw or `OfNat.ofNat`). -/
 def natLit? (e : Expr) : Option Nat :=
@@ -496,6 +523,12 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
   if e.isAppOfArity ``bne 4 then
     unless (bitVecWidth? (e.getArg! 0)).isSome do throwError "a `!=` of values that are not words: {e}"
     return .ne (← evalPure ctx st (e.getArg! 2)) (← evalPure ctx st (e.getArg! 3))
+  if e.isAppOfArity ``BEq.beq 4 && (bitVecWidth? (e.getArg! 0)).isSome then
+    return .eq (← evalPure ctx st (e.getArg! 2)) (← evalPure ctx st (e.getArg! 3))
+  if e.isAppOfArity `Zig.subWrap 3 then
+    return .subWrap (← evalPure ctx st (e.getArg! 1)) (← evalPure ctx st (e.getArg! 2))
+  if e.isAppOfArity `Zig.min 4 && (e.getArg! 1).isConstOf ``Bool.false then
+    return .min (← evalPure ctx st (e.getArg! 2)) (← evalPure ctx st (e.getArg! 3))
   -- an optional pointer: its test (a `while (cur) |n|` over `?*Node`) and a pointer as one
   if e.isAppOfArity ``Option.isSome 2 && (e.getArg! 0).isConstOf `Zig.Ptr then
     return .isSome (← evalPure ctx st e.appArg!)
@@ -515,13 +548,15 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     | .proj `Zig.Slice 0 x => some x
     | _ => if e.isAppOfArity `Zig.Slice.ptr 1 then some e.appArg! else none
   if let some x := ptr? then
+    if let some i := paramIdx? ctx x then return .sptr i
     let .hfield i k ← evalPure ctx st x | throwError "the item pointer of a slice that is not a header's field"
     return .hptr i k
   if e.isAppOfArity `Zig.Ptr.elem 3 then
     match ← evalPure ctx st (e.getArg! 0) with
     | .hptr i k => return .sitem i k (← evalPure ctx st (e.getArg! 2))
-    -- an item of a region at a loop parameter that is not a header (a many-item pointer)
-    | .param i =>
+    -- an item of a region at a loop parameter that is not a header (a many-item pointer), or of
+    -- a slice that is a loop parameter
+    | .param i | .sptr i =>
       if ctx.headers.any (·.1 == i) then throwError "an item pointer into a header"
       let some sz := natLit? (e.getArg! 1) | throwError "an item pointer with an unknown item size"
       return .pitem i sz (← evalPure ctx st (e.getArg! 2))
@@ -543,12 +578,12 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
   if e.isAppOfArity `Zig.len 2 then
     if let some i := paramIdx? ctx e.appArg! then return .asize i
   if !e.hasFVar && !e.hasLooseBVars then return .val e
+  -- an exit with its payload, or a value `some v`
+  if let some c := e.getAppFn.constName? then
+    if let some (.ctorInfo ci) := (← getEnv).find? c then
+      if ci.numFields == 1 && e.getAppNumArgs == ci.numParams + 1 then
+        return .ctor c (← evalPure ctx st e.appArg!)
   if ctx.summary then
-    -- an exit with its payload
-    if let some c := e.getAppFn.constName? then
-      if let some (.ctorInfo ci) := (← getEnv).find? c then
-        if ci.numFields == 1 && e.getAppNumArgs == ci.numParams + 1 then
-          return .ctor c (← evalPure ctx st e.appArg!)
     -- a term over the known constructor's fields: reduced, closed (a tag) or not (a field)
     let e' ← summaryExpr ctx e
     let w ← whnf e'
@@ -636,7 +671,7 @@ def readContract (ctx : Ctx) (st : St) (rule : Name) (call : Expr) : MetaM Contr
     let mut fields := #[]
     let mut nodeVars := #[py]
     for a in pre do
-      unless a.isAppOfArity `Zig.Full.FAssn.up 1 do continue
+      unless a.isAppOfArity `Zig.FAssn.up 1 do continue
       let x := a.appArg!.consumeMData
       unless x.isAppOfArity `Zig.pts 5 do continue
       let (T, q, al, v) := (x.getArg! 0, x.getArg! 2, x.getArg! 3, x.getArg! 4)
@@ -780,8 +815,11 @@ def splitPaths (again : Expr → MetaM Bool) (paths : Array Path) : MetaM (Path 
   let mut cont := #[]
   let mut exits := #[]
   for p in paths do
-    let .val e := p.res | throwError "an iteration whose exit is not a constructor"
-    if ← again e then cont := cont.push p else exits := exits.push p
+    match p.res with
+    | .val e => if ← again e then cont := cont.push p else exits := exits.push p
+    -- (an exit with a payload does not repeat: the `again` test names one constructor without one)
+    | .ctor .. => exits := exits.push p
+    | _ => throwError "an iteration whose exit is not a constructor"
   let #[c] := cont | throwError "{cont.size} repeating paths, not one"
   if exits.isEmpty then throwError "no exit"
   return (c, exits)
@@ -1044,12 +1082,14 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
       let c ← evalPure ctx st (args[1]!.getArg! 1)
       let ok : Bool := fails args[4]!
       return ← exec ctx { st with guards := st.guards.push (c, ok) } (cond ok args[3]! args[4]!)
-    -- The families test once per iteration: a second test on a path is outside them (and
-    -- stopping here keeps the paths from doubling at every test).
-    if st.cond.isSome then throwError "a second test in one iteration"
+    -- A family tests once per iteration, or twice (a comparison: the bound and the items). A third
+    -- test on a path is outside them (and stopping here keeps the paths from doubling at every
+    -- test).
+    if st.cond2.isSome then throwError "a third test in one iteration"
     let c ← evalPure ctx st (args[1]!.getArg! 1)
-    return (← exec ctx { st with cond := some (c, true) } args[3]!) ++
-      (← exec ctx { st with cond := some (c, false) } args[4]!)
+    let test (o : Bool) : St :=
+      if st.cond.isSome then { st with cond2 := some (c, o) } else { st with cond := some (c, o) }
+    return (← exec ctx (test true) args[3]!) ++ (← exec ctx (test false) args[4]!)
   | some `Zig.call =>
     -- (`call r : M σ α` lifts the pure computation `r` into a pure function's body)
     unless args.size == 3 do throwError "a partial call: {e}"
@@ -1088,18 +1128,18 @@ partial def exec (ctx : Ctx) (st : St) (e : Expr) : MetaM (Array Path) := do
         let locals := fields.map fun f => Sym.val (mkApp (mkConst (σ ++ f)) args[5]!)
         let paths ← exec { ctx with structName := σ, fields } { locals } args[4]!
         return paths.map fun p => { st := { st with fails := p.st.fails }, res := p.res }
-      -- a `match` on an exit with a payload: the exit's constructor, its payload a new local
-      if let some x := e.getAppArgs.findSome? fun a => match a.consumeMData with
-          | .fvar id => if ctx.env[id]? matches some (.ctor ..) then some id else none
-          | _ => none then
-        let some (Sym.ctor c v) := ctx.env[x]? | throwError "an exit"
-        let xty ← whnf (← x.getType)
-        let some (.ctorInfo ci) := (← getEnv).find? c | throwError "an exit constructor {c}"
-        let C := mkAppN (mkConst c xty.getAppFn.constLevels!) xty.getAppArgs
-        let vty := (← whnf (← inferType C)).bindingDomain!
-        unless ci.numFields == 1 do throwError "an exit constructor {c} with {ci.numFields} fields"
-        return ← withLocalDeclD `v vty fun y =>
-          exec { ctx with env := ctx.env.insert y.fvarId! v } st (e.replaceFVar (.fvar x) (mkApp C y))
+    -- a `match` on an exit with a payload: the exit's constructor, its payload a new local
+    if let some x := e.getAppArgs.findSome? fun a => match a.consumeMData with
+        | .fvar id => if ctx.env[id]? matches some (.ctor ..) then some id else none
+        | _ => none then
+      let some (Sym.ctor c v) := ctx.env[x]? | throwError "an exit"
+      let xty ← whnf (← x.getType)
+      let some (.ctorInfo ci) := (← getEnv).find? c | throwError "an exit constructor {c}"
+      let C := mkAppN (mkConst c xty.getAppFn.constLevels!) xty.getAppArgs
+      let vty := (← whnf (← inferType C)).bindingDomain!
+      unless ci.numFields == 1 do throwError "an exit constructor {c} with {ci.numFields} fields"
+      return ← withLocalDeclD `v vty fun y =>
+        exec { ctx with env := ctx.env.insert y.fvarId! v } st (e.replaceFVar (.fvar x) (mkApp C y))
     match ← reduceMatcher? e with
     | .reduced e' => exec ctx st e'
     | .stuck e' => throwError "a match on an unknown value: {e'}"
@@ -1186,9 +1226,16 @@ partial def execLift (ctx : Ctx) (st : St) (x : Expr) : MetaM Path := do
   if x.isAppOfArity `Zig.intCast 6 then
     let some n := natLit? args[0]! | throwError "a cast from an unknown width"
     let some m := natLit? args[3]! | throwError "a cast to an unknown width"
-    unless args[1]!.isConstOf ``Bool.false && args[2]!.isConstOf ``Bool.false && n ≤ m do
-      throwError "a cast that is not an unsigned widening"
-    return { st, res := .widen (← evalPure ctx st args[4]!) }
+    unless args[1]!.isConstOf ``Bool.false do throwError "a cast that is not of an unsigned value"
+    let v ← evalPure ctx st args[4]!
+    if args[2]!.isConstOf ``Bool.true then
+      unless n < m do throwError "a cast to a signed word that is not wider"
+      return { st, res := .toSigned m v }
+    unless args[2]!.isConstOf ``Bool.false do throwError "a cast of unknown signedness"
+    -- (a narrowing keeps the value too, or fails: the walks of the step prove that it fits; only
+    -- a `@min` is read, whose literal side bounds it)
+    unless n ≤ m || v matches .min .. do throwError "a cast that is not an unsigned widening"
+    return { st, res := .widen v }
   throwError "an unsupported lifted step: {x.getAppFn}"
 
 /-- Continue with `f` applied to the result `v`. -/
@@ -1224,6 +1271,7 @@ partial def execInner (ctx : Ctx) (st : St) (body again : Expr) : MetaM Path := 
     let paths ← exec ictx { locals := ctx.fields.map .local } code
     unless paths.all (·.st.scans.isEmpty) do
       throwError "a nested loop that loads items of a region by a value index (a search)"
+    unless paths.all (·.st.cond2.isNone) do throwError "a nested loop with a second test in one iteration"
     let isAgain (e : Expr) : MetaM Bool := do
       return (← whnf (mkApp (.const againName []) e)).isConstOf ``Bool.true
     let c ← try counted ictx isAgain paths
@@ -1755,9 +1803,9 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
       unfold {q c.name} {q c.name}.inv {q c.name}.meas{unfoldPost}\n  fsym{c.fsymArgs}\n"
 
 /-- The opens of the generated file, which the pruning walks elaborate under too. -/
-def opens : String := "open Zig Zig.Full Zig.Full.FAssn"
+def opens : String := "open Zig Zig Zig.FAssn"
 
-/-- The prefix of `fsym`'s report message (`Zig.Full.Auto.Report.line`). -/
+/-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
 /-- One `fsym` walk of the step with the kept facts (`Cand.check`, elaborated in the current
@@ -1839,7 +1887,7 @@ def houdini (ns : Name) (c : Cand) : MetaM (Array Bool × Array Json) := do
 
 /-- The candidate invariant and exit post of the list walk `w`, the loop `name` (exit test
 `again`, the body's parameters `binders`/`args`, its locals `loc`, its exit type `exit`), over the
-library list family `listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) with a ghost measure `n`, the
+library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`) with a ghost measure `n`, the
 nodes left (`loop_ghost_ex`). The node layout `name.node` is read off the body: `next` at its
 offset, the item's field if the body reads one (the item then is that field's value and the rest
 of a node `X p`), else an abstract rest `D p v` of an item type `V` (the walk holds for every
@@ -1950,7 +1998,7 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
   let rules := match w.call? with
     | some k => #[k.use]
     | none => #[]
-  let upds := (if w.rev?.isSome || w.call?.isSome then #[] else #["Zig.Full.listSeg_snoc_upd"]) ++ rules
+  let upds := (if w.rev?.isSome || w.call?.isSome then #[] else #["Zig.listSeg_snoc_upd"]) ++ rules
   return {
     name, again, binders := binders ++ layout ++ s!"(xs : {LT}) ",
     tbinders := tbinders ++ layout ++ hyps ++ s!"(xs : {LT}) ", args := args ++ layoutArgs ++ " xs ",
@@ -1963,7 +2011,18 @@ def listCand (ns : Name) (name again binders tbinders args run triple loc exit :
     doc := s!"/-- The invariant of `{name}`, a list walk that {kind} `xs` at `{cur}` \
       (`{name}.node`): `zs` are the `n` nodes left.\n`s0` holds the locals at loop entry. -/\n" }
 
-/-- **A search** (the prefix family, `ZigLean/Sep/Full/Prefix.lean`): an index local `x` that goes
+/-- The local that the repeating path `c` of an iteration writes, if it is the only one, with its
+new value. -/
+def soleWrite (fields : Array Name) (c : Path) : MetaM (Name × Sym) := do
+  let changed := (c.st.locals.zip fields).filter fun (v, f) => v != .local f
+  let #[(v, x)] := changed | throwError "a body that writes {changed.size} locals, not one index"
+  return (x, v)
+
+/-- The path `p` adds nothing and leaves every local as it was. -/
+def Path.idle (fields : Array Name) (p : Path) : Bool :=
+  p.st.checked.isEmpty && (p.st.locals.zip fields).all fun (v, f) => v == .local f
+
+/-- **A search** (the prefix family, `ZigLean/Sep/Inv/Prefix.lean`): an index local `x` that goes
 up by 1 while the item at `x` of the region at loop parameter `j` differs from a value `s` (a
 literal or a loop parameter): `while (p[i] != s) i += 1` (`std.mem.findSentinel`). The body
 reads that item and nothing else of memory, runs no add besides the index's step and writes no
@@ -1975,10 +2034,8 @@ the first `s`, and the exit post has `x` at it. The facts are Houdini's candidat
 def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) (xs : Array Expr)
     (name againName binders tbinders args run triple loc exit : String) : MetaM Cand := do
   let (c, exits) ← splitPaths again paths
-  let changed := (c.st.locals.zip ctx.fields).filter fun (v, f) => v != .local f
-  let #[(v, x)] := changed | throwError "a search that writes {changed.size} locals, not one index"
-  let (base, step) := v.split
-  unless base == .local x && step == 1 do throwError "a search whose index `{x}` does not go up by 1"
+  let (x, v) ← soleWrite ctx.fields c
+  unless v.split == (.local x, 1) do throwError "a search whose index `{x}` does not go up by 1"
   -- the test: the item at the index against a value, repeating while they differ
   let some (cnd, o) := c.st.cond | throwError "a search whose repeating path is not guarded by a test"
   let (item, sent) ← match cnd with
@@ -2005,8 +2062,7 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
       throwError "a search that accesses other memory, checks an index or calls"
   unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
   for p in exits do
-    unless p.st.cond == some (cnd, !o) && p.st.checked.isEmpty &&
-        (p.st.locals.zip ctx.fields).all (fun (w, f) => w == .local f) do
+    unless p.st.cond == some (cnd, !o) && p.idle ctx.fields do
       throwError "an exit guarded by another test, or that adds or changes a local"
   let pname := paramName xs
   let ty := toString (← ppExpr op.ty)
@@ -2032,10 +2088,339 @@ def scanCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Arra
     name, again := againName, binders, tbinders, args, run, triple, loc, entry, vargs := s!"{a} ",
     measEntry := entry, measArgs := s!"{a} ", facts, owned, meas := s!"{pl} - {X}", exit,
     postFacts := #[label] ++ pinned "r.2" ++ #[s!"r.2.{x}.toNat = {pl}"], postCells := #[],
-    imports := #[`ZigLean.Sep.Full.Arr, `ZigLean.Sep.Full.Prefix], fam? := some "prefix",
+    imports := #[`ZigLean.Sep.Mem.Arr, `ZigLean.Sep.Inv.Prefix], fam? := some "prefix",
     doc := s!"/-- The invariant of `{name}`, a search: `{x}` goes up by 1 while item `{x}` of \
       `{← pname j}` is not `{s}`.\n`s0` holds the locals at loop entry.\n`{a}` are the items of \
       `{← pname j}`; those below `{x}` are not `{s}` (`prefixLen`). -/\n" }
+
+/-- `s` under its casts (each one keeps the value). -/
+partial def Sym.core : Sym → Sym
+  | .widen a | .toSigned _ a => a.core
+  | s => s
+
+/-- The test `c` with the outcome `o` as an equation of two values: whether they are equal on the
+path, and the two. A wrapping difference compared with 0 (`a -% b != 0`) compares its operands. -/
+def eqTest? (c : Sym) (o : Bool) : Option (Bool × Sym × Sym) := do
+  let (eq, a, b) ← match c with
+    | .eq a b => some (true, a, b)
+    | .ne a b => some (false, a, b)
+    | _ => none
+  let (a, b) := match a, b with
+    | .subWrap p q, .lit 0 | .lit 0, .subWrap p q => (p, q)
+    | _, _ => (a, b)
+  return (eq == o, a.core, b.core)
+
+/-- The constructor that an exit returns, with its payload. -/
+def exitCtor (res : Sym) : MetaM (Name × Option Sym) := do
+  match res with
+  | .ctor c a => return (c, some a)
+  | .val e =>
+    let some c := e.getAppFn.constName? | throwError "an exit that is not a constructor"
+    match e.getAppArgs with
+    | #[] => return (c, none)
+    | #[a] => return (c, some (.val a))
+    | _ => throwError "an exit constructor {c} with several fields"
+  | _ => throwError "an exit that is not a constructor"
+
+/-- The bound `b` of a loop's test as `Nat` text at the locals `sv`: an unchanged local, a word
+parameter, a literal, or the length of a slice or array parameter. -/
+def boundText (xs : Array Expr) (x : Name) (b : Sym) (sv : String) : MetaM String := do
+  match b with
+  | .local y => if y == x then throwError "a bound that is the counter" else return s!"{sv}.{y}.toNat"
+  | .param i =>
+    unless (bitVecWidth? (← inferType xs[i]!)).isSome do throwError "a bound that is not a word"
+    return s!"{← paramName xs i}.toNat"
+  | .lit n => return toString n
+  | .slen i => return s!"{← paramName xs i}.len.toNat"
+  | .asize i => return s!"{← paramName xs i}.size"
+  | _ => throwError "a bound that is not a local, a parameter, a literal or a length"
+
+/-- **A comparison** (the prefix family's bounded instance): an index local `x` goes up by 1 below a
+bound while a test of the items at `x` holds, with a side exit where it fails: two items are equal
+(`while (i < n) : (i += 1) if (a[i] != b[i]) return …`, `memcmp`, the loop of `std.mem.eql`), or an
+item differs from (or equals) a value (a bounded scalar search). The test may compare the items'
+wrapping difference with 0. An item is one of a region at a pointer or slice parameter, which the
+invariant owns, or of an array parameter of a pure function. The body reads those items and nothing
+else, and writes `x` only.
+
+The content fact is `x ≤ prefixLen P as` (`P k v`: the test holds of item `v` at `k`); the entry
+obligations are that the bound is within the items. The measure is the iterations left, `min` of the
+bound and the prefix's end, minus `x`. The exit post says by which exit the loop left: at the bound
+(which the prefix reaches), or at the prefix's end below it, with the side exit's payload as a value
+of the items there. -/
+def cmpCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) (xs : Array Expr)
+    (name againName binders tbinders args run triple loc exit : String) : MetaM Cand := do
+  let (c, exits) ← splitPaths again paths
+  let (x, v) ← soleWrite ctx.fields c
+  unless v.split == (.local x, 1) do throwError "a comparison whose index `{x}` does not go up by 1"
+  let some (cnd, o) := c.st.cond | throwError "a comparison without a test"
+  let some (rel, b) := relOf x cnd o | throwError "a comparison whose first test is not of its index `{x}`"
+  unless rel == .lt || rel == .ne do throwError "a comparison under `{x} {rel.text} …`"
+  let some (tst, ot) := c.st.cond2 | throwError "a comparison without a test of the items"
+  let some (eq, l, r) := eqTest? tst ot | throwError "a second test that is not `==` or `!=`"
+  -- the two exits: at the bound, and where the items' test fails
+  let #[atBound] := exits.filter (·.st.cond2.isNone) | throwError "a comparison without one exit at its bound"
+  let #[atSide] := exits.filter (·.st.cond2.isSome) | throwError "a comparison without one side exit"
+  unless atBound.st.cond == some (cnd, !o) && atSide.st.cond == some (cnd, o) &&
+      atSide.st.cond2 == some (tst, !ot) && exits.all (·.idle ctx.fields) do
+    throwError "an exit guarded by another test, or that adds or changes a local"
+  unless c.st.checked.all (· == v) do throwError "an add besides the index's step"
+  for p in paths do
+    unless p.st.cells.isEmpty && p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty &&
+        !p.st.innerSteps && p.st.hdrs.isEmpty do
+      throwError "a comparison that accesses other memory or calls"
+  let pname := paramName xs
+  -- the regions, each with its items' type
+  let mut regions : Array (Nat × String) := #[]
+  for op in paths.flatMap (·.st.scans) do
+    unless op.idx == .local x do throwError "an item at another index than `{x}`"
+    unless bitVecWidth? op.ty == some (8 * op.size) do throwError "an item whose size is not its word's"
+    unless [1, 2, 4, 8, 16].contains op.size && op.align == op.size do
+      throwError "an item loaded at an alignment other than its size's ({toString op.align}, size {toString op.size})"
+    let ty := toString (← ppExpr op.ty)
+    match regions.find? (·.1 == op.param) with
+    | some (_, ty') => unless ty == ty' do throwError "a region read at two item types"
+    | none => regions := regions.push (op.param, ty)
+  -- the items of the parameter `j`, as a list, and their number
+  let items (j : Nat) : MetaM (String × String) := do
+    if regions.any (·.1 == j) then return (s!"a{j}", s!"a{j}.length")
+    unless (bitVecWidth? (← whnf (← inferType xs[j]!)).appArg!).isSome do
+      throwError "items that are not words"
+    return (s!"{← pname j}.toList", s!"{← pname j}.size")
+  let item? (s : Sym) : Option Nat := match s with
+    | .pval j i | .aval j i => if i == .local x then some j else none
+    | _ => none
+  let (first, others, pred) ← match item? l, item? r with
+    | some i, some j =>
+      unless eq do throwError "a comparison that goes on while two items differ"
+      pure (i, #[j], s!"(fun k v => {(← items j).1}[k]? = some v)")
+    | none, none => throwError "a second test that is not of an item at `{x}`"
+    | i?, j? =>
+      let j := (i? <|> j?).getD 0
+      let ity ← if let some (_, ty) := regions.find? (·.1 == j) then pure ty
+        else toString <$> ppExpr (← whnf (← inferType xs[j]!)).appArg!
+      let s ← match if i?.isSome then r else l with
+        | .lit n => pure s!"({n} : {ity})"
+        | .param i => do
+          unless toString (← ppExpr (← inferType xs[i]!)) == ity do
+            throwError "an item compared with a value of another type"
+          pname i
+        | _ => throwError "an item compared with a value that is not a literal or a loop parameter"
+      pure (j, #[], s!"(fun _ v => v {if eq then "=" else "≠"} {s})")
+  let pl := s!"prefixLen {pred} {(← items first).1}"
+  let bound ← boundText xs x b "s"
+  let boundPost ← boundText xs x b "r.2"
+  let X := s!"s.{x}.toNat"
+  let X0 := s!"s0.{x}.toNat"
+  let XR := s!"r.2.{x}.toNat"
+  let pinned (sv : String) := (ctx.fields.filter (· != x)).map fun f => s!"{sv}.{f} = s0.{f}"
+  let mut texts := pinned "s" ++ #[s!"{X0} ≤ {X}", s!"{X} ≤ {X0}", s!"{X} ≤ {bound}", s!"{X} ≤ {pl}"]
+  for j in #[first] ++ others do
+    let within := s!"{bound} ≤ {(← items j).2}"
+    unless texts.contains within do texts := texts.push within
+  -- the index checks: the bound within each length they check
+  for (g, ok) in paths.flatMap (·.st.guards) do
+    let .lt (.local y) len := g | throwError "a check that is not of the index `{x}`"
+    unless ok && y == x do throwError "a check that is not of the index `{x}`"
+    let within := s!"{bound} ≤ {← boundText xs x len "s"}"
+    unless len == b || texts.contains within do texts := texts.push within
+  -- a value of the items at the exit's index, as a term (a side exit's payload)
+  let rec value : Sym → MetaM String
+    | .val e => paren <$> ppLine e
+    | .local f => return s!"r.2.{f}"
+    | .param i => pname i
+    | .toSigned m a => return s!"(BitVec.ofInt {m} (Zig.val false {← value a}))"
+    | .subWrap a b => return s!"(Zig.subWrap {← value a} {← value b})"
+    | .ctor d a => return s!"({relName ns d} {← value a})"
+    | s => do
+      let some j := item? s | throwError "an exit's payload that is not a value of the items"
+      return s!"({(← items j).1}.getD {XR} 0)"
+  let arm (p : Path) (facts : List String) : MetaM (Name × String × String) := do
+    let (d, payload?) ← exitCtor p.res
+    let label := s!".{d.componentsRev.head!}"
+    match payload? with
+    | none => return (d, label, " ∧ ".intercalate facts)
+    | some a => return (d, s!"{label} w", " ∧ ".intercalate (facts ++ [s!"w = {← value a}"]))
+  let (d, lb, atB) ← arm atBound [s!"{XR} = {boundPost}", s!"{boundPost} ≤ {pl}"]
+  let (d', ls, atS) ← arm atSide [s!"{XR} = {pl}", s!"{pl} < {boundPost}"]
+  let arms := if d == d' then s!"| {lb} => ({atB}) ∨ ({atS})" else s!"| {lb} => {atB}\n        | {ls} => {atS}"
+  let owned ← regions.mapM fun (j, _) => do
+    let isSlice := (← inferType xs[j]!).isConstOf `Zig.Slice
+    return Owned.atom s!"up (arr {← pname j}{if isSlice then ".ptr" else ""} a{j})"
+  let entry := String.join (regions.toList.map fun (j, ty) => s!"(a{j} : List {paren ty}) ")
+  let vargs := String.join (regions.toList.map fun (j, _) => s!"a{j} ")
+  return {
+    name, again := againName, binders, tbinders, args, run, triple, loc, entry, vargs,
+    measEntry := entry, measArgs := vargs, facts := texts.map ({ text := · }),
+    owned := owned ++ if paths.any (·.st.tick) then #[Owned.plain] else #[],
+    meas := s!"Min.min {paren bound} ({pl}) - {X}", exit,
+    postFacts := pinned "r.2" ++ #[s!"(match r.1 with\n        {arms}\n        | _ => False)"], postCells := #[],
+    imports := (if regions.isEmpty then #[] else #[`ZigLean.Sep.Mem.Arr]) ++ #[`ZigLean.Sep.Inv.Prefix],
+    fam? := some "prefix-bounded",
+    doc := s!"/-- The invariant of `{name}`, a comparison: `{x}` goes up by 1 below `{bound}` while \
+      `{pred}` holds of item `{x}`.\n`s0` holds the locals at loop entry; the items below `{x}` pass \
+      the test (`prefixLen`). -/\n" }
+
+/-- How far a loop's counter moves in one iteration (the stride family). -/
+inductive Stride where
+  /-- By the literal `k ≥ 2`, up or down. -/
+  | lit (k : Nat) (down : Bool)
+  /-- Up by a value that the loop does not write. -/
+  | sym (t : Sym)
+  /-- Up by a chunk: the smaller of what is left to the bound and `cap`. -/
+  | chunk (cap : Sym)
+
+/-- The counter of a stride loop (a local that the repeating path tests and moves) and its stride;
+none if the counter moves by 1 or no such local exists. -/
+def strideOf? (fields : Array Name) (c : Path) : Option (Name × Stride) := do
+  let (cnd, _) ← c.st.cond
+  (c.st.locals.zip fields).findSome? fun (v, x) => do
+    guard (v != .local x && cnd.mentions x)
+    let (base, k) := v.split
+    if base == .local x then
+      guard (k.natAbs ≥ 2)
+      return (x, .lit k.natAbs (k < 0))
+    let t ← match v with
+      | .add (.local y) t | .add t (.local y) => if y == x then some t.core else none
+      | _ => none
+    match t with
+    | .min p q =>
+      let left (s : Sym) := s.core matches .sub _ (.local _) && s.mentions x
+      if left p && !q.mentions x then return (x, .chunk q.core)
+      if left q && !p.mentions x then return (x, .chunk p.core)
+      none
+    | t => do guard !(t.mentions x); return (x, .sym t)
+
+/-- **A stride loop**: a counter `x` that an iteration moves by something else than 1: by a literal
+`k` (up under `<`/`<=`, down under `>`/`>=`), up by a value `t` that the loop does not write
+(`while (i < n) : (i += step)`), or up by a chunk, `@min` of what is left to the bound and a cap (a
+chunked copy). The body may add constants to cells when the number of iterations is a function of
+the counter (a literal stride or cap); it writes no other local.
+
+The invariant has the counter's distance from its entry value (a multiple of the stride, or the
+bound for a chunk), that it passes the bound by less than one stride, and the facts that its step
+needs: it does not wrap, and a stride that is not a literal is not 0 (entry obligations). Unlike a
+counted loop's counter, `x` may start past its bound. The measure is the iterations left, or the
+distance left for a stride that is not a literal. The exit post has the same facts past the bound,
+which determine the counter. -/
+def strideCand (ns : Name) (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) (xs : Array Expr)
+    (x : Name) (stride : Stride) (width : Nat)
+    (name againName binders tbinders args run triple loc exit : String) : MetaM Cand := do
+  let (c, exits) ← splitPaths again paths
+  let (y, v) ← soleWrite ctx.fields c
+  unless y == x do throwError "a stride loop that writes another local than its counter"
+  let some (cnd, o) := c.st.cond | throwError "a stride loop without a test"
+  let some (rel, b) := relOf x cnd o | throwError "a stride loop that is not guarded by a test of `{x}`"
+  let down := stride matches .lit _ true
+  let isChunk := stride matches .chunk _
+  unless (if down then rel == .gt || rel == .ge else rel == .lt || rel == .le && !isChunk ||
+      rel == .ne && isChunk) do
+    throwError "a stride loop under `{x} {rel.text} …`"
+  for p in exits do
+    unless p.st.cond == some (cnd, !o) && p.idle ctx.fields && p.st.cells.all (!·.stored) do
+      throwError "an exit guarded by another test, or that adds, writes or changes a local"
+  for p in paths do
+    unless p.st.nodeOps.isEmpty && p.st.itemOps.isEmpty && p.st.calls.isEmpty && p.st.scans.isEmpty &&
+        !p.st.innerSteps && p.st.hdrs.isEmpty && p.st.guards.isEmpty do
+      throwError "a stride loop that accesses items or nodes, checks an index or calls"
+    unless p.st.cells.all fun cell => cell.loc.item.isNone && c.st.cells.any (·.loc == cell.loc) do
+      throwError "a stride loop that accesses an item, or a cell only at an exit"
+  if let .chunk _ := stride then
+    let what : Sym := .sub b (.local x)
+    unless c.st.checked.contains what do throwError "a chunk that is not of what is left to the bound"
+  -- a value that the loop does not write, at the entry locals
+  let fixed : Sym → MetaM String
+    | .lit n => return toString n
+    | .local f => return s!"s0.{f}.toNat"
+    | .param i => return s!"{← paramName xs i}.toNat"
+    | _ => throwError "a stride that is not a literal, a parameter or a local"
+  let bText ← boundText xs x b "s"
+  let bPost ← boundText xs x b "r.2"
+  let bEntry ← boundText xs x b "s0"
+  let one := if rel == .le || rel == .gt then " + 1" else ""
+  let X := s!"s.{x}.toNat"
+  let X0 := s!"s0.{x}.toNat"
+  let XR := s!"r.2.{x}.toNat"
+  let (K, lit?) ← match stride with
+    | .lit k _ => pure (toString k, some k)
+    | .sym t => pure (← fixed t, none)
+    | .chunk cap => pure (← fixed cap, match cap with | .lit k => some k | _ => none)
+  if lit? == some 0 then throwError "a chunk of at most 0"
+  -- at the counter `X` and the bound `B` (with the `+ 1` of `<=`/`>`): the counter's facts, the
+  -- iterations left and those done
+  let onWay (X B : String) : Array String :=
+    let dist := if down then s!"({X0} - {X})" else s!"({X} - {X0})"
+    let side := if down then s!"{X} ≤ {X0}" else s!"{X0} ≤ {X}"
+    let mult := match stride, lit? with
+      | .chunk _, some k => #[s!"({dist} % {k} = 0 ∨ {X} = {B})"]
+      | _, some k => #[s!"{dist} % {k} = 0"]
+      | _, none => #[]
+    let near := if isChunk then #[] else
+      #[if down then s!"({X} = {X0} ∨ {B} ≤ {X} + {K})" else s!"({X} = {X0} ∨ {X} < {B} + {K})"]
+    #[side] ++ near ++ mult
+  let left (X B : String) : String := match lit? with
+    | none => s!"{B} - {X}"
+    | some k => if down then s!"({X} + {k} - {paren B}) / {k}" else s!"({B} - {X} + {k - 1}) / {k}"
+  let done (X : String) : String := match lit? with
+    | some k => if down then s!"(({X0} - {X}) / {k})" else s!"(({X} - {X0} + {k - 1}) / {k})"
+    | none => ""
+  let B := s!"{bText}{one}"
+  -- what the step needs: it does not wrap (a step down from a literal bound is decided here), a
+  -- stride that is not a literal is positive
+  let mut needs := if lit?.isNone then #[s!"0 < {K}"] else #[]
+  match down, b, lit? with
+  | true, .lit n, some k =>
+    if n + (if one == "" then 0 else 1) < k then
+      throwError "a stride that steps below 0 under `{x} {rel.text} {n}`"
+  | true, _, _ => needs := needs.push s!"{K} ≤ {B}"
+  | false, _, _ => needs := needs.push (if isChunk then s!"{X} ≤ {B}" else s!"{B} + {K} ≤ 2 ^ {width}")
+  let pinned (sv : String) := (ctx.fields.filter (· != x)).map fun f => s!"{sv}.{f} = s0.{f}"
+  let mut facts : Array Fact := (pinned "s" ++ onWay X B ++ needs).map ({ text := · })
+  let atExit := if isChunk then s!"{XR} = {bPost}"
+    else if down then s!"{XR} < {bPost}{one}" else s!"{bPost}{one} ≤ {XR}"
+  let post := #[exitLabelFact ns againName (exitLabels exits)] ++ pinned "r.2" ++ #[atExit] ++
+    onWay XR s!"{bPost}{one}"
+  -- the cells: read only, or up by a constant per iteration
+  let mut owned := #[]
+  let mut postCells : Array (Nat × String) := #[]
+  let mut entry := ""
+  let mut vargs := ""
+  let mut sums : Array Sym := #[v, .sub b (.local x)]
+  for h : k in [0:c.st.cells.size] do
+    let cell := c.st.cells[k]
+    let p ← paramName xs cell.loc.param
+    let ty := toString (← ppExpr cell.ty)
+    entry := entry ++ s!"(v{k} : {ty}) "
+    vargs := vargs ++ s!"v{k} "
+    if !cell.stored then owned := owned.push (.read s!"up (pts {p} {cell.align} v{k})"); continue
+    let mut inc := 0
+    for t in cell.val.summands do
+      if t == .cell cell.loc then continue
+      let .lit n := t | throwError "a cell of a stride loop that does not go up by a constant"
+      inc := inc + n
+    unless (cell.val.summands.filter (· == .cell cell.loc)).size == 1 do
+      throwError "a cell that does not go up from its value (the body overwrites it)"
+    if lit?.isNone then
+      throwError "a cell written in a loop whose stride is not a literal (its iterations are not a \
+        linear function of the counter)"
+    sums := sums ++ cell.val.partialSums (.cell cell.loc)
+    let times := if inc == 1 then "" else s!"{inc} * "
+    facts := facts.push { text := s!"v{k}.toNat + {times}({left X0 s!"{bEntry}{one}"}) < 2 ^ {cell.width}" }
+    facts := facts.push { text := s!"v.toNat = v{k}.toNat + {times}{done X}", cell? := some (k, ty) }
+    postCells := postCells.push (k, s!"v.toNat = v{k}.toNat + {times}{done XR}")
+    owned := owned.push (.written k ty s!"up (pts {p} {cell.align} v)")
+  unless c.st.checked.all sums.contains do
+    throwError "an add or subtraction that the counter's and the cells' bounds do not cover"
+  if paths.any (·.st.tick) then owned := owned.push .plain
+  let how := match stride with
+    | .chunk _ => s!"up by at most {K} per iteration, to `{bText}`"
+    | _ => s!"{if down then "down" else "up"} by {K} per iteration while `{X} {rel.text} {bText}`"
+  return {
+    name, again := againName, binders, tbinders, args, run, triple, loc, entry, vargs, measEntry := "",
+    measArgs := "", facts, owned, meas := left X B, exit, postFacts := post, postCells,
+    fam? := some "stride",
+    doc := s!"/-- The invariant of `{name}`, a stride loop: `{x}` goes {how}.\n`s0` holds the locals \
+      at loop entry, `vₖ` a cell's value there. -/\n" }
 
 /-- The loops that `e` runs: each `Zig.loop (body …) again` as the body's definition and the
 exit test, read off the term (no naming convention). A loop whose body is not an applied
@@ -2158,6 +2543,17 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         let w ← listWalk ctx isAgain fieldTy paths
         return { ← listCand ns (relName ns body) (relName ns again) binders tbinders args run triple loc
           exit params w with lift }
+      -- a loop with a second test is a comparison (the prefix family with a bound)
+      if paths.any (·.st.cond2.isSome) then
+        return { ← cmpCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
+          args run triple loc exit with lift }
+      -- a loop whose counter moves by something else than 1
+      if let #[c] := ← paths.filterM fun p => do
+          match p.res with | .val e => isAgain e | _ => return false then
+        if let some (x, stride) := strideOf? fields c then
+          let some width := bitVecWidth? (← fieldTy x) | throwError "a counter that is not a word"
+          return { ← strideCand ns ctx isAgain paths xs x stride width (relName ns body) (relName ns again)
+            binders tbinders args run triple loc exit with lift }
       -- a loop that loads items of a region by a value index is a search (the prefix family)
       if paths.any (!·.st.scans.isEmpty) then
         return { ← scanCand ns ctx isAgain paths xs (relName ns body) (relName ns again) binders tbinders
@@ -2321,7 +2717,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
           doc := doc.push s!"\n`v{k}` is `{name}` there, which goes up by {n} per iteration."
         else
           -- An increment `g u` over the counter's value `u` (a loop that counts up, `counted`):
-          -- with the library sum `tsum` (`ZigLean/Sep/Full/TSum.lean`), the increments still to
+          -- with the library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`), the increments still to
           -- come are `tsum e g - tsum x g` (`e` the counter's exit value), and the cell plus
           -- them stays at its entry value plus all of them: a linear fact for `fsym_arith`.
           let ts ← inc.terms.mapM (·.natText leaf)
@@ -2409,7 +2805,7 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         owned := owned.push (.read s!"up (pts {← pname i} {h.align} h{i})")
         doc := doc.push s!"\n`h{i}` is `*{← pname i}`, a `{relName ns h.struct}` that the loop only reads."
       -- The item move (S2e): the slice's items over the entry items `aᵢ` after the moves so far
-      -- (`arrMove`, `ZigLean/Sep/Full/ArrMove.lean`), at the exit after all of them. Candidate
+      -- (`arrMove`, `ZigLean/Sep/Inv/ArrMove.lean`), at the exit after all of them. Candidate
       -- facts: the distance fits below the counter's entry value (the first index `x₀ - d` does
       -- not wrap), the items are the slice's, and the exit value is within them (the index
       -- checks of the load and the store).
@@ -2435,11 +2831,11 @@ def candLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (m
         lift,
         postOwned?,
         -- (the move's step and exit as caller's updates, until P09-E5 registers them)
-        fsymArgs := if c.move?.isSome then " [Zig.Full.arrMove_upd, Zig.Full.arrMove_exit_upd]" else "",
-        imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Full.Arr]) ++
-          (if c.move?.isSome then #[`ZigLean.Sep.Full.ArrMove] else #[]) ++
+        fsymArgs := if c.move?.isSome then " [Zig.arrMove_upd, Zig.arrMove_exit_upd]" else "",
+        imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Mem.Arr]) ++
+          (if c.move?.isSome then #[`ZigLean.Sep.Inv.ArrMove] else #[]) ++
           if tsumAcc || cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then
-            #[`ZigLean.Sep.Full.TSum] else #[],
+            #[`ZigLean.Sep.Inv.TSum] else #[],
         doc := s!"/-- The invariant of `{name}`, a counted loop: `{x}` goes {if c.down then "down" else "up"} \
           by 1 while `{x} {c.rel.text} {boundName}`.\n`s0` holds the locals at loop entry.{String.join doc.toList} -/\n" }
 
@@ -2521,7 +2917,7 @@ entry in `loops` names its family and the facts Houdini pruned (`pruned`), or wh
 invariant (`none`), and the function that runs the loop with its fingerprint (`function`,
 `fingerprint`, from `fingerprints`: `[definition, fingerprint]` of the translated functions,
 `docs/stable-generation.md`), so that a stale file says which loops' functions changed. The
-current environment must import `ZigLean.Sep.Full.AutoAll`: the pruning walks run `fsym`. -/
+current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
     (fingerprints : Array (String × String)) (pointees : Pointees := #[]) :
     MetaM (String × Array (String × String)) := do
@@ -2577,9 +2973,9 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
   let body := s!"import {module}\n\
     {String.join (specs.toList.map (s!"import {·}\n"))}\
     {String.join ((libs.qsort (·.toString < ·.toString)).toList.map (s!"import {·}\n"))}\
-    import ZigLean.Sep.Full.Ghost\n\
-    import ZigLean.Sep.Full.AutoAttr\n\
-    import ZigLean.Sep.Full.ListSeg\n\n\
+    import ZigLean.Sep.Core.Ghost\n\
+    import ZigLean.Sep.Fsym.AutoAttr\n\
+    import ZigLean.Sep.Inv.ListSeg\n\n\
     /-!\n\
     Generated by `air2lean-invgen` (`docs/invariant-synthesis.md`) from `{module}`: do not edit.\n\
     Untrusted: the proofs that use these definitions are checked by the kernel.\n\

@@ -1,10 +1,10 @@
-//! P04/P06: two fixed-capacity FIFO queues over a caller's buffer: `Ring`, a ring buffer of `u32`
-//! items whose operations run no loop, and `Shift`, a linear array of `u16` items whose `pop`
-//! moves the rest down, one loop-body run per item. `push`, `pop` and `count` are the queue's
-//! interface (the contract `Zig.Full.QueueImpl`, ZigLean/Sep/Full/Queue.lean, with each
-//! operation's declared step count); `rotate`, `pushAll` and `rotateShift` are clients that use
-//! only that interface. Every index and every add is checked (ReleaseSafe): the proofs show that
-//! no check fails.
+//! P04/P06: three fixed-capacity FIFO queues over a caller's buffer: `Ring`, a ring buffer of `u32`
+//! items whose operations run no loop, `Shift`, a linear array of `u16` items whose `pop` moves the
+//! rest down, one loop-body run per item, and `Spill`, the ring with operations that push a stack
+//! block. `push`, `pop` and `count` are the queue's interface (the contract `Zig.QueueImpl`,
+//! ZigLean/Sep/Iface/Queue.lean, with each operation's declared step count and stack need);
+//! `rotate`, `pushAll`, `rotateShift` and `rotateSpill` are clients that use only that interface.
+//! Every index and every add is checked (ReleaseSafe): the proofs show that no check fails.
 
 pub const Ring = struct {
     /// The buffer; its length is the capacity.
@@ -101,7 +101,42 @@ pub fn rotateShift(q: *Shift) void {
     if (q.pop()) |v| q.push(v) catch unreachable;
 }
 
+/// The third implementation: operations over the same `Ring`, which pass an item through a local
+/// of the operation whose address the callee gets. The local is a block on the caller's stack, so
+/// `push` and `pop` need room for it, next to what the ring's own operations need.
+pub const Spill = struct {
+    /// Puts `v` at the back, or fails when the queue is full.
+    pub fn push(q: *Ring, v: u32) error{Full}!void {
+        var item: u32 = v;
+        return pushFrom(q, &item);
+    }
+
+    /// Takes the front item, or null when the queue is empty.
+    pub fn pop(q: *Ring) ?u32 {
+        var item: u32 = 0;
+        if (!popInto(q, &item)) return null;
+        return item;
+    }
+
+    fn pushFrom(q: *Ring, src: *const u32) error{Full}!void {
+        return q.push(src.*);
+    }
+
+    fn popInto(q: *Ring, dst: *u32) bool {
+        dst.* = q.pop() orelse return false;
+        return true;
+    }
+};
+
+/// Client 1 on the third implementation: the same program as `rotate`.
+pub fn rotateSpill(q: *Ring) void {
+    if (Spill.pop(q)) |v| Spill.push(q, v) catch unreachable;
+}
+
 comptime {
+    _ = &Spill.push;
+    _ = &Spill.pop;
+    _ = &rotateSpill;
     _ = &Shift.init;
     _ = &Shift.count;
     _ = &Shift.push;

@@ -381,6 +381,15 @@ theorem nullableSliceEncOf_w64_encode (s : Slice) :
 theorem Ptr.elemSubOf_64 (p : Ptr) (size : Nat) (i : BitVec 64) :
     p.elemSubOf size i = p.elemSub size i := rfl
 
+/-- The signed and the unsigned reading of an item index agree below half the address space. -/
+theorem Ptr.elemSigned_eq_elemOf (p : Ptr) (size : Nat) {w : Nat} {i : BitVec w}
+    (h : 2 * i.toNat < 2 ^ w) : p.elemSigned size i = p.elemOf size i := by
+  simp only [Ptr.elemSigned, Ptr.elemOf, BitVec.toInt_eq_toNat_of_lt h]
+
+theorem Ptr.elemSubSigned_eq_elemSubOf (p : Ptr) (size : Nat) {w : Nat} {i : BitVec w}
+    (h : 2 * i.toNat < 2 ^ w) : p.elemSubSigned size i = p.elemSubOf size i := by
+  simp only [Ptr.elemSubSigned, Ptr.elemSubOf, BitVec.toInt_eq_toNat_of_lt h]
+
 theorem indexOf_64 {α : Type} (a : Array α) (i : BitVec 64) : indexOf a i = index a i := rfl
 
 theorem vindexOf_64 {α : Type} {k : Nat} (a : Vector α k) (i : BitVec 64) :

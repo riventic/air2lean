@@ -1,5 +1,5 @@
 import ZigLean.Witness
-import Proofs.Handoff.ThreadCode
+import Proofs.Shared.Handoff.ThreadCode
 import ZigLean.Conc.RunResult
 import Proofs.Threadsync.EventCases
 import Proofs.Threadsync.CondCases
@@ -8,7 +8,7 @@ import Proofs.Threadsync.CondCases
 # `threadsync.handoff` and `handoffAll` in the threadsync golden cases
 
 Each instance supplies only its generated names and code equations to `ThreadHandoffCode`
-(`Proofs/Handoff/ThreadCode.lean`), with its profile's `Thread.Mutex`, `Thread.Condition` and
+(`Proofs/Shared/Handoff/ThreadCode.lean`), with its profile's `Thread.Mutex`, `Thread.Condition` and
 `Thread.ResetEvent` contracts (`mutex`, `cond`, `event`: `Proofs/Threadsync/MutexCases.lean`,
 `CondCases.lean`, `EventCases.lean`). Each profile starts with a zeroed mutex (FutexImpl on
 Linux, os_unfair_lock on macOS: `mutexCode.mutexOf 0`).
@@ -17,7 +17,7 @@ checked against each translation. Edit the marked declarations in Handoff.lean a
 with `python3 scripts/gen-integrity.py write-instances`.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Handoff
+open Zig Zig.Conc Zig.Handoff
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO
 

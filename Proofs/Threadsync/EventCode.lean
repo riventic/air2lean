@@ -1,13 +1,13 @@
 import Proofs.Threadsync.Deadline
-import ZigLean.Sep.Full.ThreadEvent
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Std.ThreadEvent
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # `Thread.ResetEvent` (`FutexImpl`) is an event (`EventImpl`), once for every program
 
-The generic part of `Thread.ResetEvent`'s proof: the futex event of `ZigLean/Sep/Full/Event.lean`
-on bits, walked over `ThreadEventCode` (`ZigLean/Sep/Full/ThreadEvent.lean`), so the walk names no
+The generic part of `Thread.ResetEvent`'s proof: the futex event of `ZigLean/Sep/Sync/Event.lean`
+on bits, walked over `ThreadEventCode` (`ZigLean/Sep/Std/ThreadEvent.lean`), so the walk names no
 translation. `wait` (`isSet`, then `waitUntilSet` with no timeout, whose `Deadline` block is on the
 waiter's stack: `Proofs/Threadsync/Deadline.lean`, `FEvent.wp_liftPart`) and `set`, for every
 protocol that has the event next to a lock.
@@ -20,10 +20,10 @@ Each program discharges it for its target and instantiates `ThreadEventCode.impl
 `Proofs/Threadsync/EventCases.lean`).
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn Zig.Conc.Proto
+open Zig Zig.Conc Zig.FAssn Zig.Conc.Proto
 open Threadsync (DPart bsD bsD_size dload dstore deadlinePre)
 
-namespace Zig.Full.ThreadEventCode
+namespace Zig.ThreadEventCode
 
 variable {Tgt : Type} (X : ThreadEventCode Tgt)
 
@@ -129,7 +129,7 @@ end set
 /-! ## `wait`
 
 The waiter's ghost value (`gD`) and its rules are the library's
-(`ZigLean/Sep/Full/ThreadEvent.lean`). -/
+(`ZigLean/Sep/Std/ThreadEvent.lean`). -/
 
 /-- `Deadline.wait`'s call of `Thread.Futex.wait(word, waiting)` by a waiter at `w1` whose part
 `r` admits the `timespec` block (`stackPre 24`; `FutexWaitCode.wait_wp`): on Linux the block's
@@ -380,4 +380,4 @@ def impl : EventImpl Tgt where
   set_unmetered_post _ _ _ _ hr := hr
   set_wp_resource := X.set_wp_resource hwake
 
-end Zig.Full.ThreadEventCode
+end Zig.ThreadEventCode

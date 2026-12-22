@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.WriterIface
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.WriterIface
 import EnvWriter16.Gen
 
 /-!
@@ -9,7 +9,7 @@ import EnvWriter16.Gen
 translated from Zig 0.17.1's AIR with `Io.Writer.VTable` opened (`translate.sh`, premise EXT-05):
 the program has no writer, so every call through the vtable reaches the environment
 (`Ext.call0` for `drain`, `Ext.call1` for `flush`), and the theorems assume only the contract of
-`ZigLean/Sep/Full/WriterIface.lean` of the functions the vtable names, for any sink `Sk`.
+`ZigLean/Sep/Iface/WriterIface.lean` of the functions the vtable names, for any sink `Sk`.
 The 0.16.0 file is this text with that version's names (`scripts/fixtures.py instance`).
 
 These are `CTriple`s: partial correctness without a panic. A writer whose `drain` always returns
@@ -18,7 +18,7 @@ These are `CTriple`s: partial correctness without a panic. A writer whose `drain
 
 namespace EnvWriter16.Proofs
 
-open Zig Zig.Full Zig.Full.FAssn EnvWriter16
+open Zig Zig.FAssn EnvWriter16
 
 /-! The translated Discarding drain uses checked arithmetic at i29 and i59. These are counterexamples
 to fitting every offer and cumulative count into 64 bits, independent of the loop proof.

@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Const
-import ZigLean.Sep.Full.Thread
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Const
+import ZigLean.Sep.Thread.Thread
+import ZigLean.Sep.Core.Strength
 import ZigLean.External
 
 /-!
@@ -32,7 +32,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 
 namespace Zig.ConstReadCX
 
-open Zig Zig.Full
+open Zig
 
 /-- One `const` byte. -/
 def blk : Block :=

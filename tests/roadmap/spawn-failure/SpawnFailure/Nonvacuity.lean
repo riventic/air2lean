@@ -1,8 +1,8 @@
 import Runtime
 import SpawnFailure.Gen
-import ZigLean.Sep.Full.Witness
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Core.Witness
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 The seven Runtime theorem declarations and their executable tail stay unchanged.
@@ -10,7 +10,7 @@ Every memory below is either the generated SpawnFailure.mem0 or an endpoint supp
 by an existing native fork/join run theorem. There is no hand-built memory seed.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 namespace SpawnFailure.RuntimeNonvacuity
 

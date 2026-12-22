@@ -7,7 +7,7 @@ back, and the frame (everything else the program owns) is untouched. -/
 
 namespace MemorySafety.Exercise
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc
+open Zig Zig.FAssn Lists.Open Lists.Alloc
 
 variable [Ext]
 

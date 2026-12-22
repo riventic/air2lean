@@ -1,13 +1,13 @@
 # sc-order: C10 litmus evidence for `seq_cst`
 
 Evidence for requirement C10 ([docs/research/C10.md](../../../docs/research/C10.md)): what the
-model's atomics (`ZigLean/Mem/Thread.lean`) can and cannot tell apart between relaxed,
-release/acquire and `seq_cst`.
+model's atomics (`ZigLean/Mem/Thread.lean`, `ZigLean/Mem/Unordered.lean`) can and cannot tell apart
+between `unordered`, relaxed, release/acquire and `seq_cst`.
 
 | File | What it is |
 | --- | --- |
-| `sc.zig` | The native litmus program (`sb`, `2+2w`, `iriw` in their relaxed, release/acquire, `seq_cst` and mixed variants, `mp` and `s` with `seq_cst` accesses around weaker ones). |
-| `observed/` | Its output, one file per target, written by `scripts/weak-ordering.py observe --suite sc-order`. The `host` of the `meta` line says where it ran; `-rosetta` is x86_64 code under Rosetta on Apple silicon, not x86 silicon. |
+| `sc.zig` | The native litmus program (`sb`, `2+2w`, `iriw` in their relaxed, release/acquire, `seq_cst` and mixed variants, `mp` and `s` with `seq_cst` accesses around weaker ones, `sb`, `mp`, `2+2w` and `corr` with `unordered` accesses). |
+| `observed/` | Its output, one file per target and host, written by `scripts/weak-ordering.py observe --suite sc-order`. The `host` of the `meta` line says where it ran; `-rosetta` is x86_64 code under Rosetta on Apple silicon, not x86 silicon. |
 | `Sc.lean` | The model's outcome sets (`modelOutcomes`), the sequentially consistent interleavings (`scOutcomes`), the RC11 oracle (`oracle`), the `#guard`s that compare them, and `main`, the check of observation files. |
 | `mutations.py` | Wrong observations, and designated mutants of the model's `seq_cst` rule and of `Sc.lean`'s oracles and check. |
 | `check.sh` | Runs all of it; no compiler (CI: "SC order litmus evidence (C10)"; the native run is the step "aarch64-linux SC order litmus tests (C10)"). |
@@ -17,14 +17,18 @@ release/acquire and `seq_cst`.
 `Sc.lean`'s `oracle` enumerates every candidate execution of a litmus test (reads-from and
 modification order) and keeps the RC11-consistent ones (Lahav et al., PLDI 2017: coherence, no
 thin air, `psc` acyclic; release sequences as in C++20). A `cmpxchg` is a read event, plus a
-write event when it succeeds. The oracle is compared with the model over two sets of tests. `family`
+write event when it succeeds. An `unordered` access (premise ORD-08, not a C11 order) synchronizes
+with nothing and is exempt from coherence with the accesses that happen before it, except that a
+load does not read a write that a later one, which also happened before it, hides. The oracle is compared with the model over two sets of tests. `family`
 has:
-* 11 shapes in 5 order variants;
+* 12 shapes in 5 order variants and 5 variants with `unordered` loads or stores;
+* four shapes of `unordered` accesses beside RMWs, synchronization and relaxed loads;
 * the mixed `sb` and `mp+rs`;
 * four `cmpxchg` shapes in 3 variants;
 * two exchange shapes in 2 variants.
 
-`perOpFamily` has `mp`, `sb`, `s`, `r` and `2+2w` at every order of every single operation (405 tests).
+`perOpFamily` has `mp`, `sb`, `s`, `r` and `2+2w` at every order of every single
+operation, `unordered` included (1280 tests).
 
 The comparison checks three things:
 * the model never misses an RC11 outcome;

@@ -1,6 +1,6 @@
 import Futures.Gen
 import ZigLean.Conc.FutureLemmas
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Fsym.AutoWP
 
 /-!
 # C08: `Io.Future` proofs over every schedule
@@ -271,7 +271,7 @@ theorem awaitValue_wp (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (squareProto x).WP 0 (Futures.awaitValue io x) (fun v _ _ _ => v = x * x)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitValue
-  fsym [WP.liftMem_lift_of (square_run x), FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
+  fsym [square_run, FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
     FutureProto.wp_asyncEagerC, FutureProto.wp_asyncC, FutureProto.await_consumed_wp,
     await_spawned_wp, @no_task, @no_task_of, squareSlot, slotAlloc_runFacts (α := BitVec 32),
     fork_blocks,
@@ -395,7 +395,7 @@ theorem awaitError_wp (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   letI : Enc (Except ErrName (BitVec 32)) := zeroEnc
   unfold Futures.awaitError
-  fsym [WP.liftMem_lift_of (checked_run x), FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
+  fsym [checked_run, FutureProto.wp_asyncWithPolicyC, asyncOutcomeC,
     FutureProto.wp_asyncEagerC, FutureProto.wp_asyncC, FutureProto.await_consumed_wp,
     await_spawned_wp, @no_task, @no_task_of, checkedSlot,
     slotAlloc_runFacts (α := Except ErrName (BitVec 32)), fork_blocks,

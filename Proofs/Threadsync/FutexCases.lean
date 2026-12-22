@@ -1,11 +1,11 @@
 import Proofs.Threadsync.Cases
-import ZigLean.Sep.Full.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutex
 
 /-! Each translated wake satisfies the equations of its OS implementation.
 The Linux instance bodies come from the checked public block of `Futex.lean`; the macOS
 instance (`DarwinWakeCode`) is its own source here, over the 0.15.2 macOS translation. -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578
 

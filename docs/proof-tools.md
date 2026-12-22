@@ -1,6 +1,6 @@
 # Separation proof tools
 
-For the full-state logic (`ZigLean/Sep/Full`), the general symbolic executor `fsym` walks
+For the full-state logic (`ZigLean/Sep`), the general symbolic executor `fsym` walks
 generated code from an invariant alone: [proof-automation.md](proof-automation.md).
 
 The legacy tactics `sep_normalize` and `sep_frame` (`Sep/Automation`) and the legacy
@@ -8,7 +8,7 @@ total-correctness rules (`Sep/Total`, `Sep/Loop`) are deleted; `fsym` normalizes
 full-state assertions. The legacy symbolic-execution tactics of P01 are retired
 ([below](#symbolic-execution-steps-p01)).
 
-Whole-array ownership is `ZigLean/Sep/Full/Arr.lean` (imported by `ZigLean.Sep.Full.AutoAll`).
+Whole-array ownership is `ZigLean/Sep/Mem/Arr.lean` (imported by `ZigLean.Sep.Fsym.AutoAll`).
 `arr_split hp hk hs` splits `arr p xs` into `arr p (xs.take k)` and
 `arr (p.add (Enc.size T * k)) (xs.drop k)`. It requires `k ≤ xs.length` and
 `Enc.align T ∣ Enc.size T`; both endpoints, including empty arrays, are supported.
@@ -34,8 +34,8 @@ condition; item `0` through `p` itself, the form the walk gives `p.elem _ 0`, by
 `Live.arr`. For example:
 
 ```lean
-import ZigLean.Sep.Full.AutoAll
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+import ZigLean.Sep.Fsym.AutoAll
+open Zig Zig Zig.FAssn Zig.Auto
 example (p : Ptr) (x y z w : BitVec 32) (R : FAssn) :
     FTotalTriple (up (arr p [x, y, z]) ⋆ R) (Zig.store 4 (p.elem 4 1) w)
       (fun _ => up (arr p [x, w, z]) ⋆ R) := by
@@ -56,7 +56,9 @@ representation predicate `Rep I φ h xs` (in grants of the allocator with invari
 `φ`, `docs/sep-full-state.md` §The fee of a grant), the room `Room I xs` an add needs of the
 allocator contract, and `add` with `add_spec` stating only that, for one fee `I.fee φ`, the
 abstract sequence becomes `xs ++ [v]` or stays `xs` with `error.OutOfMemory` and the fee back, for
-every allocator whose entries meet `CAllocSpec`. Two generated containers from
+every allocator whose entries meet `CAllocSpec`, in both stack modes with room for the declared
+stack need `addRoom xs` (`pushRoom` for the linked list, whose `create` pushes its result slot; 0
+for the array list). Two generated containers from
 `examples/lists/lists.zig` implement it, in the public translation (`Proofs/Lists/Container.lean`
 over `Proofs/Lists/Open.lean`) and in each Open case's (`Proofs/Lists/ContainerCases.lean`, the
 same instance text, `scripts/gen-integrity.py write-instances`).
@@ -76,7 +78,7 @@ with `lake build Proofs.Lists.Container Proofs.Lists.ContainerCases` and
 container deallocation through the interface, and a general ADT library remain outside this
 bounded P04 contribution.
 
-`ZigLean/Sep/Full/Queue.lean` defines `Zig.Full.QueueImpl H α push pop len`, the contract of a
+`ZigLean/Sep/Iface/Queue.lean` defines `Zig.QueueImpl H α push pop len`, the contract of a
 bounded FIFO queue for every item type, handle type and implementation: a representation
 predicate `Rep h C xs` (capacity `C`, abstract sequence `xs`, front first) and total
 specifications (`FTotalTriple`) of `push` (the item at the back, or an error and the same queue
@@ -85,21 +87,26 @@ exactly when it is full: `QueueImpl.Pushed`), `pop` (the front item and the rest
 `lenSteps`: functions of the capacity and the abstract queue), paid with as many credits and
 returning as many receipts. The operations are parameters, so a generated client, whose body
 names the generated operations, is stated for every contract over them; a step-free
-implementation enters through `QueueImpl.ofStepFree`. The specifications hold no stack resource:
-an operation pushes no stack block (engine ledger `contract-stack-room`).
-`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has two implementations over a
+implementation enters through `QueueImpl.ofStepFree`. Each operation also has a **declared stack
+need** (`pushRoom`, `popRoom`, `lenRoom`) and is specified with that room or more in both stack
+modes (`room κ k`, `docs/sep-full-state.md` §Stack room); an operation that pushes no block
+declares 0 (`QueueImpl.ofStackFree`).
+`tests/roadmap/queue-adt` (Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1) has three implementations over a
 caller's buffer:
 `QueueAdt/Ring.lean` proves the contract for the ring buffer's `Ring_push`, `Ring_pop` and
 `Ring_count` (`ringQueue`, no step; the representation `ring q C xs` is the header, the cells and
-`xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`), and
+`xs = window items head len`, the wrap-around in the pure `QueueAdt/Window.lean`),
+`QueueAdt/Spill.lean` for operations that pass the item through a stack block to any ring
+(`spillQueue S`: the block's charge on top of the needs of `S`), and
 `QueueAdt/Shift.lean` for the linear array of `u16` items whose `pop` moves the rest down
 (`shiftQueue`, `popSteps C xs = xs.length`; the loop by `loop_exact` over its generated
 invariant, `QueueAdt/Inv.lean`, the cells in the closed form `arrMove`). Each operation is one `fsym` walk with the
 implementation's update at its return. `QueueAdt/Clients.lean` proves the generated clients for
 every contract over the operations they call, with `S.Rep` opaque and the contract's
 specifications as the only rules: `rotate_spec`/`rotateShift_spec` (the front item moves to the
-back in the declared steps of the `pop` and the `push`; the `catch unreachable` of its `push` is
-not reached) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
+back in the declared steps of the `pop` and the `push`, with room for the larger of their declared
+stack needs; the `catch unreachable` of its `push` is not reached; `spill_rotate_budget` and
+`spill_rotate_plain` are one client theorem in the two stack modes) and, for P06, `pushAll_spec` (`QueueAdt/Bounds.lean`): `pushAll` pushes the first
 `min ys.length (C - xs.length)` items for exactly `pushAllSteps S C xs ys` credits (one body run
 and the declared count of the push per item; a full queue ends the loop at the push that fails),
 and `pushAll_exact`: under the capacity premise `xs.length + ys.length ≤ C` every item, for
@@ -113,14 +120,15 @@ them. The counts are loop-body runs of the model (SEM-05), not CPU time. `check.
 retranslates the retained AIR of every version, builds the same proof text over each version's
 translation (0.16.0's equals 0.17.1's; 0.15.2 and 0.14.1 read a slice's length by loading the
 whole slice where later versions load the length field, and the same walks take both), audits the
-axioms, runs eight seeded mutants (`mutants.sh`: a ring
+axioms, runs eleven seeded mutants (`mutants.sh`: a ring
 push or pop that does not wrap, a shifting pop that moves nothing or is stated one credit short,
-the capacity premise weakened, and `pushAll`'s count without the final test's credit or the
-failing push's count, or pushing past a full queue) and compares the native run with `expected.txt`. The sequence
+the capacity premise weakened, `pushAll`'s count without the final test's credit or the
+failing push's count, or pushing past a full queue, and a stack need below an implementation's
+block or below a client's callee) and compares the native run with `expected.txt`. The sequence
 contract `SeqImpl` above is stated over the lists program's allocator type and is not yet an
 instance of one shared library contract.
 
-`FTotalTriple P c Q` (`ZigLean/Sep/Full/Logic.lean`) is `FTriple P c Q ∧ FReturns P c`:
+`FTotalTriple P c Q` (`ZigLean/Sep/Core/Logic.lean`) is `FTriple P c Q ∧ FReturns P c`:
 `FReturns` requires an explicit `c.run m = pure (v, m')` witness for every `Mem.FSeq`
 memory that holds `P` with some frame. Divergence and safety panics cannot satisfy this
 equality. An unsatisfiable precondition remains vacuous, as with ordinary Hoare logic. Zig
@@ -134,13 +142,13 @@ unit/duplicate handling, rejected framing, total bind, rejection of divergence/p
 and total correctness) are `fsym` regressions in the full-state logic:
 `tests/roadmap/sep-auto/SepAuto/Frame.lean` and `tests/roadmap/sep-auto/SepAuto/Total.lean`
 ([proof-automation.md](proof-automation.md)). The array regressions in
-`tests/roadmap/proof-tools/` use `Full/Arr` and `fsym`: `Array.lean` checks
+`tests/roadmap/proof-tools/` use `Mem/Arr` and `fsym`: `Array.lean` checks
 prefix/element/suffix ownership, endpoint and singleton boundaries, a store preserving
 neighboring elements and an independent heap allocation, and rejection of out-of-bounds
 access, overlap, dropped frames, and incorrect postconditions. `Reassemble.lean` checks
 endpoint/singleton/empty boundaries, missing memory backing, inconsistent metadata, two stores
 on one array, duplicated ownership, lost frames, stale values, and changed neighbors. Build
-with `lake build ZigLean.Sep.Full.AutoAll Proofs.Slices.Gen`, then run each with
+with `lake build ZigLean.Sep.Fsym.AutoAll Proofs.Slices.Gen`, then run each with
 `lake env lean tests/roadmap/proof-tools/<name>.lean` (`Array`, `Reassemble` and
 `ArrayClients`). CI retains the build and fixture logs. These checks establish the stated
 model contracts and rejected proof attempts; they add no native/export qualification.
@@ -178,13 +186,13 @@ form, an item store through `p.elem` with its neighbours framed, a side conditio
 as a goal, caller rules with existential/pure postconditions, existentials and facts of the
 precondition, and a generated-style `MM` body. It also rejects a missing points-to, a dropped
 frame, a store claiming the old value, a wrong array neighbor, and a rule for a different
-command. Steps on whole-array ownership `arr p xs` at a symbolic index are the `Full/Arr`
+command. Steps on whole-array ownership `arr p xs` at a symbolic index are the `Mem/Arr`
 rules (`tests/roadmap/proof-tools/`, above).
 
 ## Loops, recursion and range conversions
 
 Generated loops are proved in the full-state logic with the loop rules of
-`ZigLean/Sep/Full/Loop.lean`; each body's step is a triple walked by `fsym`
+`ZigLean/Sep/Core/Loop.lean`; each body's step is a triple walked by `fsym`
 ([proof-automation.md](proof-automation.md)). There is no loop template and no loop tactic:
 
 * `FTotalTriple.loop_measure I μ post step`: total correctness with a measure `μ` on the locals.
@@ -242,7 +250,7 @@ shows that no measure makes the step of a body that always repeats (`spin_no_mea
 `Arith.lean` checks the range conversions and that a sum or narrowing cast without a range
 premise is not proved.
 
-Build with `lake build ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Strength
+Build with `lake build ZigLean.Sep.Core.Loop ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Strength
 ZigLean.Simp Proofs.Lists.Linked Proofs.Recursion.Proofs air2lean air2lean-invgen`, then run
 `lake env lean tests/roadmap/loop-tactics/<name>.lean` for `Queue` and `Recursion`, and
 `tests/roadmap/loop-tactics/nested/check.sh`.
@@ -256,7 +264,7 @@ stack budget; see docs/proof-automation.md; native interpretation retains premis
 
 The emitter turns a labelled-switch state machine (`continue :sw`) into
 `Zig.loop (f.loopN ..) f.againN`, with the selector in the locals field `dispatchValueN`. One
-rule of `ZigLean/Sep/Full/Loop.lean` proves every such loop, `FTotalTriple.loop_dispatch sel inv
+rule of `ZigLean/Sep/Core/Loop.lean` proves every such loop, `FTotalTriple.loop_dispatch sel inv
 data rank B post step`; a machine supplies:
 
 * the invariant indexed by the selector's state, `inv k s` (one case per state);
@@ -293,7 +301,7 @@ the 0.16.0 translation's loop identifiers and is qualified only there.
 The translator puts a step (`Zig.tick`) at every run of a loop body and at the entry of every
 function of a recursive call group; `Mem.ticks` counts them. A step needs a credit or the plain
 mode (`docs/sep-full-state.md` §Step ticks), so a cost bound is a resource of `FTotalTriple`: a
-precondition that holds `credits B` pays at most `B` steps. `ZigLean/Sep/Full/Cost.lean` reads
+precondition that holds `credits B` pays at most `B` steps. `ZigLean/Sep/Core/Cost.lean` reads
 counts off such triples:
 
 - `FTotalTriple.ticks_le` (a run paid with `N` credits makes at most `N` steps), `ticks_ge` (a
@@ -330,7 +338,7 @@ rules, and their counts are not read off yet. The allocation counts of the retir
 heap (`push_cost`, `pushAll_cost`, `append_capacity`, and the freed-block count of `freeAll_cost`)
 are not restated: with a translated allocator, "no leak" is a postcondition that owns no grant
 (`docs/alloc-spec.md`); `freeAll_cost`'s loop-step count is `freeAll_exact`. Build with
-`lake build ZigLean.Sep.Full.Cost Proofs.Lists.Bounded Proofs.Lists.Alloc`.
+`lake build ZigLean.Sep.Core.Cost Proofs.Lists.Bounded Proofs.Lists.Alloc`.
 
 ## Concrete runs of programs with loops
 

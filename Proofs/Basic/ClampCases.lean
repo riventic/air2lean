@@ -1,7 +1,7 @@
 import Proofs.Basic.Cases
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Slice
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Slice
+import ZigLean.Sep.Core.Witness
 
 /-!
 # The saturating-add contract for every enrolled Basic case
@@ -12,7 +12,7 @@ width-generic unsigned saturating-add arithmetic rule. No overflow premise is
 needed. The returning-input companions use the existing Full witness library.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace Basic.CaseContracts.V0_17_1.H_6c696e7578
 

@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Blocks in the full-state logic (`ZigLean/Sep/Full/Block.lean`), library-only
+# Blocks in the full-state logic (`ZigLean/Sep/Mem/Block.lean`), library-only
 
 A block is made and ended again; `fsym` walks it with the library's `alloc` and `free` rules
 (partial: `alloc` may find no room, a stack overflow).
@@ -9,7 +9,7 @@ A block is made and ended again; `fsym` walks it with the library's `alloc` and 
 
 namespace OneLogic.Block
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Make an 8-byte heap block and free it. -/
 def cycle : MemM Unit := do

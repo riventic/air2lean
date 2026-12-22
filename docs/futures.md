@@ -72,7 +72,7 @@ In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only b
   late as the awaiter's join. The translation's `--spawn-policy` does not change this; every
   proof covers both executions.
 - **Ownership.** The task gets its by-value argument tuple as a spawn target. `Tgt.captures`
-  classifies every field for `Zig.Full.FCapture.grant`, as for `Thread.spawn`. The task owns the
+  classifies every field for `Zig.FCapture.grant`, as for `Thread.spawn`. The task owns the
   result cells of its record until the join returns them to the awaiter. The record is not a
   capture.
 
@@ -100,7 +100,7 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
 `awaitOwned_safe` and `awaitPair_safe` over both translations. For every schedule and fuel with
 `env.spawn = .available`, the scheduler cannot return an error other than stack overflow.
 A Zig error such as `error.Zero` or `error.Canceled` is a task result. These theorems use
-`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Full/Future.lean`.
+`Proto.run_safe` and the full-state protocol in `ZigLean/Sep/Thread/Future.lean`.
 
 The spawner retains the task ID. The task receives the result cells, the record's extent
 and its captured resources. The join returns them to the spawner before it frees the record.
@@ -108,6 +108,10 @@ In `awaitOwned` this lets the task write the caller's output block and the calle
 after joining. A pending `Future(void)` decodes with a result already present because
 its encoding takes zero bytes. The task field still selects the join. A double free of
 the future's storage breaks `awaitOwned_main` in the mutation check.
+
+Each `*_main` theorem also says that no byte is live when the client returns (`FutureS.Freed`): the
+threads' parts are the whole heap, so a block that nobody freed would stay in one of them
+(`Inv.freed`). A client that leaks its future's storage breaks `awaitValue_main`.
 
 `awaitPair` launches two tasks and awaits the older handle first. The proof uses
 `Held` to connect each handle to its own table entry and shows that joining one task

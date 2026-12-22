@@ -1,5 +1,5 @@
 import DivCeil.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `@divCeil` of the compiler-exported fixture, walked by `fsym`
@@ -7,7 +7,7 @@ import ZigLean.Sep.Full.AutoAll
 The generated functions of `divceil.zig` (Zig 0.17.1, `DivCeil/Gen.lean`, which `check.sh`
 regenerates byte for byte and runs against the native build) are proved total with their exact
 results. `fsym` walks Sema's guards (the divisor is not zero; `minInt / -1` for a signed type) and
-the `div_ceil` instruction by the library's step rules (`ZigLean/Sep/Full/IntSteps.lean`), for
+the `div_ceil` instruction by the library's step rules (`ZigLean/Sep/Mem/IntSteps.lean`), for
 every width of the fixture (`u8`, `u32`, `u64`, `i8`, `i13`, `i32`, `i64`), with no lemma of its
 own. A signed function's premise is the model's own overflow condition (`a.sdivOverflow b =
 false`: not `minInt / -1`).
@@ -19,7 +19,7 @@ divisor premise.
 
 namespace DivCeil
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 theorem divCeilU8_total (a b : BitVec 8) (hb : b ≠ 0) :
     FTotalTriple emp (StateT.lift (divCeilU8 a b) : MemM (BitVec 8))

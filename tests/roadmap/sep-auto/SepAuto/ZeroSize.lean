@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Zero-size loads and stores (`docs/sep-full-state.md` §Zero-size accesses)
@@ -19,7 +19,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 
 namespace SepAuto.ZeroSize
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- **A store and a load of `Unit`** at an offset up to the block's end, walked by `fsym`. -/
 theorem unit_at_end (p : Ptr) (b : BlockId) (A S : Nat) (f : Frac) (hb : p.block = some b)

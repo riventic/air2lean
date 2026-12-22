@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # What a triple over the device state does not say about a run
@@ -15,8 +15,8 @@ kernel-checked counterexamples, one for each thing the run equation says more:
   memory whose running thread has a clock and throws otherwise; it has the same triple, and it
   throws on a memory without clocks.
 
-What a triple does say is `FTotalTriple.run_dev`/`run_dev_val` (`ZigLean/Sep/Full/Device.lean`)
-and `FTotalTriple.run_dev_ticks` (`ZigLean/Sep/Full/Cost.lean`): from every `Mem.FSeq` memory
+What a triple does say is `FTotalTriple.run_dev`/`run_dev_val` (`ZigLean/Sep/Mem/Device.lean`)
+and `FTotalTriple.run_dev_ticks` (`ZigLean/Sep/Core/Cost.lean`): from every `Mem.FSeq` memory
 that holds a resource and a frame without a device fragment, the run returns the value, the
 final device state is the postcondition's, the frame is held again, and (with credits) the step
 count is exact.
@@ -25,7 +25,7 @@ Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sou
 -/
 
 namespace SepAuto.DeviceRunCX
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A command that moves only the arbitrary-word oracle's position. -/
 def skew : MemM Unit := do

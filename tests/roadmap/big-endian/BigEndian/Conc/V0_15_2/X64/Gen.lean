@@ -237,6 +237,53 @@ instance : Zig.Packed os_linux_E__enum_1 16 where
   toBits := os_linux_E__enum_1.toBits
   ofBits b := ⟨b⟩
 
+structure Pair where
+  lo : BitVec 12
+  hi : BitVec 20
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed Pair 32 where
+  toBits v := ((Zig.Packed.toBits v.lo).setWidth 32 <<< 0) ||| ((Zig.Packed.toBits v.hi).setWidth 32 <<< 12)
+  ofBits b := { lo := Zig.Packed.get b 0, hi := Zig.Packed.get b 12 }
+
+instance : Zig.Enc Pair where
+  size := 4
+  align := 4
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 32 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+structure Mode where
+  bits : BitVec 16
+  deriving Repr, Inhabited, DecidableEq
+
+def Mode.off : Mode := ⟨(258 : BitVec 16)⟩
+def Mode.on : Mode := ⟨(772 : BitVec 16)⟩
+
+def Mode.toBits (e : Mode) : BitVec 16 := e.bits
+
+def Mode.ofInt? (v : Int) : Option Mode :=
+  if 0 ≤ v ∧ v ≤ 65535 then Option.some ⟨BitVec.ofInt 16 v⟩ else Option.none
+
+def Mode.tags : Zig.TagTree Mode :=
+  (.node (.node .nil 258 .off .nil) 772 .on .nil)
+
+def Mode.isNamed (e : Mode) : Bool :=
+  (Zig.TagTree.find? Mode.tags (Zig.val false e.bits)).isSome
+
+instance : Zig.Packed Mode 16 where
+  toBits := Mode.toBits
+  ofBits b := ⟨b⟩
+
+instance : Zig.Enc Mode where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode v.toBits
+  decode bs := do
+    let b : BitVec 16 ← Zig.Enc.decode bs
+    pure ⟨b⟩
+
 structure atomic_Value_u32 where
   raw : BitVec 32
   deriving Repr, Inhabited, DecidableEq
@@ -258,7 +305,21 @@ structure Thread_SpawnConfig where
   -- 2: concurrency.w16
   (Zig.Enc.encode ((0 : BitVec 16) : BitVec 16), 2, .global),
   -- 3: concurrency.wi
-  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global)]
+  (Zig.Enc.encode ((0 : BitVec 32) : BitVec 32), 4, .global),
+  -- 4: concurrency.wb
+  ((letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.Enc.encode (false : Bool)), 1, .global),
+  -- 5: concurrency.we
+  (Zig.Enc.encode (Mode.off : Mode), 2, .global),
+  -- 6: concurrency.wp
+  (Zig.Enc.encode (({ lo := (0 : BitVec 12), hi := (0 : BitVec 20) } : Pair) : Pair), 4, .global),
+  -- 7: concurrency.wq
+  (Zig.Enc.encode ((⟨some 0, 0⟩ : Zig.Ptr) : Zig.Ptr), 8, .global),
+  -- 8: concurrency.wo
+  (Zig.Enc.encode (none : Option (Zig.Ptr)), 8, .global),
+  -- 9: concurrency.w8
+  (Zig.Enc.encode ((0 : BitVec 8) : BitVec 8), 1, .global),
+  -- 10: concurrency.w24
+  (Zig.Enc.encode ((0 : BitVec 24) : BitVec 24), 4, .global)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
@@ -266,6 +327,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 /-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where
   | adder (a : (Zig.Ptr) × (BitVec 32))
+  | writer (a : (Zig.Ptr) × (BitVec 32))
 
 /-- The child protocol obligation for the complete captured tuple. Pointer
 identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
@@ -274,9 +336,10 @@ abbrev Tgt.spawnInit {γ : Type} (P : Zig.Conc.Proto Tgt γ) (target : Tgt) (gho
 
 /-- Each captured field in source order. A value is copied and carries no ownership;
 a pointer or slice copies only its identity, so a spawn proof must hand over or share its
-region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
+region (`Zig.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
 def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .adder (capture0, _) => [.ptr capture0, .value]
+  | .writer (capture0, _) => [.ptr capture0, .value]
 
 structure os_linux_errnoFromSyscallLocals where
   deriving Inhabited
@@ -416,6 +479,48 @@ def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (Bi
   | _ => throw .panic
 
 attribute [zig_run] Thread_Futex_LinuxImpl_wait
+
+structure Thread_Futex_timedWaitLocals where
+  deriving Inhabited
+
+inductive Thread_Futex_timedWaitExit where
+  | ret (v : Except Zig.ErrName (Unit))
+  | br7 (v : BitVec 32)
+  | br6
+  | br3
+
+def Thread_Futex_timedWait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
+  let e ← ((do
+    match ← ((do
+      let i4 ← pure (p2 == (0 : BitVec 64))
+      if i4 then (do
+        match ← ((do
+          match ← ((do
+            let i8 ← pure p0
+            let i9 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 i8
+            pure (.br7 i9)) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+          | .br7 v7 => (do
+            let i11 ← pure (v7 != p1)
+            if i11 then (do
+              pure (.ret (.ok () : Except Zig.ErrName (Unit))))
+            else (do
+              pure .br6))
+          | e => pure e) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+        | .br6 => (do
+          pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))
+        | e => pure e)
+      else (do
+        pure .br3)) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit) with
+    | .br3 => (do
+      let i17 ← pure (some p2)
+      let i18 ← Zig.callC (Thread_Futex_LinuxImpl_wait p0 p1 i17)
+      pure (.ret i18))
+    | e => pure e) : Zig.CM Tgt Thread_Futex_timedWaitLocals Thread_Futex_timedWaitExit).run' (default : Thread_Futex_timedWaitLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Thread_Futex_timedWait
 
 structure Thread_Futex_waitLocals where
   deriving Inhabited
@@ -585,6 +690,76 @@ def futexNoSleep  : Zig.ConcM Tgt (BitVec 32) := do
 
 attribute [zig_run] futexNoSleep
 
+structure futexTimedOutLocals where
+  word : Zig.Ptr
+  local3 : BitVec 64
+  deriving Inhabited
+
+inductive futexTimedOutExit where
+  | ret (v : BitVec 32)
+  | br12
+  | br20 (v : BitVec 32)
+  | br8
+  | br5
+  | rep6
+
+def futexTimedOut.again6 : futexTimedOutExit → Bool
+  | .rep6 => true
+  | _ => false
+
+def futexTimedOut.loop6 (i0 : Zig.Ptr) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit := do
+  Zig.callMC Zig.tick
+  let i7 ← pure ((← get).local3)
+  match ← ((do
+    let i9 ← pure (i7)
+    let i10 ← pure (Zig.lt false i9 (64 : BitVec 64))
+    if i10 then (do
+      match ← ((do
+        let i13 ← pure (i0)
+        let i14 ← Zig.callC (Thread_Futex_timedWait i13 (16909060 : BitVec 32) (1 : BitVec 64))
+        let i15 ← pure (Zig.isNonErr i14)
+        if i15 then (do
+          pure .br12)
+        else (do
+          let _i18 ← Zig.callRC (Zig.unwrapErr i14)
+          let i19 ← pure (i0)
+          match ← ((do
+            let i21 ← pure i19
+            let i22 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i21
+            pure (.br20 i22)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+          | .br20 v20 => (do
+            pure (.ret v20))
+          | e => pure e)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+      | .br12 => (do
+        pure .br8)
+      | e => pure e)
+    else (do
+      pure .br5)) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+  | .br8 => (do
+    let i27 ← Zig.add false i7 (1 : BitVec 64) (safe := false)
+    modify (fun s => { s with local3 := i27 })
+    pure .rep6)
+  | e => pure e
+
+def futexTimedOut  : Zig.ConcM Tgt (BitVec 32) := do
+  let s0 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i0 ← pure (← get).word
+    let i1 ← Zig.callRC (atomic_Value_u32_init (16909060 : BitVec 32))
+    Zig.store (α := atomic_Value_u32) 4 i0 i1
+    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (futexTimedOut.loop6 i0) futexTimedOut.again6) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit) with
+    | .br5 => (do
+      pure (.ret (0 : BitVec 32)))
+    | e => pure e) : Zig.CM Tgt futexTimedOutLocals futexTimedOutExit).run' { (default : futexTimedOutLocals) with word := s0 }
+  Zig.free s0
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] futexTimedOut.loop6 futexTimedOut
+
 structure heapWordLocals where
   deriving Inhabited
 
@@ -729,11 +904,224 @@ def threadsAdd (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32))
 
 attribute [zig_run] threadsAdd
 
+structure unorderedBoolLocals where
+  deriving Inhabited
+
+inductive unorderedBoolExit where
+  | ret (v : Bool)
+
+def unorderedBool (p0 : Bool) : Zig.ConcM Tgt (Bool) := do
+  let e ← ((do
+    Zig.atomicStoreUnorderedAsC 1 (⟨some 4, 0⟩ : Zig.Ptr) p0
+    let i2 ← Zig.atomicLoadUnorderedAsC (Bool) 1 (⟨some 4, 0⟩ : Zig.Ptr)
+    pure (.ret i2)) : Zig.CM Tgt unorderedBoolLocals unorderedBoolExit).run' (default : unorderedBoolLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedBool
+
+structure unorderedEnumLocals where
+  deriving Inhabited
+
+inductive unorderedEnumExit where
+  | ret (v : BitVec 32)
+
+def unorderedEnum (p0 : Mode) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.atomicStoreUnorderedAsC 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
+    let i2 ← Zig.load (BitVec 8) 1 (⟨some 5, 0⟩ : Zig.Ptr)
+    let i3 ← Zig.intCast false false 32 i2 (safe := false)
+    let i4 ← pure (Zig.shl i3 (16 : BitVec 5))
+    let i5 ← Zig.atomicLoadUnorderedAsC (Mode) 2 (⟨some 5, 0⟩ : Zig.Ptr)
+    let i6 ← pure (Mode.toBits i5)
+    let i7 ← Zig.intCast false false 32 i6 (safe := false)
+    let i8 ← pure (i4 ||| i7)
+    pure (.ret i8)) : Zig.CM Tgt unorderedEnumLocals unorderedEnumExit).run' (default : unorderedEnumLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedEnum
+
+structure writerLocals where
+  deriving Inhabited
+
+inductive writerExit where
+  | ret
+
+def writer (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    Zig.atomicStoreUnorderedC 4 p0 p1
+    let i3 ← pure (Zig.addWrap p1 (1 : BitVec 32))
+    Zig.atomicStoreUnorderedC 4 p0 i3
+    pure .ret) : Zig.CM Tgt writerLocals writerExit).run' (default : writerLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] writer
+
+structure unorderedJoinLocals where
+  c : Zig.Ptr
+  deriving Inhabited
+
+inductive unorderedJoinExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+
+def unorderedJoin (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s1 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i1 ← pure (← get).c
+    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    let i3 ← pure (i1, p0)
+    let i4 ← Zig.spawnC (Tgt.writer i3)
+    match i4 with
+    | .error _ => (do
+      let i6 ← Zig.callRC (Zig.unwrapErr i4)
+      let i7 ← pure (i6)
+      let i8 ← pure ((.error i7) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i8))
+    | .ok v5 => (do
+      let _i10 ← Zig.joinC v5
+      let i11 ← pure (i1)
+      let i12 ← Zig.atomicLoadUnorderedC (n := 32) 4 i11
+      let i13 ← pure ((.ok i12) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i13))) : Zig.CM Tgt unorderedJoinLocals unorderedJoinExit).run' { (default : unorderedJoinLocals) with c := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedJoin
+
+structure unorderedPackedLocals where
+  deriving Inhabited
+
+inductive unorderedPackedExit where
+  | ret (v : BitVec 32)
+
+def unorderedPacked (p0 : BitVec 12) (p1 : BitVec 20) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    let i2 ← pure { lo := p0, hi := p1 : Pair }
+    Zig.atomicStoreUnorderedAsC 4 (⟨some 6, 0⟩ : Zig.Ptr) i2
+    let i4 ← Zig.atomicLoadUnorderedAsC (Pair) 4 (⟨some 6, 0⟩ : Zig.Ptr)
+    let i5 ← Zig.load (BitVec 8) 1 (⟨some 6, 0⟩ : Zig.Ptr)
+    let i6 ← Zig.intCast false false 32 i5 (safe := false)
+    let i7 ← pure (Zig.shl i6 (24 : BitVec 5))
+    let i8 ← pure ((i4).lo)
+    let i9 ← pure ((i4).hi)
+    let i10 ← pure (i9 &&& (4095 : BitVec 20))
+    let i11 ← Zig.intCast false false 20 i8 (safe := false)
+    let i12 ← pure (Zig.addWrap i11 i10)
+    let i13 ← Zig.intCast false false 32 i12 (safe := false)
+    let i14 ← pure (i7 ||| i13)
+    pure (.ret i14)) : Zig.CM Tgt unorderedPackedLocals unorderedPackedExit).run' (default : unorderedPackedLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedPacked
+
+structure unorderedPointersLocals where
+  deriving Inhabited
+
+inductive unorderedPointersExit where
+  | ret (v : BitVec 32)
+  | br4 (v : Option (Zig.Ptr))
+  | br10 (v : Zig.Ptr)
+
+def unorderedPointers (p0 : BitVec 32) (p1 : Bool) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    Zig.atomicStoreUnorderedEncC (α := Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr) (⟨some 0, 0⟩ : Zig.Ptr)
+    match ← ((do
+      if p1 then (do
+        pure (.br4 none))
+      else (do
+        pure (.br4 (some (⟨some 0, 0⟩ : Zig.Ptr))))) : Zig.CM Tgt unorderedPointersLocals unorderedPointersExit) with
+    | .br4 v4 => (do
+      Zig.atomicStoreUnorderedEncC (α := Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr) v4
+      let i9 ← Zig.atomicLoadUnorderedEncC (Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr)
+      match ← ((do
+        let i11 ← Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr)
+        let i12 ← pure ((i11).isSome)
+        if i12 then (do
+          let i14 ← Zig.optPayload i11
+          pure (.br10 i14))
+        else (do
+          pure (.ret (1 : BitVec 32)))) : Zig.CM Tgt unorderedPointersLocals unorderedPointersExit) with
+      | .br10 v10 => (do
+        let i17 ← Zig.load (BitVec 32) 4 i9
+        let i18 ← pure (Zig.addWrap i17 (1 : BitVec 32))
+        Zig.store (α := BitVec 32) 4 i9 i18
+        let i20 ← Zig.load (BitVec 32) 4 v10
+        pure (.ret i20))
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt unorderedPointersLocals unorderedPointersExit).run' (default : unorderedPointersLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] unorderedPointers
+
+structure unorderedSignedLocals where
+  deriving Inhabited
+
+inductive unorderedSignedExit where
+  | ret (v : BitVec 32)
+
+def unorderedSigned (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    Zig.store (α := BitVec 8) 1 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    Zig.store (α := BitVec 8) 1 (⟨some 3, 1⟩ : Zig.Ptr) p1
+    Zig.store (α := BitVec 8) 1 (⟨some 3, 2⟩ : Zig.Ptr) p2
+    Zig.store (α := BitVec 8) 1 (⟨some 3, 3⟩ : Zig.Ptr) p3
+    let i8 ← Zig.atomicLoadUnorderedC (n := 32) 4 (⟨some 3, 0⟩ : Zig.Ptr)
+    pure (.ret i8)) : Zig.CM Tgt unorderedSignedLocals unorderedSignedExit).run' (default : unorderedSignedLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedSigned
+
+structure unorderedWidthsLocals where
+  deriving Inhabited
+
+inductive unorderedWidthsExit where
+  | ret (v : BitVec 64)
+
+def unorderedWidths (p0 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
+  let e ← ((do
+    let i1 ← pure (Zig.trunc 8 p0)
+    Zig.atomicStoreUnorderedC 1 (⟨some 9, 0⟩ : Zig.Ptr) i1
+    let i3 ← pure (Zig.trunc 16 p0)
+    Zig.atomicStoreUnorderedC 2 (⟨some 2, 0⟩ : Zig.Ptr) i3
+    let i5 ← pure (Zig.trunc 24 p0)
+    Zig.atomicStoreUnorderedC 4 (⟨some 10, 0⟩ : Zig.Ptr) i5
+    Zig.atomicStoreUnorderedC 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let i8 ← Zig.atomicLoadUnorderedC (n := 8) 1 (⟨some 9, 0⟩ : Zig.Ptr)
+    let i9 ← Zig.atomicLoadUnorderedC (n := 16) 2 (⟨some 2, 0⟩ : Zig.Ptr)
+    let i10 ← Zig.intCast false false 64 i9 (safe := false)
+    let i11 ← Zig.intCast false false 64 i8 (safe := false)
+    let i12 ← pure (Zig.addWrap i11 i10)
+    let i13 ← Zig.atomicLoadUnorderedC (n := 24) 4 (⟨some 10, 0⟩ : Zig.Ptr)
+    let i14 ← Zig.intCast false false 64 i13 (safe := false)
+    let i15 ← pure (Zig.addWrap i12 i14)
+    let i16 ← Zig.atomicLoadUnorderedC (n := 64) 8 (⟨some 1, 0⟩ : Zig.Ptr)
+    let i17 ← pure (Zig.addWrap i15 i16)
+    let i18 ← Zig.load (BitVec 8) 1 (⟨some 1, 0⟩ : Zig.Ptr)
+    let i19 ← Zig.intCast false false 64 i18 (safe := false)
+    let i20 ← pure (Zig.shl i19 (56 : BitVec 6))
+    let i21 ← pure (i20 ^^^ i17)
+    pure (.ret i21)) : Zig.CM Tgt unorderedWidthsLocals unorderedWidthsExit).run' (default : unorderedWidthsLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] unorderedWidths
+
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .adder a =>
     let (capture0, capture1) := a
     discard (adder capture0 capture1)
+  | .writer a =>
+    let (capture0, capture1) := a
+    discard (writer capture0 capture1)
 
 attribute [zig_run] dispatch
 

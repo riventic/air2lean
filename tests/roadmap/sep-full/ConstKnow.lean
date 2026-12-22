@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Dispatch
+import ZigLean.Sep.Iface.Dispatch
 
 /-!
 # Persistent knowledge of `const` globals: regressions (`docs/sep-full-state.md` §Const globals)
@@ -15,9 +15,9 @@ import ZigLean.Sep.Full.Dispatch
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.ConstKnow
+namespace Zig.ConstKnow
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 variable {Tgt : Type}
 
@@ -132,11 +132,11 @@ theorem cmem_kn : Know.Sub (cknow 0 4096 0 (Enc.encode (7 : BitVec 64))) cmem.kn
   Mem.kn_const (b := 0) (blk := cblk) (o := 0) cmem_block rfl rfl fun i hi => by
     simp [cblk, Array.getElem?_eq_getElem hi]
 
-end Zig.Full.ConstKnow
+end Zig.ConstKnow
 
-#print axioms Zig.Full.ConstKnow.two_handles
-#print axioms Zig.Full.ConstKnow.two_handles_one_vtable
-#print axioms Zig.Full.ConstKnow.vtOwn_twice
-#print axioms Zig.Full.ConstKnow.store_const_illegal
-#print axioms Zig.Full.ConstKnow.free_const_illegal
-#print axioms Zig.Full.ConstKnow.cmem_kn
+#print axioms Zig.ConstKnow.two_handles
+#print axioms Zig.ConstKnow.two_handles_one_vtable
+#print axioms Zig.ConstKnow.vtOwn_twice
+#print axioms Zig.ConstKnow.store_const_illegal
+#print axioms Zig.ConstKnow.free_const_illegal
+#print axioms Zig.ConstKnow.cmem_kn

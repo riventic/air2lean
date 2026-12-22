@@ -25,9 +25,9 @@ golden case [`Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`](../../Proo
 are in the same build, side by side.
 
 Each meets the mutex contract `MutexImpl`
-([`ZigLean/Sep/Full/Mutex.lean`](../../ZigLean/Sep/Full/Mutex.lean)): rules `lock_wp` and
+([`ZigLean/Sep/Sync/Mutex.lean`](../../ZigLean/Sep/Sync/Mutex.lean)): rules `lock_wp` and
 `unlock_wp`, for every protocol that has the lock (`FLock.Fits`). The contract is proved once per
-code shape in [`ZigLean/Sep/Full/ThreadMutex.lean`](../../ZigLean/Sep/Full/ThreadMutex.lean)
+code shape in [`ZigLean/Sep/Std/ThreadMutex.lean`](../../ZigLean/Sep/Std/ThreadMutex.lean)
 (`ThreadMutexCode` for Linux `FutexImpl`, `DarwinMutexCode` for macOS `os_unfair_lock`), and each
 translation gives its code as an instance: `Threadsync.threadMutex`
 ([`Proofs/Threadsync/ThreadMutex.lean`](../../Proofs/Threadsync/ThreadMutex.lean)) and
@@ -140,12 +140,12 @@ lake env lean tutorials/cross-target/NegativeMacos.lean   # must fail
 
 The source runtime fallback additionally reports these conservative attributions from
 reachable runtime declarations and their imports: ALC-01, ALC-02, ALC-03, ALC-04, ALC-05,
-ALC-08, ALC-10, DEV-01, EXT-01, EXT-04, EXT-05, EXT-06, MTH-01, ORD-03, ORD-05,
+ALC-08, ALC-10, DEV-01, EXT-01, EXT-04, EXT-05, EXT-06, MTH-01, ORD-03, ORD-05, ORD-08,
 OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04,
 SEM-04, SEM-05, STD-01, STD-02, STD-03, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04,
 THR-07, THR-10 and TRU-07. PRF-04 comes from the source scan's instance rule: the program's
 `ThreadMutexCode` instance names `Enc` and `Ptr`, so the scan counts every visible `Enc Ptr`
-instance, among them `ZigLean/Mem/Width.lean`'s wasm32 one, which this translation never uses. The full-state mutex contract (`ZigLean/Sep/Full/Mutex.lean`) and the thread mutex
+instance, among them `ZigLean/Mem/Width.lean`'s wasm32 one, which this translation never uses. The full-state mutex contract (`ZigLean/Sep/Sync/Mutex.lean`) and the thread mutex
 proof (`Proofs/Threadsync/ThreadMutex.lean`, which imports `fsym`'s WP rules) import the whole
 full-state library, so the import-based fallback is wider than the lock proof needs. Their definitions are in the
 [premise catalog](../../docs/premises.md); declaration-level precision requires separate

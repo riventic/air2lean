@@ -1,13 +1,14 @@
 import Proofs.Lists.Nodes
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Fields
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Core.Room
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
 
 /-!
 # The nodes that an allocator granted, once for every translation
@@ -27,7 +28,7 @@ list of such nodes.
 
 The grant and the node are two views of the same bytes (`node_of_granted`; back:
 `EUpd.granted_of_node`, which reads the fields' labels off the memory,
-`ZigLean/Sep/Full/Fields.lean`). So a contract of a grant is one of a node (`destroy_of_grant`),
+`ZigLean/Sep/Mem/Fields.lean`). So a contract of a grant is one of a node (`destroy_of_grant`),
 a program that returns a grant as `push` wrote it returns a node (`push_of_grant`), and a program
 that leaves what `destroy`'s contract leaves of each node of a list (`freedNode`, the generated
 layout of `freeAll`'s loop) leaves every node's fee and what the allocator told of the nodes
@@ -36,7 +37,7 @@ layout of `freeAll`'s loop) leaves every node's fee and what the allocator told 
 
 namespace Lists.Alloc
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Linked
+open Zig Zig.FAssn Lists.Linked
 
 /-! ## Nodes -/
 
@@ -93,7 +94,7 @@ theorem EUpd.granted_of_node {I : FAllocInv} {φ : Frac} {p : Ptr} {v : BitVec 3
     (EUpd.of_imp fun _ h => ac_cast h (by ac_rfl)) ?_
   have hcs4 : 0 < cs.size := by rw [hcs, hpad]; decide
   refine EUpd.trans (EUpd.frame (EUpd.pts_region_join (T := Option Ptr) (by decide) hcs4)) ?_
-  refine EUpd.ex fun ds => EUpd.trans (EUpd.of_imp fun _ h => Full.sep_assoc h)
+  refine EUpd.ex fun ds => EUpd.trans (EUpd.of_imp fun _ h => Zig.sep_assoc h)
     (EUpd.lift fun ⟨hds, _, _⟩ => EUpd.of_imp fun r h => ?_)
   have h16 : ds.size = 16 := by rw [hds, hcs, hpad]; rfl
   refine ⟨ds, sep_lift.mpr ⟨h16, A, S, K, q', ?_⟩⟩
@@ -112,7 +113,7 @@ theorem destroy_of_grant {Tgt α : Type} {c : ConcM Tgt α} {Q : α → FAssn} {
       (CTriple.ex fun bs => CTriple.lift fun hbs => h bs hbs) fun _ h => ?_)
   obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
   obtain ⟨bs, h2⟩ := sep_ex.mp h2
-  obtain ⟨hbs, h2⟩ := sep_lift.mp (Full.sep_assoc h2)
+  obtain ⟨hbs, h2⟩ := sep_lift.mp (Zig.sep_assoc h2)
   exact ⟨bs, sep_lift.mpr ⟨hbs, r₁, r₂, hd, rfl, h1, h2⟩⟩
 
 /-- The bytes of a node that `push` wrote: `next` at 0, `val` at 8, the padding undefined. -/
@@ -179,7 +180,7 @@ theorem node_of_granted {r : Res} (h : I.granted p 3 φ (nodeBytes v q) r) : nod
       (valPad_val v) (by change (A + (p.add 8).off.toNat + 4) % 4 = 0; omega) h) h) h1
   rw [valPad_pad, Ptr.add_add, nodeBytes_size] at h2
   refine sep_mono (fun _ h => h) (fun r h => sep_mono_right (fun r h => ?_) h)
-    (sep_mono_right (fun _ h => Full.sep_assoc h) (Full.sep_assoc h2))
+    (sep_mono_right (fun _ h => Zig.sep_assoc h) (Zig.sep_assoc h2))
   exact ⟨A, S, K, q', Array.replicate 4 .undef, sep_lift.mpr ⟨rfl, h⟩⟩
 
 end Views
@@ -198,17 +199,29 @@ def pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
   | .ok p => I.granted p 3 φ (nodeBytes v next)
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ I.fee φ
 
+/-- **The stack need of `push`**: the charge of the one block it pushes, the result slot of
+`create` (an error union with a slice or pointer, alignment 8). The slot has 24 bytes up to Zig
+0.16.0 and 32 from 0.17.0; the need is one bound for every translation. -/
+abbrev pushRoom : Nat := stackCharge 32 8
+
 /-- A program that returns `push`'s grant as it wrote it returns a new node in front of `next`
-(`node_of_granted`): `push_spec` from `push_grant`. -/
-theorem push_of_grant {Tgt : Type} {c : ConcM Tgt (Except ErrName Ptr)} {P : FAssn}
+(`node_of_granted`): `push_room` from `push_grant`. -/
+theorem push_of_grant {Tgt : Type} {c : ConcM Tgt (Except ErrName Ptr)} {P S : FAssn}
     {I : FAllocInv} {φ : Frac} {next : Option Ptr} {v : BitVec 32} {R : FAssn}
-    (h : CTriple P c (fun r => I.own ⋆ (pushResult I φ next v r ⋆ R) ⋆ plain)) :
-    CTriple P c (fun r => I.own ⋆ (pushed I φ next v r ⋆ R) ⋆ plain) :=
+    (h : CTriple P c (fun r => I.own ⋆ (pushResult I φ next v r ⋆ R) ⋆ S)) :
+    CTriple P c (fun r => I.own ⋆ (pushed I φ next v r ⋆ R) ⋆ S) :=
   h.post fun r _ hr => by
     cases r with
     | ok p => exact sep_mono_right (fun _ h => sep_mono_left (fun _ h =>
         sep_mono_left (fun _ h => node_of_granted h) h) h) hr
     | error _ => exact hr
+
+/-- A statement of the shape of `push`'s with room is the plain mode's. -/
+theorem plain_of_room {Tgt α : Type} {c : ConcM Tgt α} {I P : FAssn} {Q : α → FAssn} {k : Nat}
+    (h : CTriple (I ⋆ P ⋆ room .noBudget k) c (fun r => I ⋆ Q r ⋆ room .noBudget k)) :
+    CTriple (I ⋆ P ⋆ plain) c (fun r => I ⋆ Q r ⋆ plain) :=
+  (CTriple.of_room_plain (P := I ⋆ P) (Q := fun r => I ⋆ Q r) (h.conseq (fun _ h => sep_assoc h)
+    fun _ _ h => sep_assoc' h)).conseq (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h
 
 /-! ## What `freeAll` leaves -/
 
@@ -234,7 +247,7 @@ theorem freedSeg_snoc {p : Ptr} (q : Option Ptr) :
       (freedSeg I hd (some p) k ⋆ I.freed p) r → freedSeg I hd q (k + 1) r
   | _, 0, _, h => by
     obtain ⟨hp, h⟩ := sep_lift.mp h
-    exact ⟨p, q, sep_lift.mpr ⟨hp, sep_comm (Full.sep_lift.mpr ⟨rfl, h⟩)⟩⟩
+    exact ⟨p, q, sep_lift.mpr ⟨hp, sep_comm (Zig.sep_lift.mpr ⟨rfl, h⟩)⟩⟩
   | _, k + 1, _, h => by
     obtain ⟨p', h⟩ := sep_ex.mp h
     obtain ⟨q', h⟩ := sep_ex.mp h
@@ -248,7 +261,7 @@ theorem fees_freed_of_done :
     ∀ (vs : List (BitVec 32)) {hd tl : Option Ptr} {r : Res},
       listSegRev (freedNode I φ) hd tl vs r →
         (fees I φ vs.length ⋆ freedSeg I hd tl vs.length) r
-  | [], hd, tl, _, h => sep_comm ((Full.sep_emp (P := freedSeg I hd tl 0)).mpr h)
+  | [], hd, tl, _, h => sep_comm ((Zig.sep_emp (P := freedSeg I hd tl 0)).mpr h)
   | _ :: vs, hd, tl, _, h => by
     obtain ⟨p, h⟩ := h
     have h : ((I.fee φ ⋆ I.freed p) ⋆ listSegRev (freedNode I φ) hd (some p) vs) _ := h

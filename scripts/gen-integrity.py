@@ -179,6 +179,9 @@ FIXTURES = [
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",
       "--prefix", "strfns."], "exact"),
+    # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
+    ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
+     ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
@@ -200,6 +203,10 @@ FIXTURES = [
     ("tests/roadmap/interfaces/Interfaces/Kinds.lean", "tests/roadmap/interfaces/air/0.17.1/kinds",
      ["--namespace", "Interfaces.Kinds", "--prefix", "kinds.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated", "--name-bool-enc"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Scalars.lean", "tests/roadmap/interfaces/air/0.17.1/scalars",
+     ["--namespace", "Interfaces.Scalars", "--prefix", "scalars.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
       "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Grow.lean", "tests/roadmap/interfaces/air/0.17.1/grow",
      ["--namespace", "Interfaces.Grow", "--prefix", "grow.", "--profile", "abi64-le-v1",
@@ -212,6 +219,9 @@ FIXTURES = [
     ("tests/roadmap/interfaces/Interfaces/Rnd.lean", "tests/roadmap/interfaces/air/0.17.1/rnd",
      ["--namespace", "Interfaces.Rnd", "--prefix", "rnd.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-random.json"], "exact"),
+    ("tests/roadmap/io-open/IoOpen/IoSlot.lean", "tests/roadmap/io-open/air/0.17.1",
+     ["--namespace", "IoOpen.IoSlot", "--prefix", "ioslot.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -224,6 +234,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
+     ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/loop-tactics/nested/Nested/Gen.lean", "tests/roadmap/loop-tactics/nested/air",
@@ -256,7 +268,7 @@ FIXTURES = [
     # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
     ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
      ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
-      "--allocator-model", "translated", "--model-registry",
+      "--allocator-model", "translated", "--name-bool-enc", "--model-registry",
       "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),
@@ -273,6 +285,19 @@ FIXTURES = [
     # tests/roadmap/alloc-fba/check.sh: the Zig 0.17.1 translation (0.16.0's is checked in a check tree).
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
+] + [
+    # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` (no libc) at every version, and
+    # the platform's, whose contract is premise MTH-08.
+    (f"tests/roadmap/libm-contract/LibmClient/V{v.replace('.', '_')}/{module}/Gen.lean",
+     f"tests/roadmap/libm-contract/air/{v}/{export}",
+     ["--namespace", f"LibmClient.V{v.replace('.', '_')}.{module}", "--prefix", "logistic.", *extra], "exact")
+    for v, module, export, extra in (
+        ("0.14.1", "X64", "x86_64-linux", []), ("0.15.2", "X64", "x86_64-linux", []),
+        ("0.16.0", "X64", "x86_64-linux", []), ("0.17.1", "X64", "x86_64-linux", []),
+        ("0.14.1", "Musl", "x86_64-linux-musl",
+         ["--allow-unqualified-build-mode", "--assume-platform-libm"]),
+        ("0.15.2", "Macos", "aarch64-macos",
+         ["--allow-unqualified-build-mode", "--assume-platform-libm"]))
 ] + [
     # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
     (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
@@ -329,7 +354,7 @@ FIXTURES = [
     (f"tests/roadmap/big-endian/BigEndian/Conc/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/concurrency/{target}",
      ["--namespace", f"BigEndian.Conc.V{v.replace('.', '_')}.{ns}", "--prefix", "concurrency."], "exact")
-    for v in ("0.15.2", "0.17.1")
+    for v in ("0.14.1", "0.15.2", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
@@ -402,11 +427,22 @@ FIXTURES = [
      ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
-    # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
+    # two-locks/check.sh (ledger #two-lock-product): one translation per version, and its mutants.
+    (f"tests/roadmap/two-locks/TwoLocks/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/two-locks/air/{v}",
+     ["--namespace", f"TwoLocks.V{v.replace('.', '_')}", "--prefix", "two_locks."], "exact")
+    for v in ("0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/two-locks/TwoLocks/Mutant/{module}/Gen.lean", f"tests/roadmap/two-locks/mutants/air/{name}",
+     ["--namespace", f"TwoLocks.Mutant.{module}", "--prefix", f"{name}."], "exact")
+    for name, module in (("wrong_release", "WrongRelease"), ("other_resource", "OtherResource"),
+                         ("lock_order", "LockOrder"))
+] + [
+    # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
      ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
-    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"))
+    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"),
+                         ("union_padding", "UnionPadding", ".UnionPadding"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness opt_error.zig (BUG-3): translated up to 0.16.0, rejected for 0.17.1 (check.sh).
@@ -1328,23 +1364,37 @@ class InstanceJob:
     public_names: dict = dataclasses.field(default_factory=dict)
     # Per case-owned variant source, its public block and the fields it owns (`CASE_VARIANTS`).
     variants: dict = dataclasses.field(default_factory=dict)
+    # Per version component of a case namespace (`V0_14_1`), std's other names (`STD_NAMES`).
+    std_names: dict = dataclasses.field(default_factory=dict)
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
 # public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
 # per module, the suffix of its namespace in each case and the Zig versions without that API.
-# Every other Open case is required, and each version named must have an Open case. Zig 0.14.1's
-# std names the list `ArrayListAlignedUnmanaged` (tests/roadmap/interfaces/check.sh pins it), so
-# it has no case of Append or Policy; nor of AllocNode, Alloc or Client: its translation does not
-# claim the allocator proofs (docs/interfaces.md; AllocInv's case invariants likewise,
-# scripts/invgen.py OPEN_CASES).
+# Every other Open case is required, and each version named must have an Open case.
 OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounded": (".Linked", ()),
-                                              "AllocNode": (".Alloc", ("0.14.1",)),
-                                              "Alloc": (".Alloc", ("0.14.1",)),
-                                              "Client": (".Client", ("0.14.1",)),
-                                              "Append": (".Append", ("0.14.1",)),
-                                              "Policy": (".Append", ("0.14.1",)),
-                                              "Container": (".Container", ("0.14.1",))})}
+                                              "AllocNode": (".Alloc", ()),
+                                              "Alloc": (".Alloc", ()),
+                                              "Client": (".Client", ()),
+                                              "Append": (".Append", ()),
+                                              "Policy": (".Append", ()),
+                                              "Container": (".Container", ())})}
+
+# What a version's std names differently from the public translation's, by family and version: the
+# generated name (or its part before `_` or `.`) in the public translation and in that version's.
+# `derive_names` renames a name only through this table and only onto a name that the target has;
+# Lean checks the renamed proof over the target's code. Zig 0.15 renamed `ArrayListAlignedUnmanaged`
+# to `array_list.Aligned` and gave `alignedAlloc` an `?Alignment` parameter (its instance's hash).
+STD_NAMES = {"lists": {"0.14.1": {
+    "array_list_Aligned_u32_null": "array_list_ArrayListAlignedUnmanaged_u32_null",
+    "mem_Allocator_alignedAlloc__anon_0b20c0554625": "mem_Allocator_alignedAlloc__anon_867b1b77a8ed",
+}}}
+
+
+def std_name(name, std_names):
+    """`name` as a version's std spells it (`std_names`: `STD_NAMES` of that version), else `name`."""
+    return next((new + name[len(old):] for old, new in std_names.items()
+                 if re.fullmatch(re.escape(old) + r"(?:[_.].*)?", name)), name)
 
 
 def instance_jobs():
@@ -1397,7 +1447,9 @@ def instance_jobs():
                 raise ValueError(f"Proofs/{name}/{module}Cases.lean: no {name} Open case for Zig {', '.join(unknown)}")
             jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
                                     {ns + suffix: gen for ns, (version, gen) in cases.items()
-                                     if version not in without}))
+                                     if version not in without},
+                                    std_names={"V" + version.replace(".", "_"): names
+                                               for version, names in STD_NAMES.get(family, {}).items()}))
     return jobs
 
 
@@ -1451,10 +1503,10 @@ def translation_file(namespace):
     return path if path.is_file() else None
 
 
-def derive_names(block, source, target, where):
+def derive_names(block, source, target, where, std_names={}):
     """`block`, checked over the translation `source`, made to name the same code in the
-    translation `target` (`NUMBERED_EXIT` above). Fails closed: a generated name `target` lacks, an
-    exit type or helper family of another shape, or an exit `.c` whose type the block does not name
+    translation `target` (`NUMBERED_EXIT` above; `std_names`: `STD_NAMES` of the target's version).
+    Fails closed: a generated name that `target` lacks under both names, an exit type or helper family of another shape, or an exit `.c` whose type the block does not name
     (or names several of, with different counterparts) is an error, never a guess."""
     if source.path == target.path:
         return block
@@ -1496,9 +1548,18 @@ def derive_names(block, source, target, where):
                                  f"{target.path.relative_to(ROOT)}; the case needs its own source")
             renames[token] = new[old.index(name)]
         elif name not in target.names:
+            other = std_name(name, std_names)
+            if other in target.names:
+                renames[token] = other
+                continue
             raise ValueError(f"{where}: {target.path.relative_to(ROOT)} has no {name}; "
                              "the case needs its own source")
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
+
+
+def case_std_names(job, namespace):
+    """The `STD_NAMES` of a case namespace's version."""
+    return job.std_names.get(case_profile(job, namespace)[0], {}) if job.std_names else {}
 
 
 def case_profile(job, namespace):
@@ -1553,7 +1614,8 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
                 text, source_gen, _ = sources[key]
                 if source_gen is not None:
                     derive_names(text, read_translation(source_gen), read_translation(gen),
-                                 f"{dst}: {namespace} from {key or 'the public block'}")
+                                 f"{dst}: {namespace} from {key or 'the public block'}",
+                                 case_std_names(job, namespace))
         except ValueError as error:
             reasons.append(str(error))
             continue
@@ -1575,13 +1637,13 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
                      f"write its case-owned source ({'; '.join(dict.fromkeys(reasons))})")
 
 
-def derived(source, gen, read_translation, where):
+def derived(source, gen, read_translation, where, std_names={}):
     """A source `(block, its translation, renames)` made to name the code of the translation
-    `gen`: `derive_names`, then the module's renames (complete identifiers, with primes and
-    suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
+    `gen`: `derive_names` (with `std_names`), then the module's renames (complete identifiers, with
+    primes and suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
     text, source_gen, renames = source
     if source_gen is not None and gen is not None:
-        text = derive_names(text, read_translation(source_gen), read_translation(gen), where)
+        text = derive_names(text, read_translation(source_gen), read_translation(gen), where, std_names)
     return re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
 
 
@@ -1759,7 +1821,8 @@ def case_instances(write=False):
                                              "(a variant derives from a public module's block)")
                         used.add(public)
                         text = variant_block(derived(sources[public], gen, read_translation,
-                                                     f"{dst}: {namespace} source {key} from {public}"),
+                                                     f"{dst}: {namespace} source {key} from {public}",
+                                                     case_std_names(job, namespace)),
                                              text, fields, f"{dst}: {namespace} source {key}")
                     sources[key] = (text, gen, {})
         if write and missing:
@@ -1777,7 +1840,8 @@ def case_instances(write=False):
                 else:
                     used.add(key)
                     text = derived(sources[key], gen, read_translation,
-                                   f"{dst}: {namespace} from {key or 'the public block'}")
+                                   f"{dst}: {namespace} from {key or 'the public block'}",
+                                   case_std_names(job, namespace))
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")

@@ -1,5 +1,5 @@
 import ZigLean.Conc.Lemmas
-import ZigLean.Sep.AllocSpec.Norm
+import ZigLean.Sep.Base.Norm
 
 /-!
 # Message passing of `examples/atomics`, once for every translation

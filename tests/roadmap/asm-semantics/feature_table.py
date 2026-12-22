@@ -12,8 +12,8 @@ ZIG_SOURCE is the pristine compiler source tree of Zig 0.17.1 (`scripts/cas.py s
    its features are the feature column of that file over the general-register rows, without
    the x86-64 base (`BASE`), except the documented stricter rows (`STRICTER`).
 3. aarch64: no pattern of a feature-free mnemonic has a `.requires` in
-   `src/codegen/aarch64/instructions.zon`. (That file has no `crc32*` pattern; `crc` is checked
-   as a feature name only.)
+   `src/codegen/aarch64/instructions.zon`; the mnemonics that file lacks are
+   `GENERIC_AARCH64`. (It has no `crc32*` pattern either; `crc` is checked as a feature name only.)
 
 A mnemonic of the Zig tables that the translator's table lacks is not an error: the translator
 rejects it (fail closed). Exit status 1 with one line per difference.
@@ -28,6 +28,11 @@ from pathlib import Path
 BASE = {"none", "64bit", "cmov", "mmx", "sse", "sse2"}
 # The table is stricter than encodings.zon here (LLVM X86.td `HasCX16`).
 STRICTER = {"cmpxchg16b": {"cx16"}}
+# Feature-free aarch64 mnemonics that instructions.zon does not have (the self-hosted assembler
+# rejects them). `check-a64.sh` assembles each of them with LLVM for `-mcpu=generic`, a CPU without
+# optional features, so none needs one.
+GENERIC_AARCH64 = {"cmp", "cmn", "negs", "ngc", "ngcs", "bic", "bics", "orn", "eon", "tst", "mvn",
+                   "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv", "cneg"}
 # Operand kinds outside the general-register subset.
 OTHER_OPERAND = re.compile(r"^(xmm|ymm|zmm|mm|st|sreg|cr|dr)")
 ROW = re.compile(r'^\s*\.\{\s*\.(@"[^"]+"|\w+),\s*\.\w+,\s*\.\{([^}]*)\},\s*\.\{[^}]*\},\s*\d+,\s*\.\w+,'
@@ -100,11 +105,13 @@ def main(table_path, source):
     for row in table["targets"]["aarch64"]:
         for mnemonic in row["mnemonics"]:
             if mnemonic in requires:
+                if mnemonic in GENERIC_AARCH64:
+                    errors.append(f"aarch64: '{mnemonic}' is in instructions.zon: drop it from GENERIC_AARCH64")
                 if requires[mnemonic] != set(row["features"]):
                     errors.append(f"aarch64: '{mnemonic}' has features {row['features']}, "
                                   f"instructions.zon {sorted(requires[mnemonic])}")
                 checked += 1
-            elif not row["features"]:
+            elif not row["features"] and mnemonic not in GENERIC_AARCH64:
                 errors.append(f"aarch64: feature-free '{mnemonic}' has no pattern in instructions.zon")
     for entry in table["allowlist"]:
         if "error" in entry:

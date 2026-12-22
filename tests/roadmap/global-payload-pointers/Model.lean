@@ -1,5 +1,5 @@
 import ZigLean.Mem.Enc
-import ZigLean.Sep.Full.Ops
+import ZigLean.Sep.Mem.Ops
 
 open Zig
 open scoped Zig
@@ -33,7 +33,7 @@ theorem equal_alias (root : Ptr) (parent : Nat) :
   change root.add ((parent + 0 + 0 : Nat) : Int) = (root.add parent).add (0 : Int)
   simp [Ptr.add]
 
-open Full FAssn in
+open Zig FAssn in
 theorem read_frame {T : Type} [Enc T] (root : Ptr) (parent payload leaf a : Nat)
     (v : T) (R : FAssn) (hn : 0 < Enc.size T) :
     FTotalTriple (up (pts (resolved root parent payload leaf) a v) ⋆ R)
@@ -41,7 +41,7 @@ theorem read_frame {T : Type} [Enc T] (root : Ptr) (parent payload leaf a : Nat)
       (fun r => (⟪r = v⟫ ⋆ up (pts (resolved root parent payload leaf) a v)) ⋆ R) :=
   (FTotalTriple.load hn).frame
 
-open Full FAssn in
+open Zig FAssn in
 theorem write_frame {T : Type} [Enc T] [LawfulEnc T]
     (root : Ptr) (parent payload leaf a : Nat) (v w : T) (R : FAssn) (hn : 0 < Enc.size T) :
     FTotalTriple (up (pts (resolved root parent payload leaf) a v) ⋆ R)

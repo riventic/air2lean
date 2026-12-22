@@ -146,4 +146,78 @@ theorem Enc.tupleCons_lawful_of {α β : Type} {off : Nat} {rs : List (Nat × Na
     @LawfulEnc (α × β) (Enc.tupleCons off enc rest) :=
   Enc.tupleCons_lawful enc rest h (hr _ _ hm)
 
+/-! ## A field in a tuple's bytes
+
+What an access through a field pointer reads and writes, one level at a time, so for every field
+of every tuple: the first field of a level (`tupleCons_decode_extract`, `tupleCons_decode_write`),
+a field after it (`tupleCons_decode_rest`, `tupleCons_decode_write_rest`), and the last field
+(`tupleLast_decode_write`; its read is `tupleLast`'s decode itself). The bytes `bs` are any that
+decode to the tuple: padding is not constrained, and the bytes written are any that decode to the
+field's new value. `Zig.EncField.tupleHead`/`tupleTail`/`tupleLast`
+(`ZigLean/Sep/Fsym/AutoRules.lean`) are these as the field views of `fsym`. -/
+
+/-- **A field read**: the bytes at the first field's offset decode to it. -/
+theorem Enc.tupleCons_decode_extract {α β : Type} {off : Nat} {enc : Enc α} {rest : Enc β}
+    {bs : Array Byte} {s : α × β} (h : (Enc.tupleCons off enc rest).decode bs = pure s) :
+    enc.decode (bs.extract off (off + enc.size)) = pure s.1 := by
+  obtain ⟨a, ha, h⟩ := result_bind_eq_pure h
+  obtain ⟨b, -, h⟩ := result_bind_eq_pure h
+  cases h
+  exact ha
+
+/-- The fields after the first decode from the same bytes. -/
+theorem Enc.tupleCons_decode_rest {α β : Type} {off : Nat} {enc : Enc α} {rest : Enc β}
+    {bs : Array Byte} {s : α × β} (h : (Enc.tupleCons off enc rest).decode bs = pure s) :
+    rest.decode bs = pure s.2 := by
+  obtain ⟨a, -, h⟩ := result_bind_eq_pure h
+  obtain ⟨b, hb, h⟩ := result_bind_eq_pure h
+  cases h
+  exact hb
+
+/-- A tuple decodes to its first field's value and the others'. -/
+private theorem Enc.tupleCons_decode_of {α β : Type} {off : Nat} {enc : Enc α} {rest : Enc β}
+    {bs : Array Byte} {a : α} {b : β} (ha : enc.decode (bs.extract off (off + enc.size)) = pure a)
+    (hb : rest.decode bs = pure b) : (Enc.tupleCons off enc rest).decode bs = pure (a, b) := by
+  show (@Enc.decodeAt _ enc bs off >>= fun a => rest.decode bs >>= fun b => pure (a, b)) = _
+  rw [show @Enc.decodeAt _ enc bs off = pure a from ha, hb]
+  rfl
+
+/-- Bytes written at a field's offset are the field's bytes. -/
+private theorem extract_written {α : Type} (enc : Enc α) {bs cs : Array Byte} {off : Nat}
+    (hfit : off + enc.size ≤ bs.size) (hc : cs.size = enc.size) :
+    (writeBytes bs off cs).extract off (off + enc.size) = cs := by
+  rw [← hc]
+  exact extract_writeBytes bs off cs (by omega)
+
+/-- **A field written**: bytes of `v` written at the first field's offset, which the fields after
+it do not read (`Enc.ReadsOnly.ignores`), decode to the tuple with that field replaced. -/
+theorem Enc.tupleCons_decode_write {α β : Type} {off : Nat} {enc : Enc α} {rest : Enc β}
+    {bs cs : Array Byte} {s : α × β} {v : α} (hr : rest.Ignores off enc.size)
+    (hfit : off + enc.size ≤ rest.size) (hs : bs.size = rest.size)
+    (h : (Enc.tupleCons off enc rest).decode bs = pure s) (hc : cs.size = enc.size)
+    (hv : enc.decode cs = pure v) :
+    (Enc.tupleCons off enc rest).decode (writeBytes bs off cs) = pure (v, s.2) :=
+  Enc.tupleCons_decode_of (by rw [extract_written enc (by omega) hc]; exact hv)
+    (by rw [hr bs cs hs hc (by omega)]; exact Enc.tupleCons_decode_rest h)
+
+/-- A write that misses the first field, after which the others decode to `t`: the tuple with
+the others' values replaced. -/
+theorem Enc.tupleCons_decode_write_rest {α β : Type} {off o : Nat} {enc : Enc α} {rest : Enc β}
+    {bs cs : Array Byte} {s : α × β} {t : β} (hfit : off + enc.size ≤ bs.size)
+    (hfit' : o + cs.size ≤ bs.size) (hd : o + cs.size ≤ off ∨ off + enc.size ≤ o)
+    (h : (Enc.tupleCons off enc rest).decode bs = pure s)
+    (ht : rest.decode (writeBytes bs o cs) = pure t) :
+    (Enc.tupleCons off enc rest).decode (writeBytes bs o cs) = pure (s.1, t) :=
+  Enc.tupleCons_decode_of
+    ((decodeAt_writeBytes_disjoint enc hfit hfit' hd).trans (Enc.tupleCons_decode_extract h)) ht
+
+/-- The last field written: its value is the new one. -/
+theorem Enc.tupleLast_decode_write {α : Type} {size align off : Nat} {enc : Enc α}
+    {bs cs : Array Byte} {v : α} (hfit : off + enc.size ≤ bs.size) (hc : cs.size = enc.size)
+    (hv : enc.decode cs = pure v) :
+    (Enc.tupleLast size align off enc).decode (writeBytes bs off cs) = pure v := by
+  show enc.decode _ = _
+  rw [extract_written enc hfit hc]
+  exact hv
+
 end Zig

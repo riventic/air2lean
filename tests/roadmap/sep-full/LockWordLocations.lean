@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.LockWord
+import ZigLean.Sep.Sync.LockWord
 
 namespace LockWordLocations
 
-open Zig Zig.Full
+open Zig
 
 /-- The native field retains the former new-record obligation for arbitrary states. -/
 theorem new_record_obligation {L : LockWord} {t : ThreadId} {m m' : Mem}
@@ -10,7 +10,7 @@ theorem new_record_obligation {L : LockWord} {t : ThreadId} {m m' : Mem}
     l ∈ m.atomics ∨ (l.block = L.b ∧ l.off = L.o ∧ l.len = 4) := by
   rcases hs.atomic_mem hl with h | h
   · exact .inl h
-  · exact .inr (by simpa only [Zig.Full.ALoc.shape, LockWord.shape, Prod.mk.injEq] using h)
+  · exact .inr (by simpa only [Zig.ALoc.shape, LockWord.shape, Prod.mk.injEq] using h)
 
 /-- The former outside-address obligation includes the index and complete record. -/
 theorem outside_first_obligation {L : LockWord} {t : ThreadId} {m m' : Mem}

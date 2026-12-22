@@ -40,8 +40,6 @@ Flags: `rep stos`/`rep movs` read only DF and write no flag. The `rep` prefix wi
 
 namespace Zig.Isa.X86
 
-def Width.bytes (w : Width) : Nat := w.bits / 8
-
 inductive StrOp where
   | stos | movs
   deriving DecidableEq, Repr

@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Proofs.Pointers.Sep
 
 /-!
-Strength log of `Proofs/Pointers` (`ZigLean/Sep/Full/Strength.lean`; deleted with the legacy logic):
+Strength log of `Proofs/Pointers` (`ZigLean/Sep/Core/Strength.lean`; deleted with the legacy logic):
 each migrated triple gives back its legacy statement on every `Mem.FSeqPlain` memory (no stack
 budget, which the legacy logic does not have), total instead of partial (the legacy `swap_sep` and `swap_self_sep` were `Triple`s). No precondition delta.
 
@@ -10,7 +10,7 @@ Each statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/T
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn Pointers
+open Zig Zig.FAssn Zig.Assn Pointers
 
 namespace StrengthLog.ProofsPointers
 

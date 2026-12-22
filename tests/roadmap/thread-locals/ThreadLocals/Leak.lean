@@ -1,7 +1,7 @@
 import ThreadLocals.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ThreadSpawn
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Thread.ThreadSpawn
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # A thread-local pointer used after its thread ended
@@ -13,7 +13,7 @@ its synchronization boundaries. The original public no-success statement is unch
 The non-strict protocol over `FOwned` permits a native stopping error.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace ThreadLocals.Leak
 
@@ -237,7 +237,7 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rP rK : Res} {c : BlockId}
     .sep (.ex fun _ => .sep (.lift _) (.sep (.up _) (.bext _ _ _)))
       (.of_gh fun _ h => h.2.2)
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
-    fun l => .inr (by rw [e1]; exact hu rK hka l)
+    (.none fun l => .inr (by rw [e1]; exact hu rK hka l))
   rw [e0, e1] at ho'
   obtain ⟨rec, hr, _, hm⟩ := Proto.join_eq hj
   refine ⟨c, rO, rsum rP rK, ho', ?_, ?_, sep_comm ⟨rP, rK, hd, rfl, rfl, hka⟩⟩

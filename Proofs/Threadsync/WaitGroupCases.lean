@@ -16,7 +16,7 @@ generated code. Edit the marked declarations in WaitGroup.lean and regenerate wi
 `python3 scripts/gen-integrity.py write-instances`.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Threadsync.CaseContracts.V0_14_1.H_6c696e7578.WG
 
@@ -51,11 +51,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := event
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
-  Ev := event
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -78,26 +106,6 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
@@ -174,11 +182,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := event
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
-  Ev := event
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -201,26 +237,6 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
@@ -297,11 +313,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := event
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
-  Ev := event
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -324,26 +368,6 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
@@ -420,11 +444,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := event
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
-  Ev := event
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -447,26 +499,6 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl
@@ -543,11 +575,39 @@ theorem waitGroup_eq [Zig.Os.HasEnv] :
   simp only [waitGroup, Threadsync.WG.ThreadWaitGroupCode.mainOf, pure_bind]
   rfl
 
+/-- `Thread.WaitGroup`'s generated code is `ThreadGroupCode`'s, over the program's
+`Thread.ResetEvent`. -/
+def groupCode [Zig.Os.HasEnv] : ThreadGroupCode Tgt where
+  Ev := event
+  F := futexCode
+  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  startMany := Thread_WaitGroup_startMany
+  startMany_eq _ _ := by
+    simp only [Thread_WaitGroup_startMany, ThreadGroupCode.startManyOf, bind_assoc, pure_bind]
+    rfl
+  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  finish := Thread_WaitGroup_finish
+  finish_eq _ := by
+    simp only [Thread_WaitGroup_finish, ThreadGroupCode.finishOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
+          fin := fun | .ret => pure () | _ => throw .panic }
+  wait := Thread_WaitGroup_wait
+  wait_eq _ := by
+    simp only [Thread_WaitGroup_wait, ThreadGroupCode.waitOf, bind_assoc, pure_bind,
+      Norm.ite_bind]
+    rfl
+
+/-- **`Thread.WaitGroup` keeps the wait-group contract**, for every protocol. -/
+def waitGroupImpl [Zig.Os.HasEnv] : WaitGroupImpl Tgt := groupCode.impl
+
 /-- `waitGroup`'s generated code is `Threadsync.WG.ThreadWaitGroupCode`'s. -/
 def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   M := mutex
-  Ev := event
-  F := futexCode
+  Wg := waitGroupImpl
   c_ok := by decide
   μT := Tally
   zT := tallyInit
@@ -570,26 +630,6 @@ def code [Zig.Os.HasEnv] : Threadsync.WG.ThreadWaitGroupCode Tgt where
   taskOf
     | .task p => some p
     | _ => none
-  FS := { σ := Thread_WaitGroup_startManyLocals, E := Thread_WaitGroup_startManyExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  startMany := Thread_WaitGroup_startMany
-  startMany_eq _ _ := by
-    simp only [Thread_WaitGroup_startMany, Threadsync.WG.ThreadWaitGroupCode.startManyOf, bind_assoc, pure_bind]
-    rfl
-  FF := { σ := Thread_WaitGroup_finishLocals, E := Thread_WaitGroup_finishExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  finish := Thread_WaitGroup_finish
-  finish_eq _ := by
-    simp only [Thread_WaitGroup_finish, Threadsync.WG.ThreadWaitGroupCode.finishOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
-  FW := { σ := Thread_WaitGroup_waitLocals, E := Thread_WaitGroup_waitExit, ret := .ret,
-          fin := fun | .ret => pure () | _ => throw .panic }
-  wait := Thread_WaitGroup_wait
-  wait_eq _ := by
-    simp only [Thread_WaitGroup_wait, Threadsync.WG.ThreadWaitGroupCode.waitOf, bind_assoc, pure_bind,
-      Norm.ite_bind]
-    rfl
   FT := { σ := taskLocals, E := taskExit, ret := .ret, fin := fun | .ret => pure () }
   task := task
   task_eq _ := by simp only [task, Threadsync.WG.ThreadWaitGroupCode.taskFn, pure_bind]; rfl

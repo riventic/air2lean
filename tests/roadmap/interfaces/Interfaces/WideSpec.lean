@@ -1,14 +1,14 @@
 import Interfaces.Wide
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers of a wider item type, for every allocator (M04)
@@ -20,7 +20,7 @@ length) and `release` (`free` of the sentinel slice). `n` items and the sentinel
 `(n + 1) * sz` bytes at alignment `2 ^ k`, with `sz = @sizeOf(T)` and `2 ^ k = @alignOf(T)`.
 
 The statements and the theorems of `append` and `resize` are generic
-(`ZigLean/Sep/Full/SentinelBuf.lean`: `made`, `appended`, `resized`; `append_grant`,
+(`ZigLean/Sep/Alloc/SentinelBuf.lean`: `made`, `appended`, `resized`; `append_grant`,
 `resize_grant`, for every item size, alignment and sentinel bytes). An instance, one copy of the
 generated client and of its `std.mem.Allocator` wrappers per `T`, supplies its facts only: the
 size of its encoding and the walk of its code by `fsym` (`free*_spec`, `realloc*_spec`, and the
@@ -47,7 +47,7 @@ no panic): the contract `CAllocSpec` is one.
 
 namespace Interfaces.WideSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Wide
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Wide
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

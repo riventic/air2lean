@@ -35,8 +35,9 @@ globs = ["AllocPolicy.+"]
 [[lean_lib]]
 name = "AllocTranslated"
 srcDir = "alloc-translated"
-globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlloc", "PageAllocMacos", "PageCreation",
-         "PageObstruction", "PageSpec", "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
+         "PageCreation", "PageEdge", "PageObstruction", "PageSpec", "PageSpecMacos", "PageThread", "PageThreadMacos",
+         "PageTok"]
 
 # M03: the compiled runner of the translated PageAllocator's requests above 1 MiB
 # (alloc-translated/AllocTranslated/Large.lean, built and run by alloc-translated/check.sh in a
@@ -68,6 +69,12 @@ root = "Conformance"
 name = "ListsFba"
 srcDir = "lists-fba"
 globs = ["ListsFba.+"]
+
+# F02: a numeric client of `@exp`, proved for every routine with the transcendental contract.
+[[lean_lib]]
+name = "LibmClient"
+srcDir = "libm-contract"
+globs = ["LibmClient.+"]
 
 # The modules of tests/roadmap/interfaces that ListsFba imports (M04's sentinel programs and
 # their proofs); interfaces/check.sh still elaborates the fixture's other files itself.
@@ -213,3 +220,18 @@ globs = ["QueueAdt.+"]
 name = "MapAdt"
 srcDir = "map-adt"
 globs = ["MapAdt.+"]
+
+# The client with two nested mutexes of two-locks/check.sh (ledger #two-lock-product): as NanBits,
+# one retained translation per Zig version; the client's proofs over every mutex, the wrong
+# clients' negatives and the mutants' failing schedules.
+[[lean_lib]]
+name = "TwoLocks"
+srcDir = "two-locks"
+globs = ["TwoLocks.+"]
+
+# C pointer arithmetic (c-ptr-arith/check.sh, X01): the retained 0.17.1 translation of translate-c's
+# Zig (CPtrArith.Gen), its evaluation and its proofs.
+[[lean_lib]]
+name = "CPtrArith"
+srcDir = "c-ptr-arith"
+globs = ["CPtrArith.+"]

@@ -1,4 +1,4 @@
-import Proofs.SemCounter.Code
+import Proofs.Sync.SemCounter.Code
 import Proofs.Sync.IoSemaphore
 import ZigLean.Conc.RunResult
 
@@ -14,9 +14,9 @@ the kernel).
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the semaphore's contract (`SemImpl`). It is stated once, over the program's code structure
-`SemCounterCode` (`Proofs/SemCounter/Code.lean`: the walks of `semWork` and `main` and the
+`SemCounterCode` (`Proofs/Sync/SemCounter/Code.lean`: the walks of `semWork` and `main` and the
 results, for every translation and every implementation of the contract; the protocol, its steps
-and `main`'s start and end are `Proofs/SemCounter/`). This file has no walk: it gives the
+and `main`'s start and end are `Proofs/Sync/SemCounter/`). This file has no walk: it gives the
 program's generated code as an instance (`code`: this translation's names, its generated exit
 matches, the semaphore's start value, its code equations, and its `Io.Semaphore` as
 `Sync.ioSem`), and the theorems are the structure's results at it.

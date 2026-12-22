@@ -18,13 +18,11 @@ the `prot` argument is already a `u32` and the translator passes it directly. `f
 `mremap` returns a slice (`[0..new_len]`), not a many-pointer. The only error the model
 returns is `error.OutOfMemory`; the translator checks that each call site's error set admits it.
 
-**Older Linux allocator limit.** Zig 0.14.1 and 0.15.2 pass unrounded lengths to
-`mremap`. A shrink from 8192 to 4095 bytes truncates the model's block to 4095 bytes.
-The next resize to 4096 bytes returns the same pointer without making a system call,
-because both sizes use one page. Access to offset 4095 is then `.illegal` in the
-model even though Linux still maps that byte. The translated Linux page allocator
-therefore has no full allocator proof on those two versions (ledger #page-unrounded-remap).
-The OS call signature qualification does not extend the allocator guarantee.
+**Unrounded lengths.** Zig 0.14.1 and 0.15.2 pass unrounded lengths to `mremap`, and skip
+the call when the old and the new length need the same pages: after a shrink from 8192 to
+4095 bytes, a resize to 4096 returns the pointer without a system call. The model therefore
+keeps whole pages after `mremap` (§mremap), as the kernel does, and one allocator proof
+covers all four versions (`PageSpec.lean`).
 
 ## Targets
 
@@ -106,8 +104,13 @@ are `.unspecified`, as is any call on macOS.
 
 - `new_len = 0` (`EINVAL`): outside the model, `.unspecified` (the allocator wrappers never
   pass it);
-- a shrink: in place, the bytes end at `lo + new_len`; the cut bytes are recorded as a write and
-  the atomic locations over them are retired (`Mem.retire`), as for `munmap`;
+- the mapping has whole pages after the call: its bytes end at `lo + alignUp new_len page`, while
+  the returned slice has `new_len` bytes. The rest of the last page, the *page tail*, is live and
+  reserved (no placement gets it), and the caller owns it;
+- a shrink: in place; the cut pages are recorded as a write and
+  the atomic locations over them are retired (`Mem.retire`), as for `munmap`. The page tail keeps
+  its bytes, its atomic locations and its access history. A mapping that ends inside the page of
+  the last requested byte (an `mmap` of an unrounded length) stays as it is;
 - a growth is an allocation attempt. The failure decision fails it with `error.OutOfMemory`.
   There is room in place when the grown pages `[A + lo, A + lo + alignUp new_len page)` end
   at or below `addrLimit` and are clear of every other live block (`Mem.mappingRoom`). Under
@@ -122,26 +125,35 @@ are `.unspecified`, as is any call on macOS.
   history, as a new mapping's do, so an access from before an earlier unmap of those pages (by
   any thread) races with no access to the new ones.
 
-### Unrounded shrink on older Linux clients
+### The page tail
 
-The [page-tail counterexample](architecture-audit/2026-12-19-page-tail.md) explains why
-the current model cannot establish the older Linux page allocator's same-page growth.
-After a shrink to 4095 bytes, the model also lets another block use the last byte
-of the page. A proof of renewed access must account for both effects.
+The behaviour was measured on x86_64 Linux 7.0 (4096-byte pages) before the model relied on it:
 
-## Rules (`ZigLean/Sep/Full/Mmap.lean`, proof-only)
+| Step | Result |
+|---|---|
+| `mremap` 8192 to 4095, flags 0 | same address; byte 4095 keeps its contents and can be written; byte 4096 faults |
+| `mmap` of the page with `MAP_FIXED_NOREPLACE` | `EEXIST`: the page is still reserved |
+| `mremap` 4095 to 4096, flags 0 | same address; byte 4095 keeps its contents |
+| `mremap` 4095 to 8292, `MAYMOVE` | the stale byte 4095 is copied; bytes 4096 to 12287 are 0 and accessible; byte 12288 faults |
+
+`mmap` still gives exactly `length` bytes: the tail of an unrounded `mmap` is `.illegal` to access,
+stricter than the kernel. The page allocator never passes such a length to `mmap`. The
+[audit note](architecture-audit/2026-12-19-page-tail.md) has the earlier model's counterexample.
+
+## Rules (`ZigLean/Sep/Os/Mmap.lean`, proof-only)
 
 The full-state rules of the calls, with block extents (`docs/sep-full-state.md` §Block extents),
 proved on `Holds` from the runs of the calls. The module is not imported by `ZigLean.lean`; build
-it with `lake build ZigLean.Sep.Full.Mmap`.
+it with `lake build ZigLean.Sep.Os.Mmap`.
 
 | Theorem | Statement |
 |---|---|
 | `FTotalTriple.mmap'`, `FTotalTriple.mmapC` | `emp` before; after, `fmmapPost`: `length` zero bytes at offset 0 of a new mapping with its full extent and `s.len = length`, whose block address `A` has `A + alignUp length page ≤ addrLimit`, or `error.OutOfMemory` and nothing. For every failure policy. |
 | `FTotalTriple.munmapWhole'` | the whole mapping (its bytes and full extent) before, `emp` after. |
 | `FTotalTriple.munmapPrefix'`, `FTotalTriple.munmapTail'`, `FTotalTriple.munmapTailR` | the extent and the unmapped pages' bytes before; the kept bytes stay with their owner, and the live start (prefix) or the end (tail) moves. |
-| `FTotalTriple.mremapShrink'`, `FTotalTriple.mremapShrinkR` | the extent and the cut bytes before; the same pointer returned. |
-| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth in place from the extent alone, or a move with every byte of the mapping: the new mapping at the returned pointer, or `error.OutOfMemory` with the old one. |
+| `FTotalTriple.mremapShrink'`, `FTotalTriple.mremapShrinkR`, `FTotalTriple.mremapShrinkSame` | the extent and the cut pages' bytes before; the same pointer returned. The page tail stays with its owner. `mremapShrinkSame` is the shrink that cuts nothing (the mapping ends inside the last requested page). |
+| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapGrowR` | growth in place without `MAYMOVE`, from the extent alone: the grown pages' bytes and the extent at the new page end, or `error.OutOfMemory` with the old extent. |
+| `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth with `MAYMOVE`, from every byte of the mapping: the new mapping, whole pages, at the returned pointer, or `error.OutOfMemory` with the old one. |
 
 The facts about runs (`ZigLean/Os/MmapRun.lean`, which no program logic depends on): the runs of
 the calls that every rule uses (`Os.mmap_run`, `Os.munmap_run`, `Os.mremap_eq`,
@@ -164,7 +176,7 @@ middle-range `munmap`.
 Runtime regressions of every rule and its negative cases: `tests/roadmap/os-mmap/Check.lean`
 (`lake env lean tests/roadmap/os-mmap/Check.lean`).
 
-## Full-state rules (`ZigLean/Sep/Full/Mmap.lean`)
+## Full-state rules (`ZigLean/Sep/Os/Mmap.lean`)
 
 Over full-state resources with block extents (`docs/sep-full-state.md` §Block extents), a step
 that changes a mapping's size or live start needs the mapping's full extent `bext` and only the
@@ -172,7 +184,7 @@ bytes it releases; the bytes that stay live may be anyone's. `FTotalTriple.munma
 `munmapPrefix'` (the unmapped pages' bytes) and `mremapShrink'` (the cut bytes) are proved from
 the general step `Holds.reblock`; `mremapGrow'` (growth in place without `MAYMOVE`; the new bytes
 go to the caller) needs only the authority over the extent with any fraction (`Holds.grow`). A
-whole mapping needs every byte of it and uses the block steps of `ZigLean/Sep/Full/Block.lean`:
+whole mapping needs every byte of it and uses the block steps of `ZigLean/Sep/Mem/Block.lean`:
 `FTotalTriple.mmap'` pushes a new live block (`Holds.push`), `munmapWhole'` ends one
 (`Holds.free` from its live bytes `[lo, S)` and its extent), and `mremapMove'` (a growth that may
 move) ends the old block and pushes the grown copy, or grows in place as `mremapGrow'` with the

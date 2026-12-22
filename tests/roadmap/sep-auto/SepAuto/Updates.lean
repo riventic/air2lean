@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym [u]`: the caller's updates at returns (`docs/proof-automation.md` §Updates)
@@ -14,7 +14,7 @@ structure (`Small x`) give their fields, and two owned regions of one block have
 
 namespace SepAuto.Updates
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The variables of a two-word state, bundled. -/
 structure W where
@@ -146,7 +146,7 @@ theorem upd_view (p : Ptr) (x : BitVec 64) :
 /- An update proof can have an assigned proposition metavariable as its raw type.
 This checks that representation and the completed proof. Absence of the previously recovered
 PANIC must also be checked in captured output from a fresh actual Full elaboration. -/
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (P Q : FAssn) (h : EUpd P Q) : True := by
   run_tac do
     let value := (← getLocalDeclFromUserName `h).toExpr
@@ -177,7 +177,7 @@ example {α : Type} {φ : Prop} (hφ : φ) (x : MemM α) (X R : FAssn)
     FTotalTriple (X ⋆ R) x (fun _ => R) := by
   fsym [h]
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example {φ : Prop} (hφ : φ) (X R : FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -199,7 +199,7 @@ example {φ : Prop} (hφ : φ) (X R : FAssn) : True := by
         throwError "independent frame proof has unknowns"
   trivial
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X R : FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -228,7 +228,7 @@ example (X R : FAssn) : True := by
       throwError "a shared frame forced its source remainder to empty"
   trivial
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X : FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -245,7 +245,7 @@ example (X : FAssn) : True := by
     if (← instantiateMVars g).hasExprMVar then throwError "empty frame proof has unknowns"
   trivial
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X R : FAssn) (a b : Nat) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -285,7 +285,7 @@ example (X R : FAssn) (a b : Nat) : True := by
       throwError "a shared application head duplicated resources or leaked assignments"
   trivial
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X R : FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -307,7 +307,7 @@ example (X R : FAssn) : True := by
     if (← instantiateMVars g).hasExprMVar then throwError "explicit frame proof has unknowns"
   trivial
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X R : FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx
@@ -330,7 +330,7 @@ end SepAuto.Updates
 
 namespace SepAuto.Updates
 
-open Zig Zig.Full Zig.Full.FAssn Lean Meta Elab Tactic Zig.Full.Auto
+open Zig Zig.FAssn Lean Meta Elab Tactic Zig.Auto
 
 /-- Matching a structured atom can introduce a live alias into a still-raw source atom. -/
 example (U : FAssn → FAssn) (a : Nat) : True := by
@@ -406,7 +406,7 @@ example {φ : Prop} (hφ : φ) (X R : FAssn) (a b : Nat) : True := by
 
 /- An applied hole whose argument is a local out of the head's scope (`?Q v` at a return,
 `v` introduced after `?Q`): a rest that names `v` is taken by abstracting it. -/
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 example (X : FAssn) (F : Nat → FAssn) : True := by
   run_tac withRunCaches do
     discard arithSimpCtx

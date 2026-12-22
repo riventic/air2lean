@@ -47,6 +47,56 @@ export fn tri(acc: *u64, n: u32) void {
     while (i < n) : (i += 1) acc.* += i;
 }
 
+// Stride loops (docs/invariant-synthesis.md, "stride loops"): the counter moves by something else
+// than 1.
+
+/// Up by a literal, with a cell counted per iteration: the blocks of 4 that cover `n`.
+export fn blocks(out: *u32, n: u32) u32 {
+    var i: u32 = 0;
+    while (i < n) : (i += 4) out.* += 1;
+    return i;
+}
+
+/// Up by a parameter: the first of `0, step, 2 * step, …` that is not below `n`.
+export fn roundUp(n: u64, step: u64) u64 {
+    var i: u64 = 0;
+    while (i < n) : (i += step) {}
+    return i;
+}
+
+/// Up to an inclusive bound: the first multiple of 16 above `n`.
+export fn above(n: u64) u64 {
+    var i: u64 = 0;
+    while (i <= n) : (i += 16) {}
+    return i;
+}
+
+/// Down by a literal: the remainder of `n` by 8.
+export fn rest(n: u64) u64 {
+    var r = n;
+    while (r >= 8) r -= 8;
+    return r;
+}
+
+/// Up by a chunk, `@min` of what is left and a cap: the counter of a chunked copy, with the number
+/// of chunks.
+export fn chunks(out: *u64, n: usize) usize {
+    var i: usize = 0;
+    while (i < n) {
+        const k = @min(n - i, 16);
+        out.* += 1;
+        i += k;
+    }
+    return i;
+}
+
+/// The same with a cap that is a parameter.
+export fn chunksOf(n: usize, cap: usize) usize {
+    var i: usize = 0;
+    while (i < n) i += @min(n - i, cap);
+    return i;
+}
+
 comptime {
     _ = &lenCount;
 }

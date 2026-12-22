@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Ops
+import ZigLean.Sep.Mem.Ops
 import ZigLean.Mem.Device
 
 /-!
@@ -25,9 +25,9 @@ memory satisfies (engine-ledger row `device-read-rules`). Since the maintainer d
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.DeviceCX
+namespace Zig.DeviceCX
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The device state of `m` with oracles that answer nothing (same trace). -/
 def silentDev (m : Mem) : DevState :=
@@ -106,10 +106,10 @@ theorem devOwn_twice {m : Mem} {r rF : Res} {D D' : DevState} (hh : Holds m r rF
     (h : (devOwn D ⋆ devOwn D' ⋆ emp) r) : False :=
   hh.envOwn_excl h
 
-end Zig.Full.DeviceCX
+end Zig.DeviceCX
 
-#print axioms Zig.Full.DeviceCX.vload_no_triple
-#print axioms Zig.Full.DeviceCX.vasm_no_triple
-#print axioms Zig.Full.DeviceCX.vload_run_of_devOwn
-#print axioms Zig.Full.DeviceCX.vload_step_holds
-#print axioms Zig.Full.DeviceCX.devOwn_twice
+#print axioms Zig.DeviceCX.vload_no_triple
+#print axioms Zig.DeviceCX.vasm_no_triple
+#print axioms Zig.DeviceCX.vload_run_of_devOwn
+#print axioms Zig.DeviceCX.vload_step_holds
+#print axioms Zig.DeviceCX.devOwn_twice

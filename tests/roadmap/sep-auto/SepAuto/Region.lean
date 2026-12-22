@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Alloc.Region
 
 /-!
-# `fsym` with the region library (`ZigLean/Sep/Full/Region.lean`)
+# `fsym` with the region library (`ZigLean/Sep/Alloc/Region.lean`)
 
 Library-only examples of the byte operations on regions that allocator wrappers run: the store
 of a sentinel item and its read-back, `@memset(_, undefined)` of a whole region, `@memcpy`
@@ -14,7 +14,7 @@ shape the translator generates.
 
 namespace SepAuto.Region
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 variable (p q : Ptr) (A S A' S' : Nat) (K K' : BlockKind)
 
@@ -440,6 +440,36 @@ theorem literal_store_offset (p : Ptr) (hb : p.block = some 0) (ho : p.off = 0)
       (Zig.store 1 (⟨some 0, 15⟩ : Ptr) x)
       (fun _ => up (regionIn (p.add (bs.extract 0 12).size) A 16 .global 1
         (writeBytes cs 3 (Enc.encode x)))) := by
+  fsym
+
+/-- A store at a region's own start pointer (`regionStoreEnc0`; engine ledger row
+`typed-cell-other-elem`, reproducer 5), updated in place. -/
+theorem store_start (bs : Array Byte) (hs : bs.size = 4) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 bs)) (Zig.store 1 p y)
+      (fun _ => up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
+/-- Its read-back at the start pointer (`regionLoadEnc0`). -/
+theorem load_start (bs : Array Byte) (hs : bs.size = 4) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y))))
+      (Zig.load (BitVec 32) 1 p)
+      (fun r => ⟪r = y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
+/-- Both in one walk, in a region larger than the item. -/
+theorem store_load_start (bs : Array Byte) (hs : bs.size = 8) (y : BitVec 32) :
+    FTotalTriple (up (regionIn p A S K 4 bs)) (do Zig.store 4 p y; Zig.load (BitVec 32) 4 p)
+      (fun r => ⟪r = y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
+  fsym
+
+/-- A carve at the start of a region, to a larger alignment that the start has (ledger #66's
+second goal): the planner realigns the part from the facts (`up_region_realign`). -/
+theorem carve_start_realign (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat)
+    (hk : k ≤ bs.size) (hp : 8 ∣ p.off.toNat) (hA : 8 ∣ A) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+      (fun _ => up (regionIn p A S K 8 (bs.extract 0 k)) ⋆
+        FAssn.ex fun t : Array Byte =>
+          ⟪t.size = bs.size - k⟫ ⋆ up (regionIn (p.add k) A S K 1 t)) := by
   fsym
 
 end SepAuto.Region

@@ -15,24 +15,24 @@
     },
     {
       "name": "CAllocSpec",
-      "module": "ZigLean.Sep.Full.Dispatch",
+      "module": "ZigLean.Sep.Iface.Dispatch",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "name": "CLive",
-      "module": "ZigLean.Sep.Full.Witness",
+      "module": "ZigLean.Sep.Core.Witness",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "CTriple",
-      "module": "ZigLean.Sep.Full.Conc",
+      "module": "ZigLean.Sep.Core.Conc",
       "status": "target"
     },
     {
       "name": "CondImpl",
-      "module": "ZigLean.Sep.Full.Cond",
+      "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
     },
@@ -44,7 +44,7 @@
     },
     {
       "name": "EventImpl",
-      "module": "ZigLean.Sep.Full.Event",
+      "module": "ZigLean.Sep.Sync.Event",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
     },
@@ -74,18 +74,18 @@
     },
     {
       "name": "FAllocInv",
-      "module": "ZigLean.Sep.Full.AllocSpec",
+      "module": "ZigLean.Sep.Alloc.AllocSpec",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "FAllocSpec",
-      "module": "ZigLean.Sep.Full.AllocSpec",
+      "module": "ZigLean.Sep.Alloc.AllocSpec",
       "status": "target"
     },
     {
       "name": "FErrTriple",
-      "module": "ZigLean.Sep.Full.ErrTriple",
+      "module": "ZigLean.Sep.Core.ErrTriple",
       "status": "target",
       "approved": "Konstantin Rolf 2026-12-20 (maintainer decision via coordinator: error-outcome-case, extend the framework)"
     },
@@ -97,36 +97,36 @@
     },
     {
       "name": "FLive",
-      "module": "ZigLean.Sep.Full.Witness",
+      "module": "ZigLean.Sep.Core.Witness",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "FLock",
-      "module": "ZigLean.Sep.Full.Lock",
+      "module": "ZigLean.Sep.Sync.Lock",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "FLogic",
-      "module": "ZigLean.Sep.Full.Logic",
+      "module": "ZigLean.Sep.Core.Logic",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "FReturns",
-      "module": "ZigLean.Sep.Full.Logic",
+      "module": "ZigLean.Sep.Core.Logic",
       "status": "target"
     },
     {
       "name": "FRw",
-      "module": "ZigLean.Sep.Full.RwLockImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, RwLockImpl built like MutexImpl/SemImpl; rwlock model over FLock.Pair + FSem, precedent FSem; PR #723)"
     },
     {
       "name": "FSem",
-      "module": "ZigLean.Sep.Full.Sem",
+      "module": "ZigLean.Sep.Sync.Sem",
       "status": "target",
       "approved": "coordinator 2026-11-03 (maintainer: *Impl gate released; semaphore model next to FLock/FCond, L10-sync)"
     },
@@ -138,19 +138,19 @@
     },
     {
       "name": "FTTLive",
-      "module": "ZigLean.Sep.Full.Witness",
+      "module": "ZigLean.Sep.Core.Witness",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "FTTReturns",
-      "module": "ZigLean.Sep.Full.Thread",
+      "module": "ZigLean.Sep.Thread.Thread",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "name": "FTTotalTriple",
-      "module": "ZigLean.Sep.Full.Thread",
+      "module": "ZigLean.Sep.Thread.Thread",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
@@ -162,13 +162,13 @@
     },
     {
       "name": "FTTriple",
-      "module": "ZigLean.Sep.Full.Thread",
+      "module": "ZigLean.Sep.Thread.Thread",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "name": "FTotalTriple",
-      "module": "ZigLean.Sep.Full.Logic",
+      "module": "ZigLean.Sep.Core.Logic",
       "status": "target"
     },
     {
@@ -179,7 +179,7 @@
     },
     {
       "name": "FTriple",
-      "module": "ZigLean.Sep.Full.Triple",
+      "module": "ZigLean.Sep.Core.Triple",
       "status": "target"
     },
     {
@@ -205,27 +205,33 @@
     },
     {
       "name": "Fits",
-      "module": "ZigLean.Sep.Full.Cond",
+      "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
       "approved": "coordinator 2026-11-04 (maintainer decision PR #575 comment 6625654179: C.Fits extends L.Fits (C.prim L) with the window field)"
     },
     {
       "name": "Fits",
-      "module": "ZigLean.Sep.Full.Lock",
+      "module": "ZigLean.Sep.Sync.Lock",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "Fits",
-      "module": "ZigLean.Sep.Full.RwLockImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (FRw.Fits is M.Fits W.prim plus S.Fits over one protocol with the ok laws; precedent FSem.Fits / FCond.Fits; PR #723)"
     },
     {
       "name": "Fits",
-      "module": "ZigLean.Sep.Full.Sem",
+      "module": "ZigLean.Sep.Sync.Sem",
       "status": "target",
       "approved": "coordinator 2026-11-04 (PR #575 comment 6638437976: FSem.Fits is L.Fits S.prim with ok_s and the window field; precedent FCond.Fits, PR #575 decision 6625654179)"
+    },
+    {
+      "name": "Fits",
+      "module": "ZigLean.Sep.Sync.WaitGroup",
+      "status": "target",
+      "approved": "coordinator 2026-12-21 (FGroup.Fits is L.Fits over E.prim with the state word's cells, the group invariant and the setter laws; precedent FSem.Fits / FCond.Fits / FRw.Fits; PR #1321)"
     },
     {
       "name": "Float.AllowedSpec",
@@ -235,7 +241,7 @@
     },
     {
       "name": "FnSpec",
-      "module": "ZigLean.Sep.Full.Dispatch",
+      "module": "ZigLean.Sep.Iface.Dispatch",
       "status": "target",
       "approved": "coordinator 2026-10-13 (FnSpec, framework-approvals.md)"
     },
@@ -253,10 +259,10 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
-      "name": "Inv",
-      "module": "Proofs.Detach.Worker",
+      "name": "IoFutexImpl",
+      "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
-      "approved": "coordinator 2026-10-13 (structural gate seed)"
+      "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
     },
     {
       "name": "Mem.SameThreads",
@@ -266,7 +272,7 @@
     },
     {
       "name": "MemAuth.Keep",
-      "module": "ZigLean.Sep.Full.MemAuth",
+      "module": "ZigLean.Sep.Core.MemAuth",
       "status": "target",
       "approved": "coordinator 2026-10-14 (PR3b: memory-model step fact of the approved MemAuth/GOk wiring)"
     },
@@ -278,7 +284,7 @@
     },
     {
       "name": "MutexImpl",
-      "module": "ZigLean.Sep.Full.Mutex",
+      "module": "ZigLean.Sep.Sync.Mutex",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
@@ -296,7 +302,7 @@
     },
     {
       "name": "QueueImpl",
-      "module": "ZigLean.Sep.Full.Queue",
+      "module": "ZigLean.Sep.Iface.Queue",
       "status": "target",
       "approved": "Konstantin Rolf, 2026-11-25"
     },
@@ -314,13 +320,13 @@
     },
     {
       "name": "ResetLedger",
-      "module": "ZigLean.Sep.Full.ResetLedger",
+      "module": "ZigLean.Sep.Alloc.ResetLedger",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, arena)"
     },
     {
       "name": "RestStep",
-      "module": "ZigLean.Sep.Full.ThreadRest",
+      "module": "ZigLean.Sep.Thread.ThreadRest",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
@@ -338,13 +344,13 @@
     },
     {
       "name": "RwLockImpl",
-      "module": "ZigLean.Sep.Full.RwLockImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
     },
     {
       "name": "SemImpl",
-      "module": "ZigLean.Sep.Full.Sem",
+      "module": "ZigLean.Sep.Sync.Sem",
       "status": "target",
       "approved": "coordinator 2026-11-03 (maintainer: *Impl gate released, as MutexImpl/CondImpl; L10-sync)"
     },
@@ -356,21 +362,27 @@
     },
     {
       "name": "Step",
-      "module": "ZigLean.Sep.Full.LockWord",
+      "module": "ZigLean.Sep.Sync.LockWord",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
       "name": "TLogic",
-      "module": "ZigLean.Sep.Full.AutoThread",
+      "module": "ZigLean.Sep.Fsym.AutoThread",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, engine)"
     },
     {
       "name": "ThreadLocal",
-      "module": "ZigLean.Sep.Full.ThreadStep",
+      "module": "ZigLean.Sep.Thread.ThreadStep",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "TwoLock",
+      "module": "ZigLean.Sep.Sync.TwoLock",
+      "status": "target",
+      "approved": "coordinator 2026-12-22 (a program's two apart lock words, their resources and its facts, as data; its rules are Proto.WP rules over FLock.Pair and FLock.Fits; precedents FLock, FRw, FSem; PR #1337)"
     },
     {
       "name": "UpToReads",
@@ -385,8 +397,14 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "WaitGroupImpl",
+      "module": "ZigLean.Sep.Sync.WaitGroup",
+      "status": "target",
+      "approved": "coordinator 2026-12-21 (maintainer 2026-11-03: *Impl gate released, WaitGroupImpl built like SemImpl/RwLockImpl; engine-ledger row waitgroup-impl-contract; PR #1321)"
+    },
+    {
       "name": "Within",
-      "module": "ZigLean.Sep.Full.Extent",
+      "module": "ZigLean.Sep.Core.Extent",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     }
@@ -395,28 +413,28 @@
     {
       "tactic": "fsym",
       "kind": "syntax",
-      "module": "ZigLean.Sep.Full.Auto",
+      "module": "ZigLean.Sep.Fsym.Auto",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "tactic": "fsym_arith",
       "kind": "syntax",
-      "module": "ZigLean.Sep.Full.Auto",
+      "module": "ZigLean.Sep.Fsym.Auto",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "tactic": "fsym_entail",
       "kind": "syntax",
-      "module": "ZigLean.Sep.Full.Auto",
+      "module": "ZigLean.Sep.Fsym.Auto",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
     {
       "tactic": "fsym_fact",
       "kind": "syntax",
-      "module": "ZigLean.Sep.Full.AutoRules",
+      "module": "ZigLean.Sep.Fsym.AutoRules",
       "status": "target",
       "approved": "maintainer 2026-10-12 (handoffs/framework-approvals.md)"
     },
@@ -453,77 +471,77 @@
     {
       "registry": "fsym",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_arith",
       "kind": "simp-set",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_atom",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_drop",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_facts",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_inv",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "maintainer 2026-11-05 (P09-E4, engine-ledger row P09-E4)"
     },
     {
       "registry": "fsym_norm",
       "kind": "simp-set",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_plan",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_provider",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },
     {
       "registry": "fsym_run",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (fowned-bridges part 2, fsym_run)"
     },
     {
       "registry": "fsym_view",
       "kind": "attribute",
-      "module": "ZigLean.Sep.Full.AutoAttr",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
       "status": "target",
       "approved": "coordinator 2026-10-16 (registry gate seed)"
     },

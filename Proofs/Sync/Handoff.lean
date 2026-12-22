@@ -1,4 +1,4 @@
-import Proofs.Handoff.IoCode
+import Proofs.Shared.Handoff.IoCode
 import Proofs.Sync.Cond
 import Proofs.Sync.Event
 import ZigLean.Conc.RunResult
@@ -17,9 +17,9 @@ error (`handoff_safe`, `handoffAll_safe`): no data race, no deadlock at a futex,
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the contracts of the sync objects (`MutexImpl`, `CondImpl`, `EventImpl`). It is stated once, over
-the `Io` hand-off's code structure `IoHandoffCode` (`Proofs/Handoff/IoCode.lean`: the walks of
+the `Io` hand-off's code structure `IoHandoffCode` (`Proofs/Shared/Handoff/IoCode.lean`: the walks of
 `main` and the producer and the results, for every translation and every implementation of the
-three contracts; the protocol and its steps are `Proofs/Handoff/`, once for every version). This
+three contracts; the protocol and its steps are `Proofs/Shared/Handoff/`, once for every version). This
 file has no walk: it gives the two programs' generated code as instances (`code`, `allCode`: this
 translation's names, its code equations, and its `Io.Mutex`, `Io.Condition` and `Io.Event` as
 `Sync.ioMutex`, `Sync.ioCond` and `Sync.ioEvent`), and the theorems are the structure's results at
@@ -27,7 +27,7 @@ them. The signal's wake-up is the contract's `CondImpl.signal_wp`, the broadcast
 `CondImpl.broadcast_wp`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Handoff Sync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff Sync
 
 namespace Sync.Handoff
 

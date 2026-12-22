@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! The same program can have a precise or an erased postcondition. Contracts must follow
 the audited conclusion, even when the implementation and every sample happen to return ok. -/
 
-open Zig Full FAssn Witness
+open Zig FAssn Witness
 
 namespace OutcomeContracts
 

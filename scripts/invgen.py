@@ -45,7 +45,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
 # the item-move family's closed form with its updates.
-LIBRARY = ['ZigLean.Sep.Full.AutoAll', 'ZigLean.Sep.Full.Cost', 'ZigLean.Sep.Full.ArrMove']
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
@@ -60,6 +60,7 @@ FIRST = [
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
      'QueueAdt'),
+    ('tests/roadmap/c-libc/CLibc/Inv.lean', 'tests/roadmap/c-libc', 'CLibc.Gen', 'CLibc'),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -115,13 +116,12 @@ def variants():
 # namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
 # theorems that walk that translation (Proofs/Lists/LinkedCases.lean, AllocCases.lean). Each entry
 # also names the Zig versions whose cases do not claim those theorems (as scripts/gen-integrity.py
-# OPEN_INSTANCES: Zig 0.14.1 does not claim the allocator proofs, docs/interfaces.md) and, for a
-# target generated with contracts (`FIRST_CONTRACTS`), the module of the case theorems that states
-# each case's own: the case's contract for the public `<Family>.<name>` is
+# OPEN_INSTANCES) and, for a target generated with contracts (`FIRST_CONTRACTS`), the module of
+# the case theorems that states each case's own: the case's contract for the public `<Family>.<name>` is
 # `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
 OPEN_CASES = {
     'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', (), None),
-    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.14.1',), 'Proofs.Lists.AllocNodeCases'),
+    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', (), 'Proofs.Lists.AllocNodeCases'),
 }
 
 
@@ -164,6 +164,7 @@ OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
 GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
+    'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
 }
 

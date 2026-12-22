@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.LockProd
-import ZigLean.Sep.Full.Mutex
-import ZigLean.Sep.Full.WordRules
+import ZigLean.Sep.Sync.LockProd
+import ZigLean.Sep.Sync.Mutex
+import ZigLean.Sep.Sync.WordRules
 
 /-!
 # Two nested mutexes against the mutex contract (ledger #two-lock-product, item (4))
@@ -12,7 +12,7 @@ for **every mutex implementation** (`mi : MutexImpl Tgt`: only the contract's ru
 pair of locks** `A`, `B` over one ghost value (`FLock.Pair`) with unshared resources, `A` outer
 (its holder sleeps only at `B`'s word: `A`'s nest) and `B` inner (no nest).
 
-- **The protocol** (`proto`) is the two-lock product (`ZigLean/Sep/Full/LockProd.lean`): `A`'s
+- **The protocol** (`proto`) is the two-lock product (`ZigLean/Sep/Sync/LockProd.lean`): `A`'s
   invariant with `B` kept in its rest (`FLock.Pair.U B`), and no rest of the client's own. Both
   locks' `Fits` come from the generic builder (`FLock.Pair.fitsOrder`, `fits`); the client
   supplies only its own (here trivial) rest's obligations.
@@ -29,7 +29,7 @@ Scope: one thread's code from the protocol's invariant (partial correctness unde
 interleaving of the protocol's other threads); no program run.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.NestedMutex
 
@@ -81,7 +81,7 @@ theorem fits :
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ hRA) (fun _ _ _ _ _ _ => FLock.NoGather.of_R _ hRB)
+    (.of_R hRA) (.of_R hRB)
 
 /-- **`nested` over every mutex implementation** (module doc): walked by the contract's rules for
 each lock (`MutexImpl.lock_wp`, `unlock_wp_to`, `unlock_wp`) with the builder's `Fits`, and the

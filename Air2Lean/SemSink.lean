@@ -463,47 +463,7 @@ The walk carries two kinds of facts about the instructions that a body runs, nes
 included: that an `alloc` keeps its register classification (`keeps`; a rewrite that drops an
 instruction can drop the use that kept an `alloc` in the memory, `Sem.regAlloc`), and that a
 binding keeps an invariant of the environment (`execFunc_walk_inv`). Both are a test of each
-instruction (`everyBody`). -/
-
-mutual
-
-/-- `P` holds of every instruction of the body, in every body that `execBody` runs. -/
-def everyBody (P : Inst → Bool) : List Inst → Bool
-  | [] => true
-  | i :: rest => everyInst P i && everyBody P rest
-termination_by l => (sizeOf l, 0)
-
-def everyInst (P : Inst → Bool) (i : Inst) : Bool :=
-  P i && match _h : i.op with
-  | .block b | .loop b | .«try» _ b => everyBody P b.toList
-  | .condBr _ t e => everyBody P t.toList && everyBody P e.toList
-  | .switchBr _ cs e => everyCases P cs.toList && everyBody P e.toList
-  | _ => true
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals
-    obtain ⟨id, ty, op⟩ := i
-    simp only at _h
-    subst _h
-    simp_wf
-    try simp only [sizeOf_toList]
-    omega
-
-def everyCases (P : Inst → Bool) : List SwitchCase → Bool
-  | [] => true
-  | sc :: more => everyBody P sc.body.toList && everyCases P more
-termination_by l => (sizeOf l, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
-
-/-- The test holds of the instruction itself. -/
-theorem everyInst_self {P : Inst → Bool} {i : Inst} (h : everyInst P i = true) : P i = true := by
-  unfold everyInst at h
-  exact ((Bool.and_eq_true _ _).mp h).1
+instruction (`everyBody`, `Air2Lean/SemView.lean`). -/
 
 section Every
 variable (P Q R : Inst → Bool) (hR : ∀ i, P i = true → Q i = true → R i = true)
@@ -525,7 +485,7 @@ theorem everyInst_both (i : Inst) :
     everyInst P i = true → everyInst Q i = true → everyInst R i = true := by
   obtain ⟨id, ty, op⟩ := i
   cases op
-  case block b | loop b | «try» _ b =>
+  case block b | loop b | «try» _ b | tryPtr _ b =>
     intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_eq_true] at hp hq ⊢
@@ -588,7 +548,7 @@ termination_by l => (sizeOf l, 0)
 theorem everyInst_of_all (i : Inst) : everyInst P i = true := by
   obtain ⟨id, ty, op⟩ := i
   cases op
-  case block b | loop b | «try» _ b =>
+  case block b | loop b | «try» _ b | tryPtr _ b =>
     unfold everyInst
     simp only [hP, Bool.true_and]
     exact everyBody_of_all b.toList
@@ -681,16 +641,16 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env hI)
     simp only [execBody]
     exact ih hI hl.1 hl.2
-  case case28 =>
+  case case29 =>
     intro s w x el env ih hI _ hel
     simp only [cases, execSwitch]
     exact ih hI hel
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm hI hcs hel
     simp only [everyCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hI hcs.1) (ihm hI hcs.2 hel)
-  case case30 =>
+  case case31 =>
     intro id bd env ih hI hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hI hbd))
@@ -850,7 +810,17 @@ theorem execBody_walk
     simp only [inst, execInst, wctx, retLoadVal_withBody]
     exact Rl.refl _
   case case27 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 ih hI hi
+    intro i rest env p eb hop ihr ihe hI hi hrest
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [everyInst, Bool.and_eq_true] at hi
+    simp only [inst, execInst, wctx, evalMem_withBody]
+    refine Rl.bind (Rl.refl _) fun w => ?_
+    cases w
+    case errOk x => exact ihr x (hset _ env x hi.1 hI) hrest
+    case errErr n => exact ihe hI hi.2
+    all_goals exact Rl.refl _
+  case case28 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 ih hI hi
       hrest
     obtain ⟨id, ty, op⟩ := i
     have hq := everyInst_self hi
@@ -865,7 +835,7 @@ theorem execBody_walk
         | exact (h18 _ _ rfl).elim
         | (simp only [inst, execInst, wctx, evalMem_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
-    case loopSwitchBr | tryPtr =>
+    case loopSwitchBr =>
       simp only [inst, execInst, wctx, evalMem_withBody]
       exact Rl.bind (Rl.refl _) fun v => ih v (hset _ env v hq hI) hrest
     all_goals first
@@ -874,7 +844,7 @@ theorem execBody_walk
       | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
-      | exact (h19 _ rfl).elim
+      | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
       | (simp only [inst, execInst, wctx, evalMem_withBody]
          exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
 

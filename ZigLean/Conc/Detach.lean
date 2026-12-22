@@ -1,5 +1,6 @@
 import ZigLean.Conc.Share
-import ZigLean.Sep.Full.ThreadOwned
+import ZigLean.Sep.Thread.ThreadOwned
+import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
 # Detached threads and join-handle ownership (C07)
@@ -30,11 +31,11 @@ The model rules of `Thread.detach` and of an explicit handle transfer
   `free` is a write of the whole block for the race check (`Mem.freeRaces`) and a detach gives no
   join edge (`ThreadRec.released`), so an earlier access that the exit does not happen after is
   `.illegal` too (`stack_read_before_exit`). The logic adds the static side: a region granted `owned` to another
-  thread (C01, `FCapture.grant`, `ZigLean/Sep/Full/ThreadSpawn.lean`) is not in the parent's part
+  thread (C01, `FCapture.grant`, `ZigLean/Sep/Thread/ThreadSpawn.lean`) is not in the parent's part
   (`FOwned`), so the parent cannot establish the precondition of its frame's `free` for it
   (`not_bytesAt_granted`), and a detached thread is never joined, so no join returns the region.
   A detached worker may only capture values, or heap/global regions that it owns and frees itself
-  (`Proofs/Detach/Worker.lean`).
+  (`Proofs/Models/Detach/Worker.lean`).
 - **Known limit.** A transfer to a thread that has already ended is not rejected: the handle then
   has an owner that never consumes it, and no end check reports it.
 -/
@@ -381,15 +382,15 @@ theorem frame_exit_kills {b : BlockId} (h : ((free ⟨some b, 0⟩).run m).run =
 /-- **The static side.** In a proof's parts (`FOwned`), a cell granted to thread `c` is not in
 another thread's part: so a parent `t` that granted cells of a block to a (detached) thread
 cannot hold `bytesAt` of that block, the precondition of its frame's `free` at the exit. -/
-theorem not_bytesAt_granted {own : ThreadId → Full.Res} {rO : Full.Res} {t c : ThreadId}
-    (ho : Full.FOwned own rO m) (hct : c ≠ t) {b : BlockId} {x : Nat}
+theorem not_bytesAt_granted {own : ThreadId → Zig.Res} {rO : Zig.Res} {t c : ThreadId}
+    (ho : Zig.FOwned own rO m) (hct : c ≠ t) {b : BlockId} {x : Nat}
     (hc : (own c).heap (b, x) ≠ none) {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
     (hp : p.block = some b) (h0 : p.off = 0) (hx : x < bs.size) :
-    ¬ Full.FAssn.up (bytesAt p A S K bs) (own t) := by
+    ¬ Zig.FAssn.up (bytesAt p A S K bs) (own t) := by
   rintro ⟨⟨b', hb', -, hcell⟩, -, -⟩
   rw [hp] at hb'; cases hb'
   have hcell := hcell (b, x)
-  simp [Full.FHeap.erase, ((ho.disj_any hct) (b, x)).resolve_left hc, h0, hx] at hcell
+  simp [Zig.FHeap.erase, ((ho.disj_any hct) (b, x)).resolve_left hc, h0, hx] at hcell
 
 /-! ## Rules for a proof over all schedules -/
 
@@ -408,8 +409,8 @@ theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
     exact ⟨hsz, h⟩
 
 /-- `detachC` of a handle that the current thread owns and has not consumed: no stop, no error;
-the record is consumed. -/
-theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+the record is consumed. A stop of `fsym`'s `WP` walk: the record from the context's facts. -/
+@[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n)
     (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :

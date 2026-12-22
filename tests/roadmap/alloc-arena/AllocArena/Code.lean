@@ -22,7 +22,7 @@ differs (the patched arena's `free` and `resize`, a vtable's ids) has its own te
 
 namespace AllocArena
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core
+open Zig Zig.Region Zig.FAssn AllocArena.Core
 
 variable {Tgt : Type}
 
@@ -89,23 +89,34 @@ abbrev ResetFreeAllCt (tables : AllocTables Tgt) (reset : Ptr → ConcM Tgt Bool
       CTriple (Tgt := Tgt) (Released CI γ e ctx ⋆ plain) (reset ctx)
         (fun r => ⟪r = true⟫ ⋆ (own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain))
 
-/-- `reset(.retain_capacity)` from the released arena: every node back to the child except at most
-one per list, and what is kept is the arena at epoch `e + 1` (`own_kept`). For every child that
-takes requests up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`). -/
+/-- **What a retaining reset keeps**, from the released arena with the capacities `cu` (used list)
+and `cf` (free list), asked to keep `v0` of the used list and `v1` of the free list: the arena at
+epoch `e + 1` (`own_kept`) with the capacities `cu' ≤ cu` and `cf' ≤ cf` of the nodes it kept; when
+the result is `true` (the child had room for every kept node), exactly `v0` and `v1` rounded down
+to an even number (`std.mem.alignBackward(@sizeOf(Node) + v, 2)`: a node's size is even). -/
+abbrev RetainPost (CI : Child) (γ e : Nat) (ctx : Ptr) (cu cf v0 v1 : Nat) (r : Bool) : FAssn :=
+  FAssn.ex fun cu' => FAssn.ex fun cf' =>
+    ⟪(r = true → cu' = v0 - v0 % 2 ∧ cf' = v1 - v1 % 2) ∧ cu' ≤ cu ∧ cf' ≤ cf⟫ ⋆
+      (ownC CI γ (e + 1) ctx cu' cf' ⋆ epTok γ (e + 1) Frac.one ⋆ plain)
+
+/-- `reset(.retain_capacity)` from the released arena with its capacities: every node back to the
+child except at most one per list, each list asked to keep its whole capacity (`RetainPost`). For
+every child that takes requests up to `2 ^ 63` bytes (`FAllocInv.FitsUpTo`). -/
 abbrev ResetRetainCt (tables : AllocTables Tgt) (reset : Ptr → ConcM Tgt Bool) : Prop :=
   ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
-    CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr),
-      CTriple (Tgt := Tgt) (Released CI γ e ctx ⋆ plain) (reset ctx)
-        (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain)
+    CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat),
+      CTriple (Tgt := Tgt) (ReleasedC CI γ e ctx cu cf ⋆ plain) (reset ctx)
+        (RetainPost CI γ e ctx cu cf cu cf)
 
-/-- `reset(.retain_with_limit l)` from the released arena, for every limit `l` (`ResetRetainCt`;
-a limit of `0` is `free_all`'s path). -/
+/-- `reset(.retain_with_limit l)` from the released arena with its capacities, for every limit `l`:
+the used list asked to keep `min l cu`, the free list what is left of the limit (`RetainPost`; a
+limit of `0` is `free_all`'s path). -/
 abbrev ResetLimitCt (tables : AllocTables Tgt) (reset : Ptr → BitVec 64 → ConcM Tgt Bool) :
     Prop :=
   ∀ (CI : Child), CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv →
-    CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr) (l : BitVec 64),
-      CTriple (Tgt := Tgt) (Released CI γ e ctx ⋆ plain) (reset ctx l)
-        (fun _ => own CI γ (e + 1) ctx ⋆ epTok γ (e + 1) Frac.one ⋆ plain)
+    CI.FitsUpTo (2 ^ 63) 3 → ∀ (γ e : Nat) (ctx : Ptr) (cu cf : Nat) (l : BitVec 64),
+      CTriple (Tgt := Tgt) (ReleasedC CI γ e ctx cu cf ⋆ plain) (reset ctx l)
+        (RetainPost CI γ e ctx cu cf (min l.toNat cu) (min (l.toNat - min l.toNat cu) cf))
 
 /-- **The whole-region `resize` from the refined one** (`FAllocInv.resize_granted_of`), for every
 `resize` that meets the refined contract. -/
@@ -193,28 +204,45 @@ variable (hfit : CI.FitsUpTo (2 ^ 63) 3)
 
 include hfit
 
-/-- **`reset(.retain_capacity)` meets the reset contract** (`reset_free_all_spec`): from the
-arena's state at epoch `e` and the whole epoch token, the arena's state at epoch `e + 1` and that
-epoch's whole token, as for `free_all`. The statement is the ownership contract only: the
-capacity kept, and its relation to the limit, is not stated (`Kept`'s `sz` is existential; ledger
-`arena-retained-capacity`). Inside, the walk gives every node back to the child except at most
-one per list. The result (`false` when the child had no room for a kept node) is a capacity hint,
-not part of the contract. For every child that takes requests up to `2 ^ 63` bytes (`hfit`). -/
+/-- **`reset(.retain_capacity)` keeps the arena's capacity.** From the arena's state at epoch `e`
+with the capacities `cu` of its used list and `cf` of its free list (`ownC`: the buffer sizes of
+each list's nodes, what `countListCapacity` returns, `CountCt`) and the whole epoch token: the
+arena's state at epoch `e + 1` with the capacities `cu' ≤ cu`, `cf' ≤ cf` and that epoch's whole
+token; when the result is `true`, exactly `cu` and `cf` (`cu' = cu`, `cf' = cf`: a node's size,
+hence a list's capacity, is even, `ownC_even`). The result is `false` only when the child had no
+room for a node the reset asked it for; then each list keeps at most one of its nodes. Inside,
+every node goes back to the child except at most one per list. For every child that takes
+requests up to `2 ^ 63` bytes (`hfit`). -/
 theorem reset_retain_capacity_spec {reset : Ptr → ConcM Tgt Bool}
-    (hct : ResetRetainCt tables reset) (γ e : Nat) (ctx : Ptr) :
-    CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx)
-      (fun _ => (inv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one ⋆ plain) :=
-  CTriple.eupd (EUpd.of_imp fun _ h => sep_assoc' h) <|
-    CTriple.eupd (reset_release CI γ e ctx).frame (hct CI h hfit γ e ctx)
+    (hct : ResetRetainCt tables reset) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) :
+    CTriple (Tgt := Tgt) (ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx)
+      (fun r => FAssn.ex fun cu' => FAssn.ex fun cf' =>
+        ⟪(r = true → cu' = cu ∧ cf' = cf) ∧ cu' ≤ cu ∧ cf' ≤ cf⟫ ⋆
+          (ownC CI γ (e + 1) ctx cu' cf' ⋆ epTok γ (e + 1) Frac.one ⋆ plain)) := by
+  refine CTriple.eupd (EUpd.withFact (φ := cu % 2 = 0 ∧ cf % 2 = 0)
+    (P' := ⟪cu % 2 = 0 ∧ cf % 2 = 0⟫ ⋆ ((ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one) ⋆ plain))
+    (fun _ _ _ _ hp _ => by obtain ⟨_, _, -, -, hp, -⟩ := hp; exact ownC_even hp)
+    fun hev => EUpd.of_imp fun _ hp => sep_lift.mpr ⟨hev, sep_assoc' hp⟩) (CTriple.lift fun hev => ?_)
+  refine (CTriple.eupd (reset_releaseC CI γ e ctx cu cf).frame (hct CI h hfit γ e ctx cu cf)).post
+    fun r _ hq => ?_
+  obtain ⟨cu', cf', hq⟩ := hq
+  obtain ⟨⟨hok, hu, hf⟩, hq⟩ := sep_lift.mp hq
+  have := hev.1
+  have := hev.2
+  exact ⟨cu', cf', sep_lift.mpr ⟨⟨fun hr => by obtain ⟨h1, h2⟩ := hok hr; exact ⟨by omega, by omega⟩,
+    hu, hf⟩, hq⟩⟩
 
-/-- **`reset(.retain_with_limit l)` meets the reset contract**, for every limit `l`
-(`reset_retain_capacity_spec`). -/
+/-- **`reset(.retain_with_limit l)` keeps the capacity the limit asks for**, for every limit `l`
+(`reset_retain_capacity_spec`): the used list asked to keep `v0 = min l cu`, the free list
+`v1 = min (l - v0) cf`; the arena at epoch `e + 1` with the capacities `cu' ≤ cu`, `cf' ≤ cf`, and
+when the result is `true` exactly `v0` and `v1` rounded down to an even number, so at most `l` in
+all. A limit of `0` is `free_all`'s path (no node is kept). -/
 theorem reset_retain_with_limit_spec {reset : Ptr → BitVec 64 → ConcM Tgt Bool}
-    (hct : ResetLimitCt tables reset) (γ e : Nat) (ctx : Ptr) (l : BitVec 64) :
-    CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx l)
-      (fun _ => (inv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one ⋆ plain) :=
+    (hct : ResetLimitCt tables reset) (γ e : Nat) (ctx : Ptr) (cu cf : Nat) (l : BitVec 64) :
+    CTriple (Tgt := Tgt) (ownC CI γ e ctx cu cf ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx l)
+      (RetainPost CI γ e ctx cu cf (min l.toNat cu) (min (l.toNat - min l.toNat cu) cf)) :=
   CTriple.eupd (EUpd.of_imp fun _ h => sep_assoc' h) <|
-    CTriple.eupd (reset_release CI γ e ctx).frame (hct CI h hfit γ e ctx l)
+    CTriple.eupd (reset_releaseC CI γ e ctx cu cf).frame (hct CI h hfit γ e ctx cu cf l)
 
 end Reset
 

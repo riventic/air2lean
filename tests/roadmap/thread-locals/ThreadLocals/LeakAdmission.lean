@@ -13,7 +13,7 @@ It is not a returning-run or strict-safety claim for the deliberately invalid pr
 The original all-schedules no-success statement and runtime/mutant obligations are intact.
 -/
 
-open Zig Zig.Conc Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.FAssn
 
 namespace ThreadLocals.LeakAdmission
 

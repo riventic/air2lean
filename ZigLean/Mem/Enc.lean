@@ -35,11 +35,17 @@ def intBytes {n : Nat} (v : BitVec n) : Array Byte :=
 /-- Byte `i` of an `n`-bit integer: `.int`, or `.part m` if its `m` defined bits hold all of
 the integer's bits in this byte. In the last byte of a `uN` with `N % 8 ≠ 0`, a bit above the
 integer that is set gives no value (LLVM: a load of `iN` that no `iN` store wrote is undefined),
-except if `trunc` (a bit-cast of a wider integer: a `packed` union field). -/
+except if `trunc` (a bit-cast of a wider integer: a `packed` union field).
+
+`.part m` is read only for `m < 8`, the invariant of the constructor (`Byte.part`): every write
+makes such bytes (`Byte.PartLt`, `ZigLean/ByteViews.lean`), and a byte with all 8 bits defined is
+`.int`. So a byte in which the integer has 8 bits or more is read the same at every position of
+every width (`byteBits_whole`), which the views of an integer's bytes at another element type
+rest on (`ZigLean/Sep/Mem/EncViews.lean`). -/
 def byteBits (n i : Nat) (trunc : Bool) : Byte → Option (BitVec 8)
   | .int x => if !trunc ∧ n - 8 * i < 8 ∧ 2 ^ (n - 8 * i) ≤ x.toNat then none else some x
   | .part m x =>
-    if n - 8 * i ≤ m ∧ (trunc ∨ x.toNat < 2 ^ (n - 8 * i)) then some x else none
+    if m < 8 ∧ n - 8 * i ≤ m ∧ (trunc ∨ x.toNat < 2 ^ (n - 8 * i)) then some x else none
   | .mask d x =>
     -- The integer's bits in this byte must be defined; a defined bit above it must be 0.
     let need := if n - 8 * i < 8 then 2 ^ (n - 8 * i) - 1 else 255
@@ -205,6 +211,16 @@ instance : Enc Unit where
   encode _ := #[]
   decode _ := pure ()
 
+/-- `noreturn` (`Empty`): no values and no bytes. Zig has no `@sizeOf(noreturn)`, but every
+container lays it out as zero bytes at alignment 1 (`?noreturn`, `E!noreturn`, a union variant;
+`docs/generated-code.md` §Types). No value is ever encoded; a decode is `.illegal`, since a
+`noreturn` value would be illegal behaviour. -/
+instance : Enc Empty where
+  size := 0
+  align := 1
+  encode e := e.elim
+  decode _ := throw .illegal
+
 /-- A pointer: 8 bytes that each remember the pointer; a pointer's own bytes read back as it.
 Integer bytes (a reinterpretation of integer memory as a pointer, MM-11) are no pointer value:
 `.illegal`. This over-approximates (docs/architecture-audit/2026-12-08-pointer-from-int-bytes.md):
@@ -274,6 +290,14 @@ instance {α : Type} [Enc α] : Enc (Option α) where
     | some (.int 1) => some <$> Enc.decode bs
     | some (.int _) => throw .illegal
     | _ => throw .unspecified
+
+/-- `?noreturn`: always null, and no bytes, not even a flag (size 0, alignment 1 on Zig 0.14.1 to
+0.17.1 and every target). -/
+instance (priority := high) : Enc (Option Empty) where
+  size := 0
+  align := 1
+  encode _ := #[]
+  decode _ := pure none
 
 /-- A slice: the pointer at offset 0, the length at offset 8. -/
 instance : Enc Slice where

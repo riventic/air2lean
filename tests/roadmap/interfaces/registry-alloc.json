@@ -5,7 +5,7 @@
     {
       "interface": "std.mem.Allocator",
       "struct": "mem.Allocator.VTable",
-      "contract": "Zig.Full.CAllocSpec",
+      "contract": "Zig.CAllocSpec",
       "premise": "EXT-05"
     }
   ]

@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.AutoThread
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoThread
 
 /-!
 # Audit 2026-10-14, finding 4, step D3: the positive regression
@@ -11,7 +11,7 @@ lock keeps its invariant over the push, at every lock place of a thread that exi
 joined (`Fits.wp_liftPartUnjoined`): the push is a framed step of the caller on its own part.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock
+open Zig Zig.Conc Zig.Conc.Proto Zig.FLock
 
 namespace AuditS6D3
 

@@ -37,9 +37,9 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # as excluded.
 CERTIFIED = {
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness'],
-    'errors': ['errors.digitOrZero', 'errors.parseDigit'],
+    'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
     'iogroup': ['debug.assert'],
-    'options': ['options.find'],
+    'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
@@ -158,12 +158,18 @@ def check_example(binary, ex, work):
     for name in certified:
         # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
         decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
-        assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
         # Equality with `run`; a function in `Zig.MemM` that calls gets soundness only
         # (completeness for memory callers is future work, docs/air-semantics.md); a function
         # without memory with a slice parameter is certified at the call boundary through its
-        # view (`_view`, and `_step` up to read entries).
-        assert re.search(rf'^theorem {decl}_(run|eq|view) ', text, re.M) or \
+        # view (`_view`, and `_step` up to read entries; when it calls certified functions,
+        # `_call` from their answers and `_run` or `_sound` for the program).
+        if re.search(rf'^theorem {decl}_view ', text, re.M):
+            assert re.search(rf'^theorem {decl}_step ', text, re.M) or (
+                re.search(rf'^theorem {decl}_call ', text, re.M) and
+                re.search(rf'^theorem {decl}_(run|sound) ', text, re.M)), (ex, name)
+            continue
+        assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
+        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M) or \
             (re.search(rf'^theorem {decl}_sound ', text, re.M) and
              f'-- `{name}`: no completeness theorem' in text), (ex, name)
     if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)

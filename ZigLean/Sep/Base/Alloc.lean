@@ -6,7 +6,7 @@ import ZigLean.Sep.Base.Pts
 `RawVTable`: the semantics of the four entries of a `std.mem.Allocator.VTable`; `VTableFns`: the
 function pointers of one allocator's `VTable`; `keepsPrefix`: what `resize`/`remap` keep of a
 region's bytes. Vocabulary of the allocator specifications (`FAllocSpec`, `CAllocSpec`:
-`ZigLean/Sep/Full/AllocSpec.lean`, `ZigLean/Sep/Full/Dispatch.lean`, `docs/alloc-spec.md`); no
+`ZigLean/Sep/Alloc/AllocSpec.lean`, `ZigLean/Sep/Iface/Dispatch.lean`, `docs/alloc-spec.md`); no
 program judgment is defined here (`docs/proof-framework.md`).
 -/
 

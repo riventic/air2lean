@@ -1,5 +1,5 @@
 import Air2Lean.StdModels
-import ZigLean.Sep.Full.OsFutex
+import ZigLean.Sep.Os.OsFutex
 
 /-!
 # Audit 2026-10-14, finding S5: the hand models' futex wake count is not the native one

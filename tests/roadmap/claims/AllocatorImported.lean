@@ -3,7 +3,7 @@ import AllocatorApplications
 /-! A selected client imports its concrete contract and creation companions from another module.
 Opt-in declaration auditing must retain those reported roots without calling them selected. -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 namespace AllocatorImported
 

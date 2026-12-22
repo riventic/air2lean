@@ -1,5 +1,5 @@
 import Proofs.Threadsync.WaitGroup.Start
-import ZigLean.Sep.Full.WordNewest
+import ZigLean.Sep.Sync.WordNewest
 
 /-!
 # A task of `waitGroup` (full-state logic)
@@ -12,12 +12,12 @@ or `fin`.
 
 The task's operations are the library's contracts, used once each: `MutexImpl.lock_wp` /
 `unlock_wp` (`wp_lockT`, `wp_unlockT`), `FLock.Fits.wp_hold` for the holder's steps (obligation
-`U_hold`), `FLock.wp_wordRmw` for the finish's RMW (obligation `inv_fin`) and `EventImpl.set_wp`
-for the setter (`wp_setT`, then its end `inv_end`). `fsym` walks `task` and `finish` with them
-(`ThreadWaitGroupCode.task_wp`, `finish_wp`, `Proofs/Threadsync/WaitGroup/Code.lean`).
+`U_hold`) and `WaitGroupImpl.finish_wp` for the finish (`wp_finish` in `Group.lean`: the protocol
+after its RMW is `inv_fin`, after the setter's `set` `inv_end`). `fsym` walks `task` with them
+(`ThreadWaitGroupCode.task_wp`, `Proofs/Threadsync/WaitGroup/Code.lean`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
@@ -638,7 +638,7 @@ theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
 
 section Sync
 
-variable (mi : MutexImpl Tgt) (ei : EventImpl Tgt)
+variable (mi : MutexImpl Tgt)
 
 theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
@@ -655,35 +655,7 @@ theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io :
       (proto Lo taskOf).inv (upd G' t (gO rp { ph := .un })) m') G m d :=
   mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io G m d hi hc
 
-theorem wp_setT {p : Ptr} (hp : p = EV.ptr) (io : Io) {t : ThreadId} {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} {rp : Res} {fc : VClock} (hpP : rp.Plain)
-    (hi : (proto Lo taskOf).inv (upd G t (gS rp fc)) m) :
-    (proto Lo taskOf).WP t (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      (proto Lo taskOf).inv (upd G' t (gE rp fc)) m') G m d :=
-  WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' hs⟩)
-    (ei.set_wp fitsE rfl hp t (gS rp fc) rfl (.inr rfl) ⟨rfl, rfl⟩
-      (fun _ _ _ _ hG ⟨_, _, hu₁⟩ => unjoined hu₁ (by rw [hG]; rfl)
-        fun h => by rw [hG] at h; cases h)
-      io G m d hpP.unmetered hi)
-
 end Sync
-
-theorem wp_finRmw {σ : Type} {s : σ} {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {n : Nat}
-    {rp : Res} (hi : (proto Lo taskOf).inv (upd G t (gO rp { ph := .un })) m)
-    {Q : BitVec 64 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m' (old : BitVec 64), m'.current = t →
-      ((old = 3 ∧ (proto Lo taskOf).inv (upd G₁ t (gS rp (m'.clocks[t]!))) m') ∨
-       ((old = 2 ∨ old = 4 ∨ old = 5) ∧ (proto Lo taskOf).inv (upd G₁ t (gN rp (m'.clocks[t]!))) m')) →
-      Q (old, s) G₁ m' k) :
-    (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 sPtr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
-      Q G m n := by
-  show (proto Lo taskOf).WP t ((atomicRmwC .sub false .acqRel 8 WG.ptr (2 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
-    Q G m n
-  refine FLock.wp_wordRmw fitsL wg_inRest apG hi
-    (fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv _ hh hacq hw' _ _ _ hA _ _ hL => ?_) rfl rfl
-  have hs := hA (fun _ => none) (fun _ _ _ => rfl)
-  exact h k hk G₁ m' old (by rw [hs.current, hc₁])
-    (inv_fin hg₁ hc₁ hU hY hv hh (hacq rfl) hw' hA hL)
 
 /-! ## A task's start and end -/
 

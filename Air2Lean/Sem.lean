@@ -40,7 +40,9 @@ The fragment:
 * optionals (`?T`, and `?*T`, `?[]T` of plain pointers and slices: `ptrOpt`) and error unions as
   values: `is_null`, `is_non_null`, `optional_payload`, `wrap_optional`, `is_err`, `is_non_err`,
   the two unwraps, the two wraps, `try`; a cast to an optional pointer (`optCast`); optionals in
-  memory: `is_null_ptr`, `is_non_null_ptr` and the payload pointers (§Optionals in memory);
+  memory: `is_null_ptr`, `is_non_null_ptr` and the payload pointers (§Optionals in memory); errors
+  and error unions in memory: `is_err_ptr`, `is_non_err_ptr`, the two unwraps through a pointer,
+  `errunion_payload_ptr_set` and `try_ptr` (§Error unions in memory);
 * tagged unions, and bare unions with their safety tag, as values and in memory (§Tagged unions):
   `get_union_tag`, `union_init`, `set_union_tag`, a field's payload and a pointer to it; `extern`
   and `packed` unions as their bytes (§Extern and packed unions): `union_init`, a field's value,
@@ -642,6 +644,12 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .tuple fields, w => w.hasCount fields.size && w.noCell
   | .array len _ sentinel, w => w.hasCount (len + if sentinel then 1 else 0) && w.noCell
   | .vector len _, w => w.hasCount len && w.noCell
+  -- An optional, an error union and an error by their shape (the payload types are `valOkIn`'s).
+  | .optional _, .optNone => true
+  | .optional _, .optSome w => w.noCell
+  | .errorUnion .., .errOk w => w.noCell
+  | .errorUnion .., .errErr _ => true
+  | .errorSet names, .errName n => names.all (·.contains n)
   -- A tagged union by its shape: its tag and its payload (`valOkIn` has their types).
   | .union _ _ (some _) _, w => w.hasCount 2 && w.noCell
   -- An `extern` or `packed` union: bytes (`valOkIn` has their number).
@@ -863,11 +871,16 @@ def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
     | .loose => some Zig.instEncBitVec
     | .unknown => none
 
-/-- The memory dictionary of `bool` at the function's dialect: the one the generated code uses
-(`Emit.lean`'s `emitStorageEnc`). ZigLean's instance where the dialect stores the zero extension
+/-- `k` at the memory dictionary of `bool` at the function's dialect, the one the generated code uses
+(`Emit.lean`'s `emitStorageEnc`): ZigLean's instance where the dialect stores the zero extension
 (`Dialect.intPadding` `.extended`), else `store i1`'s (`Zig.boolEncLoose`: bit 0 defined). -/
-@[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool :=
-  if f.dialect.intPadding == .extended then inferInstance else Zig.boolEncLoose
+def withBoolEnc {α : Type} (f : Func) (k : Zig.Enc Bool → α) : α :=
+  match f.dialect.intPadding with
+  | .extended => k inferInstance
+  | _ => k Zig.boolEncLoose
+
+/-- The memory dictionary of `bool` at the function's dialect (`withBoolEnc`). -/
+@[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool := withBoolEnc f id
 
 /-- The memory dictionary of the float type `fN` of the function's export: ZigLean's
 (`Enc (Zig.Float fmt)`: the bits as an integer of the width, a NaN's bits undefined) when the
@@ -881,14 +894,95 @@ def floatEnc (f : Func) (t : TyId) (fmt : FloatFmt) : Option (Zig.Enc Value) :=
       | _ => none)
   else none
 
+/-- The declared errors `names` as ZigLean's finite domain; `none` for a repeated name or more names
+than an error integer of any width has codes for. -/
+def errDomain? (names : Array String) : Option Zig.ErrorDomain :=
+  if h : names.toList.Nodup ∧ names.size ≤ 65535 then some ⟨names, h.1, h.2⟩ else none
+
+/-- How the errors of the error set `s` are stored: the width of the profile's error integer
+(`Dialect.errorSetBits`, `--error-limit`) and the declared errors (`none`: `anyerror` or an inferred
+set, any name). `none` for a type that is no error set, a width without storage
+(`Zig.ValidErrBits`), more declared errors than codes, and a set whose layout in the export is not
+that integer's (`Check.lean`'s `modelLayout`; fail closed). -/
+def errCodes? (f : Func) (s : TyId) : Option (Nat × Option Zig.ErrorDomain) :=
+  let b := f.dialect.errorSetBits
+  if 0 < b ∧ b ≤ 32 ∧ layoutOf f s = some (Zig.errCodeSize b, Zig.errCodeAlign b) then
+    match f.types[s]? with
+    | some (.errorSet (some names)) =>
+      if names.size ≤ Zig.errCapacity b then (errDomain? names).map fun d => (b, some d) else none
+    | some (.errorSet none) => some (b, none)
+    | _ => none
+  else none
+
+/-- Does the backend load and store a `?E`, and an `E!T` whose `T` has no bits, as it does an `E`?
+Not Zig 0.17's LLVM backend at an error width with padding bits, whose access of these is undefined
+(`Dialect.errIntReprUndefined`; `Check.lean`'s `checkErrIntStorage` rejects them): they have no
+dictionary there. -/
+def errIntRepr (f : Func) : Bool :=
+  let b := f.dialect.errorSetBits
+  !f.dialect.errIntReprUndefined || b == 8 * Zig.intSize b
+
+/-- An error of a declared set in memory: its code (`Zig.errorEncW`), which the model keeps by name. -/
+@[instance_reducible] def errSetEnc (b : Nat) (d : Zig.ErrorDomain) : Zig.Enc Value :=
+  encVia (Zig.errorEncW b d) .errName fun | .errName n => some n | _ => none
+
+/-- An optional error `?E` in memory: the error's code, 0 for `null` (`Zig.optionalErrorEncW`). -/
+@[instance_reducible] def optErrEnc (b : Nat) (d : Zig.ErrorDomain) : Zig.Enc Value :=
+  encVia (Zig.optionalErrorEncW b d) (fun | none => .optNone | some n => .optSome (.errName n)) fun
+    | .optNone => some none
+    | .optSome (.errName n) => some (some n)
+    | _ => none
+
+/-- An error union in memory over the payload dictionary `e`: the code and the payload at
+`Zig.errUnionOffsetsW`. One of a declared set reads and writes only its errors (`Emit.lean`'s
+`emitStorageEnc`). -/
+@[instance_reducible] def errUnionEnc (b : Nat) (d : Option Zig.ErrorDomain) (e : Zig.Enc Value) :
+    Zig.Enc Value :=
+  encVia (match d with
+      | some d => Zig.errorUnionEncW b d e
+      | none => Zig.Enc.errorUnionWithW b e)
+    (fun | .ok v => .errOk v | .error n => .errErr n) fun
+    | .errOk v => some (.ok v)
+    | .errErr n => some (.error n)
+    | _ => none
+
+/-- The dictionary of the error set type `t`. `anyerror`, an inferred set and an empty set have
+none on their own (`Check.lean`'s `modelLayout`): the first two have no finite domain to check a
+read against, the last has no value. -/
+def errSetEncOf (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
+  match errCodes? f t with
+  | some (b, some d) => if d.names.isEmpty then none else some (errSetEnc b d)
+  | _ => none
+
+/-- The dictionary of the error union type `t` of the set `s`, from its payload's (`e`); `none` when
+its size or alignment is not the export's (fail closed). -/
+def errUnionEncOf (f : Func) (t s : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
+  match errCodes? f s, e with
+  | some (b, d), some e =>
+    if (e.size != 0 || errIntRepr f) &&
+        layoutOf f t == some ((errUnionEnc b d e).size, (errUnionEnc b d e).align)
+    then some (errUnionEnc b d e) else none
+  | _, _ => none
+
+/-- The declared errors of the optional error set type `t` (`?E`) and the width of their codes, when
+it has a dictionary (`optErrEnc`): such an optional has no flag byte. -/
+def optErr? (f : Func) (t : TyId) : Option (Nat × Zig.ErrorDomain) :=
+  match f.types[t]? with
+  | some (.optional c) => match errCodes? f c with
+    | some (b, some d) =>
+      if !d.names.isEmpty && errIntRepr f && layoutOf f t == layoutOf f c then some (b, d) else none
+    | _ => none
+  | _ => none
+
 /-- The memory dictionary of the optional type `t` of the payload `c`, from the payload's (`e`):
-`Option T` (`optEnc`) for a payload that is no pointer and no error set (an optional error set
-shares the error code, `Zig.optionalErrorEnc`: not here), `Option Zig.Ptr` or `Option Zig.Slice`
-for a plain pointer or slice (`ptrOpt`). -/
+`Option T` (`optEnc`) for a payload that is no pointer and no error set, the error's code for an
+error set (`optErrEnc`), `Option Zig.Ptr` or `Option Zig.Slice` for a plain pointer or slice
+(`ptrOpt`). -/
 def optEncOf (f : Func) (t c : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
   if f.plainPtr c then some optPtrEnc
   else if f.plainSlice c then some optSliceEnc
-  else if plainOpt f t && !(f.types[c]? matches some (.errorSet _)) then e.map optEnc
+  else if f.types[c]? matches some (.errorSet _) then (optErr? f t).map fun (b, d) => optErrEnc b d
+  else if plainOpt f t then e.map optEnc
   else none
 
 /-- A dictionary of vectors of `n` lanes from a ZigLean dictionary of `Zig.Vec α n`, the Lean type
@@ -985,20 +1079,29 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     -- An `extern` or `packed` union: its bytes (`rawEnc`).
     | some (.union _ _ none _) =>
       if untaggedUnion f t then (layoutOf f t).map fun (size, align) => rawEnc size align else none
+    | some (.errorSet _) => errSetEncOf f t
+    | some (.errorUnion s p) => errUnionEncOf f t s (encOf f n p)
     | _ => none
 
 /-- The non-raw dictionaries model little-endian memory with 64-bit pointers. -/
 def hasDicts (f : Func) : Bool := !f.dialect.bigEndian && f.dialect.ptrBytes == 8
 
+/-- An error set or an error union. -/
+def errTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.errorSet _) | some (.errorUnion ..) => true
+  | _ => false
+
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum, a
-float or a union: the kinds that `loadAs` and `storeAs` read and write through `encOf`. The
-dictionaries are the little-endian ones with 64-bit pointers; another target has none, except for
-an `extern` or `packed` union, whose bytes are the same at every target (`rawEnc`). -/
+float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
+through `encOf`. The dictionaries are the little-endian ones with 64-bit pointers; another target
+has none, except for an `extern` or `packed` union, whose bytes are the same at every target
+(`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t
   else if !hasDicts f then none
   else if (aggCount? f t).isSome || optTy f t || f.plainSlice t || (enumTag? f t).isSome ||
-      (floatTy? f t).isSome || unionTy f t then
+      (floatTy? f t).isSome || unionTy f t || errTy f t then
     encOf f.noBody (f.types.size + 1) t
   else none
 
@@ -1044,6 +1147,7 @@ def sliceFree (f : Func) : Nat → TyId → Bool
     match f.types[t]? with
     | some (.ptr ..) => !f.plainSlice t
     | some (.optional c) => sliceFree f n c
+    | some (.errorUnion _ p) => sliceFree f n p
     | some (.array _ c _) => sliceFree f n c
     | some (.struct _ _ fields) => fields.all fun ft => sliceFree f n ft.2
     | some (.tuple fields) => fields.all (sliceFree f n)
@@ -1091,8 +1195,9 @@ def rawInit (f : Func) (t : TyId) (idx : Nat) (v : Value) : Result Value :=
 mutual
 
 /-- A constant without an instruction reference: an integer, `bool`, `void`, an optional
-(`null` or a payload) and an array, struct or tuple of these (`Val.agg`, the items of an array
-with a sentinel include the sentinel). The type of each part is the constant's own. -/
+(`null` or a payload), an error, an error union (an error or a payload) and an array, struct or
+tuple of these (`Val.agg`, the items of an array with a sentinel include the sentinel). The type of
+each part is the constant's own. -/
 def constAgg (f : Func) : Val → Result Value
   | .int t n => match tyOf f t with
     | .int s w => pure (.int s w (litBV w n))
@@ -1103,6 +1208,9 @@ def constAgg (f : Func) : Val → Result Value
   | .void => pure .void
   | .optNull t => if plainOpt f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
+  | .err t n => if errIn f t n then pure (.errName n) else stuck
+  | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
+  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← constAgg f v)) else stuck
   | .agg t ⟨elems⟩ =>
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck
   -- A tagged union: its tag and its payload (`unionTy`).
@@ -2168,7 +2276,7 @@ A program whose initial memory the interpreter cannot build has none (fail close
 global (its initial value is the environment's), a `threadlocal` one (an instance per thread), a
 global without an initial value in the export, an initial value without a memory dictionary,
 with a part that is `undefined`, a NaN (the emitter writes its exact bits, which `encOf` leaves
-undefined), an error or a union, at a target without the dictionaries (`encFor`), and unnamed
+undefined) or a union, at a target without the dictionaries (`encFor`), and unnamed
 constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
 Then no global has a block, and a pointer constant has no value (`globalReason`). The emitter's
 blocks after the globals (the names of `@tagName` and `@errorName`) are not here: the interpreter
@@ -2190,6 +2298,9 @@ def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
     else none
   | .optNull t => if optTy f t then some .optNone else none
   | .optSome t v => if optTy f t then (initVal f blockOf v).map Value.optSome else none
+  | .err t n => if errIn f t n then some (.errName n) else none
+  | .errUnionErr t n => if errUnionIn f t n then some (.errErr n) else none
+  | .errUnionOk t v => if isErrorUnion f t then (initVal f blockOf v).map Value.errOk else none
   | .agg t ⟨elems⟩ =>
     if aggCount? f t == some elems.length then (initVals f blockOf elems).map Value.ofList else none
   | .float t bits => match floatTy? f t with
@@ -2285,7 +2396,7 @@ def storeEnc (f : Func) (t : Option TyId) (p : Zig.Ptr) (align : Nat) (w : Value
 def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => loadInt f s w p align
-  | .bool => do pure (.bool (← Zig.load Bool align p))
+  | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))
   | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))
     else loadEnc f t p align
   | _ => loadEnc f t p align
@@ -2297,14 +2408,14 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   match v with
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
-    | .bool => Zig.storeUndef Bool align p
+    | .bool => withBoolEnc f fun e => @Zig.storeUndef Bool e align p
     | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then Zig.storeUndef Zig.Ptr align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
   | v => do
     match ← StateT.lift (operand f env v) with
     | .int s _ x => storeInt f s x p align
-    | .bool b => Zig.store align p b
+    | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b
     | .ptr q => Zig.store align p q
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
@@ -2327,36 +2438,102 @@ as the generated code makes them (`Emit.lean`'s `isNullPtr` and `optPayloadPtr` 
 that is no pointer has a flag byte after it (`Zig.optIsSome`, `Zig.optSetSome`, at the size of
 the payload's memory dictionary); an optional plain pointer or slice (`ptrOpt`) is null when its
 item pointer is, so it is loaded whole (`loadEnc`), and the store of its payload makes it
-non-null. An optional error set or C or `allowzero` pointer is outside. -/
+non-null; an optional error set is null when its error code is 0 (`Zig.optionalErrorIsSomeW`), and
+the store of its payload makes it non-null too. An optional C or `allowzero` pointer is outside. -/
 
-/-- The memory dictionary of the payload of the optional type `o`, when `o` has one (`encFor`). -/
+/-- The memory dictionary of the payload of the optional type `o` with a flag byte, when `o` has one
+(`encFor`); an optional error set has no flag byte (`optErrIn?`). -/
 def payloadEnc? (f : Func) (o : TyId) : Option (Zig.Enc Value) :=
   match encFor f o, f.types[o]? with
-  | some _, some (.optional c) => encOf f.noBody (f.types.size + 1) c
+  | some _, some (.optional c) =>
+    if f.types[c]? matches some (.errorSet _) then none else encOf f.noBody (f.types.size + 1) c
   | _, _ => none
+
+/-- The stored form of the optional error set type `o` (`optErr?`), when `o` has a memory dictionary
+here (`encFor`). -/
+def optErrIn? (f : Func) (o : TyId) : Option (Nat × Zig.ErrorDomain) :=
+  if (encFor f o).isSome then optErr? f o else none
 
 /-- Is the optional of type `o` at `q` (alignment `a`) non-null? -/
 def optIsSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (a : Nat) : MemM Bool :=
-  if plainOpt f o then
-    match payloadEnc? f o with
-    | some e => @Zig.optIsSome Value e q
-    | none => StateT.lift stuck
-  else if ptrOpt f o then do
-    match ← loadEnc f o q a with
-    | .optNone => pure false
-    | .optSome _ => pure true
-    | _ => StateT.lift stuck
-  else StateT.lift stuck
+  match optErrIn? f o with
+  | some (b, d) => Zig.optionalErrorIsSomeW b d a q
+  | none =>
+    if plainOpt f o then
+      match payloadEnc? f o with
+      | some e => @Zig.optIsSome Value e q
+      | none => StateT.lift stuck
+    else if ptrOpt f o then do
+      match ← loadEnc f o q a with
+      | .optNone => pure false
+      | .optSome _ => pure true
+      | _ => StateT.lift stuck
+    else StateT.lift stuck
 
 /-- `optional_payload_ptr_set`: the flag byte of the optional of type `o` at `q` is set (an
-optional pointer or slice has none); the payload pointer is `q`. -/
+optional pointer, slice or error set has none: the store of the payload makes it non-null); the
+payload pointer is `q`. -/
 def optSetSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) : MemM Zig.Ptr :=
-  if plainOpt f o then
+  if (optErrIn? f o).isSome then pure q
+  else if plainOpt f o then
     match payloadEnc? f o with
     | some e => @Zig.optSetSome Value e q
     | none => StateT.lift stuck
   else if ptrOpt f o then pure q
   else StateT.lift stuck
+
+/-! ## Error unions in memory
+
+`is_err_ptr`, `is_non_err_ptr`, the two unwraps through a pointer, `errunion_payload_ptr_set` and
+`try_ptr` of an error union `E!T` behind a pointer, as the generated code makes them (`Emit.lean`'s
+`isErrPtr` and `tryPtr` arms): ZigLean's `errIsErrAtW` & co. at the profile's error width and the
+payload's memory dictionary, which read or write only the error code and form the payload's address
+(`Zig.ptrProject`), so an undefined payload is no error. An error code outside the declared set is
+`.unspecified` (`finiteErrIsErrAtW` & co.). -/
+
+/-- The parts of the error union type `u` in memory: the error width, the declared errors (`none`:
+any) and the payload's dictionary; `none` when `u` has no memory dictionary here (`encFor`). -/
+def errUnionAt? (f : Func) (u : TyId) : Option (Nat × Option Zig.ErrorDomain × Zig.Enc Value) :=
+  match encFor f u, f.types[u]? with
+  | some _, some (.errorUnion s p) =>
+    match errCodes? f s, encOf f.noBody (f.types.size + 1) p with
+    | some (b, d), some e => some (b, d, e)
+    | _, _ => none
+  | _, _ => none
+
+/-- `is_err_ptr`: does the error union of type `u` at `q` (alignment `a`) hold an error? -/
+def errIsErrAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) : MemM Bool :=
+  match errUnionAt? f u with
+  | some (b, some d, e) => @Zig.finiteErrIsErrAtW b d Value e a q
+  | some (b, none, e) => @Zig.errIsErrAtW b Value e a q
+  | none => StateT.lift stuck
+
+/-- `unwrap_errunion_err_ptr`: the error of the error union of type `u` at `q`. -/
+def errCodeAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) : MemM Value :=
+  match errUnionAt? f u with
+  | some (b, some d, e) => do pure (.errName (← @Zig.finiteErrCodeAtW b d Value e a q))
+  | some (b, none, e) => do pure (.errName (← @Zig.errCodeAtW b Value e a q))
+  | none => StateT.lift stuck
+
+/-- `unwrap_errunion_payload_ptr`: the address of the payload of the error union of type `u` at `q`;
+with `set` (`errunion_payload_ptr_set`) the error code is set to 0 first. -/
+def errPayloadAt (f : Func) (u : TyId) (set : Bool) (q : Zig.Ptr) (a : Nat) : MemM Zig.Ptr :=
+  match errUnionAt? f u with
+  | some (b, _, e) =>
+    if set then @Zig.errSetOkW b Value e a q else Zig.ptrProject q (@Zig.errPayloadPtrW b Value e)
+  | none => StateT.lift stuck
+
+/-- `try_ptr`'s test of the error union of type `u` at `q`: its error, or the address of its
+payload, as an error union of a pointer. -/
+def tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) : MemM Value :=
+  let run (x : MemM (Except Zig.ErrName Zig.Ptr)) : MemM Value := do
+    match ← x with
+    | .ok r => pure (.errOk (.ptr r))
+    | .error n => pure (.errErr n)
+  match errUnionAt? f u with
+  | some (b, some d, e) => run (@Zig.finiteTryPayloadPtrW b d Value e a q)
+  | some (b, none, e) => run (@Zig.tryPayloadPtrW b Value e a q)
+  | none => StateT.lift stuck
 
 /-! ## Pointers and addresses
 
@@ -2520,6 +2697,30 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | some o, true =>
       if set then do pure (.ptr (← optSetSomeAt f o q))
       else if optTy f o then pure (.ptr q) else StateT.lift stuck
+    | _, _ => StateT.lift stuck
+  -- Error unions in memory (§Error unions in memory).
+  | .isErrPtr isErr p => do
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f) with
+    | some u => do
+      let err ← errIsErrAt f u q a
+      pure (.bool (if isErr then err else !err))
+    | none => StateT.lift stuck
+  | .errCodePtr p => do
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f) with
+    | some u => errCodeAt f u q a
+    | none => StateT.lift stuck
+  | .errPayloadPtr set p => do
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    | some u, true => do pure (.ptr (← errPayloadAt f u set q a))
+    | _, _ => StateT.lift stuck
+  -- The test of a `try_ptr` (`tryPayloadAt`); `execInst` runs the branch that it selects.
+  | .tryPtr p _ => do
+    let (q, a) ← StateT.lift (ptrOperand f env p)
+    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    | some u, true => tryPayloadAt f u q a
     | _, _ => StateT.lift stuck
   -- A field of a struct at its offset, or of a packed struct (`packedFieldOffset?`), from a plain
   -- pointer or a bit-pointer.
@@ -2758,21 +2959,60 @@ def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
 /-- The type that a `ret_load` through a pointer of the type `pt` loads: the pointee, when it has
 bits and the export gives its size. No instruction type names it. A result without bits has
 none: a backend returns it without a load (LLVM: `ret void`), so an undefined local or an
-unreadable pointer is no error there, and the generated code reads its local's default value. -/
+unreadable pointer is no error there (`retUnit?`). -/
 def retLoadTy? (f : Func) (pt : TyId) : Option TyId :=
   (pointee? f pt).filter fun t => match layoutOf f t with
     | some (size, _) => size != 0
     | none => false
 
+/-- The value of the type `t` without bits: `void`, a zero-bit integer, an enum with a zero-bit tag
+(the tag 0, if it is a value), and an array, a vector, a struct or a tuple of these (an array or
+vector without items of any type). It is the only value of the type (`unitVal?_unique`). `none` for
+every other type, also for a `packed` struct and a union without bits (fail closed). The fuel bounds
+the nesting, as in `valOkIn`. -/
+def unitVal? (f : Func) : Nat → TyId → Option Value
+  | 0, _ => none
+  | n + 1, t =>
+    let items (len : Nat) (c : TyId) : Option Value :=
+      if len == 0 then some .aggNil
+      else (unitVal? f n c).map fun v => .ofList (List.replicate len v)
+    match f.types[t]? with
+    | some .void => some .void
+    | some (.int s 0) => some (.int s 0 0)
+    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+      | some (.int s 0) =>
+        if !exhaustive || (Value.int s 0 0).named fields then some (.int s 0 0) else none
+      | _ => none
+    | some (.array len c sentinel) => items (len + if sentinel then 1 else 0) c
+    | some (.vector len c) => items len c
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then none
+      else (fields.toList.mapM fun ft => unitVal? f n ft.2).map .ofList
+    | some (.tuple fields) => (fields.toList.mapM (unitVal? f n)).map .ofList
+    | _ => none
+
+/-- The result of a `ret_load` through a pointer of the type `pt` whose pointee has no bits
+(size 0 in the export): the one value of the type. -/
+def retUnit? (f : Func) (pt : TyId) : Option Value :=
+  match pointee? f pt with
+  | some t => match layoutOf f t with
+    | some (0, _) => unitVal? f.noBody (f.types.size + 1) t
+    | _ => none
+  | none => none
+
 /-- The value that `ret_load` returns: the value at the return pointer `p`, read as a `load` of
-`retLoadTy?` of `p`'s type, from the cell of a register local or from memory. -/
+`retLoadTy?` of `p`'s type, from the cell of a register local or from memory; for a result without
+bits the one value of its type (`retUnit?`), without an access: neither an undefined local nor an
+unreadable pointer is an error there. -/
 def retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) : SM Value :=
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
     | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))
     | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
-  | none => liftR stuck
+  | none => match (operandTy env p).bind (retUnit? f) with
+    | some v => pure v
+    | none => liftR stuck
 
 mutual
 
@@ -2864,6 +3104,12 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
       execBody c rest (env.set i.id i.ty v)
   -- `ret_load`: the result is the value at the return pointer (`retLoadVal`).
   | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))
+  -- `try_ptr`: the address of the payload continues; an error runs the error body.
+  | .tryPtr _ errBody => do
+    match ← liftMem (evalMem c.func env i) with
+    | .errOk x => execBody c rest (env.set i.id i.ty x)
+    | .errErr _ => execBody c errBody.toList env
+    | _ => liftR stuck
   | _ => do
     let v ← liftMem (evalMem c.func env i)
     execBody c rest (env.set i.id i.ty v)
@@ -2917,6 +3163,8 @@ def outside? : Op → Option String
   | .«try» .. | .ret .. | .unreach | .trap | .line .. | .dbg ..
   | .structFieldVal .. | .aggregateInit .. | .arrayElemVal .. | .retLoad .. | .isNamedEnum .. => none
   | .isNullPtr .. | .optPayloadPtr .. => none
+  -- Error unions in memory (stage 4, §Error unions in memory).
+  | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .tryPtr .. => none
   | .memset .. | .memcpy .. | .fieldParentPtr .. | .sliceFieldPtr .. | .slice .. | .arrayToSlice .. =>
     none
   -- Tagged unions (stage 4, §Tagged unions).
@@ -2940,9 +3188,6 @@ def outside? : Op → Option String
   | .tagName .. => some "enum and union tag names (stage 4)"
   | .errorName .. => some "error names need the compilation's error numbering (stage 4)"
   | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
-  -- Error unions in memory (stage 4).
-  | .isErrPtr .. | .errPayloadPtr .. | .errCodePtr .. | .tryPtr .. =>
-    some "error unions in memory (stage 4)"
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
   -- Concurrency (stage 6, `Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "atomics (stage 6)"
@@ -3034,16 +3279,12 @@ mutual
 `store` or a `@memset` only: `storeOk`). -/
 def constReason (storeOk inAgg : Bool) : Val → Option String
   | .int .. | .enumTag .. | .float .. | .bool _ | .void | .optNull _ => none
-  -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction, error or
-  -- `undefined` inside.
+  -- A part of an aggregate constant (`inAgg`) is `constAgg`'s: no instruction or `undefined` inside.
   | .inst _ => if inAgg then some "aggregate constants with an instruction part (not staged)" else none
   -- Outside an aggregate, the payload of an optional or error-union constant is `constVal`'s.
   | .optSome _ v => if inAgg then constReason false true v else payloadReason v
-  | .errUnionOk _ v =>
-    if inAgg then some "aggregate constants with an error or error-union part (stage 4)"
-    else payloadReason v
-  | .err .. | .errUnionErr .. =>
-    if inAgg then some "aggregate constants with an error or error-union part (stage 4)" else none
+  | .errUnionOk _ v => if inAgg then constReason false true v else payloadReason v
+  | .err .. | .errUnionErr .. => none
   | .undef _ =>
     if inAgg then some "aggregate constants with an `undefined` part (stage 4)"
     else if storeOk then none else some "`undefined` operands (not staged)"
@@ -3090,6 +3331,7 @@ def opVals : Op → List Val
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .br _ a | .condBr a ..
   | .«try» a _ | .ret a | .retLoad a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .isNullPtr _ a | .optPayloadPtr _ a => [a]
+  | .isErrPtr _ a | .errPayloadPtr _ a | .errCodePtr a | .tryPtr a _ => [a]
   | .unionTag a | .unionInit _ a => [a]
   | .setUnionTag p tag => [p, tag]
   -- Vectors, and the lane-wise operations that only `evalLanes` reads (each lane is stuck).
@@ -3124,7 +3366,10 @@ def memReason (f : Func) (t : TyId) : Option String :=
     if f.plainPtr t || (bitPtr? f t).isSome || (encFor f t).isSome then none
     else some "slices in memory (stage 4)"
   | some (.optional _) => if (encFor f t).isSome then none else some "optionals in memory (stage 4)"
-  | some (.errorUnion ..) | some (.errorSet _) => some "error unions and errors in memory (stage 4)"
+  | some (.errorUnion ..) => if (encFor f t).isSome then none
+    else some "an error union in memory whose payload has no memory encoding, or whose layout is not the error integer's rule (stage 4)"
+  | some (.errorSet _) => if (encFor f t).isSome then none
+    else some "`anyerror`, an inferred or an empty error set in memory on its own, or a set whose layout is not the error integer's (not staged)"
   | some (.struct ..) | some (.tuple _) | some (.array ..) =>
     if (encFor f t).isSome then none
     else some "aggregates in memory with a part that has no memory encoding (stage 4)"
@@ -3191,10 +3436,16 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     | some t => if !valued t || ok t then [] else [reason]
     | none => []
   -- Optionals in memory: a flag byte after a payload with a dictionary, or an optional pointer.
-  let flagged (o : TyId) : Bool := plainOpt f o && (payloadEnc? f o).isSome
+  -- An optional error set has the error's code and no flag byte (`optErrIn?`).
+  let flagged (o : TyId) : Bool := (plainOpt f o && (payloadEnc? f o).isSome) || (optErrIn? f o).isSome
   let optInMem (p : Val) (ok : TyId → Bool) : List String :=
     operand p (fun t => f.plainPtr t && (pointee? f t).any ok)
-      "optionals in memory of an error set or of a payload without a memory encoding (stage 4)"
+      "optionals in memory of a payload without a memory encoding (stage 4)"
+  -- Error unions in memory (`errUnionAt?`); `res`: the result is a plain pointer.
+  let errInMem (p : Val) (res : Bool) : List String :=
+    operand p (fun t => f.plainPtr t && (pointee? f t).any (fun u => (errUnionAt? f u).isSome) &&
+        (!res || f.plainPtr i.ty))
+      "error unions in memory of a payload without a memory encoding (stage 4)"
   match i.op with
   -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
   | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
@@ -3202,8 +3453,9 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .retLoad p =>
     match (valTy tyOf p).bind (retLoadTy? f) with
     | some t => (kindReason f (f.types.size + 1) t).toList ++ if cell p then [] else mem (some t)
-    | none => ["a result through the return pointer without bits or without a size in the export, " ++
-        "or through an operand that is no pointer (not staged)"]
+    | none => if ((valTy tyOf p).bind (retUnit? f)).isSome then [] else
+      ["a result through the return pointer that is a `packed` struct or union without bits or has no " ++
+        "size in the export, or through an operand that is no pointer (not staged)"]
   | .store p v => if cell p || bitPtrVal p then [] else mem (valTy tyOf v)
   | .ptrElemVal p _ => mem (some i.ty) ++
       operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
@@ -3254,6 +3506,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .isNullPtr _ p => optInMem p fun o => flagged o || ptrOpt f o && (encFor f o).isSome
   | .optPayloadPtr set p =>
     optInMem p fun o => f.plainPtr i.ty && if set then flagged o || ptrOpt f o else optTy f o
+  | .isErrPtr _ p | .errCodePtr p => errInMem p false
+  | .errPayloadPtr _ p | .tryPtr p _ => errInMem p true
   | .fieldPtr base idx => operand base (fun t => (fieldPtrOffset? f t idx i.ty).isSome)
       "fields of packed structs and unions (stage 4)"
   -- A union and a `packed` struct without a dictionary have no value kind (`kindReason`); an
@@ -3448,18 +3702,18 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case2 =>
     intro i rest env ih
     simpa only [execBody] using ih
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm
     unfold execSwitch
     refine monotone_bind (m := SM) (γ := Oracle) (α := Bool) (β := Exit)
       (fun _ => liftR (caseHit f env s x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
-  case case28 =>
+  case case29 =>
     intros
     simp only [execSwitch]
     assumption
-  case case30 =>
+  case case31 =>
     intros
     simp only [execLoop, iteration]
     apply monotone_loopMM
@@ -3827,7 +4081,7 @@ def wfInst (bs ls : List InstId) (i : Inst) : Bool :=
   | .br t _ => bs.contains t
   | .«repeat» t => ls.contains t
   | .condBr _ t e => wfBody bs ls t.toList && wfBody bs ls e.toList
-  | .«try» _ b => wfBody bs ls b.toList
+  | .«try» _ b | .tryPtr _ b => wfBody bs ls b.toList
   | .switchBr _ cs e => wfCases bs ls cs.toList && wfBody bs ls e.toList
   | _ => true
 termination_by (sizeOf i, 1)
@@ -4005,11 +4259,11 @@ theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l 
       | br t v => exact absurd rfl (hne t v)
       | rep t => simpa [exitOk] using he
       | ret v => simp [exitOk]
-  case case28 =>
+  case case29 =>
     intro s w x el env ih bs ls _ hel
     simp only [execSwitch]
     exact ih bs ls hel
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm bs ls hc hel
     simp only [wfCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -4017,7 +4271,7 @@ theorem execBody_ok (c : Ctx) : ∀ l env (bs ls : List InstId), wfBody bs ls l 
     apply ok_ite
     · exact ihb bs ls hc.1
     · exact ihm bs ls hc.2 hel
-  case case30 =>
+  case case31 =>
     intro id body env ih bs ls h
     simp only [execLoop]
     refine ok_mono (ok_loop (ok_iteration c (ok_mono (ih bs (id :: ls) h)
@@ -4230,6 +4484,16 @@ theorem errGet_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName �
 theorem errGetErr_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).errGetErr = Value.errName <$> Zig.unwrapErr e := by cases e <;> rfl
 
+/-- The `try` of `execInst` on a symbolic error union (a called function's answer): the generated
+code's two cases. Rewritten before the arms are visited (`↓`), so that each arm runs with its own
+payload rather than an unknown value. -/
+theorem try_ofExcept {α β : Type} (g : α → Value) (e : Except Zig.ErrName α) (ok : Value → β)
+    (err : String → β) (other : β) :
+    (match Value.ofExcept g e with | .errOk x => ok x | .errErr n => err n | _ => other) =
+      match e with | .error n => err n | .ok x => ok (g x) := by cases e <;> rfl
+
+attribute [air_sem ↓] try_ofExcept
+
 /-- A bounds check of an index known in range (a constant index of an array pointer, which the
 translator does not check again). -/
 theorem checkIndex_lt {n : Nat} {len i : BitVec n} (h : i.toNat < len.toNat) :
@@ -4298,6 +4562,7 @@ theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (Of
 
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
+  withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
   Val.constTy? Value.toPtr ptrProject_add_zero Zig.callM Zig.callR Zig.tick
@@ -4328,6 +4593,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
+  packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
 

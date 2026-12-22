@@ -15,9 +15,10 @@ evaluation, LIFO defers, errdefer only on error return). Programs exercise point
 globals, defer/errdefer cleanup, tagged unions, casts and nested loops/switches. The `wide` profile
 adds u16/u64/i64 arithmetic and a cast table, arrays (also aliased through element pointers),
 slices with `for` loops, optionals with `orelse`/capturing `if`, and structs (value copies, field
-pointers, pointer-taking helpers). The `core` profile generates exactly the original subset, so its
-seeds keep their meaning. The heavy differential (native Zig test, AIR export, translation, Lean
-evaluation) is check.sh --heavy.
+pointers, pointer-taking helpers). `ext`, `lang` and `mem` add illegal behaviour, the other language
+families and unions in memory, and `conc` adds threads. The `core` profile generates exactly the
+original subset, so its seeds keep their meaning. The heavy differential (native Zig test, AIR
+export, translation, Lean evaluation) is check.sh --heavy.
 """
 import argparse
 import copy
@@ -31,6 +32,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from shrink import get_path as _get, nodes as _nodes, with_path as _set  # noqa: E402
@@ -63,13 +65,21 @@ LANG_FEATURES = EXT_FEATURES + ("packed", "vector", "tuple", "enum", "errset", "
 # array items, written whole and by field, through pointers to the union, its payload and its
 # fields; `extern` and `packed` unions read and written through every member.
 MEM_FEATURES = LANG_FEATURES + ("union_mem", "union_ptr", "extern_union", "packed_union")
-PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES, "lang": LANG_FEATURES, "mem": MEM_FEATURES}
-EXT_PROFILES = ("ext", "lang", "mem")  # the profiles with illegal behaviour, their own types and a native harness
-LANG_PROFILES = ("lang", "mem")  # the profiles with the lang families
+# The conc profile: threads (`ConcGen`). Fork-join blocks whose tasks compute with the lang families and
+# share state only in ways that make the block's result independent of the schedule.
+CONC_FEATURES = ("spawn", "inline_task", "nested_spawn", "shared_global", "atomic_cell", "cas_loop", "mutex", "rwlock",
+                 "semaphore", "spinlock", "lock_pair", "publish", "event", "claim", "own_slot", "threadlocal",
+                 "alias", "global", "defer", "cast", "nested_control", "atomic")
+PROFILES = {"core": FEATURES, "wide": WIDE_FEATURES, "ext": EXT_FEATURES, "lang": LANG_FEATURES, "mem": MEM_FEATURES,
+            "conc": CONC_FEATURES}
+EXT_PROFILES = ("ext", "lang", "mem", "conc")  # the profiles with illegal behaviour, their own types and a native harness
+LANG_PROFILES = ("lang", "mem", "conc")  # the profiles with the lang families
 
 
 def is_ext(program):
     return program.get("profile") in EXT_PROFILES
+
+
 FIELD_TY = {"x": "u32", "y": "i32"}
 # The types of a program's aggregates. core/wide use this fixed shape; an ext program draws its own
 # (`program["types"]`), with the integer and float types it computes in.
@@ -780,7 +790,9 @@ RESERVED = {"U", "P", "FuzzError", "std", "bump", "bumpP", "swap", "entry", "r",
             # the lang profile's declarations (`LangRenderer.lang_source`, `REC_SOURCE`)
             "K", "V", "Tu", "M", "E", "B", "rec", "even", "odd", "rdown",
             # the mem profile's (`MemRenderer.lang_source`)
-            "MU", "MS", "XU", "PU"}
+            "MU", "MS", "XU", "PU",
+            # the conc profile's (`ConcRenderer`; its other names contain an underscore)
+            "io", "fuzz_tl"}
 PURE_TAGS = {"lit", "var", "bin", "shr", "mod", "cast"}
 EXT_STMT_TAGS = {"unreach_if", "with_alloc", "with_create"}
 EXT_EXPR_TAGS = {"div", "shift", "arith", "neg", "conv", "uindex", "usindex", "unwrap", "cunreach", "try", "gcall",
@@ -799,16 +811,27 @@ MEM_EXPR_TAGS = {"ufield", "uis", "msk", "xread", "pread"}
 MEM_SHAPE_KEYS = ("mu", "pu")
 # `const XU = extern union { w: u32, h: [2]u16, b: [4]u8 };`: member -> (item type, items).
 XU_MEMBERS = {"w": ("u32", 1), "h": ("u16", 2), "b": ("u8", 4)}
+# conc profile (`ConcGen` gives the forms and why no result depends on the schedule).
+CONC_LOCALS = {"c_obs", "c_sub", "c_wait"}  # each declares a local: `[tag, name, type, cell, ...]`
+CONC_STMT_TAGS = {"par", "c_rmw", "c_cas", "c_lock", "g_set", "g_pair", "c_pub", "c_claim", "c_ptr", "tl_set"} | CONC_LOCALS
+# A shared cell's update group -> its `@atomicRmw` operations; any two of a group commute.
+RMW_GROUPS = {"add": ("Add", "Sub"), "and": ("And",), "or": ("Or",), "xor": ("Xor",), "max": ("Max",), "min": ("Min",)}
+LOCK_KINDS = ("mutex", "rw", "sem", "spin")
+TL_INIT = 7  # `threadlocal var fuzz_tl: u32 = 7;`
+NATIVE_REPEATS = 20  # native runs of an input of a conc program, each with the OS scheduler's interleaving
+MODEL_SCHEDULES = 24  # schedules the model runs an input of a conc program under
+HARNESS_TIMEOUT = 120  # seconds a native harness may take; a deadlocked one is a failure
 LANG_STMT_TAGS = {"let_packed", "set_pfield", "ptr_pfield", "set_pbits", "let_vec", "set_vec", "set_lane",
                   "let_tuple", "set_titem", "ptr_titem", "let_enum", "set_enum", "let_eu", "let_mat", "mat_set",
                   "ptr_row", "row_set", "let_optp", "let_bunion", "set_bunion", "memcpy", "memset", "let_sarr",
                   "sarr_set", "atomic_rmw", "atomic_store", "cmpxchg"} | set(LANG_COMPOUND) | LANG_EXIT_TAGS \
-    | MEM_STMT_TAGS
+    | MEM_STMT_TAGS | CONC_STMT_TAGS
 VEC_TAGS = {"vvar", "vsplat", "vbin"}
 ENUM_TAGS = {"evar", "elit", "efrom"}
 LANG_EXPR_TAGS = {"pfield", "pbits", "vreduce", "vlane", "vall", "titem", "ovf", "eint", "catch_sw", "eu_val",
                   "rcall", "reven", "rdown", "mindex", "rindex", "lblk", "bitop", "sat", "minmax", "iabs",
-                  "optp_deref", "bfield", "fpcall", "sindex0", "sslice", "aload"} | VEC_TAGS | ENUM_TAGS | MEM_EXPR_TAGS
+                  "optp_deref", "bfield", "fpcall", "sindex0", "sslice", "aload", "tl"} | VEC_TAGS | ENUM_TAGS \
+    | MEM_EXPR_TAGS
 LANG_SHAPE_KEYS = ("packed", "vec", "tuple", "mat", "bunion", "sarr")
 LANG_GLOBAL_TYPES = ("u8", "u16", "u64", "i64")
 ATOMIC_TYPES = ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64")
@@ -836,6 +859,8 @@ LANG_NAME_REFS = {
     "uv": [(1, "read")], "us": [(1, "read")], "ua": [(1, "read")], "up": [(1, "read")], "set_msk": [(1, "read")],
     "set_xu": [(1, "read")], "xptr": [(2, "read")], "set_pu": [(1, "read")], "msk": [(1, "read")],
     "xread": [(1, "read")], "pread": [(1, "read")],
+    # conc: cells are fields of the block's shared struct, not locals.
+    **{tag: [] for tag in CONC_STMT_TAGS},
 }
 
 
@@ -1473,11 +1498,13 @@ class _BlockBreak(_Break):
 
 
 class _Panic(Exception):
-    """A safety check fired: `kind` is the `std.builtin.panic` member (scripts/panic-policy.tsv)."""
+    """A safety check fired: `kind` is the `std.builtin.panic` member (scripts/panic-policy.tsv).
+    `also`: the kinds that other threads' panics have under other schedules (`ConcMachine`)."""
 
     def __init__(self, kind):
         super().__init__(kind)
         self.kind = kind
+        self.also = []
 
 
 class _Illegal(_Panic):
@@ -1503,6 +1530,12 @@ ARENA_FILTERS = {
     "0.14.1": "heap.arena_allocator.,linked_list.",
     "0.15.2": "heap.arena_allocator.,SinglyLinkedList.",
 }
+# The std code under a conc program's locks and events: `std.Io` since 0.16, `std.Thread` before
+# (examples/sync/filter, examples/threadsync/filter).
+CONC_FILTERS = ["Io.Mutex.", "Io.RwLock.", "Io.Semaphore.", "Io.Condition.", "Io.Event.", "atomic.Value", "debug.assert"]
+LEGACY_CONC_FILTERS = ["Thread.Mutex.", "Thread.RwLock.", "Thread.Semaphore.", "Thread.Condition.", "Thread.ResetEvent.",
+                       "Thread.Futex.", "time.Timer.", "time.Instant.", "posix.clock_gettime", "posix.errno",
+                       "posix.unexpectedErrno", "os.linux.errnoFromSyscall", "math.", "atomic.Value", "debug.assert"]
 
 
 class Machine:
@@ -2015,7 +2048,8 @@ def evaluate(program, zig=None):
 
     core/wide: the values. ext: an outcome per input, `{"ok": value}` or `{"panic": kind}` (the
     safety check that fires first) or `{"illegal": kind}` (unchecked illegal behaviour, `_Illegal`),
-    with `"nan": true` when a float operation produced a NaN."""
+    with `"nan": true` when a float operation produced a NaN. conc: `"also"` lists the other checks
+    that may fire first under another schedule (several threads panic)."""
     ext = is_ext(program)
     results = []
     for a, b in inputs_of(program):
@@ -2030,6 +2064,8 @@ def evaluate(program, zig=None):
             if not ext:
                 raise
             outcome = {"illegal" if isinstance(panic, _Illegal) else "panic": panic.kind}
+            if panic.also:
+                outcome["also"] = panic.also
         if machine.nan_seen:
             outcome["nan"] = True
         results.append(outcome if ext else value)
@@ -2138,8 +2174,11 @@ def _refs(node, out):
 
 
 class Renderer:
-    def __init__(self, program):
+    needs_io = False  # `entry` takes a `std.Io` first (`ConcRenderer`)
+
+    def __init__(self, program, zig=None):
         self.program = program
+        self.zig = zig  # the Zig version of the source; `None` is the newest
         self.var_types = _var_types(program)
         self.shape = shape_of(program)
         self.slice_len = {}
@@ -2549,6 +2588,29 @@ class Renderer:
             lines.append("    return work(a, b);")
         return lines
 
+    def std_filters(self):
+        """The std code the translation includes beside the module's own functions, as name prefixes: the
+        translated allocator (docs/allocator-model.md) when the program allocates."""
+        if not self.heap:
+            return []
+        arena = ARENA_FILTERS.get(self.zig, "heap.ArenaAllocator").split(",") if self.arena else []
+        return ["heap.FixedBufferAllocator", *arena, "mem.", "math.", "debug.assert"]
+
+    def translate_args(self, module):
+        """The `scripts/translate.sh` options of the program."""
+        filters = self.std_filters()
+        return (["--filter", ",".join([f"{module}.", *filters]), "--closure", f"{module}.*"] if filters else []) \
+            + (["--allocator-model", "translated"] if self.heap else [])
+
+    def driver_run(self):
+        """`driver`'s `report(kind)`, which prints a panic, and `run()`, which runs the inputs from `next`."""
+        return ["fn report(kind: []const u8) noreturn {",
+                '    std.debug.print("FUZZ {d} panic {s}\\n", .{ next - 1, kind });', "    run();", "}", "",
+                "fn run() noreturn {", "    while (next < rows.len) {", "        const row = rows[next];",
+                "        next += 1;", "        const value = fuzz.entry(row[0], row[1]);",
+                '        std.debug.print("FUZZ {d} ok {d}\\n", .{ next - 1, value });', "    }",
+                "    std.process.exit(0);", "}"]
+
     def driver(self, module):
         """The native harness of an ext program: a root file that runs every input and prints one
         outcome line each. Its panic handler prints the safety check's name and goes on with the
@@ -2561,13 +2623,7 @@ class Renderer:
         rows = ", ".join(f".{{ {a}, {b} }}" for a, b in inputs_of(self.program))
         lines = ["// Generated by tests/roadmap/fuzz/zig_gen.py; do not edit.", 'const std = @import("std");',
                  f'const fuzz = @import("{module}.zig");', "", f"const rows = [_][2]u32{{ {rows} }};",
-                 "var next: usize = 0;", "",
-                 "fn report(kind: []const u8) noreturn {",
-                 '    std.debug.print("FUZZ {d} panic {s}\\n", .{ next - 1, kind });', "    run();", "}", "",
-                 "fn run() noreturn {", "    while (next < rows.len) {", "        const row = rows[next];",
-                 "        next += 1;", "        const value = fuzz.entry(row[0], row[1]);",
-                 '        std.debug.print("FUZZ {d} ok {d}\\n", .{ next - 1, value });', "    }",
-                 "    std.process.exit(0);", "}", "",
+                 "var next: usize = 0;", "", *self.driver_run(), "",
                  "fn begin(argv: anytype) noreturn {",
                  "    if (argv.len > 1) next = std.fmt.parseInt(usize, std.mem.span(argv[1]), 10) catch std.process.exit(2);",
                  '    std.debug.print("FUZZSTART {d}\\n", .{next});', "    run();", "}", "",
@@ -2728,6 +2784,8 @@ def lang_infer(e, name_type, shape):
         if tag == "pread":
             return pu_type(shape, e[2])
         return "bool" if tag == "uis" else "u8"  # msk
+    if tag == "tl":
+        return "u32"
     raise TypeError_("infer")
 
 
@@ -2759,6 +2817,12 @@ def lang_var_types(node, types, shape):
     elif tag == "sw_u" and len(node) == 3 and len(node[2]) == 3:
         for field, arm in zip("ab", node[2]):
             types[arm[0]] = shape["mu"][field]
+    elif tag == "par" and len(node) == 5:
+        types[node[1]] = "u32"
+        for task in node[4]:
+            types.update({name: ty for name, ty, _ in task["args"]})
+    elif tag in CONC_LOCALS or tag == "c_ptr":
+        types[node[1]] = node[2]
 
 
 def _breaks_to(node, label):
@@ -2821,6 +2885,8 @@ def lang_features(program):
 
 
 class LangGen(Gen):
+    rmw_orders, load_orders = RMW_ORDERS, LOAD_ORDERS  # the orderings a program draws from
+
     def draw_shape(self):
         shape = super().draw_shape()
         rng = self.rng
@@ -3127,7 +3193,7 @@ class LangGen(Gen):
         rng = self.rng
         target, name = rng.choice(targets), self.fresh("ar")
         ty = self.scope["muts"][target]
-        built = ["atomic_rmw", name, rng.choice(RMW_OPS), rng.choice(RMW_ORDERS), target, self.expr(ty, 2)]
+        built = ["atomic_rmw", name, rng.choice(RMW_OPS), rng.choice(self.rmw_orders), target, self.expr(ty, 2)]
         self.scope["vals"][name] = ty
         return built
 
@@ -3230,7 +3296,7 @@ class LangGen(Gen):
         if kind == "eint":
             return ["eint", self.eexpr(sub)]
         if kind == "aload":
-            return ["aload", rng.choice(self.atomic_targets(ty)), rng.choice(LOAD_ORDERS)]
+            return ["aload", rng.choice(self.atomic_targets(ty)), rng.choice(self.load_orders)]
         if kind == "vall":
             return ["vall", rng.choice(["And", "Or"]), rng.choice(["<", "==", "!=", ">="]), self.vexpr(sub),
                     self.vexpr(sub)]
@@ -4064,8 +4130,8 @@ class LangMachine(Machine):
 
 
 class LangRenderer(Renderer):
-    def __init__(self, program):
-        super().__init__(program)
+    def __init__(self, program, zig=None):
+        super().__init__(program, zig)
         self.arenas = []
 
         def walk(node):
@@ -4879,8 +4945,886 @@ class MemRenderer(LangRenderer):
         return super().lang_expr(e)
 
 
+# --- conc profile: threads ----------------------------------------------------------------
+#
+# `["par", x, [global, reverse, inline], cells, tasks]` declares the u32 `x`: `work` (or a task, one
+# level deep) fills a shared struct, spawns one thread per task, joins them all and folds the struct
+# into `x`. `global`: the struct is a global, not a local; `reverse`: the joins run in reverse order;
+# `inline`: the spawning thread runs the last task itself, beside the others.
+# A task is `{"args": [[name, type, expression]...], "body": [...], "ret": u32 expression}`: its
+# arguments are evaluated before the first spawn, and it sees only them, its locals and the cells. Its
+# value goes to its own item of the struct's `out`.
+#
+# No result depends on the schedule, by the form of every cell and its operations:
+# - `["rmw", c, type, group, wrapped, init]`: atomic updates of one commuting group (`RMW_GROUPS`),
+#   by `c_rmw` (`@atomicRmw`) or `c_cas` (a compare-exchange loop); no task sees an old value.
+# - `["lock", l, kind, [[g, type, group, init]...], pair]`: `c_lock` updates of the `g` under the lock,
+#   again of one commuting group each; `pair` is `[p, type, i, j]`, two variables that `g_pair` moves in
+#   opposite directions, so `c_obs` reads their constant sum under the lock (a torn read differs).
+# - `["pub", d, type, value, event]`: one task writes `d` once and publishes it by a release store of a
+#   flag; `c_sub` reads the flag and, if set, the difference of `d` and its known value (always 0). With
+#   `event`, `c_wait` of a later task waits for an event that is set after the write and reads `d`.
+#   A task waits only for tasks before it, so there is no deadlock.
+# - `["claim", k]`: the tasks that try `c_claim` compare-exchange `k`; exactly one of them wins.
+# - `["own", o, type, init]`: an array with one item per task; `c_ptr` is a task's pointer to its item.
+# Several tasks may panic on one input: the outcome is then any of their panics (`_Panic.also`).
+# `threadlocal var fuzz_tl` (`tl`, `tl_set`) is one variable per thread.
+
+
+def group_ops(ty, group):
+    """The compound assignments of a lock-guarded variable's group (`max`/`min` have none)."""
+    return {"add": ("+%=", "-%="), "xor": ("^=",), "or": ("|=",), "and": ("&=",)}.get(group, (group,))
+
+
+def rmw_value(ty, op, old, value):
+    """The new value of an `@atomicRmw` operation or a guarded update."""
+    return wrap(ty, {"Add": old + value, "Sub": old - value, "And": old & value, "Or": old | value,
+                     "Xor": old ^ value, "Max": max(old, value), "Min": min(old, value)}[op])
+
+
+GUARD_OPS = {"+%=": "Add", "-%=": "Sub", "^=": "Xor", "|=": "Or", "&=": "And", "max": "Max", "min": "Min"}
+
+
+def _contains(node, tags):
+    return any(_tagged(n, tags) for _, n in _nodes(node))
+
+
+def publications(tasks):
+    """The `pub` cells of a block that one of its tasks publishes (a top-level `c_pub`)."""
+    return {s[1] for task in tasks for s in task["body"] if s[0] == "c_pub"}
+
+
+def low_u32(ty, e):
+    """The expression `e` of type `ty` as the u32 of its low 32 bits (`Renderer.as_u32` as an AST)."""
+    if ty[0] == "i":
+        e, ty = ["conv", "bitcast", ty, f"u{bits(ty)}", e], f"u{bits(ty)}"
+    return e if ty == "u32" else ["conv", "trunc" if bits(ty) > 32 else "widen", ty, "u32", e]
+
+
+class ConcGen(LangGen):
+    def __init__(self, seed, profile):
+        super().__init__(seed, profile)
+        self.par = None  # the cells of the enclosing block while a task is generated
+        self.nest = 0
+        self.main = False  # generating `work` outside a task: globals and allocation are allowed
+        self.tame = self.rng.random() < 0.75
+        # Relaxed atomics in load-buffering shape are outside the model unless premise ORD-02 admits
+        # them (`--assume-no-lb`): half the programs use every ordering with it, half no relaxed read.
+        self.relaxed = self.rng.randrange(2)
+        if not self.relaxed:
+            self.rmw_orders, self.load_orders = ("acquire", "acq_rel", "seq_cst"), ("acquire", "seq_cst")
+        # Zig 0.14.1's AIR does not mark the address of a `threadlocal`, so the translator rejects one
+        # (docs/air-json.md, `runtime_nav_ptr`): half the programs have none.
+        self.tls = self.rng.randrange(2)
+
+    def program(self):
+        rng = self.rng
+        self.globals = [self.global_decl(k) for k in range(rng.randint(0, 2))]
+        shared, self.globals = self.globals, []  # only `work` sees the globals: another function may run in a thread
+        for k in range(rng.randint(0, 2)):
+            params = [[f"p{j}", rng.choice(["u32", "i32"])] for j in range(rng.randint(0, 2))]
+            self.funcs.append(self.function(f"f{k}", params, rng.random() < 0.4))
+        self.globals, self.main = shared, True
+        self.funcs.append(self.function("work", [["p0", "u32"], ["p1", "u32"]], False))
+        return {"seed": self.seed, "globals": self.globals, "funcs": self.funcs, "profile": self.profile,
+                "types": self.shape, "relaxed": self.relaxed}
+
+    def function(self, name, params, err):
+        if name != "work":
+            return super().function(name, params, err)
+        self.scope = {"vals": dict(params), "muts": {g["name"]: g["ty"] for g in self.globals}, "ptrs": {}, "unions": [],
+                      "arrays": [], "slices": {}, "opts": [], "structs": [], **self.extra_scope()}
+        self.err, self.loops, self.lblocks = False, [], []
+        rng, acc = self.rng, self.fresh("x")
+        body = [["let", acc, "u32", self.expr("u32", 2)]]
+        self.scope["muts"][acc] = "u32"
+        for k in range(rng.choice((1, 1, 2))):
+            body += [self.stmt(2, False, False) for _ in range(rng.randint(0, 2))]
+            body += self.nested(self.s_par(0, False, False), acc)
+        return {"name": name, "params": params, "err": err, "body": body,
+                "ret": ["bin", "^", self.expr("u32", 1), ["var", acc]]}
+
+    def nested(self, par, acc):
+        """The block and the statement that folds its value into `acc`, plain or in nested control flow."""
+        rng = self.rng
+        block, shape = [par, ["set", acc, rng.choice(["^=", "+%="]), ["var", par[1]]]], rng.random()
+        if shape > 0.45:
+            return block
+        del self.scope["vals"][par[1]]  # visible in its own block only
+        if shape < 0.15:
+            return [["while", self.fresh("lp"), 2, block]]
+        if shape < 0.3:
+            return [["if", self.expr("bool", 1), block, [["set", acc, "+%=", ["lit", "u32", 1]]]]]
+        return [["lblock", self.fresh("lb"), [["defer", [["set", acc, "+%=", ["lit", "u32", 3]]]], *block]]]
+
+    # A tame program's operations are guarded, so that most outcomes are values of a joined block; the
+    # other quarter of the programs also panics in its threads.
+    TAME_NONE = {"unwrap", "cunreach", "try", "optp_deref", "bfield", "sslice"}
+
+    def tamed(self, e):
+        """`e`, guarded, or None (the caller draws another form)."""
+        if not self.tame or e is None:
+            return e
+        tag = e[0]
+        if tag in self.TAME_NONE or tag == "conv" and e[1] == "intcast":
+            return None
+        if tag in ("div", "shift", "f2i"):
+            return e[:-1] + [True]
+        if tag == "arith":
+            return ["bin", e[1] + "%", e[3], e[4]]
+        if tag == "neg":
+            return ["bin", "-%", ["lit", e[1], 0], e[2]]
+        return [{"uindex": "index", "usindex": "sindex"}.get(tag, tag), *e[1:]]
+
+    def ext_expr(self, ty, depth):
+        return self.tamed(super().ext_expr(ty, depth))
+
+    def eexpr(self, depth):
+        built = super().eexpr(depth)
+        return built[:-1] + [True] if self.tame and built[0] == "efrom" else built
+
+    def s_unreach_if(self, depth, loop, in_defer):
+        return None if self.tame else super().s_unreach_if(depth, loop, in_defer)
+
+    def s_memcpy(self, depth, loop, in_defer):
+        return None if self.tame else super().s_memcpy(depth, loop, in_defer)
+
+    # Allocation goes through one global allocator, which is not thread-safe: `work` only.
+    def s_with_alloc(self, depth, loop, in_defer):
+        return super().s_with_alloc(depth, loop, in_defer) if self.main else None
+
+    def s_with_create(self, depth, loop, in_defer):
+        return super().s_with_create(depth, loop, in_defer) if self.main else None
+
+    def s_with_arena(self, depth, loop, in_defer):
+        return super().s_with_arena(depth, loop, in_defer) if self.main else None
+
+    def lang_kinds(self, depth):
+        kinds = super().lang_kinds(depth)
+        if self.par is not None:
+            kinds += ["conc"] * 30
+        return kinds + ["tl_set"] * self.sees_tl()
+
+    def sees_tl(self):
+        return self.tls and (self.main or self.par is not None)
+
+    def stmt(self, depth, loop, in_defer):
+        if in_defer and self.par is not None and self.rng.random() < 0.4:  # cleanup that other threads see
+            built = self.s_conc(depth, loop, True)
+            if built is not None:
+                return built
+        return super().stmt(depth, loop, in_defer)
+
+    def lang_expr(self, ty, depth):
+        if ty == "u32" and self.sees_tl() and self.rng.random() < 0.1:
+            return ["tl"]
+        return self.tamed(super().lang_expr(ty, depth))
+
+    def s_tl_set(self, depth, loop, in_defer):
+        return ["tl_set", self.rng.choice(["=", "+%="]), self.expr("u32", 2)]
+
+    def cells(self, *kinds):
+        return [c for c in self.par if c[0] in kinds]
+
+    def s_conc(self, depth, loop, in_defer):
+        cells = self.cells("rmw", "lock", "claim") if in_defer else self.par
+        if not cells:
+            return None
+        rng, cell = self.rng, self.rng.choice(cells)
+        kind, name = cell[:2]
+        if kind == "rmw":
+            op, order, e = rng.choice(RMW_GROUPS[cell[3]]), rng.choice(self.rmw_orders), self.expr(cell[2], 2)
+            if rng.random() < 0.7:
+                return ["c_rmw", name, op, order, e]
+            return ["c_cas", name, op, order, rng.randrange(2), e]
+        if kind == "lock":
+            return self.lock_stmt(cell, in_defer)
+        if kind == "claim":
+            return ["c_claim", name, rng.choice(["acq_rel", "seq_cst"])]
+        local = self.fresh("cl")
+        if kind == "own":
+            self.scope["ptrs"][local] = cell[2]
+            return ["c_ptr", local, cell[2], name]
+        # `c_wait` needs an event that an earlier task sets (`task`).
+        self.scope["vals"][local] = cell[2]
+        return ["c_wait" if name in self.waits and rng.random() < 0.7 else "c_sub", local, cell[2], name]
+
+    def lock_stmt(self, cell, in_defer, floor=0):
+        rng, (_, name, _, guarded, pair) = self.rng, cell
+        if pair and not in_defer and rng.random() < 0.4:
+            local = self.fresh("cl")
+            self.scope["vals"][local] = pair[1]
+            return ["c_obs", local, pair[1], name, rng.randrange(2)]
+        updates = []
+        for _ in range(rng.randint(1, 3)):
+            if pair and rng.random() < 0.4:
+                updates.append(["g_pair", pair[0], self.expr(pair[1], 1)])
+            elif guarded:
+                g, ty, group, _ = rng.choice(guarded)
+                updates.append(["g_set", g, rng.choice(group_ops(ty, group)), self.expr(ty, 1)])
+        # A second lock inside, always a later one of the block: one order for every thread.
+        later = self.cells("lock")
+        later = later[later.index(cell) + 1:]
+        if later and rng.random() < 0.3:
+            built = self.lock_stmt(rng.choice(later), True)
+            updates.insert(rng.randint(0, len(updates)), built)
+        return ["c_lock", name, rng.choice(["defer", "end"]), updates]
+
+    def new_cells(self):
+        rng, cells = self.rng, []
+        ints = self.shape["ints"] + ["u32", "i32", "u8", "u64"]
+        for _ in range(rng.randint(1, 4)):
+            kind = rng.choice(["rmw", "rmw", "lock", "lock", "pub", "claim", "own"])
+            name = self.fresh({"rmw": "ca", "lock": "cm", "pub": "cd", "claim": "ck", "own": "co"}[kind])
+            if kind == "rmw":
+                ty = rng.choice(ATOMIC_TYPES)
+                cells.append([kind, name, ty, rng.choice(sorted(RMW_GROUPS)), rng.randrange(2), self.expr(ty, 1)])
+            elif kind == "lock":
+                guarded = []
+                for _ in range(rng.randint(0, 2)):
+                    ty = rng.choice(ints)
+                    guarded.append([self.fresh("cg"), ty, rng.choice(sorted(RMW_GROUPS)), self.expr(ty, 1)])
+                ty = rng.choice(ints)
+                pair = [self.fresh("cp"), ty, self.expr(ty, 1), self.expr(ty, 1)] \
+                    if not guarded or rng.random() < 0.6 else None
+                cells.append([kind, name, rng.choice(LOCK_KINDS), guarded, pair])
+            elif kind == "pub":
+                ty = rng.choice(ints)
+                cells.append([kind, name, ty, self.expr(ty, 1), rng.randrange(2)])
+            elif kind == "own":
+                ty = rng.choice(ints)
+                cells.append([kind, name, ty, self.expr(ty, 1)])
+            else:
+                cells.append([kind, name])
+        return cells
+
+    def s_par(self, depth, loop, in_defer):
+        rng, name = self.rng, self.fresh("pr")
+        cells = self.new_cells()
+        count = rng.choice((1, 2, 2, 3)) if self.nest == 0 else rng.choice((1, 1, 2))
+        inline = int(count > 1 and rng.random() < 0.4 or rng.random() < 0.1)
+        args = [[[self.fresh("v"), ty, self.expr(ty, 2)] for ty in
+                 (rng.choice(["u32", "i32", *self.shape["ints"]]) for _ in range(rng.randint(0, 2)))]
+                for _ in range(count)]
+        published = {c[1]: rng.randrange(count) for c in cells if c[0] == "pub"}
+        saved = (self.scope, self.par, self.main, self.loops, self.lblocks, self.globals)
+        self.main, self.globals = False, []
+        self.nest += 1
+        tasks = []
+        for k in range(count):
+            self.par = cells
+            self.loops, self.lblocks = [], []
+            self.scope = {"vals": {n: ty for n, ty, _ in args[k]}, "muts": {}, "ptrs": {}, "unions": [], "arrays": [],
+                          "slices": {}, "opts": [], "structs": [], **self.extra_scope()}
+            self.waits = {c[1] for c in cells if c[0] == "pub" and c[4] and published[c[1]] < k}
+            tasks.append(self.task(args[k], [c for c in cells if c[0] == "pub" and published[c[1]] == k]))
+        self.nest -= 1
+        self.scope, self.par, self.main, self.loops, self.lblocks, self.globals = saved
+        self.scope["vals"][name] = "u32"
+        return ["par", name, [rng.randrange(2), rng.randrange(2), inline], cells, tasks]
+
+    def task(self, args, publishes):
+        rng, body = self.rng, []
+        for _ in range(rng.randint(1, 3)):
+            body.append(self.stmt(2 if rng.random() < 0.5 else 3, False, False))
+        observed = []  # what the task saw of the others goes into its value
+        for _ in range(rng.randint(1, 4)):
+            built = self.s_conc(2, False, False)
+            if built is None:
+                continue
+            body.append(built)
+            if built[0] in CONC_LOCALS:
+                observed.append(low_u32(built[2], ["var", built[1]]))
+            elif built[0] == "c_ptr":
+                body.append(["store", built[1], rng.choice(["=", "+%=", "+%="]), self.expr(built[2], 2)])
+        if self.nest == 1 and rng.random() < 0.12:
+            cells, waits = self.par, self.waits
+            built = self.s_par(3, False, False)
+            self.par, self.waits = cells, waits
+            body.append(built)
+            observed.append(["var", built[1]])
+        # An event must be set on every path: publish before the first statement that may return.
+        stop = next((k for k, s in enumerate(body) if _contains(s, ("return",))), len(body))
+        for cell in publishes:
+            body.insert(rng.randint(0, stop), ["c_pub", cell[1]])
+            stop += 1
+        ret = self.expr("u32", 2)
+        for e in observed + [["tl"]] * (self.tls and rng.randrange(2)):
+            ret = ["bin", "+%", ["bin", "*%", ret, ["lit", "u32", 31]], e]
+        return {"args": args, "body": body, "ret": ret}
+
+
+class ConcChecker(LangChecker):
+    def __init__(self, program):
+        super().__init__(program)
+        self.shared = self.globals
+        self.main, self.par, self.nest = False, None, 0
+        self._count(program["relaxed"], 0, 1)
+
+    def function(self, f):
+        self.main = f["name"] == "work"
+        self.globals = self.shared if self.main else {}  # another function may run in a thread
+        super().function(f)
+
+    def stmt(self, s, loop, in_defer):
+        tag = s[0]
+        if tag in EXT_STMT_TAGS and tag != "unreach_if" or tag == "with_arena":
+            if not self.main:
+                raise TypeError_("allocation outside work")
+        if in_defer and tag in ("c_rmw", "c_cas", "c_lock", "c_claim"):
+            self.in_defer = True
+            self.conc_stmt(s, -1)
+        else:
+            super().stmt(s, loop, in_defer)
+
+    def lang_stmt(self, s, loop):
+        if s[0] in CONC_STMT_TAGS:
+            self.conc_stmt(s, -1)
+        else:
+            super().lang_stmt(s, loop)
+
+    def thread_state(self):
+        if not self.main and self.par is None:
+            raise TypeError_("thread-local variable outside work and tasks")
+
+    def lang_expr(self, e, ty):
+        if e[0] != "tl":
+            super().lang_expr(e, ty)
+        elif len(e) != 1 or ty != "u32":
+            raise TypeError_("tl")
+        else:
+            self.thread_state()
+
+    def cell(self, name, kind):
+        if self.par is None or name not in self.par["cells"] or self.par["cells"][name][0] != kind:
+            raise TypeError_(f"{name} is not a {kind} cell")
+        return self.par["cells"][name]
+
+    def conc_stmt(self, s, held):
+        """A conc statement; `held`: the index of the innermost lock held (-1: none)."""
+        tag = s[0]
+        if tag == "par":
+            self.par_stmt(s)
+        elif tag == "tl_set":
+            self.thread_state()
+            self._op(s[1], "u32")
+            self.expr(s[2], "u32")
+        elif tag in ("c_rmw", "c_cas"):
+            cell = self.cell(s[1], "rmw")
+            if s[2] not in RMW_GROUPS[cell[3]] or s[3] not in RMW_ORDERS:
+                raise TypeError_("atomic update")
+            if tag == "c_cas":
+                self._count(s[4], 0, 1)
+            self.expr(s[-1], cell[2])
+        elif tag == "c_lock":
+            _, name, style, updates = s
+            _, _, _, guarded, pair = self.cell(name, "lock")
+            index = list(self.par["cells"]).index(name)
+            if index <= held:
+                raise TypeError_("lock order")
+            if style not in ("defer", "end"):
+                raise TypeError_("lock style")
+            for u in updates:
+                if u[0] == "c_lock":
+                    self.conc_stmt(u, index)
+                elif u[0] == "g_pair" and pair and u[1] == pair[0]:
+                    self.expr(u[2], pair[1])
+                elif u[0] == "g_set":
+                    _, ty, group, _ = next(g for g in guarded + [[u[1], None, None, None]] if g[0] == u[1])
+                    if ty is None or u[2] not in group_ops(ty, group):
+                        raise TypeError_("guarded update")
+                    self.expr(u[3], ty)
+                else:
+                    raise TypeError_("statement under a lock")
+        elif tag == "c_claim":
+            self.cell(s[1], "claim")
+            if s[2] not in ("acq_rel", "seq_cst"):
+                raise TypeError_("claim order")
+        elif tag == "c_pub":
+            self.cell(s[1], "pub")
+            if not any(s is top for top in self.par["body"]):
+                raise TypeError_("a nested publication")
+        elif tag == "c_obs":
+            _, name, ty, lock, shared = s
+            pair = self.cell(lock, "lock")[4]
+            self._count(shared, 0, 1)
+            if not pair or pair[1] != ty:
+                raise TypeError_("c_obs")
+            self._declare(name, ("val", ty))
+        elif tag in ("c_sub", "c_wait"):
+            _, name, ty, data = s
+            cell = self.cell(data, "pub")
+            if cell[2] != ty or data not in self.par["published"]:
+                raise TypeError_(tag)
+            if tag == "c_wait" and (not cell[4] or self.par["published"][data] >= self.par["index"]):
+                raise TypeError_("c_wait: no earlier task sets the event")
+            self._declare(name, ("val", ty))
+        elif tag == "c_ptr":
+            _, name, ty, own = s
+            if self.cell(own, "own")[2] != ty:
+                raise TypeError_("c_ptr")
+            self._declare(name, ("ptr", ty))
+        else:
+            raise TypeError_(f"{tag} outside a lock")
+
+    def par_cells(self, cells):
+        found = {}
+        for cell in cells:
+            kind, name = cell[:2]
+            self._unique(self.locals, name)
+            found[name] = cell
+            if kind == "rmw":
+                _, _, ty, group, wrapped, init = cell
+                if ty not in ATOMIC_TYPES or group not in RMW_GROUPS:
+                    raise TypeError_("rmw cell")
+                self._count(wrapped, 0, 1)
+                self.expr(init, ty)
+            elif kind == "lock":
+                _, _, how, guarded, pair = cell
+                if how not in LOCK_KINDS:
+                    raise TypeError_("lock kind")
+                for g, ty, group, init in guarded:
+                    self._unique(self.locals, g)
+                    if not self.int_ok(ty) or group not in RMW_GROUPS:
+                        raise TypeError_("guarded variable")
+                    self.expr(init, ty)
+                if pair is not None:
+                    self._unique(self.locals, pair[0])
+                    if not self.int_ok(pair[1]):
+                        raise TypeError_("guarded pair")
+                    self.expr(pair[2], pair[1])
+                    self.expr(pair[3], pair[1])
+            elif kind in ("pub", "own"):
+                if not self.int_ok(cell[2]):
+                    raise TypeError_(kind)
+                self.expr(cell[3], cell[2])
+                if kind == "pub":
+                    self._count(cell[4], 0, 1)
+            elif kind != "claim" or len(cell) != 2:
+                raise TypeError_("cell")
+        return found
+
+    def par_stmt(self, s):
+        _, name, opts, cells, tasks = s
+        if not self.main and self.nest != 1:
+            raise TypeError_("par outside work and its tasks")
+        if len(opts) != 3 or not 1 <= len(tasks) <= 4:
+            raise TypeError_("par")
+        for opt in opts:
+            self._count(opt, 0, 1)
+        found, published = self.par_cells(cells), {}
+        for k, task in enumerate(tasks):
+            for arg, ty, e in task["args"]:
+                if not self.int_ok(ty):
+                    raise TypeError_("task argument")
+                self.expr(e, ty)
+            for j, t in enumerate(task["body"]):
+                if t[0] == "c_pub":
+                    if t[1] in published or found[t[1]][4] and _contains(task["body"][:j], ("return",)):
+                        raise TypeError_("publication")
+                    published[t[1]] = k
+        if any(c[0] == "pub" and c[4] and c[1] not in published for c in cells):
+            raise TypeError_("an event that is never set")
+        keys = ("scopes", "globals", "loops", "lblocks", "par", "main", "nest", "in_defer")
+        saved = {key: getattr(self, key) for key in keys}
+        for k, task in enumerate(tasks):
+            self.scopes, self.globals, self.loops, self.lblocks = [{}], {}, [], []
+            self.main, self.nest, self.in_defer = False, saved["nest"] + 1, False
+            self.par = {"cells": found, "published": published, "index": k, "body": task["body"]}
+            for arg, ty, _ in task["args"]:
+                self._declare(arg, ("val", ty))
+            if _block_exits(task["body"]):
+                raise TypeError_("unreachable final return")
+            self.block(task["body"] + [["return", task["ret"]]], loop=False, in_defer=False)
+        for key, value in saved.items():
+            setattr(self, key, value)
+        self._declare(name, ("val", "u32"))
+
+
+class _Blocked(Exception):
+    """A task waits for an event that a panicking task did not set: the other panic is the outcome."""
+
+
+class ConcMachine(LangMachine):
+    """The reference runs the tasks one after the other. That is one schedule; every other one has the
+    same value (see the head of this section), or panics in one of the tasks that panic here."""
+
+    def __init__(self, program, fuel=200000, zig=None):
+        super().__init__(program, fuel, zig)
+        self.tl, self.cells, self.index = [TL_INIT], None, 0
+
+    def lang_expr(self, e, env):
+        return self.tl[0] if e[0] == "tl" else super().lang_expr(e, env)
+
+    def lang_stmt(self, s, env):
+        tag = s[0]
+        if tag not in CONC_STMT_TAGS:
+            super().lang_stmt(s, env)
+        elif tag == "par":
+            env[-1][s[1]] = [self.par_stmt(s, env)]
+        elif tag == "tl_set":
+            self.assign(self.tl, s[1], "u32", lambda: self.expr(s[2], env))
+        elif tag in ("c_rmw", "c_cas"):
+            cell = self.cells[s[1]]
+            cell["v"] = rmw_value(cell["ty"], s[2], cell["v"], self.expr(s[-1], env))
+        elif tag == "c_lock":
+            for u in s[3]:
+                if u[0] == "c_lock":
+                    self.lang_stmt(u, env)
+                    continue
+                cell, value = self.cells[u[1]], self.expr(u[-1], env)
+                if u[0] == "g_set":
+                    cell["v"] = rmw_value(cell["ty"], GUARD_OPS[u[2]], cell["v"], value)
+                else:
+                    cell["v"] = [wrap(cell["ty"], cell["v"][0] + value), wrap(cell["ty"], cell["v"][1] - value)]
+        elif tag == "c_claim":
+            self.cells[s[1]]["v"] = 1
+        elif tag == "c_pub":
+            self.cells[s[1]]["set"] = True
+        elif tag == "c_obs":
+            cell = self.cells[self.cells[s[3]]["pair"]]
+            env[-1][s[1]] = [wrap(s[2], sum(cell["v"]))]
+        elif tag == "c_sub":
+            env[-1][s[1]] = [0]
+        elif tag == "c_wait":
+            if not self.cells[s[3]]["set"]:
+                raise _Blocked()
+            env[-1][s[1]] = [self.cells[s[3]]["v"]]
+        elif tag == "c_ptr":
+            env[-1][s[1]] = [self.cells[s[3]]["v"][self.index]]
+
+    def par_stmt(self, s, env):
+        _, _, opts, declared, tasks = s
+        cells = {}
+        for cell in declared:
+            kind, name = cell[:2]
+            if kind == "rmw":
+                cells[name] = {"ty": cell[2], "v": self.expr(cell[5], env)}
+            elif kind == "lock":
+                for g, ty, _, init in cell[3]:
+                    cells[g] = {"ty": ty, "v": self.expr(init, env)}
+                pair = cell[4]
+                cells[name] = {"pair": pair and pair[0]}
+                if pair:
+                    cells[pair[0]] = {"ty": pair[1], "v": [self.expr(pair[2], env), self.expr(pair[3], env)]}
+            elif kind == "pub":
+                cells[name] = {"ty": cell[2], "v": self.expr(cell[3], env), "set": False}
+            elif kind == "own":
+                value = self.expr(cell[3], env)
+                cells[name] = {"ty": cell[2], "v": [[value] for _ in tasks]}
+            else:
+                cells[name] = {"v": 0}
+        args = [{n: [self.expr(e, env)] for n, _, e in task["args"]} for task in tasks]
+        saved, panics, out = (self.cells, self.index, self.tl), [], []
+        for k, task in enumerate(tasks):
+            # The spawning thread runs an inline task: its thread-local variable is that thread's.
+            self.cells, self.index = cells, k
+            self.tl = saved[2] if opts[2] and k == len(tasks) - 1 else [TL_INIT]
+            try:
+                self.block(task["body"] + [["return", task["ret"]]], [args[k]])
+            except _Return as r:
+                out.append(r.value)
+            except _Panic as panic:
+                panics.append(panic)
+            except _Blocked:
+                pass
+        self.cells, self.index, self.tl = saved
+        if panics:
+            first = next((p for p in panics if isinstance(p, _Illegal)), panics[0])
+            first.also = sorted({k for p in panics for k in [p.kind, *p.also]} - {first.kind})
+            raise first
+        mix = 0
+        for ty, value in [("u32", v) for v in out] + self.fold(declared, cells, publications(tasks)):
+            mix = wrap("u32", mix * 31 + value % (1 << bits(ty)))
+        return mix
+
+    @staticmethod
+    def fold(declared, cells, published):
+        """The final `(type, value)`s of the cells in the order `ConcRenderer.fold` reads them."""
+        found = []
+        for cell in declared:
+            kind, name = cell[:2]
+            if kind == "lock":
+                found += [(ty, cells[g]["v"]) for g, ty, _, _ in cell[3]]
+                if cell[4]:
+                    found += [(cell[4][1], v) for v in cells[cell[4][0]]["v"]]
+            elif kind == "claim":  # the claimed word and the number of winners
+                found += [("u32", cells[name]["v"])] * 2
+            elif kind == "own":
+                found += [(cell[2], item[0]) for item in cells[name]["v"]]
+            elif kind == "rmw":
+                found.append((cell[2], cells[name]["v"]))
+            elif name in published:  # its task may have returned before the write
+                found.append((cell[2], cells[name]["v"] if cells[name]["set"] else 0))
+        return found
+
+
+class ConcRenderer(LangRenderer):
+    """A `par` becomes a struct type, one function per task (`th_<x>_<k>_body` computes the task's value,
+    `th_<x>_<k>`, the thread's function, stores it) and a block expression. Tasks reach the struct
+    through a pointer only (Zig 0.15 loads a whole local struct to read one of its fields)."""
+
+    def __init__(self, program, zig=None):
+        super().__init__(program, zig)
+        # Zig 0.16 moved the blocking primitives of `std.Thread` to `std.Io`.
+        self.io = zig is None or tuple(int(k) for k in zig.split(".")) >= (0, 16)
+        self.decls, self.owner = [], []  # declarations of the functions' blocks; the enclosing blocks
+        pars = [node for _, node in _nodes(program) if _tagged(node, ("par",)) and len(node) == 5]
+        kinds = {cell[0] if cell[0] != "lock" else cell[2] for par in pars for cell in par[3]
+                 if cell[0] != "pub" or cell[4]}
+        self.needs_io = self.io and bool(kinds & {"mutex", "rw", "sem", "pub"})
+        self.spins = "spin" in kinds
+        self.tl = _contains(program["funcs"], ("tl", "tl_set"))
+
+    def lang_source(self):
+        return super().lang_source() + ([f"threadlocal var fuzz_tl: u32 = {TL_INIT};", ""] if self.tl else [])
+
+    def io_arg(self):
+        """The `std.Io` in scope: `work`'s parameter, or the enclosing block's field."""
+        return f"s_{self.owner[-1]}.io" if self.owner else "io"
+
+    def function(self, f):
+        self.decls = []
+        lines = super().function(f)
+        if f["name"] == "work" and self.needs_io:
+            lines[0] = lines[0].replace("fn work(", "fn work(io: std.Io, ")
+        return lines + self.decls
+
+    def entry(self):
+        lines = super().entry()
+        if self.needs_io:
+            lines = [line.replace("work(a, b)", "work(io, a, b)") for line in lines]
+            lines[0] = "pub fn entry(io: std.Io, a: u32, b: u32) u32 {"
+        return lines[:1] + [f"    fuzz_tl = {TL_INIT};"] * self.tl + lines[1:]
+
+    def std_filters(self):
+        locks = CONC_FILTERS if self.io else LEGACY_CONC_FILTERS
+        return list(dict.fromkeys(super().std_filters() + locks))
+
+    def translate_args(self, module):
+        return super().translate_args(module) + ["--assume-no-lb"] * self.program["relaxed"]
+
+    def driver_run(self):
+        """Every input runs `NATIVE_REPEATS` times, each time under the OS scheduler's own interleaving,
+        and must give one value (`varies` is no outcome of any reference). A panic ends the process
+        (`FUZZSTOP`; `harness` goes on with the next input in a new one): the other threads are still
+        running or blocked, and the first panic of several is the outcome."""
+        call = f"fuzz.entry({'threaded.io(), ' * self.needs_io}row[0], row[1])"
+        return ["var reported: bool = false;", *["var threaded: std.Io.Threaded = undefined;"] * self.needs_io, "",
+                "fn report(kind: []const u8) noreturn {",
+                "    if (@atomicRmw(bool, &reported, .Xchg, true, .seq_cst)) while (true) std.atomic.spinLoopHint();",
+                '    std.debug.print("FUZZ {d} panic {s}\\nFUZZSTOP\\n", .{ next - 1, kind });',
+                "    std.process.exit(0);", "}", "",
+                "fn run() noreturn {",
+                *["    threaded = .init(std.heap.page_allocator, .{});"] * self.needs_io,
+                "    while (next < rows.len) {", "        const row = rows[next];", "        next += 1;",
+                f"        const value = {call};",
+                f"        const same = for (1..{NATIVE_REPEATS}) |_| {{",
+                f"            if ({call} != value) break false;", "        } else true;",
+                '        std.debug.print("FUZZ {d} {s} {d}\\n", .{ next - 1, if (same) "ok" else "varies", value });',
+                "    }", "    std.process.exit(0);", "}"]
+
+    def lang_expr(self, e):
+        return "fuzz_tl" if e[0] == "tl" else super().lang_expr(e)
+
+    # Locks and events: the field's type and initial value, and the calls on `place`.
+    def lock_field(self, kind):
+        if kind == "spin":
+            return "u32 = 0"
+        if self.io:
+            return {"mutex": "std.Io.Mutex = .init", "rw": "std.Io.RwLock = .init",
+                    "sem": "std.Io.Semaphore = .{ .permits = 1 }", "event": "std.Io.Event = .unset"}[kind]
+        return {"mutex": "std.Thread.Mutex = .{}", "rw": "std.Thread.RwLock = .{}",
+                "sem": "std.Thread.Semaphore = .{ .permits = 1 }", "event": "std.Thread.ResetEvent = .{}"}[kind]
+
+    def lock_call(self, kind, place, take, shared=False):
+        if kind == "spin":
+            return f"while (@atomicRmw(u32, &{place}, .Xchg, 1, .acquire) != 0) std.atomic.spinLoopHint();" if take \
+                else f"@atomicStore(u32, &{place}, 0, .release);"
+        read = "Shared" if kind == "rw" and shared else ""
+        name = {"mutex": ("lock", "unlock"), "rw": (f"lock{read}", f"unlock{read}"), "sem": ("wait", "post"),
+                "event": ("wait", "set")}[kind][0 if take else 1]
+        return f"{place}.{name}{'Uncancelable' if self.io and take else ''}({self.io_arg() if self.io else ''});"
+
+    def apply(self, op, place, value):
+        """The value after an `@atomicRmw` operation of the group on `place`."""
+        if op in ("Max", "Min"):
+            return f"@{op.lower()}({place}, {value})"
+        return f"{place} {dict(Add='+%', Sub='-%', And='&', Or='|', Xor='^')[op]} {value}"
+
+    def locked(self, s, pad):
+        """The lines of a `c_lock` (a block of its own)."""
+        _, name, style, updates = s
+        kind, place = self.cells[name][2], f"s_{self.owner[-1]}"
+        release = self.lock_call(kind, f"{place}.{name}", False)
+        lines = [f"{pad}{{", f"{pad}    {self.lock_call(kind, f'{place}.{name}', True)}"]
+        lines += [f"{pad}    defer {release}"] if style == "defer" else []
+        for u in updates:
+            if u[0] == "c_lock":
+                lines += self.locked(u, pad + "    ")
+            elif u[0] == "g_pair":
+                self.blocks += 1
+                step = f"gp{self.blocks}_"
+                pair = f"{place}.{u[1]}"
+                lines += [f"{pad}    const {step}: {self.cells[name][4][1]} = {self.expr(u[2])};",
+                          f"{pad}    {pair}[0] +%= {step};", f"{pad}    {pair}[1] -%= {step};"]
+            else:
+                _, g, op, e = u
+                target = f"{place}.{g}"
+                lines.append(f"{pad}    {target} = {self.apply(GUARD_OPS[op], target, self.expr(e))};"
+                             if op in ("max", "min") else f"{pad}    {target} {op} {self.expr(e)};")
+        return lines + ([] if style == "defer" else [f"{pad}    {release}"]) + [f"{pad}}}"]
+
+    def lang_stmt(self, s, indent, refs):
+        tag = s[0]
+        if tag not in CONC_STMT_TAGS:
+            return super().lang_stmt(s, indent, refs)
+        pad = "    " * indent
+        if tag == "par":
+            return self.par_stmt(s, indent, refs)
+        if tag == "tl_set":
+            return [f"{pad}fuzz_tl {s[1]} {self.expr(s[2])};"]
+        if tag == "c_lock":
+            return self.locked(s, pad)
+        shared = f"s_{self.owner[-1]}"
+        cell = self.cells[s[3] if tag in CONC_LOCALS or tag == "c_ptr" else s[1]]
+        place = f"{shared}.{cell[1]}"
+        if tag == "c_rmw":
+            _, _, op, order, e = s
+            if cell[4]:
+                return [f"{pad}_ = {place}.fetch{op}({self.expr(e)}, .{order});"]
+            return [f"{pad}_ = @atomicRmw({cell[2]}, &{place}, .{op}, {self.expr(e)}, .{order});"]
+        if tag == "c_cas":
+            _, _, op, order, weak, e = s
+            ty, load = cell[2], "monotonic" if self.program["relaxed"] else "acquire"
+            self.blocks += 1
+            old, step, strength = f"co{self.blocks}_", f"cs{self.blocks}_", "Weak" if weak else "Strong"
+            new = self.apply(op, old, step)
+            exchange = f"{place}.cmpxchg{strength}({old}, {new}, .{order}, .{load})" if cell[4] else \
+                f"@cmpxchg{strength}({ty}, &{place}, {old}, {new}, .{order}, .{load})"
+            read = f"{place}.load(.{load})" if cell[4] else f"@atomicLoad({ty}, &{place}, .{load})"
+            return [f"{pad}{{", f"{pad}    const {step}: {ty} = {self.expr(e)};", f"{pad}    var {old}: {ty} = {read};",
+                    f"{pad}    while ({exchange}) |now_| {old} = now_;", f"{pad}}}"]
+        if tag == "c_claim":
+            return [f"{pad}if (@cmpxchgStrong(u32, &{place}, 0, 1, .{s[2]}, .acquire) == null) "
+                    f"_ = @atomicRmw(u32, &{place}_w, .Add, 1, .{'monotonic' if self.program['relaxed'] else 'acq_rel'});"]
+        if tag == "c_pub":
+            lines = [f"{pad}{place} = {place}_v;", f"{pad}@atomicStore(u32, &{place}_f, 1, .release);"]
+            return lines + ([f"{pad}{self.lock_call('event', place + '_e', False)}"] if cell[4] else [])
+        if tag == "c_ptr":
+            return self.addr_decl(pad, s[1], f"&{place}[{self.index[-1]}]", refs)
+        if tag == "c_sub":
+            init = f"if (@atomicLoad(u32, &{place}_f, .acquire) == 1) {place} -% {place}_v else 0"
+        else:
+            self.blocks += 1
+            label = f"blk{self.blocks}"
+            kind, target = ("event", place + "_e") if tag == "c_wait" else (cell[2], place)
+            shared_read = tag == "c_obs" and bool(s[4])
+            value = place if tag == "c_wait" else f"{shared}.{cell[4][0]}[0] +% {shared}.{cell[4][0]}[1]"
+            release = "" if tag == "c_wait" else f"defer {self.lock_call(kind, target, False, shared_read)} "
+            init = f"{label}: {{ {self.lock_call(kind, target, True, shared_read)} {release}break :{label} {value}; }}"
+        return self.decl(pad, s[1], s[2], init, refs)
+
+    def par_fields(self, cells, tasks):
+        """The struct's fields: `(name, type and default, initial value or None for the default)`."""
+        fields = [("io", "std.Io", self.io_arg())] if self.needs_io else []
+        for cell in cells:
+            kind, name = cell[:2]
+            if kind == "rmw":
+                _, _, ty, _, wrapped, init = cell
+                fields.append((name, f"std.atomic.Value({ty})", f".init({self.expr(init)})") if wrapped
+                              else (name, ty, self.expr(init)))
+            elif kind == "lock":
+                fields.append((name, self.lock_field(cell[2]), None))
+                fields += [(g, ty, self.expr(init)) for g, ty, _, init in cell[3]]
+                if cell[4]:
+                    pair, ty, i, j = cell[4]
+                    fields.append((pair, f"[2]{ty}", f".{{ {self.expr(i)}, {self.expr(j)} }}"))
+            elif kind == "pub":
+                fields += [(name, f"{cell[2]} = 0", None), (f"{name}_v", cell[2], self.expr(cell[3])),
+                           (f"{name}_f", "u32 = 0", None)]
+                fields += [(f"{name}_e", self.lock_field("event"), None)] if cell[4] else []
+            elif kind == "own":
+                fields.append((name, f"[{len(tasks)}]{cell[2]}", f"@splat({self.expr(cell[3])})"))
+            else:
+                fields += [(name, "u32 = 0", None), (f"{name}_w", "u32 = 0", None)]
+        return fields + [("out", f"[{len(tasks)}]u32", "undefined")]
+
+    def fold(self, par, cells, tasks):
+        """Reads of everything the tasks left in the struct, `ConcMachine.fold`'s values in its order."""
+        place = f"s_{par}"
+        published = publications(tasks)
+        reads = [("u32", f"{place}.out[{k}]") for k in range(len(tasks))]
+        for cell in cells:
+            kind, name = cell[:2]
+            if kind == "lock":
+                reads += [(ty, f"{place}.{g}") for g, ty, _, _ in cell[3]]
+                if cell[4]:
+                    reads += [(cell[4][1], f"{place}.{cell[4][0]}[{k}]") for k in (0, 1)]
+            elif kind == "claim":
+                reads += [("u32", f"{place}.{name}"), ("u32", f"{place}.{name}_w")]
+            elif kind == "own":
+                reads += [(cell[2], f"{place}.{name}[{k}]") for k in range(len(tasks))]
+            elif kind == "rmw":
+                reads.append((cell[2], f"{place}.{name}.load(.acquire)" if cell[4] else f"{place}.{name}"))
+            elif name in published:
+                reads.append((cell[2], f"{place}.{name}"))
+        return reads
+
+    def par_stmt(self, s, indent, refs):
+        _, name, (shared, reverse, inline), cells, tasks = s
+        pad, place = "    " * (indent + 1), f"s_{name}"
+        fields = self.par_fields(cells, tasks)
+        self.decls += [f"const Sh_{name} = struct {{"] + [f"    {f}: {ty}," for f, ty, _ in fields] + ["};"]
+        init = ", ".join(f".{f} = {value}" for f, _, value in fields if value is not None)
+        self.blocks += 1
+        label = f"blk{self.blocks}"
+        body = [f"{pad}var sh_{name}: Sh_{name} = .{{ {init} }};", f"{pad}const {place} = &sh_{name};"]
+        if shared:
+            self.decls.append(f"var fuzz_{name}: Sh_{name} = undefined;")
+            body = [f"{pad}var {place}: *Sh_{name} = &fuzz_{name};", f"{pad}_ = &{place};", f"{pad}{place}.* = .{{ {init} }};"]
+        # Run-time locals: a comptime-known item of the argument tuple is a `comptime` field, which has no
+        # storage and which the translator rejects (docs/aggregate-casts.md).
+        calls = []
+        for k, task in enumerate(tasks):
+            for arg, ty, e in task["args"]:
+                body += [f"{pad}var {arg}_: {ty} = {self.expr(e)};", f"{pad}_ = &{arg}_;"]
+            calls.append(", ".join([place] + [f"{arg}_" for arg, _, _ in task["args"]]))
+        spawned = range(len(tasks) - inline)
+        for k in spawned:
+            body.append(f"{pad}const h{k}_{name} = std.Thread.spawn(.{{}}, th_{name}_{k}, .{{ {calls[k]} }}) catch unreachable;")
+        if inline:
+            body.append(f"{pad}th_{name}_{len(tasks) - 1}({calls[-1]});")
+        body += [f"{pad}h{k}_{name}.join();" for k in (reversed(spawned) if reverse else spawned)]
+        body.append(f"{pad}var mix_{name}: u32 = 0;")
+        body += [f"{pad}mix_{name} = mix_{name} *% 31 +% {self.as_u32(ty, read)};" for ty, read in self.fold(name, cells, tasks)]
+        self.task_decls(name, cells, tasks, refs)
+        lines = [f"{'    ' * indent}const {name}: u32 = {label}: {{", *body, f"{pad}break :{label} mix_{name};",
+                 f"{'    ' * indent}}};"]
+        return lines + ([] if self._uses(name, refs) else [f"{'    ' * indent}_ = {name};"])
+
+    def task_decls(self, name, cells, tasks, refs):
+        saved = getattr(self, "cells", None), getattr(self, "index", [])
+        self.owner.append(name)
+        self.cells = {cell[1]: cell for cell in cells}
+        for k, task in enumerate(tasks):
+            self.index = saved[1] + [k]
+            params = "".join(f", {arg}: {ty}" for arg, ty, _ in task["args"])
+            names = "".join(f", {arg}" for arg, _, _ in task["args"])
+            body = [f"    _ = {arg};" for arg, _, _ in task["args"] if not self._uses(arg, refs)]
+            body += self.block(task["body"], 1, refs) + [f"    return {self.expr(task['ret'])};"]
+            if not any(re.search(rf"\bs_{name}\b", line) for line in body):
+                body.insert(0, f"    _ = s_{name};")
+            self.decls += [f"fn th_{name}_{k}_body(s_{name}: *Sh_{name}{params}) u32 {{", *body, "}",
+                           f"fn th_{name}_{k}(s_{name}: *Sh_{name}{params}) void {{",
+                           f"    s_{name}.out[{k}] = th_{name}_{k}_body(s_{name}{names});", "}"]
+        self.owner.pop()
+        self.cells, self.index = saved
+
+
 def module_name(program):
-    return f"fuzz_{ {'wide': 'w', 'ext': 'e', 'lang': 'l', 'mem': 'm'}.get(program.get('profile', 'core'), 's')}{program['seed']}"
+    letter = {"wide": "w", "ext": "e", "lang": "l", "mem": "m", "conc": "c"}.get(program.get("profile", "core"), "s")
+    return f"fuzz_{letter}{program['seed']}"
 
 
 class ProfileClasses(NamedTuple):
@@ -4892,20 +5836,42 @@ class ProfileClasses(NamedTuple):
 
 # The classes of a profile; every other profile uses the base ones.
 PROFILE_CLASSES = {"lang": ProfileClasses(LangGen, LangChecker, LangMachine, LangRenderer),
-                   "mem": ProfileClasses(MemGen, MemChecker, MemMachine, MemRenderer)}
+                   "mem": ProfileClasses(MemGen, MemChecker, MemMachine, MemRenderer),
+                   "conc": ProfileClasses(ConcGen, ConcChecker, ConcMachine, ConcRenderer)}
 
 
 def profile_classes(profile):
     return PROFILE_CLASSES.get(profile, ProfileClasses(Gen, Checker, Machine, Renderer))
 
 
-def _renderer(program):
-    return profile_classes(program.get("profile")).renderer(program)
+def _renderer(program, zig=None):
+    return profile_classes(program.get("profile")).renderer(program, zig)
 
 
 def render(program, module=None):
     module = module or module_name(program)
     return _renderer(program).source(module, evaluate(program))
+
+
+def conc_features(program):
+    found = set()
+    for _, node in _nodes(program["funcs"]):
+        if _tagged(node, ("par",)) and len(node) == 5:
+            _, _, (shared, _, inline), cells, tasks = node
+            if len(tasks) > inline:
+                found.add("spawn")
+            found |= {feature for feature, on in (("inline_task", inline), ("shared_global", shared),
+                                                  ("nested_spawn", _contains([t["body"] for t in tasks], ("par",)))) if on}
+            locks = [cell for cell in cells if cell[0] == "lock"]
+            found |= {{"mutex": "mutex", "rw": "rwlock", "sem": "semaphore", "spin": "spinlock"}[cell[2]] for cell in locks}
+            if any(cell[4] for cell in locks):
+                found.add("lock_pair")
+        for feature, tags in (("atomic_cell", ("c_rmw",)), ("cas_loop", ("c_cas",)), ("publish", ("c_pub",)),
+                              ("event", ("c_wait",)), ("claim", ("c_claim",)), ("own_slot", ("c_ptr",)),
+                              ("threadlocal", ("tl", "tl_set"))):
+            if _tagged(node, tags):
+                found.add(feature)
+    return found
 
 
 def features(program):
@@ -4964,6 +5930,8 @@ def features(program):
 
     if any(nested(f["body"], 0) for f in program["funcs"]):
         found.add("nested_control")
+    if program.get("profile") == "conc":  # its inherited lang families are optional: the conc list only
+        return (found | conc_features(program)) & set(CONC_FEATURES)
     return found
 
 
@@ -5017,6 +5985,70 @@ def _substitute(node, replace):
     return node
 
 
+def _without_cells(node, names):
+    """Copy of a `par`'s tasks without the statements on the cells `names`; a local that read one is 0."""
+    if isinstance(node, dict):
+        return {key: _without_cells(child, names) for key, child in node.items()}
+    if not isinstance(node, list):
+        return node
+    kept = []
+    for child in node:
+        if _tagged(child, CONC_LOCALS | {"c_ptr"}) and child[3] in names:
+            if child[0] != "c_ptr":
+                kept.append(["let", child[1], child[2], ["lit", child[2], 0]])
+        elif not (_tagged(child, CONC_STMT_TAGS - {"par", "tl_set"} - CONC_LOCALS) and child[1] in names):
+            kept.append(_without_cells(child, names))
+    return kept
+
+
+def conc_candidates(program):
+    """Reductions of the threads of a conc program: a block, nesting level, task, cell, guarded variable or
+    task argument less, and the simplest options."""
+    if program["relaxed"]:
+        yield {**program, "relaxed": 0}
+    for path, node in list(_nodes(program)):
+        if not (_tagged(node, ("par",)) and len(node) == 5):
+            continue
+        _, name, opts, cells, tasks = node
+        yield _set(program, path, ["let", name, "u32", ["lit", "u32", 0]])
+        for task in tasks:  # a nested block in the place of this one
+            for _, inner in _nodes(task["body"]):
+                if _tagged(inner, ("par",)) and len(inner) == 5:
+                    yield _set(program, path, ["par", name, *inner[2:]])
+        for k in range(len(tasks)):
+            rest = tasks[:k] + tasks[k + 1:]
+            yield _set(program, path, ["par", name, opts, cells, rest])
+            # Without the task's publications, nobody can read or wait for them.
+            gone = publications([tasks[k]])
+            yield _set(program, path, ["par", name, opts, [c for c in cells if c[1] not in gone],
+                                       _without_cells(rest, gone)])
+        for k, cell in enumerate(cells):
+            yield _set(program, path, ["par", name, opts, cells[:k] + cells[k + 1:], _without_cells(tasks, {cell[1]})])
+            if cell[0] != "lock":
+                continue
+            for j, guarded in enumerate(cell[3]):
+                less = [*cell[:3], cell[3][:j] + cell[3][j + 1:], cell[4]]
+                yield _set(program, path, ["par", name, opts, cells[:k] + [less] + cells[k + 1:],
+                                           _without_cells(tasks, {guarded[0]})])
+            if cell[4]:
+                yield _set(program, path + (3, k, 4), None)
+        for k, opt in enumerate(opts):
+            if opt:
+                yield _set(program, path + (2, k), 0)
+        for k, task in enumerate(tasks):
+            for j, (arg, ty, _) in enumerate(task["args"]):
+                less = _substitute(task, lambda n: ["lit", ty, 0] if n == ["var", arg] else None)
+                less["args"] = task["args"][:j] + task["args"][j + 1:]
+                yield _set(program, path + (4, k), less)
+    for path, node in list(_nodes(program)):
+        if _tagged(node, ("c_lock",)) and len(node) == 4 and node[2] == "defer":
+            yield _set(program, path + (2,), "end")
+        if _tagged(node, CONC_LOCALS):
+            yield _set(program, path, ["let", node[1], node[2], ["lit", node[2], 0]])
+        if _tagged(node, ("rmw", "c_cas", "pub")) and len(node) > 4 and node[4] == 1:
+            yield _set(program, path + (4,), 0)
+
+
 def candidates(program):
     """Single-step reductions, largest first. Each is checked by the caller."""
     funcs = program["funcs"]
@@ -5039,6 +6071,10 @@ def candidates(program):
             continue
         for k, s in enumerate(block):
             yield _set(program, path, block[:k] + block[k + 1:])
+            if s[0] == "let":  # with its reads, whose replacement alone may be longer
+                literal = ["lit", s[2], False if s[2] == "bool" else 0]
+                yield _set(program, path, block[:k] + _substitute(block[k + 1:],
+                                                                  lambda n: literal if n == ["var", s[1]] else None))
             # Splice a nested block in place of its compound statement.
             inner = []
             if s[0] == "if":
@@ -5066,6 +6102,8 @@ def candidates(program):
                 yield _set(program, path + (k, 3), [])
             if s[0] == "if_opt" and s[4]:
                 yield _set(program, path + (k, 4), [])
+    if program.get("profile") == "conc":
+        yield from conc_candidates(program)
     var_types = _var_types(program)
     for path, node in list(_nodes(program)):
         if not (path and _tagged(node, EXPR_TAGS)):
@@ -5100,13 +6138,15 @@ def size(program):
     return (len(text), text)
 
 
-def shrink(program, still_fails, budget=5000):
+def shrink(program, still_fails, budget=5000, seconds=None):
     """Greedy fixpoint over `candidates`: keep a strictly smaller, well-typed failing program.
 
     The result is 1-minimal with respect to `candidates`: no single reduction both typechecks
-    and still fails.
+    and still fails. With fewer than the needed probes (`budget`) or `seconds`, it is the smallest
+    failing program found so far.
     """
     assert typecheck(program), "shrink needs a well-typed program"
+    deadline = None if seconds is None else time.monotonic() + seconds
     calls = 0
     current = program
     progress = True
@@ -5116,6 +6156,8 @@ def shrink(program, still_fails, budget=5000):
         for candidate in candidates(current):
             if size(candidate) >= current_size or not typecheck(candidate):
                 continue
+            if deadline is not None and time.monotonic() >= deadline:
+                return current
             calls += 1
             if still_fails(candidate):
                 current = candidate
@@ -5162,24 +6204,44 @@ def cmd_light(args):
     return 0
 
 
-def write_case(program, out, zig=None):
-    """The case files of `program`; its reference outcomes follow Zig `zig`'s safety checks."""
+def prune_source(source):
+    """The rendered Zig source without the top-level declarations that `entry` does not reach (the
+    renderer writes every profile helper): a shrunk program's source is the reproducer to read."""
+    chunks = []  # (declared name or None, lines); a declaration ends at `}`/`};` or on its own line
+    open_ = False
+    for line in source.split("\n"):
+        if open_:
+            chunks[-1][1].append(line)
+            open_ = line not in ("}", "};")
+        elif line:
+            name = re.match(r"(?:threadlocal )?(?:const|var|fn) (\w+)", line)
+            chunks.append((name and name[1], [line]))
+            open_ = line.endswith("{")
+    declared = {name: "\n".join(lines) for name, lines in chunks if name}
+    used, pending = set(), [line for name, lines in chunks if not name for line in lines]
+    while pending:
+        for name in set(re.findall(r"\w+", pending.pop())) & declared.keys() - used:
+            used.add(name)
+            pending.append(declared[name])
+    return "\n".join("\n".join(lines) for name, lines in chunks if not name or name in used) + "\n"
+
+
+def write_case(program, out, zig=None, prune=False):
+    """The case files of `program`; its reference outcomes follow Zig `zig`'s safety checks.
+    `prune`: the source without unused declarations (`prune_source`)."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     module = module_name(program)
     expected = evaluate(program, zig)
-    renderer = _renderer(program)
-    (out / f"{module}.zig").write_text(renderer.source(module, expected))
+    renderer = _renderer(program, zig)
+    source = renderer.source(module, expected)
+    (out / f"{module}.zig").write_text(prune_source(source) if prune else source)
     (out / "program.json").write_text(json.dumps(program, indent=1) + "\n")
     case = {"module": module, "inputs": inputs_of(program), "expected": expected}
     if is_ext(program):
-        # The native harness, and what the translation needs beyond the module's own functions: the
-        # translated allocator's code (docs/allocator-model.md) when the program allocates.
+        # The native harness, and what the translation needs beyond the module's own functions.
         (out / "driver.zig").write_text(renderer.driver(module))
-        arena = "," + ARENA_FILTERS.get(zig, "heap.ArenaAllocator") if renderer.arena else ""
-        case["translate_args"] = ["--filter", f"{module}.,heap.FixedBufferAllocator{arena},mem.,math.,debug.assert",
-                                  "--closure", f"{module}.*", "--allocator-model", "translated"] \
-            if renderer.heap else []
+        case["translate_args"] = renderer.translate_args(module)
     (out / "expected.json").write_text(json.dumps(case) + "\n")
     return out / f"{module}.zig"
 
@@ -5208,14 +6270,21 @@ def cmd_recorded(args):
 
 def lean_checks(gen_text, namespace, expected):
     """#guard lines comparing the translated `entry` with the reference results."""
-    head = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : "
-    memory, pure = head + "Zig.MemM" in gen_text, head + "Zig.Result" in gen_text
-    # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). The program has
-    # one thread, so every schedule oracle must give the same outcome: it runs under two.
-    conc = head + "Zig.ConcM Tgt" in gen_text
-    if not (memory or pure or conc):
+    # The locks of a conc program take a `std.Io` argument, or before 0.16 reach the OS environment.
+    entry = re.search(r"^def entry (\[Zig\.Os\.HasEnv\] )?(\(p0 : Zig\.Io\) )?(?:\(p\d : BitVec 32\) ){2}"
+                      r": Zig\.(MemM|Result|ConcM Tgt) ", gen_text, re.M)
+    if not entry:
         raise ValueError("translated file has no entry (BitVec 32) (BitVec 32) definition")
+    environment, io, monad = entry.groups()
+    memory = monad == "MemM"
+    # An atomic op makes a function concurrent (`Zig.ConcM`, run by the scheduler). A program with one
+    # thread has the same outcome under every schedule oracle: it runs under two. One that spawns
+    # (it has a `dispatch`) runs under `MODEL_SCHEDULES`, and `verify` sees every distinct outcome.
+    conc = monad == "ConcM Tgt"
+    threads = re.search(r"^def dispatch (?:\[Zig\.Os\.HasEnv\] )?: Tgt", gen_text, re.M)
     lines = ["", f"namespace {namespace}.FuzzCheck"]
+    if environment:
+        lines.append("private instance : Zig.Os.HasEnv := ⟨Zig.Os.Env.example⟩")
     ext = any(isinstance(outcome, dict) for outcome in expected)
     if ext:
         # One outcome line per input, compared by `lean-verify` (a `#guard` would not show the value).
@@ -5230,10 +6299,21 @@ def lean_checks(gen_text, namespace, expected):
             raise ValueError("a concurrent entry is compared by outcome lines (ext and lang profiles only)")
         lines += [f"private def sched (o : Nat → Nat) (m : Zig.ConcM {namespace}.Tgt (BitVec 32)) : "
                   "Zig.Result (BitVec 32) :=",
-                  f"  (Zig.Sched.run ⟨.any, .available⟩ (fun t => nomatch t) 100000 o m ({namespace}.mem0 .fresh)).map"
-                  " (·.1)"]
+                  f"  (Zig.Sched.run ⟨.any, .available⟩ {f'{namespace}.dispatch' if threads else '(fun t => nomatch t)'}"
+                  f" 100000 o m ({namespace}.mem0 .fresh)).map (·.1)"]
+        if threads:
+            # Schedule `k` holds each pseudo-random choice for 1, 2, 5 or 16 steps: long runs of one
+            # thread as well as fine interleavings. A constant oracle could spin for ever.
+            lines += ["private def oracle (k n : Nat) : Nat :=",
+                      "  (mixHash (hash k) (hash (n / [1, 2, 5, 16][k % 4]!))).toNat >>> 7"]
     for k, ((a, b), value) in enumerate(zip(EXT_INPUTS if ext else INPUTS, expected)):
-        call = f"({namespace}.entry {a}#32 {b}#32)"
+        call = f"({namespace}.entry {'{} ' if io else ''}{a}#32 {b}#32)"
+        if threads:
+            lines += [f"#eval match ((List.range {MODEL_SCHEDULES}).map fun s => outcome (sched (oracle s) {call})).eraseDups with",
+                      "  | [] => pure ()",
+                      f'  | first :: others => do IO.println s!"FUZZ {k} {{first}}"; '
+                      f'for other in others do IO.println s!"FUZZALT {k} {{other}}"']
+            continue
         if conc:
             lines += [f'#eval IO.println s!"FUZZ {k} {{outcome (sched (fun _ => 0) {call})}}"',
                       f'#eval IO.println s!"FUZZALT {k} {{outcome (sched (fun n => n * 7 + 3) {call})}}"']
@@ -5276,6 +6356,17 @@ CONTROL_BUGS = {
                              "a union's tag is stored over its payload", "mem"),
     "extern-byte-off-by-one": (r"\(·\.elem 1 \((\d+) : BitVec 64\)\)", lambda m: f"(·.elem 1 ({int(m[1]) + 1} : BitVec 64))",
                                "a constant byte index of an extern union member is the next byte", "mem"),
+    # The synchronization of the threads: dropped, it is a data race under some schedule (`.illegal`).
+    "atomic-add-is-sub": (r"\bZig\.atomicRmwC Zig\.RmwOp\.add\b", "Zig.atomicRmwC Zig.RmwOp.sub",
+                          "an atomic addition subtracts", "conc"),
+    "publish-relaxed": (r"\bZig\.atomicStoreC Zig\.AtomicOrder\.release\b", "Zig.atomicStoreC Zig.AtomicOrder.relaxed",
+                        "a release store does not publish the writes before it", "conc"),
+    # `std.Io.Mutex` takes a free lock with `cmpxchg`, `std.Thread.Mutex` (before 0.16) with `fetchOr`.
+    "lock-relaxed": (r"\b(Zig\.(?:cmpxchgAsC|atomicRmwC Zig\.RmwOp\.or false)) Zig\.AtomicOrder\.acquire\b",
+                     r"\1 Zig.AtomicOrder.relaxed", "taking a free mutex does not acquire what its last owner wrote", "conc"),
+    "join-dropped": (r"\bZig\.joinC \w+", "pure ()", "a join does not wait for the thread", "conc"),
+    "threadlocal-shared": (r"\bZig\.tlsPtr (\d+)", r"pure (⟨some \1, 0⟩ : Zig.Ptr)",
+                           "every thread uses the main thread's instance of a threadlocal variable", "conc"),
 }
 
 
@@ -5347,6 +6438,31 @@ def mem_control_program():
     return program
 
 
+def conc_control_program():
+    """A fixed conc program: two threads that share an atomic sum, a mutex with a variable and a pair, a
+    published variable and a thread-local one, each of which decides the value."""
+    lit, var = (lambda v: ["lit", "u32", v]), (lambda name: ["var", name])
+    cells = [["rmw", "ca1", "u32", "add", 0, lit(5)],
+             ["lock", "cm2", "mutex", [["cg3", "u32", "add", lit(1)]], ["cp4", "u32", lit(100), lit(11)]],
+             ["pub", "cd5", "u32", lit(77), 0]]
+    first = {"args": [["v6", "u32", var("p0")]], "ret": ["tl"],
+             "body": [["c_rmw", "ca1", "Add", "acq_rel", var("v6")],
+                      ["c_lock", "cm2", "defer", [["g_set", "cg3", "+%=", var("v6")], ["g_pair", "cp4", lit(3)]]],
+                      ["c_pub", "cd5"], ["tl_set", "+%=", var("v6")]]}
+    second = {"args": [["v7", "u32", var("p1")]],
+              "body": [["c_rmw", "ca1", "Add", "seq_cst", lit(7)], ["c_sub", "cl8", "u32", "cd5"],
+                       ["c_lock", "cm2", "end", [["g_set", "cg3", "+%=", var("v7")]]],
+                       ["c_obs", "cl9", "u32", "cm2", 0], ["tl_set", "+%=", lit(9)]],
+              "ret": ["bin", "+%", ["tl"], ["bin", "+%", var("cl8"), var("cl9")]]}
+    types = {key: ty for key, ty in mem_control_program()["types"].items() if key not in MEM_SHAPE_KEYS}
+    program = {"seed": 0, "globals": [], "profile": "conc", "relaxed": 0, "types": types,
+               "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False,
+                          "body": [["par", "pr10", [0, 0, 0], cells, [first, second]]], "ret": var("pr10")}]}
+    error = typecheck_error(program)
+    assert error is None, error
+    return program
+
+
 def seed_bug(gen_text, name):
     """The translated file with the seeded model bug `name`; it must change the file."""
     pattern, replacement = CONTROL_BUGS[name][:2]
@@ -5356,7 +6472,7 @@ def seed_bug(gen_text, name):
     return mutated
 
 
-CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program}
+CONTROL_PROGRAMS = {"ext": control_program, "mem": mem_control_program, "conc": conc_control_program}
 
 
 def cmd_control(args):
@@ -5379,9 +6495,12 @@ def panic_policy():
 
 def harness_line(line):
     """`(kind, value, rest)` of one harness output line: `FUZZ`/`FUZZALT <input> <outcome>`,
-    `FUZZSTART <input>` and `FUZZEXIT <status>` (the status stays text: a signal is negative);
+    `FUZZSTART <input>`, `FUZZEXIT <status>` (the status stays text: a signal is negative) and
+    `FUZZSTOP` (the process ended itself after the panic it just printed);
     `(None, None, None)` for any other line."""
     parts = line.split(" ", 2)
+    if parts == ["FUZZSTOP"]:
+        return "FUZZSTOP", None, ""
     if len(parts) == 3 and parts[0] in ("FUZZ", "FUZZALT") and parts[1].isdigit():
         return parts[0], int(parts[1]), parts[2].strip()
     if len(parts) == 2 and parts[0] == "FUZZSTART" and parts[1].isdigit():
@@ -5403,18 +6522,22 @@ def verify(expected, text, side):
     <input>`, and one that ended early gets a `FUZZEXIT <status>` line. Such a run crashed at the
     first input from its start without an outcome line, which must be unchecked illegal behaviour;
     the next run starts after it, so every other input still has its own native outcome. A run
-    that ended before its start marker is a mismatch: it ran no input."""
+    that ended before its start marker is a mismatch: it ran no input. A conc program's harness ends
+    itself after a panic (`FUZZSTOP`), whose thread cannot go on with the next input.
+
+    With `"also"` (several threads of a conc program panic) each of those checks is an outcome too."""
     policy = panic_policy()
     got, alternative, crashed = {}, {}, set()
     cursor, running, started = 0, False, False
     errors = []
     for kind, value, rest in map(harness_line, text.splitlines()):
-        if side != "native" and kind in ("FUZZSTART", "FUZZEXIT"):
+        if side != "native" and kind in ("FUZZSTART", "FUZZEXIT", "FUZZSTOP"):
             errors.append(f"error: unexpected {kind} in {side} output")
             continue
-        if kind in ("FUZZ", "FUZZALT"):
-            outcomes = got if kind == "FUZZ" else alternative
-            if value in outcomes or value >= len(expected):
+        if kind == "FUZZALT" and side != "native" and value < len(expected):
+            alternative.setdefault(value, []).append(rest)
+        elif kind in ("FUZZ", "FUZZALT"):
+            if value in got or value >= len(expected):
                 errors.append(f"error: {side} unexpected {kind} input {value}")
                 continue
             if side == "native":
@@ -5422,7 +6545,11 @@ def verify(expected, text, side):
                     errors.append(f"error: native outcome {value} outside the expected run at {cursor}")
                     continue
                 cursor += 1
-            outcomes[value] = rest
+            got[value] = rest
+        elif kind == "FUZZSTOP":
+            if not running or not got.get(cursor - 1, "").startswith("panic "):
+                errors.append("error: the native harness stopped without a panic")
+            running = False
         elif kind == "FUZZSTART":
             if running or value != cursor or value >= len(expected):
                 errors.append(f"error: unexpected native harness start at {value}, expected {cursor}")
@@ -5441,9 +6568,6 @@ def verify(expected, text, side):
             running = False
     if side == "native" and not started:
         errors.append("error: native harness printed no start marker (FUZZSTART)")
-    # A single-threaded concurrent entry: another schedule oracle must not change an outcome.
-    errors += [f"error: {side} input {k}: the schedule changed the outcome: {got.get(k)} and {v}"
-               for k, v in sorted(alternative.items()) if got.get(k) != v]
     for k, outcome in enumerate(expected):
         if k in crashed:
             continue
@@ -5455,12 +6579,15 @@ def verify(expected, text, side):
             want = ["fail Zig.Error.illegal"]
         elif "ok" in outcome:
             want = [f"ok {outcome['ok']}"]
-        elif side == "native":
-            want = [f"panic {outcome['panic']}"]
         else:
-            want = [f"fail Zig.Error.{policy[outcome['panic']]}"]
+            want = []
+        panics = ([outcome["panic"]] if "panic" in outcome else []) + outcome.get("also", [])
+        want += [f"panic {p}" if side == "native" else f"fail Zig.Error.{policy[p]}" for p in panics]
         if side == "lean" and outcome.get("nan"):
             want.append("fail Zig.Error.unspecified")
+        # Another schedule must not change an outcome, except for which of several threads panics first.
+        errors += [f"error: {side} input {k}: the schedule changed the outcome: {got.get(k)} and {v}"
+                   for v in alternative.get(k, []) if got.get(k) != v and ("ok" in outcome or v not in want)]
         if got.get(k) not in want:
             errors.append(f"error: {side} input {k}: expected {want[0]}, got {got.get(k, 'no outcome line')}")
     return errors
@@ -5473,14 +6600,24 @@ def run_harness(command, count, not_started=(126, 127)):
     A run that ends early (a crash at unchecked illegal behaviour, Zig 0.14.1's `@intFromFloat`)
     loses a last line the crash cut short and gets a `FUZZEXIT <status>` line, and the
     harness is started again after the input it crashed at, so every later input is still run.
-    `command` gets the first input as its last argument."""
-    text, first = "", 0
+    `command` gets the first input as its last argument. A harness that ended itself after a panic
+    (`FUZZSTOP`) is started again after that input. All runs together may take `HARNESS_TIMEOUT`
+    seconds; then the harness is killed (a deadlock) and counts as ended with status 124."""
+    text, first, deadline = "", 0, time.monotonic() + HARNESS_TIMEOUT
     while first < count:
-        proc = subprocess.run([*command, str(first)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False)
+        try:
+            proc = subprocess.run([*command, str(first)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, check=False,
+                                  timeout=max(deadline - time.monotonic(), 1))
+        except subprocess.TimeoutExpired as late:
+            run = (late.stderr or b"").decode(errors="replace")
+            return text + run[:run.rfind("\n") + 1] + "FUZZEXIT 124\n"
         run = proc.stderr.decode(errors="replace")
         if proc.returncode == 0:
             text += run
-            break
+            if not run.endswith("FUZZSTOP\n"):
+                break
+            first = max((k for kind, k, _ in map(harness_line, run.splitlines()) if kind == "FUZZ"), default=count) + 1
+            continue
         if proc.returncode in not_started:
             return None
         # A crash may cut the last line short (`FUZZ 1 o`): only whole lines are outcomes.
@@ -5516,7 +6653,7 @@ def cmd_shrink(args):
 
     def fails(candidate):
         with tempfile.TemporaryDirectory(prefix="air2lean-q01-zig-") as tmp:
-            write_case(candidate, tmp, args.zig_version)
+            write_case(candidate, tmp, args.zig_version, prune=True)
             command = args.command.replace("{dir}", shlex.quote(tmp))
             # Exit 1 means "reproduces" (check.sh --reproduces); a kill, a usage error or a signal is not.
             return subprocess.run(command, shell=True, check=False).returncode == 1
@@ -5524,8 +6661,8 @@ def cmd_shrink(args):
     if not fails(program):
         print("the program does not fail; nothing to shrink")
         return 1
-    reduced = shrink(program, fails, budget=args.budget)
-    write_case(reduced, args.out, args.zig_version)
+    reduced = shrink(program, fails, args.budget, args.seconds)
+    write_case(reduced, args.out, args.zig_version, prune=True)
     print(f"shrunk {size(program)[0]} -> {size(reduced)[0]} bytes of AST: {args.out}")
     return 0
 
@@ -5560,11 +6697,13 @@ def main(argv=None):
     control = sub.add_parser("control", help="list the seeded model bugs, or write the control case to OUT_DIR")
     control.add_argument("out", nargs="?")
     control.add_argument("--profile", choices=sorted(CONTROL_PROGRAMS), default="ext",
-                         help="the control program: ext (every profile's operations) or mem (unions in memory)")
+                         help="the control program: ext (every profile's operations), mem (unions in memory) or "
+                              "conc (threads)")
     shrink_ = sub.add_parser("shrink", parents=[zig_version])
     shrink_.add_argument("program")
     shrink_.add_argument("--command", required=True, help="shell command; {dir} is the case directory")
-    shrink_.add_argument("--budget", type=int, default=2000)
+    shrink_.add_argument("--budget", type=int, default=2000, help="probes at most (default 2000)")
+    shrink_.add_argument("--seconds", type=float, help="start no probe after this time (default: no limit)")
     shrink_.add_argument("out")
     verify_ = sub.add_parser("verify", help="compare an ext case's FUZZ outcome lines with expected.json")
     verify_.add_argument("side", choices=("native", "lean"))

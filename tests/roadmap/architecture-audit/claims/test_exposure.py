@@ -129,21 +129,21 @@ def lean_case(name):
         nonzero = claims.check_goal({'theorem': 'AuditClaims.asm_divmod_nonzero', 'strength': strength,
                                      'domain': 'scoped: b != 0'}, THEOREMS, definition=definition, heads=HEADS,
                                     generated=claims.generated_definitions(NODES, {module}), nodes=NODES)
-        carried = nonzero['status'] == 'accepted' and 'ASM-07' in (nonzero['premises'] or ())
+        carried = nonzero['status'] == 'accepted' and 'ASM-07/x86_64' in (nonzero['premises'] or ())
         exposed = exposed or not carried
         detail += f'; nonzero: claims={nonzero["status"]} premises={nonzero["premises"]} ({nonzero["reason"]})'
     return exposed, detail
 
 
 def spoofed_total_head():
-    """A contract that defines its own `Zig.Full.FTotalTriple := True` cannot be audited next to the
+    """A contract that defines its own `Zig.FTotalTriple := True` cannot be audited next to the
     registered head that the extractor imports: the name clashes and the audit errors."""
     shadow = SNAPSHOT['shadow_audit']
     return shadow['status'] == 'pass', f'Shadow audit status={shadow["status"]} name_clash={shadow["name_clash"]}'
 
 
 def spoofed_registered_head():
-    """`Zig.Full.FTTotalTriple` (another defining module) is a registered head too: the extractor
+    """`Zig.FTTotalTriple` (another defining module) is a registered head too: the extractor
     imports it, so a contract's same-named declaration cannot be audited next to it (name clash)."""
     shadow = SNAPSHOT['shadow_within_audit']
     return shadow['status'] == 'pass', f'ShadowWithin audit status={shadow["status"]} name_clash={shadow["name_clash"]}'

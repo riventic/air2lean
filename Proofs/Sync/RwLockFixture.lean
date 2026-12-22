@@ -1,4 +1,4 @@
-import Proofs.RwRead.Code
+import Proofs.Sync.RwRead.Code
 import Proofs.Sync.IoRwLock
 import ZigLean.Conc.RunResult
 
@@ -16,9 +16,9 @@ second` is 0, 11 or 22 (`snapshotPair_spec`). No schedule gives an error (`rwLoc
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the reader/writer lock's contract (`RwLockImpl`). It is stated once, over the programs' code
-structure `RwReadCode` (`Proofs/RwRead/Code.lean`: the walks of `writer`, `readShared` and both
+structure `RwReadCode` (`Proofs/Sync/RwRead/Code.lean`: the walks of `writer`, `readShared` and both
 `main`s and the results, for every translation and every implementation of the contract; the
-protocol, its start, its thread steps and `main`'s end are `Proofs/RwRead/`). This file has no
+protocol, its start, its thread steps and `main`'s end are `Proofs/Sync/RwRead/`). This file has no
 walk: it gives the programs' generated code as an instance (`code`: this translation's names,
 its generated exit matches, the lock's start value, its code equations, and its `Io.RwLock` as
 `Sync.ioRwLock`), and the theorems are the structure's results at it.

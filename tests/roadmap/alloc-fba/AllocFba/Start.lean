@@ -1,7 +1,7 @@
 import AllocFba.Client
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # The strength example: the FBA client from the program's start
@@ -18,7 +18,7 @@ slice, none in 0.16.0 and 0.17.1) stay a frame (`run_init_stack_claims_prefix`),
 text holds for every version.
 -/
 
-open Zig Zig.Full Zig.Witness Zig.Full.FAssn AllocFba AllocFba.Gen AllocFba.FBA
+open Zig Zig.Witness Zig.FAssn AllocFba AllocFba.Gen AllocFba.FBA
 
 namespace AllocFba.Client
 
@@ -77,18 +77,19 @@ theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤
   simp only [globals, gclaims, stackStart, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, vtBytes_size,
     Array.size_replicate, List.size_toArray, sep_ex_eq, sep_ex_eq_right]
-  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Full.sep_emp_eq, Nat.zero_lt_one]
+  simp only [Nat.reduceLT, ↓reduceIte, true_implies, Zig.sep_emp_eq, Nat.zero_lt_one]
   refine FTotalTriple.ex fun a0 => FTotalTriple.ex fun a1 => FTotalTriple.ex fun a2 =>
     FTotalTriple.ex fun a3 => FTotalTriple.ex fun a4 => FTotalTriple.ex fun a5 => ?_
   -- the address facts first; the buffer's and the vtable's parts next to each other
-  refine FTotalTriple.pre (P := ⟪a5 % 8 = 0⟫ ⋆ (⟪a4 % 1 = 0⟫ ⋆ (⟪a3 % 1 = 0⟫ ⋆ (⟪a2 % 1 = 0⟫ ⋆
-      (⟪a1 % 1 = 0⟫ ⋆ (⟪a0 % 1 = 0⟫ ⋆
+  refine FTotalTriple.pre (P := ⟪0 < a5 ∧ a5 % 8 = 0⟫ ⋆ (⟪0 < a4 ∧ a4 % 1 = 0⟫ ⋆
+      (⟪0 < a3 ∧ a3 % 1 = 0⟫ ⋆ (⟪0 < a2 ∧ a2 % 1 = 0⟫ ⋆ (⟪0 < a1 ∧ a1 % 1 = 0⟫ ⋆
+      (⟪0 < a0 ∧ a0 % 1 = 0⟫ ⋆
       ((up (bytesAt bufp a0 16 .global (Array.replicate 16 .undef)) ⋆ bext 0 16 .global) ⋆
         (up (bytesAt vtp a5 32 .constGlobal vtBytes) ⋆
           (bclaim 0 0 16 ⋆ (cur 0 ⋆ (sp 0 S 0 ⋆ (known 0 a0 ⋆ (known 5 a5 ⋆
             (bext 5 32 .constGlobal ⋆ (bclaim 5 0 32 ⋆ (unmetered ⋆ fnBlocks a1 a2 a3 a4))))))))))))))))
     ?_ fun _ h => ac_cast h (by simp only [fnBlocks, bufp, vtp]; ac_rfl)
-  refine FTotalTriple.lift fun h5 => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ =>
+  refine FTotalTriple.lift fun ⟨_, h5⟩ => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ =>
     FTotalTriple.lift fun _ => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ => ?_
   refine FTotalTriple.eupd (EUpd.frame (buffer_parts a0)) ?_
   refine FTotalTriple.eupd (EUpd.frameL (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)

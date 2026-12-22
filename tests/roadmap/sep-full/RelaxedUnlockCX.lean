@@ -1,17 +1,17 @@
 import ZigLean.Conc.RunInv
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Init
-import ZigLean.Sep.Full.ThreadFacts
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.Mutex
-import ZigLean.Sep.Full.Local
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Init
+import ZigLean.Sep.Thread.ThreadFacts
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Sync.Mutex
+import ZigLean.Sep.Mem.Local
 
 /-!
 # A relaxed `unlock` fails the mutex contract (engine ledger #mutex-impl-relaxed-witness)
 
 The retired `Conc/Spec/MutexToy.relaxed_not_spec` showed that the legacy `MutexSpec` rejects a
 spin mutex whose `unlock` writes with `monotonic`. This is the same for the mutex contract of the
-full-state logic, `MutexImpl.unlock_wp` (`ZigLean/Sep/Full/Mutex.lean`).
+full-state logic, `MutexImpl.unlock_wp` (`ZigLean/Sep/Sync/Mutex.lean`).
 
 `relaxedUnlock` is `Io.Mutex.unlock` (`IoMutexCode.unlockOf`: `xchg(unlocked)`, then the futex
 wake at `contended`) with the swap `relaxed` (Zig's `monotonic`) instead of `release`.
@@ -42,7 +42,7 @@ build-guard after the changed module build:
 
 namespace Zig.RelaxedUnlockCX
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 /-! ## The run -/
 
@@ -143,7 +143,7 @@ theorem fits : L.Fits (FPrim.empty _) P (fun _ _ _ => True) (fun _ => True) :=
   FLock.Fits.ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h) (fun _ h => h)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R L fun _ => resR_unshared)
+    (.of_R fun _ => resR_unshared)
 
 /-- `Io.Mutex`'s states of the word. -/
 def st : LockWord.States (BitVec 32) where
@@ -203,7 +203,7 @@ theorem start_owned : ∃ (own : ThreadId → Res) (rW rL rP : Res), FOwned own 
   obtain ⟨rR, hR, hRO, hh⟩ := ho.part ht
   have hp : (globals [] ⋆ plain) (plainOwn 0) := by
     change (emp ⋆ plain) (plainOwn 0)
-    exact Full.sep_comm ((Full.sep_emp (P := plain) (r := plainOwn 0)).mpr
+    exact Zig.sep_comm ((Zig.sep_emp (P := plain) (r := plainOwn 0)).mpr
       (by rw [plainOwn_zero]; exact plain_intro))
   have hcm : m00.FConc := ⟨by rw [ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩
   have hx := setup_spec m00 (plainOwn 0) _ (hh.addCurF (ho.part_noCur hR)) hp hcm (ho.owns 0 ht)
@@ -339,7 +339,8 @@ theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
   intro H
   obtain ⟨rP, hi0⟩ := start_inv
   -- 1. thread 0 takes the lock: `cmpxchg(0 → 1)` with acquire
-  have hcas := FLock.wp_casOn fits st rfl (s := ()) (t := 0) (G := G0 rP) (m := mF) (n := 2 + 1)
+  have hcas := FLock.wp_casOn fits st rfl (.inl rfl) (s := ()) (t := 0) (G := G0 rP) (m := mF)
+    (n := 2 + 1)
     (g := G0 rP 0) rfl trivial trivial (by rw [upd_same]; exact hi0)
     (Q := fun r G₁ m' _ => r.1 = none → m'.current = 0 ∧
       ∃ rL, P.inv (upd G₁ 0 (L.set (G0 rP 0) .holds rL)) m')

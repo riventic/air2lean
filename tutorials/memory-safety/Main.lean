@@ -49,7 +49,7 @@ README.md lists the premises and limits.
 
 namespace MemorySafety
 
-open Zig Zig.Full Zig.Full.FAssn Lists.Open Lists.Alloc Lists.Client
+open Zig Zig.FAssn Lists.Open Lists.Alloc Lists.Client
 
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
   (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (env e) fns) ctx I)
@@ -77,7 +77,7 @@ theorem buildThenFree_memory_safe (xs : List (BitVec 32)) (n : Nat) (m : Mem) (r
   · trivial
   · exact t
   · obtain ⟨r', hh', hq, hs'⟩ := t
-    obtain ⟨he, hq⟩ := Full.sep_lift.mp hq
+    obtain ⟨he, hq⟩ := Zig.sep_lift.mp hq
     exact ⟨he, r', hh', hq, hs'⟩
 
 /-- **No use after free, no double free, no invalid free**: the run never throws `.illegal`

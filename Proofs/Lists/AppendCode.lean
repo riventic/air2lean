@@ -1,14 +1,14 @@
 import Proofs.Lists.Growth
-import ZigLean.Sep.Full.Wrappers
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Fields
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Fields
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # `ArrayListUnmanaged(u32).append` for every translation and every allocator
@@ -66,7 +66,7 @@ versions); `Growth.Code.step` is its rule for `fsym`.
 
 namespace Lists.ArrayList
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open Lists.Append (Growth)
 
 /-! ## Items -/
@@ -75,12 +75,14 @@ open Lists.Append (Growth)
 def ItemsOk (bs : Array Byte) (xs : List (BitVec 32)) : Prop :=
   ∀ i (hi : i < xs.length), bs.extract (4 * i) (4 * i + 4) = Enc.encode xs[i]
 
-theorem ItemsOk.of_length {bs : Array Byte} {xs : List (BitVec 32)} (h : xs.length = 0) :
+/-! What the postconditions say of a buffer's items after a step: `fsym`'s pure lemmas. -/
+
+@[fsym] theorem ItemsOk.of_length {bs : Array Byte} {xs : List (BitVec 32)} (h : xs.length = 0) :
     ItemsOk bs xs :=
   fun _ hi => absurd hi (by omega)
 
 /-- A buffer that keeps the prefix of `bs` keeps its items. -/
-theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk bs xs)
     (hk : keepsPrefix bs bs') (h1 : 4 * xs.length ≤ bs.size) (h2 : 4 * xs.length ≤ bs'.size) :
     ItemsOk bs' xs := by
   intro i hi
@@ -92,7 +94,7 @@ theorem ItemsOk.keep {bs bs' : Array Byte} {xs : List (BitVec 32)} (h : ItemsOk 
   rw [e1, e2, hk]
 
 /-- The first `m` bytes of `bs` copied to the front of `bn` keep the items. -/
-theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h : ItemsOk bs xs)
     (h1 : 4 * xs.length ≤ m) (h2 : m ≤ bs.size) (h3 : m ≤ bn.size) :
     ItemsOk (writeBytes bn 0 (bs.extract 0 m)) xs := by
   intro i hi
@@ -101,7 +103,7 @@ theorem ItemsOk.copy {bs bn : Array Byte} {xs : List (BitVec 32)} {m : Nat} (h :
   congr 1 <;> omega
 
 /-- `v` stored after the items is the last item. -/
-theorem ItemsOk.push {bs : Array Byte} {xs : List (BitVec 32)} (v : BitVec 32) (h : ItemsOk bs xs)
+@[fsym] theorem ItemsOk.push {bs : Array Byte} {xs : List (BitVec 32)} (v : BitVec 32) (h : ItemsOk bs xs)
     (hs : 4 * xs.length + 4 ≤ bs.size) {o : Nat} (ho : o = 4 * xs.length) :
     ItemsOk (writeBytes bs o (Enc.encode v)) (xs ++ [v]) := by
   subst ho
@@ -425,8 +427,8 @@ theorem append_cap_spec (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32) (c : N
     · exact C.zero ctx vtp fns I e φ p ptr len cap xs v hcap hlen hle hfit h
     · exact C.pos ctx vtp fns I e φ p ptr len cap xs v hlen hle hc4 hcap hfit h
   · obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
-    obtain ⟨hf, h5⟩ := Full.sep_lift.mp h5
-    exact ⟨ptr, len, cap, Full.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
+    obtain ⟨hf, h5⟩ := Zig.sep_lift.mp h5
+    exact ⟨ptr, len, cap, Zig.sep_lift.mpr ⟨hf, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3,
       r₅, r₆, hd'', rfl, h5, h6⟩⟩
 
 omit C ctx e in
@@ -473,9 +475,9 @@ theorem append_bounded (p : Ptr) (xs : List (BitVec 32)) (v : BitVec 32)
         around_mono vtp fns I φ (fun _ h => Hdr.bounded_of_cap C.hdr I φ C.growth hc h) h)
     fun _ h => ?_
   obtain ⟨r₁, r₂, hd, rfl, h1, r₃, r₄, hd', rfl, h3, r₅, r₆, hd'', rfl, ⟨ptr, len, cap, h5⟩, h6⟩ := h
-  obtain ⟨⟨hb, hf⟩, h5⟩ := Full.sep_lift.mp h5
-  exact ⟨cap.toNat, Full.sep_lift.mpr ⟨hb, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'',
-    rfl, ⟨ptr, len, cap, Full.sep_lift.mpr ⟨⟨rfl, hf⟩, h5⟩⟩, h6⟩⟩
+  obtain ⟨⟨hb, hf⟩, h5⟩ := Zig.sep_lift.mp h5
+  exact ⟨cap.toNat, Zig.sep_lift.mpr ⟨hb, r₁, _, hd, rfl, h1, r₃, _, hd', rfl, h3, r₅, r₆, hd'',
+    rfl, ⟨ptr, len, cap, Zig.sep_lift.mpr ⟨⟨rfl, hf⟩, h5⟩⟩, h6⟩⟩
 
 /-! ## An `append` loop for every allocator (M03)
 

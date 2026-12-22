@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import Proofs.Lists.Linked
 
 /-!
-Strength log of `Proofs/Lists` (`ZigLean/Sep/Full/Strength.lean`; deleted with the legacy logic):
+Strength log of `Proofs/Lists` (`ZigLean/Sep/Core/Strength.lean`; deleted with the legacy logic):
 each migrated triple gives back a legacy total triple on every `Mem.FSeqPlain` memory (no stack
 budget, which the legacy logic does not have).
 
@@ -27,7 +27,7 @@ the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/Total.lean`) with
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn Lists.Open Lists.Linked
+open Zig Zig.FAssn Zig.Assn Lists.Open Lists.Linked
 
 namespace StrengthLog.ProofsLists
 
@@ -43,7 +43,7 @@ theorem up_plist : ∀ (hd : Option Ptr) (xs : List (BitVec 32)) (r : Res),
   | hd, v :: vs, r => by
     simp only [plist, list, lseg, listSeg, up_ex, FAssn.ex]
     refine exists_congr fun p => exists_congr fun q => ?_
-    rw [up_lift, Full.sep_lift]
+    rw [up_lift, Zig.sep_lift]
     refine and_congr_right fun _ => ⟨fun h => ?_, fun h => ?_⟩
     · refine sep_mono (fun _ h => ?_) (fun r' h => (up_plist q vs r').mp h) (up_sep h)
       exact sep_mono_right (fun _ h => sep_mono_right (fun _ h => up_emp.mp h) (up_sep h)) (up_sep h)
@@ -76,7 +76,7 @@ example (hd : Option Ptr) (xs : List (BitVec 32)) (htot : (xs.map BitVec.toNat).
   FTotalTriple.toTotal_on_plain
     (((sum_total hd xs htot).pre fun _ h => sep_mono_left (fun r h => (up_plist hd xs r).mp h) h).post
       fun _ _ h => by
-        obtain ⟨hv, h⟩ := Full.sep_lift.mp h
+        obtain ⟨hv, h⟩ := Zig.sep_lift.mp h
         exact sep_mono_left (fun r h => up_lift.mpr ⟨hv, (up_plist hd xs r).mpr h⟩) h)
     fun _ => SizeFree.sep SizeFree.lift (plist_sizeFree hd xs)
 

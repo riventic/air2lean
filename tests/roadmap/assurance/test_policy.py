@@ -231,8 +231,8 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(reached["status"], "fail")
         self.assertEqual(reached["violations"][0]["trust_class"], "unexpected-opaque")
 
-    def engine(self, name="Zig.Full.Auto.wpWalk", backing="partial", **extra):
-        return self.node(name, "opaque", module="ZigLean.Sep.Full.Auto", backing=backing, **extra)
+    def engine(self, name="Zig.Auto.wpWalk", backing="partial", **extra):
+        return self.node(name, "opaque", module="ZigLean.Sep.Fsym.Auto", backing=backing, **extra)
 
     def test_engine_code_opaque_needs_no_policy_entry(self):
         for backing in ("partial", "init"):
@@ -244,12 +244,12 @@ class PolicyTests(unittest.TestCase):
     def test_opaque_a_theorem_uses_is_not_engine_code(self):
         # Same name and backing as engine code; the theorem reaches it, directly or through a lemma.
         for dependencies, nodes in [
-                (["Zig.Full.Auto.wpWalk"], [self.engine()]),
-                (["lemma"], [self.node("lemma", "theorem", ["Zig.Full.Auto.wpWalk"]), self.engine()])]:
+                (["Zig.Auto.wpWalk"], [self.engine()]),
+                (["lemma"], [self.node("lemma", "theorem", ["Zig.Auto.wpWalk"]), self.engine()])]:
             with self.subTest(dependencies=dependencies):
                 report = apply_policy(self.raw(dependencies, nodes), self.policy)
                 self.assertEqual(report["status"], "fail")
-                self.assertEqual(report["theorems"][0]["violations"], ["Zig.Full.Auto.wpWalk"])
+                self.assertEqual(report["theorems"][0]["violations"], ["Zig.Auto.wpWalk"])
                 self.assertEqual(report["violations"][0]["trust_class"], "unexpected-opaque")
 
     def test_only_compiled_code_is_engine_code(self):

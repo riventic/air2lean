@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.LockWord
+import ZigLean.Sep.Sync.LockWord
 
 /-!
 # A lock step queues only its own thread (`LockWord.Step.newQ`)
@@ -25,7 +25,7 @@ Every producer of `Step` in `LockWord.lean` meets `newQ`: the futex wait pushes 
 (`newQ_of_sub`). A step that queues the stepping thread itself stays a `Step` (`queue_self`).
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace SepAuto.LockQueue
 

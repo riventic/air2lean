@@ -1,16 +1,16 @@
 import Interfaces.Kinds
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Region
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Alloc.Region
 import ZigLean.ReprCast
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers of other item kinds, for every allocator (M04)
@@ -26,7 +26,7 @@ natural alignment:
   `k = 4`).
 
 They are instances of the generic statements and theorems of
-`ZigLean/Sep/Full/SentinelBuf.lean` (`made`, `appended`, `resized`; `append_grant`,
+`ZigLean/Sep/Alloc/SentinelBuf.lean` (`made`, `appended`, `resized`; `append_grant`,
 `resize_grant`), as `Interfaces/SentinelSpec.lean` (`u8`) and `Interfaces/WideSpec.lean` (`u16`,
 `u32`, `u64`) are: each supplies the walk of its own copy of the generated code (`fsym`) and the
 size of its encoding. Every call through the allocator reaches the environment (`Ext`, premise
@@ -36,7 +36,7 @@ hold for every allocator that meets it. They are `CTriple`s (partial correctness
 
 namespace Interfaces.KindsSpec
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.SentinelBuf Interfaces.Kinds
+open Zig Zig.FAssn Zig.SentinelBuf Interfaces.Kinds
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

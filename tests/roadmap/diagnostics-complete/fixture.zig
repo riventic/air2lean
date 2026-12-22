@@ -11,8 +11,8 @@ export fn volatileTwice(p: *volatile u32) u32 {
     return a +% b;
 }
 
-export fn unorderedLoad(p: *u32) u32 {
-    return @atomicLoad(u32, p, .unordered); // SPAN: unordered atomic load
+export fn floatAtomicLoad(p: *f32) f32 {
+    return @atomicLoad(f32, p, .monotonic); // SPAN: atomic load of a float
 }
 
 fn notExported(x: u32) u32 {

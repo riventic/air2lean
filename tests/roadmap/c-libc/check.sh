@@ -6,7 +6,8 @@
 # module `zigc` and `-fcompiler-rt` (exports.json), so `memset`, `strlen` and `memcmp` (compiler_rt)
 # and `strcmp`, `strchr` (zigc) are functions of the program's own compilation, bound under
 # EXT-07 (`--assume-weak-exports`: Zig's libc exports them weakly). The translation evaluates to
-# expected.txt (Eval.lean). The AIR is pinned by exports.lock.json (scripts/fixture-exports.py).
+# expected.txt (Eval.lean), and `memcmp` and `strlen` are proved for every input over their generated
+# loop invariants (CLibc/Inv.lean, Proof.lean). The AIR is pinned by exports.lock.json (scripts/fixture-exports.py).
 # `--native` runs native.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE) on x86_64-linux against
 # expected.txt.
 set -euo pipefail
@@ -47,4 +48,10 @@ python3 -B scripts/fixture-exports.py check c-libc
 cmp "$work/CLibc/Gen.lean" "$here/CLibc/Gen.lean"
 "${lean_cmd[@]}" -R "$work" -o "$work/CLibc/Gen.olean" "$work/CLibc/Gen.lean"
 "${lean_cmd[@]}" "$here/Eval.lean"
+# `memcmp` and `strlen` in the full-state framework (Proof.lean), with the loop invariants that
+# air2lean-invgen generates from the translation (P09, docs/invariant-synthesis.md), regenerated
+# byte for byte with the network disabled.
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/CLibc/Inv.lean"
+"${lean_cmd[@]}" -R "$here" -o "$work/CLibc/Inv.olean" "$here/CLibc/Inv.lean"
+python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/Proof.olean" "$here/Proof.lean"
 echo "c-libc: ok"

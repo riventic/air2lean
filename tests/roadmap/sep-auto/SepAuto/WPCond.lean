@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.Cond
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Sync.Cond
 
 /-!
 # `fsym` calls a condition implementation outside or holding the mutex
@@ -12,7 +12,7 @@ fragment (which every implementation's `signal` admits and returns exactly:
 `CondImpl.signal_unmetered_pre`, `…_post`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full
+open Zig Zig.Conc Zig.Conc.Proto
 
 namespace SepAuto.WPCond
 

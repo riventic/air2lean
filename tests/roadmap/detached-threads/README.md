@@ -28,7 +28,7 @@ to fail. `Runtime.lean`
 AIR: admission and emission) run in `check.sh` too.
 
 ```sh
-lake build air2lean ZigLean.Conc.Detach ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadFacts
+lake build air2lean ZigLean.Conc.Detach ZigLean.Sep.Thread.ThreadOwned ZigLean.Sep.Thread.ThreadFacts
 bash tests/roadmap/detached-threads/check.sh
 ```
 

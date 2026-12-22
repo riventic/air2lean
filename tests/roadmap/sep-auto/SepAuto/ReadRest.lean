@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.LockSteps
+import ZigLean.Sep.Sync.LockSteps
 
 /-!
 # Admission can justify a rest read without admitting every live thread
@@ -10,7 +10,7 @@ rest. These are clock and library-interface controls, not complete RwLock execut
 -/
 
 open Zig Zig.Conc
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace SepAuto.ReadRest
 

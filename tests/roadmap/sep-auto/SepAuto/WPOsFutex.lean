@@ -1,12 +1,12 @@
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.LockRules
-import ZigLean.Sep.Full.Event
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Sync.LockRules
+import ZigLean.Sep.Sync.Event
 
 /-!
 # `fsym` on the OS futex rows at a lock's word (premises OSF-01, OSF-02)
 
 The calls of std's `Thread.Futex.wait`/`wake` (0.14.1, 0.15.2) into the OS rows, as the translated
-code makes them (`ZigLean/Sep/Full/OsFutex.lean`): `futex_4arg(WAIT | PRIVATE, c, null)` and
+code makes them (`ZigLean/Sep/Os/OsFutex.lean`): `futex_4arg(WAIT | PRIVATE, c, null)` and
 `futex_3arg(WAKE | PRIVATE, n)` on Linux, `__ulock_wait2(COMPARE_AND_WAIT | NO_ERRNO, c, 0, 0)` and
 `__ulock_wake(COMPARE_AND_WAIT | NO_ERRNO | WAKE_ALL, 0)` on macOS, at the word of a lock, for
 every protocol that has the lock (`FLock.Fits`), and at an event's word (`FEvent`, a word
@@ -14,7 +14,7 @@ protocol). The rows are the library's `@[fsym]` rules; the caller passes the loc
 event's rules at the OS wait and wake (`wp_osWait`, `wp_osWake`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Zig.Os
+open Zig Zig.Conc Zig.Conc.Proto Zig.FLock Zig.Os
 
 namespace SepAuto.WPOsFutex
 

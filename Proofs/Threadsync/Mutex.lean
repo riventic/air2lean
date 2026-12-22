@@ -1,4 +1,4 @@
-import Proofs.MutexCounter.ThreadCode
+import Proofs.Shared.MutexCounter.ThreadCode
 import Proofs.Threadsync.ThreadMutex
 import ZigLean.Conc.RunResult
 import ZigLean.Witness
@@ -14,9 +14,9 @@ counter, and no deadlock at the futex.
 
 The proof is in the full-state concurrent separation logic (`docs/sep-threads.md`) and uses only
 the mutex's contract (`MutexImpl`). It is stated once, over the `std.Thread` `mutexCounter`'s code
-structure `ThreadMutexCounterCode` (`Proofs/MutexCounter/ThreadCode.lean`: the walks of `work` and
+structure `ThreadMutexCounterCode` (`Proofs/Shared/MutexCounter/ThreadCode.lean`: the walks of `work` and
 `main` and the results, for every translation and every implementation of the contract; the
-protocol and its steps are `Proofs/MutexCounter/Protocol.lean`, once for every version, as for
+protocol and its steps are `Proofs/Shared/MutexCounter/Protocol.lean`, once for every version, as for
 `Proofs/Sync/Mutex.lean`). This file has no walk: it gives the program's generated code as an
 instance (`code`: this translation's names, its code equations, the `Counter`'s decoding from
 the library's struct decode (`Enc.record_decodeAt_of_reads`), and its `Thread.Mutex` as
@@ -24,7 +24,7 @@ the library's struct decode (`Enc.record_decodeAt_of_reads`), and its `Thread.Mu
 instances are in `Proofs/Threadsync/MutexCases.lean`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.MutexCounter Threadsync
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.MutexCounter Threadsync
 
 namespace Threadsync.MutexCounter
 

@@ -145,7 +145,8 @@ def linux_baseline_profile(profile, expected_version, backend, abis):
 
 
 # In the translator's recording order (`Air2Lean/Main.lean` `optIns`); the header lists a subset.
-ADMISSION_ORDER = ["unqualified-build-mode", "no-libc", "asm-cpu-features", "weak-exports"]
+ADMISSION_ORDER = ["unqualified-build-mode", "no-libc", "asm-cpu-features", "weak-exports", "platform-libm"]
+PLATFORM_LIBMS = {"libsystem", "musl"}
 
 
 def valid_admission(value):
@@ -165,6 +166,14 @@ def valid_asm_cpu_features(metadata):
         all(isinstance(f, str) and f for f in features) and features == sorted(set(features))
 
 
+def valid_platform_libm(metadata):
+    """`platform_libm` (the libm that premise MTH-08 is about): present exactly with the admission
+    `platform-libm`."""
+    admitted = "platform-libm" in str(metadata.get("admission", "")).split(",")
+    platform = metadata.get("platform_libm")
+    return admitted == (platform is not None) and (platform is None or platform in PLATFORM_LIBMS)
+
+
 def split_generated(data, required=False):
     first, newline, body = data.partition(b"\n")
     if not first.startswith(PREFIX):
@@ -177,14 +186,16 @@ def split_generated(data, required=False):
     # `admission` is present only when the translator was given an admission opt-in, in this
     # order: `--allow-unqualified-build-mode` (docs/build-modes.md), `--assume-no-libc`
     # (docs/floats.md §Targets), `--assume-asm-cpu-features <f,...>` (premise ASM-09, with the
-    # admitted features in `asm_cpu_features`), `--assume-weak-exports` (premise EXT-07).
+    # admitted features in `asm_cpu_features`), `--assume-weak-exports` (premise EXT-07),
+    # `--assume-platform-libm` (premise MTH-08, with the platform's libm in `platform_libm`).
     # `allocator_model` is present only under `--allocator-model translated`
     # (docs/allocator-model.md): its trust base is the OS boundary (OSM-01).
     if (not isinstance(metadata, dict) or
-            set(metadata) - {"admission", "allocator_model", "asm_cpu_features"} !=
+            set(metadata) - {"admission", "allocator_model", "asm_cpu_features", "platform_libm"} !=
             {"profile", "float_semantics", "correspondence"} or
             not valid_admission(metadata.get("admission", "no-libc")) or
             not valid_asm_cpu_features(metadata) or
+            not valid_platform_libm(metadata) or
             metadata.get("allocator_model", "translated") != "translated" or
             not isinstance(metadata["float_semantics"], str) or
             metadata["float_semantics"] not in {"ieee", "compiler-rt"} or metadata["correspondence"] != "model"):

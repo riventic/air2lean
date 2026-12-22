@@ -1,5 +1,5 @@
 import TryLifetimes.V0_14_1.PayloadsGen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! L04: the alias and cleanup rules of pointer try for every payload shape (`try_payloads.zig`),
 on the translation of the retained export of one Zig version (`TryLifetimes.V0_14_1.PayloadsGen`;
@@ -20,17 +20,17 @@ whose error set is `anyerror` (the operations without a declared domain):
 * `resetOnError*`: the error name is read before the `errdefer` overwrites the whole union with
   `.ok fallback`; success returns the payload address and leaves the union unchanged.
 * `payloadBytes32`, `payloadHalves64`: the payload at another element type (`*u32` as `*[4]u8`,
-  `*u64` as `*[2]u32`). Their native values are kernel-checked; they have no triple until `fsym`
-  takes the payload as a cell of its own (engine ledger row `typed-cell-other-elem`).
+  `*u64` as `*[2]u32`): one element is written, another read, the other bits and the error code
+  stay. Their native values are kernel-checked too.
 
 Every `_owned` theorem is a total full-state triple walked by `fsym` on each shape of the union
-(`ZigLean/Sep/Full/Try.lean`, `Typed.lean`); nothing here is specific to a payload type. `main`
+(`ZigLean/Sep/Mem/Try.lean`, `Typed.lean`); nothing here is specific to a payload type. `main`
 checks the same functions on concrete memories against the values that the native tests of
 `try_payloads.zig` assert. -/
 
 open Zig
 open scoped Zig
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 open TryLifetimes.V0_14_1.Payloads
 
 namespace TryLifetimes.V0_14_1.PayloadRules
@@ -284,12 +284,37 @@ private def resetCase {α : Type} [Enc α] [DecidableEq α] (name : String) (a :
 /-! ## The payload at another element type (`payloadBytes32`, `payloadHalves64`)
 
 The pointer-try result is cast to an array of smaller elements: one element is written, another
-read, the error code is not touched. The library rules that make the payload a cell of its own
-are `errPayload_split`/`errPayload_join` (`ZigLean/Sep/Full/TryPayload.lean`); `fsym` does not
-take them yet, nor does it read a `u32` cell at `u8` (engine ledger row `typed-cell-other-elem`,
-parts A, B1 and B2), so these functions have no triple here: the native tests' values are
-kernel-checked on concrete memories instead (`aliased`: the element read, and the union after
-the element write). -/
+read, the error code is not touched. `fsym` takes the payload as a cell of its own
+(`errPayload_split`/`errPayload_join`, `ZigLean/Sep/Mem/TryPayload.lean`) and the element as a view
+of it (`EncField.bits`, `ZigLean/Sep/Mem/EncViews.lean`). The native tests' values are also
+kernel-checked on concrete memories (`aliased`: the element read, and the union after the element
+write). -/
+
+/-- `*u32` as `*[4]u8` (little-endian): byte 1 becomes `y`, the result is byte 3. -/
+theorem payloadBytes32_owned (p : Ptr) (u : Except ErrName (BitVec 32)) (y : BitVec 8)
+    (hdom : Admitted u) :
+    FTotalTriple (up (pts p 4 u)) (payloadBytes32 p y)
+      (fun r => ⟪r = match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 24 8)
+          | .error e => .error e⟫ ⋆
+        up (pts p 4 (match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 16 16 ++ y ++ x.extractLsb' 0 8 : BitVec 32)
+          | .error e => .error e : Except ErrName (BitVec 32)))) := by
+  have hd := hdom.all
+  cases u <;> dsimp only <;> unfold payloadBytes32 <;> fsym
+
+/-- `*u64` as `*[2]u32`: the low half becomes `y`, the result is the high half. -/
+theorem payloadHalves64_owned (p : Ptr) (u : Except ErrName (BitVec 64)) (y : BitVec 32)
+    (hdom : Admitted u) :
+    FTotalTriple (up (pts p 8 u)) (payloadHalves64 p y)
+      (fun r => ⟪r = match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 32 32)
+          | .error e => .error e⟫ ⋆
+        up (pts p 8 (match (generalizing := false) u with
+          | .ok x => .ok (x.extractLsb' 32 32 ++ y : BitVec 64)
+          | .error e => .error e : Except ErrName (BitVec 64)))) := by
+  have hd := hdom.all
+  cases u <;> dsimp only <;> unfold payloadHalves64 <;> fsym
 
 /-- `*u32` as `*[4]u8` (little-endian): byte 1 written, byte 3 read. -/
 theorem payloadBytes32_native :

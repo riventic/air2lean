@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Core.Init
 
 /-!
 # Partial and total correctness in the full-state logic (`docs/sep-full-state.md`)
@@ -16,7 +16,7 @@ step at all (the scenarios of the retired `loop_template` checks).
 
 namespace SepAuto.Total
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- A run without a result. -/
 def diverge : MemM Unit := fun _ => ExceptT.mk none

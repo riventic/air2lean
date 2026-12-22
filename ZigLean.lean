@@ -21,6 +21,9 @@ import ZigLean.PackedLayout
 import ZigLean.Vec
 import ZigLean.External
 import ZigLean.External.Callback
+import ZigLean.Isa.Core
+import ZigLean.Isa.Placement
+import ZigLean.Isa.A64
 import ZigLean.Isa.X86
 import ZigLean.Isa.X86Placement
 import ZigLean.Isa.X86String

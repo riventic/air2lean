@@ -15,7 +15,7 @@ After its read of the `Tally` (`rdd`), `main` joins task 1 and then task 2. Both
   (`freeRaces_of_joined`). These are the premises of the free (`WP.liftMem_free`) and of `main`'s post `QM`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
@@ -43,8 +43,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   have hl := hL.join (t := 0) (u := 1) (g := gO (rsum rM ((L Lo).own G₁ m₁ 1)) { ph := .j1, wk := w })
     h10 h10 (by rw [hg]; rfl) hfin.1 hj (by show _ = rsum (G₁ 0).1.part _; rw [hg]; rfl) rfl rfl
     (fun r hR => R_upd0 hR)
-    fun l => .inr (hL.own_unshared (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl)
-      hfin.2.2.2 l)
+    (.none fun l => .inr (hL.own_unshared
+      (by rw [show (L Lo).ph (G₁ 1) = .gone from hfin.1]; rfl) hfin.2.2.2 l))
   obtain ⟨rec, hrec, -, hm'⟩ := join_eq hj
   obtain rfl : rec = _ := Option.some.inj (hrec.symm.trans hr1')
   have hcur : m'.current = 0 := by rw [hm']

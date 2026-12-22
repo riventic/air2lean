@@ -7,7 +7,7 @@ See [EnvDiscard17](../../tests/roadmap/env-boundaries/expected/EnvDiscard17.lean
 
 Consider a writer with an empty buffer of capacity zero, a live header and one disjoint
 input slice. Both calls below have nonempty data and offer more than the free space, as
-required by [writerDrainPre](../../ZigLean/Sep/Full/WriterIface.lean).
+required by [writerDrainPre](../../ZigLean/Sep/Iface/WriterIface.lean).
 
 * With a two-byte pattern and `splat = 2^63`, the checked multiplication at i29 overflows.
   The input is two bytes in memory. The mathematical offer has length 2^64. This is a

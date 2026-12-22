@@ -1,6 +1,6 @@
 import Proofs.Threadsync.WaitGroup.Start
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.WordNewest
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Sync.WordNewest
 
 /-!
 # `main`'s steps in `waitGroup`'s protocol
@@ -10,7 +10,7 @@ Once for every version: `main`'s RMWs at the group's state (`startMany`'s `add(4
 in `Read` and its joins in `Join`.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
@@ -253,22 +253,18 @@ theorem none12 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
   · have h0' : (G 0).2.ph = .sp1 := h0; rw [h0'] at h; simp [Ph.rank] at h
   · have h0' : 3 ≤ (G 0).2.ph.rank := h0; omega
 
-/-- **`startMany(2)`'s `add(4)`** at `pre`: the group's state was 0; `main` to `sm`. -/
-theorem wp_smRmw {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rM : Res}
-    (hi : (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .pre })) m)
-    {Q : BitVec 64 × σ → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = 0 →
-      (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .sm })) m' → Q ((0 : BitVec 64), s) G₁ m' k) :
-    (proto Lo taskOf).WP 0 ((atomicRmwC .add false .relaxed 8 sPtr (4 : BitVec 64) : CM Tgt σ (BitVec 64)).run s)
-      Q G m n := by
-  refine FLock.wp_wordRmw fitsE wg_inRest apG hi (hlv := rfl) ?_
-  intro k hk G₁ rY m₁ m' old hg₁ hc₁ hU _ hY hv hH hh _ hw' _ _ _ hA _ _ hL
+/-- **The protocol after `startMany(2)`'s `add(4)`** at `pre` (`FGroup.Rmw`): the group's state was
+0; `main` to `sm`. -/
+theorem inv_sm {G₁ : ThreadId → Gh} {rY : Res} {m₁ m' : Mem} {rM : Res} {old : BitVec 64}
+    (hg₁ : G₁ 0 = gO rM { ph := .pre }) (hU : U Lo G₁ (rsum (WG.cellsR m₁) rY) m₁)
+    (hr : Gp.Rmw (L Lo) 0 .add .relaxed (2 * 2) old G₁ rY m₁ m') :
+    (proto Lo taskOf).inv (upd G₁ 0 (gO rM { ph := .sm })) m' := by
+  obtain ⟨hc₁, hY, hv, hH, hh, -, hw', hA, -, hL⟩ := hr
   have hx₀ : (G₁ 0).2 = { ph := .pre } := by rw [hg₁]; rfl
   obtain ⟨h1, h2⟩ := none12 hU (by rw [hx₀]; decide)
   have h0 : old = 0 := Word.Entry.val_inj hv (by
     have := hU.gv; rw [hx₀] at this; exact this)
   subst h0
-  refine h k hk G₁ m' ((hA (fun _ => none) (fun _ _ _ => rfl)).current.trans hc₁) ?_
   refine inv_mainRmw hg₁ hU hY hc₁ hh rfl ?_ hw' hA hL rfl rfl rfl rfl (fun h => h) (fun h => h)
     (fun h => by cases h) rfl (fun _ => by decide) (fun h => by cases h) (fun h => by simp [Ph.rank] at h)
     (fun h => by cases h) (fun h => by simp [Ph.rank] at h)

@@ -12,7 +12,7 @@ See tutorials/mutable-arrays/README.md for the source, the exercise and the nega
 
 namespace MutableArrays
 
-open Slices Zig Zig.Full FAssn
+open Slices Zig FAssn
 
 /-- Reversing a slice twice gives back its items: two `reverse_spec` triples, chained. -/
 theorem reverse_twice (sl : Slice) (vs : List (BitVec 32)) (hlen : sl.len.toNat = vs.length) :

@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
+import ZigLean.Sep.Core.Strength
 import GlobalInit.Proofs
 
 /-!
-Strength log of `tests/roadmap/global-init/GlobalInit/Proofs.lean` (`ZigLean/Sep/Full/Strength.lean`;
+Strength log of `tests/roadmap/global-init/GlobalInit/Proofs.lean` (`ZigLean/Sep/Core/Strength.lean`;
 deleted with the legacy logic): the migrated triple gives back its legacy statement on every
 `Mem.FSeqPlain` memory (no stack budget, which the legacy logic does not have), total instead of
 partial. `bump_from_start` keeps its statement word for word.
@@ -11,7 +11,7 @@ The statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/To
 its definition unfolded, word for word, so the log does not use the legacy layer.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Assn GlobalInit GlobalInitClients
+open Zig Zig.FAssn Zig.Assn GlobalInit GlobalInitClients
 
 namespace StrengthLog.GlobalInit
 

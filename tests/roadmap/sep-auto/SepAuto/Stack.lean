@@ -1,11 +1,11 @@
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.WitnessStart
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.WitnessStart
 
 /-!
 # Total stack pushes from the stack depth token (`docs/sep-full-state.md` §Stack depth)
 
 `fsym` walks stack blocks and frames of a thread with a stack budget by the token rules of
-`Full/Stack` (`FTotalTriple.allocStack_sp`, `free_sp`, `enterFrame_sp`, `leaveFrame_sp`): the
+`Core/Stack` (`FTotalTriple.allocStack_sp`, `free_sp`, `enterFrame_sp`, `leaveFrame_sp`): the
 running thread `t` (`cur t`) with `sp t S D` and a fact `D + c ≤ S` pushes, and the free of the
 top block gives the depth back. The same walks run in a thread (`FTTotalTriple`, the sequential
 rules with the locality providers). The program-start adequacy (`FTotalTriple.run_init_stack`)
@@ -15,7 +15,7 @@ of the top block, a frame left open, a push without `cur t`.
 
 namespace SepAuto.Stack
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- A local whose address escapes: written, read back, freed. -/
 def local8 (v : BitVec 64) : MemM (BitVec 64) := do

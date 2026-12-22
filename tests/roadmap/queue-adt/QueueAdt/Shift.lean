@@ -1,9 +1,9 @@
 import QueueAdt.Gen
 import QueueAdt.Inv
 import QueueAdt.Moved
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.ArrMove
-import ZigLean.Sep.Full.Queue
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Inv.ArrMove
+import ZigLean.Sep.Iface.Queue
 
 /-!
 # The shifting array of `queue.zig` meets the queue contract, with its step counts (P04, P06)
@@ -14,7 +14,7 @@ moves the cells `1 … len - 1` one cell down in a loop, one body run per item (
 final test).
 
 `shift q C xs` is the representation predicate. `shiftQueue` proves the contract
-`Zig.Full.QueueImpl` (`ZigLean/Sep/Full/Queue.lean`) for the generated `Shift_push`,
+`Zig.QueueImpl` (`ZigLean/Sep/Iface/Queue.lean`) for the generated `Shift_push`,
 `Shift_pop` and `Shift_count` with the declared step counts `pushSteps = 0`,
 `popSteps C xs = xs.length` and `lenSteps = 0`: `pop_spec` takes `xs.length` credits and returns
 as many receipts. Each operation is one `fsym` walk of the generated code; the module supplies
@@ -25,7 +25,7 @@ with the library's updates `arrMove_upd` and `arrMove_exit_upd`.
 -/
 
 namespace QueueAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The array at `q` has `C` cells and holds `xs`, front first: its header, and its buffer's
 cells `items`, of which `xs` are the first `len`. -/
@@ -114,13 +114,10 @@ theorem count_spec (q : Ptr) (C : Nat) (xs : List (BitVec 16)) :
 end Shift
 
 /-- The generated shifting array is a bounded FIFO queue whose `pop` runs one step per item. -/
-def shiftQueue : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count where
-  Rep := shift
-  pushSteps _ _ _ := 0
-  popSteps _ xs := xs.length
-  lenSteps _ _ := 0
-  push_spec q C xs v := FTotalTriple.credits_zero_iff.mpr (Shift.push_spec q C xs v)
-  pop_spec := Shift.pop_spec
-  len_spec q C xs := FTotalTriple.credits_zero_iff.mpr (Shift.count_spec q C xs)
+def shiftQueue : QueueImpl Ptr (BitVec 16) Shift_push Shift_pop Shift_count :=
+  .ofStackFree shift (fun _ _ _ => 0) (fun _ xs => xs.length) (fun _ _ => 0)
+    (fun q C xs v => FTotalTriple.credits_zero_iff.mpr (Shift.push_spec q C xs v))
+    Shift.pop_spec
+    (fun q C xs => FTotalTriple.credits_zero_iff.mpr (Shift.count_spec q C xs))
 
 end QueueAdt

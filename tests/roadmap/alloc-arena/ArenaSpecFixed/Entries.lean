@@ -1,6 +1,6 @@
 import AllocArena.ArenaFixedLinux
 import AllocArena.Code
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # `ArenaSpecFixed`: the walks of `free`, `resize` and `remap`
@@ -13,7 +13,7 @@ walks. `free` and `resize` are this translation's own blocks (the bounds check: 
 
 namespace AllocArena.ArenaSpecFixed
 
-open Zig Zig.Region Zig.Full Zig.Full.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
+open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 -- BEGIN case instances source free
 set_option maxHeartbeats 400000 in

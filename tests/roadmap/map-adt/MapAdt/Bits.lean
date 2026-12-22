@@ -1,6 +1,6 @@
 import MapAdt.Gen
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.MapIface
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Iface.MapIface
 
 /-!
 # `Bits` of `map.zig` meets the map contract (P04)
@@ -12,7 +12,7 @@ keys below 64 and below the length of the value buffer. `bitsAbs mask vals` is t
 -/
 
 namespace MapAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- The abstract map of the mask and the values: the value of a key below 64 whose bit is set. -/
 def bitsAbs (mask : BitVec 64) (vals : List (BitVec 32)) (k : BitVec 8) : Option (BitVec 32) :=

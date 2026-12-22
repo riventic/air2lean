@@ -17,7 +17,7 @@ The program places move out of the sync code with `inv_move` (the producer's wri
 `main`'s join).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 
@@ -267,7 +267,7 @@ theorem wait_pool : ∀ (G : ThreadId → Gh) rL m,
   rw [pool_on ha] at hr'
   show (Pool (fun u => (upd G 0 (gT rM) u).2.ph) ⋆ Msg 2) r
   rw [pool_off (by simp [avail, upd_self, gO, Ph.took])]
-  exact sep_comm (Full.sep_emp.mpr hr')
+  exact sep_comm (Zig.sep_emp.mpr hr')
 
 theorem wait_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ r sh sc, (S K).cnt (upd G 0 (gW rM)) ≠ 0 →
     (fun _ => Msg 2) ((S K).xs (upd G 0 (gW rM))) r → FHeap.Disjoint ((L K).part (gW rM)).heap r.heap →
@@ -370,7 +370,7 @@ theorem post_pool (hm : Msg 2 rc) : ∀ (G : ThreadId → Gh) rL m,
   intro G _ _ hi r hr
   have h0 := untaken hi rfl
   have hr' : ((fun r => r = rc) ⋆ Pool (fun u => (upd G 1 (gP rp rc) u).2.ph)) r := hr
-  rw [pool_off (by simp [avail, upd_self, gO, Ph.posted]), Full.sep_emp] at hr'
+  rw [pool_off (by simp [avail, upd_self, gO, Ph.posted]), Zig.sep_emp] at hr'
   show Pool (fun u => (upd G 1 (gD rp) u).2.ph) r
   rw [pool_on (by simp [avail, upd_self, upd1_0, gO, Ph.posted, h0]), hr']
   exact hm

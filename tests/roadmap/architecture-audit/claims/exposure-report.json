@@ -89,6 +89,7 @@
    ],
    "runtime_modules": [
     "ZigLean.Basic",
+    "ZigLean.Isa.Core",
     "ZigLean.Isa.X86",
     "ZigLean.Lemmas",
     "ZigLean.Permutation"
@@ -466,6 +467,7 @@
    ],
    "runtime_modules": [
     "ZigLean.Basic",
+    "ZigLean.Isa.Core",
     "ZigLean.Isa.X86",
     "ZigLean.Lemmas",
     "ZigLean.Permutation"
@@ -1271,7 +1273,7 @@
     "Quot.sound"
    ],
    "conclusion": {
-    "head": "Zig.Full.FTotalTriple"
+    "head": "Zig.FTotalTriple"
    },
    "statement_dependencies": [
     "BitVec",
@@ -1291,12 +1293,12 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.Full.FTotalTriple",
-    "Zig.Full.FAssn.emp",
-    "Zig.Full.FAssn.lift"
+    "Zig.FAssn.emp",
+    "Zig.FAssn.lift"
    ],
    "conclusion_dependencies": [
     "BitVec",
@@ -1316,12 +1318,12 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.Full.FTotalTriple",
-    "Zig.Full.FAssn.emp",
-    "Zig.Full.FAssn.lift"
+    "Zig.FAssn.emp",
+    "Zig.FAssn.lift"
    ],
    "opaque_dependencies": [
     "Lean.opaqueId",
@@ -1333,14 +1335,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Full.ACell",
-    "ZigLean.Sep.Full.Disjoint",
-    "ZigLean.Sep.Full.Logic",
-    "ZigLean.Sep.Full.MemAuth",
-    "ZigLean.Sep.Full.Res",
-    "ZigLean.Sep.Full.StackDepth",
-    "ZigLean.Sep.Full.Triple",
-    "ZigLean.Sep.Heap"
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Logic",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1427,11 +1429,11 @@
      {
       "args": [],
       "atom": {
-       "closed": "Zig.Full.FAssn.emp"
+       "closed": "Zig.FAssn.emp"
       },
       "extra": [],
-      "fn": "Zig.Full.FAssn.emp",
-      "fn_module": "ZigLean.Sep.Full.Res",
+      "fn": "Zig.FAssn.emp",
+      "fn_module": "ZigLean.Sep.Core.Res",
       "params": [],
       "peeled": []
      },
@@ -1478,10 +1480,10 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
-     "module": "ZigLean.Sep.Full.Logic",
-     "name": "Zig.Full.FTotalTriple"
+     "module": "ZigLean.Sep.Core.Logic",
+     "name": "Zig.FTotalTriple"
     },
     "outcomes": {
      "concurrent": false,
@@ -1520,23 +1522,23 @@
     "Quot.sound"
    ],
    "conclusion": {
-    "head": "Zig.Full.FTriple"
+    "head": "Zig.FTriple"
    },
    "statement_dependencies": [
     "False",
     "Unit",
     "AuditClaims.spin",
-    "Zig.Full.FTriple",
-    "Zig.Full.Res",
-    "Zig.Full.FAssn.emp"
+    "Zig.FTriple",
+    "Zig.Res",
+    "Zig.FAssn.emp"
    ],
    "conclusion_dependencies": [
     "False",
     "Unit",
     "AuditClaims.spin",
-    "Zig.Full.FTriple",
-    "Zig.Full.Res",
-    "Zig.Full.FAssn.emp"
+    "Zig.FTriple",
+    "Zig.Res",
+    "Zig.FAssn.emp"
    ],
    "opaque_dependencies": [
     "Lean.opaqueId",
@@ -1548,13 +1550,13 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Full.ACell",
-    "ZigLean.Sep.Full.Disjoint",
-    "ZigLean.Sep.Full.MemAuth",
-    "ZigLean.Sep.Full.Res",
-    "ZigLean.Sep.Full.StackDepth",
-    "ZigLean.Sep.Full.Triple",
-    "ZigLean.Sep.Heap"
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1641,11 +1643,11 @@
      {
       "args": [],
       "atom": {
-       "closed": "Zig.Full.FAssn.emp"
+       "closed": "Zig.FAssn.emp"
       },
       "extra": [],
-      "fn": "Zig.Full.FAssn.emp",
-      "fn_module": "ZigLean.Sep.Full.Res",
+      "fn": "Zig.FAssn.emp",
+      "fn_module": "ZigLean.Sep.Core.Res",
       "params": [],
       "peeled": []
      },
@@ -1674,10 +1676,10 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "b1969771d43534e1306ab679b18b6482",
+     "fingerprint": "ba4642759604d03ec6874331bf06e741",
      "kind": "definition",
-     "module": "ZigLean.Sep.Full.Triple",
-     "name": "Zig.Full.FTriple"
+     "module": "ZigLean.Sep.Core.Triple",
+     "name": "Zig.FTriple"
     },
     "outcomes": {
      "concurrent": false,
@@ -1722,20 +1724,20 @@
    "statement_dependencies": [
     "Exists",
     "True",
+    "Zig.Holds",
     "Zig.Mem",
-    "Zig.Full.Holds",
-    "Zig.Full.Res",
-    "Zig.Mem.FSeq",
-    "Zig.Full.FAssn.emp"
+    "Zig.Res",
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "conclusion_dependencies": [
     "Exists",
     "True",
+    "Zig.Holds",
     "Zig.Mem",
-    "Zig.Full.Holds",
-    "Zig.Full.Res",
-    "Zig.Mem.FSeq",
-    "Zig.Full.FAssn.emp"
+    "Zig.Res",
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "opaque_dependencies": [
     "Lean.opaqueId",
@@ -1747,16 +1749,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Full.ACell",
-    "ZigLean.Sep.Full.Disjoint",
-    "ZigLean.Sep.Full.Init",
-    "ZigLean.Sep.Full.MemAuth",
-    "ZigLean.Sep.Full.Ops",
-    "ZigLean.Sep.Full.Res",
-    "ZigLean.Sep.Full.StackDepth",
-    "ZigLean.Sep.Full.Triple",
-    "ZigLean.Sep.Full.Witness",
-    "ZigLean.Sep.Heap"
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Init",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple",
+    "ZigLean.Sep.Core.Witness",
+    "ZigLean.Sep.Mem.Ops"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -1893,22 +1895,22 @@
     "Quot.sound"
    ],
    "conclusion": {
-    "head": "Zig.Full.FTotalTriple"
+    "head": "Zig.FTotalTriple"
    },
    "statement_dependencies": [
     "False",
     "Unit",
     "AuditClaims.spin",
-    "Zig.Full.FAssn",
-    "Zig.Full.FTotalTriple",
-    "Zig.Full.Res"
+    "Zig.FAssn",
+    "Zig.FTotalTriple",
+    "Zig.Res"
    ],
    "conclusion_dependencies": [
     "False",
     "Unit",
     "AuditClaims.spin",
-    "Zig.Full.FTotalTriple",
-    "Zig.Full.Res"
+    "Zig.FTotalTriple",
+    "Zig.Res"
    ],
    "opaque_dependencies": [
     "Lean.opaqueId",
@@ -1920,14 +1922,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Full.ACell",
-    "ZigLean.Sep.Full.Disjoint",
-    "ZigLean.Sep.Full.Logic",
-    "ZigLean.Sep.Full.MemAuth",
-    "ZigLean.Sep.Full.Res",
-    "ZigLean.Sep.Full.StackDepth",
-    "ZigLean.Sep.Full.Triple",
-    "ZigLean.Sep.Heap"
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Logic",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple"
    ],
    "extern_dependencies": [
     "Array.emptyWithCapacity",
@@ -2050,7 +2052,7 @@
       "binder": "default",
       "defs": [
        "Unit",
-       "Zig.Full.FAssn"
+       "Zig.FAssn"
       ],
       "name": "Q",
       "prop": false,
@@ -2058,10 +2060,10 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
-     "module": "ZigLean.Sep.Full.Logic",
-     "name": "Zig.Full.FTotalTriple"
+     "module": "ZigLean.Sep.Core.Logic",
+     "name": "Zig.FTotalTriple"
     },
     "outcomes": {
      "concurrent": false,

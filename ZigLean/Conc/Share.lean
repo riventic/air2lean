@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.LockWord
+import ZigLean.Sep.Sync.LockWord
 import ZigLean.Mem.Alloc
 import ZigLean.Simp
 
@@ -108,7 +108,7 @@ theorem keepNarrow (hs : ReadShared R m) (ht : m'.threads = m.threads)
   have hc := hn.clock
   rcases hs e₀ he₀ hr₀ with ⟨hk, h'⟩ | h'
   · exact .inl ⟨hn.2.2.1.trans hk, someLe_mono ht (fun u _ => hcl u)
-      (Full.LockWord.someLe_le hc h')⟩
+      (Zig.LockWord.someLe_le hc h')⟩
   · exact .inr (allLe_mono ht (fun u _ => hcl u) fun u hu => VClock.le_trans hc (h' u hu))
 
 /-- A step framing the bytes of a block prefix preserves its read shares. -/
@@ -126,7 +126,7 @@ theorem prefixStep {b : BlockId} {n : Nat} {hF : Heap}
     rw [hr.1]; exact bytes _ hr.2.2
 
 /-- A lock step only adds accesses at its word. -/
-theorem lockStep {L : Full.LockWord} {t : ThreadId} (hs : ReadShared R m)
+theorem lockStep {L : Zig.LockWord} {t : ThreadId} (hs : ReadShared R m)
     (step : L.Step t m m') (hoff : ∀ {e : FootprintEntry}, e.off = L.o → ¬ R e) :
     ReadShared R m' := by
   refine hs.keep (by rw [step.threads]) (fun u _ => step.clocks u) ?_

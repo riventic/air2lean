@@ -17,7 +17,7 @@ case "$#" in
 esac
 here=tests/roadmap/dispatch-templates
 python3 -B scripts/lean-deps.py --build "$here"
-lake build ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Arr ZigLean.Sep.Full.Strength air2lean
+lake build ZigLean.Sep.Core.Loop ZigLean.Sep.Fsym.Auto ZigLean.Sep.Mem.Arr ZigLean.Sep.Core.Strength air2lean
 # The small machines (DispatchTemplate/Template.lean): the fixture library DispatchTemplate
 # (tests/roadmap/lakefile.toml), built by Lake (scripts/fixtures.py).
 python3 -B scripts/fixtures.py build DispatchTemplate

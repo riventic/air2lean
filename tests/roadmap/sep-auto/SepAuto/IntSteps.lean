@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# The checked integer divisions, remainders, negations and shifts (`ZigLean/Sep/Full/IntSteps.lean`)
+# The checked integer divisions, remainders, negations and shifts (`ZigLean/Sep/Mem/IntSteps.lean`)
 
 Each operation of both signednesses at a width of its own is one `fsym` step whose result the
 postcondition states; a premise the facts do not give (a zero divisor, `minInt / -1`, a count at
@@ -11,7 +11,7 @@ the width, an inexact quotient or shift) is not assumed away. The generated clie
 
 namespace SepAuto.IntSteps
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-! ## Unsigned -/
 

@@ -1,7 +1,7 @@
 import PointerWidth.Wasm32.Gen
 import PointerWidth.Wasi.Gen
 import PointerWidth.X64.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # T02: the width-generic `fsym` rules walk the 32-bit and the 64-bit translation
@@ -25,7 +25,7 @@ checks the features the profile header records (`test_memory_model.py`).
 
 namespace PointerWidth.Rules
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 variable {d s : Ptr} {A S A' S' a a' : Nat} {K K' : BlockKind} {bd bs : Array Byte}
 

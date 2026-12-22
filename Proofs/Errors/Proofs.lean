@@ -5,8 +5,7 @@ import ZigLean.Witness
 # Proofs about `examples/errors/errors.zig`
 
 `isDigit c` is the ASCII-digit range check; `digitSum s k` is the sum of the digit values of
-the first `k` elements of `s`, as a natural number (prefix sum like `psum` in
-`Proofs/Basic/Common.lean`).
+the first `k` elements of `s`, as a natural number.
 -/
 
 open Errors

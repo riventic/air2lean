@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Loops in the full-state logic (`ZigLean/Sep/Full/Loop.lean`), library-only
+# Loops in the full-state logic (`ZigLean/Sep/Core/Loop.lean`), library-only
 
 A generated-style loop over its locals: the body's step is proved by `fsym`, the loop by the
 library's rules (total: a measure on the locals; partial: the invariant alone).
@@ -9,7 +9,7 @@ library's rules (total: a measure on the locals; partial: the invariant alone).
 
 namespace OneLogic.Loop
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- Count a word down to zero: `while (n != 0) n -= 1`. -/
 def body : MM (BitVec 64) Bool := do

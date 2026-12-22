@@ -1,12 +1,12 @@
 import ZigLean
-import ZigLean.Sep.Full.Logic
+import ZigLean.Sep.Core.Logic
 
 /-! Audit 2026-10-14, finding S1 (`probe.py`). Mirrors the shapes of
 `tests/roadmap/architecture-audit/claims/AuditClaims/{Gen,Vacuous}.lean` and shows, kernel-checked,
 that the theorems accepted by `scripts/claims.py check` as `safety` goals (scoped domain), and
 counted by `project.py absence_claims` as `no-panic: proved`, are vacuous, while the root panics. -/
 
-open Zig Zig.Full
+open Zig
 
 namespace Audit1014.Vacuity
 

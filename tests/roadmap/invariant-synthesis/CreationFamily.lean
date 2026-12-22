@@ -1,6 +1,6 @@
-import ZigLean.Sep.Full.AllocSpec
-import ZigLean.Sep.Full.AutoAll
-import ZigLean.Sep.Full.Witness
+import ZigLean.Sep.Alloc.AllocSpec
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Witness
 
 /-!
 The existential nonvacuity companion for a creation family can choose one visible instance.
@@ -11,7 +11,7 @@ The program proofs are symbolic walks; the logical negations expose the missing 
 
 namespace AllocatorCreationFamily
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Witness
+open Zig Zig.FAssn Zig.Witness
 
 def vt : RawVTable where
   alloc _ _ _ _ := pure none

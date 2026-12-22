@@ -646,7 +646,7 @@ def cxOverflow (m0 : Mem) : ConcM Unit Ptr :=
   ConcM.liftMem (alloc .stack (m0.place.addrLimit + 1) 1)
 
 /-- Every run of `cxOverflow m0` from a memory without stack budgets (`hns` is `Mem.NoStack`,
-`Full/MemAuth`, unfolded: this module does not import the full-state logic) keeps `cxProto`
+`Core/MemAuth`, unfolded: this module does not import the full-state logic) keeps `cxProto`
 and, under every environment, dispatch, fuel and oracle, ends in `.stackOverflow`. -/
 theorem noStack_overflows (m0 : Mem) (hns : ∀ t, (m0.stackOf t).budget = none) :
     (∀ n, cxProto.WP 0 (cxOverflow m0) (fun _ _ m _ => joinedAll 0 m) (fun _ => ())

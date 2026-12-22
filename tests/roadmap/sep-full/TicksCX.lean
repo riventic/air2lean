@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Cost
-import ZigLean.Sep.Full.Init
+import ZigLean.Sep.Core.Cost
+import ZigLean.Sep.Core.Init
 
 /-!
 # Step ticks: regressions (`docs/sep-full-state.md` §Step ticks)
@@ -18,14 +18,14 @@ import ZigLean.Sep.Full.Init
    return two receipts, so they count exactly two steps, and no proof pays them with one credit
    from the credit-free start (`FTotalTriple.not_fewer_credits`). `two_steps_plain`: the same
    proof gives the plain-mode statement (`FTotalTriple.of_credits_plain`). The cost rules are
-   in `ZigLean/Sep/Full/Cost.lean`.
+   in `ZigLean/Sep/Core/Cost.lean`.
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`.
 -/
 
-namespace Zig.Full.TicksCX
+namespace Zig.TicksCX
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The memory at program start with no globals. -/
 abbrev m0 : Mem := Mem.ofGlobals Placement.fresh []
@@ -125,13 +125,13 @@ theorem two_steps_tight (Q : Unit → FAssn) : ¬ FTotalTriple (emp ⋆ credits 
 theorem two_steps_plain : FTotalTriple (emp ⋆ plain) twoSteps (fun _ => (emp ⋆ spent 2) ⋆ plain) :=
   two_steps_exact.of_credits_plain
 
-end Zig.Full.TicksCX
+end Zig.TicksCX
 
-#print axioms Zig.Full.TicksCX.meter_cx
-#print axioms Zig.Full.TicksCX.tick_without_credit
-#print axioms Zig.Full.TicksCX.no_mint_spent
-#print axioms Zig.Full.TicksCX.no_plain_under_meter
-#print axioms Zig.Full.TicksCX.tick_credit_live
-#print axioms Zig.Full.TicksCX.two_steps_exact
-#print axioms Zig.Full.TicksCX.two_steps_tight
-#print axioms Zig.Full.TicksCX.two_steps_plain
+#print axioms Zig.TicksCX.meter_cx
+#print axioms Zig.TicksCX.tick_without_credit
+#print axioms Zig.TicksCX.no_mint_spent
+#print axioms Zig.TicksCX.no_plain_under_meter
+#print axioms Zig.TicksCX.tick_credit_live
+#print axioms Zig.TicksCX.two_steps_exact
+#print axioms Zig.TicksCX.two_steps_tight
+#print axioms Zig.TicksCX.two_steps_plain

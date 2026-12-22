@@ -230,7 +230,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .float bits => floatFmtName bits
   | .bool => "Bool"
   | .void => "Unit"
-  | .noreturn => "Unit"
+  | .noreturn => "Empty"
   | .ptr "slice" true child =>
     if pureSlice then s!"Array ({emitTy structNames types types[child]!})" else slice
   | .ptr "slice" .. => slice
@@ -307,6 +307,15 @@ def intStorageEnc (intExt : Option String) (order : String) (layouts : Array Lay
     (signed : Bool) (bits : Nat) : Option String :=
   let cap := alignCapBelow layouts id (Zig.intAlign bits)
   (intExtEnc intExt signed bits cap).orElse fun _ => intCapEnc order bits cap
+
+/-- The storage dictionary of `bool`. Where the dialect does not store integers extended (Zig ≤0.16
+with LLVM, an unknown backend): `store i1`, bit 0 defined (`Zig.boolEncLoose`,
+`ZigLean/Endian.lean`); `none`: the registered instance. -/
+def boolStorageEnc (intExt : Option String) : Option String :=
+  if intExt.isNone then some "Zig.boolEncLoose" else none
+
+/-- The name that `--name-bool-enc` gives the translation's `bool` dictionary (`emitBoolEnc`). -/
+def boolEncName : String := "boolEnc"
 
 /-- Whether the memory model lays out `id` outside a representation cast (`modelLayout` without
 `reprCast`): only then does a named struct get a registered `Zig.Enc` instance (`memNamed`). A
@@ -392,9 +401,7 @@ partial def emitStorageEnc (structNames : Array (String × String)) (types : Arr
     pure (size, align, l.offsets)
   match types[id]? with
   | some (.int signed bits) => intStorageEnc intExt order layouts id signed bits
-  -- A `bool` where the dialect does not store integers extended (Zig ≤0.16 with LLVM, an
-  -- unknown backend): `store i1`, bit 0 defined (`Zig.boolEncLoose`, `ZigLean/Endian.lean`).
-  | some .bool => if intExt.isNone then some "Zig.boolEncLoose" else none
+  | some .bool => boolStorageEnc intExt
   -- A float, a vector under the profile's alignment cap (`Layout.alignCap`): the encoding at the
   -- profile's byte order with that cap (`Zig.capAlign`, `ZigLean/Endian.lean`).
   -- An `f80` stored as integer words (`Layout.floatWords`) names them after the cap.
@@ -1232,6 +1239,8 @@ structure FCtx where
   dialect : Dialect
   /-- `Func.allocatorModel` (`--allocator-model`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `Func.ioModel` (`--io-model`). -/
+  ioModel : IoModel := .std
   /-- `Func.targetOs`: the trusted OS model's target (`Zig.Os.Target`). -/
   targetOs : String := ""
   /-- This function uses memory (`Air2Lean/Memory.lean`): it returns `Zig.MemM`, and its body
@@ -2005,7 +2014,8 @@ def FCtx.checkAddr (fc : FCtx) (tid : TyId) (nonNull : Bool) (n : String) : Stri
   if align ≤ 1 && !nonNull then "" else
   s!"Zig.checkAddr {align} {nonNull} ({n}).toNat >>= fun _ => "
 
-/-- The Lean term of an atomic ordering (`Zig.AtomicOrder`; `Check.lean` rejects `unordered`). -/
+/-- The Lean term of an atomic ordering (`Zig.AtomicOrder`). An `unordered` load or store has its
+own op without an order, so its term is not used; `Check.lean` rejects any other `unordered` op. -/
 def orderTerm : AtomicOrder → String
   | .unordered | .monotonic => "Zig.AtomicOrder.relaxed"
   | .acquire => "Zig.AtomicOrder.acquire"
@@ -2219,8 +2229,19 @@ def FCtx.shiftCountGuarded (fc : FCtx) (shift : InstId) (count : Val) (w : Nat) 
 def FCtx.isVolatileVal (fc : FCtx) (v : Val) : Bool :=
   (fc.valTyId? v |>.map (volatilePtrTy fc.types fc.layouts)).getD false
 
-/-- A derived pointer: the projection `project` (a `Ptr → Ptr` term such as `·.add off`,
-`·.elem size i`, `·.elemSub size i`) of the pointer `base`, whose term is `p`, with result type `result`. It is
+/-- The item pointer function for the index `i` of the pointer `base` (`sub`: items before it). The
+offset of a C pointer is signed (`Zig.Ptr.elemSigned`, any width); a constant index that is
+nonnegative as signed is the unsigned one. -/
+def FCtx.itemPtrFn (fc : FCtx) (base i : Val) (sub : Bool := false) : String :=
+  let nonneg := match i with
+    | .int _ k => 0 ≤ k && k < 2 ^ (fc.ptrBits - 1)
+    | _ => false
+  if ((fc.valTyId? base).any (cPtrTy fc.types)) && !nonneg then
+    if sub then "elemSubSigned" else "elemSigned"
+  else if sub then fc.widthFn "elemSub" "elemSubOf" else fc.widthFn "elem" "elemOf"
+
+/-- A derived pointer: the projection `project` (a `Ptr → Ptr` term such as `·.add off` or an
+item projection `FCtx.itemPtrFn`) of the pointer `base`, whose term is `p`, with result type `result`. It is
 `Zig.ptrProject` (`getelementptr inbounds`: `.illegal` unless base and result are in bounds of
 the base's block; MM-3), and the base itself for a constant offset 0 (`zero`; no instruction
 natively). From a C/allowzero base whose result the compiler types as a nonnullable pointer
@@ -2322,6 +2343,8 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "toBits"} {arg i})"
   -- The OS environment of an `OsFn.env` model: the definition's `[Zig.Os.HasEnv]` instance.
   let osEnv := "Zig.Os.HasEnv.env"
+  -- The target's futex ABI (byte order, errno numbering), written unless it is the default.
+  let abi := (fc.dialect.linuxAbiArg?.map (" " ++ ·)).getD ""
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
@@ -2333,13 +2356,13 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .cErrno => mem "Zig.Os.Darwin.__error"
   | .clockGettime => s!"Zig.callC (Zig.Os.Linux.clock_gettime {osEnv} {enumBits 0} {arg 1})"
   | .cClockGettime => s!"Zig.callC (Zig.Os.Darwin.clock_gettime {osEnv} {enumBits 0} {arg 1})"
-  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3})"
-  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3})"
+  | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3}{abi})"
+  | .futexWaitRaw => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {arg 1} {arg 2} {arg 3}{abi})"
   | .ulockWait2 =>
     s!"Zig.callC (Zig.Os.Darwin.__ulock_wait2 {bits 0} {arg 1} {arg 2} {arg 3} {arg 4})"
   | .ulockWait => s!"Zig.callC (Zig.Os.Darwin.__ulock_wait {bits 0} {arg 1} {arg 2} {arg 3})"
-  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2})"
-  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2})"
+  | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2}{abi})"
+  | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2}{abi})"
   | .ulockWake => s!"Zig.callC (Zig.Os.Darwin.__ulock_wake {bits 0} {arg 1} {arg 2})"
 
 /-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`), a `Zig.MemM` term. `ret`: the
@@ -2447,16 +2470,17 @@ def FCtx.threadCall (fc : FCtx) (env : Array (InstId × String)) (fn : ThreadFn)
     (args : Array Val) (ret : TyId := 0) : String :=
   (fc.lowerThreadCall env fn callee args ret).code
 
-/-- A load of item `i` of the slice, many-pointer or array pointer `v`, whose item pointer is
-`p`. -/
-def FCtx.loadItem (fc : FCtx) (v : Val) (p i : String) : String :=
+/-- A load of item `i` (whose term is `idx`) of the slice, many-pointer, C pointer or array
+pointer `v`, whose item pointer is `p`. -/
+def FCtx.loadItem (fc : FCtx) (v i : Val) (p idx : String) : String :=
   let item := fc.itemTyId v
+  let itemPtr := s!"({p}.{fc.itemPtrFn v i} {fc.sizeOf item} {idx})"
   -- L13 device mode: a volatile item read is one device event.
   if fc.isVolatileVal v then
-    s!"Zig.vload {deviceDefName} {fc.tyBits item} {fc.itemAlign v} ({p}.{fc.widthFn "elem" "elemOf"} {fc.sizeOf item} {i})"
+    s!"Zig.vload {deviceDefName} {fc.tyBits item} {fc.itemAlign v} {itemPtr}"
   else
   fc.storageExpr item s!"Zig.load ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId item)}) {fc.itemAlign v} \
-    ({p}.{fc.widthFn "elem" "elemOf"} {fc.sizeOf item} {i})"
+    {itemPtr}"
 
 /-! ## `alloc` → `<Fn>Locals` field prepass -/
 
@@ -2767,8 +2791,8 @@ structure AsmDef where
   values) and writes (one `Array Zig.Byte` result each, after the outputs): A01, ASM-06. -/
   readRegions : Nat := 0
   writeRegions : Nat := 0
-  /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over
-  `Zig.Isa.X86` (`airIsa_<hash>`), not an `opaque`. -/
+  /-- The decoded block of an `isa` allowlist entry (A02): the op is a defined function over the
+  target's instruction model (`airIsa_<hash>`), not an `opaque`. -/
   isa : Option IsaBlock := none
 
 /-- The identity of an asm op: the source template, the ordered constraint list and the operand
@@ -2929,19 +2953,20 @@ def emitAsmDef (d : AsmDef) : String :=
       s!"theorem {d.name}_wf : {d.name}_block.check = true := by decide",
       s!"def {d.name}{binders} : {ret} :=\n  {tuple (outs ++ written)}",
       s!"attribute [zig_unfold] {d.name}_block {d.name}"]
-  | some (.regs block) =>
+  | some (.regs arch block) =>
     -- A02 (premise ASM-07): the decoded block, the footprint check as a kernel-checked fact,
     -- the block's outputs as a function of the inputs and, if an instruction can fault, the
     -- block's fault. All are in `zig_unfold`: `simp [zig_unfold]` runs the block.
     let outs := d.outputWidths.toList.zipIdx.map fun (w, k) =>
       s!"({d.name}_block.out {vals} {k}).setWidth {w}"
     let body := tuple outs
-    let faults := block.mayFault
+    let model := arch.model
+    let faults := (IsaBlock.regs arch block).mayFault
     let faultDef := if faults then
-        [s!"def {d.name}_fault{binders} : Option Zig.Isa.X86.Fault :=\n  {d.name}_block.fault {vals}"]
+        [s!"def {d.name}_fault{binders} : Option {model.leanNamespace}.Fault :=\n  {d.name}_block.fault {vals}"]
       else []
     "\n\n".intercalate ([
-      s!"def {d.name}_block : Zig.Isa.X86.Block where\n{"\n".intercalate (asmIsaRenderBlock block)}",
+      s!"def {d.name}_block : {model.leanNamespace}.Block where\n{"\n".intercalate (asmIsaRenderBlock model block)}",
       s!"theorem {d.name}_wf : {d.name}_block.check = none := by decide",
       s!"def {d.name}{binders} : {ret} :=\n  {body}"] ++ faultDef ++
       [s!"attribute [zig_unfold] {d.name}_block {d.name}{if faults then s!" {d.name}_fault" else ""}"])
@@ -2951,7 +2976,7 @@ def AsmDef.declNames (d : AsmDef) : Array String :=
   match d.isa with
   | none => #[d.name]
   | some (.str _) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"]
-  | some (.regs block) => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
+  | some block => #[d.name, s!"{d.name}_block", s!"{d.name}_wf"] ++
       (if block.mayFault then #[s!"{d.name}_fault"] else #[])
 
 /-- One line of straight-line code and its effects (`SplitBound`): `let <name> ← <rhs>` (`bind?`,
@@ -3016,13 +3041,19 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
   else if let some fn := allocFn? source fc.allocatorModel then
     call (EmittedCode.literal s!"{fc.callMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
-  else if let some fn := threadFn? source then
+  else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
+      -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
+      -- rejects any other target without AIR): its address is the program's, so the call throws
+      -- `.illegal`, and the environment never runs for it.
+      if fc.ioModel == .translated && !(fc.funcNames.any (·.1 == name)) then
+        EmittedCode.literal s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then throw .illegal else "
+      else
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
       let memCallee := fc.memFuncs.contains name
       let (argsStr, nested) := fc.callArgs env memCallee args
@@ -3549,15 +3580,15 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .wrapOptional a => let (env, l) := bindVal fc env inst.id s!"(some {rv a})"; (env, some l)
   | .isNullPtr isNull p =>
-    -- `?*T`: the payload is the flag (null = address 0). Every other `?T` (also `?*allowzero T`)
-    -- but an error set: a flag byte after the payload.
+    -- `?*T`: the payload is the flag (null = address 0). `?noreturn`: no bytes, always null.
+    -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
+    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. =>
-          if nullablePtrTy fc.types fc.layouts c then flagged c
-          else s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
+        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
+        | .noreturn => loaded
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
@@ -3567,9 +3598,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>
         -- An ordinary optional pointer or error set has no flag: the payload write sets it.
+        -- `?noreturn` has none either, and no payload can be written (native code: a no-op).
         let noFlag := match fc.tyOfId c with
           | .ptr .. => !nullablePtrTy fc.types fc.layouts c
-          | .errorSet _ => true
+          | .errorSet _ | .noreturn => true
           | _ => false
         if noFlag then .val (rv p) else .act <| fc.storageExpr c
           s!"Zig.optSetSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
@@ -3776,11 +3808,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .atomicLoad ptr order =>
     let bits := fc.tyBits inst.ty
     let o := orderTerm order
-    -- `unordered`: `--allocator-model translated` only (`Check.lean`).
+    -- `unordered` has its own ops, without the order (`ZigLean/Conc/AtomicWord.lean`).
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
-        -- Big-endian: `atomicLoadUnorderedAsCOf` does not exist yet, so the output fails to
-        -- elaborate (fail closed) rather than decoding with the little-endian layout.
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
@@ -3788,9 +3818,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
-    let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
-      else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
-    (env, some <| .act s!"{f} {orderTerm order} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+    let args := s!"{fc.ptrAlign ptr} {rv ptr} {rv v}"
+    let expr := if order == .unordered then
+        if fc.atomicPtr ptr then s!"Zig.atomicStoreUnorderedEncC (α := {fc.pointeeTy ptr}) {args}"
+        else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicStoreUnorderedAsC"} {args}"
+        else s!"{fc.atomicFn "atomicStoreUnorderedC"} {args}"
+      else
+        let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
+          else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
+        s!"{f} {orderTerm order} {args}"
+    (env, some <| .act expr)
   | .atomicRmw op order ptr v =>
     -- `RmwOp`'s constructors have the same names in `Air2Lean.RmwOp` (parsed AIR) and
     -- `Zig.RmwOp` (the model, `ZigLean/Mem/Thread.lean`).
@@ -3821,14 +3858,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A pure function has the items (`Array`); a function that uses memory reads them, after
     -- its own bounds check (`FCtx.indexCheck?`: `.illegal` where no Sema check precedes it).
     let expr := if fc.mem then
-        (fc.guardIndex s i rv (.act (fc.loadItem s s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
+        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
       else .act (fc.liftR s!"{fc.widthFn "Zig.index" "Zig.indexOf"} {rv s} {rv i}")
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .ptrAdd sub p n =>
     let size := fc.sizeOf ((ptrChild fc.types inst.ty).getD 0)
-    let f := if sub then fc.widthFn "elemSub" "elemSubOf" else fc.widthFn "elem" "elemOf"
     let (env, l) := bindLet fc env inst.id
-      (fc.projectExpr p inst.ty (rv p) s!"·.{f} {size} {rv n}" (zero := size == 0 || n matches .int _ 0))
+      (fc.projectExpr p inst.ty (rv p) s!"·.{fc.itemPtrFn p n sub} {size} {rv n}" (zero := size == 0 || n matches .int _ 0))
     (env, some l)
   -- `&v[i]` of a lane pointer type (bit-packed or element-stride vector): the vector's address;
   -- the lane is in the type.
@@ -3837,15 +3873,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, l) := bindVal fc env inst.id (rv p); (env, some l)
     else
     let size := fc.sizeOf ((ptrChild fc.types inst.ty).getD 0)
-    let elem := fc.widthFn "elem" "elemOf"
     let base := if fc.isSlice p then s!"{rv p}.ptr" else rv p
-    let expr := fc.projectExpr p inst.ty base s!"·.{elem} {size} {rv i}"
+    let expr := fc.projectExpr p inst.ty base s!"·.{fc.itemPtrFn p i} {size} {rv i}"
       (zero := size == 0 || i matches .int _ 0)
     -- Forming `&s[i]` past the length is illegal also when no access follows.
     let (env, l) := bindLet fc env inst.id (fc.guardIndex p i rv expr (lift := true)); (env, some l)
   | .ptrElemVal p i =>
     let (env, l) := bindLet fc env inst.id
-      ((fc.guardIndex p i rv (.act (fc.loadItem p (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
+      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
     (env, some l)
   | .arrayElemVal a i =>
     -- A vector's lanes are a `Vector` (`Zig.Vec.lanes`).
@@ -4863,7 +4898,7 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
-      allocatorModel := f.allocatorModel, targetOs := f.targetOs, places := #[],
+      allocatorModel := f.allocatorModel, ioModel := f.ioModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
       abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
@@ -5381,7 +5416,7 @@ private def lowerSpawnFallbacksWithStorage (funcs : Array Func)
   let workers := funcs.foldl (fun workers f => f.allInsts.foldl (fun workers i =>
     match i.op with
     | .call (.func name _ (some worker)) _ =>
-      if threadFn? name == some .groupAsync then workers.insert worker else workers
+      if threadFn? name f.ioModel == some .groupAsync then workers.insert worker else workers
     | _ => workers) workers) empty
   descriptions.filterMap fun (worker, name, args, kind) =>
     if workers.contains worker then
@@ -5441,7 +5476,7 @@ def captureClass (types : Array Ty) (id : TyId) : CaptureClass :=
   | _ => if pointerFree types id then .value else .other
 
 /-- `Tgt.captures`: every captured field in source order, as a `Zig.Conc.Capture`. The
-ownership obligation over it is `Zig.Full.FCapture.grant` (`ZigLean/Sep/Full/ThreadSpawn.lean`). -/
+ownership obligation over it is `Zig.FCapture.grant` (`ZigLean/Sep/Thread/ThreadSpawn.lean`). -/
 def emitTgtCaptures (targets : Array (String × Array CaptureClass))
     (futures : Array (String × Array CaptureClass) := #[]) : String :=
   let arm (lead : String) (n : String) (classes : Array CaptureClass) :=
@@ -5464,7 +5499,7 @@ def emitTgtCaptures (targets : Array (String × Array CaptureClass))
   let body := if arms.isEmpty then ["  fun t => nomatch t"] else arms
   String.intercalate "\n" (["/-- Each captured field in source order. A value is copied and carries no ownership;",
     "a pointer or slice copies only its identity, so a spawn proof must hand over or share its",
-    "region (`Zig.Full.FCapture.grant`). An `other` field's obligation cannot be discharged. -/",
+    "region (`Zig.FCapture.grant`). An `other` field's obligation cannot be discharged. -/",
     s!"def Tgt.captures : Tgt → List Zig.Conc.Capture{if arms.isEmpty then " :=" else ""}"] ++ body)
 
 /-- A target retains the complete source tuple. Each dispatcher applies the fields in
@@ -5702,6 +5737,14 @@ def libmDecl (funcs : Array Func) : Option String := do
   return s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
     def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
 
+/-- `--name-bool-enc` (`docs/generated-code.md` §The `bool` encoding): the dictionary of the
+translation's `bool` loads, stores and struct fields (`boolStorageEnc`; every function of one
+export has the same profile) under a name that a statement about `bool` memory refers to, so one
+proof text holds over every version's translation. The other declarations stay as without it. -/
+def emitBoolEnc (funcs : Array Func) : String :=
+  let enc := (boolStorageEnc (funcs[0]?.bind (·.dialect.intExtOrder?))).getD "inferInstance"
+  s!"/-- How this translation stores a `bool`. -/\nabbrev {boolEncName} : Zig.Enc Bool := {enc}"
+
 /-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
 def wasm32Open (funcs : Array Func) : List String :=
@@ -5802,7 +5845,8 @@ def EmitParts.headerImports (parts : EmitParts) : List String :=
 function's dialect carries its `--float-semantics` (`Dialect.floatSemantics`). -/
 def emitProgramParts (program : Program) (prefix_ : String)
     (spawnSemantics : SpawnSemantics := .available) (proofApi : Bool := false)
-    (device : Option DeviceContract := none) (split : SplitBound := {}) : EmitParts :=
+    (device : Option DeviceContract := none) (split : SplitBound := {})
+    (nameBoolEnc : Bool := false) : EmitParts :=
   let funcs := program.funcs
   let models := program.models
   let memFuncs := program.memFuncs
@@ -5832,7 +5876,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if hasErrorName then #["errorNameOf"] else #[]) ++
     (if errorTable.isSome then #["errorTable"] else #[]) ++
     (if libm.isSome then #["libmImpl"] else #[]) ++ asmDefs.flatMap (·.declNames) ++
-    (if device.isSome then #[deviceDefName] else #[])
+    (if device.isSome then #[deviceDefName] else #[]) ++
+    (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
@@ -5997,7 +6042,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
       (if spawnSemantics == .fallible then ["/- Thread assignment policy: fallible; all declared spawn errors and Io.Group caller fallback are modeled. -/"] else [])
     -- A big-endian profile: the big-endian encodings (`ZigLean/Endian.lean`, T03).
     opens := wasm32Open funcs ++ (if funcs.any (·.dialect.bigEndian) then ["open scoped Zig.BigEndian"] else [])
-    preamble := loweringErrors ++ structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
+    preamble := loweringErrors ++ (if nameBoolEnc then [emitBoolEnc funcs] else []) ++
+      structsStr ++ asmStr ++ modelStr ++ (device.map DeviceContract.emitDef).toList ++
       (errorTable.map emitErrorTable).toList ++ globalsStr ++ tgtStr ++
       libm.toList
     groups

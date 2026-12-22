@@ -519,6 +519,44 @@ class FixtureTests(unittest.TestCase):
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
 
+    def test_admission_only_premise(self):
+        """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
+        translation that records its opt-in, and its reason names the platform's libm."""
+        self.fixture.titles["MTH-08"] = "Platform libm"
+        self.fixture.config["admissions"]["platform-libm"] = ["MTH-08"]
+        self.fixture.config["admission_only"] = {"MTH-08": "platform-libm"}
+        self.fixture.config["rules"].append(
+            {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"})
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def PlatformLibm : Prop := True\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = """\
+            import Proofs.Asm.Gen
+            open Asm
+            theorem assumes (h : Zig.PlatformLibm) (x : Nat) : plain x = some (x + 1) := rfl
+            """
+        gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
+        refused = "assumes assumes MTH-08 without a translation that records the admission platform-libm"
+        for header in ("", PROFILE):
+            self.fixture.files["Proofs/Asm/Gen.lean"] = header + gen
+            errors, _ = self.fixture.check(write=True)
+            self.assertTrue(any(refused in e for e in errors), errors)
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"float_semantics":"ieee"',
+            '"admission":"platform-libm","float_semantics":"ieee","platform_libm":"musl"') + gen
+        entry = self.written()["assumes"]
+        self.assertIn("MTH-08", entry["premises"])
+        self.assertTrue(any("(libm musl)" in reason for reason in entry["via"]["MTH-08"]), entry["via"])
+        # No translation at all: the premise has no profile.
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = """\
+            import ZigLean.Basic
+            theorem assumes (h : Zig.PlatformLibm) : True := trivial
+            """
+        errors, _ = self.fixture.check(write=True)
+        self.assertTrue(any(refused in e for e in errors), errors)
+        config = json.loads((ROOT / "assurance/premises.json").read_text())
+        self.assertEqual((config["admissions"]["platform-libm"], config["admission_only"]),
+                         (["MTH-08"], {"MTH-08": "platform-libm"}))
+
     def test_example_translate_args_admission(self):
         """A committed (headerless) example translation takes the opt-ins of its translate.args."""
         self.fixture.files["examples/asm/translate.args"] = "--float-semantics compiler-rt --assume-no-libc\n"
@@ -709,6 +747,86 @@ class FixtureTests(unittest.TestCase):
         self.fixture.config["asm_model"]["targets"]["x86_64-linux"]["evidence"] = ["tests/gone.zig"]
         errors, _ = self.fixture.check(write=True)
         self.assertIn("asm_model.targets.x86_64-linux: evidence tests/gone.zig does not exist", errors)
+
+    def per_architecture(self):
+        """A premise stated per architecture (as ASM-07): two runtime models over a shared core, and
+        a theorem over a translation of each target that has one."""
+        config = self.fixture.config
+        self.fixture.titles["ASM-07"] = "Instruction model"
+        config["runtime_modules"].update({"ZigLean.Core": ["ASM-07"], "ZigLean.X86": ["ASM-07/x86_64"],
+                                          "ZigLean.A64": ["ASM-07/aarch64"]})
+        config["target_qualified"] += ["model_x86_64", "model_aarch64"]
+        self.fixture.files["ZigLean/Core.lean"] = "namespace Zig.Core\ndef run (n : Nat) : Nat := n\nend Zig.Core\n"
+        for module, arch, target in (("X86", "x86_64", "x86_64-linux"), ("A64", "aarch64", "aarch64-linux")):
+            config[f"model_{arch}"] = {"premise": f"ASM-07/{arch}", "unqualified": {},
+                                       "targets": {target: {"evidence": [f"ZigLean/{module}.lean"]}}}
+            self.fixture.files[f"ZigLean/{module}.lean"] = (
+                f"import ZigLean.Core\nnamespace Zig.{module}\n"
+                f"def step (n : Nat) : Nat := Zig.Core.run n\nend Zig.{module}\n")
+            self.translate(module, target)
+            self.fixture.files[f"Proofs/{module}/Proofs.lean"] = (
+                f"import Proofs.{module}.Gen\ntheorem {arch}_block (n : Nat) : Block{module}.block n = n := rfl\n")
+
+    def translate(self, module, target):
+        """The generated module over the runtime model `module`, for `target` (None: no target)."""
+        header = PROFILE if target is None else PROFILE.replace(
+            '"schema":12', f'"schema":12,"target_triple":"{target}.5.10...7.2-musl"')
+        self.fixture.files[f"Proofs/{module}/Gen.lean"] = header + (
+            f"import ZigLean.{module}\nnamespace Block{module}\n"
+            f"def block (n : Nat) : Nat := Zig.{module}.step n\nend Block{module}\n")
+
+    def test_premise_stated_per_architecture(self):
+        """A theorem lists the half that it relies on, and neither the other half nor the plain ID
+        of what the two share."""
+        self.per_architecture()
+        entries = self.written()
+        for arch in ("x86_64", "aarch64"):
+            listed = [p for p in entries[f"{arch}_block"]["premises"] if p.startswith("ASM-07")]
+            self.assertEqual(listed, [f"ASM-07/{arch}"])
+        self.fixture.files["Proofs/Shared.lean"] = (
+            "import ZigLean.Core\ntheorem shared (n : Nat) : Zig.Core.run n = n := rfl\n")
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/Shared.lean: shared lists ASM-07 without the architecture that it "
+                                  "relies on"])
+
+    def test_block_without_an_instruction_has_its_targets_architecture(self):
+        """The definition of an empty template reaches no model: the recorded target of its
+        translation says which half it relies on; without one, only a half that admits it."""
+        self.per_architecture()
+        self.fixture.config["rules"].append(
+            {"premise": "ASM-07", "scope": "closure", "pattern": "(?:^|\\.)airIsa_[0-9]+$"})
+        def barrier(target):
+            self.translate("X86", target)
+            self.fixture.files["Proofs/X86/Gen.lean"] += "def airIsa_1 : Unit := ()\n"
+            self.fixture.files["Proofs/X86/Proofs.lean"] = (
+                "import Proofs.X86.Gen\ntheorem barrier : airIsa_1 = () := rfl\n")
+        for target, arch in (("x86_64-linux", "x86_64"), ("aarch64-linux", "aarch64")):
+            barrier(target)
+            listed = [p for p in self.written()["barrier"]["premises"] if p.startswith("ASM-07")]
+            self.assertEqual(listed, [f"ASM-07/{arch}"])
+        barrier(None)
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/X86/Proofs.lean: barrier lists ASM-07 without the architecture that it "
+                                  "relies on"])
+        self.fixture.config["model_x86_64"]["unrecorded"] = "fixture: the reference target"
+        self.assertIn("ASM-07/x86_64", self.written()["barrier"]["premises"])
+
+    def test_neither_architecture_stands_for_the_other(self):
+        """A theorem over one architecture's model and the other's translation fails, both ways, and
+        a module without a recorded target qualifies neither half unless its record says so."""
+        for module, arch, target in (("X86", "x86_64", "aarch64-linux"), ("A64", "aarch64", "x86_64-linux")):
+            with self.subTest(arch=arch):
+                self.per_architecture()
+                self.translate(module, target)
+                errors, _ = self.fixture.check(write=True)
+                self.assertEqual(errors, [f"Proofs/{module}/Proofs.lean: {arch}_block carries ASM-07/{arch} for "
+                                          f"target {target}, which has no qualification entry in "
+                                          f"model_{arch}.targets"])
+                self.translate(module, None)
+                errors, _ = self.fixture.check(write=True)
+                self.assertEqual(errors, [f"Proofs/{module}/Proofs.lean: {arch}_block carries ASM-07/{arch} over "
+                                          f"a translation that records no target, and model_{arch} admits none"])
+                self.fixture.config["target_qualified"] = ["memory_model"]
 
     def test_source_fallback_premise_is_not_bound(self):
         """A premise the source index lists only as the upper bound of a runtime module's imports
@@ -1485,14 +1603,19 @@ class RepositoryTests(unittest.TestCase):
 
     def test_known_premises(self):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
-        # theorem rests on ASM-07 and on no opaque or instruction hypothesis.
+        # theorem rests on the x86_64 half of ASM-07 and on no opaque or instruction hypothesis.
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
-        self.assertIn("ASM-07", involutive)
+        self.assertIn("ASM-07/x86_64", involutive)
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
         # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
         # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
         fill = self.premises_of("tests/roadmap/asm-effects/AsmEnv/Proofs.lean", "fill_frame")
-        self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07"}, set(fill))
+        self.assertLessEqual({"ASM-03", "ASM-06", "ASM-07/x86_64"}, set(fill))
+        # ASM-07 is stated per architecture, and no theorem relies on both halves.
+        limbs = self.premises_of("tests/roadmap/asm-a64/Limbs/Proofs.lean", "Limbs.add256_spec")
+        self.assertIn("ASM-07/aarch64", limbs)
+        for entry in self.entries.values():
+            self.assertLessEqual(len([p for p in entry["premises"] if p.startswith("ASM-07")]), 1, entry)
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
         self.assertIn("MTH-02", self.premises_of("Proofs/Floatops/Proofs.lean", "op64_spec"))
         self.assertEqual(self.premises_of("Proofs/Floatops/Ops.lean", "Floatops.sel_ne"), ["TRU-01"])
@@ -1532,7 +1655,7 @@ class RepositoryTests(unittest.TestCase):
         # reaches neither a TRU premise nor a generated module's profile premise PRF-01.)
         self.assertLessEqual({"SEM-03", "ORD-01"},
                              set(self.premises_of("Proofs/Threadsync/CondCode.lean",
-                                                  "Zig.Full.ThreadCondCode.w1_body")))
+                                                  "Zig.ThreadCondCode.w1_body")))
         # A theorem at an instance of a code structure reaches its translation (TRU-02) and that
         # translation's profile: the public module's PRF-01, a golden case's PRF-02.
         self.assertLessEqual({"PRF-01", "TRU-02"},
@@ -1542,11 +1665,11 @@ class RepositoryTests(unittest.TestCase):
                              set(self.premises_of("Proofs/Threadsync/HandoffCases.lean",
                                                   "Threadsync.CaseContracts.V0_14_1.H_6c696e7578.HO.handoff_spec")))
         # `Sync.gR_lph` itself is now the library's `IoCondCode.gR_lph`, stated once over the code
-        # structure `IoCondCode` (ZigLean/Sep/Full/IoCond.lean). A runtime module has no row: it
+        # structure `IoCondCode` (ZigLean/Sep/Std/IoCond.lean). A runtime module has no row: it
         # stands for its premise mapping, which holds the lock and memory premises and no
         # translation. The translation enters with the instance (`Sync.ioCond`, Proofs/Sync/Cond.lean),
         # so every client of the instance lists it.
-        (moved,) = [d for d in self.repo.table["Zig.Full.IoCondCode.gR_lph"] if d.kind == "theorem"]
+        (moved,) = [d for d in self.repo.table["Zig.IoCondCode.gR_lph"] if d.kind == "theorem"]
         library = set(premises.derive(self.repo, moved))
         self.assertLessEqual({"SEM-03", "ORD-01", "THR-05"}, library)
         config = self.repo.config

@@ -85,6 +85,6 @@ printf 'mock cli\n'
                              "tests/roadmap/models/Fill.olean", "fill-model.log", "fill-client.log",
                              "fill-contracts.json", "fill-assumed-contracts.json", "callback.log"]:
                 assert (evidence / artifact).is_file(), artifact
-            assert "ZigLean ZigLean.External ZigLean.External.Callback ZigLean.Sep.Heap Air2Lean.StdModels Air2Lean.ModelRegistry Air2Lean.Check Air2Lean.Emit air2lean" in (evidence / "build.log").read_text()
+            assert "ZigLean ZigLean.External ZigLean.External.Callback ZigLean.Sep.Base.Heap Air2Lean.StdModels Air2Lean.ModelRegistry Air2Lean.Check Air2Lean.Emit air2lean" in (evidence / "build.log").read_text()
         assert not (repo / "tests").exists(), "gate wrote generated evidence into checkout"
 print("model contract gate mocks passed (no compiler executed)")

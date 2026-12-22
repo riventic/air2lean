@@ -155,7 +155,7 @@ noted.
 
 | # | Blocker | Diagnostics | Where | Fix (phase) |
 |---|---|---|---|---|
-| B1 | `noreturn` "in memory": a `noreturn`-typed union variant (`Io.Terminal.Mode.windows_api: noreturn` on non-Windows; the type is reached through `Threaded.stderr_mode`) and `?noreturn` (`Thread.futex_waiter`) | 89 + 2 | `Threaded.init`, `deinit`, `join`, `groupAsync`, `Group.Task.start`, `cancelThreads`, `cancelAwaitable`, `signalCanceledSyscall`, `Syscall.finish` | Treat a `noreturn` field or variant as uninhabited and zero-sized (T1, small). It masks other diagnostics in those functions. |
+| B1 | `noreturn` "in memory": a `noreturn`-typed union variant (`Io.Terminal.Mode.windows_api: noreturn` on non-Windows; the type is reached through `Threaded.stderr_mode`) and `?noreturn` (`Thread.futex_waiter`) | 89 + 2 | `Threaded.init`, `deinit`, `join`, `groupAsync`, `Group.Task.start`, `cancelThreads`, `cancelAwaitable`, `signalCanceledSyscall`, `Syscall.finish` | Done for both parts. A `noreturn` variant is never active (`tests/roadmap/noreturn-variants`). `noreturn` in memory is `Empty` with no bytes, and `?noreturn` has no bytes and is always null, as Zig lays it out on every version and target (`tests/roadmap/noreturn-memory`). It masked other diagnostics in those functions; see the S6E probe in that fixture's README for what remains. |
 | B2 | OS syscall layer: inline asm `syscall` with a `memory` clobber (M21) in `os.linux.x86_64.syscall0..6`; `os.linux.clone` (naked trampoline, "indirect call through a constant"); `tls.prepareArea`; `freeAndExit` (asm munmap+exit) | 7 + 1 + 1 + 1 | all Linux closures | **Do not translate.** Cut at the named `os.linux.*` wrapper (§3), as `posix.mmap` is cut above `syscall6`. |
 | B3 | macOS extern functions: `AIR_DECODE constant of unsupported type fn (…) callconv(.c)`. Every libc call (`__ulock_wait2`, `__ulock_wake`, `pthread_create`/`join`/`detach`/`self`/`kill`/`threadid_np`, `sched_yield`, `sysctlbyname`, `sigaction`, `malloc`/`free` via `c_allocator`) | 19 distinct | all macOS closures | `codex/extern-calls` (exporter names externs) + binding `extern:<sym>` to OS rows (T0) |
 | B4 | `c.pthread_t` is an opaque type (`TYPE_FAILURE`) | 85 (macOS) | `Thread.spawn`, `join`, `Syscall.*` | Opaque handle type as an abstract `ThreadHandle` value (T1) |
@@ -240,7 +240,7 @@ built in `ZigLean/Conc/Spec/` and retired in L21. Their full-state replacements 
   * Lemma: on the same target, `futexWaitInner` is equivalent to OSF-01 plus the cancelation
     bracket (`Syscall.start`/`finish`).
 * **`MutexSpec m R`.** The CSL lock spec: `lock` gives `R` and the holder token, and `unlock`
-  takes them back, with acquire/release edges. The lock rules (`ZigLean/Sep/Full/LockRules.lean`;
+  takes them back, with acquire/release edges. The lock rules (`ZigLean/Sep/Sync/LockRules.lean`;
   at the time of this spike the legacy `ZigLean/Conc/Lock.lean`, since deleted) already prove this
   for the *translated* `Io.Mutex` against the hand futex (THR-05). The work is to re-derive it
   on `FutexSpec`, which allows spurious returns. Std's loops re-check, so the proof shape stays

@@ -1,9 +1,9 @@
-import ZigLean.Sep.Full.RwLockImpl
+import ZigLean.Sep.Sync.RwLockImpl
 
 /-!
 # Why the outer mutex's view of `FRw.Fits` runs only at the calm places
 
-`FRw.Fits.m` (`ZigLean/Sep/Full/RwLockImpl.lean`, module doc, "The outer mutex's code at the calm
+`FRw.Fits.m` (`ZigLean/Sep/Sync/RwLockImpl.lean`, module doc, "The outer mutex's code at the calm
 places"; maintainer decision 2026-11-09, seventh RwLock obstruction, part (a), option A) is the
 outer mutex `M`'s view with the rwlock as its primitive, where `ok` is the client's `okM` at the
 semaphore's mutex's `away` and at a calm place of the primitive (`out`, `wi` or `rd`, out of the
@@ -25,9 +25,9 @@ build-guard after the changed module build:
   lake env lean tests/roadmap/sync-contracts/RwLockFitsCX.lean
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
-namespace Zig.Full.RwLockFitsCX
+namespace Zig.RwLockFitsCX
 
 variable {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
   {W : FRw γ X Y M L C S} {Tgt : Type} {P : Proto Tgt γ}
@@ -59,7 +59,7 @@ primitive, so `FRw.Fits.m`'s `ok` is false there. -/
 theorem wr_not_calm {g : γ} (hw : W.ph g = .wr) : ¬ W.prim.calm (W.place.ph g) := by
   rintro ⟨h | h | h, -⟩ <;> simp [FRw.place, hw, RwPh.isRd] at h
 
-end Zig.Full.RwLockFitsCX
+end Zig.RwLockFitsCX
 
-#print axioms Zig.Full.RwLockFitsCX.writer_release
-#print axioms Zig.Full.RwLockFitsCX.wr_not_calm
+#print axioms Zig.RwLockFitsCX.writer_release
+#print axioms Zig.RwLockFitsCX.wr_not_calm

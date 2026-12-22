@@ -32,8 +32,8 @@ through the shipped tools (no mocked classifier input):
 The audit was run on the legacy heads (`Triple`, `TotalTriple`, `TotalTripleWithin`). The fixtures
 now use the full-state heads of the one proof framework (`docs/proof-framework.md`), with the
 same shape and the same pinned verdicts: `total_false_pre`, `root_in_post` and `spin_partial` are
-`FTotalTriple`/`FTriple` claims, `Shadow.lean` redefines `Zig.Full.FTotalTriple` and
-`ShadowWithin.lean` the head of another defining module, `Zig.Full.FTTotalTriple`.
+`FTotalTriple`/`FTriple` claims, `Shadow.lean` redefines `Zig.FTotalTriple` and
+`ShadowWithin.lean` the head of another defining module, `Zig.FTTotalTriple`.
 
 Reproduce: `tests/roadmap/architecture-audit/claims/check.sh` (through `scripts/build-guard.py`).
 Its `build.sh` builds the fixtures as the library `AuditClaims` of the proof-fixture package

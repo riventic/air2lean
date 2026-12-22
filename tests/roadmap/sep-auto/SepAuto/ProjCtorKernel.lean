@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # Projections of constructor applications reach the kernel one step at a time
@@ -20,7 +20,7 @@ locals, whose packed state is a literal after a compare-and-swap.
 
 namespace SepAuto.ProjCtorKernel
 
-open Lean Meta Elab Tactic Zig.Full.Auto
+open Lean Meta Elab Tactic Zig.Auto
 
 /-- A packed state of two counters (`Io.Condition.State`, as the translator emits it). -/
 structure St where
@@ -56,7 +56,7 @@ theorem fsimp_epoch (s : Loc) : (again% s).2.epoch = s.epoch := by
     unless r.expr.isTrue do throwError "fsimp did not close {r.expr}"
     g.assign (← mkOfEqTrue (← r.getProof))
 
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The same projection in a postcondition, by `fsym`: the entailment planner reduces the
 postcondition's projections (`reduceProjsEq`) with a proof, so the kernel accepts the

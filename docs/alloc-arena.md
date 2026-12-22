@@ -37,7 +37,7 @@ sibling still prevents recovery from a numeric field.
 
 ## Translation
 
-Three admissions, all under `--allocator-model translated` only (std mode is unchanged and
+Two admissions, both under `--allocator-model translated` only (std mode is unchanged and
 rejects the same AIR):
 
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
@@ -51,11 +51,10 @@ rejects the same AIR):
   `*anyopaque` edge: an opaque pointee is no typed storage, and every recovery of a typed
   pointer from it is itself a checked cast (`fromOpaque`,
   [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)).
-* **`unordered` loads of packed structs.** `endResize` asserts on
-  `@atomicLoad(Size, &node.size, .unordered)`. `Zig.atomicLoadUnorderedAsC`
-  (`ZigLean/Conc/AtomicWord.lean`) is the integer `unordered` load, decoded with the packed
-  struct's `Packed` instance as for the other typed atomics. Other non-integer, non-pointer
-  pointees stay rejected.
+
+`endResize`'s assert on `@atomicLoad(Size, &node.size, .unordered)` needs no admission of its own:
+`unordered` loads and stores are in the subset in every allocator mode
+(`ZigLean/Conc/AtomicWord.lean`).
 
 The pointer atomics (`stealFreeList`'s `.Xchg`, `pushFreeList`'s weak `cmpxchg`, `tryPushNode`'s
 strong one, the acquire load of `used_list`) were already in the subset (C09). `alloc` calls its
@@ -162,7 +161,7 @@ the child's `fits` must be one that the arena's own `alloc` contract allows to f
 `reset`'s retaining modes (§What is proved) ask for a node of up to the sum of a list's
 buffer sizes, at most `2 ^ 63` bytes (`chain_sizes_le`), so their contract takes the hypothesis
 `CI.FitsUpTo (2 ^ 63) 3` (`FAllocInv.FitsUpTo I n k`: `I.fits m k` for every `m ≤ n`, in
-`ZigLean/Sep/Full/AllocSpec.lean`). It is a hypothesis on the child parameter, not an environment
+`ZigLean/Sep/Alloc/AllocSpec.lean`). It is a hypothesis on the child parameter, not an environment
 premise: the page allocator has it (`PageTok.pinv_fitsUpTo`: `n + 2 ^ k + P ≤ 2 ^ 64`), a
 `FixedBufferAllocator` has it when its capacity is at most `2 ^ 63 - 8` (`FBA.finv_fitsUpTo`:
 `cap + 2 ^ k + n ≤ 2 ^ 64`).
@@ -215,7 +214,7 @@ were consistent with the invariant, because the old nodes' bytes are held by cli
 decision O1 (2026-10-12): **byte-range claims** next to the extent shares
 ([sep-full-state.md](sep-full-state.md) §Byte-range claims). A grant will carry the exclusive
 claim on its bytes, tagged with the allocator's tag; two claims of one active world on one byte
-make the ghost state invalid. Done: the library (`ZigLean/Sep/Full/Claims.lean`: `bclaim`,
+make the ghost state invalid. Done: the library (`ZigLean/Sep/Core/Claims.lean`: `bclaim`,
 `bcrcpt`, `pclaim`, split/join, `Holds.bclaim_disjoint`, `FTriple.mintClaim`) and the kernel-checked
 regressions `tests/roadmap/sep-full/ClaimsCX.lean` (`overlap_invalid`; `arena_nodes_disjoint`: the
 O1 scenario is impossible); `FAllocInv.granted` carries the claim (a client still gets exclusive
@@ -235,7 +234,7 @@ the new bytes and lends it into the tail (`grow_cls`). A free-list node holds it
 (`FreeCl`). Next: `reset`, which revokes the receipts (`EUpd.prevokeC`) and gives the child back
 the claim on each whole node.
 
-**O-D: one thread.** The atomic rules (`ZigLean/Sep/Full/Atomic.lean`, `AtomicPtr.lean`,
+**O-D: one thread.** The atomic rules (`ZigLean/Sep/Atomic/Atomic.lean`, `AtomicPtr.lean`,
 `AtomicRules.lean`) read an atomic op with the oracle's choice `0`, as one thread does. A
 multi-threaded specification of the lock-free code (the `resizing` bit as a lock, the stolen
 free list) is not attempted.
@@ -265,7 +264,7 @@ free list) is not attempted.
   and `alloc`'s padding leaked back), one receipt per grant together with the grant's fee
   (`LedgerRcpts`, `ledgerRcpt`; the receipt at any bound) and the pool of shares that frees gave back
   (`Pool`). The ledger, its receipts and the fee are the generic reset ledger
-  (`ZigLean/Sep/Full/ResetLedger.lean`, [sep-full-state.md](sep-full-state.md) §The fee of a
+  (`ZigLean/Sep/Alloc/ResetLedger.lean`, [sep-full-state.md](sep-full-state.md) §The fee of a
   grant); the arena is an instance of it (`Core.ledger`). The fee is
   `epFee γ e φ = epTok γ e φ ⋆ ⟪0 < φ⟫`, a nonzero part of the epoch token
   ([sep-full-state.md](sep-full-state.md) §The fee of a grant). The token of a
@@ -360,17 +359,17 @@ free list) is not attempted.
   allocation gets the second one's bytes; two allocations do not show it, the first comes from a
   new node).
 * Library rules the entries need (each its own commit): **indirect calls through a read-only
-  vtable** (`ZigLean/Sep/Full/Dispatch.lean`, generic over the interface): `callIndirect` is the
+  vtable** (`ZigLean/Sep/Iface/Dispatch.lean`, generic over the interface): `callIndirect` is the
   generated chain that tests the loaded function pointer against the program's candidates
   (folded by `rfl` lemmas), `CTriple.callIndirect`/`tableCall` read it by the selected arm,
   `vtR` is persistent knowledge of a `const` vtable's entries (below); for `std.mem.Allocator`,
   `CAllocSpec.dispatch`: the
   dispatch through a vtable meets the specification of the implementation it selects. The
   named-grant ledger
-  (`ZigLean/Sep/Full/Ghost.lean`: `Upd.issue`/`retire`/`reassign`/`bump`, `gfrag_mem`);
+  (`ZigLean/Sep/Core/Ghost.lean`: `Upd.issue`/`retire`/`reassign`/`bump`, `gfrag_mem`);
   the thread rules `FTTriple.atomicLoadPtr`, `FTTriple.cmpxchgHit`, `FTTriple.atomicLoadAs` and
-  the picks `CTriple.pick_load`/`pick_loadE`/`pick_cas` (`ZigLean/Sep/Full/AtomicRules.lean`); the
-  `CTriple` step rules `pureStep`, `pickStep`, `facts`, `preM`, `readStep`, `upd`; and **fixpoint induction for `CTriple`** (`ZigLean/Sep/Full/Conc.lean`): the
+  the picks `CTriple.pick_load`/`pick_loadE`/`pick_cas` (`ZigLean/Sep/Atomic/AtomicRules.lean`); the
+  `CTriple` step rules `pureStep`, `pickStep`, `facts`, `preM`, `readStep`, `upd`; and **fixpoint induction for `CTriple`** (`ZigLean/Sep/Core/Conc.lean`): the
   in-thread reading of a chain's least upper bound is an element's (`Sched.soloTree_sup`), so
   `CTriple P · Q` is admissible (`CTriple.admissible`, `_fun`, `_run`) and `partial_fixpoint`'s
   generated `fixpoint_induct` reads a recursive group such as `alloc`'s; `CTriple.loop` is the
@@ -379,7 +378,7 @@ free list) is not attempted.
 **The child's vtable is knowledge, not ownership** (`codex/const-global-know`,
 [sep-full-state.md](sep-full-state.md) §Const globals). `own` holds the child's vtable as
 `vtR vtp fns.toList`: persistent knowledge of the `const` global's entries
-(`ZigLean/Sep/Full/Const.lean`), duplicable (`vtR_dup`) and read without being consumed
+(`ZigLean/Sep/Core/Const.lean`), duplicable (`vtR_dup`) and read without being consumed
 (`vtR_load`, `vtR_project`). So a client that holds the arena and another allocator with the same
 child vtable (or the child itself through its own handle) frames both in; the exclusive form
 `up (vtOwn …)` cannot be held twice (`ConstKnow.vtOwn_twice`). The model fact behind it: a `const`
@@ -406,7 +405,7 @@ Not proved yet, in order:
   with the child's vtable as persistent knowledge, `vtR`, it selects the child's entry),
   `Upd.issue` under a fresh id for each grant, `defer pushFreeList`. The child's specification
   enters as `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`
-  (`Full/Dispatch.lean`), for the child `CI : Core.Child` that the invariant names.
+  (`Iface/Dispatch.lean`), for the child `CI : Core.Child` that the invariant names.
 * `reset` (stock and patched): `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
   **Ghost part done** (`AllocArena/Reset.lean`, `reset_release`): from `own e ⋆ epTok γ e 1` to
   `Released`: the ledger at epoch `e + 1` with no grant and that epoch's whole token, the child
@@ -424,19 +423,29 @@ Not proved yet, in order:
   words, runs `deinit`, stores the empty list heads and ends in the arena with no node at epoch
   `e + 1` (`own_empty`).
   **The retaining modes done** (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`,
-  each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both preserve
-  the arena's ownership contract, as `free_all` does (the postcondition is `own (e+1) ⋆ epTok`).
-  What they keep is only in the internal `loop66_ct`: every node goes back to the child except
-  at most one per list. The amount of retained capacity and its relation to the limit are NOT
-  stated: `Kept`'s `sz` is existential (open, engine-ledger row `arena-retained-capacity`). Their
+  each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both state the
+  capacity they keep. The arena's state names the capacity of each list (`ownC CI γ e ctx cu cf`:
+  `cu` the sum `capOf` of the used nodes' buffer sizes, `cf` the free list's, a ghost field `fc`
+  of the state; `own` is `∃ cu cf, ownC …`, `own_eq_ownC`). From `ownC … e … cu cf ⋆ epTok e`,
+  `retain_capacity` ends in `ownC … (e+1) … cu' cf' ⋆ epTok (e+1)` with `cu' ≤ cu`, `cf' ≤ cf`,
+  and `cu' = cu`, `cf' = cf` when it returns `true`. `retain_with_limit` with limit `l` keeps
+  `v0 = min l cu` for the used list and `v1 = min (l - v0) cf` for the free list, rounded down
+  to even (`std.mem.alignBackward(24 + v, 2)` is `24 + v - v % 2`): `cu' = v0 - v0 % 2`,
+  `cf' = v1 - v1 % 2` when it returns `true`, and at most `cu`, `cf` always
+  (`Code.RetainPost`). Every node size is even (`ownC_even`), so `retain_capacity` keeps the
+  exact capacity. When the child has no room for a list's new node, the result is `false` and
+  the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
   `countListCapacity` (`count_spec`: the sum `capOf` of a list's buffer sizes; its loop by
   induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
   per list (`chain_capOf_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
-  a list before its turn is `FreeList`, after it `KeptAt`): `loop78` gives every node but the
-  last back to the child (`loop78_ct`), and the last is kept: given back if the list's share of
+  a list before its turn is its nodes `nsu` or `nsf`, after it `KeptAt` with the list's share
+  `v` and capacity `capOf ns`, the kept size tied to the result `ok`): `loop78` gives every node
+  but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
+  capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
+  most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the
   child's `resize` (`CAllocSpec.resize_upTo`, the walk splitting on its released bytes' `if`), or replaced by a new node from
   the child's `alloc` (`CAllocSpec.alloc_upTo`; the old one given back, the new header's words
@@ -447,7 +456,8 @@ Not proved yet, in order:
   next node, which `fsym` folds from the node's parts (the stored size read back,
   `packedRoundTrip`; the regions relabelled and joined). The kept nodes are the arena at epoch
   `e + 1` (`own_kept`: the kept used node is the first used node with its whole buffer as the
-  tail, the kept free node the free list); a limit of `0` takes `free_all`'s path.
+  tail, the kept free node the free list; the arena's capacities are the kept buffers' sizes);
+  a limit of `0` takes `free_all`'s path (`own_emptyC`).
   **The child's fee** (coordinator decision 2026-10-13): the arena pays its child's fee for each
   node, so `own` keeps a reservoir of it, `Child.cown = CI.own ⋆ ∃ φc > 0, CI.fee φc`. The arena's
   creator supplies the reservoir; it is the arena's share of its child's fee. A node's fee is
@@ -512,12 +522,14 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   so no triple admits it. Natively a foreign free panics (`ArenaObstruction.foreign_free_panics`).
 * reset: `reset(.free_all)` keeps every other resource (`reset_free_all_frame`, any frame) and
   ends at the next epoch with no grant (`reset_free_all_spec`); `deinit` gives every node back to
-  the child (`deinit_ct`). The retaining modes preserve the same ownership contract
-  (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`): the postcondition is
-  `reset_free_all_spec`'s, the next epoch with no grant. The internal `loop66_ct` gives every
-  node back to the child except at most one per list, which is kept as it is, shrunk or grown
-  in place, or replaced. The amount of retained capacity and its relation to the limit are NOT
-  stated (open: engine-ledger row `arena-retained-capacity`).
+  the child (`deinit_ct`). The retaining modes end at the next epoch with no grant too and state
+  the capacity they keep (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`, over
+  `ownC`, the arena's state with the capacity `cu` of its used list and `cf` of its free list):
+  `retain_capacity` keeps exactly `cu` and `cf` when it returns `true`, and `retain_with_limit`
+  keeps each list's share of the limit rounded down to even (`v0 = min l cu`,
+  `v1 = min (l - v0) cf`; `v - v % 2` each); either keeps at most `cu` and `cf` always. Every
+  node goes back to the child except at most one per list, which is kept as it is, shrunk or
+  grown in place, or replaced (`loop66_ct`).
 * the production-style session client: pending. It is to be proved once over `FAllocSpec` and a
   reset ledger for every allocator, and is blocked on `alloc`: the stock arena meets `FAllocSpec`'s
   `alloc` for no child (O-E, O-B) and the patched arena's `alloc` is not proved yet.

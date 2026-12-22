@@ -1,5 +1,5 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Typed
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Typed
 
 /-!
 # Fields of a stored struct (`EncField`, `docs/proof-automation.md` §Fields)
@@ -15,7 +15,7 @@ writes. The structs below are written as the translator writes them
 
 namespace SepAuto.Fields
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 structure Lock_State where
   bits : BitVec 64

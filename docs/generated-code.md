@@ -42,6 +42,7 @@ type names so that one field cannot shadow the type of a later field.
 | `f16`, `f32`, `f64`, `f80`, `f128` | `Zig.F16`, `Zig.F32`, `Zig.F64`, `Zig.F80`, `Zig.F128` (`Zig.Float .f16` … `.f128`; docs/floats.md) |
 | `bool` | `Bool` |
 | `void` | `Unit` |
+| `noreturn` | `Empty`: in memory it has no bytes, `?noreturn` is `Option Empty` with no bytes, always `none`, and `E!noreturn` is its error code (§Memory) |
 | `[N]T` | `Vector T' N` |
 | `[N:s]T` | `Vector T' (N+1)`: the sentinel is the last item, as in the AIR (a constant's `elems`, `docs/air-json.md`). A load or store copies all `N+1` items; a slice of it has length `N`. |
 | `@Vector(N, T)` (`T` an integer, a float or `bool`) | `Zig.Vec T' N` (`ZigLean/Vec.lean`) |
@@ -220,11 +221,12 @@ Scalar nonoptional C/allowzero pointer values have an explicit [qualified fragme
 | `load`, `store`, `ptr_elem_val`, `slice_elem_val` through a volatile pointer (only with `--device-contract`; rejected otherwise) | `Zig.vload air2lean_device bits align p`, `Zig.vstore air2lean_device bits align p v`: one event of the device trace ([volatile-effects.md](volatile-effects.md#device-contract)) |
 | `store` | `Zig.store (α := T) align p v`; a store of `undefined` is `Zig.storeUndef T align p`; a partly `undefined` array, struct or tuple constant is `Zig.storeBytes p align (Zig.writeBytes (Zig.Enc.encode (v : T)) off (Array.replicate len .undef))`, one `writeBytes` per `undefined` item or field (below) |
 | `struct_field_ptr*` | `Zig.callM (Zig.ptrProject p (·.add <offset>))` (the exporter's field offset); `pure p` for offset 0. `Zig.ptrProject` is `.illegal` unless base and result lie in `[0, size]` of the base's block (`getelementptr inbounds`, MM-3); in concurrent code `Zig.callMC` |
-| `is_null_ptr`, `is_non_null_ptr` | `?*T`: a load of the pointer (`null` is address 0). `?T`: `Zig.optIsSome T p`, the flag byte after the payload |
-| `optional_payload_ptr`, `optional_payload_ptr_set` | `p` (the payload is at offset 0); `_set` of a `?T` sets the flag: `Zig.optSetSome T p` |
+| `is_null_ptr`, `is_non_null_ptr` | `?*T`: a load of the pointer (`null` is address 0). `?T`: `Zig.optIsSome T p`, the flag byte after the payload. `?noreturn` has no flag byte: a load of its zero bytes, always `none` |
+| `optional_payload_ptr`, `optional_payload_ptr_set` | `p` (the payload is at offset 0); `_set` of a `?T` sets the flag: `Zig.optSetSome T p`, except for `?noreturn` (no flag) |
+| `noreturn` in memory | `Zig.Enc Empty` (0 bytes, decodes `.illegal`) and a high-priority `Zig.Enc (Option Empty)` (0 bytes, always `none`), both `LawfulEnc`. A load or store through a `*noreturn` is rejected, and an `optional_payload` of a `?noreturn` or an `unwrap_errunion_payload` of an `E!noreturn` is `unreach` (`.illegal`; `tests/roadmap/noreturn-memory`) |
 | `cmp_eq`, `cmp_neq` on pointers | Every pointer kind: address comparison through `Zig.ptrEqAddr` (`Zig.optPtrEqAddr` for `?*T`); provenance does not count ([address-placement.md](address-placement.md)). |
 | `cmp_lt`, `cmp_lte`, `cmp_gt`, `cmp_gte` on pointers | `Zig.ptrLt`, `Zig.ptrLe`: the order of the addresses (`Zig.ptrAddr`) |
-| `ptr_add`, `ptr_sub` | `Zig.callM (Zig.ptrProject p (·.elem size n))`, `(·.elemSub size n)` (`size`: the item's `abi_size`); `pure p` for a constant 0 or `size` 0 |
+| `ptr_add`, `ptr_sub` | `Zig.callM (Zig.ptrProject p (·.elem size n))`, `(·.elemSub size n)` (`size`: the item's `abi_size`); `pure p` for a constant 0 or `size` 0. From a C pointer, here and in the item tags below, the index is signed: `p.elemSigned size n`, `p.elemSubSigned size n` at every width, unless it is a constant nonnegative as signed ([null-pointers.md](null-pointers.md#item-offsets-of-c-pointers)) |
 | `ptr_elem_ptr`, `slice_elem_ptr` | `Zig.callM (Zig.ptrProject p (·.elem size i))`; of a slice the base is `s.ptr`; `pure p` for a constant 0 or `size` 0. Of a slice, array pointer or vector pointer it first runs the item bounds check of `ptr_elem_val`/`slice_elem_val`, `Zig.callM (Zig.checkIndex len i) >>= fun _ => …` (`Zig.checkSentinelIndex` with a sentinel): forming `&s[len]` is `.illegal` with no access through it |
 | `ptr_slice_ptr_ptr`, `ptr_slice_len_ptr` (in memory) | `pure p`, `Zig.callM (Zig.ptrProject p (·.add w))` (`w`: the pointer width in bytes, 8 or 4) |
 | `ptr_elem_val`, `slice_elem_val` | `Zig.load T align (p.elem size i)` (`align`: the pointer's `align(N)`, at most `T`'s alignment). Of a slice, array pointer or vector pointer it first runs `Zig.checkIndex len i` (`len`: `s.len`, or the array's or vector's count): an index at or past the length is `.illegal` (`Zig.checkSentinelIndex` for `[:s]T` and `*[n:s]T`, whose sentinel item at the length is an item). No check for a many-item or C pointer (no length), nor for a constant index in bounds of an array or vector (Sema checked it) |
@@ -275,7 +277,7 @@ def Color.tagName (e : Color) : Zig.Result Zig.Slice :=
 The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an `ExternInit`) is the list
 `mem0` places, so a proof from `mem0` states the globals it uses as a prefix
 (`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
-`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Full/WitnessStart.lean), however many
+`FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
@@ -375,7 +377,7 @@ def tlsInit : List (Zig.BlockId × Array Zig.Byte × Nat) := [
 - **Ownership.** An instance belongs to its thread. Passing its address to another thread
   transfers nothing: a concurrent access without a happens-before edge is a data race
   (`.illegal`), and a proof hands the cells over explicitly, as for any captured pointer
-  (`Zig.Full.FCapture.grant`, `ZigLean/Sep/Full/ThreadSpawn.lean`).
+  (`Zig.FCapture.grant`, `ZigLean/Sep/Thread/ThreadSpawn.lean`).
 
 The checker accepts a named, non-`extern` `threadlocal var` with an initial value (wholly
 defined or wholly `undefined`) of an error-free type that the model encodes, and a
@@ -464,7 +466,7 @@ A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, 
 | an atomic op on an enum, a `bool` or a packed struct | the same with `Zig.atomicLoadAsC (T)`, `atomicStoreAsC`, `atomicRmwAsC`, `cmpxchgAsC`: the op on the value's `Zig.Packed` bits |
 | an atomic op on a `*T`, `[*]T` or `?*T` | `Zig.atomicLoadPtrC (T)`, `atomicStorePtrC (α := T)`, `atomicXchgPtrC` (`.Xchg` only), `cmpxchgPtrC`, `cmpxchgWeakPtrC` (`T`: `Zig.Ptr` or `Option (Zig.Ptr)`): messages keep the pointer's block; `cmpxchg` compares identities ([pointer-atomics.md](pointer-atomics.md)) |
 
-`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`; `unordered` is rejected). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
+`ord` is a `Zig.AtomicOrder` (`monotonic` is `.relaxed`). An `unordered` load or store has its own op without `ord`: `atomicLoadUnorderedC`, `atomicStoreUnorderedC`, their `…AsC` forms for an enum, a `bool` or a packed struct, and their `…EncC` forms for a pointer (`ZigLean/Conc/AtomicWord.lean`). Each `*C` op is a `Zig.pickC` (the oracle picks the message to read or the place of the write, RC11, std-models.md §Thread model), then the op in `MemM` (`Zig.atomicLoadAt c …`).
 | `call` of `Thread.spawn(config, f, args)` | `Zig.spawnC (Tgt.f args)` |
 | `call` of `Thread.join(handle)` | `Zig.joinC handle` |
 | `call` of `Io.futexWaitUncancelable(T, ptr, expected)` / `Io.futexWait` / `Io.futexWake(T, ptr, n)` (0.16.0) | `Zig.futexWaitC io ptr expected` / `Zig.futexWaitCancelableC …` / `Zig.futexWakeC io ptr n` |
@@ -481,7 +483,7 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .writeFlag a => discard (Zig.ConcM.liftMem (writeFlag a))
 ```
 
-An empty capture has type `Unit`; a single field preserves the scalar constructor shown above. A four-field mixed capture has type `BitVec 32 × Zig.Ptr × BitVec 32 × Zig.Ptr`; the dispatcher calls `worker a.1 a.2.1 a.2.2.1 a.2.2.2` in source order. Pure workers receive a `Zig.readSlice` conversion for each captured slice. For programs containing an empty or multi-field capture, `Tgt.spawnInit P target ghost` is an alias of `P.init target ghost` for expressing the ownership or sharing obligation over the full capture. Such programs also get `Tgt.captures : Tgt → List Zig.Conc.Capture`, which classifies each field in source order from its AIR type. A pointer-free value is `.value`, a pointer is `.ptr p`, a slice is `.slice s`, and any other field is `.other`, for example an aggregate holding a pointer, an allocator, `Io`, or a thread handle. `Zig.Full.FCapture.grant` (`ZigLean/Sep/Full/ThreadSpawn.lean`) turns this list into the per-argument ownership obligation; see [proofs.md](proofs.md#concurrent-separation-logic).
+An empty capture has type `Unit`; a single field preserves the scalar constructor shown above. A four-field mixed capture has type `BitVec 32 × Zig.Ptr × BitVec 32 × Zig.Ptr`; the dispatcher calls `worker a.1 a.2.1 a.2.2.1 a.2.2.2` in source order. Pure workers receive a `Zig.readSlice` conversion for each captured slice. For programs containing an empty or multi-field capture, `Tgt.spawnInit P target ghost` is an alias of `P.init target ghost` for expressing the ownership or sharing obligation over the full capture. Such programs also get `Tgt.captures : Tgt → List Zig.Conc.Capture`, which classifies each field in source order from its AIR type. A pointer-free value is `.value`, a pointer is `.ptr p`, a slice is `.slice s`, and any other field is `.other`, for example an aggregate holding a pointer, an allocator, `Io`, or a thread handle. `Zig.FCapture.grant` (`ZigLean/Sep/Thread/ThreadSpawn.lean`) turns this list into the per-argument ownership obligation; see [proofs.md](proofs.md#concurrent-separation-logic).
 
 Every access, plain or atomic, is one `Zig.AccessKind`: `.read`, `.write`, `.atomicRead` or `.atomicWrite`. Each access is one `Zig.FootprintEntry` (block, byte range, kind, and the thread's vector clock at the time), kept in `Zig.Mem.footprint`. `Zig.recordAccess` checks a new access against every earlier entry that overlaps its bytes with a concurrent clock (`Zig.VClock.concurrent`: neither clock is `≤` the other) via `Zig.racePair`: at least one write and at least one plain access is a data race, `.illegal`; anything else is no race. The spawn and join edges, and the release and acquire edges of atomics, are in std-models.md §Thread model. `Thread.yield` is translated from std; its OS call is `Zig.callC Zig.Os.Linux.sched_yield` (or `Zig.Os.Darwin.sched_yield`, OSY-01). Audited inline `std.atomic.spinLoopHint` instructions emit `Zig.spinLoopHintC`; both expose scheduling opportunities with no fairness guarantee ([progress-hints.md](progress-hints.md)). `Thread.detach` (0.16.0) emits `Zig.detachC`, which consumes the handle without a stop ([std-models.md](std-models.md#thread-model)). `Io.futexWaitTimeout` is rejected at translation time (`stdModels`, `Air2Lean/StdModels.lean`) with its reason. `Thread.Futex.wait`/`wake` are modelled; the supported `Thread.Mutex` and `Thread.Condition` methods are translated from std code, with the macOS mutex boundary modelled ([std-models.md](std-models.md#thread-model)).
 
@@ -659,10 +661,10 @@ A generic member (`inactiveUnionField`) is an instance named `<member>__anon_<n>
 
 M21 (register operands, x86_64): one pure function per distinct (source template, ordered constraint list, operand widths) tuple. Two occurrences with the same source, constraints and widths share one function; its name carries a hash of that tuple (`Air2Lean/Emit.lean`'s `asmDefName` — not Lean's own `hash`, just stable within one generation run). Every operand is a register or a declared memory location, so the function is `BitVec` in, `BitVec` out (`Unit` for no output). An input may also carry a matching constraint (`0`) tying it to the sole output register — the standard idiom for a register-modify-in-place instruction (`bswap32`'s `bswap`).
 
-**Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the allowlist entry is `semantics := .isa` and the template's statements are all instructions of the x86_64 instruction model (`ZigLean/Isa/X86.lean`; `air2lean --print-asm-isa-table`), the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`) into a `Zig.Isa.X86.Block` with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
+**Defined blocks (A02, premise [ASM-07](premises.md#asm-07)).** When the template's statements are all instructions of the target's instruction model (`ZigLean/Isa/X86.lean`, `ZigLean/Isa/A64.lean`; `air2lean --print-asm-isa-table`) and, on x86_64, the reviewed allowlist entry is `semantics := .isa`, the translator decodes the template at this op's operand widths (`Air2Lean/AsmIsa.lean`, `Air2Lean/AsmIsaA64.lean`) into a `Zig.Isa.X86.Block` (`Zig.Isa.A64.Block`) with its declared inputs, outputs, early-clobber outputs and clobbers, and emits:
 
 - `airIsa_<hash>_block`, the decoded block;
-- `airIsa_<hash>_wf : airIsa_<hash>_block.check = none := by decide`, the kernel-checked footprint check (no read of undefined bits, no write outside the outputs and clobbers, no read of an input, and no access to a memory operand (its address is in a register), after a write to an output that may share that register, every output written at its width). `Block.check_placement` (`ZigLean/Isa/X86Placement.lean`) proves once for all blocks that a block which passes it has the same outputs and fault under every admissible operand placement, whatever the registers held besides the inputs;
+- `airIsa_<hash>_wf : airIsa_<hash>_block.check = none := by decide`, the kernel-checked footprint check (no read of undefined bits, no write outside the outputs and clobbers, no read of an input, and no access to a memory operand (its address is in a register), after a write to an output that may share that register, every output written at its width). `Block.check_placement` (`ZigLean/Isa/Placement.lean`, for every architecture's model) proves once for all blocks that a block which passes it has the same outputs and fault under every admissible operand placement, whatever the registers held besides the inputs;
 - `def airIsa_<hash>`, the declared outputs after running the block from the inputs;
 - `airIsa_<hash>_fault` when an instruction can fault (`div`'s #DE); the wrapper then guards the call with `Zig.Asm.isaFault`, the instructions' own condition, not the allowlist entry's.
 
@@ -906,6 +908,26 @@ match {v} with
 
 `catch` does not use `try`: it lowers to `is_err`/`is_non_err` plus a `cond_br`, so it becomes a plain `if`/`else` on `Zig.isNonErr`/`Zig.isErr`, unwrapping with `Zig.unwrapPayload`/`Zig.unwrapErr` (`ZigLean/Basic.lean`) in each arm.
 
+
+## The `bool` encoding
+
+The loads, stores and struct fields of a `bool` take the dialect's dictionary
+(`Dialect.intPadding`): the registered `Zig.Enc Bool` for Zig 0.17.1 (`store i8`),
+`Zig.boolEncLoose` for 0.16.0 and older (`store i1`, bit 0 defined). A statement about `bool`
+memory (a representation predicate over a `[]bool`, a stored sentinel) has to name the same
+dictionary. The opt-in `--name-bool-enc` declares it, first in the namespace:
+
+```lean
+/-- How this translation stores a `bool`. -/
+abbrev boolEnc : Zig.Enc Bool := inferInstance  -- 0.16.0 and older: Zig.boolEncLoose
+```
+
+One proof text over `boolEnc` (`@arr Bool boolEnc p flags`) then holds over every version's
+translation. A name that does not match the code proves nothing false: the walk of the code
+fails. The flag changes no other declaration, and a source function named `boolEnc` is renamed
+by the allocator. `tests/roadmap/map-adt` and `tests/roadmap/interfaces` (`kinds`) use it. A
+client that is generic over the code of several programs takes the encoding as a parameter
+instead (`Zig.BoolEnc`, `ZigLean/Sep/Mem/Typed.lean`; `Proofs/Sync/Gate`, `Proofs/Shared/Handoff`).
 
 ## Stable proof interface (opt-in)
 

@@ -13,7 +13,10 @@ contract `add_spec` mentions only the abstract sequence: `add` takes one fee `I.
 the same `xs` and the fee back. The memory layout behind `Rep` is not part of the interface; a
 container keeps the fee of each item it added. `add_spec` holds for every allocator whose
 environment entries meet the allocator contract `CAllocSpec` (`Proofs/Lists/Alloc.lean`), with
-the room `Room I xs` that the container's request needs of the contract (`FAllocInv.fits`).
+the room `Room I xs` that the container's request needs of the contract (`FAllocInv.fits`), and in
+both stack modes: an implementation declares the stack that its own locals need (`addRoom`), and
+`add` runs with that room or more, under a budget or without one (`Core/Room`). So a client is
+proved once for both modes, with the declared needs of the adds it calls.
 
 The instances are the generated linked list and `std.ArrayListUnmanaged(u32)` of each
 translation: the public one's (`Proofs/Lists/Container.lean`) and each Open interface case's
@@ -25,7 +28,7 @@ allocator contract is. This module names no translation.
 
 namespace Lists.Container
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The abstract outcome of an `add` of `v` for the fee `fee` to the sequence `xs` held at `h`. -/
 def Added {H : Type} (fee : FAssn) (Rep : H → List (BitVec 32) → FAssn) (h : H)
@@ -48,15 +51,31 @@ structure SeqImpl (Tgt : Type) where
   Rep : FAllocInv → Frac → H → List (BitVec 32) → FAssn
   /-- What an add to `xs` needs of the allocator's contract (`FAllocInv.fits`). -/
   Room : FAllocInv → List (BitVec 32) → Prop
+  /-- **The stack need of an add to `xs`**: the bytes its own locals take of the running thread's
+  stack (`docs/sep-full-state.md` §Stack room). 0 for an add that pushes no block. -/
+  addRoom : List (BitVec 32) → Nat
   /-- Add an item at the end; on success the (possibly new) handle. -/
   add : A → H → BitVec 32 → ConcM Tgt (Except ErrName H)
   /-- For one fee, the representation is preserved and the sequence grows by `v`, or nothing
-  changes and the fee comes back, for every allocator that meets the contract. An add may push
-  stack locals, so it runs in the plain mode (`plain`). -/
-  add_spec : ∀ (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-    (h : H) (xs : List (BitVec 32)) (v : BitVec 32), Room I xs →
-    CAllocSpec (CVTable.env (env e) fns) ctx I →
-    CTriple (I.own ⋆ (I.fee φ ⋆ (Rep I φ h xs ⋆ vtR vtp fns.toList)) ⋆ plain) (add (alloc ctx vtp) h v)
-      (fun r => I.own ⋆ (Added (I.fee φ) (Rep I φ) h xs v r ⋆ vtR vtp fns.toList) ⋆ plain)
+  changes and the fee comes back, for every allocator that meets the contract. The room on the
+  stack is the declared need or more, in either stack mode; no meter runs (`unmetered`). The plain
+  mode's statement is the case `κ = .noBudget` (`SeqImpl.add_plain`). -/
+  add_spec : ∀ (κ : StackPos) (k : Nat) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv)
+    (e : AllocEnv Tgt) (φ : Frac) (h : H) (xs : List (BitVec 32)) (v : BitVec 32),
+    addRoom xs ≤ k → Room I xs → CAllocSpec (CVTable.env (env e) fns) ctx I →
+    CTriple ((I.own ⋆ (I.fee φ ⋆ (Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ (room κ k ⋆ unmetered))
+      (add (alloc ctx vtp) h v)
+      (fun r => (I.own ⋆ (Added (I.fee φ) (Rep I φ) h xs v r ⋆ vtR vtp fns.toList)) ⋆
+        (room κ k ⋆ unmetered))
+
+/-- **An add in the plain mode**, whatever its declared need: the contract as it was before it
+declared one. -/
+theorem SeqImpl.add_plain {Tgt : Type} (S : SeqImpl Tgt) (ctx vtp : Ptr) (fns : VTableFns)
+    (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac) (h : S.H) (xs : List (BitVec 32)) (v : BitVec 32)
+    (hroom : S.Room I xs) (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I) :
+    CTriple ((I.own ⋆ (I.fee φ ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
+      (S.add (S.alloc ctx vtp) h v)
+      (fun r => (I.own ⋆ (Added (I.fee φ) (S.Rep I φ) h xs v r ⋆ vtR vtp fns.toList)) ⋆ plain) :=
+  (S.add_spec .noBudget _ ctx vtp fns I e φ h xs v (Nat.le_refl _) hroom hI).of_room_unmetered
 
 end Lists.Container

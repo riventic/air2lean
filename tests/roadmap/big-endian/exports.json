@@ -35,49 +35,29 @@
     {
       "out": "air/{version}/concurrency/s390x-linux",
       "source": "concurrency.zig",
-      "filter": "concurrency.,atomic.Value",
-      "versions": ["0.17.1", "0.15.2"],
+      "filter": "concurrency.,atomic.Value,Thread.Futex.wait,Thread.Futex.timedWait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
+      "versions": ["0.17.1", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"],
-      "cwd": "repo",
-      "closure": ["concurrency.*"],
-      "stop": ["concurrency.futexNoSleep"]
-    },
-    {
-      "out": "air/{version}/concurrency/mips64-linux",
-      "source": "concurrency.zig",
-      "filter": "concurrency.,atomic.Value",
-      "versions": ["0.17.1", "0.15.2"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "mips64-linux"],
-      "cwd": "repo",
-      "closure": ["concurrency.*"],
-      "stop": ["concurrency.futexNoSleep"]
-    },
-    {
-      "out": "air/{version}/concurrency/x86_64-linux",
-      "source": "concurrency.zig",
-      "filter": "concurrency.,atomic.Value,Thread.Futex.wait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
-      "versions": ["0.17.1", "0.15.2"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "cwd": "repo",
       "closure": ["concurrency.*"]
     },
     {
-      "out": "air/{version}/futex-reject/s390x-linux",
-      "source": "futex_reject.zig",
-      "filter": "concurrency.futexNoSleep,atomic.Value,Thread.Futex.wait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
-      "versions": ["0.15.2", "0.14.1"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux"],
-      "cwd": "repo",
-      "closure": ["concurrency.futexNoSleep"]
-    },
-    {
-      "out": "air/{version}/futex-reject/mips64-linux",
-      "source": "futex_reject.zig",
-      "filter": "concurrency.futexNoSleep,atomic.Value,Thread.Futex.wait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
-      "versions": ["0.15.2", "0.14.1"],
+      "out": "air/{version}/concurrency/mips64-linux",
+      "source": "concurrency.zig",
+      "filter": "concurrency.,atomic.Value,Thread.Futex.wait,Thread.Futex.timedWait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
+      "versions": ["0.17.1", "0.15.2", "0.14.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "mips64-linux"],
       "cwd": "repo",
-      "closure": ["concurrency.futexNoSleep"]
+      "closure": ["concurrency.*"]
+    },
+    {
+      "out": "air/{version}/concurrency/x86_64-linux",
+      "source": "concurrency.zig",
+      "filter": "concurrency.,atomic.Value,Thread.Futex.wait,Thread.Futex.timedWait,Thread.Futex.LinuxImpl.wait,os.linux.errnoFromSyscall,debug.assert",
+      "versions": ["0.17.1", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo",
+      "closure": ["concurrency.*"]
     },
     {
       "out": "air/{version}/names/s390x-linux",

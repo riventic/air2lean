@@ -4,8 +4,8 @@
 code ([thread-io-translation.md](thread-io-translation.md), phase T2). Only the OS calls
 below them get a trusted model, one premise per group
 ([premises.md](premises.md#os-thread-primitives)). The models are in `ZigLean/Os/`, imported by
-`ZigLean.lean` through `ZigLean/Os.lean`. The proof-only rules are in `ZigLean/Sep/Full/Malloc.lean`
-and `ZigLean/Conc/OsRules.lean`, which `ZigLean.lean` does not import.
+`ZigLean.lean` through `ZigLean/Os.lean`. The proof-only rules are in `ZigLean/Sep/Os/Malloc.lean`
+and `ZigLean/Sep/Os/OsRules.lean`, which `ZigLean.lean` does not import.
 
 The cut is at the named OS wrapper: on Linux the `std.os.linux` function above `syscallN`, on
 macOS the `extern "c"` symbol (bound by symbol, `codex/extern-calls`). Zig 0.16.0,
@@ -30,8 +30,8 @@ for `std.Thread.spawn` today. `env : Os.Env` is the explicit environment (below)
 
 | Zig 0.16.0 | Lean (`Zig.Os.…`) | Premise |
 |---|---|---|
-| `os.linux.futex_4arg(uaddr, futex_op, val, timeout) usize` | `Linux.futex_4arg (uaddr : Ptr) (futex_op val : BitVec 32) (timeout : Option Ptr) : ConcM Tgt (BitVec 64)` | OSF-01 |
-| `os.linux.futex_3arg(uaddr, futex_op, val) usize` | `Linux.futex_3arg (uaddr : Ptr) (futex_op val : BitVec 32) : ConcM Tgt (BitVec 64)` | OSF-02 |
+| `os.linux.futex_4arg(uaddr, futex_op, val, timeout) usize` | `Linux.futex_4arg (uaddr : Ptr) (futex_op val : BitVec 32) (timeout : Option Ptr) (abi : Linux.Abi := {}) : ConcM Tgt (BitVec 64)` | OSF-01 |
+| `os.linux.futex_3arg(uaddr, futex_op, val) usize` | `Linux.futex_3arg (uaddr : Ptr) (futex_op val : BitVec 32) (abi : Linux.Abi := {}) : ConcM Tgt (BitVec 64)` | OSF-02 |
 | `__ulock_wait2(op: UL, addr, val: u64, timeout_ns: u64, val2: u64) c_int` | `Darwin.__ulock_wait2 (op : BitVec 32) (addr : Option Ptr) (val timeout_ns val2 : BitVec 64) : ConcM Tgt (BitVec 32)` | OSF-01 |
 | `__ulock_wait(op, addr, val: u64, timeout_us: u32) c_int` | `Darwin.__ulock_wait (op : BitVec 32) (addr : Option Ptr) (val : BitVec 64) (timeout_us : BitVec 32) : ConcM Tgt (BitVec 32)` | OSF-01 |
 | `__ulock_wake(op, addr, val: u64) c_int` | `Darwin.__ulock_wake (op : BitVec 32) (addr : Option Ptr) (val : BitVec 64) : ConcM Tgt (BitVec 32)` | OSF-02 |
@@ -62,9 +62,12 @@ for `std.Thread.spawn` today. `env : Os.Env` is the explicit environment (below)
 Arguments that std never passes (other futex commands or flags, other `clone` flags, other
 clocks, other signals, other `sysctl` names, a non-null `pthread_join` result pointer) are outside
 the model: `.unspecified`. The translator must still check, as for OSM-01, that each call site's
-types match (`checkOsCall`). The models are of little-endian targets (the futex compares the word
-as it reads it; a clock writes its `timespec` as plain stores), so `checkOsCall` rejects every OS
-row on a big-endian target (s390x, mips64).
+types match (`checkOsCall`). The Linux futex rows take the target's ABI (`Linux.Abi`: the byte
+order in which the kernel reads the futex word and a `timespec`, the errno numbering, whether a
+high address faults; `ZigLean/Os/Futex.lean`), so they hold on every qualified Linux target,
+s390x and mips64 too; the translator passes the ABI of a big-endian target
+(`Dialect.linuxAbiArg?`). The other models are of little-endian targets (a clock writes its
+`timespec` as little-endian stores), so `checkOsCall` rejects them on a big-endian target.
 
 ## Environment
 

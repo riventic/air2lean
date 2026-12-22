@@ -322,7 +322,7 @@ that invariant.
 **Location.** `Thread.Futex.wake` (0.14.1, 0.15.2) and `Io.futexWake` (0.16.0, 0.17.0) select
 hand models (STD-05; `Zig.threadFutexWakeC`, `Zig.futexWakeC`, `ZigLean/Conc/Call.lean`). Both
 emit the scheduler's `SyncOp.wake p n`, which wakes exactly `min n k` of the `k` threads queued
-at `p` (`Thread.wakePick`; `Thread.wakePick_length`, `ZigLean/Sep/Full/OsFutex.lean`). Std's code
+at `p` (`Thread.wakePick`; `Thread.wakePick_length`, `ZigLean/Sep/Os/OsFutex.lean`). Std's code
 calls the OS instead:
 
 * macOS: `__ulock_wake(UL{ .op = .COMPARE_AND_WAIT, .NO_ERRNO = true, .WAKE_ALL = max_waiters > 1 },
@@ -368,7 +368,7 @@ the native thread bound excludes it, and the model does not state that bound.
 **Structural fix.** STD-05 deletes the hand rows and translates std's wake down to the OS rows
 (`futex_3arg`, `__ulock_wake`; OSF-02), whose model has the native count: step D for
 `Thread.Futex` and step E (an open architecture question) for the `Io` futex. Step A, the generic
-rules for those rows, is in `ZigLean/Sep/Full/OsFutex.lean` and the lock, word, event and condition
+rules for those rows, is in `ZigLean/Sep/Os/OsFutex.lean` and the lock, word, event and condition
 rules next to them. Its regressions in `tests/roadmap/os-threads/Check.lean` check that
 `__ulock_wake` with `WAKE_ALL` wakes all three waiters, and the Linux clamp.
 
@@ -520,10 +520,10 @@ macOS `Thread.Futex.DarwinImpl.wake` repeats `__ulock_wake` on `EINTR`, so it is
 repeat ticks. `ResetEvent.set` reaches it, and two statements do not admit that tick:
 
 1. `EventImpl.set_wp` states no caller part, because `set` ticked in no implementation
-   (`ZigLean/Sep/Full/LockRules.lean`, §Caller parts). With the translated wake it ticks on
+   (`ZigLean/Sep/Sync/LockRules.lean`, §Caller parts). With the translated wake it ticks on
    macOS, so the contract needs the caller part of an operation that may tick (`set_pre`,
    `set_post`, `set_unmetered_pre`, as `wait` and `CondImpl.signal` have): a statement change
-   of the contract and of its clients (`Proofs/Handoff/Ops.lean`,
+   of the contract and of its clients (`Proofs/Shared/Handoff/Ops.lean`,
    `Proofs/Threadsync/WaitGroup/Task.lean`).
 2. WaitGroup's last `finish` sets the event at the lock place `gone` (decision 2026-11-03,
    engine-ledger row `l11-waitgroup-rwlock-impl`). The tick rule (`FLock.Fits.wp_tick_exact`)
@@ -702,8 +702,8 @@ the model's `StdReview` row and rejects a mismatch. If that is not wanted, add a
 
 ## F2. Allocator contracts have no non-vacuity obligation (FAIL-OPEN)
 
-**Location.** `ZigLean/Sep/Full/AllocSpec.lean`: `FAllocInv` and `FAllocSpec`, and
-`ZigLean/Sep/Full/Dispatch.lean`: `CAllocSpec`. The implementation picks the invariant `I`:
+**Location.** `ZigLean/Sep/Alloc/AllocSpec.lean`: `FAllocInv` and `FAllocSpec`, and
+`ZigLean/Sep/Iface/Dispatch.lean`: `CAllocSpec`. The implementation picks the invariant `I`:
 `own`, `tok`, `fee` and `fits`. `fee_add` holds for a fee that never holds, since
 `False ⋆ False = False`. `AllocNeg.not_fallocSpec` refutes bad allocators only under the extra
 premise `hsat` that the fee holds somewhere. That premise is not in the contract, and no
@@ -792,9 +792,9 @@ the control's program proofs use `fsym` throughout.
 
 ## F3. Witnesses are not tied to the program's start (FAIL-OPEN)
 
-The full-state witnesses (`ZigLean/Sep/Full/Witness.lean`: `FAdmit`, `FLive`, `CAdmit`, `CLive`)
+The full-state witnesses (`ZigLean/Sep/Core/Witness.lean`: `FAdmit`, `FLive`, `CAdmit`, `CLive`)
 ask for some `Mem.FSeq` memory that holds the precondition. They do not ask for `mem0 σ` or a
-memory reachable from it. The adequacy theorems exist (`Full/Init`: `FTriple.run_init`,
+memory reachable from it. The adequacy theorems exist (`Core/Init`: `FTriple.run_init`,
 `run_init_ok`, `FTotalTriple.run_init`, `*_plain`; `FAdmit.Start`), but no `Proofs/` claim uses
 them. Only `tests/roadmap/{global-init,lists-fba,memory-hardening}` do.
 

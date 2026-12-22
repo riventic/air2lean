@@ -1,4 +1,4 @@
-import ZigLean.Sep.Assert
+import ZigLean.Sep.Base.Assert
 
 /-!
 # Typed assertions over heaps
@@ -8,7 +8,7 @@ import ZigLean.Sep.Assert
 `@memmove`.
 
 The `*_run` lemmas state what one memory operation does to a heap that owns the bytes it
-accesses. They are vocabulary under the full-state logic (`ZigLean/Sep/Full/Res.lean` lifts
+accesses. They are vocabulary under the full-state logic (`ZigLean/Sep/Core/Res.lean` lifts
 these assertions with `up`); no program judgment is defined here (`docs/proof-framework.md`).
 -/
 
@@ -18,23 +18,23 @@ open Assn
 
 /-! ## The separating conjunction as equalities -/
 
-theorem sep_comm_eq (P Q : Assn) : (P ∗ Q) = (Q ∗ P) := by
+theorem Assn.sep_comm_eq (P Q : Assn) : (P ∗ Q) = (Q ∗ P) := by
   funext h
-  exact propext ⟨sep_comm, sep_comm⟩
+  exact propext ⟨Assn.sep_comm, Assn.sep_comm⟩
 
-theorem sep_assoc_eq (P Q R : Assn) : ((P ∗ Q) ∗ R) = (P ∗ (Q ∗ R)) := by
+theorem Assn.sep_assoc_eq (P Q R : Assn) : ((P ∗ Q) ∗ R) = (P ∗ (Q ∗ R)) := by
   funext h
-  exact propext ⟨sep_assoc, sep_assoc'⟩
+  exact propext ⟨Assn.sep_assoc, Assn.sep_assoc'⟩
 
-theorem sep_left_comm_eq (P Q R : Assn) : (P ∗ (Q ∗ R)) = (Q ∗ (P ∗ R)) := by
-  rw [← sep_assoc_eq, sep_comm_eq P Q, sep_assoc_eq]
+theorem Assn.sep_left_comm_eq (P Q R : Assn) : (P ∗ (Q ∗ R)) = (Q ∗ (P ∗ R)) := by
+  rw [← Assn.sep_assoc_eq, Assn.sep_comm_eq P Q, Assn.sep_assoc_eq]
 
-theorem sep_emp_eq (P : Assn) : (P ∗ Assn.emp) = P := by
+theorem Assn.sep_emp_eq (P : Assn) : (P ∗ Assn.emp) = P := by
   funext h
-  exact propext sep_emp
+  exact propext Assn.sep_emp
 
-theorem emp_sep_eq (P : Assn) : (Assn.emp ∗ P) = P := by
-  rw [sep_comm_eq, sep_emp_eq]
+theorem Assn.emp_sep_eq (P : Assn) : (Assn.emp ∗ P) = P := by
+  rw [Assn.sep_comm_eq, Assn.sep_emp_eq]
 
 /-- `p` points to `v`, and an access with alignment `a` to it is aligned. The block is not a
 `const` global, so a store to it succeeds. -/

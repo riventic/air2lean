@@ -1,7 +1,7 @@
 import Counted.Inv
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Tick
-import ZigLean.Sep.Full.Cost
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Core.Cost
 
 /-!
 # Translated counted loops with generated invariants, in the full-state logic
@@ -25,7 +25,7 @@ Two more shapes widen the family (S2c′): `pairAt` writes two items of an array
 -/
 
 namespace Counted.Proof
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `down` (`while (i > 0) : (i -= 1) acc.* += 3`) adds `3 * n` to `*acc`, under the premise that
 the sum fits. -/
@@ -87,6 +87,53 @@ theorem tri_total (p : Ptr) (n : BitVec 32) (v : BitVec 64)
   unfold tri
   fsym
 
+/-! ## Stride loops
+
+The counter moves by a literal, a parameter or a chunk. The exit post determines it: it is a
+multiple of the stride past the bound by less than one stride, or the bound itself for a chunk. -/
+
+/-- `blocks` (`while (i < n) : (i += 4) out.* += 1`) returns `n` rounded up to a multiple of 4 and
+adds the number of blocks to `*out`. -/
+theorem blocks_total (p : Ptr) (n v : BitVec 32) (hn : n.toNat + 4 ≤ 2 ^ 32)
+    (hfit : v.toNat + (n.toNat + 3) / 4 < 2 ^ 32) :
+    FTotalTriple (up (pts p 4 v) ⋆ plain) (blocks p n)
+      (fun r => ⟪r.toNat = (n.toNat + 3) / 4 * 4⟫ ⋆
+        up (pts p 4 (BitVec.ofNat 32 (v.toNat + (n.toNat + 3) / 4))) ⋆ plain) := by
+  unfold blocks
+  fsym
+
+/-- `roundUp` (`while (i < n) : (i += step) {}`) ends at or past `n`, by less than one step (at 0
+for `n = 0`). A step of 0 or one that wraps is excluded by the premises. -/
+theorem roundUp_total (n step : BitVec 64) (hstep : 0 < step.toNat)
+    (hn : n.toNat + step.toNat ≤ 2 ^ 64) (P : FAssn) :
+    FTotalTriple P (StateT.lift (roundUp n step) : MemM (BitVec 64))
+      (fun r => ⟪n.toNat ≤ r.toNat ∧ r.toNat < n.toNat + step.toNat⟫ ⋆ P) := by
+  fsym
+
+/-- `above` (`while (i <= n) : (i += 16) {}`) returns the first multiple of 16 above `n`. -/
+theorem above_total (n : BitVec 64) (hn : n.toNat + 17 ≤ 2 ^ 64) (P : FAssn) :
+    FTotalTriple P (StateT.lift (above n) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = (n.toNat / 16 + 1) * 16⟫ ⋆ P) := by
+  fsym
+
+/-- `rest` (`while (r >= 8) r -= 8`) returns `n % 8`. -/
+theorem rest_total (n : BitVec 64) (P : FAssn) :
+    FTotalTriple P (StateT.lift (rest n) : MemM (BitVec 64))
+      (fun r => ⟪r.toNat = n.toNat % 8⟫ ⋆ P) := by
+  fsym
+
+/-- `chunks` (`const k = @min(n - i, 16); …; i += k`) covers `n` exactly, in `⌈n / 16⌉` chunks. -/
+theorem chunks_total (p : Ptr) (n v : BitVec 64) (hfit : v.toNat + (n.toNat + 15) / 16 < 2 ^ 64) :
+    FTotalTriple (up (pts p 8 v) ⋆ plain) (chunks p n)
+      (fun r => ⟪r = n⟫ ⋆ up (pts p 8 (BitVec.ofNat 64 (v.toNat + (n.toNat + 15) / 16))) ⋆ plain) := by
+  unfold chunks
+  fsym
+
+/-- The same with a cap that is a parameter, not 0. -/
+theorem chunksOf_total (n cap : BitVec 64) (hcap : 0 < cap.toNat) (P : FAssn) :
+    FTotalTriple P (StateT.lift (chunksOf n cap) : MemM (BitVec 64)) (fun r => ⟪r = n⟫ ⋆ P) := by
+  fsym
+
 /-! ## Exact step counts (the credit mode)
 
 A walk that pays its steps with credits takes the loop's generated credit-mode invariant
@@ -105,6 +152,15 @@ theorem upNe_exact (p : Ptr) (n : BitVec 32) (v : BitVec 64) (hfit : v.toNat + n
     FTotalTriple (up (pts p 8 v) ⋆ credits (n.toNat + 1)) (upNe p n)
       (fun _ => up (pts p 8 (BitVec.ofNat 64 (v.toNat + n.toNat))) ⋆ spent (n.toNat + 1)) := by
   unfold upNe
+  fsym
+
+/-- `blocks` runs exactly one step per block of 4 that `n` needs, and one for the final test. -/
+theorem blocks_exact (p : Ptr) (n v : BitVec 32) (hn : n.toNat + 4 ≤ 2 ^ 32)
+    (hfit : v.toNat + (n.toNat + 3) / 4 < 2 ^ 32) :
+    FTotalTriple (up (pts p 4 v) ⋆ credits ((n.toNat + 3) / 4 + 1)) (blocks p n)
+      (fun _ => up (pts p 4 (BitVec.ofNat 32 (v.toNat + (n.toNat + 3) / 4))) ⋆
+        spent ((n.toNat + 3) / 4 + 1)) := by
+  unfold blocks
   fsym
 
 end Counted.Proof

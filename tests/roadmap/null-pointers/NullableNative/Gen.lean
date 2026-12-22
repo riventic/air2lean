@@ -126,7 +126,7 @@ inductive addIsNullExit where
 
 def addIsNull (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Bool) := do
   let e ← ((do
-    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 p1))
+    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elemSigned 1 p1))
     let i3 ← Zig.callM (Zig.ptrIsNull i2)
     pure (.ret i3)) : Zig.MM addIsNullLocals addIsNullExit).run' (default : addIsNullLocals)
   match e with
@@ -307,7 +307,7 @@ inductive cAddExit where
 
 def cAdd (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
   let e ← ((do
-    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 p1))
+    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elemSigned 1 p1))
     pure (.ret i2)) : Zig.MM cAddLocals cAddExit).run' (default : cAddLocals)
   match e with
   | .ret v => pure v
@@ -322,7 +322,7 @@ inductive cElemExit where
 
 def cElem (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    let i2 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elem 1 p1))
+    let i2 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elemSigned 1 p1))
     pure (.ret i2)) : Zig.MM cElemLocals cElemExit).run' (default : cElemLocals)
   match e with
   | .ret v => pure v
@@ -337,7 +337,7 @@ inductive cIndexExit where
 
 def cIndex (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
   let e ← ((do
-    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 p1))
+    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elemSigned 1 p1))
     let i3 ← pure (i2)
     pure (.ret i3)) : Zig.MM cIndexLocals cIndexExit).run' (default : cIndexLocals)
   match e with
@@ -403,7 +403,7 @@ inductive cSubExit where
 
 def cSub (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
   let e ← ((do
-    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elemSub 1 p1))
+    let i2 ← Zig.callM (Zig.ptrProject p0 (·.elemSubSigned 1 p1))
     pure (.ret i2)) : Zig.MM cSubLocals cSubExit).run' (default : cSubLocals)
   match e with
   | .ret v => pure v
@@ -638,7 +638,7 @@ def mmioIsNull (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Bool) := do
         throw .panic)) : Zig.MM mmioIsNullLocals mmioIsNullExit) with
     | .br4 => (do
       let i9 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
-      let i10 ← Zig.callM (Zig.ptrProject i9 (·.elem 4 p1))
+      let i10 ← Zig.callM (Zig.ptrProject i9 (·.elemSigned 4 p1))
       let i11 ← Zig.callM (Zig.ptrIsNull i10)
       pure (.ret i11))
     | e => pure e) : Zig.MM mmioIsNullLocals mmioIsNullExit).run' (default : mmioIsNullLocals)
@@ -1023,7 +1023,7 @@ def sliceC (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.MemM (Zig.Slic
         else (do
           throw .panic)) : Zig.MM sliceCLocals sliceCExit) with
       | .br11 => (do
-        let i16 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 p1))
+        let i16 ← Zig.callM (Zig.ptrProject p0 (·.elemSigned 1 p1))
         let i17 ← Zig.callM (Zig.ptrNonnull i16 >>= fun _ => pure (⟨i16, i9⟩ : Zig.Slice))
         pure (.ret i17))
       | e => pure e)

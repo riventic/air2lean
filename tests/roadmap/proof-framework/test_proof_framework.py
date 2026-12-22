@@ -157,7 +157,7 @@ class Scan(unittest.TestCase):
     def test_legacy(self):
         self.assertEqual(pf.scan_file("A.lean", "theorem t : TTriple P c Q := h\n")[2], "names TTriple")
         # An import line is not a use of the name `Triple`; a Conc-cluster import is a legacy use.
-        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Full.Triple\ndef x := 1\n")[2])
+        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Core.Triple\ndef x := 1\n")[2])
         # `ZigLean/Sep` is the one logic's directory: a module there is not legacy by its name.
         for module in ("Triple", "Loop", "Block", "Try", "Cost", "Witness", "Mmap", "AllocSpec"):
             self.assertIsNone(pf.scan_file("A.lean", f"import ZigLean.Sep.{module}\ndef x := 1\n")[2])
@@ -165,7 +165,7 @@ class Scan(unittest.TestCase):
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.TlsLemmas\n")[2],
                          "imports ZigLean.Conc.TlsLemmas")
         self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Conc.Logic\n")[2])
-        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Full.Logic\n"
+        self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Core.Logic\n"
                                                   "theorem t : FTriple P c Q := FTriple.ofTriple h\n"
                                                   "-- Triple\ndef s := \"Triple\"\n")[2])
 
@@ -379,6 +379,32 @@ class Ratchet(unittest.TestCase):
         entry["status_approved"] = "maintainer, test"
         (self.repo / pf.FILE).write_text(json.dumps(data, indent=2) + "\n")
         self.assertEqual(self.check(), 0)
+
+    def test_relocated_entry_is_not_new(self):
+        # scripts/regen.py --relocate: a module that a relocation file moves keeps its entries, also
+        # one without an approval of its own (a seeded `target` entry such as `FTriple`'s).
+        (self.repo / "Dir").mkdir()
+        (self.repo / "Dir/A.lean").write_text("def DirTriple : Prop := True\n")
+        git(self.repo, "add", ".")
+        pf.main(["--root", str(self.repo), "--write"])
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-qm", "seeded")
+        (self.repo / "Dir2").mkdir()
+        git(self.repo, "mv", "Dir/A.lean", "Dir2/A.lean")
+        pf.main(["--root", str(self.repo), "--write"])
+        entry = next(e for e in json.loads((self.repo / pf.FILE).read_text())["judgments"] if e["name"] == "DirTriple")
+        self.assertEqual((entry["module"], "approved" in entry), ("Dir2.A", False))
+        code, err = self.diagnostics()
+        self.assertEqual(code, 1)
+        self.assertIn("is not in HEAD's file", err)
+        (self.repo / pf.RELOCATIONS).mkdir(parents=True)
+        group = {"from": "Dir", "to": "Dir2", "modules": ["A"]}
+        (self.repo / pf.RELOCATIONS / "t.json").write_text(json.dumps({"groups": [group]}))
+        self.assertEqual(self.check(), 0)
+        # only the recorded move: another target is new
+        group["to"] = "Dir3"
+        (self.repo / pf.RELOCATIONS / "t.json").write_text(json.dumps({"groups": [group]}))
+        self.assertEqual(self.check(), 1)
 
     def test_new_legacy_user_fails(self):
         (self.repo / "New.lean").write_text("import ZigLean.Conc.Csl\n")

@@ -15,7 +15,7 @@ function of the program) is an instance by its contract alone, premise EXT-05 (`
 -/
 
 namespace MapAdt
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-! ## The implementations meet the contract -/
 

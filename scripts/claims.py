@@ -95,11 +95,12 @@ def premises_of(theorem: dict, claims) -> list[str] | None:
 
 
 def instruction_model_premises(theorem: dict) -> list[str]:
-    """[ASM-07] when the theorem's closure reaches a runtime module of the instruction model
-    (assurance/premises.json `instruction_model.modules`): the value and the fault set of a
+    """ASM-07 for each architecture (`ASM-07/aarch64`) whose instruction model the theorem's
+    closure reaches (assurance/premises.json `runtime_modules`): the value and the fault set of a
     defined asm block are the model's, which no hypothesis in the theorem's type shows."""
-    record = premise_config()['instruction_model']
-    return [record['premise']] if set(record['modules']) & set(theorem.get('runtime_modules') or ()) else []
+    mapped = premise_config()['runtime_modules']
+    return sorted({p for m in theorem.get('runtime_modules') or () for p in mapped.get(m, ())
+                   if p != PREMISES.base_id(p)})
 
 
 def memory_model_premises(theorem: dict) -> list[str] | None:
@@ -759,7 +760,8 @@ def check(manifest_path: Path, report: dict, diffs=()) -> dict:
                      'holds: the caller passes the model one. premises lists what an accepted goal rests on '
                      'beyond its type: an inline-asm opaque in the closure carries ASM-01, and ASM-04 (allowlist '
                      'fault conditions) for a no-panic or guaranteed-return claim; a closure that reaches the '
-                     'instruction model (a defined asm block) carries ASM-07; a closure that reaches the '
+                     'instruction model of an architecture (a defined asm block) carries that half of ASM-07 '
+                     '(ASM-07/x86_64, ASM-07/aarch64); a closure that reaches the '
                      'scheduler or the atomics model carries ORD-06 (memory-model adequacy), and is rejected when '
                      'the target its translation records has no qualification entry for that premise. Differential outcomes (when supplied) can only '
                      'refuse absence claims: capped, fuel-bounded, unsupported, unsupported-timer or unspecified '

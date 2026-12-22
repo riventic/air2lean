@@ -1,9 +1,9 @@
 import TryPointers.Gen
-import ZigLean.Sep.Full.Try
+import ZigLean.Sep.Mem.Try
 
 open Zig
 open scoped Zig
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace TryPointersProofs
 

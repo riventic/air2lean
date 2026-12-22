@@ -27,7 +27,7 @@ esac
 python3 -B scripts/fixture-exports.py check futures
 python3 -B scripts/lean-deps.py --build tests/roadmap/futures
 for proof in $case_dir/Futures/Proofs.lean $case_dir/Futures/Strict.lean ZigLean/Conc/FutureLemmas.lean \
-    ZigLean/Conc/Future.lean ZigLean/Sep/Full/Future.lean; do
+    ZigLean/Conc/Future.lean ZigLean/Sep/Thread/Future.lean; do
   if grep -nE '\b(sorry|admit|native_decide|axiom)\b' "$proof"; then
     echo "untrusted declaration in $proof" >&2; exit 1
   fi

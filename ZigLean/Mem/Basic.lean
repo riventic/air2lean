@@ -85,7 +85,8 @@ inductive Byte where
   | errFrag (e : ErrName) (i : Fin 4)
   /-- The low `m` bits of `b` are defined (`0 < m < 8`, `b`'s bits above are 0); the bits above
   are undefined: the last byte of a `uN` with `N % 8 ≠ 0` (`intBytes`). A read that needs a
-  bit above `m` throws `.unspecified` (`intOfBytes`). -/
+  bit above `m` throws `.unspecified` (`intOfBytes`). No write makes one with `m ≥ 8`
+  (`Byte.PartLt`, `ZigLean/ByteViews.lean`), and no integer read gives it a value (`byteBits`). -/
   | part (m : Nat) (b : BitVec 8)
   /-- The bits set in `d` are defined, with the values of `b`; the others are undefined (`b`'s
   bits there are 0). Only for a mask that is not all, none or the low bits (`.int`, `.undef`,
@@ -576,7 +577,7 @@ def arbitraryWord : MemM (BitVec 64) := do
 /-- **One step** (`Mem.ticks`): the counter goes up by one. It never fails and never blocks, and
 nothing else changes. Loop bodies and the entries of recursive call groups are to start with it
 (the translator does not emit it yet, `docs/sep-full-state.md` §Step ticks); the full-state logic
-pays it with a credit or runs it unmetered (`ZigLean/Sep/Full/Tick.lean`). -/
+pays it with a credit or runs it unmetered (`ZigLean/Sep/Core/Tick.lean`). -/
 def tick : MemM Unit := modify fun m => { m with ticks := m.ticks + 1 }
 
 /-- `@returnAddress()`: an arbitrary `usize` (`arbitraryWord`). Allocators only pass it along

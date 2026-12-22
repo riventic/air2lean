@@ -39,7 +39,7 @@ is cut there, above the syscall (Linux) and libc (macOS) layers, so their inline
 `extern` functions are never translated. A translated AIR file named `posix.mmap` is rejected
 as a conflict with the built-in row. The definitions are the page-mapping model of premise
 [OSM-01](premises.md#osm-01) ([os-mmap.md](os-mmap.md)); its separation-logic rules are in
-`ZigLean/Sep/Full/Mmap.lean`.
+`ZigLean/Sep/Os/Mmap.lean`.
 
 ## What translated mode admits
 
@@ -63,10 +63,6 @@ original rejection.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block at an
   arbitrary address from the same oracle. Other `undefined` operands stay rejected.
-- **`unordered` atomic loads** of integers, packed structs and pointers (`ZigLean/Conc/AtomicWord.lean`): the
-  load reads any message not older than the newest one that happened before it. It neither
-  uses nor updates the thread's own read view, so it admits every outcome of a `monotonic`
-  load and more. `unordered` stores stay rejected.
 - **Pointer-valued atomics** (`PageAllocator`'s address hint) are the thread model's pointer
   atomics, the same in both modes (`ZigLean/Mem/AtomicPtr.lean`, C09): messages keep the
   pointer's bytes and provenance, and a compare-exchange compares identities (`.unspecified`
@@ -105,10 +101,10 @@ reset) for x86_64-linux and aarch64-macos, elaborates them, evaluates the
 `FixedBufferAllocator` clients against the native results, and checks the negative cases.
 
 `std.heap.ArenaAllocator` (allocator milestone 2, [alloc-arena.md](alloc-arena.md),
-[`tests/roadmap/alloc-arena`](../tests/roadmap/alloc-arena/README.md)) needs three more
+[`tests/roadmap/alloc-arena`](../tests/roadmap/alloc-arena/README.md)) needs two more
 admissions, also translated mode only: pointer casts whose pointee graph is cyclic but provably
-free of error storage (`Node` and its bytes), `*anyopaque` fields in such a graph (the arena's
-`child_allocator.ptr`), and `unordered` loads of packed structs (`Node.Size`).
+free of error storage (`Node` and its bytes), and `*anyopaque` fields in such a graph (the arena's
+`child_allocator.ptr`).
 
 ## Removing the hand-written allocator models (plan)
 
@@ -116,7 +112,7 @@ Allocator milestone 1 proves the translated `FixedBufferAllocator` (`tests/roadm
 `FBA.fallocSpec`, and a client through the generated wrappers, `Client.client_spec`) and the
 translated `PageAllocator`
 (`tests/roadmap/alloc-translated`: `free`/`resize`/`remap` on x86_64-linux and aarch64-macos,
-`alloc` on both targets for alignments up to a page, partial correctness) against the generic
+`alloc` on both targets for every alignment, partial correctness) against the generic
 specification ([alloc-spec.md](alloc-spec.md), [alloc-page.md](alloc-page.md)), from their Zig
 code down to `posix.mmap`/`munmap`/`mremap` (OSM-01). The `std` mode still carries the
 hand-written models below except L1, L2 and L3, which steps 1, 2 and 4 deleted. Each step removes one only after
@@ -161,7 +157,7 @@ Steps, one PR each, in this order:
 3. **Client contract over `FAllocSpec`** (prerequisite of L3 and L4). A function that takes a
    `std.mem.Allocator` is proved for every allocator that satisfies `FAllocSpec` (in place of
    ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave
-   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Full/AllocSpec.lean`,
+   the legacy-logic wrappers, left with the legacy layer (`ZigLean/Sep/Alloc/AllocSpec.lean`,
    "No embedding of the legacy logic"). Re-prove the std-mode allocation corpora (`Proofs/Lists`,
    `Proofs/Slices`, sentinel and realloc fixtures) in translated mode against it, and make
    `--allocator-model translated` the default for every Zig version whose `posix.zig` is

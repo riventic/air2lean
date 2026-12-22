@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # The `reverse` loop of `examples/slices/slices.zig`, for every translation
@@ -12,7 +12,7 @@ body, and its exits `rep` (again) and `brk` (done). A translation gives two fact
 (each golden case with its own translation) are the instances.
 -/
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-- The global `counter` is block 0 of `mem0 σ`. -/
 abbrev counter : Ptr := ⟨some 0, 0⟩
@@ -111,7 +111,7 @@ theorem step (i j : L → BitVec 64) (body : MM L E) (again : E → Bool) (rep b
         · -- the middle item: `k = n - 1 - k`
           congr 1; omega
       · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
-    exact Full.sep_lift.mpr ⟨trivial, this ▸ hw'⟩
+    exact Zig.sep_lift.mpr ⟨trivial, this ▸ hw'⟩
 
 /-- The loop, from `i = 0` and `j = n - 1`: it exits with the items in the other order. -/
 theorem loop {mb : Lean.Order.MonoBind (MM L)} (i j : L → BitVec 64) (body : MM L E)
@@ -124,10 +124,10 @@ theorem loop {mb : Lean.Order.MonoBind (MM L)} (i j : L → BitVec 64) (body : M
       (fun r => FAssn.ex fun t : L => ⟪r = (brk, t)⟫ ⋆ (up (arr p vs.reverse) ⋆ plain)) :=
   (FTotalTriple.loop_measure (inv i j p vs) (meas i j) _
       (step i j body again rep brk hrep hbrk p vs hswap hexit) s).pre
-    (fun _ h => ⟨vs, Full.sep_lift.mpr ⟨⟨rfl, by omega, fun k hk => by
+    (fun _ h => ⟨vs, Zig.sep_lift.mpr ⟨⟨rfl, by omega, fun k hk => by
       rw [ite_eq_right_of_eq_false _ _ (eq_false (by omega))]⟩, h⟩⟩)
     |>.post fun ⟨e, t⟩ _ h => by
-      obtain ⟨he, h⟩ := Full.sep_lift.mp h
-      exact ⟨t, Full.sep_lift.mpr ⟨by simp only at he; rw [he], h⟩⟩
+      obtain ⟨he, h⟩ := Zig.sep_lift.mp h
+      exact ⟨t, Zig.sep_lift.mpr ⟨by simp only at he; rw [he], h⟩⟩
 
 end Slices.Reverse

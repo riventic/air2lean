@@ -1,20 +1,22 @@
 import Proofs.Iogroup.Gen
-import ZigLean.Sep.Full.LockRules
-import ZigLean.Sep.Full.LockSteps
-import ZigLean.Sep.Full.AutoWP
+import ZigLean.Sep.Sync.LockRules
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # `fsym` on `Io.Mutex` (Zig 0.16.0's std code) as a mutex, in every protocol with the lock
 
 The generated `lockUncancelable` and `unlock` of `examples/iogroup` walked by `fsym`'s `WP`
-backend against the rules of a lock's code (`ZigLean/Sep/Full/LockRules.lean`), for every
+backend against the rules of a lock's code (`ZigLean/Sep/Sync/LockRules.lean`) and of `std.Io`'s
+futex slots (`IoFutexImpl`, at the program's hand instance `IoFutexImpl.hand`), for every
 protocol that has the lock (`FLock.Fits`): the statements of `Proofs/Iogroup/Lock.lean`
 (`codex/mig-sync-iogroup2`), whose proofs walk the same code by hand (`WP.bind`, `simp only`
 normal forms, `rcases` of each stop's cases). Here the proofs name the lock's rules with the
 lock's states, the loop's invariant, and the `FLock` laws as simp terms; the walk is `fsym`'s.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FLock Iogroup
+open Zig Zig.Conc Zig.Conc.Proto Zig.FLock Iogroup
 
 namespace SepAuto.WPMutex
 
@@ -60,7 +62,9 @@ theorem loop23_body (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : mutexS.
       if Io_Mutex_lockUncancelable.again23 r.1 then lockInv P L t g D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : Io_Mutex_lockUncancelableLocals) => 0) s)
       else lockPost P L t g D r G' m' d') G m d := by
-  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP mutexS hS (.inr rfl), wp_waitOn hP mutexS hS,
+  fsym [hP.wp_tick_unmetered, wp_xchgLockOn hP mutexS hS (.inl rfl),
+    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial),
+    IoFutexImpl.futexWaitC_hand (α := Io_Mutex_State),
     L.part_set, L.ph_set, L.set_set, hP.ok_set, Io_Mutex_lockUncancelable.again23, mutexS]
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive: it holds the mutex,
@@ -72,7 +76,9 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     P.WP t (Io_Mutex_lockUncancelable p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   have hS : mutexS.c = L.c := hS.symm
-  fsym [wp_casOn hP mutexS hS, wp_waitOn hP mutexS hS,
+  fsym [wp_casOn hP mutexS hS (.inl rfl),
+    wp_waitOn IoFutexImpl.hand hP mutexS hS (hpre := trivial),
+    IoFutexImpl.futexWaitC_hand (α := Io_Mutex_State),
     WP.loop _ _ (lockInv P L t g d) (fun _ => 0) (lockPost P L t g d)
       (loop23_body hP hcost hS t g hok hu d io),
     L.ph_set, L.set_set, hP.ok_set, mutexS]
@@ -84,6 +90,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     P.WP t (Io_Mutex_unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
   have hS : mutexS.c = L.c := hS.symm
-  fsym [wp_xchgUnlockOn hP mutexS hS, wp_wakeOn hP, L.ph_set, L.set_set, hP.ok_set, mutexS]
+  fsym [wp_xchgUnlockOn hP mutexS hS, wp_wakeOn IoFutexImpl.hand hP,
+    IoFutexImpl.futexWakeC_hand, L.ph_set, L.set_set, hP.ok_set, mutexS]
 
 end SepAuto.WPMutex

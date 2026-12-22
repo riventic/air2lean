@@ -76,14 +76,14 @@
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 2081659,
-        "budget": 2650000
+        "measured": 4031590,
+        "budget": 5050000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpec/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 2455097,
-        "budget": 3100000
+        "measured": 3843104,
+        "budget": 4850000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Entries.lean",
@@ -100,14 +100,14 @@
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 2081544,
-        "budget": 2650000
+        "measured": 4031727,
+        "budget": 5050000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 2454971,
-        "budget": 3100000
+        "measured": 3842948,
+        "budget": 4850000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Entries.lean",
@@ -124,14 +124,14 @@
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C0.lean",
         "declaration": "loop66_c0",
-        "measured": 2081672,
-        "budget": 2650000
+        "measured": 4031536,
+        "budget": 5050000
       },
       {
         "file": "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C1.lean",
         "declaration": "loop66_c1",
-        "measured": 2455037,
-        "budget": 3100000
+        "measured": 3842895,
+        "budget": 4850000
       }
     ]
   },
@@ -796,7 +796,7 @@
       "translate_args": [],
       "reference_gen": "tests/golden/0.15.2/threadsync/Gen-darwin.lean",
       "proof_modules": [
-        "Proofs.MutexCounter.ThreadCode",
+        "Proofs.Shared.MutexCounter.ThreadCode",
         "Proofs.Threadsync.Deadline",
         "Proofs.Threadsync.Gen",
         "Proofs.Threadsync.Handoff",

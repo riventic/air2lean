@@ -1,6 +1,6 @@
 import Proofs.Slices.Sep
 import Proofs.Slices.SepCases
-import ZigLean.Sep.Full.ArrRead
+import ZigLean.Sep.Mem.ArrRead
 
 /-!
 # Comparing generated slice implementations by their observable contents
@@ -12,7 +12,7 @@ These are statements about generated Lean programs, independent of native code g
 
 namespace Slices
 
-open Zig Zig.Full FAssn
+open Zig FAssn
 
 /-- Overlap is allowed in both directions. The expected contents use the original source
 items even when a destination write would overwrite a later source item. -/

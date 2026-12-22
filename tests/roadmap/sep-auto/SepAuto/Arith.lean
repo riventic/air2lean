@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # `fsym_arith`: the arithmetic solver of `fsym` (`docs/proof-automation.md`)
@@ -68,14 +68,14 @@ theorem sub_fits (a b : BitVec 32) (h : b.toNat ≤ a.toNat) : (a - b).toNat = a
 theorem ofInt_natCast (k : Nat) (h : k < 256) : (BitVec.ofInt 8 (k : Int)).toNat = k := by
   fsym_arith
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- A narrowing unsigned `@intCast` of a value that fits succeeds and keeps the value. -/
 theorem intCast_fits (P : FAssn) (a : BitVec 64) (h : a.toNat < 256) :
     FTotalTriple P (StateT.lift (Zig.intCast false false 8 a) : MemM (BitVec 8))
       (fun r => ⟪r.toNat = a.toNat⟫ ⋆ P) := by
   fsym
 
-/-! ## Normal forms (`ZigLean/Sep/Full/AutoArith.lean`): signed values, width changes, casts -/
+/-! ## Normal forms (`ZigLean/Sep/Fsym/AutoArith.lean`): signed values, width changes, casts -/
 
 /-- Widening keeps the value. -/
 theorem setWidth_widen (x : BitVec 32) : (x.setWidth 64).toNat = x.toNat := by
@@ -113,14 +113,14 @@ theorem sadd_no_overflow (a b : BitVec 32) (h1 : 0 ≤ a.toInt) (h2 : a.toInt < 
     (h4 : b.toInt < 100) : a.saddOverflow b = false := by
   fsym_arith
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- A narrowing signed `@intCast` of a value that fits keeps the signed value. -/
 theorem intCast_signed_fits (P : FAssn) (a : BitVec 64) (h1 : -128 ≤ a.toInt) (h2 : a.toInt < 128) :
     FTotalTriple P (StateT.lift (Zig.intCast true true 8 a) : MemM (BitVec 8))
       (fun r => ⟪r.toInt = a.toInt⟫ ⋆ P) := by
   fsym
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- After a narrowing unsigned `@intCast`, the result's value is the operand's (an equation in
 the context, usable beyond `omega`). -/
 theorem intCast_then_eq (P : FAssn) (a : BitVec 64) (h : a.toNat < 256) :
@@ -128,14 +128,14 @@ theorem intCast_then_eq (P : FAssn) (a : BitVec 64) (h : a.toNat < 256) :
       (fun v => ⟪v = a.toNat⟫ ⋆ P) := by
   fsym
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- An unsigned value cast to a signed type that holds it. -/
 theorem intCast_to_signed (P : FAssn) (a : BitVec 8) (h : a.toNat < 100) :
     FTotalTriple P (StateT.lift (Zig.intCast false true 8 a) : MemM (BitVec 8))
       (fun r => ⟪r.toInt = (a.toNat : Int)⟫ ⋆ P) := by
   fsym
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- A nonnegative signed value cast to an unsigned type. -/
 theorem intCast_to_unsigned (P : FAssn) (a : BitVec 32) (h1 : 0 ≤ a.toInt) :
     FTotalTriple P (StateT.lift (Zig.intCast true false 64 a) : MemM (BitVec 64))
@@ -153,7 +153,7 @@ example (a b : BitVec 8) : True := by
     have : (a + b).toNat = a.toNat + b.toNat := by fsym_arith
   trivial
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 set_option linter.unusedVariables false in
 /-- Without a range premise a narrowing `@intCast` may panic: no step. -/
 example (P : FAssn) (a : BitVec 64) : True := by
@@ -184,7 +184,7 @@ example (a b : BitVec 32) : True := by
     have : a.saddOverflow b = false := by fsym_arith
   trivial
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 set_option linter.unusedVariables false in
 /-- A negative value cast to an unsigned type panics: no step. -/
 example (P : FAssn) (a : BitVec 32) (h : a.toInt < 0) : True := by
@@ -194,7 +194,7 @@ example (P : FAssn) (a : BitVec 32) (h : a.toInt < 0) : True := by
       fsym
   trivial
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 set_option linter.unusedVariables false in
 /-- `128` does not fit in `i8`: no step. -/
 example (P : FAssn) (a : BitVec 16) (h : a.toNat = 128) : True := by
@@ -222,7 +222,7 @@ theorem implies_fact_target (x : Option Ptr) (h : (none : Option Ptr) = none →
     x = none := by
   fsym_arith
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- A postcondition fact that is an implication (a loop invariant's, at the next iteration). -/
 theorem implies_post (P : FAssn) (p : Ptr) (x : Option Ptr) :
     FTotalTriple P (pure (some p) : MemM (Option Ptr)) (fun r => ⟪r = none → x = none⟫ ⋆ P) := by
@@ -262,7 +262,7 @@ inductive Ex where
 theorem ctor_inj (acc N : Nat) (h : acc + 0 = N) : Ex.ret acc = Ex.ret N := by
   fsym_arith
 
-open Zig.Full Zig.Full.FAssn in
+open Zig Zig.FAssn in
 /-- … in a return's entailment (a machine's exit `machExit.ret acc` against `.ret N`), and the
 rank of the returned state. -/
 theorem ctor_inj_post (P : FAssn) (acc N : Nat) (h : acc = N) :
@@ -280,7 +280,7 @@ the `safe` flag of the cast). Operands are word literals as the translator emits
 value is its two's-complement word: `0xff80 : BitVec 16` is `-128`). -/
 
 section Lits
-open Zig.Full.Auto
+open Zig.Auto
 
 /-- Unsigned to unsigned: in range, at the top boundary, one past it. -/
 example : Zig.intCast false false 8 (255 : BitVec 16) = pure 255#8 := by
@@ -345,7 +345,7 @@ A probe searches the case facts within a budget of heartbeats of its own. These 
 budget at once (`IO.addHeartbeats`); a misbehaving engine fails the elaboration. -/
 
 section Budget
-open Lean Meta Zig.Full.Auto
+open Lean Meta Elab Tactic Zig.Auto
 
 /-- **A budget hit outside `omega`** (the rewrite of a split term, `omegaFactsOn`): the probe
 fails with `none`; the heartbeat exception does not escape to end the run. -/
@@ -397,13 +397,35 @@ def budget_within_limit : MetaM Unit := do
 
 run_meta budget_within_limit
 
+/-- **A disequality whose side the facts decide is a strict order** (ledger
+#undecided-eq-branch-cost): `¬x = 24` with `24 ≤ x`, the negative branch of a test on a computed
+size, decides the twelve case facts `x ≤ 24 ∨ y i ≤ 5`. With the disequality before them, the cost
+of a goal that fails about doubles with each case fact for `omega` alone (22k heartbeats at ten of
+them); as `24 < x` it prunes each. After them it costs nothing, so the order here matters. -/
+example (x : Nat) (y : Fin 12 → Nat) (hc : ∀ i, x ≤ 24 ∨ y i ≤ 5) (hl : 24 ≤ x) (hn : ¬x = 24) :
+    True := by
+  run_tac withMainContext do withRunCaches do
+    let [y, hc, hl, hn] ← [`y, `hc, `hl, `hn].mapM fun n =>
+      return (← getLocalDeclFromUserName n).toExpr | failure
+    let cs ← (Array.finRange 12).mapM fun i => do
+      let pf := mkApp hc (toExpr i)
+      return (pf, ← instantiateMVars (← inferType pf))
+    let facts := #[(hl, ← inferType hl), (hn, ← inferType hn)] ++ cs
+    let bound (n : Nat) := mkAppM ``LE.le #[mkApp y (toExpr (0 : Fin 12)), mkNatLit n]
+    if (← omegaFactsOn facts (← bound 5)).isNone then throwError "a true goal was not proved"
+    let h0 ← IO.getNumHeartbeats
+    if (← omegaFactsOn facts (← bound 4)).isSome then throwError "a false goal was proved"
+    let used := ((← IO.getNumHeartbeats) - h0) / 1000
+    if used > 5000 then throwError "the case facts were searched: {used} heartbeats"
+  trivial
+
 end Budget
 
 /-! ## Shared certificates (`omegaRaw`; docs/proof-automation.md, "`omega`'s certificates are
 shared") -/
 
 section Shared
-open Lean Meta Zig.Full.Auto
+open Lean Meta Zig.Auto
 
 /-- **The certificates of a run are maximally shared**, each and together: hash-consing them
 again finds no duplicate node. The problem chains four facts over five atoms, so a certificate
@@ -486,7 +508,7 @@ proof of the steps before: `pf : P = Q` with `r.expr` past `Q`. The fact must st
 `Q`, or the second pass (`renormFacts`) reads `Q` and folds it again on every failed side goal
 (PageSpec's `bs.size ≤ 18446744073709551616 - 4096`, 41 times in `remap_spec`). -/
 section Stated
-open Lean Meta Zig.Full.Auto
+open Lean Meta Zig.Auto
 
 run_meta do
   withLocalDeclD `x (mkConst ``Nat) fun x => do
@@ -531,7 +553,7 @@ example (a b : Nat) (h : a + 1 = b) : True := by
 end BoolResults
 
 section Closing
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- The conclusion fixes `n` and `r`. Only the last premise determines `p`, and the
 preceding one needs the arithmetic interpretation of a word literal. -/

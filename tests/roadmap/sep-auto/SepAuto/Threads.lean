@@ -1,28 +1,28 @@
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Arr
-import ZigLean.Sep.Full.Mmap
-import ZigLean.Sep.Full.Share
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.Tick
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Os.Mmap
+import ZigLean.Sep.Thread.Share
+import ZigLean.Sep.Thread.ThreadLoop
+import ZigLean.Sep.Core.Tick
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `fsym` in a thread (`ZigLean/Sep/Full/AutoThread.lean`)
+# `fsym` in a thread (`ZigLean/Sep/Fsym/AutoThread.lean`)
 
 A thread's step (`FTTotalTriple`, `FTTriple`) is walked as a sequential program: each sequential
 `@[fsym]` rule applies with the locality of its command (`FTTotalTriple.ofSeq` and a
 `ThreadLocal` side goal, proved by the locality providers from the bytes the precondition
-owns). The thread rules below were hand-written copies of their sequential rules (`Full/Ops`,
-`Full/Region`, `Full/Typed`, `Full/Arr`); each is now one `fsym` call, with the sequential rule
+owns). The thread rules below were hand-written copies of their sequential rules (`Mem/Ops`,
+`Alloc/Region`, `Mem/Typed`, `Mem/Arr`); each is now one `fsym` call, with the sequential rule
 named where it is not `@[fsym]`. Programs of several commands walk with a frame in a thread
 logic, total and partial, and a command whose bytes the precondition does not own gets no
-thread rule (fail closed). A loop in a thread is a thread loop rule (`Full/ThreadLoop.lean`),
+thread rule (fail closed). A loop in a thread is a thread loop rule (`Thread/ThreadLoop.lean`),
 its body walked in the thread logic.
 -/
 
 namespace SepAuto.Threads
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 section Ops
 
@@ -34,7 +34,7 @@ theorem load {v : T} (hn : 0 < Enc.size T) :
   fsym
 
 /-- **Load** of a shared typed value (`spts`, a read share) in a thread: the sequential `sload`
-with the locality provider `ThreadLocal.sload` (`Full/Share.lean`). -/
+with the locality provider `ThreadLocal.sload` (`Thread/Share.lean`). -/
 theorem sload {v : T} {q' : Frac} (hn : 0 < Enc.size T) :
     FTTotalTriple (spts q a q' v) (Zig.load T a q) (fun x => ⟪x = v⟫ ⋆ spts q a q' v) := by
   fsym
@@ -349,7 +349,7 @@ theorem region_roundtrip (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte)
       (fun r => ⟪r = w⟫ ⋆ up (regionIn p A S K 8 (writeBytes bs 8 (Enc.encode w)))) := by
   fsym
 
-/-! ## Mappings (`Full/Mmap`)
+/-! ## Mappings (`Os/Mmap`)
 
 The former hand-written thread rules of `munmap`, `mmap` and the `mremap` shrink: the sequential
 rule with the locality providers `ThreadLocal.mmap`, `munmap_of`, `mremapShrink_of` (bytes owned,
@@ -394,6 +394,51 @@ theorem munmapTailR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
       (fun _ => bext b p.off.toNat (.mapped lo)) := by
   fsym [FTotalTriple.munmapTailR os hpb hp0 hk hS htl hal hlen heq]
 
+theorem munmapPrefixR {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
+    {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
+    (hlt : lo + alignUp len.toNat os.pageSize < S) (hal : (A + lo) % os.pageSize = 0) :
+    FTTotalTriple (⟪pre.size = alignUp len.toNat os.pageSize⟫ ⋆
+        (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo))) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + alignUp len.toNat os.pageSize))) := by
+  fsym [FTotalTriple.munmapPrefixR (pre := pre) os hpb hp0 hlen hlt hal]
+
+/-- The `@[fsym]` rule `FTotalTriple.munmapPrefixR` unaided: the first page of a mapping live
+from a page boundary `lo`, from the first page's region carved out of the mapping's. -/
+theorem munmapPrefix_auto {p : Ptr} {b : BlockId} {A lo : Nat} {bs : Array Byte}
+    (hpb : p.block = some b) (hp0 : p.off = (lo : Int)) (hA : (A + lo) % 4096 = 0)
+    (hbs : bs.size = 8192) :
+    FTTotalTriple (up (regionIn p A (lo + 8192) (.mapped lo) 4096 bs) ⋆
+        bext b (lo + 8192) (.mapped lo))
+      (Os.munmap .linux ⟨p, 4096#64⟩)
+      (fun _ => FAssn.ex fun tl : Array Byte => ⟪tl.size = 4096⟫ ⋆
+        (up (regionIn (p.add 4096) A (lo + 8192) (.mapped lo) 1 tl) ⋆
+          bext b (lo + 8192) (.mapped (lo + 4096)))) := by
+  fsym
+
+set_option linter.unusedVariables false in
+/-- **Fail closed**: a mapping live from an offset `lo + 100` that is not a page boundary (the
+mapping's address `A + lo` is). `munmap` there is `EINVAL` natively and `.illegal` in the model;
+no rule applies (`FTotalTriple.munmapPrefixR` needs `(A + p.off) % P = 0`). -/
+example {p : Ptr} {b : BlockId} {A lo : Nat} {bs : Array Byte}
+    (hpb : p.block = some b) (hp0 : p.off = ((lo + 100 : Nat) : Int)) (hA : (A + lo) % 4096 = 0)
+    (hbs : bs.size = 8092) : True := by
+  fail_if_success
+    have : FTTotalTriple (up (regionIn p A (lo + 8192) (.mapped (lo + 100)) 1 bs) ⋆
+          bext b (lo + 8192) (.mapped (lo + 100)))
+        (Os.munmap .linux ⟨p, 4096#64⟩)
+        (fun _ => FAssn.ex fun tl : Array Byte => ⟪tl.size = 3996⟫ ⋆
+          (up (regionIn (p.add 4096) A (lo + 8192) (.mapped (lo + 100)) 1 tl) ⋆
+            bext b (lo + 8192) (.mapped (lo + 4196)))) := by fsym
+  trivial
+
+set_option linter.unusedVariables false in
+/-- The same request's page-alignment premise of the rule is not provable. -/
+example {A lo : Nat} (hA : (A + lo) % 4096 = 0) : True := by
+  fail_if_success
+    have : (A + (lo + 100)) % Os.Target.linux.pageSize = 0 := by fsym_arith
+  trivial
+
 theorem mmap' (hint : Option Ptr) (len : BitVec 64) (hlen : 0 < len.toNat) :
     FTTotalTriple FAssn.emp (Os.mmap os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0)
       (fmmapPost os.pageSize os.addrLimit len) := by
@@ -405,26 +450,46 @@ theorem mmapC (hint : Option Ptr) (len : BitVec 64) (hlen : 0 < len.toNat) :
   fsym [FTotalTriple.mmapC os hint len hlen]
 
 theorem mremapShrink' (hhas : os.hasMremap = true) {flags : BitVec 32}
-    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo : Nat} {K' : BlockKind}
+    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' S₁ lo : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTTotalTriple (up (bytesAt ⟨some b, ((lo + newLen.toNat : Nat) : Int)⟩ A S' K' cut) ⋆
-        bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS₁ : S₁ = Min.min (lo + alignUp newLen.toNat os.pageSize) S) (hcut : cut.size = S - S₁)
+    (hpage : lo + alignUp newLen.toNat os.pageSize ≤ S) :
+    FTTotalTriple (up (bytesAt ⟨some b, (S₁ : Int)⟩ A S' K' cut) ⋆ bext b S (.mapped lo))
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
-  fsym [FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 hn hcut]
+      (fun x => ⟪x = .ok ⟨⟨some b, (lo : Int)⟩, newLen⟩⟫ ⋆ bext b S₁ (.mapped lo)) := by
+  obtain rfl : S₁ = lo + alignUp newLen.toNat os.pageSize := by omega
+  fsym [FTotalTriple.mremapShrink' os hhas hfl hold0 hold hn0 hn hS₁ hcut]
 
 theorem mremapShrinkR (hhas : os.hasMremap = true) {flags : BitVec 32}
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {A S S' lo a : Nat} {K' : BlockKind}
     {cut : Array Byte} {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
     (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
-    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S) (hcut : cut.size = S - (lo + newLen.toNat)) :
-    FTTotalTriple (up (regionIn (p.add newLen.toNat) A S' K' a cut) ⋆ bext b S (.mapped lo))
+    (hn0 : 0 < newLen.toNat) (hn : lo + alignUp newLen.toNat os.pageSize ≤ S)
+    (hcut : cut.size = S - (lo + alignUp newLen.toNat os.pageSize)) :
+    FTTotalTriple (up (regionIn (p.add (alignUp newLen.toNat os.pageSize)) A S' K' a cut) ⋆
+        bext b S (.mapped lo))
       (Os.mremap os (some p) oldLen newLen flags none)
-      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b (lo + newLen.toNat) (.mapped lo)) := by
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆
+        bext b (lo + alignUp newLen.toNat os.pageSize) (.mapped lo)) := by
+  -- (that the request is a shrink; a target's literal page size gives it by itself)
+  have := le_alignUp newLen.toNat os.pageSize
   fsym [FTotalTriple.mremapShrinkR os hhas hfl hpb hp0 hold0 hold hn0 hn hcut]
+
+/-- A shrink of a mapping that ends inside the page of the last requested byte cuts nothing: the
+thread needs the extent alone. -/
+theorem mremapShrinkSame (hhas : os.hasMremap = true) {flags : BitVec 32}
+    (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {b : BlockId} {S lo : Nat}
+    {oldLen newLen : BitVec 64} {p : Ptr} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn0 : 0 < newLen.toNat) (hn : lo + newLen.toNat ≤ S)
+    (hS : S < lo + alignUp newLen.toNat os.pageSize) :
+    FTTotalTriple (bext b S (.mapped lo)) (Os.mremap os (some p) oldLen newLen flags none)
+      (fun x => ⟪x = .ok ⟨p, newLen⟩⟫ ⋆ bext b S (.mapped lo)) := by
+  fsym [FTotalTriple.mremapShrinkSame os hhas hfl hpb hp0 hold0 hold hn0 hn hS]
 
 theorem mremapGrow' (hhas : os.hasMremap = true) {b : BlockId} {S lo : Nat} {q : Frac}
     {oldLen newLen : BitVec 64} (hold0 : 0 < oldLen.toNat)
@@ -432,8 +497,19 @@ theorem mremapGrow' (hhas : os.hasMremap = true) {b : BlockId} {S lo : Nat} {q :
     (hn : S - lo < newLen.toNat) :
     FTTotalTriple (bauth b S (.mapped lo) q)
       (Os.mremap os (some ⟨some b, (lo : Int)⟩) oldLen newLen 0 none)
-      (mremapGrowPost os.pageSize b S lo newLen.toNat q newLen) := by
+      (mremapGrowPost os.pageSize b S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
   fsym [FTotalTriple.mremapGrow' os hhas hold0 hold hn]
+
+/-- The growth in place over regions: a fraction of the authority and the address suffice. -/
+theorem mremapGrowR (hhas : os.hasMremap = true) {flags : BitVec 32} (hfl : flags = 0) {p : Ptr}
+    {b : BlockId} {A S lo : Nat} {q : Frac} {oldLen newLen : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlt : lo < S) (hold0 : 0 < oldLen.toNat)
+    (hold : alignUp oldLen.toNat os.pageSize = alignUp (S - lo) os.pageSize)
+    (hn : S - lo < newLen.toNat) :
+    FTTotalTriple (bauth b S (.mapped lo) q ⋆ known b A)
+      (Os.mremap os (some p) oldLen newLen flags none)
+      (mremapGrowPostR os.pageSize p b A S lo (alignUp newLen.toNat os.pageSize) q newLen) := by
+  fsym [FTotalTriple.mremapGrowR os hhas hfl hpb hp0 hlt hold0 hold hn]
 
 theorem mremapMove' (hhas : os.hasMremap = true) {flags : BitVec 32}
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) {p : Ptr} {b : BlockId} {A S lo a : Nat}
@@ -599,7 +675,7 @@ end Heads
 
 section Tick
 
-/-! A step tick in a thread: the sequential tick rules (`Full/Tick`) with the provider
+/-! A step tick in a thread: the sequential tick rules (`Core/Tick`) with the provider
 `ThreadLocal.tick`; no hand-written thread rule. -/
 
 theorem tick_plain : FTTotalTriple plain Zig.tick (fun _ => plain ⋆ spent 1) := by
@@ -633,7 +709,7 @@ example (p q : Ptr) (v x : BitVec 32) :
       (fun _ => cpts p 4 v ⋆ up (pts q 4 v)) := by
   fsym
 
-/-! ## Loops in a thread (`Full/ThreadLoop.lean`) -/
+/-! ## Loops in a thread (`Thread/ThreadLoop.lean`) -/
 
 /-- A generated loop over its locals. -/
 def tcnt.loop6 : MM Nat Bool := do
@@ -672,7 +748,7 @@ the step with its post unknown; `exact` then checks the post `fsym` set. -/
 
 /-- One `alloc` of the heap: `FTriple.alloc`'s post. -/
 theorem alloc_post : FTTriple emp (Zig.alloc .heap 4 4) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 4 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 4 = 0⟫ ⋆
       (up (bytesAt p A 4 .heap (Array.replicate 4 .undef)) ⋆ bext b 4 .heap)) := by
   have h := (by fsym : FTTriple emp (Zig.alloc .heap 4 4) _)
   exact h
@@ -680,13 +756,13 @@ theorem alloc_post : FTTriple emp (Zig.alloc .heap 4 4) (fun p => FAssn.ex fun A
 /-- A stack block in the plain mode (`alloc .stack` is `allocStack`): `FTriple.allocStack`'s post,
 the plain mode kept; `FTriple.allocStackDrop` (a caller's rule) uses it up. -/
 theorem allocStack_post : FTTriple plain (Zig.alloc .stack 16 8) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 8 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 8 = 0⟫ ⋆
       ((up (bytesAt p A 16 .stack (Array.replicate 16 .undef)) ⋆ bext b 16 .stack) ⋆ plain)) := by
   have h := (by fsym : FTTriple plain (Zig.alloc .stack 16 8) _)
   exact h
 
 theorem allocStackDrop_post : FTTriple plain (Zig.allocStack 16 8) (fun p => FAssn.ex fun A : Nat =>
-    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ A % 8 = 0⟫ ⋆
+    FAssn.ex fun b : BlockId => ⟪p.block = some b ∧ p.off = 0 ∧ 0 < A ∧ A % 8 = 0⟫ ⋆
       (up (bytesAt p A 16 .stack (Array.replicate 16 .undef)) ⋆ bext b 16 .stack)) := by
   have h := (by fsym [FTriple.allocStackDrop] : FTTriple plain (Zig.allocStack 16 8) _)
   exact h

@@ -29,6 +29,19 @@ inductive AllocatorModel where
   | translated
   deriving BEq, DecidableEq, Repr, Inhabited
 
+/-- How `std.Io` is translated (`--io-model`, `docs/interfaces.md` §`std.Io`). `std` (the
+default): `Io`, `Io.Group` and `Io.Future(T)` are the model's handles (`Ty.io`, `Ty.ioGroup`,
+`Ty.future`) and calls of `Io.*` select the built-in `StdModels` rows (premises STD-05, STD-08,
+STD-09). `translated`: the three are ordinary structs (`Io` is `{userdata, vtable}`), no `Io.*`
+row is active, std's `Io` functions are translated from their AIR, and a call through a field of
+`Io.VTable` is an ordinary indirect call that only a slot with a contract may make
+(`ioSlotContracts`). It is transitional: once every `Io.*` row is deleted, `translated` is the
+only mode (engine ledger row `io-open-interface`). -/
+inductive IoModel where
+  | std
+  | translated
+  deriving BEq, DecidableEq, Repr, Inhabited
+
 inductive Ty where
   | int (signed : Bool) (bits : Nat)
   /-- An IEEE-754 float type. `bits` is one of `16 32 64 80 128` (`Check.lean`). -/
@@ -419,6 +432,18 @@ def nullablePtrTy (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool
   match types[id]? with
   | some (.ptr size _ _) => size == "c" || (layouts[id]?.map (·.allowzero)).getD false
   | _ => false
+
+/-- A C pointer (`[*c]T`). Its item offsets are signed (`Zig.Ptr.elemSigned`). -/
+def cPtrTy (types : Array Ty) (id : TyId) : Bool :=
+  match types[id]? with
+  | some (.ptr size _ _) => size == "c"
+  | _ => false
+
+/-- The item offset that the constant `usize` index `k` of a pointer of type `base` stands for:
+its two's complement value for a C pointer, `k` for every other pointer. -/
+def constItemOffset (types : Array Ty) (layouts : Array Layout) (base : TyId) (k : Int) : Int :=
+  let bits := 8 * ptrBytesOf layouts
+  if cPtrTy types base && 2 ^ (bits - 1) ≤ k then k - 2 ^ bits else k
 
 /-- An optional of a C/allowzero pointer (`?*allowzero T`, `?[*c]T`): a flag after the payload,
 since the payload's address zero is a value. -/
@@ -883,6 +908,19 @@ structure Inst where
 
 end
 
+/-- `i` with `go` applied to each body it holds (every body-bearing `Op`). -/
+def Inst.mapBodies (go : Array Inst → Array Inst) (i : Inst) : Inst :=
+  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
+  { i with op := match i.op with
+    | .block b => .block (go b)
+    | .loop b => .loop (go b)
+    | .condBr c t e => .condBr c (go t) (go e)
+    | .switchBr v cs e => .switchBr v (cases cs) (go e)
+    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
+    | .try v e => .try v (go e)
+    | .tryPtr p e => .tryPtr p (go e)
+    | op => op }
+
 /-- `insts` without its debug instructions (`dbg_stmt`, `dbg_var_*`), which do nothing. -/
 def withoutDebug (insts : Array Inst) : Array Inst :=
   insts.filter fun i => !(i.op matches .line _ | .dbg ..)
@@ -951,19 +989,22 @@ is Sema's `invalidEnumValue` panic, which the check right after it raises, inste
 behaviour. Applied where `Dialect.enumFromIntExpanded` says Sema emits that expansion; a cast
 in any other shape stays unchecked (`.illegal`, an over-approximation of the native panic). -/
 partial def checkExpandedEnumCasts (types : Array Ty) (body : Array Inst) : Array Inst :=
-  let go := checkExpandedEnumCasts types -- the nested bodies: every body-bearing `Op`
-  let cases (cs : Array SwitchCase) := cs.map fun c => { c with body := go c.body }
-  let body := body.map fun i => { i with op := match i.op with
-    | .block b => .block (go b)
-    | .loop b => .loop (go b)
-    | .condBr c t e => .condBr c (go t) (go e)
-    | .switchBr v cs e => .switchBr v (cases cs) (go e)
-    | .loopSwitchBr v cs e => .loopSwitchBr v (cases cs) (go e)
-    | .try v e => .try v (go e)
-    | .tryPtr p e => .tryPtr p (go e)
-    | op => op }
+  let body := body.map (·.mapBodies (checkExpandedEnumCasts types))
   body.mapIdx fun k i => match i.op with
     | .bitcast false a => if expandedEnumCast types body k then { i with op := .bitcast true a } else i
+    | _ => i
+
+/-- `body` (nested bodies included) with each `optional_payload` and `unwrap_errunion_payload`
+whose result is `noreturn` (`uninhabitedTy`) an `unreach`. Its operand, a `?noreturn` or an
+`E!noreturn`, never holds a payload, so reaching it is illegal behaviour (`.illegal`), as the
+unchecked projection of null or of an error is (`Zig.optPayload`, `Zig.unwrapPayload`). Sema puts it
+where it is never reached: Zig 0.14.1 keeps the `|_|` branch of `if (r) |_| … else |e| …` on an
+`E!noreturn` behind a `cond_br` on `false`, the projection its last instruction. -/
+partial def unreachNoreturnPayloads (types : Array Ty) (body : Array Inst) : Array Inst :=
+  body.map fun i =>
+    let i := i.mapBodies (unreachNoreturnPayloads types)
+    match i.op with
+    | .optPayload _ | .errPayload _ => if uninhabitedTy types i.ty then { i with op := .unreach } else i
     | _ => i
 
 /-- A global that a pointer constant points into: a container-level `var` or `const` (`name`),
@@ -1090,6 +1131,8 @@ structure Func where
   uncheckedIb : Array String := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
+  /-- `--io-model` of the run that parsed this function (`IoModel`). -/
+  ioModel : IoModel := .std
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
   profile. Selects the trusted OS model's ABI (`Zig.Os.Target`). -/
   targetOs : String := ""

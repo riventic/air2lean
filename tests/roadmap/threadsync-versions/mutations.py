@@ -42,6 +42,15 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   `os_unfair_lock_unlock` (the mutex is never released, its waiters never woken), in the same
   module: `CaseContracts.V0_15_2.H_64617277696e.mutexCode` (`DarwinMutexCode.unlock_eq`) has no
   proof, and the macOS `MutexCounter.mutexCounter_completes` run no longer returns 4.
+- `wg-start-adds-nothing`: `Thread.WaitGroup.startMany(n)` adds `0 * n`, not `2 * n` (its threads
+  then finish without a start): the instance of the wait-group contract, `WG.groupCode`
+  (`ThreadGroupCode.startMany_eq`), has no proof, and the `waitGroup_completes` run no longer
+  returns 2.
+- `wg-wait-returns-early`: `Thread.WaitGroup.wait` with a finish pending does not wait at the event
+  and returns: `WG.groupCode` (`ThreadGroupCode.wait_eq`) has no proof (Lean gives up on the
+  equation with a deterministic heartbeat timeout), so `waitGroupImpl`, `code`, `waitGroup_spec`
+  and `waitGroup_safe`, stated through it, are undefined, and the `waitGroup_completes` run no
+  longer returns 2.
 """
 from pathlib import Path
 import re
@@ -108,6 +117,21 @@ MUTANTS = {
                                     # the instance, and the macOS counter's concrete run (no
                                     # longer 4: the second locker never acquires)
                                     ["mutexCode", "mutexCounter_completes"]),
+    "wg-start-adds-nothing": ("Thread_WaitGroup_startMany",
+                              r"^ *let i\d+ ← Zig\.mul false \(2 : BitVec 64\) p1\n",
+                              lambda line: line.replace("(2 : BitVec 64)", "(0 : BitVec 64)"),
+                              "Proofs.Threadsync.WaitGroup",
+                              ["Proofs.Threadsync.ThreadMutex", "Proofs.Threadsync.Event"],
+                              ["groupCode", "waitGroup_completes"]),
+    "wg-wait-returns-early": ("Thread_WaitGroup_wait",
+                              r"^ *let _i\d+ ← Zig\.callC \(Thread_ResetEvent_wait i\d+\)\n",
+                              lambda line: "",
+                              "Proofs.Threadsync.WaitGroup",
+                              ["Proofs.Threadsync.ThreadMutex", "Proofs.Threadsync.Event"],
+                              # the instance, the declarations stated through it (then
+                              # undefined), and the concrete run
+                              ["groupCode", "waitGroupImpl", "code", "waitGroup_spec",
+                               "waitGroup_safe", "waitGroup_completes"]),
 }
 # mutant -> the module it edits in place (and reads its function from).
 IN_PLACE = {"cond-take-keeps-signal": CASE, "darwin-wake-wrong-op": DARWIN,

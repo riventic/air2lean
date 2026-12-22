@@ -1,9 +1,9 @@
 import Proofs.Lists.Nodes
 import Proofs.Lists.OpenInv
-import ZigLean.Sep.Full.Loop
-import ZigLean.Sep.Full.ThreadLoop
-import ZigLean.Sep.Full.AutoThread
-import ZigLean.Sep.Full.Auto
+import ZigLean.Sep.Core.Loop
+import ZigLean.Sep.Thread.ThreadLoop
+import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Fsym.Auto
 
 /-!
 # The linked list of `examples/lists/lists.zig` in the full-state logic
@@ -14,7 +14,7 @@ allocation, so they are proved for every `X`. A list that an allocator built car
 each node's grant in `X` (its padding bytes and the allocator's token), and `X := fun _ => emp` is
 a list of bare fields. `lseg X hd tl ys` is the segment from `hd` to `tl` holding `ys`, and
 `list X hd xs` the whole list (the segment that ends at `null`): the library list family
-`listSeg` (`ZigLean/Sep/Full/ListSeg.lean`) at this node layout (`Proofs/Lists/Nodes.lean`).
+`listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`) at this node layout (`Proofs/Lists/Nodes.lean`).
 
 * `reverse_thread`: `reverse` turns the list into the list of the items in the other order, and
   returns, as a step of the thread that owns the list (`FTTotalTriple`, the loop by
@@ -45,7 +45,7 @@ generated invariants (`Proofs/Lists/OpenInv/V…/H_….lean`).
 -/
 
 namespace Lists.Linked
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto Lists.Open
+open Zig Zig.FAssn Zig.Auto Lists.Open
 
 variable {X : Ptr → FAssn}
 

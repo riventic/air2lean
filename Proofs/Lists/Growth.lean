@@ -1,4 +1,5 @@
-import ZigLean.Sep.Full.Slice
+import ZigLean.Loop
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Growth of a full u32 list
@@ -10,7 +11,7 @@ by one. A case must prove the exact result of its translated function on those i
 
 namespace Lists.Append
 
-open Zig Zig.Full
+open Zig
 
 /-- The capacity a full list of `n - 1` items asks for when it grows to `n` items: at least `n`
 (for a word `n > 0`), a word, and within half the length and `init_capacity` (32 `u32` items) of
@@ -64,7 +65,7 @@ theorem Code.step (G : Code) {P : FAssn} (c n : BitVec 64) (h : n.toNat = c.toNa
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (G.lt _)]
   rw [G.run c n h]
   exact (FTotalTriple.ret (Q := fun g : BitVec 64 => ⟪g.toNat = G.growTo n.toNat ∧ n.toNat ≤ g.toNat⟫ ⋆ P)
-    _).pre fun _ hp => Full.sep_lift.mpr ⟨⟨hv, by rw [hv]; exact G.grows _ (by omega) n.isLt⟩, hp⟩
+    _).pre fun _ hp => Zig.sep_lift.mpr ⟨⟨hv, by rw [hv]; exact G.grows _ (by omega) n.isLt⟩, hp⟩
 
 theorem bump_safe (x : BitVec 64) : ¬ (x / 2#64).uaddOverflow 32#64 = true := by
   have hd : (x / 2#64).toNat = x.toNat / 2 := by simp [BitVec.toNat_udiv]
@@ -83,6 +84,28 @@ theorem value (x : BitVec 64) :
   rw [step_value, BitVec.toNat_ofNat]
   change _ = Min.min (x.toNat + (x.toNat / 2 + 32)) (2 ^ 64 - 1) % (2 ^ 64)
   rw [Nat.mod_eq_of_lt (by omega)]
+
+/-- **The growth loop from the capacity** (`while (true) { new = step(new); if (new >= n) return
+new; }`) of a full list returns after its first round: `hb` is that round of a translation's body
+over its locals `mk` and its exit `ret`. -/
+theorem loop_step {σ ε : Type} (mk : BitVec 64 → σ) (ret : BitVec 64 → ε) {body : Zig.M σ ε}
+    {again : ε → Bool} {c n : BitVec 64} (hn : n.toNat = c.toNat + 1)
+    (hb : n.ule (Zig.addSat false c (c / 2#64 + 32#64)) = true → body.run (mk c) =
+      pure (ret (Zig.addSat false c (c / 2#64 + 32#64)), mk (Zig.addSat false c (c / 2#64 + 32#64))))
+    (ha : ∀ g, again (ret g) = false) :
+    (Zig.loop body again).run (mk c) =
+      pure (ret (BitVec.ofNat 64 (fromCapacity.growTo n.toNat)),
+        mk (BitVec.ofNat 64 (fromCapacity.growTo n.toNat))) := by
+  have hle : n.ule (Zig.addSat false c (c / 2#64 + 32#64)) = true := by
+    have := n.isLt
+    simp [BitVec.ule, step_value]
+    omega
+  have hv : BitVec.ofNat 64 (fromCapacity.growTo n.toNat) =
+      Zig.addSat false c (c / 2#64 + 32#64) := by
+    rw [hn]
+    exact (value c).symm
+  rw [Zig.M.loop_run, hb hle, hv]
+  simp [ha]
 
 end Growth
 end Lists.Append

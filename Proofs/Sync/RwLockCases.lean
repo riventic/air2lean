@@ -1,11 +1,11 @@
 import Proofs.Sync.SemCases
-import ZigLean.Sep.Full.IoRwLock
+import ZigLean.Sep.Std.IoRwLock
 
 /-!
 # The reader/writer lock contract for every enrolled Sync profile
 
 Each instance supplies only its generated locals, exits and code equations to the `IoRwLockCode`
-interface (`ZigLean/Sep/Full/IoRwLock.lean`), with its profile's own mutex and semaphore
+interface (`ZigLean/Sep/Std/IoRwLock.lean`), with its profile's own mutex and semaphore
 (`Proofs/Sync/MutexCases.lean`, `Proofs/Sync/SemCases.lean`). Its general walks prove
 `RwLockImpl` once; clients use the resulting `RwLockImpl` rules. `Io.RwLock`'s code is the same
 generated code in every profile; the instances differ only in the profile's names. The public
@@ -13,7 +13,7 @@ generated code in every profile; the instances differ only in the profile's name
 continuations' equations at their exits are `by rfl` blocks, as there.
 -/
 
-open Zig Zig.Conc Zig.Full
+open Zig Zig.Conc
 
 namespace Sync.CaseContracts.V0_17_1.H_6c696e7578
 

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Step ticks in the existing execution modes
@@ -10,7 +10,7 @@ only the invariant and measure; `fsym` walks each body. Total recursion waits on
 engine ledger #recursive-group-total; no per-program induction stands in for that rule.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Auto
 
 namespace SepAuto.Ticks
 

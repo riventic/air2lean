@@ -81,7 +81,7 @@ The theorems of `Main.lean` hold in the model under the premises of
   [ORD-02](../../docs/premises.md#ord-02), [ORD-06](../../docs/premises.md#ord-06): the
   concurrent semantics in which an open call is read (`ConcM`, read in one thread by `CTriple`).
 * [ORD-05](../../docs/premises.md#ord-05), [THR-08](../../docs/premises.md#thr-08): the
-  pointer-atomic and protocol rules among `fsym`'s rules (`ZigLean.Sep.Full.AutoAll`), which the
+  pointer-atomic and protocol rules among `fsym`'s rules (`ZigLean.Sep.Fsym.AutoAll`), which the
   index counts for every proof that `fsym` walks.
 * [SEM-01](../../docs/premises.md#sem-01), [SEM-02](../../docs/premises.md#sem-02): safety
   checks are `Zig.Error`s, and memory is the byte-level block model.
@@ -104,7 +104,7 @@ The theorems of `Main.lean` hold in the model under the premises of
 The source runtime fallback additionally reports these conservative attributions from
 reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-08,
 ALC-10, DEV-01, ENV-01, ENV-02, ENV-03,
-EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, OSF-01, OSF-02,
+EXT-01, EXT-04, EXT-06, MTH-01, ORD-03, ORD-04, ORD-08, OSF-01, OSF-02,
 OSG-01, OSK-01, OSK-02, OSL-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04, SEM-05,
 STD-02, STD-03, STD-05, STD-06, STD-08, STK-02, THR-02, THR-03, THR-04, THR-05,
 THR-07, THR-10 and TRU-07. Their definitions are in the

@@ -89,8 +89,8 @@ class FocusedLibraries(unittest.TestCase):
             self.assertIn("root", error)
             self.assertEqual(build.call_count, 1)
             self.assertEqual(build.call_args.args[0],
-                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Full.AutoAll",
-                              "ZigLean.Sep.Full.Cost", "air2lean"])
+                             ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
+                              "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
         unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
@@ -112,7 +112,7 @@ class FocusedLibraries(unittest.TestCase):
             build.side_effect = [0, 0, 1]
             error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
             self.assertIn("invariant generator", error)
-            self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Full.Queue"])
+            self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Iface.Queue"])
             self.assertEqual(build.call_args_list[1].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
             self.assertEqual(build.call_args_list[2].args[0],
                              ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
@@ -505,14 +505,20 @@ class Passes(unittest.TestCase):
     def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
         (self.hidden / "input").write_text("ok\n")
         self.unit["checks"] = ["tests/roadmap/volatile-effects/check-device.sh"]
+        # The check names root modules: `shared_build` would build them with Lake.
+        roots = fc.root_build_targets([self.unit])
+        self.assertTrue(roots)
         with mock.patch.object(fc, "build_package", side_effect=AssertionError), \
+                mock.patch.object(fc, "shared_build", return_value=0) as shared, \
                 mock.patch.object(fc.assumptions, "prepared_tool", wraps=offline_prepared_tool) as tool:
             status, out, err = self.run_checks("--only", "volatile-effects")
         self.assertEqual(status, 0, out + err)
+        self.assertEqual([call.args[0] for call in shared.call_args_list], [["lake", "build", *roots]])
         tool.assert_called_once()
         self.assertEqual(self.runs_of_unit(), 1)
         self.assertIn("shared libraries: none (standalone)", (self.temp / "logs/progress.txt").read_text())
-        with mock.patch.object(fc, "build_package", return_value=0) as build:
+        with mock.patch.object(fc, "build_package", return_value=0) as build, \
+                mock.patch.object(fc, "shared_build", return_value=0):
             status, out, err = self.run_checks("--rerun")
         self.assertEqual(status, 0, out + err)
         self.assertEqual(build.call_args.args[1], ())

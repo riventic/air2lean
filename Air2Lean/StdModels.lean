@@ -89,6 +89,13 @@ def OsFn.sync : OsFn → Bool
   | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake => true
   | .mmap | .munmap | .mremap | .cErrno => false
 
+/-- The OS primitive's model holds at every byte order of a Linux target: the futex rows, whose
+WAIT takes the target's `Zig.Os.Linux.Abi` (`Dialect.linuxAbiArg?`) and whose WAKE reads no
+memory. The checker rejects the other OS primitives on a big-endian target (`checkOsCall`). -/
+def OsFn.byteOrdered : OsFn → Bool
+  | .futex4 | .futexWaitRaw | .futex3 | .futexWakeRaw => true
+  | _ => false
+
 /-- The OS primitive's model takes the OS environment (`Zig.Os.Env`): a generated definition
 that reaches it takes `[Zig.Os.HasEnv]` (`envFunctions`, `docs/os-threads.md` §Environment). -/
 def OsFn.env : OsFn → Bool
@@ -199,11 +206,16 @@ private def darwinZig : Array StdReview := review "c/darwin.zig" [
   (.v0_16_0, "82eb9ed604a1adcf34be1e961caaa7395fd20d6ee90daec26af67f6a8c869be1"),
   (.v0_17_1, "cc262eee5afb345b3ff2628bcd0d645fa0bc95d81effc85524cb2bd8d9976fbc")]
 
-/-- The row is active under `--allocator-model mode`. -/
-def StdModel.activeIn (m : StdModel) (mode : AllocatorModel) : Bool :=
-  match m.allocatorModel with
-  | none => true
-  | some only => only == mode
+/-- A row of `std.Io` (`Io.*`: the futex, group and future models and the rejected `Io` APIs).
+Under `--io-model translated` none is active: std's `Io` code is translated, and its calls
+through `Io.VTable` are checked against the slot contracts (`ioSlotContracts`). -/
+def StdModel.ioRow (m : StdModel) : Bool := m.symbol.startsWith "Io."
+
+/-- The row is active under `--allocator-model mode` and `--io-model io`. -/
+def StdModel.activeIn (m : StdModel) (mode : AllocatorModel) (io : IoModel := .std) : Bool :=
+  (match m.allocatorModel with
+   | none => true
+   | some only => only == mode) && (io == .std || !m.ioRow)
 
 private def allocModel (symbol premise : String) (fn : AllocFn) (deps : Array String)
     (reviewed : Array StdReview := allocatorZig) : StdModel :=
@@ -352,13 +364,15 @@ def anyStdModel? (name : String) : Option StdModel :=
   stdModels.findRev? (·.symbol == symbol)
 
 /-- The built-in std model (modelled or rejected) that the function `name` is an instance of,
-among the rows active under `mode` (`StdModel.activeIn`). Selection precedes filtering: an
-inactive last row does not expose an earlier row with the same name. -/
-def stdModel? (name : String) (mode : AllocatorModel := .std) : Option StdModel :=
-  (anyStdModel? name).filter (·.activeIn mode)
+among the rows active under `mode` and `io` (`StdModel.activeIn`). Selection precedes
+filtering: an inactive last row does not expose an earlier row with the same name. -/
+def stdModel? (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) :
+    Option StdModel :=
+  (anyStdModel? name).filter (·.activeIn mode io)
 
-private def stdKind? (name : String) (mode : AllocatorModel := .std) : Option StdModelKind :=
-  (stdModel? name mode).map (·.kind)
+private def stdKind? (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) :
+    Option StdModelKind :=
+  (stdModel? name mode io).map (·.kind)
 
 /-- The allocator function that the function `name` is an instance of
 (`mem.Allocator.<fn>__anon_<n>`). Std mode only. -/
@@ -374,18 +388,35 @@ def osFn? (name : String) (mode : AllocatorModel := .std) : Option OsFn :=
   | _ => none
 
 /-- The `Thread` function that the function `name` is an instance of
-(`Thread.spawn__anon_<n>`, `Thread.join`, `Thread.detach`). -/
-def threadFn? (name : String) : Option ThreadFn :=
-  match stdKind? name with
+(`Thread.spawn__anon_<n>`, `Thread.join`, `Thread.detach`), under `--io-model io`. -/
+def threadFn? (name : String) (io : IoModel := .std) : Option ThreadFn :=
+  match stdKind? name .std io with
   | some (.thread fn) => some fn
   | _ => none
 
 /-- A thread or sync primitive outside the fork-join subset (`docs/std-models.md` §Thread
 model): `Check.lean` rejects a call to one of these, with this reason. -/
-def rejectedThreadFn? (name : String) : Option String :=
-  match stdKind? name with
+def rejectedThreadFn? (name : String) (io : IoModel := .std) : Option String :=
+  match stdKind? name .std io with
   | some (.rejected reason) => some reason
   | _ => none
+
+/-- The slots of `std.Io`'s `Io.VTable` that have a contract (`docs/interfaces.md` §`std.Io`),
+with the library contract that a call through the slot is proved against. Under
+`--io-model translated` a call through any other slot is rejected at the call site
+(`Check.lean`'s `checkIoSlotCall`), and a function of an implementation's vtable literal that
+sits in such a slot is not followed (the export closure's cut, `scripts/fixture-exports.py`
+`io_vtable_cut`; the translator gives it the `.illegal` arm, never the environment's). A slot
+enters this table when its contract exists in the library; its clients and implementations
+are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` before 0.16.0).
+* `random` (`io.random(buffer)`): `std.Random`'s fill contract (`Zig.randomFillPre`,
+  `randomFillPost`, `FnSpec.randomFill`; `ZigLean/Sep/Iface/Dispatch.lean`): the buffer gets
+  integer bytes, the implementation's state `R` is kept, nothing else is touched. -/
+def ioSlotContracts : Array (String × String) := #[
+  ("random", "Zig.randomFillPre")]
+
+/-- The slot `slot` of `Io.VTable` has a contract (`ioSlotContracts`). -/
+def ioSlotHasContract (slot : String) : Bool := ioSlotContracts.any (·.1 == slot)
 
 /-- Translated std functions whose generated definition starts with the owner check of a mutex
 unlock (`Zig.mutexOwnerCheck p0`, `ZigLean/Conc/Call.lean`): `.illegal` unless the current thread
@@ -396,9 +427,9 @@ behavior. `Io.Mutex.unlock` (0.16.0, 0.17.1) is not listed: std names no owner, 
 another thread of a held `Io.Mutex` is legal (`docs/std-models.md` §Thread model). -/
 def ownerCheckedUnlocks : Array String := #["Thread.Mutex.FutexImpl.unlock"]
 
-/-- `name` selects an allocator, thread or OS model (not a rejection) under `mode`. -/
-def modelledStdFn (name : String) (mode : AllocatorModel := .std) : Bool :=
-  match stdKind? name mode with
+/-- `name` selects an allocator, thread or OS model (not a rejection) under `mode` and `io`. -/
+def modelledStdFn (name : String) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
+  match stdKind? name mode io with
   | some (.alloc _) | some (.thread _) | some (.os _) => true
   | _ => false
 

@@ -37,13 +37,13 @@ export fn setScratch(v: u32) u32 { scratch = v; return scratch; }
 hypothesis `ext.counter.toNat + 1 < 2 ^ 32`, that `readLimit` returns `ext.limit`, and that
 `readScratch` from program start throws `.unspecified`. `bump` is a total full-state triple
 (`FTotalTriple`, proved by `fsym`) about the counter alone; the run from program start is that
-triple framed by the other globals (`ZigLean/Sep/Full/Init.lean`: `globals_pts`,
+triple framed by the other globals (`ZigLean/Sep/Core/Init.lean`: `globals_pts`,
 `FTotalTriple.run_init`). `test_cli.py` checks the retained translation byte for byte and the
 rejections above through the CLI and `--diagnostics-json`. `check.sh` also compiles the strength
 log `tests/roadmap/strength-log/GlobalInit.lean`.
 
 ```sh
-lake build air2lean ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Init ZigLean.Sep.Full.Strength
+lake build air2lean ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Init ZigLean.Sep.Core.Strength
 bash tests/roadmap/global-init/check.sh
 ```
 

@@ -52,7 +52,7 @@ with the intended task; generated calls use the audited worker and captures.
 
 `ZigLean.Conc.SpawnLemmas` provides all-choice WP rules (`WP.assignmentChoiceC`, which
 requires the assignment branch only where the budget admits it), a failure frame rule and a
-cleanup continuation rule; `ZigLean.Sep.Full.ThreadSpawn` adds the ownership rule
+cleanup continuation rule; `ZigLean.Sep.Thread.ThreadSpawn` adds the ownership rule
 `WP.spawnFailureRetains_fowned` over the threads' parts (`FOwned`). A successful branch must establish the existing child
 protocol and disjoint ownership transfer. A failed branch retains caller ownership.
 An eager branch must prove the caller task body. The same declared result contract

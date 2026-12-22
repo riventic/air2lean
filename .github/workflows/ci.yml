@@ -1244,7 +1244,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/proof-tools"
-          lake build ZigLean.Sep.Full.AutoAll Proofs.Slices.Gen 2>&1 | tee "$RUNNER_TEMP/proof-tools/build.log"
+          lake build ZigLean.Sep.Fsym.AutoAll Proofs.Slices.Gen 2>&1 | tee "$RUNNER_TEMP/proof-tools/build.log"
 
       - name: Explicit array framing regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
@@ -1264,7 +1264,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/alloc-spec"
-          lake build ZigLean.Sep.AllocSpec.Region ZigLean.Sep.AllocSpec.Ops ZigLean.Sep.AllocSpec.Norm 2>&1 | tee "$RUNNER_TEMP/alloc-spec/build.log"
+          lake build ZigLean.Sep.Base.Region ZigLean.Sep.Base.Ops ZigLean.Sep.Base.Norm 2>&1 | tee "$RUNNER_TEMP/alloc-spec/build.log"
 
       - name: Full-state separation logic
         # These proofs use no selected examples. Keep their environment identical across
@@ -1275,7 +1275,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sep-full"
-          lake build ZigLean.Sep.Full.Res ZigLean.Sep.Full.Disjoint ZigLean.Sep.Full.Triple ZigLean.Sep.Full.Atomic ZigLean.Sep.Full.Block ZigLean.Sep.Full.Logic ZigLean.Sep.Full.AllocSpec ZigLean.Sep.Full.Tame ZigLean.Sep.Full.AtomicPtr ZigLean.Sep.Full.Seq ZigLean.Sep.Full.Conc ZigLean.Sep.Full.AtomicRules ZigLean.Sep.Full.Ghost ZigLean.Sep.Full.Extent ZigLean.Sep.Full.Ops ZigLean.Sep.Full.Mmap ZigLean.Sep.Full.Claims ZigLean.Sep.Full.Const ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.AutoAttr ZigLean.Sep.Full.AutoRules ZigLean.Sep.Full.Auto ZigLean.Sep.Full.AutoClaims ZigLean.Sep.Full.Thread ZigLean.Sep.Full.ThreadStep ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadCall ZigLean.Sep.Full.Local ZigLean.Sep.Full.ThreadFacts ZigLean.Sep.Full.ThreadSpawn ZigLean.Sep.Full.ThreadRest ZigLean.Sep.Full.LockWord ZigLean.Sep.Full.Lock ZigLean.Sep.Full.LockRules ZigLean.Sep.Full.Mutex ZigLean.Sep.Full.IoMutex ZigLean.Sep.Full.Word ZigLean.Sep.Full.WordRules ZigLean.Sep.Full.Event ZigLean.Sep.Full.Cond ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Init ZigLean.Sep.Full.Region ZigLean.Sep.Full.Wrappers ZigLean.Sep.Full.Typed ZigLean.Sep.Full.AutoWP Proofs.Iogroup.Gen ZigLean.Conc.Returns ZigLean.Conc.RunInv ZigLean.External 2>&1 | tee "$RUNNER_TEMP/sep-full/build.log"
+          lake build ZigLean.Sep.Core.Res ZigLean.Sep.Core.Disjoint ZigLean.Sep.Core.Triple ZigLean.Sep.Atomic.Atomic ZigLean.Sep.Mem.Block ZigLean.Sep.Core.Logic ZigLean.Sep.Alloc.AllocSpec ZigLean.Sep.Core.Tame ZigLean.Sep.Atomic.AtomicPtr ZigLean.Sep.Core.Seq ZigLean.Sep.Core.Conc ZigLean.Sep.Atomic.AtomicRules ZigLean.Sep.Core.Ghost ZigLean.Sep.Core.Extent ZigLean.Sep.Mem.Ops ZigLean.Sep.Os.Mmap ZigLean.Sep.Core.Claims ZigLean.Sep.Core.Const ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.AutoAttr ZigLean.Sep.Fsym.AutoRules ZigLean.Sep.Fsym.Auto ZigLean.Sep.Fsym.AutoClaims ZigLean.Sep.Thread.Thread ZigLean.Sep.Thread.ThreadStep ZigLean.Sep.Thread.ThreadOwned ZigLean.Sep.Thread.ThreadCall ZigLean.Sep.Mem.Local ZigLean.Sep.Thread.ThreadFacts ZigLean.Sep.Thread.ThreadSpawn ZigLean.Sep.Thread.ThreadRest ZigLean.Sep.Sync.LockWord ZigLean.Sep.Sync.Lock ZigLean.Sep.Sync.LockRules ZigLean.Sep.Sync.Mutex ZigLean.Sep.Std.IoMutex ZigLean.Sep.Sync.Word ZigLean.Sep.Sync.WordRules ZigLean.Sep.Sync.Event ZigLean.Sep.Sync.Cond ZigLean.Sep.Core.Loop ZigLean.Sep.Core.Init ZigLean.Sep.Alloc.Region ZigLean.Sep.Alloc.Wrappers ZigLean.Sep.Mem.Typed ZigLean.Sep.Fsym.AutoWP ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Sync.RwLockImpl Proofs.Iogroup.Gen ZigLean.Conc.Returns ZigLean.Conc.RunInv ZigLean.Conc.RunResult ZigLean.External 2>&1 | tee "$RUNNER_TEMP/sep-full/build.log"
           # The general symbolic executor fsym on library-only examples (its large user: alloc-fba).
           bash tests/roadmap/sep-auto/check.sh 2>&1 | tee "$RUNNER_TEMP/sep-full/sep-auto.log"
           # P08: a residual goal's AIR instruction and Zig line (docs/counterexamples.md §Residual goals).
@@ -1357,13 +1357,23 @@ jobs:
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
           # Read shares and the race clocks: two concurrent readers do not own a byte, may both read
-          # it without a race, and a write to it races.
+          # it without a race, a write to it races, and their halves do not gather.
           lake env lean tests/roadmap/sep-full/ShareRaceCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/share-race-cx.log"
           python3 - "$RUNNER_TEMP/sep-full/share-race-cx.log" <<'EOF'
           import re, sys
           text = open(sys.argv[1]).read()
           used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
-          assert ': error' not in text and text.count('depends on axioms') == 6, text
+          assert ': error' not in text and text.count('depends on axioms') == 7, text
+          assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
+          EOF
+          # Two readers with half shares, both joined: the halves gather and `main` writes, for
+          # every schedule.
+          lake env lean tests/roadmap/sep-full/ShareGather.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/share-gather.log"
+          python3 - "$RUNNER_TEMP/sep-full/share-gather.log" <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
+          assert ': error' not in text and text.count('depends on axioms') == 3, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
           # Persistent const-global knowledge: two allocator handles through one vtable; the exclusive
@@ -1389,7 +1399,7 @@ jobs:
           # Step ticks: a step needs a credit or the plain mode (the meter, TickAuth); no update
           # creates a receipt or enters the plain mode under a meter; credits and receipts count
           # steps exactly, so a bound is tight.
-          lake build ZigLean.Sep.Full.Cost
+          lake build ZigLean.Sep.Core.Cost
           lake env lean tests/roadmap/sep-full/TicksCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/ticks-cx.log"
           python3 - "$RUNNER_TEMP/sep-full/ticks-cx.log" <<'EOF'
           import re, sys
@@ -1484,14 +1494,14 @@ jobs:
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
 
-      # Generated loops and recursion in the full-state logic (Full/Loop + fsym); the loop and
+      # Generated loops and recursion in the full-state logic (Core/Loop + fsym); the loop and
       # range scenarios of the retired templates are sep-auto regressions (Total, Arith).
       - name: Generated loop, nested-loop and recursion proofs
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/loop-tactics"
-          lake build ZigLean.Sep.Full.Loop ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Strength ZigLean.Simp Proofs.Lists.Linked Proofs.Recursion.Proofs air2lean 2>&1 | tee "$RUNNER_TEMP/loop-tactics/build.log"
+          lake build ZigLean.Sep.Core.Loop ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Strength ZigLean.Simp Proofs.Lists.Linked Proofs.Recursion.Proofs air2lean 2>&1 | tee "$RUNNER_TEMP/loop-tactics/build.log"
           lake env lean tests/roadmap/loop-tactics/Queue.lean 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Queue.log"
           # Its elaboration rejected the queue walk's designated mutants (Q02 kill evidence).
           python3 -B scripts/mutation_kill_log.py --check tests/roadmap/loop-tactics/Queue.lean tests/roadmap/loop-tactics/Queue.lean \
@@ -1536,7 +1546,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/memory-hardening"
-          lake build ZigLean.Mem.Lemmas ZigLean.Sep.Full.Init ZigLean.Sep.Full.Disjoint Proofs.Variants.Gen Proofs.Layout.Gen 2>&1 | tee "$RUNNER_TEMP/memory-hardening/build.log"
+          lake build ZigLean.Mem.Lemmas ZigLean.Sep.Core.Init ZigLean.Sep.Core.Disjoint Proofs.Variants.Gen Proofs.Layout.Gen 2>&1 | tee "$RUNNER_TEMP/memory-hardening/build.log"
           for test in tests/roadmap/memory-hardening/*.lean; do
             lake env lean "$test" 2>&1 | tee "$RUNNER_TEMP/memory-hardening/$(basename "$test" .lean).log"
           done
@@ -1585,7 +1595,7 @@ jobs:
               | tee "$fuzz_dir/fuzz-$zig.log"
           done
 
-      # Q01 heavy differential, capped at 3 seeds per profile (core and wide): generated Zig is run natively (stock Zig),
+      # Q01 heavy differential, capped at 3 seeds per profile: generated Zig is run natively (stock Zig),
       # exported with the patched compiler, translated, and the Lean values must equal native.
       # Larger ranges are a manual job (docs/fuzzing.md).
       - name: Generated Zig differential fuzzing
@@ -1608,6 +1618,8 @@ jobs:
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 ext
           # The lang profile (packed, vectors, tuples, enums, error sets, recursion, labels, atomics, ...).
           tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 lang
+          # The conc profile (threads, locks, atomics, publication): every schedule gives one value.
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 conc
           tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
           tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
@@ -1617,7 +1629,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Init ZigLean.Sep.Full.Strength
+          lake build ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Init ZigLean.Sep.Core.Strength
           bash tests/roadmap/global-init/check.sh
 
       # Q01 fuzz seeds 18/19/39: comptime-resolved locals (dead address-0 placeholders dropped,
@@ -1643,6 +1655,8 @@ jobs:
           bash tests/roadmap/extern-abi/check.sh
           # X01: libc calls run on their definitions in the program's compilation.
           bash tests/roadmap/c-libc/check.sh
+          # X01: signed item offsets of C pointers, on every Zig version and both pointer widths.
+          bash tests/roadmap/c-ptr-arith/check.sh
 
       # E02: function-pointer call sites bound to registry contracts (`&ext_visit` in a vtable
       # and as a callback, also from a spawned thread), proofs from the callback contract alone.
@@ -1659,10 +1673,21 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean ZigLean.Sep.Full.Wrappers ZigLean.Sep.Full.Dispatch ZigLean.Sep.Full.Auto \
-            ZigLean.Sep.Full.Block ZigLean.Sep.Full.AutoPrim ZigLean.Sep.Full.Typed \
-            ZigLean.Sep.Full.Try ZigLean.Sep.Full.Region
+          lake build ZigLean ZigLean.Sep.Alloc.Wrappers ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.Auto \
+            ZigLean.Sep.Mem.Block ZigLean.Sep.Fsym.AutoPrim ZigLean.Sep.Mem.Typed \
+            ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region
           bash tests/roadmap/interfaces/check.sh
+
+      # std.Io as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): a
+      # client of every Io through a contracted vtable slot, a toy implementation, the negatives.
+      - name: std.Io open interface
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean ZigLean.Sep.Alloc.Wrappers ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.Auto \
+            ZigLean.Sep.Mem.Block ZigLean.Sep.Fsym.AutoPrim ZigLean.Sep.Mem.Typed \
+            ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region
+          bash tests/roadmap/io-open/check.sh
 
       - name: Validate check-only diagnostic collection
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
@@ -1896,13 +1921,15 @@ jobs:
           bash tests/roadmap/try-pointers/lifetimes/check.sh
           bash tests/roadmap/big-endian/concurrency.sh
       # B1: tagged unions with a `noreturn` variant; committed 0.16.0/0.15.2 exports, kernel
-      # proofs of the native values and fail-closed rejections. Runs no compiler.
-      - name: Noreturn union variants
+      # proofs of the native values and fail-closed rejections. `noreturn` in memory: the
+      # encodings' laws, every version's exports and their mutants. Runs no compiler.
+      - name: Noreturn union variants and noreturn in memory
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
           lake build ZigLean
           bash tests/roadmap/noreturn-variants/check.sh
+          bash tests/roadmap/noreturn-memory/check.sh
       - name: First-use CLI diagnostics
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: python3 tests/usability/cli.py
@@ -1947,6 +1974,15 @@ jobs:
         env:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/map-adt/check.sh
+
+      # F02: a numeric client proved for every `@exp` with the libm contract, over every Zig
+      # version's translation; the platform's libm only by premise MTH-08; mutants of the
+      # contract fail; which libm a program runs, and its errors, natively with stock 0.17.1.
+      - name: Transcendental functions against the libm contract
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
+        run: bash tests/roadmap/libm-contract/check.sh
 
       # Batch D: this row's Zig version natively on x86_64-linux (s390x and mips64 under
       # qemu-user): packed casts and their compile errors, NaN bits through memory and
@@ -2063,7 +2099,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.Sep.Full.ThreadTls ZigLean.Sep.Full.ThreadFacts
+          lake build ZigLean.Sep.Thread.ThreadTls ZigLean.Sep.Thread.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
       # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
@@ -2074,7 +2110,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean.Conc.Detach ZigLean.Sep.Full.ThreadOwned ZigLean.Sep.Full.ThreadFacts
+          lake build ZigLean.Conc.Detach ZigLean.Sep.Thread.ThreadOwned ZigLean.Sep.Thread.ThreadFacts
           bash tests/roadmap/detached-threads/check.sh
 
       # C14: std's condition broadcast of every supported version translates to the code that
@@ -2084,6 +2120,18 @@ jobs:
       - name: Condition broadcast exports (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-broadcast/check.sh
+
+      # C14: a condition and a reader/writer lock start after a join and beside a thread that
+      # waits at another futex; what the starts refuse; the mutants of the two premises.
+      - name: Condition and reader/writer lock starts (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/cond-start/check.sh
+
+      # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
+      # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
+      - name: Two nested mutexes
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/two-locks/check.sh
 
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
@@ -2267,7 +2315,7 @@ jobs:
           AIR2LEAN_TUPLE_ONCE: ${{ matrix.part == 'inputs' && '1' || '' }}
         run: |
           set -euo pipefail
-          lake build ZigLean.Sep.Full.ThreadSpawn
+          lake build ZigLean.Sep.Thread.ThreadSpawn
           if [ -n "$AIR2LEAN_TUPLE_ONCE" ]; then
             python3 tests/roadmap/thread-tuples/guard-tests.py
             python3 tests/roadmap/thread-tuples/mutation-tests.py
@@ -2347,7 +2395,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean ZigLean.Sep.Full.Mmap
+          lake build ZigLean ZigLean.Sep.Os.Mmap
           lake env lean tests/roadmap/os-mmap/Check.lean
 
       # OSF/OST/OSY/OSK/OSG/OSM-02: the trusted OS thread primitives (futex, clone/pthread,
@@ -2357,7 +2405,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
           set -euo pipefail
-          lake build ZigLean ZigLean.Sep.Full.Malloc ZigLean.Conc.OsRules
+          lake build ZigLean ZigLean.Sep.Os.Malloc ZigLean.Sep.Os.OsRules
           lake env lean tests/roadmap/os-threads/Check.lean
 
       # L09: this host's (x86_64-linux, LLVM) vector memory images against the model's
@@ -2541,7 +2589,7 @@ jobs:
           AIR2LEAN_ZIG_BACKEND: stage2_x86_64
         run: |
           set -euo pipefail
-          lake build ZigLean Air2Lean air2lean ZigLean.Sep.Full.Ops ZigLean.Sep.Full.Strength
+          lake build ZigLean Air2Lean air2lean ZigLean.Sep.Mem.Ops ZigLean.Sep.Core.Strength
           lake env lean tests/roadmap/global-payload-pointers/ExceptEq.lean
           python3 -m unittest discover -s tests/roadmap/global-payload-pointers -v
           export AIR2LEAN_LEAN=$(lake env which lean)
@@ -2571,7 +2619,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
-          lake build ZigLean.Sep.Full.Try
+          lake build ZigLean.Sep.Mem.Try
           python3 -m unittest discover -s tests/roadmap/try-pointers -v
           bash tests/roadmap/try-pointers/check.sh --check-artifacts
           bash tests/roadmap/try-pointers/check.sh --check-qualification
@@ -2590,7 +2638,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
-          lake build ZigLean.Sep.Full.Try ZigLean.Sep.Full.Auto ZigLean.Sep.Full.Strength
+          lake build ZigLean.Sep.Mem.Try ZigLean.Sep.Fsym.Auto ZigLean.Sep.Core.Strength
           bash tests/roadmap/try-pointers/aliases/check.sh --check-artifacts
           bash tests/roadmap/try-pointers/aliases/check.sh --native
 
@@ -2911,6 +2959,14 @@ jobs:
           lake build ZigLean Proofs.Asm.Effects
           bash tests/roadmap/asm-effects/check.sh
 
+      # A02: aarch64 asm blocks as definitions over the instruction model. Exports of every version
+      # for aarch64-linux and aarch64-macos, one retained translation, its proofs, CLI rejections.
+      - name: aarch64 asm blocks (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/asm-a64/check.sh
+
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
         env:
@@ -3008,7 +3064,7 @@ jobs:
           tree=$(cat .lake/check-reports/${{ matrix.zig }}/build-tree)
           cd "$tree"
           mkdir -p "$RUNNER_TEMP/vcs"
-          lake build ZigLean.Sep.Full.AutoAll ZigLean.Sep.Full.Strength Proofs.Pointers.Gen Proofs.Basic.Gen \
+          lake build ZigLean.Sep.Fsym.AutoAll ZigLean.Sep.Core.Strength Proofs.Pointers.Gen Proofs.Basic.Gen \
             Proofs.Errors.Gen 2>&1 | tee "$RUNNER_TEMP/vcs/build.log"
 
       - name: Memory verification condition regressions
@@ -3420,6 +3476,16 @@ jobs:
       - name: Build runtime library + translator (aarch64-linux)
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: lake build
+
+      # A02: the aarch64 instruction model against this CPU, result and flags of every form, and
+      # whole translated blocks, with their designated mutants (docs/research/A02.md).
+      - name: aarch64 instruction model native differential (A02)
+        if: ${{ !env.AIR2LEAN_REUSED }}
+        run: |
+          set -euo pipefail
+          lake build Air2Lean.AsmBackends
+          bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

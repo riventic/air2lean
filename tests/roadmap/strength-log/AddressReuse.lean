@@ -1,8 +1,8 @@
-import ZigLean.Sep.Full.Strength
-import ZigLean.Sep.Full.Ops
+import ZigLean.Sep.Core.Strength
+import ZigLean.Sep.Mem.Ops
 
 /-!
-Strength log of `tests/roadmap/address-reuse/Kernel.lean` (`ZigLean/Sep/Full/Strength.lean`;
+Strength log of `tests/roadmap/address-reuse/Kernel.lean` (`ZigLean/Sep/Core/Strength.lean`;
 deleted with the legacy logic). Kernel (c) now states the placement independence of the
 full-state triples (`FTotalTriple.withPlacement`, `FTriple.withPlacement`). The legacy statement
 (c) (`TotalTriple.withPlacement`, the deleted `ZigLean/Sep/AddrReuse.lean`) follows from it on every
@@ -13,7 +13,7 @@ budget; under one, a placement change can cut a thread's reserve
 (`tests/roadmap/stack-region/Tokens.lean`, `placement_cx`).
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 namespace StrengthLog.AddressReuse
 

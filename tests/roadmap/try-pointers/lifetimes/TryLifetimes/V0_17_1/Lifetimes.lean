@@ -1,5 +1,5 @@
 import TryLifetimes.V0_17_1.Gen
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-! L04 lifetimes of addressed error unions (`try_lifetimes.zig`), on the translation of the
 retained export of one Zig version (`TryLifetimes.V0_17_1.Gen`; written for Zig 0.17.1, the
@@ -42,11 +42,11 @@ theorem readDangling_illegal : runFreed (readDangling default 5) = some (.error 
 
 `fsym` walks each thread body of `concurrentReads` and `concurrentWrites` as a thread step
 (`FTTotalTriple`): the readers hold a read share of the union (`spts`, the pointer-try rules on
-a shared union and their locality providers, `ZigLean/Sep/Full/Try.lean`), a writer owns its
+a shared union and their locality providers, `ZigLean/Sep/Mem/Try.lean`), a writer owns its
 union. -/
 
 section Threads
-open Zig.Full Zig.Full.FAssn
+open Zig Zig.FAssn
 
 /-- A reader of a union that holds a payload gets it, through its payload pointer. -/
 theorem readPayload_ok (p : Ptr) (x : BitVec 8) (φ : Frac) :

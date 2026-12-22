@@ -1,12 +1,12 @@
 import Proofs.Sync.Mailbox.Steps
-import ZigLean.Sep.Full.WPSteps
+import ZigLean.Sep.Thread.WPSteps
 
 /-!
 # `main`'s side of the mailbox's protocol
 
 The steps of `main` (`mailMain`, `Proofs/Sync/Mailbox/Code.lean`) that its walk uses, besides its
 wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of the semaphore
-(`Cfg`), with the ports of `handoff`'s (`Proofs/Handoff/{Start,Ops,Steps}.lean`):
+(`Cfg`), with the ports of `handoff`'s (`Proofs/Shared/Handoff/{Start,Ops,Steps}.lean`):
 
 - **The start** (`inv_of_box`): `main` owns the mailbox after its stores. It gives the condition's
   two words and the block's extent to the protocol's rest (`st.Rest`), the count and the mutex's
@@ -24,7 +24,7 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
   `FLock.Fits.inv_cur`).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Sync.Mailbox
 
@@ -211,7 +211,8 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     exact sep_emp.mpr (pts_of hI (by simp [sPtr]; omega))
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 _ 0).2.ph = .pre; rw [hX0], fun u hu => hXu u (by simp only [ThreadId] at *; omega)⟩⟩,
       ⟨rP, StructLo.IoRest.of_bext (S := st) rfl hA hP, hPoff, rfl⟩, ⟨blk, hblk, hl, hS32, hK⟩,
-      hwsOk, hweOk, FCond.Inv.start hwsz hwsv hwez hwev (fun u => (hc u).1) hq,
+      hwsOk, hweOk,
+      FCond.Inv.start hwsz hwsv hwez hwev (fun u => (hc u).1) (LockWord.waiters_empty hq),
       FSem.Inv.start hwsz hwsv (fun u => (hc u).1) (fun u => (hc u).2),
       fun u h => absurd h (by rw [(hc u).2]; nofun),
       fun k hk => ?_,

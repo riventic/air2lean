@@ -1,16 +1,16 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Error unions and optionals through pointers (`ZigLean/Sep/Full/Try.lean`), library-only
+# Error unions and optionals through pointers (`ZigLean/Sep/Mem/Try.lean`), library-only
 
 Programs in the shape the translator emits for pointer-form `try`, `catch`, `if (x) |*p|` and
-result locations of `E!T` and `?T`: `fsym` walks them with the `@[fsym]` rules of `Full/Try`,
+result locations of `E!T` and `?T`: `fsym` walks them with the `@[fsym]` rules of `Mem/Try`,
 nothing given.
 -/
 
 namespace OneLogic.Try
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 /-- `error{Bad, Other}`, a literal as in generated code. -/
 local notation "dom" => (⟨#["Bad", "Other"], by decide, by decide⟩ : ErrorDomain)

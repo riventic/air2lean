@@ -268,6 +268,23 @@ class BaseIdentity(unittest.TestCase):
         self.assertIn("id 'old-slug' already belongs to 'row old-slug' on origin/main", '\n'.join(self.problems()))
         self.assertEqual(self.tree.check(), 1)
 
+    def test_relocated_title_is_the_same_row(self):
+        # scripts/regen.py --relocate rewrites a module named in a title: the same request
+        self.write([row('1', title='Xa/Res rules'), row('old-slug')])
+        self.commit('titled')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.write([row('1', title='Xb/Res rules'), row('old-slug')])
+        self.assertIn("already belongs to 'Xa/Res rules'", '\n'.join(self.problems()))
+        relocations = self.tree.root / 'assurance/relocations'
+        relocations.mkdir(parents=True)
+        (relocations / 't.json').write_text(json.dumps({
+            'schema': 'air2lean-relocation/1',
+            'groups': [{'from': 'ZigLean.Xa', 'to': 'ZigLean.Xb', 'modules': ['Res']}]}))
+        self.assertEqual(self.problems(), [])
+        # only the recorded rename: another title is still another request
+        self.write([row('1', title='Xc/Res rules'), row('old-slug')])
+        self.assertIn("already belongs to 'Xa/Res rules'", '\n'.join(self.problems()))
+
     def test_parallel_rows_in_either_order(self):
         for first, second in [('left-slug', 'right-slug'), ('right-slug', 'left-slug')]:
             with self.subTest(first=first):

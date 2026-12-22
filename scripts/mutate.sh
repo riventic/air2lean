@@ -109,7 +109,7 @@
 #     `parallelCounter_safe` (Proofs/Threads/Counter.lean; a kid's read of its context would race).
 #     The diff test does not see it: a schedule with a race matches any Zig result.
 # (ac) Lean-runtime mutation, sync: a futex wake (ZigLean/Mem/Thread.lean's `futexWake`) wakes no
-#     thread. Detected by the proof build: `LockWord.WInv.wake` (ZigLean/Sep/Full/LockWord.lean),
+#     thread. Detected by the proof build: `LockWord.WInv.wake` (ZigLean/Sep/Sync/LockWord.lean),
 #     which `mutexCounter_safe` (Proofs/Sync/Mutex.lean, through `Sync.ioMutex`'s `unlock`) needs:
 #     a waiter stays in the queue, a deadlock.
 # (ad) Lean-runtime mutation, atomics: a `cmpxchg` (ZigLean/Mem/Thread.lean's `casPrep`) can
@@ -126,7 +126,7 @@
 # (af) Lean-runtime mutation, threads: `Thread.join` (ZigLean/Mem/Thread.lean) does not merge the
 #     joined thread's clock, so the joiner does not happen after that thread's writes. Detected by
 #     the proof build: `join_eq` (ZigLean/Conc/Lemmas.lean) fails first; `FOwned.join`
-#     (ZigLean/Sep/Full/ThreadOwned.lean), which `disjoint_safe` (Proofs/Threads/Disjoint.lean) needs, uses the
+#     (ZigLean/Sep/Thread/ThreadOwned.lean), which `disjoint_safe` (Proofs/Threads/Disjoint.lean) needs, uses the
 #     merged clock too (`main`'s read of a flag would race with its kid's write).
 # (ag) Lean-runtime mutation, floats: `Float.Allowed` (ZigLean/Float/Allowed.lean) admits only the
 #     model's own NaN where the model returns a NaN, so a proof stated with it would cover no
@@ -171,6 +171,10 @@
 #     0x81, 0xff), which native `load i1` reads as no `bool`, gets a value.
 # (bb) a `bool` load reads a `Byte.part` byte, as the first draft did: bit 0 of a bit-pointer
 #     store over `undefined` gets a value, where native 0.14.1 ReleaseSafe reads the byte 0xaa.
+# (bc) a packed union whose field has padding bits stays in a local on 0.17 (translator;
+#     `Memory.paddedRawField`, BUG-4 of the same document): the `u24` read of a stored `i24` -1 gets
+#     a value, where 0.17.1's LLVM reads poison (0xffffffff on x86_64 Debug). Killed by the retained
+#     0.17.1 translation of union_padding.zig.
 #
 # Usage: mutate.sh
 # Env:
@@ -181,7 +185,7 @@
 #                         pointers (f), slices (g), lists (h)/(at), asm (i), vectors (j),
 #                         threads (k)/(l), layout (m)/(n)/(o)/(p), vectors (q), slices (r), lists (s), layout (t)/(u), threads (v), atomics (w)/(x), sync (y)/(z), threads (aa)/(ab), floats (ag)/(ah),
 #                         vectors (ai), basic (aj)/(ar), slices (ak)/(al), pointers (am),
-#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw)/(ba)/(bb), options (ap))
+#                         layout (an)/(ao)/(aq)/(as)/(au)/(av)/(aw)/(ba)/(bb)/(bc), options (ap))
 #                         is in the list.
 #                         Default: every dir in examples/.
 #   AIR2LEAN_MUTATION_SHARD   Run only the mutations of line N (from 1) of
@@ -981,7 +985,7 @@ if ! want_mutation o; then
 elif ! has_example layout; then
   echo "mutation (o): skipped (AIR2LEAN_EXAMPLES excludes layout)"
 else
-  sed -i.bak 's/^    if n - 8 \* i ≤ m ∧ (trunc ∨ x\.toNat < 2 ^ (n - 8 \* i)) then some x else none$/    none/' "$enc_lean"
+  sed -i.bak 's/^    if m < 8 ∧ n - 8 \* i ≤ m ∧ (trunc ∨ x\.toNat < 2 ^ (n - 8 \* i)) then some x else none$/    none/' "$enc_lean"
   rm -f "$enc_lean.bak"
   grep -q '^    none$' "$enc_lean" || {
     echo "error: mutation (o): sed did not change byteBits" >&2
@@ -1423,19 +1427,19 @@ tree_mutation aw layout Air2Lean/Emit.lean \
 # P08 (ledger #residual-air-site): each path on which a residual's command has no generated name
 # must report no instruction, never another one. Killed by the reports of Sites.lean (expected.txt).
 echo "== mutation (ax): bind_assoc names the result of any inner program by the outer continuation (fsym report) ==" >&2
-tree_mutation ax pointers ZigLean/Sep/Full/AutoRules.lean \
+tree_mutation ax pointers ZigLean/Sep/Fsym/AutoRules.lean \
   's#^    | none, \.lam _ _ b _ => if packsBound b then contBinder (e\.getArg! 5) else \.anonymous$#    | none, .lam _ _ b _ => contBinder (e.getArg! 5)#' \
   '| none, .lam _ _ b _ => contBinder (e.getArg! 5)' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
 echo "== mutation (ay): an unnamed command takes the next generated name of its continuation (fsym report) ==" >&2
-tree_mutation ay pointers ZigLean/Sep/Full/AutoReport.lean \
+tree_mutation ay pointers ZigLean/Sep/Fsym/AutoReport.lean \
   's#^  | none => return { binder := n\.toString, locals, reason := "unnamed_binder" }$#  | none => match body.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => return { inst := instBinder? m, binder := m.toString, locals } | _ => return { binder := n.toString, locals, reason := "unnamed_binder" }#' \
   'some (.lam m _ _ _) => return { inst := instBinder? m' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
 
 echo "== mutation (az): a command without continuation takes another generated binder of the goal (fsym report) ==" >&2
-tree_mutation az pointers ZigLean/Sep/Full/AutoReport.lean \
+tree_mutation az pointers ZigLean/Sep/Fsym/AutoReport.lean \
   's#^  let \.lam n _ body _ := k\.consumeMData | return { reason := "no_continuation" }$#  let .lam n _ body _ := k.consumeMData | return match t.find? (fun e => match e with | .lam m _ _ _ => (instBinder? m).isSome | _ => false) with | some (.lam m _ _ _) => { inst := instBinder? m, binder := m.toString } | _ => { reason := "no_continuation" }#' \
   'k.consumeMData | return match t.find?' check tests/roadmap/residual-sites/check.sh \
   'the resolved reports differ from expected.txt'
@@ -1452,6 +1456,13 @@ tree_mutation bb layout ZigLean/Endian.lean \
   '/^@\[instance_reducible\] def boolEncLoose/,/^$/ s#^    | _ => throw \.unspecified$#    | some (.part _ x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal | _ => throw .unspecified#' \
   '| some (.part _ x) => if x = 0' check tests/roadmap/enc-exactness/check.sh \
   'error: ZigLean/EndianLemmas.lean:'
+
+
+echo "== mutation (bc): a packed union with a padded field stays in a local on 0.17 (translator) ==" >&2
+tree_mutation bc layout Air2Lean/Memory.lean \
+  's#^  f\.dialect\.intPadding == \.extended \&\& ptrToRawUnion f\.types insts b \&\&$#  f.dialect.intPadding == .unknown \&\& ptrToRawUnion f.types insts b \&\&#' \
+  'f.dialect.intPadding == .unknown && ptrToRawUnion' check tests/roadmap/enc-exactness/check.sh \
+  ' differ: '
 
 
 [ "$mutations_run" -gt 0 ] || { echo "error: selection ran no mutations" >&2; exit 1; }

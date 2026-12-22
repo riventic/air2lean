@@ -1,7 +1,7 @@
-import ZigLean.Sep.Full.AutoWP
-import ZigLean.Sep.Full.ThreadCall
-import ZigLean.Sep.Full.Local
-import ZigLean.Sep.Full.ThreadFacts
+import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Thread.ThreadCall
+import ZigLean.Sep.Mem.Local
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # `fsym` on a thread's run in a protocol (`Proto.WP`, the `WP` backend)
@@ -10,12 +10,12 @@ A run of thread `t` of any protocol `P`, from a context where `t` owns its part 
 `MemM` segments walked by the thread backend with their posts inferred (each segment's
 precondition is the context's assertion about the part, the next one's is the previous post),
 the final post from the segments' facts. A call of a concurrent function known only by its
-contract (`CTriple`) is the caller's rule `WP.call_fowned` (`Full/ThreadCall.lean`). `main`'s
+contract (`CTriple`) is the caller's rule `WP.call_fowned` (`Thread/ThreadCall.lean`). `main`'s
 start: its own stack block, the protocol's start at its spawn (backwards or forwards) and the
 spawn's facts from the fork's run.
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.Full Zig.Full.FAssn
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace SepAuto.WP
 
@@ -387,7 +387,7 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-open Lean Meta Elab Tactic Zig.Full.Auto
+open Lean Meta Elab Tactic Zig.Auto
 
 /-- An unrelated polymorphic definition unfolds by name without instantiating its class. -/
 theorem global_definition_hint :
@@ -904,8 +904,8 @@ Finite matcher controls: per-occurrence equalities, the original whole-context p
 unknown witnesses by `matchArgs` and a checked `proveEq`, and rollback of refused candidates.
 -/
 
-open Zig Zig.Full Zig.Full.FAssn
-open Lean Meta Elab Tactic Zig.Full.Auto
+open Zig Zig.FAssn
+open Lean Meta Elab Tactic Zig.Auto
 
 namespace SepAuto.WP
 
@@ -1147,7 +1147,7 @@ end SepAuto.WP
 
 namespace SepAuto.WP
 
-open Lean Meta Elab Tactic Zig.Full.Auto
+open Lean Meta Elab Tactic Zig.Auto
 
 /-- Positive equations may determine fields inside an application, rather than a bare
 unknown endpoint. Inspect the existing atomic path before any broader side search. -/
@@ -1318,7 +1318,7 @@ namespace SepAuto.WP
 `Proofs/Atomics/StackInv.lean`). -/
 def decoded (x : Nat) : Option Nat := (none : Option Nat).map (· + x)
 
-open Lean Meta Elab Tactic Zig.Full.Auto in
+open Lean Meta Elab Tactic Zig.Auto in
 /-- **The unreachable-case check reads hypotheses reducibly** (`refute`, ledger
 wp-contradiction-whnf): a clash of constructors that only unfolding `decoded` shows is not
 looked for (Lean's `contradiction` reduces each hypothesis and each side of an equation with

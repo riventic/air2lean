@@ -1,6 +1,6 @@
 import Std.Data.HashMap
 import Air2Lean.Air.Effects
-import Air2Lean.AsmAllowlist
+import Air2Lean.AsmIsa
 import ZigLean.Float.Value
 
 /-!
@@ -87,6 +87,28 @@ def rawFieldPtrs (types : Array Ty) (insts : Array Inst) : Array InstId :=
     | .fieldParentPtr (.inst b) _ | .bitcast _ (.inst b) =>
       if acc.contains b then acc.push i.id else acc
     | _ => acc
+
+/-- A field pointer of `f` of the pointer `b`, of the type `ty`, points to an integer, enum or `bool` field
+with padding bits of an `extern` or `packed` union, on a dialect that stores integers extended
+(`IntPadding.extended`). Native code writes the field's whole ABI integer, sign- or zero-extended
+by the field's own type, and a read is poison (LLVM) or the whole integer (self-hosted) unless the
+padding is that extension: `u.i = -1` (`i24`), then `u.x` (`u24`), has no value. A `Locals` union
+field holds only the value bits, so such a local is memory, whose loads and stores use the field's
+storage dictionary (`Zig.intEncExt`; docs/architecture-audit/enc-exactness.md, BUG-4). -/
+def paddedRawField (f : Func) (insts : Array Inst) (b : InstId) (ty : TyId) : Bool :=
+  let padded (c : TyId) (bits : Nat) : Bool :=
+    -- Without an exported size the field counts as padded (memory is always a sound place).
+    (f.layouts[c]?.bind (·.size)).all (bits != 8 * ·)
+  f.dialect.intPadding == .extended && ptrToRawUnion f.types insts b &&
+    match f.types[ty]? with
+    | some (.ptr _ _ c) => match f.types[c]? with
+      | some (.int _ bits) => padded c bits
+      | some .bool => true
+      | some (.enum _ tag _ _) => match f.types[tag]? with
+        | some (.int _ bits) => padded c bits
+        | _ => false
+      | _ => false
+    | _ => false
 
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
 `field_parent_ptr`; a struct step remembers its actual container and pointer type. -/
@@ -265,7 +287,8 @@ an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x`
 emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
 union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
 holds and a `Locals` union field, decoded and written whole, does not
-(docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
+(docs/architecture-audit/2026-12-17-union-field-write-default.md). So does a local such union
+with a pointer to a field with padding bits, where the dialect stores them (`paddedRawField`). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
@@ -276,7 +299,7 @@ def usesEscapingAllocs (f : Func) : Array InstId :=
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
-      | .fieldPtr p@(.inst b) _ => if raw.contains b then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ => if raw.contains b || paddedRawField f insts b i.ty then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]
@@ -544,10 +567,14 @@ def escapingAllocs (f : Func) : Array InstId :=
 def asmConstraints (outputs inputs : Array AsmOperand) : List String :=
   (outputs.map (·.constraint) ++ inputs.map (·.constraint)).toList
 
-/-- The reviewed allowlist entry of an asm op on the target `arch`, if any. -/
+/-- The allowlist entry of an asm op on the target `arch`, if any: a reviewed one, else, on an
+architecture whose instruction model needs no review, the entry of a block that the model covers
+(`asmIsaEntry?`; it does not read the operand values). -/
 def Op.asmAllowEntry? (arch : String) : Op → Option AsmAllowEntry
   | .asm source _ clobbers outputs inputs =>
-    asmAllowed? arch source (asmConstraints outputs inputs) clobbers.toList
+    let shape (os : Array AsmOperand) := os.map fun o => { o with ref := none }
+    asmAllowed? arch source (asmConstraints outputs inputs) clobbers.toList <|>
+      asmIsaEntry? arch source (shape outputs) (shape inputs) clobbers.toList
   | _ => none  -- keep: only `asm` has an allowlist entry
 
 /-- An inline asm op that is not on the reviewed allowlist for the target `arch`. The checker
@@ -564,7 +591,8 @@ def Op.isMemAsm (arch : String) (op : Op) : Bool :=
 
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
 depends on `--allocator-model` (`modelledStdFn`). -/
-def memoryOp (op : Op) (mode : AllocatorModel := .std) : Bool := (op.effectsIn mode).memoryOnly
+def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
+  (op.effectsIn mode io).memoryOnly
 
 /-- A constant that points into memory. -/
 def Val.pointsToMem (v : Val) : Bool :=
@@ -604,7 +632,7 @@ def Func.ptrValueAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : B
 /-- The instruction `i` of `f` (`roots`: its places, `placeRoots`) uses memory by itself. -/
 def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
   let values := valueOperands i.op
-  memoryOp i.op f.allocatorModel || i.op.isDeviceAsm f.dialect.arch ||
+  memoryOp i.op f.allocatorModel f.ioModel || i.op.isDeviceAsm f.dialect.arch ||
   i.op.isMemAsm f.dialect.arch ||
   values.any Val.pointsToMem ||
   -- An admitted `undefined` pointer operand reads the oracle in `Zig.Mem` (`Zig.undefPtr`);
@@ -652,6 +680,29 @@ def fnRefs (funcs : Array Func) : Array (String × String) :=
     | some (.func nm ..), some (.other tn) => if acc.contains (tn, nm) then acc else acc.push (tn, nm)
     | _, _ => acc
 
+/-- `--io-model translated`: the functions that an `Io.VTable` literal of the program holds in a
+slot without a contract (`ioSlotContracts`). The export's closure does not follow them (the cut
+at the interface boundary, `scripts/fixture-exports.py` `io_vtable_cut`), so they have no AIR
+file: each keeps its address (its function block), a call of the slot is rejected at its call
+site (`checkIoSlotCall`), and an indirect call of its type that reaches the address anyway throws
+`.illegal` (`FCtx.lowerCall`): never the environment's arm, whose contract would then be assumed
+of a function of the program. -/
+def ioCutFunctions (funcs : Array Func) : Array String :=
+  funcs.foldl (init := #[]) fun acc f =>
+    if f.ioModel != .translated then acc else
+    f.globals.foldl (init := acc) fun acc g =>
+      match f.types[g.ty]?, g.init with
+      | some (.struct "Io.VTable" _ fields), some (.agg _ elems) =>
+        (fields.zip elems).foldl (init := acc) fun acc ((slot, _), e) =>
+          if ioSlotHasContract slot then acc else
+          match e with
+          | .ptrConst _ k _ =>
+            match (f.globals[k]?).bind (·.init) with
+            | some (.func name ..) => if acc.contains name then acc else acc.push name
+            | _ => acc
+          | _ => acc
+      | _, _ => acc
+
 /-- The function type name of the pointer type `ty`, if it points to a function. -/
 def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
   let .ptr _ _ c ← types[ty]? | none
@@ -659,6 +710,22 @@ def fnPtrTyName? (types : Array Ty) (ty : TyId) : Option String := do
   unless isFnTy child do none
   let .other tn := child | none
   pure tn
+
+/-- `--io-model translated`: the slots of `Io.VTable` without a contract (`ioSlotContracts`),
+each with its function type, as any translated function of the program declares the struct. An
+indirect call of such a type whose callee is not read from a slot of `Io.VTable` (a slot's
+function copied to a local, or passed to another function) is rejected (`programIssues`): the
+slot check at the call site (`checkIoSlotCall`) cannot see where the pointer came from. -/
+def ioUncontractedSlotTys (funcs : Array Func) : Array (String × String) :=
+  funcs.foldl (init := #[]) fun acc f =>
+    if f.ioModel != .translated then acc else
+    f.types.foldl (init := acc) fun acc t => match t with
+      | .struct "Io.VTable" _ fields => fields.foldl (init := acc) fun acc (slot, c) =>
+        if ioSlotHasContract slot then acc else
+        match fnPtrTyName? f.types c with
+        | some tn => if acc.contains (slot, tn) then acc else acc.push (slot, tn)
+        | none => acc
+      | _ => acc
 
 /-- The function type name of the indirect callee `id` (a pointer to a function). -/
 def Func.calleeFnTy? (f : Func) (id : InstId) : Option String := do
@@ -717,7 +784,7 @@ def Func.hasOpenCall (f : Func) : Bool :=
 /-- `f` has a sync op itself: an atomic op, a call to `Thread.spawn`/`.join`, or a call into
 the environment (`Func.hasOpenCall`: it can run any code, sync ops included). -/
 def Func.syncLocally (f : Func) : Bool :=
-  f.allInsts.any (·.op.effects.sync) || f.hasOpenCall
+  f.allInsts.any (fun i => (i.op.effectsIn .std f.ioModel).sync) || f.hasOpenCall
 
 /-- The names of the concurrent functions in `funcs` (`Zig.ConcM`): the ones with a sync op,
 then every caller of such a function, up to a fixpoint. A concurrent function also uses memory
@@ -779,7 +846,7 @@ def spawnTargets (funcs : Array Func) : Array (String × Func × Array TyId) :=
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if let some k := (threadFn? name).bind (·.spawnArgs?) then
+      if let some k := (threadFn? name f.ioModel).bind (·.spawnArgs?) then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[k]?) with
         | some fields => acc.push (sf, f, fields)
@@ -794,7 +861,7 @@ def futureTargets (funcs : Array Func) : Array (String × Func × Array TyId × 
   funcs.foldl (init := #[]) fun acc f => f.allInsts.foldl (init := acc) fun acc i =>
     match i.op with
     | .call (.func name _ (some sf)) args =>
-      if threadFn? name == some .futureAsync then
+      if threadFn? name f.ioModel == some .futureAsync then
         if acc.any (·.1 == sf) then acc else
         match f.tupleFields? (args[1]?), f.types[i.ty]? with
         | some fields, some (.future r) => acc.push (sf, f, fields, r)

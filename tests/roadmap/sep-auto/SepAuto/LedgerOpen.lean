@@ -1,4 +1,4 @@
-import ZigLean.Sep.Full.AutoAll
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Open engine-ledger rows: the smallest goal `fsym` does not close
@@ -12,7 +12,7 @@ closes.
 
 namespace SepAuto.LedgerOpen
 
-open Zig Zig.Full Zig.Full.FAssn Zig.Full.Auto
+open Zig Zig.FAssn Zig.Auto
 
 set_option linter.unusedVariables false
 
@@ -28,14 +28,19 @@ example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (hb : 0 < bs.siz
       done
   trivial
 
-/-- A carve at the start of a region, to a larger alignment that the start has. -/
-example (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat) (hk : k ≤ bs.size)
-    (hp : 8 ∣ p.off.toNat) (hA : 8 ∣ A) : True := by
+/-! ## Row value-eq-user-def: a caller's definition of a value in a pure fact -/
+
+/-- `f` of the payload; an error stays. -/
+def onPayload {α β : Type} (f : α → β) : Except ErrName α → Except ErrName β
+  | .ok x => .ok (f x)
+  | .error e => .error e
+
+/-- The two values are equal by arithmetic under `.ok`. -/
+example (p : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
   fail_if_success
-    have : FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
-        (fun _ => up (regionIn p A S K 8 (bs.extract 0 k)) ⋆
-          FAssn.ex fun t : Array Byte =>
-            ⟪t.size = bs.size - k⟫ ⋆ up (regionIn (p.add k) A S K 1 t)) := by
+    have : FTotalTriple (up (pts p 4 x))
+        (pure (.ok ((putBits x 8 y).extractLsb' 24 8)) : MemM (Except ErrName (BitVec 8)))
+        (fun r => ⟪r = onPayload (·.extractLsb' 24 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
       fsym
       done
   trivial

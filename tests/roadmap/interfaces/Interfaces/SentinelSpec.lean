@@ -1,14 +1,14 @@
 import Interfaces.Sentinel
 import ZigLean.Mem.WidthLemmas
-import ZigLean.Sep.Full.SentinelBuf
-import ZigLean.Sep.Full.Dispatch
-import ZigLean.Sep.Full.Auto
-import ZigLean.Sep.Full.Block
-import ZigLean.Sep.Full.AutoPrim
-import ZigLean.Sep.Full.Typed
-import ZigLean.Sep.Full.Try
-import ZigLean.Sep.Full.Region
-import ZigLean.Sep.Full.Slice
+import ZigLean.Sep.Alloc.SentinelBuf
+import ZigLean.Sep.Iface.Dispatch
+import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Mem.Block
+import ZigLean.Sep.Fsym.AutoPrim
+import ZigLean.Sep.Mem.Typed
+import ZigLean.Sep.Mem.Try
+import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Slice
 
 /-!
 # Sentinel buffers through `realloc`, for every allocator (M04)
@@ -23,7 +23,7 @@ invariant `I`, and hold for every allocator that meets it. The generated code (t
 `std.mem.Allocator` wrappers) is walked by `fsym`.
 
 This is the instance `sz = 1`, `k = 0`, sentinel `0` of the generic statements and theorems
-(`ZigLean/Sep/Full/SentinelBuf.lean`: `made`, `appended`, `resized`; `append_grant`,
+(`ZigLean/Sep/Alloc/SentinelBuf.lean`: `made`, `appended`, `resized`; `append_grant`,
 `resize_grant`); `Interfaces/WideSpec.lean` has the instances of wider items. A sentinel buffer
 of `len` items is a grant of `I`'s allocator for the fee `φ` of `len + 1` bytes, the sentinel
 byte counted:
@@ -44,7 +44,7 @@ panic): the contract `CAllocSpec` is one.
 
 namespace Interfaces.SentinelSpec
 
-open Zig Zig.Full Zig.Full.FAssn Interfaces.Sentinel
+open Zig Zig.FAssn Interfaces.Sentinel
 
 /-- The alignment argument of the generated entries, from its log2. -/
 def al (k : Nat) : mem_Alignment := ⟨BitVec.ofNat 6 k⟩

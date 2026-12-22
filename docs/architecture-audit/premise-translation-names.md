@@ -1,7 +1,7 @@
 # A translation not named `Gen.lean` carried no translation premise
 
 Found on main `19dbef2b4` (2026-12-04) while checking whether PR #838, which moved
-`Sync.gR_lph` from `Proofs/Sync/Cond.lean` into the library (`ZigLean/Sep/Full/IoCond.lean`,
+`Sync.gR_lph` from `Proofs/Sync/Cond.lean` into the library (`ZigLean/Sep/Std/IoCond.lean`,
 `IoCondCode.gR_lph`), had taken premises away from a published theorem.
 
 ## What the index reads
