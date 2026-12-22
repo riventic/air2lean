@@ -223,12 +223,12 @@ theorem FAllocInv.sink_start (σ : Placement) {bs : Array Byte} {k : Nat} (φ : 
   obtain ⟨A0, h⟩ := h.ex
   obtain ⟨A1, h⟩ := h.ex
   refine (h.eupd (Mem.init_fseq _ _ (sinkGlobals_fit hs)) (EUpd.trans (EUpd.of_imp fun r h => ac_cast h
-    (Q := ⟪A1 % 8 = 0⟫ ⋆ (⟪A0 % 8 = 0⟫ ⋆ (bext 1 bs.size .global ⋆
+    (Q := ⟪A1 % 8 = 0 ∧ 0 < A1⟫ ⋆ (⟪A0 % 8 = 0 ∧ 0 < A0⟫ ⋆ (bext 1 bs.size .global ⋆
       (up (bytesAt ⟨some 0, 0⟩ A0 32 .constGlobal VTableFns.sinkBytes) ⋆
         (up (bytesAt ⟨some 1, 0⟩ A1 bs.size .global bs) ⋆ (bclaim 1 0 bs.size ⋆ (plain ⋆
           (known 1 A1 ⋆ (known 0 A0 ⋆ (bext 0 32 .constGlobal ⋆ bclaim 0 0 32))))))))))
     (by ac_rfl)) ?_))
-  refine EUpd.lift fun h1 => EUpd.lift fun h0 => ?_
+  refine EUpd.lift fun ⟨h1, _⟩ => EUpd.lift fun ⟨h0, _⟩ => ?_
   -- half of the buffer's extent is the grant's share; the vtable's bytes are a `const`'s
   have half : 0 < Frac.one.half.val := Frac.half_pos (show (0 : Rat) < 1 by decide)
   rw [show bext 1 bs.size .global = bauth 1 bs.size .global (Frac.one.half.add Frac.one.half) by
