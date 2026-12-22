@@ -4,35 +4,35 @@
   "heads": {
     "Zig.FTriple": {
       "module": "ZigLean.Sep.Core.Triple",
-      "fingerprint": "b1969771d43534e1306ab679b18b6482",
+      "fingerprint": "ba4642759604d03ec6874331bf06e741",
       "claims": ["no-panic", "correct-if-returned"],
       "program": 2,
       "state": []
     },
     "Zig.FTotalTriple": {
       "module": "ZigLean.Sep.Core.Logic",
-      "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+      "fingerprint": "04512c395272caf1b58acb3afbf32b43",
       "claims": ["no-panic", "correct-if-returned", "guaranteed-return"],
       "program": 2,
       "state": []
     },
     "Zig.CTriple": {
       "module": "ZigLean.Sep.Core.Conc",
-      "fingerprint": "09bab934c338192ce216f423f057d3dc",
+      "fingerprint": "324bae33f6cb2bc0237c827dd1a6f5f0",
       "claims": ["no-panic", "correct-if-returned"],
       "program": 3,
       "state": []
     },
     "Zig.FTTriple": {
       "module": "ZigLean.Sep.Thread.Thread",
-      "fingerprint": "dbf536d63058251377bdd05d87bb3f62",
+      "fingerprint": "12efd155ad4646925a8401ab4faa9768",
       "claims": ["no-panic", "correct-if-returned"],
       "program": 2,
       "state": []
     },
     "Zig.FTTotalTriple": {
       "module": "ZigLean.Sep.Thread.Thread",
-      "fingerprint": "81f6b87d11eb5d3b1a01d83304614095",
+      "fingerprint": "4c5e065efb50fbddcc68407d9f710a75",
       "claims": ["no-panic", "correct-if-returned", "guaranteed-return"],
       "program": 2,
       "state": []
