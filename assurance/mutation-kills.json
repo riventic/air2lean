@@ -2787,6 +2787,13 @@
       },
       "block_sha256": "60e9e7a4dd152e0a0ded184844c5f916f97354c14e8c73def49b00133252a386"
     },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-retain-node-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "7486993ccb2fd02301686e5818790359bbcb437309749cc92672ed1b32401d67"
+    },
     "tests/roadmap/alloc-fba/mutant.sh#fba-alloc-end-index-kept": {
       "killed_by": {
         "kind": "check",
