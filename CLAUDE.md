@@ -228,6 +228,9 @@ Use `python3 scripts/register.py remaining` for the shortlist and
   in the shell.
 - **Inner loop: build only what you changed.** While working, build the touched module
   under the guard or run the one check script of the fixture.
+  For an `fsym` engine edit, that is the regression library `SepAuto` and the proof it is for;
+  collect engine changes and rebuild their importers once per batch, before it lands
+  ([docs/build-cache.md](docs/build-cache.md#proof-fixtures)).
   For shared work, assign one owner to each required full build of the same tree and target.
   Record the job, host and log once. Avoid simultaneous full builds on multiple hosts for
   the same result. When a job is queued, inspect admission waits before submitting more work.

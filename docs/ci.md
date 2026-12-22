@@ -949,6 +949,13 @@ than build the same module at once. A run in which a unit changed a compiled mod
 or the fixture package fails, naming the modules: every audit binds the compiled modules on its
 lookup path, so such a unit fails the others' audits ("imported inputs changed"). A check that
 rebuilds a library on purpose does it in a check tree (`architecture-audit/claims/test_cache.py`).
+In an elastic admission the runner last writes the kernel-replay receipts the units' audits will
+ask for (`audited_modules`: the built import closure of the libraries that a check audits), each
+process admitted on its own (`assumptions.py` `prepare_replays`). The audits share one replay
+workspace whose builds take turns, and an audit runs only the checkers its own memory holds: before
+2026-12-22 four audits running at once spent 834 of their 2159 s waiting for each other's receipts,
+which were written one at a time. An audit still asks Lake for every receipt, so one the runner did
+not foresee, or whose inputs changed, is checked then.
 A converted check builds its
 library again (`fixtures.py build LIB`; Lake's trace makes that a no-op on an unchanged tree,
 seconds), reads the axioms from the built environment (`fixtures.py audit`, which runs

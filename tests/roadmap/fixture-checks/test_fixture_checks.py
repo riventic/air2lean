@@ -726,6 +726,7 @@ class RunInputs(unittest.TestCase):
                     self.assertEqual(key(), first, output)
                 # Not output roots: a sibling, a path that merely starts like a root, a tracked source.
                 for other in (".lake/architecture-audit/other.json", ".lake/check-tree-x/f", ".lake/build/M.olean",
+                              "tests/roadmap/.lake/build/M.olean", ".lake/assurance/other.json", "replay/f",
                               "check-tree/f", "src"):
                     before = key()
                     (root / other).parent.mkdir(parents=True, exist_ok=True)

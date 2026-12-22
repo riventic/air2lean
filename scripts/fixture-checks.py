@@ -47,7 +47,8 @@ files; every build output of the three Lake packages; the Lean toolchain's runti
 content of each Zig compiler it names; python3, bash and git on PATH; the host; the inherited
 environment (all of it but RUN_VARIABLES, RUN_PREFIXES); and its CI step (`run_inputs`, `unit_key`). So any edit
 anywhere runs every unit again, and an unchanged tree runs none (docs/ci.md#full-build). The
-one exception is `OUTPUT_ROOTS`, the directories a check only writes (check trees, claim reports):
+one exception is `OUTPUT_ROOTS`, the directories a check only writes (check trees, reports) and
+the workspaces whose stored results Lake validates on every use (replay, extraction, mutants):
 no input, so a check that writes there still records its pass. A pass
 is recorded (~/.cache/air2lean/fixture-checks/passes, AIR2LEAN_FIXTURE_PASSES) only when those
 inputs are the same at the end of the run as at its start. CI (GITHUB_ACTIONS or CI set: pull
@@ -752,8 +753,7 @@ RUN_VARIABLES = ('AIR2LEAN_FIXTURE_REPLAY_CACHE', 'AIR2LEAN_TOOLCHAIN_RUNTIME_RU
 RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XPC_', '__CF', 'HIST')
 
 
-# The worktree directories a check script only ever writes, never reads as an input of a later
-# run (the one list `worktree_records` leaves out of the digest, at the start and at the end of a
+# The worktree directories that are no input of a later run (the one list `worktree_records` leaves out of the digest, at the start and at the end of a
 # run alike: a run's leftovers must not change the next run's key either). A directory is here
 # only when it is rebuilt from scratch or overwritten before anything reads it:
 #   .lake/check-tree/                  derived workspaces (scripts/check-tree.py `create` removes
@@ -761,9 +761,24 @@ RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XP
 #   .lake/architecture-audit/claims/   the audit claims' reports (build.sh, test_cache.py), each
 #                                      written by the run that reads it
 #   .lake/assurance/claims/            the claim fixtures' reports (tests/roadmap/claims/check.sh)
+#   .lake/assurance/{outcome-taxonomy,regressions,fixtures}/
+#                                      the reports and compiled fixtures of
+#                                      tests/roadmap/{outcome-taxonomy,assurance}/check.sh, each
+#                                      written by the run that reads it
+# or when it is a generated Lake workspace, whose stored results are used only after Lake compared
+# their trace with the current inputs (which this key holds) and are built again otherwise. So a
+# result is the same with the workspace, without it or with an older one; the first run after a
+# change always writes there, which kept every such run from recording a pass:
+#   {,tests/roadmap/}.lake/replay/      kernel-replay receipts (assumptions.py `lake_kernel_replay`)
+#   {,tests/roadmap/}.lake/extraction/  extractor drivers (assumptions.py `lake_extraction`)
+#   tests/roadmap/.lake/mutants/        mutated copies (fixtures.py `mutant`: its sources are
+#                                       copied afresh, and a module that must fail is never stored)
 # A source, script, generated file or Lake build output is never here: an edit of it during a run
 # still prevents the pass.
-OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims')
+OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims',
+                '.lake/assurance/outcome-taxonomy', '.lake/assurance/regressions', '.lake/assurance/fixtures',
+                *(package + '.lake/' + workspace for package in ('', 'tests/roadmap/')
+                  for workspace in ('replay', 'extraction')), 'tests/roadmap/.lake/mutants')
 
 
 class Unkeyable(Exception):
