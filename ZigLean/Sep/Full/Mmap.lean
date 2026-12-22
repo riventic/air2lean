@@ -970,15 +970,21 @@ theorem FTotalTriple.mremapMove' (os : Os.Target) (hhas : os.hasMremap = true) {
 /-! ## Claims of mappings (`docs/sep-full-state.md` §Byte-range claims)
 
 A new mapping's creator claims its bytes (`FTriple.mintClaimOpt`): `mmap` yields the claim on
-`[0, 2^64)` of the new block, past the mapping's end as well, so that an in-place `mremap` growth
+`[0, 2^65)` of the new block, past the mapping's end as well, so that an in-place `mremap` growth
 (which mints nothing: the block is not new) finds the new bytes already claimed. A mapping live
 from `lo` carries the claim on `[lo, lo + 2^64)`: its end lies past every byte of the mapping
-without a bound on `lo`. `mremap` passes the
+without a bound on `lo`. A `munmap` of the mapping's first pages moves its live start (below
+`2^64`) and mints nothing, so `mmap`'s claim covers `[lo, lo + 2^64)` for every live start `lo`
+the mapping reaches. `mremap` passes the
 mapping's claim on: in place it stays, a moved mapping's new block gets a fresh one (the old block's
 claim is dropped with the old block). -/
 
 /-- The end of a mapping's claim: past every offset. -/
 abbrev claimEnd : Nat := 2 ^ 64
+
+/-- The end of a new mapping's claim (`FTotalTriple.mmapC`): past `lo + claimEnd` for every live
+start `lo ≤ 2^64` (a prefix `munmap` moves it, `FTotalTriple.munmapPrefixR`). -/
+abbrev mmapClaimEnd : Nat := claimEnd + claimEnd
 
 /-- A run of `mmap` that returns a mapping creates its block. -/
 theorem Os.mmap_fresh {os : Os.Target} {hint : Option Ptr} {len : BitVec 64} {prot flags fd : BitVec 32}
@@ -1062,7 +1068,7 @@ def fmmapPostC (P L : Nat) (len : BitVec 64) : Except ErrName Slice → FAssn
   | .ok s => ⟪s.len = len ∧ s.ptr.off = 0⟫ ⋆ FAssn.ex fun b => FAssn.ex fun A : Nat =>
       ⟪s.ptr.block = some b ∧ A % P = 0 ∧ A + alignUp len.toNat P ≤ L⟫ ⋆
         (up (regionIn s.ptr A len.toNat (.mapped 0) P (Array.replicate len.toNat (.int 0))) ⋆
-          (bext b len.toNat (.mapped 0) ⋆ bclaim b 0 claimEnd))
+          (bext b len.toNat (.mapped 0) ⋆ bclaim b 0 mmapClaimEnd))
   | .error e => ⟪e = "OutOfMemory"⟫
 
 /-- **mmap with the new mapping's claim** (`FTotalTriple.mmap'`, `FTotalTriple.mintClaimOpt`). -/
@@ -1070,7 +1076,7 @@ theorem FTotalTriple.mmapC (os : Os.Target) (hint : Option Ptr) (len : BitVec 64
     FTotalTriple FAssn.emp (Os.mmap os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0)
       (fmmapPostC os.pageSize os.addrLimit len) := by
   refine (FTotalTriple.mintClaimOpt (fun v => match v with | .ok s => s.ptr.block | .error _ => none)
-    (fun _ => 0) (fun _ => claimEnd) (FTotalTriple.mmap' os hint len hlen) (fun m v m' b h e => ?_)
+    (fun _ => 0) (fun _ => mmapClaimEnd) (FTotalTriple.mmap' os hint len hlen) (fun m v m' b h e => ?_)
     (fun v b r e hq => ?_)).post fun v r h => ?_
   · cases v with
     | error => cases e
@@ -1193,6 +1199,21 @@ theorem FTotalTriple.munmapTailR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
   rw [e] at t
   exact t.pre fun _ h => up_regionIn_bytesAt h
 
+/-- `munmap` of a mapping's first pages `[lo, lo + alignUp len P)` at its live start `p`, short of
+the mapping's end, from their region (the size fact tells the planner where to cut the state's
+region) and the extent: the mapping's live start moves past them. -/
+theorem FTotalTriple.munmapPrefixR (os : Os.Target) {p : Ptr} {b : BlockId} {A S S' lo a : Nat}
+    {K' : BlockKind} {pre : Array Byte} {len : BitVec 64} (hpb : p.block = some b)
+    (hp0 : p.off = (lo : Int)) (hlen : 0 < len.toNat)
+    (hlt : lo + alignUp len.toNat os.pageSize < S) (hal : (A + lo) % os.pageSize = 0) :
+    FTotalTriple (⟪pre.size = alignUp len.toNat os.pageSize⟫ ⋆
+        (up (regionIn p A S' K' a pre) ⋆ bext b S (.mapped lo))) (Os.munmap os ⟨p, len⟩)
+      (fun _ => bext b S (.mapped (lo + alignUp len.toNat os.pageSize))) :=
+  FTotalTriple.lift fun hk => by
+    rw [← hk]
+    exact (FTotalTriple.munmapPrefix' os hpb hp0 hlen hk (by omega) hal).pre
+      fun _ h => up_regionIn_bytesAt h
+
 /-- `mremap` shrinking a mapping (live from `lo`, at `p`) to the pages of `newLen` bytes, from the
 cut pages' region and the extent. The page tail `[newLen, alignUp newLen page)` is not cut. -/
 theorem FTotalTriple.mremapShrinkR (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec 32}
@@ -1290,11 +1311,12 @@ theorem alignUp_div_mul {x P : Nat} (h : 0 < P) : alignUp (x / P * P) P = x / P 
   alignUp_of_mod h (Nat.mul_mod_left _ _)
 
 attribute [fsym_arith high] alignUp_land alignUp_div_mul
-attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.hasMremap mremapFill_size claimEnd
+attribute [fsym_arith] alignUp_pos_eq Os.Target.pageSize Os.Target.addrLimit Os.Target.hasMremap
+  mremapFill_size claimEnd mmapClaimEnd
 
 attribute [fsym] FTotalTriple.mmapC FTotalTriple.munmapWhole' FTotalTriple.mremapMoveC
-  FTotalTriple.munmapTailR FTotalTriple.mremapShrinkR FTotalTriple.mremapShrinkSame
-  FTotalTriple.mremapGrowR
+  FTotalTriple.munmapTailR FTotalTriple.munmapPrefixR FTotalTriple.mremapShrinkR
+  FTotalTriple.mremapShrinkSame FTotalTriple.mremapGrowR
 
 /-! ## Thread rules (`docs/sep-threads.md`, S2)
 

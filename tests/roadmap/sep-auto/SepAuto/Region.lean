@@ -462,4 +462,14 @@ theorem store_load_start (bs : Array Byte) (hs : bs.size = 8) (y : BitVec 32) :
       (fun r => ⟪r = y⟫ ⋆ up (regionIn p A S K 4 (writeBytes bs 0 (Enc.encode y)))) := by
   fsym
 
+/-- A carve at the start of a region, to a larger alignment that the start has (ledger #66's
+second goal): the planner realigns the part from the facts (`up_region_realign`). -/
+theorem carve_start_realign (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (k : Nat)
+    (hk : k ≤ bs.size) (hp : 8 ∣ p.off.toNat) (hA : 8 ∣ A) :
+    FTotalTriple (up (regionIn p A S K 1 bs)) (pure () : MemM Unit)
+      (fun _ => up (regionIn p A S K 8 (bs.extract 0 k)) ⋆
+        FAssn.ex fun t : Array Byte =>
+          ⟪t.size = bs.size - k⟫ ⋆ up (regionIn (p.add k) A S K 1 t)) := by
+  fsym
+
 end SepAuto.Region

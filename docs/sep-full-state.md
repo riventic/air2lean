@@ -752,9 +752,11 @@ cell step of one block's claim cells to an update, so `EUpd.lendC`, `EUpd.return
 **Creation rules.** `FTriple.mintClaimOpt` mints the claim of a block a run creates, for the runs
 whose result names one (`nb v = some b`), with bounds that may depend on the result.
 `FTriple.allocC`/`allocStackC` add `bclaim b 0 size` to `alloc`; `FTotalTriple.mmapC` adds the
-claim on `[0, 2^64)` of a new mapping (past its end, so that an in-place `mremap` growth, which
-mints nothing, finds the new bytes claimed), and `FTotalTriple.mremapMoveC` passes the mapping's
-claim `[lo, lo + 2^64)` on: in place it stays, a moved mapping gets a fresh one. The two mapping
+claim on `[0, 2^65)` of a new mapping (past its end, so that an in-place `mremap` growth, which
+mints nothing, finds the new bytes claimed, and past `lo + 2^64` for every live start `lo` that a
+`munmap` of the mapping's first pages moves it to, `FTotalTriple.munmapPrefixR`), and
+`FTotalTriple.mremapMoveC` passes the mapping's claim `[lo, lo + 2^64)` on: in place it stays, a
+moved mapping gets a fresh one. The two mapping
 rules are `fsym`'s rules for `mmap` and `mremap` growth.
 
 **Use.** An allocator's grant carries the claim on its bytes tagged with the allocator's tag:

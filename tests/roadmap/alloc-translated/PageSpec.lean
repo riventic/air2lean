@@ -1,5 +1,6 @@
 import AllocTranslated.PageLinux
 import PageTok
+import PageAlign
 import ZigLean.Sep.Full.AutoClaims
 import ZigLean.Sep.Full.Mmap
 
@@ -12,7 +13,7 @@ x86_64-linux, `--allocator-model translated`; Zig 0.17.1, and 0.16.0, 0.15.2 and
 proved from the generated code and the OS mapping model only (premise OSM-01,
 `ZigLean/Os/Mmap.lean`). No model of the allocator is used.
 
-`free_spec`, `resize_spec` and `remap_spec` (`PageRemap.lean`) are the `free`, (refined) `resize` and `remap` fields of
+`free_spec`, `resize_spec` and `remap_spec` are the `free`, (refined) `resize` and `remap` fields of
 `FAllocSpec FLogic.total vt ctx (inv own)` (`ZigLean/Sep/Full/AllocSpec.lean`) for every
 allocator state `own : FAssn`. `alloc`, with the hint word as the allocator state, is in
 `PageAlloc.lean`.
@@ -41,8 +42,10 @@ open Zig Zig.Full Zig.Full.FAssn AllocTranslated.PageLinux AllocTranslated.PageT
 abbrev P : Nat := 4096
 
 /-- The page allocator's invariant for an allocator state `own` (the hint word in `PageAlloc.lean`),
-which `resize`, `remap` and `free` never touch. -/
-def inv (own : FAssn) : FAllocInv := pinv P own
+which `resize`, `remap` and `free` never touch: every request up to the alignment that this Zig
+version's `realloc` keeps (`PageAlign.maxAlign`). -/
+def inv (own : FAssn) : FAllocInv :=
+  { pinv P own with fits := fun n k => n + 2 ^ k + P ≤ 2 ^ 64 ∧ 2 ^ k ≤ PageAlign.maxAlign }
 
 /-- The translated vtable entries, as `RawVTable` fields. `alloc` reaches sync ops (the atomics on
 `addr_hint`); a sequential call is the scheduler's run of one thread (`PageObstruction.lean`), in
@@ -83,12 +86,13 @@ theorem resize_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (A S : Na
       (vt.resize c s k n ra) ((inv own).rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl) := by
   fsym
 
-/-- **`remap`** for alignments up to a page: in place, moved (`mremap` may move), or `null` and
-nothing changed. Every version's code has it; `PageRemap.lean` has it for every alignment, which
-needs the alignment check that Zig 0.16.0 added to `realloc`. -/
-theorem remap_page_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac)
-    (bs : Array Byte) (hk : k < 64) (hal : 2 ^ k ≤ P) (hn : 0 < n.toNat)
-    (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
+set_option maxHeartbeats 400000 in
+/-- **`remap`**: in place, moved (`mremap` may move), or `null` and nothing changed. A move keeps
+an alignment up to a page; above it, `realloc` returns `null` (Zig 0.16.0 and later) or the
+invariant grants no such block (`PageAlign.maxAlign`). -/
+theorem remap_spec (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Frac) (bs : Array Byte)
+    (hk : k < 64) (hn : 0 < n.toNat) (hfit : (inv own).fits n.toNat k) (hlen : s.len.toNat = bs.size)
+    (hpos : 0 < bs.size) :
     FTotalTriple (own ⋆ (inv own).granted s.ptr k φ bs) (vt.remap c s k n ra)
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym

@@ -1019,6 +1019,17 @@ def limitedRun {m : Type → Type} {α : Type} [Monad m] [MonadLiftT CoreM m] [M
   finally
     (ref.modify (· || outer) : CoreM Unit)
 
+/-- `e` mentions a free variable outside `lctx` (a cached proof or term that does not fit the
+current context). `Expr.hasAnyFVar` walks `e` as a tree, which is exponential on a hash-consed
+`omega` certificate (`internTerms`); `Expr.findExt?` visits each shared node once and skips the
+subterms without free variables. -/
+def hasFVarOutside (lctx : LocalContext) (e : Expr) : Bool :=
+  e.hasFVar && (e.findExt? fun s =>
+    if !s.hasFVar then .done
+    else match s with
+      | .fvar f => if lctx.contains f then .done else .found
+      | _ => .visit).isSome
+
 /-- The search `x` cached per run under `key` in `cache` (`fields`, `layouts`, `lawful`): a
 cached result is returned; a failure under a limit is not cached (`limitedRun`). -/
 def cachedSearch {m : Type → Type} {κ β : Type} [Monad m] [MonadLiftT CoreM m] [MonadFinally m]
@@ -1036,7 +1047,7 @@ def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Exp
   let lctx ← getLCtx
   let stamp ← ctxStamp n
   match (← (← caches).probe.get).get? key with
-  | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+  | some (.inl pf) => if !hasFVarOutside lctx pf then return some pf
   | some (.inr m) => if m == stamp then return none
   | none => pure ()
   let (r, limited) ← limitedRun run
@@ -1409,6 +1420,25 @@ where
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
 
+/-- The truncated differences `2 ^ x - L` of natural numbers in `e`, `L` a literal power of two
+(`mem.Alignment`'s extra bytes over a page, `@max(alignment, page) - page`). -/
+partial def powSubLits (e : Expr) : Array (Expr × Nat) :=
+  go e #[]
+where
+  go (e : Expr) (acc : Array (Expr × Nat)) : Array (Expr × Nat) :=
+    let acc := if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
+        isSymPow (e.getArg! 4) && !(e.getArg! 4).hasLooseBVars then
+        match e.appArg!.nat? with
+        | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains (e.getArg! 4, c) then
+            acc.push (e.getArg! 4, c) else acc
+        | none => acc
+      else acc
+    match e with
+    | .app f a => go a (go f acc)
+    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
+    | .mdata _ b | .proj _ _ b => go b acc
+    | _ => acc
+
 /-- The widths `w` of the terms `x.toNat` (`x : BitVec w`, `w` a literal) of `e`. -/
 partial def bvWidths (e : Expr) : Array Nat :=
   go e #[]
@@ -1444,18 +1474,53 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     for x in (powTerms e).1 do unless pows.contains x do pows := pows.push x
     for x in natAnds e do unless ands.contains x do ands := ands.push x
     for w in bvWidths e do unless widths.contains w do widths := widths.push w
+  -- literal power-of-two moduli (`z % 4096`)
+  let mut lits : Array Nat := #[]
+  for e in srcs do
+    for c in litPowMods e do
+      unless lits.contains c do lits := lits.push c
+  -- `L = 2 ^ log2 L` for a literal power of two `L`
+  let litPow (L : Nat) : MetaM Expr := do
+    mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit L.log2]))
   let mut out : Array Expr := #[]
+  -- `(2 ^ x - L) % L = 0` (`@max(alignment, page) - page`, a multiple of the page)
+  let mut subs : Array (Expr × Nat) := #[]
+  for e in srcs do
+    for s in powSubLits e do unless subs.contains s do subs := subs.push s
+  for (p, L) in subs do
+    let c := L.log2
+    let hL ← litPow L
+    out := out.push (← mkAppOptM ``two_pow_sub_mod #[p.getAppArgs[5]!, mkNatLit c, mkNatLit L, hL])
   for p in pows do
     let x := p.getAppArgs[5]!
     out := out.push (← mkAppM ``Nat.two_pow_pos #[x])
-    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`
+    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`; `c < 2 ^ x` (`c ≤ 2 ^ x`): `log2 c < x`
+    -- (`log2 (c - 1) < x`)
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
-      unless ty.isAppOfArity ``LE.le 4 && ty.appFn!.appArg! == p do continue
-      let some c := ty.appArg!.nat? | continue
-      let j := c.log2
-      let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
-      out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      let lt := ty.isAppOfArity ``LT.lt 4
+      unless lt || ty.isAppOfArity ``LE.le 4 do continue
+      if !lt && ty.appFn!.appArg! == p then
+        let some c := ty.appArg!.nat? | continue
+        let j := c.log2
+        let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
+        out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      else if ty.appArg! == p then
+        let some c := ty.appFn!.appArg!.nat? | continue
+        unless (if lt then 0 < c else 1 < c) do continue
+        let j := if lt then c.log2 else (c - 1).log2
+        let pj ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit j]
+        let hc ← mkDecideProof (← mkAppM (if lt then ``LE.le else ``LT.lt) #[pj, mkNatLit c])
+        out := out.push (← mkAppOptM (if lt then ``lt_of_lt_two_pow else ``lt_of_le_two_pow)
+          #[x, mkNatLit c, mkNatLit j, f, hc])
+    -- a literal power of two `L = 2 ^ c` of the problem with `c ≤ x` divides `2 ^ x`
+    for L in lits do
+      let c := L.log2
+      let base := facts ++ out
+      let some hx ← probe (mkApp3 (mkConst `fsym.powlit) p (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
+      let hL ← litPow L
+      out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
       let lt := ty.isAppOfArity ``LT.lt 4
@@ -1507,24 +1572,27 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   let mut mods := #[]
   for e in srcs ++ (← out.mapM inferType) do
     for x in (powTerms e).2 do unless mods.contains x do mods := mods.push x
-  -- literal power-of-two moduli (`z % 4096`)
-  let mut lits : Array Nat := #[]
-  for e in srcs do
-    for c in litPowMods e do
-      unless lits.contains c do lits := lits.push c
   for m in mods do
     let z := m.appFn!.appArg!
     let M := m.appArg!
-    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`
+    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`;
+    -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`; with the exponents unordered, a
+    -- multiple `z` of `L` keeps `z % 2 ^ x` one
     for L in lits do
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
-      let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
-          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) | continue
-      let hM ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
-      out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
-      out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
+        out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
+      else if let some hz ← probe (mkApp3 (mkConst `fsym.modlitz) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkEq (← mkAppM ``HMod.hMod #[z, mkNatLit L]) (mkNatLit 0))
+            cases) then
+        out := out.push (← mkAppOptM ``mod_two_pow_mod_of_mod #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hz])
     let pos ← mkAppM ``Nat.two_pow_pos #[M.getAppArgs[5]!]
     out := out.push (← mkAppM ``Nat.mod_lt #[z, pos])
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
@@ -1617,7 +1685,7 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
     let e ← instantiateMVars e
     let lctx ← getLCtx
     if let some (some pf) := (← (← caches).disch.get).get? e then
-      if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+      if !hasFVarOutside lctx pf then return some pf
     let facts ← (← caches).facts.get
     let key := if cases then e else mkApp (mkConst `fsym.noCases) e
     let out ← failCached RunCaches.dischFail key facts (subset := false) do
@@ -1871,7 +1939,7 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
   let inScope : Option (Expr × Expr) → Bool
-    | some (_, pf) => !pf.hasAnyFVar (fun f => !lctx.contains f)
+    | some (_, pf) => !hasFVarOutside lctx pf
     | none => true
   for d in ← propHyps do
     -- A restricted pass must not leave a weaker normalization in the ordinary cache.
@@ -2340,7 +2408,7 @@ def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) :
   let cacheable := !t.hasMVar
   if cacheable then
     match (← (← caches).probe.get).get? posKey with
-    | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then g.assign pf; return true
+    | some (.inl pf) => if !hasFVarOutside lctx pf then g.assign pf; return true
     | _ => pure ()
     if ((← (← caches).probe.get).get? negKey).isSome then return false
   let s ← saveState
@@ -4203,8 +4271,7 @@ def substRecorded (g : MVarId) (h : FVarId) (l r : Expr) : TacticM (Option MVarI
     let lhs := fs.apply l
     let rhs := fs.apply r
     let lctx ← getLCtx
-    if lhs.hasAnyFVar (fun f => !lctx.contains f) ||
-        rhs.hasAnyFVar (fun f => !lctx.contains f) || lhs != rhs then return fs
+    if hasFVarOutside lctx lhs || hasFVarOutside lctx rhs || lhs != rhs then return fs
     -- (after `substEq` both sides are the kept term: the equation's value is its `rfl`)
     pure { fs with map := fs.map.insert h (← mkEqRefl lhs) }
   (← caches).substs.modify fun m => fs.map.foldl (fun m k v => m.insert k v) m
@@ -4700,7 +4767,7 @@ def refreshUser (e : Expr) : MetaM Expr := do
   let mut binders : Array (Name × Expr × Expr) := #[]
   for d in decls do
     let ty := (← refreshSubsts d.type).replaceFVars src tgt
-    let same? ← if ty.hasAnyFVar (fun fv => !lctx.contains fv) then pure none else
+    let same? ← if hasFVarOutside lctx ty then pure none else
       lctx.findDeclRevM? fun d' => do
         if d'.isImplementationDetail || d'.userName != d.userName then return none
         let ok ← try withNewMCtxDepth (isDefEq d'.type ty) catch _ => pure false
@@ -4722,8 +4789,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
   let lctx ← getLCtx
   let stale (thms : SimpTheorems) (thm : SimpTheorem) : Bool :=
     match thm.origin with
-    | .stx .. => !thms.erased.contains thm.origin && thm.proof.hasFVar &&
-        thm.proof.hasAnyFVar (fun f => !lctx.contains f)
+    | .stx .. => !thms.erased.contains thm.origin && hasFVarOutside lctx thm.proof
     | _ => false
   unless ctx.simpTheorems.any (fun thms =>
       thms.pre.containsValueP (stale thms) || thms.post.containsValueP (stale thms)) do
@@ -4734,7 +4800,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
       let proof ← refreshUser thm.proof
       -- (a proof that still names a local out of scope stays as it was: rebuilding it would
       -- throw for every simp step here, the old entry only fails where its key matches)
-      return if proof == thm.proof || proof.hasAnyFVar (fun f => !lctx.contains f) then changed
+      return if proof == thm.proof || hasFVarOutside lctx proof then changed
         else changed.push (thm, proof)
     let changed ← thms.pre.foldValuesM collect #[]
     let changed ← thms.post.foldValuesM collect changed
@@ -5792,7 +5858,12 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
         let S' ← instantiateMVars qS
         let K' ← instantiateMVars qK
         if S'.hasExprMVar || K'.hasExprMVar then throwError "labels"
-        let some hK ← proveEq (← mkAppM ``Zig.BlockKind.norm #[K']) (← mkAppM ``Zig.BlockKind.norm #[K])
+        let nK' ← mkAppM ``Zig.BlockKind.norm #[K']
+        let nK ← mkAppM ``Zig.BlockKind.norm #[K]
+        -- (else of a known constructor, normalized: `.mapped lo` whatever its start `lo`)
+        let some hK ← do
+            if let some h ← proveEq nK' nK then pure (some h)
+            else proveEq (← whnfD nK') (← whnfD nK)
           | throwError "kinds"
         let h ← mkAppOptM ``EUpd.relabel #[p, A, S, S', K, K', a, bs, hK]
         st ← st.step #[i] #[← mkRegion p A S' K' a bs] h
@@ -5858,11 +5929,16 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
           cur := cur.set! 5 c1
       -- alignment
       unless ← isDefEq qa cur[4]! do
-        let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) | throwError "dvd"
-        let h ← mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa,
-          cur[5]!, hd]
+        let h ← if let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) then
+            mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, hd]
+          else
+            -- the address itself a multiple of `qa` (a symbolic power of two above the label)
+            let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[cur[1]!,
+              ← offNat cur[0]!], qa]) (mkNatLit 0)) | throwError "dvd"
+            mkAppOptM ``up_region_realign #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, ha]
         st ← st.step #[j] #[← mkRegion cur[0]! cur[1]! cur[2]! cur[3]! qa cur[5]!] h
         j := 0
+        cur := cur.set! 4 qa
       -- the bytes
       let qbs ← instantiateMVars qbs
       if qbs.hasExprMVar then
@@ -6092,9 +6168,9 @@ def sizeFact? (facts : Array Expr) (bs : Expr)
     let lctx ← getLCtx
     for (cs, n) in sizes do
       let cs ← instantiateMVars (← refreshSubsts (← instantiateMVars cs))
-      if cs != bs || cs.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if cs != bs || hasFVarOutside lctx cs then continue
       let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-      if n.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if hasFVarOutside lctx n then continue
       -- An unresolved demand must not defer the tokens that determine it.
       if n.hasExprMVar then continue
       n? := some n
@@ -6123,7 +6199,7 @@ def regionSizesMeet (sizes : Array (Expr × Expr)) : TacticM Bool := do
   for (bs, n) in sizes do
     let bs ← instantiateMVars (← refreshSubsts (← instantiateMVars bs))
     let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-    if bs.hasAnyFVar (fun f => !lctx.contains f) || n.hasAnyFVar (fun f => !lctx.contains f) then continue
+    if hasFVarOutside lctx bs || hasFVarOutside lctx n then continue
     let size ← instantiateMVars (← mkAppM ``Array.size #[bs])
     if size.hasExprMVar || n.hasExprMVar then continue
     let s ← saveState
@@ -6166,7 +6242,7 @@ def abstractMeasures (e : Expr) : MetaM (Expr × Array (Expr × Expr)) := do
   let e' ← Meta.transform e (pre := fun x => do
     unless isMeasure x && x.appArg!.hasExprMVar do return .continue
     -- (not a measure of a bound variable)
-    if x.hasAnyFVar (!lctx.contains ·) then return .continue
+    if hasFVarOutside lctx x then return .continue
     -- (in the outer context: under a binder, a variable of the inner one would depend on it)
     let n ← mkFreshExprMVarAt lctx insts (← inferType x)
     ms.modify (·.push (x, n))
@@ -6372,7 +6448,7 @@ def noteExit (g E : MVarId) (P w : Expr) : TacticM Bool := g.withContext do
   let lctx := (← E.getDecl).lctx
   try
     let (sp, pf) ← strongestPost lctx #[] P w.getAppArgs
-    if sp.hasAnyFVar (!lctx.contains ·) then
+    if hasFVarOutside lctx sp then
       throwError "the post names a local outside its context"
     (← caches).exits.modify (·.push { post := E, proof := g, sp, pf, P, args := w.getAppArgs })
     return true
@@ -7018,7 +7094,7 @@ def atomFacts (as : Array Expr) (demand := false) : TacticM (Array (Name × Expr
   -- (a lemma's fact found before, still valid here: not probed again; a lemma that failed is,
   -- its premises may hold now)
   let cached := ((← (← caches).atomFacts.get).get? cacheKey).getD #[] |>.filter fun (_, pf, _, _) =>
-    !pf.hasAnyFVar (!lctx.contains ·)
+    !hasFVarOutside lctx pf
   let mut out := #[]
   for n in lemmas do
     if let some e := cached.find? (·.1 == n) then out := out.push e; continue
@@ -7082,7 +7158,7 @@ scope: what a fact on demand must share one of (`memFactsOf`). -/
 def askAtoms (asks : Array Expr) : TacticM (Std.HashSet Expr) := do
   let lctx ← getLCtx
   asks.foldlM (init := {}) fun ks t => do
-    if t.hasAnyFVar (!lctx.contains ·) then return ks
+    if hasFVarOutside lctx t then return ks
     return (← normAtoms t).foldl (·.insert ·) ks
 
 /-- The facts of `P`'s atoms (`pairs = some false`), ordered pairs of atoms (`some true`) or
@@ -8414,7 +8490,7 @@ partial def storeSplitRule? (P x : Expr) (user : Array Expr) (fuel : Nat) :
       g := g'
       if c.isAppOfArity ``Pure.pure 4 then
         let Pc ← instantiateMVars Pc
-        if Pc.hasAnyFVar (fun f => !lctx.contains f) then s.restore; return none
+        if hasFVarOutside lctx Pc then s.restore; return none
         unless ← isDefEq Q (← withLocalDeclD `u unit fun u => mkLambdaFVars #[u] Pc) do
           s.restore; return none
         let hE ← withLocalDeclD `r (mkConst ``Zig.Full.Res) fun r => do
@@ -8694,7 +8770,7 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
   let decl ← Q.getAppFn.mvarId!.getDecl
   let ty ← instantiateMVars (← inferType Q)
   let .forallE _ β _ _ := ty | return gs
-  if ty.hasAnyFVar (!decl.lctx.contains ·) then return gs
+  if hasFVarOutside decl.lctx ty then return gs
   let s ← saveState
   -- one unknown per branch, where the post's unknown is
   let qs ← gs.mapM fun _ => mkFreshExprMVarAt decl.lctx decl.localInstances ty
@@ -9183,7 +9259,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return ← stop "no_rule" "program" (some c) #[] none
       let invocation ← refreshSubsts boundary.invocation
       let lctx ← getLCtx
-      unless invocation.hasAnyFVar (fun f => !lctx.contains f) do
+      unless hasFVarOutside lctx invocation do
         if let some discr ← recDispatch? c invocation then
           -- Split the invocation's tag with the existing dependent cases machinery before
           -- the administrative bind conversion can hide this initial dispatch.
@@ -9251,7 +9327,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let cond ← instantiateMVars cond
     if cond.hasExprMVar || cond.hasLooseBVars then return false
     let lctx ← getLCtx
-    return !cond.hasAnyFVar (!lctx.contains ·)
+    return !hasFVarOutside lctx cond
   -- … that neither it nor its negation is proved by the facts (a quick probe)
   let undecided (cond : Expr) : TacticM Bool := g.withContext do
     unless ← splittable cond do return false
@@ -10261,7 +10337,7 @@ def wpCurrentHyp? (h : FVarId) : MetaM (Option FVarId) := do
   let lctx ← getLCtx
   if lctx.contains h then return some h
   let e := (← refreshSubsts (mkFVar h)).consumeMData
-  if e.hasAnyFVar (fun f => !lctx.contains f) then
+  if hasFVarOutside lctx e then
     throwError "unresolved WP hypothesis after substitution"
   if let some f := substLocal? e then return some f
   unless ← isProof e do throwError "substituted WP hypothesis is not a proof"

@@ -40,5 +40,5 @@ Observed with stock Zig 0.15.2 (`ReleaseSafe`, x86_64-linux, kernel 7.0): `moved
 Expected: `remap` returns `null`, or a block at a multiple of 65536.
 
 In this repository `PageRemapOld.remap_misaligned` (`tests/roadmap/alloc-translated`) is the
-counterexample over the translated 0.14.1 and 0.15.2 code. `PageSpec.remap_page_spec` proves
-`remap` for alignments up to a page, for every version.
+counterexample over the translated 0.14.1 and 0.15.2 code. `PageSpec.remap_spec` proves
+`remap` up to `PageAlign.maxAlign`: a page for these versions, every alignment from 0.16.0 on.

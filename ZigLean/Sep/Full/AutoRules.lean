@@ -901,6 +901,12 @@ theorem up_region_weaken (hd : a' ∣ a) :
     EUpd (up (regionIn p A S K a bs)) (up (regionIn p A S K a' bs)) :=
   EUpd.of_imp fun _ h => ⟨Region.regionIn_weaken h.1 hd, h.2⟩
 
+/-- A region at an address that is a multiple of `a'` has alignment `a'`, whatever its label
+(`up_region_weaken` where `a'` does not divide it: a part cut at an address the program computed). -/
+theorem up_region_realign (ha : (A + p.off.toNat) % a' = 0) :
+    EUpd (up (regionIn p A S K a bs)) (up (regionIn p A S K a' bs)) :=
+  EUpd.of_imp fun _ h => ⟨⟨ha, h.1.2⟩, h.2⟩
+
 /-- **A region as owned bytes** with its alignment and kind (`@[fsym_view]`: a rule about the
 bytes, `Ops.lean`'s `…_bytesAt`). -/
 @[fsym_view] theorem regionIn_view :

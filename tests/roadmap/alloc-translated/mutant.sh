@@ -11,9 +11,9 @@
 #                                  only the tail `munmap` gives (`resize_spec`).
 #   page-remap-failure-unmaps-old  a `mremap` that fails unmaps the old mapping before `realloc`
 #                                  returns `null`: `remapPost`'s failure case keeps the grant
-#                                  (`remap_page_spec`).
+#                                  (`remap_spec`).
 #   page-remap-keeps-old-length    `mremap` is asked for the old page count: the returned block
-#                                  does not have the new length (`remap_page_spec`).
+#                                  does not have the new length (`remap_spec`).
 #
 # The mutants are built by Lake apart from the fixture (scripts/fixtures.py mutant); run from
 # anywhere, under scripts/build-guard.py.
@@ -50,8 +50,8 @@ for name, (before, after) in edits.items():
     out.write_text(text[:start] + body.replace(before, after) + text[end:])
 EOF
 for name in "${mutants[@]}"; do
-  cp "$here/PageTok.lean" "$here/PageSpec.lean" "$work/$name/"
-  # The proof fails in PageSpec itself (the mutated translation and PageTok build).
+  cp "$here/PageTok.lean" "$here/PageAlign.lean" "$here/PageSpec.lean" "$work/$name/"
+  # The proof fails in PageSpec itself (the mutated translation, PageTok and PageAlign build).
   python3 -B scripts/fixtures.py mutant alloc-translated --src "$work/$name" --fails PageSpec
   echo "alloc-translated mutant $name: rejected (PageSpec fails for it)"
 done

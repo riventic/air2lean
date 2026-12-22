@@ -5,7 +5,8 @@ import PageLinuxOld
 
 `std.heap.PageAllocator.realloc` ignores the alignment before Zig 0.16.0 and calls `mremap` with
 `MAYMOVE`, which the kernel answers with any page-aligned address. So `PageSpec.remap_spec`
-(`PageRemap.lean`) is false for these versions. `PageLinuxOld` is the translation of one of them:
+is false for these versions with an invariant that grants every alignment, and `PageAlign.maxAlign` is
+a page for them. `PageLinuxOld` is the translation of one of them:
 `check.sh` makes it and checks this file over both (`scripts/theorem_universe.py gate`). Zig 0.16.0
 returns `null` for an alignment above a page.
 -/

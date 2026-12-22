@@ -2,7 +2,7 @@
 # `--allocator-model translated` (P1): std.heap.page_allocator and FixedBufferAllocator clients
 # translated from their real AIR down to `posix.mmap`/`munmap`/`mremap` (ZigLean/Os/Mmap.lean).
 # P4b: resize/remap/free proved against the full-state FAllocSpec (PageSpec.lean,
-# PageSpecMacos.lean), the whole vtable with alloc for alignments up to a page (PageAlloc.lean for
+# PageSpecMacos.lean), the whole vtable with alloc for every alignment (PageAlloc.lean for
 # x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
 # obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
 # mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
@@ -58,20 +58,20 @@ for prog in page fba arena; do
   done
 done
 # Axioms of every theorem of the proof modules (below): only the standard ones. The x86_64-linux
-# page allocator's hold over every version's translation; `remap` for every alignment needs 0.16.0.
+# page allocator's hold over every version's translation, up to PageAlign.maxAlign.
 page_theorems=()
 for name in ListsPage.controls \
     ListsPage.reuse_happens ListsPage.pushThenFree_returns PageThread.fthread_alloc \
-    PageThread.fthread_free PageThread.fthread_resize PageThread.fthread_remap_page \
+    PageThread.fthread_free PageThread.fthread_resize PageThread.fthread_remap \
     PageThread.cAllocSpec \
     PageAlloc.fallocSpec PageAlloc.fallocSpec.creation PageAlloc.fallocSpec.creation_input_at \
     PageAlloc.fallocSpec.creation_admission PageThread.cAllocSpec.creation \
-    PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_page_spec; do
+    PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec; do
   page_theorems+=(--declaration "AllocTranslated.$name")
 done
 theorems=("${page_theorems[@]}")
-for name in KernelBytes.start_admissible KernelBytes.push_succeeds PageThread.fthread_remap \
-    PageSpec.remap_spec PageSpecMacos.free_spec PageSpecMacos.free_dead_spec PageSpecMacos.resize_spec \
+for name in KernelBytes.start_admissible KernelBytes.push_succeeds \
+    PageSpecMacos.free_spec PageSpecMacos.free_dead_spec PageSpecMacos.resize_spec \
     PageSpecMacos.remap_spec PageAllocMacos.alloc_ct PageAllocMacos.fallocSpec \
     PageAllocMacos.fallocSpec.creation PageAllocMacos.fallocSpec.creation_input_at \
     PageAllocMacos.fallocSpec.creation_admission PageThreadMacos.fthread_alloc \
@@ -85,13 +85,13 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   # translated PageAllocator cannot satisfy AllocSpec, docs/alloc-page.md: PageObstruction.lean),
   # resize/remap/free against the full-state FAllocSpec (PageSpec.lean for x86_64-linux,
   # PageSpecMacos.lean for aarch64-macos: the invariant PageTok.lean and `fsym`), PageAlloc,
-  # PageAllocMacos, PageThread, PageThreadMacos, PageRemap, PageCreation, ListsPage and KernelBytes.
+  # PageAllocMacos, PageThread, PageThreadMacos, PageCreation, ListsPage and KernelBytes.
   python3 -B scripts/fixtures.py build AllocTranslated
   # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
   # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
   # (mutant.sh).
-  python3 -B scripts/fixtures.py audit PageObstruction PageTok PageSpec PageSpecMacos PageAlloc \
-    PageAllocMacos PageEdge PageThread PageThreadMacos PageRemap PageCreation ListsPage KernelBytes \
+  python3 -B scripts/fixtures.py audit PageObstruction PageTok PageAlign PageSpec PageSpecMacos PageAlloc \
+    PageAllocMacos PageEdge PageThread PageThreadMacos PageCreation ListsPage KernelBytes \
     "${theorems[@]}"
   # M02: the model's growth lines against the files the native runs are compared with.
   python3 -B scripts/fixtures.py run "$1" AllocTranslated.Eval:AllocTranslated.Eval.growLinux \
@@ -115,11 +115,13 @@ tree=$repo_root/.lake/check-tree/alloc-translated-0.16.0
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && prove "$work/lines-0.16.0")
 # Zig 0.15.2 and 0.14.1: `realloc` passes unrounded lengths to `mremap`, and it ignores the
-# alignment, so PageRemap.lean is false there. The same proof text as above for the x86_64-linux page
-# allocator up to its clients, and the macOS PageSpec rules. PageEdge.lean's kernel run is too large
-# over these versions' `map`.
+# alignment, so the invariant grants alignments up to a page there (PageAlign.maxAlign, replaced
+# below). The same proof text as above for the x86_64-linux page allocator up to its clients, and
+# the macOS PageSpec rules. PageEdge.lean's kernel run is too large over these versions' `map`.
+sed 's/^\(@\[fsym_arith\] def maxAlign : Nat :=\) 2 ^ 63$/\1 4096/' "$here/PageAlign.lean" > "$work/PageAlign.lean"
+grep -qx '@\[fsym_arith\] def maxAlign : Nat := 4096' "$work/PageAlign.lean"
 for version in 0.15.2 0.14.1; do
-  replace=()
+  replace=(--replace "$here/PageAlign.lean=$work/PageAlign.lean")
   for os in linux macos; do
     m=$(module page "$os")
     translate "$version" page "$os" "$work/$m-$version.lean"
@@ -129,7 +131,7 @@ for version in 0.15.2 0.14.1; do
   python3 -B scripts/check-tree.py create "$page_tree" "${replace[@]}"
   (cd "$page_tree" &&
     python3 -B scripts/fixtures.py build PageSpecMacos PageCreation ListsPage &&
-    python3 -B scripts/fixtures.py audit PageTok PageSpec PageSpecMacos PageAlloc PageThread \
+    python3 -B scripts/fixtures.py audit PageTok PageAlign PageSpec PageSpecMacos PageAlloc PageThread \
       PageCreation ListsPage "${page_theorems[@]}")
   # The run whose `remap` returns a misaligned block, over this version's translation: PageRemapOld.lean
   # imports it as PageLinuxOld, made here, so it is no module of the fixture's library.

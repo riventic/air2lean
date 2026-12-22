@@ -420,6 +420,51 @@ theorem le_of_two_pow_le {x c j : Nat} (h : 2 ^ x ≤ c) (hc : c < 2 ^ (j + 1)) 
     omega
   · exact hx
 
+/-- An exponent bounded below by a power of two's literal bound (`c < 2 ^ x`, `2 ^ j ≤ c`). -/
+theorem lt_of_lt_two_pow {x c j : Nat} (h : c < 2 ^ x) (hc : 2 ^ j ≤ c) : j < x := by
+  rcases Nat.lt_or_ge j x with hx | hx
+  · exact hx
+  · have : 2 ^ x ≤ 2 ^ j := Nat.pow_le_pow_right (by decide) hx
+    omega
+
+/-- An exponent bounded below by a power of two's literal bound (`c ≤ 2 ^ x`, `2 ^ j < c`). -/
+theorem lt_of_le_two_pow {x c j : Nat} (h : c ≤ 2 ^ x) (hc : 2 ^ j < c) : j < x :=
+  lt_of_lt_two_pow (Nat.lt_of_lt_of_le hc h) (Nat.le_refl _)
+
+/-- A literal power of two `L = 2 ^ c` divides every power of two of exponent at least `c`. -/
+theorem two_pow_mod_of_le {x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) : 2 ^ x % L = 0 := by
+  subst hL; exact Nat.mod_eq_zero_of_dvd (Nat.pow_dvd_pow 2 h)
+
+/-- A remainder by a power of two keeps the remainder by a smaller literal power of two
+`L = 2 ^ c` (`L ∣ 2 ^ x`): `omega` reads `z % L` and `(z % 2 ^ x) % L` for a literal `L`, not
+`z % 2 ^ x`. -/
+theorem mod_pow_mod_of_le {z x c L : Nat} (hL : L = 2 ^ c) (h : c ≤ x) :
+    z % 2 ^ x % L = z % L := by
+  subst hL; exact Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h)
+
+/-- A power of two's truncated difference to a literal power of two `L` is a multiple of `L`
+(zero below it, `two_pow_mod_of_le` above it), whatever the order of the exponents. -/
+theorem two_pow_sub_mod {x c L : Nat} (hL : L = 2 ^ c) : (2 ^ x - L) % L = 0 := by
+  rcases Nat.lt_or_ge x c with h | h
+  · subst hL; rw [Nat.sub_eq_zero_of_le (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))]; rfl
+  · exact Nat.sub_mod_eq_zero_of_mod_eq (by rw [two_pow_mod_of_le hL h, Nat.mod_self])
+
+/-- Remainders by two powers of two commute (one divides the other): `mod_pow_of_le` and
+`mod_pow_mod_of_le` in one equation, where the facts do not order the exponents. -/
+theorem mod_two_pow_mod_comm {z x c L : Nat} (hL : L = 2 ^ c) : z % 2 ^ x % L = z % L % 2 ^ x := by
+  subst hL
+  rcases Nat.le_total x c with h | h
+  · rw [Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt z (Nat.two_pow_pos x))
+      (Nat.pow_le_pow_right (by decide) h)), Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h)]
+  · rw [Nat.mod_mod_of_dvd z (Nat.pow_dvd_pow 2 h), Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le
+      (Nat.mod_lt z (Nat.two_pow_pos c)) (Nat.pow_le_pow_right (by decide) h))]
+
+/-- A multiple of a literal power of two `L` stays one modulo any power of two, whatever the order
+of the exponents (`mod_two_pow_mod_comm`). -/
+theorem mod_two_pow_mod_of_mod {z x c L : Nat} (hL : L = 2 ^ c) (h : z % L = 0) :
+    z % 2 ^ x % L = 0 := by
+  rw [mod_two_pow_mod_comm hL, h, Nat.zero_mod]
+
 open Lean Meta Simp in
 /-- `2 ^ k ∣ L` for a literal power of two `L = 2 ^ j`: `k ≤ j` (for `omega`). -/
 simproc [fsym_arith] reduceTwoPowDvd ((2 : Nat) ^ _ ∣ _) := fun e => do
