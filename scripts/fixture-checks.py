@@ -630,6 +630,37 @@ def focused_libraries(units, package=None):
     return tuple(sorted(targets)) if targets else None
 
 
+def audited_modules(units):
+    """The built modules whose kernel replay the audits of UNITS will ask for: those of the fixture
+    libraries of each check that runs `fixtures.py audit` (by directory, as `focused_libraries`),
+    and every module of the two packages they import. An audit replays the modules its declarations
+    reach, so this may name a few more; one it misses is replayed by the audit itself."""
+    package = ROOT / 'tests/roadmap'
+    config = package / 'lakefile.toml'
+    if not config.is_file():
+        return []
+    sources = [(package / lib.get('srcDir', '.')).resolve()
+               for lib in tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])]
+    checks = [ROOT / check for unit in units if not unit.get('error') for check in unit['checks']]
+    checks = [c.parent.resolve() for c in checks if c.is_file()
+              and re.search(r'fixtures\.py[ \t]+audit\b', c.read_text(encoding='utf-8'))]
+    pending = [(source, file) for source in sources
+               if any(source.is_relative_to(c) or c.is_relative_to(source) for c in checks)
+               for file in source.rglob('*.lean')]
+    pending = ['.'.join(file.relative_to(source).with_suffix('').parts) for source, file in pending]
+    found = set()
+    while pending:
+        module = pending.pop()
+        relative = Path(*module.split('.'))
+        if module in found or not any((built / relative).with_suffix('.olean').is_file() for built in SHARED):
+            continue  # the toolchain's, or not built: no replay of it is stored
+        file = next((f for f in ((s / relative).with_suffix('.lean') for s in (ROOT, *sources)) if f.is_file()), None)
+        if file is not None:
+            found.add(module)
+            pending += DEPS.imports(file)
+    return sorted(found)
+
+
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
     others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
@@ -638,7 +669,10 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
     Lean thread, so the slots they hold bound their memory, as in the full build's root phase.
     With the units' one thread the package (the largest modules of the tree) was built one module
-    at a time. Returns the failure, or None."""
+    at a time. In such an admission the kernel replays the audits will ask for (`audited_modules`)
+    are written last, each process admitted the same way (assumptions.py `prepare_replays`): the
+    audits share one replay workspace and would write them one at a time, the others waiting.
+    Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
             roots = root_build_targets(units)
@@ -661,6 +695,17 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
             pass
     except (OSError, ValueError, RuntimeError) as error:
         return 'the assurance extractor: %s' % error
+    if (grant := elastic_grant()) and (modules := audited_modules(units)):
+        started = time.monotonic()
+        env = lean_processes_env(grant)
+        if build_threads:
+            env['LEAN_NUM_THREADS'] = str(build_threads)
+        try:
+            count = assumptions.prepare_replays(modules, ROOT / 'tests/roadmap', env)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            return 'the kernel replays: %s' % error
+        print('fixture-checks: %s kernel replays prepared in %.0f s'
+              % ('no' if count is None else count, time.monotonic() - started), flush=True)
     return None
 
 
