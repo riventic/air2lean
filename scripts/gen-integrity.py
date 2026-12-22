@@ -402,11 +402,12 @@ FIXTURES = [
      ["--namespace", f"UnionFieldWrite.V{v.replace('.', '_')}", "--prefix", "union_field_write."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
-    # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): two sources per version.
+    # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
      ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
-    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"))
+    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"),
+                         ("union_padding", "UnionPadding", ".UnionPadding"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness opt_error.zig (BUG-3): translated up to 0.16.0, rejected for 0.17.1 (check.sh).
