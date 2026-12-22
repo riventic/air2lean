@@ -205,9 +205,8 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
   let W := RwProd.W 1 0 R R_plain R_fixed
   let C := RwProd.C (Xc := Xc) 1 0
   let rP : Res := ⟨FHeap.empty, Know.none, Ghost.atExt 1 (ECell.auth1 40 .stack Frac.one)⟩
-  have hnone : ∀ {r : Res}, r.heap = FHeap.empty → r.gh.share = Ghost.unit.share →
-      ∀ l, r.owned l = none := fun h1 h2 l => by
-    simp only [Res.owned, h1, h2]; rfl
+  have hN : ∀ l, rnil.owned l = none := congrFun (Res.owned_eq_empty rfl)
+  have hP : ∀ l, rP.owned l = none := congrFun (Res.owned_eq_empty rfl)
   have hx : ∀ u, (G x u).2.x = x := fun u => by unfold G; split <;> rfl
   have ho : ∀ u, (G x u).2.w = .out ∧ (G x u).2.c = .out ∧ (G x u).2.sp = .out := fun u => by
     unfold G; split <;> exact ⟨rfl, rfl, rfl⟩
@@ -231,12 +230,12 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
     (FHeap.disjoint_empty _).symm (fun V hV => ?_)
     (.right (.right (.of_bauth (R := emp) (q := Frac.one) (sep_emp.mpr ⟨rfl, rfl, rfl⟩))))
     trivial (fun _ _ h => h.elim) ⟨rnil, fun _ => rfl, fun _ _ h => nomatch h⟩
-    (fun l h => absurd (hnone rfl rfl l) h) fun l h => ?_⟩
+    (fun l h => absurd (hN l) h) fun l h => ?_⟩
   · -- no access touches the empty resource, and none is to a later block
     have hb : ∀ e ∈ (mem false).footprint, e.block < (mem false).blocks.size := by decide +kernel
     rcases h with ⟨x, -, -, h⟩ | ⟨x, -, -, h⟩ | h
-    · exact absurd rfl h
-    · exact absurd rfl h
+    · exact absurd (by unfold Res.excl; split <;> first | exact hN _ | rfl) h
+    · exact absurd (by unfold Res.shared; split <;> first | exact hN _ | rfl) h
     · exact absurd (hb e he) (Nat.not_lt.mpr h)
   · rcases hV with rfl | rfl
     · exact ⟨_, rfl, fun l h => by simp only [FHeap.union_apply, cellsAt_none (hSE l h)]; rfl⟩
@@ -251,7 +250,7 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
     · rcases (Res.owned_sep rfl rfl).mp h with h | h
       · exact Classical.byContradiction fun hn =>
           h (cellsAt_owned_none fun hin => hn (hE.1.cellIn hin))
-      · exact absurd (hnone rfl rfl l) h
+      · exact absurd (hP l) h
 
 /-- The condition's state is not `Ok` at every thread there: the helper that was joined does not
 know `main`'s store. -/
