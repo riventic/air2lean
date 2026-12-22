@@ -3,7 +3,7 @@
 The model's atomics (`ZigLean/Mem/Thread.lean`, `docs/std-models.md` §Thread model) are an
 operational approximation of RC11 without promises: a relaxed read may read any message that is
 not older than what the thread has seen or what happened before it, a release write publishes its
-clock and an acquire read adopts it, and `seq_cst` has the rule of `acq_rel` (ORD-03).
+clock and an acquire read adopts it, and `seq_cst` adds the SC order of ORD-07.
 These tests check, on the two aarch64 profiles, that every outcome the hardware shows for the
 classic litmus shapes is an outcome of that model. A native outcome outside the model's set would be a soundness finding:
 a theorem could exclude a behaviour that the compiled code has.
@@ -18,7 +18,8 @@ outcomes (the registers as digits) and how often each occurred.
 | --- | --- | --- |
 | `mp relaxed` | `x=1; y=1` ‖ `r0=y; r1=x` (all relaxed) | nothing |
 | `mp release_acquire` | `x=1; y=1 (release)` ‖ `r0=y (acquire); r1=x` | `10` |
-| `sb relaxed` / `sb seq_cst` | `x=1; r0=y` ‖ `y=1; r1=x` | nothing (the model has no SC order) |
+| `sb relaxed` | `x=1; r0=y` ‖ `y=1; r1=x` | nothing |
+| `sb seq_cst` | the same with `seq_cst` | `00` (the SC order) |
 | `lb relaxed` | `r0=x; y=1` ‖ `r1=y; x=1` | `11` (no load buffering) |
 | `corr relaxed` | `x=1; x=2` ‖ `r0=x; r1=x` | `10`, `20`, `21` (read-read coherence) |
 | `wrc release_acquire` | `x=1 (release)` ‖ `r0=x (acquire); y=1 (release)` ‖ `r1=y (acquire); r2=x` | `110` (causality) |

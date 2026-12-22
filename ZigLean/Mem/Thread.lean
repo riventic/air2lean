@@ -32,8 +32,8 @@ instance : Enc ThreadId where
 
 /-! ## Atomics (RC11)
 
-The memory model approximates RC11's operational form without promises. Its missing SC order
-and read-view transfer can permit extra outcomes
+The memory model approximates RC11's operational form without promises. A thread off the SC order
+and the missing read-view transfer can permit extra outcomes
 (`docs/std-models.md` §Thread model). An atomic location (`ALoc`) keeps its writes (`Msg`) in
 modification order; the block's
 bytes are those of the last one. At each atomic op the oracle picks (`SyncOp.pick`, the options
@@ -45,12 +45,9 @@ from `*Count`):
 - A write goes to any place after those messages, but not between an RMW and the message it
   read. Option 0 is the end.
 - An RMW reads a message that has no RMW after it yet, and goes right after it.
-- A `seq_cst` op has the rule of `acq_rel` (premise ORD-03): the model has no global SC order, so
-  it allows more results than RC11, and a proof that needs the SC order (store buffering, Dekker)
-  does not go through. The order in which the scheduler runs the `seq_cst` ops is not such an
-  order: beside a weaker access RC11's SC order may contradict it, so "a `seq_cst` load reads the
-  newest `seq_cst` write or a later one" excludes results that RC11 and aarch64 have
-  (`docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md`).
+- A `seq_cst` op has the rule of `acq_rel` and, while its thread is on the SC order, the floors of
+  §SC order (premise ORD-07). A thread that is off it has no floor, so the model allows more results
+  than RC11 there.
 - An acquire read adopts the message's release clock (`Msg.relClock`): the writer's clock for a
   release write, joined along the RMWs after it. That is the only happens-before edge of atomics.
 

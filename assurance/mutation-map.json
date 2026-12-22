@@ -2068,106 +2068,58 @@
         }
       ],
       "mutants": [
-        {
-          "name": "sc-load-reads-initial",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "sc-store-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "sc-threads-never-interleave",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "model-outcome-check-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "missing-test-accepted",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "rc11-sc-axiom-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "rc11-coherence-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "rc11-release-acquire-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "rc11-atomicity-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "sc-read-floor-added",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "sc-write-floor-added",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-load-coherent",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-load-observes",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-store-coherent",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-store-releases",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-load-ignores-hb",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-store-splits-rmw",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "unordered-store-observes",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "ord03-reading-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "sc-outcome-check-dropped",
-          "path": "tests/roadmap/sc-order/mutations.py",
-          "category": "other"
-        },
+        {"name": "sc-read-floor-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-write-floor-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-read-floor-for-all", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-write-floor-for-all", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-read-floor-hides-weak", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-weak-read-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-unordered-read-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-dirty-read-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-rmw-read-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-child-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-join-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-compare-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-write-after-compare-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-cas-failure-as-success", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-spawn-leaves", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-join-leaves", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-load-coherent", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-load-observes", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-store-coherent", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-store-releases", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-load-ignores-hb", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-store-splits-rmw", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "unordered-store-observes", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-load-reads-initial", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-store-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "sc-threads-never-interleave", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "rc11-sc-axiom-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "rc11-coherence-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "rc11-atomicity-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "rc11-release-acquire-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "rc11-no-sc-bound-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "model-outcome-check-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "missing-test-accepted", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-host-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-device-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-clock-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-group-add-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-group-take-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-deferred-task-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-cancel-request-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-cancel-take-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-future-cancel-again-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-future-cancel-request-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-future-cancel-take-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-wake-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-wake-os-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-interrupt-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-compare-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-unfair-try-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-liveness-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-liveness-caller-only", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-wake-of-nobody-leaves", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "lowering-sc-read-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-sc-write-unchecked", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
         {"name": "lowering-rcpc-as-rcsc", "path": "tests/roadmap/aarch64-abi/test_lowering.py", "category": "other"},
@@ -2178,7 +2130,7 @@
         {"name": "sc-load16-any-order", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
         {"name": "sc-load16-lse2-ignored", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ],
-      "note": "The model reads `seq_cst` as `acq_rel` (ORD-03, docs/research/C10.md), so no litmus outcome separates the two and no mutant of an SC order exists; those are due with a corrected one. The model mutants (MODEL_MUTANTS) put one of phase 2's SC floors back, which excluded outcomes that RC11 allows when a program mixes orders (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md); Sc.lean's comparison with the RC11 oracle at every order of every single operation kills each, and the comparison over the family with one order per kind does not. The `unordered-*` mutants change the `unordered` load and store of ZigLean/Mem/Unordered.lean (ORD-08): three make them stronger, three weaker. The other mutants cover the oracles (with ORD-03's reading of `seq_cst`) and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
+      "note": "The model mutants (MODEL_MUTANTS) change one part of the SC order of premise ORD-07 (docs/research/C10.md): a floor dropped (the model then separates no `seq_cst` outcome from release/acquire), a floor that holds for every thread (the unsound floors of docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md), and an edge between threads after which a thread stays on the SC order; a check of Sc.lean against the RC11 oracle kills each. The `kernel-*` mutants do the same for the edges that are no memory access (host, device, clock, groups, cancelation, futex queue, liveness); each fails exactly its own channels of Kernel.lean. The `unordered-*` mutants change the `unordered` load and store of ZigLean/Mem/Unordered.lean (ORD-08). The other mutants cover the oracles and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
     },
     "C11": {
       "categories": [

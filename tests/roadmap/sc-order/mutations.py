@@ -8,7 +8,7 @@ The model has the SC floors of premise ORD-07 (docs/research/C10.md). Sc.lean ch
 its executable oracles (the sequentially consistent interleavings `scExplore` and the axiomatic
 RC11 oracle `consistent`/`oracleWith`) by the named entries of `checks`, and checks the native
 observations (`main`).
-This file covers all three:
+Kernel.lean checks the edges between threads that are no memory access. This file covers all of it:
 
 * `BAD_OBSERVATIONS`: a committed observation file with one line changed must be rejected by the
   unmutated Sc.lean with the named message (an SC-forbidden outcome of an all-`seq_cst` test, an
@@ -21,6 +21,9 @@ This file covers all three:
     is among the failed checks;
   - `(ACCEPTS, NAME)`: the mutant elaborates and accepts the wrong observation NAME, which the
     unmutated check rejects.
+* `KERNEL_MUTANTS`: one edge outside memory each that no longer takes a thread off the SC order. The
+  changed module is built and shadows its original for Kernel.lean, whose failed checks must be
+  exactly the entry's.
 A mutant that survives, or fails for another reason, aborts the run. Kills are reported to
 AIR2LEAN_MUTATION_KILL_LOG (scripts/mutation_kill_log.py).
 """
@@ -34,12 +37,14 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_mutant import ERROR, edit, error_decls, run as run_lean  # noqa: E402
+from lean_mutant import ERROR, build_gen, edit, error_decls, run as run_lean, shadow  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = "tests/roadmap/sc-order/mutations.py"
 CHECK = "tests/roadmap/sc-order/check.sh"
 SC = HERE / "Sc.lean"
+KERNEL = HERE / "Kernel.lean"
+LIB = ROOT / ".lake/build/lib/lean"
 THREAD = ROOT / "ZigLean/Mem/Thread.lean"
 UNORDERED = ROOT / "ZigLean/Mem/Unordered.lean"
 OBSERVED = sorted((HERE / "observed").glob("*.txt"))
@@ -76,8 +81,9 @@ CAS_FLOOR = "    m.scReadOk li (if casMsgEq m li expected pos then succ else fai
 UNORDERED_READ = "  let f := hbFloorPos m li\n  (Array.range (n - f)).map fun k => n - 1 - k"
 UNORDERED_SLOTS = "  let f := hbFloorPos m li\n  ((Array.range (n - f)).map fun k => n - k).filter"
 UNORDERED_MSG = ("    { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],\n"
-                 "      writer := some m.current }\n")
-UNORDERED_VALUE = "  intOfBytes n ((← get).atomics[li]!.msgs[pos]!.bytes)\n"
+                 "      writer := some m.current, dirty := !m.onSc m.current }\n")
+UNORDERED_TAINT = "  leaveScIf ((← get).weakRead .relaxed msg)\n"
+UNORDERED_VALUE = "  intOfBytes n msg.bytes\n"
 # name -> (edits of the model, the check that kills it, the checks that must pass)
 MODEL_MUTANTS = {
     # No floor: `seq_cst` is `acq_rel` (the retired premise ORD-03).
@@ -97,6 +103,7 @@ MODEL_MUTANTS = {
     # read of a message whose writer had left, an RMW's read, a spawned thread, a joined one, the
     # kernel's compare, a write after it.
     "sc-weak-read-kept": ([(WEAK_READ, "  | some _ => false")], "sound-per-op", []),
+    "sc-unordered-read-kept": ([(UNORDERED_TAINT + UNORDERED_VALUE, UNORDERED_VALUE)], "sound-per-op", []),
     "sc-dirty-read-kept": ([(WEAK_READ, WEAK_READ.replace(" && !msg.dirty", ""))], "sound", ["sound-per-op"]),
     "sc-rmw-read-kept": ([(RMW_WRITE + "  leaveScIf ((← get).weakRead ord rd)\n", RMW_WRITE)],
                          "sound", ["sound-per-op"]),
@@ -114,8 +121,8 @@ MODEL_MUTANTS = {
     # the store heeds it): outcomes of ORD-08 lost.
     "unordered-load-coherent": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos", "floorPos"))],
                                 "sound", []),
-    "unordered-load-observes": ([(UNORDERED_VALUE, "  observe li (← get).atomics[li]!.msgs[pos]!.id\n"
-                                  + UNORDERED_VALUE)], "sound", []),
+    "unordered-load-observes": ([(UNORDERED_TAINT + UNORDERED_VALUE, "  observe li msg.id\n"
+                                  + UNORDERED_TAINT + UNORDERED_VALUE)], "sound", []),
     "unordered-store-coherent": ([(UNORDERED_SLOTS, UNORDERED_SLOTS.replace("hbFloorPos", "floorPos"))],
                                  "sound", []),
     # An `unordered` store that synchronizes with an acquire load: outcomes lost.
@@ -127,9 +134,9 @@ MODEL_MUTANTS = {
     "unordered-load-ignores-hb": ([(UNORDERED_READ, UNORDERED_READ.replace("hbFloorPos m li", "0"))],
                                   "equal-per-op", ["sound", "sound-per-op"]),
     "unordered-store-splits-rmw": ([(UNORDERED_SLOTS + " fun p => p == n || !l.hasRmwAfter (p - 1)",
-                                     UNORDERED_SLOTS + " fun _ => true")], "equal-per-op", ["sound", "sound-per-op"]),
+                                     UNORDERED_SLOTS + " fun _ => true")], "extra-only-sc", ["sound", "sound-per-op"]),
     "unordered-store-observes": ([(UNORDERED_MSG, UNORDERED_MSG + "  observe li m.nextMsg\n")],
-                                 "equal-per-op", ["sound", "sound-per-op"]),
+                                 "extra-only-sc", ["sound", "sound-per-op"]),
 }
 
 # name -> (edits of Sc.lean, kill)
@@ -156,6 +163,54 @@ MUTANTS = {
     "model-outcome-check-dropped": ([("if !os.contains o then", "if false then")], (ACCEPTS, "sb-relaxed-outside-model")),
     "missing-test-accepted": ([('| [] => bad := bad ++ [s!"{file}: no line for {key t}"]', "| [] => pure ()")],
                               (ACCEPTS, "sb-mixed-line-missing")),
+}
+
+
+# name -> (the module, its edits as (old, new, occurrences), the checks of Kernel.lean that fail)
+KERNEL_MUTANTS = {
+    # The contracts state the taint too, so the change is made in both.
+    "kernel-host-kept": ("ZigLean/Env/Linux.lean", [("leaveSc true", "leaveSc false", 7)],
+                         ["host-write", "host-read", "host-close", "host-write-zero", "host-read-zero",
+                          "host-writev-zero", "host-readv-zero"]),
+    "kernel-device-kept": ("ZigLean/Mem/Device.lean", [("m.scOffIf true", "m.scOff", 1)],
+                           ["device-load", "device-store", "device-asm", "device-asm-effect"]),
+    "kernel-clock-kept": ("ZigLean/Os/Clock.lean", [("m.scOffIf true", "m.scOff", 1)], ["clock"]),
+    "kernel-group-add-kept": (
+        "ZigLean/Mem/Thread.lean", [("scOff := m.scOffIf true, groups := m.groups.push", "groups := m.groups.push", 1)],
+        ["group-add"]),
+    "kernel-group-take-kept": (
+        "ZigLean/Mem/Thread.lean",
+        [("scOff := m.scOffIf true, groups := m.groups.filter", "groups := m.groups.filter", 1)], ["group-take"]),
+    "kernel-deferred-task-kept": ("ZigLean/Mem/Thread.lean", [("if !gated && m.onSc parent", "if m.onSc parent", 1)],
+                                  ["deferred-task"]),
+    "kernel-cancel-request-kept": (
+        "ZigLean/Mem/Thread.lean", [("    scOff := m.scOffIf true,\n    cancels", "    cancels", 1)], ["cancel-request"]),
+    "kernel-cancel-take-kept": (
+        "ZigLean/Mem/Thread.lean", [("scOff := m.scOffIf true, cancels", "cancels", 1)], ["cancel-take"]),
+    "kernel-future-cancel-again-kept": (
+        "ZigLean/Conc/Future.lean", [("then m.leaveSc true", "then m", 1)], ["future-cancel-again"]),
+    "kernel-future-cancel-request-kept": (
+        "ZigLean/Conc/Future.lean", [("scOff := m.scOffIf true, cancels := m.cancels.push", "cancels := m.cancels.push", 1)],
+        ["future-cancel-request"]),
+    "kernel-future-cancel-take-kept": (
+        "ZigLean/Conc/Future.lean",
+        [("scOff := m.scOffIf true, cancels := m.cancels.erase", "cancels := m.cancels.erase", 1)], ["future-cancel-take"]),
+    "kernel-wake-kept": ("ZigLean/Mem/Thread.lean", [("m.scOffIf (!woke.isEmpty)", "m.scOff", 2)], ["wake", "wake-key"]),
+    "kernel-wake-os-kept": ("ZigLean/Os/Futex.lean", [("m.scOffIf (!ts.isEmpty)", "m.scOff", 1)], ["wake-os"]),
+    "kernel-interrupt-kept": ("ZigLean/Os/Futex.lean", [("m.scOffIf true", "m.scOff", 1)], ["interrupt"]),
+    "kernel-compare-kept": ("ZigLean/Mem/Thread.lean", [(COMPARE, COMPARE.replace("m.scOffIf true", "m.scOff"), 1)],
+                            ["compare", "unfair-wait"]),
+    "kernel-unfair-try-kept": ("ZigLean/Mem/Thread.lean", [("    readMsg li .relaxed rd\n    pure false",
+                                                           "    observe li rd.id\n    pure false", 1)], ["unfair-try"]),
+    "kernel-liveness-kept": ("ZigLean/Os/Thread.lean", [("scOff := Array.range m.threads.size", "scOff := m.scOff", 1)],
+                             ["tgkill", "pthread-kill", "threadid", "liveness-before-spawn"]),
+    # Only the caller leaves: a thread spawned after the answer is still after what the caller did.
+    "kernel-liveness-caller-only": (
+        "ZigLean/Os/Thread.lean", [("scOff := Array.range m.threads.size", "scOff := m.scOffIf true", 1)],
+        ["liveness-before-spawn"]),
+    # A taint too many: a wake that finds nobody orders nothing.
+    "kernel-wake-of-nobody-leaves": (
+        "ZigLean/Mem/Thread.lean", [("m.scOffIf (!woke.isEmpty)", "m.scOffIf true", 2)], ["wake-of-nobody"]),
 }
 
 
@@ -230,6 +285,23 @@ def oracle_mutant(name, sc_src, bad, work):
     return f"accepts {what}"
 
 
+def kernel_mutant(name, work):
+    source, edits, what = KERNEL_MUTANTS[name]
+    text = (ROOT / source).read_text(encoding="utf-8")
+    for old, new, count in edits:
+        if text.count(old) != count:
+            raise SystemExit(f"{name}: {source} has the mutation anchor {text.count(old)} times: {old!r}")
+        text = text.replace(old, new)
+    target = work / name
+    shadow(LIB, source, target)
+    build_gen(name, target, source, text, target)
+    rc, out = run_lean([KERNEL], target)
+    failed = {check for names in FAILED.findall(out) for check in names.split(", ")}
+    if rc == 0 or failed != set(what) or len(ERROR.findall(out)) != 1:
+        fail(name, f"the failed checks are {sorted(failed)}, not {what}", out)
+    return f"check {', '.join(what)}"
+
+
 def main(argv):
     if len(argv) != 2:
         raise SystemExit(__doc__)
@@ -249,6 +321,7 @@ def main(argv):
              + without_import(UNORDERED.read_text(encoding="utf-8"), "ZigLean.Mem.Thread", UNORDERED.name))
     jobs = [(name, model_mutant, (name, model, sc_body, work)) for name in MODEL_MUTANTS]
     jobs += [(name, oracle_mutant, (name, sc_src, bad, work)) for name in MUTANTS]
+    jobs += [(name, kernel_mutant, (name, work)) for name in KERNEL_MUTANTS]
     with ThreadPoolExecutor(max_workers=int(os.environ.get("AIR2LEAN_MUTANT_JOBS", "1"))) as pool:
         results = [(name, pool.submit(run, *args)) for name, run, args in jobs]
         try:
@@ -260,7 +333,7 @@ def main(argv):
             pool.shutdown(cancel_futures=True)
             raise
     print(f"sc-order: {len(BAD_OBSERVATIONS)} wrong observations rejected, "
-          f"{len(MODEL_MUTANTS)} model and {len(MUTANTS)} oracle mutants killed")
+          f"{len(MODEL_MUTANTS)} model, {len(MUTANTS)} oracle and {len(KERNEL_MUTANTS)} kernel mutants killed")
 
 
 if __name__ == "__main__":

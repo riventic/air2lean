@@ -75,5 +75,5 @@ lake env lean "$out/PtrAtomics.lean"
 
 No compiler export of a Zig pointer-atomic program is qualified here (no patched-compiler run);
 the native behavior of the same-address case is the hardware compare, which the model leaves
-`.unspecified`. Pointer atomics share every RC11 limit of ORD-01 to ORD-04 (no SC order, no
-read-view transfer, weak CAS safety only).
+`.unspecified`. Pointer atomics share every RC11 limit of ORD-01, ORD-02, ORD-04 and ORD-07
+(no read-view transfer, weak CAS safety only, an SC order only for the threads on it).
