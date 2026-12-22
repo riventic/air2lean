@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","5f3e43c90010858e2a23aefdacef596a5828c191033ed36b2114bebd3e6cf7ca"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"9e3266da99a2a886071b05c351b165b3f96547cc2e2617d61236150a28d87314"},"inputs":[["tests/roadmap/loop-tactics/counted/variants/0.16.0/Counted/Gen.lean","9796ee435bd20eced0acd9bc5b4b5d6f0c6daff4bc33c912f0a7cfeb92c17779"]],"loops":[{"credits":{"count":"s.i.toNat - 0"},"family":"counted","fingerprint":"b75a435c0abbdef3566e01353c7e613ef7e29ec9119e88b7b6dd238bd25ff070","function":"down","loop":"down.loop5","pruned":[{"fact":"s0.i.toNat ≤ s.i.toNat","residual":"cand0 p0 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + 3 * (s.i.toNat - s0.i.toNat)","residual":"cand4 p0 s0 v0 { i := i14 } i11","walk":1}]},{"credits":{"count":"p1.len.toNat - s.i.toNat"},"family":"counted","fingerprint":"3a50b6587392cb8537b36ca4c3f68edb7b770ad16e96230121b1bf2442cdc6ea","function":"lenCount","loop":"lenCount.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i17 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 { i := i17 } i14","walk":1}]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"70bf0db10244914958061e34fa7deaca38dfbfd36aa9aa4ab6e32c7ba982d3b8","function":"pairAt","loop":"pairAt.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 v1 t0 { i := i19 }","walk":1},{"fact":"w0.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 v1 t0 { i := i19 } i12","walk":1},{"fact":"w1.toNat = v1.toNat + 2 * (s0.i.toNat - s.i.toNat)","residual":"cand8 p0 p1 s0 v0 v1 t0 { i := i19 } i16","walk":1}]},{"credits":{"count":"v0.toNat - s.i.toNat"},"family":"counted","fingerprint":"be1dcbb1d16320cc1dc95e6bcd101fd4c926f813ec469a3f1f8952239d4ce9cf","function":"readBound","loop":"readBound.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 i8 v1 { i := i15 }","walk":1},{"fact":"v.toNat = v1.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 i8 v1 { i := i15 } i12","walk":1}]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"3b0fe779420c2ea8aaae3c46b8937a2498eea96dcb47e82d24ef91fa847c23e2","function":"tri","loop":"tri.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i16 }","walk":1}]},{"credits":{"count":"p1.toNat + 1 - s.i.toNat"},"family":"counted","fingerprint":"b1a99041d9ef9f9bfddb6e8963fe60bb0e983b01cfc4e6532fc23ec1b4f93895","function":"upLe","loop":"upLe.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand6 p0 p1 s0 v0 { i := i14 } i11","walk":1}]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"93411b112cad845870715a7f557a24c5caaaceb43b7eb53b06f1f3cc02e6fb6d","function":"upNe","loop":"upNe.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 { i := i14 } i11","walk":1}]}],"module":"Counted.Gen","namespace":"Counted","output":"c77728bf0aa8598ba3ff78eeacd2c192238db90af6effde38cfed7256e431e1d","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ec680c065e15a3efd3f2693aaff114deb29b75458cc673b4039fc728140b735f"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"e6a5f540f1a7e9526a2a08718aa7859ad6d5d92483ec0ad1b367f54a13fb3e45"},"inputs":[["tests/roadmap/loop-tactics/counted/variants/0.16.0/Counted/Gen.lean","a7d0cb6adde0b7e3a7bf15b636a2472a01ad4b16e9101f89659abccc857dc912"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"stride","fingerprint":"187b0696e0f2e33c440a8d0c895ff0f6ef0bffc6ec259c89cbcc1f24635db35e","function":"above","loop":"above.loop4","pruned":[]},{"credits":{"count":"(p1.toNat - s.i.toNat + 3) / 4"},"family":"stride","fingerprint":"f88cbbde94add617176619e984497c98bff6a3fe37dbeada329154386e42246c","function":"blocks","loop":"blocks.loop5","pruned":[]},{"credits":{"count":"(p1.toNat - s.i.toNat + 15) / 16"},"family":"stride","fingerprint":"2bb988baf3eba159d69c1de07ab6b1302152f48490a5c9bb8e336ebaf9e9fddb","function":"chunks","loop":"chunks.loop5","pruned":[]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"stride","fingerprint":"5d29f88f704b48bba71ac6ad1eb232f1d00307c361d8519144ea829fe90a62c3","function":"chunksOf","loop":"chunksOf.loop5","pruned":[]},{"credits":{"count":"s.i.toNat - 0"},"family":"counted","fingerprint":"b75a435c0abbdef3566e01353c7e613ef7e29ec9119e88b7b6dd238bd25ff070","function":"down","loop":"down.loop5","pruned":[{"fact":"s0.i.toNat ≤ s.i.toNat","residual":"cand0 p0 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + 3 * (s.i.toNat - s0.i.toNat)","residual":"cand4 p0 s0 v0 { i := i14 } i11","walk":1}]},{"credits":{"count":"p1.len.toNat - s.i.toNat"},"family":"counted","fingerprint":"3a50b6587392cb8537b36ca4c3f68edb7b770ad16e96230121b1bf2442cdc6ea","function":"lenCount","loop":"lenCount.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i17 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 { i := i17 } i14","walk":1}]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"70bf0db10244914958061e34fa7deaca38dfbfd36aa9aa4ab6e32c7ba982d3b8","function":"pairAt","loop":"pairAt.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 v1 t0 { i := i19 }","walk":1},{"fact":"w0.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 v1 t0 { i := i19 } i12","walk":1},{"fact":"w1.toNat = v1.toNat + 2 * (s0.i.toNat - s.i.toNat)","residual":"cand8 p0 p1 s0 v0 v1 t0 { i := i19 } i16","walk":1}]},{"credits":{"count":"v0.toNat - s.i.toNat"},"family":"counted","fingerprint":"be1dcbb1d16320cc1dc95e6bcd101fd4c926f813ec469a3f1f8952239d4ce9cf","function":"readBound","loop":"readBound.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 i8 v1 { i := i15 }","walk":1},{"fact":"v.toNat = v1.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 i8 v1 { i := i15 } i12","walk":1}]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"stride","fingerprint":"f7d17e8cb9b4fe51915784a268a2d9f4be6ba32745b40f96f2136d618fdc5d2c","function":"rest","loop":"rest.loop4","pruned":[]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"stride","fingerprint":"3922a77351aaf7db94fe0a36fd166a4c5959d51f8b123f8a0a2d90fc0e9c8303","function":"roundUp","loop":"roundUp.loop5","pruned":[]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"3b0fe779420c2ea8aaae3c46b8937a2498eea96dcb47e82d24ef91fa847c23e2","function":"tri","loop":"tri.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i16 }","walk":1}]},{"credits":{"count":"p1.toNat + 1 - s.i.toNat"},"family":"counted","fingerprint":"b1a99041d9ef9f9bfddb6e8963fe60bb0e983b01cfc4e6532fc23ec1b4f93895","function":"upLe","loop":"upLe.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand6 p0 p1 s0 v0 { i := i14 } i11","walk":1}]},{"credits":{"count":"p1.toNat - s.i.toNat"},"family":"counted","fingerprint":"93411b112cad845870715a7f557a24c5caaaceb43b7eb53b06f1f3cc02e6fb6d","function":"upNe","loop":"upNe.loop5","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 s0 v0 { i := i14 }","walk":1},{"fact":"v.toNat = v0.toNat + (s0.i.toNat - s.i.toNat)","residual":"cand5 p0 p1 s0 v0 { i := i14 } i11","walk":1}]}],"module":"Counted.Gen","namespace":"Counted","output":"8968e767263e14dc784d2ecd3f8514453d667905e413460c28f4f1505ae3499b","version":3}
 import Counted.Gen
 import ZigLean.Sep.Full.Arr
 import ZigLean.Sep.Full.TSum
@@ -15,6 +15,129 @@ set_option linter.unusedVariables false
 
 namespace Counted
 open Zig Zig.Full Zig.Full.FAssn
+
+/-- The invariant of `above.loop4`, a stride loop: `i` goes up by 16 per iteration while `s.i.toNat <= p0.toNat`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def above.loop4.inv (p0 : BitVec 64) (s0 : aboveLocals) (s : aboveLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      (s.i.toNat = s0.i.toNat ∨ s.i.toNat < p0.toNat + 1 + 16) ∧
+      (s.i.toNat - s0.i.toNat) % 16 = 0 ∧
+      p0.toNat + 1 + 16 ≤ 2 ^ 64⟫
+
+/-- The measure of `above.loop4`: the iterations left. -/
+@[fsym_inv] def above.loop4.meas (p0 : BitVec 64) (s : aboveLocals) : Nat :=
+  (p0.toNat + 1 - s.i.toNat + 15) / 16
+
+/-- The exit post of `above.loop4`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def above.loop4.post (p0 : BitVec 64) (s0 : aboveLocals) (r : aboveExit × aboveLocals) : FAssn :=
+  ⟪r.1 = aboveExit.br3 ∧
+      p0.toNat + 1 ≤ r.2.i.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      (r.2.i.toNat = s0.i.toNat ∨ r.2.i.toNat < p0.toNat + 1 + 16) ∧
+      (r.2.i.toNat - s0.i.toNat) % 16 = 0⟫
+
+/-- The invariant of `blocks.loop5`, a stride loop: `i` goes up by 4 per iteration while `s.i.toNat < p1.toNat`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def blocks.loop5.inv (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : blocksLocals) (v0 : BitVec 32) (s : blocksLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      (s.i.toNat = s0.i.toNat ∨ s.i.toNat < p1.toNat + 4) ∧
+      (s.i.toNat - s0.i.toNat) % 4 = 0 ∧
+      p1.toNat + 4 ≤ 2 ^ 32 ∧
+      v0.toNat + ((p1.toNat - s0.i.toNat + 3) / 4) < 2 ^ 32⟫ ⋆
+    (FAssn.ex fun v : BitVec 32 => ⟪v.toNat = v0.toNat + ((s.i.toNat - s0.i.toNat + 3) / 4)⟫ ⋆ up (pts p0 4 v)) ⋆
+    plain
+
+/-- The measure of `blocks.loop5`: the iterations left. -/
+@[fsym_inv] def blocks.loop5.meas (p0 : Zig.Ptr) (p1 : BitVec 32) (s : blocksLocals) : Nat :=
+  (p1.toNat - s.i.toNat + 3) / 4
+
+/-- The exit post of `blocks.loop5`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def blocks.loop5.post (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : blocksLocals) (v0 : BitVec 32) (r : blocksExit × blocksLocals) : FAssn :=
+  ⟪r.1 = blocksExit.br4 ∧
+      p1.toNat ≤ r.2.i.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      (r.2.i.toNat = s0.i.toNat ∨ r.2.i.toNat < p1.toNat + 4) ∧
+      (r.2.i.toNat - s0.i.toNat) % 4 = 0⟫ ⋆
+    (FAssn.ex fun v : BitVec 32 => ⟪v.toNat = v0.toNat + ((r.2.i.toNat - s0.i.toNat + 3) / 4)⟫ ⋆ up (pts p0 4 v)) ⋆
+    plain
+
+/-- The credit-mode invariant of `blocks.loop5` (a walk that counts its steps, `loop_exact`): `blocks.loop5.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def blocks.loop5.credits.inv (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : blocksLocals) (v0 : BitVec 32) (s : blocksLocals) (n : Nat) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      (s.i.toNat = s0.i.toNat ∨ s.i.toNat < p1.toNat + 4) ∧
+      (s.i.toNat - s0.i.toNat) % 4 = 0 ∧
+      p1.toNat + 4 ≤ 2 ^ 32 ∧
+      v0.toNat + ((p1.toNat - s0.i.toNat + 3) / 4) < 2 ^ 32 ∧
+      n = (p1.toNat - s.i.toNat + 3) / 4⟫ ⋆
+    (FAssn.ex fun v : BitVec 32 => ⟪v.toNat = v0.toNat + ((s.i.toNat - s0.i.toNat + 3) / 4)⟫ ⋆ up (pts p0 4 v))
+
+/-- The exit post of `blocks.loop5.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def blocks.loop5.credits.post (p0 : Zig.Ptr) (p1 : BitVec 32) (s0 : blocksLocals) (v0 : BitVec 32) (r : blocksExit × blocksLocals) : FAssn :=
+  ⟪r.1 = blocksExit.br4 ∧
+      p1.toNat ≤ r.2.i.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      (r.2.i.toNat = s0.i.toNat ∨ r.2.i.toNat < p1.toNat + 4) ∧
+      (r.2.i.toNat - s0.i.toNat) % 4 = 0⟫ ⋆
+    (FAssn.ex fun v : BitVec 32 => ⟪v.toNat = v0.toNat + ((r.2.i.toNat - s0.i.toNat + 3) / 4)⟫ ⋆ up (pts p0 4 v))
+
+/-- The invariant of `chunks.loop5`, a stride loop: `i` goes up by at most 16 per iteration, to `p1.toNat`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def chunks.loop5.inv (p0 : Zig.Ptr) (p1 : BitVec 64) (s0 : chunksLocals) (v0 : BitVec 64) (s : chunksLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      ((s.i.toNat - s0.i.toNat) % 16 = 0 ∨ s.i.toNat = p1.toNat) ∧
+      s.i.toNat ≤ p1.toNat ∧
+      v0.toNat + ((p1.toNat - s0.i.toNat + 15) / 16) < 2 ^ 64⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + ((s.i.toNat - s0.i.toNat + 15) / 16)⟫ ⋆ up (pts p0 8 v)) ⋆
+    plain
+
+/-- The measure of `chunks.loop5`: the iterations left. -/
+@[fsym_inv] def chunks.loop5.meas (p0 : Zig.Ptr) (p1 : BitVec 64) (s : chunksLocals) : Nat :=
+  (p1.toNat - s.i.toNat + 15) / 16
+
+/-- The exit post of `chunks.loop5`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def chunks.loop5.post (p0 : Zig.Ptr) (p1 : BitVec 64) (s0 : chunksLocals) (v0 : BitVec 64) (r : chunksExit × chunksLocals) : FAssn :=
+  ⟪r.1 = chunksExit.br4 ∧
+      r.2.i.toNat = p1.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      ((r.2.i.toNat - s0.i.toNat) % 16 = 0 ∨ r.2.i.toNat = p1.toNat)⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + ((r.2.i.toNat - s0.i.toNat + 15) / 16)⟫ ⋆ up (pts p0 8 v)) ⋆
+    plain
+
+/-- The credit-mode invariant of `chunks.loop5` (a walk that counts its steps, `loop_exact`): `chunks.loop5.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def chunks.loop5.credits.inv (p0 : Zig.Ptr) (p1 : BitVec 64) (s0 : chunksLocals) (v0 : BitVec 64) (s : chunksLocals) (n : Nat) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      ((s.i.toNat - s0.i.toNat) % 16 = 0 ∨ s.i.toNat = p1.toNat) ∧
+      s.i.toNat ≤ p1.toNat ∧
+      v0.toNat + ((p1.toNat - s0.i.toNat + 15) / 16) < 2 ^ 64 ∧
+      n = (p1.toNat - s.i.toNat + 15) / 16⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + ((s.i.toNat - s0.i.toNat + 15) / 16)⟫ ⋆ up (pts p0 8 v))
+
+/-- The exit post of `chunks.loop5.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def chunks.loop5.credits.post (p0 : Zig.Ptr) (p1 : BitVec 64) (s0 : chunksLocals) (v0 : BitVec 64) (r : chunksExit × chunksLocals) : FAssn :=
+  ⟪r.1 = chunksExit.br4 ∧
+      r.2.i.toNat = p1.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      ((r.2.i.toNat - s0.i.toNat) % 16 = 0 ∨ r.2.i.toNat = p1.toNat)⟫ ⋆
+    (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v0.toNat + ((r.2.i.toNat - s0.i.toNat + 15) / 16)⟫ ⋆ up (pts p0 8 v))
+
+/-- The invariant of `chunksOf.loop5`, a stride loop: `i` goes up by at most p1.toNat per iteration, to `p0.toNat`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def chunksOf.loop5.inv (p0 : BitVec 64) (p1 : BitVec 64) (s0 : chunksOfLocals) (s : chunksOfLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      0 < p1.toNat ∧
+      s.i.toNat ≤ p0.toNat⟫
+
+/-- The measure of `chunksOf.loop5`: the iterations left. -/
+@[fsym_inv] def chunksOf.loop5.meas (p0 : BitVec 64) (p1 : BitVec 64) (s : chunksOfLocals) : Nat :=
+  p0.toNat - s.i.toNat
+
+/-- The exit post of `chunksOf.loop5`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def chunksOf.loop5.post (p0 : BitVec 64) (p1 : BitVec 64) (s0 : chunksOfLocals) (r : chunksOfExit × chunksOfLocals) : FAssn :=
+  ⟪r.1 = chunksOfExit.br4 ∧
+      r.2.i.toNat = p0.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat⟫
 
 /-- The invariant of `down.loop5`, a counted loop: `i` goes down by 1 while `i > 0`.
 `s0` holds the locals at loop entry.
@@ -167,6 +290,44 @@ open Zig Zig.Full Zig.Full.FAssn
       r.2.i.toNat = v0.toNat⟫ ⋆
     up (pts p1 4 v0) ⋆
     (FAssn.ex fun v : BitVec 64 => ⟪v.toNat = v1.toNat + (v0.toNat - s0.i.toNat)⟫ ⋆ up (pts p0 8 v))
+
+/-- The invariant of `rest.loop4`, a stride loop: `r` goes down by 8 per iteration while `s.r.toNat >= 8`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def rest.loop4.inv (s0 : restLocals) (s : restLocals) : FAssn :=
+  ⟪s.r.toNat ≤ s0.r.toNat ∧
+      (s.r.toNat = s0.r.toNat ∨ 8 ≤ s.r.toNat + 8) ∧
+      (s0.r.toNat - s.r.toNat) % 8 = 0⟫
+
+/-- The measure of `rest.loop4`: the iterations left. -/
+@[fsym_inv] def rest.loop4.meas (s : restLocals) : Nat :=
+  (s.r.toNat + 8 - 8) / 8
+
+/-- The exit post of `rest.loop4`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def rest.loop4.post (s0 : restLocals) (r : restExit × restLocals) : FAssn :=
+  ⟪r.1 = restExit.br3 ∧
+      r.2.r.toNat < 8 ∧
+      r.2.r.toNat ≤ s0.r.toNat ∧
+      (r.2.r.toNat = s0.r.toNat ∨ 8 ≤ r.2.r.toNat + 8) ∧
+      (s0.r.toNat - r.2.r.toNat) % 8 = 0⟫
+
+/-- The invariant of `roundUp.loop5`, a stride loop: `i` goes up by p1.toNat per iteration while `s.i.toNat < p0.toNat`.
+`s0` holds the locals at loop entry, `vₖ` a cell's value there. -/
+@[fsym_inv] def roundUp.loop5.inv (p0 : BitVec 64) (p1 : BitVec 64) (s0 : roundUpLocals) (s : roundUpLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      (s.i.toNat = s0.i.toNat ∨ s.i.toNat < p0.toNat + p1.toNat) ∧
+      0 < p1.toNat ∧
+      p0.toNat + p1.toNat ≤ 2 ^ 64⟫
+
+/-- The measure of `roundUp.loop5`: the iterations left. -/
+@[fsym_inv] def roundUp.loop5.meas (p0 : BitVec 64) (p1 : BitVec 64) (s : roundUpLocals) : Nat :=
+  p0.toNat - s.i.toNat
+
+/-- The exit post of `roundUp.loop5`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def roundUp.loop5.post (p0 : BitVec 64) (p1 : BitVec 64) (s0 : roundUpLocals) (r : roundUpExit × roundUpLocals) : FAssn :=
+  ⟪r.1 = roundUpExit.br4 ∧
+      p0.toNat ≤ r.2.i.toNat ∧
+      s0.i.toNat ≤ r.2.i.toNat ∧
+      (r.2.i.toNat = s0.i.toNat ∨ r.2.i.toNat < p0.toNat + p1.toNat)⟫
 
 /-- The invariant of `tri.loop5`, a counted loop: `i` goes up by 1 while `i < p1`.
 `s0` holds the locals at loop entry.

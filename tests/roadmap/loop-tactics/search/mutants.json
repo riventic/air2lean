@@ -72,10 +72,10 @@
   ]
  },
  {
-  "name": "compare-second-length",
+  "name": "compare-second-length-strict",
   "def": "eql16.loop20.inv",
   "old": "i11.toNat ≤ a1.length ∧",
-  "new": "True ∧",
+  "new": "i11.toNat < a1.length ∧",
   "in": [
    "eql16_total"
   ]

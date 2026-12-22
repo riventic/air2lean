@@ -6,9 +6,10 @@
 # of a `<=` counter, a measure that does not decrease, a dropped read-only cell, a too strong exit
 # post, a candidate Houdini pruned put back and one it kept dropped, and of the credit-mode
 # invariants a wrong count, a dropped count and a kept plain mode; of the stride loops the overshoot
-# bound, the residue and the no-wrap fact dropped, a wrong residue, a zero step, a measure that does
-# not always decrease, an uncounted last chunk, two wrong exits and a step count rounded down, must
-# each fail their function's theorem), all through
+# bound and the residue dropped, a wrong residue, a strict no-wrap fact and a cap above 1 (which the
+# callers do not give at the entry), a measure that does not always decrease, an uncounted last
+# chunk, two wrong exits and a step count rounded down, must each fail their function's theorem),
+# all through
 # ../invgen-fixture.sh. Needs a built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)

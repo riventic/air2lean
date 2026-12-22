@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","8881aaa49e3001f56f35324d23fc3c759c7a5d6cc74786b9d5fbb9791ace35f0"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"4ca7a3097abd05228ad86cea67f8cace1b2219848256902953af9bbf0c794165"},"inputs":[["tests/roadmap/c-libc/CLibc/Gen.lean","5cd7d5c1d7b44828af4fb058ddd22e02746094dd34490df7f77fa33f8d7b129d"]],"loops":[{"fingerprint":"9d47bf9438ebba8b7866a4711d5fa24ec8bc0c4cfa300069c13ce519884011f4","function":"compiler_rt_compiler_rt_fastMemset","loop":"compiler_rt_compiler_rt_fastMemset.loop41","none":"an unsupported lifted step: @Zig.mul"},{"credits":{"count":"Min.min p2.toNat (prefixLen (fun k v => a1[k]? = some v) a0) - s.i.toNat"},"family":"prefix-bounded","fingerprint":"a52017e39f5da629e8f8420f4ce98f8fb2f6797a1fb5838a4a634844cd70b28b","function":"compiler_rt_compiler_rt_memcmp","loop":"compiler_rt_compiler_rt_memcmp.loop6","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 p2 s0 a0 a1 { i := i29 }","walk":1}]},{"fingerprint":"ec0b4c87ca0345bf651a76f3b8e894af864fde19dd821fc5b1aa48bb8dcd92fc","function":"mem_boundedOrderZ__anon_c47d7be5de32","loop":"mem_boundedOrderZ__anon_c47d7be5de32.loop11","none":"a third test in one iteration"},{"fingerprint":"856d79e59a3a86172a3405a6a07f97312d11788238c397816ff692b6b95d94e8","function":"mem_findScalarPos__anon_cb7245b9af75","loop":"mem_findScalarPos__anon_cb7245b9af75.loop238","none":"an exit guarded by another test, or that adds or changes a local"},{"fingerprint":"856d79e59a3a86172a3405a6a07f97312d11788238c397816ff692b6b95d94e8","function":"mem_findScalarPos__anon_cb7245b9af75","loop":"mem_findScalarPos__anon_cb7245b9af75.loop28","none":"a pointer projection of a value that is not a parameter or a node"},{"fingerprint":"73235e97cfee40469eac65d35f25b60befc8685a129f0a1ea92bee60dfc383fe","function":"mem_findSentinel__anon_583bd97c811c","loop":"mem_findSentinel__anon_583bd97c811c.loop4","none":"a residual of the step that no candidate explains: `prefixLen (fun x v => v ≠ 0) a0 - i11.toNat < prefixLen (fun x v => v ≠ 0) a0 - s.i.toNat` (postcondition_not_proved, postcondition)"},{"fingerprint":"a822030b20f093005d81c19910728f5a5f10a1e3810fc1994fbb51d410be7dfa","function":"mem_findSentinel__anon_c5028da4a68a","loop":"mem_findSentinel__anon_c5028da4a68a.loop4","none":"a residual of the step that no candidate explains: `prefixLen (fun x v => v ≠ 0) a0 - i12.toNat < prefixLen (fun x v => v ≠ 0) a0 - s.i.toNat` (postcondition_not_proved, postcondition)"}],"module":"CLibc.Gen","namespace":"CLibc","output":"705a7ba9537885e8fd252d08bf3ca39efe2f61dbdc420b0ce2562aa11fae43a3","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ec680c065e15a3efd3f2693aaff114deb29b75458cc673b4039fc728140b735f"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"e6a5f540f1a7e9526a2a08718aa7859ad6d5d92483ec0ad1b367f54a13fb3e45"},"inputs":[["tests/roadmap/c-libc/CLibc/Gen.lean","5cd7d5c1d7b44828af4fb058ddd22e02746094dd34490df7f77fa33f8d7b129d"]],"loops":[{"fingerprint":"9d47bf9438ebba8b7866a4711d5fa24ec8bc0c4cfa300069c13ce519884011f4","function":"compiler_rt_compiler_rt_fastMemset","loop":"compiler_rt_compiler_rt_fastMemset.loop41","none":"an unsupported lifted step: @Zig.mul"},{"credits":{"count":"Min.min p2.toNat (prefixLen (fun k v => a1[k]? = some v) a0) - s.i.toNat"},"family":"prefix-bounded","fingerprint":"a52017e39f5da629e8f8420f4ce98f8fb2f6797a1fb5838a4a634844cd70b28b","function":"compiler_rt_compiler_rt_memcmp","loop":"compiler_rt_compiler_rt_memcmp.loop6","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 p1 p2 s0 a0 a1 { i := i29 }","walk":1}]},{"fingerprint":"ec0b4c87ca0345bf651a76f3b8e894af864fde19dd821fc5b1aa48bb8dcd92fc","function":"mem_boundedOrderZ__anon_c47d7be5de32","loop":"mem_boundedOrderZ__anon_c47d7be5de32.loop11","none":"a third test in one iteration"},{"fingerprint":"856d79e59a3a86172a3405a6a07f97312d11788238c397816ff692b6b95d94e8","function":"mem_findScalarPos__anon_cb7245b9af75","loop":"mem_findScalarPos__anon_cb7245b9af75.loop238","none":"an exit guarded by another test, or that adds or changes a local"},{"fingerprint":"856d79e59a3a86172a3405a6a07f97312d11788238c397816ff692b6b95d94e8","function":"mem_findScalarPos__anon_cb7245b9af75","loop":"mem_findScalarPos__anon_cb7245b9af75.loop28","none":"a pointer projection of a value that is not a parameter or a node"},{"credits":{"count":"prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat"},"family":"prefix","fingerprint":"73235e97cfee40469eac65d35f25b60befc8685a129f0a1ea92bee60dfc383fe","function":"mem_findSentinel__anon_583bd97c811c","loop":"mem_findSentinel__anon_583bd97c811c.loop4","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 a0 { i := i11 }","walk":1}]},{"credits":{"count":"prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat"},"family":"prefix","fingerprint":"a822030b20f093005d81c19910728f5a5f10a1e3810fc1994fbb51d410be7dfa","function":"mem_findSentinel__anon_c5028da4a68a","loop":"mem_findSentinel__anon_c5028da4a68a.loop4","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 a0 { i := i12 }","walk":1}]}],"module":"CLibc.Gen","namespace":"CLibc","output":"19017280de3f29df4e6b29fdb82e01e8e20ffaf127baefb832ceb839d5194718","version":3}
 import CLibc.Gen
 import ZigLean.Sep.Full.Arr
 import ZigLean.Sep.Full.Prefix
@@ -62,5 +62,77 @@ open Zig Zig.Full Zig.Full.FAssn
         | _ => False)⟫ ⋆
     up (arr p0 a0) ⋆
     up (arr p1 a1)
+
+/-- The invariant of `mem_findSentinel__anon_583bd97c811c.loop4`, a search: `i` goes up by 1 while item `i` of `p0` is not `(0 : BitVec 8)`.
+`s0` holds the locals at loop entry.
+`a0` are the items of `p0`; those below `i` are not `(0 : BitVec 8)` (`prefixLen`). -/
+@[fsym_inv] def mem_findSentinel__anon_583bd97c811c.loop4.inv (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_583bd97c811cLocals) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_583bd97c811cLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 ∧
+      prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 < a0.length⟫ ⋆
+    up (arr p0 a0) ⋆
+    plain
+
+/-- The measure of `mem_findSentinel__anon_583bd97c811c.loop4`: the iterations left. -/
+@[fsym_inv] def mem_findSentinel__anon_583bd97c811c.loop4.meas (p0 : Zig.Ptr) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_583bd97c811cLocals) : Nat :=
+  prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat
+
+/-- The exit post of `mem_findSentinel__anon_583bd97c811c.loop4`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def mem_findSentinel__anon_583bd97c811c.loop4.post (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_583bd97c811cLocals) (a0 : List (BitVec 8)) (r : mem_findSentinel__anon_583bd97c811cExit × mem_findSentinel__anon_583bd97c811cLocals) : FAssn :=
+  ⟪r.1 = mem_findSentinel__anon_583bd97c811cExit.br3 ∧
+      r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0⟫ ⋆
+    up (arr p0 a0) ⋆
+    plain
+
+/-- The credit-mode invariant of `mem_findSentinel__anon_583bd97c811c.loop4` (a walk that counts its steps, `loop_exact`): `mem_findSentinel__anon_583bd97c811c.loop4.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def mem_findSentinel__anon_583bd97c811c.loop4.credits.inv (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_583bd97c811cLocals) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_583bd97c811cLocals) (n : Nat) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 ∧
+      prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 < a0.length ∧
+      n = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat⟫ ⋆
+    up (arr p0 a0)
+
+/-- The exit post of `mem_findSentinel__anon_583bd97c811c.loop4.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def mem_findSentinel__anon_583bd97c811c.loop4.credits.post (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_583bd97c811cLocals) (a0 : List (BitVec 8)) (r : mem_findSentinel__anon_583bd97c811cExit × mem_findSentinel__anon_583bd97c811cLocals) : FAssn :=
+  ⟪r.1 = mem_findSentinel__anon_583bd97c811cExit.br3 ∧
+      r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0⟫ ⋆
+    up (arr p0 a0)
+
+/-- The invariant of `mem_findSentinel__anon_c5028da4a68a.loop4`, a search: `i` goes up by 1 while item `i` of `p0` is not `(0 : BitVec 8)`.
+`s0` holds the locals at loop entry.
+`a0` are the items of `p0`; those below `i` are not `(0 : BitVec 8)` (`prefixLen`). -/
+@[fsym_inv] def mem_findSentinel__anon_c5028da4a68a.loop4.inv (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_c5028da4a68aLocals) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_c5028da4a68aLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 ∧
+      prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 < a0.length⟫ ⋆
+    up (arr p0 a0) ⋆
+    plain
+
+/-- The measure of `mem_findSentinel__anon_c5028da4a68a.loop4`: the iterations left. -/
+@[fsym_inv] def mem_findSentinel__anon_c5028da4a68a.loop4.meas (p0 : Zig.Ptr) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_c5028da4a68aLocals) : Nat :=
+  prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat
+
+/-- The exit post of `mem_findSentinel__anon_c5028da4a68a.loop4`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def mem_findSentinel__anon_c5028da4a68a.loop4.post (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_c5028da4a68aLocals) (a0 : List (BitVec 8)) (r : mem_findSentinel__anon_c5028da4a68aExit × mem_findSentinel__anon_c5028da4a68aLocals) : FAssn :=
+  ⟪r.1 = mem_findSentinel__anon_c5028da4a68aExit.br3 ∧
+      r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0⟫ ⋆
+    up (arr p0 a0) ⋆
+    plain
+
+/-- The credit-mode invariant of `mem_findSentinel__anon_c5028da4a68a.loop4` (a walk that counts its steps, `loop_exact`): `mem_findSentinel__anon_c5028da4a68a.loop4.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def mem_findSentinel__anon_c5028da4a68a.loop4.credits.inv (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_c5028da4a68aLocals) (a0 : List (BitVec 8)) (s : mem_findSentinel__anon_c5028da4a68aLocals) (n : Nat) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 ∧
+      prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 < a0.length ∧
+      n = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0 - s.i.toNat⟫ ⋆
+    up (arr p0 a0)
+
+/-- The exit post of `mem_findSentinel__anon_c5028da4a68a.loop4.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def mem_findSentinel__anon_c5028da4a68a.loop4.credits.post (p0 : Zig.Ptr) (s0 : mem_findSentinel__anon_c5028da4a68aLocals) (a0 : List (BitVec 8)) (r : mem_findSentinel__anon_c5028da4a68aExit × mem_findSentinel__anon_c5028da4a68aLocals) : FAssn :=
+  ⟪r.1 = mem_findSentinel__anon_c5028da4a68aExit.br3 ∧
+      r.2.i.toNat = prefixLen (fun _ v => v ≠ (0 : BitVec 8)) a0⟫ ⋆
+    up (arr p0 a0)
 
 end CLibc

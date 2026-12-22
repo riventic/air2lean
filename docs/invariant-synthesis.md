@@ -992,9 +992,15 @@ difference is 0 exactly for equal words), `toNat_ofInt_toNat` (an unsigned value
 word keeps its value), for the pair test at an index inside both lists `le_prefixLen_of_eq`,
 `le_prefixLen_of_ne` (the two rewrites above with the two items in the side condition) and
 `getD_eq_item`, and `le_prefixLen_of_length_le` (a prefix that reaches the end of the list ends
-there). The engine needed one correction: the solver selects the facts for a goal by shared atoms, and
-it now compares item reads up to their in-bounds proof, as `omega` does (`eraseReadProofs`). A rule's
-side condition about `ws[k]` carries its own proof of the bound.
+there). The engine needed three corrections:
+
+* The solver selects the facts for a goal by shared atoms. It now compares item reads up to their
+  in-bounds proof, as `omega` does (`eraseReadProofs`): a rule's side condition about `ws[k]` carries
+  its own proof of the bound.
+* A local that a split replaces by a constructor (the exit of the loop) now has the facts that match
+  on it split again (`destruct`), so the exit post's arm reaches the solver.
+* The congruence of atoms now rewrites the index of an item read, which the read's in-bounds proof
+  mentions (`atomCongr`, `rewriteDep?`).
 
 Clients: `cmp8_total`, `cmp8_exact`, `eql16_total` and `find32_total` in
 `tests/roadmap/loop-tactics/search`, with seven seeded mutants (`compare-…`), and compiler_rt's own
@@ -1025,7 +1031,10 @@ cell that goes up by a constant `c` per iteration is `v₀ + c * ((x - x₀ + (k
 stride or cap only: otherwise the number of iterations is not linear in the counter.
 
 Clients: six functions of `tests/roadmap/loop-tactics/counted` (`blocks`, `roundUp`, `above`, `rest`,
-`chunks`, `chunksOf`; the exact step count `blocks_exact`) with ten seeded mutants (`stride-…`). Not
+`chunks`, `chunksOf`; the exact step count `blocks_exact`) with ten seeded mutants (`stride-…`). The
+facts about the parameters only (no wrap, a cap above 0, a bound within a region) are mutated to
+stronger ones, which the entry rejects. Dropping such a fact is accepted: the step is walked in the
+theorem's context, whose premise restores it. Not
 covered: the regions that a chunked copy reads and writes (its `@memcpy` of a slice per iteration),
 a region's items at a stride, a stride that the loop changes, and for a stride that is not a literal
 the fact that the exit's counter is a multiple of it (`roundUp_total` bounds the result only).

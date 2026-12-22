@@ -6,8 +6,8 @@
 # `std.mem.eql`, a bounded scalar search, and two exact step counts), and its seeded mutants
 # (mutants.json). Of the searches: the content fact dropped, a content fact about another
 # sentinel, a measure that does not decrease, an exit one past the sentinel, a strict index bound, a wrong
-# step count. Of the comparisons: the content fact dropped, one about the wrong list, the second
-# region's length dropped, a wrong payload of the side exit, an exit one past the first
+# step count. Of the comparisons: the content fact dropped, one about the wrong list, a strict bound
+# within the second region, a wrong payload of the side exit, an exit one past the first
 # difference, a measure that does not decrease, a step count without the side exit. Each must fail
 # its function's theorem, all through ../invgen-fixture.sh.
 # Needs a built translator (lake build air2lean); no Zig compiler.
