@@ -663,6 +663,32 @@ any other backend's lowering is not recorded. `Check` rejects such a read where 
 def signExtendsNarrowUnionFields (d : Dialect) : Bool :=
   d.llvmLowered
 
+/-- Whether the backend ignores the padding bits of a packed struct value (a `packed struct(u24)` in 4
+bytes), as the model does: LLVM (and a legacy profile) at every version, the self-hosted x86_64
+backend from 0.15.2. At 0.14.1 its `==` compares the padding, so a struct that started `undefined`
+is unequal to one with the same fields. The C backend compares it at every version, and returns it
+from `@bitCast` up to 0.16.0
+(docs/architecture-audit/2026-12-21-packed-struct-padding-0141-and-c.md). Any other backend's lowering
+is not recorded. `Check` rejects such a value where this is false (`checkPaddedPackedStruct`). -/
+def masksPackedStruct (d : Dialect) : Bool :=
+  d.llvmLowered || (d.backendKind == .x86_64 && d.version != .v0_14_1)
+
+/-- Whether the backend saturates a `*|` of `bits`-wide integers (or lanes) at the type's limits.
+Zig 0.14.1's self-hosted x86_64 backend (`src/arch/x86_64/CodeGen.zig`, `airMulSat`) saturates at the
+limits of the register that holds the integer, so `@as(u24, 0xffffff) *| 2` is `0x1fffffe`: only the
+register widths are right. (Wider than 64 bits: `intMulLowered`.) `+|` and `-|` use the type's own
+limits there. Only a recorded miscompile makes this false. -/
+def mulSatLowered (d : Dialect) (bits : Nat) : Bool :=
+  d.backendKind != .x86_64 || d.version != .v0_14_1 || [8, 16, 32, 64].contains bits
+
+/-- Whether the backend sign-extends the result of `@byteSwap`/`@bitReverse` of a signed `bits`-wide
+integer (or lane), as the model reads it. The C backend up to 0.16.0 does not above 64 bits
+(`stage1/zig.h`, `zig_byte_swap_i128`, `zig_bit_reverse_i128`: the unsigned result reinterpreted):
+`@bitReverse(@as(i72, 1)) < 0` is false. `i128` has no bits to extend. 0.17.1 rewrote the helpers.
+Only a recorded miscompile makes this false. -/
+def permuteSignExtended (d : Dialect) (bits : Nat) : Bool :=
+  d.backendKind != .c || d.version == .v0_17_1 || bits ≤ 64 || bits == 128
+
 /-- Whether the backend multiplies `bits`-wide integers (`mul`, `mul_safe`, `mul_wrap`, `mul_sat`,
 `mul_with_overflow`, `reduce` with `.Mul`; a vector lane counts) as the model does. Zig 0.14.1's self-hosted x86_64
 backend (`src/arch/x86_64/CodeGen.zig`, `airMulWithOverflow`, 65–128 bits) takes the overflow
@@ -676,6 +702,36 @@ def intMulLowered (d : Dialect) (bits : Nat) : Bool :=
   match d.backendKind with
   | .x86_64 => d.version != .v0_14_1 || bits ≤ 64
   | .llvm | .legacy | .c | .wasm | .unrecorded => true
+
+/-- Whether the backend computes `<<|` (`shl_sat`) as the model does, at every type and amount. The
+self-hosted x86_64 backend does not: `@as(i64, 1) <<| 32` is `maxInt(i64)` and
+`@as(i33, maxInt(i33)) <<| 1` is `0x1fffffffe`, natively at 0.15.2, 0.16.0 and 0.17.1. Its overflow
+test for an amount that the code generator tracks as an immediate is an address computation
+(`src/codegen/x86_64/CodeGen.zig`, `.shl_sat`, the same text at the three versions; 0.14.1 has
+another lowering, which rejects most types), and which operands it tracks as immediates is not in
+the AIR. So no type or amount is taken as right there
+(docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md). Like `intMulLowered`, only a
+recorded miscompile makes this false. -/
+def shlSatLowered (d : Dialect) : Bool :=
+  match d.backendKind with
+  | .x86_64 => false
+  | .llvm | .legacy | .c | .wasm | .unrecorded => true
+
+/-- Whether the backend masks the padding bits of an integer that it gets from an atomic operation
+or from a padded packed union (a `u24` in 4 bytes), as the model reads it. LLVM truncates both. The
+self-hosted x86_64 backend returns the whole cell of an atomic load or RMW, which an earlier RMW
+(`.Add`, `.Sub`, `.Nand`) or other bytes left dirty (`atomicOp`, `airAtomicLoad`), and passes the
+padding of a packed union on to its fields and casts, at every version
+(docs/architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md). Any other backend's lowering is
+not recorded. `Check` rejects both where this is false (`checkPaddedAtomic`,
+`checkPaddedUnion`). -/
+def masksPadding (d : Dialect) : Bool :=
+  d.llvmLowered
+
+/-- Why `masksPadding` is false, for a diagnostic. -/
+def unmaskedText (d : Dialect) : String :=
+  if d.backendKind == .x86_64 then "the self-hosted x86_64 backend does not mask"
+  else "the model states to be masked for the LLVM backend only"
 
 /-- Whether Sema expands a safety-checked `@enumFromInt` to an exhaustive enum into an unchecked
 `bitcast` to the enum, `is_named_enum_value` of it and a safety check with the `invalidEnumValue`

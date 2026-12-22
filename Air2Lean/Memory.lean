@@ -88,6 +88,28 @@ def rawFieldPtrs (types : Array Ty) (insts : Array Inst) : Array InstId :=
       if acc.contains b then acc.push i.id else acc
     | _ => acc
 
+/-- A field pointer of `f` of the pointer `b`, of the type `ty`, points to an integer, enum or `bool` field
+with padding bits of an `extern` or `packed` union, on a dialect that stores integers extended
+(`IntPadding.extended`). Native code writes the field's whole ABI integer, sign- or zero-extended
+by the field's own type, and a read is poison (LLVM) or the whole integer (self-hosted) unless the
+padding is that extension: `u.i = -1` (`i24`), then `u.x` (`u24`), has no value. A `Locals` union
+field holds only the value bits, so such a local is memory, whose loads and stores use the field's
+storage dictionary (`Zig.intEncExt`; docs/architecture-audit/enc-exactness.md, BUG-4). -/
+def paddedRawField (f : Func) (insts : Array Inst) (b : InstId) (ty : TyId) : Bool :=
+  let padded (c : TyId) (bits : Nat) : Bool :=
+    -- Without an exported size the field counts as padded (memory is always a sound place).
+    (f.layouts[c]?.bind (·.size)).all (bits != 8 * ·)
+  f.dialect.intPadding == .extended && ptrToRawUnion f.types insts b &&
+    match f.types[ty]? with
+    | some (.ptr _ _ c) => match f.types[c]? with
+      | some (.int _ bits) => padded c bits
+      | some .bool => true
+      | some (.enum _ tag _ _) => match f.types[tag]? with
+        | some (.int _ bits) => padded c bits
+        | _ => false
+      | _ => false
+    | _ => false
+
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
 `field_parent_ptr`; a struct step remembers its actual container and pointer type. -/
 inductive LocalPathStep where
@@ -265,7 +287,8 @@ an atomic access (`atomicPlaces`; Q01: `@atomicRmw(u32, &x, …)` on a local `x`
 emitter's `unbound inst` placeholder). So does a place inside a field of an `extern` or `packed`
 union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
 holds and a `Locals` union field, decoded and written whole, does not
-(docs/architecture-audit/2026-12-17-union-field-write-default.md). -/
+(docs/architecture-audit/2026-12-17-union-field-write-default.md). So does a local such union
+with a pointer to a field with padding bits, where the dialect stores them (`paddedRawField`). -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
@@ -276,7 +299,7 @@ def usesEscapingAllocs (f : Func) : Array InstId :=
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
-      | .fieldPtr p@(.inst b) _ => if raw.contains b then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ => if raw.contains b || paddedRawField f insts b i.ty then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]

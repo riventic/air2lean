@@ -73,20 +73,25 @@ instance : Zig.Packed F 40 where
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 structure eqPaddingLocals where
-  local3 : P
+  local3 : Zig.Ptr
   deriving Inhabited
 
 inductive eqPaddingExit where
   | ret (v : Bool)
 
 def eqPadding (p0 : BitVec 12) : Zig.MemM (Bool) := do
+  let s3 ← Zig.allocStack 2 2
   let e ← ((do
     Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (61731 : BitVec 16)
     let i2 ← Zig.load (P) 2 (⟨some 0, 0⟩ : Zig.Ptr)
-    modify (fun s => { s with local3 := (P.set_i (p0) s.local3) })
-    let i7 ← pure ((← get).local3)
+    let i3 ← pure (← get).local3
+    let i4 ← pure i3
+    (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; Zig.store (α := BitVec 12) 2 i4 p0)
+    let i6 ← pure (i3)
+    let i7 ← Zig.load (P) 2 i6
     let i8 ← Zig.Packed.eq? i2 i7
-    pure (.ret i8)) : Zig.MM eqPaddingLocals eqPaddingExit).run' (default : eqPaddingLocals)
+    pure (.ret i8)) : Zig.MM eqPaddingLocals eqPaddingExit).run' { (default : eqPaddingLocals) with local3 := s3 }
+  Zig.free s3
   match e with
   | .ret v => pure v
 

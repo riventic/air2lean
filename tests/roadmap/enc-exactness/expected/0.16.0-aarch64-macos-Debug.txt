@@ -14,3 +14,15 @@ boolRoundTrip: 0x1
 boolOfAtomicBool: 0x1
 boolOfBitStore: 0x0
 allocatorWordIsZero: 0x0
+signedThenUnsigned7: 0x7f
+signedThenUnsigned8: 0xff
+signedThenUnsigned24: 0xffffff
+unsignedThenSigned24: 0xffffffff
+signedThenUnsigned32: 0xffffffff
+signedThenUnsigned33: 0x1ffffffff
+initThenUnsigned24: 0xffffff
+sameField24: 0xffffffff
+wholeCast24: 0xffffff
+globalSignedThenUnsigned24: 0xffffff
+pointerSignedThenUnsigned24: 0xffffff
+signedThenEnum: 0xffffff

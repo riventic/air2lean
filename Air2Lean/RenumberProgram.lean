@@ -492,6 +492,11 @@ theorem push_root_ren (hρ : Inj ρ) (roots : Array (InstId × InstId)) (acc : A
     simp only [Option.map_some, ren2, contains_ren hρ]
     split <;> simp [Array.map_push]
 
+theorem paddedRawField_ren (hρ : Inj ρ) (f : Func) (insts : Array Inst) (b : InstId) (ty : TyId) :
+    paddedRawField (renFunc ρ f) (insts.map (renInst ρ)) (ρ b) ty = paddedRawField f insts b ty := by
+  simp only [paddedRawField, renFunc_types, ptrToRawUnion_ren hρ]
+  rfl
+
 theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     usesEscapingAllocs (renFunc ρ f) = (usesEscapingAllocs f).map ρ := by
   simp only [usesEscapingAllocs, allInsts_renFunc, placeRoots_ren hρ, Array.foldl_map]
@@ -507,7 +512,7 @@ theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     case fieldPtr p n =>
       cases p
       case inst x =>
-        simp only [renOp, renFlat, renVal, contains_ren hρ]
+        simp only [renOp, renFlat, renVal, contains_ren hρ, paddedRawField_ren hρ]
         split <;> simp [renVal]
       all_goals simp [renOp, renFlat, renVal]
     case store p v =>
