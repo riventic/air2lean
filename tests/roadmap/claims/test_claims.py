@@ -224,7 +224,7 @@ class ClassifyTests(unittest.TestCase):
     def test_heads_are_registered_declarations(self):
         theorem = theorems_of(FIXTURE)['ClaimFixture.fret_total']
         self.assertEqual(claims.claims_of(theorem, HEADS), claims.EXACT_SUCCESS)
-        for change in ({'name': 'FTotalTriple'}, {'name': 'Foo.FTotalTriple'}, {'name': 'Zig.FTotalTriple'},
+        for change in ({'name': 'FTotalTriple'}, {'name': 'Foo.FTotalTriple'}, {'name': 'Zig.Sep.FTotalTriple'},
                        {'name': 'Zig.FTotalTriple.toPartial'}, {'name': 'Zig.FTriple.frame'},
                        {'module': 'tests.roadmap.claims.Fixture'}, {'fingerprint': '0' * 32}):
             with self.subTest(change=change):
