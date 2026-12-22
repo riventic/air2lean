@@ -1,6 +1,7 @@
 import TwoLocks.Code
 import TwoLocks.V0_16_0.Gen
 import ZigLean.Conc.RunResult
+import ZigLean.Sep.Full.IoFutexHand
 import ZigLean.Sep.Full.IoMutex
 
 /-!
@@ -8,7 +9,8 @@ import ZigLean.Sep.Full.IoMutex
 
 The per-item obligations of the translation: its `Io.Mutex` is a mutex (`ioMutex`, from the std
 code's `IoMutexCode`), and its functions are `TwoLockCode`'s normal forms (`code`). The walks and
-the results are the generic client's (`TwoLocks/Code.lean`). This file is the 0.17.1 instance; the
+the results are the generic client's (`TwoLocks/Code.lean`). The program's `Io` futex slots are the
+hand model's (`IoFutexImpl.hand`, STD-05, transitional). This file is the 0.17.1 instance; the
 other version's is its copy with the version renamed (`scripts/fixtures.py instance`, check.sh).
 -/
 
@@ -33,7 +35,7 @@ def ioMutexS : LockWord.States Io_Mutex_State where
   ne12 := by decide
 
 /-- `Io.Mutex`'s code in this program. -/
-def ioMutexCode : IoMutexCode Tgt where
+def ioMutexCode : IoMutexCode Tgt IoFutexImpl.hand where
   S := Io_Mutex_State
   st := ioMutexS
   σ := Io_Mutex_lockUncancelableLocals
