@@ -12,6 +12,9 @@ example (ptr : Ptr) (len cap : BitVec 64) :
 
 -- The golden Linux Open cases (Proofs/Lists/AppendCases.lean), each with its own header type.
 example (ptr : Ptr) (len cap : BitVec 64) :
+    Lists.OpenContracts.V0_14_1.H_6c696e7578.Append.hdrVal ptr len cap = ⟨⟨ptr, len⟩, cap⟩ := rfl
+
+example (ptr : Ptr) (len cap : BitVec 64) :
     Lists.OpenContracts.V0_15_2.H_6c696e7578.Append.hdrVal ptr len cap = ⟨⟨ptr, len⟩, cap⟩ := rfl
 
 example (ptr : Ptr) (len cap : BitVec 64) :

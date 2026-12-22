@@ -257,7 +257,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
         ⟨rIO, ⟨A, bs.extract 0 16, hA, by simp [hs, st],
           fun _ => by rw [hIo]; exact LawfulEnc.decode_encode _, ?_⟩, hIOoff,
           rfl⟩, ⟨blk, hblk, hl, hSz, hK⟩, hwsOk, hweOk, fun w hw => by simp [hq] at hw⟩,
-      FCond.Inv.start hwsz hwsv hwez hwev hc hq,
+      FCond.Inv.start hwsz hwsv hwez hwev hc (LockWord.waiters_empty hq),
       FSem.Inv.start (S := S) hwsz hwsv hc hsp,
       ⟨.inr (by rw [hp1]; rfl), fun u k s h => absurd h (hnw u k true s),
         fun u h => (by rw [hsp u] at h; cases h),
@@ -666,8 +666,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     hfin.1 hj (by rw [hg]; rfl) rfl rfl (fun r hR => by
       show R (fun u => (upd G₁ 0 g u).2) r
       rw [hX]; exact hR)
-    fun l => .inr (hL.own_unshared (by rw [show L.ph (G₁ 1) = .gone from hfin.1]; rfl)
-      hfin.2.2 l)
+    (.none fun l => .inr (hL.own_unshared (by rw [show L.ph (G₁ 1) = .gone from hfin.1]; rfl)
+      hfin.2.2 l))
   have hF : L.Free (upd G₁ 0 g) := by
     intro u hu'
     by_cases h0 : u = 0
@@ -682,7 +682,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       have := hcl u (by rw [hL'.w.csize]; exact hu'); rwa [hc'] at this
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
-    (FLock.NoGather.of_R _ fun _ => R_unshared _)
+    (.of_R fun _ => R_unshared _)
   have hR4 : (up (pts (sPtr.add 16) 8 (1 : BitVec 64)) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
     have hR' : R (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'

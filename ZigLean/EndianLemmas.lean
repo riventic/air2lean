@@ -58,6 +58,9 @@ theorem intEncOf_lawful (o : ByteOrder) (n : Nat) (c : Option Nat := none) :
   have := intBytes_le_intSizeAt c n
   omega
 
+/-- The instance `Zig.BigEndian` opens for integers is lawful (`fsym`'s store rules ask for it). -/
+instance {n : Nat} : @LawfulEnc (BitVec n) (intEncOf .big n) := intEncOf_lawful .big n
+
 /-- An integer with padding bits stored and loaded as Zig 0.17.1 does (`intEncExt`) reads back as
 stored, at both orders, both signednesses and every alignment cap. -/
 theorem intEncExt_decode_encode (o : ByteOrder) (signed : Bool) {n : Nat} (v : BitVec n)
@@ -429,6 +432,16 @@ theorem optSliceEncOf_lawful (o : ByteOrder) : @LawfulEnc (Option Slice) (optSli
         exact beq_false_of_ne hn
       rw [hne, @LawfulEnc.decode_encode _ (sliceEncOf o) hl]
       rfl
+
+-- The integer and slice instances of big-endian generated code (`Zig.BigEndian`) are lawful, as
+-- the little-endian ones are by their global instances: a store rule then applies to them.
+namespace BigEndian
+scoped instance (priority := 20000) {n : Nat} : @LawfulEnc (BitVec n) encBitVec :=
+  intEncOf_lawful .big n
+scoped instance (priority := 20000) : @LawfulEnc Slice encSlice := sliceEncOf_lawful .big
+scoped instance (priority := 20000) : @LawfulEnc (Option Slice) encOptSlice :=
+  optSliceEncOf_lawful .big
+end BigEndian
 
 /-! ## Vectors -/
 

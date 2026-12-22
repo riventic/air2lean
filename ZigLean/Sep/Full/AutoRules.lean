@@ -5,6 +5,7 @@ import ZigLean.Sep.Full.AllocSpec
 import ZigLean.Sep.Full.Reclaim
 import ZigLean.Sep.AllocSpec.Ops
 import ZigLean.Sep.AllocSpec.Norm
+import ZigLean.Mem.TupleLaws
 import ZigLean.Range
 import ZigLean.Bit
 import ZigLean.Sep.Full.AutoReport
@@ -461,7 +462,8 @@ namespace Zig.Full
 `get s` there, and bytes that decode to `v` written there make an encoding of `set s v`. The
 field rules (`FTotalTriple.encField_load`/`_store`, `Typed.lean`) read and write the fields of a
 stored value through it. `fsym` derives it for any struct the translator generates (and for
-`Slice`), a field of a field by `EncField.comp` (`Auto.lean` `encFieldOf?`). -/
+`Slice`), a field of a field by `EncField.comp` (`Auto.lean` `encFieldOf?`); for a type that is not
+a struct it takes the views that the library registers (`@[fsym]`, `Full/EncViews.lean`). -/
 structure EncField (T U : Type) [Enc T] [Enc U] (o : Nat) (get : T → U) (set : T → U → T) :
     Prop where
   fit : o + Enc.size U ≤ Enc.size T
@@ -470,6 +472,12 @@ structure EncField (T U : Type) [Enc T] [Enc U] (o : Nat) (get : T → U) (set :
   set_dec : ∀ {bs cs : Array Byte} {s : T} {v : U}, bs.size = Enc.size T →
     Enc.decode bs = pure s → cs.size = Enc.size U → Enc.decode cs = pure v →
     Enc.decode (writeBytes bs o cs) = pure (set s v)
+
+/-- The whole value (a view inside a view that ends at the value itself). -/
+theorem EncField.refl {T : Type} [Enc T] : EncField T T 0 (fun s => s) (fun _ v => v) where
+  fit := by omega
+  get_dec {bs s} hs hd := by rwa [Nat.zero_add, Array.extract_eq_self_of_le (by omega)]
+  set_dec {bs cs s v} hs hd hc hv := by rwa [writeBytes_all (by omega)]
 
 /-- A field of a field. -/
 theorem EncField.comp {T V U : Type} [Enc T] [Enc V] [Enc U] {o₁ o₂ : Nat} {g₁ : T → V}
@@ -490,6 +498,46 @@ theorem EncField.comp {T V U : Type} [Enc T] [Enc V] [Enc U] {o₁ o₂ : Nat} {
     rw [Auto.writeBytes_nested bs cs o₁ o₂ (Enc.size V) (by have := h₁.fit; omega)
       (by have := h₂.fit; omega)]
     exact h₁.set_dec hs hd (by rw [writeBytes_size _ _ _ (by have := h₂.fit; omega), hx]) hw
+
+/-! ### A field of a tuple
+
+A tuple in memory is stored by a dictionary, not by an instance of its type (`Enc.tupleCons`,
+`Enc.tupleLast`, `ZigLean/Mem/Tuple.lean`), so the dictionaries are arguments here. A field of any
+tuple, at any offsets and element dictionaries, is the last field (`EncField.tupleLast`) or the
+first of a level (`EncField.tupleHead`), under one `EncField.tupleTail` for each field before it;
+`fsym` builds it so (`Auto.lean` `tupleFields?`). -/
+
+/-- The last field. -/
+theorem EncField.tupleLast {α : Type} {size align off : Nat} (enc : Enc α)
+    (h : off + enc.size ≤ size) :
+    @EncField α α (Enc.tupleLast size align off enc) enc off (fun s => s) (fun _ v => v) :=
+  @EncField.mk α α (Enc.tupleLast size align off enc) enc off _ _ h (fun _ hd => hd)
+    fun hs _ hc hv => Enc.tupleLast_decode_write (by rw [hs]; exact h) hc hv
+
+/-- The first field, whose bytes the fields after it do not read (`rs` their ranges: a Boolean
+fact on the offsets). -/
+theorem EncField.tupleHead {α β : Type} {off : Nat} {rs : List (Nat × Nat)} (enc : Enc α)
+    (rest : Enc β) (hr : rest.ReadsOnly rs) (h : off + enc.size ≤ rest.size)
+    (hm : rangesMiss off enc.size rs = true) :
+    @EncField (α × β) α (Enc.tupleCons off enc rest) enc off (fun s => s.1) (fun s v => (v, s.2)) :=
+  @EncField.mk (α × β) α (Enc.tupleCons off enc rest) enc off _ _ h
+    (fun _ hd => Enc.tupleCons_decode_extract hd)
+    fun hs hd hc hv => Enc.tupleCons_decode_write (hr _ _ hm) h hs hd hc hv
+
+/-- A field of the fields after the first, whose bytes are not the first's. -/
+theorem EncField.tupleTail {α β U : Type} {off o : Nat} (enc : Enc α) {rest : Enc β} {eU : Enc U}
+    {get : β → U} {set : β → U → β} (hf : @EncField β U rest eU o get set)
+    (h : off + enc.size ≤ rest.size) (hd : o + eU.size ≤ off ∨ off + enc.size ≤ o) :
+    @EncField (α × β) U (Enc.tupleCons off enc rest) eU o (fun s => get s.2)
+      (fun s v => (s.1, set s.2 v)) :=
+  @EncField.mk (α × β) U (Enc.tupleCons off enc rest) eU o _ _ hf.fit
+    (fun hs hd => hf.get_dec hs (Enc.tupleCons_decode_rest hd))
+    fun {bs cs _ _} hs hdec hc hv => by
+      have hs' : bs.size = rest.size := hs
+      have hc' : cs.size = eU.size := hc
+      have hf' : o + eU.size ≤ rest.size := hf.fit
+      exact Enc.tupleCons_decode_write_rest (by omega) (by omega) (by omega) hdec
+        (hf.set_dec hs (Enc.tupleCons_decode_rest hdec) hc hv)
 
 section RegionRes
 
@@ -523,16 +571,18 @@ open FAssn
 
 /-! Steps of a derived field (`Auto.lean` `encFieldOf?`): a generated struct decodes its fields
 one after the other (`do pure { f := ← Enc.decodeAt bs o, … }`); after `result_bind_eq_pure`
-splits the decoding, these give a field (`get`) and a write into one (`set`). -/
+splits the decoding, these give a field (`get`) and a write into one (`set`). The field's
+encoding is the one it is stored with (its storage dictionary, a tuple's for example), so it is
+read off the statement, not synthesized. -/
 
 /-- A field that is all of the bytes (a struct of one field). -/
-theorem decode_extract_full {U : Type} [Enc U] {bs : Array Byte} {N : Nat} {v : U}
+theorem decode_extract_full {U : Type} {_ : Enc U} {bs : Array Byte} {N : Nat} {v : U}
     (hs : bs.size = N) (hN : N = 0 + Enc.size U) (h : Enc.decode bs = pure v) :
     Enc.decode (bs.extract 0 (0 + Enc.size U)) = pure v := by
   rwa [Array.extract_eq_self_of_le (by omega)]
 
 /-- A field (bytes `[lo, hi)`) that the write does not touch. -/
-theorem decode_write_other {U : Type} [Enc U] {bs cs : Array Byte} {N n o lo hi : Nat} {a : U}
+theorem decode_write_other {U : Type} {_ : Enc U} {bs cs : Array Byte} {N n o lo hi : Nat} {a : U}
     (hs : bs.size = N) (hc : cs.size = n) (hfit : o + n ≤ N ∧ lo ≤ hi ∧ hi ≤ N)
     (hd : o + n ≤ lo ∨ hi ≤ o) (h : Enc.decode (bs.extract lo hi) = pure a) :
     Enc.decode ((writeBytes bs o cs).extract lo hi) = pure a := by
@@ -541,7 +591,7 @@ theorem decode_write_other {U : Type} [Enc U] {bs cs : Array Byte} {N n o lo hi 
   rwa [this]
 
 /-- The written field (bytes `[o, hi)`). -/
-theorem decode_write_same {U : Type} [Enc U] {bs cs : Array Byte} {N o hi : Nat} {v : U}
+theorem decode_write_same {U : Type} {_ : Enc U} {bs cs : Array Byte} {N o hi : Nat} {v : U}
     (hs : bs.size = N) (hc : cs.size = Enc.size U) (hfit : hi = o + Enc.size U ∧ hi ≤ N)
     (hv : Enc.decode cs = pure v) :
     Enc.decode ((writeBytes bs o cs).extract o hi) = pure v := by
@@ -549,7 +599,7 @@ theorem decode_write_same {U : Type} [Enc U] {bs cs : Array Byte} {N o hi : Nat}
   rw [hc, ← hfit.1] at this; rwa [this]
 
 /-- The written field that is all of the bytes. -/
-theorem decode_write_full {U : Type} [Enc U] {bs cs : Array Byte} {N : Nat} {v : U}
+theorem decode_write_full {U : Type} {_ : Enc U} {bs cs : Array Byte} {N : Nat} {v : U}
     (hs : bs.size = N) (hc : cs.size = Enc.size U) (hN : N = Enc.size U)
     (hv : Enc.decode cs = pure v) : Enc.decode (writeBytes bs 0 cs) = pure v := by
   rwa [writeBytes_all (by omega)]
@@ -850,6 +900,12 @@ theorem up_region_join :
 theorem up_region_weaken (hd : a' ∣ a) :
     EUpd (up (regionIn p A S K a bs)) (up (regionIn p A S K a' bs)) :=
   EUpd.of_imp fun _ h => ⟨Region.regionIn_weaken h.1 hd, h.2⟩
+
+/-- A region at an address that is a multiple of `a'` has alignment `a'`, whatever its label
+(`up_region_weaken` where `a'` does not divide it: a part cut at an address the program computed). -/
+theorem up_region_realign (ha : (A + p.off.toNat) % a' = 0) :
+    EUpd (up (regionIn p A S K a bs)) (up (regionIn p A S K a' bs)) :=
+  EUpd.of_imp fun _ h => ⟨⟨ha, h.1.2⟩, h.2⟩
 
 /-- **A region as owned bytes** with its alignment and kind (`@[fsym_view]`: a rule about the
 bytes, `Ops.lean`'s `…_bytesAt`). -/

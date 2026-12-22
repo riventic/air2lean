@@ -6,7 +6,7 @@ import Air2Lean.Air.Dialect
 
 A defined asm block (`Air2Lean/AsmIsa.lean`) is a theorem about the instructions the translator
 decodes from the template (premise ASM-07). The binary holds what the program's *backend*
-assembled from the same template, and Zig has two x86_64 assemblers: LLVM's (`stage2_llvm`) and
+assembled from the same template, and Zig has two assemblers for each architecture. On x86_64: LLVM's (`stage2_llvm`) and
 the self-hosted backend's own encoder (`stage2_x86_64`). They differ: at the baseline CPU the
 self-hosted encoder has no encoding for `lzcnt` and `popcnt` (upstream draft 05 of issue #131),
 where LLVM assembles them. So the model holds of a binary only where the backend is known to
@@ -47,7 +47,11 @@ whose shape the table does not qualify for the program's Zig version, backend an
 rejected. Fail closed: a backend without probe rows (`stage2_c`, a legacy profile's unverified
 backend) qualifies nothing.
 
-What the probe does not show: the CPU features beyond the instruction's own are those of the
+**aarch64.** The rule and the table are the same; the family and its probe are
+`tests/roadmap/asm-semantics/A64Probe.lean`, which runs each instance on the CPU instead of
+disassembling it.
+
+What the probes do not show: the CPU features beyond the instruction's own are those of the
 two probed CPUs, not every CPU; an encoder that picked another encoding of the same instruction
 (register, memory, immediate forms of one mnemonic and operand size) is the same instruction to
 the model, which is keyed by the instruction, not by the encoding.
@@ -55,6 +59,7 @@ the model, which is keyed by the instruction, not by the encoding.
 
 namespace Air2Lean
 
+open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
 /-! ## The family -/
@@ -82,9 +87,6 @@ def isaStem : Instr → String
   | .xchg .. => "xchg"
   | .div .. => "div"
 
-def isaInstrWidth : Instr → Width
-  | .bin _ w .. | .un _ w _ | .cnt _ w .. | .xchg w .. | .div w _ => w
-
 /-- The operands the template spells, in AT&T order (source first). `div`'s `rax`/`rdx` are
 implicit. -/
 def isaExplicit : Instr → List Src
@@ -95,7 +97,7 @@ def isaExplicit : Instr → List Src
   | .div _ src => [.loc src]
 
 /-- The instruction with each location and immediate replaced. -/
-def isaMap (f : Loc → Loc) (g : BitVec 64 → BitVec 64) : Instr → Instr
+def isaMap (f : Loc Reg → Loc Reg) (g : BitVec 64 → BitVec 64) : Instr → Instr
   | .bin op w src dst =>
     .bin op w (match src with | .loc l => .loc (f l) | .imm v => .imm (g v)) (f dst)
   | .un op w dst => .un op w (f dst)
@@ -103,41 +105,14 @@ def isaMap (f : Loc → Loc) (g : BitVec 64 → BitVec 64) : Instr → Instr
   | .xchg w a b => .xchg w (f a) (f b)
   | .div w src => .div w (f src)
 
-/-- How the template spells an operand. The backends print and parse them differently: the
-self-hosted x86_64 backend prints `%[x]` of an operand pinned to `{rdi}` as `%rdi` whatever its
-type's width, where LLVM prints the register at the type's width. -/
-inductive AsmIsaKind where
-  /-- `%[x]` of an operand with an `r` constraint (the compiler allocates the register). -/
-  | reg
-  /-- `%[x]` of an operand pinned to a register (`{rcx}`). -/
-  | pin
-  /-- A named register that is a declared operand's register (`%%ecx` with a `{ecx}` operand). -/
-  | lit
-  /-- A named register that is a clobber, no operand's: the compiler must keep every operand out
-  of it, a separate allocation rule from the pinned operands'. -/
-  | clob
-  /-- `%[x]` of a memory operand. -/
-  | mem
-  /-- `$n`. -/
-  | imm
-  deriving DecidableEq, Repr
-
-def AsmIsaKind.letter : AsmIsaKind → String
-  | .reg => "r"
-  | .pin => "p"
-  | .lit => "l"
-  | .clob => "c"
-  | .mem => "m"
-  | .imm => "i"
-
 /-- An instruction as the template spells it, independent of the registers and values: what
 the table qualifies. -/
 structure AsmIsaShape where
   stem : String
   width : Width
-  /-- The mnemonic carries the AT&T size suffix. -/
+  /-- The mnemonic carries the AT&T size suffix (never on aarch64). -/
   suffix : Bool
-  /-- The operands in AT&T order. -/
+  /-- The operands in the order of the statement. -/
   kinds : List AsmIsaKind
   deriving DecidableEq, Repr
 
@@ -150,38 +125,25 @@ def AsmIsaShape.key (s : AsmIsaShape) : String :=
   s!"{mnemonic}.{s.width.bits}.{String.join (s.kinds.map (·.letter))}"
 
 /-- The shape of each instruction of a decoded block (`block`, from `asmIsaBlock` on the same
-template and operands): its stem and width from the decoded instruction, the suffix and the
-operand kinds from the template's statement and the operand locations (`asmIsaLocs`). -/
-def asmIsaShapesOf (arch source : String) (outputs inputs : Array AsmOperand) (block : Block) :
-    Except String (List AsmIsaShape) := do
-  let stmts ← (asmIsaStmts arch source []).mapError (·.message)
-  let locs ← (asmIsaLocs outputs inputs).mapError (·.message)
+template and operands), on any architecture: its width from the decoded instruction, the stem,
+the suffix and the operand kinds from the template's statement and the operand locations. -/
+def asmIsaShapesOf (a : AsmIsaArch) (source : String) (outputs inputs : Array AsmOperand)
+    (block : Zig.Isa.Block a.I a.R) : Except String (List AsmIsaShape) := do
+  let stmts ← asmTemplateStmts (toString a) source
+  -- The names of the pinned registers were checked against the operands' widths.
+  let locs ← (asmIsaLocsOf (fun name _ => a.model.pin? name .w32) outputs inputs #[]).mapError
+    (·.message)
   let names := (outputs ++ inputs).map (·.name)
-  let kindOf (text : String) : Except String AsmIsaKind :=
-    match text.toList with
-    | '%' :: '[' :: rest =>
-      match asmOperandIndex names (String.ofList (rest.takeWhile (· != ']'))) with
-      | .error e => throw e
-      | .ok k => match locs[k]? with
-        | some (.mem _) => pure .mem
-        | some (.reg _) => pure .pin
-        | some (.vreg _) => pure .reg
-        | none => throw s!"operand '{text}' has no location"
-    | '%' :: '%' :: rest => match x86Gpr? (String.ofList rest) with
-      | some (r, _) => pure (if locs.contains (.reg r) then .lit else .clob)
-      | none => throw s!"operand '{text}' is not a general register"
-    | '$' :: _ => pure .imm
-    | _ => throw s!"operand '{text}'"
   unless stmts.length == block.instrs.length do
     throw "the template's statements are not the decoded instructions"
   (stmts.zip block.instrs).mapM fun (s, i) => do
-    pure { stem := isaStem i, width := isaInstrWidth i, suffix := s.mnemonic != s.stem,
-           kinds := ← s.operands.mapM kindOf }
+    pure { stem := s.stem, width := a.model.width i, suffix := s.mnemonic != s.stem,
+           kinds := ← s.operands.mapM (a.model.kind names locs) }
 
 /-- Every form of the model: operand slot `j` of kind register is `.vreg j`, of kind memory
 `.mem j`, an immediate `.imm 0`; only the forms that exist (`Instr.encodable`). -/
 def asmIsaForms : List Instr :=
-  let locs (j : Nat) : List Loc := [.vreg j, .mem j]
+  let locs (j : Nat) : List (Loc Reg) := [.vreg j, .mem j]
   let srcs : List Src := (locs 0).map .loc ++ [.imm 0]
   (asmIsaWidths.flatMap fun w =>
     (asmIsaBinOps.flatMap fun op => srcs.flatMap fun s => (locs 1).map (Instr.bin op w s)) ++
@@ -311,7 +273,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
       | .reg r => !clobbered.contains r
       | _ => true
   -- An operand's type is as wide as the widest access (`divb`'s `ax`).
-  let widthOf (l : Loc) : Width :=
+  let widthOf (l : Loc Reg) : Width :=
     (foot.filter (·.1 == l)).foldl (fun acc (_, x) => if x.bits > acc.bits then x else acc) w
   -- With a memory operand, a write-only register output is early-clobber: its register may not
   -- hold the memory operand's address (`Block.check`'s stale address). A read-write output
@@ -321,19 +283,19 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let written := locs.filter fun l => stand.writes.any (·.1 == l)
   let readOnly := locs.filter fun l => !written.contains l
   let ordered := written ++ readOnly
-  let indexOf (l : Loc) : Nat := ordered.idxOf l
-  let body : Loc → String
+  let indexOf (l : Loc Reg) : Nat := ordered.idxOf l
+  let body : Loc Reg → String
     | .mem _ => "m"
     | .reg r => "{" ++ x86GprName r pinWidth ++ "}"
     | .vreg _ => "r"
-  let operand (l : Loc) (pre : String) : AsmIsaProbeOperand :=
+  let operand (l : Loc Reg) (pre : String) : AsmIsaProbeOperand :=
     { name := s!"o{indexOf l}", constraint := pre ++ body l, bits := (widthOf l).bits }
   let outputs := written.map fun l =>
     if stand.reads.any (·.1 == l) then operand l "+"
     else operand l (if hasMem && !l.isMem then "=&" else "=")
   let inputs := readOnly.map (operand · "")
   -- What the decoder gives for each location.
-  let final (l : Loc) : Loc := match l with
+  let final (l : Loc Reg) : Loc Reg := match l with
     | .mem _ => .mem (indexOf l)
     | .vreg _ => .vreg (indexOf l)
     | l => l
@@ -355,10 +317,10 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
   let asOperand (o : AsmIsaProbeOperand) : AsmOperand :=
     { constraint := o.constraint, name := o.name, ref := none }
   let clobbers := clobbered.map (x86GprName · .w64)
-  let .regs block ← (asmIsaBlock "x86_64" template (outputs.map asOperand).toArray
+  let .regs .x86_64 block ← (asmIsaBlock "x86_64" template (outputs.map asOperand).toArray
       (inputs.map asOperand).toArray (outputs.map (·.bits)).toArray (inputs.map (·.bits)).toArray
       clobbers.toArray []).mapError fun e => s!"'{template}': {e.message}"
-    | throw "register probe decoded as a string block"
+    | throw "register probe not decoded as an x86_64 register block"
   unless block.instrs == pre ++ [expected] do
     throw s!"'{template}' decodes to {repr block.instrs}, not {repr (pre ++ [expected])}"
   let expectArg : Src → AsmIsaExpectArg
@@ -367,7 +329,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
     | .loc (.vreg k) => .vreg k w.bits
     | .loc (.mem k) => .mem k
   let asOperands (os : List AsmIsaProbeOperand) := (os.map asOperand).toArray
-  let shape ← match asmIsaShapesOf "x86_64" template (asOperands outputs) (asOperands inputs)
+  let shape ← match asmIsaShapesOf .x86_64 template (asOperands outputs) (asOperands inputs)
       block with
     | .ok shapes => match shapes.getLast? with
       | some s => pure s
@@ -438,24 +400,27 @@ def AsmCpuMode.name : AsmCpuMode → String
   | .lacks => "lacks"
 
 /-- The CPU features of a stem (`asmFeatureRow?`; none for a stem outside the table). -/
-def asmIsaStemFeatures (stem : String) : Option (List String) :=
-  (asmFeatureRow? "x86_64" stem).map (·.2.features)
+def asmIsaStemFeatures (stem : String) (a : AsmIsaArch := .x86_64) : Option (List String) :=
+  (asmFeatureRow? (toString a) stem).map (·.2.features)
 
-def asmCpuMode (features : Array String) (stem : String) : AsmCpuMode :=
-  match asmIsaStemFeatures stem with
+def asmCpuMode (features : Array String) (stem : String) (a : AsmIsaArch := .x86_64) : AsmCpuMode :=
+  match asmIsaStemFeatures stem a with
   | some fs => if fs.all features.contains then .has else .lacks
   | none => .lacks
 
 /-- The shapes of `stems` at `widths`, with or without the suffix (`suffix`), with operand
-kinds `kinds`, qualified for `backend` at `versions` in CPU mode `mode`. -/
+kinds `kinds` or any combination of `each`, qualified for `backend` on `arch` at `versions` in CPU
+mode `mode`. -/
 structure AsmBackendRow where
+  arch : AsmIsaArch := .x86_64
   backend : String
   versions : List ZigVersion := ZigVersion.all
   mode : AsmCpuMode
   stems : List String
   widths : List Width := asmIsaWidths
   suffix : List Bool := [false, true]
-  kinds : List (List AsmIsaKind)
+  kinds : List (List AsmIsaKind) := []
+  each : List AsmIsaKind := []
 
 /-- Both backends keep pinned and explicitly named operand registers distinct from a
 clobber. Only LLVM also keeps a compiler-allocated register distinct from it. -/
@@ -478,8 +443,14 @@ to 0.17.1 give the same result).
   pinned or named one, including an explicit clobber
   (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
   missing below. It refuses a memory operand without the size suffix and the feature
-  instructions on a CPU without the feature (no `lacks` row). -/
+  instructions on a CPU without the feature (no `lacks` row).
+* On aarch64 the evidence is native (`tests/roadmap/asm-semantics/check-a64.sh`): compiled by
+  `stage2_llvm` of every version, every spelling and operand kind gives the model's result and
+  flags on every input. The self-hosted aarch64 backend is not probed: no row. -/
 def asmBackendTable : List AsmBackendRow := [
+  { arch := .aarch64, backend := "stage2_llvm", mode := .has, stems := asmIsaA64Mnemonics,
+    widths := [.w32, .w64], suffix := [false],
+    each := [.reg, .pin, .lit, .clob, .imm, .zero, .modifier] },
   { backend := "stage2_llvm", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_llvm", mode := .has,
@@ -669,25 +640,25 @@ def asmBackendTable : List AsmBackendRow := [
     kinds := [[.reg, .pin]] }]
 
 def asmIsaQualified (version : ZigVersion) (backend : String) (mode : AsmCpuMode)
-    (s : AsmIsaShape) : Bool :=
+    (s : AsmIsaShape) (a : AsmIsaArch := .x86_64) : Bool :=
   asmBackendTable.any fun row =>
-    row.backend == backend && row.versions.contains version && row.mode == mode &&
+    row.arch = a && row.backend == backend && row.versions.contains version && row.mode == mode &&
       row.stems.contains s.stem && row.widths.contains s.width && row.suffix.contains s.suffix &&
-      row.kinds.contains s.kinds
+      (row.kinds.contains s.kinds || (!row.each.isEmpty && s.kinds.all row.each.contains))
 
 /-- The rule (module comment): every instruction of a decoded block (`block`, from `asmIsaBlock`
 on the same template and operands) is qualified for the program's backend. `dialect` is `none`
 for a function without a profile: nothing qualifies. -/
-def checkAsmIsaBackend (dialect : Option Dialect) (arch source : String)
+def checkAsmIsaBackend (dialect : Option Dialect) (source : String)
     (outputs inputs : Array AsmOperand) (block : IsaBlock) : Except String Unit := do
-  let shapes ← match block with
-    | .regs b => asmIsaShapesOf arch source outputs inputs b
-    | .str b => pure [asmStrShape b.op b.w]
+  let (arch, shapes) ← match block with
+    | .regs a b => (a, ·) <$> asmIsaShapesOf a source outputs inputs b
+    | .str b => pure (.x86_64, [asmStrShape b.op b.w])
   for (s, n) in shapes.zipIdx do
     let (version, backend, mode) := match dialect with
-      | some d => (some d.version, d.backend, asmCpuMode d.features s.stem)
+      | some d => (some d.version, d.backend, asmCpuMode d.features s.stem arch)
       | none => (none, "unknown", .lacks)
-    unless version.any (asmIsaQualified · backend mode s) do
+    unless version.any (asmIsaQualified · backend mode s arch) do
       throw s!"instruction {n} ({s.key}) is not qualified for the backend '{backend}' of Zig \
         {(version.map toString).getD "unknown"} on a CPU that {mode.name} its features: no \
         assemble-and-disassemble probe shows that this backend encodes it as the instruction \

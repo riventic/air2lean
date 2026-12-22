@@ -179,6 +179,7 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     found += [(f"profiles.{k}", p) for k, p in config["profiles"].items()]
     found += [(f"float_semantics.{k}", p) for k, ps in config["float_semantics"].items() for p in ps]
     found += [(f"admissions.{k}", p) for k, ps in config.get("admissions", {}).items() for p in ps]
+    found += [("admission_only", p) for p in config.get("admission_only", {})]
     found += [("source_axiom", p) for p in config["source_axiom"]]
     found += [(f"runtime_modules.{m}", p) for m, ps in config["runtime_modules"].items() for p in ps]
     found += [(f"rules[{i}]", r["premise"]) for i, r in enumerate(config["rules"])]
@@ -188,6 +189,20 @@ def config_ids(config: dict) -> list[tuple[str, str]]:
     found += [("memory_model.concurrency", p) for p in model["concurrency"]]
     found += [("fairness.premises", p) for p in config["fairness"]["premises"]]
     return found
+
+
+def base_id(pid: str) -> str:
+    """The catalogue ID of a premise: `ASM-07/aarch64` is the aarch64 half of ASM-07, a premise
+    that the catalogue states per architecture."""
+    return pid.split("/", 1)[0]
+
+
+def architecture_errors(config: dict, entries, where) -> list[str]:
+    """Every entry that uses a premise stated per architecture (the premise of a target-qualified
+    record is `<ID>/<architecture>`) names the architecture that it relies on."""
+    stated = {base_id(p) for key in config["target_qualified"] if (p := config[key]["premise"]) != base_id(p)}
+    return [f"{where(e)} lists {pid} without the architecture that it relies on"
+            for e in entries for pid in e["premises"] if pid in stated]
 
 
 def memory_model_errors(config: dict, entries, where) -> list[str]:
@@ -805,7 +820,8 @@ def resolve(repo: Repository, decl: Decl) -> list[Decl]:
 # Translator flags that are admission opt-ins, by the name the header records (`admission`).
 ADMISSION_FLAGS = {"--allow-unqualified-build-mode": "unqualified-build-mode", "--assume-no-libc": "no-libc",
                    "--assume-asm-cpu-features": "asm-cpu-features",
-                   "--assume-weak-exports": "weak-exports"}
+                   "--assume-weak-exports": "weak-exports",
+                   "--assume-platform-libm": "platform-libm"}
 
 
 def example_admissions(lean: LeanFile) -> list[str]:
@@ -847,10 +863,15 @@ def profile_premises(config: dict, lean: LeanFile) -> tuple[list[str], str]:
     # ASM-09 is about named CPU features (`--assume-asm-cpu-features <f,...>`).
     if "asm_cpu_features" in record:
         why += f" (CPU features {','.join(record['asm_cpu_features'])})"
+    # MTH-08 is about one platform's libm (`--assume-platform-libm`).
+    if "platform_libm" in record:
+        why += f" (libm {record['platform_libm']})"
     return premises, why
 
 
-def close(config: dict, via: dict[str, list[str]]) -> dict[str, list[str]]:
+def close(config: dict, via: dict[str, list[str]], targets=()) -> dict[str, list[str]]:
+    """`via` closed under `implies`, each premise stated per architecture by the half that is relied
+    on. `targets`: the recorded targets of the generated modules that the closure reaches."""
     pending = list(via)
     while pending:
         premise = pending.pop()
@@ -859,6 +880,21 @@ def close(config: dict, via: dict[str, list[str]]) -> dict[str, list[str]]:
                 via[implied] = []
                 pending.append(implied)
             via[implied].append(f"implied by {premise}")
+    # A premise stated per architecture. A closure that reaches a model names its half, and what the
+    # architectures share (`ZigLean.Isa.Core`, a generated name) adds nothing to it. One that
+    # reaches no model (a block without an instruction) relies on the half of its translations'
+    # targets; a module without a target is of the half whose record admits it (`unrecorded`).
+    halves = {config[key]["premise"]: config[key] for key in config["target_qualified"]
+              if config[key]["premise"] != base_id(config[key]["premise"])}
+    for base in {base_id(p) for p in halves} & set(via):
+        if not any(p != base and base_id(p) == base for p in via):
+            for half, record in halves.items():
+                if base_id(half) == base and any(
+                        record.get("unrecorded") if t is None else f"{base}/{t.name.split('-')[0]}" == half
+                        for t in targets):
+                    via[half] = list(via[base])
+        if any(p != base and base_id(p) == base for p in via):
+            del via[base]
     return via
 
 
@@ -980,14 +1016,21 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     if gate:
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
+    # An admission-only premise is an assumption that the translator admits per profile: a theorem
+    # may assume it only over translations that all record the opt-in.
+    for premise, admission in config.get("admission_only", {}).items():
+        if premise in via and (gate or not generated or not all(
+                premise in profile_premises(config, repo.files[rel])[0] for rel in generated)):
+            raise ValueError(f"{theorem.file.rel}: {theorem.name} assumes {premise} without a translation "
+                             f"that records the admission {admission}")
+    targets = {recorded_target(repo.files[rel].header) for rel in generated} | ({None} if gate else set())
     if binding is not None:
-        binding["targets"] = ({recorded_target(repo.files[rel].header) for rel in generated}
-                              | ({None} if gate else set()))
-        binding["premises"] = set(close(config, {p: [] for p in via}))
+        binding["targets"] = targets
+        binding["premises"] = set(close(config, {p: [] for p in via}, targets))
     for extra in (import_via, fallback_via):
         for premise, reasons in extra.items():
             via.setdefault(premise, []).extend(reasons)
-    return close(config, via)
+    return close(config, via, targets)
 
 
 def premise_key(pid: str) -> tuple:
@@ -1048,9 +1091,12 @@ def render_index(entries: list[dict], premises: dict) -> str:
              "premise was derived. This index covers the committed generated modules.", "",
              f"{len(entries)} theorems in {len({e['file'] for e in entries})} files.", "",
              "| Premise | Theorems | Title |", "|---|---|---|"]
-    for pid in sorted(premises, key=premise_key):
+    # A premise stated per architecture has a row for each architecture that a theorem relies on.
+    scoped = {p for e in entries for p in e["premises"]} - set(premises)
+    split = {base_id(p) for p in scoped}
+    for pid in sorted((set(premises) - split) | {p for p in scoped if base_id(p) in premises}, key=premise_key):
         count = sum(pid in e["premises"] for e in entries)
-        lines.append(f"| [{pid}](premises.md#{pid.lower()}) | {count} | {premises[pid]['title']} |")
+        lines.append(f"| [{pid}](premises.md#{base_id(pid).lower()}) | {count} | {premises[base_id(pid)]['title']} |")
     current = None
     for entry in entries:
         if entry["file"] != current:
@@ -1178,8 +1224,8 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     errors += register_errors(root, premises)
     referenced = set()
     for where, pid in config_ids(config):
-        referenced.add(pid)
-        if pid not in premises:
+        referenced.add(base_id(pid))
+        if base_id(pid) not in premises:
             errors.append(f"{CONFIG}: {where} uses undefined premise {pid}")
     for report, ids in reports.items():
         referenced.update(ids)
@@ -1194,13 +1240,14 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
     entries, index_errors = build_index(repo)
     errors += index_errors
     errors += memory_model_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
+    errors += architecture_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += fairness_errors(config, repo)
     errors += target_binding_errors(config, entries, lambda e: f"{e['file']}: {e['theorem']}")
     errors += target_record_errors(config, root)
     errors += memory_model_record_errors(config, reports, root)
     for entry in entries:
         for pid in entry["premises"]:
-            if pid not in premises:
+            if base_id(pid) not in premises:
                 errors.append(f"{entry['file']}: {entry['theorem']} uses undefined premise {pid}")
     if not entries:
         errors.append("no theorems found; nothing was indexed")
@@ -1339,7 +1386,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             profile, reason = profiles[module]
             for premise in [*config["generated_premises"], *profile]:
                 via.setdefault(premise, []).append(f"generated {module} ({reason})")
-        via = close(config, via)
+        via = close(config, via, {targets[module] for module in generated})
         entry = {"name": theorem["name"], "module": theorem["module"],
                  "premises": sorted(via, key=premise_key)}
         reasons[theorem["name"]] = via
@@ -1348,6 +1395,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             "premises": entry["premises"], "targets": {targets[module] for module in generated}}})
     errors += markers.errors
     errors += memory_model_errors(config, theorems, lambda t: t["name"])
+    errors += architecture_errors(config, theorems, lambda t: t["name"])
     errors += target_binding_errors(config, bound, lambda t: t["name"])
     return {"schema_version": 1, "status": "fail" if errors else "pass",
             "theorem_count": len(theorems), "runtime_theorems_skipped": skipped,

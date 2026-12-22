@@ -129,7 +129,7 @@ def lean_case(name):
         nonzero = claims.check_goal({'theorem': 'AuditClaims.asm_divmod_nonzero', 'strength': strength,
                                      'domain': 'scoped: b != 0'}, THEOREMS, definition=definition, heads=HEADS,
                                     generated=claims.generated_definitions(NODES, {module}), nodes=NODES)
-        carried = nonzero['status'] == 'accepted' and 'ASM-07' in (nonzero['premises'] or ())
+        carried = nonzero['status'] == 'accepted' and 'ASM-07/x86_64' in (nonzero['premises'] or ())
         exposed = exposed or not carried
         detail += f'; nonzero: claims={nonzero["status"]} premises={nonzero["premises"]} ({nonzero["reason"]})'
     return exposed, detail

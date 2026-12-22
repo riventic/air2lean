@@ -157,7 +157,7 @@ theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadR
         (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_of_eq hsz.symm) hclk,
       fun Wd hWd => by
         obtain ⟨hok, rY, e, hY⟩ := hW Wd hWd
-        exact ⟨(hfld hok).1, rY, e, hY⟩⟩,
+        exact ⟨(hfld hok).1.anti (FCond.Live.of_upd fun _ _ => by rw [hl]; nofun), rY, e, hY⟩⟩,
       hS.keep (G' := upd G t g) (hup S.ph sph) (hup C.ph cph) hpv
         (fun u hp => by
           by_cases e : u = t
@@ -182,10 +182,10 @@ theorem thread {t c : ThreadId} {g : γ} {cs : Array VClock} {ts : Array ThreadR
       by_cases e : u = t
       · rw [e, upd_self]; rcases hmg with h | h <;> rw [h] <;> exact ⟨nofun, nofun⟩
       · rw [upd_ne _ _ e] at hr ⊢; exact hu.rdm u hr
-    mal := fun u ha => by
+    mal := fun u hr ha => by
       by_cases e : u = t
       · rw [e, upd_self] at ha; rcases hmg with h | h <;> rw [h] at ha <;> cases ha
-      · rw [upd_ne _ _ e] at ha ⊢; exact hu.mal u ha }
+      · rw [upd_ne _ _ e] at hr ha ⊢; exact hu.mal u hr ha }
 
 /-- **The end of a thread keeps the base**: thread `t`, out of both mutexes' code, goes to `gone`
 at them (or stays `out`: `main` before its joins), keeping its places in the rwlock's, the
@@ -255,10 +255,10 @@ theorem inv_ghost {t : ThreadId} {g : γ}
 at the base, `Base.join`): for every protocol whose invariant is the two-lock product at the base.
 Thread `t`, out of both mutexes' code, joins `u`, which ended (`gone` at both mutexes) out of the
 rwlock's code; `t` stays `out`, holds nothing, keeps its places in the rwlock's, the condition's
-and the semaphore's code, and its part takes `u`'s without gathering a read share (`hgat`:
-`FLock.Inv.own_unshared` for an ended thread whose part holds none). The program gives its
-threads' fact at the new client parts and thread table (`hT`) and that the resource stays at the
-new client parts (`hRk`). -/
+and the semaphore's code, its part takes `u`'s, and it owns what it gathers (`hgat`: with
+`Mem.OwnsGather.none`, `FLock.Inv.own_unshared` for an ended thread whose part holds no read
+share). The program gives its threads' fact at the new client parts and thread table (`hT`) and
+that the resource stays at the new client parts (`hRk`). -/
 theorem inv_join {m' : Mem} {t u : ThreadId} {g : γ}
     (hi : ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m)
     (hut : u ≠ t) (hu0 : u ≠ 0)
@@ -269,7 +269,7 @@ theorem inv_join {m' : Mem} {t u : ThreadId} {g : γ}
     (hpart : M.part g = rsum (M.part (G t)) (M.own G m u))
     (hmg : M.ph g = .out) (hmh : M.held g = rnil) (hlg : L.ph g = .out) (hlh : L.held g = rnil)
     (hRk : ∀ r, W.R (W.xs G) r → W.R (W.xs (upd G t g)) r)
-    (hgat : ∀ l, (M.own G m t).shared l = none ∨ (M.own G m u).shared l = none)
+    (hgat : m'.OwnsGather t (M.own G m t) (M.own G m u))
     (hT : E.T (W.xs (upd G t g)) m'.threads) :
     ∃ rX, M.Inv (upd G t g) rX m' ∧ FLock.Pair.U L (W.Base E Sz K) (upd G t g) rX m' := by
   obtain ⟨rX, hM, hU⟩ := hi
@@ -289,8 +289,8 @@ every protocol whose invariant is the two-lock product at the base and whose end
 out of both mutexes' code. After the join the invariant holds at every ghost value `g` of `t` that
 is `out` at both mutexes, holds nothing, keeps `g₀`'s places in the rwlock's, the condition's and
 the semaphore's code and takes `u`'s part, when the program gives what is its own: the resource at
-the new client parts, no gathered read share, and its threads' fact. The strict-mode facts of the
-join (`hstrict`: the ranks, the handle, that the join runs) are the program's. -/
+the new client parts, the ownership of what `t` gathers, and its threads' fact. The strict-mode
+facts of the join (`hstrict`: the ranks, the handle, that the join runs) are the program's. -/
 theorem wp_join {Tgt σ : Type} {P : Proto Tgt γ} {s : σ} {t u : ThreadId} {g₀ : γ} {n : Nat}
     (inv : ∀ G m, P.inv G m ↔ ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m)
     (finM : ∀ g, P.fin g → M.ph g = .gone) (finL : ∀ g, P.fin g → L.ph g = .gone)
@@ -307,7 +307,7 @@ theorem wp_join {Tgt σ : Type} {P : Proto Tgt γ} {s : σ} {t u : ThreadId} {g�
       (∀ g, W.place.ph g = W.place.ph g₀ → M.part g = rsum (M.part g₀) (M.own G₁ m₁ u) →
         M.ph g = .out → M.held g = rnil → L.ph g = .out → L.held g = rnil →
         (∀ r, W.R (W.xs G₁) r → W.R (W.xs (upd G₁ t g)) r) →
-        (∀ l, (M.own G₁ m₁ t).shared l = none ∨ (M.own G₁ m₁ u).shared l = none) →
+        m'.OwnsGather t (M.own G₁ m₁ t) (M.own G₁ m₁ u) →
         E.T (W.xs (upd G₁ t g)) m'.threads → P.inv (upd G₁ t g) m') →
       Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :

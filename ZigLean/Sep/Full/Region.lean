@@ -471,6 +471,28 @@ of any width (`memsetOf`); `memsetRegion` is the 64-bit instance. -/
       (fun _ => up (regionIn p A S K a (memsetBytes n.toNat v))) :=
   memsetRegionOf hn hal
 
+/-- **`@memset`** of all of the owned bytes at `p`, of any block but a `const` global's: the
+bytes that a contract hands over as bytes, not as a region (the slice of a fill function,
+`randomFillPre`). The count is a `usize` of any width; `memset_bytesAt_all` is the 64-bit
+instance. -/
+@[fsym] theorem memsetOf_bytesAt_all {T : Type} [Enc T] [LawfulEnc T] {w : Nat} {n : BitVec w}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size)
+    (ha : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.memsetOf al p n v)
+      (fun _ => up (bytesAt p A S K (memsetBytes n.toNat v))) := by
+  have hsz : (memsetBytes n.toNat v).size = n.toNat * Enc.size T := by
+    cases v <;> simp [memsetBytes, LawfulEnc.size_encode]
+  have t := memsetOf_bytesAt (q := p) (k := 0) (A := A) (S := S) (K := K) (bs := bs)
+    (n := n) (v := v) hsz (by omega) (by simpa using ha) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all (hsz.trans hn)] using t
+
+@[fsym] theorem memset_bytesAt_all {T : Type} [Enc T] [LawfulEnc T] {n : BitVec 64}
+    {v : Option T} {al : Nat} (hn : n.toNat * Enc.size T = bs.size)
+    (ha : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.memset al p n v)
+      (fun _ => up (bytesAt p A S K (memsetBytes n.toNat v))) :=
+  memsetOf_bytesAt_all hn ha hK
+
 /-- **`@memset(region, undefined)`** of all `n` bytes of a region: the region's bytes become
 undefined (the `@memset` of `allocBytesWithAlignment` and of `free`). The count is a `usize` of
 any width; `memsetUndef` is the 64-bit instance. -/
@@ -794,7 +816,7 @@ facts about the one value:
   region holds the bytes afterwards, whatever they are (as `Auto.storeEnc_region` at a region's
   start);
 * a **load** of bytes a store wrote needs that this value reads back (`regionLoadEnc`,
-  `regionLoadAddEnc`).
+  `regionLoadAddEnc`, `regionLoadEnc0` at the region's start).
 
 Both facts hold for every value of a `LawfulEnc` type, so these rules and the ones above give the
 same triple where both apply. For an item type without a `LawfulEnc` instance the rules above
@@ -820,6 +842,24 @@ out of the region as a region of its own. -/
       (fun _ => up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) :=
     region_of' fun hA hK => store_bytesAt v (by rw [hsz]; exact hpos)
       (by rw [hsz]; simpa using ho) (mod_add_dvd hA hal (Nat.dvd_zero al)) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-- **Load an item a store wrote** at the start of a region (its own pointer), for a value `v`
+that reads back from its bytes (`hdec`): its value (`regionStoreEnc0`'s store read back). Declared
+before `regionLoadAddEnc`, so a load through `p.add k` takes that rule first, as a store does. -/
+@[fsym] theorem regionLoadEnc0 {T : Type} [Enc T] {al : Nat} {v : T}
+    (hsz : (Enc.encode v).size = Enc.size T) (hdec : Enc.decode (Enc.encode v) = pure v)
+    (hpos : 0 < Enc.size T) (ho : Enc.size T ≤ bs.size) (hal : al ∣ a) :
+    FTotalTriple (up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) (Zig.load T al p)
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+  have hs : (writeBytes bs 0 (Enc.encode v)).size = bs.size := writeBytes_size _ _ _ (by omega)
+  have t : FTotalTriple (up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v))))
+      (Zig.load T al (p.add ((0 : Nat) : Int)))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a (writeBytes bs 0 (Enc.encode v)))) := by
+    refine region_of fun hA _ => load_bytesAt hpos (by omega) (mod_add_dvd hA hal (Nat.dvd_zero al)) ?_
+    have e := extract_writeBytes bs 0 (Enc.encode v) (by omega)
+    rw [hsz] at e
+    rw [e]; exact hdec
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
 
 /-- **Store an item** `v` of any encoding at the byte offset `k` of a region (a pointer formed

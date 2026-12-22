@@ -3,7 +3,7 @@ import ZigLean.Isa.X86Placement
 /-!
 # The footprint check's rules are needed (A02, ASM-07 item 4)
 
-`Zig.Isa.X86.Block.check_placement` proves that a block which passes `Block.check` computes the
+`Zig.Isa.Block.check_placement` proves that a block which passes `Block.check` computes the
 same under every admissible placement. Each mutant below is the check without one of its rules.
 For each, the kernel checks a block that
 
@@ -36,13 +36,14 @@ shares one register between its input and its output.
 
 namespace AsmPlacement
 
+open Zig.Isa hiding Block Fault
 open Zig.Isa.X86
 
 /-- The machine state with `v` in the register `r` and 0 elsewhere. -/
-def only (r : Fin 16) (v : BitVec 64) : State := fun l => if l = .reg r then v else 0
+def only (r : Fin 16) (v : BitVec 64) : State Reg := fun l => if l = .reg r then v else 0
 
 /-- The outputs of the placed block on the machine, from `p0`. -/
-def machine (P : Placement) (b : Block) (p0 : State) (k : Nat) : Option (BitVec 64) :=
+def machine (P : Placement Reg) (b : Block) (p0 : State Reg) (k : Nat) : Option (BitVec 64) :=
   (P.exec b p0).map (P.out b · k)
 
 /-! ## `"stale-read-unchecked"` -/
@@ -54,7 +55,7 @@ def staleRead : Block where
   outputs := [(.vreg 0, .w64)]
 
 /-- Both operands in `rax`. -/
-def shared : Placement := ⟨fun _ => 0, fun _ => []⟩
+def shared : Placement Reg := ⟨fun _ => 0, fun _ => []⟩
 
 theorem staleRead_rejected : staleRead.check = some (.staleRead 1 (.vreg 1)) := by decide
 
@@ -79,7 +80,7 @@ def staleAddress : Block where
   outputs := [(.vreg 0, .w64), (.mem 1, .w64)]
 
 /-- `ret` in `rax`, `x` in `rcx`, the address of `m` in `rax`. -/
-def addressInOutput : Placement := ⟨fun k => if k = 0 then 0 else 1, fun _ => [0]⟩
+def addressInOutput : Placement Reg := ⟨fun k => if k = 0 then 0 else 1, fun _ => [0]⟩
 
 theorem staleAddress_rejected : staleAddress.check = some (.staleAddress 1 (.mem 1)) := by decide
 
@@ -105,7 +106,7 @@ def undefinedRead : Block where
   outputs := [(.vreg 0, .w64)]
 
 /-- `ret` in `rax`, `x` in `rcx`: no register is shared. -/
-def apart : Placement := ⟨fun k => if k = 0 then 0 else 1, fun _ => []⟩
+def apart : Placement Reg := ⟨fun k => if k = 0 then 0 else 1, fun _ => []⟩
 
 theorem undefinedRead_rejected : undefinedRead.check = some (.undefinedRead 0 (.vreg 1)) := by
   decide
@@ -152,7 +153,7 @@ theorem undeclaredWrite_differs :
 /-! ## `"mem-width-unchecked"` -/
 
 /-- The machine state with `v` in the memory operand `k` and 0 elsewhere. -/
-def onlyMem (k : Nat) (v : BitVec 64) : State := fun l => if l = .mem k then v else 0
+def onlyMem (k : Nat) (v : BitVec 64) : State Reg := fun l => if l = .mem k then v else 0
 
 /-- `movq %[x], %[ret]` with a 32-bit `[x] "m"`: the instruction reads 8 bytes at the operand. -/
 def memWidth : Block where
@@ -215,7 +216,7 @@ theorem lzcnt_admissible : shared.Admissible lzcnt := by
 
 /-- The theorem's hypotheses are satisfiable with both operands in one register, and its
 conclusion is what the machine computes: `lzcnt(1) = 63`. -/
-theorem lzcnt_shared (x : BitVec 64) (p0 : State) (h : p0 (.reg 0) = x) :
+theorem lzcnt_shared (x : BitVec 64) (p0 : State Reg) (h : p0 (.reg 0) = x) :
     ∃ p, shared.exec lzcnt p0 = some p ∧
       shared.out lzcnt p 0 = lzcnt.out [x] 0 := by
   have hentry : shared.Entry lzcnt [x] p0 := by

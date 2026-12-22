@@ -184,8 +184,56 @@ def vecTypes : Array Ty := #[
   .vector 4 tU32, .vector 2 tU8, .vector 4 tU7, .ptr "one" false tV4U7, .vector 3 tU8,
   .ptr "one" false tV3U8s, .vector 4 tU7, .ptr "one" false tV4U7x, .vector 2 tF32, .vector 4 tL]
 
+def tPEU : TyId := 85
+def tPSet : TyId := 86
+def tOptE : TyId := 87
+def tPOptE : TyId := 88
+def tAny : TyId := 89
+def tAnyU : TyId := 90
+def tPAnyU : TyId := 91
+def tEUV : TyId := 92
+def tPEUV : TyId := 93
+def tEU32 : TyId := 94
+def tPEU32 : TyId := 95
+def tBox : TyId := 96
+def tPBox : TyId := 97
+def tEUBad : TyId := 98
+def tPEUBad : TyId := 99
+def tPOptEE : TyId := 100
+def tPAny : TyId := 101
+
+/-- The error types in memory, `E = error{A, B}`: `*E!u8` (the code first), `*E`, `?E`, `anyerror`,
+`anyerror!u8`, `E!void`, `E!u32` (the payload first), the struct `Box { e: E, u: E!u8 }`, and an
+`E!i8` whose layout in the export is not the model's. -/
+def errTypes : Array Ty := #[
+  .ptr "one" false tEU, .ptr "one" false tSet, .optional tSet, .ptr "one" false tOptE,
+  .errorSet none, .errorUnion tAny tU8, .ptr "one" false tAnyU, .errorUnion tSet tVoid,
+  .ptr "one" false tEUV, .errorUnion tSet tU32, .ptr "one" false tEU32,
+  .struct "Box" "auto" #[("e", tSet), ("u", tEU)], .ptr "one" false tBox, .errorUnion tSet tI8,
+  .ptr "one" false tEUBad, .ptr "one" false tPSet, .ptr "one" false tAny]
+
+def tU0 : TyId := 102
+def tPU0 : TyId := 103
+def tPVoid : TyId := 104
+def tArrU0 : TyId := 105
+def tPArrU0 : TyId := 106
+def tOne : TyId := 107
+def tPOne : TyId := 108
+def tNone : TyId := 109
+def tPNone : TyId := 110
+def tTupZ : TyId := 111
+def tPTupZ : TyId := 112
+
+/-- The types without bits: `u0`, `[2]u0`, `One = enum(u0) { only }`, `None = enum(u0) {}` (no value)
+and the tuple `{ void, u0 }`, with their pointers and `*void`. -/
+def unitTypes : Array Ty := #[
+  .int false 0, .ptr "one" false tU0, .ptr "one" false tVoid, .array 2 tU0 false,
+  .ptr "one" false tArrU0, .enum "One" tU0 true #[("only", 0)], .ptr "one" false tOne,
+  .enum "None" tU0 true #[], .ptr "one" false tNone, .tuple #[tVoid, tU0], .ptr "one" false tTupZ]
+
 def types : Array Ty :=
-  baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes
+  baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
+    errTypes ++ unitTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -235,8 +283,22 @@ def vecLayouts : Array Layout := #[
   { size := some 4, align := some 4 }, ptrLayout 1, { size := some 8, align := some 8 },
   { size := some 4, align := some 4 }]
 
+def errLayouts : Array Layout := #[
+  ptrLayout 2, ptrLayout 2, { size := some 2, align := some 2 }, ptrLayout 2,
+  { size := some 2, align := some 2 }, { size := some 4, align := some 2 }, ptrLayout 2,
+  { size := some 2, align := some 2 }, ptrLayout 2, { size := some 8, align := some 4 }, ptrLayout 4,
+  { size := some 6, align := some 2, offsets := #[0, 2] }, ptrLayout 2,
+  { size := some 6, align := some 2 }, ptrLayout 2, ptrLayout 8, ptrLayout 2]
+
+def unitLayout : Layout := { size := some 0, align := some 1 }
+
+def unitLayouts : Array Layout := #[
+  unitLayout, ptrLayout 1, ptrLayout 1, unitLayout, ptrLayout 1, unitLayout, ptrLayout 1,
+  unitLayout, ptrLayout 1, { unitLayout with offsets := #[0, 0] }, ptrLayout 1]
+
 def layouts : Array Layout :=
-  baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts
+  baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
+    errLayouts ++ unitLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -620,6 +682,11 @@ def paddedByte (d : Dialect) : Func :=
 
 def llvm (v : ZigVersion) : Dialect := { Dialect.ofVersion v with backend := Target.llvmBackend }
 
+/-- The byte of a stored `bool`, read as a `u8`: `store i1` up to Zig 0.16 defines bit 0 only. -/
+def boolByte (d : Dialect) : Func :=
+  { fn #[tBool] #[⟨1, tPBool, .alloc⟩, ⟨2, tPBool, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+      ⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4, ret 6 (.inst 5)] with dialect := d }
+
 def s7 : Value := .ofList [.int false 7 127]
 
 def aggChecks : List Check := [
@@ -692,6 +759,8 @@ def aggChecks : List Check := [
   good "mem.agg.nested" (roundTrip tN tPN) [nest] nest,
   good "mem.agg.nested.field" (aggLocal tN tPN #[store 3 2 (.inst 0), ⟨4, tPBool, .fieldPtr (.inst 2) 1⟩,
     load 5 tBool 4, ret 6 (.inst 5)]) [nest] (.bool true),
+  good "mem.bool.byte.extended" (boolByte (llvm .v0_17_1)) [.bool true] (u8 1),
+  bad "mem.bool.byte.loose" (boolByte (llvm .v0_16_0)) [.bool true] .unspecified,
   good "mem.agg.tuple" (roundTrip tTup tPTup) [two (u8 7) (.bool true)] (two (u8 7) (.bool true)),
   good "mem.agg.array" (roundTrip tArrP tPArrP) [two (pair 1 2) (pair 3 4)] (two (pair 1 2) (pair 3 4)),
   good "mem.agg.array.item" (aggLocal tArrP tPArrP #[store 3 2 (.inst 0),
@@ -733,6 +802,8 @@ def aggChecks : List Check := [
 
 def retLoad (id : InstId) (p : InstId) : Inst := ⟨id, tNoret, .retLoad (.inst p)⟩
 
+def u0 : Value := .int false 0 0
+
 /-- `return .{ .x = 7, .y = 9 }` as Sema emits it: the fields stored through field pointers of the
 return pointer (so it is a block), then `ret_load`. `both`: `y` is stored too. -/
 def retFields (both : Bool) : Func :=
@@ -761,10 +832,18 @@ def retLoadChecks : List Check := [
   good "ret.load.exit" (cellLocal #[store 2 1 (.inst 0), ⟨3, tU8, .block #[retLoad 4 1]⟩,
     ret 5 (cU8 9)]) [u8 7] (u8 7),
   -- A backend returns a result without bits without a load (the return pointer of
-  -- `fn f() struct {} { return .{}; }` is never stored to): no meaning here.
-  stuckOn "ret.load.bitless.cell" (fn #[] #[⟨0, tPE, .alloc⟩, retLoad 1 0]) [],
-  stuckOn "ret.load.bitless.block" (fn #[] #[⟨0, tPE, .alloc⟩, ⟨1, tPE, .bitcast false (.inst 0)⟩,
-    retLoad 2 1]) [],
+  -- `fn f() struct {} { return .{}; }` is never stored to): the type's one value, from an undefined
+  -- local, an undefined block and a pointer that no block backs.
+  good "ret.load.bitless.cell" (fn #[] #[⟨0, tPE, .alloc⟩, retLoad 1 0]) [] .aggNil,
+  good "ret.load.bitless.block" (fn #[] #[⟨0, tPE, .alloc⟩, ⟨1, tPE, .bitcast false (.inst 0)⟩,
+    retLoad 2 1]) [] .aggNil,
+  good "ret.load.bitless.null" (fn #[tPVoid] #[retLoad 1 0]) [.ptr Zig.Ptr.null] .void,
+  good "ret.load.bitless.int" (fn #[] #[⟨0, tPU0, .alloc⟩, retLoad 1 0]) [] u0,
+  good "ret.load.bitless.enum" (fn #[] #[⟨0, tPOne, .alloc⟩, retLoad 1 0]) [] u0,
+  good "ret.load.bitless.array" (fn #[] #[⟨0, tPArrU0, .alloc⟩, retLoad 1 0]) [] (two u0 u0),
+  good "ret.load.bitless.tuple" (fn #[] #[⟨0, tPTupZ, .alloc⟩, retLoad 1 0]) [] (two .void u0),
+  -- An exhaustive enum without a field has no value.
+  stuckOn "ret.load.bitless.none" (fn #[] #[⟨0, tPNone, .alloc⟩, retLoad 1 0]) [],
   -- Nor has a pointee whose size the export does not give.
   stuckOn "ret.load.layout" { cellLocal #[store 2 1 (.inst 0), retLoad 3 1] with
     layouts := layouts.set! tU8 {} } [u8 7],
@@ -1871,6 +1950,119 @@ def optPtrChecks : List Check := [
     ⟨4, tPU8, .optPayloadPtr true (.inst 3)⟩, store 5 4 (cU8 9), load 6 tOpt 3, ret 7 (.inst 6)]) []
     (.optSome (u8 9))]
 
+/-! ## Errors and error unions in memory
+
+`E = error{A, B}` with 16-bit codes. An error code has no integer value in the model (its bytes are
+the name's fragments), so a byte read of a code is `.unspecified`. -/
+
+/-- Store the argument (type `t`, pointer type `pt`) in a block (instruction 2 is its address), then
+`rest` (ids from 4). -/
+def errLocal (t pt : TyId) (rest : Array Inst) : Func := aggLocal t pt (#[store 3 2 (.inst 0)] ++ rest)
+
+/-- The same block with only its payload stored: byte `off`, of type `pay` (pointer type `ppay`), and
+an undefined error code. -/
+def errPayloadOnly (pt ppay : TyId) (off : Int) (v : Val) (rest : Array Inst) : Func :=
+  fn #[] (#[⟨1, pt, .alloc⟩, ⟨2, pt, .bitcast false (.inst 1)⟩, ⟨3, tMany, .bitcast false (.inst 2)⟩,
+    ⟨4, tMany, .ptrAdd false (.inst 3) (cIdx off)⟩, ⟨5, ppay, .bitcast true (.inst 4)⟩, store 6 5 v] ++ rest)
+
+/-- `try p` of the pointer 2: the payload pointer's byte, or 99 from the error body. -/
+def tryPtr (id : InstId) : Array Inst :=
+  #[⟨id, tPU8, .tryPtr (.inst 2) #[ret (id + 1) (cU8 99)]⟩, load (id + 2) tU8 id, ret (id + 3) (.inst (id + 2))]
+
+/-- An error width with padding bits (10 bits, two bytes) under the LLVM backend of version `v`. -/
+def paddedErr (v : ZigVersion) (f : Func) : Func := { f with dialect := { llvm v with errorSetBits := 10 } }
+
+def errMemChecks : List Check := [
+  good "mem.err.ok" (roundTrip tEU tPEU) [.errOk (u8 7)] (.errOk (u8 7)),
+  good "mem.err.err" (roundTrip tEU tPEU) [.errErr "B"] (.errErr "B"),
+  good "mem.err.any" (roundTrip tAnyU tPAnyU) [.errErr "Other"] (.errErr "Other"),
+  good "mem.err.void" (roundTrip tEUV tPEUV) [.errOk .void] (.errOk .void),
+  good "mem.err.void.err" (roundTrip tEUV tPEUV) [.errErr "A"] (.errErr "A"),
+  good "mem.err.payload.first" (roundTrip tEU32 tPEU32) [.errOk (u32 9)] (.errOk (u32 9)),
+  bad "mem.err.undefined" (aggLocal tEU tPEU #[load 3 tEU 2, ret 4 (.inst 3)]) [.errErr "A"] .unspecified,
+  -- The payload of `E!u8` comes after the code (byte 2), that of `E!u32` before it.
+  good "mem.err.payload.offset" (errLocal tEU tPEU #[⟨4, tMany, .bitcast false (.inst 2)⟩,
+    ⟨5, tU8, .ptrElemVal (.inst 4) (cIdx 2)⟩, ret 6 (.inst 5)]) [.errOk (u8 7)] (u8 7),
+  -- The code of no error is 0; an error's code is a number the model does not know.
+  good "mem.err.code.zero" (errLocal tEU tPEU #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [.errOk (u8 7)] (u8 0),
+  bad "mem.err.code.byte" (errLocal tEU tPEU #[⟨4, tPU8, .bitcast false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [.errErr "A"] .unspecified,
+  good "mem.errset" (roundTrip tSet tPSet) [.errName "A"] (.errName "A"),
+  -- `anyerror` has no dictionary on its own, an error union whose layout is not the export's none.
+  stuckOn "mem.errset.any" (roundTrip tAny tPAny) [.errName "A"],
+  stuckOn "mem.err.layout" (roundTrip tEUBad tPEUBad) [.errErr "A"],
+  good "mem.err.struct" (roundTrip tBox tPBox) [two (.errName "A") (.errErr "B")]
+    (two (.errName "A") (.errErr "B")),
+  good "mem.err.agg.const" (aggLocal tU8 tPBox #[store 3 2 (.agg tBox #[.err tSet "A", .errUnionOk tEU (cU8 7)]),
+    load 4 tBox 2, ret 5 (.inst 4)]) [u8 0] (two (.errName "A") (.errOk (u8 7))),
+  good "mem.err.agg.const.err" (aggLocal tU8 tPBox
+    #[store 3 2 (.agg tBox #[.err tSet "A", .errUnionErr tEU "B"]), load 4 tBox 2, ret 5 (.inst 4)]) [u8 0]
+    (two (.errName "A") (.errErr "B")),
+  stuckOn "mem.err.agg.const.unknown" (fn #[] #[ret 0 (.agg tBox #[.err tSet "A", .errUnionErr tEU "Z"])]) [],
+  -- Reading the code of `anyerror`'s "Other" as an `E!u8`: outside the declared set.
+  bad "mem.err.outside" (errLocal tAnyU tPAnyU #[⟨4, tPEU, .bitcast false (.inst 2)⟩, load 5 tEU 4,
+    ret 6 (.inst 5)]) [.errErr "Other"] .unspecified,
+  -- `is_err_ptr` and the unwraps read only the code.
+  good "err.ptr.iserr.err" (errLocal tEU tPEU #[⟨4, tBool, .isErrPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errErr "A"] (.bool true),
+  good "err.ptr.iserr.ok" (errLocal tEU tPEU #[⟨4, tBool, .isErrPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errOk (u8 7)] (.bool false),
+  good "err.ptr.isnonerr" (errLocal tEU tPEU #[⟨4, tBool, .isErrPtr false (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errErr "A"] (.bool false),
+  good "err.ptr.iserr.any" (errLocal tAnyU tPAnyU #[⟨4, tBool, .isErrPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errErr "Other"] (.bool true),
+  bad "err.ptr.iserr.undefined" (aggLocal tEU tPEU #[⟨3, tBool, .isErrPtr true (.inst 2)⟩, ret 4 (.inst 3)])
+    [.errErr "A"] .unspecified,
+  bad "err.ptr.iserr.outside" (errLocal tAnyU tPAnyU #[⟨4, tPEU, .bitcast false (.inst 2)⟩,
+    ⟨5, tBool, .isErrPtr true (.inst 4)⟩, ret 6 (.inst 5)]) [.errErr "Other"] .unspecified,
+  good "err.ptr.code" (errLocal tEU tPEU #[⟨4, tSet, .errCodePtr (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errErr "B"] (.errName "B"),
+  bad "err.ptr.code.ok" (errLocal tEU tPEU #[⟨4, tSet, .errCodePtr (.inst 2)⟩, ret 5 (.inst 4)])
+    [.errOk (u8 7)] .unspecified,
+  bad "err.ptr.code.outside" (errLocal tAnyU tPAnyU #[⟨4, tPEU, .bitcast false (.inst 2)⟩,
+    ⟨5, tSet, .errCodePtr (.inst 4)⟩, ret 6 (.inst 5)]) [.errErr "Other"] .unspecified,
+  good "err.ptr.payload" (errLocal tEU tPEU #[⟨4, tPU8, .errPayloadPtr false (.inst 2)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [.errOk (u8 7)] (u8 7),
+  good "err.ptr.payload.first" (errLocal tEU32 tPEU32 #[⟨4, tPU32, .errPayloadPtr false (.inst 2)⟩,
+    load 5 tU32 4, ret 6 (.inst 5)]) [.errOk (u32 9)] (u32 9),
+  stuckOn "err.ptr.payload.type" (errLocal tEU tPEU #[⟨4, tU8, .errPayloadPtr false (.inst 2)⟩, ret 5 (cU8 0)])
+    [.errOk (u8 7)],
+  -- `errunion_payload_ptr_set` clears the code: the payload stored through it makes `E!u8` a value.
+  good "err.ptr.payload.set" (errLocal tEU tPEU #[⟨4, tPU8, .errPayloadPtr true (.inst 2)⟩, store 5 4 (cU8 9),
+    load 6 tEU 2, ret 7 (.inst 6)]) [.errErr "A"] (.errOk (u8 9)),
+  good "err.ptr.payload.keeps" (errLocal tEU tPEU #[⟨4, tPU8, .errPayloadPtr false (.inst 2)⟩,
+    store 5 4 (cU8 9), load 6 tEU 2, ret 7 (.inst 6)]) [.errErr "A"] (.errErr "A"),
+  -- `try_ptr`: the payload's address, or the error body.
+  good "err.ptr.try.ok" (errLocal tEU tPEU (tryPtr 4)) [.errOk (u8 7)] (u8 7),
+  good "err.ptr.try.err" (errLocal tEU tPEU (tryPtr 4)) [.errErr "A"] (u8 99),
+  good "err.ptr.try.any" (errLocal tAnyU tPAnyU (tryPtr 4)) [.errErr "Other"] (u8 99),
+  bad "err.ptr.try.undefined" (errPayloadOnly tPEU tPU8 2 (cU8 7) (tryPtr 7)) [] .unspecified,
+  -- `?E` is the code alone: 0 is null. It has no flag byte.
+  good "mem.opterr.some" (roundTrip tOptE tPOptE) [.optSome (.errName "A")] (.optSome (.errName "A")),
+  good "mem.opterr.none" (roundTrip tOptE tPOptE) [.optNone] .optNone,
+  good "mem.opterr.isnull" (errLocal tOptE tPOptE #[⟨4, tBool, .isNullPtr true (.inst 2)⟩, ret 5 (.inst 4)])
+    [.optNone] (.bool true),
+  good "mem.opterr.isnull.some" (errLocal tOptE tPOptE #[⟨4, tBool, .isNullPtr true (.inst 2)⟩,
+    ret 5 (.inst 4)]) [.optSome (.errName "A")] (.bool false),
+  good "mem.opterr.set" (aggLocal tOptE tPOptE #[⟨3, tPSet, .optPayloadPtr true (.inst 2)⟩,
+    store 4 3 (.err tSet "B"), load 5 tOptE 2, ret 6 (.inst 5)]) [.optNone] (.optSome (.errName "B")),
+  -- Zig 0.17's LLVM backend with a padded error width: `?E` and `E!void` have no meaning, an `E!u8`
+  -- and 0.16's `?E` keep theirs.
+  stuckOn "mem.opterr.padded" (paddedErr .v0_17_1 (roundTrip tOptE tPOptE)) [.optNone],
+  stuckOn "mem.err.void.padded" (paddedErr .v0_17_1 (roundTrip tEUV tPEUV)) [.errErr "A"],
+  good "mem.err.padded" (paddedErr .v0_17_1 (roundTrip tEU tPEU)) [.errErr "A"] (.errErr "A"),
+  good "mem.opterr.padded.old" (paddedErr .v0_16_0 (roundTrip tOptE tPOptE)) [.optNone] .optNone,
+  -- A register local holds each of these types.
+  good "mem.err.cell" (fn #[tEU] #[⟨1, tPEU, .alloc⟩, store 2 1 (.inst 0), load 3 tEU 1, ret 4 (.inst 3)])
+    [.errErr "A"] (.errErr "A"),
+  good "mem.errset.cell" (fn #[tSet] #[⟨1, tPSet, .alloc⟩, store 2 1 (.inst 0), load 3 tSet 1,
+    ret 4 (.inst 3)]) [.errName "A"] (.errName "A"),
+  stuckOn "mem.errset.cell.type" (fn #[tAny] #[⟨1, tPSet, .alloc⟩, store 2 1 (.inst 0), load 3 tSet 1,
+    ret 4 (.inst 3)]) [.errName "Other"],
+  good "mem.opt.cell" (fn #[tOpt] #[⟨1, tPOpt, .alloc⟩, store 2 1 (.inst 0), load 3 tOpt 1, ret 4 (.inst 3)])
+    [.optSome (u8 7)] (.optSome (u8 7))]
+
 /-! ## Vectors: lane by lane, the vector arms, and vectors in memory -/
 
 def vU8 (xs : List Nat) : Value := .ofList (xs.map u8)
@@ -2050,6 +2242,14 @@ def globalChecks : List Check := [
   -- `undefined` is undefined bytes.
   globalCheck "global.undefined" #[gNamed "g" false tU8 (some (.undef tU8))]
     #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] (.err .unspecified),
+  -- An error union with an error and one with a payload.
+  globalCheck "global.err" #[gNamed "r" true tEU (some (.errUnionErr tEU "B"))]
+    #[⟨0, tEU, .load (gptr tPEU 0)⟩, ⟨1, tSet, .errCode (.inst 0)⟩, ret 2 (.inst 1)] (.val (.errName "B")),
+  globalCheck "global.err.ok" #[gNamed "r" true tEU (some (.errUnionOk tEU (cU8 7)))]
+    #[⟨0, tPU8, .errPayloadPtr false (gptr tPEU 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 7)),
+  -- Clearing the code of a read-only one is illegal behaviour.
+  globalCheck "global.err.set" #[gNamed "r" true tEU (some (.errUnionOk tEU (cU8 7)))]
+    #[⟨0, tPU8, .errPayloadPtr true (gptr tPEU 0)⟩, ret 1 (cU8 0)] (.err .illegal),
   -- A pointer and a slice in an initial value point into other globals' blocks.
   globalCheck "global.ptr.init" #[gNamed "g" false tU8 (some (cU8 5)), gNamed "p" true tPU8 (some (gptr tPU8 0))]
     #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
@@ -2099,7 +2299,7 @@ def globalChecks : List Check := [
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
-  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ vecChecks ++ globalChecks ++
+  addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that

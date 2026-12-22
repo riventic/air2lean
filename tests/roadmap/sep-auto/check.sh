@@ -10,24 +10,31 @@
 # arithmetic (Unify: a grant whose bytes changed, hypotheses up to arithmetic, a rule's binder
 # unified only by well-typed assignments) and the caller's
 # updates at returns (Updates: `fsym [u]` with `u : EUpd P Q`) and the fields of a stored struct
-# (Fields: `EncField`, whole and field access) and plain accesses of atomic words that keep
-# their tag (AtomicPlain) and accesses of a struct whose fields several parts own (Parts) and
-# thread steps by the sequential rules with the locality of their command (Threads) and views of
-# atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# (Fields: `EncField`, whole and field access) and of a stored tuple (Tuples: a tuple dictionary's
+# fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
+# of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
+# parts own (Parts) and thread steps by the sequential rules with the locality of their command
+# (Threads) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
-# cases) and a packed value's bits read back (Packed: derived `LawfulPacked` of packed structs of
-# bool, integer, enum, float and packed fields, a stored `fromInt`, a packed union fails closed) and a
+# cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
+# floats, both byte orders, the payload of an error union or optional as a cell of its own;
+# oversized, misaligned, padded, `bool` and pointer accesses rejected) and a packed value's bits
+# read back (Packed: derived `LawfulPacked` of packed structs of bool, integer, enum, float and
+# packed fields, a stored `fromInt`, a packed union fails closed) and a
 # thread's run in a protocol (WP: `MemM` segments with inferred posts, `main`'s start at its
 # spawn from the start facts and the facts of the steps' runs; WPMutex: the generated
 # `Io.Mutex` lock, unlock and lock loop against the lock rules, for every protocol with the
 # lock; WPHold: the lock holder's steps by `FLock.Fits.wp_hold` with the holder's next place, the
 # protocol's lemmas backwards and forwards; WPCond: the same condition signal contract outside
 # or holding the mutex, preserving both complete resource components; ReadRest: a reader's rest-read race premise can
-# hold while an unrelated live thread has not acquired the publication; WPOsFutex: the OS futex
+# hold while an unrelated live thread has not acquired the publication; WPRaw: raw steps over a
+# memory that the invariant describes, by the caller's equations, `∃` lemmas and run lemmas, with
+# cases that must stay open; WPOsFutex: the OS futex
 # rows of std's Thread.Futex at a lock's word, by the rows' rules and the lock's OS wait and wake
 # rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`) and total stack
 # pushes of a thread with a stack budget
-# (Stack: the token rules, a thread, the start, rejected pushes without room) and step ticks
+# (Stack: the token rules, a thread, the start, rejected pushes without room; Room: the stack
+# room of a contract in both stack modes and both logics, rejected needs above it) and step ticks
 # (Ticks: memory/concurrent loops, straight-line ticks, thread locality, WP segments, one credit)
 # and loops by their registered invariants (LoopInv: `@[fsym_inv]`, a wrong invariant rejected;
 # LoopCredits: the second invariant of a body for a walk that pays its steps with credits, a
@@ -39,6 +46,9 @@
 # and error outcomes (Errors: `FErrTriple` claims of a bounds check, a store into a `const`
 # global and a failing index check; a function that returns, a wrong error and a store into owned
 # bytes rejected).
+# and pure lemmas (PureLemmas: `@[fsym]` on a theorem that concludes a proposition, premises from
+# hypotheses, arithmetic and other lemmas; a false premise, too deep a nesting and an equation
+# rejected).
 # LedgerOpen holds the smallest goal of each open engine-ledger row as an expected failure.
 # Its large user is
 # the FixedBufferAllocator

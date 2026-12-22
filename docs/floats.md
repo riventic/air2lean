@@ -197,11 +197,12 @@ What each row computes in the model. Each "Equal to IEEE" and "Elsewhere" cell t
 
 Zig gives no accuracy guarantee for `@sin` and the other transcendental functions.
 The model declares each one as an `opaque` function per format and per profile key
-(`Zig.Float.libm libmImpl`). A proof cannot compute it or assume a property of it.
+(`Zig.Float.libm libmImpl`). A proof cannot compute it, and it learns about it only what a contract
+that it takes as a hypothesis says (below).
 The translator keys the routine by Zig version, target triple, ABI, CPU, features,
 build mode, backend, libc linkage and link mode. Distinct keys have unrelated functions.
-For instance, on Linux a build with libc can call glibc's routine while one without libc
-calls compiler_rt's. Older AIR without linkage facts must be re-exported for these calls.
+For instance, on macOS a 0.15.2 executable calls libSystem's routine and a 0.16.0 one
+compiler_rt's. Older AIR without linkage facts must be re-exported for these calls.
 The translator rejects dynamic linkage for these operations because no export field
 authenticates the loaded library. Static linkage in the profile describes the artifact
 being compiled. It does not certify the runtime of a program that later links that
@@ -211,6 +212,62 @@ See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets
 Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): in an optimized build LLVM folds a call whose operand it can propagate with the compiler host's libm, so one binary can give two results for one operand, while the opaque is one function of the profile. The same folding gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1).
 
 The differential test runs the real functions: `tests/diff/libm/` builds a static library that calls the compiler_rt functions (`sin`, `sinf`, `__sinh`, `__sinx`, `sinq`, …) by their Zig names, and the Lean side calls it through `@[extern]`. A plain `@sin` in that library would be a call to the symbol `sin`, which the linker of the Lean executable can bind to the system libm. On x86_64-linux the harness links no libc, so its `@sin` is compiler_rt's too. compiler_rt computes f80 and f128 transcendental functions in f64.
+
+### Contract of a transcendental function
+
+`ZigLean/Float/LibmContract.lean` states what a client may assume about a routine, as an open
+contract ([interfaces.md](interfaces.md)): `LibmContract op fmt f`. A proof takes
+`LibmContract .exp .f64 (Float.libm libmImpl .exp)` as a hypothesis and never learns which
+routine it gets. `LibmOp.Accepts x r` relates one operand to one result:
+
+| Part | Content |
+|---|---|
+| Special values | a NaN gives a NaN; the C Annex F results at `±inf` and `±0` |
+| Domain | a logarithm of a negative number is a NaN; inside the domain the result is a number |
+| Classification | `@sin`, `@cos`, `@tan` and the logarithms are finite at finite operands of the domain, except the pole at zero |
+| Error | the exponentials and logarithms are faithfully rounded: the result does not pass a float that a certificate puts on one side of the exact value |
+
+The certificates (`ZigLean/Float/Enclosure.lean`) are rational: `(1 + q/n)^n ≤ e^q ≤ (1 − q/n)^(−n)` for
+`n > |q|`, and integer powers of 2 and 10. `LibmOp.Ge.consistent` proves that no two contradict
+each other, and `LibmContract.exists` that every contract has an implementation, so the hypothesis is
+satisfiable. The contract has no error bound for `@sin`, `@cos` and `@tan`, and it never says that a
+function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
+function against it, for `f32` and `f64` at every version.
+
+**Which routine a program calls.** compiler_rt exports the names of all eight operations in every
+format, and Zig links it into every executable. Without libc its routine serves every call. With
+libc, the linker decides for `f32` and `f64`:
+
+| Executable linked by Zig, `f32`/`f64` | 0.14.1 | 0.15.2 | 0.16.0 | 0.17.1 |
+|---|---|---|---|---|
+| Linux without libc | compiler_rt | compiler_rt | compiler_rt | compiler_rt |
+| Linux with glibc | compiler_rt | compiler_rt | compiler_rt | compiler_rt |
+| Linux with musl | musl | musl; `@sin`, `@cos`, `@tan`: compiler_rt | compiler_rt | compiler_rt |
+| macOS | libSystem | libSystem | compiler_rt | compiler_rt |
+
+`tests/roadmap/libm-contract/native.json` records it: a program that runs compiler_rt's routines
+gives bit for bit the results of the program without libc. An object file or library that another
+linker puts into a program can bind the platform's routine at every version; no export field
+records that.
+
+**Who proves the contract.**
+
+- compiler_rt's routines are Zig code, so their translation can prove it. Nothing does yet: the
+  translated code cannot be bound to a program's call (register X01, two build profiles), so the
+  hypothesis stays open and has no premise. It is false for some: 0.14.1's `f32` `@exp2` returns 0 for
+  results below the normal range and its `f64` `@log` is off by 2^43 units at the smallest
+  subnormals, and the `f128` exponentials and logarithms compute in `f64` before 0.17.1.
+- The platform's routines have it only by premise [MTH-08](premises.md#mth-08), which
+  `--assume-platform-libm` admits per profile and records in the header (`"admission":
+  "platform-libm"`, `"platform_libm": "musl"`). The translator rejects the flag for a program without
+  libc, for a version and platform where compiler_rt's routine wins in the table above (0.15.2 with
+  musl included, because it mixes the two), for an architecture without native rows (they cover
+  aarch64-macos, aarch64-linux and x86_64-linux), for an optimized LLVM build (folding, below) and
+  for a program without transcendental calls. `scripts/premises.py` rejects a theorem that assumes
+  `PlatformLibm` over any other translation.
+
+`tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its
+own multi-precision reference and a declared bound per operation (one unit; `@tan` three).
 
 ## Numerical bounds
 

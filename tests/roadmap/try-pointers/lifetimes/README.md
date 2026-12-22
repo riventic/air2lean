@@ -29,10 +29,11 @@
   at another element type: `*u32` as `*[4]u8`, `*u64` as `*[2]u32`; one element written, another
   read).
 
-The rules are the general ones of `ZigLean/Sep/Full/Try.lean` and `Typed.lean`. No rule was added
+The rules are the general ones of `ZigLean/Sep/Full/Try.lean`, `Typed.lean`, `TryPayload.lean` and
+`EncViews.lean`. No rule was added
 for a payload type: each `_owned` theorem of `Payloads.lean` is `fsym` on each shape of the
-union. `payloadBytes32` and `payloadHalves64` have kernel-checked native values, no triple (see
-below). `mutations.py` holds two mutants of the byte `payloadBytes32` writes (byte 2 instead of
+union. `payloadBytes32` and `payloadHalves64` have kernel-checked native values besides.
+`mutations.py` holds two mutants of the byte `payloadBytes32` writes (byte 2 instead of
 byte 1; byte 4, a write into the error code), each rejected by those values.
 
 | File | Role |
@@ -49,14 +50,11 @@ in Docker `linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
 
 ## What is not covered
 
-- **A proof of a payload read or written at another element type.** A cast of the payload
-  pointer that keeps the element size (`*u16` to `*i16`, `writeAliasSigned`) is the same typed
-  access and is covered. An access at another type (`payloadBytes32`: `*u32` as `*[4]u8`;
-  `payloadHalves64`: `*u64` as `*[2]u32`) translates, its native values are kernel-checked, and
-  the library rules that make the payload of an owned union a cell of its own and give the union
-  back exist (`errPayload_split`, `errPayload_join`, `ZigLean/Sep/Full/TryPayload.lean`). `fsym`
-  does not walk these functions: its views split a typed atom only along a struct's layout, and
-  it has no rule that reads a `u32` cell at `u8` (engine ledger row `typed-cell-other-elem`).
+- **A payload at another element type under another `--error-limit`.** `payloadBytes32` and
+  `payloadHalves64` are proved for the default 16-bit error code: `fsym` splits the owned union into
+  the payload's cell and the rest (`errPayload_split`, `errPayload_join`,
+  `ZigLean/Sep/Full/TryPayload.lean`), which are stated for `errPayloadPtr`, not for
+  `errPayloadPtrW`.
 - **Overlapping, unequal unions.** Two error unions that share some bytes exist only after a
   pointer cast that exposes the error code as bytes. The translator rejects that cast
   (`a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized
@@ -72,9 +70,10 @@ in Docker `linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
   composition is not proved. No `CTriple` holds across a spawn or a join
   (`tests/roadmap/sep-full/SoloSpawnCX.lean`), so it is a statement in the protocol logic
   (`Proto.WP` with the threads' parts, `docs/sep-threads.md`), and the library has no protocol
-  for a plain fork and join, only for programs with a lock. `concurrentReads` also needs a join
-  that gathers the two readers' shares into the whole union, which `FOwned.join` rejects
-  (`tests/roadmap/sep-full/ShareRaceCX.lean`, `gather_not_ownsRes`).
+  for a plain fork and join, only for programs with a lock. The join that gathers the two readers'
+  shares into the whole union has its rule (`FOwned.join` with `Mem.OwnsGather.of_by`);
+  `tests/roadmap/sep-full/ShareGather.lean` proves a hand-written program of this shape with its
+  own protocol.
 
 ```sh
 lake build ZigLean Air2Lean air2lean

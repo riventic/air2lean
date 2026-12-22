@@ -162,6 +162,12 @@ instance : PrefixDecode Bool where
 instance : PrefixDecode Unit where
   decode_prefix _ _ := rfl
 
+instance : PrefixDecode Empty where
+  decode_prefix _ _ := rfl
+
+instance : PrefixDecode (Option Empty) where
+  decode_prefix _ _ := rfl
+
 instance : PrefixDecode Ptr where
   decode_prefix bs _ := by
     simp only [Enc.decode, Enc.size]

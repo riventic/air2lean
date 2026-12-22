@@ -228,6 +228,12 @@
       "approved": "coordinator 2026-11-04 (PR #575 comment 6638437976: FSem.Fits is L.Fits S.prim with ok_s and the window field; precedent FCond.Fits, PR #575 decision 6625654179)"
     },
     {
+      "name": "Fits",
+      "module": "ZigLean.Sep.Full.WaitGroup",
+      "status": "target",
+      "approved": "coordinator 2026-12-21 (FGroup.Fits is L.Fits over E.prim with the state word's cells, the group invariant and the setter laws; precedent FSem.Fits / FCond.Fits / FRw.Fits; PR #1321)"
+    },
+    {
       "name": "Float.AllowedSpec",
       "module": "ZigLean.Float.Allowed",
       "status": "target",
@@ -253,10 +259,10 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
-      "name": "Inv",
-      "module": "Proofs.Detach.Worker",
+      "name": "IoFutexImpl",
+      "module": "ZigLean.Sep.Full.IoFutex",
       "status": "target",
-      "approved": "coordinator 2026-10-13 (structural gate seed)"
+      "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
     },
     {
       "name": "Mem.SameThreads",
@@ -373,6 +379,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "TwoLock",
+      "module": "ZigLean.Sep.Full.TwoLock",
+      "status": "target",
+      "approved": "coordinator 2026-12-22 (a program's two apart lock words, their resources and its facts, as data; its rules are Proto.WP rules over FLock.Pair and FLock.Fits; precedents FLock, FRw, FSem; PR #1337)"
+    },
+    {
       "name": "UpToReads",
       "module": "Air2Lean.SemView",
       "status": "target",
@@ -383,6 +395,12 @@
       "module": "ZigLean.Conc.Logic",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "WaitGroupImpl",
+      "module": "ZigLean.Sep.Full.WaitGroup",
+      "status": "target",
+      "approved": "coordinator 2026-12-21 (maintainer 2026-11-03: *Impl gate released, WaitGroupImpl built like SemImpl/RwLockImpl; engine-ledger row waitgroup-impl-contract; PR #1321)"
     },
     {
       "name": "Within",

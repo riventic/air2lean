@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # T03 concurrency and allocator models at both byte orders (`concurrency.zig`, README.md
 # §Concurrency). Exports for s390x-linux and mips64-linux (big endian) and x86_64-linux (little
-# endian) with Zig 0.17.1, and 0.15.2 (which also has `std.Thread.Futex`).
+# endian) with Zig 0.17.1, and 0.15.2 and 0.14.1 (which also have `std.Thread.Futex`).
 #
 #   concurrency.sh [--check]          translate air/<version>/concurrency/<target>, compare with
 #                                     BigEndian/Conc/<version>/<target>/Gen.lean, check that every
 #                                     version's and target's Run and Diff modules are the
-#                                     written ones (0.17.1 x86_64-linux) renamed,
+#                                     written ones (0.17.1 x86_64-linux) renamed, and every
+#                                     futex version's and target's Futex module the written one
+#                                     (0.15.2 x86_64-linux) renamed,
 #                                     build the library BigEndian (tests/roadmap/lakefile.toml),
-#                                     run Diff's and (0.15.2 x86_64-linux only) Futex's `main`
+#                                     run Diff's and (0.15.2, 0.14.1) Futex's `main`
 #                                     (24 scheduler oracles per case) and compare with
-#                                     observed/concurrency-<version>-<target>.txt (on the
-#                                     big-endian targets without the futex line: the OS futex
-#                                     row is little-endian only, test_cli.py checks the rejection)
+#                                     observed/concurrency-<version>-<target>.txt
 #   concurrency.sh --native VERSION   build concurrency_native.zig with a stock Zig VERSION
 #                                     (AIR2LEAN_ZIG_NATIVE) for each target, run it and compare
 #                                     with the retained observation: s390x in Docker
@@ -27,7 +27,9 @@ set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
 dir=tests/roadmap/big-endian
-versions=(0.15.2 0.17.1)
+versions=(0.14.1 0.15.2 0.17.1)
+# The versions with `std.Thread.Futex` (0.16.0 moved futexes to `std.Io`): their Futex module.
+futex_version() { [ "$1" = 0.14.1 ] || [ "$1" = 0.15.2 ]; }
 targets=(s390x-linux mips64-linux x86_64-linux)
 case "${1:---check}" in
   --native)
@@ -82,9 +84,12 @@ for v in "${versions[@]}"; do
       done
     fi
     mains+=("BigEndian.Conc.$V.$T.Diff:BigEndian.Conc.$V.$T.Diff.main")
-    # The futex wait is std's, translated down to the OS futex row (OSF-01), which models only
-    # little-endian targets: x86_64 only; test_cli.py checks the big-endian rejection.
-    if [ "$v/$T" = 0.15.2/X64 ]; then
+    # The futex waits are std's, translated down to the OS futex WAIT row (OSF-01) at the
+    # target's byte order and errno numbering (`Zig.Os.Linux.Abi`).
+    if futex_version "$v"; then
+      if [ "$V/$T" != V0_15_2/X64 ]; then
+        python3 -B scripts/fixtures.py instance "$conc/V0_15_2/X64/Futex.lean" --subst "V0_15_2=$V" --subst "X64=$T"
+      fi
       mains+=("BigEndian.Conc.$V.$T.Futex:BigEndian.Conc.$V.$T.Futex.main")
     fi
   done
@@ -97,13 +102,9 @@ for v in "${versions[@]}"; do
     T=$(ns "$t")
     lines="$work/out/BigEndian.Conc.$V.$T.Diff.main.txt"
     observed="$dir/observed/concurrency-$v-$t.txt"
-    if [ "$v/$T" = 0.15.2/X64 ]; then
+    if futex_version "$v"; then
       cat "$lines" "$work/out/BigEndian.Conc.$V.$T.Futex.main.txt" > "$work/$V-$T.txt"
       lines="$work/$V-$T.txt"
-    elif [ "$v" = 0.15.2 ]; then
-      # The native futex line has no big-endian model line (above).
-      grep -v '^futexNoSleep: ' "$observed" > "$work/$V-$T-observed.txt"
-      observed="$work/$V-$T-observed.txt"
     fi
     diff -u "$observed" "$lines"
     echo "$v $t: the model's $(wc -l < "$lines" | tr -d ' ') lines match the native observation"

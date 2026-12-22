@@ -776,8 +776,8 @@ structure RunCaches where
   detFail : IO.Ref (Std.HashMap Expr (Array (Std.HashSet Expr)))
   /-- The simp context that turns Boolean tests into propositions (`boolFactCtx`). -/
   boolCtx : IO.Ref (Option Simp.Context)
-  /-- Derived fields (`encFieldOf?`) by struct type, field type and offset: `get`, `set` and
-  the `EncField` proof (closed terms), or `none`. -/
+  /-- Derived fields (`encFieldOf?`) by the value's encoding, the field's encoding and offset:
+  `get`, `set` and the `EncField` proof (closed terms), or `none`. -/
   fields : IO.Ref (Std.HashMap (Expr × Expr × Nat) (Option (Expr × Expr × Expr)))
   /-- Derived struct layouts (`structLayoutOf?`) and `LawfulEnc` and `LawfulPacked` instances
   (`lawfulEncOf?`, `lawfulPackedOf?`) by type, or `none`. -/
@@ -839,9 +839,10 @@ structure RunCaches where
   closed number (`noteAsk`): the goals the facts on demand (`OnDemand`) are added for. Never
   rolled back: a failed attempt's goal is what the stuck step asks for. -/
   asks : IO.Ref (Array Expr)
-  /-- The caller's lemmas whose conclusion is a proposition other than an equation (`fsym [l]`,
-  a protocol's step lemma): a side goal of a `WP` walk that one concludes is proved by it, its
-  premises side goals again (`wpChain`); and the depth of that chaining. -/
+  /-- The caller's lemmas whose conclusion is a proposition other than an equation, or an equation
+  from another fact (`isChainEq`) (`fsym [l]`, a protocol's step lemma): a side goal of a `WP`
+  walk that one concludes is proved by it, its premises side goals again (`wpChain`); and the
+  depth of that chaining. -/
   chain : IO.Ref (Array Expr)
   chainDepth : IO.Ref Nat
   /-- The depth of the planner's constructor folds in progress (`closeEntail`, `ctorFold`: a
@@ -856,7 +857,8 @@ structure RunCaches where
   runFwd : IO.Ref (Array Expr)
   /-- The caller's lemmas whose conclusion is an `∃` (`fsym [l]`, a protocol's start with the
   part a thread keeps, `∃ rM, …`): from a new hypothesis that is their first premise, the others
-  side goals of the walk, their conclusion as new hypotheses (`wpForwardEx`). -/
+  side goals of the walk, their conclusion as new hypotheses (`wpForwardEx`); and an `∃` side goal
+  as a whole (`wpChain`). -/
   forwardEx : IO.Ref (Array Expr)
   /-- The pairs (lemma, hypothesis) `wpForwardEx` tried. -/
   fwdTried : IO.Ref (Std.HashSet (Nat × FVarId))
@@ -1017,6 +1019,17 @@ def limitedRun {m : Type → Type} {α : Type} [Monad m] [MonadLiftT CoreM m] [M
   finally
     (ref.modify (· || outer) : CoreM Unit)
 
+/-- `e` mentions a free variable outside `lctx` (a cached proof or term that does not fit the
+current context). `Expr.hasAnyFVar` walks `e` as a tree, which is exponential on a hash-consed
+`omega` certificate (`internTerms`); `Expr.findExt?` visits each shared node once and skips the
+subterms without free variables. -/
+def hasFVarOutside (lctx : LocalContext) (e : Expr) : Bool :=
+  e.hasFVar && (e.findExt? fun s =>
+    if !s.hasFVar then .done
+    else match s with
+      | .fvar f => if lctx.contains f then .done else .found
+      | _ => .visit).isSome
+
 /-- The search `x` cached per run under `key` in `cache` (`fields`, `layouts`, `lawful`): a
 cached result is returned; a failure under a limit is not cached (`limitedRun`). -/
 def cachedSearch {m : Type → Type} {κ β : Type} [Monad m] [MonadLiftT CoreM m] [MonadFinally m]
@@ -1034,7 +1047,7 @@ def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Exp
   let lctx ← getLCtx
   let stamp ← ctxStamp n
   match (← (← caches).probe.get).get? key with
-  | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+  | some (.inl pf) => if !hasFVarOutside lctx pf then return some pf
   | some (.inr m) => if m == stamp then return none
   | none => pure ()
   let (r, limited) ← limitedRun run
@@ -1247,23 +1260,44 @@ def relevantFacts (facts : Array (Expr × Expr)) (ty : Expr) : Array (Expr × Ex
       seen := fa[i]!.foldl (·.insert ·) seen
   return (facts.zip used).filterMap fun (f, u) => if u then some f else none
 
+/-- `x` and `y` of a disequality `¬x = y` of natural numbers or integers, which `omega` splits into
+`x < y` and `y < x`, and whether they are integers. -/
+def diseq? (t : Expr) : Option (Bool × Expr × Expr) := do
+  let (α, x, y) ← if t.isAppOfArity ``Not 1 then t.appArg!.eq? else t.ne?
+  if α.isConstOf ``Nat then return (false, x, y)
+  if α.isConstOf ``Int then return (true, x, y)
+  none
+
 /-- `omega` proves `ty` from `facts`: only arithmetic facts; the split terms whose case the
 linear facts decide become opaque atoms with linear defining facts (`subAtom`, `toNatAtom`,
-`minAtom`, `maxAtom`): `omega` explores no case split for them. (The facts: arithmetic, relevant
+`minAtom`, `maxAtom`), and a disequality `¬x = y` whose side they decide (`x ≤ y` or `y ≤ x`, an
+undecided branch's `¬size = 24` where `24 ≤ size`) becomes the strict order (ledger
+#undecided-eq-branch-cost): `omega` explores no case split for them. (The facts: arithmetic, relevant
 to `ty`, `omegaFacts`.) -/
 def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr) := do
-  let hasSplit := (arith.any fun (_, t) => (t.find? isSplitTerm).isSome) || (ty.find? isSplitTerm).isSome
+  let hasSplit := (arith.any fun (_, t) => (diseq? t).isSome || (t.find? isSplitTerm).isSome) ||
+    (ty.find? isSplitTerm).isSome
   unless hasSplit do return ← omegaRaw (arith.map (·.1)) ty
   -- the linear facts, and the facts that the atoms make linear
   let linRef ← IO.mkRef ((arith.filter fun (_, t) => isLinearProp t).map (·.1))
   let atomsRef ← IO.mkRef (({} : Std.HashMap Expr Expr), (#[] : Array Expr))
+  -- a proof of `prop`, a case of the split term or disequality `x`, from the linear facts so far
+  let decide (x prop : Expr) : MetaM (Option Expr) := do
+    let base := (← linRef.get) ++ (← atomsRef.get).2
+    detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+  -- the strict order of a disequality `f : t` whose side the linear facts decide
+  let order? (f t : Expr) : MetaM (Option (Expr × Expr)) := do
+    let some (int, x, y) := diseq? t | return none
+    for (lem, a, b) in [(if int then ``int_lt_of_ne_le else ``lt_of_ne_le, x, y),
+        (if int then ``int_lt_of_ne_ge else ``lt_of_ne_ge, y, x)] do
+      if let some h ← decide t (← mkAppM ``LE.le #[a, b]) then
+        return some (← mkAppM lem #[f, h], ← mkAppM ``LT.lt #[a, b])
+    return none
   let rw (e : Expr) : MetaM Expr := Meta.transform e (post := fun x => do
     unless isSplitTerm x do return .continue
-    let (m, defs) ← atomsRef.get
+    let (m, _) ← atomsRef.get
     if let some a := m.get? x then return .done a
-    let base := (← linRef.get) ++ defs
-    let decide (prop : Expr) : MetaM (Option Expr) :=
-      detProbe (mkApp2 (mkConst `fsym.det) x prop) base (omegaRaw base prop)
+    let decide := decide x
     let args := x.getAppArgs
     let r : Option (Expr × Expr) ← do
       if x.isAppOfArity ``Int.toNat 1 then
@@ -1305,6 +1339,7 @@ def omegaFactsOn (arith : Array (Expr × Expr)) (ty : Expr) : MetaM (Option Expr
       if isLinearProp t then next := next.push (f, t); continue
       let t' ← rw t
       let f' ← if t' == t then pure f else mkExpectedTypeHint f t'
+      let (f', t') := (← order? f' t').getD (f', t')
       if isLinearProp t' then linRef.modify (·.push f')
       next := next.push (f', t')
     cur := next
@@ -1397,6 +1432,25 @@ where
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
 
+/-- The truncated differences `2 ^ x - L` of natural numbers in `e`, `L` a literal power of two
+(`mem.Alignment`'s extra bytes over a page, `@max(alignment, page) - page`). -/
+partial def powSubLits (e : Expr) : Array (Expr × Nat) :=
+  go e #[]
+where
+  go (e : Expr) (acc : Array (Expr × Nat)) : Array (Expr × Nat) :=
+    let acc := if e.isAppOfArity ``HSub.hSub 6 && (e.getArg! 0).isConstOf ``Nat &&
+        isSymPow (e.getArg! 4) && !(e.getArg! 4).hasLooseBVars then
+        match e.appArg!.nat? with
+        | some c => if c > 1 && c &&& (c - 1) == 0 && !acc.contains (e.getArg! 4, c) then
+            acc.push (e.getArg! 4, c) else acc
+        | none => acc
+      else acc
+    match e with
+    | .app f a => go a (go f acc)
+    | .lam _ t b _ | .forallE _ t b _ => go b (go t acc)
+    | .mdata _ b | .proj _ _ b => go b acc
+    | _ => acc
+
 /-- The widths `w` of the terms `x.toNat` (`x : BitVec w`, `w` a literal) of `e`. -/
 partial def bvWidths (e : Expr) : Array Nat :=
   go e #[]
@@ -1432,18 +1486,53 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     for x in (powTerms e).1 do unless pows.contains x do pows := pows.push x
     for x in natAnds e do unless ands.contains x do ands := ands.push x
     for w in bvWidths e do unless widths.contains w do widths := widths.push w
+  -- literal power-of-two moduli (`z % 4096`)
+  let mut lits : Array Nat := #[]
+  for e in srcs do
+    for c in litPowMods e do
+      unless lits.contains c do lits := lits.push c
+  -- `L = 2 ^ log2 L` for a literal power of two `L`
+  let litPow (L : Nat) : MetaM Expr := do
+    mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit L.log2]))
   let mut out : Array Expr := #[]
+  -- `(2 ^ x - L) % L = 0` (`@max(alignment, page) - page`, a multiple of the page)
+  let mut subs : Array (Expr × Nat) := #[]
+  for e in srcs do
+    for s in powSubLits e do unless subs.contains s do subs := subs.push s
+  for (p, L) in subs do
+    let c := L.log2
+    let hL ← litPow L
+    out := out.push (← mkAppOptM ``two_pow_sub_mod #[p.getAppArgs[5]!, mkNatLit c, mkNatLit L, hL])
   for p in pows do
     let x := p.getAppArgs[5]!
     out := out.push (← mkAppM ``Nat.two_pow_pos #[x])
-    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`
+    -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`; `c < 2 ^ x` (`c ≤ 2 ^ x`): `log2 c < x`
+    -- (`log2 (c - 1) < x`)
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
-      unless ty.isAppOfArity ``LE.le 4 && ty.appFn!.appArg! == p do continue
-      let some c := ty.appArg!.nat? | continue
-      let j := c.log2
-      let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
-      out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      let lt := ty.isAppOfArity ``LT.lt 4
+      unless lt || ty.isAppOfArity ``LE.le 4 do continue
+      if !lt && ty.appFn!.appArg! == p then
+        let some c := ty.appArg!.nat? | continue
+        let j := c.log2
+        let hc ← mkDecideProof (← mkAppM ``LT.lt #[mkNatLit c, ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit (j + 1)]])
+        out := out.push (← mkAppOptM ``le_of_two_pow_le #[x, mkNatLit c, mkNatLit j, f, hc])
+      else if ty.appArg! == p then
+        let some c := ty.appFn!.appArg!.nat? | continue
+        unless (if lt then 0 < c else 1 < c) do continue
+        let j := if lt then c.log2 else (c - 1).log2
+        let pj ← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit j]
+        let hc ← mkDecideProof (← mkAppM (if lt then ``LE.le else ``LT.lt) #[pj, mkNatLit c])
+        out := out.push (← mkAppOptM (if lt then ``lt_of_lt_two_pow else ``lt_of_le_two_pow)
+          #[x, mkNatLit c, mkNatLit j, f, hc])
+    -- a literal power of two `L = 2 ^ c` of the problem with `c ≤ x` divides `2 ^ x`
+    for L in lits do
+      let c := L.log2
+      let base := facts ++ out
+      let some hx ← probe (mkApp3 (mkConst `fsym.powlit) p (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
+      let hL ← litPow L
+      out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
     for f in facts do
       let ty ← instantiateMVars (← inferType f)
       let lt := ty.isAppOfArity ``LT.lt 4
@@ -1495,24 +1584,27 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
   let mut mods := #[]
   for e in srcs ++ (← out.mapM inferType) do
     for x in (powTerms e).2 do unless mods.contains x do mods := mods.push x
-  -- literal power-of-two moduli (`z % 4096`)
-  let mut lits : Array Nat := #[]
-  for e in srcs do
-    for c in litPowMods e do
-      unless lits.contains c do lits := lits.push c
   for m in mods do
     let z := m.appFn!.appArg!
     let M := m.appArg!
-    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`
+    -- through a larger literal power of two `L = 2 ^ c` (`x ≤ c`): `z % 2 ^ x = z % L % 2 ^ x`;
+    -- through a smaller one (`c ≤ x`): `z % 2 ^ x % L = z % L`; with the exponents unordered, a
+    -- multiple `z` of `L` keeps `z % 2 ^ x` one
     for L in lits do
       let c := L.log2
       let x := M.getAppArgs[5]!
       let base := facts ++ out
-      let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
-          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) | continue
-      let hM ← mkDecideProof (← mkEq (mkNatLit L) (← mkAppM ``HPow.hPow #[mkNatLit 2, mkNatLit c]))
-      out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, hM, hx])
-      out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      if let some hx ← probe (mkApp3 (mkConst `fsym.modlit) m (mkNatLit L) (toExpr cases)) base.size
+          (omegaFacts base (← mkAppM ``LE.le #[x, mkNatLit c]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
+        out := out.push (← mkAppM ``Nat.mod_le #[← mkAppM ``HMod.hMod #[z, mkNatLit L], M])
+      else if let some hx ← probe (mkApp3 (mkConst `fsym.modlitge) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) then
+        out := out.push (← mkAppOptM ``mod_pow_mod_of_le #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hx])
+      else if let some hz ← probe (mkApp3 (mkConst `fsym.modlitz) m (mkNatLit L) (toExpr cases))
+          base.size (omegaFacts base (← mkEq (← mkAppM ``HMod.hMod #[z, mkNatLit L]) (mkNatLit 0))
+            cases) then
+        out := out.push (← mkAppOptM ``mod_two_pow_mod_of_mod #[z, x, mkNatLit c, mkNatLit L, ← litPow L, hz])
     let pos ← mkAppM ``Nat.two_pow_pos #[M.getAppArgs[5]!]
     out := out.push (← mkAppM ``Nat.mod_lt #[z, pos])
     out := out.push (← mkAppM ``Nat.mod_le #[z, M])
@@ -1605,7 +1697,7 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
     let e ← instantiateMVars e
     let lctx ← getLCtx
     if let some (some pf) := (← (← caches).disch.get).get? e then
-      if !pf.hasAnyFVar (fun f => !lctx.contains f) then return some pf
+      if !hasFVarOutside lctx pf then return some pf
     let facts ← (← caches).facts.get
     let key := if cases then e else mkApp (mkConst `fsym.noCases) e
     let out ← failCached RunCaches.dischFail key facts (subset := false) do
@@ -1870,7 +1962,7 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
   let inScope : Option (Expr × Expr) → Bool
-    | some (_, pf) => !pf.hasAnyFVar (fun f => !lctx.contains f)
+    | some (_, pf) => !hasFVarOutside lctx pf
     | none => true
   for d in ← propHyps do
     -- A restricted pass must not leave a weaker normalization in the ordinary cache.
@@ -2000,21 +2092,33 @@ def arithCore (g : MVarId) (quick := false) (cases := true) (budget := false)
     trace[fsym.arith] "exception {ex.toMessageData}"
     s.restore; return false
 
+/-- `a` is the rest of the list `x = i :: a` (`congrEq`, `proveEqGoal`: a smaller term). -/
+def isListRest (x a : Expr) : Bool := x.isAppOfArity ``List.cons 3 && x.appArg! == a
+
+/-- `x` and `y` apply one constant, or one local function (a caller's predicate
+`tok : Ptr → … → FAssn`), to as many arguments. -/
+def sameHead (x y : Expr) : Bool :=
+  let (fx, fy) := (x.getAppFn, y.getAppFn)
+  (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
+    x.getAppNumArgs == y.getAppNumArgs
+
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
-(`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`). -/
-partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
-  if ← withReducibleAndInstances (isDefEq x y) then return some (← mkEqRefl x)
+(`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`), a list item by
+item. Two applications of different functions are compared at their reducible head normal forms
+(an abbreviation `wr c := .write a 32 c.toNat` against `.write a 32 x.toNat`). -/
+partial def congrEq (x₀ y₀ : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
+  if ← withReducibleAndInstances (isDefEq x₀ y₀) then return some (← mkEqRefl x₀)
   if fuel == 0 then return none
-  let ty ← whnfR (← inferType x)
+  let ty ← whnfR (← inferType x₀)
   if ty.isConstOf ``Nat || ty.isConstOf ``Int || ty.isAppOfArity ``BitVec 1 then
-    let m ← mkFreshExprMVar (← mkEq x y)
+    let m ← mkFreshExprMVar (← mkEq x₀ y₀)
     unless ← arithCore m.mvarId! (quick := true) (cases := cases) do return none
     return some (← instantiateMVars m)
+  let asWritten := sameHead x₀ y₀
+  let (x, y) ← if asWritten then pure (x₀, y₀) else pure (← whnfR x₀, ← whnfR y₀)
+  unless asWritten || sameHead x y do return none
   let (fx, fy) := (x.getAppFn, y.getAppFn)
-  -- (one constant, or one local function: a caller's predicate `tok : Ptr → … → FAssn`)
-  unless (fx.isConst && fy.isConst && fx.constName! == fy.constName! || fx.isFVar && fx == fy) &&
-      x.getAppNumArgs == y.getAppNumArgs do return none
   unless ← isDefEq fx fy do return none
   let s ← saveState
   try
@@ -2023,10 +2127,12 @@ partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Op
       if ← withReducibleAndInstances (isDefEq a b) then
         pf ← mkCongrFun pf a
       else
-        let some e ← congrEq a b (fuel - 1) cases | s.restore; return none
+        -- (a list's rest at the same fuel: a list of any length)
+        let fuel := if isListRest x a then fuel else fuel - 1
+        let some e ← congrEq a b fuel cases | s.restore; return none
         -- a dependent argument (`mkCongr` needs a nondependent function) fails
         pf ← mkCongr pf e
-    return some pf
+    return some (← if asWritten then pure pf else mkExpectedTypeHint pf (← mkEq x₀ y₀))
   catch _ => s.restore; return none
 
 /-- Close a goal that is not arithmetic by a hypothesis that is not arithmetic either, equal to
@@ -2113,11 +2219,17 @@ def noteAsk (t : Expr) : TacticM Unit := do
   (← caches).asks.modify fun a =>
     if a.contains t then a else (if a.size < maxAsks then a else a.eraseIdx! 0).push t
 
+/-- The pure lemmas applied one inside another at most (`pureLemma`; `wpChain`'s depth). -/
+def maxPureLemmas : Nat := 3
+
+mutual
+
 /-- The arithmetic solver; a conjunction (also behind a user definition) is split. Returns the
 goals it did not prove. `quick`: a probe (no congruence of remainders, no library facts, no
-hypotheses up to arithmetic); `cases` off: no search through the case facts (`omegaFacts`). -/
-partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false) :
-    TacticM (List MVarId) :=
+hypotheses up to arithmetic, no pure lemmas); `cases` off: no search through the case facts
+(`omegaFacts`). `lemmas`: how many pure lemmas may be applied one inside another (`pureLemma`). -/
+partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculative := false)
+    (lemmas : Nat := maxPureLemmas) : TacticM (List MVarId) :=
     g.withContext do
   if ← g.isAssigned then return []
   -- a hypothesis as stated first (an update's `hv : FV.Facts ctx s` that the context has whole:
@@ -2125,6 +2237,9 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if ← assumptionR g then return []
   let t ← instantiateMVars (← g.getType)
   let t0 ← whnfR t
+  -- a registered lemma that concludes the proposition as stated, before its definition is unfolded
+  unless quick do
+    if ← pureLemma g t0 cases speculative lemmas then return []
   -- (`t` unfolded once, `unfold1Eq?`, then reducibly: the latter definitional)
   let u : Simp.Result ← if t0.isAppOfArity ``And 2 then pure { expr := t0 } else
     match t.getAppFn with
@@ -2137,7 +2252,8 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
   if t'.isAppOfArity ``And 2 then
     let g ← applySimpResultToTarget g t u
     let [g1, g2] ← g.apply (mkConst ``And.intro) | return [g]
-    return (← arithGoals g1 quick cases speculative) ++ (← arithGoals g2 quick cases speculative)
+    return (← arithGoals g1 quick cases speculative lemmas) ++
+      (← arithGoals g2 quick cases speculative lemmas)
   -- an implication (`s.it = none → x0 = none`, a loop invariant's fact): its premise a fact for
   -- its conclusion (a premise the facts refute, `some p = none`, closes it); else the solver on
   -- the implication as stated
@@ -2145,7 +2261,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     if !body.hasLooseBVars && (← isProp dom) then
       let s ← saveState
       let (_, g') ← g.intro1
-      if (← arithGoals g' quick cases speculative).isEmpty then return []
+      if (← arithGoals g' quick cases speculative lemmas).isEmpty then return []
       s.restore
   -- a user definition (`w.FirstFacts`): its unfolding, a `match` by the case a hypothesis selects,
   -- or a hypothesis of the unfolded form (`w.Cov` destructured earlier)
@@ -2154,7 +2270,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     let r ← u.mkEqTrans (← reduceProjsEq t')
     let t'' := r.expr
     let g' ← applySimpResultToTarget g t r
-    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative
+    if let some g'' ← matchCase? g' then return ← arithGoals g'' quick cases speculative lemmas
     if ← assumptionR g' then return []
     -- an unfolding of library form (a result predicate `r = 1 ∨ r = 2 ∨ …`, a negation, an
     -- implication): the solver on it, as the arithmetic normalization does not unfold the user
@@ -2163,7 +2279,7 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
       | .const c _ => isLibrary c
       | _ => pure t''.isArrow
     if libHead then
-      if (← arithGoals g' quick cases speculative).isEmpty then return []
+      if (← arithGoals g' quick cases speculative lemmas).isEmpty then return []
     s.restore
   if !t.hasFVar && !t.hasMVar then
     if ← closeWith g (← `(tactic| decide)) then return []
@@ -2240,6 +2356,69 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
     noteAsk (← instantiateMVars t)
   return [g]
 
+/-- Close the determined goal `g`, `t` up to reducible unfolding, by a **pure lemma** (`@[fsym]` on
+a theorem that concludes a proposition `K …`): the newest whose conclusion unifies with `t` and
+whose premises hold (`purePremises`). At most `lemmas` of them one inside another. -/
+partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat) :
+    TacticM Bool := g.withContext do
+  if lemmas == 0 || t.hasExprMVar then return false
+  let some names := (fsymRuleExt.getState (← getEnv)).pures.find? (headKey t) | return false
+  for n in names.reverse do
+    let s ← saveState
+    try
+      let r ← mkConstWithFreshMVarLevels n
+      let (args, bis, concl) ← forallMetaTelescope (← inferType r)
+      if ← withReducibleAndInstances (isDefEq concl t) then
+        let mut prems := []
+        for a in args, bi in bis do
+          if ← a.mvarId!.isAssigned then continue
+          let ty ← instantiateMVars (← inferType a)
+          if bi.isInstImplicit then a.mvarId!.assign (← synthInstance ty)
+          else if ← isProp ty then prems := a.mvarId! :: prems
+        if ← purePremises prems.reverse cases speculative (lemmas - 1) then
+          let pf ← instantiateMVars (mkAppN r args)
+          unless pf.hasExprMVar do
+            trace[fsym] "pure lemma: {n}"
+            g.assign pf; return true
+    catch ex => trace[fsym] "pure lemma {n}: {ex.toMessageData}"
+    s.restore
+  return false
+
+/-- The premises of a pure lemma: one with unknowns (`ItemsOk ?bs xs`) takes each hypothesis equal
+to it up to arithmetic, or to its unfolding (the context at entry has user definitions of
+propositions unfolded), the newest first, with backtracking over the others; then the determined
+ones by the solver. A premise whose unknowns no hypothesis fixes fails. -/
+partial def purePremises (todo : List MVarId) (cases speculative : Bool) (lemmas : Nat) :
+    TacticM Bool := do
+  let unknown ← todo.filterM fun m => return (← instantiateMVars (← m.getType)).hasExprMVar
+  -- (a bound of an unknown, `?m ≤ n`, last: another premise, `Good f ?m`, fixes `?m` first)
+  let other? ← unknown.findM? fun m => m.withContext do return !(← isArithProp (← m.getType))
+  let some m := other? <|> unknown.head?
+    | todo.allM fun m => return (← arithGoals m false cases speculative lemmas).isEmpty
+  let rest := todo.filter (· != m)
+  m.withContext do
+    let t ← instantiateMVars (← m.getType)
+    let u? ← match t.getAppFn with
+      | .const c _ => if ← isLibrary c then pure none else unfold1Eq? t
+      | _ => pure none
+    -- the hypothesis `d` as a proof of `t`
+    let byHyp? (d : LocalDecl) : TacticM (Option Expr) := do
+      let dt ← instantiateMVars d.type
+      if headKey dt == headKey t then
+        return ← (← congrEq dt t (cases := cases)).mapM (mkEqMP · d.toExpr)
+      let some u := u? | return none
+      unless ← withReducibleAndInstances (isDefEq dt u.expr) do return none
+      return some (← mprResult t u d.toExpr)
+    for d in (← propHyps).reverse do
+      let s ← saveState
+      if let some pf ← byHyp? d then
+        m.assign pf
+        if ← purePremises rest cases speculative lemmas then return true
+      s.restore
+    return false
+
+end
+
 def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) : TacticM Bool := g.withContext do
   -- cached per run: a proof where its free variables are in scope; a failure in the same
   -- context (the same last hypothesis)
@@ -2252,7 +2431,7 @@ def arith (g : MVarId) (quick := false) (cases := true) (speculative := false) :
   let cacheable := !t.hasMVar
   if cacheable then
     match (← (← caches).probe.get).get? posKey with
-    | some (.inl pf) => if !pf.hasAnyFVar (fun f => !lctx.contains f) then g.assign pf; return true
+    | some (.inl pf) => if !hasFVarOutside lctx pf then g.assign pf; return true
     | _ => pure ()
     if ((← (← caches).probe.get).get? negKey).isSome then return false
   let s ← saveState
@@ -2437,15 +2616,21 @@ The field rules (`FTotalTriple.encField_load`/`_store`, `Typed.lean`) take an `E
 set`: the `U` at byte `o` of a `T`. For a struct that decodes its fields one after the other (the
 translator's `do pure { f := ← Enc.decodeAt bs o, … }`, `Slice`'s), `encFieldOf?` reads the
 fields off the decoding and proves the field's `EncField` with the steps of `AutoRules.lean`
-(`result_bind_eq_pure`, `decode_write_*`); a field inside a field by `EncField.comp`. Any other
-encoding gives no field (the rules do not apply). -/
+(`result_bind_eq_pure`, `decode_write_*`). A tuple's fields are read off its dictionary
+(`Enc.tupleCons`, `Enc.tupleLast`; `tupleFields?`), each an `EncField` by the library's
+`EncField.tupleHead`/`tupleTail`/`tupleLast`. A field inside a field is `EncField.comp`. Any other
+encoding gives no field (the rules do not apply).
 
-/-- A field of a struct's decoding: its projection, its type, its bytes `[lo, hi)`, whether they
-are all of the struct's (a struct of one field that decodes the whole array) and the position
-of its decoding in the struct's `do` block. -/
+`T` and `U` are taken at the encodings the goal names, not at the registered instances: a tuple
+has a dictionary and no instance, and a field may be stored by a dictionary of its own. -/
+
+/-- A field of a struct's decoding: its projection, its type and the encoding it is stored with,
+its bytes `[lo, hi)`, whether they are all of the struct's (a struct of one field that decodes the
+whole array) and the position of its decoding in the struct's `do` block. -/
 structure FieldInfo where
   proj : Name
   ty : Expr
+  enc : Expr
   lo : Nat
   hi : Nat
   full : Bool
@@ -2527,45 +2712,50 @@ def normRecordGoal (g : MVarId) : MetaM MVarId := do
   g.replaceTargetDefEq (← normRecordDecodes (← instantiateMVars (← g.getType)))
 
 /-- The fields of a struct type `T` from its encoding's decoding (`FieldInfo`, in the order of
-the structure's fields), or `none` if the decoding is not one field after the other. -/
-partial def structFields? (T : Expr) : MetaM (Option (Array FieldInfo)) := do
+the structure's fields), or `none` if the decoding is not one field after the other. The encoding
+is `inst?`, or else `T`'s instance. -/
+partial def structFields? (T : Expr) (inst? : Option Expr := none) :
+    MetaM (Option (Array FieldInfo)) := do
   let T ← instantiateMVars T
   if T.hasExprMVar || T.hasFVar then return none
   let env ← getEnv
   let .const sn _ := (← whnfR T).getAppFn | return none
   unless isStructure env sn do return none
-  let some inst ← trySynth? (mkApp (mkConst ``Zig.Enc) T)
+  let some inst ← (if inst?.isSome then pure inst? else trySynth? (mkApp (mkConst ``Zig.Enc) T))
     | return none
   let some N ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) T inst) | return none
   withLocalDeclD `bs (mkApp (mkConst ``Array [levelZero]) (mkConst ``Zig.Byte)) fun bs => do
     let some dec ← structDecode? T inst bs | return none
     go env sn bs N dec #[]
 where
-  /-- The bytes `[lo, hi)` that the decoding `x` of a `α` reads, and whether they are all. -/
-  readField? (bs : Expr) (N : Nat) (α x : Expr) : MetaM (Option (Nat × Nat × Bool)) := do
+  /-- The encoding that the decoding `x` reads a field with, the field's bytes `[lo, hi)`, and
+  whether they are all. -/
+  readField? (bs : Expr) (N : Nat) (x : Expr) : MetaM (Option (Expr × Nat × Nat × Bool)) := do
     let x := x.consumeMData
-    let some n ← natVal? (← mkAppOptM ``Zig.Enc.size #[α, none]) | return none
-    if x.isAppOfArity ``Zig.Enc.decodeAt 4 && x.getArg! 2 == bs then
+    unless x.isAppOfArity ``Zig.Enc.decodeAt 4 || x.isAppOfArity ``Zig.Enc.decode 3 do return none
+    let enc := x.getArg! 1
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) (x.getArg! 0) enc) | return none
+    if x.isAppOf ``Zig.Enc.decodeAt then
+      unless x.getArg! 2 == bs do return none
       let some lo ← natVal? (x.getArg! 3) | return none
-      return if lo + n ≤ N then some (lo, lo + n, false) else none
-    if x.isAppOfArity ``Zig.Enc.decode 3 then
-      let a := x.getArg! 2
-      if a == bs then return if n == N then some (0, N, true) else none
-      if a.isAppOfArity ``Array.extract 4 && a.getArg! 1 == bs then
-        let some lo ← natVal? (a.getArg! 2) | return none
-        let some hi ← natVal? (a.getArg! 3) | return none
-        return if hi == lo + n && hi ≤ N then some (lo, hi, false) else none
+      return if lo + n ≤ N then some (enc, lo, lo + n, false) else none
+    let a := x.getArg! 2
+    if a == bs then return if n == N then some (enc, 0, N, true) else none
+    if a.isAppOfArity ``Array.extract 4 && a.getArg! 1 == bs then
+      let some lo ← natVal? (a.getArg! 2) | return none
+      let some hi ← natVal? (a.getArg! 3) | return none
+      return if hi == lo + n && hi ≤ N then some (enc, lo, hi, false) else none
     return none
   /-- Walk the decoding: `x >>= fun a => …` reads a field, `pure (mk a₁ … aₙ)` ends. -/
   go (env : Environment) (sn : Name) (bs : Expr) (N : Nat) (e : Expr)
-      (acc : Array (Expr × Nat × Nat × Bool × FVarId)) : MetaM (Option (Array FieldInfo)) := do
+      (acc : Array (Expr × (Expr × Nat × Nat × Bool) × FVarId)) :
+      MetaM (Option (Array FieldInfo)) := do
     let e := e.consumeMData.headBeta
     if e.isAppOfArity ``Bind.bind 6 then
-      let α := e.getArg! 2
-      let some (lo, hi, full) ← readField? bs N α (e.getArg! 4) | return none
+      let some r ← readField? bs N (e.getArg! 4) | return none
       let .lam n ty body _ := (e.getArg! 5).consumeMData | return none
       return ← withLocalDeclD n ty fun a =>
-        go env sn bs N (body.instantiate1 a) (acc.push (α, lo, hi, full, a.fvarId!))
+        go env sn bs N (body.instantiate1 a) (acc.push (e.getArg! 2, r, a.fvarId!))
     unless e.isAppOfArity ``Pure.pure 4 do return none
     let v ← whnfR (e.getArg! 3)
     let some ctor := v.getAppFn.constName? | return none
@@ -2576,11 +2766,11 @@ where
     unless args.size == acc.size && names.size == acc.size do return none
     let mut out := #[]
     for j in [0:args.size] do
-      let some pos := acc.findIdx? fun r => args[j]! == .fvar r.2.2.2.2 | return none
+      let some pos := acc.findIdx? fun r => args[j]! == .fvar r.2.2 | return none
       if out.any (·.pos == pos) then return none
-      let (α, lo, hi, full, _) := acc[pos]!
+      let (ty, (enc, lo, hi, full), _) := acc[pos]!
       let some proj := getProjFnForField? env sn names[j]! | return none
-      out := out.push { proj, ty := α, lo, hi, full, pos }
+      out := out.push { proj, ty, enc, lo, hi, full, pos }
     return some out
 
 /-- Run tactics one after the other from the goal `g`, each on every goal the ones before left;
@@ -2599,10 +2789,15 @@ def closeSeq (g : MVarId) (tacs : Array Syntax) : TacticM Bool := do
     trace[fsym] "closeSeq: {ex.toMessageData}"
     s.restore; return false
 
+/-- The proposition `EncField T U o get set` at the encodings `iT`, `iU`. -/
+def mkEncField (T U iT iU : Expr) (o : Nat) (get set : Expr) : Expr :=
+  mkAppN (mkConst ``Zig.Full.EncField) #[T, U, iT, iU, mkNatLit o, get, set]
+
 -- the steps name their hypotheses (`hd`, `hₚ`) and the pattern `rfl` across tactics
 set_option hygiene false in
-/-- The `EncField` of field `j` of the struct `T` (fields `fs`): `get`, `set` and its proof. -/
-def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
+/-- The `EncField` of field `j` of the struct `T` stored by `iT` (fields `fs`): `get`, `set` and
+its proof. -/
+def encFieldDirect (T iT : Expr) (fs : Array FieldInfo) (j : Nat) :
     TacticM (Option (Expr × Expr × Expr)) := do
   let f := fs[j]!
   let get ← withLocalDeclD `s T fun s => do mkLambdaFVars #[s] (← mkAppM f.proj #[s])
@@ -2612,9 +2807,10 @@ def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
     let .const sn us := Tw.getAppFn | throwError "fsym: not a structure"
     let ctor := getStructureCtor (← getEnv) sn
     mkLambdaFVars #[s, v] (mkAppN (mkAppN (mkConst ctor.name us) Tw.getAppArgs) parts)
-  let ty ← mkAppM ``Zig.Full.EncField #[T, f.ty, mkNatLit f.lo, get, set]
-  let pf ← mkFreshExprMVar ty
-  let some [gFit, gGet, gSet] ← observing? (evalTacticAt (← `(tactic| refine ⟨?_, ?_, ?_⟩)) pf.mvarId!)
+  let pf ← mkFreshExprMVar (mkEncField T f.ty iT f.enc f.lo get set)
+  -- (not a tactic: elaborated, `EncField.mk` would synthesize `f.enc`, which need not be an instance)
+  let some [gFit, gGet, gSet] ← observing? (pf.mvarId!.apply
+      (mkAppN (mkConst ``Zig.Full.EncField.mk) #[T, f.ty, iT, f.enc, mkNatLit f.lo, get, set]))
     | return none
   let id (s : String) : Ident := mkIdent (.mkSimple s)
   let (hs, hd, hc, hv) := (id "hs", id "hd", id "hc", id "hv")
@@ -2651,33 +2847,205 @@ def encFieldDirect (T : Expr) (fs : Array FieldInfo) (j : Nat) :
   if pf.hasMVar then return none
   return some (get, set, pf)
 
-/-- The `EncField T U o get set` of the struct type `T`: `get`, `set` (beta-reduced) and its
-proof, through fields of fields; cached per run. -/
-partial def encFieldOf? (T U : Expr) (o : Nat) (fuel : Nat := 8) :
-    TacticM (Option (Expr × Expr × Expr)) := do
-  -- a value is not a field of itself (a load of the whole value is the `pts` rule's)
-  if T == U then return none
-  if fuel == 0 then outOfFuel; return none
-  cachedSearch (·.fields) (T, U, o) go
-where go : TacticM (Option (Expr × Expr × Expr)) := do
-  let some fs ← structFields? T | do trace[fsym] "fields of {T}: not a struct's decoding"; return none
-  let some j := fs.findIdx? fun f => f.lo ≤ o && o < f.hi | return none
+/-- A view's `get` or `set` as a specification writes it, definitionally equal to `e`: the
+representation's functions by `fsym_norm`'s definitional equations, closed numbers evaluated
+(`8 * 1`, the index `4 / Enc.size (BitVec 32)` of an array's item). -/
+def normView (e : Expr) : MetaM Expr := do
+  let e ← Core.betaReduce (← instantiateMVars e)
+  let e ← if let some ext ← getSimpExtension? `fsym_norm then
+      (·.1) <$> dsimp e (← Simp.mkContext (config := { failIfUnchanged := false })
+        (simpTheorems := #[← ext.getTheorems]))
+    else pure e
+  Meta.transform e (post := fun x => do
+    if x.isApp && !x.hasFVar && !x.hasExprMVar && x.nat?.isNone then
+      if (← whnfR (← inferType x)).isConstOf ``Nat then
+        if let some n ← natVal? x then return .done (mkNatLit n)
+    return .continue)
+
+/-- The `EncField T U o get set` at the encodings `iT`, `iU` that the registered view `n` gives, as
+`encFieldOf?` returns it. A hypothesis `EncField T' U' o' _ _` of the view is the whole value or
+`search T' U' iT' iU' o'`; any other is proved by `decide`. -/
+def encView? (T U iT iU : Expr) (o : Nat)
+    (search : Expr → Expr → Expr → Expr → Nat → TacticM (Option (Expr × Expr × Expr)))
+    (n : Name) : TacticM (Option (Expr × Expr × Expr)) := do
+  let lem ← mkConstWithFreshMVarLevels n
+  let (args, _, concl) ← forallMetaTelescope (← inferType lem)
+  let c := concl.getAppArgs
+  unless ← withReducibleAndInstances (isDefEq c[0]! T <&&> isDefEq c[1]! U) do return none
+  unless ← isDefEq c[4]! (mkNatLit o) do return none
+  -- (an instance first where it stands: the byte order and widths in later hypotheses are its outputs)
+  for a in args do
+    if ← a.mvarId!.isAssigned then continue
+    let ty ← instantiateMVars (← inferType a)
+    if (← isClass? ty).isSome then
+      let some inst ← trySynth? ty | return none
+      unless ← isDefEq a inst do return none
+      continue
+    unless ← isProp ty do continue
+    if ty.isAppOfArity ``Zig.Full.EncField 7 then
+      let some pf ← inner ty | return none
+      unless ← isDefEq ty (← inferType pf) do return none
+      a.mvarId!.assign pf
+    else unless ← closeWith a.mvarId! (← `(tactic| decide)) do return none
+  -- (the view is of the registered encodings; the goal's may be others)
+  unless ← isDefEq c[2]! iT <&&> isDefEq c[3]! iU do return none
+  let pf ← instantiateMVars (mkAppN lem args)
+  if pf.hasExprMVar then return none
+  let c := (← instantiateMVars concl).getAppArgs
+  let (get, set) := (← normView c[5]!, ← normView c[6]!)
+  return some (get, set, ← mkExpectedTypeHint pf (mkEncField T U iT iU o get set))
+where inner (ty : Expr) : TacticM (Option Expr) := do
+  let c := ty.getAppArgs
+  let some o' ← natVal? c[4]! | return none
+  if c[0]! == c[1]! && c[2]! == c[3]! then
+    if o' != 0 then return none
+    return some (← mkAppOptM ``Zig.Full.EncField.refl #[c[0]!, c[2]!])
+  return (← search c[0]! c[1]! c[2]! c[3]! o').map (·.2.2)
+
+/-- The dictionary `e` unfolded to a tuple's (`Enc.tupleCons …` or `Enc.tupleLast …`), or `none`
+if it is another encoding. -/
+partial def tupleDict? (e : Expr) : MetaM (Option Expr) := do
+  let e ← whnfCore e
+  if e.isAppOfArity ``Zig.Enc.tupleCons 5 || e.isAppOfArity ``Zig.Enc.tupleLast 5 then return some e
+  let some e' ← unfoldDefinition? e | return none
+  tupleDict? e'
+
+/-- A field of a tuple's dictionary, first of its level: the field's type, dictionary, offset and
+bytes `[lo, hi)`, and its level: the type and dictionary of the fields after it (`tupleCons`), or
+the tuple's size and alignment (`tupleLast`). -/
+structure TupleField where
+  ty : Expr
+  enc : Expr
+  off : Expr
+  lo : Nat
+  hi : Nat
+  level : (Expr × Expr) ⊕ (Expr × Expr)
+
+instance : Inhabited TupleField := ⟨⟨default, default, default, 0, 0, .inl default⟩⟩
+
+/-- The fields of the tuple dictionary `D` (`tupleDict?`) in declaration order, and the tuple's
+size; `none` if an offset or a size is not a number or a field is not inside the tuple. -/
+partial def tupleFields? (D : Expr) : MetaM (Option (Array TupleField × Nat)) := do
+  let field (ty enc off : Expr) (level : (Expr × Expr) ⊕ (Expr × Expr)) (fs : Array TupleField)
+      (N : Nat) : MetaM (Option (Array TupleField × Nat)) := do
+    let some lo ← natVal? off | return none
+    let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) ty enc) | return none
+    unless lo + n ≤ N do return none
+    return some (#[{ ty, enc, off, lo, hi := lo + n, level }] ++ fs, N)
+  match D.getAppFnArgs with
+  | (``Zig.Enc.tupleLast, #[α, size, align, off, enc]) =>
+    let some N ← natVal? size | return none
+    field α enc off (.inr (size, align)) #[] N
+  | (``Zig.Enc.tupleCons, #[α, β, off, enc, rest]) =>
+    let some rest ← tupleDict? rest | return none
+    let some (fs, N) ← tupleFields? rest | return none
+    field α enc off (.inl (β, rest)) fs N
+  | _ => return none
+
+/-- The `EncField` of field `j` of a tuple (fields `fs`): the first of its level
+(`EncField.tupleHead`, or `EncField.tupleLast`), under the fields before it
+(`EncField.tupleTail`); `none` if another field's bytes overlap its own. -/
+def tupleFieldDirect (fs : Array TupleField) (j : Nat) : MetaM (Option (Expr × Expr × Expr)) := do
   let f := fs[j]!
-  if o == f.lo && (← withNewMCtxDepth (isDefEq f.ty U)) then return ← encFieldDirect T fs j
-  let some (_, _, h₂) ← encFieldOf? f.ty U (o - f.lo) (fuel - 1) | return none
-  -- the outer field through the cache (shared by every field inside it)
-  let some (_, _, h₁) ← encFieldOf? T f.ty f.lo fuel | return none
-  let pf ← mkAppM ``Zig.Full.EncField.comp #[h₁, h₂]
-  let a := (← inferType pf).getAppArgs
-  let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
-  let ty ← mkAppM ``Zig.Full.EncField #[T, U, mkNatLit o, get, set]
-  return some (get, set, ← mkExpectedTypeHint pf ty)
+  for i in [0:fs.size] do
+    let g := fs[i]!
+    unless i == j || g.hi ≤ f.lo || f.hi ≤ g.lo do
+      trace[fsym] "tuple field {j}: its bytes overlap field {i}'s"; return none
+  let nat := mkConst ``Nat
+  let size (ty enc : Expr) := mkApp2 (mkConst ``Zig.Enc.size) ty enc
+  let le (o n N : Expr) : MetaM Expr := do mkAppM ``LE.le #[← mkAppM ``HAdd.hAdd #[o, n], N]
+  -- a field lies inside its level's bytes
+  let fits (g : TupleField) : MetaM Expr := do
+    mkDecideProof (← le g.off (size g.ty g.enc)
+      (match g.level with | .inl (β, rest) => size β rest | .inr (N, _) => N))
+  -- the fields after `j`, from the last: their ranges, and that their decoding reads only them
+  let pairTy := mkApp2 (mkConst ``Prod [0, 0]) nat nat
+  let mut rs := mkApp (mkConst ``List.nil [0]) pairTy
+  let mut reads := default
+  for g in fs[j+1:].toArray.reverse do
+    let fit ← fits g
+    reads := match g.level with
+      | .inr (N, align) => mkAppN (mkConst ``Zig.Enc.tupleLast_readsOnly)
+          #[g.ty, N, align, g.off, g.enc, fit]
+      | .inl (β, rest) => mkAppN (mkConst ``Zig.Enc.tupleCons_readsOnly)
+          #[g.ty, β, g.off, rs, g.enc, rest, reads, fit]
+    rs := mkApp3 (mkConst ``List.cons [0]) pairTy
+      (mkApp4 (mkConst ``Prod.mk [0, 0]) nat nat g.off (size g.ty g.enc)) rs
+  -- the field, first of its level
+  let fit ← fits f
+  let miss ← mkExpectedTypeHint (← mkEqRefl (mkConst ``true))
+    (← mkEq (mkApp3 (mkConst ``Zig.rangesMiss) f.off (size f.ty f.enc) rs) (mkConst ``true))
+  let mut pf := match f.level with
+    | .inr (N, align) => mkAppN (mkConst ``Zig.Full.EncField.tupleLast)
+        #[f.ty, N, align, f.off, f.enc, fit]
+    | .inl (β, rest) => mkAppN (mkConst ``Zig.Full.EncField.tupleHead)
+        #[f.ty, β, f.off, rs, f.enc, rest, reads, fit, miss]
+  -- under the fields before it
+  for g in fs[:j].toArray.reverse do
+    let .inl (β, rest) := g.level | return none
+    let e := (← inferType pf).getAppArgs
+    let apart ← mkDecideProof (mkOr (← le f.off (size f.ty f.enc) g.off)
+      (← le g.off (size g.ty g.enc) f.off))
+    pf := mkAppN (mkConst ``Zig.Full.EncField.tupleTail)
+      #[g.ty, β, f.ty, g.off, f.off, g.enc, rest, f.enc, e[5]!, e[6]!, pf, ← fits g, apart]
+  let e := (← inferType pf).getAppArgs
+  let (get, set) := (← Core.betaReduce e[5]!, ← Core.betaReduce e[6]!)
+  return some (get, set, ← mkExpectedTypeHint pf (mkEncField e[0]! f.ty e[2]! f.enc f.lo get set))
+
+/-- The `EncField T U o get set` of a value `T` stored by `iT` and a field `U` stored by `iU`:
+`get`, `set` (beta-reduced) and its proof; cached per run. A struct's fields are read off its
+decoding and a tuple's off its dictionary, through fields of fields. Any other type has the views
+that the library registers (`@[fsym]` on an `EncField`, `Full/EncViews.lean`): the first whose
+types and encodings unify with these and whose hypotheses hold (an `EncField` by this search
+again, any other by `decide`). -/
+partial def encFieldOf? (T U iT iU : Expr) (o : Nat) (fuel : Nat := 8) :
+    TacticM (Option (Expr × Expr × Expr)) := do
+  -- A value is not a field of itself (a load of the whole value is the `pts` rule's); only a
+  -- one-field tuple has its field's type, with another dictionary.
+  if T == U then
+    unless (← tupleDict? iT).any (·.isAppOf ``Zig.Enc.tupleLast) do return none
+  if fuel == 0 then outOfFuel; return none
+  cachedSearch (·.fields) (iT, iU, o) go
+where
+  go : TacticM (Option (Expr × Expr × Expr)) := do
+    -- each field's type, encoding and bytes, and its `EncField`
+    let (fs, direct) : Array (Expr × Expr × Nat × Nat) ×
+        (Nat → TacticM (Option (Expr × Expr × Expr))) ← do
+      if let some D ← tupleDict? iT then
+        let some (fs, _) ← tupleFields? D
+          | do trace[fsym] "fields of the tuple {T}: not at known offsets inside it"; return none
+        pure (fs.map fun f => (f.ty, f.enc, f.lo, f.hi), fun j => tupleFieldDirect fs j)
+      else
+        let some fs ← structFields? T iT
+          | do trace[fsym] "fields of {T}: not a struct's decoding"; return ← views
+        pure (fs.map fun f => (f.ty, f.enc, f.lo, f.hi), encFieldDirect T iT fs)
+    let some j := fs.findIdx? fun (_, _, lo, hi) => lo ≤ o && o < hi | return none
+    let (V, iV, lo, _) := fs[j]!
+    if o == lo && (← withNewMCtxDepth (isDefEq V U <&&> withReducibleAndInstances (isDefEq iV iU))) then
+      return ← direct j
+    let some (g₂, s₂, h₂) ← encFieldOf? V U iV iU (o - lo) (fuel - 1) | return none
+    -- the outer field through the cache (shared by every field inside it)
+    let some (g₁, s₁, h₁) ← encFieldOf? T V iT iV lo fuel | return none
+    let pf := mkAppN (mkConst ``Zig.Full.EncField.comp)
+      #[T, V, U, iT, iV, iU, mkNatLit lo, mkNatLit (o - lo), g₁, s₁, g₂, s₂, h₁, h₂]
+    let a := (← inferType pf).getAppArgs
+    let (get, set) := (← Core.betaReduce a[5]!, ← Core.betaReduce a[6]!)
+    return some (get, set, ← mkExpectedTypeHint pf (mkEncField T U iT iU o get set))
+  /-- The first registered view that gives the field. -/
+  views : TacticM (Option (Expr × Expr × Expr)) := do
+    for n in fsymEncViewExt.getState (← getEnv) do
+      let s ← saveState
+      try if let some r ← encView? T U iT iU o (encFieldOf? · · · · · (fuel - 1)) n then return some r
+      catch ex => trace[fsym] "view {n} of {T}: {ex.toMessageData}"
+      s.restore
+    return none
 
 /-- Prove a side goal `EncField T U o get set` (assigning `get` and `set`). -/
 def encFieldGoal (t : Expr) : TacticM (Option Expr) := do
   let a := t.getAppArgs
   let some o ← natVal? a[4]! | do trace[fsym] "field offset {a[4]!}: not a number"; return none
-  let some (get, set, pf) ← encFieldOf? (← instantiateMVars a[0]!) (← instantiateMVars a[1]!) o
+  let some (get, set, pf) ← encFieldOf? (← instantiateMVars a[0]!) (← instantiateMVars a[1]!)
+      (← instantiateMVars a[2]!) (← instantiateMVars a[3]!) o
     | return none
   unless ← isDefEq a[5]! get <&&> isDefEq a[6]! set <&&> isDefEq (← inferType pf) t do return none
   return some pf
@@ -3926,8 +4294,7 @@ def substRecorded (g : MVarId) (h : FVarId) (l r : Expr) : TacticM (Option MVarI
     let lhs := fs.apply l
     let rhs := fs.apply r
     let lctx ← getLCtx
-    if lhs.hasAnyFVar (fun f => !lctx.contains f) ||
-        rhs.hasAnyFVar (fun f => !lctx.contains f) || lhs != rhs then return fs
+    if hasFVarOutside lctx lhs || hasFVarOutside lctx rhs || lhs != rhs then return fs
     -- (after `substEq` both sides are the kept term: the equation's value is its `rfl`)
     pure { fs with map := fs.map.insert h (← mkEqRefl lhs) }
   (← caches).substs.modify fun m => fs.map.foldl (fun m k v => m.insert k v) m
@@ -4431,7 +4798,7 @@ def refreshUser (e : Expr) : MetaM Expr := do
   let mut binders : Array (Name × Expr × Expr) := #[]
   for d in decls do
     let ty := (← refreshSubsts d.type).replaceFVars src tgt
-    let same? ← if ty.hasAnyFVar (fun fv => !lctx.contains fv) then pure none else
+    let same? ← if hasFVarOutside lctx ty then pure none else
       lctx.findDeclRevM? fun d' => do
         if d'.isImplementationDetail || d'.userName != d.userName then return none
         let ok ← try withNewMCtxDepth (isDefEq d'.type ty) catch _ => pure false
@@ -4453,8 +4820,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
   let lctx ← getLCtx
   let stale (thms : SimpTheorems) (thm : SimpTheorem) : Bool :=
     match thm.origin with
-    | .stx .. => !thms.erased.contains thm.origin && thm.proof.hasFVar &&
-        thm.proof.hasAnyFVar (fun f => !lctx.contains f)
+    | .stx .. => !thms.erased.contains thm.origin && hasFVarOutside lctx thm.proof
     | _ => false
   unless ctx.simpTheorems.any (fun thms =>
       thms.pre.containsValueP (stale thms) || thms.post.containsValueP (stale thms)) do
@@ -4465,7 +4831,7 @@ private def refreshExtraCtx (ctx : Simp.Context) : MetaM Simp.Context := do
       let proof ← refreshUser thm.proof
       -- (a proof that still names a local out of scope stays as it was: rebuilding it would
       -- throw for every simp step here, the old entry only fails where its key matches)
-      return if proof == thm.proof || proof.hasAnyFVar (fun f => !lctx.contains f) then changed
+      return if proof == thm.proof || hasFVarOutside lctx proof then changed
         else changed.push (thm, proof)
     let changed ← thms.pre.foldValuesM collect #[]
     let changed ← thms.post.foldValuesM collect changed
@@ -4776,6 +5142,36 @@ def stuckRecArgs (a : Expr) (keep : Expr → MetaM Bool) : MetaM (Array Expr) :=
   if ds.isEmpty || (← unfoldAtom a).expr != a then return #[]
   return ds
 
+/-- The variables of a recursive type (a list) that the atom `a` is stuck on (`stuckRecArgs`): an
+argument itself (`lseg X cur none zs`), or one in it (`Chain (ns.map f) cur`, a list that evaluates
+by the cases of `ns`). -/
+def stuckRecVars (a : Expr) : MetaM (Array Expr) := do
+  let mut out := #[]
+  for d in ← stuckRecArgs a (pure ·.hasFVar) do
+    for f in (Lean.collectFVars {} d).fvarIds do
+      let f := mkFVar f
+      if !out.contains f && (← recCaseType? (← inferType f)).isSome then out := out.push f
+  return out
+
+/-- The unfolded assertion `e` is `False` by its constructors: a fact `False`, or an equation of
+two different constructors (`none = some p`), also under its existentials. -/
+partial def clashAssn (e : Expr) : MetaM Bool := do
+  (atoms e).anyM fun a => do
+    if a.isAppOfArity liftN 1 then return ← clashFact a.appArg!
+    unless a.isAppOfArity exN 2 do return false
+    let F := a.appArg!
+    withLocalDeclD `x (← whnfD (← inferType F)).bindingDomain! fun x =>
+      clashAssn (mkApp F x).headBeta
+where
+  clashFact (φ : Expr) : MetaM Bool := do
+    let φ ← whnfR φ
+    if φ.isConstOf ``False then return true
+    if φ.isAppOfArity ``And 2 then
+      return (← clashFact (φ.getArg! 0)) || (← clashFact (φ.getArg! 1))
+    let some (_, l, r) := φ.eq? | return false
+    let (l, r) := (← whnfR l, ← whnfR r)
+    return (← isCaseCtorApp l) && (← isCaseCtorApp r) && l.getAppFn != r.getAppFn
+
 /-- An unknown `?m` of a recursive type (a list; not `Nat`, which is arithmetic) that an atom of
 `Q` is stuck on (its definition is by cases on it: `lseg X hd tl ?m` does not unfold), with its
 type's constructors and parameters: the planner's constructor fold (`closeEntail`). -/
@@ -4847,8 +5243,11 @@ private def closePtrField (g : MVarId) : TacticM Bool := do
   return true
 
 /-- Prove `x = y`: pointers by block and offset, numbers by arithmetic, applications of one
-function by congruence (one level at a time). -/
-partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : TacticM Bool := g.withContext do
+function by congruence (one level at a time), different functions at their reducible head normal
+forms, lists in the normal form of lists, else item by item on it (`normal`: `x` and `y` are parts
+of that form). -/
+partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (normal := false) :
+    TacticM Bool := g.withContext do
   if fuel == 0 then return false
   let t ← instantiateMVars (← g.getType)
   let some (ty, x, y) := t.eq? | return false
@@ -4915,11 +5314,30 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
   -- a ghost list (a list family's items, `(ys.reverse ++ []).reverse` against `ys`): equal in the
   -- normal form of lists (`List.append_nil`, `List.reverse_cons`, … are `fsym_arith`); and bytes
   -- (an undefined memset's `memsetBytes n none` against `Array.replicate … .undef`)
-  if ty.isAppOfArity ``List 1 || ty.isAppOfArity ``Array 1 then
+  if ty.isAppOfArity ``Array 1 then
     if ← closeWith g (← `(tactic| simp only [fsym_arith])) then return true
+  if ty.isAppOfArity ``List 1 && !normal then
+    let s ← saveState
+    let gs? ← observing? <| withoutRecover <| evalTacticAt (← `(tactic| simp only [fsym_arith])) g
+    match gs? with
+    | some [] => return true
+    | some [g'] =>
+      -- (the items equal up to arithmetic only, `tr ++ [w x, e]` from the state's
+      -- `tr ++ [w x] ++ [e]` against `tr ++ [w c, e]`: the two sides in one shape)
+      if (← instantiateMVars (← g'.getType)) != t then
+        if ← proveEqGoal g' depth (fuel - 1) (normal := true) then return true
+    | _ => pure ()
+    s.restore
   let (fx, fy) := (x.getAppFn, y.getAppFn)
   -- (a constant's applications, or a local function's: a caller's `tok : Ptr → … → FAssn`)
   unless (fx.isConst || fx.isFVar) && fx == fy && x.getAppNumArgs == y.getAppNumArgs do
+    -- a reducible head (an abbreviation of an event, `wr c` against `.write a 32 x.toNat`)
+    let (x', y') := (← whnfR x, ← whnfR y)
+    if (x' != x || y' != y) && sameHead x' y' then
+      let s ← saveState
+      let g' ← g.replaceTargetDefEq (← mkEq x' y')
+      if ← proveEqGoal g' depth (fuel - 1) normal then return true
+      s.restore
     -- a user definition of a value (a struct value `hdr ptr len cap`) against its fields
     for (z, z₂, left) in [(x, y, true), (y, x, false)] do
       let .const c _ := z.getAppFn | continue
@@ -4943,7 +5361,12 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) : Tac
         pf ← mkCongrFun pf a
       else
         let m ← mkFreshExprMVar (← mkEq a b)
-        unless ← proveEqGoal m.mvarId! depth (fuel - 1) do
+        -- (a list's rest at the same fuel: a list of any length)
+        let rest := isListRest x a
+        unless ← proveEqGoal m.mvarId! depth (if rest then fuel else fuel - 1) normal do
+          -- (the rest of a list, item by item: its items were tried by evaluation)
+          if rest && b.isAppOfArity ``List.cons 3 && a.isAppOfArity ``List.cons 3 then
+            s.restore; return false
           -- a value that is not a number (a list `[x, y].set 0 y` against `[y, y]`): equal by
           -- evaluation, as `congr 1`'s `rfl` did (numbers are the solver's: their unfolding is
           -- what cost, #46)
@@ -5466,7 +5889,12 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
         let S' ← instantiateMVars qS
         let K' ← instantiateMVars qK
         if S'.hasExprMVar || K'.hasExprMVar then throwError "labels"
-        let some hK ← proveEq (← mkAppM ``Zig.BlockKind.norm #[K']) (← mkAppM ``Zig.BlockKind.norm #[K])
+        let nK' ← mkAppM ``Zig.BlockKind.norm #[K']
+        let nK ← mkAppM ``Zig.BlockKind.norm #[K]
+        -- (else of a known constructor, normalized: `.mapped lo` whatever its start `lo`)
+        let some hK ← do
+            if let some h ← proveEq nK' nK then pure (some h)
+            else proveEq (← whnfD nK') (← whnfD nK)
           | throwError "kinds"
         let h ← mkAppOptM ``EUpd.relabel #[p, A, S, S', K, K', a, bs, hK]
         st ← st.step #[i] #[← mkRegion p A S' K' a bs] h
@@ -5532,11 +5960,16 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
           cur := cur.set! 5 c1
       -- alignment
       unless ← isDefEq qa cur[4]! do
-        let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) | throwError "dvd"
-        let h ← mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa,
-          cur[5]!, hd]
+        let h ← if let some hd ← proveArith (← mkAppM ``Dvd.dvd #[qa, cur[4]!]) then
+            mkAppOptM ``up_region_weaken #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, hd]
+          else
+            -- the address itself a multiple of `qa` (a symbolic power of two above the label)
+            let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[cur[1]!,
+              ← offNat cur[0]!], qa]) (mkNatLit 0)) | throwError "dvd"
+            mkAppOptM ``up_region_realign #[cur[0]!, cur[1]!, cur[2]!, cur[3]!, cur[4]!, qa, cur[5]!, ha]
         st ← st.step #[j] #[← mkRegion cur[0]! cur[1]! cur[2]! cur[3]! qa cur[5]!] h
         j := 0
+        cur := cur.set! 4 qa
       -- the bytes
       let qbs ← instantiateMVars qbs
       if qbs.hasExprMVar then
@@ -5766,9 +6199,9 @@ def sizeFact? (facts : Array Expr) (bs : Expr)
     let lctx ← getLCtx
     for (cs, n) in sizes do
       let cs ← instantiateMVars (← refreshSubsts (← instantiateMVars cs))
-      if cs != bs || cs.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if cs != bs || hasFVarOutside lctx cs then continue
       let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-      if n.hasAnyFVar (fun f => !lctx.contains f) then continue
+      if hasFVarOutside lctx n then continue
       -- An unresolved demand must not defer the tokens that determine it.
       if n.hasExprMVar then continue
       n? := some n
@@ -5797,7 +6230,7 @@ def regionSizesMeet (sizes : Array (Expr × Expr)) : TacticM Bool := do
   for (bs, n) in sizes do
     let bs ← instantiateMVars (← refreshSubsts (← instantiateMVars bs))
     let n ← instantiateMVars (← refreshSubsts (← instantiateMVars n))
-    if bs.hasAnyFVar (fun f => !lctx.contains f) || n.hasAnyFVar (fun f => !lctx.contains f) then continue
+    if hasFVarOutside lctx bs || hasFVarOutside lctx n then continue
     let size ← instantiateMVars (← mkAppM ``Array.size #[bs])
     if size.hasExprMVar || n.hasExprMVar then continue
     let s ← saveState
@@ -5840,7 +6273,7 @@ def abstractMeasures (e : Expr) : MetaM (Expr × Array (Expr × Expr)) := do
   let e' ← Meta.transform e (pre := fun x => do
     unless isMeasure x && x.appArg!.hasExprMVar do return .continue
     -- (not a measure of a bound variable)
-    if x.hasAnyFVar (!lctx.contains ·) then return .continue
+    if hasFVarOutside lctx x then return .continue
     -- (in the outer context: under a binder, a variable of the inner one would depend on it)
     let n ← mkFreshExprMVarAt lctx insts (← inferType x)
     ms.modify (·.push (x, n))
@@ -6046,7 +6479,7 @@ def noteExit (g E : MVarId) (P w : Expr) : TacticM Bool := g.withContext do
   let lctx := (← E.getDecl).lctx
   try
     let (sp, pf) ← strongestPost lctx #[] P w.getAppArgs
-    if sp.hasAnyFVar (!lctx.contains ·) then
+    if hasFVarOutside lctx sp then
       throwError "the post names a local outside its context"
     (← caches).exits.modify (·.push { post := E, proof := g, sp, pf, P, args := w.getAppArgs })
     return true
@@ -6692,7 +7125,7 @@ def atomFacts (as : Array Expr) (demand := false) : TacticM (Array (Name × Expr
   -- (a lemma's fact found before, still valid here: not probed again; a lemma that failed is,
   -- its premises may hold now)
   let cached := ((← (← caches).atomFacts.get).get? cacheKey).getD #[] |>.filter fun (_, pf, _, _) =>
-    !pf.hasAnyFVar (!lctx.contains ·)
+    !hasFVarOutside lctx pf
   let mut out := #[]
   for n in lemmas do
     if let some e := cached.find? (·.1 == n) then out := out.push e; continue
@@ -6756,7 +7189,7 @@ scope: what a fact on demand must share one of (`memFactsOf`). -/
 def askAtoms (asks : Array Expr) : TacticM (Std.HashSet Expr) := do
   let lctx ← getLCtx
   asks.foldlM (init := {}) fun ks t => do
-    if t.hasAnyFVar (!lctx.contains ·) then return ks
+    if hasFVarOutside lctx t then return ks
     return (← normAtoms t).foldl (·.insert ·) ks
 
 /-- The facts of `P`'s atoms (`pairs = some false`), ordered pairs of atoms (`some true`) or
@@ -7433,13 +7866,63 @@ where go (T q L : Expr) (pcs : Array (Nat × Nat × Nat × Option Nat)) (fs : Ar
 /-- The head of a typed atom `up (pts …)` (`headKey`). -/
 def ptsKey : Name := `lift ++ ``Zig.pts
 
+/-- The registered view `lem` at `args`, which its atoms' unification left partly unassigned: the
+instances by synthesis, every hypothesis solved, nothing undetermined; an error otherwise. -/
+def closeView (lem : Expr) (args : Array Expr) : TacticM Expr := do
+  synthInstArgs args
+  let sides ← args.filterM fun a => do
+    if ← a.mvarId!.isAssigned then return false
+    isProp (← inferType a)
+  let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
+  let h ← instantiateMVars (mkAppN lem args)
+  if h.hasExprMVar then throwError "undetermined"
+  return h
+
+/-- A wanted typed atom `w = up (pts q a v)` joined from the state's atoms `ats` by a registered
+join (`@[fsym_view]`, `EUpd (X₁ ⋆ X₂) (up (pts q a _))`: an error union from its payload's cell and
+the rest, `errPayload_join`), as `joinView?` joins a struct: the atoms' indices, the joined atom
+(its value from the pieces, not `v`) and the update; `none` if a piece is not in the state. -/
+def joinLemma? (ats : Array Expr) (w : Expr) : TacticM (Option (Array Nat × Expr × Expr)) := do
+  let some (T, q, al, _) ← ptsArgs? w | return none
+  if T.hasExprMVar || q.hasExprMVar then return none
+  for n in fsymViewExt.getState (← getEnv) do
+    unless ((← getConstInfo n).type.getForallBody.getArg! 0).isAppOfArity sepN 2 do continue
+    let s ← saveState
+    try
+      let lem ← mkConstWithFreshMVarLevels n
+      let (args, _, concl) ← forallMetaTelescope (← inferType lem)
+      let (X, Y) := (concl.appFn!.appArg!, concl.appArg!)
+      let some (T', q', al', _) ← ptsArgs? Y | throwError "another join"
+      unless ← withReducibleAndInstances (isDefEq T' T <&&> isDefEq q' q) do throwError "another join"
+      unless al.hasExprMVar || (← isDefEq al' al) do throwError "another alignment"
+      let mut idx : Array Nat := #[]
+      for x in atoms (← instantiateMVars X) do
+        let mut found := none
+        for i in [0:ats.size] do
+          if idx.contains i then continue
+          let s ← saveState
+          if ← unifyAtom x ats[i]! then found := some i; break
+          s.restore
+        let some i := found | throwError "no atom for the piece {x}"
+        idx := idx.push i
+      let h ← closeView lem args
+      return some (idx, ← instantiateMVars Y, h)
+    catch ex => trace[fsym] "join {n} for {w}: {ex.toMessageData}"
+    s.restore
+  return none
+
+/-- The typed atoms `x` and `w` hold values of different types: `x` is seen as something else for
+`w` (a part of it, `splitFor` or a registered view). -/
+def otherType (x w : Expr) : TacticM Bool := do
+  let some (T, _, _, _) ← ptsArgs? x | return false
+  let some (U, _, _, _) ← ptsArgs? w | return false
+  return !U.hasExprMVar && !(← withNewMCtxDepth (withReducible (isDefEq T U)))
+
 /-- A struct's atom `x` is split (`splitView?`) for the wanted atom `w` of a value of another type
 (a field's): `x`'s type has a layout. -/
 def splitFor (x w : Expr) : TacticM Bool := do
   let some (T, _, _, _) ← ptsArgs? x | return false
-  let some (U, _, _, _) ← ptsArgs? w | return false
-  if U.hasExprMVar || (← withNewMCtxDepth (withReducible (isDefEq T U))) then return false
-  return (← structLayoutOf? T).isSome
+  return (← otherType x w) && (← structLayoutOf? T).isSome
 
 /-- A combined demand records requested knowledge on the left and the original failed atom
 on the right. Keep that target opaque, even when it contains several atoms. Other requests keep
@@ -7488,7 +7971,8 @@ they can (a fold's alignment; else the type's, `defaultAligns`), the lemma's hyp
 goals that must all be proved. A struct is a view of its fields' atoms and they of it (ledger
 #79): a wanted struct atom is joined from its pieces' atoms (`joinView?`), and a struct atom of
 the wanted atom's block is split into its pieces for a wanted atom of another type
-(`splitFor`).
+(`splitFor`). A typed atom that is no struct's has the registered views (`errPayload_split`: the
+payload of an error union), and a registered join gives it back (`joinLemma?`).
 `(P', EUpd P P')` for the viewed state `P'`, or `none` if no atom was viewed. For a step's
 precondition (`viewStep`) and an entailment's state (`fsym_entail`: bytes as the region a
 postcondition names, ledger #48). -/
@@ -7505,9 +7989,12 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     if k == .anonymous || k == `fvar then continue
     -- (an atom of an unknown block names no atoms to view: a one-way view would lose others)
     let some wb ← atomBlock? w | continue
-    -- a wanted struct joined from its pieces' atoms (ledger #79)
+    -- a wanted struct joined from its pieces' atoms (ledger #79), or by a registered join
     if k == ptsKey then
-      if let some (idx, Y, h) ← joinView? st.ats w then
+      let join? ← match ← joinView? st.ats w with
+        | some r => pure (some r)
+        | none => joinLemma? st.ats w
+      if let some (idx, Y, h) := join? then
         trace[fsym] "view: join {Y}"
         st ← st.step idx #[Y] h
         viewed := viewed.push Y
@@ -7515,10 +8002,12 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     let mut i := 0
     while i < st.ats.size do
       let x := st.ats[i]!
-      -- (an atom of the wanted head only if it is a struct's, split for a field of it)
-      let split ← if !viewed.contains x && headKey x == k && k == ptsKey then splitFor x w
-        else pure false
-      let skip ← if viewed.contains x || (headKey x == k && !split) then pure true
+      -- (an atom of the wanted head only if it holds another type: a struct's, split for a field
+      -- of it, or one with a registered view, `errPayload_split`)
+      let typed := !viewed.contains x && headKey x == k && k == ptsKey
+      let split ← if typed then splitFor x w else pure false
+      let other ← if typed && !split then otherType x w else pure split
+      let skip ← if viewed.contains x || (headKey x == k && !other) then pure true
         else match ← atomBlock? x with
           | some xb => pure !(← withReducible (isDefEq xb wb))
           | none => pure true
@@ -7545,13 +8034,7 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
               let s2 ← saveState
               unless ← isDefEq y w do s2.restore
           defaultAligns Y
-          synthInstArgs args
-          let sides ← args.filterM fun a => do
-            if ← a.mvarId!.isAssigned then return false
-            isProp (← inferType a)
-          let some [] ← solveSides (sides.toList.map (·.mvarId!)) | throwError "hypotheses"
-          let h ← instantiateMVars (mkAppN lem args)
-          if h.hasExprMVar then throwError "undetermined"
+          let h ← closeView lem args
           trace[fsym] "view {n}: {x}"
           y? := some (← instantiateMVars Y, h)
           break
@@ -7902,7 +8385,7 @@ def rules (user : Array Expr) (x : Expr) (wp := false) (recCmd := false)
     | some k => pure k
     | none => do
       let mut k := #[]
-      for n in (fsymRuleExt.getState (← getEnv)).reverse do
+      for n in (fsymRuleExt.getState (← getEnv)).steps.reverse do
         let key ← withNewMCtxDepth do
           let (_, _, concl) ← forallMetaTelescope (← inferType (← mkConstWithFreshMVarLevels n))
           let concl ← whnfR concl
@@ -8038,7 +8521,7 @@ partial def storeSplitRule? (P x : Expr) (user : Array Expr) (fuel : Nat) :
       g := g'
       if c.isAppOfArity ``Pure.pure 4 then
         let Pc ← instantiateMVars Pc
-        if Pc.hasAnyFVar (fun f => !lctx.contains f) then s.restore; return none
+        if hasFVarOutside lctx Pc then s.restore; return none
         unless ← isDefEq Q (← withLocalDeclD `u unit fun u => mkLambdaFVars #[u] Pc) do
           s.restore; return none
         let hE ← withLocalDeclD `r (mkConst ``Zig.Full.Res) fun r => do
@@ -8108,12 +8591,22 @@ def rewriteCmd (g : MVarId) (L : Bk) (α P Q c x : Expr) (r : Simp.Result) : Met
     else z) Q) x r
   applySimpResultToTarget g (mkT L α P c Q) rt
 
+/-- The pointer of an atom that owns consecutive bytes, and their number: a region's bytes, or a
+typed value's size. -/
+def ownedExtent? (a : Expr) : MetaM (Option (Expr × Expr)) := do
+  if let some r := regionArgs? a then return some (r[0]!, ← mkAppM ``Array.size #[r[5]!])
+  unless a.isAppOfArity ``Zig.Full.FAssn.up 1 && a.appArg!.isAppOfArity ``Zig.pts 5 do return none
+  let v := a.appArg!
+  let some n ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) (v.getArg! 0) (v.getArg! 1)) | return none
+  return some (v.getArg! 2, mkNatLit n)
+
 /-- **A literal pointer of a command, rebased.** A literal pointer argument of the command `x`
-that the state `P` does not name (generated code's address of a global's item, evaluated: `⟨some 0, 15⟩`)
-restated from the state's region that holds it as `p.add (q.off - p.off)`
-(`ptr_eq_add_off_sub`; the state's regions are disjoint, so at most one holds it): the rules and
-providers about a pointer derived from a region's apply to it (`regionStoreAdd`,
-`ReadsAt.regionIn`). The command so restated and `x = x'`, or none. -/
+that the state `P` does not name (generated code's address of a global's item or field, evaluated:
+`⟨some 0, 15⟩`) restated from the state's region or typed value that holds it as
+`p.add (q.off - p.off)` (`ptr_eq_add_off_sub`; the state's atoms are disjoint, so at most one holds
+it): the rules and providers about a pointer derived from an atom's apply to it (`regionStoreAdd`,
+`ReadsAt.regionIn`, the field rules `encField_load`/`_store`). The command so restated and
+`x = x'`, or none. -/
 def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let ptr := mkConst ``Zig.Ptr
   unless x.getAppArgs.any (·.isAppOfArity ``Zig.Ptr.mk 2) do return none
@@ -8122,26 +8615,25 @@ def rebaseLitPtr? (P x : Expr) : TacticM (Option (Expr × Expr)) := do
   let named := ats.flatMap fun a =>
     (if a.isAppOfArity ``Zig.Full.FAssn.up 1 then a.appArg! else a).getAppArgs
   -- (the pointer arguments of the command that are closed literals `⟨b, o⟩` no atom names, not
-  -- ones derived by `Ptr.add` from a region's: a rebased pointer is never rebased again)
+  -- ones derived by `Ptr.add` from an atom's: a rebased pointer is never rebased again)
   let lits := x.getAppArgs.filter fun q =>
     q.isAppOfArity ``Zig.Ptr.mk 2 && !q.hasFVar && !q.hasMVar && !named.contains q
   if lits.isEmpty then return none
-  -- (the regions with a known block, once)
-  let regions ← (ats.filterMap regionArgs?).filterMapM fun r => do
-    if r[0]!.hasExprMVar then return none
-    return (← blockOf r[0]!).map (r, ·)
-  if regions.isEmpty then return none
+  -- (the owned bytes with a known block, once)
+  let extents ← ats.filterMapM fun a => do
+    let some (p, n) ← ownedExtent? a | return none
+    if p.hasExprMVar then return none
+    return (← blockOf p).map ((p, n), ·)
+  if extents.isEmpty then return none
   for q in lits do
     let s ← saveState
     try
       let some (bq, hq) ← blockOf q | s.restore; continue
-      for (r, b, hp) in regions do
-        let p := r[0]!
+      for ((p, n), b, hp) in extents do
         unless ← withReducible (isDefEq b bq) do continue
         let po ← mkAppM ``Zig.Ptr.off #[p]
         let qo ← mkAppM ``Zig.Ptr.off #[q]
-        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt,
-          ← mkAppM ``Array.size #[r[5]!]]
+        let size ← mkAppOptM ``Nat.cast #[mkConst ``Int, mkConst ``instNatCastInt, n]
         unless (← proveArith (← mkAppM ``LE.le #[po, qo])).isSome &&
             (← proveArith (← mkAppM ``LT.lt #[qo, ← mkAppM ``HAdd.hAdd #[po, size]])).isSome do
           continue
@@ -8309,7 +8801,7 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
   let decl ← Q.getAppFn.mvarId!.getDecl
   let ty ← instantiateMVars (← inferType Q)
   let .forallE _ β _ _ := ty | return gs
-  if ty.hasAnyFVar (!decl.lctx.contains ·) then return gs
+  if hasFVarOutside decl.lctx ty then return gs
   let s ← saveState
   -- one unknown per branch, where the post's unknown is
   let qs ← gs.mapM fun _ => mkFreshExprMVarAt decl.lctx decl.localInstances ty
@@ -8361,7 +8853,7 @@ state is restored, and the caller splits `d` (`casesWalk`). -/
 def ghostSplit? (g : MVarId) (P : Expr) : TacticM (Option Expr) := g.withContext do
   let mut seen : Array FVarId := #[]
   for a in atoms (← instantiateMVars P) do
-    for d in ← stuckRecArgs a (pure ·.isFVar) do
+    for d in ← stuckRecVars a do
       let f := d.fvarId!
       if seen.contains f then continue
       seen := seen.push f
@@ -8398,6 +8890,41 @@ where
     finally
       s.restore
       restoreArith
+
+/-- **A ghost argument whose case the state fixes** (ledger #chain-case-unfold): a variable `d` of a
+recursive type (a list) that a state atom is stuck on (`stuckRecVars`), where the atom's other
+arguments leave one constructor of `d`: at every other one the atom unfolds to `False`
+(`clashAssn`). A list predicate whose cursor the program has tested is one: `Chain ns none` has
+`ns = []`, `Chain ns (some p)` has `ns = nd :: ns'`, and the split unfolds the list to the node at
+the cursor and the rest, which stays folded. The walk splits `d` (`casesWalk`) only where it would
+stop with the folded atom (a command without a rule, a return that does not close: `fixedCase`), so
+a rest that the invariant names again is never unfolded; the split adds no case, as the walk of
+every other constructor ends at `False`. -/
+def forcedSplit? (P : Expr) : MetaM (Option Expr) := do
+  for a in atoms (← instantiateMVars P) do
+    for d in ← stuckRecVars a do
+      if ← forced a d then
+        trace[fsym] "ghost split of {d} in {a}: one case is left"
+        return some d
+  return none
+where
+  /-- `a` unfolds at every constructor of `d`, to `False` at all but at most one (`d` of a type
+  without indices: each constructor has `d`'s type). -/
+  forced (a d : Expr) : MetaM Bool := do
+    let some (ii, args) ← recCaseType? (← inferType d) | return false
+    unless ii.numIndices == 0 do return false
+    let params := (args.extract 0 ii.numParams).map some
+    let mut live := 0
+    for ctor in ii.ctors do
+      let c ← mkAppOptM ctor params
+      let clash? ← forallTelescope (← inferType c) fun fs _ => do
+        let a' := a.replaceFVar d (mkAppN c fs)
+        let r := (← unfoldAtom a').expr
+        if r == a' then return none
+        return some (← clashAssn r)
+      let some clash := clash? | return false
+      unless clash do live := live + 1
+    return live ≤ 1
 
 /-- The backend's loop rule (`Full/Loop`, `Full/ThreadLoop`, `Conc`): with a measure in a total
 logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
@@ -8763,7 +9290,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return ← stop "no_rule" "program" (some c) #[] none
       let invocation ← refreshSubsts boundary.invocation
       let lctx ← getLCtx
-      unless invocation.hasAnyFVar (fun f => !lctx.contains f) do
+      unless hasFVarOutside lctx invocation do
         if let some discr ← recDispatch? c invocation then
           -- Split the invocation's tag with the existing dependent cases machinery before
           -- the administrative bind conversion can hide this initial dispatch.
@@ -8781,6 +9308,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       else if c.isAppOfArity ``ite 5 then c.getArg! 1 else c
     if let some g' ← itemFacts g cmd then return some (← walk g' user extra (fuel - 1))
     (← addFacts g).mapM (walk · user extra (fuel - 1))
+  -- the step again with the case of a ghost list that the state fixes (`forcedSplit?`): when
+  -- neither facts nor views of the folded atoms give the step what it needs
+  let fixedCase : TacticM (Option (List MVarId)) := do
+    (← forcedSplit? P).mapM (casesWalk g · user extra fuel)
   -- the step again with the views of the atoms that provide what the planner did not find
   -- (`viewStep`); kept only if the walk gets past the step (not stuck at the same program, nor
   -- at the same return)
@@ -8827,7 +9358,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let cond ← instantiateMVars cond
     if cond.hasExprMVar || cond.hasLooseBVars then return false
     let lctx ← getLCtx
-    return !cond.hasAnyFVar (!lctx.contains ·)
+    return !hasFVarOutside lctx cond
   -- … that neither it nor its negation is proved by the facts (a quick probe)
   let undecided (cond : Expr) : TacticM Bool := g.withContext do
     unless ← splittable cond do return false
@@ -8968,6 +9499,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some r ← moreFacts then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
+    if let some r ← fixedCase then return r
     if let some (s2, left) := part? then s2.restore; return left
     -- no update applies here: the caller's atoms unfolded as any other
     let unfold := (← caches).updUnfold
@@ -9137,7 +9669,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       s.restore
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Full.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
-  -- a literal pointer that the state does not name: from the region that holds it, before any
+  -- a literal pointer that the state does not name: from the atom that holds it, before any
   -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
   -- region at the literal out of the state's, which the post cannot join back)
   if let some (x', e) ← rebaseLitPtr? P x then
@@ -9328,6 +9860,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
+  if let some r ← fixedCase then return r
   return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
     (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}")
 
@@ -9359,6 +9892,35 @@ whose conclusion is a `WP` of the command). A rule's hypotheses are of three kin
 A rule for every `MemM` step (`wpGenericRule`) is tried after the others and applies only
 completely. -/
 
+/-- The caller's simp terms whose pattern (an equation's left side) names a word literal
+`(0 : BitVec 32)`, stated with the literal as the walk's normal form writes it, `0#32` (Lean's
+simprocs rewrite the program's; a simp term's own literal keeps its instance form, which does not
+match): added next to the terms themselves (`addExtra`). Not for a literal on the right side only
+(`r.toNat = 1 → r = 1`): the two forms would rewrite each other. -/
+def addLiteralForms (thms : SimpTheorems) (extra : Array Syntax) : TacticM SimpTheorems := do
+  let word (e : Expr) : Option Expr := do
+    guard (e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isAppOfArity ``BitVec 1)
+    let .lit (.natVal n) := e.getArg! 1 | none
+    return mkApp2 (mkConst ``BitVec.ofNat) (e.getArg! 0).appArg! (mkNatLit n)
+  let mut thms := thms
+  for x in extra do
+    -- (a definition has no statement; elaborating one would demand its instances)
+    if x.isIdent then
+      if let some n ← (try some <$> realizeGlobalConstNoOverload x catch _ => pure none) then
+        unless ← isProp (← getConstInfo n).type do continue
+    let r ← Term.withoutModifyingElabMetaStateWithInfo <| Term.withSynthesizeLight <| withRef x do
+      let e ← Term.elabTerm x none
+      Term.synthesizeSyntheticMVars (postpone := .no) (ignoreStuckTC := true)
+      abstractMVars (← instantiateMVars e).eta
+    let ty ← instantiateMVars (← inferType r.expr)
+    let concl := ty.getForallBody.consumeMData
+    let pattern := match concl.eq? with
+      | some (_, l, _) => l
+      | none => concl
+    unless (← isProp ty) && (pattern.find? fun e => (word e).isSome).isSome do continue
+    thms ← thms.add (.stx (← mkFreshId) x) r.paramNames (← mkExpectedTypeHint r.expr (ty.replace word))
+  return thms
+
 /-- The simp context of a concurrent body: the program normal form, without the unfoldings of
 concurrent commands (`atomicRmwAsC` as an oracle pick and a `MemM` op is the solo reading of
 the `CTriple` backend; in a `WP` walk such a command is a stop that a rule of the protocol
@@ -9380,6 +9942,7 @@ private def wpCtxBase (extra : Array Syntax) : TacticM (Simp.Context × Simp.Sim
       ``Zig.CNorm.run_get, ``Zig.CNorm.run_modify, ``Zig.CNorm.run_pickC, ``Zig.CNorm.pick_assoc,
       ``Zig.CNorm.liftMem_pure, ``Zig.CNorm.liftMem_lift_pure, ``Zig.CNorm.liftMem_lift_throw] do
     thms ← thms.addConst n
+  thms ← addLiteralForms thms extra
   let ctx' ← Simp.mkContext (simpTheorems := arr.push (noRflThms thms))
     (congrTheorems := ← getSimpCongrTheorems)
   (← caches).wpProg.set (some (ctx', procs))
@@ -9395,12 +9958,16 @@ values of a thread (`upd_self`, `upd_upd`), the facts and witnesses of an assert
 of a resource (a segment's post: `ex_apply`, `sep_lift`). -/
 private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
   if let some c ← (← caches).wpHyp.get then return c
-  let mut thms ← addExtra {} extra
+  let mut thms ← addLiteralForms (← addExtra {} extra) extra
   for n in [``Zig.Conc.upd_self, ``Zig.Conc.upd_ne, ``Zig.Conc.Proto.upd_upd, ``Zig.Conc.upd_snd,
       ``Zig.Conc.upd_snd_apply, ``ex_apply,
       ``Zig.Full.sep_lift, ``Zig.Full.sep_ex,
       -- the block of a new allocation (`some m.blocks.size = some b` at the start memory)
       ``Option.some.injEq, ``Array.size_empty,
+      -- what an allocation keeps, where a fact names the memory after it
+      ``afterAlloc_blocks_size, ``afterAlloc_threads, ``afterAlloc_current, ``afterAlloc_clocks,
+      ``afterAlloc_footprint, ``afterAlloc_atomics, ``afterAlloc_waiters, ``afterAlloc_woken,
+      ``afterAlloc_groups,
       -- Boolean tests of generated code as propositions, and the logic left after them
       ``bne_iff_ne, ``beq_iff_eq, ``ne_eq, ``eq_self_iff_true, ``Bool.false_eq_true,
       ``ite_true, ``ite_false, ``and_true, ``true_and, ``and_false, ``false_and, ``or_false,
@@ -9408,6 +9975,9 @@ private def wpHypCtxBase (extra : Array Syntax) : TacticM Simp.Context := do
       -- a `repeat` loop's test (`loop body id`: the post `if id r.1 …` of `WP.loop`)
       ``id_eq] do
     thms ← thms.addConst n
+  -- (before its arguments: a field equation, `m.atomics = #[]`, would rewrite the memory's literal
+  -- so that it is no `{ m with current := t }` any more)
+  thms ← thms.addConst ``Zig.Conc.Proto.curBytes_current (post := false)
   let ctx ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
   (← caches).wpHyp.set (some ctx)
   return ctx
@@ -9460,6 +10030,22 @@ def wpFactCtx (extra : Array Syntax) (skip? : Option FVarId := none) : TacticM S
   Simp.mkContext (simpTheorems := ctx.simpTheorems.push eqs)
     (congrTheorems := ← getSimpCongrTheorems)
 
+/-- An equation whose sides agree by the context's field equations alone (`fieldEqs`:
+`m'.threads.size = m.threads.size` after a step that keeps `threads`, asked at each raw step): tried
+before the arithmetic, which would read every fact of the context first. -/
+def byFieldEqs (g : MVarId) : MetaM Bool := g.withContext do
+  let t ← instantiateMVars (← g.getType)
+  unless t.isAppOfArity ``Eq 3 do return false
+  let eqs ← fieldEqs
+  if eqs.isEmpty then return false
+  let ctx ← Simp.mkContext (simpTheorems := #[← localRewrites (eqs.map (·.fvarId!))])
+    (congrTheorems := ← getSimpCongrTheorems)
+  let (r, _) ← fsimp t ctx
+  let some (_, a, b) := r.expr.eq? | return false
+  unless a == b do return false
+  (← applySimpResultToTarget g t r).refl
+  return true
+
 /-- The forms of a side goal that a hypothesis may have: as stated, and with the projections of
 structure values reduced (as the context at entry, `evalFsym`; a stop's hypothesis keeps its
 folded form, `proto.inv G m`). -/
@@ -9468,13 +10054,20 @@ def goalForms (g : MVarId) : MetaM (Array Expr) := do
   let t ← reduceProjs t0
   return if t == t0 then #[t0] else #[t0, t]
 
-/-- `t` is the type of the hypothesis `d` up to reducible unfolding (state kept on success). -/
+/-- `t` is the type of the hypothesis `d` up to reducible unfolding (state kept on success). A
+stop's hypothesis that is a field of the protocol (`(proto w).inv G m`) also as its value
+(`Inv G m`, the premise of a caller's lemma). -/
 def hypIs (ts : Array Expr) (d : LocalDecl) : MetaM Bool := do
-  for t in ts do
+  let fits (ty : Expr) : MetaM Bool := ts.anyM fun t => do
     let s ← saveState
-    if ← withReducibleAndInstances (isDefEq t d.type) then return true
+    if ← withReducibleAndInstances (isDefEq t ty) then return true
     s.restore
-  return false
+    return false
+  if ← fits d.type then return true
+  let ty ← instantiateMVars d.type
+  unless (← structProjApp? ty).isSome do return false
+  let ty' ← reduceProjs ty
+  if ty' == ty then return false else fits ty'
 
 /-- `g` by a hypothesis, up to reducible unfolding (unknowns of `g` may be fixed). -/
 def wpAssumption (g : MVarId) : MetaM Bool := g.withContext do
@@ -9533,6 +10126,40 @@ def isErrRun (e : Expr) : Bool :=
     l.consumeMData.isAppOf ``ExceptT.run && r.consumeMData.isAppOfArity ``Option.some 2 &&
       r.consumeMData.appArg!.consumeMData.isAppOf ``Except.error
   | none => false
+
+/-- Is `e` the outcome of a memory step, `(x.run m).run = _`? -/
+def isStepRun (e : Expr) : Bool :=
+  match e.consumeMData.eq? with
+  | some (_, l, _) =>
+    let l := l.consumeMData
+    l.isAppOf ``ExceptT.run && l.appArg!.consumeMData.isAppOf ``StateT.run
+  | none => false
+
+/-- A connective that a hypothesis is split at: `∧`, `∃`, `∨`. -/
+def isCompound (t : Expr) : Bool :=
+  t.isAppOfArity ``And 2 || t.isAppOfArity ``Exists 2 || t.isAppOfArity ``Or 2
+
+/-- A caller's lemma's proposition `p` (a run lemma's run premise, a chain lemma's conclusion) is
+the walk's `h`: up to reducible unfolding, the instances' too (`(1 : BitVec 32)` is `1#32`), else
+argument by argument, a closed value (of an inductive type other than the memory) by unfolding: a
+protocol's pointer `dPtr` and the walk's `⟨some 0, 0⟩`. A command or predicate itself is not
+unfolded: a lemma of one step is no lemma of another. The unknowns of a failed match are the
+caller's to restore. -/
+partial def matchNormal (p h : Expr) : MetaM Bool := do
+  let p := (← instantiateMVars p).consumeMData
+  let h := (← instantiateMVars h).consumeMData
+  if ← withReducibleAndInstances (isDefEq p h) then return true
+  -- (under a binder, the body of an `∃`)
+  if let (.lam n t b bi, .lam _ t' b' _) := (p, h) then
+    unless ← withReducibleAndInstances (isDefEq t t') do return false
+    return ← withLocalDecl n bi t fun x => matchNormal (b.instantiate1 x) (b'.instantiate1 x)
+  if let .const c _ := p.getAppFn then
+    if p.isApp && h.getAppFn.isConstOf c && p.getAppNumArgs == h.getAppNumArgs then
+      if ← (p.getAppArgs.zip h.getAppArgs).allM fun (a, b) => matchNormal a b then return true
+  if [p, h].any fun e => e.hasExprMVar || e.hasFVar || e.hasLooseBVars then return false
+  let .const T _ := (← whnfR (← inferType p)).getAppFn | return false
+  unless T != ``Zig.Mem && (← getEnv).find? T matches some (.inductInfo _) do return false
+  isDefEq p h
 
 /-- An assertion at a resource, `X r` (a segment's post at the holder's resource, a lock's
 resource `L.R G r`): `(X, r)`. -/
@@ -9695,27 +10322,43 @@ def isRunRule (ty : Expr) : MetaM Bool := withNewMCtxDepth do
   let (args, _, _) ← forallMetaTelescope ty
   args.anyM fun a => return hasRun (← instantiateMVars (← inferType a))
 
-/-- The lemma `u` with the hypothesis `h` as its first premise whose type `pick` selects, its
-other premises hypotheses (`wpAssumption`): the proof, if its conclusion is then determined and
-not a hypothesis yet (the state restored otherwise). -/
-def forwardAt? (u : Expr) (h : FVarId) (pick : Expr → MetaM Bool) : MetaM (Option Expr) := do
+/-- The hypothesis `h` as the premise of a lemma with the arguments `args` that it is: the first
+proposition, or (`run`) the first premise with a run that matches it (`matchNormal`; another
+premise may name a run too, a decode `(intOfBytes …).run = …`). -/
+def assignPremise (args : Array Expr) (h : FVarId) (run : Bool) : MetaM Bool := do
+  let hty ← instantiateMVars (← h.getType)
+  for a in args do
+    let ty ← instantiateMVars (← inferType a)
+    unless ← if run then pure (hasRun ty) else isProp ty do continue
+    let s ← saveState
+    if ← if run then matchNormal ty hty else withReducible (isDefEq ty hty) then
+      a.mvarId!.assign (mkFVar h)
+      return true
+    s.restore
+    unless run do return false
+  return false
+
+/-- The proof `u args` of a lemma whose premises are proved, if its conclusion is determined and
+not a hypothesis yet; an exception otherwise. -/
+def forwarded (u : Expr) (args : Array Expr) : MetaM Expr := do
+  let pf ← instantiateMVars (mkAppN u args)
+  if pf.hasExprMVar then throwError "undetermined"
+  let ty ← instantiateMVars (← inferType pf)
+  if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
+  return pf
+
+/-- The lemma `u` with the hypothesis `h` as its premise (`assignPremise`), its other premises
+hypotheses (`wpAssumption`): the proof (`forwarded`; the state restored if there is none). -/
+def forwardAt? (u : Expr) (h : FVarId) (run := false) : MetaM (Option Expr) := do
   let s ← saveState
   try
     let (args, _, _) ← forallMetaTelescope (← inferType u)
-    let some i ← args.findIdxM? fun a => do pick (← instantiateMVars (← inferType a))
-      | throwError "premise"
-    unless ← withReducible (isDefEq (← inferType args[i]!) (← instantiateMVars (← h.getType))) do
-      throwError "premise"
-    args[i]!.mvarId!.assign (mkFVar h)
+    unless ← assignPremise args h run do throwError "premise"
     for a in args do
       if ← a.mvarId!.isAssigned then continue
       unless ← isProp (← inferType a) do continue
       unless ← wpAssumption a.mvarId! do throwError "premise"
-    let pf ← instantiateMVars (mkAppN u args)
-    if pf.hasExprMVar then throwError "undetermined"
-    let ty ← instantiateMVars (← inferType pf)
-    if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
-    return some pf
+    return some (← forwarded u args)
   catch _ => s.restore; return none
 
 /-- A forwarded equality may replace the hypothesis it came from. Follow the existing
@@ -9725,7 +10368,7 @@ def wpCurrentHyp? (h : FVarId) : MetaM (Option FVarId) := do
   let lctx ← getLCtx
   if lctx.contains h then return some h
   let e := (← refreshSubsts (mkFVar h)).consumeMData
-  if e.hasAnyFVar (fun f => !lctx.contains f) then
+  if hasFVarOutside lctx e then
     throwError "unresolved WP hypothesis after substitution"
   if let some f := substLocal? e then return some f
   unless ← isProof e do throwError "substituted WP hypothesis is not a proof"
@@ -9744,7 +10387,7 @@ def wpForward (g : MVarId) (h : FVarId) : TacticM (Option MVarId) := do
     -- (`some none`: a fact that closes the goal, `False` after `wpNorm`)
     let g' : Option (Option MVarId) ← g.withContext do
       try
-        let some pf ← forwardAt? (← refreshUser u) h isProp | throwError "premise"
+        let some pf ← forwardAt? (← refreshUser u) h | throwError "premise"
         let ty ← inferType pf
         trace[fsym] "forward: {ty}"
         let (h', g') ← (← g.assert `hf ty pf).intro1P
@@ -9765,6 +10408,18 @@ def isChainConcl (concl : Expr) : MetaM Bool := do
   let c := concl.consumeMData
   return !(c.isAppOf ``Eq || c.isAppOf ``Iff || c.isAppOf ``HEq || c.isAppOf ``Ne ||
     c.isAppOf ``Not || c.isConstOf ``True || c.isConstOf ``False || c.getAppFn.isMVar)
+
+/-- A caller's lemma that concludes an equation and closes side goals (`wpChain`): every one in a
+sequential walk; in a `WP` walk one with a premise that is no equation (the bytes of a word from
+the protocol's invariant, `Inv G m → curBytes m b o 4 = Enc.encode s`), which the simp terms'
+discharger does not prove. The others only rewrite (simp terms). -/
+def isChainEq (sequential : Bool) (ty : Expr) : MetaM Bool := withNewMCtxDepth do
+  let (args, _, concl) ← forallMetaTelescope ty
+  unless (← instantiateMVars concl).consumeMData.isAppOfArity ``Eq 3 do return false
+  if sequential then return true
+  args.anyM fun a => do
+    let t ← instantiateMVars (← inferType a)
+    return (← isProp t) && !t.consumeMData.isAppOfArity ``Eq 3
 
 /-- A caller's closed Boolean fact `b = true` or `b = false` (no binders, no unknowns), such as a
 lock's word `hP.wordAt hi : m.wordAt p = true`: a hypothesis of the walk (`evalFsym`), where a
@@ -9846,7 +10501,9 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
   let some h ← wpCurrentHyp? h | return [g]
   let ty0 ← instantiateMVars (← h.getType)
   let ty ← whnfR ty0
-  if hasRun ty then return [g]
+  if hasRun ty && !isCompound ty then
+    -- (a step's run inside a fact gives its facts as one that a rule introduces, `wpHyp`)
+    return ← if !keep && isStepRun ty then wpRunFacts g h #[] else pure [g]
   -- (`keep`: a hypothesis of the context or of a stop, a protocol's invariant `P.inv G m`: the
   -- parts of a copy, the fact stays whole, the hypothesis of the protocol's lemmas)
   if keep then
@@ -9951,49 +10608,49 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
   if normalized != ty && compound then return ← wpSplit g h (keep := true)
   return [← destruct g h]
 
-/-- The run lemma `u` at a step's error outcome `h` (`isErrRun`, its first such premise): its
-other premises side goals of the walk (`wpSides`: the invariant's facts in the context, the
-caller's lemmas), not only hypotheses as in `forwardAt?`; the proof, if its conclusion is then
-determined and new (the state restored otherwise). -/
+/-- The run lemma `u` at a step's outcome `h` (`assignPremise`): its other premises side goals of
+the walk (`wpSides`: the invariant's facts in the context, the caller's lemmas), not only
+hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). -/
 partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
     TacticM (Option Expr) := do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
   try
     let (args, _, _) ← forallMetaTelescope (← inferType u)
-    let some i ← args.findIdxM? fun a => return isErrRun (← instantiateMVars (← inferType a))
-      | throwError "premise"
-    unless ← withReducible (isDefEq (← inferType args[i]!) (← instantiateMVars (← h.getType))) do
-      throwError "premise"
-    args[i]!.mvarId!.assign (mkFVar h)
-    let prems ← args.filterM fun a => do
-      return !(← a.mvarId!.isAssigned) && (← isProp (← a.mvarId!.getType))
+    unless ← assignPremise args h true do throwError "premise"
+    let mut prems := #[]
+    for a in args do
+      if ← a.mvarId!.isAssigned then continue
+      let ty ← instantiateMVars (← a.mvarId!.getType)
+      unless ← isProp ty do continue
+      -- (the run of another step, an earlier store: a hypothesis or the lemma is not about `h`)
+      if isStepRun ty then
+        unless ← wpAssumption a.mvarId! do throwError "premise"
+      else prems := prems.push a
+    if prems.isEmpty then throwError "no side goals"
     unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
         some [] do
       throwError "premises"
-    let pf ← instantiateMVars (mkAppN u args)
-    if pf.hasExprMVar then throwError "undetermined"
-    let ty ← instantiateMVars (← inferType pf)
-    if ← (← getLCtx).anyM fun d => return d.type == ty then throwError "known"
-    return some pf
+    return some (← forwarded u args)
   catch _ => s.restore; restoreArith; return none
 
 /-- **The facts of a step's run** `h : (x.run m).run = some (.ok (a, m'))` (it stays): each run
 lemma (`@[fsym_run]`, the caller's `fsym [l]`) whose run premise is `h`, whose other premises are
 hypotheses and whose conclusion is then determined and new; the conclusions, as one hypothesis
 (`wpHyp`: normalized and split; an equation of a local substituted, `q = ⟨some m.blocks.size, 0⟩`
-of an allocation, `c = 1` of a spawn). At an error outcome `h : (x.run m).run = some (.error e)`
-(an error premise, `WP.liftMem_native`) a lemma's other premises are side goals
-(`forwardSides?`: `Decodes` of a load from the invariant's bytes). -/
+of an allocation, `c = 1` of a spawn). The other premises of a caller's lemma are side goals too
+(`forwardSides?`: the invariant at `{ m with current := u }` by the caller's frame lemma), and at
+an error outcome `h : (x.run m).run = some (.error e)` (an error premise, `WP.liftMem_native`)
+those of every lemma (`Decodes` of a load from the invariant's bytes). -/
 partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let lib ← (fsymRunExt.getState (← getEnv)).mapM fun n => (mkConstWithFreshMVarLevels n : MetaM _)
   let caller ← (← (← caches).runFwd.get).mapM fun u => (refreshUser u : MetaM _)
   let errRun := isErrRun (← instantiateMVars (← h.getType))
   let mut pfs : Array Expr := #[]
-  for u in lib ++ caller do
-    let pf? ← forwardAt? u h (fun t => return hasRun t)
-    let pf? ← if pf?.isNone && errRun then forwardSides? u h extra else pure pf?
+  for (u, sides) in lib.map (·, errRun) ++ caller.map (·, true) do
+    let pf? ← forwardAt? u h (run := true)
+    let pf? ← if pf?.isNone && sides then forwardSides? u h extra else pure pf?
     let some pf := pf? | continue
     let ty ← inferType pf
     if ← pfs.anyM fun p => return (← inferType p) == ty then continue
@@ -10067,7 +10724,16 @@ lemmas (`upd_self`), then split; a step's run gives its facts (`wpRunFacts`). -/
 partial def wpHyp (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let ty ← instantiateMVars (← h.getType)
-  if hasRun ty then return ← wpRunFacts g h extra
+  if hasRun ty then
+    -- (a fact that names a run among others, a decode `(intOfBytes …).run = …`: split)
+    if isCompound (← whnfR ty) then return ← wpSplit g h
+    if isStepRun ty || !ty.isAppOfArity ``Eq 3 then return ← wpRunFacts g h extra
+    -- (a pure step's run, `WP.liftMem_liftR`: the caller's simp terms may give it, `square_run`,
+    -- its value then an equation, its error `False`)
+    let some (h, g, _) ← wpNorm g h extra | return []
+    if hasRun (← g.withContext do instantiateMVars (← h.getType)) then
+      return ← wpRunFacts g h extra
+    return ← wpSplit g h
   let some (h, g, _) ← wpNorm g h extra | return []
   let some g ← wpForward g h | return []
   let some h ← g.withContext (wpCurrentHyp? h) | return [g]
@@ -10120,6 +10786,10 @@ partial def wpGoal (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   if t.isAppOfArity ``Exists 2 then
     -- (an unreachable case needs no witness)
     if ← refute g then return []
+    -- (the whole `∃` by a lemma that concludes one, whose premises fix its witness: the messages
+    -- of a location decode by the caller's fact of the invariant)
+    if !hasWP t then
+      if ← wpChain g user extra fuel noCases then return []
     let (β, p) := (t.getArg! 0, t.getArg! 1)
     let w ← mkFreshExprMVar β
     let g' ← mkFreshExprSyntheticOpaqueMVar (mkApp p w).headBeta
@@ -10217,9 +10887,9 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     TacticM (List MVarId) := g.withContext do
   if ← wpAssumption g then return []
   if ← wpAssumptionArgs g then return []
-  if ← wpChain g user extra fuel noCases then return []
   let t ← instantiateMVars (← g.getType)
-  -- An equation can fix an unknown endpoint or constructor fields (`eqFixesUnknowns`).
+  -- An equation can fix an unknown endpoint or constructor fields (`eqFixesUnknowns`): before a
+  -- lemma that concludes an equation, whose sides would fix the unknown to another value.
   if let some (_, l, r) := t.eq? then
     if (l.hasExprMVar || r.hasExprMVar) && (← eqFixesUnknowns l r) then
       let s ← saveState
@@ -10229,6 +10899,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
           return []
       catch _ => pure ()
       s.restore
+  if ← wpChain g user extra fuel noCases then return []
   if t.isFalse then
     if ← refute g then return []
   -- Local function premises stay on the pure no-case path: no provider/program search,
@@ -10237,6 +10908,7 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
     if ← arith g (cases := false) then return []
     return [g]
   if !t.hasExprMVar then
+    if ← byFieldEqs g then return []
     let s ← saveState
     if let some [] ← solveSides [g] then return []
     -- (a partial solution assigned `g`: undone, the next tries need it open)
@@ -10274,16 +10946,18 @@ partial def wpAtom (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       if r.expr != t then return ← wpGoal (← applySimpResultToTarget g t r) user extra fuel noCases
   return [g]
 
-/-- An atom by a caller's lemma, then a current local function whose conclusion unifies with
-it in full (reducibly). Local premises use the same bounded chain with no case search. -/
+/-- An atom, or an `∃` as a whole, by a caller's lemma (for an `∃` one of those that conclude an
+`∃`, `forwardEx`) whose conclusion is it in normal form (`matchNormal`), then a current local
+function whose conclusion unifies with it in full (reducibly). Local premises use the same bounded
+chain with no case search. -/
 partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
     (noCases := false) (callerOnly := false) :
     TacticM Bool := g.withContext do
   let c ← caches
-  let lemmas ← c.chain.get
   let depth ← c.chainDepth.get
   if depth ≥ 3 then return false
   let t ← instantiateMVars (← g.getType)
+  let lemmas ← if (← whnfR t).isAppOfArity ``Exists 2 then c.forwardEx.get else c.chain.get
   for local_ in [false, true] do
     if local_ && callerOnly then break
     let head ← if local_ then do
@@ -10310,7 +10984,8 @@ partial def wpChain (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fue
           let ty ← inferType u
           if local_ && !(← wpLocalHead ty head) then throwError "conclusion head"
           let (args, _, concl) ← forallMetaTelescope ty
-          unless ← withReducible (isDefEq concl t) do throwError "conclusion"
+          unless ← (if local_ then withReducible (isDefEq concl t) else matchNormal concl t) do
+            throwError "conclusion"
           c.chainDepth.set (depth + 1)
           try
             -- (as a rule's side goals: a premise with unknowns takes each hypothesis that fits)
@@ -10602,6 +11277,9 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
     reportLimit m!"the WP rule {r} on the command{indentExpr x}"
       (wpRule g a r x user extra fuel complete)
+  -- the normal forms of this context's facts, once for the rules of a memory step (each asks for
+  -- the thread's place, `t < m.threads.size`): a rule that fails drops what its attempt cached
+  if x.isAppOf ``Zig.ConcM.liftMem then discard <| observing? (normFacts : MetaM _)
   let callers ← IO.mkRef 0
   let rs ← rules user x (wp := true) (callers := some callers)
   let nCaller ← callers.get
@@ -10864,7 +11542,7 @@ syntax (name := fsymTac) "fsym" (" [" term,* "]")? : tactic
       extra := extra.push a
       if (← instantiateMVars concl).consumeMData.isAppOfArity ``Exists 2 then
         forwardEx := forwardEx.push e
-      else if (sequential && concl.consumeMData.isAppOfArity ``Eq 3) || (← isChainConcl concl) then
+      else if (← isChainEq sequential ty) || (← isChainConcl concl) then
         chain := chain.push e
       if ← isForwardRule ty then forward := forward.push e
       if ← isBoolFact ty then facts := facts.push e

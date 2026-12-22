@@ -1112,9 +1112,10 @@ theorem shapes_insertM_last {m : Mem} {li : Nat} {msg : Msg} {blk : Block}
   exact shapes_set hli (by rw [getElem!_pos m.atomics li hli]; rfl)
 
 /-- **A write of the newest message of an owned word** (a store, an RMW, a successful `cmpxchg`
-after its location step `m₀`, and for an RMW an acquire: `M₂`): the memory holds the word with
-the message's bytes, under its own location, and the frame as it was; the step is one of the
-thread outside the frame and revives no byte. -/
+after its location step `m₀`, and for an RMW an acquire: `M₂`), then a step `hsn` on the thread
+views alone (`FStepIn.observe`; none for an `unordered` store): the memory holds the word with the
+message's bytes, under its own location, and the frame as it was; the step is one of the thread
+outside the frame and revives no byte. -/
 theorem write_newest {m m₀ M₂ : Mem} {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S : Nat}
     {K : BlockKind} {bs : Array Byte} {tg : Option (Nat × Nat)} (hab : abytesAt p A S K bs tg r)
     (hsz : bs.size = 8) (hK : K ≠ .constGlobal) {b : BlockId} {blk : Block}
@@ -1127,38 +1128,37 @@ theorem write_newest {m m₀ M₂ : Mem} {r rF : Res} (hh : Holds m r rF) {p : P
       else tagOf (shapes m₀) b' x = none ∨ tagOf (shapes m₀) b' x = tagOf (shapes m) b' x)
     (hld : m.LiveLayout) (hat : M₂.atomics = m₀.atomics) (hbl : M₂.blocks = m.blocks)
     (hax : m.Aux M₂) (hs₂ : FStepIn rF.owned m M₂) (msg : Msg) (hmb : msg.bytes.size = 8)
-    (hmc : M₂.MsgCovAt li msg) :
-    ∃ r', Holds (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg) r' rF ∧
-      abytesAt p A S K msg.bytes (some (p.off.toNat, 8)) r' ∧
-      ShapesWF (shapes (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg)) ∧
-      (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg).LiveLayout ∧
-      FStepIn rF.owned m (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg) ∧
-      m.NoRevive (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg) := by
+    (hmc : M₂.MsgCovAt li msg) {M' : Mem} {sn : Array (ThreadId × Nat × Nat)}
+    (hsn : ¬ ((insertM M₂ li (M₂.atomics[li]!).msgs.size msg).atomics[li]!).In rF.owned →
+      FStepIn rF.owned (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) M')
+    (hM' : M' = { insertM M₂ li (M₂.atomics[li]!).msgs.size msg with seen := sn }) :
+    ∃ r', Holds M' r' rF ∧ abytesAt p A S K msg.bytes (some (p.off.toNat, 8)) r' ∧
+      ShapesWF (shapes M') ∧ M'.LiveLayout ∧ FStepIn rF.owned m M' ∧ m.NoRevive M' := by
   have hb₂ : M₂.blocks[(M₂.atomics[li]!).block]? = some blk := by rw [hat, hb, hbl]; exact hblk
   have hins := insertM_last (li := li) (msg := msg) hb₂
-  have hblocks : (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg).blocks =
+  have hblocks : M'.blocks =
       m.blocks.set! b { blk with bytes := writeBytes blk.bytes p.off.toNat msg.bytes } := by
-    unfold observeM; rw [hins, hat, hb, ho, hbl]
-  have hshapes : shapes (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg) =
-      shapes m₀ := by
-    show shapes (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) = _
+    rw [hM']; show (insertM M₂ li (M₂.atomics[li]!).msgs.size msg).blocks = _
+    rw [hins, hat, hb, ho, hbl]
+  have hshapes : shapes M' = shapes m₀ := by
+    rw [hM']; show shapes (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) = _
     rw [shapes_insertM_last hb₂ (by rw [hat]; exact hli)]
     simp [shapes, hat]
   have hwr := Mem.heap_write (m := m) (o := p.off.toNat) hblk hlive (bs := msg.bytes)
     (by rw [hmb]; omega) hlo
   have hnot := loc_not_in (hF := rF.owned) hwf hli hb ho
     (frame_off hh hab hsz hpb _ (Nat.le_refl _) (by omega))
-  have hfs : FStepIn rF.owned m
-      (observeM (insertM M₂ li (M₂.atomics[li]!).msgs.size msg) li M₂.nextMsg) :=
+  have hfs : FStepIn rF.owned m M' :=
     hs₂.trans ((FStepIn.insertLast hb₂ (by rw [hat]; exact hnot) hmc).trans
-      (FStepIn.observe _ ((not_congr insertM_in).mpr (by rw [hat]; exact hnot))))
+      (hsn ((not_congr insertM_in).mpr (by rw [hat]; exact hnot))))
   obtain ⟨r', hh', hab'⟩ := holds_after hh hab (bs' := msg.bytes) (by rw [hmb, hsz]) hpb
     (fun l => by
       rw [heap_of_blocks (m := m.write b blk p.off.toNat msg.bytes) hblocks, hwr, hmb, hsz, hA, hS,
         hKb])
     (fun b' x => by rw [hshapes, hsz]; exact htag b' x)
     (kmono_write hblk hblocks (by rw [hmb]; omega) (hKb ▸ hK)
-      (hax.trans ((Mem.Aux.of_insertM _ _ _ _).trans ⟨rfl, rfl, rfl, rfl⟩)) hfs.current)
+      (hax.trans ((Mem.Aux.of_insertM _ _ _ _).trans (by rw [hM']; exact ⟨rfl, rfl, rfl, rfl⟩)))
+      hfs.current)
   refine ⟨r', hh', by rw [hsz] at hab'; exact hab', by rw [hshapes]; exact hwf,
     ld_write hblk (by rw [hmb]; omega) hblocks hld, hfs,
     Mem.NoRevive.write hblk (by rw [hmb]; omega) hblocks⟩
@@ -1196,6 +1196,7 @@ theorem write_newest_apts {m m₀ : Mem}
   have henc : (Enc.encode new).size = 8 := LawfulEnc.size_encode new
   obtain ⟨r', hh', hab', h3⟩ := write_newest hh hab hsz hK hpb hblk hlive hlo hfit hA
     hS hKb hli hb ho hwf htag hld hat hbl hax hs₂ msg (by rw [hmb, henc]) hmc
+    (FStepIn.observe M₂.nextMsg) rfl
   exact ⟨r', hh', apts_of hal hK henc (LawfulEnc.decode_encode new)
     (by rw [henc, ← hmb]; exact hab'), h3⟩
 
@@ -1263,7 +1264,7 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
       obtain ⟨r', hh', hab', hw', hl', hst, hnv⟩ := write_newest (M₂ := m₁) hh hab hsz hK hpb hblk
         hlive hlo (by omega) hA hS hKb hli hb ho hwf htag hld rfl (by rw [hm₁]; rfl)
         (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (hs0.trans hs1)
-        (storeMsg m₁ ord w) (LawfulEnc.size_encode w) hmc
+        (storeMsg m₁ ord w) (LawfulEnc.size_encode w) hmc (FStepIn.observe m₁.nextMsg) rfl
       exact ⟨r', hh', apts_of hal hK (LawfulEnc.size_encode w) (LawfulEnc.decode_encode w)
         (by rw [LawfulEnc.size_encode w]; exact hab'), hw', hl', hst, hnv⟩
 

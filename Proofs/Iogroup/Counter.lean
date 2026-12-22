@@ -446,7 +446,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
 theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
   .ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) stable
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle⟩) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
+    (.of_R fun _ => .up _)
 
 /-! ## `io` -/
 
@@ -821,8 +821,8 @@ theorem inv_join {G₁ : ThreadId → Gh} {m m' : Mem} {rM : Res} {i k : Nat} (h
     (by rw [hg]; rfl) hfin.1 hj (by
       show rJ = rsum (G₁ 0).1.part _
       rw [hg]; rfl) rfl rfl (fun r hR => R_main hR (by rw [hg]; rfl))
-    fun l => .inr (hiL.own_unshared (by rw [show L.ph (G₁ (i' + 1)) = .gone from hfin.1]; rfl)
-      hfin.2.2 l)
+    (.none fun l => .inr (hiL.own_unshared
+      (by rw [show L.ph (G₁ (i' + 1)) = .gone from hfin.1]; rfl) hfin.2.2 l))
   obtain ⟨rec, hrec', hjf, hm'⟩ := Proto.join_eq hj
   have hcs : m.clocks.size = k' + 1 := by rw [hiL.w.csize, hsz]
   have hth : m'.threads = m.threads.set! (i' + 1) { rec with joined := true } := by rw [hm']
@@ -1104,7 +1104,7 @@ theorem inv_final {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
       exact (hU.jle u ((hjb u).mpr ⟨Nat.pos_of_ne_zero h0, by unfold ThreadId at *; omega⟩)).2
   obtain ⟨rL, hR, hsep, ho⟩ := hiL.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
-    (FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _)
+    (.of_R fun _ => .up _)
   have hR3 : up (pts (cPtr.add 20) 4 (BitVec.ofNat 32 3)) rL := by
     have : R (fun u => (upd G 0 (gJoins rM k k) u).2) rL := hR
     have hc : ∀ u, 1 ≤ u → u ≤ 3 →
@@ -1329,7 +1329,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun s1 m₁ r₁ _ hr₁ ho₁ hq₁ hs₁ => ?_)
   obtain ⟨rfl, hm₁e⟩ := alloc_ok hr₁
   obtain ⟨A, b, hq₁⟩ := hq₁
-  obtain ⟨⟨hpb, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
+  obtain ⟨⟨hpb, -, -, hA8⟩, hb₁⟩ := sep_lift.mp hq₁
   obtain rfl : b = 0 := by cases hpb; rfl
   rw [show (⟨some ({ mem0 σ with current := 0 } : Mem).blocks.size, 0⟩ : Ptr) = cPtr from rfl]
     at hb₁ ⊢
@@ -1340,7 +1340,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     (by rw [upd_self]; exact hb₁) fun s8 m₂ r₂ _ hr₂ ho₂ hq₂ hs₂ => ?_)
   simp only [plainOwn, upd_upd] at ho₂
   obtain ⟨rfl, hm₂e⟩ := alloc_ok hr₂
-  obtain ⟨A', b', ⟨hpb', -, hA8'⟩, hq₂⟩ := sep_ex_ex_lift hq₂
+  obtain ⟨A', b', ⟨hpb', -, -, hA8'⟩, hq₂⟩ := sep_ex_ex_lift hq₂
   have hgp : (⟨some m₁.blocks.size, 0⟩ : Ptr) = gPtr := by rw [hm₁e]; rfl
   rw [hgp] at hpb' hq₂ ⊢
   obtain rfl : b' = 1 := by cases hpb'; rfl

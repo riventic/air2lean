@@ -64,8 +64,8 @@ calls with 20 to 30 facts.
 ## Modules
 
 * `ZigLean/Sep/Full/AutoAttr.lean`: the registries. `@[fsym]` marks a step rule (a triple about
-  one command); `@[fsym_atom]` marks an assertion that `fsym` keeps opaque (also for imported
-  constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
+  one command) or a pure lemma (§How it works, "Pure lemmas"); `@[fsym_atom]` marks an assertion
+  that `fsym` keeps opaque (also for imported constants, such as the library's `Junk`); the simp sets `fsym_norm` (programs) and `fsym_arith`
   (arithmetic side goals); `@[fsym_plan]` registers a **range law**
   `X … lo m … ⋆ X … m hi … = X … lo hi …` (checked when the attribute is added; the planner's
   table is data, never code `fsym` evaluates: no `evalConst`) or a **sum law**
@@ -186,13 +186,40 @@ A struct of generated code is one typed value `up (pts p a s)`, read and written
 `pts` rules) and by field: `EncField T U o get set` (`AutoRules.lean`) says that the bytes
 `[o, o + size U)` of every encoding of `s : T` decode to `get s`, and that bytes decoding to `v`
 written there make an encoding of `set s v`. The `@[fsym]` rules `FTotalTriple.encField_load`/
-`_store` (`Typed.lean`, also at byte 0) load `get s` and store into `set s w`; their side goal
+`_store` (`Typed.lean`, also at byte 0 and through an item pointer `p.elem size i`) load `get s`
+and store into `set s w`; their side goal
 `EncField T U o ?get ?set` is solved by `encFieldOf?` (`Auto.lean`): it reads the fields off the
 struct's decoding (`do pure { f := ← Enc.decodeAt bs o, … }`, as the translator writes it and as
 `Slice` decodes), finds the field that holds byte `o`, proves its `EncField` from the decoding
 (`result_bind_eq_pure`, `decode_write_*`) and descends into a field of a field by
-`EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`). A decoding of
-another shape, or an access that straddles fields, gives no field: the rules do not apply.
+`EncField.comp` (a slice's `len` in a list header: `get := fun s => s.items.len`).
+
+A tuple in memory has a dictionary and no instance (`Enc.tupleCons`, `Enc.tupleLast`,
+[aggregate-casts.md §Tuples in memory](aggregate-casts.md#tuples-in-memory)), so a field is
+derived at the encodings that the goal names. `tupleFields?` reads the offsets and the fields'
+dictionaries off it, and the field is the library's `EncField.tupleHead` or `EncField.tupleLast`
+under one `EncField.tupleTail` for each field before it (`AutoRules.lean`, from
+`Enc.tupleCons_decode_extract` and `Enc.tupleCons_decode_write` of `ZigLean/Mem/TupleLaws.lean`):
+`get` is the right-nested projection (`fun s => s.2.1`), `set` the tuple with that component
+replaced. The lemmas are stated for every arity, offsets, element types and dictionaries (so both
+byte orders); `fsym` needs the offsets and sizes to be numbers. A field whose bytes overlap
+another's gives no field. A tuple in a struct, a struct in a tuple and a tuple in a tuple go
+through `EncField.comp`. Regression: `tests/roadmap/sep-auto/SepAuto/Tuples.lean` and, on
+translated code at each Zig version, `tests/roadmap/tuple-memory/TupleMemory/<version>/Walk.lean`.
+
+A type that is neither a struct nor a tuple has the **views** that the library registers: a theorem `EncField T U o get
+set` marked `@[fsym]` (`ZigLean/Sep/Full/EncViews.lean`). `encFieldOf?` takes the first one, in
+declaration order, whose types and encodings unify with the goal's and whose hypotheses hold (an `EncField` by the same
+search, any other by `decide`), and writes its `get` and `set` out (`normView`). Registered:
+`EncField.vectorItem` (an item of an array, or a view inside it) and `EncField.bits` (any two types
+stored as an integer without padding between its bytes, the class `BitRep` of
+`ZigLean/ByteViews.lean`: integers of whole bytes, floats, arrays of them; both byte orders). So a
+`u8` of a `u32` cell loads `x.extractLsb' 8 8`, and its store leaves `putBits x 8 y`. A byte
+is read alike at every whole-byte position of an integer (`byteBits_whole`), because `byteBits`
+reads a `Byte.part m` only for `m < 8`, which every write keeps (`Byte.PartLt`). A decoding of
+another shape, an access that straddles fields, or a type whose bytes are not data or not all valid
+(a pointer, `bool`, an enum) gives no field: the rules do not apply. Regression:
+`tests/roadmap/sep-auto/SepAuto/ByteViews.lean`.
 Equations of such values (`{ h with capacity := c }` against a module's `hdr ptr len cap`) are
 proved field by field up to arithmetic (`proveEq` unfolds a user definition of a value; a fact
 `p.elem 4 i = p.elem 4 j` by `congrEq`). Regression: `tests/roadmap/sep-auto/SepAuto/Fields.lean`.
@@ -266,8 +293,13 @@ An atom may stand for another assertion over the same bytes: a **view lemma** `E
 (`@[fsym_view]`, one atom `X`) shows `X` as `Y`. Registered: an atomic word as the region of its 8
 bytes (`apts_view`, `aptsE_view`, `wpts_view`, `AtomicPlain.lean`; one way, the region does not
 keep the bytes' tag), an atomic word as a word with any tag constraint (`apts_wpts_view`), a
-region as its owned bytes with its alignment and kind (`regionIn_view`) and owned
-bytes with those facts as a region again (`regionIn_fold`, `AutoRules.lean`). The planner notes
+region as its owned bytes with its alignment and kind (`regionIn_view`), owned
+bytes with those facts as a region again (`regionIn_fold`, `AutoRules.lean`), and an owned error
+union `.ok x` or optional `some x` as its payload's cell and the rest (`errPayload_split`,
+`optPayload_split`, `TryPayload.lean`; `PartOf` states both once), for a wanted typed atom of another
+type inside it. A view of several atoms, `EUpd (X₁ ⋆ X₂) Y`, is a **join**: a wanted typed atom `Y` is
+made of the state's atoms `X₁` and `X₂` (`errPayload_join`, `optPayload_join`; `joinLemma?`), as a
+struct is joined from its fields. The planner notes
 each atom it did not find in the state (a rule's precondition, a return's postcondition); when
 the step is stuck (no rule applies with more facts either; a return that neither the planner nor
 the caller's updates close), `fsym` views every state atom of that atom's block whose view
@@ -393,7 +425,19 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
   function down to numbers and words) or up to projections of structure values and unfolding
   (`{ names := ns, .. }.names.contains e = true` by `Option.all domain.names.contains (some e)`):
-  `assumptionEq`.
+  `assumptionEq`. Two applications of different functions are compared at their reducible head
+  normal forms, there and in the planner's equations (`proveEqGoal`): an event named by an
+  abbreviation `wr c := .write a 32 c.toNat` is the event written out.
+* **Pure lemmas** (`@[fsym]` on a theorem that concludes a proposition `K …`, not a triple): a
+  pure goal `K …`, a postcondition's fact or a rule's side goal, that no hypothesis states is
+  closed by the newest registered lemma whose conclusion unifies with it (reducibly) and whose
+  premises hold (`pureLemma`). A premise with an unknown that the conclusion does not fix
+  (`ItemsOk ?bs xs`) takes the hypotheses equal to it up to arithmetic, with backtracking; the
+  others go to the solver: hypotheses, arithmetic, pure lemmas again, at most `maxPureLemmas` (3)
+  one inside another. A goal with unknowns takes no lemma. The attribute rejects a lemma that
+  concludes an equation, an order or a connective: a rewrite is `@[fsym_arith]`. Regression
+  `tests/roadmap/sep-auto/SepAuto/PureLemmas.lean`; users: the items of a list's buffer
+  (`ItemsOk`, `Proofs/Lists/AppendCode.lean`).
 * **Word results are opaque** (symbolic execution in SSA form): a checked `a + b` gives a fresh
   `r` with the fact `r.toNat = a.toNat + b.toNat` (subtraction is stated additively), so later
   terms mention `r`, not the growing expression that computed it.
@@ -402,7 +446,14 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   **ghost argument** of a recursive type (a list, not `Nat`) of a state atom that does not unfold
   (its definition is by cases on it: `lseg X cur none zs` at a list walk's test `cur.isSome`) is
   split when each of its cases decides the condition (`ghostSplit?`, a probe: the case's atom
-  unfolds and its facts go into the context; ledger #list-walk-step). A
+  unfolds and its facts go into the context; ledger #list-walk-step). The ghost argument may be
+  part of the atom's list (`Chain (ns.map f) cur`). Where the walk would
+  stop with a folded list (a load of the node at the cursor, a return at the end of the list, after
+  the facts and views of the atoms), and the atom's other
+  arguments leave one case of the ghost list (`Chain ns none` has `ns = []`, `Chain ns (some p)`
+  has `ns = nd :: ns'`: at every other constructor the atom unfolds to `False`), that case is
+  taken (`forcedSplit?`): the list unfolds to the node and the rest, which stays folded as the
+  invariant names it (ledger #chain-case-unfold; regression `SepAuto/ListWalk.lean`, `last`). A
   `throw` must be unreachable (the facts are contradictory). So may any branch where the walk
   would stop (a return that neither the planner nor the caller's updates close, a command without
   a rule, a loop invariant without a plan at the entry): it is closed when its context is
@@ -484,8 +535,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
   Ghost lists are equal
   in the normal form of lists (`List.append_nil`, `List.reverse_cons`, `List.sum_append`, … are
-  `fsym_arith`), and an unknown list that an equation fixes takes the normal form of its value
-  (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an
+  `fsym_arith`), or item by item up to arithmetic on the two normal forms (a device trace
+  `tr ++ [w x] ++ [e]` against `tr ++ [w c, e]` with `x.toNat = c.toNat`; regression
+  `tests/roadmap/sep-auto/SepAuto/Device.lean`), and an unknown list that an equation fixes takes
+  the normal form of its value (regression `tests/roadmap/sep-auto/SepAuto/ListWalk.lean`). Shares of one block and tag are joined, split and weakened (an
   allocator's own share and its grants' tagged shares of the same block stay apart; regression
   `Walk.tags_apart`), and a share with a
   determined fraction is raised to a higher bound with another share of its block
@@ -712,8 +765,10 @@ backend):
   before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
   layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
   `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its
-  `start_inv`. An atomic load's pick and load are opened by `WP.atomicLoadC`
-  (`ZigLean/Conc/WeakCas.lean`, beside `WP.cmpxchgWeakC`) in a protocol's rule. A protocol's own
+  `start_inv`. An atomic load or store of any width, order and value type is the oracle's pick, a
+  stop, then the raw step of that pick: `WP.atomicLoadC`, `WP.atomicLoadAsC`, `WP.atomicStoreC`
+  and `WP.atomicStoreAsC` (`ZigLean/Conc/WeakCas.lean`, instances of `WP.pickC_callMC`), after the
+  caller's rules; `WP.cmpxchgWeakC` beside them opens a weak CAS in a protocol's rule. A protocol's own
   rules are passed with its arguments:
   the steps of a lock's code (`Full/LockRules.lean`: `wp_casOn hP S hS`, …), a contract
   (`MutexImpl.lock_wp`), a loop with its invariant (`WP.loop _ _ inv meas post step`), a step whose
@@ -751,7 +806,8 @@ backend):
   protocol's: a read of a shared object, a holder's step on the lock's resource) is stated on
   `ConcM.liftMem x` with a post over the value; the step-form lemmas of hand proofs
   (`WP.liftM_fowned`, `WP.callMC_ptrProject`) do not apply. Stops (atomics, `sync`, `spawn`,
-  `join`) keep their step form.
+  `join`, the spin hint `WP.spinLoopHintC`) and a detach (`WP.detachC`) keep their step form. A
+  `dispatch` arm `discard x` is `(fun _ => ()) <$> x` (`discard_concM`).
 * **A rule's hypotheses** are of three kinds. A *continuation* names the rule's post, which is
   the goal's (the rest of the program after `WP.bind`); its binders are introduced (a pair by its
   components; a fact normalized and split: `∧`, `∃`, `∨` by cases, an equation substituted), an
@@ -858,8 +914,20 @@ waiter, no block):
   with a run premise, such as
   a protocol's spawn lemma `inv_spawn`) give what the segment's step relation does not carry: the
   new block's pointer, the atomic locations and the futex queue a step keeps, the child of a
-  fork (`wpRunFacts`). Equations of a memory's field and Boolean facts rewrite side goals
-  (`fieldEqs`: the case of a ghost value's flag);
+  fork (`wpRunFacts`). A run lemma's run premise is any of its premises that the run matches
+  (`matchNormal`: up to instances, `(1 : BitVec 32)` for `1#32`, and closed values, a protocol's
+  `dPtr` for `⟨some 0, 0⟩`; the command is not unfolded). The other premises of a caller's lemma,
+  and at an error outcome of every lemma, are side goals (`forwardSides?`: the invariant at
+  `{ m with current := u }` by the caller's frame lemma); a conclusion with a decode
+  `(intOfBytes …).run = …` is split as any other. The run of a pure step is rewritten by the
+  caller's equation for it (`square_run`). Equations of a memory's field and Boolean facts rewrite
+  side goals (`fieldEqs`: the case of a ghost value's flag), and `m.afterAlloc …` has the fields of
+  `m` and one more block (`afterAlloc_threads`, …);
+* **side goals by the caller's lemmas** (`wpChain`): a lemma that concludes a proposition, an
+  equation from a premise that is no equation (`isChainEq`: `Inv G m → curBytes m b o 4 =
+  Enc.encode s`; the others only rewrite) or, for an `∃` goal as a whole, an `∃` (each message of
+  an atomic location decodes); its conclusion matches as a run premise does (`matchNormal`), its
+  premises are side goals again (a stop's `proto.inv G₁ m₁` is the premise `Inv G₁ m₁`, `hypIs`);
 * **a protocol's start backwards**: a caller's lemma (`inv_start`) proves the spawn's invariant;
   its premise about the thread's part, an assertion with unknowns (`bytesAt cPtr ?A S K ?bs`),
   takes the atoms of a hypothesis that unify with it up to unfolding (`assnByHyp`), its closed
@@ -875,7 +943,8 @@ waiter, no block):
   `ThreadId` order is the arithmetic's (`numAliases`); the first part of a conjunction left with
   an unknown that the second part fixed is tried again.
 
-Regressions: `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
+Regressions: `tests/roadmap/sep-auto/SepAuto/WPRaw.lean` (raw steps: each item above, and the cases
+that stay open) and `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
 precondition the first's inferred post; a call by its contract, `call_contract`; a thread's own
 stack block and its fields, `block_fields`; the facts of the steps' runs, `run_facts`; a
 `ThreadId` bound, `thread_bound`; `wpAssumptionArgs`, `same_pred`; a Boolean fact,
@@ -953,7 +1022,11 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    `x ≤ c` (`mod_pow_of_le`: `omega` reads `z % L`, not `z % 2 ^ x`), and runs `omega` on the facts. `omega` case-splits on every truncated subtraction, `Int.toNat`,
    `min` and `max`; a term whose case the split-free (linear) facts decide becomes an opaque
    atom with a linear defining fact (`subAtom`, also a subtraction truncated to `0`, `toNatAtom`,
-   `minAtom`, `maxAtom`), so no split is explored for it. A case probe is not retried with a
+   `minAtom`, `maxAtom`), so no split is explored for it. A disequality is a case split too
+   (`x < y ∨ y < x`): where the linear facts decide its side it becomes the strict order (the
+   negative branch of the retaining reset's `size == 24`, with `24 ≤ size`, is `24 < size`), which
+   prunes the case facts that a goal failing later in the branch would search (ledger
+   #undecided-eq-branch-cost; regression in `SepAuto/Arith.lean`). A case probe is not retried with a
    subset of the facts it failed with (`detProbe`; an undecided `min 4096 (2 ^ k)` of the page
    allocator's `alloc` was probed again for every side goal: 100k heartbeats, now 89k);
 5. unless the call is a probe (`quick`), `t % M = c` follows from a fact `u % M = c` with `t = u`;
@@ -1315,7 +1388,9 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
 * Normalization: `attribute [fsym_norm] …` for programs, `attribute [fsym_arith] …` for
   arithmetic. A simp lemma must match the child-normalized form of terms (`0#1`, not the literal
   `(0 : BitVec 1)`).
-* Library facts that are not arithmetic (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
+* A fact `K …` of a predicate of the module or the library (`ItemsOk` of a written buffer): a pure
+  lemma, `@[fsym] theorem … : K …` (§How it works, "Pure lemmas"), never a closer after the walk.
+* Closed library facts (`keepsPrefix`, fractions): `macro_rules | `(tactic| fsym_fact) => …`.
 * Generated code computes constants at run time (`alignment - 1`): `+ - *` of two word literals
   are folded by proof-producing simprocs (`add_lit`, `sub_lit`, `mul_lit`), and so are the casts,
   bit counts and values of a word literal to a literal width that generated pure helpers compute

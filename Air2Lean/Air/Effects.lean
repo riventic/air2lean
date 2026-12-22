@@ -191,9 +191,9 @@ def switchValues (v : Val) (cases : Array SwitchCase) : Array Val :=
 def switchBodies (cases : Array SwitchCase) (elseBody : Array Inst) : Array (Array Inst) :=
   cases.map (·.body) ++ #[elseBody]
 
-/-- The classifier (module doc) under `--allocator-model mode` (which std calls are models). No
-wildcard arm: classify every new constructor here. -/
-def Op.effectsIn (mode : AllocatorModel) (op : Op) : Effects :=
+/-- The classifier (module doc) under `--allocator-model mode` and `--io-model io` (which std
+calls are models). No wildcard arm: classify every new constructor here. -/
+def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effects :=
   match op with
   | .arg _ => .pure #[]
   | .arith _ _ a b | .div _ a b | .divFloat a b | .minMax _ a b | .withOverflow _ a b
@@ -243,7 +243,7 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) : Effects :=
   | .call callee args =>
     let (memoryOnly, sync, control) := match callee with
       | .func name noreturn .. =>
-        (modelledStdFn name mode, (threadFn? name).isSome || (osFn? name mode).any (·.sync),
+        (modelledStdFn name mode io, (threadFn? name io).isSome || (osFn? name mode).any (·.sync),
           if noreturn then Control.exit else .next)
       | _ => (false, false, .next)
     { Effects.pure (#[callee] ++ args) with cls := .call, memoryOnly, sync, control }

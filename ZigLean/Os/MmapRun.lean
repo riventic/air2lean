@@ -256,10 +256,12 @@ theorem Os.mremapLive_shrink {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId) 
     (lo : Nat) (newLen : BitVec 64) (flags : BitVec 32) (hn0 : newLen.toNat ≠ 0)
     (hn : newLen.toNat ≤ blk.bytes.size - lo) (hst : m.SingleThread) :
     (Os.mremapLive os p b blk lo newLen flags).run m =
-      pure (.ok ⟨p, newLen⟩, (m.recordAt b (lo + newLen.toNat)
-        (blk.bytes.size - (lo + newLen.toNat)) .write).mremapShrunk b blk lo newLen.toNat) := by
-  have hrec := recordAccess_run (noRace_of_singleThread hst b (lo + newLen.toNat)
-    (blk.bytes.size - (lo + newLen.toNat)) .write)
+      pure (.ok ⟨p, newLen⟩, (m.recordAt b (lo + alignUp newLen.toNat os.pageSize)
+        (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) .write).mremapShrunk b blk lo
+          (alignUp newLen.toNat os.pageSize)) := by
+  have hrec := recordAccess_run (noRace_of_singleThread hst b
+    (lo + alignUp newLen.toNat os.pageSize)
+    (blk.bytes.size - (lo + alignUp newLen.toNat os.pageSize)) .write)
   simp only [StateT.run] at hrec
   simp [Os.mremapLive, hn0, hn, zig_unfold, hrec, ExceptT.bindCont, modify, modifyGet,
     MonadStateOf.modifyGet, StateT.modifyGet, Mem.recordAt]
@@ -270,26 +272,26 @@ theorem Os.mremapLive_grow_of {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId)
     (lo : Nat) (newLen : BitVec 64) (flags : BitVec 32)
     (hn : blk.bytes.size - lo < newLen.toNat)
     (hnr : NoRace m b lo (blk.bytes.size - lo) .write) :
-    let n := newLen.toNat
+    let n := alignUp newLen.toNat os.pageSize
     let m₁ : Mem := { m with allocs := m.allocs + 1 }
     (Os.mremapLive os p b blk lo newLen flags).run m =
-      if m.mapDenied n then pure (.error "OutOfMemory", m₁)
+      if m.mapDenied newLen.toNat then pure (.error "OutOfMemory", m₁)
       else if flags = Os.mremapMayMove ∧
-          (m.allocPolicy.os.mremapMoves m.allocs n = true ∨ m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false) then
+          (m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true ∨ m.mappingRoom os.addrLimit b blk lo n = false) then
         if os.fits (m.mapAddr os.pageSize n) n = false then pure (.error "OutOfMemory", m₁)
         else pure (.ok ⟨⟨some m.blocks.size, 0⟩, newLen⟩,
           (m₁.recordAt b lo (blk.bytes.size - lo) .write).mremapMoved os.pageSize b blk lo n)
-      else if m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false then pure (.error "OutOfMemory", m₁)
+      else if m.mappingRoom os.addrLimit b blk lo n = false then pure (.error "OutOfMemory", m₁)
       else pure (.ok ⟨p, newLen⟩, m₁.mremapGrown os.pageSize b blk lo n) := by
   intro n m₁
   have hn0 : newLen.toNat ≠ 0 := by omega
   have hn' : ¬ newLen.toNat ≤ blk.bytes.size - lo := by omega
   have hnr : NoRace m₁ b lo (blk.bytes.size - lo) .write := hnr
   unfold NoRace at hnr
-  by_cases hd : m.mapDenied n
+  by_cases hd : m.mapDenied newLen.toNat
   · simp [Os.mremapLive, hn0, hn', hd, zig_unfold, n, m₁, set, StateT.set, MonadStateOf.set]
   by_cases hmv : flags = Os.mremapMayMove ∧
-      (m.allocPolicy.os.mremapMoves m.allocs n = true ∨ m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false)
+      (m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true ∨ m.mappingRoom os.addrLimit b blk lo n = false)
   · simp only [hd, hmv, if_true, if_false, Bool.false_eq_true]
     by_cases hf : os.fits (m.mapAddr os.pageSize n) n = false
     · simp [Os.mremapLive, hn0, hn', hd, hmv, hf, zig_unfold, n, m₁, set, StateT.set,
@@ -301,11 +303,11 @@ theorem Os.mremapLive_grow_of {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId)
       Mem.recordAt, liftM, monadLift, MonadLift.monadLift, StateT.lift]
     rfl
   · simp only [hd, hmv, if_false, Bool.false_eq_true]
-    by_cases ht : m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false
+    by_cases ht : m.mappingRoom os.addrLimit b blk lo n = false
     · have hf : ¬ flags = Os.mremapMayMove := fun h => hmv ⟨h, .inr ht⟩
       simp [Os.mremapLive, hn0, hn', hd, hf, ht, zig_unfold, n, m₁, set, StateT.set,
         MonadStateOf.set, ExceptT.bindCont]
-    · have hf : ¬ (flags = Os.mremapMayMove ∧ m.allocPolicy.os.mremapMoves m.allocs n = true) :=
+    · have hf : ¬ (flags = Os.mremapMayMove ∧ m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true) :=
         fun h => hmv ⟨h.1, .inl h.2⟩
       simp [Os.mremapLive, hn0, hn', hd, hf, ht, zig_unfold, n, m₁, set, StateT.set,
         MonadStateOf.set, ExceptT.bindCont, modify, modifyGet, MonadStateOf.modifyGet,
@@ -314,16 +316,16 @@ theorem Os.mremapLive_grow_of {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId)
 theorem Os.mremapLive_grow {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId) (blk : Block)
     (lo : Nat) (newLen : BitVec 64) (flags : BitVec 32)
     (hn : blk.bytes.size - lo < newLen.toNat) (hst : m.SingleThread) :
-    let n := newLen.toNat
+    let n := alignUp newLen.toNat os.pageSize
     let m₁ : Mem := { m with allocs := m.allocs + 1 }
     (Os.mremapLive os p b blk lo newLen flags).run m =
-      if m.mapDenied n then pure (.error "OutOfMemory", m₁)
+      if m.mapDenied newLen.toNat then pure (.error "OutOfMemory", m₁)
       else if flags = Os.mremapMayMove ∧
-          (m.allocPolicy.os.mremapMoves m.allocs n = true ∨ m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false) then
+          (m.allocPolicy.os.mremapMoves m.allocs newLen.toNat = true ∨ m.mappingRoom os.addrLimit b blk lo n = false) then
         if os.fits (m.mapAddr os.pageSize n) n = false then pure (.error "OutOfMemory", m₁)
         else pure (.ok ⟨⟨some m.blocks.size, 0⟩, newLen⟩,
           (m₁.recordAt b lo (blk.bytes.size - lo) .write).mremapMoved os.pageSize b blk lo n)
-      else if m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false then pure (.error "OutOfMemory", m₁)
+      else if m.mappingRoom os.addrLimit b blk lo n = false then pure (.error "OutOfMemory", m₁)
       else pure (.ok ⟨p, newLen⟩, m₁.mremapGrown os.pageSize b blk lo n) :=
   Os.mremapLive_grow_of os p b blk lo newLen flags hn (noRace_of_singleThread hst _ _ _ _)
 
@@ -331,20 +333,20 @@ theorem Os.mremapLive_grow {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId) (b
 place. -/
 theorem Os.mremapLive_grow0 {m : Mem} (os : Os.Target) (p : Ptr) (b : BlockId) (blk : Block)
     (lo : Nat) (newLen : BitVec 64) (hn : blk.bytes.size - lo < newLen.toNat) :
-    let n := newLen.toNat
+    let n := alignUp newLen.toNat os.pageSize
     let m₁ : Mem := { m with allocs := m.allocs + 1 }
     (Os.mremapLive os p b blk lo newLen 0).run m =
-      if m.mapDenied n then pure (.error "OutOfMemory", m₁)
-      else if m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false then
+      if m.mapDenied newLen.toNat then pure (.error "OutOfMemory", m₁)
+      else if m.mappingRoom os.addrLimit b blk lo n = false then
         pure (.error "OutOfMemory", m₁)
       else pure (.ok ⟨p, newLen⟩, m₁.mremapGrown os.pageSize b blk lo n) := by
   intro n m₁
   have hn0 : newLen.toNat ≠ 0 := by omega
   have hn' : ¬ newLen.toNat ≤ blk.bytes.size - lo := by omega
   have hf : ¬ (0 : BitVec 32) = Os.mremapMayMove := by decide
-  by_cases hd : m.mapDenied n
+  by_cases hd : m.mapDenied newLen.toNat
   · simp [Os.mremapLive, hn0, hn', hd, zig_unfold, n, m₁, set, StateT.set, MonadStateOf.set]
-  by_cases ht : m.mappingRoom os.addrLimit b blk lo (alignUp n os.pageSize) = false
+  by_cases ht : m.mappingRoom os.addrLimit b blk lo n = false
   · simp [Os.mremapLive, hn0, hn', hd, hf, ht, zig_unfold, n, m₁, set, StateT.set,
       MonadStateOf.set, ExceptT.bindCont, Os.mremapMayMove]
   · simp [Os.mremapLive, hn0, hn', hd, hf, ht, zig_unfold, n, m₁, set, StateT.set,

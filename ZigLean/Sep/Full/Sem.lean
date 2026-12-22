@@ -769,8 +769,8 @@ theorem Inv.cstep (hS : L.Fits S.prim P U ok) {G G' : ThreadId → γ} {rX rX' :
 /-- **A lock step of a thread out of `pst`** keeps the semaphore's invariant (for a client's
 `FLock.Fits.stable`, whose `ok` excludes `pst`; the component facts are the ones that
 structure's other fields give: the state word's `Ok` and apartness, and the places' laws). -/
-theorem Inv.lstep {G : ThreadId → γ} {m m' : Mem}
-    {t : ThreadId} {q : LPh} {h : Res} (hI : S.Inv G m) (hwS : C.S.Ok m)
+theorem Inv.lstep {G : ThreadId → γ} {m m' : Mem} {A : ThreadId → Prop}
+    {t : ThreadId} {q : LPh} {h : Res} (hI : S.Inv G m) (hwS : C.S.Ok m A)
     (hapS : C.S.ApartL L.toLockWord) (hcl : ∀ g q h, C.ph (L.set g q h) = C.ph g)
     (hsl : ∀ g q h, S.ph (L.set g q h) = S.ph g)
     (hst : (S.ph (G t)).isPst = false) (hg : L.ph (G t) ≠ .gone) (hz : L.ph (G t) ≠ .holdsAway)
@@ -1202,7 +1202,7 @@ theorem Fits.toC (hS : S.Fits P U ok) : C.Fits L P U ok where
   role_l _ g q h := hS.role_l () g q h
   role_part _ g r := hS.role_part () g r
   holdLive := hS.holdLive
-  noGather := hS.noGather
+  gather := hS.gather
   ok_calm g p q hp hq := by
     by_cases hs : S.ph g = .out ∨ S.ph g = .wt
     · have := hS.ok_calm g (p, S.ph g) (q, S.ph g) ⟨hp, hs⟩ ⟨hq, hs⟩

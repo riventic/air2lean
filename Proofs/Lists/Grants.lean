@@ -3,6 +3,7 @@ import ZigLean.Sep.Full.Wrappers
 import ZigLean.Sep.Full.Dispatch
 import ZigLean.Sep.Full.Auto
 import ZigLean.Sep.Full.Block
+import ZigLean.Sep.Full.Room
 import ZigLean.Sep.Full.AutoPrim
 import ZigLean.Sep.Full.Typed
 import ZigLean.Sep.Full.Try
@@ -198,17 +199,29 @@ def pushResult (I : FAllocInv) (φ : Frac) (next : Option Ptr) (v : BitVec 32) :
   | .ok p => I.granted p 3 φ (nodeBytes v next)
   | .error e => ⟪e = "OutOfMemory"⟫ ⋆ I.fee φ
 
+/-- **The stack need of `push`**: the charge of the one block it pushes, the result slot of
+`create` (an error union with a slice or pointer, alignment 8). The slot has 24 bytes up to Zig
+0.16.0 and 32 from 0.17.0; the need is one bound for every translation. -/
+abbrev pushRoom : Nat := stackCharge 32 8
+
 /-- A program that returns `push`'s grant as it wrote it returns a new node in front of `next`
-(`node_of_granted`): `push_spec` from `push_grant`. -/
-theorem push_of_grant {Tgt : Type} {c : ConcM Tgt (Except ErrName Ptr)} {P : FAssn}
+(`node_of_granted`): `push_room` from `push_grant`. -/
+theorem push_of_grant {Tgt : Type} {c : ConcM Tgt (Except ErrName Ptr)} {P S : FAssn}
     {I : FAllocInv} {φ : Frac} {next : Option Ptr} {v : BitVec 32} {R : FAssn}
-    (h : CTriple P c (fun r => I.own ⋆ (pushResult I φ next v r ⋆ R) ⋆ plain)) :
-    CTriple P c (fun r => I.own ⋆ (pushed I φ next v r ⋆ R) ⋆ plain) :=
+    (h : CTriple P c (fun r => I.own ⋆ (pushResult I φ next v r ⋆ R) ⋆ S)) :
+    CTriple P c (fun r => I.own ⋆ (pushed I φ next v r ⋆ R) ⋆ S) :=
   h.post fun r _ hr => by
     cases r with
     | ok p => exact sep_mono_right (fun _ h => sep_mono_left (fun _ h =>
         sep_mono_left (fun _ h => node_of_granted h) h) h) hr
     | error _ => exact hr
+
+/-- A statement of the shape of `push`'s with room is the plain mode's. -/
+theorem plain_of_room {Tgt α : Type} {c : ConcM Tgt α} {I P : FAssn} {Q : α → FAssn} {k : Nat}
+    (h : CTriple (I ⋆ P ⋆ room .noBudget k) c (fun r => I ⋆ Q r ⋆ room .noBudget k)) :
+    CTriple (I ⋆ P ⋆ plain) c (fun r => I ⋆ Q r ⋆ plain) :=
+  (CTriple.of_room_plain (P := I ⋆ P) (Q := fun r => I ⋆ Q r) (h.conseq (fun _ h => sep_assoc h)
+    fun _ _ h => sep_assoc' h)).conseq (fun _ h => sep_assoc' h) fun _ _ h => sep_assoc h
 
 /-! ## What `freeAll` leaves -/
 

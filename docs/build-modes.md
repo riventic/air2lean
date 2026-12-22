@@ -143,9 +143,33 @@ timing); `record --verify` does not compare that count.
 | x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
 | x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
 
-No run counts a `host_difference`: each host tests its own translation, whose float rules are
-that target's (`docs/floats.md` §Targets).
+Each host tests its own translation, whose float rules are that target's (`docs/floats.md`
+§Targets). Only the aarch64-macos runs of Zig 0.15.2 count a `host_difference` (below).
 `examples/asm` is `host_excluded` on both aarch64 hosts.
+
+**Zig 0.15.2 and 0.14.1 runs.** ReleaseSafe and Debug on LLVM, x86_64-linux (neo, native),
+aarch64-linux (native `linux/arm64` container) and aarch64-macos (Apple host), each with that
+version's stock compiler and that host's translations:
+
+| Version | Target | Cases per mode | Mismatches | `host_difference` |
+| --- | --- | --- | --- | --- |
+| 0.15.2 | x86_64-linux | 88766 | 0 | 0 |
+| 0.15.2 | aarch64-linux | 87562 | 0 | 0 |
+| 0.15.2 | aarch64-macos | 87562 | 0 | 583 |
+| 0.14.1 | x86_64-linux | 66529 | 0 | 0 |
+| 0.14.1 | aarch64-linux | 66529 | 0 | 0 |
+| 0.14.1 | aarch64-macos | 66529 | 4, **not recorded** | 583 |
+
+On aarch64-macos, the Zig 0.14.1 and 0.15.2 binaries import libSystem's libm (`log`, `log2`,
+`log10` are undefined symbols), while the test's oracle for `Zig.Float.libm` is that version's
+compiler_rt. The model states no value for these functions (premise MTH-02). The differences
+are all in `floatops` selectors 18-24 (`@sin` to `@log2`). 583 are within the kinds of
+`tests/diff/floatops/host.txt` (at most 2 ulp, a NaN payload, a zero sign) and are counted as
+`host_difference`, never as matches. At 0.14.1 four further inputs differ by more: `@log` of an
+`f64` subnormal (`floatops.op64` inputs 6903, 6905, 6989 and 6991, Debug and ReleaseSafe
+alike), where 0.14.1's compiler_rt scales the unshifted bits and libSystem is right
+([reproducer](../tests/roadmap/build-modes/reproducers/macos-0141-log-subnormal.zig)). A failed
+run writes no record, so **0.14.1 aarch64-macos is not qualified** in Debug or ReleaseSafe.
 
 **Zig 0.17.1 runs.** `assurance/build-mode-runs/0.17.1--<target>--<mode>--llvm.json` holds the
 ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases), aarch64-linux (native
@@ -290,6 +314,22 @@ rejected example is left out with its diagnostics in the run record's `excluded_
 The Debug and ReleaseSafe records
 (`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
 `scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+
+**Zig 0.14.1 stage2_x86_64 is not qualified.** The backend miscompiles two constructs at 0.14.1
+(not at 0.15.2), which the translator rejects on that profile (`Dialect.masksPackedStruct`,
+`Dialect.mulSatLowered`)
+([reproducer](../tests/roadmap/build-modes/reproducers/stage2-0141-padded-eq-satmul.zig)):
+
+- `==` on a packed struct with padding in its backing integer (`eqP(1, 2)`: model `true`,
+  binary `false`);
+- `*|` on an integer with padding bits (`mulSat(0xffffff, 2)` on `u24`: model `0xffffff`, binary
+  `0x1fffffe`).
+
+The native 0.14.1 Debug and ReleaseSafe runs of the examples (neo, 53088 cases per mode,
+`layout` rejected, `asm` not selected for the version) have no mismatch, but **the examples use
+neither construct, so those runs do not cover them and are no qualification**. Their records are
+not committed here or listed as evidence, and 0.14.1 `stage2_x86_64` AIR still needs
+`--allow-unqualified-build-mode`.
 ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
 `--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
 versions from the records and checks the translator's list against them). No ReleaseFast or

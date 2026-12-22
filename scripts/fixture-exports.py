@@ -339,10 +339,63 @@ def matches(name, patterns):
     return any(name.startswith(p[:-1]) if p.endswith('*') else name == p for p in patterns)
 
 
+def io_slot_contracts():
+    """The slots of `std.Io`'s `Io.VTable` that have a contract: the translator's one table
+    (`ioSlotContracts`, Air2Lean/StdModels.lean)."""
+    text = (ROOT / 'Air2Lean/StdModels.lean').read_text()
+    block = re.search(r'def ioSlotContracts[^=]*:= #\[(.*?)\]', text, re.S)
+    if not block:
+        raise Error('Air2Lean/StdModels.lean has no ioSlotContracts table')
+    return set(re.findall(r'\("([A-Za-z]+)",', block.group(1)))
+
+
+def io_vtable_cut(doc, slots):
+    """The globals of the AIR file DOC that hold a function only as a field of an `Io.VTable`
+    literal whose slot has no contract (`io_slot_contracts`): the interface boundary. A call
+    through such a slot is rejected at its call site (`no contract for std.Io.<slot>`), so the
+    closure does not follow the function (`Io.Threaded.io(t)` holds about 110), and the translator
+    gives its address the `.illegal` arm, never the environment's (docs/interfaces.md §std.Io)."""
+    types, globals = doc.get('types') or [], doc.get('globals') or []
+    cut, kept = set(), []
+    for g in globals:
+        init = g.get('init') if isinstance(g, dict) else None
+        ty = types[g['ty']] if isinstance(g.get('ty'), int) and g['ty'] < len(types) else {}
+        fields = ty.get('fields') if ty.get('k') == 'struct' and ty.get('name') == 'Io.VTable' else None
+        if fields is None or not isinstance(init, dict) or 'elems' not in init:
+            kept.append(g)
+            continue
+        for field, elem in zip(fields, init['elems']):
+            target = (elem.get('ptr') or {}).get('global') if isinstance(elem, dict) else None
+            if target is not None and field.get('name') not in slots:
+                cut.add(target)
+            else:
+                kept.append(elem)
+    # A global referenced anywhere else (an instruction, another initializer, a contracted
+    # slot) stays.
+    rest = json.dumps([doc.get('body'), kept])
+    used = {int(k) for k in re.findall(r'"global":\s*(\d+)', rest)}
+    return cut - used
+
+
+def func_refs(text, slots):
+    """The `"func"` references of the AIR file TEXT (calls, function values), without the
+    functions that only an uncontracted `Io.VTable` slot holds (`io_vtable_cut`)."""
+    if '"Io.VTable"' in text:
+        doc = json.loads(text)
+        cut = io_vtable_cut(doc, slots)
+        if cut:
+            doc['globals'] = [g for k, g in enumerate(doc['globals']) if k not in cut]
+            text = json.dumps(doc)
+    return {json.loads(raw) for raw in re.findall(r'"func":\s*("(?:[^"\\]|\\.)*")', text)}
+
+
 def keep_closure(directory, roots, stop=()):
     """Delete every function file of DIRECTORY that no function matching ROOTS reaches through
-    `"func"` references (calls, function values) without passing a function matching STOP."""
+    `"func"` references (calls, function values) without passing a function matching STOP. A
+    function that only an uncontracted slot of an `Io.VTable` literal holds is not followed
+    (`io_vtable_cut`)."""
     texts = {p: p.read_text() for p in directory.glob('*.json')}
+    slots = None
     by_name, named = {}, set()
     for path, text in texts.items():
         name = json.loads(text).get('name')
@@ -359,8 +412,9 @@ def keep_closure(directory, roots, stop=()):
         path = work.pop()
         if path not in keep:
             keep.add(path)
-            for raw in set(re.findall(r'"func":\s*("(?:[^"\\]|\\.)*")', texts[path])):
-                ref = json.loads(raw)
+            if slots is None and '"Io.VTable"' in texts[path]:
+                slots = io_slot_contracts()
+            for ref in func_refs(texts[path], slots or set()):
                 if not matches(ref, stop):
                     work.extend(by_name.get(ref, []))
     for path in named - keep:

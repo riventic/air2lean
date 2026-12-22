@@ -143,7 +143,7 @@ theorem fits : L.Fits (FPrim.empty _) P (fun _ _ _ => True) (fun _ => True) :=
   FLock.Fits.ofLockAll (fun _ _ => Iff.rfl) (fun _ h => h) (fun _ h => h)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
-    (fun _ _ _ _ _ _ => FLock.NoGather.of_R L fun _ => resR_unshared)
+    (.of_R fun _ => resR_unshared)
 
 /-- `Io.Mutex`'s states of the word. -/
 def st : LockWord.States (BitVec 32) where
@@ -339,7 +339,8 @@ theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
   intro H
   obtain ⟨rP, hi0⟩ := start_inv
   -- 1. thread 0 takes the lock: `cmpxchg(0 → 1)` with acquire
-  have hcas := FLock.wp_casOn fits st rfl (s := ()) (t := 0) (G := G0 rP) (m := mF) (n := 2 + 1)
+  have hcas := FLock.wp_casOn fits st rfl (.inl rfl) (s := ()) (t := 0) (G := G0 rP) (m := mF)
+    (n := 2 + 1)
     (g := G0 rP 0) rfl trivial trivial (by rw [upd_same]; exact hi0)
     (Q := fun r G₁ m' _ => r.1 = none → m'.current = 0 ∧
       ∃ rL, P.inv (upd G₁ 0 (L.set (G0 rP 0) .holds rL)) m')

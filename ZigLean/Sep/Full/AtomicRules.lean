@@ -1192,6 +1192,87 @@ theorem FTriple.atomicLoadUnorderedAsW {α : Type} [Packed α 64] (p : Ptr) (v :
       (fun w => ⟪w = Packed.ofBits v⟫ ⋆ apts p v) :=
   (FTTriple.atomicLoadUnorderedAsW p v hv).toFTriple
 
+/-! ## `unordered` stores
+
+One run (`storeUnordered_run`, on the word's bytes) for every value kind. -/
+
+/-- **`unordered` atomic store** to an owned 64-bit word with any tag constraint, in a thread
+(choice 0: the write goes at the end); the word is then an `apts` of the new value. -/
+theorem FTTriple.atomicStoreUnorderedW (p : Ptr) (v w : BitVec 64) :
+    FTTriple (wpts p v) (atomicStoreUnorderedAt 0 8 p w) (fun _ => apts p w) := by
+  unfold atomicStoreUnorderedAt
+  rw [intSize_64]
+  refine FTTriple.of_step (fun _ _ _ hh hp => wpts_fix hh hp)
+    fun m r rF hh hxr hxF hp hc ho hw hl => ?_
+  obtain ⟨A, S, K, bs, tg, hal, hK, hsz, -, hab⟩ := hp
+  have hw8 : (padTo 8 (intBytes w)).size = 8 := LawfulEnc.size_encode w
+  obtain ⟨h1, h2⟩ := storeUnordered_run hh hxr hal hK hsz hab hw8 hc ho hw hl
+  refine ⟨h1, fun u m' hrun => ?_⟩
+  obtain ⟨r', hh', hab', h3⟩ := h2 u m' hrun
+  exact ⟨r', hh', apts_of hal hK hw8 (LawfulEnc.decode_encode w) (by rw [hw8]; exact hab'), h3⟩
+
+/-- **`unordered` atomic store** of a pointer value to an owned pointer-valued word with any tag
+constraint, in a thread (choice 0). -/
+theorem FTTriple.atomicStoreUnorderedEncW {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α = 8)
+    (p : Ptr) (v w : α) :
+    FTTriple (wptsE p v) (atomicStoreUnorderedEncAt 0 8 p w) (fun _ => aptsE p w) := by
+  unfold atomicStoreUnorderedEncAt
+  refine FTTriple.of_step (fun _ _ _ hh hp => wptsE_fix hh hp)
+    fun m r rF hh hxr hxF hp hc ho hw hl => ?_
+  obtain ⟨A, S, K, bs, tg, hal, hK, hsz, -, hab⟩ := hp
+  have hw8 : (Enc.encode w).size = 8 := by rw [LawfulEnc.size_encode, hα]
+  obtain ⟨h1, h2⟩ := storeUnordered_run hh hxr hal hK hsz hab hw8 hc ho hw hl
+  refine ⟨h1, fun u m' hrun => ?_⟩
+  obtain ⟨r', hh', hab', h3⟩ := h2 u m' hrun
+  exact ⟨r', hh', ⟨A, S, K, _, hal, hK, hw8, LawfulEnc.decode_encode w, hab'⟩, h3⟩
+
+/-- **Typed `unordered` atomic store** to an owned word, whatever its layout, in a thread. -/
+theorem FTTriple.atomicStoreUnorderedAsW {α : Type} [Packed α 64] (p : Ptr) (w : BitVec 64) (v : α) :
+    FTTriple (wpts p w) (atomicStoreUnorderedAsAt 0 8 p v) (fun _ => apts p (Packed.toBits v)) :=
+  FTTriple.atomicStoreUnorderedW p w (Packed.toBits v)
+
+/-- **`unordered` atomic store** to an `apts` word in a thread. -/
+theorem FTTriple.atomicStoreUnordered (p : Ptr) (v w : BitVec 64) :
+    FTTriple (apts p v) (atomicStoreUnorderedAt 0 8 p w) (fun _ => apts p w) :=
+  (FTTriple.atomicStoreUnorderedW p v w).pre fun _ => apts_wpts
+
+/-- **`unordered` atomic store** of a pointer value to an `aptsE` word in a thread. -/
+theorem FTTriple.atomicStoreUnorderedEnc {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α = 8)
+    (p : Ptr) (v w : α) :
+    FTTriple (aptsE p v) (atomicStoreUnorderedEncAt 0 8 p w) (fun _ => aptsE p w) :=
+  (FTTriple.atomicStoreUnorderedEncW hα p v w).pre fun _ => aptsE_wptsE
+
+/-- **Typed `unordered` atomic store** to an `apts` word in a thread. -/
+theorem FTTriple.atomicStoreUnorderedAs {α : Type} [Packed α 64] (p : Ptr) (w : BitVec 64) (v : α) :
+    FTTriple (apts p w) (atomicStoreUnorderedAsAt 0 8 p v) (fun _ => apts p (Packed.toBits v)) :=
+  FTTriple.atomicStoreUnordered p w (Packed.toBits v)
+
+theorem FTriple.atomicStoreUnorderedW (p : Ptr) (v w : BitVec 64) :
+    FTriple (wpts p v) (atomicStoreUnorderedAt 0 8 p w) (fun _ => apts p w) :=
+  (FTTriple.atomicStoreUnorderedW p v w).toFTriple
+
+theorem FTriple.atomicStoreUnorderedEncW {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α = 8)
+    (p : Ptr) (v w : α) :
+    FTriple (wptsE p v) (atomicStoreUnorderedEncAt 0 8 p w) (fun _ => aptsE p w) :=
+  (FTTriple.atomicStoreUnorderedEncW hα p v w).toFTriple
+
+theorem FTriple.atomicStoreUnorderedAsW {α : Type} [Packed α 64] (p : Ptr) (w : BitVec 64) (v : α) :
+    FTriple (wpts p w) (atomicStoreUnorderedAsAt 0 8 p v) (fun _ => apts p (Packed.toBits v)) :=
+  (FTTriple.atomicStoreUnorderedAsW p w v).toFTriple
+
+theorem FTriple.atomicStoreUnordered (p : Ptr) (v w : BitVec 64) :
+    FTriple (apts p v) (atomicStoreUnorderedAt 0 8 p w) (fun _ => apts p w) :=
+  (FTTriple.atomicStoreUnordered p v w).toFTriple
+
+theorem FTriple.atomicStoreUnorderedEnc {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α = 8)
+    (p : Ptr) (v w : α) :
+    FTriple (aptsE p v) (atomicStoreUnorderedEncAt 0 8 p w) (fun _ => aptsE p w) :=
+  (FTTriple.atomicStoreUnorderedEnc hα p v w).toFTriple
+
+theorem FTriple.atomicStoreUnorderedAs {α : Type} [Packed α 64] (p : Ptr) (w : BitVec 64) (v : α) :
+    FTriple (apts p w) (atomicStoreUnorderedAsAt 0 8 p v) (fun _ => apts p (Packed.toBits v)) :=
+  (FTTriple.atomicStoreUnorderedAs p w v).toFTriple
+
 /-! ## Typed atomics in a thread, and the sequential `apts`/`aptsE` rules
 
 Each op has one thread rule, for a word of any tag constraint (`…W`); the typed ones are the
@@ -1404,23 +1485,41 @@ theorem weakCasCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.cur
   rw [weakCasOpts_eq]
   exact two_filters (readOpts_size_le (floor_at hh hc ho hmc hw (access_of_accessW hacc) hl))
 
+/-- At an owned word the happens-before floor alone is the newest message. -/
+theorem hbFloor_at (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
+    (hmc : m.MsgCov) (hw : OwnedWord p r) {b o : Nat} {blk : Block}
+    (hacc : m.access p (intSize 64) 8 = pure (b, blk, o)) {k : AccessKind} {li : Nat} {m₁ : Mem}
+    (hl : ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) k)).run = some (.ok (li, m₁))) :
+    (m₁.atomics[li]!).msgs.size - 1 ≤ hbFloorPos m₁ li := by
+  obtain ⟨hpos, hle⟩ := newest_at hh hc ho hmc hw hacc hl
+  have hj : (m₁.atomics[li]!).msgs.size - 1 < (m₁.atomics[li]!).msgs.size := by omega
+  rw [getElem!_pos (m₁.atomics[li]!).msgs _ hj] at hle
+  unfold hbFloorPos
+  rw [← Array.foldl_toList]
+  refine foldl_max_ge (fun x : Msg => VClock.le x.clock (m₁.clocks[m₁.current]!)) _ 0 _
+    (.inl ⟨(m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1], ?_, hle⟩)
+  rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?]
+  exact Array.getElem?_eq_getElem hj
+
 /-- An `unordered` load of an owned word has one option. -/
 theorem unorderedCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
     (hmc : m.MsgCov) (hw : OwnedWord p r) : unorderedCount 8 8 p m ≤ 1 := by
   refine optCount_snd_le (Nat.le_refl 1) fun li opts m' hrun => ?_
   obtain ⟨b, blk, o, hacc, hl, rfl⟩ := unorderedPrep_ok hrun
-  obtain ⟨hpos, hle⟩ := newest_at hh hc ho hmc hw (b := b) (o := o) (blk := blk) hacc
+  have hge := hbFloor_at hh hc ho hmc hw (b := b) (o := o) (blk := blk) hacc
     (by rw [intSize_64]; exact hl)
-  have hj : (m'.atomics[li]!).msgs.size - 1 < (m'.atomics[li]!).msgs.size := by omega
-  rw [getElem!_pos (m'.atomics[li]!).msgs _ hj] at hle
-  have hge : (m'.atomics[li]!).msgs.size - 1 ≤ hbFloorPos m' li := by
-    unfold hbFloorPos
-    rw [← Array.foldl_toList]
-    refine foldl_max_ge (fun x : Msg => VClock.le x.clock (m'.clocks[m'.current]!)) _ 0 _
-      (.inl ⟨(m'.atomics[li]!).msgs[(m'.atomics[li]!).msgs.size - 1], ?_, hle⟩)
-    rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?]
-    exact Array.getElem?_eq_getElem hj
   unfold unorderedOpts
+  simp only [Array.size_map, Array.size_range]
+  omega
+
+/-- An `unordered` store to an owned word has one place. -/
+theorem unorderedStoreCount_le (hh : Holds m r rF) (hc : m.FConc) (ho : m.OwnsRes m.current r)
+    (hmc : m.MsgCov) (hw : OwnedWord p r) : unorderedStoreCount 8 8 p m ≤ 1 := by
+  refine optCount_snd_le (Nat.le_refl 1) fun li slots m' hrun => ?_
+  obtain ⟨b, blk, o, hacc, hl, rfl⟩ := unorderedStorePrep_ok hrun
+  have hge := hbFloor_at hh hc ho hmc hw (b := b) (o := o) (blk := blk) (access_of_accessW hacc)
+    (by rw [intSize_64]; exact hl)
+  refine Nat.le_trans Array.size_filter_le ?_
   simp only [Array.size_map, Array.size_range]
   omega
 
@@ -1492,6 +1591,16 @@ theorem pick_unorderedE {α : Type} [Enc α] (p : Ptr) (v : α) :
     CTriple (aptsE p v) (ConcM.sync (.pick (unorderedCount 8 8 p)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ aptsE p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => unorderedCount_le hh hc ho hmc (aptsE_owned hp)
+
+theorem pick_unorderedStore (p : Ptr) (v : BitVec 64) :
+    CTriple (apts p v) (ConcM.sync (.pick (unorderedStoreCount 8 8 p)) : ConcM Tgt Nat)
+      (fun c : Nat => ⟪c = 0⟫ ⋆ apts p v) :=
+  pick_one fun _ _ _ hh hp hc ho hmc => unorderedStoreCount_le hh hc ho hmc (apts_owned hp)
+
+theorem pick_unorderedStoreE {α : Type} [Enc α] (p : Ptr) (v : α) :
+    CTriple (aptsE p v) (ConcM.sync (.pick (unorderedStoreCount 8 8 p)) : ConcM Tgt Nat)
+      (fun c : Nat => ⟪c = 0⟫ ⋆ aptsE p v) :=
+  pick_one fun _ _ _ hh hp hc ho hmc => unorderedStoreCount_le hh hc ho hmc (aptsE_owned hp)
 
 /-- **A weak pointer `cmpxchg`** of an owned word that holds the expected value, the oracle's pick
 with the op: it succeeds (`none`, the word holds `new`) or fails spuriously (`some v`, the word
@@ -1625,6 +1734,16 @@ theorem pick_unorderedWE {α : Type} [Enc α] (p : Ptr) (v : α) :
     CTriple (wptsE p v) (ConcM.sync (.pick (unorderedCount 8 8 p)) : ConcM Tgt Nat)
       (fun c : Nat => ⟪c = 0⟫ ⋆ wptsE p v) :=
   pick_one fun _ _ _ hh hp hc ho hmc => unorderedCount_le hh hc ho hmc (wptsE_owned hp)
+
+theorem pick_unorderedStoreW (p : Ptr) (v : BitVec 64) :
+    CTriple (wpts p v) (ConcM.sync (.pick (unorderedStoreCount 8 8 p)) : ConcM Tgt Nat)
+      (fun c : Nat => ⟪c = 0⟫ ⋆ wpts p v) :=
+  pick_one fun _ _ _ hh hp hc ho hmc => unorderedStoreCount_le hh hc ho hmc (wpts_owned hp)
+
+theorem pick_unorderedStoreWE {α : Type} [Enc α] (p : Ptr) (v : α) :
+    CTriple (wptsE p v) (ConcM.sync (.pick (unorderedStoreCount 8 8 p)) : ConcM Tgt Nat)
+      (fun c : Nat => ⟪c = 0⟫ ⋆ wptsE p v) :=
+  pick_one fun _ _ _ hh hp hc ho hmc => unorderedStoreCount_le hh hc ho hmc (wptsE_owned hp)
 
 end CTriple
 

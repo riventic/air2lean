@@ -67,7 +67,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (R_plain := R_plain) (R_fixed := R_fixed) (E := E) (Sz := 64) (K := .stack) (Q := plain)
     (e0 := 0) ho hjt ht hF' (by omega) (by omega) (by decide)
     (by first | decide | simp [BlockKind.mappedLo]) hSt hCn hL hS hE hM
-    (fun l hl => by rw [hat] at hl; simp at hl) hq (allLe_of_one h1 (VClock.le_refl _))
+    (fun l hl => by rw [hat] at hl; simp at hl) fun _ _ _ h => .inr (allLe_of_one h1 h)
   refine ⟨rM, Res.plain_of hpM, ?_⟩
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM .pre) u = G0 u := fun u h => upd_ne _ _ h
@@ -95,7 +95,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (up (bytesAt (RwProd.p 0 0) A 64 .stack (bs.extract 0 16)) ⋆
       up (bytesAt (RwProd.p 0 60) A 64 .stack (bs.extract 60 64)))
     (by rw [upd_self]; rfl) (fun u hu => ?_) (fun r' h => ?_) ?_ (fun u => ?_) (fun u => ?_)
-    (fun u => ?_) ?_
+    (fun u => ?_) (LockWord.waiters_empty hq) ((allLe_of_one h1 (VClock.le_refl _)).on _) ?_
   · -- the other threads own nothing
     rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]
@@ -121,10 +121,10 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     · subst hu; rw [upd_self]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
     · rw [hGu u hu]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨rfl, ht, hjt⟩
+    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, hjt⟩
     · rw [hGu u hu]; exact .inr rfl
   · by_cases hu : u = 0
-    · subst hu; rw [upd_self]; exact .inl ⟨rfl, ht, hjt⟩
+    · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, hjt⟩
     · rw [hGu u hu]; exact .inr rfl
   · -- the threads: `main` alone, before its spawn
     show Thr (fun u => (upd G0 0 (gO rM .pre) u).2.x) m.threads

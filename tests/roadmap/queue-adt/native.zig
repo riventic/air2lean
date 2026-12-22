@@ -65,6 +65,15 @@ pub fn main() void {
     std.debug.print("shift pop {?d} {?d} {?d} {?d}\n", .{ s.pop(), s.pop(), s.pop(), s.pop() });
     queue.rotateShift(&s);
     showShift("shift rotated empty", &s);
+
+    // the third implementation, over the ring
+    var three_cells = [_]u32{ 0, 0, 0 };
+    var r = queue.Ring.init(&three_cells);
+    std.debug.print("spill empty: pop {?d}\n", .{queue.Spill.pop(&r)});
+    std.debug.print("spill push {d} {d} {d} full {d}\n", .{ ok(queue.Spill.push(&r, 1)), ok(queue.Spill.push(&r, 2)), ok(queue.Spill.push(&r, 3)), ok(queue.Spill.push(&r, 4)) });
+    queue.rotateSpill(&r);
+    show("spill rotated", &r);
+    std.debug.print("spill pop {?d} {?d} {?d} {?d}\n", .{ queue.Spill.pop(&r), queue.Spill.pop(&r), queue.Spill.pop(&r), queue.Spill.pop(&r) });
 }
 
 fn showShift(tag: []const u8, q: *queue.Shift) void {

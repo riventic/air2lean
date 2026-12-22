@@ -50,9 +50,10 @@ open FAssn Conc Proto
 abbrev gblk (b : BlockId) (A : Nat) (bs : Array Byte) : FAssn :=
   up (bytesAt ⟨some b, 0⟩ A bs.size .global bs) ⋆ bext b bs.size .global
 
-/-- A new instance of a `threadlocal` global with the initial bytes `bs` and the alignment `a`. -/
+/-- A new instance of a `threadlocal` global with the initial bytes `bs` and the alignment `a`,
+at a nonzero address. -/
 abbrev tlsInst (b : BlockId) (bs : Array Byte) (a : Nat) : FAssn :=
-  FAssn.ex fun A => ⟪A % a = 0⟫ ⋆ gblk b A bs
+  FAssn.ex fun A => ⟪0 < A ∧ A % a = 0⟫ ⋆ gblk b A bs
 
 /-- The instances `ids` (key, block) of the `threadlocal` globals `inits` (key, initial bytes,
 alignment) after a thread start. -/
@@ -118,13 +119,13 @@ theorem tlsAlloc {bs : Array Byte} {a : Nat} (ha : 0 < a) (hn : 0 < bs.size) :
   unfold Zig.tlsAlloc
   refine (FTTriple.ofSeq (FTriple.alloc' .global bs.size a ha hn (by decide))
     (ThreadLocal.alloc .global bs.size a)).bind fun p =>
-    FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, hA⟩ => ?_
+    FTTriple.ex fun A => FTTriple.ex fun b => FTTriple.lift fun ⟨hpb, h0, hA0, hA⟩ => ?_
   have hp : p = ⟨some b, 0⟩ := by cases p; simp_all
   subst hp
   refine (by fsym : FTTriple (up (bytesAt ⟨some b, 0⟩ A bs.size .global
     (Array.replicate bs.size .undef)) ⋆ bext b bs.size .global) _ _).bind fun _ => ?_
   rw [writeBytes_all (by simp)]
-  exact FTTriple.ret' _ fun _ h => ⟨b, sep_lift.mpr ⟨rfl, A, sep_lift.mpr ⟨hA, h⟩⟩⟩
+  exact FTTriple.ret' _ fun _ h => ⟨b, sep_lift.mpr ⟨rfl, A, sep_lift.mpr ⟨⟨hA0, hA⟩, h⟩⟩⟩
 
 /-- **The instances of a thread start** (`tlsAllocs`), for every list of `threadlocal` globals. -/
 theorem tlsAllocs : ∀ (inits : List (BlockId × Array Byte × Nat)),

@@ -15,7 +15,8 @@ different `rdtsc` values). Every asm the checker accepts therefore matches one e
 the template, the ordered constraint list (outputs, then inputs), the clobbers and the target
 architecture. A legacy profile without a target (`legacy-abi64-le`) is the x86_64 reference
 model (premise PRF-01). Any other asm is `ASM_VOLATILE_EFFECT`, unless the device contract
-declares it as a device event (`Zig.vasm`).
+declares it as a device event (`Zig.vasm`), or the target is aarch64 and the instruction model
+covers the block, which then gets a derived `isa` entry (`Air2Lean/AsmIsa.lean` `asmIsaEntry?`).
 
 The CPU features that an entry needs are not written here: they are those of the template's
 instructions in the one feature table (`Air2Lean/AsmFeatures.lean`, `AsmAllowEntry.instrs`), and
@@ -35,7 +36,7 @@ the committed fixture that needs it. -/
 namespace Air2Lean
 
 inductive AsmSemantics where
-  /-- A defined function over the instruction model (`ZigLean/Isa/X86.lean`; A02 decision 1,
+  /-- A defined function over the target's instruction model (`ZigLean/Isa`; A02 decision 1,
   premise ASM-07): the template is decoded and its declared operands and clobbers are checked
   against what the instructions read and write (`Air2Lean/AsmIsa.lean`). A block that does not
   decode or does not pass the check at its operand widths is rejected. The entry's `fault` is

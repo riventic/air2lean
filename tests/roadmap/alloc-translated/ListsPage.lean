@@ -141,7 +141,8 @@ theorem page_spec : CAllocSpec (CVTable.env (env env0) fns) ctx PageAlloc.ainv :
   CAllocSpec.env_ofRaw env_runs (PageThread.cAllocSpec ctx)
 
 theorem page_fits : PageAlloc.ainv.fits (16 : BitVec 64).toNat 3 := by
-  simp only [PageAlloc.ainv, PageSpec.P]; decide
+  show (16 : BitVec 64).toNat + 2 ^ 3 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 3 ≤ PageAlign.maxAlign
+  decide
 
 /-! ## The memory at program start holds the precondition -/
 
@@ -151,15 +152,18 @@ def bs0 : Array Byte := Enc.encode (none : Option Ptr)
 def bs1 : Array Byte :=
   Enc.encode (⟨fns.alloc, fns.resize, fns.remap, fns.free⟩ : PageLinux.mem_Allocator_VTable)
 
-/-- The program's globals (`PageLinux.mem0`). -/
-def gs : List (Array Byte × Nat × BlockKind) :=
-  [(bs0, 8, .global), (bs1, 8, .constGlobal), (#[.undef], 1, .constGlobal),
-    (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal), (#[.undef], 1, .constGlobal)]
+/-- The globals the precondition uses: the hint word and the vtable, blocks 0 and 1 in every Zig
+version. -/
+def gs : List (Array Byte × Nat × BlockKind) := [(bs0, 8, .global), (bs1, 8, .constGlobal)]
+
+/-- The program's globals (`PageLinux.globals0`): `gs`, then the others, whose number depends on
+the Zig version. -/
+def prog : List (Array Byte × Nat × BlockKind) := gs ++ PageLinux.globals0.drop gs.length
 
 /-- The memory at program start under the placement `σ`. -/
 abbrev mem0 (σ : Placement) : Mem := PageLinux.mem0 σ
 
-theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ gs := by
+theorem mem0_eq (σ : Placement) : mem0 σ = Mem.ofGlobals σ prog := by
   unfold mem0 PageLinux.mem0; rfl
 
 theorem bs0_size : bs0.size = 8 := by decide +kernel
@@ -177,10 +181,9 @@ theorem bs1_decode : ∀ i (hi : i < fns.toList.length),
     simp only [VTableFns.toList, List.getElem_cons_succ, List.getElem_cons_zero]
     exact result_eq _ (by decide +kernel)
 
-theorem fit : Mem.GlobalsFit gs := by
-  unfold Mem.GlobalsFit; simp [gs, bs0_size, bs1_size]
+theorem fit : Mem.GlobalsFit prog := by decide +kernel
 
-theorem lo : ∀ g ∈ gs, g.2.2.mappedLo = 0 := by simp [gs, BlockKind.mappedLo]
+theorem lo : ∀ g ∈ prog, g.2.2.mappedLo = 0 := by decide +kernel
 
 /-- The globals' resources besides the precondition (they join the frame). -/
 def rest (A0 A1 : Nat) : FAssn :=
@@ -200,28 +203,24 @@ theorem pre_intro {r : Res} (h : (aptsE PageAlloc.hint (none : Option Ptr) ⋆ (
 as the allocator's state, the fee (the page allocator charges none) and the vtable. -/
 theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.one vtp fns 1) := by
   rw [mem0_eq]
-  have hs : (Mem.ofGlobals σ gs).FSeq := Mem.init_fseq σ gs fit
-  have h : FAdmit.At (Mem.ofGlobals σ gs) (globals gs ⋆ plain) := by
-    obtain ⟨hh, hg⟩ := initRes_holds_plain σ gs lo
+  have hs : (Mem.ofGlobals σ prog).FSeq := Mem.init_fseq σ prog fit
+  have h : FAdmit.At (Mem.ofGlobals σ prog) (globals prog ⋆ plain) := by
+    obtain ⟨hh, hg⟩ := initRes_holds_plain σ prog lo
     exact ⟨_, _, hh, hg⟩
+  -- the program's other globals join the frame
+  rw [prog, globals_append, Full.sep_assoc_eq] at h
+  have h := h.dropL
   simp only [globals, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
     List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, bs0_size, bs1_size,
-    List.size_toArray, Nat.reduceLT, ↓reduceIte, true_implies, sep_ex_eq, sep_ex_eq_right] at h
+    Nat.reduceLT, ↓reduceIte, true_implies, sep_ex_eq, sep_ex_eq_right] at h
   obtain ⟨A0, h⟩ := h.ex
   obtain ⟨A1, h⟩ := h.ex
-  obtain ⟨_, h⟩ := h.ex
-  obtain ⟨_, h⟩ := h.ex
-  obtain ⟨_, h⟩ := h.ex
-  obtain ⟨_, h⟩ := h.ex
-  -- the function globals 2 to 5 join the frame
-  have h := ((((h.mono fun _ h => Full.sep_assoc h).dropL.mono fun _ h => Full.sep_assoc h).dropL.mono
-    fun _ h => Full.sep_assoc h).dropL.mono fun _ h => Full.sep_assoc h).dropL
   -- the addresses' alignment
-  have h := h.mono fun _ h => ac_cast h (Q := ⟪A1 % 8 = 0⟫ ⋆ (⟪A0 % 8 = 0⟫ ⋆
+  have h := h.mono fun _ h => ac_cast h (Q := ⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆ (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
     (up (bytesAt ⟨some 1, 0⟩ A1 32 .constGlobal bs1) ⋆ (up (bytesAt ⟨some 0, 0⟩ A0 8 .global bs0) ⋆
       (plain ⋆ rest A0 A1))))) (by simp only [rest]; ac_rfl)
-  obtain ⟨h1, h⟩ := h.lift
-  obtain ⟨h0, h⟩ := h.lift
+  obtain ⟨⟨-, h1⟩, h⟩ := h.lift
+  obtain ⟨⟨-, h0⟩, h⟩ := h.lift
   -- the vtable: a `const` global
   have h := h.eupd hs (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
     (by simpa [vtp] using h1) (by rw [bs1_size]; rfl) (by decide) bs1_decode))
@@ -235,8 +234,11 @@ theorem start (σ : Placement) : FAdmit.At (mem0 σ) (pre PageAlloc.ainv Frac.on
 
 /-! ## The runs, by the kernel -/
 
-/-- The node's mapping (block 7, after the six globals and `push`'s stack slot). -/
-abbrev nodeBlock : BlockId := 7
+/-- The node's mapping: the block after the program's globals and `push`'s stack slot. -/
+abbrev nodeBlock : BlockId := PageLinux.globals0.length + 1
+
+/-- The second `push`'s mapping, after the first one and the second `push`'s stack slot. -/
+abbrev nodeBlock' : BlockId := nodeBlock + 2
 
 /-- `true` for a run that returns in a memory where the first byte of the node's mapping is
 live. -/
@@ -250,12 +252,12 @@ def freedOk : Option (Except Error (Except ErrName Unit × Mem)) → Bool
   | some (.ok (.ok (), m)) => (m.heap (nodeBlock, 0)).isNone
   | _ => false
 
-/-- The address of the node's mapping is the address of the second `push`'s (block 9): the
+/-- The address of the node's mapping is the address of the second `push`'s (`nodeBlock'`): the
 second mapping reuses the freed page, and only the second one is live. -/
 def reused : Option (Except Error (Option (Ptr × Ptr) × Mem)) → Bool
-  | some (.ok (some (p, q), m)) => match m.blocks[nodeBlock]?, m.blocks[9]? with
-    | some b, some b' => p.block == some nodeBlock && q.block == some 9 && b.addr == b'.addr &&
-        !b.live && b'.live
+  | some (.ok (some (p, q), m)) => match m.blocks[nodeBlock]?, m.blocks[nodeBlock']? with
+    | some b, some b' => p.block == some nodeBlock && q.block == some nodeBlock' &&
+        b.addr == b'.addr && !b.live && b'.live
     | _, _ => false
   | _ => false
 
@@ -277,9 +279,9 @@ theorem forgetFree_run :
     nodeLive ((Sched.soloRun 100 (forgetFree ⟨ctx, vtp⟩)).run (mem0 .fresh)).run = true := by
   decide +kernel
 
-/-- A placement that maps the second `push`'s page (block 9) at the address of the first
-(block 7). -/
-def σReuse : Placement := { propose := fun b => if b == 7 || b == 9 then some (2 ^ 40) else none }
+/-- A placement that maps the second `push`'s page at the address of the first. -/
+def σReuse : Placement :=
+  { propose := fun b => if b == nodeBlock || b == nodeBlock' then some (2 ^ 40) else none }
 
 theorem reuse_happens :
     reused ((Sched.soloRun 100 (pushFreePush ⟨ctx, vtp⟩)).run (mem0 σReuse)).run = true := by
@@ -308,7 +310,7 @@ theorem pushThenFree_returns :
 
 /-! ## The refutations -/
 
-theorem fseq (σ : Placement) : (mem0 σ).FSeq := mem0_eq σ ▸ Mem.init_fseq σ gs fit
+theorem fseq (σ : Placement) : (mem0 σ).FSeq := mem0_eq σ ▸ Mem.init_fseq σ prog fit
 
 /-- A run of `c` from the start memory under `σ` that throws `.illegal` refutes `NoIllegal 1 c`:
 the page allocator and that memory meet the property's premises. -/
@@ -358,7 +360,7 @@ theorem forgetFree_leaks : ¬ NoLeak 1 @forgetFree := fun h => by
   · rename_i v m' hrun
     obtain ⟨r', hh', hp'⟩ := h ext ctx vtp fns _ env0 Frac.one page_fits page_spec 100 _ r rF hh hp
       (fseq _) v m' hrun
-    -- block 7 does not exist at start, so the frame holds none of its bytes and no share
+    -- the node's block does not exist at start, so the frame holds none of its bytes and no share
     have h0 : ((mem0 .fresh).heap (nodeBlock, 0)).isNone = true := by decide +kernel
     have hF := (hh.avoids_of_none (Option.isNone_iff_eq_none.mp h0)).2
     rw [hh'.none_of_avoids (pre_avoids 0 r' hp') hF] at hk

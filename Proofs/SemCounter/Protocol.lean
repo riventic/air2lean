@@ -89,7 +89,7 @@ def R (Y : ThreadId → X) : FAssn :=
 /-- The semaphore's mutex (`ioMutex.c = 2`). -/
 abbrev L : FLock Gh := FLock.prod 0 24 R 2 (by decide)
 
-/-- The mutex's resource holds no read share, so no acquire gathers one (`FLock.NoGather.of_R`). -/
+/-- The mutex's resource holds no read share, so no acquire gathers one (`FLock.Gathers.of_R`). -/
 theorem R_unshared (Y : ThreadId → X) : (R Y).Unshared :=
   .sep (.up _) (by
     unfold Pool; split

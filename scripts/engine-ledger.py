@@ -29,7 +29,8 @@ Gate (`check`):
   * schema: fields, unique ids, status, sites exist, an open row with sites has a deletion plan,
     a closed row has no sites;
   * new ids are descriptive slugs (e.g. "pick-bind"), never the next number; merged id/title pairs
-    are stable, so an independently added row cannot reuse an id under another title;
+    are stable, so an independently added row cannot reuse an id under another title (a title
+    that a relocation file renames, assurance/relocations/*.json, is the same title);
   * the view docs/engine-ledger.md and the row count in ROADMAP.md are what `generate` writes;
   * every citation in a tracked .lean/.md/.py file names an existing row;
   * a closed row is not cited near the word "workaround" (the line and two lines either side): the
@@ -39,6 +40,7 @@ Editing: a PR that adds an engine workaround adds the row (or cites the open one
 that deletes the last workaround of a row sets it to closed, then runs `generate`.
 """
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -105,6 +107,15 @@ def problems_in_rows(data, root):
     return out
 
 
+def relocated_title(root):
+    """A base title with the names a relocation file moves renamed (scripts/regen.py --relocate
+    rewrites the titles too): the row is the same request at its module's new place."""
+    spec = importlib.util.spec_from_file_location('air2lean_regen', ROOT / 'scripts/regen.py')
+    regen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(regen)
+    return regen.relocated_text(root)
+
+
 def problems_against_base(data, root, base='origin/main'):
     """Keep merged row identities stable, even after the PR merges its base branch.
 
@@ -124,10 +135,11 @@ def problems_against_base(data, root, base='origin/main'):
     except (ValueError, KeyError, TypeError):
         return [f'{DATA}: malformed ledger at {base}']
     out = []
+    renamed = relocated_title(root)
     for row in data.get('rows', []):
         rid = row.get('id', '')
         old = before.get(rid)
-        if old is not None and row.get('title') != old.get('title'):
+        if old is not None and row.get('title') not in (old.get('title'), renamed(old.get('title', ''))):
             out.append(f'{DATA}: id {rid!r} already belongs to {old.get("title")!r} on {base}, '
                        f'not {row.get("title")!r}; keep merged id/title pairs stable, or choose a fresh slug '
                        'for a different request and update its citations')

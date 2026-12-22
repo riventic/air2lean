@@ -125,8 +125,9 @@ translation files remain committed goldens; this is not a fresh Zig export.
   at most 2. `cache_spec`/`cache_safe` and `mailbox_spec`/`mailbox_safe` are Lean model
   clients proved only against the full-state contracts `MutexImpl`/`SemImpl`, for every
   implementation; they have no Zig source or native/model differential. There is
-  no reusable RwLock contract for arbitrary readers or resources, no Event/WaitGroup contract,
-  and no fairness or native adequacy claim ([rwlock-contracts.md](rwlock-contracts.md)).
+  no reusable RwLock contract for arbitrary readers or resources, the event and wait-group
+  contracts (`EventImpl`, `WaitGroupImpl`) have one waiter at a time, and there is no fairness
+  or native adequacy claim ([rwlock-contracts.md](rwlock-contracts.md)).
 
 ## Inventory
 

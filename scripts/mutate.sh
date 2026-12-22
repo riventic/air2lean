@@ -985,7 +985,7 @@ if ! want_mutation o; then
 elif ! has_example layout; then
   echo "mutation (o): skipped (AIR2LEAN_EXAMPLES excludes layout)"
 else
-  sed -i.bak 's/^    if n - 8 \* i ≤ m ∧ (trunc ∨ x\.toNat < 2 ^ (n - 8 \* i)) then some x else none$/    none/' "$enc_lean"
+  sed -i.bak 's/^    if m < 8 ∧ n - 8 \* i ≤ m ∧ (trunc ∨ x\.toNat < 2 ^ (n - 8 \* i)) then some x else none$/    none/' "$enc_lean"
   rm -f "$enc_lean.bak"
   grep -q '^    none$' "$enc_lean" || {
     echo "error: mutation (o): sed did not change byteBits" >&2

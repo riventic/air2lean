@@ -120,6 +120,151 @@ theorem unorderedPrep_noErr {size align : Nat} {p : Ptr} {m : Mem} {b o : Nat} {
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
   exact MemM.pure_err h5
 
+/-- A sequential `unordered` store goes at the end. -/
+theorem unorderedSlots_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
+    (unorderedSlots m li)[0]? = some (m.atomics[li]!).msgs.size := by
+  have hf : hbFloorPos m li < (m.atomics[li]!).msgs.size := by
+    rcases hbFloorPos_le m li with e | e
+    · omega
+    · exact e
+  obtain ⟨k, hk⟩ : ∃ k, (m.atomics[li]!).msgs.size - hbFloorPos m li = k + 1 :=
+    ⟨_, (Nat.succ_pred_eq_of_pos (by omega)).symm⟩
+  unfold unorderedSlots
+  rw [← Array.getElem?_toList]
+  simp [hk, List.range_succ_eq_map, List.filter_cons]
+
+theorem unorderedStorePrep_ok {size align : Nat} {p : Ptr} {m m' : Mem} {li : Nat}
+    {slots : Array Nat}
+    (h : ((unorderedStorePrep size align p).run m).run = some (.ok ((li, slots), m'))) :
+    ∃ b blk o, m.accessW p size align = pure (b, blk, o) ∧
+      ((locIdx b o size).run (m.recordAt b o size .atomicWrite)).run = some (.ok (li, m')) ∧
+      slots = unorderedSlots m' li := by
+  unfold unorderedStorePrep at h
+  obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  obtain ⟨⟨b, blk, o⟩, m₂, ha, h₂⟩ := MemM.bind_ok h₁
+  obtain ⟨ha, rfl⟩ := MemM.lift_ok ha
+  obtain ⟨_, m₃, hr, h₃⟩ := MemM.bind_ok h₂
+  obtain ⟨-, rfl⟩ := recordAccess_ok hr
+  obtain ⟨li', m₄, hl, h₄⟩ := MemM.bind_ok h₃
+  obtain ⟨a₅, m₅, hg, h₅⟩ := MemM.bind_ok h₄
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  obtain ⟨he, rfl⟩ := MemM.pure_ok h₅
+  simp only [Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  exact ⟨b, blk, o, ha, hl, rfl⟩
+
+theorem unorderedStorePrep_noErr {size align : Nat} {p : Ptr} {m : Mem} {b o : Nat} {blk : Block}
+    (hacc : m.accessW p size align = pure (b, blk, o)) (hnr : NoRace m b o size .atomicWrite)
+    (hloc : ∀ e, ((locIdx b o size).run (m.recordAt b o size .atomicWrite)).run ≠ some (.error e))
+    (e : Error) : ((unorderedStorePrep size align p).run m).run ≠ some (.error e) := by
+  intro h
+  unfold unorderedStorePrep at h
+  rcases MemM.bind_err h with he1 | ⟨a₁, m₁, hg, h1⟩
+  · exact MemM.get_err he1
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  rcases MemM.bind_err h1 with he2 | ⟨r, m₂, ha, h2⟩
+  · have := MemM.lift_err he2; rw [hacc] at this; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at this
+  obtain ⟨ha, rfl⟩ := MemM.lift_ok ha
+  rw [hacc] at ha; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at ha; subst ha
+  rcases MemM.bind_err h2 with he3 | ⟨_, m₃, hr, h3⟩
+  · rw [recordAccess_run hnr] at he3; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he3
+  obtain ⟨-, rfl⟩ := recordAccess_ok hr
+  rcases MemM.bind_err h3 with he4 | ⟨li, m₄, hl, h4⟩
+  · exact hloc e he4
+  rcases MemM.bind_err h4 with he5 | ⟨a₅, m₅, hg, h5⟩
+  · exact MemM.get_err he5
+  obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+  exact MemM.pure_err h5
+
+/-- The message that an `unordered` store of `bytes` writes (`storeUnorderedAt`). -/
+def unorderedMsg (m : Mem) (bytes : Array Byte) : Msg :=
+  { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],
+    writer := some m.current }
+
+/-- An `unordered` store that took place `slot` of location `li`: the message, and no change of
+the thread's view. -/
+theorem storeUnorderedAt_ok {c size align : Nat} {p : Ptr} {bytes : Array Byte} {m m' : Mem}
+    {x : Unit} (h : ((storeUnorderedAt c size align p bytes).run m).run = some (.ok (x, m'))) :
+    ∃ b blk o li m₁ slot, m.accessW p size align = pure (b, blk, o) ∧
+      ((locIdx b o size).run (m.recordAt b o size .atomicWrite)).run = some (.ok (li, m₁)) ∧
+      (unorderedSlots m₁ li)[c]? = some slot ∧ m' = insertM m₁ li slot (unorderedMsg m₁ bytes) := by
+  unfold storeUnorderedAt at h
+  obtain ⟨⟨li, slots⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
+  obtain ⟨b, blk, o, ha, hl, rfl⟩ := unorderedStorePrep_ok hp
+  refine ⟨b, blk, o, li, m₁, ?_⟩
+  dsimp only at h₁
+  split at h₁
+  · rename_i slot hslot
+    obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
+    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
+    exact ⟨slot, ha, hl, hslot, modify_ok h₂⟩
+  · exact (MemM.throw_ok h₁).elim
+
+theorem storeUnorderedAt_noErr {c size align : Nat} {p : Ptr} {bytes : Array Byte} {m : Mem}
+    (hprep : ∀ e, ((unorderedStorePrep size align p).run m).run ≠ some (.error e))
+    (hslot : ∀ li slots m₁,
+      ((unorderedStorePrep size align p).run m).run = some (.ok ((li, slots), m₁)) → c < slots.size)
+    (e : Error) : ((storeUnorderedAt c size align p bytes).run m).run ≠ some (.error e) := by
+  intro h
+  unfold storeUnorderedAt at h
+  rcases MemM.bind_err h with he1 | ⟨⟨li, slots⟩, m₁, hp, h1⟩
+  · exact hprep e he1
+  have hc := hslot li slots m₁ hp
+  dsimp only at h1
+  rw [Array.getElem?_eq_getElem hc] at h1
+  rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
+  · exact MemM.get_err he2
+  · exact MemM.modify_err h2
+
+/-- **The run of an `unordered` store** of 8 bytes to an owned 8-byte word (choice 0: the write
+goes at the end): the word holds the bytes, under its own location. -/
+theorem storeUnordered_run {p : Ptr} {A S : Nat} {K : BlockKind} {bs new : Array Byte}
+    {tg : Option (Nat × Nat)} {m : Mem} {r rF : Res} (hh : Holds m r rF) (hxr : Exact m r)
+    (hal : (A + p.off.toNat) % 8 = 0) (hK : K ≠ .constGlobal) (hsz : bs.size = 8)
+    (hab : abytesAt p A S K bs tg r) (hnew : new.size = 8) (hc : m.current < m.clocks.size)
+    (ho : m.OwnsRes m.current r) (hwf : ShapesWF (shapes m)) (hld : m.LiveLayout) :
+    (∀ e, ((storeUnorderedAt 0 8 8 p new).run m).run ≠ some (.error e)) ∧
+    ∀ u m', ((storeUnorderedAt 0 8 8 p new).run m).run = some (.ok (u, m')) →
+      ∃ r', Holds m' r' rF ∧ abytesAt p A S K new (some (p.off.toNat, 8)) r' ∧
+        ShapesWF (shapes m') ∧ m'.LiveLayout ∧ FStepIn rF.owned m m' ∧ m.NoRevive m' := by
+  obtain ⟨_, hm⟩ := hxr.heap_split
+  obtain ⟨b, blk, hacc, hblk, hA, hS, -⟩ := bytesAt_access (q := p) (k := 0) (n := 8) (a := 8)
+    (abytesAt_bytesAt hab) hm (by simp [Ptr.add]) (by decide) (by omega) (by simpa using hal)
+  obtain ⟨hpb, -, hlive, h0, hfit, -, -⟩ := access_eq hacc
+  obtain ⟨hKb, hlo⟩ := abytesAt_kind hxr hab hsz hpb hblk
+  have haccW : m.accessW p 8 8 = pure (b, blk, p.off.toNat) := by
+    unfold Mem.accessW; rw [hacc]
+    simp [hKb, hK, pure_bind]
+  have hcur : (curBytes (m.recordAt b p.off.toNat 8 .atomicWrite) b p.off.toNat 8).size = 8 := by
+    simp only [curBytes, Mem.recordAt, hblk, Option.map_some, Option.getD_some, Array.size_extract]
+    omega
+  have hnr : NoRace m b p.off.toNat 8 .atomicWrite := ho.1.noRace fun x h1 h2 =>
+    abytesAt_excl hab hpb x h1 (by rw [hsz]; exact h2)
+  refine ⟨fun e hrun => ?_, fun u m' hrun => ?_⟩
+  · refine storeUnorderedAt_noErr
+      (unorderedStorePrep_noErr haccW hnr (locIdx_noErr_word hab hsz hc ho hpb .atomicWrite))
+      (fun li slots m₁ hp => ?_) e hrun
+    obtain ⟨b', blk', o', ha', hl, rfl⟩ := unorderedStorePrep_ok hp
+    obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW.symm.trans ha')
+    obtain ⟨-, -, -, -, hpos, -⟩ :=
+      locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) hcur hl
+    exact (Array.getElem?_eq_some_iff.mp (unorderedSlots_zero hpos)).1
+  · obtain ⟨b', blk', o', li, m₁, slot, ha', hl, hslot, rfl⟩ := storeUnorderedAt_ok hrun
+    obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW.symm.trans ha')
+    obtain ⟨⟨a, sn, next, hm₁⟩, hli, hb, ho', hpos, -, hwf, htag⟩ :=
+      locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) hcur hl
+    rw [unorderedSlots_zero hpos] at hslot; cases hslot
+    have hs0 := fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicWrite
+    have hs1 := FStepIn.locIdx (m := m.recordAt b p.off.toNat 8 .atomicWrite) (hR := Heap.empty)
+      (by decide) (frame_off hh hab hsz hpb) ⟨blk, hblk, by omega⟩ hl
+    have hmc : m₁.MsgCovAt li (unorderedMsg m₁ new) :=
+      msgCovAt_recordAt (X := #[]) (n := 8) hc (by decide) (fun e he => by rw [hm₁]; exact he) hb ho'
+        (fun _ _ _ => ALoc.CovBy.empty) (.inl (by rw [hm₁]; rfl)) (.inr (.inl rfl))
+    exact write_newest (M₂ := m₁) hh hab hsz hK hpb hblk hlive hlo (by omega) hA hS hKb hli hb ho'
+      hwf htag hld rfl (by rw [hm₁]; rfl) (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (hs0.trans hs1)
+      (unorderedMsg m₁ new) hnew hmc (fun _ => FStepIn.refl _ _) rfl
+
 /-- `write_newest_apts` for a pointer-valued word: an `aptsE` of the written value. -/
 theorem write_newest_aptsE {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size α = 8) {m m₀ : Mem}
     {r rF : Res} (hh : Holds m r rF) {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
@@ -151,6 +296,7 @@ theorem write_newest_aptsE {α : Type} [Enc α] [LawfulEnc α] (hα : Enc.size �
   have henc : (Enc.encode new).size = 8 := by rw [LawfulEnc.size_encode, hα]
   obtain ⟨r', hh', hab', h3⟩ := write_newest hh hab hsz hK hpb hblk hlive hlo hfit hA
     hS hKb hli hb ho hwf htag hld hat hbl hax hs₂ msg (by rw [hmb, henc]) hmc
+    (FStepIn.observe M₂.nextMsg) rfl
   exact ⟨r', hh', ⟨A, S, K, Enc.encode new, hal, hK, henc, LawfulEnc.decode_encode new,
     by rw [← hmb]; exact hab'⟩, h3⟩
 

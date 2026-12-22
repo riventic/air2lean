@@ -125,7 +125,7 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     {W : Word 32 4} (hW2 : Two W) (hu : U G (rsum (W.cellsR m) rY) m)
     (hi : L.Inv G (rsum (W.cellsR m) rY) m) (hY : ∀ l, W.In l → rY.heap l = none)
     (hs : FStepIn (rsum (L.wordR m) (rsum (W.cellsR m) rY)).heap.erase m m')
-    (hw' : W.Ok m') (hh : W.hist m' = W.hist m)
+    (hcW : ∀ l, W.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hi' : L.Inv (upd G t g) (rsum (W.cellsR m') rY) m') (hX : g.2 = (G t).2)
     (hph : g.1.ph = (G t).1.ph)
     (hci : C.Inv L (upd G t g) m') (hsi : S.Inv (upd G t g) m') :
@@ -138,7 +138,7 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     by_cases e : u = t
     · subst e; rw [upd_self, hph]
     · rw [upd_ne _ _ e]
-  obtain ⟨hum, hhS, hhE⟩ := UM_own_native hW2 hu.um hY hs hw' hh hi'
+  obtain ⟨hum, hhS, hhE⟩ := UM_own_native hW2 hu.um hY hs hcW hi'
     (funext fun u => congrArg X.ph (hX' u))
   exact ⟨hum, hci, hsi, hu.lg.congr (fun u => congrArg X.ph (hX' u))
     (fun u => congrArg X.c (hX' u)) hhS hhE
@@ -153,10 +153,10 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
     ∃ rX', Res.Sim rX' rX ∧ U G' rX' m' := by
   obtain ⟨rY, hrX, hY⟩ := StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest
   subst hrX
-  obtain ⟨r, -, -, hi, hfs, hG, -, hw', hh, hi', hsim⟩ := hs.word hu.um.ws
+  obtain ⟨r, -, -, hi, hfs, hG, hcW, -, hh, hi', hsim⟩ := hs.word hu.um.ws
   have hsi := hu.sinv.partStep (fun _ _ => rfl) (fun _ _ => rfl) hs hh
   subst hG
-  obtain ⟨-, hS, hE⟩ := UM_own_native (.inl rfl) hu.um hY hfs.cells hw' hh hi'
+  obtain ⟨-, hS, hE⟩ := UM_own_native (.inl rfl) hu.um hY hfs.cells hcW hi'
     (funext fun u => by
       by_cases e : u = t
       · subst e; simp only [xs, upd_self]; rfl
@@ -166,7 +166,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
       (hi.w.blk.key_of_addrs hfs.addrs) (by rw [hfs.waiters])
       (fun w hw _ => .inl (by rw [hfs.waiters] at hw; exact hw))
       (fun _ _ _ h => by rw [hfs.woken]; exact h) (Nat.le_of_eq (by rw [hfs.threads])) hfs.clock
-  exact ⟨_, hsim, U_own (.inl rfl) hu hi hY hfs.cells hw' hh hi' rfl rfl hci hsi⟩
+  exact ⟨_, hsim, U_own (.inl rfl) hu hi hY hfs.cells hcW hi' rfl rfl hci hsi⟩
 
 /-- **The holder's step on the mutex's resource keeps `U`** (`FSem.Move.hold`): the same places
 in the program and in the condition's code, the semaphore's place by `Go`, the condition's words
@@ -676,9 +676,9 @@ theorem kstep (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) (G' : Th
     (hu : U G rX m) : U G' rX' m' := by
   rcases hs with ⟨hsi, hs | ⟨hci, hs⟩⟩
   · rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, -, hw', hh, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, hWI, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hWI hI hsi
-    · exact U_own hW hu hi hY hs.cells hw' hh hL rfl rfl hI hsi
+    · exact U_own hW hu hi hY hs.cells hcW hL rfl rfl hI hsi
   · cases hs with
     | enter _ hct hst hwx hcnt => exact U_enter hu hct hst hwx hcnt hci hsi
     | hold s h hlt _ hL _ hfs hL' _ hgo => exact U_hold hu hL hfs.cells hL' hgo hlt hci hsi
@@ -709,8 +709,10 @@ theorem fits : S.Fits (proto semOf) U ok where
     kjoins := fun g h => by show (g.2.c, g.2.sp) = (CPh.out, SPh.out); rw [h.2]
     sub := fun _ _ _ hu => ⟨⟨hu.cinv, fun W hW => by
       rcases hW with rfl | rfl
-      · exact ⟨hu.um.ws, StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest⟩
-      · exact ⟨hu.um.we, StructLo.Rest.split (S := st) (fun _ => we_box) hu.um.rest⟩⟩, hu.sinv⟩
+      · exact ⟨hu.um.ws.anti fun _ _ => trivial,
+          StructLo.Rest.split (S := st) (fun _ => ws_box) hu.um.rest⟩
+      · exact ⟨hu.um.we.anti fun _ _ => trivial,
+          StructLo.Rest.split (S := st) (fun _ => we_box) hu.um.rest⟩⟩, hu.sinv⟩
     apart := fun W hW => by rcases hW with rfl | rfl <;> first | exact apS | exact apE
     lph := fun _ _ => rfl
     lpart := fun _ _ => rfl
@@ -732,7 +734,7 @@ theorem fits : S.Fits (proto semOf) U ok where
     kstep := kstep
     pstep := partStable
     holdLive := fun _ _ _ _ hi _ hv => FLock.holdLive_none (fun _ h => h) hi hv
-    noGather := fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => R_unshared _ }
+    gather := .of_R fun _ => R_unshared _ }
 
 end SemCounter
 end Zig

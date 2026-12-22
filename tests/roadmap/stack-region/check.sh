@@ -40,7 +40,7 @@ out3=$(lake env lean "$here/Tokens.lean" 2>&1) || { echo "$out3"; fail 'Tokens.l
 out4=$(lake env lean "$here/Rules.lean" 2>&1) || { echo "$out4"; fail 'Rules.lean does not check'; }
 out="$out"$'\n'"$out2"$'\n'"$out3"$'\n'"$out4"
 echo "$out"
-[ "$(grep -c 'depends on axioms' <<<"$out")" = 23 ] || fail 'expected 23 axiom reports'
+[ "$(grep -c 'depends on axioms' <<<"$out")" = 24 ] || fail 'expected 24 axiom reports'
 used=$(grep -o 'axioms: \[[^]]*\]' <<<"$out" | sed 's/axioms: \[//; s/\]//' | tr ',' '\n' | tr -d ' ' | sort -u)
 for a in $used; do
   case "$a" in propext|Quot.sound|Classical.choice) ;; *) fail "nonstandard axiom $a" ;; esac

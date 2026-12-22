@@ -341,9 +341,6 @@ theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl
 
-theorem threadFutexWakeC_eq (p : Ptr) (c : BitVec 32) :
-    (threadFutexWakeC p c : CM Tgt σ Unit) = futexWakeC ⟨⟩ p c := rfl
-
 /-- An RMW on bits is the RMW `As` of `BitVec`, whose bits are always valid. -/
 theorem atomicRmwC_eq {k : Nat} (op : RmwOp) (ord : AtomicOrder) (align : Nat) (p : Ptr)
     (v : BitVec k) : (atomicRmwC op false ord align p v : CM Tgt σ (BitVec k)) =
@@ -2558,6 +2555,11 @@ structure Grows (m m' : Mem) : Prop where
 theorem curBytes_congr {m m' : Mem} (h : m'.blocks = m.blocks) (b o len : Nat) :
     curBytes m' b o len = curBytes m b o len := by
   unfold curBytes; rw [h]
+
+/-- The bytes do not depend on the running thread: a stop's facts name `m`, its steps run at
+`{ m with current := t }`. -/
+theorem curBytes_current (m : Mem) (t : ThreadId) (b o len : Nat) :
+    curBytes { m with current := t } b o len = curBytes m b o len := rfl
 
 theorem Grows.trans {m₁ m₂ m₃ : Mem} (h₁ : Grows m₁ m₂) (h₂ : Grows m₂ m₃) : Grows m₁ m₃ :=
   ⟨h₂.threads.trans h₁.threads, h₂.blocks.trans h₁.blocks, h₂.atomics.trans h₁.atomics,

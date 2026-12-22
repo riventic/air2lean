@@ -1,6 +1,6 @@
 import ZigLean
 import ZigLean.Sep.Full.Mutex
-import ZigLean.Sep.Full.Event
+import ZigLean.Sep.Full.WaitGroup
 import ZigLean.Sep.Full.ThreadFacts
 import ZigLean.Sep.Full.StructRest
 import ZigLean.Conc.Share
@@ -932,7 +932,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => FAssn.Unshared.up _
+    (.of_R fun _ => .up _)
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fitsL with
@@ -967,5 +967,16 @@ theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fit
     · exact U_own_native hu hY
         (.inl fun h => absurd ((show (L Lo).ph (G t) = .gone from h).symm.trans hout) (by decide))
         hc hs.cells hcW hh hL }
+
+/-- **The group** as the contract's component (`FGroup`): two finishes are pending from
+`startMany(2)` on, less those that ran; `main` waits from its `add(1)` on (`Ph.wa`); a finished
+task records its clock (`fc`). -/
+def Gp : FGroup E where
+  S := WG
+  ptr_e := rfl
+  Lv := WLive
+  pn G := if (G 0).2.ph = .pre then 0 else 2 - ((G 1).2.fdn + (G 2).2.fdn)
+  wa G := (G 0).2.ph.wa
+  fc g c := g.2.ph.fd = true ∧ c = g.2.fc
 
 end Threadsync.WG

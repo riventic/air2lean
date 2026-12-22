@@ -1024,7 +1024,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
 theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
-    fun _ _ _ _ _ _ => FLock.NoGather.of_R _ fun _ => .sep (.up _) (.up _)
+    (.of_R fun _ => .sep (.up _) (.up _))
 
 /-- `R` reads the program places only. -/
 theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Lo Y' = R Lo Y := by
@@ -1042,8 +1042,10 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
   kjoins g h := h.2.2
   sub _ _ _ hu := ⟨hu.cinv, fun W hW => by
     rcases hW with rfl | rfl
-    · exact ⟨hu.ws, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
-    · exact ⟨hu.we, StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_cw) hu.rest⟩⟩
+    · exact ⟨hu.ws.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := Lo.st) (fun _ => Lo.ws_cw) hu.rest⟩
+    · exact ⟨hu.we.anti fun _ _ => trivial,
+        StructLo.Rest.split (S := Lo.st) (fun _ => Lo.we_cw) hu.rest⟩⟩
   apart W hW := by rcases hW with rfl | rfl <;> first | exact apS Lo | exact apE Lo
   lph _ _ := rfl
   lpart _ _ := rfl

@@ -81,14 +81,15 @@ theorem client_start_own (S : Nat) (hS : stackCharge 24 8 + stackCharge 24 8 ≤
   refine FTotalTriple.ex fun a0 => FTotalTriple.ex fun a1 => FTotalTriple.ex fun a2 =>
     FTotalTriple.ex fun a3 => FTotalTriple.ex fun a4 => FTotalTriple.ex fun a5 => ?_
   -- the address facts first; the buffer's and the vtable's parts next to each other
-  refine FTotalTriple.pre (P := ⟪a5 % 8 = 0⟫ ⋆ (⟪a4 % 1 = 0⟫ ⋆ (⟪a3 % 1 = 0⟫ ⋆ (⟪a2 % 1 = 0⟫ ⋆
-      (⟪a1 % 1 = 0⟫ ⋆ (⟪a0 % 1 = 0⟫ ⋆
+  refine FTotalTriple.pre (P := ⟪0 < a5 ∧ a5 % 8 = 0⟫ ⋆ (⟪0 < a4 ∧ a4 % 1 = 0⟫ ⋆
+      (⟪0 < a3 ∧ a3 % 1 = 0⟫ ⋆ (⟪0 < a2 ∧ a2 % 1 = 0⟫ ⋆ (⟪0 < a1 ∧ a1 % 1 = 0⟫ ⋆
+      (⟪0 < a0 ∧ a0 % 1 = 0⟫ ⋆
       ((up (bytesAt bufp a0 16 .global (Array.replicate 16 .undef)) ⋆ bext 0 16 .global) ⋆
         (up (bytesAt vtp a5 32 .constGlobal vtBytes) ⋆
           (bclaim 0 0 16 ⋆ (cur 0 ⋆ (sp 0 S 0 ⋆ (known 0 a0 ⋆ (known 5 a5 ⋆
             (bext 5 32 .constGlobal ⋆ (bclaim 5 0 32 ⋆ (unmetered ⋆ fnBlocks a1 a2 a3 a4))))))))))))))))
     ?_ fun _ h => ac_cast h (by simp only [fnBlocks, bufp, vtp]; ac_rfl)
-  refine FTotalTriple.lift fun h5 => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ =>
+  refine FTotalTriple.lift fun ⟨_, h5⟩ => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ =>
     FTotalTriple.lift fun _ => FTotalTriple.lift fun _ => FTotalTriple.lift fun _ => ?_
   refine FTotalTriple.eupd (EUpd.frame (buffer_parts a0)) ?_
   refine FTotalTriple.eupd (EUpd.frameL (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)

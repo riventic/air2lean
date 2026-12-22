@@ -42,7 +42,8 @@ the tool:
    `-- air2lean-profile:` header selects PRF-02 (`abi64-le-v1`) or PRF-05 (`abi64-be-v1`); no
    header or `legacy-abi64-le` selects PRF-01. A generated import absent from the repository uses PRF-03.
    Each admission opt-in that the header records maps to its premises (`admissions`:
-   `no-libc` selects MTH-05); an admission without a mapping fails the check. A committed
+   `no-libc` selects MTH-05); an admission without a mapping fails the check. A premise in
+   `admission_only` (MTH-08) is accepted only when every generated module reached records its opt-in. A committed
    example translation (`Proofs/<Ex>/Gen.lean`, a canonical body without a header) takes the
    opt-ins of `examples/<ex>/translate.args`, which every translation of the example uses.
    Adds the caller obligations of every generated definition reached: the translator writes
@@ -117,11 +118,11 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
-| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) |
+| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-08](#ord-08) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
@@ -515,9 +516,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   distinct; a plain write of an equal value is its own message). The model admits more outcomes
   than RC11 (no SC order, read views not transferred through release/acquire), never fewer.
   Overlapping atomic accesses of another offset or size are `.unspecified`. Atomic pointees are
-  integers, enums, bools, packed structs or single/many pointers (ORD-05). Under
-  `--allocator-model translated` an `unordered` load may also read any message not older than
-  one that happened before it, ignoring and not updating the thread's own read view.
+  integers, enums, bools, packed structs or single/many pointers (ORD-05). `unordered` loads and
+  stores have a weaker rule (ORD-08).
 - Derived from: `ZigLean.Mem.Thread`, `ZigLean.Conc.Base.Word`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoad*`, `atomicStore*`, `atomicRmw*`, `cmpxchg*`, `AtomicOrder`, `RmwOp`.
 - Sources: [std-models.md](std-models.md#thread-model), `ZigLean/Mem/Thread.lean`.
 
@@ -603,6 +603,23 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [research/C12.md](research/C12.md), [std-models.md](std-models.md#thread-model),
   [architecture-audit/concurrency.md](architecture-audit/concurrency.md),
   [architecture-audit/memory-model-target-binding.md](architecture-audit/memory-model-target-binding.md).
+
+<a id="ord-08"></a>
+### ORD-08 — LLVM `unordered` loads and stores
+
+- Kind: environment.
+- Statement: An `unordered` load reads any message of its location that is not older than the
+  newest one that happened before it. An `unordered` store takes any place after that message, but
+  not between an RMW and the message it read. Neither uses nor changes the thread's own read view,
+  and neither synchronizes. So two `unordered` loads of a thread may read two messages in the
+  wrong order. Accesses are not torn and no value comes out of thin air, as LLVM promises. One part
+  LLVM does not promise: `unordered` stores have a place in the location's modification order. For
+  `x = 1; r1 = x` beside `x = 2; r2 = x` (all `unordered`) LangRef permits `r1 = 2, r2 = 1`, and the
+  model excludes it. The compiled code has the order, because each store is one store instruction
+  to coherent memory. A wait for an `unordered` load to see a store has no progress guarantee.
+- Derived from: `ZigLean.Mem.Unordered`, `ZigLean.Conc.AtomicWord`; tokens `atomicLoadUnordered*`,
+  `atomicStoreUnordered*`, `storeUnordered*`.
+- Sources: [research/C10.md](research/C10.md#unordered), `ZigLean/Mem/Unordered.lean`.
 
 ## Timers and clocks
 
@@ -770,6 +787,29 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   (`assurance/premises.json` `admissions`).
 - Sources: [floats.md](floats.md#targets), [air-json.md](air-json.md).
 
+<a id="mth-08"></a>
+### MTH-08 — Platform libm contract
+
+- Kind: environment.
+- Statement: The program is an executable that its Zig version links with libc, so its `f32` and
+  `f64` transcendental calls run the platform's libm (`platform_libm` in the header: `libsystem`,
+  or the `musl` that Zig bundles), and those routines have the contract `Zig.LibmContract` for
+  all eight operations: special values, domain, classification and, for the exponentials and
+  logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
+  version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
+  monotonicity and no equality between two calls. The translator admits it only where Zig is
+  recorded to link the platform's routines: aarch64-macos at 0.14.1 and 0.15.2, and
+  aarch64-linux and x86_64-linux with musl at 0.14.1. Everywhere else compiler_rt's routines win
+  or no native row covers the target, and the flag is rejected. LLVM's constant folding
+  uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
+  backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
+  property of these routines (MTH-02).
+- Derived from: a reached generated module whose header records the admission `platform-libm`;
+  `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
+  translation fails `scripts/premises.py` (`admission_only`).
+- Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
+  [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
+
 ## Inline assembly
 
 <a id="asm-01"></a>
@@ -873,16 +913,22 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   `Air2Lean/AsmAllowlist.lean`, `Proofs/Asm/Effects.lean`.
 
 <a id="asm-07"></a>
-### ASM-07 — The x86_64 instruction model matches the CPU and the compiled block
+### ASM-07 — The instruction model of an architecture matches the CPU and the compiled block
 
 - Kind: trusted.
-- Statement: An allowlisted inline asm block whose instructions the model covers
-  (`Air2Lean/AsmAllowlist.lean` `semantics := .isa`; `air2lean --print-asm-isa-table`) is the
+- Architectures: the premise is stated for x86_64 and for aarch64 (maintainer decision
+  2026-12-22), and each half is an assumption of its own. A theorem lists the half it relies on,
+  `ASM-07/x86_64` or `ASM-07/aarch64`; neither half says anything about the other's instructions.
+- Statement: An accepted inline asm block whose instructions the model covers
+  (`air2lean --print-asm-isa-table`; on x86_64 also an entry of `Air2Lean/AsmAllowlist.lean`
+  with `semantics := .isa`) is the
   defined function `airIsa_<hash>` (`airIsaFx_<hash>` with an effect contract, ASM-03): the
   declared outputs after running the decoded instructions of the block
-  (`airIsa_<hash>_block`) in `ZigLean/Isa/X86.lean` (a `rep` string block:
-  `ZigLean/Isa/X86String.lean`) from the declared inputs. A theorem about it
-  is proved from that definition and holds for the compiled block on the target CPU if:
+  (`airIsa_<hash>_block`) in the architecture's model from the declared inputs. A theorem about
+  it is proved from that definition and holds for the compiled block on the target CPU if the
+  statement of its architecture holds.
+
+  **x86_64** (`ZigLean/Isa/X86.lean`; a `rep` string block: `ZigLean/Isa/X86String.lean`):
   1. *Instruction semantics.* Each modelled instruction (`mov`, `add`, `sub`, `and`, `or`,
      `xor`, `inc`, `dec`, `neg`, `not`, `bswap`, `lzcnt`, `tzcnt`, `popcnt`, `bsr`, `bsf`,
      `xchg`, `div`, at 8, 16, 32 and 64 bits) computes on the CPU what `Instr.step` computes: the
@@ -902,7 +948,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      exception is an entry with memory regions, whose template is exactly `rep` and one
      implicit-operand string instruction with its size suffix (`asmIsaStrStmt`, item 6).
   4. *Operand placement.* The compiler places operands as their constraints say
-     (`Placement.Admissible`, `ZigLean/Isa/X86Placement.lean`): a pinned operand is in its
+     (`Placement.Admissible`, `ZigLean/Isa/Placement.lean`): a pinned operand is in its
      register; no operand and no register of a memory operand's address is a clobbered
      register; every output has a register of its own, except that an input which is not an
      output too may share the register of an output that is not early-clobber (`=&`), and the
@@ -936,9 +982,34 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
      the feature table, so an asm with one is rejected. The generated block is therefore the
      instance at DF = 0 (`entryDF`), whose stores are exactly the entry's declared regions
      (`stores_forward_offsets`).
-  The CPU features of the instructions are ASM-09. An entry the model does not cover stays an
-  opaque (ASM-01).
-- Evidence (not proof): `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
+
+  **aarch64** (`ZigLean/Isa/A64.lean`): it covers exactly the instructions that the model defines
+  and the decoder accepts (`Air2Lean/AsmIsaA64.lean`); a block with any other instruction,
+  operand or clobber has no defined function and stays rejected or a declared device event.
+  1. *Instruction semantics.* Each modelled instruction, on `w` and `x` registers, computes on the
+     CPU what `Instr.step` computes: `add`/`sub` (shifted or extended register, immediate, with and
+     without flags; `cmp`, `cmn`, `neg`, `negs`), `adc`/`sbc` (`ngc`), the logical instructions
+     (shifted, optionally inverted register, bitmask immediate; `tst`, `mvn`, `mov`), `lsl`, `lsr`,
+     `asr`, `ror`, `clz`, `cls`, `rbit`, `rev`, `rev16`, `rev32`, `madd`/`msub` (`mul`, `mneg`),
+     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg` and their aliases. A
+     32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
+     (DDI 0487) by hand; it is not derived from Arm's machine-readable specification.
+  2. *Faults.* None of these instructions faults: a division by zero gives 0.
+  3. *Decoding.* The translator's reading of the template (destination first, `%[name]`,
+     `%[name:w]`, `%[name:x]`, `xN`, `wN`, `xzr`, `wzr`, `#imm`, shift and extend modifiers,
+     condition names) is the assembler's. An operand without a modifier is printed as its `x`
+     register whatever its type, as LLVM does. A template with `;` is not covered: it separates
+     statements on ELF targets and starts a comment on Darwin.
+  4. *Operand placement.* As item 4 of x86_64, with the pins `{xN}` and `{wN}` (`{wN}` for an
+     operand of at most 32 bits) and without memory operands. `x18`, `x19`, `x29` and `sp` cannot
+     be named.
+  5. *Flags.* The flags are state (`nzcv`). The compiler declares no flag clobber for an aarch64
+     asm block, so a block that sets the flags must clobber `nzcv`, and one that reads them must
+     set them first; the footprint check rejects any other.
+
+  The CPU features of the instructions are ASM-09. An allowlisted entry the model does not cover
+  stays an opaque (ASM-01).
+- Evidence (not proof), x86_64: `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
@@ -946,16 +1017,26 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
   template text (`tests/roadmap/asm-wrappers`).
-- Derived from: tokens `airIsa_<n>`, `airIsaFx_<n>`; runtime module `ZigLean.Isa.X86`;
-  `scripts/claims.py` lists it for a goal whose closure reaches that module. Target binding
-  (`target_qualified`, the `instruction_model` record of
-  [assurance/premises.json](../assurance/premises.json)): the premise is qualified for
-  x86_64-linux only; a theorem that carries it over a generated module whose profile header
-  records another target fails `scripts/premises.py`, and `scripts/claims.py` rejects such a
-  goal. A module that records no target (PRF-01) carries it for x86_64 code only.
+- Evidence (not proof), aarch64, on aarch64-macos and aarch64-linux:
+  `tests/roadmap/asm-semantics/check-a64.sh` runs every form of the model natively, in every
+  spelling and operand kind and compiled by every supported Zig version, and compares results and
+  flags; `ZigLean/Isa/A64Vectors.lean` kernel-checks a selection;
+  `tests/roadmap/asm-a64/native.sh` runs whole translated blocks against the native ones.
+- Derived from: the runtime modules `ZigLean.Isa.X86`, `ZigLean.Isa.X86String` (x86_64) and
+  `ZigLean.Isa.A64` (aarch64), which give the architecture; tokens `airIsa_<n>`, `airIsaFx_<n>`
+  give the plain ID, which stands for the half of the translation's target when the block has no
+  instruction (an empty template) and is an error without an architecture. `scripts/claims.py` lists the half
+  for a goal whose closure reaches its module. Target binding (`target_qualified`, the records
+  `instruction_model_x86_64` and `instruction_model_aarch64` of
+  [assurance/premises.json](../assurance/premises.json)): `ASM-07/x86_64` is qualified for
+  x86_64-linux, `ASM-07/aarch64` for aarch64-linux and aarch64-macos; a theorem that carries a
+  half over a generated module whose profile header records any other target fails
+  `scripts/premises.py`, and `scripts/claims.py` rejects such a goal. A module that records no
+  target (PRF-01) carries the x86_64 half for x86_64 code only, and cannot carry the other.
 - Sources: [generated-code.md](generated-code.md#inline-asm), [research/A02.md](research/A02.md),
-  `ZigLean/Isa/X86.lean`, `ZigLean/Isa/X86Placement.lean`, `Air2Lean/AsmIsa.lean`,
-  `Proofs/Asm/Proofs.lean`.
+  `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
+  `ZigLean/Isa/X86Placement.lean`, `ZigLean/Isa/A64.lean`, `Air2Lean/AsmIsa.lean`,
+  `Air2Lean/AsmIsaA64.lean`, `Proofs/Asm/Proofs.lean`.
 
 <a id="asm-09"></a>
 ### ASM-09 — The running CPU has the asm features that the profile lacks
@@ -1078,8 +1159,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   canonicalization (TRU-02). The plan to shrink this premise (raw-AIR certificates, executable
   conformance tests of `Sem`) is in air-semantics.md §How SEM-06 shrinks. `Sem.Ctx.view` is a
   certificate device that `execFunc` leaves empty; the relation of a viewed run to `execFunc` is
-  proved (`SemView.execFunc_view`), under the theorem's hypothesis `Mem.ClockWf` on the start
-  memory.
+  proved (`SemView.execFunc_view`, with calls `execFunc_viewCalls`), under the theorem's
+  hypothesis `Mem.ClockWf` on the start memory.
 - Derived from: `Air2Lean.Sem`.
 - Sources: [air-semantics.md](air-semantics.md).
 
@@ -1458,7 +1539,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   returns `-EINVAL` without reading the futex word, changing its queue or spending a scheduling
   turn. This alignment validation adds no state effect after any timeout copy. Then
   `get_futex_key` (`Linux.futexKey`, shared without `FUTEX_PRIVATE`) returns `-EFAULT` for an
-  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not). A
+  address with bits 63 and 55 set (a kernel address on x86_64 and aarch64, tagged or not, and on
+  mips64); s390x's `access_ok` admits such an address, so there it is refused (`.illegal`). A
   private key forms at a live writable word and at any address below a placed block's end. A
   shared key forms only at a live writable word of an anonymous block (a stack, a heap block or
   an OS mapping, `Mem.anonAt`): on a file-backed page Linux keys by inode and page offset, and a
@@ -1467,7 +1549,13 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   WAIT returns `-EINVAL` for a null or unaligned address.
   The existing comparison and sleep path follows these checks on Linux. The kernel compares
   the `u32` at the address with the expected value as one atomic read of the newest message
-  of that word: an atomic-read footprint and a read-view update. A bad futex-word pointer is
+  of that word: an atomic-read footprint and a read-view update. It compares by value: the word
+  is read, and a supplied `timespec` is read, in the target's byte order, and the error codes
+  are the target's numbers (`Linux.Abi`: the byte order and the errno numbering; MIPS numbers
+  `ETIMEDOUT` 145, the other targets 110). The premise covers every qualified Linux target at
+  its byte order: x86_64 and aarch64 (little endian), s390x and mips64 (big endian; scope
+  widened by the maintainer's decision of 2026-12-21,
+  [#1295](https://github.com/riventic/air2lean/pull/1295#issuecomment-7918201403)). A bad futex-word pointer is
   `.illegal` (stricter than `EFAULT`). A different value returns at once
   (`EAGAIN` on Linux). An equal value either returns at once with `EINTR`, or with
   `ETIMEDOUT` if a timeout was given, or sleeps. An untimed sleeper waits in the queue until a
@@ -1512,7 +1600,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   `os.linux.futex_3arg` (0.15.2 on), `os.linux.futex_wake` (0.14.1, the same system call) and
   libc's `__ulock_wake` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`).
   `std.Thread.Futex.wake` (0.14.1, 0.15.2) is translated and reaches it through these rows
-  (audit S6 finding 4, slice D2).
+  (audit S6 finding 4, slice D2). WAKE reads no memory, so it holds at both byte orders, on
+  every qualified Linux target as OSF-01.
 - Model gaps (OSF-01 and OSF-02): address validation follows Linux v6.16 `get_futex_key` and
   xnu-12377.121.6 `sys_ulock.c`. Where the native result needs mapping or address-limit
   knowledge outside the model, it is a conservative `.illegal` refusal

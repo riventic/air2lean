@@ -146,9 +146,10 @@ def Pending (G : ThreadId → Gh Tgt) (m : Mem) (tbl : List (ThreadId × Tgt × 
   (∀ u, 0 < u → u < m.threads.size → (∀ tgt A, (u, tgt, A) ∉ tbl) → joinedB m u = true) ∧
   (tbl.map Prod.fst).Nodup
 
-/-- The invariant (module doc). -/
+/-- The invariant (module doc). The threads' parts are everything (the rest is `rnil`), so a block
+that no part frees stays visible: `Inv.freed`. -/
 structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
-  own : ∃ rO, FOwned (ownOf G m) rO m
+  own : FOwned (ownOf G m) rnil m
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
   spawner0 : ∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false
   tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Done R tgt A d r
@@ -216,9 +217,9 @@ theorem Pending.upd_main {G : ThreadId → Gh Tgt} {m : Mem} {tk : List (ThreadI
 
 /-- **A `MemM` step of `main`** that keeps the threads (`WP.liftMem_fowned`'s continuation):
 `main`'s new part `r'` with the same pending futures, the invariant at `main`'s next stop. -/
-theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
+theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' : Res}
     {tk : List (ThreadId × Tgt × Nat)} (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m)
-    (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rO m')
+    (ho : FOwned (upd (ownOf (upd G 0 (.main r tk)) m) 0 r') rnil m')
     (ht : m'.threads = m.threads) :
     Inv slotOf Done R (upd G 0 (.main r' tk)) m' := by
   have e : ownOf (upd G 0 (.main r' tk)) m' = upd (ownOf (upd G 0 (.main r tk)) m) 0 r' := by
@@ -228,7 +229,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
     · subst hw; simp [upd, Gh.res]
     · simp only [upd, hw, ↓reduceIte, ownOf]
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
-  refine ⟨⟨rO, by rw [e]; exact ho⟩, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
     fun u r₁ tgt A d hu => ?_, ?_, fun u hu => ?_, fun u r₁ tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
@@ -249,7 +250,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' rO : Res}
       rw [hjb]; exact hi.pend u r₁ tgt A (by rw [upd_ne _ _ h0]; exact hu)
 
 /-- **The start**: `main` alone, with its part `r` and no pending future. -/
-theorem Inv.init {m : Mem} {r rO : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
+theorem Inv.init {m : Mem} {r : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
     (ht : m.threads = #[{ spawner := 0, joined := true }]) :
     Inv slotOf Done R (upd (fun _ => (Gh.none : Gh Tgt)) 0 (.main r [])) m := by
   have e : ownOf (upd (fun _ => (Gh.none : Gh Tgt)) 0 (.main r [])) m = upd (fun _ => rnil) 0 r := by
@@ -257,7 +258,7 @@ theorem Inv.init {m : Mem} {r rO : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) r
     by_cases h0 : u = 0
     · subst h0; simp [ownOf, joinedB_zero, Gh.res]
     · simp only [ownOf, upd, h0, ↓reduceIte, Gh.res]; split <;> rfl
-  refine ⟨⟨rO, by rw [e]; exact ho⟩, by rw [ht]; rfl, fun x hx => by
+  refine ⟨by rw [e]; exact ho, by rw [ht]; rfl, fun x hx => by
     rw [ht] at hx; simp at hx; subst hx; exact ⟨rfl, rfl⟩, fun u r' tgt A d hu => ?_,
     ⟨r, [], upd_self _ _ _, fun _ _ _ h => (by cases h), fun u hu hus _ => ?_, List.nodup_nil⟩,
     fun u hu => ?_, fun u r' tgt A hu => ?_⟩
@@ -298,6 +299,24 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     simp [joinedB, h0, Array.getElem?_eq_getElem hi'] at this
     exact this
 
+/-- No live byte is left. -/
+def Freed (m : Mem) : Prop := m.heap = Heap.empty
+
+/-- **`main`'s end frees everything**: with no pending future every task is joined and gave its
+part back, so when `main`'s own part is empty no byte is live. -/
+theorem Inv.freed {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (he : FAssn.emp r) : Freed m := by
+  refine hi.own.heap_empty (fun u hu => ?_) (Res.owned_eq_empty rfl)
+  by_cases h0 : u = 0
+  · subst h0
+    simp only [ownOf, joinedB_zero, Bool.false_eq_true, ↓reduceIte, upd_self, Gh.res]
+    exact Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl)
+  · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
+    rw [upd_self] at hm; cases hm
+    have hj := hp.2.1 u (Nat.pos_of_ne_zero h0) hu (fun _ _ h => by cases h)
+    simp only [ownOf, hj, ↓reduceIte]
+    exact Res.owned_eq_empty rfl
+
 /-- A step that changes no block, atomic location, thread, clock or recorded access (a stop, a
 cancelation request) keeps the invariant. -/
 theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R G m)
@@ -306,9 +325,9 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R 
     (hx : m.Aux m' := by exact ⟨rfl, rfl, rfl, rfl⟩) : Inv slotOf Done R G m' := by
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
   have hown : ownOf G m' = ownOf G m := by funext u; unfold ownOf; rw [hjb]
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   obtain ⟨r, tk, h0, hp⟩ := hi.main
-  exact ⟨⟨rO, by rw [hown]; exact ho.keep hb ha ht hc hf hx⟩, ht ▸ hi.t0,
+  exact ⟨by rw [hown]; exact ho.keep hb ha ht hc hf hx, ht ▸ hi.t0,
     fun x hx' => hi.spawner0 x (ht ▸ hx'), hi.tasks, ⟨r, tk, h0, hp.of_threads ht⟩,
     fun u hu => hi.outside u (ht ▸ hu), fun u r' tgt A hu => by rw [hjb]; exact hi.pend u r' tgt A hu⟩
 
@@ -341,7 +360,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   obtain ⟨r₀, tk₀, h0, hp⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hl, hj, hn⟩ := hp
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hown : ownOf G m 0 = ⟨r₁.heap ∪ r₂.heap, r₁.know.union r₂.know, r₁.gh.add r₂.gh⟩ := by
     simp [ownOf, joinedB_zero, hg, Gh.res]
   have ho' := FOwned.fork (ho.current 0) (by simpa using hsz) hown hd hf
@@ -350,7 +369,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   -- the table's old entries are threads below the new one
   have hlt : ∀ c' tgt' A', (c', tgt', A') ∈ tk → c' < m.threads.size := fun c' tgt' A' h =>
     (Array.getElem?_eq_some_iff.mp (hl c' tgt' A' h).2.1).1
-  refine ⟨⟨rO, ?_⟩, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, upd_self _ _ _, ?_⟩,
+  refine ⟨?_, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, upd_self _ _ _, ?_⟩,
     fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
   · have e : ownOf (upd (upd G m.threads.size (.task r₂ tgt A false)) 0
         (.main r₁ ((m.threads.size, tgt, A) :: tk))) m' =
@@ -421,12 +440,12 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
   obtain ⟨hl, hjd, hn⟩ := hp
   obtain ⟨hc0, hrec, -⟩ := hl c tgt A hm
   obtain ⟨-, hth⟩ := join_threads hrec hj
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   have hcs : c < m.threads.size := (Array.getElem?_eq_some_iff.mp hrec).1
   have hjc : joinedB m c = false := by simp [joinedB, hrec]
   have ho' := FOwned.join (ho.current 0) (by simpa using hsz) (Nat.ne_of_gt hc0) hj
-    (fun l => .inl (by simp [ownOf, joinedB_zero, hg, Gh.res, hsh l]))
+    (.none fun l => .inl (by simp [ownOf, joinedB_zero, hg, Gh.res, hsh l]))
   have hjb : ∀ u, joinedB m' u = if u = c then true else joinedB m u := by
     intro u
     unfold joinedB
@@ -436,7 +455,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     · rw [Array.getElem?_setIfInBounds_ne (Ne.symm hu)]; simp [hu]
   have hsz' : m'.threads.size = m.threads.size := by rw [hth, Array.size_setIfInBounds]
   have hc0' : c ≠ 0 := Nat.ne_of_gt hc0
-  refine ⟨⟨⟨rO, ?_⟩, ?_, fun x hx => ?_, fun u r' tgt' A' d hu => ?_,
+  refine ⟨⟨?_, ?_, fun x hx => ?_, fun u r' tgt' A' d hu => ?_,
     ⟨rsum r rc, _, upd_self _ _ _, ?_⟩, fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩,
     (hi.tasks c rc tgt A true hgc).2⟩
   · have e : ownOf (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' =
@@ -604,10 +623,10 @@ theorem slotAlloc_tt : FTTriple emp (Future.slotAlloc α) (fun slot =>
   refine (FTTriple.ofSeq (FTriple.alloc .heap (Future.size α) (Future.align α) halp size_pos
     (by decide) rfl) (ThreadLocal.alloc _ _ _)).eupd_post fun slot m r rF hh hp hfs => ?_
   obtain ⟨A, b, hp⟩ := hp
-  obtain ⟨hφ, hp⟩ := sep_lift.mp hp
-  obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hφ.1
+  obtain ⟨⟨hpb, h0, -, hA⟩, hp⟩ := sep_lift.mp hp
+  obtain ⟨r', hh', hq⟩ := (known_of_bytesAt (S := Future.size α) (K := .heap) hpb
     (by simpa using size_pos (α := α))).frame m r rF hh hp hfs
-  refine ⟨r', hh', A, b, sep_lift.mpr ⟨hφ, ?_⟩⟩
+  refine ⟨r', hh', A, b, sep_lift.mpr ⟨⟨hpb, h0, hA⟩, ?_⟩⟩
   obtain ⟨r₁, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, hby, hkn⟩, hbx⟩ := hq
   have := sep_assoc ⟨_, r₂, hd, rfl, ⟨r₃, r₄, hd', rfl, record_split hby, hkn⟩, hbx⟩
   exact sep_assoc (sep_mono_right (fun _ h => sep_comm h) this)
@@ -626,7 +645,7 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
       (M ⋆ headCells α slot A c) r₁ → Q ({ task := some slot, result := none }, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q
       (upd G 0 (.main r tk)) m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   have hown : ownOf (upd G 0 (.main r tk)) m 0 = r := by simp [ownOf, joinedB_zero, Gh.res]
   unfold asyncC
@@ -659,7 +678,7 @@ theorem wp_asyncC {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : Thread
   have hi₃ := Inv.spawn hi₂ hg hdKT hT hf
   obtain ⟨-, hm₃⟩ := fork_eq hf
   have hc₃ : m₃.current = 0 := by rw [hm₃]
-  obtain ⟨rO₃, ho₃⟩ := hi₃.own
+  have ho₃ := hi₃.own
   have hown₃ : ownOf (upd (upd G₁ child (Gh.task rT (mk slot) A false)) 0
       (Gh.main rK ((child, mk slot, A) :: tk))) m₃ 0 = rK := by
     simp [ownOf, joinedB_zero, Gh.res]
@@ -741,10 +760,10 @@ theorem wp_async {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α
 /-- **A step of the task `u`** that keeps the threads: its new part `r'`, of its target and
 record, pending or completed (`TaskA … d'`), the invariant at its next stop. The task runs, so it
 is not joined (`hj`). -/
-theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r' rO : Res}
+theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r' : Res}
     {tgt : Tgt} {A : Nat} {d d' : Bool}
     (hi : Inv slotOf Done R (upd G u (.task r tgt A d)) m)
-    (ho : FOwned (upd (ownOf (upd G u (.task r tgt A d)) m) u r') rO m')
+    (ho : FOwned (upd (ownOf (upd G u (.task r tgt A d)) m) u r') rnil m')
     (ht : m'.threads = m.threads) (hT : TaskA slotOf Done R tgt A d' r')
     (hj : joinedB m u = false) :
     Inv slotOf Done R (upd G u (.task r' tgt A d')) m' := by
@@ -755,7 +774,7 @@ theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r'
       upd (ownOf (upd G u (.task r tgt A d)) m) u r' := by
     rw [← upd_upd G u (.task r tgt A d) (.task r' tgt A d')]
     exact ownOf_upd ht hj
-  refine ⟨⟨rO, by rw [e]; exact ho⟩, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
     fun w r₁ tgt' A' d₁ hw => ?_, ?_, fun w hw => ?_, fun w r₁ tgt' A' hw => ?_⟩
   · by_cases hwu : w = u
     · subst hwu; rw [upd_self] at hw; cases hw; exact ⟨hu, hT⟩
@@ -853,7 +872,7 @@ theorem task_wp {u : ThreadId} {tgt : Tgt} {slot : Ptr} {A : Nat} {body : ConcM 
     refine Nat.lt_of_not_le fun h => ?_
     have := hi.outside u h
     rw [upd_self] at this; cases this
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hown : ownOf (upd G' u (.task r' tgt A false)) m' u = r' := by
     simp [ownOf, hj, Gh.res]
   obtain ⟨hsl, r₁, r₂, hd, e, ⟨r₃, r₄, hd', e', hcells, b, hb⟩, hdone⟩ := sep_lift.mp hp
@@ -1040,7 +1059,7 @@ private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
   obtain ⟨rc', tgt', A', hfc⟩ := hf
   rw [hgc] at hfc; cases hfc
   -- the parts before the join are disjoint
-  obtain ⟨rO₃, ho₃⟩ := hi₃.own
+  have ho₃ := hi₃.own
   have hsz₃ : 0 < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hi₃.t0).1
   have hcs : c < m₃.threads.size := (Array.getElem?_eq_some_iff.mp hrec).1
   have e0 : ownOf G₁ m₃ 0 = r := by simp [ownOf, joinedB_zero, hg, Gh.res]
@@ -1058,7 +1077,7 @@ private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
     ((resCells α slot A (resDone v) ⋆ recExt α slot A) ⋆ Done tgt v)) (rsum r rc) from
     ⟨r, rc, hdj, rfl, hr, hT⟩)
   -- the take
-  obtain ⟨rO₄, ho₄⟩ := hi₄.own
+  have ho₄ := hi₄.own
   have hsz₄ : 0 < m₄.threads.size := (Array.getElem?_eq_some_iff.mp hi₄.t0).1
   dsimp only
   refine WP.bind (WP.callMC_fowned ((take_tt hal hvs hvd).frameL
@@ -1067,7 +1086,7 @@ private theorem wp_consume_step {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
     fun x m₅ r₅ _ ho₅ hq₅ hc₅ ht₅ => ?_)
   obtain ⟨rfl, hpost₅⟩ := sep_lift_right hq₅
   have hi₅ := Inv.mainStep hi₄ ho₅ ht₅
-  obtain ⟨rO₅, ho₅'⟩ := hi₅.own
+  have ho₅' := hi₅.own
   have hsz₅ : 0 < m₅.threads.size := (Array.getElem?_eq_some_iff.mp hi₅.t0).1
   -- the store of the consumed future
   dsimp only
@@ -1128,7 +1147,7 @@ theorem wp_await_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {
       ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
       G m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   unfold awaitC
   simp only [StateT.run_bind]
@@ -1137,7 +1156,7 @@ theorem wp_await_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {
     fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
   obtain ⟨htask, hq₁⟩ := sep_lift_mid hq₁
   have hi₁ := Inv.mainStep hi ho₁ ht₁
-  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
+  have ho₁' := hi₁.own
   simp only [htask, StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
     (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
@@ -1202,7 +1221,7 @@ theorem wp_cancel_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} 
       ((M ⋆ Done tgt v) ⋆ F' v) r₁ → Q (v, s) G₁ m₁ k) :
     (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
       G m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   unfold cancelC
   simp only [StateT.run_bind]
@@ -1211,7 +1230,7 @@ theorem wp_cancel_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} 
     fun f m₁ r₁ _ ho₁ hq₁ hc₁ ht₁ => ?_)
   obtain ⟨htask, hq₁⟩ := sep_lift_mid hq₁
   have hi₁ := Inv.mainStep hi ho₁ ht₁
-  obtain ⟨rO₁, ho₁'⟩ := hi₁.own
+  have ho₁' := hi₁.own
   simp only [htask, StateT.run_bind]
   refine WP.bind (WP.callMC_fowned ((tid_tt hal8).frameL (R := M ⋆ F)) ho₁' hc₁
     (by rw [ht₁]; exact hsz) (by rw [ownOf_main]; exact hq₁)
@@ -1283,7 +1302,7 @@ theorem wp_await_consumed_from {io : Io} {p : Ptr} {v : α} {s : σ} {G : Thread
       (M ⋆ F) r₁ → Q (v, s) G m₁ n) :
     (proto slotOf Cap Done R).WP 0 ((awaitC io p : CM Tgt σ α).run s) Q
       G m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   unfold awaitC
   simp only [StateT.run_bind]
@@ -1391,7 +1410,7 @@ theorem wp_cancel_consumed_from {io : Io} {p : Ptr} {v : α} {s : σ} {G : Threa
       (M ⋆ F) r₁ → Q (v, s) G m₁ n) :
     (proto slotOf Cap Done R).WP 0 ((cancelC io p : CM Tgt σ α).run s) Q
       G m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hsz : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hi.t0).1
   unfold cancelC
   simp only [StateT.run_bind]
@@ -1468,15 +1487,16 @@ theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (hc : m.current = 0)
     (hr : (bext b S .stack ⋆ up (bytesAt p A S .stack bs)) r)
     (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
-    (hQ : ∀ m', joinedAll 0 m' → Q v G m' n) :
+    (hQ : ∀ m', joinedAll 0 m' → Freed m' → Q v G m' n) :
     (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n := by
-  obtain ⟨rO, ho⟩ := hi.own
+  have ho := hi.own
   have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0 hp (by decide)).1
     (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
   refine WP.bind (WP.liftMem_fowned hf ho hc (Array.getElem?_eq_some_iff.mp hi.t0).1
     (by rw [ownOf_main]; exact sep_comm hr)
-    fun _ m' r' _ _ ho' _ _ ht _ _ _ _ _ => WP.pure' ?_)
-  exact hQ m' (Inv.mainStep hi ho' ht).joinedAll_main
+    fun _ m' r' _ _ ho' he _ ht _ _ _ _ _ => WP.pure' ?_)
+  have hi' := Inv.mainStep hi ho' ht
+  exact hQ m' hi'.joinedAll_main (hi'.freed he)
 
 /-- A by-value task whose body is a pure Zig result preserves its record until completion. -/
 theorem task_wp_value_of {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : Nat}
@@ -1531,7 +1551,7 @@ theorem task_wp_memory {body : MemM α} {slot : Ptr} {tgt : Tgt} {A : Nat}
     refine Nat.lt_of_not_le fun h => ?_
     have := hi.outside u h
     rw [upd_self] at this; cases this
-  obtain ⟨_, ho⟩ := hi₀.own
+  have ho := hi₀.own
   refine WP.liftMem_fowned (hbody.frameL (R := resCells α slot A (resPending α) ⋆ recExt α slot A))
     ho rfl htl (by simp only [ownOf, hj, Bool.false_eq_true, ↓reduceIte, upd_self, Gh.res]; exact hp)
     fun v m' r' _ _ ho' hpost hc ht _ _ _ _ _ => ?_
@@ -1578,7 +1598,7 @@ theorem wp_async_capture {β : Type} {s : σ} {policy : SpawnPolicy} {io : Io}
         >>= fun z => (finish.run z.2) >>= cont) Q G m n := by
   refine WP.bind (wp_async_from hi hr hal8 hslot (fun slot _ h => by rw [← hcap slot]; exact h) ?_ ?_)
   · intro slot B c G₁ m₁ k r₁ hi₁ hc hpart
-    obtain ⟨_, ho'⟩ := hi₁.own
+    have ho' := hi₁.own
     have hst := storeFutureBytes_tt (S := S) ha hs (pending_size slot) hK
     refine WP.bind (WP.liftM_fowned ((hst.frameL (R := M)).frame
       (R := headCells α slot B c)) ho' hc (Array.getElem?_eq_some_iff.mp hi₁.t0).1
@@ -1606,7 +1626,7 @@ theorem wp_async_capture {β : Type} {s : σ} {policy : SpawnPolicy} {io : Io}
       exact hcont w G₃ m₃ k₃ r₃ hw hi₃ hc₃ h₃
   · intro G₀ m₀ d hi₀ hc₀
     refine WP.mono (fun v G₁ m₁ k ⟨hv, hc, r₁, hi₁, hpart⟩ => ?_) (hbody G₀ m₀ d hi₀ hc₀)
-    obtain ⟨_, ho'⟩ := hi₁.own
+    have ho' := hi₁.own
     have hsz := FutureProto.consumed_size (hsize v)
     have hst := storeFutureBytes_tt (S := S) ha hs hsz hK
     refine WP.bind (WP.liftM_fowned (hst.frameL (R := M ⋆ D v)) ho' hc
@@ -1748,7 +1768,7 @@ theorem wp_async_store {β : Type} {s : σ} {policy : SpawnPolicy} {mk : Ptr →
         >>= cont) Q G m n := by
   refine WP.bind (wp_async_from hi (sep_emp.mpr hr) hal8 hslot (fun _ _ h => h) ?_ ?_)
   · intro slot B c G₁ m₁ k r₁ hi₁ hc hpart
-    obtain ⟨_, ho'⟩ := hi₁.own
+    have ho' := hi₁.own
     have hst := storeFutureBytes_tt (S := S) ha hs (pending_size slot) hK
     refine WP.bind (WP.liftM_fowned ((hst.frameL (R := M)).frame
       (R := headCells α slot B c)) ho' hc (Array.getElem?_eq_some_iff.mp hi₁.t0).1
@@ -1762,7 +1782,7 @@ theorem wp_async_store {β : Type} {s : σ} {policy : SpawnPolicy} {mk : Ptr →
     rw [hbody] at hrun
     cases hrun
     refine ⟨rfl, ?_⟩
-    obtain ⟨_, ho'⟩ := hi₁.own
+    have ho' := hi₁.own
     have hst := storeFutureBytes_tt (S := S) ha hs (FutureProto.consumed_size hsize) hK
     refine WP.bind (WP.liftM_fowned (hst.frameL (R := M)) ho' hc
       (Array.getElem?_eq_some_iff.mp hi₁.t0).1 (by rw [ownOf_main]; exact hr)

@@ -1,4 +1,5 @@
 import ZigLean.Conc.Logic
+import ZigLean.Sep.Full.AutoAttr
 
 /-!
 # Source progress hints
@@ -28,13 +29,25 @@ variable {Tgt γ : Type} {P : Conc.Proto Tgt γ} {t : ThreadId}
 
 /-- Safety rule: establish the invariant at the hint, then prove the continuation from every
 interference state satisfying it. This makes no claim that the continuation will run. -/
-theorem spinLoopHint {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+@[fsym] theorem spinLoopHint {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Zig.spinLoopHint : ConcM Tgt Unit) Q G m n :=
   sync (fun k hk => let ⟨g, hi, hc⟩ := h k hk; ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
     hcost
+
+/-- `spinLoopHint` in the body monad (`spinLoopHintC`, as generated code calls it): a stop of
+`fsym`'s `WP` walk, as `WP.joinC`. -/
+@[fsym] theorem spinLoopHintC {σ : Type} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (Zig.spinLoopHint >>= fun a => pure (a, s)) Q G m n
+  exact bind (spinLoopHint (fun k hk => let ⟨g, hi, hc⟩ := h k hk
+    ⟨g, hi, fun G₁ m₁ hg hi₁ => pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
 
 end Conc.Proto.WP
 end Zig

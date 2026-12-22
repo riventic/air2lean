@@ -116,13 +116,12 @@ def variants():
 # namespaced rule of scripts/gen-integrity.py) at `<directory>/V<v>/H_<host>.lean`, for the case
 # theorems that walk that translation (Proofs/Lists/LinkedCases.lean, AllocCases.lean). Each entry
 # also names the Zig versions whose cases do not claim those theorems (as scripts/gen-integrity.py
-# OPEN_INSTANCES: Zig 0.14.1 does not claim the allocator proofs, docs/interfaces.md) and, for a
-# target generated with contracts (`FIRST_CONTRACTS`), the module of the case theorems that states
-# each case's own: the case's contract for the public `<Family>.<name>` is
+# OPEN_INSTANCES) and, for a target generated with contracts (`FIRST_CONTRACTS`), the module of
+# the case theorems that states each case's own: the case's contract for the public `<Family>.<name>` is
 # `<Family>.OpenContracts.V<v>.H_<host>.<name>`.
 OPEN_CASES = {
     'Proofs/Lists/OpenInv.lean': ('Proofs/Lists/OpenInv', (), None),
-    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', ('0.14.1',), 'Proofs.Lists.AllocNodeCases'),
+    'Proofs/Lists/AllocInv.lean': ('Proofs/Lists/AllocInv', (), 'Proofs.Lists.AllocNodeCases'),
 }
 
 

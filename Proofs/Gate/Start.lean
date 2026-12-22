@@ -166,7 +166,8 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
     · rw [hXu u h]
   have hjf : ∀ u, joinedB m u = false := fun u => by
     unfold joinedB; rw [hth]; rcases u with _ | u <;> simp
-  have hI := FCond.Inv.start (C := C Lo) (L := L Lo) hwsz hwsv hwez hwev hc hq
+  have hI := FCond.Inv.start (C := C Lo) (L := L Lo) hwsz hwsv hwez hwev hc
+    (LockWord.waiters_empty hq)
   have hBk : Lo.mo + 4 ≤ blk.bytes.size := by rw [hS]; omega
   refine ⟨rsum (cellsAt Lo.CW m) rIO, FLock.Inv.make (t := 0) (rL := rsum rN rO) (rW := rW) ho''
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdRW

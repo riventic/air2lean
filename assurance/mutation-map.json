@@ -176,6 +176,10 @@
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
           "anchor": "error=\"a vector field of a packed struct or union is outside\""
+        },
+        {
+          "path": "tests/roadmap/big-endian/test_cli.py",
+          "anchor": "error=(\"Thread.Futex.LinuxImpl.wait: 'os.linux.clock_gettime' has no OS model for \""
         }
       ],
       "mutants": [
@@ -199,9 +203,11 @@
         {"name": "f80-store-u80-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-load-words-swapped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "futex-wait-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig; check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs) to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail."
     },
     "T04": {
       "categories": [
@@ -2118,6 +2124,41 @@
           "category": "other"
         },
         {
+          "name": "unordered-load-coherent",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-load-observes",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-coherent",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-releases",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-load-ignores-hb",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-splits-rmw",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unordered-store-observes",
+          "path": "tests/roadmap/sc-order/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "ord03-reading-dropped",
           "path": "tests/roadmap/sc-order/mutations.py",
           "category": "other"
@@ -2137,7 +2178,7 @@
         {"name": "sc-load16-any-order", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"},
         {"name": "sc-load16-lse2-ignored", "path": "tests/roadmap/aarch64-abi/outline_mutants.py", "category": "other"}
       ],
-      "note": "The model reads `seq_cst` as `acq_rel` (ORD-03, docs/research/C10.md), so no litmus outcome separates the two and no mutant of an SC order exists; those are due with a corrected one. The model mutants (MODEL_MUTANTS) put one of phase 2's SC floors back, which excluded outcomes that RC11 allows when a program mixes orders (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md); Sc.lean's comparison with the RC11 oracle at every order of every single operation kills each, and the comparison over the family with one order per kind does not. The other mutants cover the oracles (with ORD-03's reading of `seq_cst`) and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
+      "note": "The model reads `seq_cst` as `acq_rel` (ORD-03, docs/research/C10.md), so no litmus outcome separates the two and no mutant of an SC order exists; those are due with a corrected one. The model mutants (MODEL_MUTANTS) put one of phase 2's SC floors back, which excluded outcomes that RC11 allows when a program mixes orders (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md); Sc.lean's comparison with the RC11 oracle at every order of every single operation kills each, and the comparison over the family with one order per kind does not. The `unordered-*` mutants change the `unordered` load and store of ZigLean/Mem/Unordered.lean (ORD-08): three make them stronger, three weaker. The other mutants cover the oracles (with ORD-03's reading of `seq_cst`) and the observation check. The `lowering-*` mutants drop a rule of the aarch64 lowering check's `seq_cst` RCsc requirement (tests/roadmap/aarch64-abi/Lowering.lean: the read rule, the write rule, `ldapr` as RCsc, `cmpxchg` as `seq_cst`, a seq_cst call of a helper that is not RCsc, a declared divergence with another problem); each is killed by its weakened row in test_lowering.py. The `sc-load16-*` mutants weaken the translator's rejection of a 16-byte `seq_cst` load on an aarch64 CPU with `lse2` (`SEQ_CST_LOWERING`, docs/architecture-audit/2026-12-14-sc-load-128-lse2.md: every aarch64 CPU, only a profile without features, every ordering); outline_mutants.py runs each against test_outline_atomics.py's real exports."
     },
     "C11": {
       "categories": [
@@ -2309,9 +2350,39 @@
         {
           "path": "tests/roadmap/cond-broadcast/check.sh",
           "anchor": "0.14.1: the translation was expected to be rejected"
+        },
+        {
+          "path": "tests/roadmap/cond-start/CondStart.lean",
+          "anchor": "theorem start_own_key_refused"
+        },
+        {
+          "path": "tests/roadmap/cond-start/RwLockAway.lean",
+          "anchor": "theorem reader_refused"
+        },
+        {
+          "path": "tests/roadmap/two-locks/TwoLocks/Negative.lean",
+          "anchor": "theorem not_holdsB"
         }
       ],
       "mutants": [
+        {
+          "name": "wrong_release",
+          "path": "tests/roadmap/two-locks/mutants/wrong_release.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.y += 1;\n    p.a.unlock(p.io);"
+        },
+        {
+          "name": "other_resource",
+          "path": "tests/roadmap/two-locks/mutants/other_resource.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.y += 1;\n    p.b.lockUncancelable(p.io);"
+        },
+        {
+          "name": "lock_order",
+          "path": "tests/roadmap/two-locks/mutants/lock_order.zig",
+          "category": "invariant-transfer",
+          "anchor": "    p.b.lockUncancelable(p.io);\n    p.a.lockUncancelable(p.io);"
+        },
         {
           "name": "y",
           "path": "scripts/mutate.sh",
@@ -2320,6 +2391,16 @@
         {
           "name": "ac",
           "path": "scripts/mutate.sh",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "condition-start-any-waiter",
+          "path": "tests/roadmap/cond-start/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "rwlock-reader-clause-dropped",
+          "path": "tests/roadmap/cond-start/mutations.py",
           "category": "invariant-transfer"
         },
         {
@@ -2386,6 +2467,16 @@
           "name": "darwin-unlock-drops-release",
           "path": "tests/roadmap/threadsync-versions/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "wg-start-adds-nothing",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "wg-wait-returns-early",
+          "path": "tests/roadmap/threadsync-versions/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -2407,9 +2498,10 @@
       ],
       "mutants": [
         {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"}
+        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
+        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails) and a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails)."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails)."
     },
     "M02": {
       "categories": [
@@ -2549,6 +2641,10 @@
           "anchor": "theorem give_other_alignment"
         },
         {
+          "path": "tests/roadmap/interfaces/Interfaces/GrowNeg.lean",
+          "anchor": "theorem append8"
+        },
+        {
           "path": "ZigLean/Sep/Full/SentinelBuf.lean",
           "anchor": "| .error e => ⟪e = \"OutOfMemory\"⟫ ⋆ (I.granted old k φ bs ⋆ I.fee φ)"
         },
@@ -2679,7 +2775,7 @@
           "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: a raw call without a precondition has no proof, each statement's output pinned by #guard_msgs to its obstruction); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Full/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
     },
     "M05": {
       "categories": [
@@ -2802,10 +2898,54 @@
       ]
     },
     "F02": {
-      "categories": [],
-      "negative_tests": [],
-      "mutants": [],
-      "note": "No implementation to mutate: F02 is a design (docs/research/F02.md) with recorded native probes. No `LibmContract` premise, contract instance or numeric client exists; the transcendental operations keep the opaque behaviour they had before the row. Negative tests and mutants (a contract of the wrong libm for the profile, a widened error bound, a dropped domain condition) are due with the first contract."
+      "categories": [
+        "profile-selection"
+      ],
+      "negative_tests": [
+        {
+          "path": "tests/roadmap/profiles/test_cli.py",
+          "anchor": "def check_platform_libm"
+        },
+        {
+          "path": "tests/roadmap/premises/test_premises.py",
+          "anchor": "def test_admission_only_premise"
+        },
+        {
+          "path": "tests/roadmap/float-semantics/test_labels.py",
+          "anchor": "def test_contract_label_names_the_assumed_implementation"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_native.py",
+          "anchor": "def test_unfaithful_results_are_rejected"
+        }
+      ],
+      "mutants": [
+        {
+          "name": "platform-libm-premise-unadmitted",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "libm-native-bound-widened",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-native-domain-dropped",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "exp-upper-bound-widened",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "log-domain-includes-zero",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        }
+      ]
     },
     "F03": {
       "categories": [],
@@ -3062,9 +3202,109 @@
           "name": "pin-unchecked",
           "path": "tests/roadmap/asm-effects/Backends.lean",
           "category": "other"
+        },
+        {
+          "name": "flags-undeclared-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "flags-undefined-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "reserved-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "bare-narrow-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "stack-pointer-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "semicolon-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "architecture-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "sub-borrow",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "w-upper-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "sxtw-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "condition-inverted",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "rev32-whole",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "logic-flags-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "shift-not-reduced",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "div-zero-ones",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "premises-architecture-unnamed",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "carry-dropped",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "limb-swapped",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "flag-inverted",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "quotient-returned",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
         }
       ],
-      "note": "A02 decision 1: a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
+      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
     },
     "A03": {
       "categories": [
@@ -3420,6 +3660,14 @@
           "anchor": "shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"
         },
         {
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "anchor": "spill-push-room-short rejected (a push that needs more stack than it declares is no implementation)"
+        },
+        {
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "anchor": "rotate-room-short rejected (a rotation without room for its push calls it below its declared need)"
+        },
+        {
           "path": "tests/roadmap/map-adt/mutants.sh",
           "anchor": "map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
         },
@@ -3430,6 +3678,14 @@
         {
           "path": "tests/roadmap/map-adt/mutants.sh",
           "anchor": "map-swap-premise-dropped rejected (swap's result needs both keys present)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bool-encoding-loose rejected (Direct's walk fails over the older versions' bool encoding)"
+        },
+        {
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "anchor": "map-bool-encoding-registered rejected (Direct's walk fails over 0.17.1's bool encoding)"
         }
       ],
       "mutants": [
@@ -3449,6 +3705,16 @@
           "category": "other"
         },
         {
+          "name": "spill-push-room-short",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "rotate-room-short",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
           "name": "map-direct-put-no-flag",
           "path": "tests/roadmap/map-adt/mutants.sh",
           "category": "other"
@@ -3462,9 +3728,19 @@
           "name": "map-swap-premise-dropped",
           "path": "tests/roadmap/map-adt/mutants.sh",
           "category": "other"
+        },
+        {
+          "name": "map-bool-encoding-loose",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "map-bool-encoding-registered",
+          "path": "tests/roadmap/map-adt/mutants.sh",
+          "category": "other"
         }
       ],
-      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence."
+      "note": "The ring buffer's proof of the queue contract (Zig.Full.QueueImpl) fails for a push or a pop of the translation that does not wrap around the end of the buffer; the shifting array's fails for a pop that moves no cell. An implementation fails its proof when it declares less stack need than its block's charge, and a client when its room does not cover the push it calls. The map implementations' proofs of the map contract (ZigLean/Sep/Full/MapIface.lean) fail for a put that sets no flag and a get that tests the wrong bit; the client swap's theorem fails without its second key's presence; and the flags' proof fails over another Zig version's bool encoding."
     },
     "P05": {
       "categories": [],
@@ -3599,6 +3875,11 @@
         },
         {
           "name": "pushall-pushes-past-full",
+          "path": "tests/roadmap/queue-adt/mutants.sh",
+          "category": "other"
+        },
+        {
+          "name": "pushall-room-short",
           "path": "tests/roadmap/queue-adt/mutants.sh",
           "category": "other"
         },
@@ -4792,6 +5073,22 @@
         {"name": "opt-ptr-null-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "opt-set-some-unflagged", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "opt-payload-ptr-offset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "const-agg-error-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-union-any-error", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-union-layout-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "err-padded-width-admitted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "err-ptr-is-err-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-ptr-is-err-any-error", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-ptr-code-any-error", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-ptr-payload-set-keeps-code", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "try-ptr-runs-error-body", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-err-null-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-err-set-flagged", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-error-any-name", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-unit-unnamed-tag", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "retload-unit-one-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bool-load-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bool-store-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-trunc-as-floor", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-ceil-as-trunc", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-div-exact-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -4894,6 +5191,11 @@
         {
           "name": "sum-view-key",
           "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "view-call-slot-unchecked",
+          "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
         {
@@ -5047,7 +5349,7 @@
           "category": "other"
         }
       ],
-      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), and CanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The ten Canon rewrites (`laneElemPtrs`, `boolOps` on a `bool` vector, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have controls in CanonRewrites.lean. Per rewrite, mutations.py drops the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace general preservation theorems. `argRanks` is decoding (the decoder ranks through `Raw.decodeRaw`, so a fired `argRanks` binds by the identity renaming): a `decodeRaw` that does not rank, and a canonical-function check (`Raw.decodesAsItself`) that accepts an unranked function, must fail CanonRewrites.lean too. The report line of a fired rewrite (Air2Lean/CanonCertificate.lean `boundRel`, `ubDropBound`) is mutated too: a binding only up to `≼` reported as an equality, and a `≼` drop that rests on a step `Sem` leaves stuck (a placeholder, a bit-pointer lane pointer) counted as bound, must each fail CanonLines.lean. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
+      "note": "The preservation that exists is mutated: a certificate with a wrong view key or a guessed motive order of a recursive clique must fail (test_lean.py), the composition theorem without the test that a call's slot names the slice parameter it passes must not prove (mutations.py `view-call-slot-unchecked`: SemView.lean's `ViewCall.fits_args`; ViewGlobals.lean's `view.call.slot.*` hold the counterexample), andCanonBinding.lean's wrong canonical functions (a changed ID, body, layout, metadata, offset or initializer for the debug-ID rewrite; a collapsed ID, operand or metadata for `renumber`) must not bind, which test_lean.py checks line by line. The ten Canon rewrites (`laneElemPtrs`, `boolOps` on a `bool` vector, `argRanks`, `errTraces`, `dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`, `forwardReadOnlyCopies`, `itemReads`, `dropTrueChecks`, `sinkPastChecks`) have controls in CanonRewrites.lean. Per rewrite, mutations.py drops the condition that makes it meaning-preserving in Air2Lean/Air/Canon.lean, and CanonRewrites.lean must then fail on the raw function on which that condition decides the result. These checks pin each rewrite's condition on one function; they do not replace general preservation theorems. `argRanks` is decoding (the decoder ranks through `Raw.decodeRaw`, so a fired `argRanks` binds by the identity renaming): a `decodeRaw` that does not rank, and a canonical-function check (`Raw.decodesAsItself`) that accepts an unranked function, must fail CanonRewrites.lean too. The report line of a fired rewrite (Air2Lean/CanonCertificate.lean `boundRel`, `ubDropBound`) is mutated too: a binding only up to `≼` reported as an equality, and a `≼` drop that rests on a step `Sem` leaves stuck (a placeholder, a bit-pointer lane pointer) counted as bound, must each fail CanonLines.lean. The emitter itself is mutated by scripts/mutate.sh (ai)-(ap): one change of Air2Lean/Emit.lean in a check tree (operand order of integer division, checked arithmetic, @memcpy and pointer >=; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of wrap_optional), whose translation of the unmodified example the differential test rejects. (ar)-(aw) add a store that keeps the place's old value (basic's loops never end: difftest's per-case CPU budget reports it as a mismatch), a `try` error path that skips its cleanup calls (lists' errdefer deinit), a tagged union's payload encoded at its tag's offset (layout copyShape), a pointer to a tagged union's field at the union's address (layout bumpTagged) and a packed field pointer that drops its bit-pointer base's offset (layout bumpInner). (aw) changes the translation only on 0.14.1 and 0.15.2, whose AIR makes that field a byte pointer: mutate.sh's `version_mutations` skips it on other versions, so its kill is recorded from a 0.15.2 run and the 0.16.0 CI shards do not re-verify it."
     },
     "V03": {
       "categories": [],
