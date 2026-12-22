@@ -415,14 +415,18 @@ theorem _root_.Zig.FTotalTriple.run_init_stack_claims_prefix {α : Type} {c : Me
   refine FTotalTriple.run_init_stack_claims σ _ h hK S hr ?_
   rw [globals_append, gclaims_append]
   exact (ht.frame (R := globalsAt gs.length rest ⋆ gclaimsAt gs.length rest)).pre
-    fun _ h => ac_cast h (by ac_rfl)
+    fun _ h => ac_cast h (by
+      rw [sep_assoc_eq (globalsAt gs.length rest), sep_comm_eq (globalsAt gs.length rest),
+        sep_comm_eq (gclaimsAt gs.length rest), sep_assoc_eq (globals gs ⋆ stackStart S),
+        sep_left_comm_eq (globalsAt gs.length rest), ← sep_assoc_eq (globals gs ⋆ stackStart S)])
 
 /-- **The globals at program start, with their claims, are admissible** (`FAdmit.Start.init_claims`). -/
 theorem FAdmit.init_claims (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (h : Mem.GlobalsFit gs) (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) :
     FAdmit (globals gs ⋆ gclaims gs) :=
   FAdmit.frame (R := plain) ((FAdmit.Start.init_claims σ gs h hK).toFAdmit.mono
-    fun _ h => ac_cast h (by ac_rfl))
+    fun _ h => ac_cast h (by
+      rw [sep_assoc_eq (globals gs), sep_comm_eq plain, ← sep_assoc_eq (globals gs)]))
 
 /-! ## A byte no resource holds
 
