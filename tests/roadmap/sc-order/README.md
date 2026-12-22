@@ -9,7 +9,7 @@ between `unordered`, relaxed, release/acquire and `seq_cst`.
 | `sc.zig` | The native litmus program (`sb`, `2+2w`, `iriw` in their relaxed, release/acquire, `seq_cst` and mixed variants, `mp` and `s` with `seq_cst` accesses around weaker ones, `sb`, `mp`, `2+2w` and `corr` with `unordered` accesses). |
 | `observed/` | Its output, one file per target and host, written by `scripts/weak-ordering.py observe --suite sc-order`. The `host` of the `meta` line says where it ran; `-rosetta` is x86_64 code under Rosetta on Apple silicon, not x86 silicon. |
 | `Sc.lean` | The model's outcome sets (`modelOutcomes`), the sequentially consistent interleavings (`scOutcomes`), the RC11 oracle (`oracle`), the named `checks` that compare them, and `main`, the check of observation files. |
-| `Kernel.lean` | The edges between threads that are no memory access (host, device, clock, group, cancelation, futex queue, liveness): after each, a `seq_cst` load may still miss the other thread's store. |
+| `Kernel.lean` | The edges between threads that are no memory access (host, device, clock, group, cancelation, futex queue, liveness, the reuse of a freed address): after each, a `seq_cst` load may still miss the other thread's store. |
 | `mutations.py` | Wrong observations, and designated mutants of the model's SC order (`Sc.lean` or `Kernel.lean` must notice each) and of `Sc.lean`'s oracles and check. |
 | `check.sh` | Runs all of it; no compiler (CI: "SC order litmus evidence (C10)"; the native run is the step "aarch64-linux SC order litmus tests (C10)"). |
 

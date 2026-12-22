@@ -294,8 +294,8 @@ def wakeCountAt (p : Ptr) (shared : Bool) (n : Option Nat) (m : Mem) : Nat :=
 /-- The threads `ts` leave the queue and go on at their next turn. -/
 def wakeThreads (ts : List ThreadId) : MemM Unit := modify fun m =>
   { m with
-           scOff := m.scOffIf (!ts.isEmpty),
-           waiters := m.waiters.filter (fun w => !ts.contains w.1), woken := m.woken ++ ts.toArray }
+    scOff := m.scOffIf (!ts.isEmpty),
+    waiters := m.waiters.filter (fun w => !ts.contains w.1), woken := m.woken ++ ts.toArray }
 
 /-- Wake option `c` of up to `n` waiters at the key `k`: the number woken, or `none` (nobody
 woken) past the last option. -/

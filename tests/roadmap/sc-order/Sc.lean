@@ -748,7 +748,7 @@ def checks : List (String × Bool) :=
    ("equal-per-op", perOp.all fun r => r.model == r.rc11),
    -- What the model allows beyond RC11 only the SC axiom forbids.
    ("extra-only-sc", rows.all fun r => r.model.all r.rc11NoSc.contains),
-   -- And that is one outcome of one test, which ORD-07 records (`sb+flag`, below).
+   -- And that is one outcome of one test, which C10.md records (`sb+flag`, below).
    ("divergence", (rows.filterMap fun r => match r.model.filter (!r.rc11.contains ·) with
       | [] => none
       | extra => some (key r.test, extra)) == [("sb+flag sc_xy", ["100"])]),

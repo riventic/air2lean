@@ -811,7 +811,7 @@ def unfairReleaseAt (c : Nat) (p : Ptr) : MemM Unit := do
 
 /-- The kernel's compare of the futex word at offset `o` of block `b` reads the newest value. That
 orders the current thread after its writer and before every later write of the word by another
-thread (`Mem.comparedByOther`), and neither edge is in the SC order: the current thread leaves
+thread (`Mem.writesCompared`), and neither edge is in the SC order: the current thread leaves
 it here, a writer when it writes. -/
 def _root_.Zig.Mem.kernelCompare (m : Mem) (b : BlockId) (o : Nat) : Mem :=
   { m with scOff := m.scOffIf true, compared := m.compared.push (m.current, b, o) }
@@ -930,8 +930,8 @@ choices `cs` pick (`wakeSet`; the scheduler takes them from the oracle). No happ
 def futexWake (k : FutexKey) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
   let woke := wakeSet m.waiters k n cs
   { m with
-           scOff := m.scOffIf (!woke.isEmpty),
-           waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+    scOff := m.scOffIf (!woke.isEmpty),
+    waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
 
 /-- A futex wake at `p` (`Io.futexWake`, `Thread.Futex.wake`): `futexWake` at `p`'s private key
 (`Mem.keyAt`), resolved in the step that wakes, as the kernel resolves it in the syscall. A
@@ -944,8 +944,8 @@ def futexWakePtr (p : Ptr) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m
   | some k =>
     let woke := wakeSet m.waiters k n cs
     { m with
-           scOff := m.scOffIf (!woke.isEmpty),
-           waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+      scOff := m.scOffIf (!woke.isEmpty),
+      waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
   | none => m
 
 /-- The wake at a pointer with a key is the wake at the key. -/

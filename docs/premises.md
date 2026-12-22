@@ -608,7 +608,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   depends on another thread by an edge that RC11's SC order need not respect: a read of another
   thread's message unless both are `seq_cst` and its writer had not left; a join of a thread that had
   left; the kernel's part of a futex wait or wake; a group, a cancelation, the host, a device, a clock,
-  an interrupt, a question about a thread's liveness. The child of a thread that had left has left too.
+  an interrupt, a question about a thread's liveness, an allocation at an address that a thread which
+  had left had freed. The child of a thread that had left has left too.
   From then on `seq_cst` has the rule of `acq_rel`, which allows more than RC11. That the rule loses
   no RC11 outcome is argued in C10.md and compared with an executable RC11 oracle on litmus tests; it
   is not proved.

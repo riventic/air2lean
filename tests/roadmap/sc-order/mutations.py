@@ -208,6 +208,40 @@ KERNEL_MUTANTS = {
     "kernel-liveness-caller-only": (
         "ZigLean/Os/Thread.lean", [("scOff := Array.range m.threads.size", "scOff := m.scOffIf true", 1)],
         ["liveness-before-spawn"]),
+    # An allocation that gets the address of a block freed off the order: the records of the frees, then
+    # what the allocations do with them.
+    "kernel-free-kept": ("ZigLean/Mem/Basic.lean", [("dirtyFree := m.freedRange blk.addr blk.bytes.size",
+                                                     "dirtyFree := m.dirtyFree", 1)], ["free-alloc"]),
+    "kernel-munmap-kept": ("ZigLean/Os/Mmap.lean", [("m.freedRange (blk.addr + off) cut", "m.dirtyFree", 1)],
+                           ["munmap-mmap", "munmap-tail-mmap", "munmap-grow", "munmap-move"]),
+    "kernel-shrink-kept": (
+        "ZigLean/Os/Mmap.lean",
+        [("m.freedRange (blk.addr + (lo + n)) (blk.bytes.size - (lo + n))", "m.dirtyFree", 1)], ["shrink-mmap"]),
+    "kernel-move-kept": (
+        "ZigLean/Os/Mmap.lean", [("m.freedRange (blk.addr + lo) (blk.bytes.size - lo)", "m.dirtyFree", 1)], ["move-mmap"]),
+    "kernel-alloc-reuse-kept": (
+        "ZigLean/Mem/Basic.lean", [("m.scOffIf (m.reusesDirty (m.allocAddr kind size align) size)", "m.scOff", 1)],
+        ["free-alloc"]),
+    "kernel-mmap-reuse-kept": (
+        "ZigLean/Os/Mmap.lean",
+        [("addr := m.mapAddr P n }\n    scOff := m.scOffIf (m.reusesDirty (m.mapAddr P n) n) }",
+          "addr := m.mapAddr P n } }", 1)],
+        ["munmap-mmap", "munmap-tail-mmap", "shrink-mmap", "move-mmap"]),
+    "kernel-grow-reuse-kept": (
+        "ZigLean/Os/Mmap.lean", [("m.scOffIf (m.reusesDirty (blk.addr + lo) n)", "m.scOff", 1)], ["munmap-grow"]),
+    "kernel-move-reuse-kept": (
+        "ZigLean/Os/Mmap.lean",
+        [("    scOff := m.scOffIf (m.reusesDirty (m.mapAddr P n) n)\n    dirtyFree", "    dirtyFree", 1)], ["munmap-move"]),
+    # A taint too many: a free by a thread on the order, and an allocation elsewhere, order nothing new.
+    "kernel-every-free-recorded": (
+        "ZigLean/Mem/Basic.lean", [("if m.onSc m.current then m.dirtyFree else m.dirtyFree.push (A, n)",
+                                    "m.dirtyFree.push (A, n)", 1)],
+        ["free-alloc-on-order", "munmap-mmap-on-order", "munmap-tail-mmap-on-order", "shrink-mmap-on-order",
+         "move-mmap-on-order", "munmap-grow-on-order", "munmap-move-on-order"]),
+    "kernel-every-alloc-leaves": (
+        "ZigLean/Mem/Basic.lean",
+        [("m.dirtyFree.any fun (B, k) => decide (A < B + k) && decide (B < A + n)", "!m.dirtyFree.isEmpty", 1)],
+        ["free-alloc-elsewhere"]),
     # A taint too many: a wake that finds nobody orders nothing.
     "kernel-wake-of-nobody-leaves": (
         "ZigLean/Mem/Thread.lean", [("m.scOffIf (!woke.isEmpty)", "m.scOffIf true", 2)], ["wake-of-nobody"]),
