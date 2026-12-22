@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ec680c065e15a3efd3f2693aaff114deb29b75458cc673b4039fc728140b735f"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"e6a5f540f1a7e9526a2a08718aa7859ad6d5d92483ec0ad1b367f54a13fb3e45"},"inputs":[["tests/roadmap/queue-adt/QueueAdt/Gen.lean","96c79db15e106c0cb3ba343df73a34bd97dc273861b8b19949f29ef54f33a434"]],"loops":[{"credits":{"count":"h0.len.toNat - s.i.toNat"},"family":"counted","fingerprint":"d5f12bf176b898c018aa426400a317ed31428496e4e373157e06214ec57364d1","function":"Shift_pop","loop":"Shift_pop.loop22","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 h0 a0 { i := i56 }","walk":1}]},{"fingerprint":"bad692146a06eb93cd219867130f0b969deaea431b281cd611d321ac8011f4aa","function":"pushAll","loop":"pushAll.loop5","none":"a call: Zig.callM (QueueAdt.Ring_push p0 i22)"}],"module":"QueueAdt.Gen","namespace":"QueueAdt","output":"5e7baed09d49e497fb3fa399350310229216d003fa7e53d6a16fa234818df709","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ac5ca7f1e55679e8883edf36501096ca66b5b9746a9f6aab168a43f81fb0f812"],["Air2Lean.InvGenMain","afdd589b4a712ef4ed384674f241897118d2c18328780e0ec070ec853065f523"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"a1e37f1c92e5a11ae101487f6b4db15e268f39ddf146d0855bb58a4daa4b145c"},"inputs":[["tests/roadmap/queue-adt/QueueAdt/Gen.lean","96c79db15e106c0cb3ba343df73a34bd97dc273861b8b19949f29ef54f33a434"]],"loops":[{"credits":{"count":"h0.len.toNat - s.i.toNat"},"family":"counted","fingerprint":"d5f12bf176b898c018aa426400a317ed31428496e4e373157e06214ec57364d1","function":"Shift_pop","loop":"Shift_pop.loop22","pruned":[{"fact":"s.i.toNat ≤ s0.i.toNat","residual":"cand1 p0 s0 h0 a0 { i := i56 }","walk":1}]},{"fingerprint":"bad692146a06eb93cd219867130f0b969deaea431b281cd611d321ac8011f4aa","function":"pushAll","loop":"pushAll.loop5","none":"a call: Zig.callM (QueueAdt.Ring_push p0 i22)"}],"module":"QueueAdt.Gen","namespace":"QueueAdt","output":"37e8d82e5a7cc3bce694ecf38676fb14da204f9987e7934d23d2b64bc675b299","version":3}
 import QueueAdt.Gen
 import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Core.Ghost
@@ -13,7 +13,7 @@ Untrusted: the proofs that use these definitions are checked by the kernel.
 set_option linter.unusedVariables false
 
 namespace QueueAdt
-open Zig Zig.FAssn
+open Zig Zig Zig.FAssn
 
 /-- The invariant of `Shift_pop.loop22`, a counted loop: `i` goes up by 1 while `i < p0.len`.
 `s0` holds the locals at loop entry.

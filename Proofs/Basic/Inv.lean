@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ec680c065e15a3efd3f2693aaff114deb29b75458cc673b4039fc728140b735f"],["Air2Lean.InvGenMain","b246a6aa46f79e95e6be0f5ed90a51cda9a8ab7077523e6fc9e2dfe71d8efbed"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"e6a5f540f1a7e9526a2a08718aa7859ad6d5d92483ec0ad1b367f54a13fb3e45"},"inputs":[["Proofs/Basic/Gen.lean","395d308fa130ca27eb66c995ea8a626068ae87dcb67088d4fdfa1f0c62a9478b"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"bc09b0c928dedbfe06554e0b9c58cd41978651895a738f6c728db8a04529027a","function":"sum","loop":"sum.loop7","pruned":[{"fact":"s.local3.toNat ≤ s0.local3.toNat","residual":"cand1 p0 i5 s0 { total := i17, local3 := i21 }","walk":1}]},{"fingerprint":"cd25dadb0f2cdb83c555aff878a402d1c5cc64ddb456342fd700cc70888a2330","function":"totalWeightedTardiness","loop":"totalWeightedTardiness.loop8","none":"a call of `Basic.weightedTardiness` with 2 arguments, not one"}],"module":"Proofs.Basic.Gen","namespace":"Basic","output":"9352992422fd32335e36466b9b6f8b8898280c1097af5e5557599fe8e482fda3","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","ac5ca7f1e55679e8883edf36501096ca66b5b9746a9f6aab168a43f81fb0f812"],["Air2Lean.InvGenMain","afdd589b4a712ef4ed384674f241897118d2c18328780e0ec070ec853065f523"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"a1e37f1c92e5a11ae101487f6b4db15e268f39ddf146d0855bb58a4daa4b145c"},"inputs":[["Proofs/Basic/Gen.lean","395d308fa130ca27eb66c995ea8a626068ae87dcb67088d4fdfa1f0c62a9478b"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"bc09b0c928dedbfe06554e0b9c58cd41978651895a738f6c728db8a04529027a","function":"sum","loop":"sum.loop7","pruned":[{"fact":"s.local3.toNat ≤ s0.local3.toNat","residual":"cand1 p0 i5 s0 { total := i17, local3 := i21 }","walk":1}]},{"fingerprint":"cd25dadb0f2cdb83c555aff878a402d1c5cc64ddb456342fd700cc70888a2330","function":"totalWeightedTardiness","loop":"totalWeightedTardiness.loop8","none":"a call of `Basic.weightedTardiness` with 2 arguments, not one"}],"module":"Proofs.Basic.Gen","namespace":"Basic","output":"e02aee703d9394b7161dfc538b9b1c4f5796a866c15ed96471931dd926f0b359","version":3}
 import Proofs.Basic.Gen
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
@@ -12,7 +12,7 @@ Untrusted: the proofs that use these definitions are checked by the kernel.
 set_option linter.unusedVariables false
 
 namespace Basic
-open Zig Zig.FAssn
+open Zig Zig Zig.FAssn
 
 /-- The invariant of `sum.loop7`, a counted loop: `local3` goes up by 1 while `local3 < i5`.
 `s0` holds the locals at loop entry.

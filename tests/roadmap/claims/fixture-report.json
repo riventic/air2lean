@@ -46,7 +46,7 @@
      }
     ],
     "head": {
-     "fingerprint": "6bf7ba0f5cbb9a152cbf90e656ae2ffd",
+     "fingerprint": "e8d320bd76811ab573767676b3403a1c",
      "kind": "definition",
      "module": "Fixture",
      "name": "ClaimAllocator.ContractAlias"
@@ -86,19 +86,19 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -189,7 +189,7 @@
      }
     ],
     "head": {
-     "fingerprint": "5807c37872503964ba79b606f6c10df3",
+     "fingerprint": "11c23c61b25d10a5b747b095d4f2f8e6",
      "kind": "inductive",
      "module": "ZigLean.Sep.Core.Res",
      "name": "Zig.Act"
@@ -227,11 +227,11 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -243,8 +243,8 @@
     "ClaimAllocator.admissionFamilyInv",
     "ClaimAllocator.vt",
     "Zig.FAllocSpec",
-    "Zig.Witness.p0",
-    "Zig.FLogic.total"
+    "Zig.FLogic.total",
+    "Zig.Witness.p0"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.admissionFamilySpec",
@@ -336,7 +336,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -376,12 +376,12 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -389,7 +389,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -888,10 +888,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.lift"
    ],
@@ -988,7 +988,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -1030,9 +1030,9 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -1040,7 +1040,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -1530,11 +1530,11 @@
     "True",
     "instOfNatNat",
     "OfNat.ofNat",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.lift"
+    "Zig.FAssn.lift",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.admissionFamilySpec.creation.nonvacuous",
@@ -1605,18 +1605,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -1630,8 +1630,8 @@
     "Not",
     "instOfNatNat",
     "OfNat.ofNat",
-    "Zig.Witness.FAdmit",
-    "Zig.FAssn.lift"
+    "Zig.FAssn.lift",
+    "Zig.Witness.FAdmit"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.admissionFamily_not_admit_one",
@@ -1697,14 +1697,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Witness"
    ],
    "allowed": true
   },
@@ -1723,10 +1723,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -1832,7 +1832,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -1875,12 +1875,12 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -1888,7 +1888,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -2376,11 +2376,11 @@
     "True",
     "ClaimAllocator.ContractAlias",
     "ClaimAllocator.falseInv",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.alias_client.nonvacuous",
@@ -2473,23 +2473,23 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -2508,10 +2508,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -2603,7 +2603,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -2646,12 +2646,12 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -2659,7 +2659,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -3147,11 +3147,11 @@
     "True",
     "ClaimAllocator.ContractBox",
     "ClaimAllocator.falseInv",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.boxed_client.nonvacuous",
@@ -3237,23 +3237,23 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -3348,7 +3348,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -3387,12 +3387,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -3400,7 +3400,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -3895,10 +3895,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.fee",
     "Zig.FAllocInv.own",
     "Zig.FAssn.emp",
@@ -3983,7 +3983,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -4025,16 +4025,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -4520,12 +4520,12 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
+    "Zig.Holds",
     "Zig.Mem",
     "Zig.Ptr",
-    "Zig.Holds",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.emptyDomainSpec.creation.nonvacuous",
@@ -4597,18 +4597,18 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -4627,10 +4627,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -4724,7 +4724,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -4766,12 +4766,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -4779,7 +4779,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -4790,11 +4790,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.emptyDomain_client.nonvacuous",
@@ -4865,18 +4865,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -4959,7 +4959,7 @@
      }
     ],
     "head": {
-     "fingerprint": "5807c37872503964ba79b606f6c10df3",
+     "fingerprint": "11c23c61b25d10a5b747b095d4f2f8e6",
      "kind": "inductive",
      "module": "ZigLean.Sep.Core.Res",
      "name": "Zig.Act"
@@ -4997,11 +4997,11 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -5083,7 +5083,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -5122,12 +5122,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -5135,7 +5135,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -5629,10 +5629,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -5713,7 +5713,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -5755,12 +5755,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -5768,7 +5768,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -5779,11 +5779,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.false_client.nonvacuous",
@@ -5854,18 +5854,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -6018,12 +6018,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -6035,8 +6035,8 @@
     "ClaimAllocator.familyInv",
     "ClaimAllocator.vt",
     "Zig.FAllocSpec",
-    "Zig.Witness.p0",
-    "Zig.FLogic.total"
+    "Zig.FLogic.total",
+    "Zig.Witness.p0"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.familySpec",
@@ -6141,7 +6141,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -6181,12 +6181,12 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -6194,7 +6194,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -6214,10 +6214,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -6299,7 +6299,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -6342,9 +6342,9 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -6352,7 +6352,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -6364,11 +6364,11 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.familySpec.creation.nonvacuous",
@@ -6439,18 +6439,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -6551,7 +6551,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -6590,12 +6590,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -6603,7 +6603,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -6623,10 +6623,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -6700,7 +6700,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -6743,9 +6743,9 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -6753,7 +6753,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -6764,11 +6764,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.forgedRole.creation.nonvacuous",
@@ -6839,18 +6839,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -6933,7 +6933,7 @@
      }
     ],
     "head": {
-     "fingerprint": "5807c37872503964ba79b606f6c10df3",
+     "fingerprint": "11c23c61b25d10a5b747b095d4f2f8e6",
      "kind": "inductive",
      "module": "ZigLean.Sep.Core.Res",
      "name": "Zig.Act"
@@ -6971,11 +6971,11 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -7113,11 +7113,11 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -7269,11 +7269,11 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -7368,7 +7368,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -7407,12 +7407,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -7420,7 +7420,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -7915,10 +7915,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -8000,7 +8000,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -8042,9 +8042,9 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -8052,7 +8052,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -8538,12 +8538,12 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
+    "Zig.Holds",
     "Zig.Mem",
     "Zig.Ptr",
-    "Zig.Holds",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.goodSpec.creation.nonvacuous",
@@ -8615,18 +8615,18 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -8645,10 +8645,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -8742,7 +8742,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -8784,12 +8784,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -8797,7 +8797,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -8808,11 +8808,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.good_client.nonvacuous",
@@ -8883,18 +8883,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -8911,8 +8911,8 @@
     "Option.none",
     "Zig.BlockId",
     "Zig.FAllocSpec",
-    "Zig.Ptr.mk",
-    "Zig.FLogic.total"
+    "Zig.FLogic.total",
+    "Zig.Ptr.mk"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.impossibleSpec",
@@ -8998,7 +8998,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -9037,19 +9037,19 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -9069,10 +9069,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -9146,7 +9146,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -9189,9 +9189,9 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -9199,7 +9199,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -9210,11 +9210,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.impossibleSpec.creation.nonvacuous",
@@ -9285,18 +9285,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -9315,10 +9315,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -9399,7 +9399,7 @@
     ],
     "binders": [],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -9441,12 +9441,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -9454,7 +9454,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -9940,11 +9940,11 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.inline_client.nonvacuous",
@@ -10015,18 +10015,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -10103,12 +10103,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
-    "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.StackDepth"
    ],
    "allowed": true
   },
@@ -10144,7 +10144,7 @@
       "defs": [
        "BitVec.toNat"
       ],
-      "name": "left._@.Fixture.2151445124._hygCtx._hyg.22",
+      "name": "left._@.Fixture.2151445124._hygCtx._hyg.21",
       "prop": true,
       "uses": [
        0
@@ -10206,8 +10206,8 @@
     "ClaimAllocator.admissionFamilyInv",
     "ClaimAllocator.vt",
     "Zig.FAllocSpec",
-    "Zig.Witness.p0",
-    "Zig.FLogic.total"
+    "Zig.FLogic.total",
+    "Zig.Witness.p0"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.telescopeFamilySpec",
@@ -10305,7 +10305,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -10345,12 +10345,12 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -10358,7 +10358,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -10378,10 +10378,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -10475,7 +10475,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -10517,9 +10517,9 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -10527,7 +10527,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -11017,11 +11017,11 @@
     "True",
     "instOfNatNat",
     "OfNat.ofNat",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.telescopeFamilySpec.creation.nonvacuous",
@@ -11092,18 +11092,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -11122,10 +11122,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAssn.emp"
    ],
    "module": "Fixture",
@@ -11219,7 +11219,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -11261,12 +11261,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -11274,7 +11274,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -11864,7 +11864,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -11903,12 +11903,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -11916,7 +11916,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -11936,10 +11936,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -12021,7 +12021,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -12063,9 +12063,9 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -12073,7 +12073,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -12215,7 +12215,7 @@
      }
     ],
     "head": {
-     "fingerprint": "a15b7a5b4b6e8be77d5b2d53bb0fb661",
+     "fingerprint": "ae334cfe0696cf1a56955160f55f79b5",
      "kind": "inductive",
      "module": "ZigLean.Sep.Alloc.AllocSpec",
      "name": "Zig.FAllocSpec"
@@ -12254,12 +12254,12 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Region",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Base.Alloc",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Alloc",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Base.Region",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Claims",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -12267,7 +12267,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -12287,10 +12287,10 @@
     "StateT.instMonad",
     "Unit.unit",
     "Zig.Error",
+    "Zig.FTotalTriple",
     "Zig.Mem",
     "Zig.MemM",
     "Zig.Result",
-    "Zig.FTotalTriple",
     "Zig.FAllocInv.creationPost",
     "Zig.FAssn.emp"
    ],
@@ -12372,7 +12372,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -12414,9 +12414,9 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
-    "ZigLean.Sep.Fsym.AutoRules",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Extent",
     "ZigLean.Sep.Core.Logic",
@@ -12424,7 +12424,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Fsym.AutoRules"
    ],
    "allowed": true
   },
@@ -12435,12 +12435,12 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
+    "Zig.Holds",
     "Zig.Mem",
     "Zig.Ptr",
-    "Zig.Holds",
     "Zig.Res",
-    "Zig.Mem.FSeq",
-    "Zig.FAssn.emp"
+    "Zig.FAssn.emp",
+    "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
    "name": "ClaimAllocator.wrongSpec.creation.nonvacuous",
@@ -12512,18 +12512,18 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Witness",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -12537,9 +12537,9 @@
     "Applicative.toPure",
     "Monad.toApplicative",
     "Pure.pure",
+    "Zig.CTriple",
     "Zig.ConcM",
-    "Zig.ConcM.instMonad",
-    "Zig.CTriple"
+    "Zig.ConcM.instMonad"
    ],
    "module": "Fixture",
    "name": "ClaimFixture.cret_partial",
@@ -12645,7 +12645,7 @@
      }
     ],
     "head": {
-     "fingerprint": "09bab934c338192ce216f423f057d3dc",
+     "fingerprint": "324bae33f6cb2bc0237c827dd1a6f5f0",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Conc",
      "name": "Zig.CTriple"
@@ -12694,6 +12694,7 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Thread",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Conc",
     "ZigLean.Sep.Core.Disjoint",
@@ -12701,9 +12702,8 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.Seq",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -12715,9 +12715,9 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FConc",
     "Zig.Mem.OwnsRes",
@@ -12793,17 +12793,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops",
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -12825,11 +12825,11 @@
     "Pure.pure",
     "Zig.ConcM",
     "Zig.Error",
-    "Zig.Mem",
-    "Zig.ConcM.instMonad",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
+    "Zig.ConcM.instMonad",
     "Zig.Mem.FConc",
     "Zig.Mem.OwnsRes",
     "Zig.Mem.current",
@@ -12908,19 +12908,19 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Conc",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.Seq",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops",
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -13045,6 +13045,7 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
@@ -13052,8 +13053,7 @@
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Witness"
    ],
    "allowed": true
   },
@@ -13130,7 +13130,7 @@
      }
     ],
     "head": {
-     "fingerprint": "b1969771d43534e1306ab679b18b6482",
+     "fingerprint": "ba4642759604d03ec6874331bf06e741",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Triple",
      "name": "Zig.FTriple"
@@ -13173,13 +13173,13 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -13190,9 +13190,9 @@
    "conclusion_dependencies": [
     "Exists",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FSeq"
    ],
@@ -13265,16 +13265,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -13352,7 +13352,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -13394,14 +13394,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -13551,14 +13551,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -13661,7 +13661,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -13703,14 +13703,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -13726,9 +13726,9 @@
     "instOfNatNat",
     "LT.lt",
     "OfNat.ofNat",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FSeq"
    ],
@@ -13801,16 +13801,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -13904,7 +13904,7 @@
      }
     ],
     "head": {
-     "fingerprint": "b1969771d43534e1306ab679b18b6482",
+     "fingerprint": "ba4642759604d03ec6874331bf06e741",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Triple",
      "name": "Zig.FTriple"
@@ -13949,14 +13949,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -13968,9 +13968,9 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FSeq"
    ],
@@ -14043,16 +14043,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -14073,11 +14073,11 @@
     "Option.some",
     "StateT.run",
     "Zig.Error",
-    "Zig.Mem",
-    "Zig.Result",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
+    "Zig.Result",
     "Zig.Mem.FSeq"
    ],
    "module": "Fixture",
@@ -14149,16 +14149,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -14252,7 +14252,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -14294,14 +14294,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -14313,9 +14313,9 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FSeq"
    ],
@@ -14388,16 +14388,16 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -14465,7 +14465,7 @@
      }
     ],
     "head": {
-     "fingerprint": "b6c1e960f844cf2ac0fbedd8bc0c7cd8",
+     "fingerprint": "edfddb8b944baf0fdb783495a6eaa25a",
      "kind": "definition",
      "module": "Fixture",
      "name": "ClaimFixture.FWrapped"
@@ -14504,14 +14504,14 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -16388,7 +16388,7 @@
      }
     ],
     "head": {
-     "fingerprint": "dbf536d63058251377bdd05d87bb3f62",
+     "fingerprint": "12efd155ad4646925a8401ab4faa9768",
      "kind": "definition",
      "module": "ZigLean.Sep.Thread.Thread",
      "name": "Zig.FTTriple"
@@ -16436,14 +16436,14 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Thread",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -16455,9 +16455,9 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FConc",
     "Zig.Mem.OwnsRes",
@@ -16533,17 +16533,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops",
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -16564,11 +16564,11 @@
     "Option.some",
     "StateT.run",
     "Zig.Error",
-    "Zig.Mem",
-    "Zig.Result",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
+    "Zig.Result",
     "Zig.Mem.FConc",
     "Zig.Mem.OwnsRes",
     "Zig.Mem.current"
@@ -16643,17 +16643,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops",
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -16747,7 +16747,7 @@
      }
     ],
     "head": {
-     "fingerprint": "81f6b87d11eb5d3b1a01d83304614095",
+     "fingerprint": "4c5e065efb50fbddcc68407d9f710a75",
      "kind": "definition",
      "module": "ZigLean.Sep.Thread.Thread",
      "name": "Zig.FTTotalTriple"
@@ -16792,14 +16792,14 @@
     "ZigLean.Mem.Lemmas",
     "ZigLean.Mem.Thread",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -16811,9 +16811,9 @@
     "Exists",
     "Nat",
     "True",
-    "Zig.Mem",
     "Zig.FAssn",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.Mem.FConc",
     "Zig.Mem.OwnsRes",
@@ -16889,17 +16889,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Base.Heap",
     "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Thread.Thread",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops",
+    "ZigLean.Sep.Thread.Thread"
    ],
    "allowed": true
   },
@@ -16993,7 +16993,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -17035,17 +17035,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -17062,8 +17062,8 @@
     "List.nil",
     "Zig.BlockKind",
     "Zig.Byte",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.globals",
     "Zig.Mem.FSeq"
@@ -17137,18 +17137,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -17166,8 +17166,8 @@
     "List.nil",
     "Zig.BlockKind",
     "Zig.Byte",
-    "Zig.Placement",
     "Zig.Holds",
+    "Zig.Placement",
     "Zig.Res",
     "Zig.globals",
     "Zig.Mem.FSeq"
@@ -17241,17 +17241,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   },
@@ -17345,7 +17345,7 @@
      }
     ],
     "head": {
-     "fingerprint": "2300ff36779359b6a01a957397a0adc5",
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
      "kind": "definition",
      "module": "ZigLean.Sep.Core.Logic",
      "name": "Zig.FTotalTriple"
@@ -17387,17 +17387,17 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.Logic",
     "ZigLean.Sep.Core.MemAuth",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
-    "ZigLean.Sep.Core.Triple",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Core.Triple"
    ],
    "allowed": true
   },
@@ -17414,8 +17414,8 @@
     "List.nil",
     "Zig.BlockKind",
     "Zig.Byte",
-    "Zig.Mem",
     "Zig.Holds",
+    "Zig.Mem",
     "Zig.Res",
     "Zig.globals",
     "Zig.Mem.FSeq"
@@ -17489,18 +17489,18 @@
     "ZigLean.Mem.Basic",
     "ZigLean.Mem.Lemmas",
     "ZigLean.Os.ClockKind",
-    "ZigLean.Sep.Base.Assert",
-    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
     "ZigLean.Sep.Core.Disjoint",
     "ZigLean.Sep.Core.Init",
     "ZigLean.Sep.Core.MemAuth",
-    "ZigLean.Sep.Mem.Ops",
     "ZigLean.Sep.Core.Res",
     "ZigLean.Sep.Core.StackDepth",
     "ZigLean.Sep.Core.Triple",
     "ZigLean.Sep.Core.Witness",
-    "ZigLean.Sep.Base.Heap"
+    "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
   }
