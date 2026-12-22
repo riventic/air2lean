@@ -11950,7 +11950,8 @@ theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitV
   simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, gen, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
-    | (refine bind_congr fun _ => ?_))
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
 theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
@@ -12024,7 +12025,8 @@ theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
     | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
        rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
        cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, gen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
-    | (refine bind_congr fun _ => ?_))
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
 theorem sumTo_fix (args : List Value)
     (h : argsOk air_sumTo air_sumTo.params.toList args = true) :

@@ -1,0 +1,22 @@
+{
+  "air_sha256": {
+    "air/0.17.1/view_calls.countEither.json": "e9396e2770d8e36c1268c7342666ba4363dd01eba9d2d075b50d5fe9eed0ab7d",
+    "air/0.17.1/view_calls.countFrom.json": "d914fa371ac8ce8dd045805031efbd82f8943b3c414220fbd5d6a484d2787254",
+    "air/0.17.1/view_calls.countStored.json": "c7bd43f4f39a4cd542c4815898a9a95fadcb8592987dfe1f1488fcd78301d1e3",
+    "air/0.17.1/view_calls.countTwo.json": "343e728cf15d90358105f80201ac3c3a27dc506290234505c1e5e29b9eb4d7ce",
+    "air/0.17.1/view_calls.digit.json": "5a04be5ad9253418052fc2871e17be898357030a834ca680aa629864e3fd1d28",
+    "air/0.17.1/view_calls.equal.json": "b6191549622ddc9d7f7bbf51571c50beb399e37a3efc540d185610bf125a2b63",
+    "air/0.17.1/view_calls.evenFrom.json": "c350d64e145112ed0681eb59c68fb53866bb239b2f9d3481af671d7126a05629",
+    "air/0.17.1/view_calls.firstDigit.json": "84d96978d67a7593e67839dc67c90aaae7c697db94844086239f1f6719acf3e2",
+    "air/0.17.1/view_calls.oddFrom.json": "c167d0e7b316f29ce18c536ddad44eee1afd5293faf4635fefcddae31f5448c6",
+    "air/0.17.1/view_calls.startsWith.json": "e612cae441955e36e63bbff005326b326283472ac5bba0ceaef3b61cb8623665"
+  },
+  "compilers": {
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "179d6af56da24a533b3a36236285435646759efea3277da372ceec748328049a",
+  "schema": 1,
+  "sources_sha256": {
+    "view_calls.zig": "41ef3416e25c055c8b56dcf43251e06b06289466599896d1a47ce917c8750250"
+  }
+}

@@ -1119,8 +1119,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   canonicalization (TRU-02). The plan to shrink this premise (raw-AIR certificates, executable
   conformance tests of `Sem`) is in air-semantics.md §How SEM-06 shrinks. `Sem.Ctx.view` is a
   certificate device that `execFunc` leaves empty; the relation of a viewed run to `execFunc` is
-  proved (`SemView.execFunc_view`), under the theorem's hypothesis `Mem.ClockWf` on the start
-  memory.
+  proved (`SemView.execFunc_view`, with calls `execFunc_viewCalls`), under the theorem's
+  hypothesis `Mem.ClockWf` on the start memory.
 - Derived from: `Air2Lean.Sem`.
 - Sources: [air-semantics.md](air-semantics.md).
 
