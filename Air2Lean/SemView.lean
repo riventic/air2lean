@@ -357,6 +357,48 @@ theorem encIn_optEncOf {f : Func} {t c : TyId}
         | (cases he; done)
         | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
            exact encIn_opt (he0 _ he'))
+        | (obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+           exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_optionalErrorEncW b d a))
+
+theorem encIn_errUnionEncOf {f : Func} {t s : TyId} {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value}
+    (he : errUnionEncOf f t s e0 = some e) (he0 : ∀ e', e0 = some e' → EncIn R e') : EncIn R e := by
+  unfold errUnionEncOf at he
+  split at he
+  · next b d e' _ =>
+    split at he
+    · cases he
+      have hcode : ∀ n, BytesIn R (Zig.errBytesW b n) := fun n =>
+        BytesIn.of_noFrag (noFrag_errBytesW b n)
+      have hundef : ∀ n, BytesIn R (Array.replicate n .undef) := fun n =>
+        BytesIn.of_noFrag (noFrag_replicate_undef n)
+      -- The code's bytes hold no pointer; the payload's are its dictionary's.
+      have hbase : ∀ r : Except Zig.ErrName Value, (∀ v, r = .ok v → v.PtrsIn R) →
+          BytesIn R ((Zig.Enc.errorUnionWithW b e').encode r) := by
+        intro r hr
+        cases r with
+        | ok v =>
+          exact BytesIn.writeBytes (BytesIn.writeBytes (hundef _) (hcode none) _)
+            (he0 _ rfl v (hr v rfl)) _
+        | error n => exact BytesIn.writeBytes (hundef _) (hcode (some n)) _
+      unfold errUnionEnc
+      refine encIn_via _ _ _ fun v a hv ha => ?_
+      have hok : ∀ w, a = .ok w → w.PtrsIn R := by
+        rintro w rfl
+        cases v <;> cases ha
+        exact hv
+      cases d with
+      | none => exact hbase a hok
+      | some d =>
+        cases a with
+        | ok w => exact hbase _ hok
+        | error n =>
+          change BytesIn R (if d.names.contains n then (Zig.Enc.errorUnionWithW b e').encode (.error n)
+            else Array.replicate _ .undef)
+          split
+          · exact hbase _ hok
+          · exact hundef _
+    · cases he
+  · cases he
 
 theorem encIn_array (n : Nat) {e : Zig.Enc Value} (he : EncIn R e) : EncIn R (arrayEnc n e) := by
   unfold arrayEnc
@@ -473,10 +515,8 @@ theorem encIn_encOf (f : Func) :
     · cases he
       have hb : ∀ a, noFrag ((boolEnc f).encode a) = true := by
         intro a
-        unfold boolEnc
-        by_cases h : (f.dialect.intPadding == .extended) = true
-        · rw [if_pos h]; cases a <;> exact noFrag_single rfl
-        · rw [if_neg h]; cases a <;> exact noFrag_single rfl
+        unfold boolEnc withBoolEnc
+        cases f.dialect.intPadding <;> cases a <;> exact noFrag_single rfl
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (hb a)
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
@@ -530,6 +570,15 @@ theorem encIn_encOf (f : Func) :
       · obtain ⟨⟨size, align⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
         exact encIn_raw size align
       · cases he
+    · unfold errSetEncOf at he
+      split at he
+      · next b d _ =>
+        split at he <;> cases he
+        exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_errorEncW b d a)
+      · cases he
+    · next ht =>
+      simp only [ht] at hsf
+      exact encIn_errUnionEncOf he fun e' he' => ih _ _ he' hsf
     · cases he
 
 /-- A raw union stores fragments only from pointers allowed in the field value. -/
@@ -574,6 +623,9 @@ theorem noPtr_partWise : PartWise (·.noPtr = true) where
   void := rfl
   optNone := rfl
   optSome _ h := h
+  errName _ := rfl
+  errErr _ := rfl
+  errOk _ h := h
   nil := rfl
   cons a b := by simp only [Value.noPtr, Bool.and_eq_true]
   bytes _ h := h
@@ -587,6 +639,9 @@ theorem ptrsIn_partWise (R : Zig.Ptr → Prop) : PartWise (·.PtrsIn R) where
   void := trivial
   optNone := trivial
   optSome _ h := h
+  errName _ := trivial
+  errErr _ := trivial
+  errOk _ h := h
   nil := trivial
   cons _ _ := Iff.rfl
   bytes _ h := BytesIn.of_noFrag h
@@ -990,7 +1045,7 @@ termination_by l => (sizeOf l, 0)
 
 def everyInst (P : Inst → Bool) (i : Inst) : Bool :=
   P i && match _h : i.op with
-  | .block b | .loop b | .«try» _ b => everyBody P b.toList
+  | .block b | .loop b | .«try» _ b | .tryPtr _ b => everyBody P b.toList
   | .condBr _ t e => everyBody P t.toList && everyBody P e.toList
   | .switchBr _ cs e => everyCases P cs.toList && everyBody P e.toList
   | _ => true
@@ -1610,8 +1665,10 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
       exact memFree_bind (@memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
         fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
     · exact memFree_lift okR_stuck
-  · exact memFree_bind (memFree_load (α := Bool) (P := fun _ => True) (hg.roPtr hq) al
-      fun _ _ _ _ => trivial) fun _ _ => memFree_pure trivial
+  · have hb := fun e : Zig.Enc Bool => @memFree_load _ e _ _ (fun _ => True) _ (hg.roPtr hq) al
+      fun _ _ _ _ => trivial
+    unfold withBoolEnc
+    split <;> exact memFree_bind (hb _) fun _ _ => memFree_pure trivial
   · split
     · exact memFree_bind (memFree_load (α := Zig.Ptr) (P := InGlobals f) (hg.roPtr hq) al
         fun _ _ hbs hd => decode_ptr_in hbs hd) fun _ hp => memFree_pure hp
@@ -1628,7 +1685,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeUndefInt; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-    · exact hs _ _
+    · unfold withBoolEnc; split <;> exact hs _ _
     · split
       · exact hs _ _
       · unfold storeUndefEnc; split
@@ -1642,7 +1699,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold storeInt; split
       · exact hs _ _
       · exact memFree_lift okR_stuck
-    · exact hs _ _
+    · unfold withBoolEnc; split <;> exact hs _ _
     · exact hs _ _
     · unfold storeEnc; split
       · split
@@ -1670,29 +1727,122 @@ theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
     MemFree m₀ (fun _ => True) (optIsSomeAt f o q a) := by
   unfold optIsSomeAt
   split
+  · unfold Zig.optionalErrorIsSomeW
+    exact memFree_bind (memFree_loadBytes (hg.roPtr hq) _ _) fun _ _ =>
+      memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
   · split
-    · exact memFree_optIsSome (hg.roPtr hq)
-    · exact memFree_lift okR_stuck
-  · split
-    · refine memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => ?_
-      split
-      · exact memFree_pure trivial
-      · exact memFree_pure trivial
+    · split
+      · exact memFree_optIsSome (hg.roPtr hq)
       · exact memFree_lift okR_stuck
-    · exact memFree_lift okR_stuck
+    · split
+      · refine memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => ?_
+        split
+        · exact memFree_pure trivial
+        · exact memFree_pure trivial
+        · exact memFree_lift okR_stuck
+      · exact memFree_lift okR_stuck
 
 theorem memFree_optSetSomeAt (o : TyId) :
     MemFree m₀ (InGlobals f) (optSetSomeAt f o q) := by
   unfold optSetSomeAt
   split
+  · exact memFree_pure hq
   · split
-    · unfold Zig.optSetSome
+    · split
+      · unfold Zig.optSetSome
+        exact memFree_bind (memFree_storeBytes ((hg.roPtr hq).add _) _ _ _ (P := fun _ => False))
+          fun _ h => h.elim
+      · exact memFree_lift okR_stuck
+    · split
+      · exact memFree_pure hq
+      · exact memFree_lift okR_stuck
+
+/-- Reading an error union's code: the common first step of `is_err_ptr`, the error unwrap and
+`try_ptr`. -/
+theorem memFree_errCodeBytes (b : Nat) (e : Zig.Enc Value) (a : Nat) :
+    MemFree m₀ (fun _ => True) (do
+      let (eo, _) := Zig.errUnionOffsetsW b e.size e.align
+      Zig.errOfBytesW b (← Zig.loadBytes (q.add eo) (Zig.errCodeSize b)
+        (Nat.min a (Zig.errCodeAlign b)))) :=
+  memFree_bind (memFree_loadBytes ((hg.roPtr hq).add _) _ _) fun _ _ =>
+    memFree_lift fun _ _ => trivial
+
+theorem memFree_errIsErrAt (u : TyId) (a : Nat) :
+    MemFree m₀ (fun _ => True) (errIsErrAt f u q a) := by
+  unfold errIsErrAt
+  split
+  · unfold Zig.finiteErrIsErrAtW
+    refine memFree_bind (memFree_errCodeBytes hg hq _ _ a) fun o _ => ?_
+    split
+    · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
+    · exact memFree_pure trivial
+  · unfold Zig.errIsErrAtW
+    exact memFree_bind (memFree_errCodeBytes hg hq _ _ a) fun _ _ => memFree_pure trivial
+  · exact memFree_lift okR_stuck
+
+theorem memFree_errCodeAt (u : TyId) (a : Nat) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (errCodeAt f u q a) := by
+  have hcode : ∀ b (e : Zig.Enc Value),
+      MemFree m₀ (fun _ => True) (@Zig.errCodeAtW b Value e a q) := by
+    intro b e
+    unfold Zig.errCodeAtW
+    refine memFree_bind (memFree_errCodeBytes hg hq _ _ a) fun o _ => ?_
+    split
+    · exact memFree_pure trivial
+    · exact memFree_throw _
+  unfold errCodeAt
+  split
+  · unfold Zig.finiteErrCodeAtW
+    exact memFree_bind (memFree_bind (hcode _ _) fun _ _ =>
+      memFree_lift (P := fun _ => True) fun _ _ => trivial) fun _ _ => memFree_pure trivial
+  · exact memFree_bind (hcode _ _) fun _ _ => memFree_pure trivial
+  · exact memFree_lift okR_stuck
+
+theorem memFree_errPayloadAt (u : TyId) (set : Bool) (a : Nat) :
+    MemFree m₀ (InGlobals f) (errPayloadAt f u set q a) := by
+  unfold errPayloadAt
+  split
+  · split
+    · unfold Zig.errSetOkW
       exact memFree_bind (memFree_storeBytes ((hg.roPtr hq).add _) _ _ _ (P := fun _ => False))
         fun _ h => h.elim
-    · exact memFree_lift okR_stuck
-  · split
-    · exact memFree_pure hq
-    · exact memFree_lift okR_stuck
+    · exact memFree_ptrProject_in hq _ fun _ => rfl
+  · exact memFree_lift okR_stuck
+
+theorem memFree_tryPayloadAt (u : TyId) (a : Nat) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (tryPayloadAt f u q a) := by
+  have htry : ∀ b (e : Zig.Enc Value), MemFree m₀ (fun r => ∀ p, r = .ok p → InGlobals f p)
+      (@Zig.tryPayloadPtrW b Value e a q) := by
+    intro b e
+    unfold Zig.tryPayloadPtrW
+    refine memFree_bind (memFree_errCodeBytes hg hq _ _ a) fun o _ => ?_
+    split
+    · exact memFree_pure fun _ h => by cases h
+    · rw [← bind_pure_comp]
+      exact memFree_bind (memFree_ptrProject_in hq _ fun _ => rfl) fun r hr =>
+        memFree_pure fun _ h => by cases h; exact hr
+  have hrun : ∀ x : MemM (Except Zig.ErrName Zig.Ptr),
+      MemFree m₀ (fun r => ∀ p, r = .ok p → InGlobals f p) x →
+      MemFree m₀ (·.PtrsIn (InGlobals f)) (do
+        match ← x with
+        | .ok r => pure (Value.errOk (.ptr r))
+        | .error n => pure (.errErr n)) := by
+    intro x hx
+    refine memFree_bind hx fun r hr => ?_
+    cases r with
+    | ok p => exact memFree_pure (hr p rfl)
+    | error n => exact memFree_pure trivial
+  unfold tryPayloadAt
+  split
+  · refine hrun _ ?_
+    unfold Zig.finiteTryPayloadPtrW
+    refine memFree_bind (htry _ _) fun r hr => memFree_lift fun r' hr' => ?_
+    unfold Zig.requireErrorUnion at hr'
+    split at hr'
+    · cases hr'; exact hr
+    · split at hr' <;> cases hr'; exact hr
+  · exact hrun _ (htry _ _)
+  · exact memFree_lift okR_stuck
 
 end RoSteps
 
@@ -1778,6 +1928,26 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · split
         · exact memFree_pure hq
         · exact memFree_lift okR_stuck
+    · exact memFree_lift okR_stuck
+  case isErrPtr isErr p =>
+    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    split
+    · exact memFree_bind (memFree_errIsErrAt hg hq _ _) fun _ _ => memFree_pure trivial
+    · exact memFree_lift okR_stuck
+  case errCodePtr p =>
+    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    split
+    · exact memFree_errCodeAt hg hq _ _
+    · exact memFree_lift okR_stuck
+  case errPayloadPtr set p =>
+    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    split
+    · exact memFree_bind (memFree_errPayloadAt hg hq _ _ _) fun _ hr => memFree_pure hr
+    · exact memFree_lift okR_stuck
+  case tryPtr p _ =>
+    refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
+    split
+    · exact memFree_tryPayloadAt hg hq _ _
     · exact memFree_lift okR_stuck
   case fieldPtr base idx =>
     refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
@@ -2009,11 +2179,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [roBody, Walk.everyBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case28 =>
+  case case29 =>
     intro s w x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case29 =>
+  case case30 =>
     intro s w x sc more el env ihb ihm hc hel henv
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -2021,7 +2191,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case30 =>
+  case case31 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
@@ -2231,7 +2401,10 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [execInst, retLoadVal]
     refine sim_bind (P := fun v : Value => v.PtrsIn (InGlobals f)) ?_ fun v hv => sim_pure hv
     cases (operandTy env p).bind (retLoadTy? f) with
-    | none => exact sim_liftR _ fun _ h => by cases h
+    | none =>
+      cases hu : (operandTy env p).bind (retUnit? f) with
+      | none => exact sim_liftR _ fun _ h => by cases h
+      | some v => exact sim_pure ((ptrsIn_partWise _).retUnit_ok hu)
     | some t =>
       refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w _ => ?_
       cases w with
@@ -2240,7 +2413,18 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
           sim_liftR _ (cellRead_ok hfr _ k)
       | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case27 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 ih hro hrest henv
+    intro i rest env p errBody hop ihok iherr hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hri := roNested_inst hro
+    simp only [roNested, Bool.and_eq_true] at hro
+    simp only [execInst]
+    refine sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun w hw => ?_
+    cases w with
+    | errOk x => exact ihok x hrest (henv.set _ _ _ hw (roInst_view hri (by simp)))
+    | errErr n => exact iherr hro.2 henv
+    | _ => exact sim_liftR _ fun _ h => by cases h
+  case case28 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i
     have hri := Walk.everyInst_self hro
     have hop := roInst_evalMem hri fun k idx h => h17 k idx h
@@ -2267,6 +2451,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h17; rfl)
       | (exfalso; apply h18; rfl)
       | (exfalso; apply h19; rfl)
+      | (exfalso; apply h20; rfl)
       | (simp only [execInst]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))

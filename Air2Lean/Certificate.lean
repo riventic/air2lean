@@ -340,7 +340,7 @@ partial def allInsts (body : Array Inst) : Array Inst :=
   body.flatMap fun i => #[i] ++ match i.op with
     | .block b | .loop b => allInsts b
     | .condBr _ t e => allInsts t ++ allInsts e
-    | .«try» _ b => allInsts b
+    | .«try» _ b | .tryPtr _ b => allInsts b
     | .switchBr _ cs e => allInsts e ++ cs.flatMap (allInsts ·.body)
     | _ => #[]
 
@@ -517,7 +517,7 @@ partial def loopCtx (bs ls : List InstId) (body : Array Inst) :
     | .loop b => #[(i, b, bs, ls)] ++ loopCtx bs (i.id :: ls) b
     | .condBr _ t e => loopCtx bs ls t ++ loopCtx bs ls e
     | .switchBr _ cs e => cs.flatMap (loopCtx bs ls ·.body) ++ loopCtx bs ls e
-    | .«try» _ b => loopCtx bs ls b
+    | .«try» _ b | .tryPtr _ b => loopCtx bs ls b
     | _ => #[]
 
 /-- The registers a body reads or writes. -/

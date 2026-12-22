@@ -89,6 +89,13 @@ def guarded(arm, guard, kills):
     return one(f'  | .{arm} a => if {guard} then do', f'  | .{arm} a => if true then do', kills)
 
 
+# The payload branch of `try` and `try_ptr`, and one that runs the error body.
+TRY_PAYLOAD = '    | .errOk x => execBody c rest (env.set i.id i.ty x)\n'
+TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
+# The payload arm of an error union constant after its error arm: an operand's, and an aggregate's part.
+ERR_CONST = '  | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck\n'
+ERR_CONST_ANY = '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck\n'
+OK_CONST = '  | .errUnionOk t v => if isErrorUnion f t then do pure (.errOk (← {} f v)) else stuck\n'
 # The `@memmove`/`@memcpy` choice of the bulk-copy arm.
 MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove size da sa dp sp n\n'
                 '      else Zig.memcpy size da sa dp sp n (sn.getD n)')
@@ -346,9 +353,10 @@ SEM = {
     'err-wrap-payload-untyped': guarded('wrapErrPayload', 'isErrorUnion f i.ty', 'err.wrap.type'),
     'err-wrap-as-payload': one('then do (← operand f env a).errWrap else stuck',
                                'then do pure (.errOk (← operand f env a)) else stuck', 'err.wrap.err'),
-    'const-error-unchecked': one('  | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck',
-                                 '  | .errUnionErr _ n => if true then pure (.errErr n) else stuck',
+    'const-error-unchecked': one(ERR_CONST + OK_CONST.format('constVal'), ERR_CONST_ANY + OK_CONST.format('constVal'),
                                  'const.errunion.unknown'),
+    'const-agg-error-unchecked': one(ERR_CONST + OK_CONST.format('constAgg'),
+                                     ERR_CONST_ANY + OK_CONST.format('constAgg'), 'mem.err.agg.const.unknown'),
     # Memory: loads and stores of blocks and register locals, fields, items.
     # Omitting the store preserves the read-only view by purity. An offset load still
     # reads in the same global block (InGlobals.add). Keep the view theorem checked so
@@ -440,9 +448,13 @@ SEM = {
                             'flow.unreachable'),
     'trap-as-unreachable': one('  | .trap => liftR (throw .panic)', '  | .trap => liftR (throw .unreachable)', 'flow.trap'),
     'try-payload-runs-error-body': one(
-        '    | .errOk x => execBody c rest (env.set i.id i.ty x)\n    | .errErr _ => execBody c errBody.toList env',
-        '    | .errOk _ => execBody c errBody.toList env\n    | .errErr _ => execBody c errBody.toList env',
+        '    match ← liftR (errUnionOperand c.func env v) with\n' + TRY_PAYLOAD,
+        '    match ← liftR (errUnionOperand c.func env v) with\n' + TRY_ERROR,
         'flow.try.payload'),
+    'try-ptr-runs-error-body': one(
+        '  | .tryPtr _ errBody => do\n    match ← liftMem (evalMem c.func env i) with\n' + TRY_PAYLOAD,
+        '  | .tryPtr _ errBody => do\n    match ← liftMem (evalMem c.func env i) with\n' + TRY_ERROR,
+        'err.ptr.try.ok'),
     # Calls.
     'call-args-reversed': one('      let vs ← liftR (args.toList.mapM (operand c.func env))',
                               '      let vs ← liftR (args.toList.reverse.mapM (operand c.func env))',
@@ -515,11 +527,23 @@ SEM = {
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some v => .optSome v) fun\n',
         'encVia (Zig.Enc.optionWith e) (fun | none => .optNone | some _ => .optNone) fun\n', 'mem.opt.some'),
     # `ret_load`: the result through the return pointer (`retLoadTy?`, `retLoadVal`, `regUse`).
+    # (A load of no bytes from a live block gives the one value too: only a pointer that no block
+    # backs tells the mutant from the arm.)
     'retload-bitless-loaded': one('    | some (size, _) => size != 0\n', '    | some _ => true\n',
-                                  'ret.load.bitless.cell ret.load.bitless.block'),
+                                  'ret.load.bitless.cell ret.load.bitless.null'),
     'retload-no-layout-loaded': one('    | some (size, _) => size != 0\n    | none => false\n',
                                     '    | some (size, _) => size != 0\n    | none => true\n',
                                     'ret.load.layout'),
+    'retload-unit-unnamed-tag': one(
+        '        if !exhaustive || (Value.int s 0 0).named fields then some (.int s 0 0) else none\n',
+        '        some (.int s 0 0)\n', 'ret.load.bitless.none'),
+    'retload-unit-one-item': one('.map fun v => .ofList (List.replicate len v)\n',
+                                 '.map fun v => .ofList [v]\n', 'ret.load.bitless.array'),
+    'bool-load-extended': one(
+        '  | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))\n',
+        '  | .bool => do pure (.bool (← Zig.load Bool align p))\n', 'mem.agg.nested.field'),
+    'bool-store-extended': one('    | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b\n',
+                               '    | .bool b => Zig.store align p b\n', 'mem.bool.byte.loose'),
     'retload-returns-void': one(
         '  | .retLoad p => do pure (.ret (← retLoadVal c.func env i.id p))',
         '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
@@ -705,14 +729,43 @@ SEM = {
     'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
                                     '  | some (_, sl), some (_, tl) => sl == tl\n',
                                     'opt.ptr.cast.align'),
-    'opt-ptr-null-inverted': one('    | .optNone => pure false\n    | .optSome _ => pure true\n',
-                                 '    | .optNone => pure true\n    | .optSome _ => pure false\n',
+    'opt-ptr-null-inverted': one('      | .optNone => pure false\n      | .optSome _ => pure true\n',
+                                 '      | .optNone => pure true\n      | .optSome _ => pure false\n',
                                  'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
     'opt-set-some-unflagged': one('    | some e => @Zig.optSetSome Value e q\n', '    | some _ => pure q\n',
                                   'mem.opt.payload.set'),
     'opt-payload-ptr-offset': one('      else if optTy f o then pure (.ptr q) else StateT.lift stuck\n',
                                   '      else if optTy f o then pure (.ptr (q.add 1)) else StateT.lift stuck\n',
                                   'mem.opt.payload.ptr'),
+    # Errors, error unions and optional errors in memory.
+    'err-union-any-error': one('      | some d => Zig.errorUnionEncW b d e\n',
+                               '      | some _ => Zig.Enc.errorUnionWithW b e\n', 'mem.err.outside'),
+    'err-union-layout-unchecked': one(
+        '        layoutOf f t == some ((errUnionEnc b d e).size, (errUnionEnc b d e).align)\n',
+        '        (layoutOf f t).isSome\n', 'mem.err.layout'),
+    'err-padded-width-admitted': one('  !f.dialect.errIntReprUndefined || b == 8 * Zig.intSize b\n',
+                                     '  !f.dialect.errIntReprUndefined || b != 0\n',
+                                     'mem.opterr.padded mem.err.void.padded'),
+    'err-ptr-is-err-negated': one('pure (.bool (if isErr then err else !err))',
+                                  'pure (.bool (if isErr then !err else err))',
+                                  'err.ptr.iserr.err err.ptr.iserr.ok err.ptr.isnonerr'),
+    'err-ptr-is-err-any-error': one('  | some (b, some d, e) => @Zig.finiteErrIsErrAtW b d Value e a q\n',
+                                    '  | some (b, some _, e) => @Zig.errIsErrAtW b Value e a q\n',
+                                    'err.ptr.iserr.outside'),
+    'err-ptr-code-any-error': one(
+        '  | some (b, some d, e) => do pure (.errName (← @Zig.finiteErrCodeAtW b d Value e a q))\n',
+        '  | some (b, some _, e) => do pure (.errName (← @Zig.errCodeAtW b Value e a q))\n',
+        'err.ptr.code.outside'),
+    'err-ptr-payload-set-keeps-code': one('    if set then @Zig.errSetOkW b Value e a q else',
+                                          '    if false && set then @Zig.errSetOkW b Value e a q else',
+                                          'err.ptr.payload.set'),
+    'opt-err-null-inverted': one('  | some (b, d) => Zig.optionalErrorIsSomeW b d a q\n',
+                                 '  | some (b, d) => do pure (!(← Zig.optionalErrorIsSomeW b d a q))\n',
+                                 'mem.opterr.isnull mem.opterr.isnull.some'),
+    'opt-err-set-flagged': one('  if (optErrIn? f o).isSome then pure q\n', '  if false then pure q\n',
+                               'mem.opterr.set'),
+    'cell-error-any-name': one('  | .errorSet names, .errName n => names.all (·.contains n)\n',
+                               '  | .errorSet _, .errName _ => true\n', 'mem.errset.cell.type'),
     # Vectors: the lanes, the vector arms, vectors in memory and item pointers into them.
     'vec-lanes-reversed': one(
         '      pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))',

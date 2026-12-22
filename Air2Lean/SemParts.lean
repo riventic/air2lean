@@ -109,6 +109,32 @@ theorem noFrag_leBytes (o : Zig.ByteOrder) (w : Nat) {a : Array Zig.Byte} (ha : 
   · exact ha
   · exact noFrag_append (noFrag_reverse (noFrag_extract ha _ _)) (noFrag_extract ha _ _)
 
+/-- A stored error code holds no pointer. -/
+theorem noFrag_errBytesW (b : Nat) (n : Option Zig.ErrName) :
+    noFrag (Zig.errBytesW b n) = true := by
+  refine noFrag_padTo ?_ _
+  rw [noFrag_iff]
+  intro x hx
+  cases n with
+  | none => rw [(Array.mem_replicate.1 hx).2]; rfl
+  | some e =>
+    obtain ⟨i, rfl⟩ := Array.mem_ofFn.1 hx
+    split <;> rfl
+
+theorem noFrag_errorEncW (b : Nat) (d : Zig.ErrorDomain) (n : Zig.ErrName) :
+    noFrag ((Zig.errorEncW b d).encode n) = true := by
+  change noFrag (if d.names.contains n then Zig.errBytesW b (some n)
+    else Array.replicate (Zig.errCodeSize b) .undef) = true
+  split
+  · exact noFrag_errBytesW b _
+  · exact noFrag_replicate_undef _
+
+theorem noFrag_optionalErrorEncW (b : Nat) (d : Zig.ErrorDomain) (n : Option Zig.ErrName) :
+    noFrag ((Zig.optionalErrorEncW b d).encode n) = true := by
+  cases n with
+  | none => exact noFrag_errBytesW b none
+  | some e => exact noFrag_errorEncW b d e
+
 theorem noFrag_flatten {as : Array (Array Zig.Byte)} (h : ∀ a ∈ as, noFrag a = true) :
     noFrag as.flatten = true := by
   rw [noFrag_iff]
@@ -163,6 +189,9 @@ structure PartWise (P : Value → Prop) : Prop where
   void : P .void
   optNone : P .optNone
   optSome : ∀ v, P v → P (.optSome v)
+  errName : ∀ n, P (.errName n)
+  errErr : ∀ n, P (.errErr n)
+  errOk : ∀ v, P v → P (.errOk v)
   nil : P .aggNil
   cons : ∀ a b, P (.aggCons a b) ↔ P a ∧ P b
   bytes : ∀ bs, noFrag bs = true → P (.bytes bs)
@@ -238,6 +267,16 @@ theorem constAgg_run (f : Func) :
       · exact .inl ((Result.bind_run _ _).1 h)
       · exact .inr ⟨.optSome w, ((Result.bind_run _ _).2 w h).trans rfl⟩
     · exact .inl rfl
+  | .err t n => by
+    simp only [constAgg]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | .errUnionErr t n => by
+    simp only [constAgg]; split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+  | .errUnionOk t v => by
+    simp only [constAgg]; split
+    · rcases constAgg_run f v with h | ⟨w, h⟩
+      · exact .inl ((Result.bind_run _ _).1 h)
+      · exact .inr ⟨.errOk w, ((Result.bind_run _ _).2 w h).trans rfl⟩
+    · exact .inl rfl
   | .agg t ⟨elems⟩ => by
     simp only [constAgg]; split
     · rcases constAggs_run f elems with h | ⟨ws, h⟩
@@ -254,7 +293,7 @@ theorem constAgg_run (f : Func) :
     · rcases constAgg_run f v with h | ⟨w, h⟩
       · exact .inl ((Result.bind_run _ _).1 h)
       · rw [(Result.bind_run _ _).2 w h]; exact rawInit_run f t idx w
-  | .inst .. | .undef .. | .func .. | .err .. | .errUnionErr .. | .errUnionOk ..
+  | .inst .. | .undef .. | .func ..
   | .ptrConst .. | .ptrNull .. | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => by simp only [constAgg]; exact .inl rfl
 
@@ -446,6 +485,40 @@ theorem decodes_optionWith {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} 
     intro a ha; cases ha; exact he bs _ hbs hb
   · cases h
   · cases h
+
+/-- A decoded error union holds an error or a payload that its payload dictionary decodes. -/
+theorem decodes_errorUnionWithW {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → P a) (b : Nat) :
+    ∀ bs r, BytesIn R bs → ((Zig.Enc.errorUnionWithW b e).decode bs).run = some (.ok r) →
+      ∀ a, r = .ok a → P a := by
+  intro bs r hbs hr
+  have hr' : (Zig.errOfBytesW b (bs.extract (Zig.errUnionOffsetsW b e.size e.align).1
+        ((Zig.errUnionOffsetsW b e.size e.align).1 + Zig.errCodeSize b)) >>= fun o => (match o with
+      | none => .ok <$> e.decode (bs.extract (Zig.errUnionOffsetsW b e.size e.align).2
+          ((Zig.errUnionOffsetsW b e.size e.align).2 + e.size))
+      | some n => pure (.error n) : Zig.Result (Except Zig.ErrName α))).run = some (.ok r) := hr
+  obtain ⟨o, _, hr'⟩ := Result.bind_ok hr'
+  cases o with
+  | none =>
+    obtain ⟨v, hv, rfl⟩ := Result.map_ok_inv hr'
+    intro a ha; cases ha; exact he _ _ (hbs.extract _ _) hv
+  | some n => cases hr'; intro a ha; cases ha
+
+/-- The declared set only adds a check of the error. -/
+theorem decodes_errorUnionEncW {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
+    {b : Nat} {d : Zig.ErrorDomain}
+    (he : ∀ bs r, BytesIn R bs → ((Zig.Enc.errorUnionWithW b e).decode bs).run = some (.ok r) →
+      ∀ a, r = .ok a → P a) :
+    ∀ bs r, BytesIn R bs → ((Zig.errorUnionEncW b d e).decode bs).run = some (.ok r) →
+      ∀ a, r = .ok a → P a := by
+  intro bs r hbs hr a ha
+  subst ha
+  obtain ⟨w, hw, hr⟩ := Result.bind_ok (x := (Zig.Enc.errorUnionWithW b e).decode bs) hr
+  cases w with
+  | ok v => cases hr; exact he bs _ hbs hw _ rfl
+  | error n =>
+    dsimp only at hr
+    split at hr <;> cases hr
 
 /-- A decoded array holds items that its item dictionary decodes. -/
 theorem decodes_vectorWith {α : Type} {R : Zig.Ptr → Prop} {P : α → Prop} {e : Zig.Enc α}
@@ -835,6 +908,14 @@ theorem constAgg_ok (f : Func) :
     simp only [Sem.constAgg] at hr; split at hr
     · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.optSome _ (constAgg_ok f v a ha)
     · cases hr
+  | .err t n, r, hr => by
+    simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.errName _
+  | .errUnionErr t n, r, hr => by
+    simp only [Sem.constAgg] at hr; split at hr <;> cases hr; exact h.errErr _
+  | .errUnionOk t v, r, hr => by
+    simp only [Sem.constAgg] at hr; split at hr
+    · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr; cases hr; exact h.errOk _ (constAgg_ok f v a ha)
+    · cases hr
   | .agg t ⟨elems⟩, r, hr => by
     simp only [Sem.constAgg] at hr; split at hr
     · obtain ⟨vs, hvs, hr⟩ := Result.bind_ok hr; cases hr
@@ -849,8 +930,7 @@ theorem constAgg_ok (f : Func) :
       · cases hr
     · obtain ⟨a, ha, hr⟩ := Result.bind_ok hr
       exact h.init _ _ _ _ _ (constAgg_ok f v a ha) hr
-  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr | .err .., r, hr
-  | .errUnionErr .., r, hr | .errUnionOk .., r, hr
+  | .inst .., r, hr | .undef .., r, hr | .func .., r, hr
   | .ptrConst .., r, hr | .ptrNull .., r, hr | .ptrOther .., r, hr | .ptrInt .., r, hr
   | .sliceConst .., r, hr => by simp only [Sem.constAgg] at hr; cases hr
 
@@ -944,6 +1024,34 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
          cases o with
          | none => exact h.optNone
          | some a => exact h.optSome a (ho a rfl))
+    | (obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+       exact decodes_encVia_of _ _ _ fun o => by
+         cases o with
+         | none => exact h.optNone
+         | some n => exact h.optSome _ (h.errName n))
+
+/-- An error union's dictionary (`errUnionEncOf`) decodes an error or what the payload's
+dictionary `e0` decodes. -/
+theorem decodes_errUnionEncOf {R : Zig.Ptr → Prop} {f : Func} {t s : TyId}
+    {e0 : Option (Zig.Enc Value)} {e : Zig.Enc Value} (he : errUnionEncOf f t s e0 = some e)
+    (he0 : ∀ e', e0 = some e' → ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v) :
+    ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
+  unfold errUnionEncOf at he
+  split at he
+  · next b d e' _ =>
+    split at he
+    · cases he
+      unfold errUnionEnc
+      refine decodes_encVia (Q := fun r => ∀ v, r = .ok v → P v) ?_ _ _ fun r hr => by
+        cases r with
+        | ok v => exact h.errOk v (hr v rfl)
+        | error n => exact h.errErr n
+      have hbase := decodes_errorUnionWithW (R := R) (he0 _ rfl) b
+      cases d with
+      | none => exact hbase
+      | some d => exact decodes_errorUnionEncW hbase
+    · cases he
+  · cases he
 
 /-- A decoded vector is the aggregate of its decoded lanes, each made by `inj`. -/
 theorem decodes_vecEnc {R : Zig.Ptr → Prop} {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : α → Value)
@@ -1034,7 +1142,60 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
         cases hv
         exact hb size bs hbs
       · cases he
+    -- An error set and an error union.
+    · unfold errSetEncOf at he
+      repeat' split at he
+      all_goals first
+        | (cases he; done)
+        | (cases he; exact decodes_encVia_of _ _ _ h.errName)
+    · exact h.decodes_errUnionEncOf he fun e' he' => ih _ _ he'
     · cases he
+
+/-- The value of a type without bits has `P`: it is made of integers and `void`. -/
+theorem unitVal_ok (f : Func) : ∀ n t v, unitVal? f n t = some v → P v := by
+  intro n
+  induction n with
+  | zero => intro t v hv; cases hv
+  | succ n ih =>
+    intro t v hv
+    have hitems : ∀ (len : Nat) (c : TyId),
+        (if len == 0 then some Value.aggNil
+          else (unitVal? f n c).map fun v => .ofList (List.replicate len v)) = some v → P v := by
+      intro len c hv
+      split at hv
+      · cases hv; exact h.nil
+      · obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 hv
+        refine (h.ofList _).2 fun x hx => ?_
+        rw [List.eq_of_mem_replicate hx]; exact ih _ _ hw
+    have hfields : ∀ {α : Type} (l : List α) (g : α → TyId),
+        (l.mapM fun a => unitVal? f n (g a)).map Value.ofList = some v → P v := by
+      intro α l g hv
+      obtain ⟨vs, hvs, rfl⟩ := Option.map_eq_some_iff.1 hv
+      refine (h.ofList _).2 fun x hx => ?_
+      obtain ⟨_, _, ha⟩ := Option.mapM_mem _ _ _ hvs x hx
+      exact ih _ _ ha
+    simp only [unitVal?] at hv
+    split at hv
+    · cases hv; exact h.void
+    · cases hv; exact h.int _ _ _
+    · split at hv
+      · split at hv <;> cases hv; exact h.int _ _ _
+      · cases hv
+    · exact hitems _ _ hv
+    · exact hitems _ _ hv
+    · split at hv
+      · cases hv
+      · exact hfields _ _ hv
+    · exact hfields _ id hv
+    · cases hv
+
+/-- The result of a `ret_load` whose pointee has no bits has `P`. -/
+theorem retUnit_ok {f : Func} {o : Option TyId} {v : Value} (hv : o.bind (retUnit? f) = some v) :
+    P v := by
+  obtain ⟨t, _, hv⟩ := Option.bind_eq_some_iff.1 hv
+  unfold retUnit? at hv
+  repeat' split at hv
+  all_goals first | exact h.unitVal_ok _ _ _ _ hv | cases hv
 
 /-- A value loaded through `loadEnc` has `P`, when pointers and slices whose pointers have `R`
 have it and the pointer bytes of `p`'s block are of pointers with `R`. -/
@@ -1090,5 +1251,118 @@ theorem rawFieldVal_ok {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
       · cases hr
 
 end PartWise
+
+/-! ## A type without bits has one value -/
+
+theorem Value.eq_ofList {w : Value} : ∀ {vs : List Value}, w.items? = some vs → w = .ofList vs := by
+  induction w with
+  | aggNil => intro vs hv; cases hv; rfl
+  | aggCons a t _ iht =>
+    intro vs hv
+    simp only [Value.items?, Option.map_eq_map, Option.map_eq_some_iff] at hv
+    obtain ⟨ts, hts, rfl⟩ := hv
+    rw [Value.ofList, ← iht hts]
+  | _ => intro vs hv; simp [Value.items?] at hv
+
+theorem Value.hasCount_items {w : Value} {n : Nat} (h : w.hasCount n = true) :
+    ∃ vs, w.items? = some vs ∧ vs.length = n := by
+  simp only [Value.hasCount, beq_iff_eq, Option.map_eq_some_iff] at h
+  exact h
+
+/-- The items that each step of a `mapM` in `Option` determines are its results. -/
+theorem Option.mapM_unique {α β : Type} (g : α → Option β) (p : α → β → Bool)
+    (hg : ∀ a b, g a = some b → ∀ x, p a x = true → x = b) :
+    ∀ (l : List α) (rs xs : List β), l.mapM g = some rs → xs.length = l.length →
+      ((l.zip xs).all fun (a, x) => p a x) = true → xs = rs
+  | [], rs, xs, hr, hl, _ => by
+    simp only [List.mapM_nil] at hr; cases hr
+    exact List.length_eq_zero_iff.1 hl
+  | a :: l, rs, [], _, hl, _ => by cases hl
+  | a :: l, rs, x :: xs, hr, hl, hp => by
+    simp only [List.mapM_cons] at hr
+    obtain ⟨b, hb, hr⟩ := Option.bind_eq_some_iff.1 hr
+    obtain ⟨bs, hbs, hr⟩ := Option.bind_eq_some_iff.1 hr
+    cases hr
+    simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at hp
+    rw [hg a b hb x hp.1, Option.mapM_unique g p hg l bs xs hbs (by simpa using hl) hp.2]
+
+/-- **`unitVal?` is the value of a type without bits**: a value of the type (`valOkIn`, at any
+nesting) is that one. A `ret_load` that returns it (`retUnit?`) loses nothing. -/
+theorem unitVal?_unique (f : Func) : ∀ n t v, unitVal? f n t = some v →
+    ∀ m w, valOkIn f m t w = true → w = v := by
+  intro n
+  induction n with
+  | zero => intro t v hv; cases hv
+  | succ n ih =>
+    intro t v hv m w hw
+    cases m with
+    | zero => cases hw
+    | succ m =>
+      have hitems : ∀ (len : Nat) (c : TyId),
+          (if len == 0 then some Value.aggNil
+            else (unitVal? f n c).map fun v => .ofList (List.replicate len v)) = some v →
+          w.hasCount len = true → ((w.items?.getD []).all fun x => valOkIn f m c x) = true →
+          w = v := by
+        intro len c hv hc ha
+        obtain ⟨vs, hvs, hlen⟩ := Value.hasCount_items hc
+        rw [Value.eq_ofList hvs]
+        rw [hvs, Option.getD_some, List.all_eq_true] at ha
+        split at hv
+        · next h0 =>
+          cases hv
+          rw [List.length_eq_zero_iff.1 (hlen.trans (beq_iff_eq.1 h0))]; rfl
+        · obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hv
+          rw [List.eq_replicate_iff.2 ⟨hlen, fun y hy => ih _ _ hx _ _ (ha y hy)⟩]
+      have hfields : ∀ {α : Type} (l : List α) (g : α → TyId),
+          (l.mapM fun a => unitVal? f n (g a)).map Value.ofList = some v →
+          w.hasCount l.length = true →
+          ((l.zip (w.items?.getD [])).all fun (a, x) => valOkIn f m (g a) x) = true → w = v := by
+        intro α l g hv hc ha
+        obtain ⟨vs, hvs, hlen⟩ := Value.hasCount_items hc
+        obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.1 hv
+        rw [hvs, Option.getD_some] at ha
+        rw [Value.eq_ofList hvs, Option.mapM_unique _ (fun a x => valOkIn f m (g a) x)
+          (fun a b hb x hx => ih _ _ hb _ _ hx) l rs vs hrs hlen ha]
+      have hint : ∀ s, valOk (.int s 0) w = true → w = .int s 0 0 := by
+        intro s hs
+        cases w <;> simp only [valOk, Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at hs
+        obtain ⟨rfl, rfl⟩ := hs
+        congr 1
+        exact BitVec.eq_of_toNat_eq (by omega)
+      simp only [unitVal?] at hv
+      split at hv
+      · next ht =>
+        cases hv
+        simp only [valOkIn, ht] at hw
+        cases w <;> simp_all [valOk]
+      · next ht =>
+        cases hv
+        simp only [valOkIn, ht] at hw
+        exact hint _ hw
+      · next ht =>
+        simp only [valOkIn, ht, Bool.and_eq_true] at hw
+        split at hv
+        · next ht' =>
+          split at hv <;> cases hv
+          rw [ht', Option.any_some] at hw
+          exact hint _ hw.1
+        · cases hv
+      · next ht =>
+        simp only [valOkIn, ht, Bool.and_eq_true] at hw
+        exact hitems _ _ hv hw.1 hw.2
+      · next ht =>
+        simp only [valOkIn, ht, Bool.and_eq_true] at hw
+        exact hitems _ _ hv hw.1.2 hw.2
+      · next fields ht =>
+        split at hv
+        · cases hv
+        · next hl =>
+          simp only [valOkIn, ht, hl, Bool.false_eq_true, ite_false, Bool.and_eq_true] at hw
+          exact hfields fields.toList (fun ft => ft.2) hv
+            (by rw [Array.length_toList]; exact hw.1) hw.2
+      · next fields ht =>
+        simp only [valOkIn, ht, Bool.and_eq_true] at hw
+        exact hfields fields.toList id hv (by rw [Array.length_toList]; exact hw.1) hw.2
+      · cases hv
 
 end Air2Lean.Sem
