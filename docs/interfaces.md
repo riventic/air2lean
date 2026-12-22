@@ -99,13 +99,17 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Interfaces/KindsPadExtSpec.lean` and `Interfaces/KindsPadLooseSpec.lean` (integers with
   padding bits, `u7`, `u24`, `i48`: one statement per padding encoding, the sentinel being the
   version's bytes of it; Zig 0.17.1 stores the padding extended, older versions leave it
-  undefined, and both are checked against native runs) and
+  undefined, and both are checked against native runs),
+  `Interfaces/ScalarsSpec.lean` (`f80`, a packed struct and a non-exhaustive enum),
   `Interfaces/GrowSpec.lean`
   (`realloc`, `remap` and the in-place `resize` of the sentinel slice itself, Zig 0.17.1; all
-  four entries are the environment's there) and `Interfaces/RawSpec.lean` (a client of
+  four entries are the environment's there; `Interfaces/GrowNeg.lean` refutes the same statements
+  over Zig 0.15.2 and 0.14.1, whose std passes a shorter memory than the grant) and `Interfaces/RawSpec.lean` (a client of
   `rawAlloc`, `rawResize`, `rawRemap`, `rawFree` and the in-place `resize`, whose premises are
-  the contract's preconditions; `Interfaces/RawNeg.lean` checks that a call outside them has no
-  proof). The sentinel statements and
+  the contract's preconditions; `Interfaces/RawNeg.lean` refutes each statement
+  without one of them). A refutation takes one allocator that meets the contract and answers every
+  other call with `.illegal` (`CAllocSpec.strict`, `CAllocSpec.sink`,
+  `ZigLean/Sep/Full/AllocStrict.lean`), and runs the client on it from the program's start. The sentinel statements and
   the theorems of `append`, `resize` and the copy are
   generic (`ZigLean/Sep/Full/SentinelBuf.lean`: every item size, alignment and sentinel bytes);
   the copies of the generated code are instances that supply the
@@ -252,8 +256,8 @@ case (`Lists.OpenContracts.V…/H_6c696e7578.Linked`, in `Proofs/Lists/LinkedCas
 `BoundedCases.lean`) by `scripts/gen-integrity.py write-instances` and required for every case by
 `scripts/gen-integrity.py instances`. There `fsym` walks the case's own code from the invariants
 generated from it (`Proofs/Lists/OpenInv/V…/H_6c696e7578.lean`). `AllocNode`, `Alloc` and
-`Client` have case theorems in the same way over the translations of the cases that claim the
-allocator proofs, 0.15.2 to 0.17.1 (`AllocNodeCases.lean`, `AllocCases.lean`, `ClientCases.lean`,
+`Client` have case theorems in the same way over the translations of the cases
+(`AllocNodeCases.lean`, `AllocCases.lean`, `ClientCases.lean`,
 namespaces `Lists.OpenContracts.V…/H_6c696e7578.Alloc` and `.Client`): their translation-free
 parts, with the lemmas that turn the walks of `destroy`, `push` and `freeAll` into their contracts,
 are stated once for every program (`Proofs/Lists/Grants.lean`), the client once over any `push`,
@@ -268,30 +272,16 @@ translation) per case (`ContainerCases.lean`); the two clients of
 instantiated to the public instances and to every case's. `tests/roadmap/interfaces/check.sh`
 builds them all:
 
-| Zig | `Linked`, `Bounded` (no allocator) | `Alloc` (`push`, `freeAll`) | `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`) | `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two clients) |
-|---|---|---|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | case theorems | case theorems | case theorems | case theorems |
-| 0.14.1 | case theorems | not claimed | not claimed | not claimed (needs `Append`) |
+* `Linked`, `Bounded` (no allocator);
+* `Alloc` (`push`, `freeAll`) and `Client`;
+* `Append`, `Policy` (`append_spec`, M03's `appendEach_spec`);
+* `Container` and `container-contracts/Clients.lean` (P04's `SeqImpl`, its two instances and two
+  clients).
 
-Zig 0.14.1 is not claimed for the allocator proofs, for two reasons found by building them
-(Lean 4.34.0, the public text over the 0.14.1 translation):
-
-* **`Append` and `Policy` name functions that 0.14.1 does not have.** 0.14.1's std calls the list
-  type `ArrayListAlignedUnmanaged`; 0.15 renamed it to `array_list.Aligned`. The translation's
-  functions are `array_list_ArrayListAlignedUnmanaged_u32_null_append` and so on, and the proof
-  text names `array_list_Aligned_u32_null_append`. One text cannot name both, so these proofs
-  over 0.14.1 would be a second text. `check.sh` pins the two names.
-* **`Alloc` passes Lean's default recursion depth in three theorems** (`create_spec`,
-  `push_grant`, `push_spec`: "maximum recursion depth has been reached" at their `fsym` walks).
-  0.14.1's `mem.Allocator.allocBytesWithAlignment` computes the alignment argument of the vtable
-  call at run time (`Zig.callRC (mem_Alignment_fromByteUnits (8 : BitVec 64))`: a power-of-two
-  check, an assertion, `@ctz` and an enum conversion), where 0.15.2 and later pass the constant
-  `mem_Alignment.«8»`. The walk has to evaluate that call. With `-DmaxRecDepth=8192` the unchanged
-  file elaborates over the 0.14.1 translation, so this is a budget, not a missing rule: the
-  theorems of the free path, whose code has the same call in every version, already carry
-  `set_option maxRecDepth 20000`. Giving the three theorems that option would make `Alloc` build
-  over 0.14.1; it is not done here because `Append` and `Policy` stay out of reach for the first
-  reason.
+The case theorems cover Zig 0.17.1, 0.16.0, 0.15.2 and 0.14.1. Where a version's std names the same
+code differently, the generator renames the public text through a fixed table (`STD_NAMES` in
+`scripts/gen-integrity.py`: 0.14.1's `ArrayListAlignedUnmanaged` is `array_list.Aligned` since 0.15)
+and Lean checks the renamed proof over that version's code.
 
 The translated allocators themselves (`--allocator-model translated` down to `posix.mmap`) need
 Zig 0.16.0 or 0.17.1 ([allocator-model.md](allocator-model.md)); the proofs above take the

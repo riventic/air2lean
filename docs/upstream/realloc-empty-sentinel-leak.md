@@ -75,8 +75,7 @@ t.zig:5:28: ... in test.realloc of a sentinel slice (test)
 ```
 
 (both versions; the test runner then crashes while it prints the trace). So the calls are a std
-bug on those versions, and the translator-side consequence is that they have no proof from
-`CAllocSpec`, whose `remap`, `resize` and `free` ask for the memory at the grant's length:
-`tests/roadmap/interfaces/check.sh` pins that the 0.17.1 proofs stop at that precondition over
-the 0.15.2 and 0.14.1 translations. A client on those versions reallocates the absorbed
+bug on those versions, outside `CAllocSpec`, whose `remap`, `resize` and `free` ask for the memory at the
+grant's length: `tests/roadmap/interfaces/Interfaces/GrowNeg.lean` refutes the statements proved
+for 0.17.1 over the 0.15.2 and 0.14.1 translations, with an allocator that meets the contract. A client on those versions reallocates the absorbed
 `len + 1`-item buffer (`tests/roadmap/interfaces/wide.zig`), which is proved on every version.

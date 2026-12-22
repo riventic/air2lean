@@ -6193,6 +6193,12 @@
     "tests/roadmap/libm-contract/LibmClient/V0_16_0/X64/Proofs.lean": {"labels": ["libm-contract@open"], "correspondence": "model"},
     "tests/roadmap/libm-contract/LibmClient/V0_14_1/Musl/Proofs.lean": {"labels": ["libm-contract@open"], "correspondence": "model"},
     "tests/roadmap/libm-contract/LibmClient/V0_15_2/Macos/Proofs.lean": {"labels": ["libm-contract@open"], "correspondence": "model"},
-    "tests/roadmap/libm-contract/LibmClient/V0_17_1/X64/Proofs.lean": {"labels": ["libm-contract@open"], "correspondence": "model"}
+    "tests/roadmap/libm-contract/LibmClient/V0_17_1/X64/Proofs.lean": {"labels": ["libm-contract@open"], "correspondence": "model"},
+    "tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean": {
+      "labels": [
+        "ieee"
+      ],
+      "correspondence": "model"
+    }
   }
 }

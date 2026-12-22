@@ -41,10 +41,10 @@ history (M0–T5) as historical scope; current open work is the register below.
 
 | Zig | Default | Status | Translator | Exporter pin | Coverage inventory | CI |
 |---|---|---|---|---|---|---|
-| 0.17.1 | yes | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | `coverage/0.17.1.json` | full job (pipeline, diff test, proofs) |
-| 0.16.0 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | `coverage/0.16.0.json` | full job (pipeline, diff test, proofs); 5 mutation shards |
-| 0.15.2 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | `coverage/0.15.2.json` | full job (pipeline, diff test, proofs) |
-| 0.14.1 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | `coverage/0.14.1.json` | restricted job (pipeline, diff test, proofs on the listed examples) |
+| 0.17.1 | yes | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | missing | full job (pipeline, diff test, proofs) |
+| 0.16.0 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | missing | full job (pipeline, diff test, proofs); 5 mutation shards |
+| 0.15.2 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | missing | full job (pipeline, diff test, proofs) |
+| 0.14.1 | no | qualified | `ZigVersion.all` | `zig-patch/versions.toml` | missing | restricted job (pipeline, diff test, proofs on the listed examples) |
 
 ## Examples by version
 
@@ -76,23 +76,23 @@ From `examples/*/zig-versions` through `scripts/example-selection.sh` (x86_64). 
 
 Counts from `coverage/<version>.json` (`scripts/coverage.py`). This is a source inventory: it records no compiler execution, proof checking or support qualification ([docs/coverage.md](coverage.md)).
 
-| Zig | AIR tags | `emitted-unqualified` | `erased-at-emission` | `rejected-compiler-state-or-effect` | `rejected-exporter-unsupported` | `rejected-fast-math` | `resolved-in-canon` | `unreachable-at-export` | Type tags | Intern keys | Pointer bases | Model boundaries | Rejected model calls |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| 0.17.1 | 224 | 170 | 5 | 8 | 15 | 20 | 3 | 3 | 25 | 34 | 9 | 26 | `Io.Batch.awaitAsync`, `Io.Batch.awaitConcurrent`, `Io.Batch.cancel`, `Io.Select.async`, `Io.Select.await`, `Io.Select.cancel`, `Io.Select.cancelDiscard`, `Io.Select.concurrent`, `Io.concurrent`, `Io.futexWaitTimeout`, `Io.operate`, `Io.operateTimeout`, `Io.recancel`, `Io.sleep`, `Io.swapCancelProtection`, `Thread.spinLoopHint` |
-| 0.16.0 | 214 | 163 | 5 | 6 | 15 | 19 | 3 | 3 | 24 | 33 | 9 | 26 | `Io.Batch.awaitAsync`, `Io.Batch.awaitConcurrent`, `Io.Batch.cancel`, `Io.Select.async`, `Io.Select.await`, `Io.Select.cancel`, `Io.Select.cancelDiscard`, `Io.Select.concurrent`, `Io.concurrent`, `Io.futexWaitTimeout`, `Io.operate`, `Io.operateTimeout`, `Io.recancel`, `Io.sleep`, `Io.swapCancelProtection`, `Thread.spinLoopHint` |
-| 0.15.2 | 212 | 164 | 5 | 3 | 15 | 19 | 3 | 3 | 24 | 34 | 9 | 26 | `Io.Batch.awaitAsync`, `Io.Batch.awaitConcurrent`, `Io.Batch.cancel`, `Io.Select.async`, `Io.Select.await`, `Io.Select.cancel`, `Io.Select.cancelDiscard`, `Io.Select.concurrent`, `Io.concurrent`, `Io.futexWaitTimeout`, `Io.operate`, `Io.operateTimeout`, `Io.recancel`, `Io.sleep`, `Io.swapCancelProtection`, `Thread.spinLoopHint` |
-| 0.14.1 | 207 | 160 | 5 | 2 | 15 | 19 | 3 | 3 | 24 | 34 | 9 | 26 | `Io.Batch.awaitAsync`, `Io.Batch.awaitConcurrent`, `Io.Batch.cancel`, `Io.Select.async`, `Io.Select.await`, `Io.Select.cancel`, `Io.Select.cancelDiscard`, `Io.Select.concurrent`, `Io.concurrent`, `Io.futexWaitTimeout`, `Io.operate`, `Io.operateTimeout`, `Io.recancel`, `Io.sleep`, `Io.swapCancelProtection`, `Thread.spinLoopHint` |
+| Zig | AIR tags |  | Type tags | Intern keys | Pointer bases | Model boundaries | Rejected model calls |
+|---|---:|---:|---:|---:|---:|---|
+| 0.17.1 | missing | | | | | |
+| 0.16.0 | missing | | | | | |
+| 0.15.2 | missing | | | | | |
+| 0.14.1 | missing | | | | | |
 
 ## Requirement register
 
-From [ROADMAP.md](../ROADMAP.md): 90 requirements, 57 complete, 25 partial, 2 open, 6 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
+From [ROADMAP.md](../ROADMAP.md): 90 requirements, 59 complete, 23 partial, 2 open, 6 research. Only `complete` rows are finished; every other ID is current open work (acceptance in [remaining-acceptance.md](../remaining-acceptance.md)). A bounded merged slice does not complete a requirement.
 
 | Area | Complete | Partial | Open | Research |
 |---|---|---|---|---|
 | T: Targets and profiles | T01 | T02, T03, T04, T06 | — | T05 |
 | L: Language and representation | L01, L02, L03, L05, L06, L10, L11, L12, L13, L14 | L04, L07, L08, L09 | — | — |
 | C: Concurrency | C01, C02, C03, C04, C05, C06, C09, C11, C12 | C07, C08, C14 | — | C10, C13 |
-| M: Memory and allocation | M05, M06 | M01, M02, M03, M04 | — | — |
+| M: Memory and allocation | M03, M04, M05, M06 | M01, M02 | — | — |
 | F: Floats | F01, F04, F05, F06 | F02 | — | F03 |
 | A: Inline assembly | A01, A03 | A02 | — | — |
 | E: External boundaries | E01, E02, E04 | E03 | — | — |

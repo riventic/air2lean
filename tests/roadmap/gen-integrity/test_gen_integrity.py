@@ -708,6 +708,23 @@ class CaseInstanceTests(unittest.TestCase):
                     self.assertRaisesRegex(ValueError, "no Lists Open case for Zig 0.13.0"):
                 gi.case_instances()
 
+    def test_a_versions_own_std_names_are_renamed(self):
+        def translation(name, *names):
+            return gi.Translation(gi.ROOT / name, set(names), {}, {})
+
+        source = translation("New", "list_Aligned", "list_Aligned_append", "list_AlignedOther")
+        target = translation("Old", "list_ArrayListAligned", "list_ArrayListAligned_append",
+                             "list_ArrayListAlignedOther")
+        std = {"list_Aligned": "list_ArrayListAligned"}
+        self.assertEqual(gi.derive_names("(list_Aligned_append : list_Aligned)", source, target, "case", std),
+                         "(list_ArrayListAligned_append : list_ArrayListAligned)")
+        # Without the table, for a name that only starts like one of it, and when the target lacks
+        # the renamed one too: an error, never a guess.
+        for block, names in (("list_Aligned_append", {}), ("list_AlignedOther", std),
+                             ("list_Aligned_append", {"list_Aligned": "list_Gone"})):
+            with self.subTest(block=block, names=names), self.assertRaisesRegex(ValueError, "Old has no"):
+                gi.derive_names(block, source, target, "case", names)
+
     def test_mutex_clients_require_every_namespace(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(gi, "ROOT", Path(tmp)), \
                 mock.patch.object(gi, "INSTANCE_NAMES", {"Mutex": {}}), \

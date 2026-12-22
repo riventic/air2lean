@@ -201,6 +201,10 @@ FIXTURES = [
      ["--namespace", "Interfaces.Kinds", "--prefix", "kinds.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
       "--allocator-model", "translated", "--name-bool-enc"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Scalars.lean", "tests/roadmap/interfaces/air/0.17.1/scalars",
+     ["--namespace", "Interfaces.Scalars", "--prefix", "scalars.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Grow.lean", "tests/roadmap/interfaces/air/0.17.1/grow",
      ["--namespace", "Interfaces.Grow", "--prefix", "grow.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
@@ -1344,23 +1348,37 @@ class InstanceJob:
     public_names: dict = dataclasses.field(default_factory=dict)
     # Per case-owned variant source, its public block and the fields it owns (`CASE_VARIANTS`).
     variants: dict = dataclasses.field(default_factory=dict)
+    # Per version component of a case namespace (`V0_14_1`), std's other names (`STD_NAMES`).
+    std_names: dict = dataclasses.field(default_factory=dict)
 
 
 # The Open interface families (`open_profiles`) whose case files derive their instances from the
 # public module unchanged: by family, the namespace word of its case theorems (`case_api`) and,
 # per module, the suffix of its namespace in each case and the Zig versions without that API.
-# Every other Open case is required, and each version named must have an Open case. Zig 0.14.1's
-# std names the list `ArrayListAlignedUnmanaged` (tests/roadmap/interfaces/check.sh pins it), so
-# it has no case of Append or Policy; nor of AllocNode, Alloc or Client: its translation does not
-# claim the allocator proofs (docs/interfaces.md; AllocInv's case invariants likewise,
-# scripts/invgen.py OPEN_CASES).
+# Every other Open case is required, and each version named must have an Open case.
 OPEN_INSTANCES = {"lists": ("OpenContracts", {"Linked": (".Linked", ()), "Bounded": (".Linked", ()),
-                                              "AllocNode": (".Alloc", ("0.14.1",)),
-                                              "Alloc": (".Alloc", ("0.14.1",)),
-                                              "Client": (".Client", ("0.14.1",)),
-                                              "Append": (".Append", ("0.14.1",)),
-                                              "Policy": (".Append", ("0.14.1",)),
-                                              "Container": (".Container", ("0.14.1",))})}
+                                              "AllocNode": (".Alloc", ()),
+                                              "Alloc": (".Alloc", ()),
+                                              "Client": (".Client", ()),
+                                              "Append": (".Append", ()),
+                                              "Policy": (".Append", ()),
+                                              "Container": (".Container", ())})}
+
+# What a version's std names differently from the public translation's, by family and version: the
+# generated name (or its part before `_` or `.`) in the public translation and in that version's.
+# `derive_names` renames a name only through this table and only onto a name that the target has;
+# Lean checks the renamed proof over the target's code. Zig 0.15 renamed `ArrayListAlignedUnmanaged`
+# to `array_list.Aligned` and gave `alignedAlloc` an `?Alignment` parameter (its instance's hash).
+STD_NAMES = {"lists": {"0.14.1": {
+    "array_list_Aligned_u32_null": "array_list_ArrayListAlignedUnmanaged_u32_null",
+    "mem_Allocator_alignedAlloc__anon_0b20c0554625": "mem_Allocator_alignedAlloc__anon_867b1b77a8ed",
+}}}
+
+
+def std_name(name, std_names):
+    """`name` as a version's std spells it (`std_names`: `STD_NAMES` of that version), else `name`."""
+    return next((new + name[len(old):] for old, new in std_names.items()
+                 if re.fullmatch(re.escape(old) + r"(?:[_.].*)?", name)), name)
 
 
 def instance_jobs():
@@ -1413,7 +1431,9 @@ def instance_jobs():
                 raise ValueError(f"Proofs/{name}/{module}Cases.lean: no {name} Open case for Zig {', '.join(unknown)}")
             jobs.append(InstanceJob(ROOT / "Proofs" / name, module, {}, True, name, contracts, "Open",
                                     {ns + suffix: gen for ns, (version, gen) in cases.items()
-                                     if version not in without}))
+                                     if version not in without},
+                                    std_names={"V" + version.replace(".", "_"): names
+                                               for version, names in STD_NAMES.get(family, {}).items()}))
     return jobs
 
 
@@ -1467,10 +1487,10 @@ def translation_file(namespace):
     return path if path.is_file() else None
 
 
-def derive_names(block, source, target, where):
+def derive_names(block, source, target, where, std_names={}):
     """`block`, checked over the translation `source`, made to name the same code in the
-    translation `target` (`NUMBERED_EXIT` above). Fails closed: a generated name `target` lacks, an
-    exit type or helper family of another shape, or an exit `.c` whose type the block does not name
+    translation `target` (`NUMBERED_EXIT` above; `std_names`: `STD_NAMES` of the target's version).
+    Fails closed: a generated name that `target` lacks under both names, an exit type or helper family of another shape, or an exit `.c` whose type the block does not name
     (or names several of, with different counterparts) is an error, never a guess."""
     if source.path == target.path:
         return block
@@ -1512,9 +1532,18 @@ def derive_names(block, source, target, where):
                                  f"{target.path.relative_to(ROOT)}; the case needs its own source")
             renames[token] = new[old.index(name)]
         elif name not in target.names:
+            other = std_name(name, std_names)
+            if other in target.names:
+                renames[token] = other
+                continue
             raise ValueError(f"{where}: {target.path.relative_to(ROOT)} has no {name}; "
                              "the case needs its own source")
     return LEAN_NAME.sub(lambda m: renames.get(m[0], m[0]), block)
+
+
+def case_std_names(job, namespace):
+    """The `STD_NAMES` of a case namespace's version."""
+    return job.std_names.get(case_profile(job, namespace)[0], {}) if job.std_names else {}
 
 
 def case_profile(job, namespace):
@@ -1569,7 +1598,8 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
                 text, source_gen, _ = sources[key]
                 if source_gen is not None:
                     derive_names(text, read_translation(source_gen), read_translation(gen),
-                                 f"{dst}: {namespace} from {key or 'the public block'}")
+                                 f"{dst}: {namespace} from {key or 'the public block'}",
+                                 case_std_names(job, namespace))
         except ValueError as error:
             reasons.append(str(error))
             continue
@@ -1591,13 +1621,13 @@ def missing_section(job, dst, cases, namespace, translation, sources, read_trans
                      f"write its case-owned source ({'; '.join(dict.fromkeys(reasons))})")
 
 
-def derived(source, gen, read_translation, where):
+def derived(source, gen, read_translation, where, std_names={}):
     """A source `(block, its translation, renames)` made to name the code of the translation
-    `gen`: `derive_names`, then the module's renames (complete identifiers, with primes and
-    suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
+    `gen`: `derive_names` (with `std_names`), then the module's renames (complete identifiers, with
+    primes and suffixes). Without both translations (a fixture's stand-in), the block is copied as is."""
     text, source_gen, renames = source
     if source_gen is not None and gen is not None:
-        text = derive_names(text, read_translation(source_gen), read_translation(gen), where)
+        text = derive_names(text, read_translation(source_gen), read_translation(gen), where, std_names)
     return re.sub(r"[\w'?!]+", lambda m: renames.get(m[0], m[0]), text)
 
 
@@ -1775,7 +1805,8 @@ def case_instances(write=False):
                                              "(a variant derives from a public module's block)")
                         used.add(public)
                         text = variant_block(derived(sources[public], gen, read_translation,
-                                                     f"{dst}: {namespace} source {key} from {public}"),
+                                                     f"{dst}: {namespace} source {key} from {public}",
+                                                     case_std_names(job, namespace)),
                                              text, fields, f"{dst}: {namespace} source {key}")
                     sources[key] = (text, gen, {})
         if write and missing:
@@ -1793,7 +1824,8 @@ def case_instances(write=False):
                 else:
                     used.add(key)
                     text = derived(sources[key], gen, read_translation,
-                                   f"{dst}: {namespace} from {key or 'the public block'}")
+                                   f"{dst}: {namespace} from {key or 'the public block'}",
+                                   case_std_names(job, namespace))
                     result.append(piece[:lo] + text + piece[hi:])
         if missing:
             raise ValueError(f"{dst}: missing cases {sorted(missing)}; write-instances writes their sections")

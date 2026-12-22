@@ -232,9 +232,8 @@ rechecked. After the fixture-only cleanup, revision `989983de97216a7d09632a3bcc9
 also passed ten exact native policy comparisons under each version. The coordinator
 completed eight independent review angles and candidate verification per disjoint scope,
 fixed the confirmed cleanups, and found no remaining findings in the final cleanup delta.
-Reference Linux CI and universal acceptance review remain pending, so full M03
-qualification remains false. These selected
-model-policy checks do not establish general allocator or cross-target correspondence.
+These selected model-policy checks do not establish general allocator or cross-target
+correspondence; what M03 claims beyond them is in its register entry (`scripts/register.py show M03`).
 
 The gate builds the fixtures' imports first (`scripts/lean-deps.py --build`); the fixtures
 import the memory model only, not the legacy separation logic. CI runs the
@@ -259,5 +258,5 @@ allocation, a payload-only `realloc`). The sentinel invariant itself is proved o
 The model has no raw interface: its hand-written `vtableAlloc`, `vtableResize`, `vtableRemap`
 and `vtableFree` (premise ALC-06) are deleted. The raw calls are `inline` vtable dispatch, which
 only `--allocator-model translated` translates: they are calls through the vtable whose contract
-is `FAllocSpec` (`Interfaces.RawSpec`; a call without a precondition has no proof,
-`Interfaces/RawNeg.lean`).
+is `FAllocSpec` (`Interfaces.RawSpec`; without a precondition the statement is false for some
+allocator that meets the contract, `Interfaces/RawNeg.lean`).

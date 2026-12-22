@@ -1,6 +1,6 @@
 # Open interfaces (EXT-05)
 
-Calls through an interface value that the caller passes in (docs/interfaces.md). Six programs:
+Calls through an interface value that the caller passes in (docs/interfaces.md). The programs:
 
 - `lists`: `examples/lists/lists.zig` (`push`, `reverse`, `freeAll`, `sum`, `evens`), whose
   `std.mem.Allocator` parameter can be any allocator;
@@ -24,6 +24,8 @@ Calls through an interface value that the caller passes in (docs/interfaces.md).
   `[:minInt]i16`, `[:minInt]i32`, `[:maxInt]i64`, `[:-1]i128`, `[:0]u128` and an
   exhaustive `enum(u8)` with the sentinel `.end`; and three integers with padding bits:
   `[:maxInt]u7`, `[:maxInt]u24` and `[:-1]i48`, and `[:false]bool`;
+- `scalars` (`scalars.zig`): the same four operations for the remaining scalar item kinds: a float
+  with padding bytes (`[:1]f80`), a packed struct and a non-exhaustive enum;
 - `grow` (`grow.zig`): growth of the sentinel slice itself, `Buf(T)` at `u8` and `u32`: `append`
   and `resize` (`realloc` of the `[:0]T`), `move` (`remap`) and `fit` (the in-place `resize`).
   Zig 0.16.0 rejects these calls at compile time, so `grow` has no 0.16.0 export;
@@ -39,12 +41,12 @@ sources, the exporter and every file (`scripts/fixture-exports.py`,
 
 `check.sh` translates every program on every version, elaborates each translation, keeps the
 0.17.1 translations byte for byte (`lists` as `Proofs/Lists/Open.lean`, the program of the
-list proofs; the others as `Interfaces/{Mix,Rnd,Callbacks,Sentinel,Wide,Kinds,Grow,Raw}.lean`), and runs
+list proofs; the others as `Interfaces/{Mix,Rnd,Callbacks,Sentinel,Wide,Kinds,Scalars,Grow,Raw}.lean`), and runs
 `test_cli.py`:
 an unused entry, a type opened twice, a struct without function-pointer fields, a non-EXT-05
 premise and `--proof-api` are rejected; without the registry every call keeps the closed
-`.illegal` arm. It then checks the proofs over the 0.17.1 translations (`fsym`, only the
-standard axioms):
+`.illegal` arm. It then checks the proofs (`fsym`, only the standard axioms), over the
+0.17.1 translations and where the list says so over the older ones:
 
 - `Proofs/Lists/Alloc.lean` (built with the `Proofs` library, not here): `push` and `freeAll` of
   `lists` for every allocator, from `CAllocSpec` of the environment's allocator at the vtable
@@ -85,6 +87,10 @@ standard axioms):
   older `store i1`, `Zig.boolEncLoose`): its statement takes the encoding that the translation
   names (`boolEnc`, `--name-bool-enc`), and `check.sh` requires it to fail over the other one,
   exactly at the three theorems that state stored bytes;
+- `ScalarsSpec.lean`: the same for the three item kinds of `scalars` (`makeExt80_spec` …
+  `releaseOpen_spec`): `[:1]f80` (10 of 16 bytes hold the value), a `packed struct(u32)` with a
+  signed field, and a non-exhaustive `enum(u16)` with an unnamed sentinel. Also checked over the
+  0.16.0, 0.15.2 and 0.14.1 translations;
 - `KindsPadExtSpec.lean` and `KindsPadLooseSpec.lean`: the same for the integers with padding
   bits of `kinds` (`makeU7_spec` … `releaseI48_spec`), one statement per encoding
   (`Dialect.intPadding`): Zig 0.17.1 stores the padding as the extension of the value
@@ -105,13 +111,17 @@ standard axioms):
   `realloc` of an empty sentinel slice allocates anew and leaves the old one-item grant
   (`docs/upstream/realloc-empty-sentinel-leak.md`). The std of Zig 0.15.2 and 0.14.1 hands the
   allocator `len * sz` bytes of the `(len + 1) * sz`-byte grant, which is outside `CAllocSpec`:
-  `check.sh` pins that the proofs stop at that precondition on both;
+  `GrowNeg.lean` refutes the eight statements of `append`, `resize`, `move` and `fit` over both
+  translations (`¬ ∀ …`: one allocator that meets the contract, on which the client's code runs
+  into `.illegal`);
 - `RawSpec.lean`: the raw entry points of `raw` (`take_spec`, `fit_spec`, `move_spec`,
   `give_spec`, `refit_spec`): the contract's preconditions (`0 < len`, the grant at the call's
   alignment and at its own length) are the client's premises, and its postconditions the
-  client's. Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations. `RawNeg.lean` is the
-  negative check: the same statements without one precondition each, which `check.sh` requires
-  to fail where that precondition is asked for.
+  client's. Also checked over the 0.16.0, 0.15.2 and 0.14.1 translations. `RawNeg.lean` refutes,
+  over all four translations, the same statements without one precondition each: a length that may
+  be 0, a length that is not the grant's, a grant at another alignment. The witness of both
+  negative files is the strict allocator of `ZigLean/Sep/Full/AllocStrict.lean`, which meets
+  `CAllocSpec` and answers a call outside it with `.illegal`.
 
 The sentinel statements are generic (`ZigLean/Sep/Full/SentinelBuf.lean`): `made`, `appended`
 and `resized` are stated once for every item size `sz`, log2 alignment `k` and sentinel bytes (a
@@ -122,7 +132,8 @@ their byte offsets) and the size of its encoding. `SentinelSpec` is the instance
 `k = 0`; `WideSpec` has `u16`, `u32` and `u64`; `KindsSpec` has `sz = 1, k = 0` with the sentinel
 `0xff`, `sz = 8, k = 3` (`?*u8`, `null`), `sz = 4, k = 2` (`f32`) and `sz = 2, k = 4`
 (`align(16) u16`); `KindsIntSpec` has `sz = 1, 2, 4, 8, 16` at `k = 0, 1, 2, 3, 4` (signed and
-`u128`) and `sz = 1, k = 0` (`enum(u8)`, `bool`); `KindsPadExtSpec` and `KindsPadLooseSpec` have
+`u128`) and `sz = 1, k = 0` (`enum(u8)`, `bool`); `ScalarsSpec` has `sz = 16, 4, 2` at `k = 4, 2, 1`
+(`f80`, the packed struct, the non-exhaustive enum); `KindsPadExtSpec` and `KindsPadLooseSpec` have
 `sz = 1, 4, 8` at `k = 0, 2, 3` (`u7`, `u24`, `i48`), whose sentinel bytes are the version's
 encoding of the sentinel. An instance supplies the walk of its own copy of the generated code and the
 size of its encoding, nothing else. `copy_grant` is the same for a sentinel copy, and

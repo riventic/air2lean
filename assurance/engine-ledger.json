@@ -1346,6 +1346,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "packed-open-enum-lawful-enc",
+   "title": "`LawfulEnc` of a packed struct and of a non-exhaustive enum",
+   "status": "open",
+   "requester": "M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320)",
+   "progress": "Open. Reproducer: tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean, `makePack_spec` and `makeOpen_spec` with `fsym` alone.",
+   "request": "**`fsym` derives no `LawfulEnc` for a packed struct (`P`, encoded as its backing integer through `Zig.Packed.toBits`/`ofBits?`) or for a non-exhaustive enum (a structure over its bits)**: `lawfulEncOf?` (ZigLean/Sep/Full/Auto.lean) knows exhaustive enums (`LawfulEnc.ofTag`) and laid-out structs. A load of an item just stored splits on the decoding and leaves `Enc.decode (Enc.encode v) = pure v` as a goal, closed at the site by `Zig.Witness.result_eq _ (by decide +kernel)` for the constant sentinel. Wanted: a library theorem that gives `LawfulEnc α` from `LawfulPacked α n` (`lawfulPackedOf?` derives it) for an encoding that is the backing integer's, and from the bits for a non-exhaustive enum, tried by `lawfulEncOf?`.",
+   "workaround_sites": ["tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean"],
+   "deletion_plan": "With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay."
+  },
+  {
    "id": "enum-lawful-enc",
    "title": "LawfulEnc of generated exhaustive enums",
    "status": "closed",
