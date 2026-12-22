@@ -1860,19 +1860,12 @@
   {
    "id": "undecided-eq-branch-cost",
    "title": "(perf) A walk through an undecided equality branch of a computed value exceeds the budget",
-   "status": "open",
+   "status": "closed",
    "requester": "arena-retain (loop66 of the retaining reset)",
-   "progress": "open (workaround: the limit split before the walk)",
+   "progress": "DONE (lane CHN, PR #1316, 2026-12-22). Cause: the negative branch's `¬ adj = 24`. `omega` reads a disequality by a split of its own, and where it comes before case facts that it decides, a goal that fails costs about twice as much with each of them (SepAuto/Arith.lean's facts: 310, 1310, 5458, 22663 heartbeats at 4, 6, 8, 10 case facts; under 100 with the disequality after them). `omegaFactsOn` (ZigLean/Sep/Full/Auto.lean) now turns a disequality whose side the linear facts decide (`24 ≤ adj`) into the strict order. `loop66_c0` and `loop66_c1` walk the undecided branch in one `fsym`: 4031590 and 3843104 heartbeats, against 3523892 and 3475794 with the limit split first (14% and 11% more), so their recorded budgets rise to 5050000 and 4850000. Without the rule `loop66_c0`'s walk was killed at an 8 GB guard before it ended (its heartbeats are not known); with it one walk peaked at 3.4 GB. Regression: section Budget of tests/roadmap/sep-auto/SepAuto/Arith.lean.",
    "request": "**(perf)** The arena's `loop66` body computes a kept node's size `adj = (24 + v) &&& ~1` from a list's limit `v` and branches on `adj == 24` (give the node back) before the long keep path (resize in place, or a new node from the child). Walked once with the branch undecided, both list indices time out at 4M heartbeats each (one file, 428 s, 11 GB peak) and one index alone is killed at 16M (12 GB guard, 315 s); split before the walk on `v.toNat < 2` (which decides the branch) both paths of both indices take 247 s and 7 GB together. Suspected: the negative branch's fact `¬ adj = 24` (a disequality of a masked value) makes every later `omega` problem of the keep path split. Needed: the walk's cost with an undecided branch near that of the split cases (a disequality fact that `omega` does not split when the goal does not need it).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpec/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Loop66C1.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C0.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Loop66C1.lean"
-   ],
-   "deletion_plan": "delete the `by_cases hsm : v.toNat < 2` before `fsym` in `loop66_c0` and `loop66_c1` of each ArenaSpec*/Loop66C0.lean, Loop66C1.lean once one walk of the body with the undecided branch stays within the budget."
+   "workaround_sites": [],
+   "deletion_plan": "deleted the `by_cases hsm : v.toNat < 2` before `fsym` in `loop66_c0` and `loop66_c1` of each ArenaSpec*/Loop66C0.lean, Loop66C1.lean."
   },
   {
    "id": "per-translation-walks",
