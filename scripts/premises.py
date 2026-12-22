@@ -869,7 +869,9 @@ def profile_premises(config: dict, lean: LeanFile) -> tuple[list[str], str]:
     return premises, why
 
 
-def close(config: dict, via: dict[str, list[str]]) -> dict[str, list[str]]:
+def close(config: dict, via: dict[str, list[str]], targets=()) -> dict[str, list[str]]:
+    """`via` closed under `implies`, each premise stated per architecture by the half that is relied
+    on. `targets`: the recorded targets of the generated modules that the closure reaches."""
     pending = list(via)
     while pending:
         premise = pending.pop()
@@ -878,10 +880,21 @@ def close(config: dict, via: dict[str, list[str]]) -> dict[str, list[str]]:
                 via[implied] = []
                 pending.append(implied)
             via[implied].append(f"implied by {premise}")
-    # A premise stated per architecture: what the closure shares (`ZigLean.Isa.Core`) names no
-    # architecture and adds nothing to the half that the theorem relies on.
-    for base in {base_id(p) for p in via if p != base_id(p)}:
-        via.pop(base, None)
+    # A premise stated per architecture. A closure that reaches a model names its half, and what the
+    # architectures share (`ZigLean.Isa.Core`, a generated name) adds nothing to it. One that
+    # reaches no model (a block without an instruction) relies on the half of its translations'
+    # targets; a module without a target is of the half whose record admits it (`unrecorded`).
+    halves = {config[key]["premise"]: config[key] for key in config["target_qualified"]
+              if config[key]["premise"] != base_id(config[key]["premise"])}
+    for base in {base_id(p) for p in halves} & set(via):
+        if not any(p != base and base_id(p) == base for p in via):
+            for half, record in halves.items():
+                if base_id(half) == base and any(
+                        record.get("unrecorded") if t is None else f"{base}/{t.name.split('-')[0]}" == half
+                        for t in targets):
+                    via[half] = list(via[base])
+        if any(p != base and base_id(p) == base for p in via):
+            del via[base]
     return via
 
 
@@ -1010,14 +1023,14 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
                 premise in profile_premises(config, repo.files[rel])[0] for rel in generated)):
             raise ValueError(f"{theorem.file.rel}: {theorem.name} assumes {premise} without a translation "
                              f"that records the admission {admission}")
+    targets = {recorded_target(repo.files[rel].header) for rel in generated} | ({None} if gate else set())
     if binding is not None:
-        binding["targets"] = ({recorded_target(repo.files[rel].header) for rel in generated}
-                              | ({None} if gate else set()))
-        binding["premises"] = set(close(config, {p: [] for p in via}))
+        binding["targets"] = targets
+        binding["premises"] = set(close(config, {p: [] for p in via}, targets))
     for extra in (import_via, fallback_via):
         for premise, reasons in extra.items():
             via.setdefault(premise, []).extend(reasons)
-    return close(config, via)
+    return close(config, via, targets)
 
 
 def premise_key(pid: str) -> tuple:
@@ -1373,7 +1386,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             profile, reason = profiles[module]
             for premise in [*config["generated_premises"], *profile]:
                 via.setdefault(premise, []).append(f"generated {module} ({reason})")
-        via = close(config, via)
+        via = close(config, via, {targets[module] for module in generated})
         entry = {"name": theorem["name"], "module": theorem["module"],
                  "premises": sorted(via, key=premise_key)}
         reasons[theorem["name"]] = via

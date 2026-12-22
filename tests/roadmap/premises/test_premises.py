@@ -789,6 +789,28 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(errors, ["Proofs/Shared.lean: shared lists ASM-07 without the architecture that it "
                                   "relies on"])
 
+    def test_block_without_an_instruction_has_its_targets_architecture(self):
+        """The definition of an empty template reaches no model: the recorded target of its
+        translation says which half it relies on; without one, only a half that admits it."""
+        self.per_architecture()
+        self.fixture.config["rules"].append(
+            {"premise": "ASM-07", "scope": "closure", "pattern": "(?:^|\\.)airIsa_[0-9]+$"})
+        def barrier(target):
+            self.translate("X86", target)
+            self.fixture.files["Proofs/X86/Gen.lean"] += "def airIsa_1 : Unit := ()\n"
+            self.fixture.files["Proofs/X86/Proofs.lean"] = (
+                "import Proofs.X86.Gen\ntheorem barrier : airIsa_1 = () := rfl\n")
+        for target, arch in (("x86_64-linux", "x86_64"), ("aarch64-linux", "aarch64")):
+            barrier(target)
+            listed = [p for p in self.written()["barrier"]["premises"] if p.startswith("ASM-07")]
+            self.assertEqual(listed, [f"ASM-07/{arch}"])
+        barrier(None)
+        errors, _ = self.fixture.check(write=True)
+        self.assertEqual(errors, ["Proofs/X86/Proofs.lean: barrier lists ASM-07 without the architecture that it "
+                                  "relies on"])
+        self.fixture.config["model_x86_64"]["unrecorded"] = "fixture: the reference target"
+        self.assertIn("ASM-07/x86_64", self.written()["barrier"]["premises"])
+
     def test_neither_architecture_stands_for_the_other(self):
         """A theorem over one architecture's model and the other's translation fails, both ways, and
         a module without a recorded target qualifies neither half unless its record says so."""

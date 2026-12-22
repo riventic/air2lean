@@ -1008,7 +1008,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   `tests/roadmap/asm-a64/native.sh` runs whole translated blocks against the native ones.
 - Derived from: the runtime modules `ZigLean.Isa.X86`, `ZigLean.Isa.X86String` (x86_64) and
   `ZigLean.Isa.A64` (aarch64), which give the architecture; tokens `airIsa_<n>`, `airIsaFx_<n>`
-  give the plain ID, which is an error without an architecture. `scripts/claims.py` lists the half
+  give the plain ID, which stands for the half of the translation's target when the block has no
+  instruction (an empty template) and is an error without an architecture. `scripts/claims.py` lists the half
   for a goal whose closure reaches its module. Target binding (`target_qualified`, the records
   `instruction_model_x86_64` and `instruction_model_aarch64` of
   [assurance/premises.json](../assurance/premises.json)): `ASM-07/x86_64` is qualified for
