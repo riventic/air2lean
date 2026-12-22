@@ -206,7 +206,7 @@ def cAddDiff (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let i10 ← Zig.callM (Zig.ptrProject i1 (·.elem 2 (4 : BitVec 64)))
     Zig.store (α := BitVec 16) 2 i10 (14 : BitVec 16)
     let i12 ← pure (i1)
-    let i13 ← Zig.callM (Zig.ptrProject i12 (·.elem 2 p0))
+    let i13 ← Zig.callM (Zig.ptrProject i12 (·.elemSigned 2 p0))
     let i14 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i13)))
     let i15 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i12)))
     let i16 ← Zig.sub false i14 i15
@@ -248,7 +248,7 @@ def cArrayDeref (p0 : BitVec 64) : Zig.MemM (BitVec 16) := do
     (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i12 Zig.Ptr.null)
     let i14 ← Zig.callM (Zig.ptrProject i8 (·.elem 8 (1 : BitVec 64)))
     let i15 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 (i8.elem 8 (0 : BitVec 64))))
-    let i16 ← Zig.callM (Zig.ptrProject i15 (·.elem 2 p0))
+    let i16 ← Zig.callM (Zig.ptrProject i15 (·.elemSigned 2 p0))
     (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i14 i16)
     let i18 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 (i8.elem 8 (0 : BitVec 64))))
     let i19 ← Zig.callM (do pure (!(← Zig.ptrIsNull i18)))
@@ -467,7 +467,7 @@ def cSubDiff (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
     Zig.store (α := BitVec 32) 4 i8 (23 : BitVec 32)
     let i10 ← pure (i1)
     let i11 ← Zig.callM (Zig.ptrProject i10 (·.elem 4 (4 : BitVec 64)))
-    let i12 ← Zig.callM (Zig.ptrProject i11 (·.elemSub 4 p0))
+    let i12 ← Zig.callM (Zig.ptrProject i11 (·.elemSubSigned 4 p0))
     let i13 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i11)))
     let i14 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i12)))
     let i15 ← Zig.sub false i13 i14

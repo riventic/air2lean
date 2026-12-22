@@ -179,6 +179,9 @@ FIXTURES = [
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
      ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",
       "--prefix", "strfns."], "exact"),
+    # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
+    ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
+     ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
     # Open interfaces (docs/interfaces.md): fresh 0.17.1 translations. The lists one is the
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
