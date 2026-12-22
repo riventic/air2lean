@@ -9,8 +9,8 @@ model's `cmpxchg` (premise ORD-01) does not hold
 atomics). The translator rejects exactly that family (`CheckCtx.checkOutlineAtomic`).
 
 With `lse2`, LLVM lowers a `seq_cst` 16-byte load to `ldp; dmb ish`, which is not an RCsc
-Load-Acquire: an earlier `seq_cst` store (`stlr`) can be reordered after it, and the model's SC
-floors exclude that (docs/architecture-audit/2026-12-14-sc-load-128-lse2.md). The translator
+Load-Acquire: an earlier `seq_cst` store (`stlr`) can be reordered after it, which `seq_cst`
+excludes (docs/architecture-audit/2026-12-14-sc-load-128-lse2.md). The translator
 rejects exactly that load (`CheckCtx.checkSeqCstLowering`); `.acquire` and `.monotonic` stay.
 
 `outline_cas16.zig` holds every `cmpxchg` (both kinds, every ordering pair) on each cell with a
