@@ -11,4 +11,8 @@ namespace EncExactness.V0_15_2.Expected
 /-- The `u8` read of the byte that a store of the `bool` `true` leaves. -/
 def boolByte : Option (Except Zig.Error (BitVec 8)) := some (.error .unspecified)
 
+/-- The `u24` read of a packed union whose `i24` field was initialized to `-1`
+is the 24 value bits up to 0.16: a load ignores the padding. -/
+def initThenUnsigned24 : Option (Except Zig.Error (BitVec 32)) := some (.ok 0xffffff)
+
 end EncExactness.V0_15_2.Expected

@@ -2,7 +2,8 @@
 
 Status: audit complete; BUG-1 and BUG-2 fixed (branch `codex/enc-exactness-2`); BUG-3 fixed
 (branch `claude/enc-exactness-2`); row `bool` up to 0.16 closed (§`bool` up to 0.16, premise
-TRU-07, PR #1270). No row open.
+TRU-07, PR #1270). BUG-4 fixed (branch
+`claude/packed-union-padding-017`). No row open.
 
 Rule: every value <-> bytes pair is either exact (`decode (encode v) = v`, and `encode` writes only
 bits the compiler determines) or explicitly unspecified (`.unspecified`, or `.illegal` as a
@@ -30,7 +31,7 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `[]T`, `?[]T` | `Enc Slice`, `Enc (Option Slice)` | exact; null length undefined |
 | `[n]T`, `@Vector(n, T)` | `Enc (Vector α n)`, `Vec.packedEnc` | exact (items' rules; vector lanes bit-packed, padding undefined) |
 | `E`, `?E`, `E!T` (all widths) | `errBytes`, `ErrWidth.lean` | exact (symbolic `errFrag`); numeric views of error storage are rejected by `Check.lean`. A `?E` and an `E!void` in memory at a padded error width on 0.17.1 LLVM: **BUG-3, fixed** (rejected, §BUG-3) |
-| `extern union`, `packed union` | `Raw`, `PackedU` | exact (bytes / defined-bit masks) |
+| `extern union`, `packed union` | `Raw`, `PackedU` | exact (bytes / defined-bit masks); a field with padding bits on a backend that stores integers extended (0.17 LLVM, self-hosted x86_64): **BUG-4, fixed** (§BUG-4) |
 | packed struct | `Packed`, `Packed.encodeOf` | exact (backing integer; 0.17.0 load is a plain `trunc`) |
 | `std.mem.Allocator`, `std.Io`, `std.Thread` | `Alloc.lean`, `Call.lean`, `Thread.lean` | **BUG-2, fixed**: the model wrote bytes the target does not have (16 zero bytes; the thread number as a `u64`); `model-handle-bytes.md` |
 
@@ -169,6 +170,58 @@ those programs is still executed. Upstream draft:
 native byte images of `error-width` (`native/expected-mismatches-0.17.1.txt`, `enc some_eq_plain`)
 are the same compiler behaviour, recorded before; they are now evidence for the rejection, not an
 accepted mismatch of a translated program.
+
+## BUG-4: a union field with padding bits in a local, 0.17.1 LLVM
+
+A field access of a `packed union` goes through a field pointer, and native code loads and stores
+the field at the field's own type. From 0.17 LLVM stores a field with padding bits sign- or
+zero-extended by that type and loads it with `trunc nsw`/`trunc nuw` (`FuncGen.store`,
+`FuncGen.load`; BUG-1). So a negative `i24` field leaves `0xff` in the fourth byte, and the `u24`
+field of the same union is poison. A whole-union load (`@bitCast`, a copy) is a plain `trunc` and
+stays exact.
+
+The model already read such a field through `intEncExt` when the union was in memory (a global, a
+pointer, a union that starts `undefined`). A local union with a defined initial value stayed a
+`Locals` field, which holds only the value bits, so the read had a value.
+
+Counterexample (`tests/roadmap/enc-exactness/union_padding.zig`):
+
+```zig
+const U24 = packed union { x: u24, i: i24 };
+pub noinline fn initThenUnsigned24(i: i24) u32 {
+    const u: U24 = .{ .i = i };
+    return u.x;
+}
+```
+
+`initThenUnsigned24(-1)`: the old 0.17.1 model returned `0xffffff`. Native 0.17.1 LLVM Debug on
+x86_64-linux returns `0xffffffff`, a value no `u24` has; ReleaseSafe on x86_64 and both modes on
+aarch64 return `0xffffff`. The result of a poison read depends on the mode and the target, so the
+model gives it no value in any mode.
+
+Family (native probe of 0.17.1 LLVM, x86_64 Debug, widths 1, 2, 7, 8, 9, 15, 16, 17, 24, 31, 32, 33,
+40, 63, 64, 65, 80, 127 and 128, both signs, a local, an initialized local, a global and a pointer):
+wrong at every width with padding bits, right at 8, 16, 32, 64 and 128. Zig 0.16.0 LLVM is right at
+every width.
+
+Fix: `Memory.paddedRawField`. A local `extern` or `packed` union with a pointer to an integer, enum
+or `bool` field with padding bits is memory on a dialect that stores integers extended
+(`IntPadding.extended`), so every access uses the field's storage dictionary. The field that was
+written, a field without padding bits and the whole union keep their values
+(`sameField24_exact`, `signedThenUnsigned32_exact`, `wholeCast24_exact`); the read above is
+`.unspecified` from 0.17 (`initThenUnsigned24_stored`, `Expected.lean`). Up to 0.16 the LLVM
+translation is unchanged. The same probe over a union in a struct, an array, an optional and another
+union, passed or returned by value, and with enum and packed-struct fields finds no value that
+differs from native.
+
+Residual over-approximation (fail closed): a store of a packed-struct field or of the whole union
+leaves the padding undefined in the model, where native code writes an extension. A padded integer
+field read through a pointer after such a store is `.unspecified`, also where native code has a
+value. One committed translation changed, `packed_eq016.eqPadding`
+(`packed-casts`, 0.17.1); its theorem `eqPadding_ok` holds as before. Mutant (bc) of
+`scripts/mutate.sh` keeps the union in a local. Upstream draft:
+[packed-union-padded-field-poison.md](../upstream/packed-union-padded-field-poison.md) (row for
+#131).
 
 ## Regression rows
 
