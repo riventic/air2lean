@@ -5389,14 +5389,14 @@
         "kind": "check",
         "target": "tests/roadmap/sc-order/check.sh"
       },
-      "block_sha256": "413858bb4ae2fc4754b0ab75c60c4f6315658bdf16451f9e9a74270df59164c1"
+      "block_sha256": "d9f68053ae91110ff5dc68cdf6d8a5de0c194fd07a4e056f5a72d025f0981425"
     },
     "tests/roadmap/sc-order/mutations.py#model-outcome-check-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/sc-order/check.sh"
       },
-      "block_sha256": "413858bb4ae2fc4754b0ab75c60c4f6315658bdf16451f9e9a74270df59164c1"
+      "block_sha256": "d9f68053ae91110ff5dc68cdf6d8a5de0c194fd07a4e056f5a72d025f0981425"
     },
     "tests/roadmap/sc-order/mutations.py#ord03-reading-dropped": {
       "killed_by": {
@@ -5445,7 +5445,7 @@
         "kind": "check",
         "target": "tests/roadmap/sc-order/check.sh"
       },
-      "block_sha256": "413858bb4ae2fc4754b0ab75c60c4f6315658bdf16451f9e9a74270df59164c1"
+      "block_sha256": "d9f68053ae91110ff5dc68cdf6d8a5de0c194fd07a4e056f5a72d025f0981425"
     },
     "tests/roadmap/sc-order/mutations.py#sc-read-floor-added": {
       "killed_by": {
