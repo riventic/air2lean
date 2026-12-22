@@ -2,13 +2,17 @@
 # The aarch64 asm blocks of limbs.zig, whole and compiled, against their translation (A02): every
 # native result must be the one that Limbs/Gen.lean computes, and must refute the mutated blocks.
 #
-#   native.sh [ZIG...]   the stock Zigs (default: each supported version, `scripts/cas.py host-zig`).
+#   native.sh [--native] [ZIG...]   the stock Zigs (default: each supported version,
+#                                   `scripts/cas.py host-zig`). CI passes `--native`, the mark of a
+#                                   run that needs its host: scripts/fixture-checks.py leaves it out
+#                                   elsewhere.
 #
 # Rows: aarch64-macos on an aarch64 Mac, and aarch64-linux in a `linux/arm64` container (on an aarch64
 # Linux host: directly). Needs `lake build ZigLean`. Not part of any proof.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
+if [ "${1:-}" = --native ]; then shift; fi
 dir=tests/roadmap/asm-a64
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi

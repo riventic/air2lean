@@ -3485,7 +3485,7 @@ jobs:
           set -euo pipefail
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
-          bash tests/roadmap/asm-a64/native.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's
