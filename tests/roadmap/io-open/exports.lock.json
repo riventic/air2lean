@@ -34,6 +34,7 @@
     "air/0.16.0/Io.noFutexWaitUncancelable.json": "0c0e367c1f1098f6b27e3ed9acea38e485173bf7e620bd64845f18f2e8e99fd2",
     "air/0.16.0/Io.noFutexWake.json": "1ff70cb7dc45aae6e3ee61e83dba5e33582df77a05d41e6db2daa1e604b46e40",
     "air/0.16.0/Io.random.json": "389cc32fc9e3df2baca0e43d505292c825b728a7ac291df293097afbf610abe1",
+    "air/0.16.0/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
     "air/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
     "air/0.16.0/ioslot.Toy.io.json": "1c32a7e7be48c900b9c7e60d065480b9af94c46dfa12b6e775b740702448167b",
     "air/0.16.0/ioslot.Toy.random.json": "2f4a8b76f42d7791eaf6515800f8fc8a9e657b78374c5eae3362b0e1f3a1ee2a",
@@ -42,6 +43,7 @@
     "air/0.17.1/Io.noFutexWaitUncancelable.json": "bb7710d75aa2f48adc40fda0fbab79e9c6276a8f3f66f947143dd98df73ceb28",
     "air/0.17.1/Io.noFutexWake.json": "bf2d694251ef1b91eff560429212be1929a717278a4a1b797d2b1f32bdd51204",
     "air/0.17.1/Io.random.json": "8396ce27f3dd620cd6dca454e4259aff615ea34f9ae62ff4c448d95bfce02c18",
+    "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
     "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
     "air/0.17.1/ioslot.Toy.io.json": "f6bb5631bf6a2663ecc0ab637a859ba7902b10174ce7ca5540f80c888f9ece39",
     "air/0.17.1/ioslot.Toy.random.json": "90b0f27224d69c34792695cc7d39975bbcd443f4299b71165a404baa346aa8dc",
@@ -52,7 +54,7 @@
     "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
     "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
   },
-  "manifest_sha256": "6749b628303d95990482fa913bc4eef02c9332be4623bb8cbda8979965c01ce9",
+  "manifest_sha256": "4c25624108c691f147206143725ec4c6c052dac4fe254058d85849a93c69ddd5",
   "schema": 1,
   "sources_sha256": {
     "../../../examples/sync/sync.zig": "b6cdcd8705fcaeb40aa73ebfa9d93ef1603ec69bdb86f6bc31bf19c62b238acd",

@@ -369,6 +369,61 @@ class Ext where
 @[reducible] def Ext.closed : Ext where
   call0 _ _ _ := throw .illegal
 
+structure debug_assertLocals where
+  deriving Inhabited
+
+inductive debug_assertExit where
+  | ret
+  | br1
+
+def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
+  let e ← ((do
+    match ← ((do
+      let i2 ← pure (!p0)
+      if i2 then (do
+        throw .unreachable)
+      else (do
+        pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
+    | .br1 => (do
+      pure .ret)
+    | e => pure e) : Zig.M debug_assertLocals debug_assertExit).run' (default : debug_assertLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] debug_assert
+
+structure Io_noFutexWaitUncancelableLocals where
+  deriving Inhabited
+
+inductive Io_noFutexWaitUncancelableExit where
+  | ret
+
+def Io_noFutexWaitUncancelable (p0 : Option (Zig.Ptr)) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i3 ← Zig.load (BitVec 32) 4 p1
+    let i4 ← pure (i3 == p2)
+    let _i5 ← Zig.callR (debug_assert i4)
+    pure .ret) : Zig.MM Io_noFutexWaitUncancelableLocals Io_noFutexWaitUncancelableExit).run' (default : Io_noFutexWaitUncancelableLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] Io_noFutexWaitUncancelable
+
+structure Io_noFutexWakeLocals where
+  deriving Inhabited
+
+inductive Io_noFutexWakeExit where
+  | ret
+
+def Io_noFutexWake (p0 : Option (Zig.Ptr)) (p1 : Zig.Ptr) (p2 : BitVec 32) : Zig.MemM (Unit) := do
+  let e ← ((do
+    pure .ret) : Zig.MM Io_noFutexWakeLocals Io_noFutexWakeExit).run' (default : Io_noFutexWakeLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] Io_noFutexWake
+
 structure Toy_randomLocals where
   deriving Inhabited
 
