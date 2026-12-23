@@ -2423,7 +2423,7 @@ def nameChecks : List Check := [
   good "err.cast.union.err" (un tEU tEU2 (.bitcast false)) [.errErr "A"] (.errErr "A"),
   stuckOn "err.cast.union.other" (un tEU tEUABC (.bitcast false)) [.errErr "A"],
   -- `@intFromError` and `@errorFromInt` on the numbering, which starts at 1.
-  good "err.code" (numbered (un tSet tU16 (.bitcast false))) [.errName "B"] (.int false 16 2),
+  good "err.code.number" (numbered (un tSet tU16 (.bitcast false))) [.errName "B"] (.int false 16 2),
   bad "err.code.unnumbered" (numbered (un tAny tU16 (.bitcast false))) [.errName "Other"] .unspecified,
   stuckOn "err.code.no.table" (un tSet tU16 (.bitcast false)) [.errName "B"],
   stuckOn "err.code.width" (numbered (un tSet tU32 (.bitcast false))) [.errName "B"],
@@ -2465,7 +2465,7 @@ def viaLen (s t : TyId) (op : Op) : Func :=
 def nullChecks : List Check := [
   -- The null tests and the unwrap.
   good "null.const" (fn #[] #[⟨0, tBool, .isNull (.ptrNull tCP)⟩, ret 1 (.inst 0)]) [] (.bool true),
-  stuckOn "null.const.plain" (fn #[] #[⟨0, tBool, .isNull (.ptrNull tPU8)⟩, ret 1 (.inst 0)]) [],
+  stuckOn "null.const.plain" (fn #[] #[ret 0 (.ptrNull tPU8)]) [],
   good "null.is.c" (un tCP tBool .isNull) [null] (.bool true),
   good "null.is.allowzero" (un tAz tBool .isNull) [null] (.bool true),
   good "null.isnon" (un tCP tBool .isNonNull) [null] (.bool false),
@@ -2541,7 +2541,10 @@ def nullChecks : List Check := [
     store 3 2 (.inst 0), load 4 tCP 2, load 5 tU8 4, ret 6 (.inst 5)] (.val (u8 10)),
   good "null.mem.slice" (fn #[tCP] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
     ⟨3, tAzSl, .slice (.inst 0) (cIdx 3)⟩, store 4 2 (.inst 3), load 5 tAzSl 2,
-    ⟨6, tU64, .sliceLen (.inst 5)⟩, ret 7 (.inst 6)]) [null] (u64 3)]
+    ⟨6, tU64, .sliceLen (.inst 5)⟩, ret 7 (.inst 6)]) [null] (u64 3),
+  good "null.mem.slice.bytes" (fn #[tCP] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
+    ⟨3, tAzSl, .slice (.inst 0) (cIdx 3)⟩, store 4 2 (.inst 3), ⟨5, tPU64, .bitcast false (.inst 2)⟩,
+    load 6 tU64 5, ret 7 (.inst 6)]) [null] (u64 0)]
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++

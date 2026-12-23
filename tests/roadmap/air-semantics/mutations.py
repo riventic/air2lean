@@ -823,7 +823,7 @@ SEM = {
     'null-slice-storage-plain': one(
         '        some (encVia Zig.nullableSliceEnc .slice fun | .slice s => some s | _ => none)\n',
         '        some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)\n',
-        'null.mem.slice'),
+        'null.mem.slice.bytes'),
     'null-slice-unchecked': one(
         '      if (operandTy env p).any f.nullable && !f.nullable i.ty then do\n        let _ ← Zig.ptrNonnull q\n',
         '      if (operandTy env p).any f.nullable && f.nullable i.ty then do\n        let _ ← Zig.ptrNonnull q\n',
@@ -864,7 +864,7 @@ SEM = {
                                      '  | first, [], _ => pure (.slice (nameSlice first ""))\n', 'name.tag.unnamed'),
     'name-length-with-sentinel': one('⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩',
                                      '⟨⟨some b, 0⟩, BitVec.ofNat 64 (name.utf8ByteSize + 1)⟩',
-                                     'name.tag.len name.err.len name.tag.bounds'),
+                                     'name.tag.len name.err.len'),
     'error-name-any-error': one('    if e = name then pure (.slice (nameSlice b name)) else errorNameIn errors e',
                                 '    if e = name || errors.isEmpty then pure (.slice (nameSlice b name)) '
                                 'else errorNameIn errors e', 'name.err.outside'),

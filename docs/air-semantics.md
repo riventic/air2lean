@@ -1161,6 +1161,11 @@ to `ret_load`; neither changes the pins, as no corpus function was outside for t
 Their evidence is `SemArms` (`mem.err.*`, `err.ptr.*`, `mem.opterr.*`, `ret.load.bitless.*`), not the
 three-way comparison.
 
+Names, casts of errors and C and `allowzero` pointers add `slices.colorName`, `slices.failName`,
+`slices.sumMid` and `layout.waiterInit`: 139 of 191 functions at Zig 0.17.1, 140 of 191 at Zig 0.16.0,
+and 164 of the 200 decoded tags have an arm. The corpus has no C or `allowzero` pointer: their evidence
+is `SemArms` (`null.*`) and the certificates of `tests/roadmap/null-pointers`.
+
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
 `layout.laneSet`. Pointer and address casts added four of `layout`: `addrEq` (two
@@ -1169,13 +1174,12 @@ The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `option
 (`@ptrFromInt(@intFromPtr(p))`), 1200 cases at each version (750 values, 450 panics), added
 from the bounded run (`--examples layout`: 8 functions at 0.17.1, 9 at 0.16.0, no
 disagreement). The other 26 functions with such a cast keep another reason (atomics, std handles,
-calls out of the program, slicing, packed structs); a cast of a pointer optional, a C or
-`allowzero` pointer, or an error set keeps the casts reason. Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
+calls out of the program, slicing, packed structs). Enum values added the seven of `variants` (`advance`, `codeOf`, `isUrgent`,
 `lightOf`, `next`, `prioValue`, `severity`: enum arguments, results, constants, switches,
 `@enumFromInt`, `@intFromEnum`, and an enum in a local), 1077 cases at each version (824 values,
 253 panics); their counts were added from the bounded run (`--examples variants`) to the full run
 before them. The other 22 functions with an enum keep another reason (a union, a packed struct, a
-cast, an atomic, a std handle), and `@tagName` stays outside. Aggregates as
+cast, an atomic, a std handle). Aggregates as
 values added seven of them: `basic.weightedTardiness` and `basic.totalWeightedTardiness` (a struct
 argument, and a slice of structs), `pointers.copyJob` and `pointers.setOpt` (a struct and an
 optional in memory), `slices.factorial`, `slices.localArr` and `slices.sentinelArr` (array
