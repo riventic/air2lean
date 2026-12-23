@@ -49,7 +49,7 @@ def left (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i1 ← pure p0
     match ← ((do
       let i3 ← pure i1
-      Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 i3 (1 : BitVec 32)
+      let _i4 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 i3 (1 : BitVec 32)
       pure .br2) : Zig.CM Tgt leftLocals leftExit) with
     | .br2 => (do
       let i6 ← Zig.callMC (Zig.ptrProject p0 (·.add 8))
@@ -60,7 +60,7 @@ def left (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
         let i11 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i10
         pure (.br9 i11)) : Zig.CM Tgt leftLocals leftExit) with
       | .br9 v9 => (do
-        Zig.store (α := BitVec 32) 4 i6 v9
+        let _i13 ← Zig.store (α := BitVec 32) 4 i6 v9
         pure .ret)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt leftLocals leftExit).run' (default : leftLocals)
@@ -83,7 +83,7 @@ def right (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i1 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
     match ← ((do
       let i3 ← pure i1
-      Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 i3 (1 : BitVec 32)
+      let _i4 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 i3 (1 : BitVec 32)
       pure .br2) : Zig.CM Tgt rightLocals rightExit) with
     | .br2 => (do
       let i6 ← Zig.callMC (Zig.ptrProject p0 (·.add 12))
@@ -94,7 +94,7 @@ def right (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
         let i11 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 i10
         pure (.br9 i11)) : Zig.CM Tgt rightLocals rightExit) with
       | .br9 v9 => (do
-        Zig.store (α := BitVec 32) 4 i6 v9
+        let _i13 ← Zig.store (α := BitVec 32) 4 i6 v9
         pure .ret)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt rightLocals rightExit).run' (default : rightLocals)
@@ -115,7 +115,7 @@ def storeBuffer  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 16 4
   let e ← ((do
     let i0 ← pure (← get).s
-    Zig.store (α := Shared) 4 i0 ({ x := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), y := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), r1 := (0 : BitVec 32), r2 := (0 : BitVec 32) } : Shared)
+    let _i1 ← Zig.store (α := Shared) 4 i0 ({ x := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), y := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), r1 := (0 : BitVec 32), r2 := (0 : BitVec 32) } : Shared)
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.left i2)
     match i3 with
