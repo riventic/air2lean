@@ -349,7 +349,10 @@ wherever it synthesizes an instance (`lawfulEncOf?`: the encoding's parts at the
 step (§Views) a struct atom of the wanted atom's block is split for a wanted atom of another type
 (`splitFor`), and a wanted struct atom is joined from its pieces' atoms in the state (`joinView?`,
 its value the struct of the fields' values); a view's alignment that the wanted atom does not fix
-is the type's (`defaultAligns`). A packed struct, a union, a storage-wrapped field, a field of
+is the type's (`defaultAligns`). A type stored as an integer has the integer's `LawfulEnc`
+(`bitsLawfulEnc?`, by `LawfulEnc.ofTag`: an exhaustive enum by its tags, a non-exhaustive one by
+its bits, a packed struct by the value direction of its `LawfulPacked`), and no layout: it is one
+piece. A packed struct with a float or union field, a union, a storage-wrapped field, a field of
 size zero and an encoding that does not write each field where its decoding reads it get no
 layout or no `LawfulEnc`: the folds and views do not apply (fail closed). Regression:
 `tests/roadmap/sep-auto/SepAuto/Structs.lean` (a stored struct folded, its fields split and joined, a

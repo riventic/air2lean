@@ -627,16 +627,18 @@ example (b : BlockId) (A : Nat) (X R : FAssn) : True := by
       throwError "ordinary multi-atom request changed"
   trivial
 
-/-! ## An exhaustive enum's `LawfulEnc` from its tag (`LawfulEnc.ofTag`)
+/-! ## The `LawfulEnc` of a type stored as an integer (`LawfulEnc.ofTag`)
 
-The shapes the translator emits for an exhaustive enum (`Air2Lean/Emit.lean`), with no
-`LawfulEnc` instance: `fsym` derives it (`enumLawfulEnc?`) for a tag of every width, signed or
-not, with padding bits zero (`Pent`, the `u3` tag Zig gives five items) or the extension
-(`Ext6`, `Zig.intEncExt`), at either byte order (`Wide`) and under an alignment cap (`Cap`).
-Fail closed: `Skew` decodes the tag of
-`.b` as `.a`; `Mixed` writes its padding sign-extended and reads it zero-extended (the tag `4` of
-`.e` does not read back, kernel-checked below); `Loose`, a non-exhaustive enum (a structure of its
-bits), is no enum of named values. None gets the law, and the stores of the first two fail. -/
+The shapes the translator emits for enums and packed structs (`Air2Lean/Emit.lean`), with no
+`LawfulEnc` instance: `fsym` derives it (`bitsLawfulEnc?`). An exhaustive enum: a tag of every
+width, signed or not, with padding bits zero (`Pent`, the `u3` tag Zig gives five items) or the
+extension (`Ext6`, `Zig.intEncExt`), at either byte order (`Wide`) and under an alignment cap
+(`Cap`). A non-exhaustive enum (`Loose`, a structure of its bits; `LooseBig`, padded, big-endian).
+A packed struct (`PFlags`, an enum field, padding bits and a cap; `PNest`, nested).
+Fail closed: `Skew` decodes the tag of `.b` as `.a`; `Mixed` writes its padding sign-extended and
+reads it zero-extended (the tag `4` of `.e` does not read back, kernel-checked below); `LooseOff`
+reads its bits as another value; `PSwap` reads its fields at each other's offsets; `PFloat` has a
+float field, whose NaN has no bits. None gets the law, and the stores of the first two fail. -/
 
 inductive Tri where
   | a
@@ -908,20 +910,139 @@ instance : Zig.Enc Cap where
     | some v => pure v
     | none => throw .illegal
 
+/-- A non-exhaustive `enum(u12)`, stored big-endian. -/
+structure LooseBig where
+  bits : BitVec 12
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseBig where
+  size := 2
+  align := 2
+  encode v := (Zig.intEncOf .big 12).encode v.bits
+  decode bs := do
+    let b : BitVec 12 ← (Zig.intEncOf .big 12).decode bs
+    pure ⟨b⟩
+
+/-- A non-exhaustive enum that reads its bits as the next value. -/
+structure LooseOff where
+  bits : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc LooseOff where
+  size := 1
+  align := 1
+  encode v := Zig.Enc.encode v.bits
+  decode bs := do
+    let b : BitVec 8 ← Zig.Enc.decode bs
+    pure ⟨b + 1⟩
+
+instance : Zig.Packed Cap 16 where
+  toBits := Cap.toBits
+  ofBits b := (Cap.ofInt? (Zig.val false b)).getD default
+  valid b := (Cap.ofInt? (Zig.val false b)).isSome
+
+/-- `packed struct(u23) { on: bool, cap: Cap, n: i6 }` under an alignment cap of 1. -/
+structure PFlags where
+  on : Bool
+  cap : Cap
+  n : BitVec 6
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed PFlags 23 where
+  toBits v := ((Zig.Packed.toBits v.on).setWidth 23 <<< 0) ||| ((Zig.Packed.toBits v.cap).setWidth 23 <<< 1) ||| ((Zig.Packed.toBits v.n).setWidth 23 <<< 17)
+  ofBits b := { on := Zig.Packed.get b 0, cap := Zig.Packed.get b 1, n := Zig.Packed.get b 17 }
+  valid b := Zig.Packed.validAt (Cap) b 1
+
+instance : Zig.Enc PFlags where
+  size := 3
+  align := 1
+  encode v := (Zig.intEncOf .little 23 (some 1)).encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 23 ← (Zig.intEncOf .little 23 (some 1)).decode bs
+    Zig.Packed.ofBits? b
+
+/-- `packed struct(u32) { a: PFlags, b: u9 }`. -/
+structure PNest where
+  a : PFlags
+  b : BitVec 9
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed PNest 32 where
+  toBits v := ((Zig.Packed.toBits v.a).setWidth 32 <<< 0) ||| ((Zig.Packed.toBits v.b).setWidth 32 <<< 23)
+  ofBits b := { a := Zig.Packed.get b 0, b := Zig.Packed.get b 23 }
+  valid b := Zig.Packed.validAt (PFlags) b 0
+
+instance : Zig.Enc PNest where
+  size := 4
+  align := 4
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 32 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+/-- Two `u8` fields read at each other's offsets. -/
+structure PSwap where
+  a : BitVec 8
+  b : BitVec 8
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Packed PSwap 16 where
+  toBits v := ((Zig.Packed.toBits v.a).setWidth 16 <<< 0) ||| ((Zig.Packed.toBits v.b).setWidth 16 <<< 8)
+  ofBits b := { a := Zig.Packed.get b 8, b := Zig.Packed.get b 0 }
+
+instance : Zig.Enc PSwap where
+  size := 2
+  align := 2
+  encode v := Zig.Enc.encode (Zig.Packed.toBits v)
+  decode bs := do
+    let b : BitVec 16 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+/-- `packed struct(u32) { x: f32 }`: a NaN's bits are undetermined. -/
+structure PFloat where
+  x : Float .f32
+  deriving Inhabited
+
+instance : Zig.Packed PFloat 32 where
+  toBits v := ((Zig.Packed.toBits v.x).setWidth 32 <<< 0)
+  ofBits b := { x := Zig.Packed.get b 0 }
+  mask v := ((Zig.Packed.mask v.x).setWidth 32 <<< 0)
+
+instance : Zig.Enc PFloat where
+  size := 4
+  align := 4
+  encode v := Zig.Packed.encodeOf .little v
+  decode bs := do
+    let b : BitVec 32 ← Zig.Enc.decode bs
+    Zig.Packed.ofBits? b
+
+/-- A store and a load of a packed struct and of a non-exhaustive enum. -/
+theorem store_load_packed (q : Ptr) (v w : PNest) :
+    FTotalTriple (up (pts q 4 v)) (do Zig.store 4 q w; Zig.load PNest 4 q)
+      (fun r => ⟪r = w⟫ ⋆ up (pts q 4 w)) := by
+  fsym
+
+theorem store_load_open (q : Ptr) (v w : Loose) :
+    FTotalTriple (up (pts q 1 v)) (do Zig.store 1 q w; Zig.load Loose 1 q)
+      (fun r => ⟪r = w⟫ ⋆ up (pts q 1 w)) := by
+  fsym
+
 open Lean Meta Zig.Auto in
-/-- The enum case gives exactly the emitted exhaustive enums of a lawful tag their law, a proof
-without `sorry` of the law at the enum's own encoding. -/
+/-- Exactly the types whose integer names each value get their law, a proof without `sorry` of the
+law at the type's own encoding. -/
 example : True := by
   run_tac do
     for (n, lawful) in [(``Tri, true), (``Sign, true), (``Pent, true), (``Ext6, true),
-        (``Wide, true), (``Cap, true), (``Skew, false), (``Mixed, false), (``Loose, false)] do
+        (``Wide, true), (``Cap, true), (``Skew, false), (``Mixed, false), (``Loose, true),
+        (``LooseBig, true), (``LooseOff, false), (``PFlags, true), (``PNest, true),
+        (``PSwap, false), (``PFloat, false)] do
       let U := mkConst n
       let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
-      let r ← enumLawfulEnc? U inst
-      unless r.isSome == lawful do throwError "enumLawfulEnc? {n}: expected {lawful}"
+      let r ← bitsLawfulEnc? U inst
+      unless r.isSome == lawful do throwError "bitsLawfulEnc? {n}: expected {lawful}"
       if let some pf := r then
         unless !pf.hasSorry && (← isDefEq (← inferType pf) (mkApp2 (mkConst ``LawfulEnc) U inst)) do
-          throwError "enumLawfulEnc? {n}: not a proof of its law"
+          throwError "bitsLawfulEnc? {n}: not a proof of its law"
   trivial
 
 end SepAuto.Structs

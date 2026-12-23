@@ -3310,317 +3310,6 @@ def partExtract (N : Nat) (parts : Array (Nat × Expr × Expr)) (hok : Expr)
   mkAppOptM ``Zig.fields_extract_sz #[mkNatLit N, mkNatLit o, mkNatLit sizes[j]!.1, cs,
     pre, post, ← mkExpectedTypeHint hok hokT, sizes[j]!.2]
 
-/-! ## Struct layouts (`StructLayout`, ledger #78, #79)
-
-A struct that decodes its fields one after the other (`structFields?`) has a layout
-(`Struct.lean`): its fields in address order with the padding between them, each field at its
-type's alignment. `structLayoutOf?` builds it and proves its `get` and `of_pieces` with the steps
-of the decoding (`result_bind_eq_pure`, `result_bind_of_pure`), as `encFieldDirect` does.
-`lawfulEncOf?` proves a struct's `LawfulEnc` from its layout (`StructLayout.lawfulEnc`) when its
-encoding writes each field's encoding at the field's offset (`encParts?`, `fields_extract_sz`)
-and each field's type is lawful (an instance, or a struct again). Any other type (a packed
-struct, a union, a storage-wrapped field, a field of size zero) gets none, and the rules that
-need it do not apply. -/
-
--- the steps name their hypotheses across tactics
-set_option hygiene false in
-/-- The layout of the struct type `T`: the `StructLayout T` term and its pieces in address order
-(offset, size, alignment, and the field's index among `structFields?` for a field, none for a
-gap); cached per run. -/
-def structLayoutOf? (T : Expr) : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) := do
-  let T ← instantiateMVars T
-  if T.hasExprMVar || T.hasFVar then return none
-  cachedSearch (·.layouts) T do
-    let s ← saveState
-    try go catch ex => do
-      trace[fsym] "layout of {T}: {ex.toMessageData}"; s.restore; pure none
-where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) := do
-  let some fs ← structFields? T | return none
-  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) T)
-  let some N ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) T inst) | return none
-  -- the fields in address order, the padding between them
-  let order := (Array.range fs.size).qsort fun i j => fs[i]!.lo < fs[j]!.lo
-  let mut pcs : Array (Nat × Nat × Nat × Option Nat) := #[]
-  let mut cur := 0
-  for j in order do
-    let f := fs[j]!
-    if f.lo < cur || f.hi ≤ f.lo then return none
-    if cur < f.lo then pcs := pcs.push (cur, f.lo - cur, 1, none)
-    let some al ← natVal? (← mkAppOptM ``Zig.Enc.align #[f.ty, none]) | return none
-    pcs := pcs.push (f.lo, f.hi - f.lo, al, some j)
-    cur := f.hi
-  if N < cur then return none
-  if cur < N then pcs := pcs.push (cur, N - cur, 1, none)
-  let nat := mkConst ``Nat
-  let spiece := mkConst ``Zig.SPiece
-  let pieces ← withLocalDeclD `v T fun v => do
-    let xs ← pcs.mapM fun (o, n, al, j?) => do
-      match j? with
-      | some j =>
-        let f := fs[j]!
-        let fi ← synthInstance (mkApp (mkConst ``Zig.Enc) f.ty)
-        return mkApp (mkConst ``Zig.SPiece.field) (mkAppN (mkConst ``Zig.SField.mk)
-          #[f.ty, fi, mkNatLit o, mkNatLit al, ← mkAppM f.proj #[v]])
-      | none => return mkApp2 (mkConst ``Zig.SPiece.gap) (mkNatLit o) (mkNatLit n)
-    mkLambdaFVars #[v] (← mkListLit spiece xs.toList)
-  let triple (a b c : Nat) : MetaM Expr := do
-    mkAppM ``Prod.mk #[mkNatLit a, ← mkAppM ``Prod.mk #[mkNatLit b, mkNatLit c]]
-  let shape ← mkListLit (mkApp2 (mkConst ``Prod [0, 0]) nat (mkApp2 (mkConst ``Prod [0, 0]) nat nat))
-    (← pcs.toList.mapM fun (o, n, al, _) => triple o n al)
-  let mk := mkAppN (mkConst ``Zig.StructLayout.mk) #[T, inst, pieces, shape]
-  let (ms, _, _) ← forallMetaTelescope (← inferType mk)
-  unless ms.size == 4 do return none
-  let (mEq, mTiles, mGet, mOf) := (ms[0]!.mvarId!, ms[1]!.mvarId!, ms[2]!.mvarId!, ms[3]!.mvarId!)
-  -- (the goals with the pieces' function applied)
-  let goal (m : MVarId) : MetaM MVarId := do
-    normRecordGoal (← m.replaceTargetDefEq (← Core.betaReduce (← instantiateMVars (← m.getType))))
-  let id (s : String) : Ident := mkIdent (.mkSimple s)
-  unless ← closeWith (← goal mEq) (← `(tactic| exact fun _ => rfl)) do return none
-  unless ← closeWith (← goal mTiles) (← `(tactic| decide)) do return none
-  -- `get`: the decoding split into its fields, each piece's bytes from the field's
-  let k := fs.size
-  let mut getTacs : Array Syntax := #[← `(tactic| intro $(id "bs") $(id "v") $(id "hs") $(id "hd"))]
-  for p in [0:k] do
-    getTacs := getTacs.push (← `(tactic| obtain ⟨$(id s!"a{p}"), $(id s!"h{p}"), $(id "hd")⟩ :=
-      Zig.result_bind_eq_pure $(id "hd")))
-  getTacs := getTacs.push (← `(tactic| obtain rfl := Zig.Auto.result_pure_inj $(id "hd")))
-  let mut parts : Array Term := #[]
-  for (_, _, _, j?) in pcs do
-    parts := parts.push (← match j? with
-      | some j =>
-        let hi := id s!"h{fs[j]!.pos}"
-        if fs[j]!.full then `(Zig.Auto.decode_extract_full $(id "hs") (by decide) $hi)
-        else `($hi:ident)
-      | none => `(trivial))
-  parts := parts.push (← `(trivial))
-  getTacs := getTacs.push (← if pcs.isEmpty then `(tactic| trivial)
-    else `(tactic| exact ⟨$parts,*⟩))
-  unless ← closeSeq (← goal mGet) getTacs do
-    trace[fsym] "layout of {T}: get not proved"; return none
-  -- `of_pieces`: the struct of the pieces' fields, decoded in the decoding's order
-  let mut ofTacs : Array Syntax := #[← `(tactic| intro $(id "bs") $(id "v") $(id "hs") $(id "hd"))]
-  for i in [0:pcs.size] do
-    ofTacs := ofTacs.push (← `(tactic| obtain ⟨$(id s!"d{i}"), $(id "hd")⟩ := $(id "hd")))
-  for p in [0:k] do
-    let some i := pcs.findIdx? fun (_, _, _, j?) => j?.any (fs[·]!.pos == p) | return none
-    let di := id s!"d{i}"
-    let j := (pcs[i]!.2.2.2).get!
-    ofTacs := ofTacs.push (← if fs[j]!.full then
-        `(tactic| refine Zig.Auto.result_bind_of_pure
-          (Zig.decode_of_extract_all $(id "hs") $di) ?_)
-      else `(tactic| refine Zig.Auto.result_bind_of_pure $di ?_))
-  ofTacs := ofTacs.push (← `(tactic| rfl))
-  unless ← closeSeq (← goal mOf) ofTacs do
-    trace[fsym] "layout of {T}: of_pieces not proved"; return none
-  -- (closed: it is cached for the whole run)
-  let L ← instantiateMVars (mkAppN mk ms)
-  if L.hasExprMVar || L.hasFVar then return none
-  return some (L, pcs)
-
-/-- The `LawfulEnc` of an exhaustive enum `U` (an inductive of constructors without fields, as
-the translator emits one) at its encoding `inst`, by `LawfulEnc.ofTag`: the tag's encoding and
-the tag function are read off `inst`'s `encode v := tagEnc.encode (toBits v)`, the decoding's
-continuation by `rfl`, each value's tag by cases, and the tag's law is an instance (every width
-with padding bits zero, `lawfulEnc_bitVec`; extended without a cap, `intEncExt_lawfulEnc`) or, at
-a byte order or alignment cap, `intEncOf_lawful` or `intEncExt_lawful`. A non-exhaustive enum (a
-structure of its bits) gets none, and so does an enum whose decoding does not read the tag as its
-encoding writes it or does not name each value's own tag. -/
-def enumLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
-  let .const tn _ := (← whnfR U).getAppFn | return none
-  unless ← isEnumType tn do return none
-  let some (tagEnc, toBits) ← withLocalDeclD `v U fun v => do
-      let some e ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.encode) U inst v) | return none
-      let e := e.headBeta.consumeMData
-      unless e.isAppOfArity ``Zig.Enc.encode 3 && !(e.getArg! 1).containsFVar v.fvarId! do
-        return none
-      return some (e.getArg! 1, ← mkLambdaFVars #[v] (e.getArg! 2))
-    | return none
-  let s ← saveState
-  let fn ← mkAppOptM ``Zig.LawfulEnc.ofTag #[U, none, tagEnc]
-  let (ms, _, _) ← forallMetaTelescope (← inferType fn)
-  let #[htag, i, tb, _, hsize, henc, hdec, hk] := ms | return none
-  let ok ← isDefEq i inst <&&> isDefEq tb toBits <&&>
-    closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
-    closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
-    closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
-    closeWith htag.mvarId! (← `(tactic| first
-      | exact inferInstance
-      | exact Zig.intEncOf_lawful _ _ _
-      | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
-    -- (last: each value's `rfl` is a lookup in the tag tree of `ofInt?`, logarithmic in the
-    -- number of values)
-    closeWith hk.mvarId! (← `(tactic| (intro v; cases v <;> rfl)))
-  let pf ← instantiateMVars (mkAppN fn ms)
-  unless ok && !pf.hasExprMVar do
-    trace[fsym] "LawfulEnc of the enum {U}: its encoding is not a lawful tag's naming each value"
-    s.restore; return none
-  return some pf
-
-/-- An instance of `ty = LawfulEnc U inst`: synthesized, for an exhaustive enum from its tag
-(`enumLawfulEnc?`), or for a struct (`inst` its `Enc`) from its layout (`lawfulEncOf?` above);
-cached per run. -/
-partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
-  let ty ← instantiateMVars ty
-  if let some i ← trySynth? ty then return some i
-  unless ty.isAppOfArity ``LawfulEnc 2 do return none
-  if ty.hasExprMVar || ty.hasFVar then return none
-  if fuel == 0 then outOfFuel; return none
-  cachedSearch (·.lawful) ty do
-    let s ← saveState
-    try
-      if let some i ← enumLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
-      go (ty.getArg! 0)
-    catch ex => do
-      trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
-where go (U : Expr) : TacticM (Option Expr) := do
-  let some (L, pcs) ← structLayoutOf? U | return none
-  let some fs ← structFields? U | return none
-  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
-  let encode (v : Expr) := mkApp3 (mkConst ``Zig.Enc.encode) U inst v
-  let size := mkApp2 (mkConst ``Zig.Enc.size) U inst
-  let some (N, szf) ← encSize? U 4 | return none
-  let hsize ← withLocalDeclD `v U fun v => do
-    let ty ← mkEq (← mkAppM ``Array.size #[encode v]) size
-    let pf := (mkApp szf v).headBeta
-    unless ← isDefEq (← inferType pf) ty do throwError "fsym: size"
-    mkLambdaFVars #[v] (← mkExpectedTypeHint pf ty)
-  let spiece := mkConst ``Zig.SPiece
-  let piecesF ← mkAppM ``Zig.StructLayout.pieces #[L]
-  let henc ← withLocalDeclD `v U fun v => do
-    let bs := encode v
-    let some (N', lst, parts) ← encParts? U v | throwError "fsym: not an encoding of fields"
-    unless N' == N do throwError "fsym: size"
-    let some (hok, sizes) ← layoutProof N lst parts 4 | throwError "fsym: no layout"
-    let some (_, xs) := (← reduceProjs (mkApp piecesF v)).listLit? | throwError "fsym: pieces"
-    let xs := xs.toArray
-    let encd (x : Expr) := mkApp2 (mkConst ``Zig.SPiece.Encd) bs x
-    let mut proofs : Array Expr := #[]
-    for i in [0:pcs.size] do
-      let (o, _, _, j?) := pcs[i]!
-      let some j := j? | proofs := proofs.push (← mkExpectedTypeHint (mkConst ``True.intro) (encd xs[i]!)); continue
-      let f := fs[j]!
-      let some k := parts.findIdx? (·.1 == o) | throwError "fsym: no part at {o}"
-      let (_, cs, _) := parts[k]!
-      unless cs.isAppOfArity ``Zig.Enc.encode 3 do throwError "fsym: a part not an encoding"
-      unless ← isDefEq (cs.getArg! 0) f.ty <&&> isDefEq (cs.getArg! 2) (← mkAppM f.proj #[v]) do
-        throwError "fsym: the part at {o} is not the field's"
-      let e ← partExtract N parts hok sizes k
-      let some hl ← lawfulEncOf? (← mkAppOptM ``LawfulEnc #[f.ty, none]) (fuel - 1)
-        | throwError "fsym: {f.ty} not lawful"
-      let pf ← mkAppM ``And.intro #[e, hl]
-      unless ← isDefEq (← inferType pf) (encd xs[i]!) do throwError "fsym: piece {i}"
-      proofs := proofs.push (← mkExpectedTypeHint pf (encd xs[i]!))
-    -- `All (SPiece.Encd bs) xs` from the last piece
-    let P := mkApp (mkConst ``Zig.SPiece.Encd) bs
-    let allT (ys : List Expr) : MetaM Expr := do
-      return mkApp3 (mkConst ``Zig.All) spiece P (← mkListLit spiece ys)
-    let mut acc ← mkExpectedTypeHint (mkConst ``True.intro) (← allT [])
-    for i' in [0:xs.size] do
-      let i := xs.size - 1 - i'
-      let tl := xs.toList.drop (i + 1)
-      acc ← mkExpectedTypeHint (mkApp4 (mkConst ``And.intro) (encd xs[i]!) (← allT tl) proofs[i]! acc)
-        (← allT (xs[i]! :: tl))
-    let ty := mkApp3 (mkConst ``Zig.All) spiece P (mkApp piecesF v)
-    mkLambdaFVars #[v] (← mkExpectedTypeHint acc ty)
-  -- (closed: it is cached for the whole run)
-  let pf ← instantiateMVars (← mkAppM ``Zig.StructLayout.lawfulEnc #[L, hsize, henc])
-  if pf.hasExprMVar || pf.hasFVar then return none
-  unless ← isDefEq (← inferType pf) ty do return none
-  return some pf
-
-/-! ## Tagged unions (`UnionPayload`, `Decodes`; `Tagged.lean`, ledger #layout-types-case)
-
-A side goal about the bytes of a tagged union, `UnionPayload σ U o s ?x` (a payload read; `s` the
-value in the state) or `Decodes σ bs v` (written tag and payload bytes; `v` the value a
-postcondition names), is proved by the library law (`UnionPayload.tagged`,
-`Decodes.tagged_tag_payload`, `Decodes.tagged_payload_tag`) at the value's arm `c y` (`armOf?`: a
-constructor with one field). The law's obligations are closed in order: its instance is the
-union's registered one, which is `Enc.tagged` (`rfl`, fixing the layout and the arms); its
-conclusion is the goal; the arm's decoding (`rfl`); each tag's decoding names its tag (cases over
-the tag); the constructor is injective; the offsets (`decide`); the tag's and the payload's
-`LawfulEnc` (`lawfulEncOf?`). The size of the bytes written over is a side goal of the walk (a
-fact). Any other value or encoding gives none: the rules do not apply. -/
-
-/-- The arm `(c, y)` of a value `s = c y`: a constructor with one field (a union's payload). -/
-def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
-  let s ← whnfR (← instantiateMVars s)
-  let .const cn _ := s.getAppFn | return none
-  let some (.ctorInfo ci) := (← getEnv).find? cn | return none
-  unless ci.numFields == 1 && s.getAppNumArgs == ci.numParams + 1 do return none
-  return some (s.appFn!, s.appArg!)
-
-/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`: the
-proof and the goals it leaves (the size of the bytes written over), or `none`. -/
-def taggedLaw? (lem : Name) (c y t : Expr) : TacticM (Option (Expr × List MVarId)) := do
-  let s ← saveState
-  let r ← try go catch ex => do trace[fsym] "tagged union law {lem}: {ex.toMessageData}"; pure none
-  if r.isNone then s.restore
-  return r
-where go : TacticM (Option (Expr × List MVarId)) := do
-  let f ← mkConstWithFreshMVarLevels lem
-  let fty ← inferType f
-  let names ← forallTelescopeReducing fty fun xs _ => xs.mapM (·.fvarId!.getUserName)
-  let (ms, bis, concl) ← forallMetaTelescopeReducing fty
-  let arg (n : Name) : Option Expr := (names.findIdx? (· == n)).map (ms[·]!)
-  let (some mσ, some mU, some mc, some my, some mi) := (arg `σ, arg `U, arg `c, arg `y, arg `hinst)
-    | return none
-  let .forallE _ U σ _ ← whnf (← inferType c) | return none
-  if σ.hasLooseBVars then return none
-  unless ← isDefEq mσ σ <&&> isDefEq mU U <&&> isDefEq mc c <&&> isDefEq my y do return none
-  -- the registered instances (the union's, the payload's)
-  for i in [0:ms.size] do
-    if bis[i]!.isInstImplicit then
-      let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
-      unless ← isDefEq ms[i]! inst do return none
-  let some (_, inst, tagged) := (← instantiateMVars (← inferType mi)).eq? | return none
-  unless ← isDefEq inst tagged do
-    trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
-  mi.mvarId!.assign (← mkEqRefl inst)
-  unless ← isDefEq concl t do
-    trace[fsym] "tagged union law {lem}: {← instantiateMVars concl} is not {t}"; return none
-  let mut left := []
-  for i in [0:ms.size] do
-    let m := ms[i]!.mvarId!
-    if ← m.isAssigned then continue
-    if names[i]! == `hs then left := m :: left; continue
-    let ty ← instantiateMVars (← m.getType)
-    let ok ← match names[i]! with
-      | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
-      | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
-          first
-          | exact Zig.arm_tag_bind h (fun _ => rfl)
-          | exact Zig.arm_tag_pure h rfl
-          | exact Zig.arm_tag_throw h)))
-      | `hinj => do
-        -- (the constructor's injectivity theorem, `C.inj`)
-        let some cn := c.getAppFn.constName? | pure false
-        closeWith m (← `(tactic| exact fun _ h => $(mkIdent (cn ++ `inj)) h))
-      | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
-      | `hlt | `hlu => do
-        -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)
-        let ty' ← if ty.isAppOfArity ``LawfulEnc 2 then
-          pure (mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1))) else pure ty
-        let some pf ← lawfulEncOf? ty' | pure false
-        isDefEq ms[i]! pf
-      | _ => pure false
-    unless ok do
-      trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
-  let pf ← instantiateMVars (mkAppN f ms)
-  if pf.hasSyntheticSorry then return none
-  return some (pf, left)
-
-/-- Prove a side goal `UnionPayload σ U o s ?x` or `Decodes σ bs v` about a tagged union's bytes
-(the payload or the value assigned): the proof and the goals it leaves. -/
-def taggedGoal (t : Expr) : TacticM (Option (Expr × List MVarId)) := do
-  let t ← instantiateMVars t
-  if t.isAppOfArity ``Zig.UnionPayload 7 then
-    let some (c, y) ← armOf? (t.getArg! 5) | return none
-    taggedLaw? ``Zig.UnionPayload.tagged c y t
-  else
-    let some (c, y) ← armOf? (t.getArg! 3) | return none
-    if let some r ← taggedLaw? ``Zig.Decodes.tagged_tag_payload c y t then return some r
-    taggedLaw? ``Zig.Decodes.tagged_payload_tag c y t
-
 /-! ## Packed layouts (`PackedLayout`, ledger #packed-roundtrip)
 
 A packed type's bits read back (`LawfulPacked`, `ZigLean/PackedLayout.lean`): `lawfulPackedOf?`
@@ -3934,6 +3623,334 @@ simproc ↓ [fsym_arith] packedValidToBits (Packed.valid _ (Packed.toBits _)) :=
   unless e.isAppOfArity ``Packed.valid 4 do return .continue
   let some a ← lawfulFullArgs? e | return .continue
   return .done { expr := mkConst ``Bool.true, proof? := some (mkAppN (mkConst ``Packed.valid_toBits_of) a) }
+
+/-! ## Struct layouts (`StructLayout`, ledger #78, #79)
+
+A struct that decodes its fields one after the other (`structFields?`) has a layout
+(`Struct.lean`): its fields in address order with the padding between them, each field at its
+type's alignment. `structLayoutOf?` builds it and proves its `get` and `of_pieces` with the steps
+of the decoding (`result_bind_eq_pure`, `result_bind_of_pure`), as `encFieldDirect` does.
+`lawfulEncOf?` proves a struct's `LawfulEnc` from its layout (`StructLayout.lawfulEnc`) when its
+encoding writes each field's encoding at the field's offset (`encParts?`, `fields_extract_sz`)
+and each field's type is lawful (an instance, or a struct again). Any other type (a packed
+struct, a union, a storage-wrapped field, a field of size zero) gets none, and the rules that
+need it do not apply. -/
+
+-- the steps name their hypotheses across tactics
+set_option hygiene false in
+/-- The layout of the struct type `T`: the `StructLayout T` term and its pieces in address order
+(offset, size, alignment, and the field's index among `structFields?` for a field, none for a
+gap); cached per run. -/
+def structLayoutOf? (T : Expr) : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) := do
+  let T ← instantiateMVars T
+  if T.hasExprMVar || T.hasFVar then return none
+  cachedSearch (·.layouts) T do
+    let s ← saveState
+    try go catch ex => do
+      trace[fsym] "layout of {T}: {ex.toMessageData}"; s.restore; pure none
+where go : TacticM (Option (Expr × Array (Nat × Nat × Nat × Option Nat))) := do
+  let some fs ← structFields? T | return none
+  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) T)
+  let some N ← natVal? (mkApp2 (mkConst ``Zig.Enc.size) T inst) | return none
+  -- the fields in address order, the padding between them
+  let order := (Array.range fs.size).qsort fun i j => fs[i]!.lo < fs[j]!.lo
+  let mut pcs : Array (Nat × Nat × Nat × Option Nat) := #[]
+  let mut cur := 0
+  for j in order do
+    let f := fs[j]!
+    if f.lo < cur || f.hi ≤ f.lo then return none
+    if cur < f.lo then pcs := pcs.push (cur, f.lo - cur, 1, none)
+    let some al ← natVal? (← mkAppOptM ``Zig.Enc.align #[f.ty, none]) | return none
+    pcs := pcs.push (f.lo, f.hi - f.lo, al, some j)
+    cur := f.hi
+  if N < cur then return none
+  if cur < N then pcs := pcs.push (cur, N - cur, 1, none)
+  let nat := mkConst ``Nat
+  let spiece := mkConst ``Zig.SPiece
+  let pieces ← withLocalDeclD `v T fun v => do
+    let xs ← pcs.mapM fun (o, n, al, j?) => do
+      match j? with
+      | some j =>
+        let f := fs[j]!
+        let fi ← synthInstance (mkApp (mkConst ``Zig.Enc) f.ty)
+        return mkApp (mkConst ``Zig.SPiece.field) (mkAppN (mkConst ``Zig.SField.mk)
+          #[f.ty, fi, mkNatLit o, mkNatLit al, ← mkAppM f.proj #[v]])
+      | none => return mkApp2 (mkConst ``Zig.SPiece.gap) (mkNatLit o) (mkNatLit n)
+    mkLambdaFVars #[v] (← mkListLit spiece xs.toList)
+  let triple (a b c : Nat) : MetaM Expr := do
+    mkAppM ``Prod.mk #[mkNatLit a, ← mkAppM ``Prod.mk #[mkNatLit b, mkNatLit c]]
+  let shape ← mkListLit (mkApp2 (mkConst ``Prod [0, 0]) nat (mkApp2 (mkConst ``Prod [0, 0]) nat nat))
+    (← pcs.toList.mapM fun (o, n, al, _) => triple o n al)
+  let mk := mkAppN (mkConst ``Zig.StructLayout.mk) #[T, inst, pieces, shape]
+  let (ms, _, _) ← forallMetaTelescope (← inferType mk)
+  unless ms.size == 4 do return none
+  let (mEq, mTiles, mGet, mOf) := (ms[0]!.mvarId!, ms[1]!.mvarId!, ms[2]!.mvarId!, ms[3]!.mvarId!)
+  -- (the goals with the pieces' function applied)
+  let goal (m : MVarId) : MetaM MVarId := do
+    normRecordGoal (← m.replaceTargetDefEq (← Core.betaReduce (← instantiateMVars (← m.getType))))
+  let id (s : String) : Ident := mkIdent (.mkSimple s)
+  unless ← closeWith (← goal mEq) (← `(tactic| exact fun _ => rfl)) do return none
+  unless ← closeWith (← goal mTiles) (← `(tactic| decide)) do return none
+  -- `get`: the decoding split into its fields, each piece's bytes from the field's
+  let k := fs.size
+  let mut getTacs : Array Syntax := #[← `(tactic| intro $(id "bs") $(id "v") $(id "hs") $(id "hd"))]
+  for p in [0:k] do
+    getTacs := getTacs.push (← `(tactic| obtain ⟨$(id s!"a{p}"), $(id s!"h{p}"), $(id "hd")⟩ :=
+      Zig.result_bind_eq_pure $(id "hd")))
+  getTacs := getTacs.push (← `(tactic| obtain rfl := Zig.Auto.result_pure_inj $(id "hd")))
+  let mut parts : Array Term := #[]
+  for (_, _, _, j?) in pcs do
+    parts := parts.push (← match j? with
+      | some j =>
+        let hi := id s!"h{fs[j]!.pos}"
+        if fs[j]!.full then `(Zig.Auto.decode_extract_full $(id "hs") (by decide) $hi)
+        else `($hi:ident)
+      | none => `(trivial))
+  parts := parts.push (← `(trivial))
+  getTacs := getTacs.push (← if pcs.isEmpty then `(tactic| trivial)
+    else `(tactic| exact ⟨$parts,*⟩))
+  unless ← closeSeq (← goal mGet) getTacs do
+    trace[fsym] "layout of {T}: get not proved"; return none
+  -- `of_pieces`: the struct of the pieces' fields, decoded in the decoding's order
+  let mut ofTacs : Array Syntax := #[← `(tactic| intro $(id "bs") $(id "v") $(id "hs") $(id "hd"))]
+  for i in [0:pcs.size] do
+    ofTacs := ofTacs.push (← `(tactic| obtain ⟨$(id s!"d{i}"), $(id "hd")⟩ := $(id "hd")))
+  for p in [0:k] do
+    let some i := pcs.findIdx? fun (_, _, _, j?) => j?.any (fs[·]!.pos == p) | return none
+    let di := id s!"d{i}"
+    let j := (pcs[i]!.2.2.2).get!
+    ofTacs := ofTacs.push (← if fs[j]!.full then
+        `(tactic| refine Zig.Auto.result_bind_of_pure
+          (Zig.decode_of_extract_all $(id "hs") $di) ?_)
+      else `(tactic| refine Zig.Auto.result_bind_of_pure $di ?_))
+  ofTacs := ofTacs.push (← `(tactic| rfl))
+  unless ← closeSeq (← goal mOf) ofTacs do
+    trace[fsym] "layout of {T}: of_pieces not proved"; return none
+  -- (closed: it is cached for the whole run)
+  let L ← instantiateMVars (mkAppN mk ms)
+  if L.hasExprMVar || L.hasFVar then return none
+  return some (L, pcs)
+
+/-- The `LawfulEnc` of a type `U` stored as an integer (`tagEnc`, of any width, padding, byte order
+and alignment cap) at its encoding `inst`, by `LawfulEnc.ofTag`: the integer's encoding and the
+bits `toBits v` are read off `inst`'s `encode v := tagEnc.encode (toBits v)`, the decoding's
+continuation by `rfl`, and the integer's law is an instance (`lawfulEnc_bitVec`,
+`intEncExt_lawfulEnc`) or `intEncOf_lawful`, `intEncExt_lawful`. That the continuation reads each
+value's bits back as the value, by the kind of type the translator emits:
+* an exhaustive enum (an inductive of constructors without fields): each value's tag, by cases;
+* a packed struct (its backing integer): the value direction of its packed law
+  (`lawfulPackedOf?`), every bit determined by definition;
+* a non-exhaustive enum (a structure of its bits): by definition.
+Any other encoding gets none: bits read with another encoding than they are written with, bits
+that name another value, a packed struct whose bits may be undetermined (a float's NaN, a union's
+padding: `Packed.encodeOf`). -/
+def bitsLawfulEnc? (U inst : Expr) : TacticM (Option Expr) := do
+  let .const tn _ := (← whnfR U).getAppFn | return none
+  let some (tagEnc, toBits) ← withLocalDeclD `v U fun v => do
+      let some e ← unfoldProjInst? (mkApp3 (mkConst ``Zig.Enc.encode) U inst v) | return none
+      let e := e.headBeta.consumeMData
+      unless e.isAppOfArity ``Zig.Enc.encode 3 && !(e.getArg! 1).containsFVar v.fvarId! do
+        return none
+      unless (← whnfR (e.getArg! 0)).isAppOfArity ``BitVec 1 do return none
+      return some (e.getArg! 1, ← mkLambdaFVars #[v] (e.getArg! 2))
+    | return none
+  let s ← saveState
+  let fn ← mkAppOptM ``Zig.LawfulEnc.ofTag #[U, none, tagEnc]
+  let (ms, _, _) ← forallMetaTelescope (← inferType fn)
+  let #[htag, i, tb, k, hsize, henc, hdec, hk] := ms | return none
+  let ok ← isDefEq i inst <&&> isDefEq tb toBits <&&>
+    closeWith hdec.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith henc.mvarId! (← `(tactic| exact fun _ => rfl)) <&&>
+    closeWith hsize.mvarId! (← `(tactic| exact rfl)) <&&>
+    closeWith htag.mvarId! (← `(tactic| first
+      | exact inferInstance
+      | exact Zig.intEncOf_lawful _ _ _
+      | exact Zig.intEncExt_lawful _ _ _ _)) <&&>
+    readsBack tn k hk.mvarId!
+  let pf ← instantiateMVars (mkAppN fn ms)
+  unless ok && !pf.hasExprMVar do
+    trace[fsym] "LawfulEnc of {U}: its encoding is not a lawful integer's that names each value"
+    s.restore; return none
+  return some pf
+where
+  /-- `∀ v, k (toBits v) = pure v` for the decoding's continuation `k`, by `U`'s kind. -/
+  readsBack (tn : Name) (k : Expr) (g : MVarId) : TacticM Bool := do
+    -- (each value's `rfl` is a lookup in the tag tree of `ofInt?`, logarithmic in the number of
+    -- values)
+    if ← isEnumType tn then return ← closeWith g (← `(tactic| (intro v; cases v <;> rfl)))
+    let k ← etaExpand (← instantiateMVars k)
+    let r := k.bindingBody!.headBeta
+    if r.isAppOfArity ``Packed.ofBits? 4 then
+      let (T, n, inst) := (r.getArg! 0, r.getArg! 1, r.getArg! 2)
+      let some h ← lawfulPackedOf? (mkApp3 (mkConst ``LawfulPackedVal) T n inst) | return false
+      let lem ← Term.exprToSyntax (mkAppN (mkConst ``Packed.ofBits?_toBits_of) #[T, n, inst, h])
+      return ← closeWith g (← `(tactic| exact fun _ => $lem rfl))
+    closeWith g (← `(tactic| exact fun _ => rfl))
+
+/-- An instance of `ty = LawfulEnc U inst`: synthesized, for a type stored as an integer (an enum,
+a packed struct) from the integer's (`bitsLawfulEnc?`), or for a struct (`inst` its `Enc`) from
+its layout (`lawfulEncOf?` above); cached per run. -/
+partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
+  let ty ← instantiateMVars ty
+  if let some i ← trySynth? ty then return some i
+  unless ty.isAppOfArity ``LawfulEnc 2 do return none
+  if ty.hasExprMVar || ty.hasFVar then return none
+  if fuel == 0 then outOfFuel; return none
+  cachedSearch (·.lawful) ty do
+    let s ← saveState
+    try
+      if let some i ← bitsLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      go (ty.getArg! 0)
+    catch ex => do
+      trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
+where go (U : Expr) : TacticM (Option Expr) := do
+  let some (L, pcs) ← structLayoutOf? U | return none
+  let some fs ← structFields? U | return none
+  let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
+  let encode (v : Expr) := mkApp3 (mkConst ``Zig.Enc.encode) U inst v
+  let size := mkApp2 (mkConst ``Zig.Enc.size) U inst
+  let some (N, szf) ← encSize? U 4 | return none
+  let hsize ← withLocalDeclD `v U fun v => do
+    let ty ← mkEq (← mkAppM ``Array.size #[encode v]) size
+    let pf := (mkApp szf v).headBeta
+    unless ← isDefEq (← inferType pf) ty do throwError "fsym: size"
+    mkLambdaFVars #[v] (← mkExpectedTypeHint pf ty)
+  let spiece := mkConst ``Zig.SPiece
+  let piecesF ← mkAppM ``Zig.StructLayout.pieces #[L]
+  let henc ← withLocalDeclD `v U fun v => do
+    let bs := encode v
+    let some (N', lst, parts) ← encParts? U v | throwError "fsym: not an encoding of fields"
+    unless N' == N do throwError "fsym: size"
+    let some (hok, sizes) ← layoutProof N lst parts 4 | throwError "fsym: no layout"
+    let some (_, xs) := (← reduceProjs (mkApp piecesF v)).listLit? | throwError "fsym: pieces"
+    let xs := xs.toArray
+    let encd (x : Expr) := mkApp2 (mkConst ``Zig.SPiece.Encd) bs x
+    let mut proofs : Array Expr := #[]
+    for i in [0:pcs.size] do
+      let (o, _, _, j?) := pcs[i]!
+      let some j := j? | proofs := proofs.push (← mkExpectedTypeHint (mkConst ``True.intro) (encd xs[i]!)); continue
+      let f := fs[j]!
+      let some k := parts.findIdx? (·.1 == o) | throwError "fsym: no part at {o}"
+      let (_, cs, _) := parts[k]!
+      unless cs.isAppOfArity ``Zig.Enc.encode 3 do throwError "fsym: a part not an encoding"
+      unless ← isDefEq (cs.getArg! 0) f.ty <&&> isDefEq (cs.getArg! 2) (← mkAppM f.proj #[v]) do
+        throwError "fsym: the part at {o} is not the field's"
+      let e ← partExtract N parts hok sizes k
+      let some hl ← lawfulEncOf? (← mkAppOptM ``LawfulEnc #[f.ty, none]) (fuel - 1)
+        | throwError "fsym: {f.ty} not lawful"
+      let pf ← mkAppM ``And.intro #[e, hl]
+      unless ← isDefEq (← inferType pf) (encd xs[i]!) do throwError "fsym: piece {i}"
+      proofs := proofs.push (← mkExpectedTypeHint pf (encd xs[i]!))
+    -- `All (SPiece.Encd bs) xs` from the last piece
+    let P := mkApp (mkConst ``Zig.SPiece.Encd) bs
+    let allT (ys : List Expr) : MetaM Expr := do
+      return mkApp3 (mkConst ``Zig.All) spiece P (← mkListLit spiece ys)
+    let mut acc ← mkExpectedTypeHint (mkConst ``True.intro) (← allT [])
+    for i' in [0:xs.size] do
+      let i := xs.size - 1 - i'
+      let tl := xs.toList.drop (i + 1)
+      acc ← mkExpectedTypeHint (mkApp4 (mkConst ``And.intro) (encd xs[i]!) (← allT tl) proofs[i]! acc)
+        (← allT (xs[i]! :: tl))
+    let ty := mkApp3 (mkConst ``Zig.All) spiece P (mkApp piecesF v)
+    mkLambdaFVars #[v] (← mkExpectedTypeHint acc ty)
+  -- (closed: it is cached for the whole run)
+  let pf ← instantiateMVars (← mkAppM ``Zig.StructLayout.lawfulEnc #[L, hsize, henc])
+  if pf.hasExprMVar || pf.hasFVar then return none
+  unless ← isDefEq (← inferType pf) ty do return none
+  return some pf
+
+/-! ## Tagged unions (`UnionPayload`, `Decodes`; `Tagged.lean`, ledger #layout-types-case)
+
+A side goal about the bytes of a tagged union, `UnionPayload σ U o s ?x` (a payload read; `s` the
+value in the state) or `Decodes σ bs v` (written tag and payload bytes; `v` the value a
+postcondition names), is proved by the library law (`UnionPayload.tagged`,
+`Decodes.tagged_tag_payload`, `Decodes.tagged_payload_tag`) at the value's arm `c y` (`armOf?`: a
+constructor with one field). The law's obligations are closed in order: its instance is the
+union's registered one, which is `Enc.tagged` (`rfl`, fixing the layout and the arms); its
+conclusion is the goal; the arm's decoding (`rfl`); each tag's decoding names its tag (cases over
+the tag); the constructor is injective; the offsets (`decide`); the tag's and the payload's
+`LawfulEnc` (`lawfulEncOf?`). The size of the bytes written over is a side goal of the walk (a
+fact). Any other value or encoding gives none: the rules do not apply. -/
+
+/-- The arm `(c, y)` of a value `s = c y`: a constructor with one field (a union's payload). -/
+def armOf? (s : Expr) : MetaM (Option (Expr × Expr)) := do
+  let s ← whnfR (← instantiateMVars s)
+  let .const cn _ := s.getAppFn | return none
+  let some (.ctorInfo ci) := (← getEnv).find? cn | return none
+  unless ci.numFields == 1 && s.getAppNumArgs == ci.numParams + 1 do return none
+  return some (s.appFn!, s.appArg!)
+
+/-- The tagged-union law `lem` (`Tagged.lean`) proving the side goal `t` at the arm `c y`: the
+proof and the goals it leaves (the size of the bytes written over), or `none`. -/
+def taggedLaw? (lem : Name) (c y t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let s ← saveState
+  let r ← try go catch ex => do trace[fsym] "tagged union law {lem}: {ex.toMessageData}"; pure none
+  if r.isNone then s.restore
+  return r
+where go : TacticM (Option (Expr × List MVarId)) := do
+  let f ← mkConstWithFreshMVarLevels lem
+  let fty ← inferType f
+  let names ← forallTelescopeReducing fty fun xs _ => xs.mapM (·.fvarId!.getUserName)
+  let (ms, bis, concl) ← forallMetaTelescopeReducing fty
+  let arg (n : Name) : Option Expr := (names.findIdx? (· == n)).map (ms[·]!)
+  let (some mσ, some mU, some mc, some my, some mi) := (arg `σ, arg `U, arg `c, arg `y, arg `hinst)
+    | return none
+  let .forallE _ U σ _ ← whnf (← inferType c) | return none
+  if σ.hasLooseBVars then return none
+  unless ← isDefEq mσ σ <&&> isDefEq mU U <&&> isDefEq mc c <&&> isDefEq my y do return none
+  -- the registered instances (the union's, the payload's)
+  for i in [0:ms.size] do
+    if bis[i]!.isInstImplicit then
+      let some inst ← trySynth? (← instantiateMVars (← inferType ms[i]!)) | return none
+      unless ← isDefEq ms[i]! inst do return none
+  let some (_, inst, tagged) := (← instantiateMVars (← inferType mi)).eq? | return none
+  unless ← isDefEq inst tagged do
+    trace[fsym] "tagged union law: the encoding of {σ} is not `Enc.tagged`"; return none
+  mi.mvarId!.assign (← mkEqRefl inst)
+  unless ← isDefEq concl t do
+    trace[fsym] "tagged union law {lem}: {← instantiateMVars concl} is not {t}"; return none
+  let mut left := []
+  for i in [0:ms.size] do
+    let m := ms[i]!.mvarId!
+    if ← m.isAssigned then continue
+    if names[i]! == `hs then left := m :: left; continue
+    let ty ← instantiateMVars (← m.getType)
+    let ok ← match names[i]! with
+      | `hdec => closeWith m (← `(tactic| exact fun _ => rfl))
+      | `hresp => closeWith m (← `(tactic| (intro t bs v h; cases t <;>
+          first
+          | exact Zig.arm_tag_bind h (fun _ => rfl)
+          | exact Zig.arm_tag_pure h rfl
+          | exact Zig.arm_tag_throw h)))
+      | `hinj => do
+        -- (the constructor's injectivity theorem, `C.inj`)
+        let some cn := c.getAppFn.constName? | pure false
+        closeWith m (← `(tactic| exact fun _ h => $(mkIdent (cn ++ `inj)) h))
+      | `hfit | `htfit | `hapart => closeWith m (← `(tactic| decide))
+      | `hlt | `hlu => do
+        -- (the tag's dictionary as the `Enc.tagged` argument writes it, `inferInstance`, unfolded)
+        let ty' ← if ty.isAppOfArity ``LawfulEnc 2 then
+          pure (mkApp2 (mkConst ``LawfulEnc) (ty.getArg! 0) (← whnfR (ty.getArg! 1))) else pure ty
+        let some pf ← lawfulEncOf? ty' | pure false
+        isDefEq ms[i]! pf
+      | _ => pure false
+    unless ok do
+      trace[fsym] "tagged union law {lem}: {names[i]!} not proved: {ty}"; return none
+  let pf ← instantiateMVars (mkAppN f ms)
+  if pf.hasSyntheticSorry then return none
+  return some (pf, left)
+
+/-- Prove a side goal `UnionPayload σ U o s ?x` or `Decodes σ bs v` about a tagged union's bytes
+(the payload or the value assigned): the proof and the goals it leaves. -/
+def taggedGoal (t : Expr) : TacticM (Option (Expr × List MVarId)) := do
+  let t ← instantiateMVars t
+  if t.isAppOfArity ``Zig.UnionPayload 7 then
+    let some (c, y) ← armOf? (t.getArg! 5) | return none
+    taggedLaw? ``Zig.UnionPayload.tagged c y t
+  else
+    let some (c, y) ← armOf? (t.getArg! 3) | return none
+    if let some r ← taggedLaw? ``Zig.Decodes.tagged_tag_payload c y t then return some r
+    taggedLaw? ``Zig.Decodes.tagged_payload_tag c y t
 
 /-- The unassigned instance arguments of a lemma (`LawfulEnc U`, a class of propositions too)
 by synthesis, where it succeeds; a struct's `LawfulEnc` from its layout (`lawfulEncOf?`), a packed
