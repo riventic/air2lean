@@ -9,8 +9,9 @@
 # `--native` runs the sources' layout/boundary/name tests on the host, under wasm32-wasi (Node
 # WASI) and on x86_64-linux (Docker off such a host), and atomics_native.zig under Node's WASI and on x86_64-linux (Docker off such a
 # host). The default re-translates the retained AIR, compares it with the retained Gen.lean
-# files byte for byte, checks the proofs and rejections, and compares the atomics model's lines
-# with the native observations.
+# files byte for byte, builds the fresh files and the proofs as one workspace of the proof-fixture
+# package (scripts/fixtures.py workspace), checks the rejections against it, and compares the
+# model's lines with the native observations.
 # Needs `lake build ZigLean Air2Lean air2lean ZigLean.Mem.WidthLemmas`. All tool invocations
 # must run in the root's serialized build queue.
 set -euo pipefail
@@ -191,35 +192,22 @@ lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-pointer-width.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+# The sources of the workspace `pointer-width`: the fresh translations and the proofs.
+modules=$work/modules
+gens=()
+translate() {  # translate AIR NAMESPACE PREFIX: the fresh translation is the retained one
+  local gen=${2//.//}/Gen.lean
+  mkdir -p "$(dirname "$modules/$gen")"
+  "$translator" "$1" -o "$modules/$gen" --namespace "$2" --prefix "$3"
+  cmp "$modules/$gen" "$case_dir/$gen"
+  gens+=("$gen")
+}
 for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-  ns=${pair%%:*}
-  t=${pair#*:}
-  mkdir -p "$work/PointerWidth/$ns"
-  "$translator" "$case_dir/air/0.16.0/$t" -o "$work/PointerWidth/$ns/Gen.lean" \
-    --namespace "PointerWidth.$ns" --prefix pointer_width.
-  cmp "$work/PointerWidth/$ns/Gen.lean" "$case_dir/PointerWidth/$ns/Gen.lean"
-  "${lean_cmd[@]}" -R "$work" -o "$work/PointerWidth/$ns/Gen.olean" "$work/PointerWidth/$ns/Gen.lean"
+  translate "$case_dir/air/0.16.0/${pair#*:}" "PointerWidth.${pair%%:*}" pointer_width.
 done
-"${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Proofs.lean"
-# The width-generic fsym rules: `copy4` proved by `fsym` over the three translations (Rules.lean;
-# the wasm32 theorems carry ORD-06 under memory_model's wasm32 condition, test_memory_model.py).
-# Negative: with a 3-byte source the 4-byte `@memcpy` is provable for none of them.
-"${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/Rules.lean"
-for t in w32 wasi x64; do
-  # Only copy4_$t gets the short source: its line, and no other, must fail.
-  sed -e "/theorem copy4_$t /s/(hs : bs.size = 4)/(hs : bs.size = 3)/" "$case_dir/PointerWidth/Rules.lean" \
-    > "$work/RulesShort.lean"
-  line=$(grep -n "theorem copy4_$t .*bs.size = 3" "$work/RulesShort.lean" | cut -d: -f1)
-  [ -n "$line" ] || { echo "pointer-width: no copy4_$t to shorten" >&2; exit 1; }
-  if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
-    echo "pointer-width: copy4_$t from a 3-byte source was proved" >&2; exit 1
-  fi
-  errors=$(grep -o "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" | cut -d: -f2 | sort -u)
-  grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
-    && [ "$(wc -l <<<"$errors" | tr -d ' ')" = 1 ] && [ "$errors" -ge "$line" ] && [ "$errors" -le $((line + 3)) ] \
-    || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4_$t" >&2; exit 1; }
-done
+# Rules.lean: the width-generic fsym rules, `copy4` proved by `fsym` over the three translations (the
+# wasm32 theorems carry ORD-06 under memory_model's wasm32 condition, test_memory_model.py).
+cp "$case_dir/PointerWidth/Proofs.lean" "$case_dir/PointerWidth/Rules.lean" "$modules/PointerWidth/"
 # pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1 (exports.json): the same proofs,
 # instantiated from the 0.16.0 file (which the T05 wasm-correspondence claims name) one namespace
 # deeper.
@@ -227,18 +215,11 @@ python3 -B scripts/fixture-exports.py check pointer-width
 for v in 0.17.1 0.15.2 0.14.1; do
   V="V${v//./_}"
   for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-    ns=${pair%%:*}
-    t=${pair#*:}
-    gen="PointerWidth/$V/$ns/Gen.lean"
-    mkdir -p "$(dirname "$work/$gen")"
-    "$translator" "$case_dir/air/$v/pointer_width/$t" -o "$work/$gen" \
-      --namespace "PointerWidth.$V.$ns" --prefix pointer_width.
-    cmp "$work/$gen" "$case_dir/$gen"
-    "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+    translate "$case_dir/air/$v/pointer_width/${pair#*:}" "PointerWidth.$V.${pair%%:*}" pointer_width.
   done
   python3 -B scripts/fixtures.py instance "$case_dir/PointerWidth/Proofs.lean" \
     --subst "PointerWidth=PointerWidth.$V"
-  "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/$V/Proofs.lean"
+  cp "$case_dir/PointerWidth/$V/Proofs.lean" "$modules/PointerWidth/$V/"
 done
 # names.zig (`@tagName`, `@errorName`) and c_ints.zig (the C integer types, `isize`, extern
 # struct layouts) per Zig version of exports.json and target. The proofs are stated once (0.17.1)
@@ -249,30 +230,21 @@ for source in names:Names c_ints:CInts; do
   for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
     V="V${v//./_}"
     for pair in Wasm32:wasm32-freestanding Wasi:wasm32-wasi X64:x86_64-linux; do
-      ns=${pair%%:*}
-      t=${pair#*:}
-      gen="PointerWidth/$dir/$V/$ns/Gen.lean"
-      mkdir -p "$(dirname "$work/$gen")"
-      "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
-        --namespace "PointerWidth.$dir.$V.$ns" --prefix "$stem."
-      cmp "$work/$gen" "$case_dir/$gen"
-      "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+      translate "$case_dir/air/$v/$stem/${pair#*:}" "PointerWidth.$dir.$V.${pair%%:*}" "$stem."
     done
     [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$case_dir/PointerWidth/$dir/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
-    "${lean_cmd[@]}" -R "$case_dir" "$case_dir/PointerWidth/$dir/$V/Proofs.lean"
+    cp "$case_dir/PointerWidth/$dir/$V/Proofs.lean" "$modules/PointerWidth/$dir/$V/"
   done
 done
-# Container layouts: the checker controls (LayoutChecker.lean), and layouts.zig (`extern`
-# structs and unions with natural, under- and over-aligned, zero-sized and nested fields) per
-# exported Zig version and target: each translation passes the C layout rule and compiles.
-# test_cli.py has the rejections on changed type tables.
-"${lean_cmd[@]}" --run "$case_dir/LayoutChecker.lean"
+# layouts.zig (`extern` structs and unions with natural, under- and over-aligned, zero-sized and
+# nested fields) per exported Zig version and target: each translation passes the C layout rule and
+# compiles. test_cli.py has the rejections on changed type tables.
 for dir in "$case_dir"/air/*/layouts/*; do
   t=$(basename "$dir")
   v=$(basename "$(dirname "$(dirname "$dir")")")
-  "$translator" "$dir" -o "$work/Layouts-$v-$t.lean" --namespace Layouts --prefix layouts.
-  "${lean_cmd[@]}" "$work/Layouts-$v-$t.lean"
+  mkdir -p "$modules/Layouts/V${v//./_}"
+  "$translator" "$dir" -o "$modules/Layouts/V${v//./_}/${t//-/_}.lean" --namespace Layouts --prefix layouts.
 done
 # atomics.zig (atomic ops at both widths) per Zig version of exports.json and target: the model's
 # lines (PointerWidth/Atomics/<V>/<T>/Lines.lean, written for 0.17.1 wasm32-freestanding and
@@ -291,6 +263,7 @@ done
 # overflow of `maxInt(c_char)`.
 # Each source: STEM:DIR:WRITTEN-VERSION:VERSIONS:TARGETS (NAMESPACE,TRIPLE-DIR,OBSERVATION).
 three="Wasm32,wasm32-freestanding,wasm32 Wasi,wasm32-wasi,wasm32 X64,x86_64-linux,x86_64-linux"
+lines=()  # each Lines.lean to run: STEM VERSION TRIPLE-DIR OBSERVATION DIRECTORY
 for source in "atomics:Atomics:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
     "vectors:Vectors:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
     "vectors_runtime:VectorsRuntime:0.15.2:0.15.2 0.14.1:$three" \
@@ -302,24 +275,54 @@ for source in "atomics:Atomics:0.17.1:0.17.1 0.16.0 0.15.2 0.14.1:$three" \
     V="V${v//./_}"
     for target in $targets; do
       IFS=, read -r ns t observed <<<"$target"
-      gen="PointerWidth/$dir/$V/$ns/Gen.lean"
-      mkdir -p "$(dirname "$work/$gen")"
-      "$translator" "$case_dir/air/$v/$stem/$t" -o "$work/$gen" \
-        --namespace "PointerWidth.$dir.$V.$ns" --prefix "$stem."
-      cmp "$work/$gen" "$case_dir/$gen"
-      "${lean_cmd[@]}" -R "$work" -o "$work/${gen%.lean}.olean" "$work/$gen"
+      translate "$case_dir/air/$v/$stem/$t" "PointerWidth.$dir.$V.$ns" "$stem."
       [ "$V/$ns" = "$W/Wasm32" ] || python3 -B scripts/fixtures.py instance \
         "$case_dir/PointerWidth/$dir/$W/Wasm32/Lines.lean" --subst "$W=$V" --subst "Wasm32=$ns"
-      "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/PointerWidth/$dir/$V/$ns/Lines.lean" > "$work/$stem.txt"
-      diff -u "$case_dir/observed/$stem-$observed.txt" "$work/$stem.txt"
-      echo "$stem $v $t: the model's $(wc -l < "$work/$stem.txt" | tr -d ' ') lines match the native observation"
+      lines+=("$stem $v $t $observed PointerWidth/$dir/$V/$ns")
     done
   done
+done
+
+# Every translation and every proof above, elaborated by Lake (scripts/fixtures.py workspace,
+# docs/build-cache.md#proof-fixtures): only a module whose trace changed is elaborated again. The
+# steps below run against these modules on every run.
+python3 -B scripts/fixtures.py workspace pointer-width --src "$modules"
+built=$repo_root/tests/roadmap/.lake/workspaces/pointer-width/.lake/build/lib/lean
+export LEAN_PATH="$built:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+
+# Negative: with a 3-byte source the 4-byte `@memcpy` of Rules.lean is provable for no translation.
+for t in w32 wasi x64; do
+  # Only copy4_$t gets the short source: its line, and no other, must fail.
+  sed -e "/theorem copy4_$t /s/(hs : bs.size = 4)/(hs : bs.size = 3)/" "$case_dir/PointerWidth/Rules.lean" \
+    > "$work/RulesShort.lean"
+  line=$(grep -n "theorem copy4_$t .*bs.size = 3" "$work/RulesShort.lean" | cut -d: -f1)
+  [ -n "$line" ] || { echo "pointer-width: no copy4_$t to shorten" >&2; exit 1; }
+  if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
+    echo "pointer-width: copy4_$t from a 3-byte source was proved" >&2; exit 1
+  fi
+  errors=$(grep -o "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" | cut -d: -f2 | sort -u)
+  grep -q "RulesShort.lean:[0-9]*:[0-9]*: error: unsolved goals" "$work/rules-short.out" \
+    && [ "$(wc -l <<<"$errors" | tr -d ' ')" = 1 ] && [ "$errors" -ge "$line" ] && [ "$errors" -le $((line + 3)) ] \
+    || { cat "$work/rules-short.out" >&2; echo "pointer-width: wrong failure of the negative copy4_$t" >&2; exit 1; }
+done
+# Container layouts: the checker controls.
+"${lean_cmd[@]}" --run "$case_dir/LayoutChecker.lean"
+# The lines are no modules of the workspace: each file defines `main`, and mutations.py runs it too.
+for entry in "${lines[@]}"; do
+  read -r stem v t observed dir <<<"$entry"
+  "${lean_cmd[@]}" -R "$case_dir" --run "$case_dir/$dir/Lines.lean" > "$work/$stem.txt"
+  diff -u "$case_dir/observed/$stem-$observed.txt" "$work/$stem.txt"
+  echo "$stem $v $t: the model's $(wc -l < "$work/$stem.txt" | tr -d ' ') lines match the native observation"
 done
 "${lean_cmd[@]}" --run tests/roadmap/vector-layouts/Model.lean tests/roadmap/vector-layouts/wasm32-wasi-0.17.1.txt --skip f80x2
 # Layout, overflow and bounds mutants of the retained translations (mutations.py): each builds,
 # and its proofs (PointerWidth.Proofs or PointerWidth.CInts.V0_17_1.Proofs) fail in the theorems
-# of the changed fact; the atomics mutants change exactly their cases' lines.
+# of the changed fact; the atomics mutants change exactly their cases' lines. Every mutant is
+# elaborated on every run, over copies of the clean Gen.olean files.
+for gen in "${gens[@]}"; do
+  mkdir -p "$work/$(dirname "$gen")"
+  cp "$built/${gen%.lean}.olean" "$work/${gen%.lean}.olean"
+done
 python3 -B "$case_dir/mutations.py" --self-test
 python3 -B "$case_dir/mutations.py" run "$work"
 python3 "$case_dir/test_cli.py" "$translator"

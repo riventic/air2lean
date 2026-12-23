@@ -116,8 +116,8 @@ The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are on
 `alloc-arena`, `alloc-fba`, `alloc-translated`, `lists-fba` (and the two `interfaces` modules it
 imports), the architecture-audit claim fixtures, the claim-strength fixtures
 (`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness`,
-`try-pointers/lifetimes`, `interfaces`, `callbacks` and `emit-large`; the other checks still
-elaborate with `lake env lean`.
+`try-pointers/lifetimes`, `interfaces`, `callbacks`, `emit-large` and `pointer-width`; the other
+checks still elaborate with `lake env lean`.
 
 `scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files,
 except the runs listed under "One mode" below:
@@ -152,7 +152,10 @@ output to be byte-identical (`cmp`), then builds: a changed translator output fa
 before any proof runs, and a regenerated file has new content, so a new trace. `emit-large` retains
 no translation and has no library: it exports and translates afresh on every run and builds the
 result as workspaces. The same source, compiler and translator write the same bytes, so Lake finds
-the modules up to date; a changed translation is a changed trace.
+the modules up to date; a changed translation is a changed trace. `pointer-width` retains its
+translations and has no library either: after the `cmp` it builds the fresh ones, with the proofs, as
+one workspace. Its `Lines.lean` files each define `main` and run in every check, so as modules of a
+library they would be elaborated twice.
 
 **One model, several versions.** A fixture that checks the same model against the translation of
 each Zig version (or target) has one translation and one model module per version, with distinct
@@ -201,7 +204,9 @@ lean` runs in these checks are the drivers of `assumptions.py` and `fixtures.py`
 and run no tactic; in `interfaces` three files outside the package: `KindsPadBytes.lean`
 (`--run`), `ListHeader.lean` and `container-contracts/Clients.lean`; and in `emit-large` the
 theorem files (`theorem_universe.py gate` compiles what it audits) and the mutants, which load the
-same native code through `theorem_universe.py` and `lean-deps.py --lean`.
+same native code through `theorem_universe.py` and `lean-deps.py --lean`; and in `pointer-width` the
+`--run` files (`Lines.lean`, `LayoutChecker.lean`, the vector-layouts model) and the mutants
+(`mutations.py`, the shortened `Rules.lean`), against the workspace's modules.
 
 **Builds in parallel.** Lake has no build lock. `scripts/full-build.sh` builds every fixture
 library once before the parallel fixture checks, so their `lake build` calls find the modules
