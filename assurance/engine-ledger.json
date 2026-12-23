@@ -1447,7 +1447,7 @@
    "title": "the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans",
    "status": "open",
    "requester": "P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately)",
-   "progress": "The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (hand-written: aggregate-casts 14, air-semantics 8, packed-casts 1, profiles 1; exports: undef-locals 9, try-pointers 7, undef-operands 5, global-init 4) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.",
+   "progress": "The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (aggregate-casts 14, undef-locals 9, air-semantics 8, try-pointers 7, undef-operands 5, global-init 4, packed-casts 1, profiles 1; most are hand-written AIR for a Zig source that the README quotes, so an `exports.json` can replace them) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.",
    "request": "Re-export every golden example with the newest patched compiler of its version at schema 12 (with `src`), regenerate the translations and certificates by `scripts/regen.sh`, and retire the schema-11 receipt path where no committed input needs it.",
    "workaround_sites": [],
    "deletion_plan": ""
