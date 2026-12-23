@@ -436,12 +436,12 @@ theorem bump_shrink_other {i A S a n len : Nat} {p : Ptr} {q q' φ : Frac} {K : 
 /-- **The last grant grows** to `n` bytes: the first bytes of the tail and their claim are the
 client's, its part `q'` of the grant's share is lent again at the new end (`ledger_regrow`), the
 index moves to the grant's new end `ej`. -/
-theorem bump_grow_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
+theorem bump_grow_last {i A n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
     (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hej : N.ptr.off.toNat + ej = p.off.toNat + n)
     (hn : len ≤ n) (hcap : ej ≤ N.cap) (hq : q'.val ≤ q.val) :
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + len) (some (γ, e))))
       (bump t N γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆
-        FAssn.ex fun tl : Array Byte => ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) A S K 1 tl) ⋆
+        FAssn.ex fun tl : Array Byte => ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) A N.S K 1 tl) ⋆
           pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e)))))) := by
   refine bump_elim_grant fun v hv hM => ?_
   obtain ⟨hb, rfl, hK, hlo, _⟩ := hv.grants _ _ hM
@@ -467,7 +467,7 @@ theorem bump_grow_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : Bl
     rw [ep, ew] at h
     exact of_eq (by ac_rfl) h
   refine EUpd.trans (EUpd.frame (ledger_regrow (K' := K) (n' := n) hq hb (by unfold BumpBuf.fin; omega)))
-    (EUpd.trans (EUpd.frameL (relabel (S' := S) (K' := K) hK)) (EUpd.of_imp fun _ h => ?_))
+    (EUpd.trans (EUpd.frameL (relabel (S' := N.S) (K' := K) hK)) (EUpd.of_imp fun _ h => ?_))
   let g : GRegion := (p, n, q, N.A, K, φ)
   let w : BumpV := ⟨rest, v.q, v.b, v.mN, v.M.set i (some g), v.jh⟩
   have hw : BumpFacts N ej w := hv.step (i := i) (x := some g) rfl rfl (Nat.le_refl _) (hv.lt hM)
@@ -481,15 +481,15 @@ theorem bump_grow_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : Bl
     rw [pclaim_rebase hb, ← hlast, ← hej, pclaim_split (by omega) (by unfold BumpBuf.fin; omega)]
   refine bump_intro hw (of_eq (Q := ((gauthP γ e w.M t ⋆ LedgerRcpts γ e w.M) ⋆ w.parts t N γ e ej) ⋆
     (gfrag γ e i g ⋆ (pshare p q' (p.off.toNat + n) (some (γ, e)) ⋆ FAssn.ex fun tl : Array Byte =>
-      ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) N.A S K 1 tl) ⋆
+      ⟪tl.size = n - len⟫ ⋆ (up (regionIn (p.add (len : Int)) N.A N.S K 1 tl) ⋆
         pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e)))))) rfl ?_)
-  have h := of_eq (Q := (up (regionIn (p.add (len : Int)) N.A S K 1 tl) ⋆
+  have h := of_eq (Q := (up (regionIn (p.add (len : Int)) N.A N.S K 1 tl) ⋆
       pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e))) ⋆
     (((gauthP γ e w.M t ⋆ LedgerRcpts γ e w.M) ⋆ w.parts t N γ e ej) ⋆
       (gfrag γ e i g ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))))
     (by simp only [BumpV.parts, F, hcl, w, g]; ac_rfl) h
   exact of_eq (by ac_rfl) (sep_mono_left (Q := FAssn.ex fun tl : Array Byte => ⟪tl.size = n - len⟫ ⋆
-    (up (regionIn (p.add (len : Int)) N.A S K 1 tl) ⋆ pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e))))
+    (up (regionIn (p.add (len : Int)) N.A N.S K 1 tl) ⋆ pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e))))
     (fun _ x => ⟨tl, sep_lift.mpr ⟨by simp only [tl, Array.size_extract]; omega, x⟩⟩) h)
 
 /-- **Reset**: the whole epoch token shows that no grant is out (`ledgerRcpts_epTok_empty`), so
@@ -578,6 +578,9 @@ theorem bump_act {P : FAssn} {r : Res} (hw : Within (bump t N γ e ei) P) (hp : 
     (Within.sepL (Within.sepL (Within.sepL (Within.refl _)))) (sep_lift.mp (sep_assoc h)).2 ht
 
 /-! ## What `fsym` reads from the atom -/
+
+attribute [fsym_upd] bump_alloc bump_free_last bump_free_other bump_shrink_last bump_shrink_other
+  bump_grow_last bump_reset bump_start
 
 /-- The region lies in a block below the address space's end, and the index lies in the region. -/
 @[fsym_facts] theorem Auto.facts_bump : Auto.AtomFacts (bump t N γ e ei)
