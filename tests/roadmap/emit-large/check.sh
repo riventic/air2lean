@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Split bodies (docs/generated-code.md §Split bodies). Needs a built translator and the patched
-# Zig 0.17.1 (AIR2LEAN_ZIG_AIR); exports fresh AIR, nothing is retained.
+# Zig 0.17.1 (AIR2LEAN_ZIG_AIR); exports fresh AIR, nothing is retained. Every translation is
+# written and its shape checked first; then the modules that must elaborate are built as workspaces
+# of the proof-fixture package (scripts/fixtures.py workspace, docs/build-cache.md#proof-fixtures),
+# which set no Lean option, so Lean's default limits apply; then the gates and the mutants run
+# against those modules.
 #   - emit_large.zig: the default translation splits the long bodies (those scale1, scale2 and
 #     scale4 call, the 96-arm switch of wide) and keeps small's whole; it elaborates under Lean's
 #     default limits; the three scale bodies grow linearly (shape.py --scaling).
@@ -42,24 +46,30 @@ esac
 : "${AIR2LEAN_ZIG_AIR:?set the patched Zig 0.17.1}"
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
+# Lake runs up to LEAN_NUM_THREADS Lean processes at once (scripts/build-guard.py sets it; unset, it
+# is the core count): as many as the memory budget holds, at up to 3.5 GiB for a translation.
+LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(python3 -B scripts/par.py --print-jobs --mem-mib 3584)}
+export LEAN_NUM_THREADS
 python3 -B scripts/lean-deps.py --build "$here" tests/roadmap/global-init
-lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
+lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym (mutants)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-emit-large.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+# The sources of the workspace `emit-large`: each translation $gen/NAMESPACE/Gen.lean.
+gen=$work/gen
+mkdir "$gen"
 
 mkdir "$work/air"
 ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER="emit_large." "$AIR2LEAN_ZIG_AIR" build-obj \
   -fno-emit-bin -OReleaseSafe -fno-error-tracing -target x86_64-linux -mcpu=baseline "$here/emit_large.zig"
-mkdir "$work/EmitLarge" "$work/EmitLargeSplit"
-"$translator" "$work/air" -o "$work/EmitLarge/Gen.lean" --namespace EmitLarge --prefix emit_large.
-"$translator" "$work/air" -o "$work/EmitLargeSplit/Gen.lean" --namespace EmitLargeSplit \
+mkdir "$gen/EmitLarge" "$gen/EmitLargeSplit"
+"$translator" "$work/air" -o "$gen/EmitLarge/Gen.lean" --namespace EmitLarge --prefix emit_large.
+"$translator" "$work/air" -o "$gen/EmitLargeSplit/Gen.lean" --namespace EmitLargeSplit \
   --prefix emit_large. --split-weight 4 \
-  --air-certificate "$work/EmitLargeSplit/Cert.lean" --air-certificate-import EmitLargeSplit.Gen
+  --air-certificate "$work/Cert.lean" --air-certificate-import EmitLargeSplit.Gen
 # A split function is outside the AIR certificate fragment (Certificate.fragment), with its reason;
 # the rest of the program is still certified (the report; the certificate itself is not elaborated).
-python3 -B - "$work/EmitLargeSplit/Cert.lean" "$work/EmitLargeSplit/Gen.lean" <<'EOF'
+python3 -B - "$work/Cert.lean" "$gen/EmitLargeSplit/Gen.lean" <<'EOF'
 import re, sys
 cert, gen = (open(p).read() for p in sys.argv[1:])
 excluded = set(re.findall(r"^\* `emit_large\.(\w+)`: a split body ", cert, re.M))
@@ -67,33 +77,25 @@ split = set(re.findall(r"^def (\w+)\.part\w* ", gen, re.M))
 assert excluded == split and 'wide' in split, (excluded, split)
 assert re.search(r"^theorem arm_run ", cert, re.M), 'arm is certified'
 EOF
-python3 -B "$here/shape.py" --whole "$work/EmitLarge/Gen.lean" @small
-python3 -B "$here/shape.py" --split "$work/EmitLarge/Gen.lean" wide
-python3 -B "$here/shape.py" --split "$work/EmitLargeSplit/Gen.lean" @small
-python3 -B "$here/shape.py" --scaling "$work/EmitLarge/Gen.lean"
-for ns in EmitLarge EmitLargeSplit; do
-  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
-done
-# Compiled and audited (axioms, sorry, kernel replay) against the fresh translations.
-python3 -B scripts/theorem_universe.py gate "$here/Agree.lean" --root "$here" --lean-path "$work" \
-  --output-dir "$work/universe"
+python3 -B "$here/shape.py" --whole "$gen/EmitLarge/Gen.lean" @small
+python3 -B "$here/shape.py" --split "$gen/EmitLarge/Gen.lean" wide
+python3 -B "$here/shape.py" --split "$gen/EmitLargeSplit/Gen.lean" @small
+python3 -B "$here/shape.py" --scaling "$gen/EmitLarge/Gen.lean"
 
 # An existing fsym proof over a split body: global-init's own proofs, unchanged.
-mkdir "$work/GlobalInit"
-"$translator" tests/roadmap/global-init/air/0.16.0 --profile legacy-abi64-le -o "$work/GlobalInit/Gen.lean" \
+mkdir "$gen/GlobalInit"
+"$translator" tests/roadmap/global-init/air/0.16.0 --profile legacy-abi64-le -o "$gen/GlobalInit/Gen.lean" \
   --namespace GlobalInit --prefix global_init. --split-weight 2
-python3 -B "$here/shape.py" --split "$work/GlobalInit/Gen.lean" bump
-"${lean_cmd[@]}" -R "$work" -o "$work/GlobalInit/Gen.olean" "$work/GlobalInit/Gen.lean"
-"${lean_cmd[@]}" -R tests/roadmap/global-init tests/roadmap/global-init/GlobalInit/Proofs.lean
+python3 -B "$here/shape.py" --split "$gen/GlobalInit/Gen.lean" bump
+cp tests/roadmap/global-init/GlobalInit/Proofs.lean "$gen/GlobalInit/"
 
 # The fuzz reproducers, from their committed AIR (exports.json: the closure of each `fuzz_e*`).
 for seed in 108 140 127; do
   ns=Fuzze$seed
-  mkdir "$work/$ns"
-  "$translator" "$here/air/fuzz_e$seed" -o "$work/$ns/Gen.lean" --namespace "$ns" \
+  mkdir "$gen/$ns"
+  "$translator" "$here/air/fuzz_e$seed" -o "$gen/$ns/Gen.lean" --namespace "$ns" \
     --prefix "fuzz_e$seed." --allocator-model translated
-  python3 -B "$here/shape.py" --split "$work/$ns/Gen.lean" work
-  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean"
+  python3 -B "$here/shape.py" --split "$gen/$ns/Gen.lean" work
 done
 
 # Recursive groups (docs/generated-code.md §Split bodies). A recursive declaration group is one
@@ -104,16 +106,12 @@ done
 # are above the bounds whole: each member's body is now a `prefix` call and the recursive call in
 # the block, the translation elaborates under Lean's default limits, and CliqueAgree.lean checks
 # the native results.
-mkdir "$work/clique-air" "$work/Clique"
+mkdir "$work/clique-air" "$gen/Clique"
 ZIG_AIR_JSON_DIR="$work/clique-air" ZIG_AIR_JSON_FILTER="clique." "$AIR2LEAN_ZIG_AIR" build-obj \
   -fno-emit-bin -OReleaseSafe -fno-error-tracing -target x86_64-linux -mcpu=baseline "$here/clique.zig"
-"$translator" "$work/clique-air" -o "$work/Clique/Gen.lean" --namespace Clique --prefix clique.
-python3 -B "$here/shape.py" --prefix "$work/Clique/Gen.lean" 12
-"${lean_cmd[@]}" -R "$work" -o "$work/Clique/Gen.olean" "$work/Clique/Gen.lean"
-"${lean_cmd[@]}" -R "$here" "$here/CliqueAgree.lean"
-# Without the bounds clique.zig's rings are emitted whole and time out (the designated mutant
-# recursive-group-bound-ignored, mutants.sh).
-bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}"
+"$translator" "$work/clique-air" -o "$gen/Clique/Gen.lean" --namespace Clique --prefix clique.
+python3 -B "$here/shape.py" --prefix "$gen/Clique/Gen.lean" 12
+cp "$here/CliqueAgree.lean" "$gen/"
 
 # One contract over a whole and a split recursive body: tally.zig translated at the default
 # bounds (whole) and with the group weight bound below its body (`tally.prefix0`); TallySpec.lean,
@@ -130,14 +128,8 @@ for variant in whole split; do
   "$translator" "${args[@]}"
   if [ "$variant" = whole ]; then python3 -B "$here/shape.py" --whole "$work/$variant/Tally/Gen.lean" tally
   else python3 -B "$here/shape.py" --prefix "$work/$variant/Tally/Gen.lean" 1; fi
-  "${lean_cmd[@]}" -R "$work/$variant" -o "$work/$variant/Tally/Gen.olean" "$work/$variant/Tally/Gen.lean"
-  # Compiled and audited (axioms, sorry, kernel replay) against this translation.
-  python3 -B scripts/theorem_universe.py gate "$here/TallySpec.lean" --root "$here" \
-    --lean-path "$work/$variant" --output-dir "$work/universe-tally-$variant"
-  LEAN_PATH="$work/$variant:$LEAN_PATH" "${lean_cmd[@]}" -R "$here" "$here/TallyAgree.lean"
+  cp "$here/TallyAgree.lean" "$work/$variant/"
 done
-# The designated mutant of the prefix parts (mutants.sh): live values returned out of order.
-bash "$here/mutants.sh" --prefix-order "$work/split" "$work" "${lean_cmd[@]}"
 
 # Rings of measure_groups.py: `ring MODE MEMBERS STEPS SPLIT DEFINITIONS WEIGHT OUTCOME` (SPLIT:
 # a --split-weight, or - for the default; DEFINITIONS and WEIGHT: the group the translator reports
@@ -168,7 +160,8 @@ ring() {
         ! grep -q '^def [^ ]*\.prefix[0-9]* ' "$d/Gen.lean" \
           || { echo "emit-large: $name is split" >&2; exit 1; }
       else python3 -B "$here/shape.py" --prefix "$d/Gen.lean" "$members"; fi
-      "${lean_cmd[@]}" -R "$work" "$d/Gen.lean" ;;
+      mkdir "$gen/$name"
+      mv "$d/Gen.lean" "$gen/$name/" ;;
     reject)
       [ "$status" -eq 1 ] && grep -q "^RECURSIVE_GROUP_LIMIT: .* above the bound for one Lean command \
 (64 definitions, weight 256)" "$d/gen.log" && [ ! -e "$d/Gen.lean" ] \
@@ -206,17 +199,38 @@ for kn in dense3:Dense3 dense120:Dense120 dense128:Dense128 dense256:Dense256 sp
     signed:Signed open200:Open200 openwide:Openwide; do
   k=${kn%%:*} ns=BigEnum${kn#*:}
   d=$work/big-$k
-  mkdir -p "$d/air" "$work/$ns"
+  mkdir -p "$d/air" "$gen/$ns"
   python3 -B "$here/big_enum.py" "$k" "$d/big_enum.zig"
   (cd "$d" && ZIG_AIR_JSON_DIR="$d/air" ZIG_AIR_JSON_FILTER="big_enum." \
     "$AIR2LEAN_ZIG_AIR" build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing \
     -target x86_64-linux -mcpu=baseline big_enum.zig)
-  "$translator" "$d/air" -o "$work/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
-  "${lean_cmd[@]}" -R "$work" -o "$work/$ns/Gen.olean" "$work/$ns/Gen.lean" >"$d/lean.log" 2>&1 \
-    || { cat "$d/lean.log" >&2; echo "emit-large: $ns does not elaborate" >&2; exit 1; }
+  "$translator" "$d/air" -o "$gen/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
 done
-python3 -B scripts/theorem_universe.py gate "$here/BigEnum.lean" --root "$here" --lean-path "$work" \
-  --output-dir "$work/universe-enum"
-# The designated mutants of the tag tree (enum_mutants.sh): a node out of order, an item dropped.
-bash "$here/enum_mutants.sh" "$work" "${lean_cmd[@]}"
+
+# Every module above that must elaborate, over this run's translations: the build fails unless each
+# is up to date with the sources just written.
+workspaces=$repo_root/tests/roadmap/.lake/workspaces lib=.lake/build/lib/lean
+python3 -B scripts/fixtures.py workspace emit-large --src "$gen"
+for variant in whole split; do
+  python3 -B scripts/fixtures.py workspace "emit-large-tally-$variant" --src "$work/$variant"
+done
+# The theorem files, compiled and audited (axioms, sorry, kernel replay) against those modules.
+gate() {  # gate FILE WORKSPACE
+  python3 -B scripts/theorem_universe.py gate "$here/$1.lean" --root "$here" \
+    --lean-path "$workspaces/$2/$lib" --output-dir "$work/universe-$1-$2"
+}
+gate Agree emit-large
+for variant in whole split; do gate TallySpec "emit-large-tally-$variant"; done
+gate BigEnum emit-large
+
+# The designated mutants, elaborated on every run. Those of tally.zig and of the enums import their
+# own changed module and, for the other enums, this run's modules of the workspace.
+export LEAN_PATH="$workspaces/emit-large/$lib:$repo_root/$lib${LEAN_PATH:+:$LEAN_PATH}"
+# Without the bounds clique.zig's rings are emitted whole and time out
+# (recursive-group-bound-ignored).
+bash "$here/mutants.sh" "$translator" "$work/clique-air" "$work" "${lean_cmd[@]}"
+# A prefix part returns its live values out of order.
+bash "$here/mutants.sh" --prefix-order "$work/split" "$work" "${lean_cmd[@]}"
+# The tag tree: a node out of order, an item dropped.
+bash "$here/enum_mutants.sh" "$gen" "${lean_cmd[@]}"
 echo "emit-large: ok"

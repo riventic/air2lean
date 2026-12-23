@@ -116,10 +116,10 @@ The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are on
 `alloc-arena`, `alloc-fba`, `alloc-translated`, `lists-fba` (and the two `interfaces` modules it
 imports), the architecture-audit claim fixtures, the claim-strength fixtures
 (`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness`,
-`try-pointers/lifetimes`, `interfaces` and `callbacks`; the other checks still elaborate with
-`lake env lean`.
+`try-pointers/lifetimes`, `interfaces`, `callbacks` and `emit-large`; the other checks still
+elaborate with `lake env lean`.
 
-`scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files:
+`scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files, except the runs listed under "One mode" below:
 
 | command | what it does |
 | --- | --- |
@@ -148,7 +148,10 @@ check result is never reused.
 **Translations.** A retained translation (`AllocFba/Gen.lean`, `AllocArena/ArenaLinux.lean`, ...)
 is a tracked module of the library. The check first translates the AIR afresh and requires the
 output to be byte-identical (`cmp`), then builds: a changed translator output fails the comparison
-before any proof runs, and a regenerated file has new content, so a new trace.
+before any proof runs, and a regenerated file has new content, so a new trace. `emit-large` retains
+no translation and has no library: it exports and translates afresh on every run and builds the
+result as workspaces. The same source, compiler and translator write the same bytes, so Lake finds
+the modules up to date; a changed translation is a changed trace.
 
 **One model, several versions.** A fixture that checks the same model against the translation of
 each Zig version (or target) has one translation and one model module per version, with distinct
@@ -183,7 +186,8 @@ mutant copy. Without the variable (CI) the package builds into its own `.lake` l
 package.
 
 **One mode.** Every elaboration in a converted fixture's check goes through Lake (proofs,
-`#guard` files, obstructions, counterexamples, mutants), so the precompiled `fsym` engine
+`#guard` files, obstructions, counterexamples, mutants; the exceptions are listed at the end of
+this paragraph), so the precompiled `fsym` engine
 ([below](#precompiled-fsym), loaded by Lake for its own builds) applies to all of them at once, and a
 mutant cannot fail on a heartbeat budget that the native proof meets. Outside the checks,
 `scripts/theorem_universe.py audit` (CI part `audit`) still compiles the theorem-indexed fixture
@@ -193,8 +197,10 @@ does not show. It loads the native code Lake would load for the file's import cl
 (`lake setup-file` with the closure's Lake imports, `--load-dynlib`), so a heartbeat budget the
 Lake build meets is met there too. The remaining `lake env
 lean` runs in these checks are the drivers of `assumptions.py` and `fixtures.py`, which load oleans
-and run no tactic, and in `interfaces` three files outside the package: `KindsPadBytes.lean`
-(`--run`), `ListHeader.lean` and `container-contracts/Clients.lean`.
+and run no tactic; in `interfaces` three files outside the package: `KindsPadBytes.lean`
+(`--run`), `ListHeader.lean` and `container-contracts/Clients.lean`; and in `emit-large` the
+theorem files (`theorem_universe.py gate` compiles what it audits) and the mutants, which load the
+same native code through `theorem_universe.py` and `lean-deps.py --lean`.
 
 **Builds in parallel.** Lake has no build lock. `scripts/full-build.sh` builds every fixture
 library once before the parallel fixture checks, so their `lake build` calls find the modules
