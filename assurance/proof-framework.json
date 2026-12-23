@@ -34,7 +34,7 @@
       "name": "Conc.Proto.Gives",
       "module": "ZigLean.Sep.Sync.LockRules",
       "status": "target",
-      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
+      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field"
     },
     {
       "name": "CondImpl",
@@ -88,6 +88,12 @@
       "name": "FAllocSpec",
       "module": "ZigLean.Sep.Alloc.AllocSpec",
       "status": "target"
+    },
+    {
+      "name": "FClient",
+      "module": "ZigLean.Sep.Thread.Client",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
       "name": "FErrTriple",
@@ -272,9 +278,21 @@
     },
     {
       "name": "Layout",
+      "module": "Proofs.Shared.Handoff.Layout",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
+    },
+    {
+      "name": "Layout",
       "module": "Proofs.Shared.MutexCounter.Protocol",
       "status": "target",
-      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
+      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field"
+    },
+    {
+      "name": "Layout",
+      "module": "Proofs.Sync.Gate.Protocol",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
       "name": "Mem.SameThreads",
@@ -377,6 +395,18 @@
       "module": "ZigLean.Sep.Sync.LockWord",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "StructLo",
+      "module": "ZigLean.Sep.Sync.StructRest",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
+    },
+    {
+      "name": "StructSite",
+      "module": "ZigLean.Sep.Sync.StructRest",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
       "name": "TLogic",
