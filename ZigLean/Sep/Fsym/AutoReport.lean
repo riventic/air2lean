@@ -141,9 +141,8 @@ def tailSite? (program : Expr) : MetaM (Option AirSite) := do
   return some (site id (← if ty.isAppOf ``StateT then structure? (ty.getArg! 0) else pure none))
 
 /-- The AIR site of the command `program` in the goal `t` (`AirSite`): its own (`tailSite?`), else
-of the continuation of the
-bind on the head spine of one of `t`'s arguments whose command is `program`, else of
-`program` itself when it is a bind. -/
+that of the continuation of the bind on the head spine of one of `t`'s arguments whose command is
+`program`, else of `program` itself when it is a bind. -/
 def airSite (t program : Expr) : MetaM AirSite := do
   let program := (← instantiateMVars program).consumeMData
   if let some site ← tailSite? program then return site

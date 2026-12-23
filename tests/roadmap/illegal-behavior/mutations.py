@@ -19,7 +19,7 @@ sys.dont_write_bytecode = True
 
 # A patched Sema's unchecked-IB check (`if (!ok) unreachable`, docs/air-json.md `unchecked_ib`)
 # branches to its block exit; the mutant lets the failing side exit too.
-UNCHECKED_IB = (r'(if i\d+ then \(do\n\s+pure (\.br\d+)\)\n\s+else \(do\n\s+)throw \.illegal\)',
+UNCHECKED_IB = (r'(if i\d+ then \(do\n\s+pure (\.br\d+)\)\n\s+else \(do\n\s+)throw \(\.site \w+ \d+ \.illegal\)\)',
                 r'\1pure \2)')
 
 

@@ -312,7 +312,7 @@ def check_modeled_panic_cycle(binary, tmp):
     source, generated = cert.read_text(), gen.read_text()
     assert 'theorem f_run ' in source and 'theorem f_complete ' in source, source
     body = re.search(r'^def f [^\n]*\n(?:[ \t].*\n|\n)*', generated, re.M)
-    assert body and 'throw .overflow' in body[0], generated
+    assert body and re.search(r'throw \(\.site \w+ \d+ \.overflow\)', body[0]), generated
     assert 'partial_fixpoint' not in generated, generated
     assert 'PanicCycle.f.fixpoint_induct' not in source, source
     # Check the actual certificate plus independent kernel-computed facts about its complete
