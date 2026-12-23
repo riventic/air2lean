@@ -45,21 +45,19 @@ if [ "${1:-}" = --native ]; then
   exit
 fi
 [ "$#" -eq 0 ] || { echo 'usage: check.sh [--native VERSION]' >&2; exit 2; }
+# Lake runs up to LEAN_NUM_THREADS Lean processes at once (scripts/build-guard.py sets it; unset, it
+# is the core count): as many as the memory budget holds, at up to 3.5 GiB for the larger specs.
+LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(python3 -B scripts/par.py --print-jobs --mem-mib 3584)}
+export LEAN_NUM_THREADS
 python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces tests/roadmap/callbacks/CallbackModel.lean
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
-lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
-if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-interfaces.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/Interfaces"
 python3 -B scripts/fixture-exports.py check interfaces
-export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 # E02's callbacks (tests/roadmap/callbacks) with their `Visitor` type open: that fixture's
 # exports and per-version registries (the foreign `ext_visit` model) with the `interfaces` entry
 # of registry-callbacks-0.17.1.json, whose models are the callbacks fixture's 0.17.1 ones.
-cp tests/roadmap/callbacks/CallbackModel.lean "$work/CallbackModel.lean"
-"${lean_cmd[@]}" -R "$work" -o "$work/CallbackModel.olean" "$work/CallbackModel.lean"
 python3 - "$here/registry-callbacks-0.17.1.json" "$work" <<'PY'
 import json, sys
 committed, work = json.load(open(sys.argv[1])), sys.argv[2]
@@ -93,92 +91,73 @@ translate() {  # translate VERSION ENTRY OUT
   "$translator" "${air//\{v\}/$1}" -o "$3" --namespace "$namespace" --prefix "$prefix" \
     --profile abi64-le-v1 --model-registry "${registry//\{v\}/$1}" $extra
 }
-# Each round writes distinct modules. Finish every reader before replacing the
-# version's sources and oleans. par.py respects the job and memory budgets.
-# Five simultaneous proof elaborations exceeded 11 GiB. Allow for the
-# larger specs and the shared driver when sizing these pools.
-parallel_lean=(python3 -B scripts/par.py --mem-mib 3584 --)
-logged_lean() {
-  local log=$1
-  shift
-  "${parallel_lean[@]}" bash -c '
-    log=$1
-    shift
-    "$@" >"$log" 2>&1 || { cat "$log" >&2; exit 1; }
-  ' bash "$log" "${lean_cmd[@]}" -R "$work" "$@"
-}
+# One workspace per mutant (scripts/fixtures.py mutant), several at once within the job and memory
+# budgets (par.py), each with one Lean process.
+parallel_mutants=(python3 -B scripts/par.py --mem-mib 3584 -- env LEAN_NUM_THREADS=1)
 # other_encoding_fails VERSION SOURCE KIND...: the spec file SOURCE states the items KIND over the
-# encoding of the other Zig versions, so it must fail over VERSION's translation, exactly at the
-# theorems whose postcondition holds a stored sentinel or item.
+# encoding of the other Zig versions, so it must fail over VERSION's translation ($work/VERSION),
+# exactly at the theorems whose postcondition holds a stored sentinel or item.
 other_encoding_fails() {
-  local version=$1 source=$2 status=0
+  local version=$1 source=$2 spec
   shift 2
-  local log="$work/$(basename "$source" .lean)-$version.txt"
-  "${lean_cmd[@]}" -R "$work" "$source" > "$log" 2>&1 || status=$?
-  python3 - "$source" "$log" "$status" "$version" "$@" <<'PY'
+  spec=$(basename "$source" .lean)
+  local log="$work/$spec-$version.txt" src="$work/other/$spec-$version"
+  mkdir -p "$src/Interfaces"
+  cp "$work/$version/Interfaces/Kinds.lean" "$source" "$src/Interfaces/"
+  python3 -B scripts/fixtures.py mutant "interfaces-$spec-${version//./_}" --src "$src" \
+    --fails "Interfaces.$spec" --messages "$log"
+  python3 - "$source" "$log" "$version" "$@" <<'PY'
 import re, sys
-source, text, status, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3], sys.argv[4]
+source, text, version = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
 name = sys.argv[1].rsplit("/", 1)[-1]
 def theorem_at(n):
     return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
 failed = {theorem_at(int(m.group(1))) for m in re.finditer(rf"{re.escape(name)}:(\d+):\d+: error", text)}
-want = {f"{op}{kind}_{suffix}" for kind in sys.argv[5:]
+want = {f"{op}{kind}_{suffix}" for kind in sys.argv[4:]
         for op, suffix in (("make", "spec"), ("append", "grant"), ("resize", "grant"))}
-assert status != "0" and failed == want, \
+assert failed == want, \
     f"{name} over the {version} translation: failing {sorted(failed)}, want {sorted(want)}\n{text[-3000:]}"
 print(f"{name}: fails over the {version} translation at the {len(want)} sentinel theorems (other encoding)")
 PY
 }
-# The proofs, each followed by the axioms of its theorems. The sentinel proofs (`u8`, the wider item
+# The proofs, and the axioms of their theorems. The sentinel proofs (`u8`, the wider item
 # types and the other item kinds) and those of the raw entry points hold for every version's
-# translation; those of 0.17.1 only are over the retained translations. After them the files that
-# import one: ClosureCX (MixSpec) is the counterexample to using the environment's contract for a
-# vtable of the program, and RawNeg (RawSpec) refutes, on every version, RawSpec's statements
-# without one precondition of the contract (M04). GrowNeg refutes GrowSpec's statements over Zig
-# 0.15.2 and 0.14.1, whose std hands the vtable `len * sz` bytes of the `(len + 1) * sz`-byte
-# grant (`mem.sliceAsBytes`).
+# translation; those of 0.17.1 are modules of the fixture library Interfaces, over the retained
+# translations (tests/roadmap/lakefile.toml), those of an older version a workspace over its fresh
+# ones (scripts/fixtures.py workspace). With them the files that import one: ClosureCX (MixSpec) is
+# the counterexample to using the environment's contract for a vtable of the program, and RawNeg
+# (RawSpec) refutes, on every version, RawSpec's statements without one precondition of the
+# contract (M04). GrowNeg refutes GrowSpec's statements over Zig 0.15.2 and 0.14.1, whose std hands
+# the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant (`mem.sliceAsBytes`).
 common_specs=(SentinelSpec WideSpec KindsSpec KindsIntSpec ScalarsSpec RawSpec)
 specs_0171=(MixSpec RndSpec CallbacksSpec KindsPadExtSpec GrowSpec)
-for spec in "${common_specs[@]}" "${specs_0171[@]}" KindsPadLooseSpec ClosureCX RawNeg GrowNeg; do
-  { cat "$here/Interfaces/$spec.lean"; echo
-    grep -o '^theorem [^ :({\[]*' "$here/Interfaces/$spec.lean" | while read -r _ t; do
-      echo "#print axioms Interfaces.$spec.$t"; done; } > "$work/Interfaces/$spec.lean"
-done
-compile_specs() {  # compile_specs VERSION SPEC...
-  local version=$1 spec
-  shift
-  logged_lean "$work/{}-$version.txt" -o "$work/Interfaces/{}.olean" "$work/Interfaces/{}.lean" ::: "$@"
-  for spec in "$@"; do
-    python3 - "$work/$spec-$version.txt" "$(grep -c '^theorem ' "$here/Interfaces/$spec.lean")" <<'PY'
-import re, sys
-text, n = open(sys.argv[1]).read(), int(sys.argv[2])
-groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
-used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
-assert ": error" not in text and len(groups) == n, text
-assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
-PY
-  done
-}
-for version in 0.16.0 0.15.2 0.14.1 0.17.1; do
-  modules=()
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  src=$work/$version
+  mkdir -p "$src/Interfaces"
   for entry in "${programs[@]}"; do
     module=$(cut -d'|' -f2 <<< "$entry")
     # Zig 0.16.0 rejects `realloc`, `remap` and `resize` of a sentinel slice at compile time:
     # grow.zig has no 0.16.0 export (exports.json).
     if [ "$version:$module" = 0.16.0:Grow ]; then continue; fi
-    translate "$version" "$entry" "$work/Interfaces/$module.lean"
-    modules+=("$module")
+    translate "$version" "$entry" "$src/Interfaces/$module.lean"
+    # The retained translations are the fresh 0.17.1 ones.
+    [ "$version" != 0.17.1 ] || cmp "$src/Interfaces/$module.lean" "$(cut -d'|' -f4 <<< "$entry")"
   done
-  "${parallel_lean[@]}" "${lean_cmd[@]}" -R "$work" -o "$work/Interfaces/{}.olean" \
-    "$work/Interfaces/{}.lean" ::: "${modules[@]}"
-  case $version in
-    0.17.1) compile_specs "$version" "${common_specs[@]}" "${specs_0171[@]}"
-            compile_specs "$version" ClosureCX RawNeg ;;
-    0.16.0) compile_specs "$version" "${common_specs[@]}" KindsPadLooseSpec
-            compile_specs "$version" RawNeg ;;
-    *)      compile_specs "$version" "${common_specs[@]}" KindsPadLooseSpec GrowNeg
-            compile_specs "$version" RawNeg ;;
-  esac
+done
+python3 -B scripts/fixtures.py build Interfaces
+specs=("${common_specs[@]}" "${specs_0171[@]}" ClosureCX RawNeg)
+python3 -B scripts/fixtures.py axioms "${specs[@]/#/Interfaces.}"
+for version in 0.16.0 0.15.2 0.14.1; do
+  src=$work/$version
+  specs=("${common_specs[@]}" KindsPadLooseSpec RawNeg)
+  [ "$version" = 0.16.0 ] || specs+=(GrowNeg)
+  for spec in "${specs[@]}"; do cp "$here/Interfaces/$spec.lean" "$src/Interfaces/"; done
+  cp tests/roadmap/callbacks/CallbackModel.lean "$src/"
+  name=interfaces-${version//./_}
+  python3 -B scripts/fixtures.py workspace "$name" --src "$src"
+  python3 -B scripts/fixtures.py axioms --workspace "$name" "${specs[@]/#/Interfaces.}"
+done
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   # Integers with padding bits: one statement per encoding (Dialect.intPadding). Zig 0.17.1 stores
   # the padding extended (KindsPadExtSpec), the older versions leave it unspecified
   # (KindsPadLooseSpec). `bool`: one statement over the encoding the translation names (`boolEnc`,
@@ -201,7 +180,7 @@ done
 # rule (ZigVersion.intPaddingExtended), against the recorded native run of native/padded.zig
 # (`check.sh --native VERSION`); a bit the model leaves undefined (`?`) matches either value.
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  "${lean_cmd[@]}" --run "$here/Interfaces/KindsPadBytes.lean" "$version" > "$work/padbytes-$version.txt"
+  lake env lean --run "$here/Interfaces/KindsPadBytes.lean" "$version" > "$work/padbytes-$version.txt"
   python3 - "$work/padbytes-$version.txt" "$here/expected/$version-x86_64-linux.txt" <<'PY'
 import sys
 model, native = (open(p).read().splitlines() for p in sys.argv[1:3])
@@ -213,28 +192,22 @@ assert len(model) == len(native) and all(map(agrees, model, native)), \
 PY
   echo "interfaces: padded sentinel bytes, model = native ($version, $(wc -l < "$work/padbytes-$version.txt" | tr -d ' ') items)"
 done
-# The retained translations are the fresh 0.17.1 ones (the last loop round).
-for entry in "${programs[@]}"; do
-  module=$(cut -d'|' -f2 <<< "$entry")
-  cmp "$work/Interfaces/$module.lean" "$(cut -d'|' -f4 <<< "$entry")"
-done
 # The full-state list proofs hold for every version's lists translation: the public modules over
 # the retained 0.17.1 one in the checkout (Proofs/Lists/Open.lean), and the case theorems over
 # each Open case's own translation (Proofs/Lists/Open/V…/H_6c696e7578/Gen.lean):
 # Proofs/Lists/{Linked,Bounded,AllocNode,Alloc,Client,Append,Policy,Container}Cases.lean, every
-# case present (scripts/gen-integrity.py instances). Lake's own search path
-# only: not this check's LEAN_PATH, whose work directory holds the fresh translations.
+# case present (scripts/gen-integrity.py instances).
 # Proofs.Lists.Policy is M03's `appendEach_spec`: the append loop for every allocator and every
 # failure decision. Proofs.Lists.Container is P04's sequence contract `SeqImpl` with its two
 # instances (the linked list's `push`, the array list's `append`), and
 # tests/roadmap/container-contracts/Clients.lean its two clients proved once from the contract and
 # instantiated to the instances of the public translation and of every case.
-env -u LEAN_PATH lake build Proofs.Lists.Linked Proofs.Lists.Bounded Proofs.Lists.Alloc Proofs.Lists.Append \
+lake build Proofs.Lists.Linked Proofs.Lists.Bounded Proofs.Lists.Alloc Proofs.Lists.Append \
   Proofs.Lists.Policy Proofs.Lists.Container Proofs.Lists.GrowthCases Proofs.Lists.LinkedCases \
   Proofs.Lists.BoundedCases Proofs.Lists.AllocNodeCases Proofs.Lists.AllocCases Proofs.Lists.ClientCases \
   Proofs.Lists.AppendCases Proofs.Lists.PolicyCases Proofs.Lists.ContainerCases
-env -u LEAN_PATH lake env lean "$here/ListHeader.lean"
-env -u LEAN_PATH lake env lean tests/roadmap/container-contracts/Clients.lean
+lake env lean "$here/ListHeader.lean"
+lake env lean tests/roadmap/container-contracts/Clients.lean
 # P06: the capacity `append` retains (append_cap_spec, append_bounded) is not provable for the
 # designated mutants of its statement and bound.
 bash "$here/append-mutants.sh"
@@ -246,20 +219,26 @@ bash "$here/append-mutants.sh"
 python3 -B tests/roadmap/callbacks/mutants.py generate sentinel "$work/mutants" > "$work/mutations"
 mutations=()
 while IFS= read -r row; do mutations+=("$row"); done < "$work/mutations"
-# One private import root per mutation. Keep the two dependent Lean invocations
-# together, and retain the failing diagnostics before the temporary tree goes away.
-"${parallel_lean[@]}" bash -ec '
+# One workspace per mutation; the failing diagnostics are kept before the temporary tree goes away.
+"${parallel_mutants[@]}" bash -ec '
   IFS=: read -r name module proofs <<< "$1"
   mroot="$2/$name"
-  cp "$3/$proofs" "$mroot/$proofs"
-  shift 3
-  "$@" -R "$mroot" -o "$mroot/${module%.lean}.olean" "$mroot/$module"
-  status=0
-  # A failed walk explores more branches than the successful proof. Give it
-  # room to report the actual obstruction. The classifier rejects timeouts.
-  LEAN_PATH="$mroot:$LEAN_PATH" "$@" -DmaxHeartbeats=800000 -R "$mroot" "$mroot/$proofs" > "$mroot/log" 2>&1 || status=$?
-  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" "$status" "$mroot/log" "$mroot/$proofs" ||
-    { tail -60 "$mroot/log" >&2; exit 1; }
-' bash {} "$work/mutants" "$here" "${lean_cmd[@]}" ::: "${mutations[@]}"
+  # A failed walk explores more branches than the successful proof. Give it room to report the
+  # actual obstruction, on the blank line after the imports (every line keeps its number). The
+  # classifier rejects timeouts.
+  python3 - "$3/$proofs" "$mroot/$proofs" <<PY
+import sys
+lines = open(sys.argv[1]).read().split("\n")
+at = max(i for i, line in enumerate(lines) if line.startswith("import ")) + 1
+assert lines[at] == "", lines[at]
+lines[at] = "set_option maxHeartbeats 800000"
+open(sys.argv[2], "w").write("\n".join(lines))
+PY
+  spec=${proofs%.lean}
+  python3 -B scripts/fixtures.py mutant "interfaces-$name" --src "$mroot" --fails "${spec//\//.}" \
+    --messages "$mroot.log"
+  python3 -B tests/roadmap/callbacks/mutants.py classify "$name" 1 "$mroot.log" "$mroot/$proofs" ||
+    { tail -60 "$mroot.log" >&2; exit 1; }
+' bash {} "$work/mutants" "$here" ::: "${mutations[@]}"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 echo "interfaces: ok"
