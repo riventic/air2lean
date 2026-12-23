@@ -806,7 +806,8 @@ theorem Of.move (hP : S.Of P) (x' : X) (hi : P.inv (upd G t (r, x)) m)
     P.inv (upd G t (r, x')) m := by
   have hi := (hP.inv _ _).mp hi
   obtain ⟨V, hV, hRV⟩ := hi.rel
-  refine (hP.inv _ _).mpr ⟨by rw [own_state (x := x)]; exact hi.parts, hi.ok, hi.on, hi.joined, V, hV, ?_⟩
+  refine (hP.inv _ _).mpr
+    ⟨by rw [own_state (x := x)]; exact hi.parts, hi.ok, hi.on, hi.joined, V, hV, ?_⟩
   have := hR _ V (by simp only [upd_self]) hRV
   rwa [upd_snd, upd_upd, ← upd_snd G t (r, x')] at this
 
@@ -904,7 +905,8 @@ theorem Of.join_wp (hP : S.Of P) (hfs : ∀ g, P.fin g → ∀ l, g.1.shared l =
       fun v => by rw [hm]; exact hcl v
   refine h k G₁ m' hk hfin ?_ hcur ((hP.inv _ _).mpr ⟨⟨rY, hY, hoff, ?_⟩, fun i => (hw i).1,
     join_allOnSc hjn (hi.on.of_eq rfl rfl rfl),
-    hi.joined.join (m := m₁) hi.csize ht.1 ht.2 hr rfl hut hjn, V, fun i => (hi.ok i).holds_hist (hw i).1 (hw i).2 (hV i), ?_⟩)
+    hi.joined.join (m := m₁) hi.csize ht.1 ht.2 hr rfl hut hjn, V,
+    fun i => (hi.ok i).holds_hist (hw i).1 (hw i).2 (hV i), ?_⟩)
   · rw [← hot, ← hou]; exact ho.disj ht.1 hlu.1 (Ne.symm hut)
   · have e : own (upd G₁ t (rsum r (G₁ u).1, x')) m' =
         upd (upd (own G₁ { m₁ with current := t }) u rnil) t

@@ -421,7 +421,8 @@ theorem Ok.union {m : Mem} {B : ThreadId → Prop} (hA : W.Ok m A D) (hB : W.Ok 
   exact .inr fun u hu hu' => hu'.elim (h u hu) (h' u hu)
 
 /-- The word for every thread is the word for each live set. -/
-theorem Ok.on {m : Mem} (hw : W.Ok m (fun _ => True) D) (A : ThreadId → Prop) : W.Ok m A D := hw.anti fun _ _ => trivial
+theorem Ok.on {m : Mem} (hw : W.Ok m (fun _ => True) D) (A : ThreadId → Prop) : W.Ok m A D :=
+  hw.anti fun _ _ => trivial
 
 /-! ## The access, the record and the location of an atomic op -/
 
