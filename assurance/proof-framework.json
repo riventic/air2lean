@@ -563,6 +563,13 @@
       "approved": "coordinator 2026-10-16 (fowned-bridges part 2, fsym_run)"
     },
     {
+      "registry": "fsym_upd",
+      "kind": "attribute",
+      "module": "ZigLean.Sep.Fsym.AutoAttr",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, under the maintainer decision 2026-10-15 (docs/invariant-synthesis.md, Maintainer decisions 1: P09-E1 to E5; engine-ledger row P09-E5)"
+    },
+    {
       "registry": "fsym_view",
       "kind": "attribute",
       "module": "ZigLean.Sep.Fsym.AutoAttr",

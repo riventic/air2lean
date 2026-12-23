@@ -907,6 +907,15 @@ theorem up_region_realign (ha : (A + p.off.toNat) % a' = 0) :
     EUpd (up (regionIn p A S K a bs)) (up (regionIn p A S K a' bs)) :=
   EUpd.of_imp fun _ h => ⟨⟨ha, h.1.2⟩, h.2⟩
 
+/-- **An empty region** beside a region of its address and kind (which shows that the kind is not a
+`const` global's): it owns nothing, so any aligned pointer into a block has one. -/
+theorem up_region_empty {q : Ptr} {b : BlockId} (hb : q.block = some b) (h0 : 0 ≤ q.off)
+    (ha : (A + q.off.toNat) % a' = 0) :
+    EUpd (up (regionIn p A S K a bs)) (up (regionIn q A S K a' #[]) ⋆ up (regionIn p A S K a bs)) :=
+  EUpd.of_imp fun _ h => sep_mono_left
+    (fun _ he => up_imp (fun _ hh => hh ▸ Region.regionIn_empty (by simp [hb]) h0 ha h.1.2.1) (up_emp.mpr he))
+    (sep_comm (sep_emp.mpr h))
+
 /-- **A region as owned bytes** with its alignment and kind (`@[fsym_view]`: a rule about the
 bytes, `Ops.lean`'s `…_bytesAt`). -/
 @[fsym_view] theorem regionIn_view :

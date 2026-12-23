@@ -1705,7 +1705,8 @@ An allocator whose `own` holds a ledger `γ` uses the invariant family
 Nothing in the ledger is specific to arenas: any allocator with a reset (a pool, a stack
 allocator's `freeAll`) can take the same family, and a named token is also what a `deinit` that
 requires every grant back needs. The `FixedBufferAllocator` is the second instance
-(`ResetLedger`, `tests/roadmap/alloc-fba/AllocFba/Full.lean`: `FBA.ledger`, `FBA.freset_spec`).
+(`ResetLedger`): the library's bump family (`Zig.bumpInv.ledger`, `ZigLean/Sep/Inv/Bump.lean`), whose
+reset for the translated code is `FBA.freset_spec` (`tests/roadmap/alloc-fba/AllocFba/Full.lean`).
 
 ### Why named grants with epochs
 

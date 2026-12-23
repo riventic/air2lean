@@ -80,8 +80,8 @@ mutants=()
 while read -r name module; do
   mutants+=("$name")
   # The proof fails in its own module (the mutated translation and the modules it imports build).
-  cp "$here/AllocFba/Impl.lean" "$here/AllocFba/Full.lean" "$here/AllocFba/$module.lean" \
-    "$work/$name/AllocFba/"
+  cp "$here/AllocFba/Impl.lean" "$here/AllocFba/Inv.lean" "$here/AllocFba/Full.lean" \
+    "$here/AllocFba/$module.lean" "$work/$name/AllocFba/"
   python3 -B scripts/fixtures.py mutant "$name" --src "$work/$name" --fails "AllocFba.$module"
   echo "alloc-fba mutant $name: rejected (AllocFba.$module fails for it)"
 done < "$work/mutants"

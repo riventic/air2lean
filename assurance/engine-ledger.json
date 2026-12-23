@@ -1427,7 +1427,7 @@
    "title": "@[fsym_upd] ghost-update registry keyed by heads, tried at returns",
    "status": "open",
    "requester": "P09",
-   "progress": "pending maintainer approval",
+   "progress": "Approved by the maintainer 2026-10-15 (docs/invariant-synthesis.md, Maintainer decisions 1: engine requests P09-E1 to E5); registry entry in assurance/proof-framework.json approved by the coordinator 2026-12-24. In progress on claude/p09-fba-inv.",
    "request": "`@[fsym_upd]` ghost-update registry keyed by heads, tried at returns; generalizes caller updates (9f); replaces #64–#67 workarounds with the bump-ledger family",
    "workaround_sites": [],
    "deletion_plan": ""

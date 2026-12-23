@@ -272,13 +272,13 @@ end OfSpec
 
 /-- The contracts for the translated `FixedBufferAllocator` itself (`FBA.fallocSpec`) at epoch
 `e` of its reset ledger `γ`: its fee is a part `φ` of the epoch token (`epFee`). -/
-example (ctx vtp : Ptr) (B : FBA.FBuf) (γ e : Nat) (φ : Frac) (n : BitVec 64)
-    (hfit : (FBA.finv ctx B γ e).fits n.toNat 0) :
-    FTotalTriple ((FBA.finv ctx B γ e).own ⋆ (epFee γ e φ ⋆ (vtR vtp fns.toList ⋆
+example (ctx vtp : Ptr) (N : BumpBuf) (γ e : Nat) (φ : Frac) (n : BitVec 64)
+    (hfit : (FBA.finv ctx N γ e).fits n.toNat 0) :
+    FTotalTriple ((FBA.finv ctx N γ e).own ⋆ (epFee γ e φ ⋆ (vtR vtp fns.toList ⋆
         (cur t ⋆ (sp t S D ⋆ ⟪D + stackCharge 24 8 ≤ S⟫)))))
       (mem_Allocator_alloc__anon_a8254a5f2b74 ⟨ctx, vtp⟩ n)
-      (fun r => (FBA.finv ctx B γ e).own ⋆ ((FBA.finv ctx B γ e).sliceResult 0 φ n n.toNat r ⋆
+      (fun r => (FBA.finv ctx N γ e).own ⋆ ((FBA.finv ctx N γ e).sliceResult 0 φ n n.toNat r ⋆
         (vtR vtp fns.toList ⋆ (cur t ⋆ sp t S D)))) :=
-  alloc_of (FBA.fallocSpec ctx B γ e) φ n hfit
+  alloc_of (FBA.fallocSpec ctx N γ e) φ n hfit
 
 end AllocFba.Wrappers

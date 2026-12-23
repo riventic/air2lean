@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The translated FixedBufferAllocator against the full-state allocator specification (P4a):
-# the retained translation is the fresh one; the entries satisfy FAllocSpec (Full.lean), the
-# generated std.mem.Allocator wrappers meet their contracts over it (Wrappers.lean) and the client
+# the retained translation is the fresh one and the invariant (Inv.lean) is what the generator
+# writes for it; the entries satisfy FAllocSpec (Full.lean), the generated std.mem.Allocator wrappers meet their contracts over it (Wrappers.lean) and the client
 # is proved through them (Client.lean, also from the program's start), all walked by the general
 # tactic fsym; the client evaluates to the native results; a mutated alloc fails the proof
 # (mutant.sh). Every Lean file is a module of the fixture's library AllocFba
@@ -28,6 +28,8 @@ translate() {  # translate VERSION OUT
 # The retained translation is the fresh one, byte for byte (Lake builds the retained file).
 translate 0.17.1 "$work/Gen.lean"
 cmp "$work/Gen.lean" "$here/AllocFba/Gen.lean"
+# The generated invariant is the generator's, byte for byte, without a network (scripts/invgen.py).
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/AllocFba/Inv.lean"
 # The wasm32-wasi exports at the 32-bit pointer width (AllocFba/Wasm32/<V>/Gen.lean); their
 # Eval.lean (`#guard`s: the native results, expected.txt) is written for 0.17.1 and instantiated.
 for v in 0.17.1 0.16.0; do
@@ -62,16 +64,15 @@ fi
 grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \
   || { cat "$work/retaddr64.err" >&2; echo "alloc-fba: wrong rejection of the 64-bit @returnAddress" >&2; exit 1; }
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
-# Named: the theorems, and `FBA.ledger`, a definition (a `ResetLedger` whose fields are proofs).
 named=()
 for name in FBA.fallocSpec FBA.fthread_alloc \
-    FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.freset_spec FBA.fown_init \
-    FBA.fallocator_init FBA.fallocator_creation FBA.fallocSpec.creation FBA.ledger \
-    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room FBA.fown_init_at \
-    Wrappers.realloc_of Wrappers.allocSentinel_of Client.client_spec; do
+    FBA.fthread_resize FBA.fthread_remap FBA.fthread_free FBA.fcallocSpec FBA.freset_spec \
+    FBA.fallocSpec.creation FBA.creation_start \
+    FBA.fpad_spec FBA.fthread_alloc_at FBA.fthread_alloc_room \
+    Wrappers.realloc_of Wrappers.allocSentinel_of Client.fallocator_init Client.client_spec; do
   named+=(--declaration "AllocFba.$name")
 done
-modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Creation AllocFba.CreationDomain)
+modules=(AllocFba.Client AllocFba.Wrappers AllocFba.Full AllocFba.Threads AllocFba.Admission AllocFba.CreationDomain)
 # The library, including creation/domain controls and AllocFba/Eval.lean (`#guard`s).
 python3 -B scripts/fixtures.py build AllocFba
 python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
@@ -103,9 +104,10 @@ for v in 0.16.0 0.15.2 0.14.1; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
-  # These roots import all the audited modules. Literal targets let the shared
+  # These roots import or are all the audited modules. Literal targets let the shared
   # build select AllocFba without building unrelated fixture libraries.
-  (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start &&
+  (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start \
+      AllocFba.Threads AllocFba.Admission &&
     python3 -B scripts/fixtures.py audit AllocFba.Start "${modules[@]}" "${named[@]}" \
       --declaration AllocFba.Client.client_start)
 done

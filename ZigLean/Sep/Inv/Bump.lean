@@ -27,6 +27,7 @@ the ledger is closed by one of the family's updates, registered once for every m
 | `bump_shrink_other` | any grant gives back its end, which becomes junk |
 | `bump_reset` | the whole epoch token: no grant is out, the region is free again, the next epoch starts |
 | `bump_start` | a free region with its claim starts a new ledger at epoch `0` |
+| `bump_junk` | a client that is done with its allocator keeps the bytes as junk |
 
 `bumpInv hdr fits N γ e` is the allocator invariant of the family: `hdr i` is the module's own
 memory when its index word holds `i` (generated from its struct, `air2lean-invgen`), next to
@@ -76,7 +77,7 @@ structure BumpBuf where
   K : BlockKind
 
 /-- The offset of the region's end. -/
-def BumpBuf.fin (N : BumpBuf) : Nat := N.ptr.off.toNat + N.cap
+@[fsym_arith] def BumpBuf.fin (N : BumpBuf) : Nat := N.ptr.off.toNat + N.cap
 
 /-- A grant lies in the region, with its block's address and a kind label of the same normal
 form. -/
@@ -589,10 +590,24 @@ theorem bump_act {P : FAssn} {r : Res} (hw : Within (bump t N γ e ei) P) (hp : 
   exact act_gauthP (P := ((gauthP γ e v.M t ⋆ LedgerRcpts γ e v.M) ⋆ v.parts t N γ e ei) ⋆ R)
     (Within.sepL (Within.sepL (Within.sepL (Within.refl _)))) (sep_lift.mp (sep_assoc h)).2 ht
 
+/-- **An abandoned region is junk**: a client that does not use its allocator again keeps the
+region's bytes and forgets the ledger. -/
+theorem bump_junk : EUpd (bump t N γ e ei) Junk :=
+  EUpd.trans (EUpd.of_imp fun _ h => sep_emp.mpr h) (bump_elim fun v hv => by
+    have hs : pshare N.ptr v.q N.fin t = bshare v.b v.q N.fin t :=
+      funext fun _ => propext (pshare_iff hv.blk)
+    refine EUpd.trans (eac (Q := gauthP γ e v.M t ⋆ (LedgerRcpts γ e v.M ⋆ (known v.b N.A ⋆
+      (bshare v.b v.q N.fin t ⋆ (pclaim N.ptr (N.ptr.off.toNat + ei) N.fin (some (γ, e)) ⋆
+      (pcrcpt N.ptr N.ptr.off.toNat N.fin γ e ⋆ (up (regionIn (N.ptr.add (ei : Int)) N.A N.S N.K 1 v.tail) ⋆
+        JunkAt v.jh))))))) (by simp only [BumpV.parts, hs, Zig.sep_emp_eq]; ac_rfl)) ?_
+    exact EUpd.gauthP_drop.trans <| EUpd.ledgerRcpts_drop.trans <| Auto.known_drop.trans <|
+      EUpd.bshare_drop.trans <| pclaim_drop.trans <| (EUpd.dropL fun _ h => pcrcpt_ghost h).trans <|
+      EUpd.of_imp fun _ h => junk_absorb (sep_mono_right (fun _ h => h.junk) h))
+
 /-! ## What `fsym` reads from the atom -/
 
 attribute [fsym_upd] bump_alloc bump_free_last bump_free_other bump_shrink_last bump_shrink_other
-  bump_grow_last bump_reset bump_start
+  bump_grow_last bump_reset bump_start bump_junk
 
 /-- The region lies in a block below the address space's end, and the index lies in the region. -/
 @[fsym_facts] theorem Auto.facts_bump : Auto.AtomFacts (bump t N γ e ei)
@@ -702,7 +717,7 @@ def alignedAt (p : Ptr) (a : Nat) : FAssn :=
 /-- The requests a bump allocator with a `w`-bit index accepts: `n` bytes at alignment `2 ^ k` such
 that the end of a padded grant, computed from any index of the region, is a `w`-bit number. A
 request outside may overflow the computation, which a safe build checks. -/
-abbrev bumpFits (w : Nat) (N : BumpBuf) (n k : Nat) : Prop := N.cap + 2 ^ k + n ≤ 2 ^ w
+@[fsym_arith] abbrev bumpFits (w : Nat) (N : BumpBuf) (n k : Nat) : Prop := N.cap + 2 ^ k + n ≤ 2 ^ w
 
 /-- **What a new bump allocator takes**: its memory at the start index `0` (`hdr` is `hdr 0`) and
 the whole free region of a held block of the root world, with its claim. -/
@@ -711,6 +726,16 @@ def bumpInit (hdr : FAssn) (N : BumpBuf) : FAssn :=
     ⟪N.ptr.block = some b ∧ 0 ≤ N.ptr.off ∧ N.A + N.fin < 2 ^ 64 ∧ bs.size = N.cap⟫ ⋆
       (hdr ⋆ (known b N.A ⋆ (pshare N.ptr q N.fin none ⋆ (up (regionIn N.ptr N.A N.S N.K 1 bs) ⋆
         pclaim N.ptr N.ptr.off.toNat N.fin none))))
+
+/-- **A new bump allocator's state** from `bumpInit`, exactly: the memory at the index `0`, the
+region free and the whole token of a new ledger's epoch `0` (`bump_start`). -/
+theorem bumpInit_start {hdr : FAssn} {N : BumpBuf} :
+    EUpd (bumpInit hdr N)
+      (FAssn.ex fun γ => (hdr ⋆ bump none N γ 0 0) ⋆ epTok γ 0 Frac.one) :=
+  EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.exAll fun _ => EUpd.lift fun ⟨hb, h0, hA, hs⟩ =>
+    EUpd.trans (EUpd.frameL (bump_start hb h0 hA hs)) (EUpd.of_imp fun _ h =>
+      have ⟨γ, h⟩ := sep_exR h
+      ⟨γ, sep_assoc' h⟩)
 
 /-- **Creation of a bump allocator** from `bumpInit`: its state with the whole fee of a new ledger
 at epoch `0`, if the allocator accepts a request of one byte (a region ends at most `2 ^ 63` into

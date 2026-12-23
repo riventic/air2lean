@@ -38,7 +38,7 @@ def creatorsOf (module ns : Name) (pointees : Pointees) : MetaM (Array Name) := 
     unless own.contains f && ps.any (·.1 == 0) do continue
     let some c := env.find? f | continue
     let isCreator ← forallTelescope c.type fun xs ty => do
-      unless xs.size == 1 && ty.isAppOfArity ``Zig.MemM 1 do return false
+      unless xs.size == 1 && ty.isAppOfArity `Zig.MemM 1 do return false
       let .const A _ := ty.appArg!.getAppFn | return false
       return isStructure env A && getStructureFields env A == #[`ptr, `vtable]
     if isCreator then out := out.push f
@@ -48,11 +48,11 @@ def creatorsOf (module ns : Name) (pointees : Pointees) : MetaM (Array Name) := 
 def bumpText (ns S : Name) (h : Header) : MetaM String := do
   let mut word : Option (Nat × Nat) := none
   let mut cells := #[]
-  let mut slices := 0
+  let mut slices : Nat := 0
   for (off, f, ty) in h.fields do
     let p := if off == 0 then "ctx" else s!"(ctx.add {off})"
     let al := Nat.gcd h.align off
-    if ty.isConstOf ``Zig.Slice then
+    if ty.isConstOf `Zig.Slice then
       slices := slices + 1
       cells := cells.push s!"up (pts {p} {al} (⟨N.ptr, BitVec.ofNat 64 N.cap⟩ : Zig.Slice))"
     else if let some w := bitVecWidth? ty then

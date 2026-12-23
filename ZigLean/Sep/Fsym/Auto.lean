@@ -6160,6 +6160,33 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
       s0.restore
   return none
 
+/-- The region atom `q` of the postcondition, of unknown bytes, whose size `n` is `0`, made beside
+a region of its address, size and kind (`up_region_empty`): the padding of an allocation that
+needs none (ledger #66). -/
+def makeEmpty (st : St) (q : Array Expr) (n : Expr) : TacticM (Option (St × Expr)) := do
+  unless (← instantiateMVars q[5]!).isMVar do return none
+  if (← proveArith (← mkEq n (mkNatLit 0)) (quick := true) (cases := false)).isNone then return none
+  let some (b, hb) ← blockOf q[0]! | return none
+  for i in [0:st.ats.size] do
+    let some r := regionArgs? st.ats[i]! | continue
+    let s0 ← saveState
+    try
+      unless ← withReducible (isDefEq q[1]! r[1]! <&&> isDefEq q[2]! r[2]! <&&> isDefEq q[3]! r[3]!) do
+        throwError "labels"
+      if (← instantiateMVars q[4]!).isMVar then discard <| isDefEq q[4]! (mkNatLit 1)
+      let some h0 ← proveArith (← mkAppM ``LE.le #[mkIntLit 0, ← mkAppM ``Zig.Ptr.off #[q[0]!]]) | throwError "offset"
+      let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[r[1]!,
+        ← offNat q[0]!], q[4]!]) (mkNatLit 0)) | throwError "align"
+      let h ← mkAppOptM ``up_region_empty #[r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, q[4]!, r[5]!, q[0]!, b, hb, h0, ha]
+      let none ← mkAppOptM ``Array.empty #[(← inferType q[5]!).appArg!]
+      let x ← mkRegion q[0]! r[1]! r[2]! r[3]! q[4]! none
+      unless ← isDefEq q[5]! none do throwError "bytes"
+      return some (← st.step #[i] #[x, st.ats[i]!] h, x)
+    catch ex =>
+      trace[fsym] "empty region: {ex.toMessageData}"
+      s0.restore
+  return none
+
 /-- Join two adjacent regions of the state (the second at the end of the first), except those a
 postcondition region has claimed. -/
 def joinOnce (st : St) (claimed : Array Expr) : TacticM (Option St) := do
@@ -7061,6 +7088,9 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         let some st' ← joinOnce st claimed | break
         st := st'
         if let some (st', x) ← carve st q n? claimed whole then
+          st := st'; claimed := claimed.push x; done := true
+      if let (false, some n) := (done, n?) then
+        if let some (st', x) ← makeEmpty st q n then
           st := st'; claimed := claimed.push x; done := true
       unless done do
         noteWanted a qats
@@ -8334,7 +8364,7 @@ memory the program wrote:
 * `P₀`'s opaque atoms (`@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
   are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
-* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact.
+* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
@@ -8361,6 +8391,14 @@ def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
     return (← sizeFact? facts q[5]!).isNone
   unifyUnique kept ats
   unifyUnique us (← qs.mapM fun a => instantiateMVars a)
+  -- a size that only `Q₀`'s fact about its bytes names is the return's for the same bytes
+  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
+  for a in us do
+    let some q := regionArgs? a | continue
+    let bs ← instantiateMVars q[5]!
+    let some n₀ ← sizeFact? facts₀ bs | continue
+    if (← instantiateMVars n₀).hasExprMVar then
+      if let some n ← sizeFact? facts bs then discard <| isDefEq n₀ n
   let vals ← args.mapM fun a => do
     let v ← instantiateMVars a
     return if v.hasExprMVar then none else some v
