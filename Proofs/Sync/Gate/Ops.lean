@@ -12,11 +12,11 @@ lemma here, for every layout (`Layout`) and every implementation of the sync obj
 
 - **`io`**: a read of the `Gate`'s `io` prefix, read-shared in the protocol's rest (the
   library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
-- **Field pointers** (`projI`): the `Gate` is block 0 (`StructLo.proj`).
-- **The sync objects**: `main`'s and a waiter's `lock` and `unlock`, a waiter's condition wait
-  (`wp_cwait`, with the contract's client premises `cwait_ok`, `cwait_live`), `main`'s
-  `broadcast` (`wp_broadcast`: the call snapshot `inv_bc`, the contract's history post and
-  `bc_sated`).
+- **Field pointers** (`projI`): the `Gate` is the block `Lo.b` (`StructLo.proj`).
+- **The sync objects** (each rule takes that the protocol gives the object's environment): `main`'s
+  and a waiter's `lock` and `unlock`, a waiter's condition wait (`wp_cwait`, with the contract's
+  client premises `cwait_ok`, `cwait_live`), `main`'s `broadcast` (`wp_broadcast`: the call
+  snapshot `inv_bc`, the contract's history post and `bc_sated`).
 - **`open` and `n`**: the holder's loads and stores, on the mutex's resource: the library's
   `FLock.Fits.wp_hold`, which the walks apply, with `U_holdStep`, `U_openStore` and
   `U_cntStore` (`nOf_cnt`: `n`'s bound and next value at a waiter's store of `n + 1`).
@@ -41,16 +41,16 @@ read-shared, the condition's words and the futex queue stay. -/
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat}
     (hu : U Lo G rX m) (hcs : m.clocks.size = m.threads.size) (hc : m.current = t)
     (ht : t < m.threads.size) (hj : joinedB m t = false) (hio : n ≤ Lo.io) :
-    U Lo G rX (m.recordAt 0 0 n .read) := by
+    U Lo G rX (m.recordAt Lo.b 0 n .read) := by
   have hok := Lo.ok
-  have hclk := Conc.recordAt_le m 0 0 n .read
-  have hoth : ∀ u, u ≠ t → (m.recordAt 0 0 n .read).clocks[u]! = m.clocks[u]! := fun u hu => by
+  have hclk := Conc.recordAt_le m Lo.b 0 n .read
+  have hoth : ∀ u, u ≠ t → (m.recordAt Lo.b 0 n .read).clocks[u]! = m.clocks[u]! := fun u hu => by
     simp only [Mem.recordAt]; rw [Proto.getElem!_set!_ite, if_neg fun h => hu (h.1.trans hc)]
-  obtain ⟨hwS, hhS⟩ := hu.ws.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
+  obtain ⟨hwS, hhS⟩ := hu.ws.record_apart_native (b := Lo.b) (o := 0) (len := n) (k := .read)
     (.inr (.inl (show 0 + n ≤ Lo.so by omega)))
-  obtain ⟨hwE, hhE⟩ := hu.we.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
+  obtain ⟨hwE, hhE⟩ := hu.we.record_apart_native (b := Lo.b) (o := 0) (len := n) (k := .read)
     (.inr (.inl (show 0 + n ≤ Lo.so + 4 by omega)))
-  refine hu.congrHist (fun _ => rfl) hhS hhE hu.shape (hu.io.read (hc ▸ ht) hcs 0 0 n)
+  refine hu.congrHist (fun _ => rfl) hhS hhE hu.shape (hu.io.read (hc ▸ ht) hcs Lo.b 0 n)
     (hu.rest.congr fun _ _ => rfl) hu.blk hwS hwE
     (hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_refl _) hclk)
     hu.hold (fun h0 j hj hr => ?_) hu.q rfl (hu.jc_step hj hoth (hclk 0))
@@ -65,7 +65,7 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
 
 /-- A field pointer of the `Gate` from the protocol's invariant. -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo kidOf).inv G m) {k : Nat}
-    (hk : k ≤ Lo.size) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+    (hk : k ≤ Lo.size) : (ptrProject Lo.st.ptr (·.add k)).run m = pure (Lo.st.ptr.add k, m) := by
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
 
@@ -82,63 +82,69 @@ theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.th
 section Sync
 
 variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt)
-
 /-- **`main`'s `lock`** in `gateOpen` at `run`: it holds the mutex, at `hl`. -/
 theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo kidOf).Gives (mi.env io))
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.Plain)
     (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .run })) m) :
     (proto Lo kidOf).WP 0 (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ rL, (proto Lo kidOf).inv (upd G' 0 (gH rM rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, nofun⟩ trivial
-      hpl io G m d hi)
+      hpl io hgv G m d hi)
 
 /-- **`main`'s `unlock`** at `opn`: out of the mutex, before its `broadcast`. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo kidOf).Gives (mi.env io))
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
     (hi : (proto Lo kidOf).inv (upd G 0 (gH rM rL { ph := .opn })) m) (hc : m.current = 0) :
     (proto Lo kidOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo kidOf).inv (upd G' 0 (gO rM { ph := .out })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_out hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩ io G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩ io
+      hgv G m d hi hc)
 
 /-- **A waiter's `lock`** at `lk`: it holds the mutex, in its loop (`wl`). -/
-theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
+theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo kidOf).Gives (mi.env io)) {t : ThreadId}
     (ht : t = 1 ∨ t = 2) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rK : Res} (hpl : rK.Plain)
     (hi : (proto Lo kidOf).inv (upd G t (gO rK { ph := .lk })) m) :
     (proto Lo kidOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, (proto Lo kidOf).inv (upd G' t (gH rK rL { ph := .wl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_wl ht hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc t (gO rK { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial
-      hpl io G m d hi)
+      hpl io hgv G m d hi)
 
 /-- **A waiter's `unlock`** at `cnt`: its end (`gone`, `fin`). -/
-theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
+theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo kidOf).Gives (mi.env io)) {t : ThreadId}
     (ht : t = 1 ∨ t = 2) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rK rL : Res}
     (hi : (proto Lo kidOf).inv (upd G t (gH rK rL { ph := .cnt })) m) (hc : m.current = t) :
     (proto Lo kidOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_fin ht hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩ io G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩ io
+      hgv G m d hi hc)
 
 /-- **A waiter's condition wait**, holding the mutex in its loop after it read `open = false`:
 the contract's client premises are `cwait_ok` and `cwait_live`. -/
 theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr)
-    (io : Io) {t : ThreadId} (ht : t = 1 ∨ t = 2) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    {rK rL : Res} (hpl : rK.Plain)
+    (io : Io) (hgv : (proto Lo kidOf).Gives (ci.env io)) {t : ThreadId} (ht : t = 1 ∨ t = 2)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rK rL : Res} (hpl : rK.Plain)
     (hi : (proto Lo kidOf).inv (upd G t (gH rK rL { ph := .wl })) m) (hc : m.current = t)
     (ho : (G 0).2.ph.hasOpen = false) :
     (proto Lo kidOf).WP t (ci.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL', (proto Lo kidOf).inv (upd G' t (gH rK rL' { ph := .wl })) m') G m d := by
   obtain ⟨hroom, hent⟩ := cwait_ok (kid_ne ht) hi ho
-  exact ci.wait_wp fitsC rfl hp hq hLc t (gH rK rL { ph := .wl }) rfl rfl ⟨rfl, nofun⟩ io G m d
-    hroom hent (cwait_live t) hpl hi hc
+  exact ci.wait_wp fitsC rfl hp hq hLc t (gH rK rL { ph := .wl }) rfl rfl ⟨rfl, nofun⟩ io
+    hgv G m d hroom hent (cwait_live t) hpl hi hc
 
 /-- **`main`'s `broadcast`** at `out`, with its call snapshot (`inv_bc`): the contract's history
 post (`CondImpl.broadcast_wp`, for every implementation) sates the state (`bc_sated`); to its
 joins. -/
-theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} {rM : Res} (hpl : rM.Plain)
+theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io)
+    (hgv : (proto Lo kidOf).Gives (ci.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
+    (hpl : rM.Plain)
     (hi : (proto Lo kidOf).inv (upd G 0 (gO rM { ph := .out })) m) :
     (proto Lo kidOf).WP 0 (ci.broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       (proto Lo kidOf).inv (upd G' 0 (gO rM { ph := .jn })) m') G m d := by
@@ -147,7 +153,7 @@ theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → 
       obtain ⟨_, -, hu'⟩ := id hi'
       exact bc_sated hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs)⟩)
     (ci.broadcast_wp fitsC rfl hp 0 (gO rM { ph := .bc, sz := some ((C Lo).S.hist m).size }) rfl
-      (.inl rfl) rfl io G m d hpl.unmetered (inv_bc hi))
+      (.inl rfl) rfl io hgv G m d hpl.unmetered (inv_bc hi))
 
 end Sync
 
@@ -377,8 +383,8 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
-      ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
+      ((fun r => r = own 0) ⋆ ((up (pts (Lo.st.ptr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
+        up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.oo) 1 true)) ⋆ fun r => r = (L Lo).wordR m')) r →
       Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 3 → Q ((), s) G₁ m' k) :
     (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
@@ -451,12 +457,12 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (.of_R fun _ => .sep (.up _) (.up _))
-  have hR2 : (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-      up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) rL := by
+  have hR2 : (up (pts (Lo.st.ptr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
+      up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.oo) 1 true)) rL := by
     have hR' : R Lo (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
-    have e : R Lo (fun u => (G₁ u).2) = (up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
-        up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 true)) := by
+    have e : R Lo (fun u => (G₁ u).2) = (up (pts (Lo.st.ptr.add Lo.no) 4 (BitVec.ofNat 32 2)) ⋆
+        up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.oo) 1 true)) := by
       simp only [R, nOf, hp1, hfin.2.1, hX0] <;> rfl
     rw [e] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left

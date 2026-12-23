@@ -39,7 +39,7 @@ GENERIC_ROOTS = {
         "UbR.of_le", "UbM.absorb", "Ub.trans", "Ub.of_le", "Ub.bind", "Ub.bind_pair", "Ub.ite",
         "Ub.liftMem", "Ub.absorb", "Ub.silent", "Ub.loop")),
     "Air2Lean.SemItem": frozenset(f"Air2Lean.Sem.{name}" for name in (
-        "ptrProject_ub", "itemRead_ptr_ub", "itemRead_slice_ub", "evalMem_silent")),
+        "projectTo_ub", "itemRead_ptr_ub", "itemRead_slice_ub", "evalMem_silent")),
     # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
     "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
     # A list rewrite in every body (`Walk`), in each of the three relations, with or without an

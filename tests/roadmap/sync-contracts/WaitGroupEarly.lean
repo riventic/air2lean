@@ -6,8 +6,9 @@ import ZigLean.Conc.RunResult
 
 The contract is not vacuous: std's `Thread.WaitGroup` keeps it (`Threadsync.WG.waitGroupImpl`), and
 two broken groups do not. `codeOf I` is `examples/threadsync`'s `waitGroup` with its group's calls
-replaced by those of `I`. The client's results hold for every `WaitGroupImpl`, so a run of `codeOf I`
-that fails shows that the functions it calls are no `WaitGroupImpl`:
+replaced by those of `I`. The client's results hold for every `WaitGroupImpl` whose environment the
+program's start memory has, so a run of `codeOf I` that fails shows that the functions it calls are
+no such `WaitGroupImpl`:
 
 * a `wait` that returns at once (`waitEarly_excluded`): `main` reads the whole `Tally` while the
   tasks still write it (`waitEarly_fails`);
@@ -63,13 +64,16 @@ abbrev run0 (startMany : Ptr → BitVec 64 → ConcM Tgt Unit) (finish wait : Pt
   Sched.run ⟨.any, .available⟩ (dispatchW finish) 1000 (fun _ => 0) (mainW startMany wait)
     (mem0 .fresh)
 
-/-- **A group whose run fails is no `WaitGroupImpl`.** -/
+/-- **A group whose run fails is no `WaitGroupImpl`** whose environment the program's start memory
+has (`WaitGroupImpl.env`; std's group asks for nothing, so every memory has its). -/
 theorem excluded {startMany : Ptr → BitVec 64 → ConcM Tgt Unit} {finish wait : Ptr → ConcM Tgt Unit}
     {e : Error} (he : e ≠ .stackOverflow)
     (h : Witness.errOf (run0 startMany finish wait) = some e) :
-    ¬ ∃ I : WaitGroupImpl Tgt, I.startMany = startMany ∧ I.finish = finish ∧ I.wait = wait := by
-  rintro ⟨I, rfl, rfl, rfl⟩
-  exact (codeOf I).run_safe ⟨.any, .available⟩ rfl he (Witness.errOf_eq_some.mp h)
+    ¬ ∃ I : WaitGroupImpl Tgt, (mem0 .fresh).Knows I.env ∧ I.startMany = startMany ∧
+      I.finish = finish ∧ I.wait = wait := by
+  rintro ⟨I, hE, rfl, rfl, rfl⟩
+  exact (codeOf I).run_safe ⟨.any, .available⟩ rfl (gs := []) (by decide)
+    (.sep Persistent.emp .emp hE) he (Witness.errOf_eq_some.mp h)
 
 /-- **Control**: with std's group the program is the generated one. -/
 theorem codeOf_std : mainW Thread_WaitGroup_startMany Thread_WaitGroup_wait = waitGroup ∧
@@ -87,8 +91,9 @@ theorem waitEarly_fails : Witness.errOf (run0 Thread_WaitGroup_startMany Thread_
   decide +kernel
 
 /-- **The contract excludes a `wait` that returns early.** -/
-theorem waitEarly_excluded : ¬ ∃ I : WaitGroupImpl Tgt, I.startMany = Thread_WaitGroup_startMany ∧
-    I.finish = Thread_WaitGroup_finish ∧ I.wait = fun _ => pure () :=
+theorem waitEarly_excluded : ¬ ∃ I : WaitGroupImpl Tgt, (mem0 .fresh).Knows I.env ∧
+    I.startMany = Thread_WaitGroup_startMany ∧ I.finish = Thread_WaitGroup_finish ∧
+    I.wait = fun _ => pure () :=
   excluded (by decide) waitEarly_fails
 
 /-- With nothing recorded, `main` does not wait for the tasks. -/
@@ -99,8 +104,9 @@ theorem noStart_fails : Witness.errOf (run0 (fun _ _ => pure ()) Thread_WaitGrou
   decide +kernel
 
 /-- **The contract excludes a `startMany` that records nothing.** -/
-theorem noStart_excluded : ¬ ∃ I : WaitGroupImpl Tgt, (I.startMany = fun _ _ => pure ()) ∧
-    I.finish = Thread_WaitGroup_finish ∧ I.wait = Thread_WaitGroup_wait :=
+theorem noStart_excluded : ¬ ∃ I : WaitGroupImpl Tgt, (mem0 .fresh).Knows I.env ∧
+    (I.startMany = fun _ _ => pure ()) ∧ I.finish = Thread_WaitGroup_finish ∧
+    I.wait = Thread_WaitGroup_wait :=
   excluded (by decide) noStart_fails
 
 /-- A finish of a fresh group, without a start. -/

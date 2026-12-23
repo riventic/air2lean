@@ -151,6 +151,13 @@ variable {Tgt : Type} (K : ThreadWaitGroupCode Tgt)
 /-- The `Tally`'s layout of the instance: its mutex's contended value. -/
 abbrev lo : Layout := ⟨K.M.c, K.c_ok⟩
 
+/-- The `Tally`'s site after `n` globals, with the environments of the instance's sync objects. -/
+abbrev site (n : Nat) : StructSite := ⟨n, K.M.env ⟨⟩ ⋆ K.Wg.env⟩
+
+/-! The walks are at any site whose protocol gives the sync objects' environments (`hM`, `hWg`). -/
+
+variable [StructSite]
+
 /-- The instance's protocol. -/
 abbrev P : Proto Tgt Gh := proto K.lo K.taskOf
 
@@ -158,12 +165,12 @@ abbrev P : Proto Tgt Gh := proto K.lo K.taskOf
 
 /-- **The group's `finish`** at `un` (`wp_finish`): the task's end (`fin`, the task's part `rp`
 without shares). -/
-theorem finish_wp {t : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
-    (hpP : rp.Plain) (hrp : ∀ l, rp.shared l = none)
+theorem finish_wp (hWg : K.P.Gives K.Wg.env) {t : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    {rp : Res} (hpP : rp.Plain) (hrp : ∀ l, rp.shared l = none)
     (hi : K.P.inv (upd G t (gO rp { ph := .un })) m) :
     K.P.WP t (K.Wg.finish sPtr) (fun _ G' m' _ => m'.current = t ∧
       ∃ g, K.P.fin g ∧ K.P.inv (upd G' t g) m') G m d := by
-  refine WP.mono ?_ (wp_finish K.Wg hpP hi)
+  refine WP.mono ?_ (wp_finish K.Wg hWg hpP hi)
   rintro _ G' m' d' ⟨-, hc, c, b, h⟩
   exact ⟨hc, _, ⟨rfl, rfl, rfl, hrp⟩, h⟩
 
@@ -171,7 +178,8 @@ set_option maxHeartbeats 800000 in
 /-- **A task** (thread 1 or 2, `lk`, plain part `rp`): `lock`, the counter's load, `+ 1` and
 store (the holder's steps, `FLock.Fits.wp_hold`, at `hl` and `un`), `unlock`, and the group's
 `finish` (`finish_wp`); it ends `gone` at `fin`. -/
-theorem task_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
+theorem task_wp (hM : K.P.Gives (K.M.env ⟨⟩)) (hWg : K.P.Gives K.Wg.env) {u : ThreadId}
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
     (hrp : ∀ l, rp.shared l = none) (_hu : u = 1 ∨ u = 2)
     (hi : K.P.inv (upd G u (gO rp { ph := .lk })) m) (hc : m.current = u) :
     K.P.WP u (K.task sPtr) (fun _ G' m' _ => m'.current = u ∧
@@ -179,16 +187,17 @@ theorem task_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : R
   rw [K.task_eq, taskFn]
   fsym [WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_tick_plain,
-    wp_lockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hp,
-    wp_unlockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩,
+    wp_lockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hM hp,
+    wp_unlockT (Lo := K.lo) (taskOf := K.taskOf) K.M rfl rfl ⟨⟩ hM,
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_hold (g' := fun r => gH rp r { ph := .hl }),
     (fitsL (Lo := K.lo) (taskOf := K.taskOf)).wp_hold (g' := fun r => gH rp r { ph := .un }),
     U_hold (Lo := K.lo), cnt1_le, cnt2_le, cnt_un_l, cnt_un_r, cnt_hl, Nat.zero_add,
-    Nat.add_zero, K.finish_wp (hpP := hp), K.FT.fin_ret]
+    Nat.add_zero, K.finish_wp hWg (hpP := hp), K.FT.fin_ret]
 
 /-- **The spawn targets**: a target the protocol admits is a task's on the `Tally` (thread 1 or
 2, `task12`), so `dispatch` runs the task, then its end (`qkid_fin`). -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
+theorem dispatch_wp (hM : K.P.Gives (K.M.env ⟨⟩)) (hWg : K.P.Gives K.Wg.env)
+    (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : K.P.inv G m) :
     K.P.WP u (K.dispatch tgt) (K.P.QKid u) G { m with current := u } d := by
   obtain ⟨hp, rp, hpP, rfl⟩ := hg
@@ -197,57 +206,73 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
   have hi1 : K.P.inv (upd G u (gO rp { ph := .lk })) { m with current := u } := by
     rw [show gO rp { ph := .lk } = G u from hgu.symm, upd_same]
     exact fitsL.inv_cur u hi (by rw [hgu]; nofun)
-  refine WP.map (WP.mono ?_ (K.task_wp G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP)
+  refine WP.map (WP.mono ?_ (K.task_wp hM hWg G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP)
     hu12 hi1 rfl))
   rintro _ G' m' _ ⟨-, g', hfin, hi'⟩
   exact qkid_fin hu hfin hi'
 
 /-! ## `main` -/
 
-/-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Tally` (block 0,
-a stack block in the plain mode, which `main` keeps) and its store; the protocol's start with
-`main`'s part (`inv_of_box`); `startMany(2)`; the two spawns; the group's wait; the read of the
-whole `Tally` (its counter is 2); the joins and the free of the `Tally`. -/
-theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
+/-- **`main`**, from the start memory `m₀` of globals that fit and give the site's environment: the
+`Tally` (the block after the globals, a stack block in the plain mode, which `main` keeps) and its
+store; the protocol's start with `main`'s part (`inv_of_box`); `startMany(2)`; the two spawns; the
+group's wait; the read of the whole `Tally` (its counter is 2); the joins and the free of the
+`Tally`. -/
+theorem main_wp (hWg : K.P.Gives K.Wg.env) {σ₀ : Placement}
+    {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+    (hgs : gs.length = StructSite.b) (hEv : (Mem.ofGlobals σ₀ gs).Knows StructSite.env) {m₀ : Mem}
+    (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
     K.P.WP 0 K.main QM G0 { m₀ with current := 0 } d := by
-  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
-  clear hm₀
+  obtain ⟨rG, hrG, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hEv hm₀
+  rw [hgs] at hb
+  clear hm₀ hEv
   have hzT : (Enc.encode K.zT).size = 24 := by rw [K.zT_bytes]; decide +kernel
   obtain ⟨hs, hG, hE, hM, hN⟩ := bs0_facts
   rw [K.main_eq, mainOf]
-  fsym [inv_of_box (Lo := K.lo) (taskOf := K.taskOf) (hs := hs) (hG := hG) (hE := hE) (hM := hM)
-      (hN := hN),
+  fsym [inv_of_box (Lo := K.lo) (taskOf := K.taskOf) (hEv := hrG) (hs := hs) (hG := hG) (hE := hE)
+      (hM := hM) (hN := hN),
     inv_spawn1 (Lo := K.lo) (taskOf := K.taskOf), inv_spawn2 (Lo := K.lo) (taskOf := K.taskOf),
     WP.liftMem_pure (projI (Lo := K.lo) (taskOf := K.taskOf) _ _) rfl,
-    wp_startMany (Lo := K.lo) (taskOf := K.taskOf) K.Wg,
-    wp_wait (Lo := K.lo) (taskOf := K.taskOf) K.Wg,
+    wp_startMany (Lo := K.lo) (taskOf := K.taskOf) K.Wg hWg,
+    wp_wait (Lo := K.lo) (taskOf := K.taskOf) K.Wg hWg,
     wp_read (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
     wp_join1 (Lo := K.lo) (taskOf := K.taskOf), wp_join2 (Lo := K.lo) (taskOf := K.taskOf),
-    StructLo.BlkOk.freeable_races, joinedAll_of_threads, K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
 
-/-! ## The results, for every instance -/
+/-! ## The results, for every instance
+
+From the start memory of any globals `gs` that fit and give the sync objects' environments
+(`hEv`): their protocol is at the block after them (`site`). -/
 
 section Results
 
-variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
-  {o : Nat → Nat}
+omit [StructSite]
 
-include henv
+variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
+  {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+  (hEv : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩ ⋆ K.Wg.env))
+
+include henv hfit hEv
 
 /-- **`waitGroup` gives 2 under every schedule** (every oracle `o`, every `fuel`). -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
-    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run =
+    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 2 := by
+  letI := K.site gs.length
   obtain ⟨_, _, hv, -⟩ := K.P.run_sound env (Proto.of_available henv) K.dispatch G0
-    K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl) h
+    (K.dispatch_wp gives.left gives.right) (fun _ _ _ _ _ hq => hq.2)
+    (by rw [Mem.ofGlobals_threads]; rfl) (K.main_wp gives.right hfit rfl hEv rfl) h
   exact hv
 
 /-- **No run of `waitGroup` gives an error**: no data race on the `Tally` (its whole read
 included), no deadlock at a futex, no panic, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
-    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  K.P.run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
-    (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl)
+    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+  letI := K.site gs.length
+  K.P.run_safe env (Proto.of_available henv) K.dispatch G0 rfl
+    (K.dispatch_wp gives.left gives.right) (fun _ _ _ _ hq => hq.2)
+    (by rw [Mem.ofGlobals_threads]; rfl) (K.main_wp gives.right hfit rfl hEv rfl)
 
 end Results
 

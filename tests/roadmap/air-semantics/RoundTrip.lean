@@ -6,6 +6,7 @@ import Proofs.Iogroup.AirCert
 import Proofs.Options.AirCert
 import Proofs.Pointers.AirCert
 import Proofs.Recursion.AirCert
+import Proofs.Slices.AirCert
 import Proofs.Threads.AirCert
 import Proofs.Vectors.AirCert
 
@@ -30,9 +31,11 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
     throw (IO.userError s!"{dir}: duplicate names prevent complete original-program binding")
   unless program.funcs.size == decoded.size do
     throw (IO.userError s!"{dir}: the original program omits or adds AIR functions")
-  for f in program.funcs do
-    let some g := decoded.find? (·.name == f.name)
-      | throw (IO.userError s!"{f.name}: no golden AIR file")
+  let source ← program.funcs.mapM fun f => match decoded.find? (·.name == f.name) with
+    | some g => pure g
+    | none => throw (IO.userError s!"{f.name}: no golden AIR file")
+  -- The certificate's program has the name blocks of the memory at program start.
+  for f in program.funcs, g in (Sem.withNames ⟨source, program.models⟩).funcs do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do
       throw (IO.userError s!"{f.name}: the original program's AIR is not the decoded golden AIR")
   for name in table do
@@ -48,5 +51,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program
 #eval checkTable "tests/golden/recursion/air" Recursion.AirCert.table Recursion.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.table Slices.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views Slices.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.table Threads.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program

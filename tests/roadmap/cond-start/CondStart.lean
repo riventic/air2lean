@@ -229,7 +229,7 @@ theorem rwlock_starts (x : Xc) (hR : R (fun _ => x) rnil) :
       simp only [FHeap.union_apply, cellsAt_none (hwc l h).1, cellsAt_none (hwc l h).2]; rfl⟩)
     (FHeap.disjoint_empty _).symm (fun V hV => ?_)
     (.right (.right (.of_bauth (R := emp) (q := Frac.one) (sep_emp.mpr ⟨rfl, rfl, rfl⟩))))
-    trivial (fun _ _ h => h.elim) ⟨rnil, fun _ => rfl, fun _ _ h => nomatch h⟩
+    trivial (fun _ _ h => h.elim) .emp ⟨rnil, fun _ => rfl, fun _ _ h => nomatch h⟩
     (fun l h => absurd (hN l) h) fun l h => ?_⟩
   · -- no access touches the empty resource, and none is to a later block
     have hb : ∀ e ∈ (mem false).footprint, e.block < (mem false).blocks.size := by decide +kernel

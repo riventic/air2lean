@@ -9,9 +9,10 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
 (`Cfg`), with the ports of `handoff`'s (`Proofs/Shared/Handoff/{Start,Ops,Steps}.lean`):
 
 - **The start** (`inv_of_box`): `main` owns the mailbox after its stores. It gives the condition's
-  two words and the block's extent to the protocol's rest (`st.Rest`), the count and the mutex's
-  word to the lock (`FLock.Inv.make`), and keeps the padding with the plain mode (`rM`) and the
-  message `rc` (`Msg 0`). The condition and the semaphore start with every thread out of their code
+  two words and the block's extent to the protocol's rest (`st.Rest`), next to the globals
+  (`Rest.start`), the count and the mutex's word to the lock (`FLock.Inv.make`), and keeps the
+  padding with the plain mode (`rM`) and the message `rc` (`Msg 0`). The condition and the
+  semaphore start with every thread out of their code
   (`FCond.Inv.start`, `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode (`EUpd.plain_split`) and hands it with
   the message to the producer (`proto.init`), to its wait (`wt`). The semaphore's invariant and the
@@ -34,7 +35,9 @@ theorem empty_disj (h : FHeap) : FHeap.Disjoint FHeap.empty h := (FHeap.disjoint
 
 /-! ## `main`'s start -/
 
-open StructLo (word_init split_at clk_fork)
+open StructLo (word_init split_at clk_fork Rest.start)
+
+variable [StructSite]
 
 /-- **The mailbox's bytes after `main`'s stores**: the count, the mutex, the condition's words,
 the padding, `a` and `b`. -/
@@ -54,6 +57,7 @@ theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 32)
   refine sep_mono_right (fun _ hr => ?_) (split_at hr (a := 20) (c := 32) (b := 24) (by omega) (by omega) (by omega))
   exact split_at hr (a := 24) (c := 32) (b := 28) (by omega) (by omega) (by omega)
 
+omit [StructSite] in
 theorem sep_box {I W B P Ma Mb b pl : FAssn} {r : Res}
     (h : (((I ⋆ (W ⋆ (B ⋆ (P ⋆ (Ma ⋆ Mb))))) ⋆ b) ⋆ pl) r) :
     ((((P ⋆ pl) ⋆ (Ma ⋆ Mb)) ⋆ (I ⋆ W)) ⋆ (B ⋆ b)) r := by
@@ -62,6 +66,7 @@ theorem sep_box {I W B P Ma Mb b pl : FAssn} {r : Res}
     ac_rfl
   rw [e] at h; exact h
 
+omit [StructSite] in
 /-- Bytes on the stack that encode `v`, at an aligned address: `pts`. -/
 theorem pts_of {T : Type} [Enc T] [LawfulEnc T] {p : Ptr} {A a : Nat} {v : T} {r : Res}
     (h : up (bytesAt p A 32 .stack (Enc.encode v)) r) (ha : (A + p.off.toNat) % a = 0) :
@@ -75,9 +80,9 @@ condition's words and the extent to the protocol's rest (`st.Rest`), the count a
 word to the lock (`FLock.Inv.make`), and keeps the padding with the plain mode (`rM`) and the
 message `rc`. The condition and the semaphore start with every thread out of their code
 (`FCond.Inv.start`, `FSem.Inv.start`). -/
-theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt sPtr A 32 .stack bs) ⋆ bext 0 32 .stack) ⋆ plain) r)
+theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hG : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 32 .stack bs) ⋆ bext StructSite.b 32 .stack) ⋆ plain) r)
     (hs : bs.size = 32)
     (hC : bs.extract 0 8 = Enc.encode (0 : BitVec 64))
     (hW : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -91,9 +96,9 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       (proto K swOf).inv (upd G0 0 (gO (rsum rM rc) { ph := .pre })) m := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
-  -- the block: block 0, at `A`, 32 bytes on the stack, its bytes `bs`
+  -- the block: at `A`, 32 bytes on the stack, its bytes `bs`
   obtain ⟨blk, hblk, hl, hAd, hS32, hK, hxB⟩ :=
-    ho.bytesOf ht (rfl : sPtr.block = some 0) (by rw [hs]; decide)
+    ho.bytesOf ht (rfl : sPtr.block = some StructSite.b) (by rw [hs]; decide)
       (by rw [upd_self]; exact hF)
   rw [show sPtr.off.toNat = 0 from rfl, hs, Nat.zero_add] at hxB
   have hbyte : ∀ o e, o ≤ e → e ≤ 32 → blk.bytes.extract o e = bs.extract o e := fun o e h1 h2 => by
@@ -117,14 +122,12 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
     rw [up_bytesAt_some hB rfl l, show (sPtr.add 12).off.toNat = 12 from rfl]
     simp only [Array.size_extract, hs]
-    show _ ↔ l.1 = 0 ∧ 12 ≤ l.2 ∧ l.2 < 20
+    show _ ↔ l.1 = StructSite.b ∧ 12 ≤ l.2 ∧ l.2 < 20
     constructor <;> rintro ⟨h1, h2, h3⟩ <;> exact ⟨h1, by omega, by omega⟩
-  have hPoff : ∀ l, BoxW l → rP.heap l = none := fun l hl =>
-    (hdB l).resolve_left ((hBin l).mpr hl)
   -- the condition's two words
   have hfpW : ∀ W : Word 32 4, W = WS ∨ W = WE → ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock :=
     fun W hW' e he hh => hown0 e he (Word.touches_of hh fun x a b => by
-      have hb0 : W.b = 0 := by rcases hW' with rfl | rfl <;> rfl
+      have hb0 : W.b = StructSite.b := by rcases hW' with rfl | rfl <;> rfl
       rw [hb0, upd_self]
       exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr (twoW.box hW' _ ⟨hb0.symm, a, b⟩)))))
   obtain ⟨hwsOk, hwsz, hwsv, -⟩ := word_init (W := WS) rfl
@@ -141,37 +144,13 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     (hfpW _ (.inr rfl))
   -- the mutex holds 0
   have h0 : (L K).U32 m 0 := by
-    show (intOfBytes 32 (curBytes m 0 8 4)).run = _
+    show (intOfBytes 32 (curBytes m StructSite.b 8 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
     rw [hbyte 8 12 (by omega) (by omega), hW]; exact intOfBytes_rmw 0
-  -- the rest: `rB` and `rP`; read `rB` as the words' cells
-  have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
-  rw [upd_upd, rsum_rnil] at ho'
-  have ho'' : FOwned (upd (fun _ => rnil) 0 (rsum (rsum rM rc) (rsum rI rW)))
-      (rsum (cellsAt BoxW m) rP) m := by
-    have hBoff : ∀ l, ¬ BoxW l → rB.heap l = none := fun l hb => by
-      cases e : rB.heap l with
-      | none => rfl
-      | some _ => exact absurd ((hBin l).mp (by rw [e]; simp)) hb
-    refine ho'.congrRestU (fun l => ?_) (fun l fc' hl => ?_) ?_ ?_
-    · by_cases hb : BoxW l
-      · obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((hBin l).mpr hb)
-        have := ho'.rest_cell (l := l) (fc := fc) (by simp [FHeap.union_apply, hfc])
-        simp only [FHeap.union_apply, cellsAt_of hb, hPoff l hb, hfc, Option.or_none]
-        cases e : m.heap l with
-        | none => rw [e] at this; cases this
-        | some c => rw [e] at this; simpa [Cell.norm] using this
-      · simp [FHeap.union_apply, cellsAt_none hb, hBoff l hb]
-    · by_cases hb : BoxW l
-      · simp only [FHeap.union_apply, cellsAt_of hb, hPoff l hb, Option.or_none,
-          Option.map_eq_some_iff] at hl
-        obtain ⟨c, -, rfl⟩ := hl
-        exact .inl rfl
-      · simp only [FHeap.union_apply, cellsAt_none hb, Option.none_or] at hl
-        exact .inr ⟨fc', by simp [FHeap.union_apply, hBoff l hb, hl], rfl⟩
-    · simp [cellsAt, hB.2.1, Know.none_union]
-    · simp [cellsAt, hB.2.2]
+  -- the rest: `rB` as the words' cells, the extent `rP` and the globals
+  obtain ⟨rX, hrX, ho'⟩ := Rest.start (S := st) ht ho hd hdB hBin hB.2.1 hB.2.2
+    (.of_bext (S := st) rfl hA hP) hG
   -- the ghost values at the start
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO (rsum rM rc) { ph := .pre }) u = G0 u :=
     fun u h => upd_ne _ _ h
@@ -186,7 +165,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     · rw [hXu u h]; exact ⟨rfl, rfl⟩
   have hp1 : (upd G0 0 (gO (rsum rM rc) { ph := .pre }) 1).2.ph = .none := by
     rw [hXu 1 (by decide)]
-  refine ⟨rsum (cellsAt BoxW m) rP, FLock.Inv.make (t := 0) (rL := rI) (rW := rW) ho''
+  refine ⟨rX, FLock.Inv.make (t := 0) (rL := rI) (rW := rW) ho'
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdK) hdIW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
     ⟨blk, hblk, hl, by rw [hS32]; show 8 + 4 ≤ 32; decide, by show (blk.addr + 8) % 4 = 0; rw [hAd]; omega,
@@ -196,7 +175,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, show (sPtr.add 8).off.toNat = 8 from rfl, hs4]
-    show _ ↔ l.1 = 0 ∧ 8 ≤ l.2 ∧ l.2 < 8 + 4
+    show _ ↔ l.1 = StructSite.b ∧ 8 ≤ l.2 ∧ l.2 < 8 + 4
     rfl
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
@@ -210,7 +189,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     rw [pool_off (by simp [avail, hp1, Ph.posted]), pv_npost (by simp [hp1, Ph.posted])]
     exact sep_emp.mpr (pts_of hI (by simp [sPtr]; omega))
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 _ 0).2.ph = .pre; rw [hX0], fun u hu => hXu u (by simp only [ThreadId] at *; omega)⟩⟩,
-      ⟨rP, StructLo.IoRest.of_bext (S := st) rfl hA hP, hPoff, rfl⟩, ⟨blk, hblk, hl, hS32, hK⟩,
+      hrX, ⟨blk, hblk, hl, hS32, hK⟩,
       hwsOk, hweOk,
       FCond.Inv.start hwsz hwsv hwez hwev (fun u => (hc u).1) (LockWord.waiters_empty hq),
       FSem.Inv.start hwsz hwsv (fun u => (hc u).1) (fun u => (hc u).2),
@@ -380,6 +359,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rc : Res
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
   · simp only [Array.getElem?_push, hs1, ↓reduceIte]
 
+omit [StructSite] in
 /-- A load of a `u32` that the thread owns. -/
 theorem ld32 (p : Ptr) (v : BitVec 32) :
     FTTriple (up (pts p 4 v)) (Zig.load (BitVec 32) 4 p) (fun x => ⟪x = v⟫ ⋆ up (pts p 4 v)) :=
@@ -473,6 +453,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
 
 /-! ## The threads -/
 
+omit [StructSite] in
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)

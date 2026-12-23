@@ -46,8 +46,11 @@ open Conc Conc.Proto Zig Zig.FAssn
 
 /-- The `Gate`'s layout: its size and alignment, the length of the `io` prefix (`0` when there is
 none), the offsets of the mutex, the condition's state (its epoch follows), `n` and `open`; the
-mutex's contended value `c`; the encoding of `open` (`eb`, the translation's `bool`). -/
+mutex's contended value `c`; the encoding of `open` (`eb`, the translation's `bool`); the block `b`
+and the environment `env` of the two sync objects. -/
 structure Layout where
+  b : BlockId
+  env : FAssn
   size : Nat
   align : Nat
   io : Nat
@@ -69,11 +72,11 @@ namespace Layout
 variable (Lo : Layout)
 
 /-- The condition's state and its epoch. -/
-def WS : Word 32 4 := { b := 0, o := Lo.so }
-def WE : Word 32 4 := { b := 0, o := Lo.so + 4 }
+def WS : Word 32 4 := { b := Lo.b, o := Lo.so }
+def WE : Word 32 4 := { b := Lo.b, o := Lo.so + 4 }
 
 /-- The bytes of the two condition words: `so .. so + 8`. -/
-def CW (l : Zig.Loc) : Prop := l.1 = 0 ∧ Lo.so ≤ l.2 ∧ l.2 < Lo.so + 8
+def CW (l : Zig.Loc) : Prop := l.1 = Lo.b ∧ Lo.so ≤ l.2 ∧ l.2 < Lo.so + 8
 
 instance (l : Zig.Loc) : Decidable (Lo.CW l) := by unfold CW; infer_instance
 
@@ -83,6 +86,8 @@ def st : StructLo where
   size := Lo.size
   align := Lo.align
   io := Lo.io
+  b := Lo.b
+  env := Lo.env
   W := Lo.CW
   w_in l h := ⟨h.1, by have := Lo.ok; have := h.2.2; omega⟩
 
@@ -170,11 +175,11 @@ def nOf (Y : ThreadId → X) : Nat :=
 
 /-- The mutex's resource: `n` and `open`, from the places. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (sPtr.add Lo.no) 4 (BitVec.ofNat 32 (nOf Y))) ⋆
-    up (@pts Bool Lo.eb.enc (sPtr.add Lo.oo) 1 (Y 0).ph.hasOpen)
+  up (pts (Lo.st.ptr.add Lo.no) 4 (BitVec.ofNat 32 (nOf Y))) ⋆
+    up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.oo) 1 (Y 0).ph.hasOpen)
 
 /-- The mutex. -/
-abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
+abbrev L : FLock Gh := FLock.prod Lo.b Lo.mo (R Lo) Lo.c Lo.c_ok
 
 /-- The condition: its place is `X.c`; `main` in its `broadcast` signals. -/
 def C : FCond Gh where
@@ -269,7 +274,7 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `kidOf` reads a waiter's argument from a spawn target. -/
 def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := kidOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
+  init tgt g := kidOf tgt = some Lo.st.ptr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin } ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ g.2.ph = .jn ∧ g.2.c = .out
@@ -277,6 +282,10 @@ def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
 /-- `main`'s post: the result, and every thread joined. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
+
+/-- **The protocol gives the sync objects' environments**, from the globals in its rest. -/
+theorem gives {kidOf : Tgt → Option Ptr} : (proto Lo kidOf).Gives Lo.env :=
+  fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
 
 /-! ## The words and the mutex -/
 
@@ -447,7 +456,7 @@ theorem cw_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {l
 their writes. -/
 theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m')
-    (hio : ∀ x, x < Lo.io → hF (0, x) ≠ none)
+    (hio : ∀ x, x < Lo.io → hF (Lo.b, x) ≠ none)
     (hwL : ∀ x, (L Lo).o ≤ x → x < (L Lo).o + 4 → hF ((L Lo).b, x) ≠ none)
     (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Lo.st.Rest rX' m')
     (hbk : Lo.st.BlkOk m') (hwS : Lo.WS.Ok m') (hwE : Lo.WE.Ok m')
@@ -467,7 +476,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
   obtain ⟨_, hb₀, -⟩ := hu.blk
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
   refine hu.congrHist hX' hhS hhE ?_
-    (Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE
+    (Conc.ReadShared.prefixStep (b := Lo.b) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE
     (hu.cinv.other (t := t) (g' := g) (congrArg (·.c) hX) (fun _ => hph)
       (fun _ h => by show g.1.ph = _; rw [hph]; exact h)
       (fun h => by show g.2.ph = .bc; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
@@ -507,7 +516,7 @@ theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thre
   obtain ⟨hwS, hhS⟩ := facts _ (fun _ => Lo.ws_cw) hu.ws
   obtain ⟨hwE, hhE⟩ := facts _ (fun _ => Lo.we_cw) hu.we
   exact U_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun i l hl => (hi.w.loc.ok i l hl).1)
     (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hhS hhE hX hph (hu.jc_fstep hs hj)
@@ -524,21 +533,8 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hjc : ∀ u, joinedB m u = true → VClock.le (m'.clocks[u]!) (m'.clocks[0]!) = true) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
   have hWb := twoW.box hW2
-  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
-  have hcs : ∀ l, Lo.CW l → ¬ W.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ hl hw
-    obtain ⟨h0, h1, h2⟩ := hl
-    simp only at h0 h1 h2; subst h0
-    refine StructLo.cell_eq hu.blk hbk' hi' (show x < Lo.size by have := Lo.ok; omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := Lo.st.W) (l := (0, x)) ⟨rfl, h1, h2⟩,
-      hIOoff (0, x) ⟨rfl, h1, h2⟩, Option.or_none]
-  have hrest := StructLo.Rest.step (S := Lo.st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hi'
+  have hrest := StructLo.Rest.step (S := Lo.st) hWb hu.rest rfl hY hcs
   have facts : ∀ W', Two Lo W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
     have hw : W'.Ok m := by
@@ -558,7 +554,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
   exact U_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk' hwS hwE hhS hhE hX hph hjc
 
@@ -677,7 +673,7 @@ theorem two_ap {W : Word 32 4} (h : Two Lo W) : W.ApartL (L Lo).toLockWord := by
 
 /-- An access at one of the two words is in the `Gate` past the mutex (`StructLo.Words.fp`). -/
 theorem two_fp {e : FootprintEntry} {W : Word 32 4} (hW : Two Lo W)
-    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
+    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = Lo.b ∧ Lo.so ≤ e.off :=
   twoW.fp (fun _ hV => by rcases hV with rfl | rfl <;> simp [Layout.WS, Layout.WE]) hW h
 
 /-- **A step of the condition's code keeps `U`** (`FLock.Fits.kstep` of `FCond.prim`). -/
@@ -707,7 +703,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   -- what the step does to the memory (`FCond.MStep.*`)
   have hth := hs.threads
   have hclk := hs.clocks
-  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
+  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = Lo.b ∧ Lo.so ≤ e.off) := fun _ he =>
     (hs.fp he).imp_right fun h => h.elim (two_fp hW2) (two_fp (.inr rfl))
   have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
     ⟨i, l, hs.lockLoc (two_ap hW2) (apE Lo) hl, hc⟩
@@ -1074,11 +1070,13 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
     · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
         (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2)) }
 
-/-- The `Gate`'s layout with an `Io`: `io` at 0, the mutex at 16, the condition's state and epoch
-at 20 and 24, `n` at 28, `open` at 32, with the translation's `bool` encoding `eb`. Reducible:
-`fsym` compares the encoding of `open` in the protocol's facts (`(ioLo eb).eb`) with the code's
-(`eb`) at reducible transparency. -/
-abbrev ioLo (eb : BoolEnc) : Layout where
+/-- The `Gate`'s layout with an `Io`, in the block `b`, for sync objects with the environment `env`:
+`io` at 0, the mutex at 16, the condition's state and epoch at 20 and 24, `n` at 28, `open` at 32,
+with the translation's `bool` encoding `eb`. Reducible: `fsym` compares the encoding of `open` in
+the protocol's facts (`(ioLo b env eb).eb`) with the code's (`eb`) at reducible transparency. -/
+abbrev ioLo (b : BlockId) (env : FAssn) (eb : BoolEnc) : Layout where
+  b := b
+  env := env
   size := 40
   align := 8
   io := 16

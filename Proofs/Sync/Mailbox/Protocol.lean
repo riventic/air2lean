@@ -59,6 +59,8 @@ theorem X.eq_empty {x : X} (hp : x.ph = .none) (hc : x.c = .out) (hs : x.s = .ou
 
 /-! ## The rest and the invariant -/
 
+variable [StructSite]
+
 /-- The mailbox's layout (`StructLo`): 32 bytes, align 8, no `io` prefix, the condition's two
 words in the protocol's rest. Its rest (`st.Rest`: the words' cells and the extent) and the block
 (`st.BlkOk`) are the library's. -/
@@ -66,9 +68,12 @@ def st : StructLo where
   size := 32
   align := 8
   io := 0
+  b := StructSite.b
+  env := StructSite.env
   W := BoxW
   w_in _ h := ⟨h.1, by have := h.2.2; omega⟩
 
+omit [StructSite] in
 /-- The threads: `main` alone before its spawn; then `main` and the producer, which `main`
 spawned and did not join yet; `main` took the permit only after the producer posted. -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
@@ -132,6 +137,10 @@ def proto (swOf : Tgt → Option Ptr) : Proto Tgt Gh where
 variable {K}
 variable {swOf : Tgt → Option Ptr}
 
+/-- **The protocol gives the semaphore's environment**, from the globals in its rest. -/
+theorem gives : (proto K swOf).Gives StructSite.env :=
+  fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
+
 /-! ## The layout -/
 
 theorem apS : WS.ApartL (L K).toLockWord := .inr (.inl (by simp [WS, L, FLock.prod] <;> omega))
@@ -154,8 +163,8 @@ def Two (W : Word 32 4) : Prop := W = WS ∨ W = WE
 `.apart`, `.word`). -/
 theorem twoW : st.Words Two := by
   rintro _ (rfl | rfl)
-  · exact ⟨rfl, by decide, fun _ => ws_box⟩
-  · exact ⟨rfl, by decide, fun _ => we_box⟩
+  · exact ⟨rfl, by show 12 % 4 = 0; decide, fun _ => ws_box⟩
+  · exact ⟨rfl, by show 16 % 4 = 0; decide, fun _ => we_box⟩
 
 theorem two_ap {W : Word 32 4} (h : Two W) : W.ApartL (L K).toLockWord := by
   rcases h with rfl | rfl
@@ -169,6 +178,7 @@ theorem box_live {m : Mem} (hS : WS.Ok m) (hE : WE.Ok m) {l : Zig.Loc}
 
 /-! ## The threads -/
 
+omit [StructSite] in
 /-- The threads' shape after a step that keeps the threads and every program place, with every
 thread past the threads out of the condition's and the semaphore's code. -/
 theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
@@ -184,6 +194,7 @@ theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
       by rw [hph]; exact hm, by rw [hph]; exact hnp, by rw [hph]; exact hp,
       by rw [hph, hph]; exact htk, fun u hu => hfr u (by simp only [ThreadId] at *; omega) (hyu u hu)⟩⟩
 
+omit [StructSite] in
 /-- Only `main` (thread 0) is at a place of `main`. -/
 theorem Shape.zero {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
     (hp : (Y u).ph.isMain = true) : u = 0 := by
@@ -378,21 +389,8 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     (hS : (S K).Inv (upd G t g) m') :
     U K (upd G t g) (rsum (W.cellsR m') rY) m' := by
   have hWb := twoW.box hW2
-  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
-  have hcs : ∀ l, BoxW l → ¬ W.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ hl hw
-    obtain ⟨h0, h1, h2⟩ := hl
-    simp only at h0 h1 h2; subst h0
-    refine StructLo.cell_eq hu.blk hbk' hi' (show x < st.size by show x < 32; omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := st.W) (l := (0, x)) ⟨rfl, h1, h2⟩, hIOoff (0, x) ⟨rfl, h1, h2⟩,
-      Option.or_none]
-  have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hi'
+  have hrest := StructLo.Rest.step (S := st) hWb hu.rest rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
     have hw : W'.Ok m := by
@@ -520,6 +518,7 @@ theorem holdStep {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {s
 
 /-! ## A step of the condition's code -/
 
+omit [StructSite] in
 theorem next_to_ld {a : CPh} {i : Nat} {e : BitVec 32} (h : CPh.Next a (.ld i e)) :
     a = .en ∨ a = .ld i e := by
   cases a with
@@ -527,6 +526,7 @@ theorem next_to_ld {a : CPh} {i : Nat} {e : BitVec 32} (h : CPh.Next a (.ld i e)
   | ld i' e' => exact .inr h
   | _ => simp [CPh.Next] at h
 
+omit [StructSite] in
 theorem next_to_reg {a : CPh} {i jr : Nat} {sn : Bool} {e : BitVec 32}
     (h : CPh.Next a (.reg i jr sn e)) :
     (∃ e', a = .ld i e') ∨ ∃ i₀ sn₀ e₀, a = .reg i₀ jr sn₀ e₀ ∧ i₀ ≤ i := by
@@ -778,9 +778,11 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
 
 /-! ## The walks' ghost values -/
 
+omit [StructSite] in
 /-- A thread out of the lock's code with part `r` at the places `x`. -/
 def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
 
+omit [StructSite] in
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
 

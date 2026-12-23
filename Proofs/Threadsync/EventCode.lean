@@ -373,11 +373,13 @@ def impl : EventImpl Tgt where
   wait_post := keepPart
   wait_plain_pre _ _ := .inl
   wait_plain_post _ _ _ _ hr := hr
-  wait_wp_resource := X.wait_wp_resource
+  wait_wp_resource hE hcost _ hp t g hgx hgo hwx io _ :=
+    X.wait_wp_resource hE hcost hp t g hgx hgo hwx io
   set_pre := payUnmetered
   set_post := keepPart
   set_unmetered_pre _ _ hu := hu
   set_unmetered_post _ _ _ _ hr := hr
-  set_wp_resource := X.set_wp_resource hwake
+  set_wp_resource hE hcost _ hp t g hgx hgo hsx hj io _ :=
+    X.set_wp_resource hwake hE hcost hp t g hgx hgo hsx hj io
 
 end Zig.ThreadEventCode

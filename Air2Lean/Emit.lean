@@ -5232,48 +5232,10 @@ def collectGlobals (funcs : Array Func) (mkFc : Func → Array Nat → FCtx) (pr
     | none => out := out.push { label := "a constant", bytes := gb.keys[id - gb.named]!, align }
   return (out, gb.ids)
 
-/-- The enums whose tag names a function reads (`@tagName`), as `(Zig name, Lean name, fields,
-exhaustive, tag bits)`. -/
-def tagNameEnums (funcs : Array Func) (structNames : Array (String × String)) :
-    Array (String × String × Array (String × Int) × Bool × Nat) := Id.run do
-  let mut out := #[]
-  for f in funcs do
-    let insts := f.allInsts
-    for i in insts do
-      if let .tagName a := i.op then
-        let tid : Option TyId := match a with
-          | .inst id => (insts.find? (fun (j : Inst) => j.id == id)).map Inst.ty
-          | v => v.constTy?
-        if let some (.enum name tag exhaustive fields) := tid.bind (f.types[·]?) then
-          if !out.any (·.1 == name) then
-            let lean := (structNames.find? (·.1 == name)).map (·.2) |>.getD name
-            let bits := match f.types[tag]? with | some (.int _ b) => b | _ => 0
-            out := out.push (name, lean, fields, exhaustive, bits)
-  return out
-
-/-- The compilation's error numbering, if the export has one (L10): the exporter writes it when
-a function converts between errors and integers (`@intFromError`, `@errorFromInt`,
-`cmp_lt(e)_errors_len`), which `Check.lean` admits only with it. Every function of one export
-directory has the same table. -/
-def errorTableOf (funcs : Array Func) : Option (Array String) :=
-  funcs.findSome? (·.errorTable)
-
 /-- `errorTable`: code `i + 1` is `errorTable[i]` (`Zig.intFromErrorIn`, `Zig.errorFromIntIn`). -/
 def emitErrorTable (names : Array String) : String :=
   s!"/-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` \
     is `errorTable[i]`. -/\ndef errorTable : Array Zig.ErrName := #[{", ".intercalate (names.toList.map String.quote)}]"
-
-/-- The error names of the program (the names of its error sets), if a function reads one
-(`@errorName`). With the compilation's numbering (L10) they are its names in code order:
-`@errorFromInt` reaches errors that no error set of the program names. -/
-def errorNames (funcs : Array Func) : Array String :=
-  if !funcs.any (·.allInsts.any (·.op.isErrorName)) then #[]
-  else if let some table := errorTableOf funcs then table
-  else
-    let names := funcs.flatMap fun f => f.types.flatMap fun t => match t with
-      | .errorSet (some ns) => ns
-      | _ => #[]
-    (names.foldl (fun acc n => if acc.contains n then acc else acc.push n) #[]).qsort (· < ·)
 
 /-- `errorNameOf`: the name of each error of the program (`@errorName`), in the blocks from
 `first` on. An error that no error set of the program names throws `.unspecified`. With the
@@ -5863,6 +5825,8 @@ structure EmitParts where
   dispatchTargets : Array String
   /-- Each function's declaration name. -/
   declNames : Array (String × String)
+  /-- Each named type's Lean name, by its Zig name. -/
+  structNames : Array (String × String) := #[]
   /-- The functions emitted in `Zig.MemM` (`memoryFunctions`) and in `Zig.ConcM`
   (`concFunctions`). -/
   memFuncs : Array String := #[]
@@ -5930,8 +5894,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let (globals, ids) := collectGlobals funcs mkFc prefix_
   -- The tag names are blocks after the globals.
   let ptrBits := programPtrBits funcs
-  let (globals, tagDefs) := (tagNameEnums funcs structNames).foldl (init := (globals, #[]))
-    fun (gs, defs) (_, lean, fields, exhaustive, bits) =>
+  let (globals, tagDefs) := (tagNameEnums funcs).foldl (init := (globals, #[]))
+    fun (gs, defs) (name, fields, exhaustive, bits) =>
+      let lean := (structNames.find? (·.1 == name)).map (·.2) |>.getD name
       let d := emitTagName lean fields exhaustive bits gs.size (structNames.map (·.2)) ptrBits
       let gs := fields.foldl (fun gs (f, _) =>
         gs.push { label := s!"the name of {lean}.{f}", bytes := nameBytes f, align := 1 }) gs
@@ -6088,7 +6053,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
-    declNames := ownFuncNames, memFuncs, concFuncs, shapes, groupLimits }
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/

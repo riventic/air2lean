@@ -418,4 +418,55 @@ def assignGlobalBlocks {κ : Type} [BEq κ] (funcs : Array Func) (key : Func →
     if 0 < b && b < aligns[id]! then aligns := aligns.set! id b
   return { defs, keys, named := named.size, ids, aligns, cyclic }
 
+/-! ## Name blocks
+
+The blocks after the globals' in the memory at program start: the names that `@tagName` and
+`@errorName` give, each its UTF-8 bytes and a 0. Like the global blocks, which names there are and
+their order is one table for the emitter's `mem0` and the interpreter's `Sem.withGlobals`; the bytes
+and what the operations give are each side's own. -/
+
+/-- The enums whose tag names a function reads (`@tagName`), by Zig name in the order of their first
+use: `(name, fields, exhaustive, tag bits)`. -/
+def tagNameEnums (funcs : Array Func) : Array (String × Array (String × Int) × Bool × Nat) := Id.run do
+  let mut out := #[]
+  for f in funcs do
+    let insts := f.allInsts
+    for i in insts do
+      if let .tagName a := i.op then
+        let tid : Option TyId := match a with
+          | .inst id => (insts.find? (fun (j : Inst) => j.id == id)).map Inst.ty
+          | v => v.constTy?
+        if let some (.enum name tag exhaustive fields) := tid.bind (f.types[·]?) then
+          if !out.any (·.1 == name) then
+            let bits := match f.types[tag]? with | some (.int _ b) => b | _ => 0
+            out := out.push (name, fields, exhaustive, bits)
+  return out
+
+/-- The compilation's error numbering, if the export has one (L10): the exporter writes it when
+a function converts between errors and integers (`@intFromError`, `@errorFromInt`,
+`cmp_lt(e)_errors_len`), which `Check.lean` admits only with it. Every function of one export
+directory has the same table. -/
+def errorTableOf (funcs : Array Func) : Option (Array String) :=
+  funcs.findSome? (·.errorTable)
+
+/-- The error names of the program (the names of its error sets), if a function reads one
+(`@errorName`). With the compilation's numbering (L10) they are its names in code order:
+`@errorFromInt` reaches errors that no error set of the program names. -/
+def errorNames (funcs : Array Func) : Array String :=
+  if !funcs.any (·.allInsts.any (·.op.isErrorName)) then #[]
+  else if let some table := errorTableOf funcs then table
+  else
+    let names := funcs.flatMap fun f => f.types.flatMap fun t => match t with
+      | .errorSet (some ns) => ns
+      | _ => #[]
+    (names.foldl (fun acc n => if acc.contains n then acc else acc.push n) #[]).qsort (· < ·)
+
+/-- The name blocks of `funcs` from the block `first` on, and the name of each in block order: the
+fields of each enum of `tagNameEnums`, then `errorNames`. -/
+def assignNameBlocks (funcs : Array Func) (first : Nat) : NameBlocks × Array String :=
+  let (tags, names) := (tagNameEnums funcs).foldl (init := (#[], #[])) fun (tags, names) (enum, fields, _) =>
+    (tags.push (enum, first + names.size), names ++ fields.map (·.1))
+  let errs := errorNames funcs
+  ({ tags, errors := errs.mapIdx fun k n => (n, first + names.size + k) }, names ++ errs)
+
 end Air2Lean

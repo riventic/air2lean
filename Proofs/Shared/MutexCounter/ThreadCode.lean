@@ -17,7 +17,9 @@ and the code equations; it proves nothing about the protocol.
 The `std.Thread` `Counter` has no `io`: the mutex at 0, the counter at 4 (`threadLo`, whose
 contended value is the mutex's: Linux `FutexImpl` 3, macOS `os_unfair_lock` 1); its calls pass no
 `Io` (the contract's `Io` argument is `⟨⟩`). `main` stores the whole `Counter` and reads it back
-after its join.
+after its join. The program starts with its globals `gs`, whose memory holds the mutex's
+environment (`MutexImpl.env`), as in `Proofs/Shared/MutexCounter/IoCode.lean`; a mutex that asks for
+nothing runs from no globals.
 -/
 
 namespace Zig
@@ -25,12 +27,15 @@ namespace MutexCounter
 
 open Conc Conc.Proto Zig Zig.FAssn
 
-/-- The `Counter`'s layout with no `io` (module doc), for the mutex's contended value `c`. -/
-def threadLo (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : Layout where
+/-- The `Counter`'s layout with no `io` (module doc), in the block `b`, for a mutex with the
+contended value `c` and the environment `env`. -/
+def threadLo (b : BlockId) (env : FAssn) (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : Layout where
   size := 8
   align := 4
   io := 0
   mo := 0
+  b := b
+  env := env
   c := c
   c_ok := hc
   ok := by decide
@@ -174,59 +179,62 @@ namespace ThreadMutexCounterCode
 
 attribute [instance] ThreadMutexCounterCode.encC ThreadMutexCounterCode.inhw
 
-variable {Tgt : Type} (K : ThreadMutexCounterCode Tgt)
+variable {Tgt : Type} (K : ThreadMutexCounterCode Tgt) (b : BlockId)
 
-/-- The `Counter`'s layout of the instance: its mutex's contended value. -/
-abbrev lo : Layout := threadLo K.M.c K.c_ok
+/-- The `Counter`'s layout of the instance in the block `b`: its mutex's contended value and
+environment. -/
+abbrev lo : Layout := threadLo b (K.M.env ⟨⟩) K.M.c K.c_ok
 
 /-- The instance's protocol. -/
-abbrev P : Proto Tgt Gh := proto K.lo K.workOf
+abbrev P : Proto Tgt Gh := proto (K.lo b) K.workOf
 
 /-! ## `work` -/
 
 /-- `work`'s loop invariant: thread `t` did `get1` increments and is out of the lock's code. -/
 def workInv (rp : Res) (t : ThreadId) (s : K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = t ∧ ∃ k, (K.get1 s).toNat = k ∧ k ≤ 2 ∧ K.P.inv (upd G t (gOut rp k)) m
+  m.current = t ∧ ∃ k, (K.get1 s).toNat = k ∧ k ≤ 2 ∧ (K.P b).inv (upd G t (gOut rp k)) m
 
 /-- `work`'s loop ends after 2 increments. -/
 def workPost (rp : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh) (m : Mem) (_ : Nat) :
     Prop :=
-  r.1 = K.stop ∧ m.current = t ∧ ∃ k, k = 2 ∧ K.P.inv (upd G t (gOut rp k)) m
+  r.1 = K.stop ∧ m.current = t ∧ ∃ k, k = 2 ∧ (K.P b).inv (upd G t (gOut rp k)) m
 
 /-- One run of `work`'s loop: `lock`, the increment of the counter, `unlock`. Walked by `fsym` in
 its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
 theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : K.workInv rp t s G m d) :
-    K.P.WP t ((K.body sPtr).run s) (fun r G' m' d' =>
-      if K.again r.1 then K.workInv rp t r.2 G' m' d' ∧
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : K.workInv b rp t s G m d) :
+    (K.P b).WP t ((K.body (K.lo b).st.ptr).run s) (fun r G' m' d' =>
+      if K.again r.1 then K.workInv b rp t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σw) => 0) s)
-      else K.workPost rp t r G' m' d') G m d := by
+      else K.workPost b rp t r G' m' d') G m d := by
   obtain ⟨hc, k, hk, hle, hi⟩ := h
   rw [K.body_eq, bodyOf]
-  fsym [(fits (Lo := K.lo) (workOf := K.workOf)).wp_tick_plain,
-    WP.liftMem_pure (projI (Lo := K.lo) (workOf := K.workOf) _ _) rfl,
-    K.M.lock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
-      hp ⟨⟩,
-    K.M.unlock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩,
-    (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
-    (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
-    U_hold (Lo := K.lo), shape_next, sum_le4, sum_next,
+  fsym [(fits (Lo := K.lo b) (workOf := K.workOf)).wp_tick_plain,
+    WP.liftMem_pure (projI (Lo := K.lo b) (workOf := K.workOf) _ _) rfl,
+    K.M.lock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
+      hp ⟨⟩ (gives (Lo := K.lo b)),
+    K.M.unlock_wp (fits (Lo := K.lo b) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩
+      (gives (Lo := K.lo b)),
+    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
+    (fits (Lo := K.lo b) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
+    U_hold (Lo := K.lo b), shape_next, sum_le4, sum_next,
     set_out, set_hold, ph_out, ph_hold, K.get_set, K.again_rep, K.again_stop, workInv, workPost]
 
 /-- **`work`**: two runs of its loop. -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (hi : K.P.inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
-    K.P.WP t (K.work sPtr) (fun _ G' m' _ => m'.current = t ∧ K.P.inv (upd G' t (gOut rp 2)) m')
+    (hi : (K.P b).inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
+    (K.P b).WP t (K.work (K.lo b).st.ptr) (fun _ G' m' _ => m'.current = t ∧
+      (K.P b).inv (upd G' t (gOut rp 2)) m')
       G m d := by
   rw [K.work_eq, workFn]
-  fsym [WP.loop _ _ (K.workInv rp t) (fun _ => 0) (K.workPost rp t) (K.loop_body rp hp t),
+  fsym [WP.loop _ _ (K.workInv b rp t) (fun _ => 0) (K.workPost b rp t) (K.loop_body b rp hp t),
     K.get_set, K.kw_stop, K.wfin_ret, workInv, workPost]
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
 `dispatch` runs `work`, then its end (`qkid`). -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : K.P.inv G m) :
-    K.P.WP u (K.dispatch tgt) (K.P.QKid u) G { m with current := u } d := by
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (K.P b).inv G m) :
+    (K.P b).WP u (K.dispatch tgt) ((K.P b).QKid u) G { m with current := u } d := by
   obtain ⟨hp, rp, hplain, rfl⟩ := hg
   have hu1 : u = 1 := by
     obtain ⟨rX, -, hU⟩ := id hi
@@ -234,7 +242,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
     unfold ThreadId at *; omega
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
-  refine WP.map (WP.mono ?_ (K.work_wp rp (Res.plain_of hplain) 1 G _ d
+  refine WP.map (WP.mono ?_ (K.work_wp b rp (Res.plain_of hplain) 1 G _ d
     (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
         exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
@@ -247,21 +255,24 @@ owns both words (`main_counter`). -/
 theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {own : ThreadId → Res} {rX r : Res} {w : Nat} (ho : FOwned (upd own 0 r) rX m)
     (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (K.lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
-      fun r => r = (L K.lo).wordR m)) r) (hb : K.lo.st.BlkOk m) (hcl : m.ClocksLe)
-    (hw : (L K.lo).U32 m (BitVec.ofNat 32 w))
+    (hp : ((fun r => r = own 0) ⋆
+      (up (pts ((K.lo b).st.ptr.add ((K.lo b).mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+      fun r => r = (L (K.lo b)).wordR m)) r) (hb : (K.lo b).st.BlkOk m) (hcl : m.ClocksLe)
+    (hw : (L (K.lo b)).U32 m (BitVec.ofNat 32 w))
     {Q : K.μC → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ c m', K.nOf c = BitVec.ofNat 32 4 → K.lo.st.BlkOk m' → m'.ClocksLe →
+    (h : ∀ c m', K.nOf c = BitVec.ofNat 32 4 → (K.lo b).st.BlkOk m' → m'.ClocksLe →
       m'.threads = m.threads → Q c G m' n) :
-    K.P.WP 0 (ConcM.liftMem (load K.μC 4 sPtr) : ConcM Tgt K.μC) Q G m n := by
+    (K.P b).WP 0 (ConcM.liftMem (load K.μC 4 (K.lo b).st.ptr) : ConcM Tgt K.μC) Q G m n := by
   obtain ⟨blk, hblk, hl, hsz, hk, hA, hw4, hn4, hnr⟩ := main_counter ho hc ht hp hb hw
-  have hacc : m.access sPtr (Enc.size K.μC) 4 = pure (0, blk, 0) :=
-    access_of (p := sPtr) rfl hblk hl (by decide) (by rw [hsz, K.size_eq]; exact of_decide_eq_true rfl)
-      (by simpa [sPtr] using hA) (by rw [hk]; simp [BlockKind.mappedLo, sPtr])
+  have hacc : m.access (K.lo b).st.ptr (Enc.size K.μC) 4 = pure (b, blk, 0) :=
+    access_of (p := (K.lo b).st.ptr) rfl hblk hl (Int.le_refl _)
+      (by rw [hsz, K.size_eq]; exact of_decide_eq_true rfl)
+      (by simpa using hA) (by rw [hk]; simp [BlockKind.mappedLo])
   have hn4' : Enc.decode (α := BitVec 32) (blk.bytes.extract 4 8) = pure (BitVec.ofNat 32 4) := hn4
   obtain ⟨v, hd, hv⟩ := K.decode (bs := blk.bytes) (by rw [hsz]; rfl) hw4 (by
     show (Enc.decode (α := BitVec 32) _).run = _; rw [hn4']; rfl)
-  have hrun : (load K.μC 4 sPtr).run m = pure (v, m.recordAt 0 0 (Enc.size K.μC) .read) :=
+  have hrun : (load K.μC 4 (K.lo b).st.ptr).run m =
+      pure (v, m.recordAt b 0 (Enc.size K.μC) .read) :=
     load_run hacc hd (by rw [hk]; decide) (by rw [K.size_eq]; exact hnr .read)
   refine WP.liftMem (fun e he => (MemM.noErr_of_run hrun e he).elim) fun v' m' hr => ?_
   rw [hrun] at hr
@@ -270,46 +281,52 @@ theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
   obtain ⟨rfl, rfl⟩ := hr
   exact ⟨rfl, h _ _ hv ⟨blk, hblk, hl, hsz, hk⟩ (hcl.recordAt _ _ _ _) rfl⟩
 
-/-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Counter` (block
-0, a stack block) and its store; the protocol's start at the spawn; `work`; the join of the kid,
-the load of the `Counter`, the free. -/
-theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
-    K.P.WP 0 K.main QM G0 { m₀ with current := 0 } d := by
-  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
-  clear hm₀
+/-- **`main`**, from the start memory `m₀` of a translation with the globals `gs`, which hold the
+mutex's environment: the `Counter` (the block after the globals, a stack block) and its store; the
+protocol's start at the spawn; `work`; the join of the kid, the load of the `Counter`, the free. -/
+theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) (hE : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩)) {m₀ : Mem}
+    (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
+    (K.P gs.length).WP 0 K.main QM G0 { m₀ with current := 0 } d := by
+  obtain ⟨rB, hB, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
+  clear hm₀ hE
   have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   obtain ⟨hs, hW, hC⟩ := bs0_facts
   rw [K.main_eq, mainOf]
   fsym [FTriple.allocStack',
-    inv_start (Lo := K.lo) (workOf := K.workOf) (hs := hs) (hW := hW) (hC := hC)
-      (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
-    inv_spawn (Lo := K.lo) (workOf := K.workOf), K.work_wp, inv_end (Lo := K.lo) (workOf := K.workOf),
-    wp_join (Lo := K.lo) (workOf := K.workOf), K.wp_counter, StructLo.BlkOk.freeable,
-    joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
+    inv_start (Lo := K.lo gs.length) (workOf := K.workOf) hB (hs := hs) (hW := hW) (hC := hC)
+      (hIo := fun h => absurd h (by show ¬ (bs0.extract 0 0).size = 16; simp)),
+    inv_spawn (Lo := K.lo gs.length) (workOf := K.workOf), K.work_wp gs.length,
+    inv_end (Lo := K.lo gs.length) (workOf := K.workOf),
+    wp_join (Lo := K.lo gs.length) (workOf := K.workOf), K.wp_counter gs.length,
+    StructLo.BlkOk.freeable, joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 
 section Results
 
 variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
-  {o : Nat → Nat}
+  {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+  (hE : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩))
 
-include henv
+include henv hfit hE
 
-/-- **`mutexCounter` gives 4 under every schedule** (every oracle `o`, every `fuel`). -/
+/-- **`mutexCounter` gives 4 under every schedule** (every oracle `o`, every `fuel`), from globals
+that hold the mutex's environment. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
-    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run =
+    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 4 := by
-  obtain ⟨_, _, hv, -⟩ := K.P.run_sound env (Proto.of_available henv) K.dispatch G0
-    K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl) h
+  obtain ⟨_, _, hv, -⟩ := (K.P gs.length).run_sound env (Proto.of_available henv) K.dispatch G0
+    (K.dispatch_wp _) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp hfit hE rfl) h
   exact hv
 
-/-- **No run of `mutexCounter` gives an error**: no data race on the counter, no deadlock at the
-futex, no panic, under every schedule. -/
+/-- **No run of `mutexCounter` gives an error**, from such globals: no data race on the counter, no
+deadlock at the futex, no panic, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
-    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  K.P.run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
-    (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl)
+    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+  (K.P gs.length).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (K.dispatch_wp _)
+    (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl) (K.main_wp hfit hE rfl)
 
 end Results
 

@@ -89,6 +89,8 @@ theorem XEq.pre3 {x y : X} (hx : x.ph.pre3 = true) (hy : y.ph.pre3 = true) (he :
   refine ⟨he, hfc, hsx, hwk, ?_, ?_, ?_, ?_⟩ <;>
   · revert hx hy; cases x.ph <;> cases y.ph <;> simp [Ph.pre3, Ph.fd, Ph.wa]
 
+variable [StructSite]
+
 /-- **`U` after a change of the threads' places that `U` reads alike** (`XEq`), at the same
 memory, with `main`'s place kept, the lock's places kept, the shape and the event's invariant. -/
 theorem U_congr {G G' : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
@@ -245,6 +247,10 @@ theorem U_hold {G G' : ThreadId → Gh} {rX : Res} {hO : Heap} {m m' : Mem} {t :
     (by rw [upd_self]; rcases hx₁ with rfl | rfl <;> rfl) (by rw [upd_self]; rfl)
   rwa [upd_upd] at h2
 
+section Counts
+
+omit [StructSite]
+
 /-- A task's store counts at most once. -/
 theorem cnt_le1 (x : X) : x.cnt ≤ 1 := by unfold X.cnt; split <;> omega
 
@@ -279,6 +285,8 @@ theorem wg_arith {A B : Nat} (hA : A ≤ 1) (hB : B ≤ 1) :
 theorem Shape.threads {Y : ThreadId → X} {m m' : Mem} (h : Shape Y m)
     (ht : m'.threads = m.threads) : Shape Y m' := by
   unfold Shape at *; rw [ht]; exact h
+
+end Counts
 
 /-- **The protocol after a task's finish** (`fetchSub(2, acqRel)` by `t` at `un`, out of the lock,
 from the stop `G`, `m` to `m'`; the facts of `FLock.Fits.wp_wordRmw`): the task leaves the lock
@@ -640,20 +648,24 @@ section Sync
 
 variable (mi : MutexImpl Tgt)
 
-theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
+theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo taskOf).Gives (mi.env io)) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
     (hi : (proto Lo taskOf).inv (upd G t (gO rp { ph := .lk })) m) :
     (proto Lo taskOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, (proto Lo taskOf).inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
-    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io G m d hi)
+    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io
+      hgv G m d hi)
 
-theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
+theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
+    (hgv : (proto Lo taskOf).Gives (mi.env io)) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
     (hi : (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .un })) m) (hc : m.current = t) :
     (proto Lo taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo taskOf).inv (upd G' t (gO rp { ph := .un })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io G m d hi hc
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io hgv
+    G m d hi hc
 
 end Sync
 

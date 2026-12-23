@@ -104,7 +104,8 @@ theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placem
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
-  RwRead.code.read_spec env henv io h
+  RwRead.code.read_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.17.1 Linux translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
@@ -112,7 +113,8 @@ theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.read_safe env henv io
+  RwRead.code.read_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockRead
 
@@ -125,7 +127,8 @@ theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Plac
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
     v = .ok 0 ∨ v = .ok 11 ∨ v = .ok 22 :=
-  RwRead.code.pair_spec env henv io h
+  RwRead.code.pair_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.17.1 Linux translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
@@ -133,7 +136,8 @@ theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Plac
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.pair_safe env henv io
+  RwRead.code.pair_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockSnapshotPair
 
@@ -227,7 +231,8 @@ theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placem
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
-  RwRead.code.read_spec env henv io h
+  RwRead.code.read_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.16.0 Linux translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
@@ -235,7 +240,8 @@ theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.read_safe env henv io
+  RwRead.code.read_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockRead
 
@@ -248,7 +254,8 @@ theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Plac
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
     v = .ok 0 ∨ v = .ok 11 ∨ v = .ok 22 :=
-  RwRead.code.pair_spec env henv io h
+  RwRead.code.pair_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.16.0 Linux translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
@@ -256,7 +263,8 @@ theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Plac
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.pair_safe env henv io
+  RwRead.code.pair_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockSnapshotPair
 
@@ -350,7 +358,8 @@ theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placem
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
-  RwRead.code.read_spec env henv io h
+  RwRead.code.read_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockRead` gives an error** in the Zig 0.16.0 Darwin translation: no data race
 on `n`, no deadlock, no panic, under every schedule. -/
@@ -358,7 +367,8 @@ theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.read_safe env henv io
+  RwRead.code.read_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockRead
 
@@ -371,7 +381,8 @@ theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Plac
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
     v = .ok 0 ∨ v = .ok 11 ∨ v = .ok 22 :=
-  RwRead.code.pair_spec env henv io h
+  RwRead.code.pair_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockSnapshotPair` gives an error** in the Zig 0.16.0 Darwin translation: no
 data race on `n`, no deadlock, no panic, under every schedule. -/
@@ -379,7 +390,8 @@ theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Plac
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
-  RwRead.code.pair_safe env henv io
+  RwRead.code.pair_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 end RwLockSnapshotPair
 

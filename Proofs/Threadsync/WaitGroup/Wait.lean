@@ -13,7 +13,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
-variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr} [StructSite]
 
 /-! ## `main`'s place changes without a step of the words -/
 
@@ -180,12 +180,14 @@ theorem inv_main0 {G : ThreadId → Gh} {m : Mem} {rM : Res} {x₀ x₁ : X}
 
 /-! ## The wait: `add(1)` and the event wait -/
 
+omit [StructSite] in
 /-- The group's value with `main` past `pre`. -/
 theorem wgv_main {x0 x1 x2 : X} (h : x0.ph ≠ .pre) {b1 b2 : Bool} (h1 : x1.ph.fd = b1)
     (h2 : x2.ph.fd = b2) :
     wgv x0 x1 x2 = 4 + (if x0.ph.wa then 1 else 0) - 2 * (cond b1 1 0 + cond b2 1 0) := by
   unfold wgv X.fdn; rw [if_neg h, h1, h2]; cases b1 <;> cases b2 <;> rfl
 
+omit [StructSite] in
 /-- `main` after the wait's `add(1)`: with a task pending (`b`) at `ev`, with the waiter's role
 `wk`; else at `rd`. -/
 def gW (rM : Res) (b : Bool) : Gh :=

@@ -96,6 +96,9 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
   case elemPtr p idx => exact StillM.of_silent (evalMem_silent f env id ty rfl)
   case fieldPtr p idx => exact StillM.of_silent (evalMem_silent f env id ty rfl)
   case ptrAdd s p n => exact StillM.of_silent (evalMem_silent f env id ty rfl)
+  case isNull a => exact evalMem_null_still f env id ty (.inl rfl)
+  case isNonNull a => exact evalMem_null_still f env id ty (.inr (.inl rfl))
+  case optPayload a => exact evalMem_null_still f env id ty (.inr (.inr rfl))
   case sliceLen sv =>
     simp only [evalMem]
     split
@@ -110,17 +113,20 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     simp only [evalMem]
     refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => StillM.bind (StillM.lift _) fun n => ?_
     split
-    · exact StillM.of_silent (Silent.pure _)
+    · split
+      · exact StillM.of_silent (Silent.bind (ptrRequireNonNull_silent _) fun _ => Silent.pure _)
+      · exact StillM.of_silent (Silent.pure _)
     · exact StillM.lift _
   case arrayToSlice p =>
     simp only [evalMem]
     refine StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
     split
-    · exact StillM.of_silent (Silent.pure _)
+    · exact StillM.of_silent (Silent.bind (sameAddr_silent _ _ _ _) fun _ => Silent.pure _)
     · exact StillM.lift _
   all_goals first
     | (simp [stillOp] at h; done)
     | exact StillM.lift (evalLanes f env _)
+    | (simp only [evalMem]; exact StillM.lift _)
 
 /-- A still operation runs by `execInst`'s last arm. -/
 theorem execInst_stillOp (c : Ctx) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst)
@@ -162,12 +168,20 @@ theorem step_still {α β : Type} {x : SM α} (hx : Still x) {k₁ k₂ : α →
 environment: `Sem`'s pointer arm reads both operands with `ptrOperand` before it reads memory, so
 where either is stuck, that arm is stuck, and every other arm only lifts a pure result. -/
 theorem evalMem_cmp_lifted_of (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp)
-    {a b : Val} (h : ptrOperand f env a = stuck ∨ ptrOperand f env b = stuck) :
+    {a b : Val} (h : (ptrOperand f env a = stuck ∧ optPtrOperand f env a = stuck) ∨
+      (ptrOperand f env b = stuck ∧ optPtrOperand f env b = stuck)) :
     Lifted (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
   simp only [evalMem]
+  split
+  · rcases h with ⟨-, ha⟩ | ⟨-, hb⟩
+    · simp only [ha]
+      exact Lifted.stuck_bind _
+    · simp only [hb]
+      refine Lifted.bind (Lifted.lift _) fun _ => ?_
+      exact Lifted.stuck_bind _
   refine Lifted.lift_bind fun w _ => ?_
   split
-  · rcases h with ha | hb
+  · rcases h with ⟨ha, -⟩ | ⟨hb, -⟩
     · simp only [ha]
       exact Lifted.stuck_bind _
     · simp only [hb]
@@ -189,8 +203,10 @@ theorem evalMem_cmp_lifted (f : Func) (env : Env) (id : InstId) (ty : TyId) (o :
   refine evalMem_cmp_lifted_of f env id ty o ?_
   rw [Bool.or_eq_true] at h
   rcases h with ha | hb
-  · cases a <;> first | exact .inl (Drop.ptrOperand_int ..) | simp [intConst] at ha
-  · cases b <;> first | exact .inr (Drop.ptrOperand_int ..) | simp [intConst] at hb
+  · cases a <;> try (simp [intConst] at ha; done)
+    exact .inl ⟨Drop.ptrOperand_int .., Drop.optPtrOperand_int ..⟩
+  · cases b <;> try (simp [intConst] at hb; done)
+    exact .inr ⟨Drop.ptrOperand_int .., Drop.optPtrOperand_int ..⟩
 
 /-! ## A check that the run passes -/
 
@@ -398,10 +414,10 @@ abbrev dupFunc (S : InstId → Bool) (f : Func) : Func := Walk.func (dupHead S) 
 
 /-- An operand that is no pointer operand in an environment that binds every instruction at its
 static type `T` (`Drop.EnvT`, `ptrOperand_noPtr`): an integer constant, or an instruction whose
-static type is no plain pointer (or that has no static type, so it is never bound). -/
+static type is no pointer or optional pointer (or that has no static type, so it is never bound). -/
 def noPtr (f : Func) (T : InstId → Option TyId) : Val → Bool
   | .inst p => match T p with
-    | some t => !f.plainPtr t
+    | some t => !f.ptrTy t && !optPtrTy f t
     | none => true
   | v => intConst v
 
@@ -632,20 +648,28 @@ theorem execFunc_dup (S : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
 /-- **An operand that is `noPtr` is no pointer operand** where every binding has its static type
 (`Drop.EnvT`): `ptrOperand` reads the type that the environment records for an instruction. -/
 theorem ptrOperand_noPtr {f : Func} {T : InstId → Option TyId} {env : Env} (hT : Drop.EnvT T env)
-    {a : Val} (h : noPtr f T a = true) : ptrOperand f env a = stuck := by
+    {a : Val} (h : noPtr f T a = true) :
+    ptrOperand f env a = stuck ∧ optPtrOperand f env a = stuck := by
   cases a
-  case int t n => exact Drop.ptrOperand_int f env t n
+  case int t n => exact ⟨Drop.ptrOperand_int f env t n, Drop.optPtrOperand_int f env t n⟩
   case inst p =>
     cases he : env p with
-    | none => exact Drop.ptrOperand_unbound f he
+    | none => exact ⟨Drop.ptrOperand_unbound f he, Drop.optPtrOperand_unbound f he⟩
     | some tv =>
       obtain ⟨t, v⟩ := tv
-      have hp : f.plainPtr t = false := by
-        simp only [noPtr, hT p t v he, Bool.not_eq_true'] at h
-        exact h
-      simp only [ptrOperand, operandTy, he, Option.map_some, operand, hp]
-      -- The `do` block's match on `false` is left for `rfl`.
-      rfl
+      obtain ⟨hp, ho⟩ : f.ptrTy t = false ∧ optPtrTy f t = false := by
+        simpa only [noPtr, hT p t v he, Bool.and_eq_true, Bool.not_eq_true'] using h
+      constructor
+      · simp only [ptrOperand, operandTy, he, Option.map_some, operand, hp]
+        -- The `do` block's match on `false` is left for `rfl`.
+        rfl
+      · simp only [optPtrOperand, operandTy, he, Option.map_some, operand, hp, Bool.false_eq_true,
+          ↓reduceIte]
+        split
+        · next c ht =>
+          have hc : f.ptrTy c = false := by simpa only [optPtrTy, ht] using ho
+          rw [hc]; rfl
+        · rfl
   all_goals simp only [noPtr, intConst, Bool.false_eq_true] at h
 
 /-! ## `x <= x + y` after the `add`
@@ -659,6 +683,14 @@ what the comparison repeats: after it the comparison is `true` on every memory
 (`evalMem_addLe`), and `dupTail` drops the comparison and its check past any instruction that
 binds neither `x` nor the sum. An equality: no value typing of `Sem`, no premise. With a signed
 `x` the drop is in no relation (`tests/roadmap/air-semantics/CanonCheck.lean`, `add_not_ub`). -/
+
+/-- A type that a comparison reads as integers is no optional pointer. -/
+theorem optPtrTy_cmpTy {f : Func} {t : TyId} {p : Bool × Nat} (h : cmpTy? f t = some p) :
+    optPtrTy f t = false := by
+  unfold optPtrTy
+  split
+  · next ht => simp [cmpTy?, tyOf, ht] at h
+  · rfl
 
 /-- An overflow mode that checks: `add_safe` (a panic), or plain `add` (illegal); `Sem.arithFn`'s
 `Zig.add` with `safe` true or false. -/
@@ -729,6 +761,7 @@ theorem evalMem_addLe (f : Func) {T : InstId → Option TyId} {env : Env} (hI : 
               have hT : T x = some tx := hI x tx vx hxe
               rw [hT] at hcx
               have hcmp : cmpTy? f tx = some (false, w0) := hcx
+              have hopt := optPtrTy_cmpTy hcmp
               have hx' : (env.set a ta (.int false w0 (k + d))) x = some (tx, vx) := by
                 rw [set_other (Ne.symm hxa)]; exact hxe
               have ha' : (env.set a ta (.int false w0 (k + d))) a =
@@ -740,7 +773,7 @@ theorem evalMem_addLe (f : Func) {T : InstId → Option TyId} {env : Env} (hI : 
                   simp only [Value.asInt, ↓reduceDIte, BitVec.cast_eq] at hk
                   have hz : z = k := by cases hk; rfl
                   subst hz
-                  simp [evalMem, operand, hx', ha', evalLanes, laneOf?, ht, evalPure, operandTy,
+                  simp [evalMem, hopt, operand, hx', ha', evalLanes, laneOf?, ht, evalPure, operandTy,
                     hcmp, Value.asInt, le_add_of_not_overflow hov]
                 · simp [Value.asInt, hw1] at hk; cases hk
               all_goals (simp [Value.asInt] at hk; cases hk)

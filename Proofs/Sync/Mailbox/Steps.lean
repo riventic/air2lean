@@ -36,6 +36,8 @@ theorem pv_one {Y : ThreadId → Ph} (h : avail Y = true) : pv Y = 1 := by simp 
 theorem avail_of_pv {Y : ThreadId → Ph} (h : pv Y ≠ 0) : avail Y = true := by
   cases ha : avail Y <;> simp_all [pv]
 
+variable [StructSite]
+
 theorem pool_on {Y : ThreadId → Ph} (h : avail Y = true) : Pool Y = Msg 2 := by simp [Pool, h]
 
 theorem pool_off {Y : ThreadId → Ph} (h : avail Y = false) : Pool Y = emp := by simp [Pool, h]
@@ -47,6 +49,7 @@ theorem R_avail {Y Y' : ThreadId → X}
 
 /-! ## The threads' shape -/
 
+omit [StructSite] in
 /-- `main` took the permit only after the producer posted. -/
 theorem Shape.took {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (ht : (Y 0).ph.took = true) :
     (Y 1).ph.posted = true := by
@@ -54,6 +57,7 @@ theorem Shape.took {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (ht : (Y 0).ph
   · rw [hy] at ht; cases ht
   · exact htk ht
 
+omit [StructSite] in
 /-- After the spawn, the producer is at a producer's place. -/
 theorem Shape.prodPh {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (h0 : (Y 0).ph ≠ .pre) :
     (Y 1).ph.isProd = true ∧ m.threads.size = 2 := by
@@ -61,6 +65,7 @@ theorem Shape.prodPh {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (h0 : (Y 0).
   · exact absurd hy h0
   · exact ⟨hp, hs⟩
 
+omit [StructSite] in
 /-- **`main` moves** past its spawn (`main` may take the permit only after the producer's post). -/
 theorem Shape.main {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hpre : (Y 0).ph ≠ .pre)
     (h0 : (Y' 0).ph.isMain = true) (h0' : (Y' 0).ph ≠ .pre)
@@ -72,6 +77,7 @@ theorem Shape.main {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hpre : (Y 
       fun ht => by rw [hu 1 (by decide)]; exact htk ht, fun u hu' => ?_⟩⟩
     rw [hu u (by simp only [ThreadId] at *; omega)]; exact hrest u hu'
 
+omit [StructSite] in
 /-- **The producer moves** (`main` took the permit only after the producer's post). -/
 theorem Shape.prod {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hp : (Y 1).ph.isProd = true)
     (h1 : (Y' 1).ph.isProd = true) (htk : (Y 0).ph.took = true → (Y' 1).ph.posted = true)
@@ -241,8 +247,10 @@ section Wait
 
 variable {rM : Res}
 
+omit [StructSite] in
 /-- `main` at the semaphore's wait, and after its take. -/
 abbrev gW (rM : Res) : Gh := gO rM { ph := .wt }
+omit [StructSite] in
 abbrev gT (rM : Res) : Gh := gO rM { ph := .got }
 
 theorem wait_cnt : ∀ (G : ThreadId → Gh) rL m,
@@ -318,8 +326,9 @@ theorem wait_room : ∀ (G₁ : ThreadId → Gh) rL m₁,
   exact Nat.lt_of_le_of_lt (hu.nreg_le n) (by decide)
 
 /-- **`main`'s wait** (`SemImpl.wait_wp`): it takes the permit and the message, to `got`. -/
-theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} (hpl : rM.Plain) (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
+theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io)
+    (hgv : (proto K swOf).Gives (I.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} (hpl : rM.Plain)
+    (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
     (hc : m.current = 0) :
     (proto K swOf).WP 0 (I.wait sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
       FHeap.Disjoint rM.heap r.heap ∧
@@ -327,7 +336,8 @@ theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId →
   WP.mono (fun _ _ _ _ ⟨hd, hc', _, r, hT, hdj, hi'⟩ => ⟨hd, hc', r, hT, hdj, hi'⟩)
     (I.wait_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 0 (gW rM) (fun _ => gT rM) (fun _ => Msg 2)
       rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨rfl, .inl rfl⟩) wait_cnt wait_pool wait_U wait_room wait_live io G m d hpl hi hc)
+      (fun _ => ⟨rfl, .inl rfl⟩) wait_cnt wait_pool wait_U wait_room wait_live io
+      hgv G m d hpl hi hc)
 
 end Wait
 
@@ -337,8 +347,10 @@ section Post
 
 variable {rp rc : Res}
 
+omit [StructSite] in
 /-- The producer before its post, and after it. -/
 abbrev gP (rp rc : Res) : Gh := gO (rsum rp rc) { ph := .pr 2 }
+omit [StructSite] in
 abbrev gD (rp : Res) : Gh := gO rp { ph := .pd }
 
 /-- Before its post `main` has not taken the permit. -/
@@ -398,18 +410,21 @@ theorem post_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ sh sc,
     · rw [upd_ne _ _ e] at h ⊢; have := hu.swt u; rw [upd_ne _ _ e] at this; exact this h
 
 /-- **The producer's post** (`SemImpl.post_wp`): it gives the message to the pool, to `pd`. -/
-theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} (hpl : rp.Plain) (hm : Msg 2 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
+theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io)
+    (hgv : (proto K swOf).Gives (I.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hpl : rp.Plain) (hm : Msg 2 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 2 })) m) (hc : m.current = 1) :
     (proto K swOf).WP 1 (I.post sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (gO rp { ph := .pd })) m') G m d :=
   I.post_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 1 (gP rp rc) (gD rp) rc rfl rfl rfl ⟨rfl, .inl rfl⟩
-    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d hpl hi hc
+    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io hgv
+    G m d hpl hi hc
 
 end Post
 
 /-! ## The producer -/
 
+omit [StructSite] in
 /-- A store of a `u32` that the thread owns. -/
 theorem st32 (p : Ptr) (v w : BitVec 32) :
     FTTriple (up (pts p 4 v)) (Zig.store 4 p w) (fun _ => up (pts p 4 w)) :=
@@ -436,7 +451,8 @@ theorem st_b (rp : Res) :
   rw [msg1, msg2]; exact FTTriple.frameL (FTTriple.frameL (st32 bPtr 0 4))
 
 /-- **The producer**: it writes the message on its part, posts it (`wp_postP`) and ends. -/
-theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (G : ThreadId → Gh) (m : Mem) (d : Nat)
+theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c)
+    (hgv : (proto K swOf).Gives (I.env ⟨⟩)) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     {rp rc : Res} (hp : rp.Plain) (hrc : Msg 0 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 0 })) m) (hc : m.current = 1) :
     (proto K swOf).WP 1 (producer I sPtr) (fun _ G' m' _ => m'.current = 1 ∧
@@ -456,7 +472,7 @@ theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (G : ThreadId → Gh) 
   obtain ⟨r₀, r₂', hd₂, he, h0, hm₂⟩ := hq
   rw [h0] at hd₂ he; subst he
   have hi₂' : (proto K swOf).inv (upd G 1 (gO (rsum rp r₂') { ph := .pr 2 })) m₂ := inv_pr hi₂
-  refine WP.callC (WP.mono ?_ (wp_postP I hLc (⟨⟩ : Io) hp hm₂ hd₂ hi₂' hc₂))
+  refine WP.callC (WP.mono ?_ (wp_postP I hLc (⟨⟩ : Io) hgv hp hm₂ hd₂ hi₂' hc₂))
   rintro _ G' m' _ ⟨-, hc', hi'⟩
   exact ⟨hc', inv_fin hi'⟩
 

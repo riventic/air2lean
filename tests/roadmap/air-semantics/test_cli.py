@@ -1,6 +1,6 @@
 """AIR semantics certificates (V01 slice): translator-side checks, no Zig extraction.
 
-Runs the built translator on the committed golden AIR of every example whose Proofs/<Ex>/Gen.lean
+Runs the built translator on the golden AIR (`golden`) of every example whose Proofs/<Ex>/Gen.lean
 is that AIR's translation, and checks that
 (a) `--air-certificate` leaves the generated Lean byte-identical (and equal to the committed
     Proofs/<Ex>/Gen.lean body);
@@ -30,9 +30,9 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from example_args import example_args  # noqa: E402
 
 # The examples with a committed certificate: those whose committed Gen.lean is the translation of
-# tests/golden/<ex>/air (not layout, threadsync, floatops).
+# `golden(ex)` (not layout, threadsync, floatops).
 EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup', 'options', 'pointers',
-            'recursion', 'threads', 'variants', 'vectors']
+            'recursion', 'slices', 'threads', 'variants', 'vectors']
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
@@ -43,15 +43,22 @@ CERTIFIED = {
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
+    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
+               'slices.sumSlice', 'slices.sumZ'],
     'threads': ['threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
 
 
+def golden(ex):
+    """The golden AIR that Proofs/<Ex>/Gen.lean translates: tests/golden/slices/air mixes versions."""
+    return 'tests/golden/' + {'slices': '0.17.1/slices'}.get(ex, ex) + '/air'
+
+
 def run(binary, ex, out, *flags, env=None):
     # Shared goldens carry the compiler's profile.
     admissions = example_args(ROOT, ex)
-    command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(out),
+    command = [str(binary), str(ROOT / golden(ex)), '-o', str(out),
                '--namespace', ex.capitalize(), '--prefix', ex + '.',
                *admissions, *flags]
     return subprocess.run(command, capture_output=True, text=True, timeout=300, env=env)
@@ -120,8 +127,7 @@ def check_example(binary, ex, work):
     text = cert.read_text()
     certified, excluded = certificate_sets(text)
     assert certified == CERTIFIED.get(ex, []), (ex, certified)
-    golden = (ROOT / 'tests/golden' / ex / 'air').glob('*.json')
-    names = sorted(json.loads(path.read_text())['name'] for path in golden)
+    names = sorted(json.loads(path.read_text())['name'] for path in (ROOT / golden(ex)).glob('*.json'))
     assert sorted(certified + excluded) == names, (ex, certified, excluded, names)
     # Every function, certified or not, names the Canon rewrites it trusts. `renumber` is never
     # among them: the native binding (`CanonCertificate.renumberBound`) matches each function's
@@ -358,6 +364,7 @@ TRUSTED_ITEM_READS = {
 
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
+             ROOT / 'Air2Lean/SemNames.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
              ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
@@ -375,7 +382,9 @@ def check_coverage():
     committed = sorted(p.parent.name.lower() for p in (ROOT / 'Proofs').glob('*/AirCert.lean'))
     assert committed == EXAMPLES, (committed, EXAMPLES)
     round_trip = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text()
-    listed = re.findall(r'^#eval checkTable "tests/golden/(\w+)/air" \w+\.AirCert\.(table|views) \w+\.AirCert\.program$', round_trip, re.M)
+    evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views) \2\.AirCert\.program$', round_trip, re.M)
+    listed = [(ns.lower(), table) for _, ns, table in evals]
+    assert all(air == golden(ns.lower()) for air, ns, _ in evals), (evals, 'RoundTrip.lean')
     assert sorted({ex for ex, _ in listed}) == sorted(CERTIFIED), (listed, 'RoundTrip.lean')
     # Both tables of a certificate (`table`: the fixpoint program, `views`: functions with a viewed
     # slice parameter) are checked.

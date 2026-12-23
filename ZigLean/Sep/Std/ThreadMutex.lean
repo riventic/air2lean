@@ -435,8 +435,9 @@ def impl : MutexImpl Tgt where
   lock_post := keepPart
   lock_plain_pre _ _ := .inl
   lock_plain_post _ _ _ _ hr := hr
-  lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
-  unlock_wp hP hcost := C.unlock_wp hP hcost
+  lock_wp_resource hP hcost _ hp hc t g hg hok hen hu io _ :=
+    C.lock_wp_resource hP hcost hp hc t g hg hok hen hu io
+  unlock_wp hP hcost _ hp hc t g hg hok io _ := C.unlock_wp hP hcost hp hc t g hg hok io
 
 end ThreadMutexCode
 
@@ -578,8 +579,9 @@ def impl : MutexImpl Tgt where
   lock_post := keepPart
   lock_plain_pre _ _ _ := True.intro
   lock_plain_post _ _ _ _ hr := hr
-  lock_wp_resource hP hcost := C.lock_wp_resource hP hcost
-  unlock_wp hP hcost := C.unlock_wp hP hcost
+  lock_wp_resource hP hcost _ hp hc t g hg hok hen hu io _ :=
+    C.lock_wp_resource hP hcost hp hc t g hg hok hen hu io
+  unlock_wp hP hcost _ hp hc t g hg hok io _ := C.unlock_wp hP hcost hp hc t g hg hok io
 
 end DarwinMutexCode
 

@@ -522,21 +522,22 @@ constant), so it claims no value there: not a mismatch. The 0.17.1 model and bin
 The malformed-AIR fuzzer ran 2500 seeds on each of 0.17.1, 0.16.0, 0.15.2 and 0.14.1 and 2500 on
 the mixed corpus (p0, bc856d3b0): 0 failures.
 
-## Heavy differential run, `conc` profile
+## Heavy differential run, `conc` and `mem` profiles
 
-`check.sh --campaign` on p0 (x86_64-linux), eight inputs per seed. No seed gave a native/model mismatch.
-These ranges are short: a campaign of at least 100 seeds is still to run, and the `mem` profile has no
-recorded range either.
+`check.sh --campaign` on x86_64-linux, eight inputs per seed. No seed gave a native/model mismatch. The
+ranges of the older versions are short.
 
 | Zig | Seeds | Commit | ok | fail closed |
 |---|---|---|---|---|
 | 0.17.1 | conc 0-9; 24 | c15273aa4; 47000537f | 11 | |
+| 0.17.1 | conc 25-124 | 4ffe64412 | 100 | |
+| 0.17.1 | mem 0-99 | 4ffe64412 | 99 | LB 75 |
 | 0.16.0 | conc 0-2 | c15273aa4 | 3 | |
 | 0.15.2 | conc 0-4 | 47000537f | 5 | |
 | 0.14.1 | conc 0-5 | c15273aa4 | 0 | threadlocal 0-4; assembly 5 |
 | 0.14.1 | conc 7 8 9 14 16 20 | 47000537f | 6 | |
 
-The second 0.14.1 row holds seeds chosen for having neither construct. Classes: threadlocal = 0.14.1's
+The second 0.14.1 row holds seeds chosen for having neither construct. Classes: LB as above; threadlocal = 0.14.1's
 AIR does not say which address is a `threadlocal`'s; assembly = the pause instruction of
 `std.atomic.spinLoopHint`, which the 0.14.1 exporter does not decode. On 0.15.2 the first run of seeds
 0, 2 and 4 failed in the harness (it did not recognize an `entry` that takes the OS environment);

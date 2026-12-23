@@ -12,35 +12,35 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `vectors.addTo`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.andLanes`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.checkedAdd`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.fDot`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.fMax`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.fMin`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.interleave`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.maxLane`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.minLane`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.orLanes`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.pick`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.reverse`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.satAdd`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.splatAdd`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.twiceInMem`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.uDotWrap`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.uMinLane`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vAbs`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vBits`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vDiv`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vLess`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vMinMax`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vMod`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vNarrow`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vNeg`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vOverflow`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vShift`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.vToFloat`: a parameter that is not an integer, bool, plain pointer or slice
-* `vectors.xorLanes`: a parameter that is not an integer, bool, plain pointer or slice
+* `vectors.addTo`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.andLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.checkedAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.fDot`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.fMax`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.fMin`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.interleave`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.maxLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.minLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.orLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.pick`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.reverse`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.satAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.splatAdd`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.twiceInMem`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.uDotWrap`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.uMinLane`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vAbs`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vBits`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vDiv`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vLess`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vMinMax`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vMod`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vNarrow`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vNeg`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vOverflow`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vShift`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.vToFloat`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `vectors.xorLanes`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -747,7 +747,24 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_1 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -1283,7 +1300,24 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_2 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -1852,7 +1886,24 @@ def source_2 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_3 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -2441,7 +2492,24 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_4 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -2976,7 +3044,24 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_5 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -3511,7 +3596,24 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_6 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -4116,7 +4218,24 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_7 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -4652,7 +4771,24 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_8 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -5188,7 +5324,24 @@ def source_8 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_9 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -5724,7 +5877,24 @@ def source_9 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_10 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -6467,7 +6637,24 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_11 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -7040,7 +7227,24 @@ def source_11 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_12 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -7801,7 +8005,24 @@ def source_12 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_13 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -8562,7 +8783,24 @@ def source_13 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -9131,7 +9369,24 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_15 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -9764,7 +10019,24 @@ def source_15 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_16 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -10588,7 +10860,24 @@ def source_16 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_17 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -11178,7 +11467,24 @@ def source_17 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_18 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -11714,7 +12020,24 @@ def source_18 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_19 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -12399,7 +12722,24 @@ def source_19 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_20 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -13041,7 +13381,24 @@ def source_20 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_21 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -14378,7 +14735,24 @@ def source_21 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_22 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -15122,7 +15496,24 @@ def source_22 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_23 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -15745,7 +16136,24 @@ def source_23 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_24 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -16732,7 +17140,24 @@ def source_24 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_25 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -17418,7 +17843,24 @@ def source_25 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_26 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -18017,7 +18459,24 @@ def source_26 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_27 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -19312,7 +19771,24 @@ def source_27 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_28 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -20167,7 +20643,24 @@ def source_28 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_29 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -20851,7 +21344,24 @@ def source_29 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 def source_30 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Func.mk
@@ -21387,7 +21897,24 @@ def source_30 : _root_.Air2Lean.Func :=
 (@_root_.List.toArray
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
-@_root_.Air2Lean.AbiCall)))
+@_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.NameBlocks.mk
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)))))
 
 /-- The complete original translation input, before certificate selection. -/
 def program : _root_.Air2Lean.Program := ⟨#[source_0, source_1, source_2, source_3, source_4, source_5, source_6, source_7, source_8, source_9, source_10, source_11, source_12, source_13, source_14, source_15, source_16, source_17, source_18, source_19, source_20, source_21, source_22, source_23, source_24, source_25, source_26, source_27, source_28, source_29, source_30], (@_root_.List.toArray

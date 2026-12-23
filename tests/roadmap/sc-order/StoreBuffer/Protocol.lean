@@ -20,6 +20,10 @@ namespace StoreBufferClient
 
 open Conc Conc.Proto Zig Zig.FAssn
 
+/-- The `Shared` is in block 0: the program has no globals, and no sync object that asks for an
+environment. -/
+instance : StructSite := ⟨0, emp⟩
+
 /-- Where a thread is in the program. -/
 inductive Ph where
   | none

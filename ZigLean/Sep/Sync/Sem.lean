@@ -1289,28 +1289,30 @@ theorem Fits.unpst (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {m : Mem} {
 
 /-- **The holder's `unlock` at `pst` at count 0** (no signal owed): the end of `pst`
 (`Fits.unpst`), then the `unlock` by the mutex's contract (`MutexImpl.unlock_wp_to`). -/
-theorem Fits.wp_unlockPst (mi : MutexImpl Tgt) (hS : L.Fits S.prim P U ok)
+theorem Fits.wp_unlockPst (mi : MutexImpl Tgt ι) (hS : L.Fits S.prim P U ok)
     (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ)
     (rh : Res) (sh : Array Word.Entry) (sc : VClock) (hgo : L.ph g = .out) (hgh : L.held g = rnil)
-    (hcx : C.ph g = .out) (hgs : S.ph g = .out) (hok : ok g) (io : Io) (G : ThreadId → γ)
-    (m : Mem) (d : Nat) (hi : P.inv (upd G t (L.set (S.set g (.pst sh sc)) .holds rh)) m)
+    (hcx : C.ph g = .out) (hgs : S.ph g = .out) (hok : ok g) (io : ι)
+    (hgv : P.Gives (mi.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t (L.set (S.set g (.pst sh sc)) .holds rh)) m)
     (hc : m.current = t) (h0 : S.cnt (upd G t g) = 0) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧ P.inv (upd G' t g) m')
       G m d :=
-  mi.unlock_wp_to hS hcost hp hLc t g rh hgo hgh hok io G m d (Fits.unpst hS hi hc hcx hgs h0) hc
+  mi.unlock_wp_to hS hcost hp hLc t g rh hgo hgh hok io hgv G m d
+    (Fits.unpst hS hi hc hcx hgs h0) hc
 
 /-- **`wait`'s lock** by the mutex's contract (`MutexImpl`), into the semaphore's wait (`wt`): the
 waiter, out of the semaphore's code and in the waiting role (`wx`), holds the mutex at `wt` (a
 ghost move, `Go`). -/
-theorem wp_lockWt (mi : MutexImpl Tgt) (hS : L.Fits S.prim P U ok) (hcost : P.cost = none)
+theorem wp_lockWt (mi : MutexImpl Tgt ι) (hS : L.Fits S.prim P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ) (hgo : L.ph g = .out)
     (hgx : C.ph g = .out) (hgs : S.ph g = .out) (hwx : S.wx g) (hok : ok g)
-    (hplain : (L.part g).Plain) (io : Io)
+    (hplain : (L.part g).Plain) (io : ι) (hgv : P.Gives (mi.env io))
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set (S.set g .wt) .holds rL)) m') G m d := by
   refine WP.mono (fun _ G' m' d' ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, ?_⟩)
-    (mi.lock_wp hS hcost hp hLc t g hgo hok trivial hplain io G m d hi)
+    (mi.lock_wp hS hcost hp hLc t g hgo hok trivial hplain io hgv G m d hi)
   have := Fits.move hS .wt hi' hc (L.ph_set _ _ _) (by rw [cph_l hS]; exact hgx)
     (.inr (.inl ⟨rfl, by rw [upd_self, sph_l hS]; exact hgs,
       by rw [upd_self, S.wx_l]; exact hwx⟩))
@@ -1567,7 +1569,7 @@ code, at count 0, returns holding the mutex at the same places. The condition's 
 part (`hpre`, `hpost`), fewer than `65535` waiters are registered at its entry (`hroom`), and its
 sleep is no deadlock: with permits a thread at `pst` or a taker runs (`Fits.live`); at count 0
 the client shows it (`hlive`). -/
-theorem wp_cwait (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none)
+theorem wp_cwait (ci : CondImpl Tgt ι) (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hLc : L.c = ci.c) {p q : Ptr} (hp : p = C.S.ptr) (hq : q = L.ptr) (t : ThreadId) (g : γ)
     (hgx : C.ph g = .out) (hwx : S.wx g) (hokg : ok g) (hpre : ci.wait_pre t (L.part g))
     (hpost : ∀ r', ci.wait_post t (L.part g) r' → r' = L.part g)
@@ -1577,7 +1579,7 @@ theorem wp_cwait (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (rL : Res) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (rL : Res) (io : ι) (hgv : P.Gives (ci.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t (L.set (S.set g .wt) .holds rL)) m) (hc : m.current = t)
     (h0 : S.cnt (upd G t g) = 0) :
     P.WP t (ci.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -1630,7 +1632,7 @@ theorem wp_cwait (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none
     · exact Fits.live hF hi₁ (by rw [hr]; rfl) hs0 hz
   refine WP.mono ?_
     (ci.wait_wp_resource (Fits.toC hS) hcost hp hq hLc t (L.set (S.set g .wt) .holds rL) hcw
-      (L.ph_set _ _ _) ((hS.ok_set _ _ _).mpr (hS.ok_wt hokg hgx)) io G m d
+      (L.ph_set _ _ _) ((hS.ok_set _ _ _).mpr (hS.ok_wt hokg hgx)) io hgv G m d
       (fun T hT => by
         rw [FCond.nreg_congr hcph]
         exact hroom G rL m hi h0 T (fun u hu => by rw [← hcph u]; exact hT u hu))
@@ -1646,11 +1648,12 @@ theorem wp_cwait (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none
 the signal (its history post), with permits and a registered waiter a signal is pending or there
 is a taker (`Inv.afterSig`, from the snapshot `sh sc`, a prefix of the call's writes below its
 clock), so the thread leaves `pst` (`Go`). The signal's ticks are paid from the part (`hu`). -/
-theorem wp_csignal (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = none)
+theorem wp_csignal (ci : CondImpl Tgt ι) (hS : S.Fits P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g₀ : γ) (rh : Res) (sh : Array Word.Entry)
     (sc : VClock) (hgx : C.ph g₀ = .out) (hgs : S.ph g₀ = .out)
-    (hu : 0 < (L.part g₀).gh.ac.frag .unmetered) (io : Io) (G : ThreadId → γ) (m : Mem)
-    (d : Nat) (hi : P.inv (upd G t (L.set (S.set g₀ (.pst sh sc)) .holds rh)) m) :
+    (hu : 0 < (L.part g₀).gh.ac.frag .unmetered) (io : ι) (hgv : P.Gives (ci.env io))
+    (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t (L.set (S.set g₀ (.pst sh sc)) .holds rh)) m) :
     P.WP t (ci.signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g₀ .holds rh)) m') G m d := by
   have hF := hS.toFits
@@ -1669,7 +1672,7 @@ theorem wp_csignal (ci : CondImpl Tgt) (hS : S.Fits P U ok) (hcost : P.cost = no
   have hsp := (hS.sub _ rX m hU).2.sp t sh sc (hpt G)
   refine WP.mono (fun _ G' m' d' ⟨hd, hc, hi', hsig⟩ => ⟨hd, hc, ?_⟩)
     (ci.signal_wp (Fits.toC hS) hcost hp t (S.set (L.set g₀ .holds rh) (.pst sh sc)) hgx'
-      (.inr hgh') ((S.sx_iff _).mpr (by rw [S.ph_set]; rfl)) io G m d
+      (.inr hgh') ((S.sx_iff _).mpr (by rw [S.ph_set]; rfl)) io hgv G m d
       (by rw [lpart_s hF, L.part_set]; exact hu) hi)
   rw [← hgo]
   refine Fits.move hF .out hi' hc hgh' hgx'
@@ -1714,11 +1717,15 @@ admits a Plain caller, `MutexImpl.lock_plain_pre`): a Plain caller admits `wait`
 part exactly (`wait_plain_*`), and so `post` (`post_plain_*`): `SemImpl.wait_wp` and
 `SemImpl.post_wp` are derived. The waiter is the
 running thread (`m.current = t`), as for `MutexImpl.unlock_wp`. -/
-structure SemImpl (Tgt : Type) where
-  wait : Ptr → Io → ConcM Tgt Unit
-  post : Ptr → Io → ConcM Tgt Unit
+structure SemImpl (Tgt : Type) (ι : Type := Io) where
+  wait : Ptr → ι → ConcM Tgt Unit
+  post : Ptr → ι → ConcM Tgt Unit
   /-- The contended value of the semaphore's mutex. -/
   c : Nat
+  /-- What the memory must hold for this code to run with an `Io` value: the mutex's and the
+  condition's environments (`LockRules`, "The environment of an implementation"). -/
+  env : ι → FAssn := fun _ => FAssn.emp
+  env_persistent : ∀ io, Persistent (env io) := by intro _; exact Persistent.emp
   wait_pre : ThreadId → FAssn
   wait_during : ThreadId → Res → FAssn
   wait_post : ThreadId → Res → FAssn
@@ -1763,7 +1770,8 @@ structure SemImpl (Tgt : Type) where
     (∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), wait_pre t (L.part g) →
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    wait_pre t (L.part g) →
     P.inv (upd G t g) m → m.current = t →
     P.WP t (wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ Y r' r,
       wait_post t (L.part g) r' ∧ T Y r ∧ FHeap.Disjoint r'.heap r.heap ∧
@@ -1787,7 +1795,8 @@ structure SemImpl (Tgt : Type) where
       S.Inv (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) rX m) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), post_pre t (L.part gx) →
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    post_pre t (L.part gx) →
     P.inv (upd G t g) m → m.current = t →
     P.WP t (post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r',
       post_post t (L.part gx) r' ∧ P.inv (upd G' t (L.setPart gx r')) m') G m d
@@ -1798,7 +1807,7 @@ variable {Tgt : Type}
 
 /-- **The wait rule for a Plain caller**: the implementation keeps its part exactly
 (`wait_plain_*`), so the premises are at its ghost value `g`. -/
-theorem wait_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
+theorem wait_wp (I : SemImpl Tgt ι) {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
     (t : ThreadId) (g : γ) (gx : (ThreadId → X) → γ) (T : (ThreadId → X) → FAssn)
@@ -1828,8 +1837,8 @@ theorem wait_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hpl : (L.part g).Plain)
-    (hi : P.inv (upd G t g) m) (hc : m.current = t) :
+    (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hpl : (L.part g).Plain) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (I.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ Y r, T Y r ∧
       FHeap.Disjoint (L.part g).heap r.heap ∧
       P.inv (upd G' t (L.setPart (gx Y) (rsum (L.part g) r))) m') G m d := by
@@ -1841,7 +1850,7 @@ theorem wait_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
     (fun rᵢ h => by rw [hd rᵢ h, L.setPart_self]; exact hpool)
     (fun rᵢ h => by rw [hd rᵢ h, L.setPart_self]; exact hU)
     (fun rᵢ h => by rw [hd rᵢ h, L.setPart_self]; exact hroom)
-    hlive io G m d (I.wait_plain_pre t _ hpl) hi hc)
+    hlive io hgv G m d (I.wait_plain_pre t _ hpl) hi hc)
   rintro _ G' m' d' ⟨hd', hc', Y, r', r, hr', hT, hdj, hi'⟩
   have := I.wait_plain_post t _ r' hpl hr'
   subst this
@@ -1850,7 +1859,7 @@ theorem wait_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
 /-- **The post rule for a caller whose kept part is Plain** (it pays the lock's and the signal's
 ticks, and the lock's blocking): the implementation keeps that part exactly (`post_plain_*`), so
 the premises are at the ghost value `g`. -/
-theorem post_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
+theorem post_wp (I : SemImpl Tgt ι) {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
     (t : ThreadId) (g gx : γ) (rT : Res)
@@ -1867,7 +1876,7 @@ theorem post_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
       S.Inv (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) rX m)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hpl : (L.part gx).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (I.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t gx) m')
@@ -1880,7 +1889,7 @@ theorem post_wp (I : SemImpl Tgt) {γ X : Type} {L : FLock γ} {C : FCond γ} {S
     (fun rᵢ h => by rw [hd rᵢ h, hg]; exact hcnt)
     (fun rᵢ h => by rw [hd rᵢ h, hg]; exact hpool)
     (fun rᵢ h => by rw [hd rᵢ h, hg, L.setPart_self]; exact hU)
-    io G m d (I.post_plain_pre t _ hpl) hi hc)
+    io hgv G m d (I.post_plain_pre t _ hpl) hi hc)
   rintro _ G' m' d' ⟨hd', hc', r', hr', hi'⟩
   have := I.post_plain_post t _ r' hpl hr'
   subst this
