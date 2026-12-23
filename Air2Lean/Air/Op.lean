@@ -1104,6 +1104,15 @@ def externCallee (symbol : String) : String := "extern:" ++ symbol
 def externSymbol? (callee : String) : Option String :=
   if callee.startsWith "extern:" then some (callee.drop 7).toString else none
 
+/-- The memory blocks of the names that `@tagName` and `@errorName` give (`Sem.withGlobals` sets
+them, after the blocks of the globals): each name is one read-only block, its bytes and a 0. -/
+structure NameBlocks where
+  /-- An enum's Zig name and the block of its first field's name; field `k`'s is `k` blocks on. -/
+  tags : Array (String × Nat) := #[]
+  /-- An error's name and its block. -/
+  errors : Array (String × Nat) := #[]
+  deriving Repr, Inhabited, BEq
+
 structure Func where
   /-- The version and target facts of the program (`Dialect.ofProfile`): Zig version, target
   architecture, pointer width, byte order, error width, backend and build mode. -/
@@ -1149,6 +1158,9 @@ structure Func where
   /-- The direct calls whose extern declaration was bound to a definition of an ABI-compatible
   but different signature, with their C-ABI conversions (`AbiCall`). -/
   abiCalls : Array AbiCall := #[]
+  /-- The program's name blocks, in the AIR semantics' initial memory only (`Sem.withGlobals`);
+  the decoder gives none. -/
+  nameBlocks : NameBlocks := {}
 
 /-- A single or many pointer type through which an access is an ordinary memory access: not a
 slice, not `volatile` (a device access, L13), not `allowzero` (stored as `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and
@@ -1160,13 +1172,18 @@ def Func.plainPtr (f : Func) (t : TyId) : Bool :=
     (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
 
-/-- A plain slice type: not `volatile`, `allowzero`, bit-packed or with a sentinel (shared by
-`Air2Lean.Sem` and its certificate fragment). -/
+/-- A plain slice type: not `volatile`, `allowzero` or bit-packed. Its value is an item pointer and
+a length, with or without a sentinel after the items (`Func.sentinelTy`). Shared by `Air2Lean.Sem`
+and its certificate fragment. -/
 def Func.plainSlice (f : Func) (t : TyId) : Bool :=
   match f.types[t]?, f.layouts[t]? with
   | some (.ptr size _ _), some l =>
-    size == "slice" && !l.isVolatile && !l.allowzero && l.hostSize == 0 && !l.sentinel
+    size == "slice" && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
+
+/-- Does the pointer or slice type `t` have a sentinel? Then the index of the sentinel, the length
+of a slice, is an index of an item too. -/
+def Func.sentinelTy (f : Func) (t : TyId) : Bool := (f.layouts[t]?).any (·.sentinel)
 
 /-- The byte offset of field `idx` of the non-`packed` struct that a pointer of type `t` points
 to (shared by `Air2Lean.Sem` and its certificate fragment). -/

@@ -4205,11 +4205,6 @@ def checkUncheckedIbFacts (f : Func) (insts : Array Inst) : Except String Unit :
           (`unchecked_ib` lacks \"{fact}\"): with runtime safety off it may hide {hides}; \
           re-export with a compiler built from zig-patch"
 
-/-- `@errorName` (`error_name`). -/
-def Op.isErrorName : Op → Bool
-  | .errorName _ => true
-  | _ => false
-
 /-- An integer with padding bits in memory needs the backend's encoding of it
 (`Dialect.intPadding`): on an `unknown` backend (a legacy profile, a backend other than LLVM and
 the self-hosted x86_64 one) every pointer to such a storage type is rejected, since the model
