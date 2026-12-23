@@ -105,6 +105,13 @@ theorem checkBound_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkB
     · exact checkSentinelIndex_silent _ _
     · exact checkIndex_silent _ _
 
+theorem checkSliceIndex_silent (f : Func) (t : TyId) (len k : BitVec 64) :
+    Silent (checkSliceIndex f t len k) := by
+  unfold checkSliceIndex
+  split
+  · exact checkSentinelIndex_silent _ _
+  · exact checkIndex_silent _ _
+
 theorem checkCount_silent (f : Func) (t : TyId) (k : BitVec 64) : Silent (checkCount f t k) := by
   unfold checkCount
   split
@@ -121,7 +128,7 @@ theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
     simp only
     split
     · exact Silent.bind (Silent.lift (sliceOperand_run f env v)) fun ⟨s, _⟩ =>
-        Silent.bind (checkIndex_silent _ _) fun _ => Silent.pure _
+        Silent.bind (checkSliceIndex_silent _ _ _ _) fun _ => Silent.pure _
     · exact Silent.bind (Silent.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
         Silent.bind (checkCount_silent f t k) fun _ => Silent.pure _
 

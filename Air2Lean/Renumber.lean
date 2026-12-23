@@ -528,6 +528,7 @@ def topVals : Op → List Val
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .unionTag a | .unionInit _ a => [a]
+  | .tagName a | .errorName a => [a]
   | .setUnionTag p tag => [p, tag]
   | .divFloat a b => [a, b]
   | .mulAdd a b c => [a, b, c]
@@ -688,6 +689,56 @@ theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true)
   repeat' split at hw
   all_goals (cases hw <;> simp_all [cellFree])
 
+/-- A cast of errors keeps its operand or makes an integer or an error: no cell name. -/
+theorem rok_errCast (f : Func) (c : ErrCast) (s t : TyId) {v : Value} (hv : cellFree v = true) :
+    OkR (cellFree · = true) (errCast f c s t v) := by
+  unfold errCast
+  split
+  · split
+    · exact rok_pure hv
+    · exact rok_throw
+  · exact rok_pure hv
+  · exact rok_pure hv
+  · exact rok_bind fun _ _ => rok_pure rfl
+  · refine rok_bind fun _ _ => rok_bind fun _ _ => ?_
+    split
+    · exact rok_pure rfl
+    · exact rok_throw
+  · exact rok_stuck
+
+/-- A name is a slice: no cell name. -/
+theorem rok_nameVal (f : Func) (t : TyId) (b : Nat) (name : String) :
+    OkR (cellFree · = true) (nameVal f t b name) := by
+  unfold nameVal
+  split
+  · exact rok_pure rfl
+  · exact rok_stuck
+
+/-- `@tagName`'s value is a name. -/
+theorem rok_tagNameOf (f : Func) (t s : TyId) (v : Value) :
+    OkR (cellFree · = true) (tagNameOf f t s v) := by
+  unfold tagNameOf
+  split
+  · split
+    · refine rok_bind fun _ _ => ?_
+      split
+      · exact rok_nameVal _ _ _ _
+      · exact rok_throw
+    · exact rok_stuck
+  · exact rok_stuck
+
+/-- `@errorName`'s value is a name. -/
+theorem rok_errorNameOf (f : Func) (t : TyId) (v : Value) :
+    OkR (cellFree · = true) (errorNameOf f t v) := by
+  unfold errorNameOf
+  split
+  · split
+    · exact rok_nameVal _ _ _ _
+    · split
+      · exact rok_stuck
+      · exact rok_throw
+  · exact rok_stuck
+
 /-- A field read of an `extern` or `packed` union names no cell. -/
 theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
     OkR (cellFree · = true) (rawFieldVal f t idx w) := by
@@ -715,6 +766,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_enumCast _ _ _ _
     | exact cellFree_partWise.packedBitCast_ok (by assumption) _
     | exact rok_optCast _ _ _ (h _ ‹_›)
+    | exact rok_errCast _ _ _ _ (h _ ‹_›)
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
@@ -788,6 +840,8 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true
     | with_reducible exact mok_errCodeAt _ _ _ _
     | with_reducible exact mok_tryPayloadAt _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
+    | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
+    | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
     | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
         (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
     | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _

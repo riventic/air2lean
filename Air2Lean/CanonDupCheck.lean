@@ -121,6 +121,7 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
   all_goals first
     | (simp [stillOp] at h; done)
     | exact StillM.lift (evalLanes f env _)
+    | (simp only [evalMem]; exact StillM.lift _)
 
 /-- A still operation runs by `execInst`'s last arm. -/
 theorem execInst_stillOp (c : Ctx) (id : InstId) (ty : TyId) {op : Op} (rest : List Inst)

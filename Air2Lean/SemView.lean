@@ -1109,7 +1109,8 @@ def ViewCall.fits (f : Func) (V : InstId → Option (Array Value)) (n : String) 
 pointers and pointer arithmetic): an instruction whose id is viewed is its `arg`; every `alloc` is
 a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
-`slice_elem_val` only of a viewed slice; no bulk memory (it writes through a slice); only
+no name (its block is no global's); `slice_elem_val` only of a viewed slice without a sentinel (the
+view has the items before it); no bulk memory (it writes through a slice); only
 safety-panic calls and the calls `S`. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (S : List ViewCall)
     (i : Inst) : Bool :=
@@ -1120,8 +1121,9 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id
   | .bitcast .. => !f.plainPtr i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. => false
-  | .sliceElemVal (.inst k) _ => (V k).isSome && i.ty == VT k
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
+  | .sliceElemVal (.inst k) _ =>
+    (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
   | .call (.func n ..) as => (panicOf? n).isSome || S.any (·.fits f V n as)
   | _ => true
@@ -1583,6 +1585,23 @@ theorem optCast_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (t s : TyId) {v : Value
   repeat' split at hw
   all_goals (cases hw <;> simp_all [Value.PtrsIn])
 
+/-- A cast of errors keeps the value or makes an integer or an error: no new pointer. -/
+theorem errCast_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (c : ErrCast) (s t : TyId) {v : Value}
+    (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (errCast f c s t v) := by
+  unfold errCast
+  split
+  · split
+    · exact okR_pure hv
+    · exact okR_throw
+  · exact okR_pure hv
+  · exact okR_pure hv
+  · exact okR_bind fun _ => okR_pure trivial
+  · refine okR_bind fun _ => okR_bind fun _ => ?_
+    split
+    · exact okR_pure trivial
+    · exact okR_throw
+  · exact okR_stuck
+
 theorem rawFieldVal_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (t : TyId) (idx : Nat)
     {w : Value} (hw : w.PtrsIn R) : OkR (·.PtrsIn R) (rawFieldVal f t idx w) := by
   cases w
@@ -1606,6 +1625,7 @@ theorem evalPure_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args :
     | exact enumCast_ptrsIn _ _ _ _
     | exact (ptrsIn_partWise _).packedBitCast_ok (by assumption) _
     | exact optCast_ptrsIn _ _ _ (by assumption)
+    | exact errCast_ptrsIn _ _ _ _ (by assumption)
     | (with_reducible exact rawFieldVal_ptrsIn _ _ _ ‹_›)
     | (with_reducible exact rawInit_okR _ _ _ ‹_›)
     | ((with_reducible apply okR_pure); first | trivial | (simp only [Value.PtrsIn]; assumption))
@@ -1886,7 +1906,8 @@ pointer points into a read-only global block (`EnvOk`, `GlobalsRo`). -/
 theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (hg : GlobalsRo m₀ f) (h : EnvOk f V args env) (i : Inst)
     (hop : match i.op with
-      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
+      | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
+        False
       | .bitcast .. => f.plainPtr i.ty = false
       | _ => True) :
     MemFree m₀ (·.PtrsIn (InGlobals f)) (evalMem f env i) := by
@@ -2080,7 +2101,8 @@ call, in `evalMem`'s terms. -/
 theorem roInst_evalMem {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
     {S : List ViewCall} {i : Inst} (h : roInst f V VT S i = true) (hs : ∀ k idx, i.op ≠ .sliceElemVal (.inst k) idx) :
     match i.op with
-    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. => False
+    | .elemPtr .. | .slicePtr _ | .sliceElemVal .. | .memset .. | .memcpy .. | .tagName _ | .errorName _ =>
+        False
     | .bitcast .. => f.plainPtr i.ty = false
     | _ => True := by
   obtain ⟨id, ty, op⟩ := i
@@ -2370,7 +2392,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     have hid := roInst_view hri (by simp)
     unfold roInst at hri
     simp only [hid, Bool.true_and, Bool.and_eq_true, Option.isSome_iff_exists, beq_iff_eq] at hri
-    obtain ⟨⟨items, hVk⟩, hty⟩ := hri
+    obtain ⟨⟨⟨items, hVk⟩, hty⟩, hsent⟩ := hri
     subst hty
     simp only [execInst, hVk, evalMem, liftMem_lift_bind, bind_assoc]
     refine sim_bind (sim_liftR _ (sliceOperand_ok f env k)) ?_
@@ -2379,7 +2401,12 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨s', a', hs', ha', hholds, hitems⟩ := hargs.2 k items idx' t hVk harg
     rw [hidx] at hs'; cases hs'
     rw [ha] at ha'; cases ha'
-    dsimp only
+    have hidx : ∀ len j, checkSliceIndex f ((operandTy env (.inst k)).getD 0) len j = Zig.checkIndex len j := by
+      intro len j
+      simp only [harg, Option.any_some, Bool.not_eq_true'] at hsent
+      simp only [checkSliceIndex, operandTy, hk, Option.map_some, Option.getD_some, hsent,
+        Bool.false_eq_true, ite_false]
+    simp only [hidx]
     refine sim_bind (sim_liftR _ fun _ _ => trivial) fun j _ => ?_
     cases hil : itemLayout f (VT k) a with
     | none =>

@@ -163,14 +163,15 @@ The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `
 /-- An instruction that is stuck in every environment that binds no ID of `D`:
 
 * a `bitcast` of an integer constant to a type that is no integer, enum or float, and no
-  packed-struct cast (`packedCast?`) (Sema's
+  packed-struct cast (`packedCast?`) or cast to an error (`errCast?`) (Sema's
   placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
   pointer operand);
 * a pointer `bitcast`, field pointer, item pointer, pointer arithmetic or pointer to a slice's
   field of an instruction in `D` (its operand has no value). -/
 def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
   | .bitcast _ (.int t _) =>
-    (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone
+    (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone &&
+      (errCast? f t ty).isNone
   | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
   | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
   | _ => false
@@ -391,10 +392,12 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases a
     case int t n =>
       simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      obtain ⟨⟨⟨hi, he⟩, hf⟩, hp⟩ := h
+      obtain ⟨⟨⟨⟨hi, he⟩, hf⟩, hp⟩, hx⟩ := h
+      have hr : errCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
+        simpa only [operandTy, Val.constTy?, Option.getD_some] using hx
       have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
         simpa only [operandTy, Val.constTy?, Option.getD_some] using hp
-      simp only [evalMem, ptrOperand_int, evalPure, hc, hi, he, hf, usizeOf?]
+      simp only [evalMem, ptrOperand_int, evalPure, hr, hc, hi, he, hf, usizeOf?]
       split
       · split <;> rfl
       · split
