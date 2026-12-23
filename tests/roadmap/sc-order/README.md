@@ -20,10 +20,12 @@ between `unordered`, relaxed, release/acquire and `seq_cst`.
 ## The Zig client
 
 `store_buffer.zig` runs store buffering in two threads and returns how many of the two loads read 1.
-`StoreBuffer/V0_17_1/Proofs.lean` proves it for every schedule and every `fuel`:
+`StoreBuffer/V0_17_1/Proofs.lean` proves it for every schedule and every `fuel`,
+given that spawns succeed (`env.spawn = .available`):
 
 * `storeBuffer_ne_zero`: a completed run gives a value that is not 0;
-* `storeBuffer_safe`: no run gives an error (a data race, a panic, a deadlock);
+* `storeBuffer_safe`: no run gives an error (a data race, a panic, a deadlock), except that a stack
+  overflow is not excluded;
 * `storeBuffer_completes`: one schedule completes.
 
 The proof uses only the client rules of `ZigLean/Sep/Sync/ScWords.lean`. `StoreBuffer/Protocol.lean`
