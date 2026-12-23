@@ -284,6 +284,33 @@ theorem notIn_apart {n' nb' : Nat} {V : Word n' nb'}
     have h2 : W.o ≤ l.2 := h2
     omega
 
+/-- **A word before its first atomic op** (the start of a protocol): its block is live with the
+word's bytes aligned in it, no atomic location overlaps it or is at its offset (`hat`), it holds
+`v`, and each access to it happened before every thread of the live set `A`. The word is `Ok`
+with one message, the value `v`, written at no clock (below every clock). -/
+theorem Ok.init {m : Mem} {v : BitVec n}
+    (hblk : ∃ blk, m.blocks[W.b]? = some blk ∧ blk.live = true ∧ W.o + nb ≤ blk.bytes.size ∧
+      (blk.addr + W.o) % nb = 0 ∧ blk.kind ≠ .constGlobal ∧ blk.kind.mappedLo ≤ W.o)
+    (hat : ∀ l ∈ m.atomics, l.block = W.b →
+      W.o + nb ≤ l.off ∨ (l.off < W.o ∧ l.off + l.len ≤ W.o))
+    (hv : W.Holds m v) (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLeOn A m e.clock) :
+    W.Ok m A ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val v ∧
+      ∀ c, VClock.le (W.hist m)[0]!.clock c = true := by
+  have hnb : 0 < nb := W.sz_pos
+  have hno : ∀ i l, ¬ W.Loc m i l := fun i l hl => by
+    obtain ⟨hi, e, -⟩ := loc_get hl
+    obtain ⟨hb, ho⟩ := loc_at hl
+    have := hat l (e ▸ Array.getElem_mem hi) hb
+    omega
+  refine ⟨⟨hblk, fun l hl hb h1 h2 => ?_, fun i l h => absurd h (hno i l),
+    fun e he hh => .inr (hfp e he hh), ⟨v, hv⟩,
+    fun i l h => absurd h (hno i l)⟩, ?_, ?_, ?_⟩
+  · have := hat l hl hb
+    omega
+  · rw [hist_none hno]; rfl
+  · rw [hist_none hno]; exact hv
+  · intro c; rw [hist_none hno]; exact VClock.le_default c
+
 end Word
 end Conc
 
