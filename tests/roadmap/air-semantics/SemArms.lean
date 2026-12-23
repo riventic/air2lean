@@ -2448,16 +2448,15 @@ def third (p : Zig.Ptr) : Value := .ptr (p.elem 1 2)
 /-- The `usize` constant whose two's complement value is -1. -/
 def cMinus : Val := cIdx 18446744073709551615
 
-/-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
-def castNull (s t : TyId) : Func :=
-  fn #[s] #[⟨1, t, .bitcast false (.inst 0)⟩, ⟨2, tBool, .isNull (.inst 1)⟩, ret 3 (.inst 2)]
-
 /-- `f(p) = op(p)`, a pointer of the type `t` to a byte, then the load of the byte. -/
 def viaPtr (t : TyId) (op : Op) : Array Inst := #[⟨1, t, op⟩, load 2 tU8 1, ret 3 (.inst 2)]
 
 /-- `f(p) = op(p)` at the nullable pointer type `t`, then the null test of the result. -/
 def viaNull (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tBool, .isNull (.inst 1)⟩, ret 3 (.inst 2)]
+
+/-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
+def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
 
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
@@ -2532,8 +2531,7 @@ def nullChecks : List Check := [
   onBytes "null.opt.ne.some" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
     ⟨2, tBool, .cmp .ne (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool true)),
   -- `?[*c]u8` has a flag: its payload can be address zero.
-  good "null.opt.payload" (fn #[tCP] #[⟨1, tOptCP, .wrapOptional (.inst 0)⟩, ⟨2, tBool, .isNull (.inst 1)⟩,
-    ret 3 (.inst 2)]) [null] (.bool false),
+  good "null.opt.payload" (viaNull tCP tOptCP (.wrapOptional (.inst 0))) [null] (.bool false),
   -- In memory address zero is the zero bytes, and reads back.
   good "null.mem" (fn #[tCP] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
     load 4 tCP 2, ⟨5, tBool, .isNull (.inst 4)⟩, ret 6 (.inst 5)]) [null] (.bool true),
