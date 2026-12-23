@@ -121,8 +121,10 @@ class FocusedLibraries(unittest.TestCase):
         env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
                "run": "lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean"}
         device = {"checks": ["tests/roadmap/volatile-effects/check-device.sh"]}
-        split = {"checks": ["tests/roadmap/emit-large/check.sh"]}  # its modules are workspaces of its own
-        for units in ([env], [device], [env, device], [split]):
+        # Their modules are workspaces of their own.
+        split = {"checks": ["tests/roadmap/emit-large/check.sh"]}
+        width = {"checks": ["tests/roadmap/pointer-width/check.sh"]}
+        for units in ([env], [device], [env, device], [split], [width]):
             self.assertIsNone(fc.focused_libraries(units))
         self.assertEqual(fc.focused_libraries([]), ())
         for command in ("fixtures.py audit Extra", 'fixtures.py build "$target"',
