@@ -422,14 +422,14 @@ theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
     (hp : (up (bytesAt p A S K bs) ⋆ bext b S K) r) (hpb : p.block = some b)
     (hS : p.off.toNat + bs.size = S) (hlo : p.off.toNat ≤ K.mappedLo)
     (hb : m.blocks[b]? = some blk) (hK : blk.kind ≠ .constGlobal) :
-    Holds { m with blocks := m.blocks.set! b { blk with live := false } }
+    Holds (m.afterFree b blk)
       ⟨FHeap.empty, Know.none, Ghost.unit⟩ rF := by
   obtain ⟨⟨b', hb', -, hl⟩, -, hrg⟩ := up_sep_bext hp
   rw [hpb] at hb'; cases hb'
   replace hrg : r.gh = Ghost.exts (extOne b S K) := hrg
   obtain ⟨blk', hb₁, -, hsz, hbk, -⟩ := hh.bauth (sep_comm hp)
   rw [hb] at hb₁; cases hb₁
-  have hget := blocks_set_get hb (m' := { m with blocks := m.blocks.set! b { blk with live := false } }) rfl
+  have hget := blocks_set_get hb (m' := m.afterFree b blk) rfl
   -- the resource owns exactly the live bytes `[p.off, S)` of `b`; the frame none of `b`
   have hown : ∀ y, K.mappedLo ≤ y → y < S → r.heap (b, y) ≠ none := fun y hy hy' => by
     have e := hl (b, y)
@@ -450,7 +450,7 @@ theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
   have hdorm : (rF.gh.extent b).Dormant rF.gh.ls := by
     have := full_excl hok (b := b) (S := S) (K := K) (by simp [Ghost.exts, extOne])
     rwa [Ghost.ls_exts_add] at this
-  have hheap : ∀ l : Loc, ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).heap l =
+  have hheap : ∀ l : Loc, (m.afterFree b blk).heap l =
       if l.1 = b then none else m.heap l := fun ⟨x, y⟩ => by
     simp only [Mem.heap, hget]
     by_cases hx : x = b <;> simp [hx]
@@ -471,7 +471,7 @@ theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
     Know.sub_none _, hh.knowF.trans (KMono.set (blk' := { blk with live := false }) hb rfl hK rfl),
     ⟨?_, fun x => ?_, ?_, by
       have := hh.ghost.2.2.2.keep
-        (MemAuth.Keep.kill (m' := { m with blocks := m.blocks.set! b { blk with live := false } })
+        (MemAuth.Keep.kill (m' := m.afterFree b blk)
           hb rfl rfl rfl rfl)
       rw [hrg] at this; simpa using this⟩⟩
   · -- the frame's cells and the shares, outside `b`
@@ -531,7 +531,7 @@ theorem FTotalTriple.free_dead {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array
     obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth (sep_comm hp)
     have hK' : blk.kind ≠ .constGlobal := hk ▸ hK
     have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
-    have hdk : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).kn (.dead b) :=
+    have hdk : (m.afterFree b blk).kn (.dead b) :=
       ⟨{ blk with live := false }, by simp [Array.set!_eq_setIfInBounds, hlt], rfl⟩
     refine ⟨(), _, _, ?_, (hh.free hp hpb (by rw [h0]; simpa using hS) (by simp [h0]) hb hK').addKnow
         (Know.sub_single hdk),

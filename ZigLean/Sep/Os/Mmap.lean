@@ -472,7 +472,8 @@ theorem FTotalTriple.munmapTail' (os : Os.Target) {p : Ptr} {b : BlockId} {A S S
     (hi := lo + k) hh hpre hb hl hsz hK hpb hoff (by omega) (by omega) (by omega) rfl rfl
     ⟨rfl, rfl, rfl, rfl⟩
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hld hs.2.2⟩
-  exact ⟨(), _, _, hrun, hh'.retire hs'.2.1 _ _ _, hpost, Mem.FSeq.retire hs' _ _ _⟩
+  exact ⟨(), _, _, hrun, (hh'.retire hs'.2.1 _ _ _).freed _, hpost,
+    (Mem.FSeq.retire hs' _ _ _).freed _⟩
 
 /-! ## `munmap` of a page prefix -/
 
@@ -541,7 +542,8 @@ theorem FTotalTriple.munmapPrefix' (os : Os.Target) {p : Ptr} {b : BlockId} {A S
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩,
     hs.2.1, LDMono.set (nb := nb) hb (fun _ => hl) rfl (Nat.le_refl _) rfl
       (by simp only [nb, hK, BlockKind.mappedLo_mapped]; omega) hs.2.2⟩
-  exact ⟨(), _, _, hrun, hh'.retire hs'.2.1 _ _ _, hpost, Mem.FSeq.retire hs' _ _ _⟩
+  exact ⟨(), _, _, hrun, (hh'.retire hs'.2.1 _ _ _).freed _, hpost,
+    (Mem.FSeq.retire hs' _ _ _).freed _⟩
 
 /-! ## `mremap` growth in place -/
 
@@ -702,7 +704,8 @@ theorem FTotalTriple.mremapShrink' (os : Os.Target) (hhas : os.hasMremap = true)
     (hi := S₁) hh hpre hb hl hsz hK rfl (by show ((S₁ : Nat) : Int).toNat = _; omega)
     (by omega) (by omega) hcut (by simp only [m', hx]) rfl ⟨rfl, rfl, rfl, rfl⟩
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1, hld hs.2.2⟩
-  exact ⟨_, _, _, hrun, hh'.retire hs'.2.1 _ _ _, sep_lift.mpr ⟨rfl, hpost⟩, Mem.FSeq.retire hs' _ _ _⟩
+  exact ⟨_, _, _, hrun, (hh'.retire hs'.2.1 _ _ _).freed _, sep_lift.mpr ⟨rfl, hpost⟩,
+    (Mem.FSeq.retire hs' _ _ _).freed _⟩
 
 /-! ## Whole mappings: `mmap` of a fresh block, `munmap` of a whole block
 
@@ -780,11 +783,11 @@ theorem FTotalTriple.munmapWholeDeadCore (os : Os.Target) {p : Ptr} {b : BlockId
   have hs' : m'.FSeq := ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1,
     (LDMono.set (nb := { blk with live := false }) hb (fun h => by cases h) rfl (Nat.le_refl _)
       rfl) hs.2.2⟩
-  refine ⟨(), _, _, hrun, ((Holds.congrMem (m' := m')
-      (m := { m with blocks := m.blocks.set! b { blk with live := false } })
+  refine ⟨(), _, _, hrun, (((Holds.congrMem (m' := m')
+      (m := m.afterFree b blk)
       rfl rfl (hh.free hpre' hpb (by omega) (by simp [hoff]) hb (by rw [hK]; nofun))).retire
-      hs'.2.1 _ _ _).addKnow (Know.sub_single ?_), ⟨rfl, Know.none_union _, rfl⟩,
-    Mem.FSeq.retire hs' _ _ _⟩
+      hs'.2.1 _ _ _).freed _).addKnow (Know.sub_single ?_), ⟨rfl, Know.none_union _, rfl⟩,
+    (Mem.FSeq.retire hs' _ _ _).freed _⟩
   exact ⟨{ blk with live := false }, by
     simp [Mem.retire, Os.Unmap.apply, Array.set!_eq_setIfInBounds, hlt], rfl⟩
 
@@ -906,7 +909,8 @@ theorem FTotalTriple.mremapMoveCore (os : Os.Target) (hhas : os.hasMremap = true
       simp [mr, m₁, Mem.recordAt]
     dsimp only at hpush
     rw [hN] at hpush
-    refine ⟨_, _, _, hrun, Holds.congrMem rfl rfl hpush,
+    refine ⟨_, _, _, hrun, Holds.congrMem (m := { mr.afterFree b blk with
+        blocks := (mr.blocks.set! b { blk with live := false }).push nnb }) rfl rfl hpush,
       sep_lift.mpr ⟨rfl, m.blocks.size, nnb.addr, 0, sep_lift.mpr ⟨⟨rfl, rfl, halig, Nat.zero_mod _⟩,
         ?_⟩⟩, ⟨⟨singleThread_recordAt hs.1.single _ _ _ _⟩, hs.2.1,
         (Tame.mremap_mono _ _ _ _ _ _ (m := m) (by rw [hrun]; rfl)).2 hs.2.2⟩⟩
@@ -1612,12 +1616,12 @@ theorem munmap (os : Os.Target) (s : Slice)
                 alignUp s.len.toNat os.pageSize) blk.bytes.size - s.ptr.off.toNat)
               omega
             rw [hnh] at hh'; cases hh'
-        refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hown' hbs
+        refine ⟨(((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hown' hbs
             (fun _ ⟨blk', e1, e2⟩ => ?_)).trans
             (FStepIn.retire fun x h1 h2 =>
               ((hh.erase_disj_owned) (b, x)).resolve_left (hown' x h1 h2))).trans
             (FStepIn.setBlock (fun _ h => by cases hb.symm.trans h; cases u <;> rfl)
-              (fun hK => ?_) hsz),
+              (fun hK => ?_) hsz)).trans (.freed _),
           Mem.NoRevive.setBlock (m := m) hb rfl ?_ ?_ ?_⟩
         · rw [hb] at e1; cases e1; rw [hk] at e2; cases e2
         · cases u <;> simp [Os.Unmap.apply, hk] at hK
@@ -1656,7 +1660,7 @@ theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags 
     obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h10
     have e2 := Conc.Proto.MemM.set_ok h9
     subst e2
-    exact ⟨(hst.trans (FStepIn.push _)).reads, Mem.NoRevive.push rfl⟩
+    exact ⟨((hst.trans (.leaveSc _)).trans (FStepIn.push _)).reads, Mem.NoRevive.push rfl⟩
 
 /-- **The `mremap` shrink of bytes that `P` owns is local**: in every memory of `P` the request
 shrinks the mapping at `p`, and `P` owns the cut pages (none for an empty cut, whose zero-length
@@ -1719,12 +1723,13 @@ theorem mremapShrink (os : Os.Target) (p : Ptr) (oldLen newLen : BitVec 64) (fla
         simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
         exact ⟨⟨⟨⟨e, by omega⟩, hlen⟩, by omega⟩, by omega⟩
       rw [hnh] at hh'; cases hh'
-    refine ⟨((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hin'
+    refine ⟨(((FStepIn.recordAt (m := m.noFp) hc.1 (hh.erase_disj_owned) hin'
       (Array.getElem?_eq_some_iff.mp hb).1
         (fun _ ⟨blk', e1, e2⟩ => ?_)).trans
         (FStepIn.retire fun x h1 h2 =>
           ((hh.erase_disj_owned) (b, x)).resolve_left (hin' x h1 h2))).trans
-        (FStepIn.setBlock (fun _ h => by cases hb.symm.trans h; rfl) (fun hK => ?_) hsz), ?_⟩
+        (FStepIn.setBlock (fun _ h => by cases hb.symm.trans h; rfl) (fun hK => ?_) hsz)).trans
+        (.freed _), ?_⟩
     · rw [hb] at e1; cases e1; rw [hk] at e2; cases e2
     · simp [hk] at hK
     exact Mem.NoRevive.setBlock (m := m) hb rfl (fun h => h)
@@ -1735,9 +1740,12 @@ only bytes the thread owns: the grown offsets of block `b` have no access histor
 theorem _root_.Zig.Mem.mremapGrown_step {m : Mem} {hF : Heap} {P : Nat} {b : BlockId} {blk : Block}
     {lo n : Nat} (hb : m.blocks[b]? = some blk) (hl : blk.live = true) (hK : blk.kind = .mapped lo) :
     FStepIn hF m (m.mremapGrown P b blk lo n) ∧ m.RevivesOwned (m.mremapGrown P b blk lo n) := by
-  refine ⟨(FStepIn.forgetFrom b blk.bytes.size fun blk' h => by
-      rw [hb] at h; cases h; exact Nat.le_refl _).trans
-    (FStepIn.setBlock_of (m := m.forgetFrom b blk.bytes.size) hb rfl id
+  refine ⟨((FStepIn.leaveSc (m.reusesDirty (blk.addr + lo) n)).trans
+      (FStepIn.forgetFrom b blk.bytes.size fun blk' h => by
+        have h' : m.blocks[b]? = some blk' := h
+        rw [hb] at h'; cases h'; exact Nat.le_refl _)).trans
+    (FStepIn.setBlock_of (m := (m.leaveSc (m.reusesDirty (blk.addr + lo) n)).forgetFrom b blk.bytes.size)
+      (nb := { blk with bytes := blk.bytes ++ mremapFill P (blk.bytes.size - lo) n }) hb rfl id
       fun l _ e _ ⟨blk', h1, h2⟩ => by
         have h1' : m.blocks[b]? = some blk' := by rw [← e]; exact h1
         rw [hb] at h1'; cases h1'
@@ -1873,10 +1881,13 @@ theorem mremapMove (os : Os.Target) (hhas : os.hasMremap = true) {flags : BitVec
         let nnb : Block :=
           { bytes := blk.bytes.extract lo blk.bytes.size ++ mremapFill os.pageSize (blk.bytes.size - lo) n,
             align := os.pageSize, kind := .mapped 0, live := true, addr := mr.mapAddr os.pageSize n }
-        let mk : Mem := { mr with blocks := mr.blocks.set! b { blk with live := false } }
-        have hpush : FStepIn rF.owned mk (mr.mremapMoved os.pageSize b blk lo n) :=
-          FStepIn.push (m := mk) nnb
-        refine ⟨(((hst₁.trans hrec).trans (FStepIn.kill hbr)).trans hpush).reads, ?_⟩
+        let mk : Mem := mr.afterFree b blk
+        let mq : Mem := { mk.leaveSc (mr.reusesDirty (mr.mapAddr os.pageSize n) n) with
+          dirtyFree := mr.freedRange (blk.addr + lo) (blk.bytes.size - lo) }
+        have hsc : FStepIn rF.owned mk mq := (FStepIn.leaveSc _).trans (.freed _)
+        have hpush : FStepIn rF.owned mq (mr.mremapMoved os.pageSize b blk lo n) :=
+          FStepIn.push (m := mq) nnb
+        refine ⟨((((hst₁.trans hrec).trans (FStepIn.kill hbr)).trans hsc).trans hpush).reads, ?_⟩
         have hk : mr.NoRevive mk := Mem.NoRevive.kill mr b blk
         have hn' : mk.NoRevive (mr.mremapMoved os.pageSize b blk lo n) := Mem.NoRevive.push rfl
         have : mr.NoRevive (mr.mremapMoved os.pageSize b blk lo n) :=

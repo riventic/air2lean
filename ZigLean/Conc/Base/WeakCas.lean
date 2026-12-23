@@ -5,9 +5,9 @@ namespace Conc
 namespace Proto
 
 /-- Every weak choice selects a readable message, whether or not success is permitted. -/
-theorem weakCasOpts_read {n li c pos : Nat} {m : Mem} {expected : BitVec n}
+theorem weakCasOpts_read {succ fail : AtomicOrder} {n li c pos : Nat} {m : Mem} {expected : BitVec n}
     {spurious : Bool}
-    (h : (weakCasOpts m li expected (casOpts m li expected))[c]? = some (pos, spurious)) :
+    (h : (weakCasOpts m li fail expected (casOpts m li succ fail expected))[c]? = some (pos, spurious)) :
     ∃ j : Nat, (readOpts m li false)[j]? = some pos := by
   have hm := Array.mem_of_getElem? h
   simp only [weakCasOpts_eq, Array.mem_append, Array.mem_map] at hm
@@ -21,9 +21,9 @@ theorem weakCasOpts_read {n li c pos : Nat} {m : Mem} {expected : BitVec n}
     exact Array.mem_iff_getElem?.mp (Array.mem_filter.mp hp).1
 
 /-- A success-capable weak choice is one of the original strong choices. -/
-theorem weakCasOpts_strong {n li c pos : Nat} {m : Mem} {expected : BitVec n}
-    (h : (weakCasOpts m li expected (casOpts m li expected))[c]? = some (pos, false)) :
-    ∃ j : Nat, (casOpts m li expected)[j]? = some pos := by
+theorem weakCasOpts_strong {succ fail : AtomicOrder} {n li c pos : Nat} {m : Mem} {expected : BitVec n}
+    (h : (weakCasOpts m li fail expected (casOpts m li succ fail expected))[c]? = some (pos, false)) :
+    ∃ j : Nat, (casOpts m li succ fail expected)[j]? = some pos := by
   have hm := Array.mem_of_getElem? h
   simp only [weakCasOpts_eq, Array.mem_append, Array.mem_map] at hm
   rcases hm with ⟨p, hp, he⟩ | ⟨p, hp, he⟩
@@ -32,24 +32,24 @@ theorem weakCasOpts_strong {n li c pos : Nat} {m : Mem} {expected : BitVec n}
     exact Array.mem_iff_getElem?.mp hp
   · simp at he
 
-theorem weakCasPrep_noErr {n align : Nat} {p : Ptr} {expected : BitVec n} {m : Mem}
-    (hp : ∀ e, ((casPrep n align p expected).run m).run ≠ some (.error e)) (e : Error) :
-    ((weakCasPrep n align p expected).run m).run ≠ some (.error e) := by
+theorem weakCasPrep_noErr {succ fail : AtomicOrder} {n align : Nat} {p : Ptr} {expected : BitVec n} {m : Mem}
+    (hp : ∀ e, ((casPrep n succ fail align p expected).run m).run ≠ some (.error e)) (e : Error) :
+    ((weakCasPrep n succ fail align p expected).run m).run ≠ some (.error e) := by
   intro h
   unfold weakCasPrep at h
   rcases MemM.bind_err h with he | ⟨⟨li, readable⟩, m₁, hprep, h₁⟩
   · have he' : casReadPrep n align p m = some (.error e) := he
-    have hc : ((casPrep n align p expected).run m).run = some (.error e) := by
+    have hc : ((casPrep n succ fail align p expected).run m).run = some (.error e) := by
       simp [casPrep, zig_unfold, he', ExceptT.run]
     exact hp e hc
   rcases MemM.bind_err h₁ with he | ⟨a, m₂, hg, h₂⟩
   · exact MemM.get_err he
   exact MemM.pure_err h₂
 
-theorem weakCasPrep_of {n align li : Nat} {p : Ptr} {expected : BitVec n} {m m₁ : Mem}
-    {opts : Array Nat} (h : ((casPrep n align p expected).run m).run = some (.ok ((li, opts), m₁))) :
-    ((weakCasPrep n align p expected).run m).run =
-      some (.ok ((li, weakCasOpts m₁ li expected opts), m₁)) := by
+theorem weakCasPrep_of {succ fail : AtomicOrder} {n align li : Nat} {p : Ptr} {expected : BitVec n} {m m₁ : Mem}
+    {opts : Array Nat} (h : ((casPrep n succ fail align p expected).run m).run = some (.ok ((li, opts), m₁))) :
+    ((weakCasPrep n succ fail align p expected).run m).run =
+      some (.ok ((li, weakCasOpts m₁ li fail expected opts), m₁)) := by
   unfold casPrep at h
   obtain ⟨⟨li₁, readable⟩, m₂, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := casReadPrep_ok hp
@@ -61,10 +61,10 @@ theorem weakCasPrep_of {n align li : Nat} {p : Ptr} {expected : BitVec n} {m m�
   change casReadPrep n align p m = some (.ok ((li, readOpts m₁ li false), m₁)) at hp
   simp [weakCasPrep, weakCasOpts, zig_unfold, hp, ExceptT.run]
 
-theorem weakOptCount_eq {n align li : Nat} {p : Ptr} {expected : BitVec n} {succ : AtomicOrder}
+theorem weakOptCount_eq {n align li : Nat} {p : Ptr} {expected : BitVec n} {succ fail : AtomicOrder}
     {m m₁ : Mem} {opts : Array (Nat × Bool)}
-    (h : ((weakCasPrep n align p expected).run m).run = some (.ok ((li, opts), m₁))) :
-    weakCasCount n succ align p expected m = opts.size := by
+    (h : ((weakCasPrep n succ fail align p expected).run m).run = some (.ok ((li, opts), m₁))) :
+    weakCasCount n succ fail align p expected m = opts.size := by
   unfold weakCasCount
   exact optCount_eq h
 
@@ -90,12 +90,12 @@ theorem cmpxchgWeakAs_ok {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ fai
 
 theorem cmpxchgWeakAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Ptr}
     {expected new : BitVec n} {m : Mem}
-    (hprep : ∀ e, ((weakCasPrep n align p expected).run m).run ≠ some (.error e))
-    (hpos : ∀ li opts m₁, ((weakCasPrep n align p expected).run m).run =
+    (hprep : ∀ e, ((weakCasPrep n succ fail align p expected).run m).run ≠ some (.error e))
+    (hpos : ∀ li opts m₁, ((weakCasPrep n succ fail align p expected).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∃ pos spurious, opts[c]? = some (pos, spurious) ∧
         ∃ w, (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok w))
-    (hwrite : ∀ li opts m₁, ((weakCasPrep n align p expected).run m).run =
+    (hwrite : ∀ li opts m₁, ((weakCasPrep n succ fail align p expected).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∀ e, ((casMarkWrite n align p).run m₁).run ≠ some (.error e))
     (e : Error) : ((cmpxchgWeakAt c succ fail align p expected new).run m).run ≠ some (.error e) := by
@@ -119,13 +119,8 @@ theorem cmpxchgWeakAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} 
     · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hr, h5⟩
       · exact rmwWrite_noErr e he5
       · exact MemM.pure_err h5
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, ho, h4⟩
-    · exact MemM.modify_err he4
-    cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h4
-    · exact MemM.pure_err h4
-    · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hc, h5⟩
-      · exact MemM.modify_err he5
-      · exact MemM.pure_err h5
+  · rw [MemM.readMsg_run] at h3
+    exact MemM.pure_err h3
 
 
 theorem cmpxchgWeakAs_noErr {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ fail : AtomicOrder}

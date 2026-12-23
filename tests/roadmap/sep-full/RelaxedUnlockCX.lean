@@ -98,7 +98,7 @@ theorem xchg_value :
     runValue (atomicRmwAs (α := BitVec 32) 0 .xchg .relaxed 4 wordPtr 0)
       { m2 with current := 0 } = some (.ok 1) := by decide +kernel
 
-theorem cas_count : 0 < casCount 32 .acquire 4 wordPtr 0 { mF with current := 0 } := by
+theorem cas_count : 0 < casCount 32 .acquire .relaxed 4 wordPtr 0 { mF with current := 0 } := by
   decide +kernel
 
 theorem xchg_count : 0 < rmwCount 32 .relaxed 4 wordPtr { m2 with current := 0 } := by

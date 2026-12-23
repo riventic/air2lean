@@ -83,8 +83,8 @@ lake env lean tutorials/concurrent-clients/Negative.lean   # must fail
   whatever `Io` a caller passes.
 - [THR-08](../../docs/premises.md#thr-08): the protocol (rely-guarantee / CSL) proof rules.
 - [ORD-01](../../docs/premises.md#ord-01), [ORD-02](../../docs/premises.md#ord-02),
-  [ORD-03](../../docs/premises.md#ord-03), [ORD-04](../../docs/premises.md#ord-04): the RC11
-  approximation for atomics, no load buffering, `seq_cst` as `acq_rel`, weak CAS failure.
+  [ORD-04](../../docs/premises.md#ord-04), [ORD-07](../../docs/premises.md#ord-07): the RC11
+  approximation for atomics, no load buffering, weak CAS failure, the SC order of `seq_cst`.
 - [ORD-05](../../docs/premises.md#ord-05), [ORD-08](../../docs/premises.md#ord-08),
   [SEM-04](../../docs/premises.md#sem-04), [OSM-01](../../docs/premises.md#osm-01): not used by
   this proof (the mutex word is a plain atomic and has no `unordered` access, the theorems are

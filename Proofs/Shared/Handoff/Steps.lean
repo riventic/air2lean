@@ -411,7 +411,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         (by rw [hs1, upd0_1, upd_self, hG1]; rfl)]
       exact hR'
   obtain ⟨rfl, rfl⟩ := hfork
-  rw [hs1] at hL' ⊢
+  rw [hs1] at hL' hwS hhS hwE hhE hwV hhV ⊢
   have hclk := StructLo.clk_fork (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
   -- the new ghost values
   have hX0 : (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .run }) 0).2 = { ph := .run } := by

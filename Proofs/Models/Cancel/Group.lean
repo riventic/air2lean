@@ -282,7 +282,7 @@ theorem inv_task_step {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words
 
 theorem requestCancel_run (tids : Array ThreadId) (m : Mem) :
     ((Thread.requestCancel tids).run m).run = some (.ok ((), { m with
-      cancels := m.cancels ++ tids.filter (· != 0),
+      scOff := m.scOffIf true, cancels := m.cancels ++ tids.filter (· != 0),
       waiters := m.waiters.filter (fun w => !tids.contains w.1),
       woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) })) := rfl
 
@@ -500,7 +500,7 @@ theorem ownOf_main (m : Mem) (g : Gh) :
   · simp only [ownOf, upd, hu, ↓reduceIte, Gh.res]; split <;> rfl
 
 theorem groupTake_one {m : Mem} {g : Ptr} (hg : m.groups = #[(g, 1)]) :
-    ((Thread.groupTake g).run m).run = some (.ok (#[1], { m with groups := #[] })) := by
+    ((Thread.groupTake g).run m).run = some (.ok (#[1], { m with scOff := m.scOffIf true, groups := #[] })) := by
   unfold Thread.groupTake
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
   simp [StateT.run, set, StateT.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
@@ -538,7 +538,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {
     (hA : (word W.st W.As 0 W.ks ⋆ word W.dn W.Ad 0 W.kd) rW)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
     c = 1 ∧ proto.inv (upd (upd G 1 (.task rW W 0 0 false)) 0 (.main .hint rG W g))
-      { m' with groups := m'.groups.push (g, 1) } := by
+      { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, 1) } := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
@@ -628,7 +628,7 @@ theorem inv_keep' {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
 theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words} {g : Ptr}
     {Q : Array ThreadId → (ThreadId → Gh) → Mem → Nat → Prop}
     (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g)
-    (h : Q #[1] G { m with groups := #[] } n) :
+    (h : Q #[1] G { m with scOff := m.scOffIf true, groups := #[] } n) :
     proto.WP 0 (ConcM.liftMem (Thread.groupTake g)) Q G m n := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
@@ -708,7 +708,7 @@ theorem freed {G : ThreadId → Gh} {m₀ m : Mem} {rG r : Res} {W : Words} {g :
 /-- `Group.cancel`'s request and drop as pure memory steps (`WP.liftMem_pure`). -/
 theorem requestCancel_pure (tids : Array ThreadId) (m : Mem) :
     (Thread.requestCancel tids).run m = pure ((), { m with
-      cancels := m.cancels ++ tids.filter (· != 0),
+      scOff := m.scOffIf true, cancels := m.cancels ++ tids.filter (· != 0),
       waiters := m.waiters.filter (fun w => !tids.contains w.1),
       woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) }) := rfl
 

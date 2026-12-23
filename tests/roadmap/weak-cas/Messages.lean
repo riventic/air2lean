@@ -104,8 +104,8 @@ is permitted (RC11 only requires the RMW to follow the message it read in modifi
 success on the older 1 inserts the RMW between it and the next write. -/
 private def casOlder : MemM Bool := do
   let (p, _) ← aba
-  let options := casCount 32 .relaxed 4 p (1#32) (← get)
-  let weakOptions := weakCasCount 32 .relaxed 4 p (1#32) (← get)
+  let options := casCount 32 .relaxed .relaxed 4 p (1#32) (← get)
+  let weakOptions := weakCasCount 32 .relaxed .relaxed 4 p (1#32) (← get)
   -- option order: newest first; option 2 reads the older 1 (position 1).
   let r ← cmpxchgAt 2 .relaxed .relaxed 4 p (1#32) (2#32)
   let m ← get

@@ -163,6 +163,17 @@ theorem _root_.Zig.Mem.FSeq.congrMem {m m' : Mem} (hs : m.FSeq) (hb : m'.blocks 
   · intro b b' blk blk' hne h h' hl; rw [hb] at h h'; exact hd b b' blk blk' hne h h' hl
   · intro b blk h hl; rw [hb] at h; exact hbd b blk h hl
 
+/-- `Holds` does not read the record of the addresses that threads off the SC order freed
+(`Mem.dirtyFree`). -/
+theorem Holds.freed {m : Mem} {r rF : Res} (hh : Holds m r rF) (d : Array (Nat × Nat)) :
+    Holds { m with dirtyFree := d } r rF :=
+  Holds.congrMem (m := m) rfl rfl hh
+
+/-- `Mem.FSeq` does not read `Mem.dirtyFree` (`Holds.freed`). -/
+theorem _root_.Zig.Mem.FSeq.freed {m : Mem} (hs : m.FSeq) (d : Array (Nat × Nat)) :
+    Mem.FSeq { m with dirtyFree := d } :=
+  Mem.FSeq.congrMem (m := m) hs rfl rfl hs.1.single
+
 /-! ## Every triple holds under every placement (M05, `ZigLean/Mem/Reuse.lean`) -/
 
 /-- A placement keeps the memory's authority if no thread has a stack budget, or if its address

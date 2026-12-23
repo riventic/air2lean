@@ -81,12 +81,9 @@ theorem Keeps.fork {rL rH rX : Res} {t c : ThreadId} {g₁ g₀ : γ} {gt : Bool
       by_cases h2 : u = m.threads.size
       · rw [h2, upd_self, h₀h, hfa.held_out (Nat.le_refl _)]
       · rw [upd_ne _ _ h2]
-  have hheldOf : B.heldOf (upd (upd G m.threads.size g₀) t g₁) { m with
-      current := t,
-      clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-      threads := m.threads.push { spawner := t, joined := false, gated := gt } } =
-      B.heldOf G m := funext fun u => by
-    unfold heldOf; rw [hjb, hheldG u]
+  have hheldOf : ∀ M, joinedB M = joinedB m →
+      B.heldOf (upd (upd G m.threads.size g₀) t g₁) M = B.heldOf G m := fun M hM => funext fun u => by
+    unfold heldOf; rw [hM, hheldG u]
   have hNew : B.heldOf G m m.threads.size = rnil := by
     unfold heldOf; rw [joinedB_out (Nat.le_refl _), hfa.held_out (Nat.le_refl _)]; rfl
   have hPar : B.heldOf G m t = rnil := by
@@ -107,11 +104,11 @@ theorem Keeps.fork {rL rH rX : Res} {t c : ThreadId} {g₁ g₀ : γ} {gt : Bool
   · rw [hheldG u]; exact hfa.idle u (held_false_of_iff (hphu u) hu)
   · rw [hphu] at hu
     rw [hheldG u]; exact hRk _ (hfa.res u hu)
-  · rw [hheldOf]
+  · rw [hheldOf _ hjb]
     show sepN (m.threads.push _).size (partOf (B.heldOf G m)) rH
     rw [Array.size_push]
     exact ⟨rnil, rH, fun _ => .inl rfl, (rnil_rsum rH).symm, hNew.symm, hk.held⟩
-  · rw [hheldOf]
+  · rw [hheldOf _ hjb]
     have hu' : u < m.threads.size + 1 := by simpa only [Array.size_push] using hu
     by_cases h1 : u < m.threads.size
     · exact hownR u h1

@@ -2,7 +2,8 @@ import ZigLean
 open Zig
 
 -- Pre-refactor preparation retained as a regression oracle. It records the access once,
--- computes strong choices, then computes the full read choices again for weak failure.
+-- computes strong choices, then computes the full read choices again for weak failure. It has no
+-- floor (`Mem.scReadOk`): the comparison is at the order `.relaxed`.
 private def legacyStrongPrep (n align : Nat) (p : Ptr) (expected : BitVec n) :
     MemM (Nat × Array Nat) := do
   let (b, _, o) ← (← get).accessW p (intSize n) align
@@ -19,7 +20,7 @@ private def legacyStrongPrep (n align : Nat) (p : Ptr) (expected : BitVec n) :
 private def legacyWeakPrep (n align : Nat) (p : Ptr) (expected : BitVec n) :
     MemM (Nat × Array (Nat × Bool)) := do
   let (li, strong) ← legacyStrongPrep n align p expected
-  pure (li, weakCasOpts (← get) li expected strong)
+  pure (li, weakCasOpts (← get) li .relaxed expected strong)
 
 private def arraySame (same : α → α → Bool) (a b : Array α) : Bool :=
   a.size == b.size && (a.zip b).all fun (x, y) => same x y
@@ -59,8 +60,8 @@ private def setup (consumed : Bool) : MemM Ptr := do
 private def equivalent (consumed : Bool) (expected : BitVec 8) : Bool :=
   match ((setup consumed).run {}).run with
   | some (.ok (p, m)) =>
-    samePrep (casPrep 8 1 p expected) (legacyStrongPrep 8 1 p expected) m &&
-    samePrep (weakCasPrep 8 1 p expected) (legacyWeakPrep 8 1 p expected) m
+    samePrep (casPrep 8 .relaxed .relaxed 1 p expected) (legacyStrongPrep 8 1 p expected) m &&
+    samePrep (weakCasPrep 8 .relaxed .relaxed 1 p expected) (legacyWeakPrep 8 1 p expected) m
   | _ => false
 
 private def errorEquivalent : Bool :=
@@ -73,9 +74,9 @@ private def errorEquivalent : Bool :=
     addr := 4096
   }
   let m : Mem := { blocks := #[block] }
-  samePrep (casPrep 8 1 p (42#8)) (legacyStrongPrep 8 1 p (42#8)) m &&
-  samePrep (weakCasPrep 8 1 p (42#8)) (legacyWeakPrep 8 1 p (42#8)) m &&
-  casCount 8 .relaxed 1 p (42#8) m == 1 && weakCasCount 8 .relaxed 1 p (42#8) m == 1
+  samePrep (casPrep 8 .relaxed .relaxed 1 p (42#8)) (legacyStrongPrep 8 1 p (42#8)) m &&
+  samePrep (weakCasPrep 8 .relaxed .relaxed 1 p (42#8)) (legacyWeakPrep 8 1 p (42#8)) m &&
+  casCount 8 .relaxed .relaxed 1 p (42#8) m == 1 && weakCasCount 8 .relaxed .relaxed 1 p (42#8) m == 1
 
 private def genericCounts : Bool :=
   optCount (pure #[(0, false), (0, true)] : MemM (Array (Nat × Bool))) {} == 2 &&

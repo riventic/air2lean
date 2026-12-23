@@ -117,7 +117,8 @@ def take (α : Type) [Enc α] (slot : Ptr) : MemM α := do
 
 /-- A cancelation request for the task `tid` (idempotent). -/
 def requestCancel (tid : ThreadId) : MemM Unit := modify fun m =>
-  if m.cancels.contains tid then m else { m with cancels := m.cancels.push tid }
+  if m.cancels.contains tid then m.leaveSc true
+  else { m with scOff := m.scOffIf true, cancels := m.cancels.push tid }
 
 /-- `cancel` returns: a request that the task did not acknowledge is dropped. -/
 def dropCancel (tid : ThreadId) : MemM Unit := modify fun m =>
@@ -128,7 +129,7 @@ becomes `error.Canceled`; later points do not signal it again. -/
 def takeCancel : MemM (Except ErrName Unit) := do
   let m ← get
   if m.cancels.contains m.current then
-    set { m with cancels := m.cancels.erase m.current }
+    set { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }
     pure (.error "Canceled")
   else pure (.ok ())
 

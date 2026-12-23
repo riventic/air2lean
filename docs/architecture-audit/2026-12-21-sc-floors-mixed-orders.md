@@ -2,7 +2,7 @@
 
 Class: SOUNDNESS (the model excludes an outcome that RC11 allows and aarch64 hardware shows).
 On main from C10's phase 2 (#1035, 2026-12-08) until this fix. Status: closed by removing the
-floors; `seq_cst` is `acq_rel` again (premise ORD-03, the fallback that
+floors; `seq_cst` is `acq_rel` again (premise ORD-03, since then replaced by ORD-07; the fallback that
 [research/C10.md](../research/C10.md#risks-and-open-points) records). Found by comparing the
 model with the RC11 oracle of `tests/roadmap/sc-order/Sc.lean` at every order of every single
 operation.
@@ -132,5 +132,8 @@ stays. It is conservative again: the model now admits the outcome that lowering 
 
 ## Next
 
-An SC rule that is right for mixed programs needs more state in the model than a mark on the
-messages, and changes statements. The options are a decision for the maintainer (C10, D2).
+Done 2026-12-22 (#1334, maintainer decision): the floors are back, for the threads that depend on
+others only by edges which RC11's SC order respects (`Mem.scOff`, premise ORD-07, which replaces
+ORD-03; [research/C10.md](../research/C10.md#the-sc-order-2026-12-22)). `mp` `10` and `s` `121` stay
+outcomes of the model. The designated mutants `sc-read-floor-for-all` and `sc-write-floor-for-all`
+put back the floors of this note, and the 1280 tests kill both.

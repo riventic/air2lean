@@ -318,7 +318,7 @@ theorem _root_.Zig.Thread.cancelPending_run (m : Mem) : (Thread.cancelPending.ru
 
 /-- The delivery of the current thread's cancelation request: no error. -/
 theorem _root_.Zig.Thread.takeCancel_run (m : Mem) : (Thread.takeCancel.run m).run =
-    some (.ok ((), { m with cancels := m.cancels.erase m.current })) := rfl
+    some (.ok ((), { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current })) := rfl
 
 theorem _root_.Zig.Thread.cancelPending_native {m : Mem} :
     ∀ e, (Thread.cancelPending.run m).run = some (.error e) → e.nativeStops := by
@@ -335,7 +335,7 @@ theorem _root_.Zig.Thread.takeCancel_native {m : Mem} :
 
 theorem _root_.Zig.Thread.takeCancel_ok {m m' : Mem} {x : Unit}
     (h : (Thread.takeCancel.run m).run = some (.ok (x, m'))) :
-    m' = { m with cancels := m.cancels.erase m.current } := by
+    m' = { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current } := by
   rw [Thread.takeCancel_run] at h; cases h; rfl
 
 attribute [fsym_run] Thread.cancelPending_native Thread.cancelPending_ok Thread.takeCancel_native

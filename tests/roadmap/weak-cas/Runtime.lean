@@ -20,8 +20,8 @@ private def summary (weak : Bool) (choice : Nat) (expected : BitVec 8) : MemM
   let p ← alloc .heap 1 1
   store 1 p (42#8)
   let before ← get
-  let count := if weak then weakCasCount 8 .acqRel 1 p expected before
-    else casCount 8 .acqRel 1 p expected before
+  let count := if weak then weakCasCount 8 .acqRel .acquire 1 p expected before
+    else casCount 8 .acqRel .acquire 1 p expected before
   let r ← if weak then cmpxchgWeakAt choice .acqRel .acquire 1 p expected (7#8)
     else cmpxchgAt choice .acqRel .acquire 1 p expected (7#8)
   let m ← get
@@ -63,8 +63,8 @@ private def predecessor : MemM (Option (BitVec 8) × Nat × Nat × Nat) := do
   let _ ← cmpxchgAt 0 .relaxed .relaxed 1 p (42#8) (7#8)
   modify fun m => { m with current := 0 }
   let m ← get
-  let weakCount := weakCasCount 8 .relaxed 1 p (42#8) m
-  let strongCount := casCount 8 .relaxed 1 p (42#8) m
+  let weakCount := weakCasCount 8 .relaxed .relaxed 1 p (42#8) m
+  let strongCount := casCount 8 .relaxed .relaxed 1 p (42#8) m
   let r ← cmpxchgWeakAt 1 .relaxed .relaxed 1 p (42#8) (9#8)
   pure (r, weakCount, strongCount, (← get).atomics[0]!.msgs.size)
 

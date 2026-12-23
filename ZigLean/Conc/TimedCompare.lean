@@ -27,7 +27,7 @@ theorem readAtomicCompareStep_event {choice : Nat} {p : Ptr} {word : BitVec 32}
       ((locIdx b o (intSize 32)).run
         (before.recordAt b o (intSize 32) .atomicRead)).run =
           some (.ok (li, located)) ∧
-      (readOpts located li false)[choice]? = some pos ∧
+      (loadOpts located li .relaxed false)[choice]? = some pos ∧
       (intOfBytes 32 ((located.atomics[li]!).msgs[pos]!).bytes).run =
         some (.ok word) ∧
       after = Conc.Proto.loadM located li .relaxed ((located.atomics[li]!).msgs[pos]!) := by

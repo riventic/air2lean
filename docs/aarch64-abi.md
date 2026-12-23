@@ -484,7 +484,7 @@ a `cas`), and on the path that goes on those writes took effect. On each path:
 
 Why RCsc: RC11 forbids store buffering between `seq_cst` operations (`sb` in
 `tests/roadmap/sc-order`), so a `seq_cst` write and a later `seq_cst` read of another cell must stay
-in order. The model does not use this today (it reads `seq_cst` as `acq_rel`, ORD-03); the rule
+in order. The model excludes that outcome too (ORD-07); the rule
 checks the mapping that ORD-06 rests on. The Arm architecture orders a write before a later read
 only when the write is a Store-Release and the read a Load-Acquire (`ldar`; a Load-AcquirePC `ldapr`
 may be satisfied first), or when a `dmb ish` lies between them. Every operation is compiled alone and

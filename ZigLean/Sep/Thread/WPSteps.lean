@@ -77,10 +77,10 @@ theorem WP.liftMem_free {b : Nat} {Q : Unit → (ThreadId → γ) → Mem → Na
     P.WP t (ConcM.liftMem (free ⟨some b, 0⟩) : ConcM Tgt Unit) Q G m n := by
   obtain ⟨blk, hb, hl, hk, hnr⟩ := hf
   have hr' : (free ⟨some b, 0⟩).run m =
-      pure ((), { m with blocks := m.blocks.set! b { blk with live := false } }) := by
+      pure ((), m.afterFree b blk) := by
     simp [free, hb, hl, hk, hnr, zig_unfold, set, StateT.set, MonadStateOf.set]
   have hr : ((free ⟨some b, 0⟩).run m).run =
-      some (.ok ((), { m with blocks := m.blocks.set! b { blk with live := false } })) := by
+      some (.ok ((), m.afterFree b blk)) := by
     rw [hr']; rfl
   refine WP.liftMem (fun e he => by rw [hr] at he; cases he) (fun a m' he => ?_)
     fun hn => by rw [hr] at hn; cases hn

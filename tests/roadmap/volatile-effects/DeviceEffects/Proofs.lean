@@ -330,14 +330,17 @@ theorem widen_toNat (c : BitVec 8) : (c.setWidth 32).toNat = c.toNat := by
   simp [BitVec.toNat_setWidth]
   omega
 
-/-- The memory `m` after the device events `es`, nothing else changed. -/
+/-- The memory `m` after the device events `es`: the trace grows by `es`, and if there is an event
+the current thread leaves the SC order (`Mem.scOff`, ORD-07). Nothing else changed. -/
 def after (m : Mem) (es : List DevEvent) : Mem :=
-  { m with dev := { m.dev with trace := m.dev.trace ++ es } }
+  { m with scOff := m.scOffIf !es.isEmpty, dev := { m.dev with trace := m.dev.trace ++ es } }
 
-theorem after_nil (m : Mem) : after m [] = m := by simp [after]
+theorem after_nil (m : Mem) : after m [] = m := by simp [after, Mem.scOffIf]
 
 theorem after_append (m : Mem) (es fs : List DevEvent) :
-    after (after m es) fs = after m (es ++ fs) := by simp [after]
+    after (after m es) fs = after m (es ++ fs) := by
+  cases es <;> cases fs <;> by_cases h : m.current ∈ m.scOff <;>
+    simp [after, Mem.scOffIf, Mem.onSc, h]
 
 theorem withEvent_after (m : Mem) (e : DevEvent) : m.withEvent e = after m [e] := rfl
 
@@ -347,7 +350,8 @@ def ticked (m : Mem) (n : Nat) : Mem := { m with ticks := m.ticks + n }
 /-- Steps and events of two consecutive runs add up. -/
 theorem after_ticked_merge (m : Mem) (a b : Nat) (es fs : List DevEvent) :
     after (ticked (after (ticked m a) es) b) fs = after (ticked m (a + b)) (es ++ fs) := by
-  simp [after, ticked, Nat.add_assoc]
+  rw [show ticked (after (ticked m a) es) b = after (ticked m (a + b)) es by
+    simp [after, ticked, Mem.scOffIf, Mem.onSc, Nat.add_assoc], after_append]
 
 /-- `&uart.data`: an offset inside the declared register window (`ptrProjectDevice`, DEV-01). -/
 theorem data_ptr (m : Mem) :

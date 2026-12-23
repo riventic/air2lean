@@ -335,9 +335,10 @@ theorem Inv.current {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R 
     Inv slotOf Done R G { m with current := t } :=
   hi.keep rfl rfl rfl rfl rfl
 
-/-- Cancelation requests are no resource: a change of them keeps the invariant. -/
-theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m) (cs : Array ThreadId) :
-    Inv slotOf Done R G { m with cancels := cs } :=
+/-- Cancelation requests are no resource, nor is the SC order: a change of them keeps the
+invariant. -/
+theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R G m)
+    (so cs : Array ThreadId) : Inv slotOf Done R G { m with scOff := so, cancels := cs } :=
   hi.keep rfl rfl rfl rfl rfl
 
 /-! ## Spawn and join: the table of pending futures -/
@@ -512,7 +513,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
 /-- A cancelation point acknowledges a request or does nothing, and throws nothing. -/
 theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
     (h : (Future.takeCancel.run m).run = some (.ok (c, m'))) :
-    (c = .ok () ∨ c = .error "Canceled") ∧ ∃ cs, m' = { m with cancels := cs } := by
+    (c = .ok () ∨ c = .error "Canceled") ∧ ∃ so cs, m' = { m with scOff := so, cancels := cs } := by
   unfold Future.takeCancel at h
   obtain ⟨a, m₁, hg, h₁⟩ := Proto.MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := Proto.MemM.get_ok hg
@@ -521,14 +522,15 @@ theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
     have := Proto.MemM.set_ok hs
     subst this
     obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₂
-    exact ⟨.inr rfl, _, rfl⟩
+    exact ⟨.inr rfl, _, _, rfl⟩
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₁
-    exact ⟨.inl rfl, _, rfl⟩
+    exact ⟨.inl rfl, _, _, rfl⟩
 
 /-- The run of a cancelation point. -/
 theorem takeCancel_run (m : Mem) :
     (Future.takeCancel.run m).run = some (.ok (if m.current ∈ m.cancels then
-      (.error "Canceled", { m with cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
+      (.error "Canceled",
+        { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
   unfold Future.takeCancel
   by_cases hc : m.current ∈ m.cancels <;>
     simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
@@ -567,9 +569,9 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
   refine WP.bind (WP.bind (WP.map (WP.sync (fun k _ => ⟨g, hi, fun G₁ m₁ hg hi₁ _ =>
     WP.pure' ?_⟩))))
   refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
-  obtain ⟨hc, cs, rfl⟩ := takeCancel_cases ht
+  obtain ⟨hc, so, cs, rfl⟩ := takeCancel_cases ht
   have hi₂ : Inv slotOf Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
-  exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels cs) rfl⟩
+  exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels so cs) rfl⟩
 
 /-! ## `Io.async` -/
 
@@ -1189,14 +1191,13 @@ theorem wp_await_task {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : N
 
 /-- `requestCancel` and `dropCancel` change only the cancelation requests. -/
 theorem cancels_step {f : Mem → Mem} {G : ThreadId → Gh Tgt} {m m' : Mem} {x : PUnit}
-    (hf : ∀ m : Mem, f m = m ∨ ∃ cs, f m = { m with cancels := cs })
+    (hf : ∀ m : Mem, ∃ so cs, f m = { m with scOff := so, cancels := cs })
     (h : ((modify f : MemM PUnit).run m).run = some (.ok (x, m')))
     (hi : Inv slotOf Done R G m) : Inv slotOf Done R G m' ∧ m'.current = m.current ∧
       m'.threads = m.threads := by
   rw [Proto.modify_ok h]
-  rcases hf m with e | ⟨cs, e⟩ <;> rw [e]
-  · exact ⟨hi, rfl, rfl⟩
-  · exact ⟨hi.cancels cs, rfl, rfl⟩
+  obtain ⟨so, cs, e⟩ := hf m
+  rw [e]; exact ⟨hi.cancels so cs, rfl, rfl⟩
 
 /-- **`cancel` of a pending future** by `main`, for every client: as `await` (`wp_await`), with a
 stop and the cancelation request before the consumption, which the task may or may not
@@ -1251,8 +1252,8 @@ theorem wp_cancel_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} 
   unfold Future.requestCancel at hrc
   obtain ⟨hi₄, hc₄, ht₄⟩ := cancels_step (fun m => by
     by_cases h : m.cancels.contains c
-    · exact .inl (ite_eq_left h)
-    · exact .inr ⟨_, ite_eq_right h⟩) hrc hi₃'
+    · exact ⟨m.scOffIf true, m.cancels, ite_eq_left h⟩
+    · exact ⟨_, _, ite_eq_right h⟩) hrc hi₃'
   refine ⟨by rw [ht₄], ?_⟩
   dsimp only
   refine WP.bind (wp_consume_step hi₄ hc₄ hpost₂ hsh hm hsl hal hlaw hstore
@@ -1263,7 +1264,7 @@ theorem wp_cancel_task_from {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} 
     exact (Proto.MemM.modify_err he).elim) fun _ m₆ hdc => ?_)
   unfold Future.dropCancel at hdc
   obtain ⟨hi₆, hc₆, ht₆⟩ := cancels_step (G := upd G₅ 0 (.main r₅ (tk.filter (·.1 != c))))
-    (fun m => .inr ⟨_, rfl⟩) hdc hi₅
+    (fun m => ⟨m.scOff, _, rfl⟩) hdc hi₅
   refine ⟨by rw [ht₆], WP.pure' ?_⟩
   exact hQ v G₅ m₆ k₅ r₅ hR hi₆ (hc₆.trans hc₅) hq₅
 

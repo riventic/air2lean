@@ -95,6 +95,14 @@ structure RestStep (W : Loc → Prop) (m m' : Mem) : Prop where
 
 namespace RestStep
 
+/-- The step does not read which threads are on the SC order, nor the compared futex words. -/
+theorem kernelCompare {W : Loc → Prop} {m m' : Mem} {b : BlockId} {o : Nat} (h : RestStep W m m') :
+    RestStep W m (m'.kernelCompare b o) :=
+  ⟨h.threads, h.csize, h.clocks, h.bsize, h.heap, h.live, h.kn, h.ext, h.layout, h.tag, h.wf, h.fp,
+    ⟨fun c hc => (h.auth.stack c hc).keep_shape rfl rfl rfl
+      fun _ blk hb => ⟨blk, hb, rfl, rfl, rfl, rfl⟩, h.auth.ticks, h.auth.noStack, h.auth.current,
+      h.auth.env⟩, h.cov⟩
+
 /-- Resource preservation composes across successive steps at the same shared bytes. -/
 theorem trans {W : Loc → Prop} {m m₁ m' : Mem} (h₁ : RestStep W m m₁)
     (h₂ : RestStep W m₁ m') : RestStep W m m' := by

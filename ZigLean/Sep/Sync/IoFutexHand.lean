@@ -153,7 +153,7 @@ theorem wp_handWaitWord (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
@@ -162,7 +162,7 @@ theorem wp_handWaitWord (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M)
     (hlva : A (L.set g .away rnil))
@@ -240,7 +240,8 @@ theorem stepSched {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
   · simp only [Bool.false_eq_true, ↓reduceIte]
     have hI₂ := hread G₁ _ _ bid blk o hg₁ hi₀ rfl ha hrec
     obtain ⟨-, rfl⟩ := recordAccess_ok hrec
-    exact hK G₁ _ hg₁ rfl hI₂
+    exact hK G₁ _ hg₁ rfl
+      (hkeep G₁ _ _ hg₁ hI₂ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩)
 
 /-- The hand wait for `waitSched_wp`'s protocols. -/
 theorem wp_handWaitSched {io : Io} {p : Ptr} {e : BitVec 32} (hns : P.strict = false)
@@ -277,8 +278,8 @@ theorem wp_handLateCancel (hc : m.current = t) (hi : P.inv (upd G t g) m)
       Q (r, ()) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((lateCancelC : CM Tgt Unit _).run ()) Q G m n := by
-  have hk' : ∀ G₁ m₁, P.inv (upd G₁ t g) m₁ → ∀ c,
-      P.inv (upd G₁ t g) { m₁ with cancels := c } := fun G₁ m₁ hi₁ c =>
+  have hk' : ∀ G₁ m₁, P.inv (upd G₁ t g) m₁ → ∀ so c,
+      P.inv (upd G₁ t g) { m₁ with scOff := so, cancels := c } := fun G₁ m₁ hi₁ so c =>
     hkeep _ m₁ _ (upd_self _ _ _) hi₁ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
   unfold lateCancelC
   simp only [StateT.run_bind]
@@ -295,7 +296,7 @@ theorem wp_handLateCancel (hc : m.current = t) (hi : P.inv (upd G t g) m)
     split
     · simp only [StateT.run_bind]
       refine WP.bind (wp_callMC_run (x := Thread.takeCancel) rfl rfl ?_)
-      exact WP.pure' (h k (by omega) _ G₂ _ rfl (hk' _ _ hi₂' _) (.inr ⟨rfl, G, m, hi, hpd⟩))
+      exact WP.pure' (h k (by omega) _ G₂ _ rfl (hk' _ _ hi₂' _ _) (.inr ⟨rfl, G, m, hi, hpd⟩))
     · exact WP.pure' (h k (by omega) _ G₂ _ rfl hi₂' (.inl rfl))
   · exact WP.pure' (h n (Nat.le_refl _) _ G m hc hi (.inl rfl))
 

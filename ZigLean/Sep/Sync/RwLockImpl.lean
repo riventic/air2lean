@@ -1438,9 +1438,11 @@ theorem FreeRes.owned_none {G : ThreadId → γ} {m : Mem} {rF : Res} (hf : W.Fr
 /-- **A change of the futex queue, the woken threads and the current thread keeps the invariant**
 (a stop, a futex wait's sleep or return, a futex wake): it reads none of them. -/
 theorem Inv.queue {G : ThreadId → γ} {rX : Res} {m : Mem} (hI : W.Inv G rX m) (c : ThreadId)
-    (ws : Array (ThreadId × FutexKey)) (wk : Array ThreadId) :
-    W.Inv G rX { m with current := c, waiters := ws, woken := wk } := by
-  have hok := hI.ok.fields_native (m' := { m with current := c, waiters := ws, woken := wk })
+    (ws : Array (ThreadId × FutexKey)) (wk : Array ThreadId)
+    {so : Array ThreadId} {cp : Array (ThreadId × BlockId × Nat)} :
+    W.Inv G rX { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp } := by
+  have hok := hI.ok.fields_native
+    (m' := { m with current := c, waiters := ws, woken := wk, scOff := so, compared := cp })
     rfl rfl rfl rfl fun _ => VClock.le_refl _
   exact hI.keep hok.1 hok.2 rfl rfl (fun _ => rfl) (fun _ => rfl) hI.wm fun _ _ _ _ ho => ho
 

@@ -98,9 +98,10 @@ def ptrProjectDevice (d : Device) (p : Ptr) (project : Ptr → Ptr) : MemM Ptr :
   | some a, some b => if d.inWindow a && d.inWindow b then pure (q, m) else ptrProject p project m
   | _, _ => ptrProject p project m
 
-/-- The memory after one more event. -/
+/-- The memory after one more event. The device is shared with every thread and no edge of the C11
+model orders its accesses, so the accessing thread leaves the SC order (`Mem.scOff`, ORD-07). -/
 def Mem.withEvent (m : Mem) (e : DevEvent) : Mem :=
-  { m with dev := { m.dev with trace := m.dev.trace ++ [e] } }
+  { m with scOff := m.scOffIf true, dev := { m.dev with trace := m.dev.trace ++ [e] } }
 
 /-- A volatile load of a `bits`-bit integer through `p` (alignment `align`): one `read` event
 with the oracle's answer. -/

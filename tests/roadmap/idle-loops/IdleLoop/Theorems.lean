@@ -33,7 +33,9 @@ def mem1 (σ : Placement) : Mem :=
     clocks := (({ (mem0 σ) with current := 0 } : Mem).clocks.set! 0
       (VClock.bump (({ (mem0 σ) with current := 0 } : Mem).clocks[0]!) 0)).push
         (VClock.bump (({ (mem0 σ) with current := 0 } : Mem).clocks[0]!) 0)
-    threads := ({ (mem0 σ) with current := 0 } : Mem).threads.push { spawner := 0, joined := false } }
+    threads := ({ (mem0 σ) with current := 0 } : Mem).threads.push { spawner := 0, joined := false }
+    scOff := if ({ (mem0 σ) with current := 0 } : Mem).onSc 0 then (mem0 σ).scOff
+      else (mem0 σ).scOff.push 1 }
 
 /-- Both globals at program start, for every placement: only the alignment of their addresses is
 known. -/

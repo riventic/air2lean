@@ -383,10 +383,6 @@ theorem readOpts_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) 
     (readOpts m li false)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
   readOpts_newest h
 
-theorem writeSlots_zero {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size) :
-    (writeSlots m li)[0]? = some (m.atomics[li]!).msgs.size :=
-  writeSlots_end h
-
 theorem lastBytes_eq {l : ALoc} (h : 0 < l.msgs.size) :
     (l.msgs[l.msgs.size - 1]!).bytes = ALoc.lastBytes l := by
   unfold ALoc.lastBytes
@@ -1024,7 +1020,7 @@ theorem atomicLoad_run (p : Ptr) (v : BitVec 64) (ord : AtomicOrder) {m : Mem} {
   -- A successful preparation reads the newest message, which has the owned bytes.
   have hnewest : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      (readOpts m₁ li false)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
+      (loadOpts m₁ li ord false)[0]? = some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicRead with atomics := a, seen := sn, nextMsg := next }) ∧
       ¬ (m₁.atomics[li]!).In rF.owned ∧ ShapesWF (shapes m₁) ∧
@@ -1034,7 +1030,7 @@ theorem atomicLoad_run (p : Ptr) (v : BitVec 64) (ord : AtomicOrder) {m : Mem} {
     rw [intSize_64] at hl
     have := locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicRead) hwf (by decide) (by rw [hcur (m.recordAt b p.off.toNat 8 .atomicRead) rfl, hsz]) hl
     obtain ⟨hupd, hli, hb, ho, hpos, hlast, hwf, htag⟩ := this
-    refine ⟨readOpts_zero hpos, by rw [lastBytes_eq hpos, hlast, hcur (m.recordAt b p.off.toNat 8 .atomicRead) rfl], ?_⟩
+    refine ⟨loadOpts_newest hpos, by rw [lastBytes_eq hpos, hlast, hcur (m.recordAt b p.off.toNat 8 .atomicRead) rfl], ?_⟩
     exact ⟨hupd, loc_not_in hwf hli hb ho
       (frame_off hh hab hsz hpb _ (Nat.le_refl _) (by omega)), hwf, htag⟩
   refine ⟨fun e hrun => ?_, fun w m' hrun => ?_⟩
@@ -1226,7 +1222,7 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
     abytesAt_excl hab hpb x h1 (by rw [hsz]; rw [intSize_64] at h2; exact h2)
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicWrite)).run = some (.ok (li, m₁)) →
-      (writeSlots m₁ li)[0]? = some (m₁.atomics[li]!).msgs.size ∧
+      (storeSlots m₁ li ord)[0]? = some (m₁.atomics[li]!).msgs.size ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
       (∃ a sn next, m₁ = { m.recordAt b p.off.toNat 8 .atomicWrite with atomics := a, seen := sn, nextMsg := next }) ∧
       ShapesWF (shapes m₁) ∧
@@ -1236,7 +1232,7 @@ theorem atomicStore_run (p : Ptr) (v w : BitVec 64) (ord : AtomicOrder) {m : Mem
     rw [intSize_64] at hl
     obtain ⟨hupd, hli, hb, ho, hpos, -, hwf, htag⟩ :=
       locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicWrite) hwf (by decide) hcur hl
-    exact ⟨writeSlots_zero hpos, hli, hb, ho, hupd, hwf, htag⟩
+    exact ⟨storeSlots_end hpos, hli, hb, ho, hupd, hwf, htag⟩
   refine ⟨fun e hrun => ?_, fun u m' hrun => ?_⟩
   · refine atomicStoreAt_noErr (fun e' => ?_) (fun li slots m₁ hp => ?_) e hrun
     · exact storePrep_noErr haccW8 hnr (fun e'' => by rw [intSize_64]; exact hlocok e'') e'

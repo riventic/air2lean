@@ -99,7 +99,8 @@ theorem vload_step_holds {D : DevState} {addr bits : Nat} {v : BitVec bits} {m :
       ⟨r.heap, r.know, (Ghost.envAt .dev { D with trace := D.trace ++ [.read addr bits v.toNat] }).add r.gh⟩
       rF := by
   obtain rfl := hh.env (envOwn_sep_intro (k := .dev) (R := fun x => x = r) rfl)
-  exact hh.putEnv (k := .dev) _
+  exact (hh.putEnv (k := .dev)
+    { m.env .dev with trace := (m.env .dev).trace ++ [.read addr bits v.toNat] }).leaveSc true
 
 /-- **Two `devOwn` are never held together.** -/
 theorem devOwn_twice {m : Mem} {r rF : Res} {D D' : DevState} (hh : Holds m r rF)
