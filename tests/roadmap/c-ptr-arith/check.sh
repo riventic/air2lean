@@ -62,16 +62,17 @@ python3 -B scripts/fixtures.py build CPtrArith
 python3 -B scripts/fixtures.py audit CPtrArith.Gen CPtrArith.Eval CPtrArith.Proofs
 python3 -B scripts/fixtures.py run "$work" CPtrArith.Eval:CPtrArith.Eval.entry
 diff "$here/expected-cursor.txt" "$work/CPtrArith.Eval.entry.txt"
-# eval DIR: elaborates DIR/Signed/Gen.lean and prints Eval.lean's rows.
 export LEAN_PATH="$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
-eval_signed() {
-  LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" -R "$1" -o "$1/Signed/Gen.olean" "$1/Signed/Gen.lean" &&
-    LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Eval.lean"
-}
+# Each export's translation is the module Signed.Gen of a workspace of its own, which Lake builds
+# (scripts/fixtures.py workspace: elaborated again only when its trace changed); Eval.lean, with that
+# workspace's Signed.Gen as the only one on the path, prints the rows on every run.
 for air in "$here"/air/*/signed/*; do
   dir=$work/${air//\//-}
+  name=${air#"$here"/air/}
+  name=c-ptr-arith-${name//[.\/]/_}
   mkdir -p "$dir/Signed"
   "$translator" "$air" -o "$dir/Signed/Gen.lean" --namespace Signed --prefix signed.
+  python3 -B scripts/fixtures.py workspace "$name" --src "$dir"
   cp "$here/Eval.lean" "$dir/Eval.lean"
   cp "$here/expected.txt" "$dir/expected.txt"
   case $air in */0.14.1/signed/wasm32-wasi)
@@ -81,10 +82,17 @@ for air in "$here"/air/*/signed/*; do
     ;;
   esac
   # (Lean prints its errors to stdout)
-  eval_signed "$dir" > "$dir/out.txt" || { cat "$dir/out.txt" >&2; exit 1; }
+  LEAN_PATH="$repo_root/tests/roadmap/.lake/workspaces/$name/.lake/build/lib/lean:$LEAN_PATH" \
+    "${lean_cmd[@]}" --run "$dir/Eval.lean" > "$dir/out.txt" || { cat "$dir/out.txt" >&2; exit 1; }
   diff "$dir/expected.txt" "$dir/out.txt"
   echo "c-ptr-arith: $air ok"
 done
+# eval_signed DIR: elaborates DIR/Signed/Gen.lean, on every run, and prints the rows of DIR/Eval.lean
+# over it, the only Signed.Gen on the path.
+eval_signed() {
+  LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" -R "$1" -o "$1/Signed/Gen.olean" "$1/Signed/Gen.lean" &&
+    LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Eval.lean"
+}
 # The mutant: every signed index read as unsigned.
 dir=$work/mutant
 mkdir -p "$dir/Signed"
