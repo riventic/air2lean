@@ -792,14 +792,16 @@ RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XP
 # change always writes there, which kept every such run from recording a pass:
 #   {,tests/roadmap/}.lake/replay/      kernel-replay receipts (assumptions.py `lake_kernel_replay`)
 #   {,tests/roadmap/}.lake/extraction/  extractor drivers (assumptions.py `lake_extraction`)
-#   tests/roadmap/.lake/mutants/        mutated copies (fixtures.py `mutant`: its sources are
-#                                       copied afresh, and a module that must fail is never stored)
+#   tests/roadmap/.lake/{mutants,workspaces}/
+#                                       changed copies (fixtures.py `mutant` and `workspace`: the sources
+#                                       are copied afresh, and a module that must fail is never stored)
 # A source, script, generated file or Lake build output is never here: an edit of it during a run
 # still prevents the pass.
 OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims',
                 '.lake/assurance/outcome-taxonomy', '.lake/assurance/regressions', '.lake/assurance/fixtures',
                 *(package + '.lake/' + workspace for package in ('', 'tests/roadmap/')
-                  for workspace in ('replay', 'extraction')), 'tests/roadmap/.lake/mutants')
+                  for workspace in ('replay', 'extraction')),
+                'tests/roadmap/.lake/mutants', 'tests/roadmap/.lake/workspaces')
 
 
 class Unkeyable(Exception):

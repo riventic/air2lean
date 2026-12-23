@@ -76,12 +76,26 @@ name = "LibmClient"
 srcDir = "libm-contract"
 globs = ["LibmClient.+"]
 
-# The modules of tests/roadmap/interfaces that ListsFba imports (M04's sentinel programs and
-# their proofs); interfaces/check.sh still elaborates the fixture's other files itself.
+# interfaces/check.sh (docs/interfaces.md, M04): the retained 0.17.1 translations and the proofs over
+# them (ListsFba imports the sentinel programs' ones). Not modules: GrowNeg and KindsPadLooseSpec,
+# which hold over older versions' translations only (check.sh builds them in a workspace per
+# version), and KindsPadBytes, a program.
 [[lean_lib]]
 name = "Interfaces"
 srcDir = "interfaces"
-globs = ["Interfaces.Sentinel", "Interfaces.SentinelSpec", "Interfaces.Wide", "Interfaces.WideSpec"]
+globs = ["Interfaces.Callbacks", "Interfaces.CallbacksSpec", "Interfaces.ClosureCX", "Interfaces.Grow",
+         "Interfaces.GrowSpec", "Interfaces.Kinds", "Interfaces.KindsIntSpec", "Interfaces.KindsPadExtSpec",
+         "Interfaces.KindsSpec", "Interfaces.Mix", "Interfaces.MixSpec", "Interfaces.Raw", "Interfaces.RawNeg",
+         "Interfaces.RawSpec", "Interfaces.Rnd", "Interfaces.RndSpec", "Interfaces.Scalars",
+         "Interfaces.ScalarsSpec", "Interfaces.Sentinel", "Interfaces.SentinelSpec", "Interfaces.Wide",
+         "Interfaces.WideSpec"]
+
+# callbacks/check.sh (E02): the retained 0.17.1 translations, the foreign callback's model (which
+# Interfaces.Callbacks imports too) and the proofs.
+[[lean_lib]]
+name = "Callbacks"
+srcDir = "callbacks"
+globs = ["CallbackModel", "Callbacks.+"]
 
 # The general symbolic executor `fsym` on library-only examples (tests/roadmap/sep-auto/check.sh).
 [[lean_lib]]
