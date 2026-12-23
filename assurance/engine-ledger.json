@@ -14,9 +14,9 @@
   {
    "id": "conjunct-power-bound",
    "title": "the bound `2 ^ x ≤ 2 ^ c` is not derived from `x ≤ c` inside a conjunction",
-   "status": "open",
+   "status": "closed",
    "requester": "lane page-unrounded-remap (PR #1325)",
-   "progress": "`extraFacts` (ZigLean/Sep/Fsym/Auto.lean) gives `omega` the bound `2 ^ x < 2 ^ c` or `2 ^ x ≤ 2 ^ c` only from a fact whose type is itself `x < c` or `x ≤ c`. A precondition `len + 2 ^ k ≤ N ∧ k ≤ 12` (`ainv.fits` of PR #1325) keeps its bound inside the conjunction: `omega` splits it, but `2 ^ k` stays an unbounded atom. Observed on `PageAlloc.alloc_ct` over the 0.14.1 and 0.15.2 translations, whose `map` branches on `2 ^ k - min 4096 (2 ^ k)`: the branch that needs `2 ^ k > 4096` is not refuted. No site in the tree needs it now: `PageSpec.inv` states the bound as `2 ^ k ≤ PageAlign.maxAlign` (PR #1307), which `omega` reads as it stands.",
+   "progress": "DONE on claude/engine-rows. `extraFacts` takes its bounds from each conjunct of a fact (`factParts`): `x < c`, `x ≤ c` for `2 ^ x`, and `2 ^ x ≤ c`, `c < 2 ^ x` for `x`. A disjunct is no bound. Regression: sep-auto Arith (section PowerBounds, with the refuted branch of `PageAlloc.alloc_ct` as its first example and two negative controls).",
    "request": "Read the conjuncts of a hypothesis as facts of their own when `extraFacts` looks for bounds on an exponent (and for `2 ^ x ≤ c`, the bound the other way).",
    "workaround_sites": [],
    "deletion_plan": "",
@@ -1355,12 +1355,12 @@
   {
    "id": "packed-open-enum-lawful-enc",
    "title": "`LawfulEnc` of a packed struct and of a non-exhaustive enum",
-   "status": "open",
+   "status": "closed",
    "requester": "M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320)",
-   "progress": "Open. Reproducer: tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean, `makePack_spec` and `makeOpen_spec` with `fsym` alone.",
+   "progress": "DONE on claude/engine-rows. One mechanism for every type stored as an integer: `LawfulEnc.ofTag` was general already, and the engine's exhaustive-enum case is now `bitsLawfulEnc?` (Auto.lean), which closes its last premise, the decoding's continuation reads each value's bits back, by the kind of type: an exhaustive enum by its tags, a non-exhaustive one by definition, a packed struct by the value direction of its `LawfulPacked` (`lawfulPackedOf?`, `Packed.ofBits?_toBits_of`), at every width, padding, byte order and alignment cap. A packed struct whose bits may be undetermined (a float or packed-union field, stored by `Packed.encodeOf`) gets none (fail closed). Regression: sep-auto Structs (`Loose`, `LooseBig`, `PFlags`, `PNest` with stores and loads; `LooseOff`, `PSwap`, `PFloat` get none).",
    "request": "**`fsym` derives no `LawfulEnc` for a packed struct (`P`, encoded as its backing integer through `Zig.Packed.toBits`/`ofBits?`) or for a non-exhaustive enum (a structure over its bits)**: `lawfulEncOf?` (ZigLean/Sep/Fsym/Auto.lean) knows exhaustive enums (`LawfulEnc.ofTag`) and laid-out structs. A load of an item just stored splits on the decoding and leaves `Enc.decode (Enc.encode v) = pure v` as a goal, closed at the site by `Zig.Witness.result_eq _ (by decide +kernel)` for the constant sentinel. Wanted: a library theorem that gives `LawfulEnc α` from `LawfulPacked α n` (`lawfulPackedOf?` derives it) for an encoding that is the backing integer's, and from the bits for a non-exhaustive enum, tried by `lawfulEncOf?`.",
-   "workaround_sites": ["tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean"],
-   "deletion_plan": "With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay."
+   "workaround_sites": [],
+   "deletion_plan": "deleted the six `Zig.Witness.result_eq` steps of ScalarsSpec.lean and its import of WitnessStart; the statements are unchanged."
   },
   {
    "id": "enum-lawful-enc",
@@ -1922,16 +1922,12 @@
   {
    "id": "bool-premise-fact",
    "title": "A fact under a Boolean premise of a locals projection is not used",
-   "status": "open",
+   "status": "closed",
    "requester": "lane AC (arena-retained-capacity, 2026-12-21)",
-   "progress": "open (workaround: `Exit66` binds the result `ok` as a variable of its own)",
+   "progress": "DONE on claude/engine-rows. `normFacts` adds the conclusion of every fact `P → φ` (or `¬ P`) whose premise is a fact, for a premise that `omega` does not read (`premiseFacts`, Auto.lean): premises and facts are compared in normal form, where the projection of a structure literal is reduced, conjunct by conjunct and until nothing new follows. A premise that is not a fact gives nothing (no case split on `b`). The second half of the gap was in the planner (`closeEntail`): the facts of a target are tried in order, `s'.ok = true → …` before the `r = s'` that fixes `s'`, and a fact left open for its unknowns was not tried again once they were fixed; now it is. Regression: sep-auto Arith (section PremiseFacts, three negative controls).",
    "request": "With `loop66`'s exit stated as `∃ s', ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok … ⋆ …)` (`KeptAt` holds `⟪(ok = true → sz = 24 + v - v % 2) ∧ …⟫`), `fsym` leaves the residuals `{ ok := ok, local55 := l, it := it }.ok = true → sz = 24 + v0.toNat - v0.toNat % 2` with the hypothesis `ok = true → sz = 24 + v0.toNat - v0.toNat % 2` (loop66_step's past-both case: the projection of a structure literal is not reduced before the fact is matched), and in `reset_retain_capacity_ct` `s'.ok = true → sz - 24 = capOf ns - capOf ns % 2 ∧ …` with the hypotheses `s'.ok = true → sz = 24 + capOf ns - capOf ns % 2` (a fact under a premise `b = true` of a Boolean term is not an arithmetic fact, `isArithProp`, so `omega` does not use it after the goal's premise is introduced). Reproducer: tests/roadmap/alloc-arena/ArenaSpec/Retain.lean's `Exit66` with `FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (capOf nsu) pu ⋆ KeptAt CI s'.ok v1 (capOf nsf) pf ⋆ …)`. Needed: a goal's projection of a constructor reduced, and a hypothesis `b = true → φ` used as `φ` once the goal's premise `b = true` is introduced (or cases on `b`).",
-   "workaround_sites": [
-    "tests/roadmap/alloc-arena/ArenaSpec/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean",
-    "tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean"
-   ],
-   "deletion_plan": "state `Exit66` of each ArenaSpec*/Retain.lean over the locals `s'` again (`KeptAt CI s'.ok …`) once `fsym` closes both residuals; the walks are unchanged."
+   "workaround_sites": [],
+   "deletion_plan": "`Exit66` of each ArenaSpec*/Retain.lean is stated over the locals `s'` again; the walks are unchanged."
   },
   {
    "id": "gen-bool-encoding",
@@ -2669,12 +2665,12 @@
   {
    "id": "value-eq-user-def",
    "title": "A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor",
-   "status": "open",
+   "status": "closed",
    "requester": "lane TCV (2026-12-21, PR #1319)",
-   "progress": "Open; reproducer tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean (`onPayload`): `.ok a = onPayload f (.ok x)` with `a` and `f x` equal by arithmetic only. The arithmetic solver compares the sides of an equation of values by `congrEq` (Auto.lean), which needs one head on both sides and does not unfold; `proveEqGoal`, which compares the arguments of atoms, unfolds a caller's definition (`unfold1Eq?`) and proves the same equation. A second limit shows inside an atom: an append `a ++ b` that is reached through a beta step has a literal width (`32`, not `24 + 8`) when the solver's `toNat_append_mul` is tried, and the lemma does not unify (EncViews.lean, `fsym_arith ↓`).",
+   "progress": "DONE on claude/engine-rows. (1) `congrEq` (Auto.lean) unfolds a caller's definition of a value where the two heads differ (`unfold1Eq?`, as `proveEqGoal` does); not for a number, whose definitions the solver unfolds. `assumptionEq` pays for it only at arguments with different heads. (2) The simproc `toNatAppend` (EncViews.lean) reads the widths of `x ++ y` off its parts, in place of the `↓` lemma. Regression: sep-auto ByteViews (`pure_on_payload`, the former LedgerOpen reproducer, `store_append_payload`, and wrong-byte and wrong-constructor controls).",
    "request": "(1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.",
-   "workaround_sites": ["tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean"],
-   "deletion_plan": "`payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem."
+   "workaround_sites": [],
+   "deletion_plan": "deleted `dsimp only` of `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) and the LedgerOpen example."
   }
  ],
  "mechanisms": [

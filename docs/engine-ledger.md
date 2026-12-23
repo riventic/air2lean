@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -24,7 +24,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 
 | Row | Title | Requester | Workaround sites | Deletion plan |
 |---|---|---|---|---|
-| [conjunct-power-bound](#row-conjunct-power-bound) | the bound `2 ^ x ≤ 2 ^ c` is not derived from `x ≤ c` inside a conjunction | lane page-unrounded-remap (PR #1325) | - | - |
 | [protocol-tick-transport](#row-protocol-tick-transport) | Transport protocol observations and caller resources across composite ticks | Task09 L8b-2; Task07 challenges; PR393 comments 6271005146 and 6278792907 | - | - |
 | [kernel-proj-ctor](#row-kernel-proj-ctor) | Projections of values that reduce to constructors are left to the kernel as definitional steps | L8e (Proofs.Sync.Cond loop56_body: kernel deep recursion, coordinator decision 2026-11-04: fix at the root, candidate (b)) | `ZigLean/Sep/Fsym/Auto.lean` | Transitional definitional projection steps in ZigLean/Sep/Fsym/Auto.lean: `retypeResult` (`projsEq`'s rest from simp's result to `reduceProjs`'s, arithGoals' `whnfR` after an unfolding), the `rflResult` step of a dependent field, and the reductions of request (1) that unification carries. Delete them when one proof-producing traversal replaces simp in `projsEq` (a congruence step at every argument, implicit and instance ones and binder domains included, a dependent field by `Eq.rec`), the matching sites of (1) rewrite the matched term by `reduceProjsEq` before unifying, and `projCtorStep?` is a simproc of the `fsym_arith`/`fsym_norm` sets for (4); then the `reduceProjsEq: simp's … is not …` trace goes, and `retypeResult` stays only for the `etaAll` step of `reduceProjsEq (eta := true)` (wpNorm, wpGoal), which is an eta reduction, not a projection step, and stays definitional; the row closes with sep-auto ProjCtorKernel as its regression. |
 | [lake-needs-race](#row-lake-needs-race) | Lake 4.34 creates the jobs of concurrent `needs` facet keys twice and can deadlock | lake-hang lane (arc hangs of the assurance extraction and kernel-replay builds, 2026-11-04) | `scripts/assumptions.py`, `tests/roadmap/fixtures-lake/test_needs_race.py` | When a toolchain update fixes the race, the control assertion of tests/roadmap/fixtures-lake/test_needs_race.py fails. Then delete assumptions.needs_first (its callers build only the generated modules again), delete the test, and close this row. |
@@ -36,7 +35,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [70d](#row-70d) | Conc/Returns: no client yet | csl/T-term | - | first client: a turn-counting protocol proof (T-term, research C13); if T-term is dropped, delete with Proto.cost. |
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
-| [packed-open-enum-lawful-enc](#row-packed-open-enum-lawful-enc) | `LawfulEnc` of a packed struct and of a non-exhaustive enum | M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320) | `tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean` | With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay. |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
 | [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line | P08 lane p08-diag (2026-12-08; report only, nothing built) | - | - |
 | [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
@@ -54,7 +52,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [fold-recursive-pred](#row-fold-recursive-pred) | Fold a recursive user predicate to match a call rule's precondition instead of unfolding the callee | chore/l4-controls (PR #449, critic 27) | - | - |
 | [seen-floor-sync-retirement](#row-seen-floor-sync-retirement) | Finish sync multi-waiter contracts and retire retained old Word exports | Task06 / PR #397 | `ZigLean/Sep/Sync/LockWord.lean`, `ZigLean/Sep/Sync/Word.lean`, `ZigLean/Sep/Sync/WordRules.lean`, `ZigLean/Sep/Sync/Event.lean`, `ZigLean/Sep/Sync/Cond.lean`, `Proofs/Shared/Handoff/Protocol.lean` | Before PR397 is READY, remove the obsolete Word.Op/LocsKeep/BlkStep dependency from every actual new native producer and consumer path, including the shared Fits.stable -> Full.LockWord.Step boundary. Cover preparation, load, all signed/unsigned RMW orders, strong and weak CAS including spurious failure, wait and OS-wait, every WordRules/Event/Cond consumer and retained Handoff result. Check every changed root's actual body and full type, including inherited dependencies, against fixed source/artifact bindings. The inline native Step.locs field must retain both former obligations; retained producers prove its stronger actual array equation. No AMap-to-LocsKeep conversion is allowed. The six unused Word/Protocol preservation exports identified in6277249661 are removed now, rather than deferred as frozen compatibility wrappers. Remaining Word.BlkStep/Op projections and FLock.Inv.wordOp are reported as the old Word-contract family, never as native; retire that family together with its shared legacy producer contracts after their other old consumers migrate. This boundary does not close the row: remove Event/Cond one-waiter/newest-HB workarounds only after general contracts, singleton/owned-ledger instances and multi-waiter regressions are kernel checked. Close only when all listed workarounds and retained old exports are gone and the applicable strict new-fact graph passes. |
 | [cond-window-multi-waiter](#row-cond-window-multi-waiter) | The condition's epoch window with two or more registered waiters | L10k (review of #630/#631, 2026-11-04) | - | Closes when the quantitative premise (a registered waiter reaches its futex wait before `2^32` further epoch writes) has an ID in docs/premises.md and assurance/premises.json and a mechanism (M1 or M2 above, maintainer decision) by which a client with two or more registered waiters meets the narrowed `win` and lists the premise. |
-| [bool-premise-fact](#row-bool-premise-fact) | A fact under a Boolean premise of a locals projection is not used | lane AC (arena-retained-capacity, 2026-12-21) | `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean` | state `Exit66` of each ArenaSpec*/Retain.lean over the locals `s'` again (`KeptAt CI s'.ok …`) once `fsym` closes both residuals; the walks are unchanged. |
 | [l10-native-lock-step-contract](#row-l10-native-lock-step-contract) | Native lock-step contract before semaphore resource-transfer walks | L10 semaphore migration (Task 07; coordinated with L11 and Task 06) | - | Close after native lock primitive producers and Full consumers preserve the original Step guarantees without registered legacy dependencies, the generic fsym resource-transfer and held/outside signal walks pass strict actual term-and-type closure, and Task 07's translated Semaphore/SemCounter/Mailbox migration is complete. This row authorizes no transitional code. |
 | [literal-pointer-provider](#row-literal-pointer-provider) | A literal pointer in a state region, found by the planner instead of a walk rewrite | coordinator (2026-11-04, /simple on #604: the walk rewrite is shallow) | `ZigLean/Sep/Fsym/Auto.lean` | Transitional: delete `rebaseLitPtr?` and its call before the walk's rule selection once the planner's pointer-in-region provider lands; the tests SepAuto.Region `literal_store_load` and `literal_store_offset`, SepAuto.Tuples `literal_pointer` and TupleMemory/<version>/Walk.lean stay green through the switch. |
 | [callocspec-partial-step-count](#row-callocspec-partial-step-count) | The allocator contract CAllocSpec is partial, so a client's exact step count holds only for runs that return | L8g/L8h (#562, coordinator decision 2026-11-04: accepted as a recorded obstruction) | - | - |
@@ -73,13 +70,13 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [conc-call-total](#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | m01-page-total lane (2026-11-26; needs a maintainer decision on the framework) | - | No workaround in the tree: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` stay `FAllocSpec FLogic.partial`. After the decision: `alloc_spec` becomes an `FTotalTriple` and both `fallocSpec`s `FAllocSpec FLogic.total`, with the invariant unchanged. |
 | [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
-| [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor | lane TCV (2026-12-21, PR #1319) | `tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean` | `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem. |
 
 ## Closed rows
 
 | Row | Title |
 |---|---|
 | [page-unrounded-remap](#row-page-unrounded-remap) | Page allocator proofs for mappings whose logical extent ends inside a page |
+| [conjunct-power-bound](#row-conjunct-power-bound) | the bound `2 ^ x ≤ 2 ^ c` is not derived from `x ≤ c` inside a conjunction |
 | [canonical-tick-certification](#row-canonical-tick-certification) | Match emitted ticks with canonical full-memory AIR certificates |
 | [copy-len-fact](#row-copy-len-fact) | Interim checker rule: a `@memcpy`/`@memmove` with one comptime-known length and runtime safety off is rejected until the export records the length fact |
 | [case-family-enrollment](#row-case-family-enrollment) | Remove transitional golden case-family enrollment markers |
@@ -199,6 +196,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [chain-case-unfold](#row-chain-case-unfold) | A recursive list predicate unfolded by the case the loop tests |
 | [77](#row-77) | Kernel evaluation of runs over a page-sized block: deep recursion / >11 GB |
 | [78](#row-78) | LawfulEnc instances for generated structs |
+| [packed-open-enum-lawful-enc](#row-packed-open-enum-lawful-enc) | `LawfulEnc` of a packed struct and of a non-exhaustive enum |
 | [enum-lawful-enc](#row-enum-lawful-enc) | LawfulEnc of generated exhaustive enums |
 | [79](#row-79) | Struct pts to field words entailment |
 | [P09-E1](#row-p09-e1) | residual-goal attribution |
@@ -234,6 +232,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [undecided-eq-branch-cost](#row-undecided-eq-branch-cost) | (perf) A walk through an undecided equality branch of a computed value exceeds the budget |
 | [per-translation-walks](#row-per-translation-walks) | The same std code translated for several targets is proved once per translation |
 | [arena-retained-capacity](#row-arena-retained-capacity) | The retaining reset's retained capacity is not stated |
+| [bool-premise-fact](#row-bool-premise-fact) | A fact under a Boolean premise of a locals projection is not used |
 | [gen-bool-encoding](#row-gen-bool-encoding) | A proof over several versions' translations picks the translation's `bool` encoding by a per-version file swap |
 | [region-end-opt-in](#row-region-end-opt-in) | The owned-region end bound is a per-file opt-in fact |
 | [typed-region-release](#row-typed-region-release) | Release a complete block from typed fields while preserving the native stack refund |
@@ -284,6 +283,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [libm-key-libc-mode](#row-libm-key-libc-mode) | The libm key (`BuildProfile.libmKey`) does not separate libc linkage or the build mode: builds of one target that differ only there share one transcendental function |
 | [tuple-field-views](#row-tuple-field-views) | `fsym` has no field view of a tuple in memory: a load or store through a field pointer of a `pts` of a right-nested `Prod` with a tuple dictionary (`Zig.Enc.tupleCons`) has no rule |
 | [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer |
+| [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor |
 
 ## Shared mechanisms
 
@@ -315,11 +315,11 @@ Request: Model the accessible tail of the last mapped page separately from the r
 <a id="row-conjunct-power-bound"></a>
 ### #conjunct-power-bound the bound `2 ^ x ≤ 2 ^ c` is not derived from `x ≤ c` inside a conjunction
 
-Status: **open**. Requester: lane page-unrounded-remap (PR #1325).
+Status: **closed**. Requester: lane page-unrounded-remap (PR #1325).
 
 Note: Incomplete, not unsound: the missing fact only leaves a reachable-looking branch that the walk cannot close.
 
-Progress: `extraFacts` (ZigLean/Sep/Fsym/Auto.lean) gives `omega` the bound `2 ^ x < 2 ^ c` or `2 ^ x ≤ 2 ^ c` only from a fact whose type is itself `x < c` or `x ≤ c`. A precondition `len + 2 ^ k ≤ N ∧ k ≤ 12` (`ainv.fits` of PR #1325) keeps its bound inside the conjunction: `omega` splits it, but `2 ^ k` stays an unbounded atom. Observed on `PageAlloc.alloc_ct` over the 0.14.1 and 0.15.2 translations, whose `map` branches on `2 ^ k - min 4096 (2 ^ k)`: the branch that needs `2 ^ k > 4096` is not refuted. No site in the tree needs it now: `PageSpec.inv` states the bound as `2 ^ k ≤ PageAlign.maxAlign` (PR #1307), which `omega` reads as it stands.
+Historical note: DONE on claude/engine-rows. `extraFacts` takes its bounds from each conjunct of a fact (`factParts`): `x < c`, `x ≤ c` for `2 ^ x`, and `2 ^ x ≤ c`, `c < 2 ^ x` for `x`. A disjunct is no bound. Regression: sep-auto Arith (section PowerBounds, with the refuted branch of `PageAlloc.alloc_ct` as its first example and two negative controls).
 
 Request: Read the conjuncts of a hypothesis as facts of their own when `extraFacts` looks for bounds on an exponent (and for `2 ^ x ≤ c`, the bound the other way).
 
@@ -1618,15 +1618,13 @@ Request: **The translator's generated structs have no `LawfulEnc` instance** (`E
 <a id="row-packed-open-enum-lawful-enc"></a>
 ### #packed-open-enum-lawful-enc `LawfulEnc` of a packed struct and of a non-exhaustive enum
 
-Status: **open**. Requester: M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320).
+Status: **closed**. Requester: M04 scalar sentinel items (lane MLA, 2026-12-21, PR #1320).
 
-Progress: Open. Reproducer: tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean, `makePack_spec` and `makeOpen_spec` with `fsym` alone.
+Historical note: DONE on claude/engine-rows. One mechanism for every type stored as an integer: `LawfulEnc.ofTag` was general already, and the engine's exhaustive-enum case is now `bitsLawfulEnc?` (Auto.lean), which closes its last premise, the decoding's continuation reads each value's bits back, by the kind of type: an exhaustive enum by its tags, a non-exhaustive one by definition, a packed struct by the value direction of its `LawfulPacked` (`lawfulPackedOf?`, `Packed.ofBits?_toBits_of`), at every width, padding, byte order and alignment cap. A packed struct whose bits may be undetermined (a float or packed-union field, stored by `Packed.encodeOf`) gets none (fail closed). Regression: sep-auto Structs (`Loose`, `LooseBig`, `PFlags`, `PNest` with stores and loads; `LooseOff`, `PSwap`, `PFloat` get none).
 
 Request: **`fsym` derives no `LawfulEnc` for a packed struct (`P`, encoded as its backing integer through `Zig.Packed.toBits`/`ofBits?`) or for a non-exhaustive enum (a structure over its bits)**: `lawfulEncOf?` (ZigLean/Sep/Fsym/Auto.lean) knows exhaustive enums (`LawfulEnc.ofTag`) and laid-out structs. A load of an item just stored splits on the decoding and leaves `Enc.decode (Enc.encode v) = pure v` as a goal, closed at the site by `Zig.Witness.result_eq _ (by decide +kernel)` for the constant sentinel. Wanted: a library theorem that gives `LawfulEnc α` from `LawfulPacked α n` (`lawfulPackedOf?` derives it) for an encoding that is the backing integer's, and from the bits for a non-exhaustive enum, tried by `lawfulEncOf?`.
 
-Workaround sites: `tests/roadmap/interfaces/Interfaces/ScalarsSpec.lean`
-
-Deletion plan: With the derivation, delete the six `exact Zig.Witness.result_eq _ (by decide +kernel)` steps of ScalarsSpec.lean and its import of WitnessStart; the statements stay.
+Deletion plan: deleted the six `Zig.Witness.result_eq` steps of ScalarsSpec.lean and its import of WitnessStart; the statements are unchanged.
 
 <a id="row-enum-lawful-enc"></a>
 ### #enum-lawful-enc LawfulEnc of generated exhaustive enums
@@ -2177,15 +2175,13 @@ Deletion plan: state the retained capacity in `reset_retain_capacity_spec` and `
 <a id="row-bool-premise-fact"></a>
 ### #bool-premise-fact A fact under a Boolean premise of a locals projection is not used
 
-Status: **open**. Requester: lane AC (arena-retained-capacity, 2026-12-21).
+Status: **closed**. Requester: lane AC (arena-retained-capacity, 2026-12-21).
 
-Progress: open (workaround: `Exit66` binds the result `ok` as a variable of its own)
+Historical note: DONE on claude/engine-rows. `normFacts` adds the conclusion of every fact `P → φ` (or `¬ P`) whose premise is a fact, for a premise that `omega` does not read (`premiseFacts`, Auto.lean): premises and facts are compared in normal form, where the projection of a structure literal is reduced, conjunct by conjunct and until nothing new follows. A premise that is not a fact gives nothing (no case split on `b`). The second half of the gap was in the planner (`closeEntail`): the facts of a target are tried in order, `s'.ok = true → …` before the `r = s'` that fixes `s'`, and a fact left open for its unknowns was not tried again once they were fixed; now it is. Regression: sep-auto Arith (section PremiseFacts, three negative controls).
 
 Request: With `loop66`'s exit stated as `∃ s', ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok … ⋆ …)` (`KeptAt` holds `⟪(ok = true → sz = 24 + v - v % 2) ∧ …⟫`), `fsym` leaves the residuals `{ ok := ok, local55 := l, it := it }.ok = true → sz = 24 + v0.toNat - v0.toNat % 2` with the hypothesis `ok = true → sz = 24 + v0.toNat - v0.toNat % 2` (loop66_step's past-both case: the projection of a structure literal is not reduced before the fact is matched), and in `reset_retain_capacity_ct` `s'.ok = true → sz - 24 = capOf ns - capOf ns % 2 ∧ …` with the hypotheses `s'.ok = true → sz = 24 + capOf ns - capOf ns % 2` (a fact under a premise `b = true` of a Boolean term is not an arithmetic fact, `isArithProp`, so `omega` does not use it after the goal's premise is introduced). Reproducer: tests/roadmap/alloc-arena/ArenaSpec/Retain.lean's `Exit66` with `FAssn.ex fun s' => ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (capOf nsu) pu ⋆ KeptAt CI s'.ok v1 (capOf nsf) pf ⋆ …)`. Needed: a goal's projection of a constructor reduced, and a hypothesis `b = true → φ` used as `φ` once the goal's premise `b = true` is introduced (or cases on `b`).
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Retain.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Retain.lean`
-
-Deletion plan: state `Exit66` of each ArenaSpec*/Retain.lean over the locals `s'` again (`KeptAt CI s'.ok …`) once `fsym` closes both residuals; the walks are unchanged.
+Deletion plan: `Exit66` of each ArenaSpec*/Retain.lean is stated over the locals `s'` again; the walks are unchanged.
 
 <a id="row-gen-bool-encoding"></a>
 ### #gen-bool-encoding A proof over several versions' translations picks the translation's `bool` encoding by a per-version file swap
@@ -2952,12 +2948,10 @@ Deletion plan: No workaround to delete. Check that the first null test in `CLibc
 <a id="row-value-eq-user-def"></a>
 ### #value-eq-user-def A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor
 
-Status: **open**. Requester: lane TCV (2026-12-21, PR #1319).
+Status: **closed**. Requester: lane TCV (2026-12-21, PR #1319).
 
-Progress: Open; reproducer tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean (`onPayload`): `.ok a = onPayload f (.ok x)` with `a` and `f x` equal by arithmetic only. The arithmetic solver compares the sides of an equation of values by `congrEq` (Auto.lean), which needs one head on both sides and does not unfold; `proveEqGoal`, which compares the arguments of atoms, unfolds a caller's definition (`unfold1Eq?`) and proves the same equation. A second limit shows inside an atom: an append `a ++ b` that is reached through a beta step has a literal width (`32`, not `24 + 8`) when the solver's `toNat_append_mul` is tried, and the lemma does not unify (EncViews.lean, `fsym_arith ↓`).
+Historical note: DONE on claude/engine-rows. (1) `congrEq` (Auto.lean) unfolds a caller's definition of a value where the two heads differ (`unfold1Eq?`, as `proveEqGoal` does); not for a number, whose definitions the solver unfolds. `assumptionEq` pays for it only at arguments with different heads. (2) The simproc `toNatAppend` (EncViews.lean) reads the widths of `x ++ y` off its parts, in place of the `↓` lemma. Regression: sep-auto ByteViews (`pure_on_payload`, the former LedgerOpen reproducer, `store_append_payload`, and wrong-byte and wrong-constructor controls).
 
 Request: (1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.
 
-Workaround sites: `tests/roadmap/try-pointers/lifetimes/TryLifetimes/V0_17_1/Payloads.lean`
-
-Deletion plan: `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) drop `dsimp only` after `cases u`; the LedgerOpen reproducer moves to SepAuto/ByteViews.lean as a theorem.
+Deletion plan: deleted `dsimp only` of `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) and the LedgerOpen example.
