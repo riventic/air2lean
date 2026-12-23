@@ -36649,21 +36649,21 @@ theorem frame_sumZ : program.framed "slices.sumZ" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
 
 /-- The enum `slices.Color`: its tag, and the value with a tag. -/
-abbrev «slices.Color» : Type := Slices.Color
-def «slices.Color».bits (v : «slices.Color») : BitVec 2 := Slices.Color.toBits v
-def «slices.Color».ofBits (x : BitVec 2) : «slices.Color» := (Slices.Color.ofInt? (Zig.val false x)).getD default
-theorem «slices.Color».ofBits_bits (v : «slices.Color») : «slices.Color».ofBits («slices.Color».bits v) = v := by cases v <;> rfl
-theorem «slices.Color».inv {tag : TyId} {v : Value}
+abbrev enum_slices'Color : Type := Slices.Color
+def enum_slices'Color.bits (v : enum_slices'Color) : BitVec 2 := Slices.Color.toBits v
+def enum_slices'Color.ofBits (x : BitVec 2) : enum_slices'Color := (Slices.Color.ofInt? (Zig.val false x)).getD default
+theorem enum_slices'Color.ofBits_bits (v : enum_slices'Color) : enum_slices'Color.ofBits (enum_slices'Color.bits v) = v := by cases v <;> rfl
+theorem enum_slices'Color.inv {tag : TyId} {v : Value}
     (h : (valOk (.int false 2) v && valOk (.enum "slices.Color" tag true #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))]) v) = true) :
-    v = .int false 2 («slices.Color».bits («slices.Color».ofBits (v.toBV 2))) := valOk_enum _ _ (by decide) h
-theorem «slices.Color».named (v : «slices.Color») :
-    Value.named #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (.int false 2 («slices.Color».bits v)) = Slices.Color.isNamed v := by rw [named_int]; cases v <;> rfl
-attribute [local air_sem] «slices.Color».ofBits_bits «slices.Color».named Slices.Color.isNamed
+    v = .int false 2 (enum_slices'Color.bits (enum_slices'Color.ofBits (v.toBV 2))) := valOk_enum _ _ (by decide) h
+theorem enum_slices'Color.named (v : enum_slices'Color) :
+    Value.named #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (.int false 2 (enum_slices'Color.bits v)) = Slices.Color.isNamed v := by rw [named_int]; cases v <;> rfl
+attribute [local air_sem] enum_slices'Color.ofBits_bits enum_slices'Color.named Slices.Color.isNamed
 
-theorem «slices.Color».tagName (v : «slices.Color») :
-    tagNameIn 2 [("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] («slices.Color».bits v) = Value.slice <$> Slices.Color.tagName v := by
+theorem enum_slices'Color.tagName (v : enum_slices'Color) :
+    tagNameIn 2 [("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (enum_slices'Color.bits v) = Value.slice <$> Slices.Color.tagName v := by
   cases v <;> rfl
-attribute [local air_sem] «slices.Color».tagName
+attribute [local air_sem] enum_slices'Color.tagName
 
 theorem errorName (e : Zig.ErrName) :
     errorNameIn [("Empty", 5), ("TooLong", 6)] e = Value.slice <$> Slices.errorNameOf e := by
@@ -36691,7 +36691,7 @@ def gen : Oracle
   | "slices.bumpAt", args =>
     (fun v => (Value.int false 8 v)) <$> Slices.bumpAt ((args.getD 0 .void).toPtr) ((args.getD 1 .void).toBV 64)
   | "slices.colorName", args =>
-    (fun v => (Value.slice v)) <$> Slices.colorName («slices.Color».ofBits ((args.getD 0 .void).toBV 2))
+    (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2))
   | "slices.failName", args =>
     (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8)
   | "slices.prevItem", args =>
@@ -36749,8 +36749,8 @@ theorem bumpAt_fix (args : List Value)
   simp only [gen, air_sem]
 
 /-- `slices.colorName`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
-theorem colorName_step (call : Oracle) (p0 : «slices.Color») (m : Zig.Mem) :
-    (execFunc program call air_colorName [(Value.int false 2 («slices.Color».bits p0))]).run m =
+theorem colorName_step (call : Oracle) (p0 : enum_slices'Color) (m : Zig.Mem) :
+    (execFunc program call air_colorName [(Value.int false 2 (enum_slices'Color.bits p0))]).run m =
       (fun r => ((Value.slice r.1), r.2)) <$> (Slices.colorName p0).run m := by
   conv => rhs; rw [Slices.colorName]
   simp only [air_colorName, air_sem, policy_colorName, entry_colorName, frame_colorName, source_4, callee_1]
@@ -36762,10 +36762,10 @@ theorem colorName_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
   replace h0 : (valOk (.int false 2) v0 && valOk (.enum "slices.Color" 7 true #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))]) v0) = true := h0
-  rw [«slices.Color».inv h0]
+  rw [enum_slices'Color.inv h0]
   funext m
   show (execFunc program gen air_colorName _).run m = (gen _ _).run m
-  rw [colorName_step gen («slices.Color».ofBits (v0.toBV 2))]
+  rw [colorName_step gen (enum_slices'Color.ofBits (v0.toBV 2))]
   simp only [gen, air_sem]
 
 /-- `slices.failName`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -37047,15 +37047,15 @@ theorem bumpAt_complete (p0 : Zig.Ptr) (p1 : BitVec 64) (m : Zig.Mem) :
   rel_of_eq (bumpAt_run p0 p1 m).symm
 
 /-- `slices.colorName` makes no certified call: its AIR semantics equals the generated definition. -/
-theorem colorName_run (p0 : «slices.Color») (m : Zig.Mem) :
-    (runOn program table "slices.colorName" [(Value.int false 2 («slices.Color».bits p0))]).run m =
+theorem colorName_run (p0 : enum_slices'Color) (m : Zig.Mem) :
+    (runOn program table "slices.colorName" [(Value.int false 2 (enum_slices'Color.bits p0))]).run m =
       (fun r => ((Value.slice r.1), r.2)) <$> (Slices.colorName p0).run m := by
   rw [runOn_of_lookup (by decide) lookup_colorName]
   exact colorName_step _ p0 m
 
-theorem colorName_complete (p0 : «slices.Color») (m : Zig.Mem) :
+theorem colorName_complete (p0 : enum_slices'Color) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => ((Value.slice r.1), r.2)) <$> (Slices.colorName p0).run m)
-      ((runOn program table "slices.colorName" [(Value.int false 2 («slices.Color».bits p0))]).run m) :=
+      ((runOn program table "slices.colorName" [(Value.int false 2 (enum_slices'Color.bits p0))]).run m) :=
   rel_of_eq (colorName_run p0 m).symm
 
 /-- `slices.failName` makes no certified call: its AIR semantics equals the generated definition. -/

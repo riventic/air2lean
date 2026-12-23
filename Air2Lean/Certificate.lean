@@ -237,10 +237,12 @@ def Scalar.binder (sc : Scalar) : String := if sc.ignoresValue then "_" else "v"
 `Sem` reads a slice's length and indices as 64-bit). -/
 def slice64 (f : Func) (t : TyId) : Bool := f.sliceTy t && ptrBytesOf f.layouts == 8
 
-/-- The certificate's name of the enum `n`, its Zig name quoted; none if it cannot be. Its members
-(`enumDecls`): `bits` (its tag), `ofBits`, and the lemmas about them. -/
-def enumName? (n : String) : Option String :=
-  if n.any fun c => c == '«' || c == '»' || c == '\n' then none else some s!"«{n}»"
+/-- The certificate's name of the enum `n`: a Lean identifier that is distinct for each Zig name (a `'`
+for a dot, any other character of no identifier by its code between two `!`). Its members (`enumDecls`):
+`bits` (its tag), `ofBits`, and the lemmas about them. -/
+def enumName (n : String) : String :=
+  "enum_" ++ String.join (n.toList.map fun c =>
+    if c.isAlphanum || c == '_' then c.toString else if c == '.' then "'" else s!"!{c.toNat}!")
 
 def scalar? (f : Func) (t : TyId) : Option Scalar :=
   let valOk (inv : String) (sc : Scalar) : Scalar := { sc with
@@ -273,7 +275,7 @@ def scalar? (f : Func) (t : TyId) : Option Scalar :=
   -- An enum is its tag in the semantics, a type of its own in the generated code (`enumDecls`).
   | some (.enum n tag _ _) => do
     let .int s w ← f.types[tag]? | none
-    let e ← enumName? n
+    let e := enumName n
     let dec (v : String) := s!"({e}.ofBits ({v}.toBV {w}))"
     some {
       lean := e, enc := fun v => s!"(Value.int {bool s} {w} ({e}.bits {v}))",
@@ -396,7 +398,7 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .int t _ => ok t
     | .bool _ => true
     | _ => false
-  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or a nullable one's address zero.
+  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or address zero.
   let ptrOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter f.ptrTy
     | .ptrNull t => if f.nullPtr t then some t else none
@@ -479,7 +481,8 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     unless (Sem.countOf? f t).isSome && slice64 f i.ty do
       throw s!"inst {i.id}: a slice of an array outside the fragment"
   | .slice .. => throw s!"inst {i.id}: a slicing (the translator checks its bounds, which no AIR operation does)"
-  -- Optionals (not the pointer optionals `?*T`), nullable pointers and error unions as values (`Sem.Value.optSome`, `errOk`, …).
+  -- Optionals (not the pointer optionals `?*T`), nullable pointers and error unions as values
+  -- (`Sem.Value.optSome`, `errOk`, …).
   | .isNonNull a | .isNull a | .optPayload a => do
     vals [a]
     unless typed (fun t => Sem.plainOpt f t || f.nullPtr t) a do throw s!"inst {i.id}: an optional outside the fragment"
@@ -535,8 +538,8 @@ def callsIn (f : Func) : Array String :=
     | .call (.func n _ _) _ => some n
     | _ => none
 
-/-- The enums of the fragment's functions, by Zig name: each with its definitions' quoted name
-(`enumName?`), a function that has it and its type there. -/
+/-- The enums of the fragment's functions, by Zig name: each with a function that has it and its type
+there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
@@ -553,7 +556,7 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
   let some ty := f.types[t]? | throw "enumDecls of an unknown type"
   let .enum n tagTy exhaustive fields := ty | throw "enumDecls of a type that is no enum"
   let some (.int s w) := f.types[tagTy]? | throw s!"the enum {n} without a tag type"
-  let some e := enumName? n | throw s!"the enum {n} without a quoted name"
+  let e := enumName n
   let some (_, lean) := structNames.find? (·.1 == n) | throw s!"the enum {n} without a generated type"
   let E := s!"{ns}.{lean}"
   let hn := helperLookup ty (structNames.map (·.2))
