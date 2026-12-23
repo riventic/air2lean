@@ -1,4 +1,6 @@
-import ZigLean.Mem.Lemmas
+module
+
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Parent-pointer recovery in memory (L11)
@@ -17,6 +19,8 @@ block, so nested fields and array elements inside structs use this lowering.
 
 This is a proof-only module importing `ZigLean.Mem.Lemmas`; it is not imported by `ZigLean`.
 -/
+
+@[expose] public section
 
 namespace Zig
 

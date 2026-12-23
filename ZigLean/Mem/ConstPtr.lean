@@ -1,4 +1,6 @@
-import ZigLean.Mem.Lemmas
+module
+
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Constant pointer bases: explicit provenance and offsets (L06)
@@ -38,6 +40,8 @@ constants on the `stage2_llvm` profile (`tests/roadmap/const-bases`). Union-memb
 
 Proof-only module: it imports `ZigLean.Mem.Lemmas`, so it is not part of `ZigLean.lean`.
 -/
+
+@[expose] public section
 
 namespace Zig.ConstPtr
 

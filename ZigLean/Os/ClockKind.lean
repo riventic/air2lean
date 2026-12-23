@@ -1,3 +1,5 @@
+module
+
 /-!
 # The OS clocks (OSK-01, ENV-02)
 
@@ -5,6 +7,8 @@ The clocks that `std.Io.Clock` maps to, shared by the OS environment (`Zig.Os.En
 premise OSK-01) and by the environment operations' clock read (`Zig.Env.Ops.clock`, premise
 ENV-02). Data only: `ZigLean/Env/Host.lean` sits below `Zig.Mem`, so the type lives below both.
 -/
+
+@[expose] public section
 
 namespace Zig
 namespace Os

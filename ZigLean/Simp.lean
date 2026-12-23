@@ -1,5 +1,9 @@
-import ZigLean.SimpAttr
-import ZigLean.Basic
+module
+
+public import ZigLean.SimpAttr
+public import ZigLean.Basic
+
+@[expose] public section
 
 attribute [zig_unfold] StateT.run' StateT.run bind pure StateT.bind StateT.pure StateT.map
   ExceptT.bind ExceptT.pure ExceptT.mk ExceptT.bindCont ExceptT.map Functor.map liftM monadLift

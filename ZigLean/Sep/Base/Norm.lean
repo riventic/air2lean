@@ -1,4 +1,6 @@
-import ZigLean.Sep.Base.Pts
+module
+
+public import ZigLean.Sep.Base.Pts
 
 /-!
 # Normalizing generated code to `MemM` programs
@@ -12,6 +14,8 @@ fact about the pure helpers of `std.mem`.
 
 Proof-only: not reachable from `ZigLean.lean`.
 -/
+
+@[expose] public section
 
 namespace Zig
 

@@ -1,4 +1,6 @@
-import ZigLean.Mem.Lemmas
+module
+
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Live blocks have disjoint address ranges (migration stage 3, `docs/sep-full-state.md`)
@@ -15,6 +17,8 @@ The lemmas here are the cases of the memory model's block updates: the blocks un
 (`LDMono.set`, `free`, a store, `munmap`), and a pushed block clear of the live ones
 (`LDMono.push`, `alloc`, `mmap`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

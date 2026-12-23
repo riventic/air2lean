@@ -1,10 +1,14 @@
-import ZigLean.Mem.Enc
+module
+
+public import ZigLean.Mem.Enc
 
 /-! Value, storage and projection operations for nonoptional C and allowzero pointers.
 The pointer representation (`Ptr`, with `Ptr.null` at address zero) is separate from the
 validity conditions of a dereference: address zero has no allocated block, and every access
 still requires the existing live-block, bounds and alignment rule (`Mem.access`). An
 optional of a nullable pointer (`?*allowzero T`) is deliberately not qualified. -/
+
+@[expose] public section
 
 namespace Zig
 

@@ -1,3 +1,7 @@
+module
+
+import all Init.Internal.Order.Basic  -- `monotone_loop` unfolds `admissible`
+
 /-!
 # Zig runtime semantics
 
@@ -11,6 +15,8 @@ AIR operation in the air2lean subset.
   op also checks its own illegal-behaviour precondition (`.illegal`), so illegal behaviour that
   no safety check catches throws too (`docs/illegal-behavior.md`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

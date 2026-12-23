@@ -1,5 +1,7 @@
-import ZigLean.Sep.Base.Region
-import ZigLean.Mem.Null
+module
+
+public import ZigLean.Sep.Base.Region
+public import ZigLean.Mem.Null
 
 /-!
 # Ownership facts for the other operations of translated allocators and wrappers
@@ -16,6 +18,8 @@ import ZigLean.Mem.Null
 Vocabulary only, no program judgment: the full-state rules for these operations are in
 `ZigLean/Sep/` (`docs/proof-framework.md`). Proof-only: not reachable from `ZigLean.lean`.
 -/
+
+@[expose] public section
 
 namespace Zig
 

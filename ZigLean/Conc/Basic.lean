@@ -1,4 +1,6 @@
-import ZigLean.Mem.Basic
+module
+
+public import ZigLean.Mem.Basic
 
 /-!
 # Threads that take turns
@@ -21,6 +23,8 @@ each `n`. At `n = 0` a sync op is `leaf none` (no result, as a loop that does no
 depth, every chain has a least upper bound (`CoN.has_csup`, by induction on `n`), so `ConcM` has
 `Lean.Order.CCPO` and `MonoBind`, and `partial_fixpoint` and the generic `Zig.loop` apply.
 -/
+
+@[expose] public section
 
 namespace Zig
 

@@ -1,9 +1,13 @@
+module
+
 /-!
 # Float formats
 
 The five IEEE-754-family formats the model supports, and the constants that describe
 their bit layout. See `docs/floats.md`.
 -/
+
+@[expose] public section
 
 namespace Zig
 

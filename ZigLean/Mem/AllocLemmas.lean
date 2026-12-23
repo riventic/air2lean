@@ -1,5 +1,7 @@
-import ZigLean.Mem.Alloc
-import ZigLean.Mem.Lemmas
+module
+
+public import ZigLean.Mem.Alloc
+public import ZigLean.Mem.Lemmas
 
 /-!
 # Facts about `rawAlloc` (proof-only)
@@ -11,6 +13,8 @@ M03: the same decision for every `usize` request, `allocDenied_asOracle`, `rawAl
 allocators). The full-state rules (`ZigLean/Sep/Mem/Block.lean`) use them. Proof-only: this module imports
 `ZigLean.Mem.Lemmas`, so it stays out of the runtime umbrella.
 -/
+
+@[expose] public section
 
 namespace Zig
 

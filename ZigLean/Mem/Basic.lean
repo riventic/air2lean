@@ -1,5 +1,9 @@
-import ZigLean.Basic
-import ZigLean.Env.Host
+module
+
+import all Init.Internal.Order.Basic  -- `monotone_loopMM` unfolds `admissible`
+
+public import ZigLean.Basic
+public import ZigLean.Env.Host
 
 /-!
 # Byte-level memory
@@ -22,6 +26,8 @@ program-start memory takes the placement as a parameter (`mem0 σ`), so a theore
 for every placement. Block ids stay unique, and every lifetime check uses the block id, not the
 address (`docs/address-reuse.md`).
 -/
+
+@[expose] public section
 
 namespace Zig
 
@@ -686,12 +692,12 @@ private theorem writeBytesLoop_getElem? (a : Array Byte) (o : Nat) (bs : Array B
     rw [writeBytesLoop, dif_neg h, if_neg (by omega)]
 
 /-- The compiled `writeBytes`: the in-place loop when `bs` fits, else the splice. -/
-private def writeBytesImpl (a : Array Byte) (o : Nat) (bs : Array Byte) : Array Byte :=
+@[no_expose] def writeBytesImpl (a : Array Byte) (o : Nat) (bs : Array Byte) : Array Byte :=
   if o + bs.size ≤ a.size then writeBytesLoop a o bs 0 else writeBytesArray a o bs
 
 /-- The compiler uses native array operations through a checked function equality (a store
 that fits writes its bytes in place); kernel reduction continues to use the list spine above. -/
-@[csimp] private theorem writeBytes_eq_impl : writeBytes = writeBytesImpl := by
+@[csimp] theorem writeBytes_eq_impl : writeBytes = writeBytesImpl := by
   funext a o bs
   rw [writeBytes_eq, writeBytesImpl]
   split
@@ -842,7 +848,7 @@ def storeBytes (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind := .
 it (`Array.modify`), so no other reference shares its bytes and `writeBytes` writes them in
 place. `storeBytes` above copies the whole block on every store, which makes a loop of stores
 into one block quadratic in the block's size. -/
-private def storeBytesImpl (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind := .write) :
+@[no_expose] def storeBytesImpl (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind := .write) :
     MemM Unit := do
   let (b, _, o) ← (← get).accessW p bs.size align
   recordAccess b o bs.size kind
@@ -900,7 +906,7 @@ private theorem storeBytes_run_eq_impl (p : Ptr) (align : Nat) (bs : Array Byte)
 /-- The compiler runs `storeBytesImpl`; the kernel and every proof keep `storeBytes` (the
 lemmas that unfold it, e.g. `storeBytes_ok`, stay as they are). A change to `storeBytes` that
 `storeBytesImpl` does not mirror fails this theorem, so the two cannot drift apart. -/
-@[csimp] private theorem storeBytes_eq_impl : @storeBytes = @storeBytesImpl := by
+@[csimp] theorem storeBytes_eq_impl : @storeBytes = @storeBytesImpl := by
   funext p align bs kind
   exact StateT.ext fun m => storeBytes_run_eq_impl p align bs kind m
 
@@ -1456,7 +1462,7 @@ def ptrFromAddr (n : Nat) : MemM Ptr := do
     if blk.addr ≤ n ∧ n ≤ blk.addr + blk.bytes.size then some (b, blk) else none
   match hits.toList with
   | [] => pure ⟨none, n⟩
-  | [(b, blk)] => pure ⟨some b, (n : Int) - (blk.addr : Int)⟩
+  | [hit] => pure ⟨some hit.1, (n : Int) - (hit.2.addr : Int)⟩
   | _ =>
     match m.allocPolicy.provenance with
     | .strict => pure ⟨none, n⟩

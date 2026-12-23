@@ -1,5 +1,7 @@
-import ZigLean.Mem.Lemmas
-import ZigLean.Mem.Tuple
+module
+
+public import ZigLean.Mem.Lemmas
+public import ZigLean.Mem.Tuple
 
 /-!
 # Lawful tuple dictionaries
@@ -23,6 +25,8 @@ reading the first field's bytes. Two ways discharge it from the offsets alone:
 
 Padding needs no condition: it is undefined in the image and no field reads it.
 -/
+
+@[expose] public section
 
 namespace Zig
 

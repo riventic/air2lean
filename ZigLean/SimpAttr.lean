@@ -1,4 +1,9 @@
-import Lean.Meta.Tactic.Simp.RegisterCommand
+module
+
+public import Lean.Meta.Tactic.Simp.RegisterCommand
+public meta import Lean.Meta.Tactic.Simp.RegisterCommand
+
+@[expose] public section
 
 /-- Simp set that unfolds the `StateT`/`ExceptT`/`Option` layers of generated code down to plain
 values. Use it as `simp [zig_unfold, …]`. The lemmas are added in `ZigLean.Simp`: a simp set

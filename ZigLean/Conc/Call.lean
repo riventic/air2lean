@@ -1,7 +1,11 @@
-import ZigLean.Conc.Basic
-import ZigLean.Basic
-import ZigLean.Mem.Thread
-import ZigLean.SimpAttr
+module
+
+import all Init.Internal.Order.Basic  -- the monotonicity lemmas unfold `admissible`
+
+public import ZigLean.Conc.Basic
+public import ZigLean.Basic
+public import ZigLean.Mem.Thread
+public import ZigLean.SimpAttr
 
 /-!
 # Calls and sync ops in a concurrent function
@@ -12,6 +16,8 @@ of calls to the other function kinds (`callMC`, `callRC`), the sync ops that `Em
 and `transferHandleC`, which do not stop), and the lemmas
 that `partial_fixpoint` needs to see through them (as `ZigLean/Mem/Basic.lean` has for `MM`).
 -/
+
+@[expose] public section
 
 namespace Zig
 

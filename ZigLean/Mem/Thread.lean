@@ -1,5 +1,7 @@
-import ZigLean.Mem.Enc
-import ZigLean.Packed
+module
+
+public import ZigLean.Mem.Enc
+public import ZigLean.Packed
 
 /-!
 # Atomics and threads
@@ -15,6 +17,8 @@ operations do not synchronize; release writes publish their clocks and acquire r
 them. There is no global sequentially consistent order. Integer, enum, bool and packed-struct
 pointees use integer operations on their bits (`Air2Lean/Check.lean`, `Zig.Packed`).
 -/
+
+@[expose] public section
 
 namespace Zig
 
@@ -459,7 +463,7 @@ def cmpxchgAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : P
 
 /-- Internal builder. The operation supplies the array returned by `casReadPrep` on this same
 prepared memory; arbitrary caller-supplied positions are not a model operation. -/
-private def weakCasOptsFromReads {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
+def weakCasOptsFromReads {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
     (strong readable : Array Nat) : Array (Nat × Bool) :=
   strong.map (fun pos => (pos, false)) ++
     (readable.filter fun pos =>

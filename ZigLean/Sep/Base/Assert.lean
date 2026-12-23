@@ -1,4 +1,6 @@
-import ZigLean.Sep.Base.Heap
+module
+
+public import ZigLean.Sep.Base.Heap
 
 /-!
 # Assertions
@@ -12,6 +14,8 @@ The two lemmas at the end are the base of every rule: an access to a part of own
 and reads them (`bytesAt_access`), and a store to that part changes only the owned heap
 (`bytesAt_store`).
 -/
+
+@[expose] public section
 
 namespace Zig
 
