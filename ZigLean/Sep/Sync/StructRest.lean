@@ -31,13 +31,15 @@ when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and `io_cov` discharge
 `FLock.Fits.wp_readRest`'s obligations.
 
 **The memory of the program's globals** is in the rest too, with what the program knows of its
-`const` globals: `Backdrop E`, for a persistent assertion `E` such as the environment of the
-protocol's sync objects (`MutexImpl.env`). A protocol whose rest has it gives `E`
-(`Backdrop.knows`), and a program starts with it when its globals hold `E`
-(`FOwned.start_globals`).
+`const` globals: `Backdrop E`, for a persistent assertion `E`. `StructLo.env` is the one for the
+sync objects the client calls: their environments (`MutexImpl.env`, `CondImpl.env`, …). It is in
+`io`'s part of the rest (`IoRest`), so **every protocol with a struct in its rest gives the
+environments** (`Proto.Gives`, from `IoRest.knows` or `Rest.knows`), and a program starts with it
+when its globals hold them (`FOwned.start_globals`, `IoRest.make`). Objects that ask for nothing
+(`emp`) run from no globals (`Mem.Knows.emp`).
 
-A struct with no `io` prefix has the extent alone as `io`'s part (`IoRest.of_bext`); a client's
-padding is `main`'s part, not the rest's.
+A struct with no `io` prefix has the extent alone next to the globals (`IoExt.of_bext`); a
+client's padding is `main`'s part, not the rest's.
 
 Its clients are the protocols of `gatePair` (`Proofs/Sync/Gate/Protocol.lean`), `handoff`
 (`Proofs/Shared/Handoff/Protocol.lean`), `mutexCounter`
@@ -76,6 +78,13 @@ theorem Backdrop.knows {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Re
   obtain ⟨r₁, r₂, -, rfl, -, -, rE, hE, hk⟩ := h
   exact ⟨rE, hE, hk.trans hh.knowF.right.right.right⟩
 
+/-- A part `r` of `main` at the start is apart from the globals in the rest `rB`. -/
+theorem FOwned.disj_rest {own : ThreadId → Res} {rB : Res} {m : Mem} {t : ThreadId}
+    (ho : FOwned own rB m) (ht : t < m.threads.size) :
+    FHeap.Disjoint (own t).heap rB.heap := by
+  obtain ⟨rR, -, -, hh⟩ := ho.part ht
+  exact FHeap.disjoint_union_right.mp hh.disj |>.2
+
 /-- **The start of `main`** of a program with the globals `gs` that hold `E`, as the facts a `WP`
 walk of `main` needs (as `FOwned.start0_facts` with no globals): `main` holds the plain mode
 alone, the rest has the globals (`Backdrop E`), one thread, no atomic location, no waiter, and the
@@ -109,7 +118,9 @@ theorem FOwned.start_globals {σ : Placement} {gs : List (Array Byte × Nat × B
 /-- A client's struct on the stack (module doc): its size and alignment, the length of the `io`
 prefix, the block `b` it is in (0 for a program with no globals: `main`'s first block follows
 them), what the bytes of `io` hold (`ioB`; the handle `Io` for a program with no `Io` of its own),
-and the bytes `W` of the futex words in the protocol's rest, which lie in the struct. -/
+the bytes `W` of the futex words in the protocol's rest, which lie in the struct, and the
+environment `env` of the sync objects the program calls (`MutexImpl.env`, …; several: their `⋆`),
+which the program's globals hold. -/
 structure StructLo where
   size : Nat
   align : Nat
@@ -119,6 +130,7 @@ structure StructLo where
   W : Zig.Loc → Prop
   [dec : DecidablePred W]
   w_in : ∀ l, W l → l.1 = b ∧ l.2 < size
+  env : FAssn := emp
 
 attribute [instance] StructLo.dec
 
@@ -136,12 +148,17 @@ abbrev ptr : Ptr := ⟨some S.b, 0⟩
 none). -/
 def IoR (e : FootprintEntry) : Prop := e.block = S.b ∧ 0 < e.len ∧ e.off < S.io
 
-/-- The bytes of `io` and the struct's full extent, in the protocol's rest. The extent pins the
-block (its size and kind) for every thread's step, so the cells of the words in the rest are the
-memory's at every stop (`Rest`, `cells_same`). -/
-def IoRest (r : Res) : Prop :=
+/-- The bytes of `io` and the struct's full extent: what `main` gives to the protocol's rest. The
+extent pins the block (its size and kind) for every thread's step, so the cells of the words in the
+rest are the memory's at every stop (`Rest`, `cells_same`). -/
+def IoExt (r : Res) : Prop :=
   ∃ A bs, A % S.align = 0 ∧ bs.size = S.io ∧ S.ioB bs ∧
     (up (bytesAt S.ptr A S.size .stack bs) ⋆ bext S.b S.size .stack) r
+
+/-- `io`'s part of the protocol's rest: the bytes of `io` and the extent (`IoExt`), and the
+program's globals with the environment of its sync objects (`Backdrop`). So every protocol with a
+struct in its rest gives the environment (`IoRest.knows`, `Rest.knows`). -/
+def IoRest : FAssn := S.IoExt ⋆ Backdrop S.env
 
 /-- The protocol's rest `rX`: the cells of the words `W`, and `io`. -/
 def Rest (rX : Res) (m : Mem) : Prop :=
@@ -152,6 +169,28 @@ def BlkOk (m : Mem) : Prop :=
   ∃ blk, m.blocks[S.b]? = some blk ∧ blk.live = true ∧ blk.bytes.size = S.size ∧ blk.kind = .stack
 
 variable {S}
+
+/-- **`io`'s part of the rest gives the environment** (`Proto.Gives`). -/
+theorem IoRest.knows {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
+    (h : S.IoRest rX) (hi : L.Inv G rX m) : m.Knows S.env :=
+  Backdrop.knows hi h
+
+/-- **The rest gives the environment** (`Proto.Gives`). -/
+theorem Rest.knows {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m m₀ : Mem}
+    (h : S.Rest rX m₀) (hi : L.Inv G rX m) : m.Knows S.env := by
+  obtain ⟨_, ⟨r₁, r₂, hd, rfl, -, hB⟩, hW, rfl⟩ := h
+  refine Backdrop.knows (A := fun _ => True) hi ⟨rsum (cellsAt S.W m₀) r₁, r₂,
+    FHeap.disjoint_union_left.mpr ⟨fun l => ?_, hd⟩, rsum_assoc.symm, trivial, hB⟩
+  by_cases hl : S.W l
+  · exact .inr (Option.or_eq_none_iff.mp (hW l hl)).2
+  · exact .inl (cellsAt_none hl)
+
+/-- **`io`'s part of the rest at the start**: what `main` gives (`IoExt`) and the globals the
+program starts with (`FOwned.start_globals`), apart from each other since `main` owned the first
+(`FOwned.disj_rest`). -/
+theorem IoRest.make {rS rB : Res} (hS : S.IoExt rS) (hB : Backdrop S.env rB)
+    (hd : FHeap.Disjoint rS.heap rB.heap) : S.IoRest (rsum rS rB) :=
+  ⟨rS, rB, hd, rfl, hS, hB⟩
 
 /-- **A word of those in the rest**, of every width: its cells and the others. -/
 theorem Rest.split {n nb : Nat} {rX : Res} {m : Mem} {V : Word n nb} (hV : ∀ l, V.In l → S.W l)
@@ -210,22 +249,29 @@ theorem Rest.congr {rX : Res} {m m' : Mem} (h : S.Rest rX m)
   · rw [cellsAt_of hb, cellsAt_of hb, hm l hb]
   · rw [cellsAt_none hb, cellsAt_none hb]
 
-/-- **The struct's block**: live, `size` bytes on the stack (the extent in the rest), for
-every lock whose invariant has the rest. -/
-theorem blk_of {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m m₀ : Mem}
-    (hi : L.Inv G rX m) (hr : S.Rest rX m₀) : S.BlkOk m := by
+/-- **The struct's block**: live, `size` bytes on the stack (the extent in the rest), for every
+lock whose invariant has a rest with the ghost state of `io`'s part. -/
+theorem blk_ofG {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX rIO : Res} {m : Mem}
+    (hi : L.Inv G rX m) (hIO : S.IoRest rIO) (hg : rX.gh = rIO.gh) : S.BlkOk m := by
   obtain ⟨rL, ho, -⟩ := hi.rest
   obtain ⟨rT, -, hh⟩ := ho.holds
   have he := hh.swap.extTrue
-  obtain ⟨rIO, ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩, -, rfl⟩ := hr
+  obtain ⟨_, rB, -, rfl, ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩, hB⟩ := hIO
   simp only at he
   rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
   rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
+  rw [hg] at he
+  simp only [hB.1, Ghost.add_unit] at he
   rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
   rw [bauth_eq h2] at he
   obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he S.b).1 S.size .stack (by simp [Ghost.atExt, ECell.auth1])
   exact ⟨blk, h1, h2, h3, h4⟩
+
+/-- `blk_ofG` for a rest with words. -/
+theorem blk_of {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m m₀ : Mem}
+    (hi : L.Inv G rX m) (hr : S.Rest rX m₀) : S.BlkOk m := by
+  obtain ⟨rIO, hIO, -, rfl⟩ := hr
+  exact blk_ofG hi hIO (by simp [cellsAt])
 
 theorem heap_blk {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks[b]? = some blk)
     (hl : blk.live = true) (hk : blk.kind = .stack) {x : Nat} (hx : x < blk.bytes.size) :
@@ -260,14 +306,14 @@ theorem cells_same {γ : Type} {L : FLock γ} {G' : ThreadId → γ} {rX : Res} 
 `mutexCounter`'s, uses it directly). -/
 theorem IoRest.rest_io {r : Res} (h : S.IoRest r) {x : Nat} (hx : x < S.io) :
     r.heap (S.b, x) ≠ none := by
-  obtain ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩ := h
-  exact rsum_heap_ne_l
-    ((up_bytesAt_some h1 rfl (S.b, x)).mpr ⟨rfl, by simp, by simp [hbs]; omega⟩)
+  obtain ⟨_, _, -, rfl, ⟨A, bs, -, hbs, -, r₁, r₂, -, rfl, h1, -⟩, -⟩ := h
+  exact rsum_heap_ne_l (rsum_heap_ne_l
+    ((up_bytesAt_some h1 rfl (S.b, x)).mpr ⟨rfl, by simp, by simp [hbs]; omega⟩))
 
-/-- **A struct with no `io` prefix**: `io`'s part of the rest is the struct's extent alone. -/
-theorem IoRest.of_bext {r : Res} {A : Nat} (h0 : S.io = 0) (hA : A % S.align = 0)
+/-- **A struct with no `io` prefix**: `main` gives the struct's extent alone. -/
+theorem IoExt.of_bext {r : Res} {A : Nat} (h0 : S.io = 0) (hA : A % S.align = 0)
     (h : bext S.b S.size .stack r)
-    (hio : S.ioB #[] := by exact fun h => absurd h (by decide)) : S.IoRest r :=
+    (hio : S.ioB #[] := by exact fun h => absurd h (by decide)) : S.IoExt r :=
   ⟨A, #[], hA, by rw [h0]; rfl, hio, rnil, r,
     (FHeap.disjoint_empty _).symm, (rnil_rsum r).symm,
     ⟨⟨S.b, rfl, Int.le_refl _, fun l => by simp [FHeap.erase, FHeap.empty]⟩, rfl, rfl⟩, h⟩
@@ -286,21 +332,6 @@ theorem rest_W {rX : Res} {m : Mem} (hr : S.Rest rX m) (hw : ∀ l, S.W l → m.
   simp only [FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff, Option.or_eq_none_iff,
     not_and]
   intro h; exact absurd h this
-
-/-- `blk_of` for a rest whose ghost state is `io`'s. -/
-theorem blk_ofG {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX rIO : Res} {m : Mem}
-    (hi : L.Inv G rX m) (hIO : S.IoRest rIO) (hg : rX.gh = rIO.gh) : S.BlkOk m := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  have he := hh.swap.extTrue
-  obtain ⟨A, bs, -, -, -, r₁, r₂, -, rfl, -, h2⟩ := hIO
-  simp only at he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [hg, Ghost.add_comm] at he; replace he := ExtTrue.of_add he
-  rw [bauth_eq h2] at he
-  obtain ⟨blk, h1, h2, h3, h4, -⟩ := (he S.b).1 S.size .stack (by simp [Ghost.atExt, ECell.auth1])
-  exact ⟨blk, h1, h2, h3, h4⟩
 
 /-- A byte of the struct that the rest after a step holds with its cell before it: the same cell
 (the block is pinned). -/
@@ -478,7 +509,7 @@ theorem IoRest.io_rest {T : Type} [Enc T] {v : T} {a : Nat} (hio : S.io = Enc.si
     ∃ r₁ A Z K' bs, up (bytesAt S.ptr A Z K' bs) r₁ ∧
       (∀ l fc, r₁.heap l = some fc → r.heap l = some fc) ∧ bs.size = Enc.size T ∧
       Enc.decode bs = pure v ∧ (A + S.ptr.off.toNat) % a = 0 ∧ K' ≠ .constGlobal := by
-  obtain ⟨A, bs, hA, hbs, hB, r₁, r₂, -, hr, h₁, -⟩ := h
+  obtain ⟨_, _, -, hr, ⟨A, bs, hA, hbs, hB, r₁, r₂, -, rfl, h₁, -⟩, -⟩ := h
   refine ⟨r₁, A, _, _, bs, h₁, fun l fc hl => by rw [hr]; simp [FHeap.union_apply, hl],
     by rw [hbs, hio], hdec bs (by rw [hbs, hio]) hB, ?_, by decide⟩
   simpa using mod_of_dvd ha hA
@@ -503,7 +534,8 @@ theorem proj {m : Mem} (hb : S.BlkOk m) {k : Nat} (hk : k ≤ S.size) :
 
 /-! ### The struct at `main`'s start -/
 
-theorem off_add (k : Nat) : (sPtr.add k).off.toNat = k := by simp [sPtr, Ptr.add]
+theorem off_add {b : BlockId} (k : Nat) : ((⟨some b, 0⟩ : Ptr).add k).off.toNat = k := by
+  simp [Ptr.add]
 
 /-- A fork's clocks: no clock gets smaller. -/
 theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : ThreadId) :
@@ -514,26 +546,26 @@ theorem clk_fork {cs : Array VClock} {t : ThreadId} (ht : t < cs.size) (u : Thre
   · rw [getElem!_neg cs u hu]; exact VClock.le_default _
 
 /-- The bytes `a .. c` of `bs` at `a` are the bytes `a .. b` and `b .. c`. -/
-theorem split_at {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
-    (h : up (bytesAt (sPtr.add a) A Sz .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
+theorem split_at {p : Ptr} {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
+    (h : up (bytesAt (p.add a) A Sz .stack (bs.extract a c)) r) (hab : a ≤ b) (hbc : b ≤ c)
     (hc : c ≤ bs.size) :
-    (up (bytesAt (sPtr.add a) A Sz .stack (bs.extract a b)) ⋆
-      up (bytesAt (sPtr.add b) A Sz .stack (bs.extract b c))) r := by
+    (up (bytesAt (p.add a) A Sz .stack (bs.extract a b)) ⋆
+      up (bytesAt (p.add b) A Sz .stack (bs.extract b c))) r := by
   have hsz : (bs.extract a c).size = c - a := by simp; omega
   have := up_sep ⟨bytesAt_split h.1 (k := b - a) (by omega), h.2⟩
   have e1 : (bs.extract a c).extract 0 (b - a) = bs.extract a b := by
     rw [Array.extract_extract]; congr 1 <;> omega
   have e2 : (bs.extract a c).extract (b - a) (bs.extract a c).size = bs.extract b c := by
     rw [Array.extract_extract, hsz]; congr 1 <;> omega
-  have e3 : (sPtr.add (a : Int)).add ((b - a : Nat) : Int) = sPtr.add (b : Int) := by
+  have e3 : (p.add (a : Int)).add ((b - a : Nat) : Int) = p.add (b : Int) := by
     rw [Ptr.add_add]; congr 1; omega
   rwa [e1, e2, e3] at this
 
 /-- **A shared word at the start**, of every width: no atomic location, each access to it
 happened before every thread, and the value 0, written at no clock (so before every clock). -/
-theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {blk : Block} (hW : W.b = 0)
+theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {b : BlockId} {blk : Block} (hW : W.b = b)
     (hal : (blk.addr + W.o) % nb = 0) (hsz : W.o + nb ≤ blk.bytes.size)
-    (hb : m.blocks[0]? = some blk) (hl : blk.live = true) (hk : blk.kind = .stack)
+    (hb : m.blocks[b]? = some blk) (hl : blk.live = true) (hk : blk.kind = .stack)
     (hat : m.atomics = #[])
     (hv : (intOfBytes n (blk.bytes.extract W.o (W.o + nb))).run = some (.ok 0))
     (hfp : ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock) :
@@ -583,8 +615,8 @@ theorem FLock.Fits.wp_readIoV {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : T
       exact ⟨r, A, Z, K', bs, h₁, fun l fc hl => hsub l fc (hr₁ l fc hl), h₃⟩)
     hsh (StructLo.io_cov hio) hrec hi hc hg h
 
-/-- `FLock.Fits.wp_readIoV` of a struct with the handle `Io` in block 0, of a program with no
-globals and no `Io` of its own. -/
+/-- `FLock.Fits.wp_readIoV` of a struct with the handle `Io`, of a program with no `Io` of its
+own. -/
 theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Type}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hF : L.Fits K P U ok) (S : StructLo) {a : Nat} (hio : S.io = Enc.size Io) (ha : a ∣ S.align)
@@ -592,17 +624,15 @@ theorem FLock.Fits.wp_readIo {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Ty
       ∃ rIO, S.IoRest rIO ∧ ∀ l fc, rIO.heap l = some fc → rX.heap l = some fc)
     (hsh : ∀ G rX m, U G rX m → ReadShared S.IoR m)
     (hrec : ∀ G rX m, U G rX m → m.current < m.threads.size → joinedB m m.current = false →
-      m.clocks.size = m.threads.size → U G rX (m.recordAt 0 0 (Enc.size Io) .read))
-    (hb : S.b = 0 := by rfl)
+      m.clocks.size = m.threads.size → U G rX (m.recordAt S.b 0 (Enc.size Io) .read))
     (hdec : ∀ bs, bs.size = Enc.size Io → S.ioB bs → Enc.decode bs = pure (⟨⟩ : Io) := by
       exact fun _ hs h => h hs)
     {G G' : ThreadId → γ} {t : ThreadId} {m : Mem} {d : Nat}
     {Q : Io → (ThreadId → γ) → Mem → Nat → Prop}
     (hi : P.inv G' m) (hc : m.current = t) (hg : L.ph (G' t) ≠ .gone)
     (h : ∀ m', m'.current = t → m'.threads = m.threads → P.inv G' m' → Q ⟨⟩ G m' d) :
-    P.WP t (ConcM.liftMem (load Io a sPtr) : ConcM Tgt Io) Q G m d := by
-  have := hF.wp_readIoV S hio (by decide) hdec ha hrest hsh (by rw [hb]; exact hrec) hi hc hg h
-  rwa [show S.ptr = sPtr by rw [StructLo.ptr, hb]; rfl] at this
+    P.WP t (ConcM.liftMem (load Io a S.ptr) : ConcM Tgt Io) Q G m d :=
+  hF.wp_readIoV S hio (by decide) hdec ha hrest hsh hrec hi hc hg h
 
 /-- Zig up to 0.16.0's `bool` (`store i1`, bit 0 defined) as a client struct's `bool` encoding
 (`BoolEnc`, `Mem/Typed.lean`): `boolEncLoose` (premise TRU-07). -/

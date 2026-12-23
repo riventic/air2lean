@@ -61,6 +61,7 @@ def Layout.st (Lo : Layout) : StructLo where
   io := Lo.io
   b := Lo.b
   ioB := Lo.ioB
+  env := Lo.env
   W _ := False
   dec _ := instDecidableFalse
   w_in _ h := h.elim
@@ -113,7 +114,7 @@ structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
   /-- The bytes of `io` and the `Counter`'s full extent, which pins the block (its size and kind)
   in every memory of the protocol (`StructLo.blk_ofG`), and the program's globals, which hold the
   mutex's environment (`gives`). -/
-  rest : (Lo.st.IoRest ⋆ Backdrop Lo.env) rX
+  rest : Lo.st.IoRest rX
 
 variable {Tgt : Type}
 
@@ -133,26 +134,21 @@ variable {Lo} {workOf : Tgt → Option Ptr}
 
 /-- `io`'s part of the rest. -/
 theorem U.ioPart {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) :
-    ∃ rIO, Lo.st.IoRest rIO ∧ ∀ l fc, rIO.heap l = some fc → rX.heap l = some fc := by
-  obtain ⟨rIO, rB, -, rfl, hIO, -⟩ := hu.rest
-  exact ⟨rIO, hIO, fun l fc hl => by simp [FHeap.union_apply, hl]⟩
+    ∃ rIO, Lo.st.IoRest rIO ∧ ∀ l fc, rIO.heap l = some fc → rX.heap l = some fc :=
+  ⟨rX, hu.rest, fun _ _ h => h⟩
 
 /-- The rest has the bytes of `io`. -/
 theorem U.rest_io {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {x : Nat}
-    (hx : x < Lo.io) : rX.heap (Lo.b, x) ≠ none := by
-  obtain ⟨rIO, rB, -, rfl, hIO, -⟩ := hu.rest
-  exact rsum_heap_ne_l (hIO.rest_io (S := Lo.st) hx)
+    (hx : x < Lo.io) : rX.heap (Lo.b, x) ≠ none :=
+  hu.rest.rest_io (S := Lo.st) hx
 
 /-- The `Counter`'s block (the extent in the rest). -/
 theorem U.blk {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} (hu : U Lo G rX m)
-    (hi : (L Lo).Inv G' rX m') : Lo.st.BlkOk m' := by
-  obtain ⟨rIO, rB, -, rfl, hIO, hB⟩ := hu.rest
-  exact StructLo.blk_ofG hi hIO (by simp [hB.1, Ghost.add_unit])
+    (hi : (L Lo).Inv G' rX m') : Lo.st.BlkOk m' :=
+  StructLo.blk_ofG hi hu.rest rfl
 
 /-- **The protocol gives the mutex's environment**, from the globals in its rest. -/
-theorem gives : (proto Lo workOf).Gives Lo.env := by
-  rintro G m ⟨rX, hi, hu⟩
-  exact Backdrop.knows hi hu.rest
+theorem gives : (proto Lo workOf).Gives Lo.env := fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
 
 /-! ## The protocol has the lock -/
 
@@ -427,9 +423,9 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
     rw [hx]; exact intOfBytes_rmw 0
   -- `io` and the extent to the rest
   have hdB : FHeap.Disjoint rIO.heap rB.heap := by
-    obtain ⟨rR, -, -, hh⟩ := ho.part ht
-    rw [upd_self] at hh
-    exact (FHeap.disjoint_union_left.mp (FHeap.disjoint_union_right.mp hh.disj).2).2
+    have := ho.disj_rest ht
+    rw [upd_self] at this
+    exact (FHeap.disjoint_union_left.mp this).2
   have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
   rw [upd_upd] at ho'
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gPre rp) u = G0 u := fun u h => upd_ne _ _ h
@@ -468,7 +464,7 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hC₁.1, by decide⟩, hC₁.2.1, hC₁.2.2⟩
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 (gPre rp) 0).2 = _; rw [upd_self]; rfl,
       fun u hu => ?_⟩⟩, fun e he hr => .inr fun u hu => ?_,
-      ⟨rIO, rB, hdB, rfl, ⟨A, _, hA, by show _ = Lo.io; simp; omega, hIo, hIO⟩, hB⟩⟩
+      .make ⟨A, _, hA, by show _ = Lo.io; simp; omega, hIo, hIO⟩ hB hdB⟩
     · show (upd G0 0 (gPre rp) u).2 = _; rw [hGu u (by unfold ThreadId at *; omega)]; rfl
     · -- every access to `io` happened before `main`, which owned it
       obtain rfl : u = 0 := by rw [h1] at hu; omega
