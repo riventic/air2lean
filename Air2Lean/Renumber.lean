@@ -528,7 +528,7 @@ def topVals : Op → List Val
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .unionTag a | .unionInit _ a => [a]
-  | .tagName a | .errorName a => [a]
+  | .tagName a | .errorName a | .errorsLenLe a => [a]
   | .setUnionTag p tag => [p, tag]
   | .divFloat a b => [a, b]
   | .mulAdd a b c => [a, b, c]

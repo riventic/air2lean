@@ -2013,6 +2013,10 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let _ ← v.asInt w
       pure (.bool (v.named fields))
     | _, _ => stuck
+  -- `cmp_lt(e)_errors_len`: is the code at most the number of the compilation's errors, the last code?
+  | .errorsLenLe a => match errInt? f ((operandTy env a).getD 0), f.errorTable with
+    | some w, some table => do pure (.bool (decide ((← (← operand f env a).asInt w).toNat ≤ table.size)))
+    | _, _ => stuck
   -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
   -- and arrays.
   | .structFieldVal a idx => if structTy f ((operandTy env a).getD 0) then do
@@ -3030,7 +3034,7 @@ def regUse (a : InstId) : Op → Bool
   | .neg x | .abs x | .sqrt x | .floatRound _ x | .floatConv x | .floatFromInt x
   | .intFromFloat _ x => clearOf a x
   | .splat x | .reduce _ x | .arrayToVector x => clearOf a x
-  | .tagName x | .errorName x => clearOf a x
+  | .tagName x | .errorName x | .errorsLenLe x => clearOf a x
   | .select p x y => clearOf a p && clearOf a x && clearOf a y
   | .shuffle x y mask => clearOf a x && y.all (clearOf a) && (mask.toList.flatMap laneVals).all (clearOf a)
   | .call c args => clearOf a c && args.toList.all (clearOf a ·)
@@ -3311,8 +3315,7 @@ def outside? : Op → Option String
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Enums and unions (stage 4).
-  | .tagName .. | .errorName .. => none
-  | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
+  | .tagName .. | .errorName .. | .errorsLenLe .. => none
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
   -- Concurrency (stage 6, `Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "atomics (stage 6)"
@@ -3458,7 +3461,7 @@ def opVals : Op → List Val
   | .isNullPtr _ a | .optPayloadPtr _ a => [a]
   | .isErrPtr _ a | .errPayloadPtr _ a | .errCodePtr a | .tryPtr a _ => [a]
   | .unionTag a | .unionInit _ a => [a]
-  | .tagName a | .errorName a => [a]
+  | .tagName a | .errorName a | .errorsLenLe a => [a]
   | .setUnionTag p tag => [p, tag]
   -- Vectors, and the lane-wise operations that only `evalLanes` reads (each lane is stuck).
   | .splat a | .reduce _ a | .arrayToVector a | .countBits _ a | .permuteBits _ a | .libm _ a => [a]
@@ -3642,6 +3645,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       | .enum enum .. => f.nameBlocks.tags.any (·.1 == enum)
       | _ => false) nameReason)
   | .errorName _ => names (if f.nameBlocks.errors.isEmpty then [nameReason] else [])
+  | .errorsLenLe a => operand a (fun t => (errInt? f t).isSome && f.errorTable.isSome)
+      "an error code without the compilation's error numbering in the export (`Func.errorTable`)"
   -- Optionals in memory (`optInMem`).
   | .isNullPtr _ p => optInMem p fun o => flagged o || ptrOpt f o && (encFor f o).isSome
   | .optPayloadPtr set p =>
@@ -3818,6 +3823,12 @@ theorem valOk_slice {c : Bool} {t : TyId} {v : Value}
 theorem valOk_err {f : Func} {t : TyId} {names : Option (Array String)} {v : Value}
     (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet names)) : v = .errName v.toErr := by
   cases v <;> simp_all [valOkIn, valOk, Value.toErr]
+
+/-- A value of a declared error set is one of the set's errors. -/
+theorem valOk_err_contains {f : Func} {t : TyId} {names : Array String} {v : Value}
+    (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet (some names))) :
+    names.toList.contains v.toErr = true := by
+  cases v <;> simp_all [valOkIn, valOk, Value.toErr, errIn]
 
 /-! ## Programs -/
 

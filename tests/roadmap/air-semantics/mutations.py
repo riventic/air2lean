@@ -387,7 +387,7 @@ SEM = {
     'elem-ptr-item-size-one': one('    | some (size, _), true => do pure (.ptr (← Zig.ptrProject base (·.elem size k)))',
                                   '    | some (_, _), true => do pure (.ptr (← Zig.ptrProject base (·.elem 1 k)))',
                                   'mem.elem.ptr.wide'),
-    'elem-ptr-slice-bounds-dropped': one('      Zig.checkIndex s.len k\n      pure s.ptr', '      pure s.ptr',
+    'elem-ptr-slice-bounds-dropped': one('      checkSliceIndex f t s.len k\n      pure s.ptr', '      pure s.ptr',
                                          'mem.elem.ptr.slice.bounds'),
     'elem-ptr-array-bounds-dropped': one('      checkCount f t k\n      pure q', '      pure q',
                                          'mem.elem.ptr.array.bounds'),
@@ -401,8 +401,15 @@ SEM = {
         'if sentinel then Zig.checkSentinelIndex (BitVec.ofNat 64 n) k else Zig.checkIndex (BitVec.ofNat 64 n) k',
         'if sentinel then Zig.checkIndex (BitVec.ofNat 64 n) k else Zig.checkSentinelIndex (BitVec.ofNat 64 n) k',
         'mem.elem.val.sentinel mem.elem.val.array.bounds'),
-    'slice-elem-bounds-dropped': one('      Zig.checkIndex s.len k\n      loadAs f i.ty (s.ptr.elem size k) align',
+    'slice-elem-bounds-dropped': one('      checkSliceIndex f ((operandTy env sv).getD 0) s.len k\n'
+                                     '      loadAs f i.ty (s.ptr.elem size k) align',
                                      '      loadAs f i.ty (s.ptr.elem size k) align', 'mem.slice.elem.len'),
+    'slice-sentinel-not-an-item': one('  if f.sentinelTy t then Zig.checkSentinelIndex len k else Zig.checkIndex len k',
+                                      '  Zig.checkIndex len k',
+                                      'slice.sentinel.elem slice.sentinel.elem.ptr name.tag.sentinel'),
+    'slice-sentinel-always-an-item': one(
+        '  if f.sentinelTy t then Zig.checkSentinelIndex len k else Zig.checkIndex len k',
+        '  Zig.checkSentinelIndex len k', 'mem.slice.elem.len slice.sentinel.cast.bounds'),
     'slice-len-untyped': one('    if intTy? f i.ty == some (false, 64) then do', '    if true then do',
                              'mem.slice.len.type'),
     'slice-ptr-untyped': one('    if f.plainPtr i.ty then do pure (.ptr (← StateT.lift (sliceOperand f env sv)).1.ptr)',
@@ -731,9 +738,13 @@ SEM = {
                                       '  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome then',
                                       'union.packed.bitcast.to.int union.packed.bitcast.from.int'),
     # Pointer optionals and optionals in memory.
-    'opt-cast-align-unchecked': one('  | some (al, sl), some (b, tl) => b ≤ al && sl == tl\n',
-                                    '  | some (_, sl), some (_, tl) => sl == tl\n',
-                                    'opt.ptr.cast.align'),
+    'opt-cast-align-unchecked': one(
+        '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl\n',
+        '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && (b ≤ al || true) && sl == tl\n',
+        'opt.ptr.cast.align'),
+    'opt-cast-null-to-slice': one(
+        '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl\n',
+        '    (ptrOpt f t || f.plainSlice t) && b ≤ al && sl == tl\n', 'slice.cast.of.opt'),
     'opt-ptr-null-inverted': one('      | .optNone => pure false\n      | .optSome _ => pure true\n',
                                  '      | .optNone => pure true\n      | .optSome _ => pure false\n',
                                  'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
@@ -771,6 +782,34 @@ SEM = {
                                'mem.opterr.set'),
     'cell-error-any-name': one('  | .errorSet names, .errName n => names.all (·.contains n)\n',
                                '  | .errorSet _, .errName _ => true\n', 'mem.errset.cell.type'),
+    # Names: a field's and an error's block, a name's length, a name that is not known.
+    'tag-name-first-block': one('else tagNameIn (first + 1) fields x', 'else tagNameIn first fields x',
+                                'name.tag.later name.tag.len'),
+    'tag-name-unnamed-as-empty': one('  | _, [], _ => throw .illegal\n',
+                                     '  | first, [], _ => pure (.slice (nameSlice first ""))\n', 'name.tag.unnamed'),
+    'name-length-with-sentinel': one('⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩',
+                                     '⟨⟨some b, 0⟩, BitVec.ofNat 64 (name.utf8ByteSize + 1)⟩',
+                                     'name.tag.len name.err.len name.tag.bounds'),
+    'error-name-any-error': one('    if e = name then pure (.slice (nameSlice b name)) else errorNameIn errors e',
+                                '    if e = name || errors.isEmpty then pure (.slice (nameSlice b name)) '
+                                'else errorNameIn errors e', 'name.err.outside'),
+    'error-name-without-block': one('  match v, nameTy f t && !f.nameBlocks.errors.isEmpty with\n'
+                                    '  | .errName e, true => errorNameIn f.nameBlocks.errors.toList e\n',
+                                    '  match v, nameTy f t with\n'
+                                    '  | .errName e, true => errorNameIn (f.nameBlocks.errors.toList ++ [(e, 0)]) e\n',
+                                    'name.err.unassigned'),
+    # Casts of error sets and error unions, and the error numbering.
+    'err-cast-unchecked': one('if errSubset f s t || errIn f t n then pure v else throw .illegal',
+                              'if errSubset f s t || errIn f t n || true then pure v else throw .illegal',
+                              'err.cast.outside err.cast.any.outside'),
+    'err-union-cast-any-errors': one('some (.errorSet (some ys)) => xs == ys\n',
+                                     'some (.errorSet (some ys)) => xs == ys || true\n', 'err.cast.union.other'),
+    'err-code-any-width': one('  | some (false, w) => if w == f.errorSetBits then some w else none\n',
+                              '  | some (false, w) => some w\n', 'err.code.width'),
+    'err-code-len-exclusive': one('.asInt w).toNat ≤ table.size)))', '.asInt w).toNat < table.size)))',
+                                  'err.code.len.last'),
+    'err-of-code-undeclared': one('    if errIn f t n then pure (.errName n) else throw .illegal\n  | _, _ => stuck\n',
+                                  '    pure (.errName n)\n  | _, _ => stuck\n', 'err.of.code.outside'),
     # Vectors: the lanes, the vector arms, vectors in memory and item pointers into them.
     'vec-lanes-reversed': one(
         '      pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))',

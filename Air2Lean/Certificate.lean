@@ -140,6 +140,7 @@ partial def printOp : Op → Option String
   | .isNamedEnum a => some s!"(.isNamedEnum {printVal a})"
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
+  | .errorsLenLe a => some s!"(.errorsLenLe {printVal a})"
   | .«try» v b => return s!"(.try {printVal v} {← printBody b})"
   | .block b => return s!"(.block {← printBody b})"
   | .loop b => return s!"(.loop {← printBody b})"
@@ -492,6 +493,9 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     unless Sem.nameTy f i.ty && !f.nameBlocks.errors.isEmpty &&
         typed (f.types[·]? matches some (.errorSet _)) a do
       throw s!"inst {i.id}: an error name outside the fragment"
+  | .errorsLenLe a =>
+    unless typed (fun t => (Sem.errInt? f t).isSome && f.errorTable.isSome) a do
+      throw s!"inst {i.id}: an error code outside the fragment"
   | .boolAnd a b | .boolOr a b => vals [a, b]
   | .not a => vals [a]
   | .intCast _ a | .trunc a => do intRes; vals [a]
@@ -536,8 +540,8 @@ the interpreter's (`Air2Lean/SemNames.lean`). -/
 def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String × String)) :
     Except String (Array String) := do
   let some ty := f.types[t]? | throw "enumDecls of an unknown type"
-  let .enum n tag exhaustive fields := ty | throw "enumDecls of a type that is no enum"
-  let some (.int s w) := f.types[tag]? | throw s!"the enum {n} without a tag type"
+  let .enum n tagTy exhaustive fields := ty | throw "enumDecls of a type that is no enum"
+  let some (.int s w) := f.types[tagTy]? | throw s!"the enum {n} without a tag type"
   let some e := enumName? n | throw s!"the enum {n} without a quoted name"
   let some (_, lean) := structNames.find? (·.1 == n) | throw s!"the enum {n} without a generated type"
   let E := s!"{ns}.{lean}"
@@ -551,7 +555,9 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
     s!"def {e}.ofBits (x : BitVec {w}) : {e} := " ++
       fact s!"({E}.{hn "ofInt?"} (Zig.val {bool s} x)).getD default" "⟨x⟩",
     s!"theorem {e}.ofBits_bits (v : {e}) : {e}.ofBits ({e}.bits v) = v := by {fact "cases v <;> rfl" "rfl"}",
-    s!"theorem {e}.inv \{v : Value} (h : (valOk {printTy (.int s w)} v && valOk {printTy ty} v) = true) :",
+    -- For every id `tag` of the tag type: each function has its own type table.
+    s!"theorem {e}.inv \{tag : TyId} \{v : Value}",
+    s!"    (h : (valOk {printTy (.int s w)} v && valOk (.enum {str n} tag {bool exhaustive} #{fieldsL}) v) = true) :",
     s!"    v = .int {bool s} {w} ({e}.bits ({e}.ofBits (v.toBV {w}))) := " ++
       fact "valOk_enum _ _ (by decide) h" "valOk_openEnum _ _ (fun _ => rfl) h",
     s!"theorem {e}.named (v : {e}) :",
@@ -580,6 +586,12 @@ def errorNameDecls (f : Func) (ns : String) : Array String :=
     else s!"by\n  simp only [errorNameIn, {ns}.errorNameOf, Cert.map_ite, Cert.map_throw, map_pure]\n  rfl",
     "attribute [local air_sem] errorName", ""]
 
+/-- The parameters of a declared error set (not `anyerror`), each with the set's errors. -/
+def declaredErrs (f : Func) : Array (Nat × Array String) :=
+  f.params.zipIdx.filterMap fun (p, i) => match f.types[p]? with
+    | some (.errorSet (some names)) => some (i, names)
+    | _ => none
+
 /-- The local reason a function is outside the fragment, or its non-panic callees. -/
 def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for p in f.params do
@@ -590,6 +602,8 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
       -- `Sem.ArgsView`: no argument but the slices is a pointer.
       if f.params.any f.plainPtr then
         throw "a function with a slice parameter and a pointer parameter"
+      unless (declaredErrs f).isEmpty do
+        throw "a function with a slice parameter and a parameter of a declared error set"
       -- The view runs only where the function reads memory through its viewed slices (`roBody`).
       -- `fragment` checks the slices that a call passes on (`viewCall`), once the callees are known.
       let keys := views.map (·.arg)
@@ -645,6 +659,8 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := insts.any (·.op matches .loop _)
   if allocs.isEmpty && !hasLoop then return
+  -- The loop lemmas do not have the hypotheses `Sig.errNames`.
+  if hasLoop && !(declaredErrs f).isEmpty then throw "a loop in a function with a parameter of a declared error set"
   if sh.other then throw "a dispatch loop or a raw return"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
@@ -765,6 +781,8 @@ def fragment (program : Program)
           throw s!"calls `{missing}`, which is outside the fragment"
         if isView f memFuncs then
           discard <| viewCallsOf funcs f
+          if let some e := cs.find? fun c => funcs.any fun g => g.name == c && !(declaredErrs g).isEmpty then
+            throw s!"a function with a slice parameter that calls `{e}`, which has a parameter of a declared error set"
         else if let some v := cs.find? fun c => funcs.any fun g => g.name == c && isView g memFuncs then
           throw s!"calls `{v}`, whose slice parameter is certified at the call boundary only"
       match reason with
@@ -928,16 +946,25 @@ private def compiledGroupFor (groups : Array CompiledGroup) (ns : String)
 structure Sig where
   ret : Scalar
   ps : Array (Nat × Scalar)
+  /-- The arguments `p<i>`, then the hypotheses `e<i>` (`declaredErrs`). -/
   binders : String
   encArgs : String
   argNames : String
+  /-- The names of the hypotheses `e<i>`: an argument of a declared error set is one of its errors.
+  The Lean type `Zig.ErrName` does not say so, and the semantics gives another error no meaning. -/
+  errNames : List String
+
+/-- The names `errNames` as further arguments of a theorem with `binders`. -/
+def Sig.errArgs (s : Sig) : String := String.join (s.errNames.map (" " ++ ·))
 
 def sig (f : Func) : Sig :=
   let blank : Scalar := { lean := "", enc := fun _ => "", dec := fun _ => "", decVar := fun _ => "" }
   let ret := (retScalar? f f.ret).getD blank
   let ps := f.params.mapIdx fun i p => (i, (scalar? f p).getD ret)
-  { ret, ps,
-    binders := " ".intercalate (ps.toList.map fun (i, s) => s!"(p{i} : {s.lean})"),
+  let errs := (declaredErrs f).toList
+  { ret, ps, errNames := errs.map fun (i, _) => s!"e{i}",
+    binders := " ".intercalate (ps.toList.map (fun (i, s) => s!"(p{i} : {s.lean})") ++
+      errs.map fun (i, names) => s!"(e{i} : List.contains {list str names} p{i} = true)"),
     encArgs := ", ".intercalate (ps.toList.map fun (i, s) => s.enc s!"p{i}"),
     argNames := " ".intercalate (ps.toList.map fun (i, _) => s!"p{i}") }
 
@@ -952,6 +979,8 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
   for (p, i) in f.params.zipIdx do
     let some sc := scalar? f p | continue
     out := out ++ #[s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := h{i}", s!"{indent}rw [{sc.inv s!"h{i}"}]"]
+  for (i, _) in declaredErrs f do
+    out := out.push s!"{indent}have e{i} := valOk_err_contains h{i} rfl"
   out
 
 /-- How the certificate runs a function: in `Zig.MemM` (the generated code runs over the same
@@ -1999,6 +2028,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} :=\n  congrArg _root_.Air2Lean.TickPolicy.entry {read}",
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} :=\n  congrArg _root_.Air2Lean.TickPolicy.frame {read}\n"]
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
+  -- The semantics has the error numbering itself, the generated code its definition.
+  if (errorTableOf funcs).isSome then
+    lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
   if errorNames then if let some f := frag[0]? then lines := lines ++ errorNameDecls f ns
   -- Functions with a viewed slice parameter, and the program of the others.
   let views := frag.filter (isView · memFuncs)
@@ -2042,7 +2074,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let calleeLemmas := reductionLemmasOf f
     let simpSet := ", ".intercalate
       ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
-        calleeLemmas ++ (if calls then ["gen"] else []))
+        calleeLemmas ++ s.errNames ++ (if calls then ["gen"] else []))
     let what := if calls then ", with the generated program answering its calls,"
       else " (under any call oracle)"
     let stmt := #[
@@ -2050,7 +2082,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem {d}_step {callBinder}{s.binders} (m : Zig.Mem) :",
       s!"    (execFunc program {oracle} {airName f} [{s.encArgs}]).run m =",
       s!"      {genRes f s.argNames} := by",
-      s!"  conv => rhs; rw [{genName f}]"]
+      s!"  conv => rhs; rw [{genName f}]"] ++
+      -- The normal form of the test in `argsOk`.
+      if s.errNames.isEmpty then #[] else
+        #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"]
     let sh := (shapes.find? (·.1 == f.name)).map (·.2) |>.getD default
     if (allInsts f.body).any (·.op matches .loop _) then
       let (loopLines, stepProof) ← loopCert f sh ns (genName f) (airName f) d calls calleeLemmas
@@ -2063,7 +2098,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program gen {airName f} args = gen {str f.name} args := by"] ++
       invertArgs f (airName f) "  "
-    let stepArgs := " ".intercalate (s.ps.toList.map fun (i, sc) => sc.decVar i)
+    let stepArgs := " ".intercalate (s.ps.toList.map (fun (i, sc) => sc.decVar i) ++ s.errNames)
     let fix := fix ++ #["  funext m",
       s!"  show (execFunc program gen {airName f} _).run m = (gen _ _).run m",
       s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs}]",
@@ -2090,18 +2125,19 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"    (runOn program table {str f.name} [{s.encArgs}]).run m =",
       s!"      {genRes f s.argNames} := by",
       s!"  rw [runOn_of_lookup (by decide) lookup_{d}]",
-      s!"  exact {d}_step _ {s.argNames} m", "",
+      s!"  exact {d}_step _ {s.argNames}{s.errArgs} m", "",
       s!"theorem {d}_complete {s.binders} (m : Zig.Mem) :",
       s!"    Lean.Order.PartialOrder.rel ({genRes f s.argNames})",
       s!"      ((runOn program table {str f.name} [{s.encArgs}]).run m) :=",
-      s!"  rel_of_eq ({d}_run {s.argNames} m).symm", ""]
+      s!"  rel_of_eq ({d}_run {s.argNames}{s.errArgs} m).symm", ""]
   -- Soundness is independent of the generated induction grouping.
   for f in frag.filter calling do
     let d := declOf f.name
     let s := sig f
     lines := lines ++ #[
       s!"/-- `{f.name}`: every terminating AIR run is the generated definition's. -/",
-      s!"theorem {d}_sound {s.binders} (m : Zig.Mem) :",
+      -- `run_le_gen` is over all arguments: no hypothesis.
+      s!"theorem {d}_sound {" ".intercalate (s.ps.toList.map fun (i, sc) => s!"(p{i} : {sc.lean})")} (m : Zig.Mem) :",
       s!"    Lean.Order.PartialOrder.rel ((runOn program table {str f.name} [{s.encArgs}]).run m)",
       s!"      ({genRes f s.argNames}) := by",
       s!"  have h : Lean.Order.PartialOrder.rel ((runOn program table {str f.name} [{s.encArgs}]).run m)",
@@ -2114,7 +2150,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       fixed := Array.replicate emitted.params.size none }
   let mut complete : Array (CompleteDecl × String × String) := #[]
   let declarations := parts.declGroups.flatMap (·.members)
-  for f in frag.filter (!calling ·) do
+  -- A completeness proof uses its callees' theorems at arbitrary arguments, so a callee with
+  -- hypotheses (`Sig.errNames`) is not in `complete`.
+  for f in frag.filter fun f => !calling f && (declaredErrs f).isEmpty do
     let some emitted := declarations.find? (·.id == .function f.name)
       | throw s!"certified function has no actual emitted declaration: {f.name}"
     let decl ← completeDecl frag shapes ns emitted (ordinary emitted)
@@ -2135,11 +2173,11 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let externals := (members.flatMap (·.emitted.refs)).filter (!ids.contains ·)
     -- Keep the existing unsupported memory/source-arity/callee boundaries. Capture count is
     -- not a new bound: helper admissibility uses the generic application rule above.
-    if members.any (fun m => m.source.params.size > 4 || isMem m.source) ||
+    if members.any (fun m => m.source.params.size > 4 || isMem m.source || !(declaredErrs m.source).isEmpty) ||
         !externals.all (fun id => complete.any (fun (decl, _, _) => decl.emitted.id == id)) then
       for member in members do
         if member.loop.isNone && calling member.source then
-          lines := lines.push s!"-- `{member.source.name}`: no completeness theorem (arity, memory or callee outside this generator's scheme)."
+          lines := lines.push s!"-- `{member.source.name}`: no completeness theorem (arity, memory, declared error set or callee outside this generator's scheme)."
       continue
     for target in members do
       if target.loop.isNone && !calling target.source then continue

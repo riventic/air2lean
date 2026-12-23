@@ -4331,6 +4331,14 @@
           "anchor": "stuckOn \"call.arg.type\""
         },
         {
+          "path": "tests/roadmap/air-semantics/SemArms.lean",
+          "anchor": "stuckOn \"name.tag.unassigned\""
+        },
+        {
+          "path": "tests/roadmap/air-semantics/SemArms.lean",
+          "anchor": "stuckOn \"err.cast.union.other\""
+        },
+        {
           "path": "tests/roadmap/air-semantics/ViewGlobals.lean",
           "anchor": "\"view.global.var.records\""
         }
@@ -5047,6 +5055,19 @@
         {"name": "opt-err-null-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "opt-err-set-flagged", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-error-any-name", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-sentinel-not-an-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "slice-sentinel-always-an-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "opt-cast-null-to-slice", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "tag-name-first-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "tag-name-unnamed-as-empty", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "name-length-with-sentinel", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "error-name-any-error", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "error-name-without-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-cast-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-union-cast-any-errors", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-code-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "err-code-len-exclusive", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-of-code-undeclared","path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-unnamed-tag", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-one-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bool-load-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
