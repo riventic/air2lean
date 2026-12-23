@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # L04 pointer-try lifetimes and native runs (README.md). Lake builds the library TryLifetimes
 # (tests/roadmap/lakefile.toml; scripts/fixtures.py, run it under scripts/build-guard.py).
-#   check.sh [--check]          translate air/<version>/ and air-payloads/<version>/ (0.14.1,
+#   check.sh [--check]          translate air/<version>/, air-heap/<version>/ (with the translated
+#                               allocator, open at its vtable) and air-payloads/<version>/ (0.14.1,
 #                               0.15.2, 0.16.0, 0.17.1), compare with TryLifetimes/<version>/
-#                               Gen.lean and PayloadsGen.lean, check that each version's
-#                               Lifetimes.lean and Payloads.lean are the 0.17.1 ones with the
-#                               version renamed, build the library, audit the axioms and run each
-#                               version's `main`s (kernel-checked sequential theorems, 32 scheduler
-#                               oracles; the payload-shape runtime cases), then build each mutant
-#                               of mutations.py and require its module to fail
+#                               Gen.lean, HeapGen.lean and PayloadsGen.lean, check that each
+#                               version's proof modules are the 0.17.1 ones with the version
+#                               renamed, that without its error numbering the heap export is
+#                               rejected, build the library, audit the axioms and run each
+#                               version's `main`s (32 scheduler oracles; the payload-shape runtime
+#                               cases), then build each mutant of mutations.py and require its
+#                               module to fail
 #   check.sh --native VERSION   with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE): the tests of
 #                               try_pointers.zig, try_aliases.zig, try_lifetimes.zig and
 #                               try_payloads.zig for x86_64-linux-musl, ReleaseSafe and Debug, in
@@ -60,15 +62,42 @@ for v in "${versions[@]}"; do
   "$translator" "$dir/air-payloads/$v" -o "$work/$t.payloads.lean" \
     --namespace "TryLifetimes.$t.Payloads" --prefix try_payloads.
   cmp "$work/$t.payloads.lean" "$dir/TryLifetimes/$t/PayloadsGen.lean"
+  heap=(--namespace "TryLifetimes.$t.Heap" --prefix try_lifetimes. --profile abi64-le-v1
+    --model-registry tests/roadmap/interfaces/registry-alloc.json --allocator-model translated)
+  "$translator" "$dir/air-heap/$v" -o "$work/$t.heap.lean" "${heap[@]}"
+  cmp "$work/$t.heap.lean" "$dir/TryLifetimes/$t/HeapGen.lean"
+  # `create` and `destroy` view the union as bytes, whose codes only the numbering gives.
+  cp -R "$dir/air-heap/$v" "$work/$t.unnumbered"
+  rm "$work/$t.unnumbered/error-table.air2lean"
+  if "$translator" "$work/$t.unnumbered" -o "$work/$t.unnumbered.lean" "${heap[@]}" \
+      > "$work/$t.unnumbered.log" 2>&1; then
+    echo "$v: a heap error union was translated without the error numbering" >&2; exit 1
+  fi
+  grep -q 'a pointer cast exposing symbolic error storage .* requires finalized error ordinals' \
+    "$work/$t.unnumbered.log" || { cat "$work/$t.unnumbered.log" >&2; exit 1; }
   # Every version's modules state the same theorems: the 0.17.1 ones, the version renamed.
-  for primary in Lifetimes Payloads; do
+  for primary in Lifetimes Payloads HeapUnion; do
     [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$dir/TryLifetimes/V0_17_1/$primary.lean" --subst "V0_17_1=$t"
   done
-  modules+=("TryLifetimes.$t.Lifetimes" "TryLifetimes.$t.Payloads")
+  modules+=("TryLifetimes.$t.Lifetimes" "TryLifetimes.$t.Payloads"
+    "TryLifetimes.$t.HeapUnion")
   mains+=("TryLifetimes.$t.Lifetimes:TryLifetimes.$t.Lifetimes.main"
     "TryLifetimes.$t.Payloads:TryLifetimes.$t.PayloadRules.main")
   theorems+=(--declaration "TryLifetimes.$t.Lifetimes.readDangling_illegal"
+    --declaration "TryLifetimes.$t.Lifetimes.concurrentWrites_every"
+    --declaration "TryLifetimes.$t.Lifetimes.concurrentReads_ok_every"
+    --declaration "TryLifetimes.$t.Lifetimes.concurrentReads_error_every"
+    --declaration "TryLifetimes.$t.Lifetimes.racingAliases_rejected"
+    --declaration "TryLifetimes.$t.Lifetimes.concurrent_complete"
+    --declaration "TryLifetimes.$t.HeapUnion.freeOnError_spec"
+    --declaration "TryLifetimes.$t.HeapUnion.danglingPayload_spec"
+    --declaration "TryLifetimes.$t.PayloadRules.unionPayloadByte_owned"
+    --declaration "TryLifetimes.$t.PayloadRules.unionPayloadByte_native"
+    --declaration "TryLifetimes.$t.PayloadRules.unionPayloadByte_error"
+    --declaration "TryLifetimes.$t.PayloadRules.unionClearCode_native"
+    --declaration "TryLifetimes.$t.PayloadRules.unionCodeByte_native"
+    --declaration "TryLifetimes.$t.PayloadRules.unionCodeByte_error"
     --declaration "TryLifetimes.$t.PayloadRules.cleanup64_owned"
     --declaration "TryLifetimes.$t.PayloadRules.resetOnErrorPair_owned"
     --declaration "TryLifetimes.$t.PayloadRules.payloadBytes32_owned"
@@ -82,8 +111,7 @@ python3 -B scripts/fixtures.py build TryLifetimes
 # Compiled and audited (axioms, sorry, kernel replay), not only run: they are indexed (F2).
 python3 -B scripts/fixtures.py audit "${modules[@]}" "${theorems[@]}"
 python3 -B scripts/fixtures.py run "$work/out" "${mains[@]}"
-# Mutants of the payload at another element type (mutations.py): each translation builds, and
-# the kernel-checked native values of Payloads.lean fail on it (Payloads.lean alone).
+# Mutants (mutations.py): each translation builds, and only the module over it fails.
 python3 -B "$dir/mutations.py" --self-test
 mapfile -t mutants < <(python3 -B "$dir/mutations.py" generate "$work/mutants")
 [ "${#mutants[@]}" -gt 0 ] || { echo 'mutations.py generated no mutant' >&2; exit 1; }

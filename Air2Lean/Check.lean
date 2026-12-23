@@ -2423,7 +2423,15 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
           if sourceCap != targetCap ||
               hasErrorStorage cx.types source != hasErrorStorage cx.types target ||
               ((sourceCap || targetCap) && !sameTyUpToIds cx.types cx.layouts source target) then
-            cx.fail line "a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized error ordinals and is outside the finite error-storage fragment"
+            -- The bytes behind the pointer are the compilation's error codes. With the numbering
+            -- final (`error-table.air2lean`) the cast is a cast of storage like any other
+            -- (`Allocator.create`/`destroy` of an `E!T`, L04): it changes no byte, and an access
+            -- through it decodes foreign bytes as after a round trip through an opaque pointer
+            -- (above): `.unspecified`, never a value (`ZigLean/Mem/ForeignBytes.lean`).
+            if cx.errorTable.isNone then
+              cx.fail line "a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized error ordinals, which the AIR export lacks (`error-table.air2lean`, written by the patched compiler after analysis; docs/air-json.md §Error table)"
+            checkErrorTable cx.fnName cx.errorTable cx.errBits
+              "a pointer cast exposing symbolic error storage"
       | none, some target =>
         unless castCapability target == some false do
           cx.fail line "recovering a symbolic error pointer from an integer value needs unsupported storage provenance"

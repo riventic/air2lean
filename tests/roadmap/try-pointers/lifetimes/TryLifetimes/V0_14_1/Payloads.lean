@@ -340,6 +340,52 @@ theorem payloadHalves64_error :
       some (.ok (.error "Bad", .error "Bad")) := by
   decide +kernel
 
+/-! ## The whole union at another element type (`unionPayloadByte`, `unionClearCode`)
+
+The cast that `Allocator.create` and `destroy` make (`*Failure!u8` as `*[4]u8`), which the
+translator admits over the compilation's error numbering. The model reads a byte of an error's code
+as `.unspecified` (`unionCodeByte_error`): native code reads a byte of the number, which only the
+numbering gives. Every other value is the native one: bytes of the payload, the code 0 of a payload,
+and a union whose code bytes were cleared. -/
+
+/-- The payload byte written through the bytes of the whole union, on every owned `.ok` union. -/
+theorem unionPayloadByte_owned (p : Ptr) (x y : BitVec 8) :
+    FTotalTriple (up (pts p 2 (.ok x : Except ErrName (BitVec 8)))) (unionPayloadByte p y)
+      (fun r => ⟪r = .ok y⟫ ⋆ up (pts p 2 (.ok y : Except ErrName (BitVec 8)))) := by
+  -- byte 2 of the union is its payload pointer
+  have e : (fun q : Ptr => q.elem 1 (2 : BitVec 64)) = errPayloadPtr (BitVec 8) := rfl
+  unfold unionPayloadByte; rw [e]; fsym
+
+/-- The payload's byte 2 written: the union holds it. -/
+theorem unionPayloadByte_native :
+    value (aliased 2 unionPayloadByte (.ok (7 : BitVec 8)) (0xaa : BitVec 8)) =
+      some (.ok (.ok 0xaa, .ok 0xaa)) := by
+  decide +kernel
+
+/-- An error union's payload bytes are no part of its error. -/
+theorem unionPayloadByte_error :
+    value (aliased 2 unionPayloadByte (.error "Bad" : Except ErrName (BitVec 8)) (0xaa : BitVec 8)) =
+      some (.ok (.error "Bad", .error "Bad")) := by
+  decide +kernel
+
+/-- An error union whose code bytes are zeroed is a payload. -/
+theorem unionClearCode_native :
+    value (aliased 2 unionClearCode (.error "Bad" : Except ErrName (BitVec 8)) (0x5c : BitVec 8)) =
+      some (.ok (.ok 0x5c, .ok 0x5c)) := by
+  decide +kernel
+
+/-- The code byte of a payload is 0. -/
+theorem unionCodeByte_native :
+    value (do unionCodeByte (← cell 2 (.ok (7 : BitVec 8)))) = some (.ok 0) := by
+  decide +kernel
+
+/-- The code byte of an error is no value: `.unspecified`, which no proof can discharge
+(`Error.nativeStops`), where native code reads a byte of the error's number. -/
+theorem unionCodeByte_error :
+    value (do unionCodeByte (← cell 2 (.error "Bad" : Except ErrName (BitVec 8)))) =
+      some (.error .unspecified) := by
+  decide +kernel
+
 def main : IO Unit := do
   let (x16, y16) : BitVec 16 × BitVec 16 := (0x0102, 0xa1b2)
   let (x32, y32) : BitVec 32 × BitVec 32 := (0x01020304, 0xa1b2c3d4)

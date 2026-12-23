@@ -712,6 +712,21 @@
           "name": "payload-write-into-error-code",
           "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
           "category": "layout"
+        },
+        {
+          "name": "union-code-not-cleared",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "heap-union-cleanup-dropped",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "concurrent-writes-one-union",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "other"
         }
       ]
     },
