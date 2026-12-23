@@ -80,7 +80,7 @@ def mutants(gen: str) -> dict[str, tuple[str, str]]:
     inc, swap, loc = call("incm"), call("swapm"), call("incLocal")
     t, s = inc.group(1), swap.group(1)
     a, b = swap.group(3).split()
-    guard = "    Zig.Asm.guard [(p0, 4), (p1, 4)]\n"
+    guard = f"    let _i{s[1:]} ← Zig.Asm.guard [(p0, 4), (p1, 4)]\n"
     return {
         "store_wrong_location": (alter(gen, "incm", f"4 p0 {t}\n", f"4 (p0.add 4) {t}\n"), "incm"),
         "rw_read_dropped": (alter(gen, "incm", inc.group(0), inc.group(0).replace(
@@ -90,7 +90,7 @@ def mutants(gen: str) -> dict[str, tuple[str, str]]:
         "rw_order": (alter(gen, "swapm", f" {a} {b}\n", f" {b} {a}\n"), "swapm"),
         "guard_dropped": (alter(gen, "swapm", guard, ""), "swapm-alias"),
         "local_store_dropped": (alter(gen, "incLocal",
-                                      f"    modify (fun s => {{ s with local1 := {loc.group(1)} }})\n", ""),
+                                      f"    let _i{loc.group(1)[1:]} ← modify (fun s => {{ s with local1 := {loc.group(1)} }})\n", ""),
                                 "incLocal"),
     }
 

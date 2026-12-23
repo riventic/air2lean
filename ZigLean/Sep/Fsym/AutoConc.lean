@@ -150,6 +150,7 @@ attribute [fsym_norm] optPtrAddr_some optPtrAddr_none optPtrEqAddr_none_none opt
   optPtrEqAddr_some_none optPtrEqAddr_some_some
 attribute [fsym_arith] Zig.subWrap Zig.addWrap Zig.mulWrap BitVec.sub_self
 attribute [fsym_norm] Option.isSome_some Option.isSome_none Option.isNone_some Option.isNone_none
+  Option.map_some Option.map_none
 
 /-! ## Partial rules in `FLogic.partial` -/
 

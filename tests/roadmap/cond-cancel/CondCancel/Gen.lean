@@ -174,7 +174,7 @@ def Io_Condition_signal.loop11 (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.CM Tgt Io_Cond
             | e => pure e))
         | e => pure e) : Zig.CM Tgt Io_Condition_signalLocals Io_Condition_signalExit) with
       | .br19 v19 => (do
-        modify (fun s => { s with prev_state := v19 })
+        let _i46 ← modify (fun s => { s with prev_state := v19 })
         pure .br12)
       | e => pure e)
     else (do
@@ -193,7 +193,7 @@ def Io_Condition_signal (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := d
       let i7 ← Zig.atomicLoadAsC (Io_Condition_State) Zig.AtomicOrder.relaxed 4 i6
       pure (.br5 i7)) : Zig.CM Tgt Io_Condition_signalLocals Io_Condition_signalExit) with
     | .br5 v5 => (do
-      modify (fun s => { s with prev_state := v5 })
+      let _i9 ← modify (fun s => { s with prev_state := v5 })
       match ← ((do
         Zig.loop (Io_Condition_signal.loop11 p0 p1) Io_Condition_signal.again11) : Zig.CM Tgt Io_Condition_signalLocals Io_Condition_signalExit) with
       | .br10 => (do
@@ -218,7 +218,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -250,7 +250,7 @@ def Io_Mutex_unlock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := do
       match ← ((do
         match v3 with
         | .unlocked => (do
-          throw .unreachable)
+          throw (.site Io_Mutex_unlockLocals 11 .unreachable))
         | .locked_once => (do
           pure .br7)
         | .contended => (do
@@ -411,7 +411,7 @@ def Io_Condition_waitInner.loop56 (p0 : Zig.Ptr) (p1 : Zig.Io) (p2 : Zig.Ptr) : 
             pure (.ret (.ok () : Except Zig.ErrName (Unit)))))
         | e => pure e) : Zig.CM Tgt Io_Condition_waitInnerLocals Io_Condition_waitInnerExit) with
       | .br62 v62 => (do
-        modify (fun s => { s with prev_state := v62 })
+        let _i82 ← modify (fun s => { s with prev_state := v62 })
         pure .br57)
       | e => pure e)
     else (do
@@ -446,7 +446,7 @@ def Io_Condition_waitInner.loop23 (p0 : Zig.Ptr) (p1 : Zig.Io) (p2 : Zig.Ptr) (p
         let i43 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i42
         pure (.br41 i43)) : Zig.CM Tgt Io_Condition_waitInnerLocals Io_Condition_waitInnerExit) with
       | .br41 v41 => (do
-        modify (fun s => { s with epoch := v41 })
+        let _i45 ← modify (fun s => { s with epoch := v41 })
         match ← ((do
           let i48 ← pure p0
           let i49 ← pure (i48)
@@ -455,7 +455,7 @@ def Io_Condition_waitInner.loop23 (p0 : Zig.Ptr) (p1 : Zig.Io) (p2 : Zig.Ptr) (p
             let i52 ← Zig.atomicLoadAsC (Io_Condition_State) Zig.AtomicOrder.relaxed 4 i51
             pure (.br50 i52)) : Zig.CM Tgt Io_Condition_waitInnerLocals Io_Condition_waitInnerExit) with
           | .br50 v50 => (do
-            modify (fun s => { s with prev_state := v50 })
+            let _i54 ← modify (fun s => { s with prev_state := v50 })
             match ← ((do
               Zig.loop (Io_Condition_waitInner.loop56 p0 p1 p2) Io_Condition_waitInner.again56) : Zig.CM Tgt Io_Condition_waitInnerLocals Io_Condition_waitInnerExit) with
             | .br55 => (do
@@ -503,7 +503,7 @@ def Io_Condition_waitInner (p0 : Zig.Ptr) (p1 : Zig.Io) (p2 : Zig.Ptr) (p3 : Boo
       let i9 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i8
       pure (.br7 i9)) : Zig.CM Tgt Io_Condition_waitInnerLocals Io_Condition_waitInnerExit) with
     | .br7 v7 => (do
-      modify (fun s => { s with epoch := v7 })
+      let _i11 ← modify (fun s => { s with epoch := v7 })
       match ← ((do
         let i13 ← pure p0
         match ← ((do
@@ -568,9 +568,9 @@ def Io_Condition_waitUncancelable (p0 : Zig.Ptr) (p1 : Zig.Io) (p2 : Zig.Ptr) : 
         let i8 ← Zig.callRC (Zig.unwrapErr i3)
         if i8 == "Canceled" then (do
           let _i12 ← pure (i8)
-          throw .panic)
+          throw (.site Io_Condition_waitUncancelableLocals 13 .panic))
         else (do
-          throw .panic))) : Zig.CM Tgt Io_Condition_waitUncancelableLocals Io_Condition_waitUncancelableExit) with
+          throw (.site Io_Condition_waitUncancelableLocals 10 .panic)))) : Zig.CM Tgt Io_Condition_waitUncancelableLocals Io_Condition_waitUncancelableExit) with
     | .br5 => (do
       pure .ret)
     | e => pure e) : Zig.CM Tgt Io_Condition_waitUncancelableLocals Io_Condition_waitUncancelableExit).run' (default : Io_Condition_waitUncancelableLocals)
@@ -708,15 +708,15 @@ def cancelThenWait (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)
   let e ← ((do
     let i1 ← pure (← get).s
     let i2 ← pure i1
-    Zig.store (α := Zig.Io) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Io) 8 i2 p0
     let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
-    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i5 ← Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
-    Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
+    let _i7 ← Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
     let i8 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
-    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i8 false)
+    let _i9 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i8 false)
     let i10 ← pure (← get).g
-    Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
+    let _i11 ← Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
     let i12 ← pure (i1)
     let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOnce i12)
     match i13 with
@@ -755,7 +755,7 @@ def cancelThenWait (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)
           let i41 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
           let _i42 ← Zig.callC (Io_Mutex_lockUncancelable i41 p0)
           let i43 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
-          (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i43 true)
+          let _i44 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i43 true)
           let i45 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
           let _i46 ← Zig.callC (Io_Mutex_unlock i45 p0)
           let i47 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
@@ -854,15 +854,15 @@ def cancelWhileSignaled (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVe
   let e ← ((do
     let i1 ← pure (← get).s
     let i2 ← pure i1
-    Zig.store (α := Zig.Io) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Io) 8 i2 p0
     let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
-    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i5 ← Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
-    Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
+    let _i7 ← Zig.store (α := Io_Condition) 4 i6 ({ state := ({ raw := (Zig.Packed.ofBits (0 : BitVec 32) : Io_Condition_State) } : atomic_Value_Io_Condition_State), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Io_Condition)
     let i8 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
-    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i8 false)
+    let _i9 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i8 false)
     let i10 ← pure (← get).g
-    Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
+    let _i11 ← Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
     let i12 ← pure (i1)
     let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOrQuit i12)
     match i13 with

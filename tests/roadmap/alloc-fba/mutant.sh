@@ -46,14 +46,14 @@ fail = ("            if i55 then (do\n"
 # proof module that fails for it)
 edits = {
     "fba-alloc-end-index-kept":
-        ("heap_FixedBufferAllocator_alloc", "          Zig.store (α := BitVec 64) 8 i41 i30\n", "",
+        ("heap_FixedBufferAllocator_alloc", "          let _i42 ← Zig.store (α := BitVec 64) 8 i41 i30\n", "",
          "Full"),
     "fba-resize-failure-moves-end-index":
         ("heap_FixedBufferAllocator_resize", fail,
          fail.replace("              pure", "              Zig.store (α := BitVec 64) 8 i47 i49\n              pure"),
          "Full"),
     "fba-resize-grow-keeps-end-index":
-        ("heap_FixedBufferAllocator_resize", "            Zig.store (α := BitVec 64) 8 i59 i61\n", "",
+        ("heap_FixedBufferAllocator_resize", "            let _i62 ← Zig.store (α := BitVec 64) 8 i59 i61\n", "",
          "Full"),
     "fba-remap-failure-returns-pointer":
         ("heap_FixedBufferAllocator_remap", "pure (.br8 none)", "pure (.br8 (some ((← get).local5).ptr))",
@@ -95,7 +95,7 @@ import sys
 src, dst = sys.argv[1], sys.argv[2]
 text = open(src).read()
 start = text.index("def heap_FixedBufferAllocator_alloc ")
-store = "          Zig.store (α := BitVec 32) 4 i41 i30\n"
+store = "          let _i42 ← Zig.store (α := BitVec 32) 4 i41 i30\n"
 at = text.index(store, start)
 assert at < text.index("\ndef ", start + 1), "the end_index store is not in alloc"
 open(dst, "w").write(text[:at] + text[at + len(store):])

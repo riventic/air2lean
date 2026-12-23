@@ -3986,7 +3986,7 @@
         },
         {
           "path": "tests/roadmap/residual-sites/Sites.lean",
-          "anchor": "-- a unit command: the translator does not name it (yet), so no instruction, also not the"
+          "anchor": "-- a unit command without a generated name (hand-written): no instruction, also not the"
         }
       ],
       "mutants": [

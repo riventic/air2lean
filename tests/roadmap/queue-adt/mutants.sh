@@ -94,7 +94,7 @@ echo "queue-adt mutant: pushall-capacity-premise-dropped rejected (pushAll's ste
 # 4. pop of the shifting array without its moves
 mkdir -p "$work/shift/QueueAdt"
 mutate "$here/QueueAdt/Gen.lean" Shift_pop.loop22 \
-  $'          Zig.store (α := BitVec 16) 2 i42 i53\n' '' "$work/shift/QueueAdt/Gen.lean"
+  $'          let _i54 ← Zig.store (α := BitVec 16) 2 i42 i53\n' '' "$work/shift/QueueAdt/Gen.lean"
 cp "$here/QueueAdt/Inv.lean" "$here/QueueAdt/Moved.lean" "$here/QueueAdt/Shift.lean" "$work/shift/QueueAdt/"
 python3 -B scripts/fixtures.py mutant "shift-pop-no-move" --src "$work/shift" --fails QueueAdt.Shift
 echo "queue-adt mutant: shift-pop-no-move rejected (the shifting array's pop_spec fails for a pop that moves no cell)"

@@ -106,7 +106,7 @@ MUTANTS = {
                            "Proofs.Threadsync.ThreadMutex", ["Proofs.Threadsync.Futex"],
                            ["mutexCode"]),
     "darwin-wake-wrong-op": ("Thread_Futex_DarwinImpl_wake",
-                             r"^ *modify \(fun s => \{ s with local2 := \{ s\.local2 with op := "
+                             r"^ *let _i\d+ ← modify \(fun s => \{ s with local2 := \{ s\.local2 with op := "
                              r"c_darwin_UL_Op\.COMPARE_AND_WAIT \} \}\)\n",
                              lambda line: line.replace("COMPARE_AND_WAIT", "UNFAIR_LOCK"),
                              "Proofs.Threadsync.FutexCases", [], ["Futex.wakeCode"]),

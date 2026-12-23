@@ -52,7 +52,7 @@ EOF
 # 1. Direct's put without the flag
 mkdir -p "$work/flag/MapAdt"
 mutate "$here/MapAdt/Gen.lean" Direct_put \
-  $'          Zig.store (α := Bool) 1 i32 true\n' '' "$work/flag/MapAdt/Gen.lean"
+  $'          let _i33 ← Zig.store (α := Bool) 1 i32 true\n' '' "$work/flag/MapAdt/Gen.lean"
 cp "$here/MapAdt/Direct.lean" "$work/flag/MapAdt/"
 python3 -B scripts/fixtures.py mutant "map-direct-put-no-flag" --src "$work/flag" --fails MapAdt.Direct
 echo "map-adt mutant: map-direct-put-no-flag rejected (Direct's put fails the contract when it sets no flag)"
