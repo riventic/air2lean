@@ -28,7 +28,10 @@ open Conc Conc.Proto Zig Zig.FAssn
 
 /-- The `Box`'s layout with no `io` (module doc), for the mutex's contended value `c` and the
 translation's `bool` encoding `eb`. Reducible, as `Handoff.ioLo`. -/
-abbrev threadLo (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (eb : BoolEnc) : Layout where
+abbrev threadLo (b : BlockId) (env : FAssn) (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (eb : BoolEnc) :
+    Layout where
+  b := b
+  env := env
   size := 24
   align := 4
   io := 0
@@ -159,11 +162,6 @@ structure ThreadHandoffCode (Tgt : Type) where
   M : MutexImpl Tgt
   C : CondImpl Tgt
   Ev : EventImpl Tgt
-  /-- The sync objects ask for nothing in the memory: the hand-off's protocol does not carry an
-  environment. -/
-  envM : EnvFree M.env := by exact .emp
-  envC : EnvFree C.env := by exact .emp
-  envE : EnvFree Ev.env := by exact .emp
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   hC : M.c = C.c
   /-- The translation's `bool` encoding, of `ready`. -/
@@ -220,49 +218,63 @@ structure ThreadHandoffCode (Tgt : Type) where
 
 namespace ThreadHandoffCode
 
-attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp ThreadHandoffCode.envM
-  ThreadHandoffCode.envC ThreadHandoffCode.envE
+attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp
 
-variable {Tgt : Type} (K : ThreadHandoffCode Tgt)
+variable {Tgt : Type} (K : ThreadHandoffCode Tgt) (b : BlockId)
 
-/-- The `Box`'s layout of the instance: its mutex's contended value, its `bool` encoding. -/
-abbrev lo : Layout := threadLo K.M.c K.c_ok K.eb
+/-- The `Box`'s layout of the instance in the block `b`: the environments of its sync objects, its
+mutex's contended value, its `bool` encoding. -/
+abbrev lo : Layout :=
+  threadLo b (K.M.env ⟨⟩ ⋆ (K.C.env ⟨⟩ ⋆ K.Ev.env ⟨⟩)) K.M.c K.c_ok K.eb
+
+/-- The instance's protocol. -/
+abbrev P : Proto Tgt Gh := proto (K.lo b) K.prodOf
+
+/-! The environment is each sync object's, and the protocol gives each (`gives`). -/
+
+theorem knows {m : Mem} (hM : m.Knows (K.M.env ⟨⟩)) (hC : m.Knows (K.C.env ⟨⟩))
+    (hE : m.Knows (K.Ev.env ⟨⟩)) : m.Knows (K.lo b).env :=
+  .sep (K.M.env_persistent _) hM (.sep (K.C.env_persistent _) hC hE)
+
+theorem givesM : (K.P b).Gives (K.M.env ⟨⟩) := (gives (Lo := K.lo b)).left
+theorem givesC : (K.P b).Gives (K.C.env ⟨⟩) := (gives (Lo := K.lo b)).right.left
+theorem givesE : (K.P b).Gives (K.Ev.env ⟨⟩) := (gives (Lo := K.lo b)).right.right
 
 /-! ## The producer -/
 
 /-- **The producer**: from its start at `lk` to its end. -/
 theorem producer_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res} (hp : rp.Plain)
-    (hi : (proto K.lo K.prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
-    (proto K.lo K.prodOf).WP 1 (K.producer sPtr) (fun _ G' m' _ => m'.current = 1 ∧
-      (proto K.lo K.prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
+    (hi : (K.P b).inv (upd G 1 (gO rp { ph := .lk })) m) (hc : m.current = 1) :
+    (K.P b).WP 1 (K.producer (K.lo b).st.ptr) (fun _ G' m' _ => m'.current = 1 ∧
+      (K.P b).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by
   rw [K.producer_eq, producerOf]
   -- the wake-up is the contract's `signal` or its `broadcast`
-  have hw : ∀ (p : Ptr), p = K.lo.WS.ptr → ∀ (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat},
-      (proto K.lo K.prodOf).inv (upd G 1 (gO rp { ph := .sg })) m →
-      (proto K.lo K.prodOf).WP 1 (K.wake p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
-        (proto K.lo K.prodOf).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
-    intro p hp' io G m d hi
+  have hw : ∀ (p : Ptr), p = (K.lo b).WS.ptr → ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat},
+      (K.P b).inv (upd G 1 (gO rp { ph := .sg })) m →
+      (K.P b).WP 1 (K.wake p ⟨⟩) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
+        (K.P b).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
+    intro p hp' G m d hi
     obtain h | h := K.hwake <;> rw [h]
-    · exact wp_signal K.C hp' io hp hi
-    · exact wp_broadcast K.C hp' io hp hi
+    · exact wp_signal K.C hp' ⟨⟩ (K.givesC b) hp hi
+    · exact wp_broadcast K.C hp' ⟨⟩ (K.givesC b) hp hi
   -- `lock`, `v = 7` and `ready = true` (the lock holder's step, `FLock.Fits.wp_hold`, to the
   -- producer's next place), `unlock`, the wake-up, `set`
-  fsym [WP.liftMem_pure (projI (Lo := K.lo) (prodOf := K.prodOf) _ _) rfl,
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_tick_plain,
-    wp_lockP (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ hp,
-    wp_unlockP (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩,
-    hw _ rfl ⟨⟩,
-    wp_set (Lo := K.lo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ hp,
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
-    U_storeHeld (Lo := K.lo), vOf, Ph.hasV, Ph.hasR, K.pfin_ret]
+  fsym [WP.liftMem_pure (projI (Lo := K.lo b) (prodOf := K.prodOf) _ _) rfl,
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_tick_plain,
+    wp_lockP (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) hp,
+    wp_unlockP (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
+    hw _ rfl,
+    wp_set (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) hp,
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .v7 }),
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rp r { ph := .rdy }),
+    U_storeHeld (Lo := K.lo b), vOf, Ph.hasV, Ph.hasR, K.pfin_ret]
 
 /-- **The spawn targets**: a target the protocol admits is the producer's on the `Box`, so
 `dispatch` runs the producer, then its end (`qkid`). -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.lo K.prodOf).init tgt g) (u : ThreadId)
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
-    (hi : (proto K.lo K.prodOf).inv G m) :
-    (proto K.lo K.prodOf).WP u (K.dispatch tgt) ((proto K.lo K.prodOf).QKid u) G
+    (hi : (K.P b).inv G m) :
+    (K.P b).WP u (K.dispatch tgt) ((K.P b).QKid u) G
       { m with current := u } d := by
   obtain ⟨hp, rp, hpP, rfl⟩ := hg
   have hu1 : u = 1 := by
@@ -270,7 +282,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.lo K.prodOf).init tgt g)
     exact hU.shape.one (u := u) (by show (G u).2.ph.isProd = true; rw [hgu]; rfl)
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
-  refine WP.map (WP.mono ?_ (K.producer_wp G _ d (Res.plain_of hpP)
+  refine WP.map (WP.mono ?_ (K.producer_wp b G _ d (Res.plain_of hpP)
     (by rw [show gO rp { ph := .lk } = G 1 from hgu.symm, upd_same]
         exact fitsL.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
@@ -280,55 +292,59 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (proto K.lo K.prodOf).init tgt g)
 
 /-- The `ready` loop's invariant: `main` holds the mutex at `run`. -/
 def loopInv (rM : Res) (_ : K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  m.current = 0 ∧ ∃ rL, (proto K.lo K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m
+  m.current = 0 ∧ ∃ rL, (K.P b).inv (upd G 0 (gH rM rL { ph := .run })) m
 
 /-- The `ready` loop ends: `main` read `ready = true`. -/
 def loopPost (rM : Res) (r : K.E × K.σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   r.1 = K.stop ∧ m.current = 0 ∧
-    ∃ rL, (proto K.lo K.prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m ∧
+    ∃ rL, (K.P b).inv (upd G 0 (gH rM rL { ph := .run })) m ∧
       (G 1).2.ph.hasR = true
 
 theorem loop_body (rM : Res) (hpl : rM.Plain) (s : K.σ) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (h : K.loopInv rM s G m d) :
-    (proto K.lo K.prodOf).WP 0 ((K.body sPtr).run s) (fun r G' m' d' =>
-      if K.again r.1 then K.loopInv rM r.2 G' m' d' ∧
+    (d : Nat) (h : K.loopInv b rM s G m d) :
+    (K.P b).WP 0 ((K.body (K.lo b).st.ptr).run s) (fun r G' m' d' =>
+      if K.again r.1 then K.loopInv b rM r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σ) => 0) s)
-      else K.loopPost rM r G' m' d') G m d := by
+      else K.loopPost b rM r G' m' d') G m d := by
   obtain ⟨hc, rL, hi⟩ := h
   rw [K.body_eq, bodyOf]
   -- `ready`: the lock holder's step at `main`'s place (`FLock.Fits.wp_hold`); `false`: the
   -- condition wait
-  fsym [WP.liftMem_pure (projI (Lo := K.lo) (prodOf := K.prodOf) _ _) rfl,
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_tick_plain,
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
-    U_holdStep (Lo := K.lo),
-    wp_cwait (Lo := K.lo) (prodOf := K.prodOf) K.C K.hC rfl rfl ⟨⟩ hpl,
+  fsym [WP.liftMem_pure (projI (Lo := K.lo b) (prodOf := K.prodOf) _ _) rfl,
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_tick_plain,
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := fun r => gH rM r { ph := .run }),
+    U_holdStep (Lo := K.lo b),
+    wp_cwait (Lo := K.lo b) (prodOf := K.prodOf) K.C K.hC rfl rfl ⟨⟩ (K.givesC b) hpl,
     K.again_rep, K.again_stop, loopInv, loopPost]
 
-/-- **`main`**, from the start memory `m₀` of a translation with no globals: the `Box` (block 0, a
-stack block in the plain mode, which `main` keeps) and its store; the protocol's start with
-`main`'s part (`inv_of_box`) and the spawn; `lock`, the `ready` loop, `v` (the lock holder's step,
-`FLock.Fits.wp_hold`: the producer stored 7, `vOf_ready`), `unlock`, the event wait, the join of
-the producer, the free of the `Box`. -/
-theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
-    (proto K.lo K.prodOf).WP 0 K.main QM G0 { m₀ with current := 0 } d := by
-  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
-  clear hm₀
+/-- **`main`**, from the start memory `m₀` of a translation with the globals `gs`, which hold the
+sync objects' environments: the `Box` (the block after the globals, a stack block in the plain
+mode, which `main` keeps) and its store; the protocol's start with `main`'s part (`inv_of_box`)
+and the spawn; `lock`, the `ready` loop, `v` (the lock holder's step, `FLock.Fits.wp_hold`: the
+producer stored 7, `vOf_ready`), `unlock`, the event wait, the join of the producer, the free of
+the `Box`. -/
+theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) (hgs : gs.length = b) (hE : (Mem.ofGlobals σ₀ gs).Knows (K.lo b).env)
+    {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
+    (K.P b).WP 0 K.main QM G0 { m₀ with current := 0 } d := by
+  obtain ⟨rG, hG, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
+  rw [hgs] at hb
+  clear hm₀ hE
   have hzB : (Enc.encode K.zB).size = 24 := by rw [K.zB_bytes]; exact box0_size K.eb
   obtain ⟨hs, hW, hC, hV', hV, hR⟩ := bs0_facts K.eb
   rw [K.main_eq, mainOf]
-  fsym [inv_of_box (Lo := K.lo) (prodOf := K.prodOf) (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩)
+  fsym [inv_of_box (Lo := K.lo b) (prodOf := K.prodOf) hG (hs := hs) (hc := ⟨rfl, rfl, rfl, rfl⟩)
       (hW := hW) (hC := hC) (hV' := hV') (hV := hV) (hR := hR)
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
-    inv_spawn (Lo := K.lo) (prodOf := K.prodOf),
-    WP.liftMem_pure (projI (Lo := K.lo) (prodOf := K.prodOf) _ _) rfl,
-    wp_lockM (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ _,
-    WP.loop _ _ (K.loopInv _) (fun _ => 0) (K.loopPost _) (K.loop_body _ _),
-    (fitsL (Lo := K.lo) (prodOf := K.prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
-    U_holdStep (Lo := K.lo), vOf_ready,
-    wp_unlockM (Lo := K.lo) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩,
-    wp_ewait (Lo := K.lo) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ _,
-    wp_join (Lo := K.lo) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
+    inv_spawn (Lo := K.lo b) (prodOf := K.prodOf),
+    WP.liftMem_pure (projI (Lo := K.lo b) (prodOf := K.prodOf) _ _) rfl,
+    wp_lockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) _,
+    WP.loop _ _ (K.loopInv b _) (fun _ => 0) (K.loopPost b _) (K.loop_body b _ _),
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
+    U_holdStep (Lo := K.lo b), vOf_ready,
+    wp_unlockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
+    wp_ewait (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) _,
+    wp_join (Lo := K.lo b) (prodOf := K.prodOf), StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
     joinedAll_of_threads, K.hsw, K.b_init, K.zB_bytes, K.k_stop, tailOf, K.fin_ret, loopInv,
     loopPost, hb]
 
@@ -337,24 +353,29 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
 section Results
 
 variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
-  {o : Nat → Nat}
+  {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+  (hM : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩)) (hC : (Mem.ofGlobals σ₀ gs).Knows (K.C.env ⟨⟩))
+  (hE : (Mem.ofGlobals σ₀ gs).Knows (K.Ev.env ⟨⟩))
 
-include henv
+include henv hfit hM hC hE
 
-/-- **The hand-off gives 7 under every schedule** (every oracle `o`, every `fuel`). -/
+/-- **The hand-off gives 7 under every schedule** (every oracle `o`, every `fuel`), from globals
+that hold the sync objects' environments. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
-    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run =
+    (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 7 := by
-  obtain ⟨_, _, hv, -⟩ := (proto K.lo K.prodOf).run_sound env (Proto.of_available henv)
-    K.dispatch G0 K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl) h
+  obtain ⟨_, _, hv, -⟩ := (K.P gs.length).run_sound env (Proto.of_available henv)
+    K.dispatch G0 (K.dispatch_wp _) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp _ hfit rfl (K.knows _ hM hC hE) rfl) h
   exact hv
 
-/-- **No run of the hand-off gives an error**: no data race, no deadlock at a futex, no
-`unreachable`, under every schedule. -/
+/-- **No run of the hand-off gives an error**, from such globals: no data race, no deadlock at a
+futex, no `unreachable`, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
-    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  (proto K.lo K.prodOf).run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
-    (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl)
+    (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+  (K.P gs.length).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (K.dispatch_wp _)
+    (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp _ hfit rfl (K.knows _ hM hC hE) rfl)
 
 end Results
 

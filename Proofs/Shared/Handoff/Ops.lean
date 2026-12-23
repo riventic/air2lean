@@ -18,8 +18,8 @@ every layout (`Layout`) and every implementation of the sync objects (`MutexImpl
   protocol's rest (the library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
   Its alignment comes from the rest's bytes of `io` (`StructLo.IoRest`), so the layout needs an
   `io` prefix whose load alignment divides the `Box`'s.
-- **Field pointers** (`projI`): the `Box` is block 0 (`StructLo.proj`).
-- **The sync objects**: `main`'s and the producer's `lock` and `unlock`, `main`'s condition wait
+- **Field pointers** (`projI`): the `Box` is one block (`StructLo.proj`).
+- **The sync objects** (each rule takes that the protocol gives the object's environment, `gives`): `main`'s and the producer's `lock` and `unlock`, `main`'s condition wait
   (`wp_cwait`, with the contract's client premises from `Proofs/Shared/Handoff/Steps.lean`), the
   producer's `signal` and `set`, `main`'s event wait.
 - **`v` and `ready`**: the producer's stores and `main`'s loads, on the mutex's resource: the
@@ -41,20 +41,20 @@ read-shared, the three words and the futex queue stay. -/
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat}
     (hu : U Lo G rX m) (hcs : m.clocks.size = m.threads.size) (hc : m.current = t)
     (ht : t < m.threads.size) (hn : 0 < n) (hio : n ≤ Lo.io) :
-    U Lo G rX (m.recordAt 0 0 n .read) := by
+    U Lo G rX (m.recordAt Lo.b 0 n .read) := by
   have hok := Lo.ok
-  have hclk := Conc.recordAt_le m 0 0 n .read
+  have hclk := Conc.recordAt_le m Lo.b 0 n .read
   have hnw (W : Word 32 4) (hW : Three Lo W) : 0 + n ≤ W.o := by
     have := three_o hW
     omega
-  obtain ⟨hwS, hhS⟩ := hu.ws.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
+  obtain ⟨hwS, hhS⟩ := hu.ws.record_apart_native (b := Lo.b) (o := 0) (len := n) (k := .read)
     (.inr (.inl (hnw _ (.inl rfl))))
-  obtain ⟨hwE, hhE⟩ := hu.we.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
+  obtain ⟨hwE, hhE⟩ := hu.we.record_apart_native (b := Lo.b) (o := 0) (len := n) (k := .read)
     (.inr (.inl (hnw _ (.inr (.inl rfl)))))
-  obtain ⟨hwV, hhV⟩ := hu.wv.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
+  obtain ⟨hwV, hhV⟩ := hu.wv.record_apart_native (b := Lo.b) (o := 0) (len := n) (k := .read)
     (.inr (.inl (hnw _ (.inr (.inr rfl)))))
   refine hu.congrHist (fun _ => ⟨rfl, rfl, rfl⟩) hhS hhE hu.shape
-    (hu.io.read (hc ▸ ht) hcs 0 0 n) (hu.rest.congr fun _ _ => rfl) hu.blk hwS hwE hwV
+    (hu.io.read (hc ▸ ht) hcs Lo.b 0 n) (hu.rest.congr fun _ _ => rfl) hu.blk hwS hwE hwV
     (hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_refl _) hclk)
     (hu.einv.frame (t := t) (fun _ _ => rfl) rfl rfl hhV rfl hclk (Nat.le_refl _) id id
       hu.einv.fresh rfl rfl)
@@ -71,7 +71,7 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
 
 /-- A field pointer of the `Box` from the protocol's invariant (`StructLo.proj`). -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) {k : Nat}
-    (hk : k ≤ Lo.size) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+    (hk : k ≤ Lo.size) : (ptrProject Lo.st.ptr (·.add k)).run m = pure (Lo.st.ptr.add k, m) := by
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
 
@@ -87,13 +87,13 @@ theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.th
 parts follow each other: `io`, the mutex, the three words, `v`, `ready`, the padding). -/
 theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
-    (h : up (bytesAt sPtr A Lo.size .stack bs) r) :
-    (up (bytesAt sPtr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
-      (up (bytesAt (sPtr.add Lo.mo) A Lo.size .stack (bs.extract Lo.mo (Lo.mo + 4))) ⋆
-      (up (bytesAt (sPtr.add Lo.so) A Lo.size .stack (bs.extract Lo.so (Lo.so + 12))) ⋆
-      (up (bytesAt (sPtr.add Lo.xo) A Lo.size .stack (bs.extract Lo.xo (Lo.xo + 4))) ⋆
-      (up (bytesAt (sPtr.add Lo.ro) A Lo.size .stack (bs.extract Lo.ro (Lo.ro + 1))) ⋆
-       up (bytesAt (sPtr.add (Lo.ro + 1)) A Lo.size .stack
+    (h : up (bytesAt Lo.st.ptr A Lo.size .stack bs) r) :
+    (up (bytesAt Lo.st.ptr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
+      (up (bytesAt (Lo.st.ptr.add Lo.mo) A Lo.size .stack (bs.extract Lo.mo (Lo.mo + 4))) ⋆
+      (up (bytesAt (Lo.st.ptr.add Lo.so) A Lo.size .stack (bs.extract Lo.so (Lo.so + 12))) ⋆
+      (up (bytesAt (Lo.st.ptr.add Lo.xo) A Lo.size .stack (bs.extract Lo.xo (Lo.xo + 4))) ⋆
+      (up (bytesAt (Lo.st.ptr.add Lo.ro) A Lo.size .stack (bs.extract Lo.ro (Lo.ro + 1))) ⋆
+       up (bytesAt (Lo.st.ptr.add (Lo.ro + 1)) A Lo.size .stack
         (bs.extract (Lo.ro + 1) Lo.size))))))) r := by
   obtain ⟨h1, h2, h3, h4⟩ := hc
   have hok := Lo.ok
@@ -124,9 +124,9 @@ theorem sep_box {I W B V Rd P b pl : FAssn} {r : Res}
 three words, `v` and `ready` are 0 and `false`), with its extent, and the plain mode. The
 protocol's invariant holds with `main`'s part the padding and the plain mode (`Res.Plain`: its
 sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
-theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt sPtr A Lo.size .stack bs) ⋆ bext 0 Lo.size .stack) ⋆ plain) r)
+theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r)
     (hs : bs.size = Lo.size)
     (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
     (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
@@ -153,7 +153,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       (Enc.encode (0 : BitVec 64)).extract k (k + 4) := fun k hk => by
     rw [← hC, Array.extract_extract, Array.extract_extract]; congr 1 <;> omega
   have hio : (bs.extract 0 Lo.io).size = Lo.io := by simp; omega
-  exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdVR hdB
+  exact inv_start (own := fun _ => rnil) hG ho (fun _ _ => rfl) hd hdM hdRW hdVR hdB
     ⟨A, _, hA, hio, fun h => by rw [hIo (hio.symm.trans h)]; exact LawfulEnc.decode_encode _, hIO⟩
     hW₁ hB₁ hV₁ hR₁ hsz (by rw [hc 0 (by omega)]; decide +kernel)
     (by rw [hc 4 (by omega)]; decide +kernel) (by rw [hx 8 (by omega)]; exact hV') hA hth hat hq
@@ -162,63 +162,63 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
 
 section Sync
 
-variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt) (ei : EventImpl Tgt) [EnvFree mi.env]
-  [EnvFree ci.env] [EnvFree ei.env]
+variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt) (ei : EventImpl Tgt)
 
 /-- **The producer's `lock`**: it holds the mutex, at `hl`. -/
 theorem wp_lockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
+    (hgv : (proto Lo prodOf).Gives (mi.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
     (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .lk })) m) :
     (proto Lo prodOf).WP 1 (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       ∃ rL, (proto Lo prodOf).inv (upd G' 1 (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 1 (gO rp { ph := .lk }) rfl ⟨rfl, rfl, nofun, nofun⟩ trivial
-      hpP io (EnvFree.gives io) G m d hi)
+      hpP io hgv G m d hi)
 
 /-- **The producer's `unlock`** at `rdy`: it is out of the mutex, to its `signal`. -/
 theorem wp_unlockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
+    (hgv : (proto Lo prodOf).Gives (mi.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
     (hi : (proto Lo prodOf).inv (upd G 1 (gH rp rL { ph := .rdy })) m) (hc : m.current = 1) :
     (proto Lo prodOf).WP 1 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (gO rp { ph := .sg })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_sg hi'⟩)
     (mi.unlock_wp fitsL rfl hp hLc 1 (gH rp rL { ph := .rdy }) rfl
-      ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hi hc)
+      ⟨rfl, rfl, nofun, nofun⟩ io hgv G m d hi hc)
 
 /-- **`main`'s `lock`** at `run`. -/
 theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpM : rM.Plain)
+    (hgv : (proto Lo prodOf).Gives (mi.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpM : rM.Plain)
     (hi : (proto Lo prodOf).inv (upd G 0 (gO rM { ph := .run })) m) :
     (proto Lo prodOf).WP 0 (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ rL, (proto Lo prodOf).inv (upd G' 0 (gH rM rL { ph := .run })) m') G m d :=
   mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, rfl, nofun, nofun⟩ trivial
-    hpM io (EnvFree.gives io) G m d hi
+    hpM io hgv G m d hi
 
 /-- **`main`'s `unlock`** at `run`: out of the mutex, to the event's wait. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
-    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
+    (hgv : (proto Lo prodOf).Gives (mi.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res}
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0) :
     (proto Lo prodOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .ev })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_ev hi'⟩)
     (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .run }) rfl
-      ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hi hc)
+      ⟨rfl, rfl, nofun, nofun⟩ io hgv G m d hi hc)
 
 /-- **`main`'s condition wait**, holding the mutex at `run` after it read `ready = false`. -/
 theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr)
-    (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpl : rM.Plain)
+    (io : Io) (hgv : (proto Lo prodOf).Gives (ci.env io))
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hpl : rM.Plain)
     (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
     (hr : (G 1).2.ph.hasR = false) :
     (proto Lo prodOf).WP 0 (ci.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ rL', (proto Lo prodOf).inv (upd G' 0 (gH rM rL' { ph := .run })) m') G m d := by
   obtain ⟨hroom, hent⟩ := cwait_ok hi hr
   exact ci.wait_wp fitsC rfl hp hq hLc 0 (gH rM rL { ph := .run }) rfl rfl
-    ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hroom hent cwait_live hpl hi hc
+    ⟨rfl, rfl, nofun, nofun⟩ io hgv G m d hroom hent cwait_live hpl hi hc
 
 /-- **The producer's `signal`** at `sg`, with its call snapshot (`inv_snap`): a registered `main`
 is signalled (`signal_sig`); to the event's `set`. -/
-theorem wp_signal {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} {rp : Res} (hpl : rp.Plain)
+theorem wp_signal {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io)
+    (hgv : (proto Lo prodOf).Gives (ci.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpl : rp.Plain)
     (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg })) m) :
     (proto Lo prodOf).WP 1 (ci.signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
@@ -228,14 +228,14 @@ theorem wp_signal {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → Gh}
       exact signal_sig hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs
         (by rw [upd1_0]; exact hr)⟩)
     (ci.signal_wp fitsC rfl hp 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size }) rfl
-      (.inl rfl) rfl io (EnvFree.gives io) G m d hpl.unmetered (inv_snap hi))
+      (.inl rfl) rfl io hgv G m d hpl.unmetered (inv_snap hi))
 
 /-- **The producer's `broadcast`** at `sg`, in place of its `signal`: the contract's broadcast
 (`CondImpl.broadcast_wp`, for every implementation) returns the history post with `all = true`,
 which gives the signal's (`FCond.SigPost.mono`), so a registered `main` is signalled
 (`signal_sig`); to the event's `set`. -/
-theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} {rp : Res} (hpl : rp.Plain)
+theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io)
+    (hgv : (proto Lo prodOf).Gives (ci.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpl : rp.Plain)
     (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .sg })) m) :
     (proto Lo prodOf).WP 1 (ci.broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (gO rp { ph := .st })) m') G m d := by
@@ -245,26 +245,28 @@ theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → 
       exact signal_sig hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs.mono
         (by rw [upd1_0]; exact hr)⟩)
     (ci.broadcast_wp fitsC rfl hp 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size }) rfl
-      (.inl rfl) rfl io (EnvFree.gives io) G m d hpl.unmetered (inv_snap hi))
+      (.inl rfl) rfl io hgv G m d hpl.unmetered (inv_snap hi))
 
 /-- **The producer's `set`** at `st`: the event is set; the producer's end. -/
-theorem wp_set {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+theorem wp_set {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io)
+    (hgv : (proto Lo prodOf).Gives (ei.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     {rp : Res} (hpl : rp.Plain)
     (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .st })) m) :
     (proto Lo prodOf).WP 1 (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' hs⟩)
     (ei.set_wp fitsE rfl hp 1 (gO rp { ph := .st }) rfl (.inl rfl) (.inl rfl)
-      (fun h => by cases h) io (EnvFree.gives io) G m d hpl.unmetered hi)
+      (fun h => by cases h) io hgv G m d hpl.unmetered hi)
 
 /-- **`main`'s event wait** at `ev`: to its join. -/
-theorem wp_ewait {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+theorem wp_ewait {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io)
+    (hgv : (proto Lo prodOf).Gives (ei.env io)) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     {rM : Res} (hpl : rM.Plain) (hi : (proto Lo prodOf).inv (upd G 0 (gO rM { ph := .ev })) m) :
     (proto Lo prodOf).WP 0 (ei.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .joins })) m') G m d := by
   obtain ⟨hone, hhb⟩ := ewait_ok hi
   exact WP.mono (fun _ _ _ _ ⟨hd, hc, _, _, hi'⟩ => ⟨hd, hc, inv_joins hi'⟩)
-    (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev }) rfl rfl (.inl rfl) io (EnvFree.gives io) G m d
+    (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev }) rfl rfl (.inl rfl) io hgv G m d
       hone hhb ewait_live hpl hi)
 
 end Sync

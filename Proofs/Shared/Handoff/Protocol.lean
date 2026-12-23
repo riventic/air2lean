@@ -115,11 +115,11 @@ def vOf (x : X) : Nat := if x.ph.hasV then 7 else 0
 
 /-- The mutex's resource: `v` and `ready`, from the producer's place. -/
 def R (Y : ThreadId → X) : FAssn :=
-  up (pts (sPtr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
-    up (@pts Bool Lo.eb.enc (sPtr.add Lo.ro) 1 (Y 1).ph.hasR)
+  up (pts (Lo.st.ptr.add Lo.xo) 4 (BitVec.ofNat 32 (vOf (Y 1)))) ⋆
+    up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.ro) 1 (Y 1).ph.hasR)
 
 /-- The mutex. -/
-abbrev L : FLock Gh := FLock.prod 0 Lo.mo (R Lo) Lo.c Lo.c_ok
+abbrev L : FLock Gh := FLock.prod Lo.b Lo.mo (R Lo) Lo.c Lo.c_ok
 
 /-- The epoch's, the event's and the mutex's words have three futex keys (one block, three offsets
 below the `Box`'s size, `Mem.wordKey_ne_off`). -/
@@ -233,7 +233,7 @@ variable {Tgt : Type}
 /-- The protocol, in strict mode; `prodOf` reads the producer's argument from a spawn target. -/
 def proto (prodOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := prodOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
+  init tgt g := prodOf tgt = some Lo.st.ptr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2 = { ph := .fin }
   strict := true
   joins g := g.1.ph = .out ∧ g.2 = { ph := .joins }
@@ -243,6 +243,10 @@ def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Pr
   fun v _ m _ => v = .ok 7 ∧ joinedAll 0 m
 
 variable {Lo}
+
+/-- **The protocol gives the sync objects' environments**, from the globals in its rest. -/
+theorem gives {prodOf : Tgt → Option Ptr} : (proto Lo prodOf).Gives Lo.env :=
+  fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
 
 /-! ## The state's writes -/
 
@@ -392,7 +396,7 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
 validity and exact history. -/
 theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m')
-    (hio : ∀ x, x < Lo.io → hF (0, x) ≠ none)
+    (hio : ∀ x, x < Lo.io → hF (Lo.b, x) ≠ none)
     (hwL : ∀ x, (L Lo).o ≤ x → x < (L Lo).o + 4 → hF ((L Lo).b, x) ≠ none)
     (hwB : ∀ l, Lo.BoxW l → hF l ≠ none)
     (hok : ∀ i l, (L Lo).Loc m i l → l.len = 4) (hrest : Lo.st.Rest rX' m') (hbk : Lo.st.BlkOk m')
@@ -414,7 +418,7 @@ theorem U_frame_native {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : Th
   obtain ⟨_, hb₀, -⟩ := hu.blk
   have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_addrs hs.addrs hb₀
   refine hu.congrHist (fun u => by rw [hX' u]; exact ⟨rfl, rfl, rfl⟩) hhS hhE ?_
-    (Conc.ReadShared.prefixStep (b := 0) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE hwV
+    (Conc.ReadShared.prefixStep (b := Lo.b) (n := Lo.io) hu.io hs hio) hrest hbk hwS hwE hwV
     (hu.cinv.other (t := t) (g' := g) (congrArg (·.c) hX) (fun _ => hph)
       (fun _ h => by show g.1.ph = _; rw [hph]; exact h)
       (fun h => by show g.2.ph = .sg; rw [hX]; exact h) hhS hhE hkE hkL (by rw [hs.waiters])
@@ -538,7 +542,7 @@ theorem three_ap {W : Word 32 4} (h : Three Lo W) : W.ApartL (L Lo).toLockWord :
 
 /-- An access at one of the three words is in the `Box` past the mutex (`StructLo.Words.fp`). -/
 theorem three_fp {e : FootprintEntry} {W : Word 32 4} (hW : Three Lo W)
-    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = 0 ∧ Lo.so ≤ e.off :=
+    (h : e.block = W.b ∧ e.off = W.o ∧ e.len = 4) : e.block = Lo.b ∧ Lo.so ≤ e.off :=
   (threeW (Lo := Lo)).fp (fun _ => three_o) hW h
 
 /-! ## The threads' places -/
@@ -640,7 +644,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hclk := hs.clocks
   have hcells : ∀ l, ¬ W.In l → m'.heap l = m.heap l := fun _ h => hs.cells h
   have hblk : Lo.st.BlkOk m → Lo.st.BlkOk m' := fun h => h.of_block fun _ _ hb => hs.block hb
-  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
+  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = Lo.b ∧ Lo.so ≤ e.off) := fun _ he =>
     (hs.fp he).imp_right fun h => h.elim (three_fp hW3) (three_fp (.inr (.inl rfl)))
   have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
     ⟨i, l, hs.lockLoc (three_ap hW3) apE hl, hc⟩
@@ -1000,7 +1004,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hclk := hs.clocks
   have hcells : ∀ l, ¬ Lo.WV.In l → m'.heap l = m.heap l := fun _ h => hs.cells h
   have hblk : Lo.st.BlkOk m → Lo.st.BlkOk m' := fun h => h.of_block fun _ _ hb => hs.block hb
-  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = 0 ∧ Lo.so ≤ e.off) := fun _ he =>
+  have hfp : ∀ e ∈ m'.footprint, e ∈ m.footprint ∨ (e.block = Lo.b ∧ Lo.so ≤ e.off) := fun _ he =>
     (hs.fp he).imp_right (three_fp (.inr (.inr rfl)))
   have hbef : ∀ c, (L Lo).Before m c → (L Lo).Before m' c := fun _ ⟨i, l, hl, hc⟩ =>
     ⟨i, l, hs.lockLoc apV hl, hc⟩

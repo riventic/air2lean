@@ -561,6 +561,48 @@ theorem split_at {p : Ptr} {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
     rw [Ptr.add_add]; congr 1; omega
   rwa [e1, e2, e3] at this
 
+/-- **The protocol's rest at the start** (every client's `inv_start`): thread `t` (`main`) owns `r`,
+the bytes `rB` of the words `W`, and `io` with the extent (`rS`); the globals are in the rest
+(`rG`, `FOwned.start_globals`). It keeps `r` and gives the others (`FOwned.give`): the bytes of the
+words are then read as the memory's cells (`Rest`), next to `io`'s part (`IoRest.make`). -/
+theorem Rest.start {own : ThreadId → Res} {r rB rS rG : Res} {m : Mem} {t : ThreadId}
+    (ht : t < m.threads.size) (ho : FOwned (upd own t (rsum r (rsum rB rS))) rG m)
+    (hd : FHeap.Disjoint r.heap (rsum rB rS).heap) (hdB : FHeap.Disjoint rB.heap rS.heap)
+    (hW : ∀ l, rB.heap l ≠ none ↔ S.W l) (hk : rB.know = Know.none) (hg : rB.gh = Ghost.unit)
+    (hS : S.IoExt rS) (hG : Backdrop S.env rG) :
+    ∃ rX, S.Rest rX m ∧ FOwned (upd own t r) rX m := by
+  have hdG := ho.disj_rest ht
+  rw [upd_self] at hdG
+  obtain ⟨hdBG, hdSG⟩ := FHeap.disjoint_union_left.mp (FHeap.disjoint_union_left.mp hdG).2
+  have hoff : ∀ l, S.W l → (rsum rS rG).heap l = none := fun l hl => by
+    have hl := (hW l).mpr hl
+    simp [FHeap.union_apply, (hdB l).resolve_left hl, (hdBG l).resolve_left hl]
+  have hoffB : ∀ l, ¬ S.W l → rB.heap l = none := fun l hb =>
+    Classical.byContradiction fun h => hb ((hW l).mp h)
+  have hu : ∀ (a b : Res) l, (rsum a b).heap l = (a.heap l).or (b.heap l) := fun _ _ _ => rfl
+  have ho' := ho.give (t := t) ht (by rw [upd_self]) hd
+  have hIO := IoRest.make hS hG hdSG
+  rw [Proto.upd_upd, rsum_assoc] at ho'
+  generalize rsum rS rG = rIO at hoff ho' hIO
+  refine ⟨_, ⟨rIO, hIO, hoff, rfl⟩,
+    ho'.congrRestU (fun l => ?_) (fun l fc' hl => ?_) ?_ ?_⟩
+  · by_cases hb : S.W l
+    · obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((hW l).mpr hb)
+      have := ho'.rest_cell (l := l) (fc := fc) (by rw [hu, hfc]; rfl)
+      rw [hu, hu, cellsAt_of hb, hoff l hb, hfc]
+      cases e : m.heap l with
+      | none => rw [e] at this; cases this
+      | some c => rw [e] at this; simpa [Cell.norm] using this
+    · rw [hu, hu, cellsAt_none hb, hoffB l hb]
+  · by_cases hb : S.W l
+    · rw [hu, cellsAt_of hb, hoff l hb, Option.or_none, Option.map_eq_some_iff] at hl
+      obtain ⟨c, -, rfl⟩ := hl
+      exact .inl rfl
+    · rw [hu, cellsAt_none hb, Option.none_or] at hl
+      exact .inr ⟨fc', by rw [hu, hoffB l hb, Option.none_or, hl], rfl⟩
+  · simp [cellsAt, hk, Know.none_union]
+  · simp [cellsAt, hg]
+
 /-- **A shared word at the start**, of every width: no atomic location, each access to it
 happened before every thread, and the value 0, written at no clock (so before every clock). -/
 theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {b : BlockId} {blk : Block} (hW : W.b = b)
