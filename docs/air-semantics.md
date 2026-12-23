@@ -775,7 +775,7 @@ environment and memory:
   for a pointer base;
 * `Sem.itemRead_slice_ub`: `%x = slice_elem_ptr(s, i)` then `load(%x)`, against
   `slice_elem_val(s, i)`;
-* `Sem.ptrProject_ub`: forming a pointer and continuing is below continuing with the projected
+* `Sem.projectTo_ub`: forming a pointer and continuing is below continuing with the projected
   pointer (the formation only adds illegal behaviour), which both use.
 
 Their hypotheses are the step's side conditions, all static facts of the function's types: the
