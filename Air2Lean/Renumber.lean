@@ -707,12 +707,23 @@ theorem rok_errCast (f : Func) (c : ErrCast) (s t : TyId) {v : Value} (hv : cell
   · exact rok_stuck
 
 /-- A name is a slice: no cell name. -/
-theorem rok_nameVal (f : Func) (t : TyId) (b : Nat) (name : String) :
-    OkR (cellFree · = true) (nameVal f t b name) := by
-  unfold nameVal
-  split
-  · exact rok_pure rfl
-  · exact rok_stuck
+theorem rok_tagNameIn {w : Nat} : ∀ (fields : List (String × Int)) (first : Nat) (x : BitVec w),
+    OkR (cellFree · = true) (tagNameIn first fields x)
+  | [], _, _ => rok_throw
+  | _ :: fields, first, x => by
+    unfold tagNameIn
+    split
+    · exact rok_pure rfl
+    · exact rok_tagNameIn fields (first + 1) x
+
+theorem rok_errorNameIn : ∀ (errors : List (String × Nat)) (e : String),
+    OkR (cellFree · = true) (errorNameIn errors e)
+  | [], _ => rok_throw
+  | _ :: errors, e => by
+    unfold errorNameIn
+    split
+    · exact rok_pure rfl
+    · exact rok_errorNameIn errors e
 
 /-- `@tagName`'s value is a name. -/
 theorem rok_tagNameOf (f : Func) (t s : TyId) (v : Value) :
@@ -720,10 +731,7 @@ theorem rok_tagNameOf (f : Func) (t s : TyId) (v : Value) :
   unfold tagNameOf
   split
   · split
-    · refine rok_bind fun _ _ => ?_
-      split
-      · exact rok_nameVal _ _ _ _
-      · exact rok_throw
+    · exact rok_bind fun _ _ => rok_tagNameIn _ _ _
     · exact rok_stuck
   · exact rok_stuck
 
@@ -732,11 +740,7 @@ theorem rok_errorNameOf (f : Func) (t : TyId) (v : Value) :
     OkR (cellFree · = true) (errorNameOf f t v) := by
   unfold errorNameOf
   split
-  · split
-    · exact rok_nameVal _ _ _ _
-    · split
-      · exact rok_stuck
-      · exact rok_throw
+  · exact rok_errorNameIn _ _
   · exact rok_stuck
 
 /-- A field read of an `extern` or `packed` union names no cell. -/

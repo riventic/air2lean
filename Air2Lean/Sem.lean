@@ -1700,35 +1700,41 @@ def errCast (f : Func) (c : ErrCast) (s t : TyId) (v : Value) : Result Value :=
     if errIn f t n then pure (.errName n) else throw .illegal
   | _, _ => stuck
 
-/-- The slice of the type `t` that names `name`, whose bytes are the block `b` (§Globals): the
-name's length without its sentinel. `Zig.Slice` is a 64-bit target's. -/
-def nameVal (f : Func) (t : TyId) (b : Nat) (name : String) : Result Value :=
-  if f.plainSlice t && f.dialect.ptrBytes == 8 then
-    pure (.slice ⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩)
-  else stuck
+/-- The slice that names `name`, whose bytes are the block `b` (§Globals): the name's length without
+its sentinel. -/
+def nameSlice (b : Nat) (name : String) : Zig.Slice := ⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩
 
-/-- `@tagName` of the tag `v` of the enum type `s`: the name of the field with that tag, from the
-enum's name blocks. A tag without a name (of an enum that is not exhaustive) is illegal behaviour,
-which with safety the AIR checks before (`is_named_enum_value`). -/
+/-- The type `t` holds a name: a plain slice of a 64-bit target, which `Zig.Slice` is. -/
+def nameTy (f : Func) (t : TyId) : Bool := f.plainSlice t && f.dialect.ptrBytes == 8
+
+/-- The name of the field with the tag `x` among `fields`, whose names are the blocks from `first` on.
+A tag without a name (of an enum that is not exhaustive) is illegal behaviour, which with safety the
+AIR checks before (`is_named_enum_value`). -/
+def tagNameIn {w : Nat} : Nat → List (String × Int) → BitVec w → Result Value
+  | _, [], _ => throw .illegal
+  | first, (name, n) :: fields, x =>
+    if litBV w n == x then pure (.slice (nameSlice first name)) else tagNameIn (first + 1) fields x
+
+/-- The name of the error `e` among `errors`, each with its block. An error that no error set of the
+program names (it comes from outside it) has a name that the export does not give: `.unspecified`. -/
+def errorNameIn : List (String × Nat) → String → Result Value
+  | [], _ => throw .unspecified
+  | (name, b) :: errors, e =>
+    if e = name then pure (.slice (nameSlice b name)) else errorNameIn errors e
+
+/-- `@tagName` of the tag `v` of the enum type `s`, from the enum's name blocks. -/
 def tagNameOf (f : Func) (t s : TyId) (v : Value) : Result Value :=
   match tyOf f s, enumTag? f s with
-  | .enum enum _ _ fields, some (_, w) => match f.nameBlocks.tags.find? (·.1 == enum) with
-    | some (_, first) => do
-      let x ← v.asInt w
-      match fields.zipIdx.find? fun ((_, n), _) => litBV w n == x with
-      | some ((field, _), k) => nameVal f t (first + k) field
-      | none => throw .illegal
-    | none => stuck
+  | .enum enum _ _ fields, some (_, w) => match f.nameBlocks.tags.find? (·.1 == enum), nameTy f t with
+    | some (_, first), true => do tagNameIn first fields.toList (← v.asInt w)
+    | _, _ => stuck
   | _, _ => stuck
 
-/-- `@errorName` of the error `v`: its name block. An error that no error set of the program names
-(it comes from outside it) has a name that the export does not give: `.unspecified`. -/
+/-- `@errorName` of the error `v`, from the program's error name blocks (none: no meaning). -/
 def errorNameOf (f : Func) (t : TyId) (v : Value) : Result Value :=
-  match v with
-  | .errName n => match f.nameBlocks.errors.find? (·.1 == n) with
-    | some (_, b) => nameVal f t b n
-    | none => if f.nameBlocks.errors.isEmpty then stuck else throw .unspecified
-  | _ => stuck
+  match v, nameTy f t && !f.nameBlocks.errors.isEmpty with
+  | .errName e, true => errorNameIn f.nameBlocks.errors.toList e
+  | _, _ => stuck
 
 /-! ## Vectors
 
@@ -2475,6 +2481,16 @@ def withGlobals (p : Program) :
     { f with nameBlocks, globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
   pure ({ p with funcs }, blocks ++ names.toList.map fun n =>
     (n.toUTF8.data.map (Zig.Byte.int ·.toBitVec) |>.push (.int 0), 1, .constGlobal))
+
+/-- The program `p` with only the name blocks of `withGlobals p` (none if it has no blocks): a
+certificate's program. A pointer constant has no value in it. -/
+def withNames (p : Program) : Program :=
+  match withGlobals p with
+  | .ok (q, _) => match q.funcs[0]? with
+    | some f => { p with funcs := p.funcs.map ({ · with nameBlocks := f.nameBlocks }) }
+    | none => p
+  | .error _ => p
+
 /-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
 def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match encFor f t with
@@ -3621,7 +3637,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .arrayToVector a => operand a (laneCastTys f · i.ty)
       "an `array_to_vector` between types of different lengths or item types"
   | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
-  -- Names: the program's name blocks (`withGlobals`), at a 64-bit target (`nameVal`).
+  -- Names: the program's name blocks (`withGlobals`), at a 64-bit target (`nameTy`).
   | .tagName a => names (operand a (fun t => (enumTag? f t).isSome && match Sem.tyOf f t with
       | .enum enum .. => f.nameBlocks.tags.any (·.1 == enum)
       | _ => false) nameReason)
@@ -3765,6 +3781,11 @@ def Value.toPtr : Value → Zig.Ptr
   | .ptr p => p
   | _ => Zig.Ptr.null
 
+/-- The error an `errName` value holds (`""` for any other value). -/
+def Value.toErr : Value → Zig.ErrName
+  | .errName n => n
+  | _ => ""
+
 theorem argsOk_nil {f : Func} {args : List Value} (h : argsOk f [] args = true) : args = [] := by
   cases args <;> simp_all [argsOk]
 
@@ -3793,6 +3814,10 @@ theorem valOk_ptr {size : String} {c : Bool} {t : TyId} {v : Value}
 theorem valOk_slice {c : Bool} {t : TyId} {v : Value}
     (h : valOk (.ptr "slice" c t) v = true) : v = .slice v.toSlice := by
   cases v <;> simp_all [valOk, Value.toSlice]
+
+theorem valOk_err {f : Func} {t : TyId} {names : Option (Array String)} {v : Value}
+    (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet names)) : v = .errName v.toErr := by
+  cases v <;> simp_all [valOkIn, valOk, Value.toErr]
 
 /-! ## Programs -/
 
@@ -4708,7 +4733,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Int.reduceLT Int.reduceNeg Int.reduceToNat BitVec.ofNat_eq_ofNat List.cons_append
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
-  Value.toBV Value.toBool List.getD_cons_zero List.getD_cons_succ bind_pure_comp
+  Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
@@ -4720,6 +4745,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
+  checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
+  errCast? errCast errSubset sameErrUnion errInt? Zig.errorIn List.all_toArray
+  tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
 
 end Cert
 
