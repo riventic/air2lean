@@ -569,6 +569,19 @@ theorem split_at {p : Ptr} {bs : Array Byte} {A Sz a b c : Nat} {r : Res}
     rw [Ptr.add_add]; congr 1; omega
   rwa [e1, e2, e3] at this
 
+/-- **`io`'s part of the rest at the start**, for a client with no words in the rest: thread `t`
+(`main`) owns `r` and `io` with the extent (`rS`), and the globals are in the rest (`rG`,
+`FOwned.start_globals`). It keeps `r` and gives `rS`. -/
+theorem IoRest.start {own : ThreadId → Res} {r rS rG : Res} {m : Mem} {t : ThreadId}
+    (ht : t < m.threads.size) (ho : FOwned (upd own t (rsum r rS)) rG m)
+    (hd : FHeap.Disjoint r.heap rS.heap) (hS : S.IoExt rS) (hG : Backdrop S.env rG) :
+    S.IoRest (rsum rS rG) ∧ FOwned (upd own t r) (rsum rS rG) m := by
+  have hdG := ho.disj_rest ht
+  rw [upd_self] at hdG
+  have ho' := ho.give (t := t) ht (by rw [upd_self]) hd
+  rw [Proto.upd_upd] at ho'
+  exact ⟨.make hS hG (FHeap.disjoint_union_left.mp hdG).2, ho'⟩
+
 /-- **The protocol's rest at the start** (every client's `inv_start`): thread `t` (`main`) owns `r`,
 the bytes `rB` of the words `W`, and `io` with the extent (`rS`); the globals are in the rest
 (`rG`, `FOwned.start_globals`). It keeps `r` and gives the others (`FOwned.give`): the bytes of the

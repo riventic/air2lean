@@ -422,12 +422,8 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
     simp only [Option.map_some, Option.getD_some]
     rw [hx]; exact intOfBytes_rmw 0
   -- `io` and the extent to the rest
-  have hdB : FHeap.Disjoint rIO.heap rB.heap := by
-    have := ho.disj_rest ht
-    rw [upd_self] at this
-    exact (FHeap.disjoint_union_left.mp this).2
-  have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
-  rw [upd_upd] at ho'
+  obtain ⟨hrest, ho'⟩ := StructLo.IoRest.start (S := Lo.st) ht ho hd
+    ⟨A, _, hA, by show _ = Lo.io; simp; omega, hIo, hIO⟩ hB
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gPre rp) u = G0 u := fun u h => upd_ne _ _ h
   have hjb : ∀ u, joinedB m u = false := by
     intro u; unfold joinedB
@@ -463,8 +459,7 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
     exact ⟨⟨A, Lo.size, .stack, Enc.encode (0 : BitVec 32), by simp [Layout.st, Ptr.add]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hC₁.1, by decide⟩, hC₁.2.1, hC₁.2.2⟩
   · refine ⟨⟨by rw [hth]; rfl, .inl ⟨h1, by show (upd G0 0 (gPre rp) 0).2 = _; rw [upd_self]; rfl,
-      fun u hu => ?_⟩⟩, fun e he hr => .inr fun u hu => ?_,
-      .make ⟨A, _, hA, by show _ = Lo.io; simp; omega, hIo, hIO⟩ hB hdB⟩
+      fun u hu => ?_⟩⟩, fun e he hr => .inr fun u hu => ?_, hrest⟩
     · show (upd G0 0 (gPre rp) u).2 = _; rw [hGu u (by unfold ThreadId at *; omega)]; rfl
     · -- every access to `io` happened before `main`, which owned it
       obtain rfl : u = 0 := by rw [h1] at hu; omega

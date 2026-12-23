@@ -58,8 +58,6 @@ abbrev stdMain := mailMain Tgt.semWork semZ ioSem
 /-- The spawn targets with the translated std semaphore. -/
 abbrev stdDispatch := dispatch swOf ioSem
 
-instance : EnvFree ioSem.env := .sep (fun _ => .emp) .emp .emp
-
 /-- The std semaphore's mutex value. -/
 def stdK : Cfg := ⟨ioSem.c, .inr (.inl rfl)⟩
 
@@ -71,12 +69,14 @@ the mailbox client returns 34 (every oracle, every fuel; the spawn does not fail
 theorem mailbox_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 34 :=
-  run_spec Tgt.semWork (fun _ => rfl) semZ semZ_bytes ioSem stdK rfl env henv io h
+  run_spec Tgt.semWork (fun _ => rfl) semZ semZ_bytes ioSem stdK rfl env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of the mailbox client gives an error**: no data race on the message, no deadlock
 (also when the consumer sleeps at the condition first), no lifetime error at the free. -/
 theorem mailbox_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run ≠ some (.error e) :=
-  run_safe Tgt.semWork (fun _ => rfl) semZ semZ_bytes ioSem stdK rfl env henv io
+  run_safe Tgt.semWork (fun _ => rfl) semZ semZ_bytes ioSem stdK rfl env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp .emp)
 
 end Sync.Mailbox
