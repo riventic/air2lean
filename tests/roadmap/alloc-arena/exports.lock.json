@@ -11,6 +11,7 @@
     "air/0.17.1/arena-linux/arena.arena_sum.json": "f90bf388a6f282ac9e59df8dca3d26fff59118ba3fc799bc70d15ab2f4e4b57f",
     "air/0.17.1/arena-linux/arena.arena_three.json": "3a7fdc136e95ac657bcdc1039be70d2ceb0717bd76c9274b00e694c165b52337",
     "air/0.17.1/arena-linux/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/arena-linux/error-table.air2lean": "9c8c3388be4da0737c29d5d9ba90c91ed70932da1249c3bfcdc081fafa21b783",
     "air/0.17.1/arena-linux/heap.ArenaAllocator.Node.Size.fromInt.json": "06473446675ff1b98c9f6a28393469151194046a3a8da029bf485ec54cee6905",
     "air/0.17.1/arena-linux/heap.ArenaAllocator.Node.Size.toInt.json": "dac9581b92d629b9bf3af0f530e0b4f5b057f25ef1d59618f3afda7b082ef889",
     "air/0.17.1/arena-linux/heap.ArenaAllocator.Node.allocatedSliceUnsafe.json": "3324bf8cb0a07de0dca211d76a65183ef5f22e747ba23b9ec9025e6038e698b6",
@@ -85,6 +86,7 @@
     "air/0.17.1/arena-macos/arena.arena_sum.json": "7d5b8e16b162303cfdbaa4ee891b072d581eec6dde31ba2feec723abd31c68d6",
     "air/0.17.1/arena-macos/arena.arena_three.json": "f7061a50b3d6cea2d9ce937122aae8e777f2b0912b346955af118b332fec1651",
     "air/0.17.1/arena-macos/debug.assert.json": "e800ce278db76c60ed9d7ffe6614170df77f5dcb7b9da1698758cd299c1042ec",
+    "air/0.17.1/arena-macos/error-table.air2lean": "0983ad40944b78299b59b095c69b95b19a0093b1f07c1058dfdceaa515e8aaaf",
     "air/0.17.1/arena-macos/export-table.air2lean": "ba4258960fb6f4db2afef618e8a8667e8f8375fa605162e04c5f2c4bc6424d6b",
     "air/0.17.1/arena-macos/heap.ArenaAllocator.Node.Size.fromInt.json": "afda71d8a8244d98f3047fb4c921480beb3922b7473ba9d736d2b962732b69ab",
     "air/0.17.1/arena-macos/heap.ArenaAllocator.Node.Size.toInt.json": "305ee4476254786f2c8e2c639ef7d7d3c1b18d2a250439c12343dd6db5ad8c6d",
@@ -151,7 +153,7 @@
     "air/0.17.1/arena-macos/mem.isValidAlignGeneric__func_79.json": "ad72df4586c9693ed1fb97adcc2db97fba4beea482003905dcb28bef07b4a37d"
   },
   "compilers": {
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "dfaacf1672f6f40a9458642bab26f7f30ef116d950a9c8ede055d92723dd01f4",
   "schema": 1,

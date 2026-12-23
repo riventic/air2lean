@@ -1,6 +1,7 @@
 {
   "air_sha256": {
     "air/0.16.0/lp-linux/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.16.0/lp-linux/error-table.air2lean": "d117a14752acfeb228fe8afb163900346a704f5912754cc93641341ba42b0fcf",
     "air/0.16.0/lp-linux/heap.PageAllocator.alloc.json": "d85544de6caf35c16729bd3f0ef4aaf7bb6c59b67750b09867845a22a057fc93",
     "air/0.16.0/lp-linux/heap.PageAllocator.free.json": "2e8db5fdb7cef4d5ce3b21371c0cdb702d6f56c24e32dd30dcc98b1b61c03edd",
     "air/0.16.0/lp-linux/heap.PageAllocator.map.json": "a5ccd1a54ba79a6740c19076e9eda0301d99fcc15d464ca5381730877fe7132d",
@@ -64,6 +65,7 @@
     "air/0.16.0/lp-linux/~air2lean-sha256-cea21a240387757e1cb9e84474231c5cd17960a8ed0f8e6227634cca4530a3c1.json": "e64bac056d05a972c39f48fe9c54b980969ff90a6b28a2695aadd25e98e0cc6e",
     "air/0.16.0/lp-linux/~air2lean-sha256-d62300f856f618d200c1ccdec0f282399db28206bbab8ef16da3387c0a2e1ee5.json": "9f30d82bde5783b88734df2e119d36865dff54c9811fab59d1d09b1a3921db0a",
     "air/0.16.0/policy-linux/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.16.0/policy-linux/error-table.air2lean": "d117a14752acfeb228fe8afb163900346a704f5912754cc93641341ba42b0fcf",
     "air/0.16.0/policy-linux/heap.PageAllocator.alloc.json": "d85544de6caf35c16729bd3f0ef4aaf7bb6c59b67750b09867845a22a057fc93",
     "air/0.16.0/policy-linux/heap.PageAllocator.free.json": "2e8db5fdb7cef4d5ce3b21371c0cdb702d6f56c24e32dd30dcc98b1b61c03edd",
     "air/0.16.0/policy-linux/heap.PageAllocator.map.json": "62d5a4a5c5e49b4247c6f0c909750c4413593466ae5c67b721a73fa539e9e5d6",
@@ -89,6 +91,7 @@
     "air/0.16.0/policy-linux/policy.policy_run.json": "1adc58eeae41bece0e5a602e6efff88a10323128f43ac4e0bd360ae38bc2a341",
     "air/0.17.1/lp-linux/debug.SafetyLock.assertUnlocked.json": "837af434f3b70cfd0cce5f479b877a973f9c470e4f0309f3abc330c38fdddd37",
     "air/0.17.1/lp-linux/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/lp-linux/error-table.air2lean": "653c8401224de462c0f103ef81aba1b47e873c21b2968fe2e41f593c4f8e976d",
     "air/0.17.1/lp-linux/heap.PageAllocator.alloc.json": "3a685cd0c7a7b03721b391b061d04f7b6f374d656a87814906387a2893591163",
     "air/0.17.1/lp-linux/heap.PageAllocator.free.json": "670769c0c43a8dfd3fd2cc51eb23b14cf2773a27222d4367d5a6c5ff05105ef9",
     "air/0.17.1/lp-linux/heap.PageAllocator.map.json": "5acceba489bfbf3f5f3d8e84288592a049d3c3bffad14709a4afaec03784ef9a",
@@ -151,6 +154,7 @@
     "air/0.17.1/lp-linux/~air2lean-sha256-cea21a240387757e1cb9e84474231c5cd17960a8ed0f8e6227634cca4530a3c1.json": "58cf4aa7de02c2add0934e5be4fb21ccfdcf9eee2e1710fa1992f64d4d78b679",
     "air/0.17.1/lp-linux/~air2lean-sha256-d62300f856f618d200c1ccdec0f282399db28206bbab8ef16da3387c0a2e1ee5.json": "8f50509c14703a2640fb425e2e1f316e5f13b46c440ad28903016cfffc125686",
     "air/0.17.1/policy-linux/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/policy-linux/error-table.air2lean": "653c8401224de462c0f103ef81aba1b47e873c21b2968fe2e41f593c4f8e976d",
     "air/0.17.1/policy-linux/heap.PageAllocator.alloc.json": "3a685cd0c7a7b03721b391b061d04f7b6f374d656a87814906387a2893591163",
     "air/0.17.1/policy-linux/heap.PageAllocator.free.json": "670769c0c43a8dfd3fd2cc51eb23b14cf2773a27222d4367d5a6c5ff05105ef9",
     "air/0.17.1/policy-linux/heap.PageAllocator.map.json": "c5df928c83d06b39d29928e5d2a012c020df8c62275863f92312e7a0b157691b",
@@ -176,8 +180,8 @@
     "air/0.17.1/policy-linux/policy.policy_run.json": "0bb4ace616edfc5cf020e0fe6568d728de7ad5427c927c028d01f99fd4c6a339"
   },
   "compilers": {
-    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "95ebf43b5118e6fd4467b81ac0b01995d72287ca7c75c0aa2c9c41118a18777f",
   "schema": 1,

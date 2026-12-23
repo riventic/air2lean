@@ -95,6 +95,7 @@
     "air/0.16.0/client-linux/client.fba_realloc_move.json": "8a28e1cf388738f33e2f570329959f7b0143f494f54fd67a25f977022eeb4e7f",
     "air/0.16.0/client-linux/client.fba_sentinel.json": "7261cd0dbcad25cdd27f1ca5ddd03b3f883c22f420a388193542337fcd8e3188",
     "air/0.16.0/client-linux/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.16.0/client-linux/error-table.air2lean": "4f59ddbe9cf1bba271fd21aaf8119953d8f1dc5585ea4d4948a51d3ad132d201",
     "air/0.16.0/client-linux/heap.FixedBufferAllocator.alloc.json": "e9a3f2c87f3e1a3ea74484fd0e64525a1a93cd8f3b9f7a00372866c4ffe83449",
     "air/0.16.0/client-linux/heap.FixedBufferAllocator.allocator.json": "21f028e6c3bffc0dc9cd08135049028dc0d0794adc561a74161f2cfb647a7a81",
     "air/0.16.0/client-linux/heap.FixedBufferAllocator.free.json": "11c9679c055c716bf47d0e27235cef98f2423d30b5e5553242ca4bd193b050a3",
@@ -181,6 +182,7 @@
     "air/0.17.1/client-linux/client.fba_realloc_move.json": "c65d779c1d8917e2aa51e3041be2ac88c21a781c5880fabec3ee91443d7a93a1",
     "air/0.17.1/client-linux/client.fba_sentinel.json": "8702f284953741b27f69f6c58b6a1465eeaf0e02197b6c1d8b5aa4d32ee099ad",
     "air/0.17.1/client-linux/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/client-linux/error-table.air2lean": "52a57113c8f32dbd087cb225bd2e94607b8682589904deee84deefc63c874982",
     "air/0.17.1/client-linux/heap.FixedBufferAllocator.alloc.json": "b04914faa995393cfecdf9dc72ca1540ece9b0703a6c9678da88ed5854c8f3f8",
     "air/0.17.1/client-linux/heap.FixedBufferAllocator.allocator.json": "78f41671d8db875f7e9eac227bc60c3cc9d17249caa17382f11c647f0f3e48cb",
     "air/0.17.1/client-linux/heap.FixedBufferAllocator.free.json": "38e6a3b831de51da7abbee4efb4a1a9caa0d4e58f413e8d78c4b1b074ebeef6a",
@@ -224,6 +226,7 @@
     "air/0.17.1/client-wasm32/client.fba_realloc_move.json": "4e1f56746fee111b88e1ebc0a8683d32c92c79815554b19816b5ff109e8f40f9",
     "air/0.17.1/client-wasm32/client.fba_sentinel.json": "b7399766e40d7faea855e209200a9d20010440e3e690b02e532455eea69707e8",
     "air/0.17.1/client-wasm32/debug.assert.json": "1bd769f69ca5a17f1267cc38cf0a7137a50ab40aae225e4e694dd9c88ac6abc8",
+    "air/0.17.1/client-wasm32/error-table.air2lean": "48c22a686eeaecb00ac264b98f44a5b413564b294df4f9085b9dfaffb15898f3",
     "air/0.17.1/client-wasm32/heap.FixedBufferAllocator.alloc.json": "02c538bcaea7ee357c3379ae83e3e270b30ac958529710cab511370b4fd47fae",
     "air/0.17.1/client-wasm32/heap.FixedBufferAllocator.allocator.json": "56fefb70a14bdd1e2594b1fbc49798df1e3a046be33fa692f16d766049d224bc",
     "air/0.17.1/client-wasm32/heap.FixedBufferAllocator.free.json": "24b45ce210936462e477ba8ec127229fac134a4c5affb6f8ccaada29b78df60d",
@@ -262,10 +265,10 @@
     "air/0.17.1/client-wasm32/mem.isValidAlignGeneric__func_33.json": "c87b003aeff288fb3a46af709328387e129397261e45cf6c96933826438c60d0"
   },
   "compilers": {
-    "0.14.1": "98a906ade71d1737716b5cd0d4bfbe342d0cd41200d56179458b623ed3f05f52",
-    "0.15.2": "b61e4c8996ef8c811adf4e56a66c2e561f9f9a60192d4494518c7bfdf0d26697",
-    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.14.1": "45472c27dd847ef9ee1b24ebd7ac1a801af8ca2ff7e21403254848f75f24029b",
+    "0.15.2": "cf1fc1e07bba3d97508404c4d69a81260df0b556a78f6dfb09b085b6eb02f7d0",
+    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "d08766808b37f231c3adc6bce0e5ef9ddc24fcce6d8633a5f0b4e5a8dbdea4ec",
   "schema": 1,
