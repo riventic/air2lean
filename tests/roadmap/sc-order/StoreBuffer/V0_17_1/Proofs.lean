@@ -71,7 +71,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   clear hm₀
   unfold storeBuffer
   fsym [FTriple.allocStack', inv_start (wOf := wOf), p_init (wOf := wOf),
-    inv_spawn (wOf := wOf), right_wp, loadBytesAt,
+    inv_spawn (wOf := wOf), right_wp,
     wp_join (wOf := wOf), Mem.Freeable.of_fowned, joinedAll_of_threads, QM, hb]
 
 /-! ## The results -/

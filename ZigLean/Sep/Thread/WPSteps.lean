@@ -14,7 +14,8 @@ thread's run in a protocol), and registered for `fsym` (`AutoAll` imports this m
   (`#v[a, b, c][2]`) is normalized to the item (`fsym_norm`, `fsym_arith`).
 - `WP.liftMem_free`: the free of a block that may be freed (`Mem.Freeable`: live, no `const`
   global, its end races with no access). A client proves `Mem.Freeable` by a lemma passed to
-  `fsym` (`Mem.Freeable.of_clocksLe` at `main`'s end after its joins; `Mem.Freeable.intro` with
+  `fsym` (`Mem.Freeable.of_fowned` for a block the thread owns whole; `Mem.Freeable.of_clocksLe`
+  at `main`'s end after its joins; `Mem.Freeable.intro` with
   a fact of `Mem.freeRaces`, `freeRaces_of_joined`; a protocol's own from its invariant): a
   proposition of its own, as an equation (`m.blocks[b]? = some blk`) is a rewrite for `fsym`,
   not a lemma's conclusion. The continuation gets the run, so the run facts
@@ -69,6 +70,29 @@ theorem _root_.Zig.Mem.Freeable.of_clocksLe {m : Mem} {b : Nat} {blk : Block}
     (hb : m.blocks[b]? = some blk) (hl : blk.live = true) (hk : blk.kind ≠ .constGlobal)
     (hc : m.ClocksLe) : m.Freeable b :=
   ⟨blk, hb, hl, hk, hc.freeRaces _ _⟩
+
+/-- **A block that the running thread owns whole may be freed**: every access to its bytes happened
+before (`FOwned.owns`), whatever the other threads do. -/
+theorem _root_.Zig.Mem.Freeable.of_fowned {own : ThreadId → Res} {r rO : Res} {m : Mem}
+    {t : ThreadId} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId} {R : FAssn}
+    (ho : FOwned (upd own t r) rO m)
+    (hp : (up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ (bext b S K ⋆ R)) r)
+    (hc : m.current = t) (ht : t < m.threads.size)
+    (hS : bs.size = S) (hK : K ≠ .constGlobal) : m.Freeable b := by
+  subst hc
+  obtain ⟨rR, -, -, hh⟩ := ho.part ht
+  have hown := (ho.owns _ ht).cells
+  rw [upd_self] at hh hown
+  obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth (b := b) (S := S) (K := K)
+    (R := up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ R) (by
+      rw [show ∀ x y z : FAssn, (y ⋆ (x ⋆ z)) = (x ⋆ (y ⋆ z)) by intros; ac_rfl]; exact hp)
+  refine .intro hb hl (hk ▸ hK) (freeRaces_of_clock fun e he heb hlen hoff =>
+    hown e he (.inl ⟨e.off, Nat.le_refl _, by omega, ?_⟩))
+  obtain ⟨r₁, r₂, hd, rfl, h₁, -⟩ := hp
+  obtain ⟨fc, hfc, -⟩ := up_bytesAt_cell h₁ rfl (j := e.off) (by omega)
+  have hfc : r₁.heap (b, e.off) = some fc := by simpa using hfc
+  rw [heb]
+  simp [FHeap.erase, FHeap.union_apply, hfc]
 
 /-- **A free of a block that may be freed** (`Mem.Freeable`): no stop, no error. -/
 theorem WP.liftMem_free {b : Nat} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
