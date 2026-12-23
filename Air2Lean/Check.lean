@@ -2639,10 +2639,16 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     if v matches .undef _ && (cx.valTy? ptr).any (laneBitPtrTy cx.layouts) then
       cx.fail line "a store of `undefined` to a vector lane is outside the subset"
     pure line
+  -- Orders that Sema rejects: a load that releases, a `cmpxchg` whose failure (a load) releases,
+  -- and an RMW or `cmpxchg` that is `unordered` (the model has no such op:
+  -- `ZigLean/Conc/AtomicWord.lean`). The export has no tag for a store that acquires.
+  | .atomicLoad _ .release | .atomicLoad _ .acqRel =>
+    cx.fail line "an atomic load with order `release` or `acq_rel` does not exist (Sema rejects it)"
   | .atomicLoad ptr _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
   | .atomicStore ptr _ _ => cx.memAccess line ptr; cx.atomicChild line ptr; pure line
-  -- `unordered` is an order of a load or a store only (Sema rejects it on the others, and the
-  -- model has no such op: `ZigLean/Conc/AtomicWord.lean`).
+  | .cmpxchg _ _ _ _ _ .release | .cmpxchg _ _ _ _ _ .acqRel =>
+    cx.fail line "a `cmpxchg` with failure order `release` or `acq_rel` does not exist \
+      (Sema rejects it)"
   | .atomicRmw _ .unordered _ _ | .cmpxchg _ _ _ _ .unordered _ | .cmpxchg _ _ _ _ _ .unordered =>
     cx.fail line "an `unordered` RMW or `cmpxchg` does not exist (Sema rejects it)"
   | .atomicRmw op _ ptr _ => cx.memAccess line ptr; cx.atomicChild line ptr op; pure line

@@ -256,7 +256,7 @@ def run(binary, baseline=None):
 
         branch = function("branches", [inst(0, "arg", 3, param=0), inst(7, "dbg_stmt", 1, line=42),
             inst(1, "cond_br", 2, [dict(ty=4, val="true")], **{"then": [
-                inst(10, "atomic_load", 0, [dict(inst=0)], order="unordered")], "else": [
+                inst(10, "atomic_load", 0, [dict(inst=0)], order="release")], "else": [
                 inst(20, "assembly", 1, source="mfence", volatile=False, clobbers=[], outputs=[], inputs=[])]}),
             inst(30, "ret", 2, [dict(ty=1, val="{}")])])
         branch.update(types=[INT, VOID, NORETURN, PTR, dict(k="bool", abi_size=1, abi_align=1)], params=[3], ret=1)
@@ -271,6 +271,30 @@ def run(binary, baseline=None):
                                  text=True, capture_output=True, timeout=15)
         assert default.returncode == 1 and output.read_text() == "sentinel\n"
         checks += 2
+
+        # Orders that Sema rejects for the op, and the same op with an order it accepts.
+        def atomic(tag, ty, args, **orders):
+            body = [inst(0, "arg", 3, param=0), inst(1, tag, ty, [dict(inst=0), *args], **orders),
+                    inst(2, "ret", 2, [dict(ty=1, val="{}")])]
+            f = function("atomic", body)
+            f.update(types=[INT, VOID, NORETURN, PTR, dict(k="optional", child=0, abi_size=8, abi_align=4)],
+                     params=[3], ret=1)
+            write(air, {"atomic.json": f})
+            return invoke(binary, air)
+        one = dict(ty=0, val="1")
+        def load(order): return atomic("atomic_load", 0, [], order=order)
+        def rmw(order): return atomic("atomic_rmw", 0, [one], op="Add", order=order)
+        def cas(succ, fail): return atomic("cmpxchg_strong", 4, [one, one], success_order=succ, failure_order=fail)
+        for run, bad, good in [(load, [("release",), ("acq_rel",)], [("unordered",), ("acquire",), ("seq_cst",)]),
+                               (rmw, [("unordered",)], [("acq_rel",)]),
+                               (cas, [("seq_cst", "release"), ("seq_cst", "acq_rel"), ("seq_cst", "unordered"),
+                                      ("unordered", "monotonic")], [("release", "monotonic"), ("seq_cst", "acquire")])]:
+            for orders in bad:
+                [d] = [d for d in decode(run(*orders), "rejected")["diagnostics"] if d["code"] == "INSTRUCTION_FAILURE"]
+                assert "does not exist (Sema rejects it)" in d["message"], d
+            for orders in good:
+                assert not decode(run(*orders), "checked")["diagnostics"], orders
+        checks += 1
 
         prerequisite = function("prerequisite", [inst(0, "arg", 3, param=0),
             inst(1, "ptr_elem_ptr", 4, [dict(inst=0), dict(ty=0, val="0")]),
