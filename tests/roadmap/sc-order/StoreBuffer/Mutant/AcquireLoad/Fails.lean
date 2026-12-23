@@ -2,7 +2,7 @@ import StoreBuffer.Mutant.AcquireLoad.Gen
 import ZigLean.Conc.RunResult
 
 /-!
-# Mutant `acquire_load`: the loads are `.acquire`, the stores stay `.seq_cst`
+# Mutant `acquire_load`: the child's load of `y` is `.acquire`
 
 The statement of `storeBuffer_ne_zero` is false for the mutant's translation: under the schedule that
 takes option 1 at its choices 1 and 9 and option 0 at every other one, the last load to run reads

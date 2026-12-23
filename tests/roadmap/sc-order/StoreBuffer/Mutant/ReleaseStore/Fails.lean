@@ -2,7 +2,7 @@ import StoreBuffer.Mutant.ReleaseStore.Gen
 import ZigLean.Conc.RunResult
 
 /-!
-# Mutant `release_store`: the stores are `.release`, the loads stay `.seq_cst`
+# Mutant `release_store`: the child's store to `x` is `.release`
 
 The statement of `storeBuffer_ne_zero` is false for the mutant's translation: under the schedule that
 takes option 1 at its choices 1, 2, 4 and 9 and option 0 at every other one, the last load to run reads

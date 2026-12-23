@@ -76,7 +76,7 @@ before (`FOwned.owns`), whatever the other threads do. -/
 theorem _root_.Zig.Mem.Freeable.of_fowned {own : ThreadId → Res} {r rO : Res} {m : Mem}
     {t : ThreadId} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId} {R : FAssn}
     (ho : FOwned (upd own t r) rO m)
-    (hp : (up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ (bext b S K ⋆ R)) r)
+    (hp : (FAssn.up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ (bext b S K ⋆ R)) r)
     (hc : m.current = t) (ht : t < m.threads.size)
     (hS : bs.size = S) (hK : K ≠ .constGlobal) : m.Freeable b := by
   subst hc
@@ -84,7 +84,7 @@ theorem _root_.Zig.Mem.Freeable.of_fowned {own : ThreadId → Res} {r rO : Res} 
   have hown := (ho.owns _ ht).cells
   rw [upd_self] at hh hown
   obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth (b := b) (S := S) (K := K)
-    (R := up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ R) (by
+    (R := FAssn.up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ R) (by
       rw [show ∀ x y z : FAssn, (y ⋆ (x ⋆ z)) = (x ⋆ (y ⋆ z)) by intros; ac_rfl]; exact hp)
   refine .intro hb hl (hk ▸ hK) (freeRaces_of_clock fun e he heb hlen hoff =>
     hown e he (.inl ⟨e.off, Nat.le_refl _, by omega, ?_⟩))
