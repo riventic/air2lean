@@ -228,6 +228,7 @@ Compiler:
 [comptime `@bitCast` of an error array](upstream/bitcast-comptime-error-array.md),
 [`@bitCast` of empty tuples](upstream/bitcast-empty-tuple-array.md),
 [`@bitCast` of a sentinel array](upstream/bitcast-sentinel-array.md),
+[canceled `Io.Condition.wait` loses a wake-up (0.16.0)](upstream/condition-cancel-lost-wakeup.md),
 [`f80` atomic store](upstream/f80-atomic-store.md),
 [packed `@fieldParentPtr`](upstream/field-parent-ptr-packed.md),
 [`x + 0.0` fold (0.14.1)](upstream/float-add-zero-fold.md),
