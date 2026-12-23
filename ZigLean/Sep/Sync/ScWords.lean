@@ -16,14 +16,17 @@ and each word of 32 or 64 bits.
   `R` between the threads' states, **the words' current values** and the thread table. A thread's
   ghost value is `(r, x)`: its part `r` and its state `x`.
 - `ScWords.Inv`: the parts are owned (`FOwned`), the words' cells are in the protocol's rest beside
-  `Y`, each word has only `seq_cst` writes (`Word.Ok` with `ALoc.AllSc`), **every thread is on the SC
-  order** (`Mem.AllOnSc`), and `R` holds of the current values. `Of P`: the protocol `P` has it.
+  `Y`, every access to a part's byte happened before a holder (`Mem.Held`: a join gathers read
+  shares), each word has only `seq_cst` writes (`Word.Ok` with `ALoc.AllSc`), **every thread is on the
+  SC order** (`Mem.AllOnSc`; without a word, `ForkJoin`, nothing is asked), and `R` holds of the
+  current values. `Of P`: the protocol `P` has it.
 - **The ops** (`Of.load_wp`, `Of.store_wp`, `Of.rmw_wp`, `Of.cas_wp`, `Of.weakCas_wp`, and
   `Of.loadAs_wp`, … at a packed value's type): the op reads and writes the word's current value. The
   client proves one step of `R`: from the value the word has to the value it gets, with the thread's
   next state.
 - **A thread's own code** (`Of.step_wp`): a thread triple on its part. `R` stays. The step's run keeps
-  every thread on the SC order; the run facts of `ZigLean/Sep/Thread/AllOnSc.lean` show it.
+  every thread on the SC order; the run facts of `ZigLean/Sep/Thread/AllOnSc.lean` show it. `Of.eupd`
+  is a view shift on the part, without a step.
 - **The threads**: `Of.spawn` (the parent splits its part), `Of.move` (a change of the state alone),
   `Of.join_wp`, `ScWords.start` from the one thread's part that holds the words' bytes, and
   `Of.finish`, by which thread 0 takes the words back as plain memory after it joined every other
@@ -276,10 +279,13 @@ theorem clocksLe (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.size) (hc : m
 
 end Mem.JoinedLe
 
-/-- **A view shift on the current thread's part** (`EUpd`), from the thread rule of `pure`. -/
-theorem FOwned.eupd {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {Pa Qa : FAssn}
+/-- `FOwned.eupd` with the frame and the step (of no effect) that the parts' invariants need
+(`Mem.Held.step`, `ScWords.Inv.partStep`). -/
+theorem FOwned.eupd_step {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {Pa Qa : FAssn}
     (ho : FOwned own rO m) (hc : m.current = t) (ht : t < m.threads.size) (hp : Pa (own t))
-    (hu : EUpd Pa Qa) : ∃ r, Qa r ∧ FOwned (upd own t r) rO m := by
+    (hu : EUpd Pa Qa) : ∃ r, Qa r ∧ FOwned (upd own t r) rO m ∧
+      ∃ rR, sepN m.threads.size (partsBut own t) rR ∧
+        FStepIn (rsum rR rO).owned m m ((rsum rR rO).shared.inter (own t).shared) := by
   have htt : FTTotalTriple Pa (pure () : MemM Unit) (fun _ => Qa) :=
     .ofSeq (FTotalTriple.eupd hu (FTotalTriple.ret (Q := fun _ : Unit => Qa) ()))
       (ThreadLocal.pure ())
@@ -289,7 +295,14 @@ theorem FOwned.eupd {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
   obtain ⟨r', hh', hq, hc', ho', hs⟩ := hx
   obtain ⟨hnc, hh'⟩ := hh'.dropCurF
   rw [Res.owned_addGh, Res.shared_addGh] at hs
-  exact ⟨r', hq, ho.step hc ht hR hRO hh' hc' ho' hs.interL hnc⟩
+  exact ⟨r', hq, ho.step hc ht hR hRO hh' hc' ho' hs.interL hnc, rR, hR, hs⟩
+
+/-- **A view shift on the current thread's part** (`EUpd`), from the thread rule of `pure`. -/
+theorem FOwned.eupd {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {Pa Qa : FAssn}
+    (ho : FOwned own rO m) (hc : m.current = t) (ht : t < m.threads.size) (hp : Pa (own t))
+    (hu : EUpd Pa Qa) : ∃ r, Qa r ∧ FOwned (upd own t r) rO m :=
+  let ⟨r, hq, ho', _⟩ := ho.eupd_step hc ht hp hu
+  ⟨r, hq, ho'⟩
 
 /-! ## The protocol -/
 
@@ -828,6 +841,20 @@ theorem Of.step_wp (hP : S.Of P) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn} 
     (.inl (.inr hP.cost))
 
 /-! ## The threads -/
+
+/-- **A view shift on `t`'s part** (`EUpd`), without a step: e.g. the read shares that a join gave
+back put together. -/
+theorem Of.eupd (hP : S.Of P) {Pa Qa : FAssn} (hl : S.live x) (hi : P.inv (upd G t (r, x)) m)
+    (hc : m.current = t) (hpa : Pa r) (hu : EUpd Pa Qa) :
+    ∃ r', Qa r' ∧ P.inv (upd G t (r', x)) m := by
+  have hi' := (hP.inv _ _).mp hi
+  have ht := hi'.live (u := t) (by rw [upd_self]; exact hl)
+  obtain ⟨rY, hY, hoff, ho, hh⟩ := hi'.parts
+  obtain ⟨r', hq, ho', hs⟩ := ho.eupd_step hc ht.1
+    (by rw [show own (upd G t (r, x)) m t = r by rw [own_live ht, upd_self]]; exact hpa) hu
+  have ⟨_, _, hs'⟩ := hs
+  exact ⟨r', hq, (hP.inv _ _).mpr (hi'.partStep hc ht hY hoff ho'
+    (hh.step ho hc ht.1 ho' hs) hs' hi'.on)⟩
 
 /-- **A change of `t`'s state alone** (e.g. its end): the part stays. -/
 theorem Of.move (hP : S.Of P) (x' : X) (hi : P.inv (upd G t (r, x)) m)

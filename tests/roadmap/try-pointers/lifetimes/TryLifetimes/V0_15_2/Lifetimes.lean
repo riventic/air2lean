@@ -1,5 +1,6 @@
 import TryLifetimes.V0_15_2.Gen
 import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Sync.ForkJoin
 
 /-! L04 lifetimes of addressed error unions (`try_lifetimes.zig`), on the translation of the
 retained export of one Zig version (`TryLifetimes.V0_15_2.Gen`; written for Zig 0.17.1, the
@@ -9,14 +10,16 @@ modules of 0.14.1, 0.15.2 and 0.16.0 are this one with the version renamed: `che
 * a cleanup that frees the union: the error path reads the error code before the `errdefer`
   frees the block, and no heap block stays live; a payload pointer that outlives its union is a
   use after free (`.illegal`);
-* payload pointers shared by threads, under every scheduler oracle tried: reads of one union
-  and writes of two unions give the native results, and a write racing a read of one union's
-  payload is a data race (`.illegal`), on every schedule.
+* payload pointers shared by threads: reads of one union and writes of two unions give the native
+  results on every schedule (`concurrentReads_ok_every`, `concurrentReads_error_every`,
+  `concurrentWrites_every`), and a write racing a read of one union's payload is a data race
+  (`.illegal`) under every scheduler oracle tried.
 
 Kernel-checked theorems for the sequential cases, `fsym` thread steps for the thread bodies
 (`readPayload` on a shared union, `writePayload` on an owned one), the spawn targets (`reader`,
-`writer`) and a result location written by an owner; `main` runs the schedules. The spawn and
-the join are not composed in the logic (`README.md`). -/
+`writer`) and a result location written by an owner; the concurrent functions by the fork/join
+protocol (`ZigLean/Sep/Sync/ForkJoin.lean`) over the spawn targets' triples; `main` runs schedules
+of all of them. -/
 
 open Zig TryLifetimes.V0_15_2
 
@@ -129,6 +132,126 @@ theorem setPayload_shared_rejected (p : Ptr) (u : Except ErrName (BitVec 8)) (φ
         (fun _ => spts p 2 φ u) := by
       fsym
   trivial
+
+/-! ### The concurrent functions, on every schedule
+
+`main` spawns and joins the threads above: the fork/join protocol over owned parts
+(`ZigLean/Sep/Sync/ForkJoin.lean`), whose contracts are the spawn targets' thread triples. The caller
+names what a thread gets (a contract) and where the union goes to read shares and back
+(`EUpd.pts_halves`, `EUpd.halves_pts`); `fsym` walks `main`. -/
+
+open Zig.Conc
+
+/-- What a spawned thread starts with and what its join gives back: a reader a read share of the
+union and its own output cell, a writer its union. -/
+inductive Contract : Tgt → FAssn → FAssn → Prop
+  | reader_ok (p out : Ptr) (x w : BitVec 8) (φ : Frac) : Contract (.reader (p, out))
+      (spts p 2 φ (Except.ok x : Except ErrName (BitVec 8)) ⋆ up (pts out 1 w))
+      (spts p 2 φ (Except.ok x : Except ErrName (BitVec 8)) ⋆ up (pts out 1 x))
+  | reader_error (p out : Ptr) (w : BitVec 8) (φ : Frac) : Contract (.reader (p, out))
+      (spts p 2 φ (Except.error "Other" : Except ErrName (BitVec 8)) ⋆ up (pts out 1 w))
+      (spts p 2 φ (Except.error "Other" : Except ErrName (BitVec 8)) ⋆ up (pts out 1 (0 : BitVec 8)))
+  | writer_ok (p : Ptr) (x w : BitVec 8) : Contract (.writer (p, w))
+      (up (pts p 2 (Except.ok x : Except ErrName (BitVec 8))))
+      (up (pts p 2 (Except.ok w : Except ErrName (BitVec 8))))
+
+/-- The threads keep their contracts (`reader_ok`, `reader_error`, `writer_ok`). -/
+theorem contract_wp (tgt : Tgt) (B K : FAssn) (hC : Contract tgt B K) (t : ThreadId)
+    (G : ThreadId → Res × FJ) (m : Mem) (r : Res) (n : Nat) (hc : m.current = t) (hb : B r)
+    (hi : (ForkJoin.proto Contract).inv (upd G t (r, .run K [])) m) :
+    (ForkJoin.proto Contract).WP t (dispatch tgt) (fun _ G' m' _ =>
+      ∃ r', K r' ∧ (ForkJoin.proto Contract).inv (upd G' t (r', .run K [])) m') G m n := by
+  cases hC with
+  | reader_ok p out x w φ => exact ForkJoin.kid_of_triple (reader_ok p out x w φ).1 hc hb hi
+  | reader_error p out w φ => exact ForkJoin.kid_of_triple (reader_error p out w φ).1 hc hb hi
+  | writer_ok p x w => exact ForkJoin.kid_of_triple (writer_ok p x w).1 hc hb hi
+
+section Main
+
+variable (env : Env) (henv : env.spawn = .available) (σ : Placement) (fuel : Nat) (o : Nat → Nat)
+
+include henv
+
+set_option maxHeartbeats 1000000 in
+/-- **`concurrentWrites` on every schedule** (every oracle `o`, every `fuel`, every placement): a run
+that returns gives both payloads, and no run gives an error (no data race, no deadlock). -/
+theorem concurrentWrites_every (a b : BitVec 8) :
+    (∀ v m, (Sched.run env dispatch fuel o (concurrentWrites a b) (mem0 σ)).run = some (.ok (v, m)) →
+      v = .ok (a.setWidth 16 * 256 + b.setWidth 16)) ∧
+    ∀ e, e ≠ .stackOverflow →
+      (Sched.run env dispatch fuel o (concurrentWrites a b) (mem0 σ)).run ≠ some (.error e) :=
+  ForkJoin.results_start henv contract_wp fun m r n hc hpl hi => by
+    unfold concurrentWrites
+    fsym [ForkJoin.wp_step (C := Contract), ForkJoin.wp_free (C := Contract),
+      ForkJoin.wp_spawn (C := Contract) (.writer_ok _ _ _),
+      ForkJoin.wp_join (C := Contract) (hk := .refl _),
+      ForkJoin.wp_join (C := Contract) (hk := .swap _ _ _)]
+
+set_option maxHeartbeats 1000000 in
+/-- **`concurrentReads` of a union that holds a payload, on every schedule**: both threads read it. -/
+theorem concurrentReads_ok_every (x : BitVec 8) :
+    (∀ v m, (Sched.run env dispatch fuel o (concurrentReads x false) (mem0 σ)).run =
+      some (.ok (v, m)) → v = .ok (x.setWidth 16 + x.setWidth 16)) ∧
+    ∀ e, e ≠ .stackOverflow →
+      (Sched.run env dispatch fuel o (concurrentReads x false) (mem0 σ)).run ≠ some (.error e) :=
+  ForkJoin.results_start henv contract_wp fun m r n hc hpl hi => by
+    unfold concurrentReads
+    fsym [ForkJoin.wp_step (C := Contract), ForkJoin.wp_free (C := Contract),
+      ForkJoin.wp_spawn (C := Contract) (.reader_ok _ _ _ _ Frac.one.half),
+      ForkJoin.wp_spawn_upd (C := Contract) (.reader_ok ?p _ _ _ Frac.one.half)
+        (EUpd.pts_halves (T := Except ErrName (BitVec 8)) (p := ?p)),
+      ForkJoin.wp_join_upd (C := Contract) (hk := .refl _)
+        (EUpd.halves_pts (T := Except ErrName (BitVec 8))),
+      ForkJoin.wp_join (C := Contract) (hk := .swap _ _ _)]
+
+set_option maxHeartbeats 1000000 in
+/-- **`concurrentReads` of a union that holds an error, on every schedule**: both pointer tries take
+the error path. -/
+theorem concurrentReads_error_every (x : BitVec 8) :
+    (∀ v m, (Sched.run env dispatch fuel o (concurrentReads x true) (mem0 σ)).run =
+      some (.ok (v, m)) → v = .ok 0) ∧
+    ∀ e, e ≠ .stackOverflow →
+      (Sched.run env dispatch fuel o (concurrentReads x true) (mem0 σ)).run ≠ some (.error e) :=
+  ForkJoin.results_start henv contract_wp fun m r n hc hpl hi => by
+    unfold concurrentReads
+    fsym [ForkJoin.wp_step (C := Contract), ForkJoin.wp_free (C := Contract),
+      ForkJoin.wp_spawn (C := Contract) (.reader_error _ _ _ Frac.one.half),
+      ForkJoin.wp_spawn_upd (C := Contract) (.reader_error ?p _ _ Frac.one.half)
+        (EUpd.pts_halves (T := Except ErrName (BitVec 8)) (p := ?p)),
+      ForkJoin.wp_join_upd (C := Contract) (hk := .refl _)
+        (EUpd.halves_pts (T := Except ErrName (BitVec 8))),
+      ForkJoin.wp_join (C := Contract) (hk := .swap _ _ _)]
+
+end Main
+
+set_option maxHeartbeats 1000000 in
+/-- A writer and a reader of one union have no split (fail closed): after the writer's contract took the
+union, the reader's share of it is in no part, so `racingAliases` has no walk. -/
+theorem racingAliases_rejected (_x : BitVec 8) (m : Mem) (r : Res) (_n : Nat) (_hc : m.current = 0)
+    (_hpl : plain r) (_hi : (ForkJoin.proto Contract).inv (upd ForkJoin.G0 0 (r, .run emp [])) m) :
+    True := by
+  fail_if_success
+    have : (ForkJoin.proto Contract).WP 0 (racingAliases _x) (fun _ G m _ =>
+        ∃ r K, (ForkJoin.proto Contract).inv (upd G 0 (r, .run K [])) m) ForkJoin.G0 m _n := by
+      unfold racingAliases
+      fsym [ForkJoin.wp_step (C := Contract), ForkJoin.wp_free (C := Contract),
+        ForkJoin.wp_spawn (C := Contract) (.writer_ok _ _ _),
+        ForkJoin.wp_spawn (C := Contract) (.reader_ok _ _ _ _ Frac.one.half),
+        ForkJoin.wp_spawn_upd (C := Contract) (.reader_ok ?p _ _ _ Frac.one.half)
+          (EUpd.pts_halves (T := Except ErrName (BitVec 8)) (p := ?p)),
+        ForkJoin.wp_join (C := Contract) (hk := .refl _),
+        ForkJoin.wp_join (C := Contract) (hk := .swap _ _ _)]
+  trivial
+
+/-- One schedule of each completes, so the theorems above are not empty. -/
+theorem concurrent_complete :
+    ((Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (concurrentWrites 3 4) (mem0 .fresh)).run.map
+      (·.map Prod.fst) = some (.ok (.ok 0x304))) ∧
+    ((Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (concurrentReads 9 false) (mem0 .fresh)).run.map
+      (·.map Prod.fst) = some (.ok (.ok 18))) ∧
+    ((Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (concurrentReads 9 true) (mem0 .fresh)).run.map
+      (·.map Prod.fst) = some (.ok (.ok 0))) := by
+  decide +kernel
 
 end Threads
 

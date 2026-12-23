@@ -188,9 +188,6 @@ theorem kid_id (hi : (proto wOf).inv G m) {u : ThreadId} (hu : 0 < u) (hg : (G u
   obtain ⟨_, -, hR⟩ := isP.rel hi
   exact hR.1.kid_id hu hg
 
-theorem slot_unshared {o : Nat} : FAssn.Unshared (Slot o v) := fun r ⟨_, _, _, _, _, h⟩ =>
-  (FAssn.Unshared.up _).sep .plain r h
-
 /-- **The child's end** (`QKid`). -/
 theorem kid_end (hi : (proto wOf).inv (upd G 1 (r, .got v)) m) (hr : Slot 8 v r) :
     (proto wOf).QKid 1 () G m n := by

@@ -12,8 +12,8 @@ protocol's rest does not, happened before a thread whose part holds it.** Read s
 for exactly (`SCell.Total`), so no step of a thread drops or finds a share (`Holds.owned_sub'`), and
 the invariant is kept by every step of a thread (`Held.step`), by a step that touches no part's byte
 (`Held.frame`), by a spawn that splits a part (`Held.fork`) and by a join (`Held.join`). A join then
-gathers read shares with no premise (`FOwned.joinHeld`): the two parts are the last holders of what
-they gather. The rest is excluded since no clock is known of a share that a thread put there.
+gathers read shares with no premise (`FOwned.gather_of_held` for `FOwned.join`): the two parts are
+the last holders of what they gather. The rest is excluded since no clock is known of a share that a thread put there.
 -/
 
 namespace Zig
@@ -193,9 +193,6 @@ theorem frame {hF : Heap} (hh : m.Held own rO) (hs : FStepIn hF m m')
       hh e₀ he₀ x (Nat.le_trans h3 h1) (Nat.lt_of_lt_of_le h2 h4) (hO _ hx) v hv
     exact ⟨u, hu, VClock.le_trans hck (VClock.le_trans hle (hs.clock u))⟩
   · exact absurd ⟨x, h1, h2, hown v _ hv (hO _ hx)⟩ hr.empty
-
-/-- A stop: `Held` reads no current thread. -/
-theorem current (hh : m.Held own rO) (t : ThreadId) : Mem.Held { m with current := t } own rO := hh
 
 /-- **A spawn**: the parent `t` gives `r₂` of its part `r₁ ⋆ r₂` to the child `c`. -/
 theorem fork {r₁ r₂ : Res} {gt : Bool} (hh : m.Held own rO) (ho : FOwned own rO m)

@@ -15,11 +15,15 @@ apart (`FOwned`), and read shares may be split among threads at a spawn and gath
   value and fraction).
 - **A thread's state** (`FJ`): it runs, with the promise `K` it ends with and its children that it did
   not join, each with its promise; or it has ended. `FJ.Rel` relates the states to the thread table.
-- **The rules**, for every contract `C`: `wp_step` (a thread's own code: a thread triple on its part),
-  `wp_spawn` (it splits its part, `EUpd`, and gives the child's half), `wp_join` (it gets the child's
-  promise), `start` (the one thread at the start) and the results over every schedule, `sound` and
-  `safe` (no data race, no deadlock, no panic, no thread left without a join), from the targets'
-  contracts and `main`'s walk.
+- **The rules**, for every contract `C`: `wp_step` (a thread's own code: a thread triple on its part;
+  `wp_free` for a free), `wp_spawn` (it splits its part, `EUpd`, and gives the child's half), `wp_join`
+  (it gets the child's promise), and `wp_spawn_upd`/`wp_join_upd`, which also turn a part into read
+  shares before a spawn or back after a join (`EUpd.pts_halves`, `EUpd.halves_pts`). The caller passes
+  them to `fsym` with the contract of each spawn; the planner finds the parts.
+- **The results over every schedule**, `results` and `results_start` (a program without globals): a
+  run that returns gives a value with `main`'s post, and no run gives an error (no data race, no
+  deadlock, no panic, no thread left without a join), from the targets' contracts (`kid_of_triple`)
+  and `main`'s walk.
 
 A program that also shares `seq_cst` words is `ScWords`; one with a lock is `FLock`.
 -/
@@ -362,14 +366,26 @@ theorem wp_step {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     (proto C).WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   isP.step_wp ⟨_, _, rfl⟩ hi hc ht hp nofun fun a m' r' hr hq hc' _ hi' => h a m' r' hr hi' hq hc'
 
-/-- **A spawn** of `tgt` with the contract `B`, `R`: the thread splits its part and keeps `A`; the
-child is in its list, with its promise. -/
-theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R) (hu : EUpd Pa (A ⋆ B))
+/-- `wp_step` of a `free`: the caller's rule for this command, which `fsym` tries before the raw
+`WP.liftMem_free` (`Mem.Freeable`, no part). -/
+theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
+    {Q : Unit → (ThreadId → Res × FJ) → Mem → Nat → Prop} (ht : FTTriple Pa (free p) Qa)
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hc : m.current = t) (hp : Pa r)
+    (h : ∀ m' r', ((free p).run m).run = some (.ok ((), m')) →
+      (proto C).inv (upd G t (r', .run K ks)) m' → Qa () r' → m'.current = t → Q () G m' n) :
+    (proto C).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
+  wp_step ht hi hc hp fun _ => h
+
+/-- **A spawn** of `tgt` with the contract `B`, `R`: the thread splits its part into the child's `B`
+and what it keeps, `A` (`hu`: what the planner of `fsym` leaves, with the read share that it keeps);
+the child is in its list, with its promise. -/
+theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
     {Q : Except ErrName ThreadId × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
-    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hp : Pa r)
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hp : Pa r) (hu : EUpd Pa (B ⋆ A))
     (h : ∀ k G₁ m' r' c, n = k + 1 → (proto C).inv (upd G₁ t (r', .run K ((c, R) :: ks))) m' →
       A r' → m'.current = t → (∀ k ∈ ks, k.1 ≠ c) → Q (.ok c, s) G₁ m' k) :
     (proto C).WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
+  replace hu : EUpd Pa (A ⋆ B) := hu.trans (.of_imp fun _ h => sep_comm h)
   refine WP.spawnC_after fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
   have key : ∀ c m', (Thread.fork.run { m₁ with current := t }).run = some (.ok (c, m')) →
       ∃ r₁ r₂, A r₁ ∧ B r₂ ∧ m'.current = t ∧ (∀ k ∈ ks, k.1 ≠ c) ∧
@@ -387,6 +403,17 @@ theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R) (hu : EUpd Pa (
     exact ⟨(r₂, .run R []), B, R, hC, h2, rfl⟩
   · obtain ⟨r₁, r₂, h1, h2, hc, hne, hi'⟩ := key c m' hf
     exact ⟨(r₂, .run R []), ⟨B, R, hC, h2, rfl⟩, h _ _ _ _ _ hk hi' h1 hc hne⟩
+
+/-- `wp_spawn` after an update `hj` of a part `J` of the thread's (the thread's value in read shares,
+`EUpd.pts_halves`): the caller names the update, the planner finds `J`. -/
+theorem wp_spawn_upd {tgt : Tgt} {Pa A B R J Y F : FAssn} (hC : C tgt B R) (hj : EUpd J Y)
+    {Q : Except ErrName ThreadId × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hp : Pa r) (hJ : EUpd Pa (J ⋆ F))
+    (hu : EUpd (Y ⋆ F) (B ⋆ A))
+    (h : ∀ k G₁ m' r' c, n = k + 1 → (proto C).inv (upd G₁ t (r', .run K ((c, R) :: ks))) m' →
+      A r' → m'.current = t → (∀ k ∈ ks, k.1 ≠ c) → Q (.ok c, s) G₁ m' k) :
+    (proto C).WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
+  wp_spawn hC hi hp (hJ.trans (hj.frame.trans hu)) h
 
 /-- **A join** of a child in the thread's list: it gets a part that the child's promise describes, with
 the read shares that the two parts gather. -/
@@ -408,6 +435,19 @@ theorem wp_join {u : ThreadId} {Pa R : FAssn} {ks' : List (ThreadId × FAssn)}
     · exact FJ.noConfusion (e.symm.trans hf)
     · exact (FJ.fin.inj (e.symm.trans hf)).symm
   exact h k G₁ m' _ hn hi' ⟨r, _, hd, rfl, hp, hr⟩ hc
+
+/-- `wp_join` with an update `hj` of a part `J` of what the thread then has (the readers' shares
+together, `EUpd.halves_pts`): the caller names the update, the planner finds `J`. -/
+theorem wp_join_upd {u : ThreadId} {Pa R J Y F : FAssn} {ks' : List (ThreadId × FAssn)}
+    (hj : EUpd J Y) {Q : Unit × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hk : ks.Perm ((u, R) :: ks')) (hp : Pa r)
+    (hJ : EUpd (Pa ⋆ R) (J ⋆ F))
+    (h : ∀ k G₁ m' r', n = k + 1 → (proto C).inv (upd G₁ t (r', .run K ks')) m' → (Y ⋆ F) r' →
+      m'.current = t → Q ((), s) G₁ m' k) :
+    (proto C).WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n :=
+  wp_join hi hk hp fun k G₁ m' _ hn hi' hp' hc =>
+    let ⟨r', hq, hi'⟩ := isP.eupd ⟨_, _, rfl⟩ hi' hc hp' (hJ.trans hj.frame)
+    h k G₁ m' r' hn hi' hq hc
 
 /-! ## The threads and the results -/
 
@@ -459,6 +499,22 @@ theorem results (henv : env.spawn = .available)
   obtain ⟨_, _, h, -⟩ := (proto C).run_sound env (Proto.of_available henv) dispatch G0 (kid_wp hk)
     (fun _ => hj) hsz hmain hr
   exact h
+
+/-- **`results` of a program without globals**: `main` starts with a part of the plain mode,
+which allows its allocations. -/
+theorem results_start {pl : Placement} (henv : env.spawn = .available)
+    (hk : ∀ tgt B K, C tgt B K → ∀ t G m r n, m.current = t → B r →
+      (proto C).inv (upd G t (r, .run K [])) m → (proto C).WP t (dispatch tgt)
+        (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n)
+    (hmain : ∀ m r n, m.current = 0 → plain r → (proto C).inv (upd G0 0 (r, .run emp [])) m →
+      (proto C).WP 0 main (fun v G m _ => φ v ∧ ∃ r K, (proto C).inv (upd G 0 (r, .run K [])) m)
+        G0 m n) :
+    (∀ v m, (Sched.run env dispatch fuel o main (Mem.ofGlobals pl [])).run = some (.ok (v, m)) → φ v) ∧
+    ∀ e, e ≠ .stackOverflow → (Sched.run env dispatch fuel o main (Mem.ofGlobals pl [])).run ≠
+      some (.error e) := by
+  obtain ⟨ho, hpl, hth, -⟩ := FOwned.start0_facts (σ := pl) (m := .ofGlobals pl []) rfl
+  rw [upd_self] at hpl
+  exact results henv hk (by rw [hth]; rfl) fun n => hmain _ _ n rfl hpl (start ho hth)
 
 end ForkJoin
 end Zig
