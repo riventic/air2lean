@@ -31,6 +31,12 @@
       "status": "target"
     },
     {
+      "name": "Conc.Proto.Gives",
+      "module": "ZigLean.Sep.Sync.LockRules",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
+    },
+    {
       "name": "CondImpl",
       "module": "ZigLean.Sep.Sync.Cond",
       "status": "target",
@@ -41,6 +47,12 @@
       "module": "ZigLean.External",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "EnvFree",
+      "module": "ZigLean.Sep.Sync.LockRules",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
     },
     {
       "name": "EventImpl",
@@ -263,6 +275,12 @@
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
       "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
+    },
+    {
+      "name": "Layout",
+      "module": "Proofs.Shared.MutexCounter.Protocol",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
     },
     {
       "name": "Mem.SameThreads",
