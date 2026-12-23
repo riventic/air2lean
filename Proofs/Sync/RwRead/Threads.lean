@@ -31,8 +31,6 @@ namespace RwRead
 
 open Conc Conc.Proto Zig Zig.FAssn
 
-variable {Tgt : Type} {wOf : Tgt → Option Ptr}
-
 /-! ## The threads' fact over the changes of place -/
 
 /-- Before `main`'s spawn there is one thread, and no other id has a place. -/
@@ -147,6 +145,8 @@ theorem cnt_upd0 (G : ThreadId → Gh) (g : Gh) :
     cnt (fun u => (upd G 0 g u).2.x) = cnt (fun u => (G u).2.x) := by
   show ((upd G 0 g 1).2.x).count = ((G 1).2.x).count
   rw [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
+
+variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
 
 /-! ## The spawn -/
 
@@ -293,10 +293,10 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     have hth : m'.threads = m₁.threads.set! 1 { spawner := 0, joined := true } := by
       rw [hm'] <;> rfl
     -- `main` takes the writer's entire part, with its copy of the plain mode
-    obtain ⟨rp', hrp'⟩ : ∃ rp', rp' = rsum rp ((RwProd.M (Xc := Ph) 0 16).own G₁ m₁ 1) :=
-      ⟨_, rfl⟩
+    obtain ⟨rp', hrp'⟩ : ∃ rp',
+        rp' = rsum rp ((RwProd.M (Xc := Ph) StructSite.b 16).own G₁ m₁ 1) := ⟨_, rfl⟩
     have hpl' : rp'.Plain := by rw [hrp']; exact hp.rsum_left _
-    have hgone : ((RwProd.M (Xc := Ph) 0 16).ph (G₁ 1)).held = false := by
+    have hgone : ((RwProd.M (Xc := Ph) StructSite.b 16).ph (G₁ 1)).held = false := by
       have e : (G₁ 1).1.phA = .gone := hfin.1
       show ((G₁ 1).1.phA).held = false
       rw [e] <;> rfl
