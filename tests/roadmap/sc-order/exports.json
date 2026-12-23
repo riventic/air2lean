@@ -1,0 +1,46 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "store_buffer.zig",
+      "filter": "store_buffer.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "mutants/air/monotonic",
+      "source": "mutants/monotonic.zig",
+      "filter": "monotonic.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "mutants/air/release_acquire",
+      "source": "mutants/release_acquire.zig",
+      "filter": "release_acquire.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "mutants/air/acquire_load",
+      "source": "mutants/acquire_load.zig",
+      "filter": "acquire_load.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "mutants/air/release_store",
+      "source": "mutants/release_store.zig",
+      "filter": "release_store.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "mutants/air/early_read",
+      "source": "mutants/early_read.zig",
+      "filter": "early_read.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    }
+  ]
+}
