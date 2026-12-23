@@ -6,8 +6,8 @@ import ZigLean.Conc.RunResult
 # What the futex-slot contract excludes, and why `MutexImpl` has an environment
 
 `runP lk ul` is `mutexCounter` over any mutex functions, run from the empty memory by the schedule
-`orc`. For every `MutexImpl` that asks for nothing in the memory such a run ends in no error
-(`not_error`).
+`orc`. For every `MutexImpl` whose environment the empty memory has (so for every one that asks for
+nothing) such a run ends in no error (`not_error`).
 
 * **A futex that breaks the contract has no proof** (`lost_not_impl`, `lost_no_slots`): the hand
   wait with a wake that wakes nobody. Its run deadlocks (`lost_deadlocks`), so no `IoFutexImpl` has
@@ -16,7 +16,8 @@ import ZigLean.Conc.RunResult
   a `MutexImpl`, with the environment that the `Io`'s two futex slots hold functions that meet the
   contract. A memory without the vtable does not have it (`empty_no_env`: the empty memory, at every
   `Io`; `null_no_env`: every memory, at the null vtable), and there the code is illegal
-  (`bad_illegal`). So no `MutexImpl` with this code asks for nothing (`needs_env`).
+  (`bad_illegal`). So the empty memory has the environment of no `MutexImpl` with this code, and
+  none asks for nothing (`needs_env`).
 -/
 
 namespace IoOpen.IoFutexCx
@@ -148,12 +149,13 @@ def ioBad : IoFutex.Io := ⟨none, ⟨none, 0⟩⟩
 /-- The schedule of the runs: the oracle's picks are the bits of 6. -/
 def orc (n : Nat) : Nat := (6 >>> n) % 2
 
-/-- `mutexCounter` over a mutex implementation that asks for nothing in the memory ends in no
+/-- `mutexCounter` over a mutex implementation whose environment the empty memory has ends in no
 error, on any schedule. -/
-theorem not_error (M : MutexImpl Tgt) (hM : M.c = 2) (hE : EnvFree M.env) {e : Error}
+theorem not_error (M : MutexImpl Tgt) (hM : M.c = 2)
+    (hE : (Mem.ofGlobals .fresh []).Knows (M.env ⟨⟩)) {e : Error}
     (he : e ≠ .stackOverflow) (o : Nat → Nat) (fuel : Nat) :
     Witness.errOf (runP M.lock M.unlock o fuel) ≠ some e := fun h =>
-  (counterOf M hM).run_safe ⟨.any, .available⟩ rfl (gs := []) (by decide) ⟨⟩ (hE.knows _ _) he
+  (counterOf M hM).run_safe ⟨.any, .available⟩ rfl (gs := []) (by decide) ⟨⟩ hE he
     (Witness.errOf_eq_some.mp h)
 
 attribute [local zig_run] mainP Counted.mainOf IoMutexCounterCode.tailOf dispatchP workP
@@ -193,9 +195,9 @@ theorem bad_illegal : letI := Ext.closed
   decide +kernel
 
 /-- **std's translated `Io.Mutex` asks for something** (module doc): no `MutexImpl` whose
-environment every memory has is this code, not even at one `Io` (the null vtable's). -/
+environment the empty memory has is this code, not even at one `Io` (the null vtable's). -/
 theorem needs_env : letI := Ext.closed
-    ¬ ∃ M : MutexImpl Tgt, EnvFree M.env ∧ M.c = 2 ∧
+    ¬ ∃ M : MutexImpl Tgt, (Mem.ofGlobals .fresh []).Knows (M.env ⟨⟩) ∧ M.c = 2 ∧
       (M.lock = fun p _ => Io_Mutex_lockUncancelable p ioBad) ∧
       M.unlock = fun p _ => Io_Mutex_unlock p ioBad := by
   rintro ⟨M, hE, hc, hl, hu⟩

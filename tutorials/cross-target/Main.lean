@@ -50,7 +50,7 @@ theorem lock_keeps_current_linux {P : Proto Threadsync.Tgt γ} (hP : L.Fits K P 
     (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Threadsync.Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
   lock_keeps_current Threadsync.threadMutex hP hc hp t g hg hok hen hpl io
-    (EnvFree.gives (h := .emp) io) G m d hi hcost
+    Gives.emp G m d hi hcost
 
 open Threadsync.Gen.V0_15_2.H_64617277696e Threadsync.CaseContracts.V0_15_2.H_64617277696e in
 /-- The macOS instance: the 0.15.2 aarch64-macos golden case's `Thread_Mutex_lock`
@@ -60,7 +60,6 @@ theorem lock_keeps_current_macos {P : Proto Threadsync.Gen.V0_15_2.H_64617277696
     (hen : K.enter (K.pl.ph g)) (hpl : (L.part g).Plain) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  lock_keeps_current mutex hP hc hp t g hg hok hen hpl io (EnvFree.gives (h := .emp) io) G m d hi
-    hcost
+  lock_keeps_current mutex hP hc hp t g hg hok hen hpl io Gives.emp G m d hi hcost
 
 end CrossTarget

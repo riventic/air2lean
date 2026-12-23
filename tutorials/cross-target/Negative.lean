@@ -19,6 +19,6 @@ theorem lock_keeps_current_macos_constant (hP : L.Fits K P U ok) (hc : L.c = 1) 
     P.WP t (Threadsync.Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
   WP.mono (fun _ _ _ _ h => h.2.1)
     (Threadsync.threadMutex.lock_wp hP hcost hp hc t g hg hok hen hpl io
-      (EnvFree.gives (h := .emp) io) G m d hi)
+      Gives.emp G m d hi)
 
 end CrossTarget

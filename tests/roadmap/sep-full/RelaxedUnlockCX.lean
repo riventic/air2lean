@@ -32,8 +32,9 @@ access to the free resource to have happened before every thread that has not en
 the release clock of the word's newest message (`LockWord.Owns`). Thread 0's write did neither:
 thread 1 (spawned before it, out of the lock's code) has not seen it, and the newest message, a
 relaxed RMW after an acquire RMW, has the empty release clock (`m3_write`). So no ghost value
-restores the invariant (`no_inv_after`), and no `MutexImpl` has this unlock
-(`no_relaxed_mutexImpl`): the next holder could read the resource without seeing the write.
+restores the invariant (`no_inv_after`), and no `MutexImpl` whose environment this protocol gives
+has this unlock (`no_relaxed_mutexImpl`): the next holder could read the resource without seeing
+the write.
 
 Kernel-checked; the expected axioms are `propext`, `Classical.choice`, `Quot.sound`. Run under
 build-guard after the changed module build:
@@ -169,13 +170,14 @@ def relaxedUnlock (p : Ptr) (_io : Io) : ConcM Unit Unit := do
   let v ← ConcM.liftMem (atomicRmwAs (α := BitVec 32) c .xchg .relaxed 4 p 0)
   if v == 2 then discard (ConcM.sync (Tgt := Unit) (.wake p 1)) else pure ()
 
-/-- `MutexImpl.unlock_wp` for `relaxedUnlock` (the contended value `2`, `Io.Mutex`'s). -/
-def UnlockWp : Prop :=
+/-- `MutexImpl.unlock_wp` for `relaxedUnlock` (the contended value `2`, `Io.Mutex`'s) with the
+environment `E` (`MutexImpl.env`; `fun _ => emp`: it asks for nothing). -/
+def UnlockWp (E : Io → FAssn) : Prop :=
   ∀ {γ : Type} {L : FLock γ} {P : Proto Unit γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ (p : Ptr), p = L.ptr →
-    L.c = 2 → ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : Io) (G : ThreadId → γ)
-    (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
-    P.WP t (relaxedUnlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+    L.c = 2 → ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : Io),
+    P.Gives (E io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
+    m.current = t → P.WP t (relaxedUnlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
 
 /-! ## The start: thread 0 owns the word and the resource, thread 1 runs -/
@@ -334,8 +336,9 @@ theorem no_inv_after (G : ThreadId → FLG × Unit) (g : FLG × Unit) (hg : g.1.
       · exact h hpi.2
     · rw [hle] at h; cases h
 
-/-- **A relaxed `unlock` fails `MutexImpl.unlock_wp`** (module doc). -/
-theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
+/-- **A relaxed `unlock` fails `MutexImpl.unlock_wp`** (module doc), with every environment that
+this run's protocol gives (so with none: `Gives.emp`). -/
+theorem relaxed_unlock_not_wp {E : Io → FAssn} (hE : P.Gives (E ⟨⟩)) : ¬ UnlockWp E := by
   intro H
   obtain ⟨rP, hi0⟩ := start_inv
   -- 1. thread 0 takes the lock: `cmpxchg(0 → 1)` with acquire
@@ -367,7 +370,7 @@ theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
     (fun _ _ r hc _ _ hi => ⟨hc, r, hi⟩)
   obtain ⟨hcur2, r2, hi2⟩ := WP.liftMem_inv hst (run_of_value store_value)
   -- 3. thread 0 runs the relaxed unlock (the hypothesis)
-  have hu := H fits rfl L.ptr rfl rfl 0 (L.set (G0 rP 0) .holds r2) rfl trivial default G' m2
+  have hu := H fits rfl L.ptr rfl rfl 0 (L.set (G0 rP 0) .holds r2) rfl trivial default hE G' m2
     (1 + 1) hi2 hcur2
   unfold relaxedUnlock at hu
   obtain ⟨g3, hig3, hk3⟩ := WP.pick_inv hu
@@ -379,14 +382,14 @@ theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
     by_cases h1 : u = 1 <;> simp [G0, hu, h1] <;> rfl
   · simp [G', upd, G0]
 
-/-- **No `MutexImpl` has the relaxed unlock** (`Io.Mutex`'s contended value `2`), unless it asks
-for something in the memory that this run's memory may not hold (`MutexImpl.env`). -/
+/-- **No `MutexImpl` whose environment this run's protocol gives has the relaxed unlock**
+(`Io.Mutex`'s contended value `2`); so none that asks for nothing has it. -/
 theorem no_relaxed_mutexImpl :
-    ¬ ∃ mi : MutexImpl Unit, EnvFree mi.env ∧ mi.unlock = relaxedUnlock ∧ mi.c = 2 := by
+    ¬ ∃ mi : MutexImpl Unit, P.Gives (mi.env ⟨⟩) ∧ mi.unlock = relaxedUnlock ∧ mi.c = 2 := by
   rintro ⟨mi, he, hu, hc⟩
-  refine relaxed_unlock_not_wp fun hF hcost p hp hLc t g hg hok io G m d hi hcur => ?_
+  refine relaxed_unlock_not_wp he fun hF hcost p hp hLc t g hg hok io hgv G m d hi hcur => ?_
   rw [← hu]
-  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok io (he.gives io) G m d hi hcur
+  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok io hgv G m d hi hcur
 
 end Zig.RelaxedUnlockCX
 
