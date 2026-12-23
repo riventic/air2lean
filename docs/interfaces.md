@@ -257,9 +257,25 @@ unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and so does the cancel
 (`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
 `Canceled` (`wrong_error_no_slot`) meet no contract.
 
-`MutexImpl` cannot take the translated `Io.Mutex` yet (`no_mutexImpl`, kernel-checked): its rules
-hold for every protocol, so also for one whose memory has no vtable. The change of the contract is
-an open decision (engine-ledger row `io-open-interface`).
+**The environment of a lock-family contract.** The code of an implementation may read memory that
+no part of its caller owns, such as a vtable. `MutexImpl`, `CondImpl`, `EventImpl`, `SemImpl`,
+`RwLockImpl` and `WaitGroupImpl` have a field for it: `env io` is persistent knowledge that may
+depend on the `Io` value of the call. Each rule takes one premise more, that the client's protocol
+gives it (`Proto.Gives`: in every state of the invariant the memory knows `env io`). An
+implementation that reads no such memory has the environment `emp`, which every protocol gives.
+`IoMutexCode.implOf` makes std's translated `Io.Mutex` a `MutexImpl` over every `Io`, with the
+environment `F.Env slots`: the two futex slots of the `Io` value hold functions that meet `F`
+(`ioMutex` of `tests/roadmap/io-open`). A memory without the vtable does not have it
+(`empty_no_env`, `null_no_env`), and no `MutexImpl` with this code asks for nothing (`needs_env`).
+
+A client gives the environment from its start memory: its protocol keeps the program's globals in
+its rest (`Backdrop`, `ZigLean/Sep/Sync/StructRest.lean`), and a vtable in a `const` global whose
+futex functions meet the contract is the environment (`IoFutexSlots.known_of_global`,
+`IoFutexImpl.Slots.env`). `mutexCounter` is such a client (`IoMutexCounterCode`, for every
+`MutexImpl` and every type of the `Io` value): `IoOpen/IoMutexCounter.lean` instantiates it with
+the translated `Io.Mutex` and shows the value 4 and no error under every schedule. The other
+clients still ask for an implementation whose environment is free (`EnvFree`, transitional:
+engine-ledger row `io-open-interface`).
 
 In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
 of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
