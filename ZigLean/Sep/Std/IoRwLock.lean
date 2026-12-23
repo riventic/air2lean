@@ -8,7 +8,8 @@ import ZigLean.Sep.Sync.RwLockImpl
 0.16.0's std code; 0.17.1 translates to the same code) are the same code in every program that
 uses them: only the names differ (each program's `Gen` defines its own exits and locals) and the
 outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`.
-`IoRwLockCode Tgt` is that code passed as parameters, built like `IoMutexCode`
+`IoRwLockCode Tgt ι` is that code (`ι` the type of the program's `Io` values) passed as
+parameters, built like `IoMutexCode`
 (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's `Gen` with their unfolding
 equations over the code's normal form (`bind_assoc`, `pure_bind`), the generated matches on the
 code's own exits as continuations of which the proof uses only their values at the exits it takes,
@@ -56,13 +57,13 @@ open FAssn Conc Proto
 
 namespace IoRwLockCode
 
-variable {Tgt σ E : Type} [Inhabited σ]
+variable {Tgt ι σ E : Type} [Inhabited σ]
 
 /-- `lockUncancelable` in normal form: `+2`, the outer mutex, `-1`, and the semaphore's wait if the
 old value has readers. `kW` is the generated match after the drain branch, `fin` the one on the
 function's exit. -/
-def lockOf (M : MutexImpl Tgt) (S : SemImpl Tgt) (mid : E) (kW : E → CM Tgt σ E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) : ConcM Tgt Unit := do
+def lockOf (M : MutexImpl Tgt ι) (S : SemImpl Tgt ι) (mid : E) (kW : E → CM Tgt σ E)
+    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let _ ← atomicRmwC .add false .seqCst 8 p (2 : BitVec 64)
       let pm ← callMC (ptrProject p (·.add 32))
@@ -77,7 +78,7 @@ def lockOf (M : MutexImpl Tgt) (S : SemImpl Tgt) (mid : E) (kW : E → CM Tgt σ
   fin e
 
 /-- `unlock` in normal form: `and ~1`, then the outer mutex's unlock. -/
-def unlockOf (M : MutexImpl Tgt) (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) :
+def unlockOf (M : MutexImpl Tgt ι)(ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
     ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let _ ← atomicRmwC .and false .seqCst 8 p (18446744073709551614 : BitVec 64)
@@ -108,7 +109,7 @@ def bodyOf (getSt : σ → BitVec 64) (addR : BitVec 64 → Result (BitVec 64))
   kB y
 
 /-- `lockSharedUncancelable`'s slow path in normal form: `+2^32` under the outer mutex. -/
-def slowOf (M : MutexImpl Tgt) (ret : E) (p : Ptr) (io : Io) : CM Tgt σ E := do
+def slowOf (M : MutexImpl Tgt ι)(ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
   let pm ← callMC (ptrProject p (·.add 32))
   let _ ← callC (M.lock pm io)
   let _ ← atomicRmwC .add false .seqCst 8 p (4294967296 : BitVec 64)
@@ -119,7 +120,7 @@ def slowOf (M : MutexImpl Tgt) (ret : E) (p : Ptr) (io : Io) : CM Tgt σ E := do
 /-- `lockSharedUncancelable` in normal form: the load into the local `state`, the loop, and the
 generated match on the loop's exit (`kS`: the slow path at its exit) and on the function's. -/
 def lockSharedOf (setSt : σ → BitVec 64 → σ) (body : Ptr → CM Tgt σ E) (again : E → Bool)
-    (kS : Ptr → Io → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) :
+    (kS : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
     ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let v ← atomicLoadC (n := 64) .seqCst 8 p
@@ -131,8 +132,8 @@ def lockSharedOf (setSt : σ → BitVec 64 → σ) (body : Ptr → CM Tgt σ E) 
 /-- `unlockShared` in normal form: `-2^32`, the last-reader guard and the writing bit (`k8` the
 exit carrying it), the generated match that posts at the semaphore (`k1`), and the matches on its
 exit (`k2`) and on the function's (`fin`). -/
-def unlockSharedOf (k8 : Bool → E) (k1 : Ptr → Io → E → CM Tgt σ E) (k2 : E → CM Tgt σ E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) : ConcM Tgt Unit := do
+def unlockSharedOf (k8 : Bool → E) (k1 : Ptr → ι → E → CM Tgt σ E) (k2 : E → CM Tgt σ E)
+    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let old ← atomicRmwC .sub false .seqCst 8 p (4294967296 : BitVec 64)
       let x ← (if (old &&& (9223372032559808512 : BitVec 64) == (4294967296 : BitVec 64)) then
@@ -144,11 +145,11 @@ def unlockSharedOf (k8 : Bool → E) (k1 : Ptr → Io → E → CM Tgt σ E) (k2
 
 end IoRwLockCode
 
-/-- `Io.RwLock`'s code in a program's generated code (module doc). -/
-structure IoRwLockCode (Tgt : Type) where
+/-- `Io.RwLock`'s code in a program's generated code, with `Io` values of type `ι` (module doc). -/
+structure IoRwLockCode (Tgt : Type) (ι : Type := Io) where
   /-- The outer mutex and the semaphore the code calls, with one contended value. -/
-  M : MutexImpl Tgt
-  S : SemImpl Tgt
+  M : MutexImpl Tgt ι
+  S : SemImpl Tgt ι
   c_eq : S.c = M.c
   /-- `lockUncancelable`'s locals and exits (the return, the end of the drain branch). -/
   σL : Type
@@ -156,7 +157,7 @@ structure IoRwLockCode (Tgt : Type) where
   EL : Type
   lret : EL
   lmid : EL
-  lock : Ptr → Io → ConcM Tgt Unit
+  lock : Ptr → ι → ConcM Tgt Unit
   lock_eq : ∃ (kW : EL → CM Tgt σL EL) (fin : EL → ConcM Tgt Unit),
     (∀ p io, lock p io = IoRwLockCode.lockOf M S lmid kW fin p io) ∧
     kW lmid = pure lret ∧ fin lret = pure ()
@@ -165,7 +166,7 @@ structure IoRwLockCode (Tgt : Type) where
   [inhU : Inhabited σU]
   EU : Type
   uret : EU
-  unlock : Ptr → Io → ConcM Tgt Unit
+  unlock : Ptr → ι → ConcM Tgt Unit
   unlock_eq : ∃ fin : EU → ConcM Tgt Unit,
     (∀ p io, unlock p io = IoRwLockCode.unlockOf (σ := σU) M uret fin p io) ∧ fin uret = pure ()
   /-- `lockSharedUncancelable`'s locals (the local `state`) and exits: the return, the slow path,
@@ -191,8 +192,8 @@ structure IoRwLockCode (Tgt : Type) where
       rfail rret rslow p) ∧
     (∀ v, k15 (rfail v) = do modify (fun s => setSt s v); pure rnext) ∧
     k15 rret = pure rret ∧ kB rnext = pure rrep ∧ kB rret = pure rret ∧ kB rslow = pure rslow
-  lockShared : Ptr → Io → ConcM Tgt Unit
-  lockShared_eq : ∃ (kS : Ptr → Io → ER → CM Tgt σR ER) (fin : ER → ConcM Tgt Unit),
+  lockShared : Ptr → ι → ConcM Tgt Unit
+  lockShared_eq : ∃ (kS : Ptr → ι → ER → CM Tgt σR ER) (fin : ER → ConcM Tgt Unit),
     (∀ p io, lockShared p io = IoRwLockCode.lockSharedOf setSt body again kS fin p io) ∧
     (∀ p io, kS p io rslow = IoRwLockCode.slowOf M rret p io) ∧
     (∀ p io, kS p io rret = pure rret) ∧ fin rret = pure ()
@@ -204,8 +205,8 @@ structure IoRwLockCode (Tgt : Type) where
   sret : ES
   smid : ES
   s8 : Bool → ES
-  unlockShared : Ptr → Io → ConcM Tgt Unit
-  unlockShared_eq : ∃ (k1 : Ptr → Io → ES → CM Tgt σS ES) (k2 : ES → CM Tgt σS ES)
+  unlockShared : Ptr → ι → ConcM Tgt Unit
+  unlockShared_eq : ∃ (k1 : Ptr → ι → ES → CM Tgt σS ES) (k2 : ES → CM Tgt σS ES)
       (fin : ES → ConcM Tgt Unit),
     (∀ p io, unlockShared p io = IoRwLockCode.unlockSharedOf s8 k1 k2 fin p io) ∧
     (∀ p io, k1 p io (s8 true) = do
@@ -234,12 +235,12 @@ theorem wp_frame {Tgt σ E γ : Type} [Inhabited σ] {P : Proto Tgt γ} {t : Thr
   rw [he, hfin]
   exact WP.pure' hq
 
-variable (C : IoRwLockCode Tgt) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
+variable (C : IoRwLockCode Tgt ι) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
   {S : FSem γ Y L Cn} {W : FRw γ X Y M L Cn S} {P : Proto Tgt γ}
   {UM US : (ThreadId → γ) → Res → Mem → Prop} {okM okS : γ → Prop}
 
 /-- What the memory must hold for the code: its mutex's and its semaphore's environments. -/
-def env (io : Io) : FAssn := C.M.env io ⋆ C.S.env io
+def env (io : ι) : FAssn := C.M.env io ⋆ C.S.env io
 
 /-! ## `lockUncancelable` -/
 
@@ -249,7 +250,7 @@ theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c
     (hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
     (hokM : okM g) (hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound)
-    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rM, (∃ G₀, W.R (W.xs (upd G₀ t g)) r) ∧ FHeap.Disjoint (M.part g).heap r.heap ∧
@@ -343,7 +344,7 @@ theorem unlock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M
     (hco : Cn.ph g = .out) (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ r)
     (hd : FHeap.Disjoint r₀.heap r.heap) (hokM : okM g) (_hokS : okS g)
     (_hu : 0 < r₀.gh.ac.frag .unmetered) (hR : ∀ G, W.R (W.xs (upd G t g)) r)
-    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (M.set (W.set (M.setPart g r₀) .out) .out rnil)) m') G m d := by
@@ -469,7 +470,7 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
     (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
     (hokM : okM g) (_hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
-    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.lockShared p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ (q : Frac) (H : FHeap), 0 < q.val ∧ W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
@@ -557,7 +558,7 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
     (hmh : M.held g = rnil) (hlo : L.ph g = .out) (hlh : L.held g = rnil) (hco : Cn.ph g = .out)
     (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ (shareRes H q)) (_hokM : okM g)
     (hokS : okS g) (hu : r₀.Plain)
-    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (W.set (M.setPart g r₀) .out)) m') G m d := by
@@ -686,7 +687,7 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
     exact WP.pure' ⟨rfl, by omega, hc₂, hi₂⟩
 
 /-- **`Io.RwLock` is a reader/writer lock** (`RwLockImpl`), in every program whose code it is. -/
-def impl : RwLockImpl Tgt where
+def impl : RwLockImpl Tgt ι where
   lock := C.lock
   unlock := C.unlock
   lockShared := C.lockShared

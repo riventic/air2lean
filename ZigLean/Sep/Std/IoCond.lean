@@ -9,8 +9,9 @@ import ZigLean.Sep.Fsym.AutoWP
 `Io.Condition`'s `signal`, `broadcast` and `waitUncancelable` (Zig 0.16.0 and 0.17.1) are the
 same code in every program that uses them, up to names and one difference between the versions: 0.16.0's
 `waitUncancelable` calls `waitInner(…, true)`, which holds the registration and the loops, and
-0.17.1 inlines that code into `waitUncancelable`. `IoCondCode Tgt F` is that code, over the futex
-slots `F : IoFutexImpl Tgt` of its `Io` (used only through their contract), passed as
+0.17.1 inlines that code into `waitUncancelable`. `IoCondCode Tgt O` is that code, over the futex
+operations `O : IoFutexOps Tgt ι` of its `Io` (an implementation's, or std's wrappers over a
+vtable; used only through the contract `IoFutexImpl`), passed as
 parameters, as `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`) is for `Io.Mutex`: a program's
 functions with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`,
 `ite_bind`), the generated matches on the code's own exits as continuations of which the proof
@@ -19,9 +20,11 @@ uses only their values at the exits it takes, and the mutex the wait unlocks and
 (`waitInner(…, true)` of 0.16.0, `waitUncancelable` of 0.17.1); `WaitShape` states the wait as
 its core, directly (0.17.1) or through a call that checks the core's return (0.16.0).
 
-`IoCondCode.impl` proves the condition contract (`CondImpl`, `ZigLean/Sep/Sync/Cond.lean`) once,
+`IoCondCode.implOf` proves the condition contract (`CondImpl`, `ZigLean/Sep/Sync/Cond.lean`) once,
 from the rules of the futex-epoch condition: `signal`, `broadcast` and `waitUncancelable`, for
-every protocol that has the condition next to its mutex. A program instantiates it with its generated names and
+every protocol that has the condition next to its mutex, with an environment that makes the
+operations the implementation's and gives the mutex's environment (`impl`: over an implementation
+itself, the mutex's). A program instantiates it with its generated names and
 `rfl`/`simp` proofs of the equations, once per translation (`Proofs/Sync/Cond.lean`, and one
 instance per golden case in `Proofs/Sync/CondCases.lean`). The wait's walks are rule-by-rule term
 proofs: `fsym` cannot yet walk a shape whose continuations are hypotheses (ledger
@@ -37,13 +40,13 @@ open Conc Proto
 
 namespace IoCondCode
 
-variable {Tgt S : Type} [Packed S 32] (F : IoFutexImpl Tgt)
+variable {Tgt ι S : Type} [Packed S 32] (O : IoFutexOps Tgt ι)
 
 /-- `signal`'s loop body, in normal form: the loop-entry tick; if the state has a waiter without
 a signal (`waiters > signals`), the `cmpxchg` that adds a signal; on success the epoch increment
 and its futex wake, on failure a repeat with the value read. -/
 def sbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 16 → S)
-    (prev : σ → S) (setPrev : σ → S → σ) (rep stop ret : E) (p : Ptr) (io : Io) :
+    (prev : σ → S) (setPrev : σ → S → σ) (rep stop ret : E) (p : Ptr) (io : ι) :
     CM Tgt σ E := do
   callMC tick
   let x ← get
@@ -63,14 +66,14 @@ def sbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 1
       let i36 ← callMC (ptrProject p fun x => x.add 4)
       let _ ← atomicRmwC RmwOp.add false AtomicOrder.release 4 i36 (1 : BitVec 32)
       let i43 ← callMC (ptrProject p fun x => x.add 4)
-      F.wakeC io i43 (1 : BitVec 32)
+      O.wakeC io i43 (1 : BitVec 32)
       pure ret
   else pure stop
 
 /-- `broadcast`'s loop body, in normal form: as `signal`'s (`sbodyOf`), but the `cmpxchg` gives
 every waiter its signal (`signals := waiters`) and the wake is of `waiters - signals` threads. -/
 def bbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 16 → S)
-    (prev : σ → S) (setPrev : σ → S → σ) (rep stop ret : E) (p : Ptr) (io : Io) :
+    (prev : σ → S) (setPrev : σ → S → σ) (rep stop ret : E) (p : Ptr) (io : ι) :
     CM Tgt σ E := do
   callMC tick
   let x ← get
@@ -93,14 +96,14 @@ def bbodyOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 1
       let x_5 ← get
       let i47 ← sub false (wa (prev x_4)) (si (prev x_5))
       let i48 ← intCast false false 32 i47 (safe := false)
-      F.wakeC io i40 i48
+      O.wakeC io i40 i48
       pure ret
   else pure stop
 
 /-- `signal` and `broadcast` in normal form: the relaxed load of the state, then the loop. `k` is
 the generated match after the loop, `fin` the one on the function's exit. -/
-def signalOf {σ E : Type} [Inhabited σ] (setPrev : σ → S → σ) (body : Ptr → Io → CM Tgt σ E)
-    (again : E → Bool) (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) :
+def signalOf {σ E : Type} [Inhabited σ] (setPrev : σ → S → σ) (body : Ptr → ι → CM Tgt σ E)
+    (again : E → Bool) (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
     ConcM Tgt Unit := do
   let e ← StateT.run' (do
       let v ← atomicLoadAsC S AtomicOrder.relaxed 4 p
@@ -113,8 +116,8 @@ def signalOf {σ E : Type} [Inhabited σ] (setPrev : σ → S → σ) (body : Pt
 has a signal, the `cmpxchg` that takes it with the waiter's registration; on success `lock`, on
 failure a repeat with the value read; without a signal the loop ends (`stop`). -/
 def innerOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 16 → S)
-    (prev : σ → S) (setPrev : σ → S → σ) (lock : Ptr → Io → ConcM Tgt Unit) (rep stop done : E)
-    (p : Ptr) (io : Io) (q : Ptr) : CM Tgt σ E := do
+    (prev : σ → S) (setPrev : σ → S → σ) (lock : Ptr → ι → ConcM Tgt Unit) (rep stop done : E)
+    (p : Ptr) (io : ι) (q : Ptr) : CM Tgt σ E := do
   callMC tick
   let x ← get
   if gt false (si (prev x)) (0 : BitVec 16) = true then do
@@ -137,12 +140,12 @@ def innerOf {σ E : Type} (wa si : S → BitVec 16) (mk : BitVec 16 → BitVec 1
 the waiter saved, the epoch's and the state's loads, and the inner loop. `k` is the generated
 match after the inner loop. -/
 def outerOf {σ E : Type} (ep : σ → BitVec 32) (setEp : σ → BitVec 32 → σ) (setPrev : σ → S → σ)
-    (inner : Ptr → Io → Ptr → CM Tgt σ E) (again : E → Bool) (k : E → CM Tgt σ E) (p : Ptr)
-    (io : Io) (q : Ptr) : CM Tgt σ E := do
+    (inner : Ptr → ι → Ptr → CM Tgt σ E) (again : E → Bool) (k : E → CM Tgt σ E) (p : Ptr)
+    (io : ι) (q : Ptr) : CM Tgt σ E := do
   callMC tick
   let x ← callMC (ptrProject p fun x => x.add 4)
   let x_1 ← get
-  F.waitC io x (ep x_1)
+  O.waitC io x (ep x_1)
   let x ← callMC (ptrProject p fun x => x.add 4)
   let x ← atomicLoadC (n := 32) AtomicOrder.acquire 4 x
   modify fun s => setEp s x
@@ -154,9 +157,9 @@ def outerOf {σ E : Type} (ep : σ → BitVec 32) (setEp : σ → BitVec 32 → 
 /-- The wait's core in normal form: the epoch's load, the registration (`waiters += 1`, with its
 `assert`), `unlock`, and the outer loop. `fin` is the generated match on the function's exit. -/
 def coreOf {σ E R : Type} [Inhabited σ] (wa : S → BitVec 16) (setEp : σ → BitVec 32 → σ)
-    (dassert : Bool → Result Unit) (unlock : Ptr → Io → ConcM Tgt Unit)
-    (outer : Ptr → Io → Ptr → CM Tgt σ E) (again : E → Bool) (fin : E → ConcM Tgt R) (p : Ptr)
-    (io : Io) (q : Ptr) : ConcM Tgt R := do
+    (dassert : Bool → Result Unit) (unlock : Ptr → ι → ConcM Tgt Unit)
+    (outer : Ptr → ι → Ptr → CM Tgt σ E) (again : E → Bool) (fin : E → ConcM Tgt R) (p : Ptr)
+    (io : ι) (q : Ptr) : ConcM Tgt R := do
   let e ← StateT.run' (do
       let i6 ← callMC (ptrProject p fun x => x.add 4)
       let v7 ← atomicLoadC (n := 32) AtomicOrder.acquire 4 i6
@@ -172,8 +175,8 @@ end IoCondCode
 /-- The uncancelable wait as its core (`IoCondCode`): the core itself (`direct`, Zig 0.17.1), or
 a call of the core whose generated code continues with `k` on the core's return and ends with
 `fin` (`call`, Zig 0.16.0's `waitInner(…, true)`). -/
-inductive IoCondCode.WaitShape {Tgt R : Type} (core : Ptr → Io → Ptr → ConcM Tgt R) (rv : R)
-    (wait : Ptr → Io → Ptr → ConcM Tgt Unit) : Prop where
+inductive IoCondCode.WaitShape {Tgt ι R : Type} (core : Ptr → ι → Ptr → ConcM Tgt R) (rv : R)
+    (wait : Ptr → ι → Ptr → ConcM Tgt Unit) : Prop where
   | direct (h : ∀ p io q, wait p io q = (core p io q >>= fun _ => pure ()))
   | call {σ E : Type} [Inhabited σ] (k : R → CM Tgt σ E) (wret : E) (fin : E → ConcM Tgt Unit)
       (h : ∀ p io q, wait p io q = (do
@@ -181,11 +184,11 @@ inductive IoCondCode.WaitShape {Tgt R : Type} (core : Ptr → Io → Ptr → Con
         fin e))
       (hk : k rv = pure wret) (hfin : fin wret = pure ())
 
-/-- `Io.Condition`'s code in a program's generated code, over the futex slots `F` of its `Io`
+/-- `Io.Condition`'s code in a program's generated code, over the futex operations `O` of its `Io`
 (module doc). -/
-structure IoCondCode (Tgt : Type) (F : IoFutexImpl Tgt) where
+structure IoCondCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) where
   /-- The mutex the wait unlocks and locks again. -/
-  M : MutexImpl Tgt
+  M : MutexImpl Tgt ι
   /-- `Io.Condition.State`, its fields `waiters` and `signals`, and its constructor. -/
   S : Type
   [pk : Packed S 32]
@@ -218,11 +221,11 @@ structure IoCondCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   sagain_stop : sagain sstop = false := by rfl
   sagain_ret : sagain sret = false := by rfl
   /-- `signal`'s loop body. -/
-  sbody : Ptr → Io → CM Tgt σs Es
+  sbody : Ptr → ι → CM Tgt σs Es
   sbody_eq : ∀ p io,
-    sbody p io = IoCondCode.sbodyOf F wa si pack sprev ssetPrev srep sstop sret p io
+    sbody p io = IoCondCode.sbodyOf O wa si pack sprev ssetPrev srep sstop sret p io
   /-- `signal`. -/
-  signal : Ptr → Io → ConcM Tgt Unit
+  signal : Ptr → ι → ConcM Tgt Unit
   signal_eq : ∃ (k : Es → CM Tgt σs Es) (fin : Es → ConcM Tgt Unit),
     (∀ p io, signal p io = IoCondCode.signalOf ssetPrev sbody sagain k fin p io) ∧
     k sstop = pure sret ∧ k sret = pure sret ∧ fin sret = pure ()
@@ -241,11 +244,11 @@ structure IoCondCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   bagain_stop : bagain bstop = false := by rfl
   bagain_ret : bagain bret = false := by rfl
   /-- `broadcast`'s loop body. -/
-  bbody : Ptr → Io → CM Tgt σb Eb
+  bbody : Ptr → ι → CM Tgt σb Eb
   bbody_eq : ∀ p io,
-    bbody p io = IoCondCode.bbodyOf F wa si pack bprev bsetPrev brep bstop bret p io
+    bbody p io = IoCondCode.bbodyOf O wa si pack bprev bsetPrev brep bstop bret p io
   /-- `broadcast`: `signal`'s entry around its own loop. -/
-  broadcast : Ptr → Io → ConcM Tgt Unit
+  broadcast : Ptr → ι → ConcM Tgt Unit
   broadcast_eq : ∃ (k : Eb → CM Tgt σb Eb) (fin : Eb → ConcM Tgt Unit),
     (∀ p io, broadcast p io = IoCondCode.signalOf bsetPrev bbody bagain k fin p io) ∧
     k bstop = pure bret ∧ k bret = pure bret ∧ fin bret = pure ()
@@ -273,30 +276,30 @@ structure IoCondCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   oagain_rep : oagain orep = true := by rfl
   oagain_done : oagain done = false := by rfl
   /-- The inner loop's body. -/
-  inner : Ptr → Io → Ptr → CM Tgt σ E
+  inner : Ptr → ι → Ptr → CM Tgt σ E
   inner_eq : ∀ p io q, inner p io q = IoCondCode.innerOf wa si pack prev setPrev M.lock irep istop
     done p io q
   /-- The outer loop's body. -/
-  outer : Ptr → Io → Ptr → CM Tgt σ E
+  outer : Ptr → ι → Ptr → CM Tgt σ E
   outer_eq : ∃ k : E → CM Tgt σ E,
-    (∀ p io q, outer p io q = IoCondCode.outerOf F ep setEp setPrev inner iagain k p io q) ∧
+    (∀ p io q, outer p io q = IoCondCode.outerOf O ep setEp setPrev inner iagain k p io q) ∧
     k istop = pure orep ∧ k done = pure done
   /-- The wait's core, with its return value. -/
   R : Type
   rv : R
-  core : Ptr → Io → Ptr → ConcM Tgt R
+  core : Ptr → ι → Ptr → ConcM Tgt R
   core_eq : ∃ fin : E → ConcM Tgt R,
     (∀ p io q, core p io q = IoCondCode.coreOf wa setEp dassert M.unlock outer oagain fin p io q) ∧
     fin done = pure rv
   /-- `waitUncancelable`. -/
-  wait : Ptr → Io → Ptr → ConcM Tgt Unit
+  wait : Ptr → ι → Ptr → ConcM Tgt Unit
   wait_eq : IoCondCode.WaitShape core rv wait
 
 namespace IoCondCode
 
 attribute [instance] IoCondCode.pk IoCondCode.inhs IoCondCode.inhb IoCondCode.inh
 
-variable {Tgt : Type} {F : IoFutexImpl Tgt} (X : IoCondCode Tgt F)
+variable {Tgt ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} (X : IoCondCode Tgt O)
 
 /-! ## The state's values
 
@@ -447,13 +450,13 @@ def sigPost {σ E : Type} (ret stop : E) (all : Bool) (P : Proto Tgt γ) (C : FC
 preserving its complete resource, with the history post of its call for `all`, from its loop
 body's step (`hbody`). -/
 theorem entry_wp {σ E : Type} [Inhabited σ] {prev : σ → X.S} {setPrev : σ → X.S → σ}
-    (prev_set : ∀ s v, prev (setPrev s v) = v) {body : Ptr → Io → CM Tgt σ E}
+    (prev_set : ∀ s v, prev (setPrev s v) = v) {body : Ptr → ι → CM Tgt σ E}
     {again : E → Bool} {ret stop : E} {k : E → CM Tgt σ E} {fin : E → ConcM Tgt Unit}
     (hkstop : k stop = pure ret) (hkret : k ret = pure ret) (hfin : fin ret = pure ())
     {all : Bool} (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) {p : Ptr}
     (hp : p = C.S.ptr) (t : ThreadId)
     (g : γ) (hgx : C.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (io : Io)
+    (io : ι)
     (hbody : ∀ (h : Array Word.Entry) (c : VClock) (D : Nat) (s : σ) (G : ThreadId → γ)
       (m : Mem) (d : Nat), X.sigInv prev P C t g h c D s G m d →
       P.WP t ((body C.S.ptr io).run s) (fun r G' m' d' =>
@@ -494,8 +497,8 @@ theorem sig_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
     (h : Array Word.Entry) (c : VClock) (D : Nat)
-    (io : Io) (s : X.σs) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hs : X.sigInv X.sprev P C t g h c D s G m d) :
+    (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (s : X.σs) (G : ThreadId → γ) (m : Mem)
+    (d : Nat) (hs : X.sigInv X.sprev P C t g h c D s G m d) :
     P.WP t ((X.sbody C.S.ptr io).run s) (fun r G' m' d' =>
       if X.sagain r.1 then X.sigInv X.sprev P C t g h c D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σs) => 0) s)
@@ -523,7 +526,7 @@ theorem sig_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     -- and its wake, on failure a repeat with the value read
     rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
-    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp F hC,
+    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hO hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPost, X.s_post hsv, X.s_eq, X.s_w, X.s_s, X.s_mk,
       X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
       FCond.SOk, sigInv, sigPost, X.sagain_ret, X.sagain_rep, X.sprev_set, hb]
@@ -533,26 +536,27 @@ with the history post of its call (`FCond.SigPost`). -/
 theorem signal_wp_unmetered (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) :
     P.WP t (X.signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       P.inv (upd G' t g) m' ∧ C.SigPost (C.S.hist m) (m.clocks[t]!) false m') G m d := by
   obtain ⟨k, fin, hsig, hkstop, hkret, hfin⟩ := X.signal_eq
   rw [hsig]
   exact X.entry_wp X.sprev_set hkstop hkret hfin hC hcost hp t g hgx hgo hsx io
-    (fun h c D => X.sig_body hC hcost t g hgx hgo hu h c D io) G m d hi
+    (fun h c D => X.sig_body hC hcost t g hgx hgo hu h c D io hO) G m d hi
 
 /-- The signal contract at its caller part: this implementation's proved profile returns the
 part it was called with (`keepPart`). -/
 theorem signal_wp_resource (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : payUnmetered t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r', keepPart t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m' ∧
         C.SigPost (C.S.hist m) (m.clocks[t]!) false m') G m d := by
-  refine WP.mono ?_ (X.signal_wp_unmetered hC hcost hp t g hgx hgo hsx hu io G m d hi)
+  refine WP.mono ?_ (X.signal_wp_unmetered hC hcost hp t g hgx hgo hsx hu io hO G m d hi)
   rintro _ G' m' d' ⟨hd, hc, hi', hsig⟩
   exact ⟨hd, hc, L.part g, rfl, by simpa only [L.setPart_self] using hi', hsig⟩
 
@@ -560,8 +564,8 @@ theorem bc_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
     (h : Array Word.Entry) (c : VClock) (D : Nat)
-    (io : Io) (s : X.σb) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hs : X.sigInv X.bprev P C t g h c D s G m d) :
+    (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (s : X.σb) (G : ThreadId → γ) (m : Mem)
+    (d : Nat) (hs : X.sigInv X.bprev P C t g h c D s G m d) :
     P.WP t ((X.bbody C.S.ptr io).run s) (fun r G' m' d' =>
       if X.bagain r.1 then X.sigInv X.bprev P C t g h c D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σb) => 0) s)
@@ -589,7 +593,7 @@ theorem bc_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     -- epoch's increment and the wake of `waiters - signals`, on failure a repeat with the value
     rw [show FCond.afterSRead h c b = .sl h c by simp [FCond.afterSRead, hsv]] at hi
     clear hsp
-    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp F hC,
+    fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hO hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPostAll, X.s_bpost hsv, X.s_bserved,
       Zig.intCast_unsigned_widen, BitVec.toNat_setWidth, X.s_eq, X.s_w, X.s_s, X.s_mk,
       X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
@@ -600,25 +604,26 @@ with the history post of its call for `all = true` (`FCond.SigPost`). -/
 theorem broadcast_wp_unmetered (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (io : ι)
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) :
     P.WP t (X.broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       P.inv (upd G' t g) m' ∧ C.SigPost (C.S.hist m) (m.clocks[t]!) true m') G m d := by
   obtain ⟨k, fin, hbc, hkstop, hkret, hfin⟩ := X.broadcast_eq
   rw [hbc]
   exact X.entry_wp X.bprev_set hkstop hkret hfin hC hcost hp t g hgx hgo hsx io
-    (fun h c D => X.bc_body hC hcost t g hgx hgo hu h c D io) G m d hi
+    (fun h c D => X.bc_body hC hcost t g hgx hgo hu h c D io hO) G m d hi
 
 /-- The broadcast contract at its caller part (`keepPart`, as `signal`). -/
 theorem broadcast_wp_resource (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     {p : Ptr} (hp : p = C.S.ptr) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : payUnmetered t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r', keepPart t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m' ∧
         C.SigPost (C.S.hist m) (m.clocks[t]!) true m') G m d := by
-  refine WP.mono ?_ (X.broadcast_wp_unmetered hC hcost hp t g hgx hgo hsx hu io G m d hi)
+  refine WP.mono ?_ (X.broadcast_wp_unmetered hC hcost hp t g hgx hgo hsx hu io hO G m d hi)
   rintro _ G' m' d' ⟨hd, hc, hi', hsig⟩
   exact ⟨hd, hc, L.part g, rfl, by simpa only [L.setPart_self] using hi', hsig⟩
 
@@ -664,7 +669,7 @@ def innerPost (P : Proto Tgt γ) (L : FLock γ) (C : FCond γ) (t : ThreadId) (g
 theorem inner_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
     (hplain : (L.part g).Plain)
-    (i jr : Nat) (e : BitVec 32) (D : Nat) (io : Io) (hgv : P.Gives (X.M.env io)) (s : X.σ)
+    (i jr : Nat) (e : BitVec 32) (D : Nat) (io : ι) (hgv : P.Gives (X.M.env io)) (s : X.σ)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (h : X.innerInv P L C t g i jr e D s G m d) :
     P.WP t ((X.inner C.S.ptr io L.ptr).run s) (fun r G' m' d' =>
       if X.iagain r.1 then X.innerInv P L C t g i jr e D r.2 G' m' d' ∧
@@ -733,7 +738,8 @@ def outerPost (P : Proto Tgt γ) (L : FLock γ) (g : γ) (t : ThreadId) (D : Nat
 
 theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
-    (hplain : (L.part g).Plain) (jr : Nat) (D : Nat) (io : Io) (hgv : P.Gives (X.M.env io))
+    (hplain : (L.part g).Plain) (jr : Nat) (D : Nat) (io : ι) (hgv : P.Gives (X.M.env io))
+    (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁)
@@ -756,7 +762,7 @@ theorem outer_body (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   refine WP.bind (WP.callMC_ptrProject (hC.projE hi) ?_)
   dsimp only
   rw [FCond.ptr_ep]
-  refine WP.bind (FCond.wp_waitEp F hC' (BitVec.setWidth_eq (X.ep s)) gR_ph (gR_lph hC) hc
+  refine WP.bind (FCond.wp_waitEp hO hC' (BitVec.setWidth_eq (X.ep s)) gR_ph (gR_lph hC) hc
     (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi hlive
     fun k₁ hk₁ G₁ m₁ hc₁ hi₁ => ?_)
   rw [FCond.afterWait, gR_set] at hi₁
@@ -793,7 +799,8 @@ holding the mutex again. -/
 theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgh : L.ph g = .holds) (hok : ok g) (hplain : (L.part g).Plain)
-    (io : Io) (hgv : P.Gives (X.M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (X.M.env io)) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
+    (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m)
@@ -834,7 +841,7 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
   rw [← hC.set_l] at hi₃
   refine WP.mono ?_ (WP.loop _ _ (X.outerInv P L C t g jr d) (fun _ => 0) (X.outerPost P L g t d)
-    (X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hgv hlive) _ G₃ m₃ d₃
+    (X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hgv hO hlive) _ G₃ m₃ d₃
     ⟨by omega, hc₃, i, by rw [X.ep_setEp]; exact hi₃⟩)
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, rfl, hc₄, rL, hi₄⟩
   show P.WP t (fin X.done) _ G₄ m₄ d₄
@@ -844,8 +851,9 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
 /-- **`Io.Condition.waitUncancelable`**, through either shape of its core (`WaitShape`). -/
 theorem wait_wp_plain (hC : C.Fits L P U ok)
     (hcost : P.cost = none) {p q : Ptr} (hp : p = C.S.ptr) (hq : q = L.ptr) (hLc : L.c = X.M.c)
-    (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (io : Io)
-    (hgv : P.Gives (X.M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (io : ι)
+    (hgv : P.Gives (X.M.env io)) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
+    (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m)
@@ -856,7 +864,7 @@ theorem wait_wp_plain (hC : C.Fits L P U ok)
     P.WP t (X.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp hq
-  have hcore := X.core_wp hC hcost hLc t g hgx hgh hok hplain io hgv G m d hroom hent hlive hi
+  have hcore := X.core_wp hC hcost hLc t g hgx hgh hok hplain io hgv hO G m d hroom hent hlive hi
   cases X.wait_eq with
   | direct h =>
     rw [h]
@@ -882,8 +890,9 @@ part it was called with (`keepPart`), with the protected resource returned separ
 re-lock. -/
 theorem wait_wp_resource (hC : C.Fits L P U ok)
     (hcost : P.cost = none) {p q : Ptr} (hp : p = C.S.ptr) (hq : q = L.ptr) (hLc : L.c = X.M.c)
-    (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (io : Io)
-    (hgv : P.Gives (X.M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hgh : L.ph g = .holds) (hok : ok g) (io : ι)
+    (hgv : P.Gives (X.M.env io)) (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m)
+    (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m)
@@ -895,21 +904,24 @@ theorem wait_wp_resource (hC : C.Fits L P U ok)
       ∃ r' rL, keepPart t (L.part g) r' ∧
         P.inv (upd G' t (L.set (L.setPart g r') .holds rL)) m') G m d := by
   refine WP.mono ?_ (X.wait_wp_plain hC hcost hp hq hLc t g hgx hgh hok
-    io hgv G m d hroom hent hlive hu hi)
+    io hgv hO G m d hroom hent hlive hu hi)
   rintro _ G' m' d' ⟨hd, hcur, rL, hi'⟩
   exact ⟨hd, hcur, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
 
 end
 
 /-- **`Io.Condition` is a condition** (`CondImpl`), with its mutex, in every program and Zig
-version whose code it is. Its environment is the mutex's. -/
-def impl : CondImpl Tgt where
+version whose code it is. Its environment `Ev` makes the futex operations an implementation's in
+every memory that knows `Ev io` (`hO`) and gives the mutex's (`hM`). -/
+def implOf (F : IoFutexImpl Tgt) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
+    (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m)
+    (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) : CondImpl Tgt ι where
   wait := X.wait
   signal := X.signal
   broadcast := X.broadcast
   c := X.M.c
-  env := X.M.env
-  env_persistent := X.M.env_persistent
+  env := Ev
+  env_persistent := hEv
   wait_pre := plainPart
   wait_post := keepPart
   wait_plain_pre _ _ h := h
@@ -922,11 +934,18 @@ def impl : CondImpl Tgt where
   broadcast_post := keepPart
   broadcast_unmetered_pre _ _ hu := hu
   broadcast_unmetered_post _ _ _ _ hr := hr
-  wait_wp_resource := X.wait_wp_resource
-  signal_wp_resource hC hcost _ hp t g hgx hgo hsx io _ :=
-    X.signal_wp_resource hC.toFits hcost hp t g hgx hgo hsx io
-  broadcast_wp_resource hC hcost _ hp t g hgx hgo hsx io _ :=
-    X.broadcast_wp_resource hC.toFits hcost hp t g hgx hgo hsx io
+  wait_wp_resource hC hcost _ _ hp hq hLc t g hgx hgh hok io hgv :=
+    X.wait_wp_resource hC hcost hp hq hLc t g hgx hgh hok io (fun _ _ h => hM io _ (hgv h))
+      fun _ _ h => hO io _ (hgv h)
+  signal_wp_resource hC hcost _ hp t g hgx hgo hsx io hgv :=
+    X.signal_wp_resource hC.toFits hcost hp t g hgx hgo hsx io fun _ _ h => hO io _ (hgv h)
+  broadcast_wp_resource hC hcost _ hp t g hgx hgo hsx io hgv :=
+    X.broadcast_wp_resource hC.toFits hcost hp t g hgx hgo hsx io fun _ _ h => hO io _ (hgv h)
+
+/-- `Io.Condition` over every implementation of the futex slots, whose operations need nothing of
+the memory. Its environment is the mutex's. -/
+def impl {F : IoFutexImpl Tgt} (X : IoCondCode Tgt F.ops) : CondImpl Tgt :=
+  X.implOf F X.M.env X.M.env_persistent (fun io m _ => F.ops_agreesAt io m) fun _ _ h => h
 
 end IoCondCode
 

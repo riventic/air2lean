@@ -5,8 +5,8 @@ import ZigLean.Sep.Fsym.AutoWP
 # `Io.Semaphore` as a semaphore (`SemImpl`), once for every program and Zig version
 
 `Io.Semaphore`'s `waitUncancelable` and `post` (Zig 0.16.0 and 0.17.1; 0.17.1's `waitTimeout` is
-not covered) are the same code in every program that uses them, up to names. `IoSemCode Tgt` is
-that code passed as parameters, as `IoMutexCode` and `IoCondCode` are for `Io.Mutex` and
+not covered) are the same code in every program that uses them, up to names. `IoSemCode Tgt ι` is
+that code (`ι` the type of the program's `Io` values) passed as parameters, as `IoMutexCode` and `IoCondCode` are for `Io.Mutex` and
 `Io.Condition`: a program's functions with their unfolding equations over the code's normal form
 (`bind_assoc`, `pure_bind`, `ite_bind`), the generated matches on the code's own exits as
 continuations of which the proof uses only their values at the exits it takes, and the mutex and
@@ -32,12 +32,12 @@ open FAssn Conc Proto FSem
 
 namespace IoSemCode
 
-variable {Tgt σ E : Type}
+variable {Tgt ι σ E : Type}
 
 /-- `waitUncancelable`'s loop body, in normal form: the loop-entry tick, the count's load; at
 count 0 the condition's wait (`wait`, at the condition `p + 12` with the mutex `p + 8`) and a
 repeat, else the loop's end (`stop`). -/
-def bodyOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) (io : Io) :
+def bodyOf (wait : Ptr → ι → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Ptr) (io : ι) :
     CM Tgt σ E := do
   callMC tick
   let v ← Zig.load (BitVec 64) 8 p
@@ -50,17 +50,17 @@ def bodyOf (wait : Ptr → Io → Ptr → ConcM Tgt Unit) (rep stop : E) (p : Pt
 
 /-- `waitUncancelable` up to its loop's end, in normal form: the mutex's `lock` (at `p + 8`),
 then the loop. -/
-def lockLoopOf (lock : Ptr → Io → ConcM Tgt Unit) (body : Ptr → Io → CM Tgt σ E)
-    (again : E → Bool) (p : Ptr) (io : Io) : CM Tgt σ E := do
+def lockLoopOf (lock : Ptr → ι → ConcM Tgt Unit) (body : Ptr → ι → CM Tgt σ E)
+    (again : E → Bool) (p : Ptr) (io : ι) : CM Tgt σ E := do
   let pm ← callMC (ptrProject p (·.add 8))
   let _ ← callC (lock pm io)
   loop (body p io) again
 
 /-- `waitUncancelable` in normal form: `lockLoopOf`, then `k`, the generated match after the loop;
 `fin` is the one on the function's exit. -/
-def waitOf [Inhabited σ] (lock : Ptr → Io → ConcM Tgt Unit) (body : Ptr → Io → CM Tgt σ E)
-    (again : E → Bool) (k : Ptr → Io → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr)
-    (io : Io) : ConcM Tgt Unit := do
+def waitOf [Inhabited σ] (lock : Ptr → ι → ConcM Tgt Unit) (body : Ptr → ι → CM Tgt σ E)
+    (again : E → Bool) (k : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr)
+    (io : ι) : ConcM Tgt Unit := do
   let e ← StateT.run' (do
       let y ← lockLoopOf lock body again p io
       k p io y) default
@@ -68,7 +68,7 @@ def waitOf [Inhabited σ] (lock : Ptr → Io → ConcM Tgt Unit) (body : Ptr →
 
 /-- The take after the wait loop, in normal form: the count's decrement; if permits are left, the
 condition's `signal` (at `p + 12`); then the mutex's `unlock` (at `p + 8`). -/
-def takeOf (signal unlock : Ptr → Io → ConcM Tgt Unit) (ret : E) (p : Ptr) (io : Io) :
+def takeOf (signal unlock : Ptr → ι → ConcM Tgt Unit) (ret : E) (p : Ptr) (io : ι) :
     CM Tgt σ E := do
   let v ← Zig.load (BitVec 64) 8 p
   let w ← Zig.sub false v (1 : BitVec 64)
@@ -87,8 +87,8 @@ def takeOf (signal unlock : Ptr → Io → ConcM Tgt Unit) (ret : E) (p : Ptr) (
 
 /-- `post` in normal form: `lock`, the count's increment, `signal`, `unlock`; `fin` is the
 generated match on the function's exit. -/
-def postOf [Inhabited σ] (lock signal unlock : Ptr → Io → ConcM Tgt Unit) (ret : E)
-    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : Io) : ConcM Tgt Unit := do
+def postOf [Inhabited σ] (lock signal unlock : Ptr → ι → ConcM Tgt Unit) (ret : E)
+    (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) : ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let pm ← callMC (ptrProject p (·.add 8))
       let _ ← callC (lock pm io)
@@ -104,11 +104,12 @@ def postOf [Inhabited σ] (lock signal unlock : Ptr → Io → ConcM Tgt Unit) (
 
 end IoSemCode
 
-/-- `Io.Semaphore`'s code in a program's generated code (module doc). -/
-structure IoSemCode (Tgt : Type) where
+/-- `Io.Semaphore`'s code in a program's generated code, with `Io` values of type `ι` (module
+doc). -/
+structure IoSemCode (Tgt : Type) (ι : Type := Io) where
   /-- The mutex and the condition the code calls, the condition's mutex being the mutex. -/
-  M : MutexImpl Tgt
-  C : CondImpl Tgt
+  M : MutexImpl Tgt ι
+  C : CondImpl Tgt ι
   c_eq : C.c = M.c
   /-- `waitUncancelable`'s locals and exits: the return, the loop's end, its repeat. -/
   σ : Type
@@ -121,11 +122,11 @@ structure IoSemCode (Tgt : Type) where
   again_rep : again rep = true := by rfl
   again_stop : again stop = false := by rfl
   /-- The wait loop's body. -/
-  body : Ptr → Io → CM Tgt σ E
+  body : Ptr → ι → CM Tgt σ E
   body_eq : ∀ p io, body p io = IoSemCode.bodyOf C.wait rep stop p io
   /-- `waitUncancelable`. -/
-  wait : Ptr → Io → ConcM Tgt Unit
-  wait_eq : ∃ (k : Ptr → Io → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit),
+  wait : Ptr → ι → ConcM Tgt Unit
+  wait_eq : ∃ (k : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit),
     (∀ p io, wait p io = IoSemCode.waitOf M.lock body again k fin p io) ∧
     (∀ p io, k p io stop = IoSemCode.takeOf C.signal M.unlock ret p io) ∧ fin ret = pure ()
   /-- `post`'s locals and exit. -/
@@ -134,7 +135,7 @@ structure IoSemCode (Tgt : Type) where
   Ep : Type
   pret : Ep
   /-- `post`. -/
-  post : Ptr → Io → ConcM Tgt Unit
+  post : Ptr → ι → ConcM Tgt Unit
   post_eq : ∃ fin : Ep → ConcM Tgt Unit,
     (∀ p io, post p io = IoSemCode.postOf (σ := σp) M.lock C.signal M.unlock pret fin p io) ∧
     fin pret = pure ()
@@ -143,10 +144,10 @@ namespace IoSemCode
 
 attribute [instance] IoSemCode.inh IoSemCode.inhp
 
-variable {Tgt : Type} (K : IoSemCode Tgt)
+variable {Tgt ι : Type} (K : IoSemCode Tgt ι)
 
 /-- What the memory must hold for the code: its mutex's and its condition's environments. -/
-def env (io : Io) : FAssn := K.M.env io ⋆ K.C.env io
+def env (io : ι) : FAssn := K.M.env io ⋆ K.C.env io
 
 section
 variable {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C} {P : Proto Tgt γ}
@@ -175,7 +176,7 @@ theorem loop_body (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (D : Nat) (io : Io) (hgv : P.Gives (K.env io)) (s : K.σ) (G : ThreadId → γ) (m : Mem)
+    (D : Nat) (io : ι) (hgv : P.Gives (K.env io)) (s : K.σ) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (h : K.waitInv P L S t g D s G m d) :
     P.WP t ((K.body S.p io).run s) (fun r G' m' d' =>
       if K.again r.1 then K.waitInv P L S t g D r.2 G' m' d' ∧
@@ -222,7 +223,7 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -303,7 +304,7 @@ theorem wait_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : plainPart t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ Y r' r, keepPart t (L.part g) r' ∧ T Y r ∧ FHeap.Disjoint r'.heap r.heap ∧
@@ -337,7 +338,7 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
       S.Inv (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) rX m)
-    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hplain : (L.part gx).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -387,7 +388,7 @@ theorem post_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
       S.Inv (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) rX m)
-    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : plainPart t (L.part gx)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r',
       keepPart t (L.part gx) r' ∧ P.inv (upd G' t (L.setPart gx r')) m') G m d := by
@@ -405,7 +406,7 @@ end
 
 /-- **`Io.Semaphore` is a semaphore** (`SemImpl`), with its mutex and condition, in every program
 and Zig version whose code it is: both ops take the mutex, admit a Plain caller part and keep it. -/
-def impl : SemImpl Tgt where
+def impl : SemImpl Tgt ι where
   wait := K.wait
   post := K.post
   c := K.M.c
