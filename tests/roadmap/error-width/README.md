@@ -81,6 +81,8 @@ stores an `E` zero-extended at a width with padding bits (`enc some_eq_plain 0`)
 rejects a `?E` in memory there (`checkErrIntStorage`;
 [enc-exactness audit](../../../docs/architecture-audit/enc-exactness.md), BUG-3) and step 6 checks
 that rejection for the 0.17.1 exports at 2, 10 and 17 bits and executes their other functions.
+Everything here is LLVM's: with another backend the translator rejects error types where a code is
+not 2 bytes (`checkErrorWidth`; [audit](../../../docs/architecture-audit/2026-12-24-stage2-error-width.md)).
 `check.sh` also runs ten mutated observations, which it must reject: payload offset, code size,
 `@errorFromInt` bound, zero code, compile verdict, defined code bytes, an empty name, and on 0.14.1
 an empty name below the top bit, a top-bit `@errorFromInt` rejection and a top-bit name read.
