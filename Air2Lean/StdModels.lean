@@ -411,9 +411,14 @@ enters this table when its contract exists in the library; its clients and imple
 are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` before 0.16.0).
 * `random` (`io.random(buffer)`): `std.Random`'s fill contract (`Zig.randomFillPre`,
   `randomFillPost`, `FnSpec.randomFill`; `ZigLean/Sep/Iface/Dispatch.lean`): the buffer gets
-  integer bytes, the implementation's state `R` is kept, nothing else is touched. -/
+  integer bytes, the implementation's state `R` is kept, nothing else is touched.
+* `futexWaitUncancelable`, `futexWake`: `Zig.IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`), of
+  which the two slots are the operations `wait` and `wake` (`IoFutexImpl.Slots`,
+  `ZigLean/Sep/Sync/IoSlots.lean`). -/
 def ioSlotContracts : Array (String × String) := #[
-  ("random", "Zig.randomFillPre")]
+  ("random", "Zig.randomFillPre"),
+  ("futexWaitUncancelable", "Zig.IoFutexImpl"),
+  ("futexWake", "Zig.IoFutexImpl")]
 
 /-- The slot `slot` of `Io.VTable` has a contract (`ioSlotContracts`). -/
 def ioSlotHasContract (slot : String) : Bool := ioSlotContracts.any (·.1 == slot)

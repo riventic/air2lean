@@ -7,12 +7,15 @@ import ZigLean.Sep.Sync.IoFutex
 
 `Io.Mutex`'s `lockUncancelable` and `unlock` (Zig 0.16.0's std code; 0.17.1 translates to the same
 code) are the same code in every program that uses them: only the names differ (each program's
-`Gen` defines its own `Io_Mutex_State`, exits and locals). `IoMutexCode Tgt F` is that code passed
+`Gen` defines its own `Io_Mutex_State`, exits and locals). `IoMutexCode Tgt O` is that code passed
 as parameters: the functions of a program's `Gen` with their unfolding equations, stated over the
 code's normal form (`bind_assoc`, `pure_bind`, `ite_bind`). What stays of the generated code's
 matches on its own exits is a continuation (`kL`, `fin`, `kX`, `kU`, `ufin`), of which the proof
-uses only its value at the exit it takes. The futex calls are those of `std.Io`'s futex slots
-`F : IoFutexImpl Tgt` (`ZigLean/Sep/Sync/IoFutex.lean`), and the proof uses only their contract.
+uses only its value at the exit it takes. The futex calls are the operations `O : IoFutexOps Tgt`,
+those of an implementation `F : IoFutexImpl Tgt` of `std.Io`'s futex slots
+(`ZigLean/Sep/Sync/IoFutex.lean`) or std's wrappers over a vtable that holds them
+(`ZigLean/Sep/Sync/IoSlots.lean`), and the walks use only the contract's rules at the lock's word
+(`IoFutexOps.WaitsLock`, `WakesLock`). Over an implementation `F`,
 `IoMutexCode.impl` proves the mutex contract (`ZigLean/Sep/Sync/Mutex.lean`) once from the rules
 of a lock's code (`ZigLean/Sep/Sync/LockRules.lean`); a program instantiates it with its names,
 its `Io`'s futex implementation and `rfl`/`simp` proofs of the equations
@@ -26,7 +29,7 @@ open Conc Proto LockWord
 
 namespace IoMutexCode
 
-variable {Tgt S σ E : Type} [Packed S 32] [DecidableEq S] [Inhabited σ] (F : IoFutexImpl Tgt)
+variable {Tgt S σ E : Type} [Packed S 32] [DecidableEq S] [Inhabited σ] (O : IoFutexOps Tgt)
 
 /-- `lockUncancelable`'s loop body, in normal form: the shared loop-entry tick,
 `xchg(contended)`, and the futex wait if the word was not `unlocked`. -/
@@ -34,7 +37,7 @@ def bodyOf (st : States S) (rep stop : E) (p : Ptr) (io : Io) : CM Tgt σ E := d
   callMC tick
   let x ← atomicRmwAsC .xchg .acquire 4 p st.two
   if x != st.unl then do
-    F.waitC io p st.two
+    O.waitC io p st.two
     pure rep
   else pure stop
 
@@ -48,7 +51,7 @@ def lockOf (st : States S) (body : Ptr → Io → CM Tgt σ E) (again : E → Bo
       if x.isSome then do
         let v ← liftM (optPayload x)
         if v == st.two then do
-          F.waitC io p st.two
+          O.waitC io p st.two
           let y ← loop (body p io) again
           kL y
         else do
@@ -70,9 +73,9 @@ def unlockOf {μ ν : Type} [Inhabited μ] (st : States S) (kX : Ptr → Io → 
 
 end IoMutexCode
 
-/-- `Io.Mutex`'s code in a program's generated code, over the futex slots `F` of its `Io`
+/-- `Io.Mutex`'s code in a program's generated code, over the futex operations `O` of its `Io`
 (module doc). -/
-structure IoMutexCode (Tgt : Type) (F : IoFutexImpl Tgt) where
+structure IoMutexCode (Tgt : Type) (O : IoFutexOps Tgt) where
   /-- `Io.Mutex.State`. -/
   S : Type
   [pk : Packed S 32]
@@ -92,11 +95,11 @@ structure IoMutexCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   again_stop : again stop = false
   /-- The loop body. -/
   body : Ptr → Io → CM Tgt σ E
-  body_eq : ∀ p io, body p io = IoMutexCode.bodyOf F st rep stop p io
+  body_eq : ∀ p io, body p io = IoMutexCode.bodyOf O st rep stop p io
   /-- `lockUncancelable`. -/
   lock : Ptr → Io → ConcM Tgt Unit
   lock_eq : ∃ (kL : E → CM Tgt σ E) (fin : E → ConcM Tgt Unit),
-    (∀ p io, lock p io = IoMutexCode.lockOf F st body again ret kL fin p io) ∧
+    (∀ p io, lock p io = IoMutexCode.lockOf O st body again ret kL fin p io) ∧
     kL stop = pure ret ∧ fin ret = pure ()
   /-- `unlock`'s locals and exits: the end of the match on the old value, the return. -/
   μ : Type
@@ -109,7 +112,7 @@ structure IoMutexCode (Tgt : Type) (F : IoFutexImpl Tgt) where
   unlock_eq : ∃ (kX : Ptr → Io → S → CM Tgt μ ν) (kU : ν → CM Tgt μ ν) (ufin : ν → ConcM Tgt Unit),
     (∀ p io, unlock p io = IoMutexCode.unlockOf st kX kU ufin p io) ∧
     (∀ p io, kX p io st.one = pure umid) ∧
-    (∀ p io, kX p io st.two = do F.wakeC io p (1 : BitVec 32); pure umid) ∧
+    (∀ p io, kX p io st.two = do O.wakeC io p (1 : BitVec 32); pure umid) ∧
     kU umid = pure uret ∧ ufin uret = pure ()
 
 namespace IoMutexCode
@@ -118,7 +121,7 @@ attribute [instance] IoMutexCode.pk IoMutexCode.deq IoMutexCode.inh IoMutexCode.
 
 open FLock
 
-variable {F : IoFutexImpl Tgt} (C : IoMutexCode Tgt F) {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+variable {O : IoFutexOps Tgt} (C : IoMutexCode Tgt O) {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- `lock`'s loop invariant: thread `t` is at `spin`. -/
@@ -135,7 +138,7 @@ def lockPost (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
 the futex (a stop, so the depth gets smaller). -/
 theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.c)
     (t : ThreadId) (g : γ) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g))
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hw : O.WaitsLock L P ok t (L.part g))
     (D : Nat) (io : Io) (s : C.σ) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (h : C.lockInv P L t g D s G m d) :
     P.WP t ((C.body L.ptr io).run s) (fun r G' m' d' =>
@@ -159,9 +162,8 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.
     exact ⟨rfl, by omega, hc₁, rL, hi₁⟩
   · have hne : (r != C.st.unl) = true := by simpa using hr
     simp only [hne, ↓reduceIte, StateT.run_bind]
-    refine WP.bind (wp_waitOn F hP C.st hS hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) (by rw [L.part_set]; exact hpre) hi₁
-      fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind (wp_waitOps C.st hS hw hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
+      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
     rw [StateT.run_pure]
     refine WP.pure' ?_
     simp only [C.again_rep, ↓reduceIte]
@@ -173,7 +175,7 @@ pays the retry loop's ticks from its unmetered fragment: it holds the mutex, wit
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (hpre : F.waitPre t (L.part g)) (io : Io)
+    (hw : O.WaitsLock L P ok t (L.part g)) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
@@ -195,7 +197,7 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     intro G₃ m₃ d₃ h₃
     rw [StateT.run_bind]
     refine WP.bind (WP.mono ?_ (WP.loop _ _ (C.lockInv P L t g d) (fun _ => 0)
-      (C.lockPost P L t g d) (C.body_wp hP hcost hS t g hok hu hpre d io) default G₃ m₃ d₃ h₃))
+      (C.lockPost P L t g d) (C.body_wp hP hcost hS t g hok hu hw d io) default G₃ m₃ d₃ h₃))
     rintro ⟨e, s'⟩ G' m' d' ⟨rfl, hd', hc', rL, hi'⟩
     rw [hkL, StateT.run_pure]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨hd', hc', rL, hi'⟩)
@@ -212,29 +214,30 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     refine WP.bind (WP.callRC (fun e he => by cases he) fun a ha => ?_)
     cases ha
     simp only [beq_self_eq_true, ↓reduceIte, StateT.run_bind]
-    refine WP.bind (wp_waitOn F hP C.st hS hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) (by rw [L.part_set]; exact hpre) hi₁
-      fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind (wp_waitOps C.st hS hw hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
+      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
     exact hloop G₂ m₂ k₂ ⟨by omega, hc₂, hi₂⟩
 
+variable {F : IoFutexImpl Tgt} (D : IoMutexCode Tgt F.ops) in
 /-- The resource-polymorphic lock contract for the actual emitted Io.Mutex code: the
 unbounded retry loop pays from the caller's unmetered fragment and returns its exact part,
 including stack budgets. This is this code family's proved profile, not a generic default. -/
 theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
+    (hS : L.c = D.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : F.tickWaitPre t (L.part g)) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+    P.WP t (D.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rL, keepPart t (L.part g) r ∧
         P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d := by
-  refine WP.mono ?_ (C.lock_wp hP hcost hp hS t g hg hok hen hu.1 hu.2 io G m d hi)
+  refine WP.mono ?_ (D.lock_wp hP hcost hp hS t g hg hok hen hu.1
+    (F.waitsLock hP hcost (D.st.c_ne1 hS.symm) hu.2) io G m d hi)
   rintro _ G' m' d' ⟨hd, hc, rL, hi'⟩
   exact ⟨hd, hc, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
 
 /-- `unlock` by the holder `t` (`g`): it goes to `out`. -/
-theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (_hcur : m.current = t) :
+theorem unlock_wp_ops (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
+    (hw : O.WakesLock L P ok t (L.part g)) (io : Io)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
   subst hp
@@ -250,14 +253,15 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
   · rw [StateT.run_bind, hone, StateT.run_pure, pure_bind, hkU, StateT.run_pure]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨by omega, hc₁, hi₁⟩)
   · rw [StateT.run_bind, htwo, StateT.run_bind, bind_assoc]
-    refine WP.bind (wp_wakeOn F hP hc₁ (g := L.set g .wake rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind (wp_wakeOps hw hc₁ (g := L.set g .wake rnil) (L.ph_set _ _ _)
+      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
     rw [L.set_set] at hi₂
     simp only [StateT.run_pure, pure_bind, hkU]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨by omega, hc₂, hi₂⟩)
 
-/-- **`Io.Mutex` is a mutex** (`MutexImpl`), in every program whose code it is. -/
-def impl : MutexImpl Tgt where
+/-- **`Io.Mutex` is a mutex** (`MutexImpl`), in every program whose code it is, over every
+implementation of the futex slots. -/
+def impl {F : IoFutexImpl Tgt} (C : IoMutexCode Tgt F.ops) : MutexImpl Tgt where
   lock := C.lock
   unlock := C.unlock
   c := C.st.c
@@ -266,7 +270,8 @@ def impl : MutexImpl Tgt where
   lock_plain_pre _ _ := F.tickWaitPre_plain
   lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource := C.lock_wp_resource
-  unlock_wp := C.unlock_wp
+  unlock_wp hP hcost _ hp hS t g hg hok io G m d hi _ :=
+    C.unlock_wp_ops hP hcost hp hS t g hg hok (F.wakesLock hP hcost) io G m d hi
 
 end IoMutexCode
 

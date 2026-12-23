@@ -252,5 +252,96 @@ theorem wp_wakeOn (hP : L.Fits K P U ok) {io : Io} (hc : m.current = t) (hg : L.
 
 end FLock
 
+/-! ## The operations of a code structure -/
+
+/-- The wait and wake operations of code that calls `std.Io`'s futex slots, as data: those of an
+implementation of the contract (`IoFutexImpl.ops`), or std's wrappers over the slots of a vtable
+(`IoFutexSlots.ops`, `ZigLean/Sep/Sync/IoSlots.lean`). A code structure (`IoMutexCode`) is stated
+over them. -/
+structure IoFutexOps (Tgt : Type) where
+  wait : Io → Ptr → BitVec 32 → ConcM Tgt Unit
+  wake : Io → Ptr → BitVec 32 → ConcM Tgt Unit
+
+namespace IoFutexOps
+
+variable {Tgt σ : Type} (O : IoFutexOps Tgt)
+
+/-- `io.futexWaitUncancelable(T, ptr, expected)` in generated code. -/
+def waitC {α : Type} {w : Nat} [Packed α w] (io : Io) (p : Ptr) (e : α) : CM Tgt σ Unit :=
+  callC (O.wait io p (IoFutexImpl.bits32 e))
+
+/-- `io.futexWake(T, ptr, max_waiters)` in generated code. -/
+def wakeC (io : Io) (p : Ptr) (c : BitVec 32) : CM Tgt σ Unit := callC (O.wake io p c)
+
+variable {γ : Type}
+
+/-- The operations' wait at the lock's word meets the contract's rule (`IoFutexImpl.waitLock_wp`)
+for a thread `t` of the protocol `P` with the part `r`. -/
+def WaitsLock (L : FLock γ) (P : Proto Tgt γ) (ok : γ → Prop) (t : ThreadId) (r : Res) : Prop :=
+  ∀ ⦃G : ThreadId → γ⦄ ⦃m : Mem⦄ ⦃n : Nat⦄ ⦃g : γ⦄ ⦃Q : Unit → (ThreadId → γ) → Mem → Nat → Prop⦄
+    (io : Io), m.current = t → L.ph g = .spin → ok g → L.part g = r → P.inv (upd G t g) m →
+    (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d) →
+    P.WP t (O.wait io L.ptr (BitVec.ofNat 32 L.c)) Q G m n
+
+/-- The operations' wake of one waiter at the lock's word meets the contract's rule
+(`IoFutexImpl.wakeLock_wp`) for a thread `t` of the protocol `P` with the part `r`. -/
+def WakesLock (L : FLock γ) (P : Proto Tgt γ) (ok : γ → Prop) (t : ThreadId) (r : Res) : Prop :=
+  ∀ ⦃G : ThreadId → γ⦄ ⦃m : Mem⦄ ⦃n : Nat⦄ ⦃g : γ⦄ ⦃Q : Unit → (ThreadId → γ) → Mem → Nat → Prop⦄
+    (io : Io), m.current = t → L.ph g = .wake → ok g → L.part g = r → P.inv (upd G t g) m →
+    (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
+      Q () G₁ m' d) →
+    P.WP t (O.wake io L.ptr 1) Q G m n
+
+end IoFutexOps
+
+namespace FLock
+
+variable {Tgt : Type} {O : IoFutexOps Tgt} {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
+  {ok : γ → Prop} {σ : Type} {s : σ} {t : ThreadId} {r : Res} {G : ThreadId → γ} {m : Mem}
+  {n : Nat} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+
+/-- A lock's futex wait for `contended` in generated code (`IoFutexOps.WaitsLock`). -/
+theorem wp_waitOps {α : Type} [Packed α 32] (S : LockWord.States α) (hS : S.c = L.c)
+    (hw : O.WaitsLock L P ok t r) {io : Io} (hc : m.current = t) (hg : L.ph g = .spin) (hok : ok g)
+    (hr : L.part g = r) (hi : P.inv (upd G t g) m)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d) :
+    P.WP t ((O.waitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n :=
+  WP.callC (by
+    rw [show IoFutexImpl.bits32 S.two = BitVec.ofNat 32 L.c by
+      show (Packed.toBits S.two).setWidth 32 = _; rw [S.bits2, hS, BitVec.setWidth_eq]]
+    exact hw io hc hg hok hr hi h)
+
+/-- A lock's futex wake of one waiter in generated code (`IoFutexOps.WakesLock`). -/
+theorem wp_wakeOps (hw : O.WakesLock L P ok t r) {io : Io} (hc : m.current = t)
+    (hg : L.ph g = .wake) (hok : ok g) (hr : L.part g = r) (hi : P.inv (upd G t g) m)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
+      Q ((), s) G₁ m' d) :
+    P.WP t ((O.wakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
+  WP.callC (hw io hc hg hok hr hi h)
+
+end FLock
+
+namespace IoFutexImpl
+
+variable {Tgt : Type} (F : IoFutexImpl Tgt)
+
+/-- The implementation's wait and wake. -/
+def ops : IoFutexOps Tgt := ⟨F.wait, F.wake⟩
+
+instance : CoeOut (IoFutexImpl Tgt) (IoFutexOps Tgt) := ⟨ops⟩
+
+variable {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {r : Res}
+
+theorem waitsLock (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : L.c ≠ 1)
+    (hpre : F.waitPre t r) : F.ops.WaitsLock L P ok t r :=
+  fun _ _ _ _ _ io hc hg hok hr hi h =>
+    F.waitLock_wp io hP hcost hc1 rfl hc hg hok (hr ▸ hpre) hi h
+
+theorem wakesLock (hP : L.Fits K P U ok) (hcost : P.cost = none) : F.ops.WakesLock L P ok t r :=
+  fun _ _ _ _ _ io hc hg hok _ hi h => F.wakeLock_wp io hP hcost (by decide) hc hg hok hi h
+
+end IoFutexImpl
+
 end
 end Zig

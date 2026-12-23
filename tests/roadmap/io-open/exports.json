@@ -23,6 +23,22 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["ioslot.clockPassed"]
+    },
+    {
+      "out": "air-futex/{version}",
+      "source": "../../../examples/sync/sync.zig",
+      "filter": "sync.,Io.,atomic.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["sync.mutexCounter"]
+    },
+    {
+      "out": "air-park/{version}",
+      "source": "iopark.zig",
+      "filter": "iopark.,Io.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["iopark.park"]
     }
   ]
 }
