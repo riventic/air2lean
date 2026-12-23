@@ -3716,7 +3716,7 @@
         "kind": "check",
         "target": "tests/roadmap/c-ptr-arith/check.sh"
       },
-      "block_sha256": "2c2f741da54a902fa5954e644b89d7e724eefa800b6a33773af36bf363fdafa7"
+      "block_sha256": "7a2c4d5906fa3116710550a44aad99e2628999db193370de32528be675531833"
     },
     "tests/roadmap/callbacks/mutants.py#claim_dropped": {
       "killed_by": {

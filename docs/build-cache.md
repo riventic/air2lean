@@ -116,8 +116,8 @@ The Lean files of the proof fixtures (`tests/roadmap/<fixture>/check.sh`) are on
 `alloc-arena`, `alloc-fba`, `alloc-translated`, `lists-fba` (and the two `interfaces` modules it
 imports), the architecture-audit claim fixtures, the claim-strength fixtures
 (`tests/roadmap/claims`), `packed-casts`, `nan-bits`, `enc-exactness`,
-`try-pointers/lifetimes`, `interfaces`, `callbacks`, `emit-large` and `pointer-width`; the other
-checks still elaborate with `lake env lean`.
+`try-pointers/lifetimes`, `interfaces`, `callbacks`, `emit-large`, `pointer-width` and
+`c-ptr-arith`; the other checks still elaborate with `lake env lean`.
 
 `scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files,
 except the runs listed under "One mode" below:
@@ -155,7 +155,8 @@ result as workspaces. The same source, compiler and translator write the same by
 the modules up to date; a changed translation is a changed trace. `pointer-width` retains its
 translations and has no library either: after the `cmp` it builds the fresh ones, with the proofs, as
 one workspace. Its `Lines.lean` files stay outside: each defines `main` and is run from its source on
-every run of the check.
+every run of the check. `c-ptr-arith` builds each of its eight `Signed.Gen` translations, none of them
+retained, as a workspace of its own, since they share one module name.
 
 **One model, several versions.** A fixture that checks the same model against the translation of
 each Zig version (or target) has one translation and one model module per version, with distinct
@@ -207,7 +208,7 @@ theorem files (`theorem_universe.py gate` compiles what it audits) and the mutan
 same native code through `theorem_universe.py` and `lean-deps.py --lean`; and in `pointer-width` the
 `--run` files (`Lines.lean`, `LayoutChecker.lean`, the vector-layouts model) and the mutants
 (`mutations.py`; the shortened `Rules.lean`, through `lean-deps.py --lean`), against the workspace's
-modules.
+modules; and in `c-ptr-arith` `Eval.lean` (`--run`), once per workspace, and the mutant.
 
 **Builds in parallel.** Lake has no build lock. `scripts/full-build.sh` builds every fixture
 library once before the parallel fixture checks, so their `lake build` calls find the modules
