@@ -189,7 +189,8 @@ theorem bad_illegal : letI := Ext.closed
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **std's translated `Io.Mutex` at an arbitrary `Io` is no `MutexImpl`** (module doc). -/
+/-- **std's translated `Io.Mutex` is no `MutexImpl` at every `Io`** (module doc): not at the null
+vtable, with the contended value 2 of std's state. -/
 theorem no_mutexImpl : letI := Ext.closed
     ¬ ∃ M : MutexImpl Tgt, M.c = 2 ∧ (M.lock = fun p _ => Io_Mutex_lockUncancelable p ioBad) ∧
       M.unlock = fun p _ => Io_Mutex_unlock p ioBad := by
