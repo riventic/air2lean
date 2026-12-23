@@ -1,0 +1,76 @@
+import StoreBuffer.Ops
+import StoreBuffer.V0_17_1.Gen
+import ZigLean.Conc.RunResult
+import ZigLean.Sep.Fsym.AutoAll
+
+/-!
+# `storeBuffer` of store_buffer.zig over all schedules
+
+The walks of the translated functions through the client's rules (`StoreBuffer/Ops.lean`), and the
+results: **no run gives 0** (`storeBuffer_ne_zero`; not both threads read 0) and **no run gives an
+error** (`storeBuffer_safe`). This file is the 0.17.1 instance; the other versions' are its copies with
+the version renamed (`scripts/fixtures.py instance`, check.sh).
+-/
+
+open Zig Zig.Conc Zig.Conc.Proto Zig.StoreBufferClient
+
+namespace StoreBuffer.V0_17_1
+
+/-- The child's argument. -/
+def wOf : Tgt → Option Ptr
+  | .left p => some p
+
+/-- The program's protocol. -/
+abbrev P : Proto Tgt Gh := proto wOf
+
+variable {G : ThreadId → Gh} {m : Mem} {r : Res} {d : Nat}
+
+/-- **`left`** (the child): 1 to `x`, then `y` to `r1`. -/
+theorem left_wp (hr : Slot 8 0 r) (hi : P.inv (upd G 1 (r, .go)) m) (hc : m.current = 1) :
+    P.WP 1 (left sPtr) (fun _ G' m' _ => ∃ v r', Slot 8 v r' ∧
+      P.inv (upd G' 1 (r', .got v)) m') G m d := by
+  unfold left
+  fsym [WP.liftMem_pure (projI (wOf := wOf) _ _) rfl, wp_storeX (wOf := wOf), wp_loadY (wOf := wOf),
+    wp_result (wOf := wOf) (p := sPtr.add 8) (o := 8) rfl]
+
+/-- **`right`** (`main`): 1 to `y`, then `x` to `r2`. -/
+theorem right_wp (hr : Slot 12 0 r) (hi : P.inv (upd G 0 (r, .go)) m) (hc : m.current = 0) :
+    P.WP 0 (right sPtr) (fun _ G' m' _ => m'.current = 0 ∧ ∃ v r', Slot 12 v r' ∧
+      P.inv (upd G' 0 (r', .got v)) m') G m d := by
+  unfold right
+  fsym [WP.liftMem_pure (projI (wOf := wOf) _ _) rfl, wp_storeY (wOf := wOf), wp_loadX (wOf := wOf),
+    wp_result (wOf := wOf) (p := sPtr.add 12) (o := 12) rfl]
+
+/-- **The spawn targets**: a target the protocol admits runs `left`, then the child's end. -/
+theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : P.inv G m) :
+    P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } d := by
+  cases tgt with
+  | left p =>
+    obtain ⟨hp, hs, hgo⟩ := hg
+    cases hp
+    obtain rfl : u = 1 := kid_id hi hu (by rw [hgu]; exact hgo)
+    obtain ⟨r, x⟩ := g
+    cases hgo
+    show P.WP 1 (discard (left sPtr)) _ _ _ _
+    refine WP.map (WP.mono ?_ (left_wp (G := G) hs (by
+      rw [← hgu, upd_same]; exact inv_stop hi 1) rfl))
+    rintro _ G' m' _ ⟨v, r', hr, hi'⟩
+    exact kid_end hi' hr
+
+/-- `main`'s post: not 0, with every thread joined. -/
+def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
+  (∃ w : BitVec 32, v = .ok w ∧ w ≠ 0) ∧ joinedAll 0 m
+
+/-- **`storeBuffer`**, from the start memory. -/
+theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
+    P.WP 0 storeBuffer QM G0 { m₀ with current := 0 } d := by
+  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
+  have hon : ({ m₀ with current := 0 } : Mem).AllOnSc := by
+    rw [hm₀]; exact (Mem.AllOnSc.start σ₀ []).of_eq rfl rfl rfl
+  clear hm₀
+  unfold storeBuffer
+  fsym [FTriple.allocStack', inv_start (wOf := wOf), inv_spawn (wOf := wOf), right_wp,
+    wp_join (wOf := wOf), joinedAll_of_threads, QM, hb]
+
+end StoreBuffer.V0_17_1

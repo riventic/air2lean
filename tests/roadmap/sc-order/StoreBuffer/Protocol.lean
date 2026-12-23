@@ -86,11 +86,11 @@ def S : ScWords Bool Ph where
       · exact absurd (.inl (hn _ (Nat.le_add_left 2 u))) hl
   Y := bext 0 16 .stack
 
-/-- The result at offset `o` holds `v`, with the plain mode: a running thread's part. -/
-def Slot (o : Nat) (v : BitVec 32) : FAssn :=
-  FAssn.ex fun Al : Nat => FAssn.ex fun bs : Array Byte =>
-    ⟪Al % 4 = 0 ∧ bs.size = 4 ∧ Enc.decode bs = pure v⟫ ⋆
-      (up (bytesAt (sPtr.add o) Al 16 .stack bs) ⋆ plain)
+/-- The result at offset `o` holds `v`, with the plain mode: a running thread's part. (A structure:
+the walks pass it on as it is.) -/
+structure Slot (o : Nat) (v : BitVec 32) (r : Res) : Prop where
+  bytes : ∃ Al bs, Al % 4 = 0 ∧ bs.size = 4 ∧ Enc.decode bs = pure v ∧
+    (up (bytesAt (sPtr.add o) Al 16 .stack bs) ⋆ plain) r
 
 abbrev Gh := Res × Ph
 
@@ -130,6 +130,14 @@ theorem Thr.of_kid (h : Thr Y T) (h1 : Run (Y 1)) : Run (Y 0) := by
     rcases h1 with e | e | ⟨_, e⟩ <;> rw [this] at e <;> cases e
   · exact a
   · rcases h1 with e | e | ⟨_, e⟩ <;> rw [b] at e <;> cases e
+
+/-- A spawned thread that starts is the child. -/
+theorem Thr.kid_id (h : Thr Y T) {u : ThreadId} (hu : 0 < u) (hg : Y u = .go) : u = 1 := by
+  refine Classical.byContradiction fun hne => ?_
+  have h2 : 2 ≤ u := by unfold ThreadId at *; omega
+  obtain ⟨-, ⟨-, -, hn⟩ | ⟨-, hn, -⟩⟩ := h
+  · rw [hn u hu] at hg; cases hg
+  · rw [hn u h2] at hg; cases hg
 
 /-- `main` moves on in `right`. -/
 theorem Thr.main (h : Thr Y T) (h0 : Run (Y 0)) {p : Ph} (hp : Run p) : Thr (upd Y 0 p) T := by

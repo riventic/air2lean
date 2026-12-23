@@ -75,7 +75,7 @@ theorem wp_loadY (hi : (proto wOf).inv (upd G 1 (r, .stored)) m)
 
 theorem slot_intro {Al o : Nat} (hAl : Al % 4 = 0)
     (h : (up (bytesAt (sPtr.add o) Al 16 .stack (Enc.encode v)) ⋆ plain) r) : Slot o v r :=
-  ⟨Al, _, sep_lift.mpr ⟨⟨hAl, LawfulEnc.size_encode _, LawfulEnc.decode_encode _⟩, h⟩⟩
+  ⟨Al, _, hAl, LawfulEnc.size_encode _, LawfulEnc.decode_encode _, h⟩
 
 /-- A store of a word over the four bytes at `p`. -/
 theorem store_word {p : Ptr} {Al : Nat} {bs : Array Byte} {w : BitVec 32}
@@ -87,16 +87,16 @@ theorem store_word {p : Ptr} {Al : Nat} {bs : Array Byte} {w : BitVec 32}
   rwa [Ptr.add_zero] at h
 
 /-- **A thread's store of its result.** -/
-theorem wp_result {t : ThreadId} {o : Nat} {w : BitVec 32} (ho : o % 4 = 0)
-    (hi : (proto wOf).inv (upd G t (r, .got w)) m) (hc : m.current = t) (hr : Slot o 0 r)
+theorem wp_result {t : ThreadId} {p : Ptr} {o : Nat} {w : BitVec 32} (hp : p = sPtr.add o)
+    (ho : o % 4 = 0) (hi : (proto wOf).inv (upd G t (r, .got w)) m) (hc : m.current = t)
+    (hr : Slot o 0 r)
     {Q : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ m' r', m'.current = t → Slot o w r' → (proto wOf).inv (upd G t (r', .got w)) m' →
       Q () G m' n) :
-    (proto wOf).WP t (ConcM.liftMem (store (α := BitVec 32) 4 (sPtr.add o) w) : ConcM Tgt Unit)
-      Q G m n :=
-  let ⟨Al, _, h'⟩ := hr
-  have ⟨⟨hAl, hs, _⟩, hp⟩ := sep_lift.mp h'
-  isP.step_wp (by rintro (h | ⟨_, h⟩) <;> cases h) hi hc
+    (proto wOf).WP t (ConcM.liftMem (store (α := BitVec 32) 4 p w) : ConcM Tgt Unit) Q G m n := by
+  subst hp
+  obtain ⟨Al, _, hAl, hs, -, hp⟩ := hr
+  exact isP.step_wp (by rintro (h | ⟨_, h⟩) <;> cases h) hi hc
     (store_word (by rw [StructLo.off_add]; omega) hs) hp (fun _ _ => store_allOnSc)
     fun _ m' r' _ hq hc' _ hi' => h m' r' hc' (slot_intro hAl (by
       rwa [writeBytes_all (by rw [hs]; exact LawfulEnc.size_encode _)] at hq)) hi'
@@ -107,16 +107,16 @@ theorem wp_result {t : ThreadId} {o : Nat} {w : BitVec 32} (ho : o % 4 = 0)
 def G0 : ThreadId → Gh := fun _ => (rnil, .none)
 
 /-- `main`'s part before its spawn: both results. -/
-def Pre : FAssn := FAssn.ex fun Al : Nat => ⟪Al % 4 = 0⟫ ⋆
-  ((up (bytesAt (sPtr.add 8) Al 16 .stack (Enc.encode (0 : BitVec 32))) ⋆
-    up (bytesAt (sPtr.add 12) Al 16 .stack (Enc.encode (0 : BitVec 32)))) ⋆ plain)
+structure Pre (r : Res) : Prop where
+  bytes : ∃ Al, Al % 4 = 0 ∧
+    ((up (bytesAt (sPtr.add 8) Al 16 .stack (Enc.encode (0 : BitVec 32))) ⋆
+      up (bytesAt (sPtr.add 12) Al 16 .stack (Enc.encode (0 : BitVec 32)))) ⋆ plain) r
 
 /-- `main` keeps `r2`; the child gets `r1`. -/
 theorem pre_split : EUpd Pre (Slot 12 0 ⋆ Slot 8 0) :=
-  (EUpd.plain_split fun r ⟨_, h⟩ => Res.plain_of_sep (sep_lift.mp h).2).trans <|
+  (EUpd.plain_split fun r ⟨_, _, h⟩ => Res.plain_of_sep h).trans <|
     .of_imp fun r h => by
-      obtain ⟨_, _, hd, rfl, ⟨Al, h⟩, hp⟩ := h
-      obtain ⟨hAl, h⟩ := sep_lift.mp h
+      obtain ⟨_, _, hd, rfl, ⟨Al, hAl, h⟩, hp⟩ := h
       have h' : (((up (bytesAt (sPtr.add 8) Al 16 .stack (Enc.encode (0 : BitVec 32))) ⋆
         up (bytesAt (sPtr.add 12) Al 16 .stack (Enc.encode (0 : BitVec 32)))) ⋆ plain) ⋆ plain) _ :=
         ⟨_, _, hd, rfl, h, hp⟩
@@ -152,7 +152,7 @@ theorem inv_start {r : Res} {Al : Nat} {bs : Array Byte}
     (by intro i; cases i <;> simp) (by intro i; cases i <;> simp [S] <;> omega) (fun _ => nofun)
     hth hat hon ⟨⟨by rw [hth]; rfl, .inl ⟨by rw [hth]; rfl, upd_self _ _ _, h0⟩⟩,
       rfl, rfl, nofun, nofun, nofun⟩
-  exact ⟨rM, ⟨Al, sep_lift.mpr ⟨hAl, hp⟩⟩, hi⟩
+  exact ⟨rM, ⟨Al, hAl, hp⟩, hi⟩
 
 /-- **`main`'s spawn of the child**. -/
 theorem inv_spawn {k : ThreadId} {rM : Res} (hp : Pre rM) (hi : (proto wOf).inv G m)
@@ -170,8 +170,18 @@ theorem inv_spawn {k : ThreadId} {rM : Res} (hp : Pre rM) (hi : (proto wOf).inv 
 
 /-! ## The child's end and `main`'s join -/
 
-theorem slot_unshared {o : Nat} : (Slot o v).Unshared :=
-  .ex fun _ => .ex fun _ => (FAssn.Unshared.lift _).sep ((FAssn.Unshared.up _).sep .plain)
+/-- The invariant reads no current thread. -/
+theorem inv_stop (hi : (proto wOf).inv G m) (t : ThreadId) :
+    (proto wOf).inv G { m with current := t } := ScWords.Inv.stop hi t
+
+/-- A spawned thread that starts is the child. -/
+theorem kid_id (hi : (proto wOf).inv G m) {u : ThreadId} (hu : 0 < u) (hg : (G u).2 = .go) :
+    u = 1 := by
+  obtain ⟨_, -, hR⟩ := isP.rel hi
+  exact hR.1.kid_id hu hg
+
+theorem slot_unshared {o : Nat} : FAssn.Unshared (Slot o v) := fun r ⟨_, _, _, _, _, h⟩ =>
+  (FAssn.Unshared.up _).sep .plain r h
 
 /-- **The child's end** (`QKid`). -/
 theorem kid_end (hi : (proto wOf).inv (upd G 1 (r, .got v)) m) (hr : Slot 8 v r) :
@@ -236,9 +246,8 @@ theorem whole {a b x y : BitVec 32} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil 
   replace hy : Enc.decode (α := BitVec 32) (blk.bytes.extract 4 8) = pure y :=
     word_decode (W := { b := 0, o := 4 }) hb hy
   have h8 : (blk.bytes.extract 0 8).size = 8 := by simp [hsz]
-  obtain ⟨_, _, hd, e, ⟨_, _, hd', e', ⟨Al₂, bs₂, hr⟩, Al₁, bs₁, ha⟩, hc⟩ := hE
-  obtain ⟨⟨-, hs₂, hd₂⟩, hr⟩ := sep_lift.mp hr
-  obtain ⟨⟨hAl, hs₁, hd₁⟩, ha⟩ := sep_lift.mp ha
+  obtain ⟨_, _, hd, e, ⟨_, _, hd', e', ⟨Al₂, bs₂, -, hs₂, hd₂, hr⟩,
+    ⟨Al₁, bs₁, hAl, hs₁, hd₁, ha⟩⟩, hc⟩ := hE
   have hE : (((up (bytesAt (sPtr.add 12) Al₂ 16 .stack bs₂) ⋆ plain) ⋆
       (up (bytesAt (sPtr.add 8) Al₁ 16 .stack bs₁) ⋆ plain)) ⋆
         (up (bytesAt sPtr blk.addr 16 .stack (blk.bytes.extract 0 8)) ⋆ bext 0 16 .stack)) r :=
