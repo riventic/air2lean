@@ -199,6 +199,7 @@ Findings, floats:
 [soft float on Darwin](architecture-audit/soft-float-darwin.md).
 
 Findings, AIR semantics and certificates (V01/V02):
+[a null `*allowzero` as a nonnull pointer](architecture-audit/nonnull-from-allowzero.md),
 [dropping rewrites](architecture-audit/canon-drop-rewrites.md),
 [sink rewrite](architecture-audit/canon-sink-rewrite.md),
 [true checks](architecture-audit/canon-true-checks.md),

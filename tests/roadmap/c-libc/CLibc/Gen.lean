@@ -1484,7 +1484,7 @@ def zigc_c_string_strchr (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Option (Zig
       if i6 then (do
         let i8 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 i3))
         let i9 ← pure (i8)
-        let i10 ← pure (i9)
+        let i10 ← pure (some i9)
         pure (.ret i10))
       else (do
         pure .br4)) : Zig.MM zigc_c_string_strchrLocals zigc_c_string_strchrExit) with
@@ -1506,7 +1506,7 @@ def zigc_c_string_strchr (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Option (Zig
         let _i25 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 v13))
         let i26 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 v13))
         let i27 ← pure (i26)
-        let i28 ← pure (i27)
+        let i28 ← pure (some i27)
         pure (.ret i28))
       | e => pure e)
     | e => pure e) : Zig.MM zigc_c_string_strchrLocals zigc_c_string_strchrExit).run' (default : zigc_c_string_strchrLocals)

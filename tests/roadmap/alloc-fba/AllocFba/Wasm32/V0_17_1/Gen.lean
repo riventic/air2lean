@@ -371,7 +371,7 @@ def heap_FixedBufferAllocator_alloc (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : mem_Al
           let i44 ← pure i43
           let i45 ← Zig.load (Zig.Ptr) 4 i44
           let i46 ← Zig.callM (Zig.ptrProject i45 (·.elemOf 1 i29))
-          let i47 ← pure (i46)
+          let i47 ← pure (some i46)
           pure (.ret i47))
         | e => pure e)
       | e => pure e)
@@ -1047,7 +1047,7 @@ def heap_FixedBufferAllocator_remap (p0 : Zig.Ptr) (p1 : Zig.Slice32) (p2 : mem_
       let i9 ← Zig.callM (heap_FixedBufferAllocator_resize p0 p1 p2 p3 p4)
       if i9 then (do
         let i12 ← pure (((← get).local5).ptr)
-        let i13 ← pure (i12)
+        let i13 ← pure (some i12)
         pure (.br8 i13))
       else (do
         pure (.br8 none))) : Zig.MM heap_FixedBufferAllocator_remapLocals heap_FixedBufferAllocator_remapExit) with

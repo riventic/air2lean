@@ -872,8 +872,8 @@ def mem_Allocator_remap__anon_b5ccb0b97340 [Ext] (p0 : mem_Allocator) (p1 : Zig.
                   throw (.site mem_Allocator_remap__anon_b5ccb0b97340Locals 73 .panic))) : Zig.CM Tgt mem_Allocator_remap__anon_b5ccb0b97340Locals mem_Allocator_remap__anon_b5ccb0b97340Exit) with
               | .br70 => (do
                 let i75 ← Zig.divExact false i57 (4 : BitVec 64)
-                let i76 ← Zig.callMC (Zig.checkAlign 4 i56 >>= fun _ => pure i56)
-                let i77 ← pure (⟨i76, i75⟩ : Zig.Slice)
+                let i76 ← Zig.callMC (Zig.checkAlign 4 i56 >>= fun _ => pure (some i56))
+                let i77 ← pure (i76.map fun q => (⟨q, i75⟩ : Zig.Slice))
                 pure (.ret i77))
               | e => pure e)
             | e => pure e)
@@ -1609,7 +1609,7 @@ def mem_Allocator_remap__anon_3903ca12077f [Ext] (p0 : mem_Allocator) (p1 : Zig.
             let i49 ← pure v34
             let i50 ← Zig.sub false v26 (0 : BitVec 64) (safe := false)
             let i51 ← pure (⟨i49, i50⟩ : Zig.Slice)
-            let i52 ← pure (i51)
+            let i52 ← pure (some i51)
             pure (.ret i52))
           | e => pure e)
         | e => pure e)

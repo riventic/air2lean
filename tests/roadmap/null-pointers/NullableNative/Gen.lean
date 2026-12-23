@@ -252,6 +252,21 @@ def arrayItem (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
 
 attribute [zig_run] arrayItem
 
+structure arrayNonnullLocals where
+  deriving Inhabited
+
+inductive arrayNonnullExit where
+  | ret (v : Zig.Slice)
+
+def arrayNonnull (p0 : Zig.Ptr) : Zig.MemM (Zig.Slice) := do
+  let e ← ((do
+    let i1 ← (Zig.callM (Zig.ptrRequireNonNull p0) >>= fun q => pure (⟨q, (2 : BitVec 64)⟩ : Zig.Slice))
+    pure (.ret i1)) : Zig.MM arrayNonnullLocals arrayNonnullExit).run' (default : arrayNonnullLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] arrayNonnull
+
 structure boxPtrLocals where
   deriving Inhabited
 

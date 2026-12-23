@@ -201,7 +201,7 @@ inductive ptrWrapExit where
 
 def ptrWrap (p0 : Zig.Ptr) : Zig.MemM (Option (Zig.Ptr)) := do
   let e ← ((do
-    let i1 ← pure (p0)
+    let i1 ← pure (some p0)
     pure (.ret i1)) : Zig.MM ptrWrapLocals ptrWrapExit).run' (default : ptrWrapLocals)
   match e with
   | .ret v => pure v

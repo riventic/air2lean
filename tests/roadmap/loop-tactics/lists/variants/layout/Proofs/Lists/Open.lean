@@ -438,8 +438,8 @@ def mem_Allocator_remap__anon_fdce5ddbfdcf [Ext] (p0 : mem_Allocator) (p1 : Zig.
                   throw (.site mem_Allocator_remap__anon_fdce5ddbfdcfLocals 72 .panic))) : Zig.CM Tgt mem_Allocator_remap__anon_fdce5ddbfdcfLocals mem_Allocator_remap__anon_fdce5ddbfdcfExit) with
               | .br69 => (do
                 let i74 ← Zig.divExact false i56 (4 : BitVec 64)
-                let i75 ← Zig.callMC (Zig.checkAlign 4 i55 >>= fun _ => pure i55)
-                let i76 ← pure (⟨i75, i74⟩ : Zig.Slice)
+                let i75 ← Zig.callMC (Zig.checkAlign 4 i55 >>= fun _ => pure (some i55))
+                let i76 ← pure (i75.map fun q => (⟨q, i74⟩ : Zig.Slice))
                 pure (.ret i76))
               | e => pure e)
             | e => pure e)
@@ -1255,7 +1255,7 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
       let i15 ← Zig.callM (Zig.ptrProject i11 (·.add 8))
       let i16 ← pure ((← get).prev)
       let _i17 ← Zig.store (α := Option (Zig.Ptr)) 8 i15 i16
-      let i18 ← pure (i11)
+      let i18 ← pure (some i11)
       let _i19 ← modify (fun s => { s with prev := i18 })
       pure .br7)
     else (do

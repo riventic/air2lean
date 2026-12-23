@@ -472,7 +472,7 @@ def zigc_c_string_strrchr (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Option (Zi
       let _i17 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 v3))
       let i18 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 v3))
       let i19 ← pure (i18)
-      let i20 ← pure (i19)
+      let i20 ← pure (some i19)
       pure (.ret i20))
     | e => pure e) : Zig.MM zigc_c_string_strrchrLocals zigc_c_string_strrchrExit).run' (default : zigc_c_string_strrchrLocals)
   match e with

@@ -804,7 +804,7 @@ def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (Bi
       match ← ((do
         let i23 ← pure ((p2).isSome)
         if i23 then (do
-          let i25 ← pure (i3)
+          let i25 ← pure (some i3)
           pure (.br22 i25))
         else (do
           pure (.br22 none))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with

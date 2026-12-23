@@ -184,10 +184,10 @@ def maxPtr (p0 : Option (Zig.Ptr)) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Z
           let i16 ← Zig.load (BitVec 32) 4 v8
           let i17 ← pure (Zig.ge false i15 i16)
           if i17 then (do
-            let i19 ← pure (v2)
+            let i19 ← pure (some v2)
             pure (.br14 i19))
           else (do
-            let i21 ← pure (v8)
+            let i21 ← pure (some v8)
             pure (.br14 i21))) : Zig.MM maxPtrLocals maxPtrExit) with
         | .br14 v14 => (do
           pure (.ret v14))

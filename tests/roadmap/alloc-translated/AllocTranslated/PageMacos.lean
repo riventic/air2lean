@@ -361,7 +361,7 @@ def mem_alignPointer__anon_787bfe5d1eab (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.Me
         else (do
           throw (.site mem_alignPointer__anon_787bfe5d1eabLocals 16 .panic))) : Zig.MM mem_alignPointer__anon_787bfe5d1eabLocals mem_alignPointer__anon_787bfe5d1eabExit) with
       | .br13 => (do
-        let i18 ← Zig.callM (Zig.checkAlign 16384 i9 >>= fun _ => pure i9)
+        let i18 ← Zig.callM (Zig.checkAlign 16384 i9 >>= fun _ => pure (some i9))
         pure (.ret i18))
       | e => pure e)
     | e => pure e) : Zig.MM mem_alignPointer__anon_787bfe5d1eabLocals mem_alignPointer__anon_787bfe5d1eabExit).run' (default : mem_alignPointer__anon_787bfe5d1eabLocals)
@@ -533,11 +533,11 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                   match ← ((do
                     let i124 ← pure i65
                     let i125 ← pure ((← get).local14)
-                    let i126 ← pure (i124)
+                    let i126 ← pure (some i124)
                     let _i127 ← Zig.cmpxchgPtrC (α := Option (Zig.Ptr)) Zig.AtomicOrder.relaxed Zig.AtomicOrder.relaxed 8 (⟨some 0, 0⟩ : Zig.Ptr) i125 i126
                     pure .br123) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                   | .br123 => (do
-                    let i129 ← pure (i65)
+                    let i129 ← pure (some i65)
                     pure (.ret i129))
                   | e => pure e)
                 | e => pure e)
@@ -689,7 +689,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
             let i36 ← pure (i34 == i35)
             if i36 then (do
               let i39 ← pure (((← get).local17).ptr)
-              let i40 ← pure (i39)
+              let i40 ← pure (some i39)
               pure (.ret i40))
             else (do
               pure .br33)) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
@@ -721,7 +721,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
                   let i67 ← Zig.callM (Zig.checkAlign 16384 i54.ptr >>= fun _ => pure i54)
                   let _i68 ← Zig.callM (Zig.Os.munmap Zig.Os.Target.macos i67)
                   let i70 ← pure (((← get).local17).ptr)
-                  let i71 ← pure (i70)
+                  let i71 ← pure (some i70)
                   pure (.ret i71))
                 | e => pure e)
               else (do
@@ -1399,7 +1399,7 @@ def mem_Allocator_remap__anon_e29e4a94db2b (p0 : mem_Allocator) (p1 : Zig.Slice)
             let i48 ← pure v33
             let i49 ← Zig.sub false v25 (0 : BitVec 64) (safe := false)
             let i50 ← pure (⟨i48, i49⟩ : Zig.Slice)
-            let i51 ← pure (i50)
+            let i51 ← pure (some i50)
             pure (.ret i51))
           | e => pure e)
         | e => pure e)

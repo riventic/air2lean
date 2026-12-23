@@ -1270,7 +1270,7 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
       let i15 ← pure i11
       let i16 ← pure ((← get).prev)
       let _i17 ← Zig.store (α := Option (Zig.Ptr)) 8 i15 i16
-      let i18 ← pure (i11)
+      let i18 ← pure (some i11)
       let _i19 ← modify (fun s => { s with prev := i18 })
       pure .br7)
     else (do

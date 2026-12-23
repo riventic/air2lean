@@ -2258,6 +2258,14 @@ def FCtx.projectExpr (fc : FCtx) (base : Val) (result : TyId) (p project : Strin
   else if nonnull then .act s!"{fc.callMName} (Zig.ptrProjectNonnull {p} ({project}))"
   else .act s!"{fc.callMName} (Zig.ptrProject {p} ({project}))"
 
+/-- The pointer `base`, whose term is `p`, with result type `result` and unchanged address
+(`array_to_slice`, `optional_payload_ptr`). From a C/allowzero base to a nonnullable result
+address zero is `.illegal`, as in a `bitcast` between the two types (`Zig.ptrRequireNonNull`). -/
+def FCtx.sameAddrExpr (fc : FCtx) (base : Val) (result : TyId) (p : String) : Rhs :=
+  if fc.nullableVal base && !nullablePtrTy fc.types fc.layouts result then
+    .act s!"{fc.callMName} (Zig.ptrRequireNonNull {p})"
+  else .val p
+
 /-- Bind the exact pointee's dictionary at a memory boundary. -/
 def FCtx.pointeeStorageExpr (fc : FCtx) (ptr : Val) (expr : String) : String :=
   match (fc.valTyId? ptr).bind (ptrChild fc.types) with
@@ -3533,10 +3541,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let expr :=
       if srcFloat && !dstFloat then Rhs.act s!"Zig.Float.toBits? {rv a}"
       else if !srcFloat && dstFloat then .val s!"((Zig.Float.ofBits {rv a}) : {fc.emitTyOf inst.ty})"
-      else match alignCheck? with
-        -- The cast is the operand itself (`*T` → `*U`, `?*T` → `?*U`, slices, `*T` → `?*U`).
-        | some check => .act s!"{fc.callMName} ({check} >>= fun _ => pure {rv a})"
-        | none => .val s!"({rv a})"
+      else
+        -- The cast is the operand itself (`*T` → `*U`, `?*T` → `?*U`, slices), wrapped if it
+        -- makes an optional pointer of a pointer (`*T` → `?*U`).
+        let toOptional := match fc.valTy a, fc.tyOfId inst.ty with
+          | .ptr .., .optional _ => true
+          | _, _ => false
+        let value := if toOptional then s!"(some {rv a})" else rv a
+        match alignCheck? with
+        | some check => .act s!"{fc.callMName} ({check} >>= fun _ => pure {value})"
+        | none => .val (if toOptional then value else s!"({value})")
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .floatRound op a =>
     -- Only f80's legacy extension changes rounding; vector lanes carry their scalar type here.
@@ -3616,9 +3630,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           | .ptr .. => !nullablePtrTy fc.types fc.layouts c
           | .errorSet _ | .noreturn => true
           | _ => false
-        if noFlag then .val (rv p) else .act <| fc.storageExpr c
+        if noFlag then fc.sameAddrExpr p inst.ty (rv p) else .act <| fc.storageExpr c
           s!"Zig.optSetSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
-      | _, _ => .val (rv p)
+      | _, _ => fc.sameAddrExpr p inst.ty (rv p)
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .isErrPtr _ p | .errPayloadPtr _ p | .errCodePtr p =>
     -- `Zig.errIsErrAt` & co. (`ZigLean/Mem/Enc.lean`) take the payload type.
@@ -3929,14 +3943,22 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let checks := checks ++
       (if fc.nullableVal p && !nullablePtrTy fc.types fc.layouts inst.ty then
         [s!"Zig.ptrNonnull {rv p}"] else [])
-    let value := s!"(⟨{rv p}, {rv len}⟩ : {sliceTyName fc.ptrBits})"
+    -- `@ptrCast` to `?[]T` slices a `?[*]T`: null stays null.
+    let slice (ptr : String) := s!"(⟨{ptr}, {rv len}⟩ : {sliceTyName fc.ptrBits})"
+    let value := match fc.valTy p with
+      | .optional _ => s!"({rv p}.map fun q => {slice "q"})"
+      | _ => slice (rv p)
     let expr := if checks.isEmpty then Rhs.val value
       else .act s!"{fc.callMName} ({" >>= fun _ => ".intercalate checks} >>= fun _ => pure {value})"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .slicePtr sl => let (env, l) := bindVal fc env inst.id s!"{rv sl}.ptr"; (env, some l)
   | .arrayToSlice p =>
     let (ptr, len) := fc.itemsOf p (rv p)
-    let (env, l) := bindVal fc env inst.id s!"(⟨{ptr}, {len}⟩ : {sliceTyName fc.ptrBits})"; (env, some l)
+    let slice (ptr : String) := s!"(⟨{ptr}, {len}⟩ : {sliceTyName fc.ptrBits})"
+    let base := fc.sameAddrExpr p inst.ty ptr
+    let expr := if base.isPure then Rhs.val (slice ptr)
+      else base.wrap (s!"({·} >>= fun q => pure {slice "q"})")
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .sliceFieldPtr len p =>
     if fc.isMemPtr p then
       -- The length follows the pointer: `Zig.PtrWidth.bytes` (`ZigLean/Mem/Width.lean`).

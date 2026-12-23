@@ -23,7 +23,7 @@ def payloadPtr (p0 : Zig.Ptr) : Zig.MemM (Option (Zig.Ptr)) := do
       let i2 ← Zig.optionalErrorIsSomeW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain) 1 p0
       if i2 then (do
         let i4 ← pure p0
-        let i5 ← pure (i4)
+        let i5 ← pure (some i4)
         pure (.ret i5))
       else (do
         pure .br1)) : Zig.MM payloadPtrLocals payloadPtrExit) with

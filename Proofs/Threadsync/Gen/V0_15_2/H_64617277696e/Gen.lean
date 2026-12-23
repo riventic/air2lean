@@ -647,7 +647,7 @@ def Thread_Futex_DarwinImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (B
     | .br5 => (do
       let _i15 ← modify (fun s => { s with timeout_overflowed := false })
       let i16 ← pure (p0)
-      let i17 ← pure (i16)
+      let i17 ← pure (some i16)
       let i18 ← Zig.intCast false false 64 p1 (safe := false)
       let i19 ← pure ((← get).timeout_ns)
       let i20 ← Zig.callC (Zig.Os.Darwin.__ulock_wait2 (Zig.Packed.toBits ({ op := c_darwin_UL_Op.COMPARE_AND_WAIT, WAKE_ALL := false, WAKE_THREAD := false, _10 := (0 : BitVec 6), WAIT_WORKQ_DATA_CONTENTION := false, WAIT_CANCEL_POINT := false, WAIT_ADAPTIVE_SPIN := false, _19 := (0 : BitVec 5), NO_ERRNO := true, «_» := (0 : BitVec 7) } : c_darwin_UL)) i17 i18 i19 (0 : BitVec 64))
@@ -1278,7 +1278,7 @@ def Thread_Futex_DarwinImpl_wake.loop25 (p0 : Zig.Ptr) : Zig.CM Tgt Thread_Futex
   match ← ((do
     let i27 ← pure (p0)
     let i28 ← pure ((← get).local2)
-    let i29 ← pure (i27)
+    let i29 ← pure (some i27)
     let i30 ← Zig.callC (Zig.Os.Darwin.__ulock_wake (Zig.Packed.toBits i28) i29 (0 : BitVec 64))
     match ← ((do
       let i32 ← pure (i30)

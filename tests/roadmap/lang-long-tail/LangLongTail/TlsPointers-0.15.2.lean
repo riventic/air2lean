@@ -94,10 +94,10 @@ def leakSlot (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i4 ← pure i1
     let _i5 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 none
     let i6 ← Zig.tlsPtr 0
-    let i7 ← pure (i1)
+    let i7 ← pure (some i1)
     let _i8 ← Zig.store (α := Option (Zig.Ptr)) 8 i6 i7
     let i9 ← Zig.tlsPtr 0
-    let i10 ← pure (i9)
+    let i10 ← pure (some i9)
     let _i11 ← Zig.store (α := Option (Zig.Ptr)) 8 p0 i10
     pure .ret) : Zig.MM leakSlotLocals leakSlotExit).run' { (default : leakSlotLocals) with mine := s1 }
   Zig.free s1
@@ -174,11 +174,11 @@ def mainOnly (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i4 ← pure i1
     let i5 ← Zig.tlsPtr 1
     let i6 ← Zig.load (Zig.Ptr) 8 i5
-    let i7 ← pure (i6)
+    let i7 ← pure (some i6)
     let _i8 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 i7
     let i9 ← Zig.callM (currentValue )
     let i10 ← Zig.tlsPtr 0
-    let i11 ← pure (i1)
+    let i11 ← pure (some i1)
     let _i12 ← Zig.store (α := Option (Zig.Ptr)) 8 i10 i11
     let i13 ← Zig.tlsPtr 1
     let _i14 ← Zig.store (α := Zig.Ptr) 8 i13 i1
@@ -236,7 +236,7 @@ def worker (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let _i5 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 none
     let i6 ← Zig.callM (currentValue )
     let i7 ← Zig.tlsPtr 0
-    let i8 ← pure (i1)
+    let i8 ← pure (some i1)
     let _i9 ← Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
     let i10 ← Zig.mul false i6 (1000 : BitVec 32)
     let i11 ← Zig.callM (currentValue )
@@ -281,7 +281,7 @@ def perThread  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
     let i5 ← pure i2
     let _i6 ← Zig.store (α := Option (Zig.Ptr)) 8 i5 none
     let i7 ← Zig.tlsPtr 0
-    let i8 ← pure (i2)
+    let i8 ← pure (some i2)
     let _i9 ← Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
     let i10 ← pure (i0)
     let i11 ← Zig.spawnC (Tgt.worker i10)

@@ -863,7 +863,7 @@ def reverse.loop6  : Zig.MM reverseLocals reverseExit := do
       let i15 ← pure i11
       let i16 ← pure ((← get).prev)
       let _i17 ← Zig.store (α := Option (Zig.Ptr)) 8 i15 i16
-      let i18 ← pure (i11)
+      let i18 ← pure (some i11)
       let _i19 ← modify (fun s => { s with prev := i18 })
       pure .br7)
     else (do
@@ -979,7 +979,7 @@ def listSum.loop8 (p0 : Zig.Allocator) (p1 : Zig.Slice) (i6 : BitVec 64) : Zig.M
         let i23 ← pure ((.error i22) : Except Zig.ErrName (BitVec 64))
         pure (.ret i23))
       | .ok v18 => (do
-        let i25 ← pure (v18)
+        let i25 ← pure (some v18)
         let _i26 ← modify (fun s => { s with head := i25 })
         pure .br10))
     else (do
