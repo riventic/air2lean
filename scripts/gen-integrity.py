@@ -222,6 +222,8 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoSlot.lean", "tests/roadmap/io-open/air/0.17.1",
      ["--namespace", "IoOpen.IoSlot", "--prefix", "ioslot.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/cond-cancel/CondCancel/Gen.lean", "tests/roadmap/cond-cancel/air/0.16.0",
+     ["--namespace", "CondCancel", "--prefix", "cond_cancel."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),

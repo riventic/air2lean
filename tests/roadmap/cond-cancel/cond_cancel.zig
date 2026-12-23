@@ -1,6 +1,6 @@
 //! C14: a waiter of std's cancelable `Io.Condition.wait` is canceled while another thread signals
-//! (README.md). Both programs end under every schedule of a condition that keeps its wake-ups and
-//! its cancelations. With 0.16.0's `Io.Condition.waitInner` each has a schedule that deadlocks.
+//! (README.md). With a condition that keeps its wake-ups and its cancelations, no schedule of
+//! either program deadlocks. With 0.16.0's `Io.Condition.waitInner` each has one that does.
 
 const std = @import("std");
 const Io = std.Io;

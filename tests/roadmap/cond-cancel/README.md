@@ -1,16 +1,17 @@
 # C14: the cancelable condition wait
 
 Why `CondImpl` has no `wait_cancelable_wp` yet. `cond_cancel.zig` has two programs that cancel a
-waiter of `Io.Condition.wait` while another thread signals. Both end under every schedule of a
-condition that keeps its wake-ups and its cancelations.
+waiter of `Io.Condition.wait` while another thread signals. With a condition that keeps its
+wake-ups and its cancelations, no schedule of either program deadlocks.
 
 | Version | `Io.Condition.wait` | Result here |
 |---|---|---|
 | 0.16.0 | `waitInner(…, false)` | translates; loses a wake-up and a cancelation (`CondCancel/Runs.lean`) |
 | 0.17.1 | `waitTimeout(…, .none)`, `deregister` | rejected by the translator |
 
-**0.16.0 is wrong, so no contract holds for it.** Each theorem of `CondCancel/Runs.lean` is one
-kernel-computed run of the translated std code that ends in a deadlock:
+**0.16.0 is wrong: its code does not keep the condition's invariant** (`FCond.Inv`), so the
+contract is false for it. Each theorem of `CondCancel/Runs.lean` is one kernel-computed run of the
+translated std code that ends in a deadlock:
 
 - `cancelThenWait_lost`: the canceled waiter reads `signals = 0`; the signal gives `(waiters,
   signals) = (1, 1)`; the waiter's `waiters -= 1` leaves `(0, 1)`. The next waiter registers
@@ -31,7 +32,8 @@ STD-05 covers `Io.futexWait` only). `--io-model translated` has no contract for 
 `Zig.futexWaitCancelableC` checks for a request, then sleeps. A request between the two is not
 delivered, and the thread sleeps with it pending. `Io.Threaded` repeats its interrupt until the
 thread takes the request. The model only adds a deadlock, so no theorem is wrong, but "no
-deadlock" is false in the model for a client that cancels a waiter, whatever its condition is.
+deadlock" is false in the model for a client that cancels a thread in this wait, also when the
+condition is right.
 
 ```sh
 lake build air2lean

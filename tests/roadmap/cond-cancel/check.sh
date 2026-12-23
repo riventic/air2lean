@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # C14: a waiter that leaves std's cancelable `Io.Condition.wait` (README.md).
-#   check.sh   the runs of 0.16.0's translation that no condition contract admits
-#              (CondCancel/Runs.lean, kernel-computed, standard axioms only), and the rejection
+#   check.sh   the deadlocking runs of 0.16.0's translation (CondCancel/Gen.lean, retained; the
+#              runs in CondCancel/Runs.lean, kernel-computed, standard axioms only), and the rejection
 #              of 0.17.1's `wait` in both `--io-model` modes. Needs a built translator; builds
 #              what Runs.lean imports: run it under scripts/build-guard.py. No compiler
 #              (`scripts/fixture-exports.py export cond-cancel` makes the exports).
@@ -31,7 +31,7 @@ rejected() { # NAME WANT FLAG...
   grep -qF "$want" "$work/$name.log" || {
     cat "$work/$name.log" >&2; echo "0.17.1 ($name): rejected for another reason" >&2; exit 1; }
 }
-rejected std 'Io.Clock.Timestamp.now: near line 3: `struct_field_val` of a value of type 0 (`std.Io`)'
+rejected std '(`std.Io`), which has no fields in the model'
 rejected translated 'no contract for std.Io.now' --io-model translated --profile abi64-le-v1 \
   --model-registry tests/roadmap/io-open/registry.json
 echo 'cond-cancel 0.17.1: rejected in both modes (the clock of Io.Condition.waitTimeout)'
@@ -39,6 +39,7 @@ echo 'cond-cancel 0.17.1: rejected in both modes (the clock of Io.Condition.wait
 mkdir "$work/CondCancel"
 "$translator" "$here/air/0.16.0" -o "$work/CondCancel/Gen.lean" --namespace CondCancel \
   --prefix cond_cancel.
+cmp "$work/CondCancel/Gen.lean" "$here/CondCancel/Gen.lean"
 theorems=(cancelThenWait_lost cancelWhileSignaled_lost cancelThenWait_undelivered)
 { cat "$here/CondCancel/Runs.lean"; echo
   printf '#print axioms CondCancel.Runs.%s\n' "${theorems[@]}"; } > "$work/CondCancel/Runs.lean"

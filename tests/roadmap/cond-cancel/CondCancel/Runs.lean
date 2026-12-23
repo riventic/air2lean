@@ -2,7 +2,7 @@ import CondCancel.Gen
 import ZigLean.Conc.RunResult
 
 /-!
-# C14: 0.16.0's cancelable `Io.Condition.wait` has runs that a condition contract excludes
+# C14: runs in which 0.16.0's cancelable `Io.Condition.wait` breaks the condition's invariant
 
 `CondCancel.Gen` is the translation of `cond_cancel.zig` with 0.16.0's std. Each theorem is one
 kernel-computed run of it: the schedule's end is a deadlock, with the memory's facts that name the
@@ -11,9 +11,9 @@ cancelation requests that no thread took).
 
 * `cancelThenWait_lost`: std loses a wake-up. The canceled waiter left `(waiters, signals) =
   (0, 1)`, so at the end the second waiter (thread 3) sleeps at `(1, 1)`, although the main thread
-  signaled after that waiter had registered. A contract `wait_cancelable_wp` that keeps
-  `FCond.Inv` (`signals ≤ waiters` in every state write) and `signal`'s history post
-  (`FCond.SigPost`) is false for this code.
+  signaled after that waiter had registered. A `wait_cancelable_wp` that keeps `FCond.Inv` is
+  false for this code: `(0, 1)` breaks `Inv.sv` (`signals ≤ waiters`), and the end breaks
+  `Inv.cnt` (one signal, and the one registered waiter is asleep with no signaller to wake it).
 * `cancelWhileSignaled_lost`: std loses a cancelation. The canceled waiter took the signal in
   place of its `error.Canceled` and waits again: no request and no signal is left.
 * `cancelThenWait_undelivered`: a limit of the model, not of std. The request (of thread 1) came

@@ -43,6 +43,6 @@
   "manifest_sha256": "33b9fede64bd9688128958d6a0fc8308a39af62fe6cc947f81c7eef21553087c",
   "schema": 1,
   "sources_sha256": {
-    "cond_cancel.zig": "3d1f98174bd872b80f3d3882e9bfc15e91f0f6ff3bda2232e4abf8183a08fafc"
+    "cond_cancel.zig": "d65b3c46d2b81b488a74c1833502482c6efb5693294c64a2ffe1fa893d3056db"
   }
 }
