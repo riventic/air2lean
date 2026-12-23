@@ -192,7 +192,7 @@ def foldOk (T : InstId → Option TyId) (f : Func) (tx : TyId) (p : Val) (tu : T
     Bool :=
   match valTy T p with
   | some t =>
-    f.plainSlice t == slice && f.plainPtr tx &&
+    f.sliceTy t == slice && f.plainPtr tx &&
       match ptrAlignOf f t, (pointee? f tx).bind (layoutOf f), layoutOf f tu with
       | some a, some (size, _), some (size', al) =>
         size == size' && ptrAlignOf f tx == some (Nat.min a al)
@@ -338,23 +338,47 @@ theorem bind_lift_stuck {α β : Type} {x : Result α}
   · simp only [ExceptT.run_bind, h]; rfl
   · simp only [ExceptT.run_bind, h]; rfl
 
+/-- A pointer type of the semantics is a pointer type. -/
+theorem ptrTy_ptr {f : Func} {t : TyId} (h : f.ptrTy t = true) :
+    ∃ size k c, f.types[t]? = some (.ptr size k c) := by
+  unfold Func.ptrTy Func.plainPtr Func.nullPtr Func.nullable at h
+  cases ht : f.types[t]? with
+  | none => simp [ht] at h
+  | some ty => cases ty <;> first | exact ⟨_, _, _, rfl⟩ | simp [ht] at h
+
 theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     ptrOperand f env (.int t n) = stuck := by
   simp only [ptrOperand, operandTy, Val.constTy?, operand, constVal]
-  cases tyOf f t <;> first | rfl | (cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl) | skip
+  cases tyOf f t <;> first | rfl | (cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl) | skip
   -- A packed struct or packed union constant: a plain pointer type is neither.
   all_goals
     unfold packedConst
     cases hs : packedVal? f t
-    · cases f.plainPtr t <;> cases ptrAlignOf f t <;> rfl
-    · cases hp : f.plainPtr t
+    · cases f.ptrTy t <;> cases ptrAlignOf f t <;> rfl
+    · cases hp : f.ptrTy t
       · cases ptrAlignOf f t <;> rfl
       · exfalso
         unfold packedVal? packedStruct? packedUnion? packedUnionBits? at hs
-        unfold Func.plainPtr at hp
-        split at hp
-        · simp_all
-        · cases hp
+        obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
+        simp_all
+
+theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
+    optPtrOperand f env (.int t n) = stuck := by
+  simp only [optPtrOperand, operandTy, Val.constTy?, ptrOperand_int]
+  split
+  · exact stuck_bind _
+  · split
+    · next c ht =>
+      have : operand f env (.int t n) = stuck := by
+        simp only [operand, constVal, tyOf, ht, Option.getD_some]
+        unfold packedConst packedVal? packedStruct? packedUnion? packedUnionBits?
+        simp [ht]
+      rw [this]; exact stuck_bind _
+    · rfl
+
+theorem optPtrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
+    optPtrOperand f env (.inst p) = stuck := by
+  simp only [optPtrOperand, operandTy, h, Option.map_none]
 
 theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
     ptrOperand f env (.inst p) = stuck := by
@@ -397,7 +421,9 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
         simpa only [operandTy, Val.constTy?, Option.getD_some] using hx
       have hc : packedCast? f ((operandTy env (.int t n)).getD 0) ty = none := by
         simpa only [operandTy, Val.constTy?, Option.getD_some] using hp
-      simp only [evalMem, ptrOperand_int, evalPure, hr, hc, hi, he, hf, usizeOf?]
+      simp only [evalMem, ptrOperand_int, optPtrOperand_int, evalPure, hr, hc, hi, he, hf, usizeOf?]
+      split
+      · rfl
       split
       · split <;> rfl
       · split
@@ -406,7 +432,7 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     case inst p =>
       simp only [stuckIn] at h
       have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
-      simp only [evalMem, ptrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
+      simp only [evalMem, ptrOperand_unbound f (henv p h), optPtrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
         Option.bind_none]
       -- A packed or float cast of an unbound operand is stuck too (its operand first).
       repeat' split
@@ -538,7 +564,7 @@ theorem okInst_ty {id : InstId} {ty : TyId} {op : Op} (hD : D id = false)
 /-- What `foldOk` says where the environment types the base. -/
 theorem foldOk_elim {env : Env} (hT : EnvT T env) {tx tu : TyId} {p : Val} {slice : Bool} {t : TyId}
     (h : foldOk T f tx p tu slice = true) (ht : operandTy env p = some t) :
-    f.plainSlice t = slice ∧ f.plainPtr tx = true ∧ ∃ a size al₁ al₂,
+    f.sliceTy t = slice ∧ f.plainPtr tx = true ∧ ∃ a size al₁ al₂,
       ptrAlignOf f t = some a ∧ (pointee? f tx).bind (layoutOf f) = some (size, al₁) ∧
       layoutOf f tu = some (size, al₂) ∧ ptrAlignOf f tx = some (Nat.min a al₂) := by
   unfold foldOk at h
@@ -564,8 +590,9 @@ abbrev dctx (c : Ctx) (b : Array Inst) : Ctx := { c with func := c.func.withBody
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
   let k ← StateT.lift (indexOperand f env idx)
   let base ← itemBase f env p k
-  match (pointee? f tx).bind (layoutOf f), f.plainPtr tx with
-  | some (size, _), true => Zig.ptrProject base (·.elem size k)
+  let t := (operandTy env p).getD 0
+  match (pointee? f tx).bind (layoutOf f), f.ptrTy tx with
+  | some (size, _), true => projectTo f t tx base (itemPtr f t false size k)
   | _, _ => StateT.lift stuck
 
 /-- `elem_ptr` has a pointer value. -/
@@ -573,7 +600,7 @@ theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) (tx : TyId) (p idx :
     evalMem f env ⟨x, tx, .elemPtr p idx⟩ = elemPtrP f env tx p idx >>= fun q => pure (.ptr q) := by
   simp only [evalMem, elemPtrP, bind_assoc]
   refine bind_congr fun k => bind_congr fun base => ?_
-  rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.plainPtr tx <;> rfl
+  rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.ptrTy tx <;> rfl
 
 section Sim
 variable {r : Rel} {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}

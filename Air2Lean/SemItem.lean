@@ -36,7 +36,7 @@ theorem ptrOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
   rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
   · left; rw [h, stuck_bind]
   · rw [h, pure_bind]
-    cases f.plainPtr t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+    cases f.ptrTy t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A pointer operand never panics. -/
 theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
@@ -49,7 +49,7 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
     rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
     · left; rw [h, stuck_bind]; rfl
     · rw [h, pure_bind]
-      cases f.plainPtr t <;> cases ptrAlignOf f t <;> cases w <;>
+      cases f.ptrTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A field pointer's base operand never panics. -/
@@ -63,7 +63,7 @@ theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
     rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
     · left; rw [h, stuck_bind]; rfl
     · rw [h, pure_bind]
-      cases (f.plainPtr t || (bitPtr? f t).isSome) <;> cases ptrAlignOf f t <;> cases w <;>
+      cases (f.ptrTy t || (bitPtr? f t).isSome) <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-- A slice operand never panics. -/
@@ -77,7 +77,7 @@ theorem sliceOperand_run (f : Func) (env : Env) (v : Val) :
     rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
     · left; rw [h, stuck_bind]; rfl
     · rw [h, pure_bind]
-      cases f.plainSlice t <;> cases ptrAlignOf f t <;> cases w <;>
+      cases f.sliceTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
 /-! ## Pointer formations are silent -/
@@ -132,16 +132,42 @@ theorem itemBase_silent (f : Func) (env : Env) (v : Val) (k : BitVec 64) :
     · exact Silent.bind (Silent.lift (ptrOperand_run f env v)) fun ⟨q, _⟩ =>
         Silent.bind (checkCount_silent f t k) fun _ => Silent.pure _
 
-/-- `Zig.ptrProject` (`getelementptr inbounds`) is illegal or the projected pointer, and leaves
-the memory alone. -/
-theorem ptrProject_silent (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) : Silent (Zig.ptrProject q g) := by
+theorem ptrIsNull_cases (q : Zig.Ptr) (m : Zig.Mem) :
+    (∃ b, (Zig.ptrIsNull q).run m = pure (b, m)) ∨ (Zig.ptrIsNull q).run m = throw .illegal := by
+  have h : (Zig.ptrIsNull q).run m =
+      (Zig.ptrAddr q).run m >>= fun r => pure (decide (r.1 = 0), r.2) := rfl
+  rw [h, Zig.ptrAddr_run_addrIn]
+  cases Zig.addrIn m.blocks q with
+  | none => exact .inr rfl
+  | some v => exact .inl ⟨_, rfl⟩
+
+/-- `projectTo` is illegal or the projected pointer, and leaves the memory alone. -/
+theorem projectTo_cases (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (m : Zig.Mem) :
+    (projectTo f t rt q g).run m = pure (g q, m) ∨
+      (projectTo f t rt q g).run m = throw .illegal := by
+  unfold projectTo
+  split
+  · have h : (Zig.ptrProjectNonnull q g).run m =
+        (Zig.ptrIsNull q).run m >>= fun r =>
+          (if r.1 then throw .illegal else Zig.ptrProject q g : MemM Zig.Ptr).run r.2 := rfl
+    rw [h]
+    rcases ptrIsNull_cases q m with ⟨b, hb⟩ | hb
+    · rw [hb, pure_bind]
+      cases b
+      · exact Zig.ptrProject_cases q g m
+      · exact .inr rfl
+    · rw [hb]; exact .inr rfl
+  · exact Zig.ptrProject_cases q g m
+
+theorem projectTo_silent (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) :
+    Silent (projectTo f t rt q g) := by
   intro m
-  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  rcases projectTo_cases f t rt q g m with hrun | hrun
   · exact .inr (.inr ⟨g q, by rw [hrun]; rfl⟩)
   · exact .inr (.inl (by rw [hrun]; rfl))
 
 /-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
-the value `Zig.ptrProject` of its base, after the item pointer's index check. -/
+the value `projectTo` of its base, after the item pointer's index check. -/
 def formation : Op → Bool
   | .elemPtr .. | .fieldPtr .. | .ptrAdd .. => true
   | _ => false
@@ -158,31 +184,31 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     refine Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
       Silent.bind (itemBase_silent f env p k) fun base => ?_
     split
-    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
     · exact Silent.lift (.inl rfl)
   case fieldPtr base idx =>
     simp only [evalMem]
     refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
     split
-    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
     · exact Silent.lift (.inl rfl)
   case ptrAdd sub p n =>
     simp only [evalMem]
     refine Silent.bind (Silent.lift (ptrOperand_run f env p)) fun qa =>
       Silent.bind (Silent.lift (indexOperand_run f env n)) fun k => ?_
     split
-    · exact Silent.bind (ptrProject_silent _ _) fun _ => Silent.pure _
+    · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
     · exact Silent.lift (.inl rfl)
   all_goals simp [formation] at h
 
 /-- Forming a pointer and continuing is below continuing with the projected pointer: the
 formation only adds illegal behaviour. -/
-theorem ptrProject_ub {β : Type} (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr) (K : Zig.Ptr → MemM β) :
-    UbM (Zig.ptrProject q g >>= K) (K (g q)) := by
+theorem projectTo_ub {β : Type} (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr → Zig.Ptr)
+    (K : Zig.Ptr → MemM β) : UbM (projectTo f t rt q g >>= K) (K (g q)) := by
   intro m
-  show UbOut ((Zig.ptrProject q g >>= K).run m).run ((K (g q)).run m).run
+  show UbOut ((projectTo f t rt q g >>= K).run m).run ((K (g q)).run m).run
   rw [StateT.run_bind]
-  rcases Zig.ptrProject_cases q g m with hrun | hrun
+  rcases projectTo_cases f t rt q g m with hrun | hrun
   · rw [hrun, pure_bind]
     exact UbOut.refl _
   · rw [hrun]
@@ -198,7 +224,8 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
     (hp : f.plainPtr tx = true) (hax : ptrAlignOf f tx = some a) :
     evalMem f (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩ = loadAs f tu q a := by
   have hop : ptrOperand f (env.set x tx (.ptr q)) (.inst x) = pure (q, a) := by
-    simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, hp, hax, operand]
+    simp only [ptrOperand, operandTy, Env.set, ↓reduceIte, Option.map_some, Func.ptrTy, hp,
+      Bool.true_or, hax, operand]
     rfl
   have hb : (operandTy (env.set x tx (.ptr q)) (.inst x)).bind (bitAccess? f) = none := by
     simp only [operandTy, Env.set, ↓reduceIte, Option.map_some, Option.bind_some, bitAccess?_plain hp]
@@ -207,26 +234,27 @@ theorem load_set (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.P
 
 /-- Forming the item pointer from `q` and loading through it, against the load from the item's
 address: the tail of both patterns. -/
-theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (tx tu : TyId) (q : Zig.Ptr)
+theorem itemLoad_ub (f : Func) (env : Env) (x u : InstId) (t tx tu : TyId) (q : Zig.Ptr)
     (g : Zig.Ptr → Zig.Ptr) {a : Nat} (hp : f.plainPtr tx = true) (hax : ptrAlignOf f tx = some a) :
-    UbM (Zig.ptrProject q g >>= fun q' =>
+    UbM (projectTo f t tx q g >>= fun q' =>
           evalMem f (env.set x tx (.ptr q')) ⟨u, tu, .load (.inst x)⟩)
       (loadAs f tu (g q) a) := by
-  refine UbM.trans (ptrProject_ub q g _) ?_
+  refine UbM.trans (projectTo_ub f t tx q g _) ?_
   rw [load_set f env x u tx tu _ hp hax]
   exact UbM.refl _
 
 /-- `%x = ptr_elem_ptr(p, idx)` then `load(%x)`, against `ptr_elem_val(p, idx)`, for a pointer
 base: the pair is stuck, illegal, or the item read. -/
 theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (p idx : Val)
-    {size a al₁ al₂ : Nat} (ht : operandTy env p = some t) (hslice : f.plainSlice t = false)
+    {size a al₁ al₂ : Nat} (ht : operandTy env p = some t) (hslice : f.sliceTy t = false)
     (ha : ptrAlignOf f t = some a) (hp : f.plainPtr tx = true)
     (hsz : (pointee? f tx).bind (layoutOf f) = some (size, al₁))
     (hlay : layoutOf f tu = some (size, al₂)) (hax : ptrAlignOf f tx = some (Nat.min a al₂)) :
     UbM (evalMem f env ⟨x, tx, .elemPtr p idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .ptrElemVal p idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
+  have hp' : f.ptrTy tx = true := by simp [Func.ptrTy, hp]
+  simp only [evalMem, itemBase, ht, hslice, hsz, hp', Bool.false_eq_true, ↓reduceIte,
     Option.getD_some, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
@@ -237,7 +265,7 @@ theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (
       exact UbM.absorb (fun _ => .inl rfl) _ _
     · rw [hk, hq]
       simp only [lift_pure_bind, itemLayout_eq f a hlay]
-      exact UbM.bind_right fun _ => itemLoad_ub f env x u tx tu q _ hp hax
+      exact UbM.bind_right fun _ => itemLoad_ub f env x u t tx tu q _ hp hax
 
 /-- A slice operand of a type with alignment `a` is stuck or a slice with that alignment. -/
 theorem sliceOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
@@ -247,19 +275,41 @@ theorem sliceOperand_cases (f : Func) (env : Env) (v : Val) {t : TyId} {a : Nat}
   rcases result_cases (operand_run f env v) with h | ⟨w, h⟩
   · left; rw [h, stuck_bind]
   · rw [h, pure_bind]
-    cases f.plainSlice t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+    cases f.sliceTy t <;> cases w <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩
+
+/-- The offset of a slice's item is unsigned: a slice is no C pointer. -/
+theorem itemPtr_slice {f : Func} {t : TyId} (h : f.sliceTy t = true) (size : Nat) (k : BitVec 64) :
+    itemPtr f t false size k = (·.elem size k) := by
+  have hs : ∃ c l, f.types[t]? = some (.ptr "slice" c l) := by
+    rcases (Bool.or_eq_true_iff).1 h with h | h
+    · unfold Func.plainSlice at h
+      split at h
+      · next ht _ =>
+        simp only [Bool.and_eq_true, beq_iff_eq] at h
+        exact ⟨_, _, h.1.1.1 ▸ ht⟩
+      · cases h
+    · have h := (Bool.and_eq_true_iff.1 h).2
+      split at h
+      · next ht => exact ⟨_, _, ht⟩
+      · cases h
+  have hc : cPtrTy f.types t = false := by
+    obtain ⟨c, l, ht⟩ := hs
+    unfold cPtrTy; rw [ht]; rfl
+  funext p
+  simp [itemPtr, hc]
 
 /-- `%x = slice_elem_ptr(s, idx)` then `load(%x)`, against `slice_elem_val(s, idx)`: the pair is
 stuck, illegal, or the item read. -/
 theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (s idx : Val)
-    {size a al₁ al₂ : Nat} (ht : operandTy env s = some t) (hslice : f.plainSlice t = true)
+    {size a al₁ al₂ : Nat} (ht : operandTy env s = some t) (hslice : f.sliceTy t = true)
     (ha : ptrAlignOf f t = some a) (hp : f.plainPtr tx = true)
     (hsz : (pointee? f tx).bind (layoutOf f) = some (size, al₁))
     (hlay : layoutOf f tu = some (size, al₂)) (hax : ptrAlignOf f tx = some (Nat.min a al₂)) :
     UbM (evalMem f env ⟨x, tx, .elemPtr s idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .sliceElemVal s idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, hsz, hp, ↓reduceIte, bind_assoc, pure_bind]
+  have hp' : f.ptrTy tx = true := by simp [Func.ptrTy, hp]
+  simp only [evalMem, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp', Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _
@@ -269,6 +319,6 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
       exact UbM.absorb (fun _ => .inl rfl) _ _
     · rw [hk, hq]
       simp only [lift_pure_bind, itemLayout_eq f a hlay]
-      exact UbM.bind_right fun _ => itemLoad_ub f env x u tx tu q.ptr _ hp hax
+      exact UbM.bind_right fun _ => itemLoad_ub f env x u t tx tu q.ptr _ hp hax
 
 end Air2Lean.Sem
