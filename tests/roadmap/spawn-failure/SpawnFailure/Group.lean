@@ -343,7 +343,7 @@ theorem assign_after {B : Blks} (hB : B.Ok) {hX hGr : Res} (hdX : FHeap.Disjoint
     (hg₁ : G₁ 0 = .main .solo 0 (rsum hX hGr) B)
     (hf : ((Thread.forkWith gt).run { m₁ with current := 0 }).run = some (.ok (child, m'))) :
     AfterAsync (v := v) B (upd G₁ child (.kid hX B.x B.ax v false))
-      { m' with groups := m'.groups.push (B.g, child) } := by
+      { m' with scOff := m'.scOffIf true, groups := m'.groups.push (B.g, child) } := by
   obtain ⟨hxb, hgb, hx0, hg0, hax⟩ := hB
   obtain ⟨ph, w, hm, B', h0, -, -, hsh⟩ := hi₁.main
   rw [hg₁] at h0; cases h0
@@ -367,11 +367,11 @@ theorem assign_after {B : Blks} (hB : B.Ok) {hX hGr : Res} (hdX : FHeap.Disjoint
   refine ⟨⟨rO, ?_⟩, fun u h x ax w d hu => ?_, ⟨.async, 0, hGr, B, upd_self _ _ _,
     ⟨hxb, hgb, hx0, hg0, hax⟩, hg, ?_⟩, ?_⟩
   · have e : ownOf (upd (upd G₁ 1 (.kid hX B.x B.ax v false)) 0 (.main .async 0 hGr B))
-        { m' with groups := m'.groups.push (B.g, 1) } =
+        { m' with scOff := m'.scOffIf true, groups := m'.groups.push (B.g, 1) } =
         upd (upd (ownOf G₁ m₁) 0 hGr) 1 hX := by
       funext u
       unfold ownOf
-      rw [show joinedB { m' with groups := m'.groups.push (B.g, 1) } = joinedB m' from rfl,
+      rw [show joinedB { m' with scOff := m'.scOffIf true, groups := m'.groups.push (B.g, 1) } = joinedB m' from rfl,
         hjb']
       by_cases h0 : u = 0
       · subst h0; simp [joinedB, upd, Gh.res]
@@ -482,16 +482,16 @@ def Final (B : Blks) (G : ThreadId → Gh) (m : Mem) : Prop :=
   m.current = 0 ∧ ∃ ph r, (ph = .solo ∨ ph = .joined) ∧ Inv v (upd G 0 (.main ph v r B)) m
 
 /-- The invariant does not depend on `current`, and the parts not on the group table. -/
-theorem inv_groups {G : ThreadId → Gh} {m : Mem} {gs : Array (Ptr × ThreadId)}
+theorem inv_groups {G : ThreadId → Gh} {m : Mem} {so : Array ThreadId} {gs : Array (Ptr × ThreadId)}
     (hi : Inv v G m)
     (hm : ∃ ph w r B, G 0 = .main ph w r B ∧ B.Ok ∧ MainA v B w ph r ∧
-      Shape v B G { m with groups := gs } ph) :
-    Inv v G { m with groups := gs } :=
+      Shape v B G { m with scOff := so, groups := gs } ph) :
+    Inv v G { m with scOff := so, groups := gs } :=
   ⟨let ⟨rO, ho⟩ := hi.own; ⟨rO, ho.keep rfl rfl rfl rfl rfl⟩, hi.kids, hm, hi.t0⟩
 
 theorem take_run {m : Mem} {g : Ptr} {gs : Array (Ptr × ThreadId)} (hg : m.groups = gs) :
     ((Thread.groupTake g).run m).run = some (.ok ((gs.filter (·.1 == g)).map (·.2),
-      { m with groups := gs.filter (·.1 != g) })) := by
+      { m with scOff := m.scOffIf true, groups := gs.filter (·.1 != g) })) := by
   unfold Thread.groupTake
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
   rfl
@@ -549,17 +549,17 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     have hft : (#[(B.g, (1 : ThreadId))].filter (·.1 == B.g)).map (·.2) = #[1] := by simp
     have hfn : #[(B.g, (1 : ThreadId))].filter (·.1 != B.g) = #[] := by simp
     rw [hft, hfn]
-    have hiT : Inv v (upd G 0 (.main .taken w h B)) { m with groups := #[] } := by
+    have hiT : Inv v (upd G 0 (.main .taken w h B)) { m with scOff := m.scOffIf true, groups := #[] } := by
       have hi' := hi
       obtain ⟨⟨rO, own⟩, kids, -, t0⟩ := hi'
       refine ⟨⟨rO, ?_⟩, fun u h₀ x ax w₀ d hu => ?_, ⟨.taken, w, h, B, upd_self _ _ _, hB, hma,
         hsz, r1, rfl, ?_, ?_⟩, t0⟩
-      · have e : ownOf (upd G 0 (.main .taken w h B)) { m with groups := #[] } =
+      · have e : ownOf (upd G 0 (.main .taken w h B)) { m with scOff := m.scOffIf true, groups := #[] } =
             ownOf (upd G 0 (.main .async w h B)) m := by
           funext u; unfold ownOf
           by_cases h0 : u = 0
           · subst h0; simp [joinedB, upd, Gh.res]
-          · simp only [show joinedB { m with groups := #[] } = joinedB m from rfl, upd, h0,
+          · simp only [show joinedB { m with scOff := m.scOffIf true, groups := #[] } = joinedB m from rfl, upd, h0,
               ↓reduceIte]
         rw [e]; exact own.keep rfl rfl rfl rfl rfl
       · by_cases h0 : u = 0

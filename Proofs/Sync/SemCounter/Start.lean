@@ -422,12 +422,13 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   have hcnt : S.cnt (upd (upd G 1 (gW rP 0 false 0)) 0 (gW rM 0 false 0)) = S.cnt G := by
     show pv (xs (upd (upd G 1 (gW rP 0 false 0)) 0 (gW rM 0 false 0))) = pv (xs G)
     unfold pv; rw [hheld1, show held (xs G) = false from hheld0]
-  have hHB : ∀ c, L.HB G m c → L.HB (upd (upd G 1 (gW rP 0 false 0)) 0 (gW rM 0 false 0))
+  have hHB : ∀ so c, L.HB G m c → L.HB (upd (upd G 1 (gW rP 0 false 0)) 0 (gW rM 0 false 0))
       { m with
         current := 0,
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0),
-        threads := m.threads.push { spawner := 0, joined := false, gated := false } } c :=
-    fun c h => h.fork (t := 0) hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
+        threads := m.threads.push { spawner := 0, joined := false, gated := false },
+        scOff := so } c :=
+    fun _ c h => h.fork (t := 0) hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
       (fun u hh => by
         by_cases hu' : u < 2
         · rcases h01 u hu' with rfl | rfl
@@ -442,16 +443,17 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
   have hI' := FCond.Inv.out_upd (FCond.Inv.out_upd hI (t := 1) (g := gW rP 0 false 0) hG1c rfl)
     (t := 0) (g := gW rM 0 false 0) (by rw [upd1_0]; exact hG0c) rfl
   have hsat := FCond.Sated.congr (C := C) hhS
-  refine ⟨hs1, rfl, rX, by rw [hs1] at hL'; exact hL', ⟨⟨⟨?_, .inr ⟨by simp [hs1], ?_,
+  rw [hs1] at hL' hwS hhS hwE hhE hI' hsat ⊢
+  refine ⟨rfl, rfl, rX, hL', ⟨⟨⟨?_, .inr ⟨by simp [hs1], ?_,
       .inr ⟨0, by decide, false, 0, by show (upd (upd G 1 _) 0 _ 0).2.ph = _; rw [hX0]⟩,
       .inr ⟨0, by decide, false, 0, by show (upd (upd G 1 _) 0 _ 1).2.ph = _; rw [hX1]⟩,
       fun u hu' => by
         show (upd (upd G 1 _) 0 _ u).2.ph = _
         rw [hXu u hu']; exact hnone u (by unfold ThreadId at *; omega)⟩⟩, ?_,
       hu.um.rest.congr fun _ _ => rfl, hu.um.blk, hwS, hwE, fun w hw => hu.um.q w hw⟩,
-    hI', hu.sinv.grow hsph hcph hcnt (fun u h => ?_) hHB hclk (by simp) (fun w hw => .inl hw)
+    hI', hu.sinv.grow hsph hcph hcnt (fun u h => ?_) (hHB _) hclk (by simp) (fun w hw => .inl hw)
       rfl hhS, ⟨.inl (by rw [hX0]; rfl), fun u k s h => ?_, fun u h => ?_,
-      fun k hk => by rw [hhE] at hk ⊢; exact hHB _ (hu.lg.ehb k hk),
+      fun k hk => by rw [hhE] at hk ⊢; exact hHB _ _ (hu.lg.ehb k hk),
       fun u i e h => by rw [hcph u] at h; rw [hhE]; exact hu.lg.f0 u i e h,
       fun u v hr hc' => by rw [hcph u] at hr; rw [hcph v] at hc'; exact hu.lg.rc u v hr hc',
       fun u i jr sn e h => by rw [hcph u] at h; rw [hhE]; exact hu.lg.f2 u i jr sn e h,

@@ -10,8 +10,8 @@ cell (`<mnemonic>:<w|x>`), an encoded instruction (`inst:<hex>`), a barrier (`dm
 branch to a local label (`<mnemonic>>L<k>`), a label (`L<k>:`), a call (`bl><symbol>`) or a jump out
 (`jmp><symbol>`), `ret` or `clrex`.
 
-The model's atomics (premise ORD-01) are an RC11 approximation without an SC order (ORD-03:
-`seq_cst` is `acq_rel`). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for RC11.
+The model's atomics (premise ORD-01) are an RC11 approximation, with an SC order for `seq_cst`
+(ORD-07). ORD-06 rests on the standard C11-to-ARMv8 mapping being sound for RC11.
 This file checks that the compiled code is at least that mapping, for every row:
 
 * every path of the function from its entry to a `ret` (a branch back to a place already on the

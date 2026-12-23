@@ -19,7 +19,8 @@ variable {α : Type} [Enc α]
 /-- The message that a pointer store of `v` writes (`atomicStorePtrAt`). -/
 def storePtrMsg (m : Mem) (ord : AtomicOrder) (v : α) : Msg :=
   let cl := m.clocks[m.current]!
-  { id := m.nextMsg, bytes := Enc.encode v, clock := cl, relClock := if ord.isRel then cl else #[] }
+  { id := m.nextMsg, bytes := Enc.encode v, clock := cl, relClock := if ord.isRel then cl else #[],
+    writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
 
 /-- `atomicStorePtrAt` at place `slot` of location `li` on `m` (after `storePrep`). -/
 def storePtrM (m : Mem) (li slot : Nat) (ord : AtomicOrder) (v : α) : Mem :=
@@ -33,7 +34,7 @@ theorem atomicStorePtrAt_ok {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr
       NoRace m b o (intSize 64) .atomicWrite ∧
       ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) .atomicWrite)).run =
         some (.ok (li, m₁)) ∧
-      (writeSlots m₁ li)[c]? = some slot ∧ m' = storePtrM m₁ li slot ord v := by
+      (storeSlots m₁ li ord)[c]? = some slot ∧ m' = storePtrM m₁ li slot ord v := by
   unfold atomicStorePtrAt at h
   obtain ⟨⟨li, slots⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := storePrep_ok hp
@@ -77,7 +78,7 @@ theorem atomicLoadPtrAt_ok {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr}
       NoRace m b o (intSize 64) .atomicRead ∧
       ((locIdx b o (intSize 64)).run (m.recordAt b o (intSize 64) .atomicRead)).run =
         some (.ok (li, m₁)) ∧
-      (readOpts m₁ li false)[c]? = some pos ∧
+      (loadOpts m₁ li ord false)[c]? = some pos ∧
       (Enc.decode ((m₁.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok v) ∧
       m' = loadM m₁ li ord ((m₁.atomics[li]!).msgs[pos]!) := by
   unfold atomicLoadPtrAt at h
@@ -91,18 +92,9 @@ theorem atomicLoadPtrAt_ok {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr}
     refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok ho
-    subst this
-    unfold loadM
-    cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₃ ⊢
-    · obtain ⟨hd, rfl⟩ := MemM.lift_ok h₃
-      exact ⟨hd, rfl⟩
-    · obtain ⟨_, m₄, hc, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok hc
-      subst this
-      obtain ⟨hd, rfl⟩ := MemM.lift_ok h₄
-      exact ⟨hd, rfl⟩
+    rw [MemM.readMsg_run] at h₂
+    obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
+    exact ⟨hd, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 theorem atomicLoadPtrAt_noErr {c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {m : Mem}
@@ -121,18 +113,9 @@ theorem atomicLoadPtrAt_noErr {c : Nat} {ord : AtomicOrder} {align : Nat} {p : P
   rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
   · exact MemM.get_err he2
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-  rcases MemM.bind_err h2 with he3 | ⟨_, m₃, ho, h3⟩
-  · exact MemM.modify_err he3
-  have := modify_ok ho; subst this
-  have hw' : (Enc.decode ((m₂.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok w) := hw
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h3
-  · have := MemM.lift_err h3
-    rw [hw'] at this; cases this
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, hc, h4⟩
-    · exact MemM.modify_err he4
-    have := modify_ok hc; subst this
-    have := MemM.lift_err h4
-    rw [hw'] at this; cases this
+  rw [MemM.readMsg_run] at h2
+  have := MemM.lift_err h2
+  rw [hw] at this; cases this
 
 /-! ## A CAS succeeds only on the same pointer -/
 
@@ -143,13 +126,9 @@ theorem casPtrFinish_none [DecidableEq α] [AtomicPtrVal α] {succ fail : Atomic
   unfold casPtrFinish at h
   cases ok
   · simp only [Bool.false_eq_true, ↓reduceIte] at h
-    obtain ⟨_, m₁, -, h₁⟩ := MemM.bind_ok h
-    cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₁
-    · obtain ⟨h3, -⟩ := MemM.pure_ok h₁
-      cases h3
-    · obtain ⟨_, m₂, -, h₂⟩ := MemM.bind_ok h₁
-      obtain ⟨h3, -⟩ := MemM.pure_ok h₂
-      cases h3
+    rw [MemM.readMsg_run] at h
+    obtain ⟨h3, -⟩ := MemM.pure_ok h
+    cases h3
   · rfl
 
 /-- **Identity CAS.** A strong pointer `cmpxchg` that succeeds read a message whose bytes decode
@@ -157,7 +136,7 @@ to `expected` itself (same block, same offset), never a different pointer at the
 theorem cmpxchgPtrAt_success [DecidableEq α] [AtomicPtrVal α] {c : Nat}
     {succ fail : AtomicOrder} {align : Nat} {p : Ptr} {expected new : α} {m m' : Mem}
     (h : ((cmpxchgPtrAt c succ fail align p expected new).run m).run = some (.ok (none, m'))) :
-    ∃ li opts m₁ pos, ((casPtrPrep align p expected).run m).run = some (.ok ((li, opts), m₁)) ∧
+    ∃ li opts m₁ pos, ((casPtrPrep succ fail align p expected).run m).run = some (.ok ((li, opts), m₁)) ∧
       opts[c]? = some pos ∧
       (Enc.decode ((m₁.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok expected) := by
   unfold cmpxchgPtrAt at h
@@ -185,7 +164,7 @@ theorem cmpxchgPtrAt_success [DecidableEq α] [AtomicPtrVal α] {c : Nat}
 theorem cmpxchgWeakPtrAt_success [DecidableEq α] [AtomicPtrVal α] {c : Nat}
     {succ fail : AtomicOrder} {align : Nat} {p : Ptr} {expected new : α} {m m' : Mem}
     (h : ((cmpxchgWeakPtrAt c succ fail align p expected new).run m).run = some (.ok (none, m'))) :
-    ∃ li opts m₁ pos, ((weakCasPtrPrep align p expected).run m).run = some (.ok ((li, opts), m₁)) ∧
+    ∃ li opts m₁ pos, ((weakCasPtrPrep succ fail align p expected).run m).run = some (.ok ((li, opts), m₁)) ∧
       opts[c]? = some (pos, false) ∧
       (Enc.decode ((m₁.atomics[li]!).msgs[pos]!).bytes : Result α).run = some (.ok expected) := by
   unfold cmpxchgWeakPtrAt at h

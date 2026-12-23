@@ -35,8 +35,9 @@ theorem in_frame : loc.In frame := by
 theorem missing_premise : (before.atomics[0]!).In frame ∧ before.current < before.clocks.size :=
   ⟨in_frame, by decide⟩
 
-/-- The stronger frame relation rejects the transition admitted by the old raw rule. -/
-theorem not_admitted : ¬ FStepIn frame before after := by
+/-- The stronger frame relation rejects the transition admitted by the old raw rule, whether or
+not the thread also leaves the SC order. -/
+theorem not_admitted_leave (b : Bool) : ¬ FStepIn frame before (after.leaveSc b) := by
   intro hs
   obtain ⟨σ, ha⟩ := hs.atomics
   obtain ⟨j, hij, hj⟩ := ha.frame 0 loc rfl in_frame
@@ -49,8 +50,10 @@ theorem not_admitted : ¬ FStepIn frame before after := by
   change some 0 = some 1 at h
   cases h
 
+theorem not_admitted : ¬ FStepIn frame before after := not_admitted_leave false
+
 theorem not_admitted_load :
-    ¬ FStepIn frame before (loadM before 0 .relaxed loc.msgs[0]!) := not_admitted
+    ¬ FStepIn frame before (loadM before 0 .relaxed loc.msgs[0]!) := not_admitted_leave _
 
 theorem same_location : after.atomics[0]? = some loc := rfl
 

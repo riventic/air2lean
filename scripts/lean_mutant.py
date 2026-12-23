@@ -35,11 +35,32 @@ def lean_command():
 
 def run(args, *dirs):
     """Run `lean ARGS` with the DIRS first on LEAN_PATH; return (returncode, stdout and stderr)."""
-    env = dict(os.environ)
-    env["LEAN_PATH"] = os.pathsep.join([str(d) for d in dirs] + ([env["LEAN_PATH"]] if env.get("LEAN_PATH") else []))
-    done = subprocess.run(lean_command() + [str(a) for a in args], env=env, text=True,
+    env, command = dict(os.environ), lean_command()
+    if dirs and command[:2] == ["lake", "env"]:
+        # `lake env` puts the workspace before an inherited LEAN_PATH, so the DIRS go in after it.
+        command = ["lake", "env", "sh", "-c", 'LEAN_PATH="$0:$LEAN_PATH" exec lean "$@"',
+                   os.pathsep.join(map(str, dirs))]
+    elif dirs:
+        env["LEAN_PATH"] = os.pathsep.join([*map(str, dirs), *filter(None, [env.get("LEAN_PATH")])])
+    done = subprocess.run(command + [str(a) for a in args], env=env, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
     return done.returncode, done.stdout
+
+
+def shadow(lib, source, target):
+    """Make TARGET the tree LIB of built modules without the outputs of the module SOURCE, for
+    `build_gen` to add them: Lean takes all modules of one package from the first directory of
+    LEAN_PATH that has it. Everything beside the path to SOURCE is a link."""
+    source, here = Path(source), Path(".")
+    for part in source.parts:
+        (target / here).mkdir(parents=True, exist_ok=True)
+        for entry in (lib / here).iterdir():
+            if here == Path(".") and entry.name.split(".")[0] != part:
+                continue  # another package
+            if entry.name != part and (entry.is_dir() or entry.name.split(".")[0] != source.stem
+                                       or here != source.parent):
+                (target / here / entry.name).symlink_to(entry)
+        here /= part
 
 
 def build_gen(name, target, gen, text, work):

@@ -549,7 +549,7 @@ theorem Fits.wordWaitStepTo (hP : L.Fits K P U ok) (hW : W.InRest U A)
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
@@ -558,7 +558,7 @@ theorem Fits.wordWaitStepTo (hP : L.Fits K P U ok) (hW : W.InRest U A)
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M)
     {K' : Unit → (ThreadId → γ) → Mem → Prop}
@@ -614,9 +614,7 @@ theorem Fits.wordWaitStepTo (hP : L.Fits K P U ok) (hW : W.InRest U A)
 
 /-- `FStepIn` of a change of the OS state only (an interrupt's delivery, `Os.takeInterrupt`). -/
 theorem _root_.Zig.FStepIn.os (m : Mem) (hF : Heap) (o : OsState) : FStepIn hF m { m with os := o } :=
-  have h := FStepIn.refl m hF
-  ⟨h.current, h.threads, h.waiters, h.woken, h.groups, h.size, h.others, h.mine, h.addrs,
-    h.nextMsg, ⟨some, AMap.of_eq rfl rfl⟩, h.fp, h.fpc, h.const, h.cov⟩
+  .of_same fun _ h => h
 
 /-- **The untimed OS futex wait at the word** (`Os.futexWait`, OSF-01; the bits `e`) by thread
 `t` out of the lock's code (`g`, at `out`), the current thread. A pending interrupt is delivered
@@ -631,14 +629,13 @@ interrupt's delivery is at `g` or at the place `p` (`hos`). `wp_wordOsWait`: at 
 theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
     (p : K.Ph)
     {e : BitVec 32} (hg : L.ph g = .out) (hc : m.current = t) (hi : P.inv (upd G t g) m)
-    (hos : ∀ G₁ m₁ (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
-      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁ with os := o })
+    (hos : ∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o })
     (hret : ∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
       P.inv (upd G₁ t (K.pl.set g p)) m₁)
     (hrd : ∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ → W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      (∃ c, ∃ v : BitVec 32, ((atomicLoadAt c .relaxed 4 W.ptr).run m₁).run =
-        some (.ok (v, m'))) →
+      W.Run m₁ m' →
       (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
         FStepIn hF m₁ m') →
       (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
@@ -650,7 +647,7 @@ theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
@@ -659,7 +656,7 @@ theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M)
     {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
@@ -670,27 +667,38 @@ theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
     P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n := by
   have hheld := hP.heldOut hg hi
   refine WP.osFutexWait fun b₀ m₀ h₀ k hk => ⟨g, ?_, fun G₁ m₁ hg₁ hi₁ ht => ?_⟩
-  · obtain ⟨o, rfl, hclock⟩ := Os.takeInterrupt_os h₀
-    exact hos _ m o (.inl (upd_self _ _ _)) hc hi hclock
+  · obtain ⟨b, o, rfl, hclock⟩ := Os.takeInterrupt_os h₀
+    exact hos _ m b o (.inl (upd_self _ _ _)) hc hi hclock
   -- the kernel's compare at the pick: an atomic relaxed read of the newest message, by `t` at `g`
   obtain ⟨rY, hiL, hU, hY, hw, hcs⟩ := hP.stopW hW hi₁ ht
   have hAt : A (G₁ t) := hg₁ ▸ hlv
   have hcr : 0 < loadCount 32 .relaxed 4 W.ptr { m₁ with current := t } ∨
       loadCount 32 .relaxed 4 W.ptr { m₁ with current := t } = 0 ∧ 0 = 0 :=
     (Nat.eq_zero_or_pos _).symm.imp_right (⟨·, rfl⟩)
-  refine ⟨fun er he => absurd he (hw.load_noErr_native ht hAt hcs hcr er), fun _ => .inr hcost,
-    fun v m₂ hr => ?_⟩
-  obtain ⟨-, -, -, -, -, hh, hw'⟩ := hw.load_native rfl ht hcs hr
+  refine ⟨fun er he => absurd he (Os.futexWord_noErr (hw.load_noErr_native ht hAt hcs hcr)
+      (fun v M hr => by
+        obtain ⟨-, -, -, -, -, -, hM⟩ := hw.load_native rfl ht hcs hr
+        obtain ⟨blk, -, -, -, ha, -⟩ := hM.access
+        exact ⟨_, ha⟩) er), fun _ => .inr hcost, fun v m₂ hr => ?_⟩
+  obtain ⟨M, b, blk, o, hld, hacc, hm₂⟩ := Os.futexWord_ok hr
+  obtain ⟨-, -, -, -, -, hh, hwM⟩ := hw.load_native rfl ht hcs hld
+  obtain ⟨blk', -, -, -, ha, -⟩ := hwM.access
+  rw [ha] at hacc; cases hacc
+  have hrun : W.Run { m₁ with current := t } m₂ := .osCompare hld hm₂
+  have hh : W.hist m₂ = W.hist { m₁ with current := t } := by
+    rw [hm₂]; exact hwM.kernelCompare.2.trans hh
+  have hw' : W.Ok m₂ (fun u => A (G₁ u)) := by rw [hm₂]; exact hwM.kernelCompare.1
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.atomicLoad_rest hw hc₁ hr
+  have hrest := Word.actualRun_rest hw hc₁ hrun
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m₂ :=
-    fun hF hoff => Word.atomicLoad_fstep hw hc₁ hoff hr
+    fun hF hoff => Word.actualRun_fstep hw hc₁ hoff hrun
   have hc₂ : m₂.current = t :=
     (hA (fun _ => none) (fun _ _ _ => rfl)).current
   have hi₂ : P.inv (upd G₁ t g) m₂ := by
     rw [← hg₁, upd_same]
-    exact hrd G₁ rY _ m₂ hg₁ rfl hU hiL.w hY hh hw' hw hc₁ ⟨0, v, hr⟩ hA (fun hf => let hs := Word.atomicLoad_seen hw hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
+    exact hrd G₁ rY _ m₂ hg₁ rfl hU hiL.w hY hh hw' hw hc₁ hrun hA (fun hf => by
+        rw [hm₂]; exact let hs := Word.atomicLoad_seen hw hf hld; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
   have hr₂ : P.inv (upd G₁ t (K.pl.set g p)) m₂ := by
     have := hret _ _ (upd_self _ _ _) hc₂ hi₂; rwa [upd_upd] at this
   refine ⟨by rw [hrest.threads], fun _ => h k (by omega) _ G₁ m₂ hc₂ (by decide) hr₂,
@@ -700,18 +708,17 @@ theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
     hP.wordWaitStepTo hW hap p hg hheld hlive hUs hUo (fun G₄ m₄ hc₄ hi₄ => ?_) hg₂ hi₃ hlva⟩
   dsimp only
   split
-  · exact h k' (by omega) _ G₄ _ hc₄ (by decide) (hos _ _ _ (.inr (upd_self _ _ _)) hc₄ hi₄ rfl)
+  · exact h k' (by omega) _ G₄ _ hc₄ (by decide) (hos _ _ _ _ (.inr (upd_self _ _ _)) hc₄ hi₄ rfl)
   · exact h k' (by omega) _ G₄ _ hc₄ (by decide) hi₄
 
 /-- **The untimed OS futex wait at the word** (`wp_wordOsWaitTo`) that goes on at `g`. -/
 theorem wp_wordOsWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
     {e : BitVec 32} (hg : L.ph g = .out) (hc : m.current = t) (hi : P.inv (upd G t g) m)
-    (hos : ∀ G₁ m₁ (o : OsState), G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
-      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁ with os := o })
+    (hos : ∀ G₁ m₁ (b : Bool) (o : OsState), G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
+      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o })
     (hrd : ∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ → W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      (∃ c, ∃ v : BitVec 32, ((atomicLoadAt c .relaxed 4 W.ptr).run m₁).run =
-        some (.ok (v, m'))) →
+      W.Run m₁ m' →
       (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
         FStepIn hF m₁ m') →
       (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
@@ -723,7 +730,7 @@ theorem wp_wordOsWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
-      M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) })
@@ -732,7 +739,7 @@ theorem wp_wordOsWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
-          M = ({ m₁ with current := t } : Mem).recordAt W.b W.o 4 .atomicRead ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
       U (upd G₁ t g) (rsum (W.cellsR m₁) rY) M)
     {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
@@ -742,7 +749,7 @@ theorem wp_wordOsWait (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL
     (hlv : A g := by trivial) (hlva : A (L.set g .away rnil) := by trivial) :
     P.WP t (Os.futexWait W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n :=
   wp_wordOsWaitTo hP hW hap (K.pl.ph g) hg hc hi
-    (fun G₁ m₁ o hg₁ => hos G₁ m₁ o (by rw [K.pl.set_self, or_self] at hg₁; exact hg₁))
+    (fun G₁ m₁ b o hg₁ => hos G₁ m₁ b o (by rw [K.pl.set_self, or_self] at hg₁; exact hg₁))
     (fun G₁ m₁ hg₁ _ hi₁ => by rw [K.pl.set_self, ← hg₁, upd_same]; exact hi₁) hrd hUa hlive hUs
     (by rw [K.pl.set_self]; exact hUo) (by rw [K.pl.set_self]; exact h) hcost hlv hlva
 
@@ -1078,31 +1085,33 @@ theorem Fits.atOp (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move 
   rw [hwait] at this
   exact notQ_mem this
 
-/-- **An interrupt's delivery** (`Os.takeInterrupt`: only the OS state changes) by the current
+/-- **An interrupt's delivery** (`Os.takeInterrupt`: only the OS state changes, and the thread
+may leave the SC order) by the current
 thread `t`, at a lock place where it steps on its own part (`ownAt`), keeps the protocol's
 invariant: it is a step on `t`'s own part that keeps its part (`Fits.wOwn`), given that the
 primitive's invariant does not read the OS state (`hIos`). -/
 theorem Fits.wOs (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
-    (hW : Ws W) (hIos : ∀ G m o, Inv G m → Inv G { m with os := o })
-    (hat : ownAt (L.ph (G t))) (hc : m.current = t) (hi : P.inv G m) (o : OsState)
+    (hW : Ws W) (hIos : ∀ G m b o, Inv G m → Inv G { m.leaveSc b with os := o })
+    (hat : ownAt (L.ph (G t))) (hc : m.current = t) (hi : P.inv G m) (b : Bool) (o : OsState)
     (hclock : o.clockReads = m.os.clockReads) :
-    P.inv G { m with os := o } := by
+    P.inv G { m.leaveSc b with os := o } := by
   obtain ⟨rX, hL, hU⟩ := (hK.inv _ _).mp hi
   obtain ⟨hw, rY, rfl, hY⟩ := (hK.wRest hW) _ _ _ hU
-  have hst : L.Step t m { m with os := o } :=
-    LockWord.Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState hclock)
-  have hL' := hL.lstay hst (hL.w.osState o)
+  have hst : L.Step t m { m.leaveSc b with os := o } :=
+    LockWord.Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState (m := m.leaveSc b) hclock)
+  have hL' := hL.lstay hst (hL.w.osState b o)
   have hset : upd G t (L.setPart (G t) (L.part (G t))) = G := by rw [L.setPart_self, upd_same]
-  have hcl : W.cellsR { m with os := o } = W.cellsR m := Word.cellsR_congr rfl
-  have hs := (FStepIn.os m (rsum (L.wordR m) (rsum (W.cellsR m) rY)).owned o).reads
+  have hcl : W.cellsR { m.leaveSc b with os := o } = W.cellsR m := Word.cellsR_congr rfl
+  have hs := ((FStepIn.leaveSc b).trans
+    (FStepIn.os (m.leaveSc b) (rsum (L.wordR m) (rsum (W.cellsR m) rY)).owned o)).reads
     (hR := (rsum (L.wordR m) (rsum (W.cellsR m) rY)).shared.inter
       (rsum (L.part (G t)) (L.held (G t))).shared)
-  obtain ⟨hw', hh⟩ := hw.fields_native (m' := { m with os := o })
+  obtain ⟨hw', hh⟩ := hw.fields_native (m' := { m.leaveSc b with os := o })
     rfl rfl rfl rfl (fun _ => VClock.le_refl _)
   have hU' := hK.wOwn (r := L.part (G t)) hW hat hU hL hY hc hs (fun _ _ => rfl)
     hw' hh
     (by rw [hset, hcl]; exact hL')
-    (by rw [hset]; exact hIos _ _ o (hK.wInv _ _ _ hU))
+    (by rw [hset]; exact hIos _ _ b o (hK.wInv _ _ _ hU))
   rw [hset, hcl] at hU'
   exact (hK.inv _ _).mpr ⟨_, hL', hU'⟩
 

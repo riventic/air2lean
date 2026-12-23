@@ -131,7 +131,8 @@ do not give it one:
 
 * The race check is keyed by block id. A dead block's footprint entries never race with a new
   block at its address. This follows the model's view that `free` and the next allocation are
-  ordered by the allocator.
+  ordered by the allocator. For the SC order that edge counts (ORD-07): a thread whose new block
+  reuses an address that a thread off the SC order had freed leaves it (`Mem.dirtyFree`).
 * No claim is made about the native allocator's actual addresses.
 
 ## Checks

@@ -26,6 +26,8 @@ open Conc Proto Zig
 theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
     (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
   unfold rmwWrite rmwWriteOf
+  refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
   cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
   · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
       M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
@@ -59,8 +61,8 @@ theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
   exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
 /-- The weak CAS preparation returns in every memory. -/
-theorem weakCasPrep_run_ne_none (n align : Nat) (p : Ptr) (expected : BitVec n) :
-    ∀ m, ((weakCasPrep n align p expected).run m).run ≠ none := by
+theorem weakCasPrep_run_ne_none {succ fail : AtomicOrder} (n align : Nat) (p : Ptr) (expected : BitVec n) :
+    ∀ m, ((weakCasPrep n succ fail align p expected).run m).run ≠ none := by
   unfold weakCasPrep
   refine M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun r => ?_
   obtain ⟨li, readable⟩ := r
@@ -89,10 +91,7 @@ theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) 
     split
     · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
         M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
-    · refine M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
-      split
-      · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.pure_run_ne_none _
-      · exact M.pure_run_ne_none _
+    · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
 namespace Thread
@@ -110,12 +109,14 @@ theorem futexWake_run_idle {m : Mem} {p : FutexKey} {n : Nat} {cs : List Nat}
     rw [hf]
     cases n <;> rfl
   have hrun : ((futexWake p n cs).run m).run = some (.ok ((), { m with
+      scOff := m.scOffIf (!(wakeSet m.waiters p n cs).isEmpty),
       waiters := m.waiters.filter (fun w => !(wakeSet m.waiters p n cs).contains w.1),
       woken := m.woken ++ wakeSet m.waiters p n cs })) := rfl
   have h1 : m.waiters.filter (fun w => !(#[] : Array ThreadId).contains w.1) = m.waiters := by
     simp
   rw [hrun, hs]
   simp only [h1, Array.append_empty]
+  rfl
 
 end Thread
 
@@ -132,17 +133,6 @@ theorem Entry.val_inj {x : Entry} {a b : BitVec n} (ha : x.Val a) (hb : x.Val b)
 
 /-- The first choice of a count. -/
 private theorem first_choice (k : Nat) : 0 < k ∨ k = 0 ∧ 0 = 0 := by omega
-
-/-- The first readable message of a filter that keeps it. -/
-private theorem filter_first {α : Type} {a : Array α} {x : α} {p : α → Bool} (h : a[0]? = some x)
-    (hp : p x = true) : (a.filter p)[0]? = some x := by
-  rcases a with ⟨l⟩
-  cases l with
-  | nil => simp at h
-  | cons y l =>
-    simp only [List.getElem?_toArray, List.getElem?_cons_zero, Option.some.injEq] at h
-    subst h
-    simp [hp]
 
 /-- **A load of the newest write**: the first choice of a load at a valid word returns the
 value the word holds, and keeps it. -/
@@ -164,7 +154,7 @@ theorem Ok.load_newest {m : Mem} {ord : AtomicOrder} {v : BitVec n} (hw : W.Ok m
   obtain ⟨l, hl, hw₁, hh₁, _, _⟩ := hw.prep_native rfl ht hcs rfl hp
   obtain ⟨_, h0, _, _, _⟩ := hw₁.loc li l hl
   have hl0 := (loc_get hl).2.2
-  rw [readOpts_zero (m := m₁) (li := li) (by rw [hl0]; exact h0), hl0] at hpos
+  rw [loadOpts_newest (m := m₁) (li := li) (by rw [hl0]; exact h0), hl0] at hpos
   cases hpos
   rw [hl0] at hval
   have hlast := val_of hl (by omega) hval
@@ -212,12 +202,14 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
     have hl0 := (loc_get hl).2.2
     have hz : (readOpts m₁ li false)[0]? = some (l.msgs.size - 1) := by
       rw [readOpts_zero (m := m₁) (li := li) (by rw [hl0]; exact h0), hl0]
-    have hc : (casOpts m₁ li exp)[0]? = some (l.msgs.size - 1) := by
-      unfold casOpts
-      refine filter_first hz ?_
+    have hc : (casOpts m₁ li succ fail exp)[0]? = some (l.msgs.size - 1) := by
+      unfold casOpts casStrongOpts
+      refine filter_zero hz ?_
+      have hn : ∀ o, m₁.scReadOk li o (l.msgs.size - 1) = true := fun _ => by
+        rw [← hl0]; exact scReadOk_newest
       rw [hl0]
-      simp [ALoc.hasRmwAfter_last]
-    have hsz : 0 < ((casOpts m₁ li exp).map fun pos => (pos, false)).size := by
+      simp [ALoc.hasRmwAfter_last, hn]
+    have hsz : 0 < ((casOpts m₁ li succ fail exp).map fun pos => (pos, false)).size := by
       rw [Array.size_map]
       obtain ⟨h0', _⟩ := Array.getElem?_eq_some_iff.mp hc
       exact h0'
@@ -241,24 +233,10 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
 theorem Ok.apart_run {n' nb' : Nat} {V : Word n' nb'} {m m' : Mem} {B : ThreadId → Prop}
     (hw : W.Ok m A) (hv : V.Ok m B)
     (hc : m.current < m.clocks.size) (hap : W.b ≠ V.b ∨ W.o + nb ≤ V.o ∨ V.o + nb' ≤ W.o)
-    (hop :
-      (∃ (c : Nat) (ord : AtomicOrder) (v : BitVec n),
-        ((atomicLoadAt c ord nb W.ptr).run m).run = some (.ok (v, m'))) ∨
-      (∃ (c : Nat) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
-          (v old : BitVec n),
-        ((atomicRmwAt c op signed ord nb W.ptr v).run m).run =
-          some (.ok (old, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      (∃ (c : Nat) (succ fail : AtomicOrder) (expected new : BitVec n)
-          (r : Option (BitVec n)),
-        ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run =
-          some (.ok (r, m'))) ∨
-      m' = m.recordAt W.b W.o nb .atomicRead) :
+    (hop : W.Run m m')
+    (h4 : 4 ≤ nb := by decide) :
     V.Ok m' B ∧ V.hist m' = V.hist m :=
-  preserve_apart hv (fun _ hoff => actualRun_fstep hw hc hoff hop)
+  preserve_apart hv (fun _ hoff => actualRun_fstep hw hc hoff hop h4)
     (fun l hl => (actualRun_rest hw hc hop).heap l hl) hap
 
 /-- A word with the same writes holds the same value. -/
@@ -283,9 +261,9 @@ theorem Ok.futexWait_newest {m : Mem} {e v : BitVec 32} {sh : Bool} (hw : W.Ok m
     (hv : W.Holds m v) (hA : A m.current := by trivial) :
     ((Thread.futexWait W.ptr e sh).run m).run = some (.ok (decide (v = e),
       if v = e then
-        { m.recordAt W.b W.o 4 .atomicRead with
+        { m.futexCompare W.b W.o with
           waiters := m.waiters.push (m.current, m.wordKey W.b W.o sh) }
-      else m.recordAt W.b W.o 4 .atomicRead)) := by
+      else m.futexCompare W.b W.o)) := by
   obtain ⟨blk, hb, -, -, ha, -⟩ := hw.access
   rw [holds_bytes hb] at hv
   rw [Mem.wordKey_of hb]

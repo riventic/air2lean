@@ -158,8 +158,8 @@ theorem write_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : Ptr}
       rw [hrun]; try rfl
     have hw := Env.Linux.write_ok ⟨hfd, by rw [hH]; exact ho⟩ (by omega) hn64 hl' hbuf
     rw [hH1] at hw
-    exact ⟨_, _, _, hw, hh1.putEnv (k := .host) (H.afterWrite h buf).2,
-      sep_lift.mpr ⟨rfl, envOwn_sep_intro hb₂⟩, hs1.putEnv .host (H.afterWrite h buf).2⟩
+    exact ⟨_, _, _, hw, (hh1.putEnv (k := .host) (H.afterWrite h buf).2).leaveSc true,
+      sep_lift.mpr ⟨rfl, envOwn_sep_intro hb₂⟩, (hs1.putEnv .host (H.afterWrite h buf).2).leaveSc true⟩
 
 /-- **`read` of at most `n` bytes** starting at offset `k` in an owned writable buffer on an
 open handle of a host that meets ENV-01's contract: the raw return (`readRet`), the host after the
@@ -179,8 +179,8 @@ theorem read_hostOwn {H : Env.Host} {errs : List Env.IoError}
     have hH : m.host = H := hh.env hp
     obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim hp
     have ho' : Env.Linux.OpenAt fd m h := ⟨hfd, by rw [hH]; exact ho⟩
-    have hh1 := hh.putEnv (k := .host) (H.afterRead h n).2
-    have hs1 := hs.putEnv .host (H.afterRead h n).2
+    have hh1 := (hh.putEnv (k := .host) (H.afterRead h n).2).leaveSc true
+    have hs1 := (hs.putEnv .host (H.afterRead h n).2).leaveSc true
     by_cases hg : Env.Linux.readGot (H.afterRead h n).1 = []
     · -- An error or no bytes: only the host changes.
       have hw := Env.Linux.read_ok_none (p := q.add k) ho' (by omega) hn64 (by rw [hH]; exact hg)
@@ -214,8 +214,8 @@ theorem read_hostOwn {H : Env.Host} {errs : List Env.IoError}
         obtain ⟨u, m2, r3, hrun, hh3, hq3, hs3⟩ :=
           hst.runs hh1 (sep_comm (envOwn_sep_intro hb₂)) hs1
         have hse : ((storeBytes (q.add k) 1 (Env.Linux.received bytes)).run
-            (m.putEnv .host (m.host.afterRead h n).2)).run = some (.ok ((), m2)) := by
-          rw [hH, hrun]; try rfl
+            (m.hostStep (m.host.afterRead h n).2)).run = some (.ok ((), m2)) := by
+          rw [hH, Mem.hostStep, hrun]; try rfl
         have hw := Env.Linux.read_ok ho' (by omega) hn64 (by rw [hH]; exact hR) hne hse
         exact ⟨_, _, _, hw, hh3, sep_lift.mpr ⟨rfl, sep_comm hq3⟩, hs3⟩
 
@@ -272,8 +272,8 @@ theorem read_err_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {q : P
     have hw := Env.Linux.read_ok_none (p := q) (n := c.toNat) ⟨hfd, by rw [hH]; exact ho⟩
       (by omega) c.isLt (by rw [hH, hR]; rfl)
     rw [hH, hR, BitVec.ofNat_toNat, BitVec.setWidth_eq] at hw
-    refine ⟨_, _, _, hw, hh.putEnv (k := .host) (H.afterRead h c.toNat).2,
-      sep_lift.mpr ⟨⟨hR, rfl⟩, envOwn_sep_intro ?_⟩, hs.putEnv .host (H.afterRead h c.toNat).2⟩
+    refine ⟨_, _, _, hw, (hh.putEnv (k := .host) (H.afterRead h c.toNat).2).leaveSc true,
+      sep_lift.mpr ⟨⟨hR, rfl⟩, envOwn_sep_intro ?_⟩, (hs.putEnv .host (H.afterRead h c.toNat).2).leaveSc true⟩
     have hbs : 0 ≤ bs.size := Nat.zero_le _
     rw [hR, show Env.Linux.received (Env.Linux.readGot (.error e)) = #[] by
       simp [Env.Linux.received, Env.Linux.readGot], writeBytes_empty hbs]
@@ -536,14 +536,15 @@ theorem errno_err_step {E : Type} {errno : BitVec 64 → Result E} {code : Env.I
   exact (FTotalTriple.ret (Q := fun x => ⟪x = code e⟫ ⋆ P) (code e)).pre fun _ hp =>
     sep_lift.mpr ⟨rfl, hp⟩
 
-/-- A zero count still checks the descriptor, but leaves the host and memory unchanged. -/
+/-- A zero count still checks the descriptor, but leaves the host and the bytes unchanged. -/
 private theorem zeroCount {H : Env.Host} {fd : BitVec 32} {h : Env.Handle}
     {cmd : MemM (BitVec 64)} (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
-    (hrun : ∀ m, Env.Linux.OpenAt fd m h → cmd m = pure (0, m)) :
+    (hrun : ∀ m, Env.Linux.OpenAt fd m h → cmd m = pure (0, m.leaveSc true)) :
     FTotalTriple (hostOwn H) cmd (fun v => ⟪v = 0⟫ ⋆ hostOwn H) :=
   of_run fun m r rF hh hp hs => by
     have hH : m.host = H := hh.env (sep_emp.mpr hp)
-    exact ⟨0, m, r, hrun m ⟨hfd, by rw [hH]; exact ho⟩, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
+    exact ⟨0, _, r, hrun m ⟨hfd, by rw [hH]; exact ho⟩, hh.leaveSc true,
+      sep_lift.mpr ⟨rfl, hp⟩, hs.leaveSc true⟩
 
 @[fsym] theorem write_zero_hostOwn {H : Env.Host} {fd : BitVec 32} {h : Env.Handle} {p : Ptr}
     (hfd : Env.Linux.handle? fd = some h) (ho : H.ops.isOpen H.env h = true) :
@@ -565,8 +566,8 @@ private theorem zeroCount {H : Env.Host} {fd : BitVec 32} {h : Env.Handle}
     obtain ⟨r₂, hb₂, rfl⟩ := envOwn_sep_elim (sep_emp.mpr hp)
     have hw := Env.Linux.close_ok (m := m) ⟨hfd, by rw [hH]; exact ho⟩
     rw [hH] at hw
-    exact ⟨_, _, _, hw, hh.putEnv (k := .host) (H.afterClose h),
-      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, hs.putEnv .host (H.afterClose h)⟩
+    exact ⟨_, _, _, hw, (hh.putEnv (k := .host) (H.afterClose h)).leaveSc true,
+      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro hb₂)⟩, (hs.putEnv .host (H.afterClose h)).leaveSc true⟩
 
 end FTotalTriple
 

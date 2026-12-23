@@ -805,9 +805,10 @@ theorem Inv.lstay {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
   hi.lstep hs hw (by funext u; unfold FLock.own; rw [LockWord.joinedB_congr hs.threads])
     Iff.rfl (fun _ h => h) (fun _ h => h) hi.pdisj hi.idle hi.res
 
-/-- The same memory, but the groups' tasks (`Group.async`, `Group.await`). -/
+/-- The same memory, but the groups' tasks (`Group.async`, `Group.await`) and who is on the SC order. -/
 theorem Inv.groups {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
-    (gs : Array (Ptr × ThreadId)) : L.Inv G rX { m with groups := gs } := by
+    (gs : Array (Ptr × ThreadId)) {so : Array ThreadId} :
+    L.Inv G rX { m with scOff := so, groups := gs } := by
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
   exact ⟨hi.w.groups gs, ⟨rL, ho.keep rfl rfl rfl rfl rfl, hLoff, hLX, hF, hnF⟩, hi.xoff, hi.pdisj,
     hi.idle, hi.res⟩
@@ -1700,13 +1701,21 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
   have hfree := free_iff_of (L := L) hphu
   refine ⟨by rw [hpl]; exact hw, ⟨rL, ?_, hLoff, hLX, fun hF' => ?_,
     fun h => hnF (fun h' => h (hfree.mpr h'))⟩, hi.xoff, fun u => ?_, fun u hu => ?_, fun u hu => ?_⟩
-  · have e : L.own (upd (upd G m.threads.size g₀) t g₁) { m with
+  · have hjb' : ∀ so, joinedB { m with
+        scOff := so,
+        current := t,
+        clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
+        threads := m.threads.push { spawner := t, joined := false, gated := gt } } = joinedB m :=
+      fun _ => hjb
+    have e : ∀ so, L.own (upd (upd G m.threads.size g₀) t g₁) { m with
+        scOff := so,
         current := t,
         clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
         threads := m.threads.push { spawner := t, joined := false, gated := gt } } =
         upd (upd (L.own G m) t (L.part g₁)) m.threads.size (L.part g₀) := by
-      funext u
-      unfold FLock.own; rw [hjb]
+      intro so; funext u
+      unfold FLock.own
+      rw [hjb' so]
       by_cases h1 : u = t
       · subst h1; simp [upd, hjt, Ne.symm hct, h₁h, rsum_rnil]
       · by_cases h2 : u = m.threads.size
@@ -1751,12 +1760,13 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
   obtain ⟨hw, hown⟩ := hi.w.join hut hu0 (by exact hout) (by exact huo) hj
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
-  have hjb : ∀ w, joinedB { m with
+  have hjb : ∀ so w, joinedB { m with
+      scOff := so,
       current := t,
       clocks := m.clocks.set! t (VClock.merge (VClock.bump (m.clocks[t]!) t) (m.clocks[u]!)),
       threads := m.threads.set! u { rec with joined := true } } w =
       if w = u then true else joinedB m w := by
-    intro w
+    intro so w
     unfold joinedB
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     by_cases hw : w = u
@@ -1771,12 +1781,13 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
   have hfree := free_iff_of (L := L) hholds
   refine ⟨by rw [hpl]; exact hw, ⟨rL, ?_, hLoff, hLX, fun hF' => ?_,
     fun h => hnF (fun h' => h (hfree.mpr h'))⟩, hi.xoff, fun w => ?_, fun w hw' => ?_, fun w hw' => ?_⟩
-  · have e : L.own (upd G t g) { m with
+  · have e : ∀ so, L.own (upd G t g) { m with
+        scOff := so,
         current := t,
         clocks := m.clocks.set! t (VClock.merge (VClock.bump (m.clocks[t]!) t) (m.clocks[u]!)),
         threads := m.threads.set! u { rec with joined := true } } =
         upd (upd (L.own G m) u rnil) t (rsum (L.own G m t) (L.own G m u)) := by
-      funext w
+      intro so; funext w
       unfold FLock.own; rw [hjb]
       by_cases h1 : w = u
       · subst h1; simp [upd, hut]

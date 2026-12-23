@@ -114,7 +114,13 @@ theorem Os.munmap_run {m : Mem} (os : Os.Target) (s : Slice) {b : BlockId} {blk 
         (Nat.min (s.ptr.off.toNat + alignUp s.len.toNat os.pageSize) blk.bytes.size -
           s.ptr.off.toNat) .write).retire b s.ptr.off.toNat
         (Nat.min (s.ptr.off.toNat + alignUp s.len.toNat os.pageSize) blk.bytes.size -
-          s.ptr.off.toNat) with blocks := m.blocks.set! b (u.apply blk) }) := by
+          s.ptr.off.toNat) with
+        blocks := m.blocks.set! b (u.apply blk)
+        dirtyFree := (m.recordAt b s.ptr.off.toNat
+          (Nat.min (s.ptr.off.toNat + alignUp s.len.toNat os.pageSize) blk.bytes.size -
+            s.ptr.off.toNat) .write).freedRange (blk.addr + s.ptr.off.toNat)
+          (Nat.min (s.ptr.off.toNat + alignUp s.len.toNat os.pageSize) blk.bytes.size -
+            s.ptr.off.toNat) }) := by
   have hrec := recordAccess_run (noRace_of_singleThread hst b s.ptr.off.toNat
     (Nat.min (s.ptr.off.toNat + alignUp s.len.toNat os.pageSize) blk.bytes.size - s.ptr.off.toNat)
     .write)

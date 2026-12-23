@@ -547,7 +547,7 @@ theorem step_flag {G : ThreadId → Gh} {m m' : Mem} {c : Nat} (hi : Inv G m) (h
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_flag hir.flag hl
   obtain ⟨hlb, hlo, hll, hlast, hpl, ⟨m0, hms, h0⟩ | ⟨-, -, -, -, -, hfin, -⟩⟩ := hfl
   · have hl0 : ({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-    obtain ⟨hf1, hs1⟩ := writeSlots_bounds hs
+    obtain ⟨hf1, hs1⟩ := storeSlots_bounds hs
     rw [hl0, hms] at hs1
     have hslot : slot = (({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs.size := by
       rw [hl0, hms]; simp at hs1 ⊢; omega
@@ -604,10 +604,10 @@ theorem flagStore_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv G m)
   obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := storePrep_ok hp
   obtain ⟨rfl, rfl, -⟩ := accW_flag hi.b1 hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_flag hir.flag hl
-  have hne := writeSlots_ne (m := { m.recordAt 1 0 (intSize 32) .atomicWrite with atomics := #[l], nextMsg := k })
+  have hne := storeSlots_ne (ord := .release) (m := { m.recordAt 1 0 (intSize 32) .atomicWrite with atomics := #[l], nextMsg := k })
     (li := 0) (by show 0 < l.msgs.size; exact hfl.pos)
-  have hcount : storeCount 32 .release 4 fPtr m = (writeSlots { m.recordAt 1 0 (intSize 32) .atomicWrite with
-      atomics := #[l], nextMsg := k } 0).size := optCount_eq hp
+  have hcount : storeCount 32 .release 4 fPtr m = (storeSlots { m.recordAt 1 0 (intSize 32) .atomicWrite with
+      atomics := #[l], nextMsg := k } 0 .release).size := optCount_eq hp
   rw [hcount] at hcr
   rcases hcr with h | ⟨h0, -⟩
   · exact h
@@ -639,7 +639,7 @@ theorem step_load {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : BitVec 32} (
   have hg' := grows_loadM { mr with atomics := #[l], nextMsg := k } 0 .acquire
     ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!)
   refine ⟨by rw [loadM_current]; exact hcur, hg'.threads.trans hthr, hiM.grow hg', ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt hv
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, hfin, hle⟩⟩ := hfl
   · rw [hms] at hlt hv
@@ -678,20 +678,20 @@ theorem load_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv G m)
   obtain ⟨rfl, rfl, -⟩ := acc_flag hi.b1 hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_flag hir.flag hl
   have hl0 : ({ m.recordAt 1 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-  have hcount : loadCount 32 .acquire 4 fPtr m = (readOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := optCount_eq hp
-  have hne : 0 < (readOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := by
-    exact readOpts_ne (by rw [hl0]; exact hfl.pos)
+  have hcount : loadCount 32 .acquire 4 fPtr m = (loadOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 .acquire false).size := optCount_eq hp
+  have hne : 0 < (loadOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 .acquire false).size := by
+    exact loadOpts_ne (by rw [hl0]; exact hfl.pos)
   rw [hcount] at hcr
-  have hc : c < (readOpts { m.recordAt 1 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 false).size := by
+  have hc : c < (loadOpts { m.recordAt 1 0 (intSize 32) .atomicRead with atomics := #[l], nextMsg := k } 0 .acquire false).size := by
     rcases hcr with h | ⟨h0, -⟩
     · exact h
     · exact absurd h0 (Nat.pos_iff_ne_zero.mp hne)
-  obtain ⟨pos, hpos⟩ : ∃ pos, (readOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false)[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
+  obtain ⟨pos, hpos⟩ : ∃ pos, (loadOpts { m.recordAt 1 0 (intSize 32) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 .acquire false)[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
   refine ⟨pos, hpos, ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt ⊢
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -⟩⟩ := hfl
   · rw [hms] at hlt ⊢

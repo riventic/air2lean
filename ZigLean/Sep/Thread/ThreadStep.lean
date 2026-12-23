@@ -89,6 +89,8 @@ theorem _root_.Zig.FStepIn.withFp {hF hR : Heap} {m m₀ : Mem} (hs : FStepIn hF
     have e2 : (m₀.withFp m.footprint).withFp F = m₀.withFp (F ++ m.footprint) := by
       simp [Mem.withFp, Array.append_assoc]
     rw [e2]; exact hs.cov _ (e1 ▸ h)
+  scOthers := hs.scOthers
+  compared := hs.compared
 
 /-- **A byte that comes alive is the thread's**: a byte of a block of `m` that is live in `m'`
 but not in `m` has only recorded accesses that happened before the thread's clock in `m'`. A
@@ -412,6 +414,7 @@ theorem _root_.Zig.Mem.recordAt_withFp (m₀ : Mem) (F : Array FootprintEntry) (
     (k : AccessKind) : (m₀.withFp F).recordAt b o n k = (m₀.recordAt b o n k).withFp F := by
   simp only [Mem.recordAt, Mem.withFp]
   rw [Array.push_eq_append, Array.push_eq_append, Array.append_assoc]
+  rfl
 
 /-- A recorded access that races in neither memory. -/
 theorem recordAccess {b o n : Nat} {k : AccessKind} (h₀ : NoRace m₀ b o n k)
@@ -590,6 +593,7 @@ theorem _root_.Zig.FStepIn.afterAlloc (m : Mem) (hF : Heap) (kind : BlockKind) (
       rw [Mem.afterAlloc, Array.getElem?_push_lt hb] at h1
       rwa [Array.getElem?_eq_getElem hb], h2⟩
   cov := Mem.MsgCov.keepFp (fun _ hl _ => hl) (fun _ _ _ hin => hin.push _ rfl) fun _ he => he
+  scOthers := Mem.onSc_scOffIf rfl
 
 theorem _root_.Zig.Mem.NoRevive.afterAlloc (m : Mem) (kind : BlockKind) (size align : Nat) :
     m.NoRevive (m.afterAlloc kind size align) := fun b x hb h => by
@@ -602,22 +606,22 @@ theorem _root_.Zig.Mem.NoRevive.afterAlloc (m : Mem) (kind : BlockKind) (size al
 /-- The memory after `free` of block `b`. -/
 theorem _root_.Zig.FStepIn.kill {m : Mem} {hF : Heap} {b : BlockId} {blk : Block}
     (hb : m.blocks[b]? = some blk) :
-    FStepIn hF m { m with blocks := m.blocks.set! b { blk with live := false } } :=
-  FStepIn.setBlock_of hb rfl id fun l _ e _ ⟨blk', h1, h2⟩ => by
-    rw [e, hb] at h1; cases h1; exact h2
+    FStepIn hF m (m.afterFree b blk) :=
+  (FStepIn.setBlock_of (nb := { blk with live := false }) hb rfl id
+    fun l _ e _ ⟨blk', h1, h2⟩ => by rw [e, hb] at h1; cases h1; exact h2).trans
+    (.freed _)
 
 theorem _root_.Zig.Mem.NoRevive.kill (m : Mem) (b : BlockId) (blk : Block) :
-    m.NoRevive { m with blocks := m.blocks.set! b { blk with live := false } } :=
+    m.NoRevive (m.afterFree b blk) :=
   fun b' x hb' h => by
     by_cases hb : b' = b
     · subst hb
       exfalso; apply h
-      have e0 : ({ m with blocks := m.blocks.set! b' { blk with live := false } } : Mem).blocks[b']? =
-          some { blk with live := false } := by
+      have e0 : (m.afterFree b' blk).blocks[b']? = some { blk with live := false } := by
+        dsimp only
         rw [Array.set!_eq_setIfInBounds]; exact Array.getElem?_setIfInBounds_self_of_lt hb'
       dsimp only [Mem.heap]; rw [e0]; simp
-    · have e : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).heap (b', x) =
-          m.heap (b', x) := by
+    · have e : (m.afterFree b blk).heap (b', x) = m.heap (b', x) := by
         unfold Mem.heap
         simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
         simp [Ne.symm hb]

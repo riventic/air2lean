@@ -512,7 +512,8 @@ theorem recordAccess_run {m : Mem} {block : BlockId} {off len : Nat} {kind : Acc
       clocks := m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current),
       footprint := m.footprint.push
         { tid := m.current, clock := VClock.bump (m.clocks[m.current]!) m.current,
-          block, off, len, kind } }) := by
+          block, off, len, kind },
+      scOff := m.scOffIf (m.writesCompared block off len kind) }) := by
   unfold recordAccess NoRace at *
   simp only [get, getThe, MonadStateOf.get, StateT.get, bind, StateT.bind, set, StateT.set,
     MonadStateOf.set, pure, StateT.run, ExceptT.pure, ExceptT.mk, ExceptT.bind,
@@ -525,7 +526,8 @@ def Mem.recordAt (m : Mem) (block : BlockId) (off len : Nat) (kind : AccessKind)
     clocks := m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current),
     footprint := m.footprint.push
       { tid := m.current, clock := VClock.bump (m.clocks[m.current]!) m.current,
-        block, off, len, kind } }
+        block, off, len, kind },
+    scOff := m.scOffIf (m.writesCompared block off len kind) }
 
 /-- The memory after a successful `recordAccessIn` for the block `blk`: unchanged for a `const`
 global (a read of one records nothing), `recordAt` otherwise. -/

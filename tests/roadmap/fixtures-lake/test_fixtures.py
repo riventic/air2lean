@@ -134,6 +134,69 @@ class Mutant(Repo):
         self.assertEqual(self.mutant("def base : Nat := 2\n", "example : base = 1 := by decide\n",
                                      ["did not evaluate to"]), 1)
 
+    def test_messages_are_located_as_lean_prints_them(self):
+        messages = self.repo / "messages.txt"
+        src = self.repo / "src/Fix"
+        src.mkdir(parents=True)
+        (src / "Base.lean").write_text("def base : Nat := 2\n")
+        (src / "Use.lean").write_text("import Fix.Base\n\nexample : base = 1 := by decide\n")
+        self.assertEqual(fx.mutant("t", src.parent, ["Fix.Use"], [], messages), 0)
+        self.assertRegex(messages.read_text(), r"(?m)^src/Fix/Use\.lean:3:\d+: error: ")
+
+
+class Workspace(Repo):
+    """`workspace` builds changed sources under the fixture's module names; `axioms` and `run` read
+    its modules, never the fixture package's."""
+
+    def workspace(self, use, targets=()):
+        src = self.repo / "src"
+        shutil.rmtree(src, ignore_errors=True)
+        (src / "Fix").mkdir(parents=True)
+        (src / "Fix/Base.lean").write_text("def base : Nat := 2\n")
+        (src / "Fix/Use.lean").write_text("import Fix.Base\nimport Lib\n" + use)
+        return fx.build_workspace("w", src, list(targets))
+
+    def test_every_module_must_build(self):
+        wrong = "theorem two : base = 1 := by decide\n"
+        self.assertEqual(self.workspace("theorem two : base = 2 := rfl\n"), 0)
+        self.assertEqual(self.workspace(wrong), 1)
+        self.assertEqual(self.workspace(wrong, ["Fix.Base"]), 0)
+        with self.assertRaises(SystemExit):
+            self.workspace(wrong, ["Fix.Gone"])
+
+    def test_run_reads_the_workspace(self):
+        self.write("tests/roadmap/a/Fix/Use.lean", 'def Fix.main : IO Unit := IO.println "package"\n')
+        self.fixtures([("A", "a", '["Fix.+"]')])
+        self.assertEqual(fx.build(["A"]), 0)
+        self.assertEqual(self.workspace('def Fix.main : IO Unit := IO.println "workspace"\n'), 0)
+        out = self.repo / "out"
+        for package, text in ((None, "package\n"), (self.package / ".lake/workspaces/w", "workspace\n")):
+            self.assertEqual(fx.run(out, ["Fix.Use:Fix.main"], package), 0)
+            self.assertEqual((out / "Fix.main.txt").read_text(), text)
+
+    def test_axioms(self):
+        package = self.package / ".lake/workspaces/w"
+        honest = "theorem em (p : Prop) : p ∨ ¬p := Classical.em p\n"
+        for text, said in ((honest, "Fix.Use: 1 constants, standard axioms only"),
+                           (honest + "theorem bad : base = 1 := sorry\n", "bad (Fix.Use): axioms [sorryAx]"),
+                           (honest + "private theorem bad : base = 1 := sorry\n", "bad (Fix.Use): axioms [sorryAx]"),
+                           (honest + "def bad : {n : Nat // n = 1} := ⟨base, sorry⟩\n", "bad (Fix.Use): axioms [sorryAx]"),
+                           (honest + "theorem eq_1 : base = 1 := sorry\n", "eq_1 (Fix.Use): axioms [sorryAx]"),
+                           (honest + "axiom unused : base = 1\n", "unused (Fix.Use): axioms [unused]")):
+            with self.subTest(text):
+                self.assertEqual(self.workspace(text), 0)
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    status = fx.axioms(["Fix.Use"], package)
+                self.assertIn(said, out.getvalue())
+                self.assertEqual(status, 0 if text == honest else 1)
+
+    def test_axioms_refuses_a_stale_module(self):
+        self.assertEqual(self.workspace("theorem two : base = 2 := rfl\n"), 0)
+        package = self.package / ".lake/workspaces/w"
+        (package / "src/Fix/Use.lean").write_text("import Fix.Base\ntheorem two : base = 2 := sorry\n")
+        self.assertEqual(fx.axioms(["Fix.Use"], package), 1)
+
 
 class Instance(unittest.TestCase):
     """`fixtures.py instance`: an instance is its primary with whole name components renamed, in

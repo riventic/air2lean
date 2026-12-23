@@ -70,8 +70,7 @@ def atomicLoadPtrAt (α : Type) [Enc α] (c : Nat) (ord : AtomicOrder) (align : 
   let (li, opts) ← loadPrep 64 ord align p false
   let some pos := opts[c]? | throw .illegal
   let msg := (← get).atomics[li]!.msgs[pos]!
-  observe li msg.id
-  if ord.isAcq then acquireClock msg.relClock
+  readMsg li ord msg
   StateT.lift (Enc.decode msg.bytes)
 
 /-- `atomic_store_*` of a pointer: place `c` of `storeCount 64`. The message holds the pointer's
@@ -84,18 +83,8 @@ def atomicStorePtrAt (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : 
   let cl := m.clocks[m.current]!
   let id := m.nextMsg
   insertMsg li slot
-    { id, bytes := Enc.encode v, clock := cl, relClock := (if ord.isRel then cl else #[]) }
-  observe li id
-
-/-- `rmwWrite` with the bytes of the new value. -/
-def rmwWriteBytes (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte) : MemM Unit := do
-  if ord.isAcq then acquireClock rd.relClock
-  let m ← get
-  let cl := m.clocks[m.current]!
-  let id := m.nextMsg
-  insertMsg li (pos + 1)
-    { id, bytes, clock := cl,
-      relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id }
+    { id, bytes := Enc.encode v, clock := cl, relClock := (if ord.isRel then cl else #[]),
+      writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
   observe li id
 
 /-- `atomic_rmw .Xchg` of a pointer: option `c` of `rmwCount 64`. Returns the old pointer. -/
@@ -104,37 +93,39 @@ def atomicXchgPtrAt (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : �
   let some pos := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old : α ← StateT.lift (Enc.decode rd.bytes)
-  rmwWriteBytes li pos ord rd (Enc.encode v)
+  rmwWriteOf li pos ord rd (Enc.encode v)
   pure old
 
 /-- The strong choices of a pointer `cmpxchg` (`casStrongOpts` with `ptrMsgEq`). -/
-def casPtrStrongOpts (m : Mem) (li : Nat) (expected : α) (readable : Array Nat) : Array Nat :=
-  readable.filter fun pos => !((m.atomics[li]!).hasRmwAfter pos && ptrMsgEq m li pos expected)
+def casPtrStrongOpts (m : Mem) (li : Nat) (succ fail : AtomicOrder) (expected : α)
+    (readable : Array Nat) : Array Nat :=
+  readable.filter fun pos => !((m.atomics[li]!).hasRmwAfter pos && ptrMsgEq m li pos expected) &&
+    m.scReadOk li (if ptrMsgEq m li pos expected then succ else fail) pos
 
-def casPtrPrep (align : Nat) (p : Ptr) (expected : α) : MemM (Nat × Array Nat) := do
+def casPtrPrep (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) :
+    MemM (Nat × Array Nat) := do
   let (li, readable) ← casReadPrep 64 align p
-  pure (li, casPtrStrongOpts (← get) li expected readable)
+  pure (li, casPtrStrongOpts (← get) li succ fail expected readable)
 
-def casPtrCount (align : Nat) (p : Ptr) (expected : α) : Mem → Nat :=
-  optCount ((·.2) <$> casPtrPrep align p expected)
+def casPtrCount (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) : Mem → Nat :=
+  optCount ((·.2) <$> casPtrPrep succ fail align p expected)
 
 /-- The success or failure of a pointer `cmpxchg` that read `rd` (`cmpxchgAt`'s tail). -/
 def casPtrFinish (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (li pos : Nat) (rd : Msg)
     (old new : α) (ok : Bool) : MemM (Option α) := do
   if ok then
     casMarkWrite 64 align p
-    rmwWriteBytes li pos succ rd (Enc.encode new)
+    rmwWriteOf li pos succ rd (Enc.encode new)
     pure none
   else
-    observe li rd.id
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-- `cmpxchg_strong` of a pointer: option `c` of `casPtrCount`. `none` on success, `some` of the
 pointer read on failure. -/
 def cmpxchgPtrAt (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected new : α) :
     MemM (Option α) := do
-  let (li, opts) ← casPtrPrep align p expected
+  let (li, opts) ← casPtrPrep succ fail align p expected
   let some pos := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old : α ← StateT.lift (Enc.decode rd.bytes)
@@ -143,20 +134,21 @@ def cmpxchgPtrAt (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (ex
 
 /-- The weak choices (`weakCasOpts` with `ptrMsgEq`): the strong ones, then a forced failure for
 each readable message equal to `expected`. -/
-def weakCasPtrPrep (align : Nat) (p : Ptr) (expected : α) : MemM (Nat × Array (Nat × Bool)) := do
+def weakCasPtrPrep (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) :
+    MemM (Nat × Array (Nat × Bool)) := do
   let (li, readable) ← casReadPrep 64 align p
   let m ← get
-  pure (li, (casPtrStrongOpts m li expected readable).map (·, false) ++
-    (readable.filter fun pos => ptrMsgEq m li pos expected).map (·, true))
+  pure (li, (casPtrStrongOpts m li succ fail expected readable).map (·, false) ++
+    (readable.filter fun pos => ptrMsgEq m li pos expected && m.scReadOk li fail pos).map (·, true))
 
-def weakCasPtrCount (align : Nat) (p : Ptr) (expected : α) : Mem → Nat :=
-  optCount ((·.2) <$> weakCasPtrPrep align p expected)
+def weakCasPtrCount (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) : Mem → Nat :=
+  optCount ((·.2) <$> weakCasPtrPrep succ fail align p expected)
 
 /-- `cmpxchg_weak` of a pointer: option `c` of `weakCasPtrCount`; a forced failure is a permitted
 spurious failure (`cmpxchgWeakAt`). -/
 def cmpxchgWeakPtrAt (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected new : α) : MemM (Option α) := do
-  let (li, opts) ← weakCasPtrPrep align p expected
+  let (li, opts) ← weakCasPtrPrep succ fail align p expected
   let some (pos, spurious) := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old : α ← StateT.lift (Enc.decode rd.bytes)
