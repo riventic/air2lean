@@ -1462,7 +1462,7 @@ def ptrFromAddr (n : Nat) : MemM Ptr := do
     if blk.addr ≤ n ∧ n ≤ blk.addr + blk.bytes.size then some (b, blk) else none
   match hits.toList with
   | [] => pure ⟨none, n⟩
-  | [(b, blk)] => pure ⟨some b, (n : Int) - (blk.addr : Int)⟩
+  | [hit] => pure ⟨some hit.1, (n : Int) - (hit.2.addr : Int)⟩
   | _ =>
     match m.allocPolicy.provenance with
     | .strict => pure ⟨none, n⟩
