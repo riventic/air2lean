@@ -502,6 +502,65 @@ class Passes(unittest.TestCase):
         self.assertIn("FAILED the assurance extractor: command failed", err)
         self.assertFalse(marker.exists(), "a unit ran without a prepared extractor")
 
+    def test_the_replays_are_prepared_before_the_units_in_an_elastic_admission(self):
+        # The audits of one run share the replay workspace: four of them spent 834 s of 2159 s
+        # waiting for each other's receipts (2026-12-22), written one at a time.
+        (self.hidden / "input").write_text("ok\n")
+        marker, calls = self.temp / "unit-ran", []
+        self.unit["run"] = 'touch "%s"\n' % marker
+
+        def prepare(closures, package, env):
+            self.assertFalse(marker.exists(), "a unit ran before the replays were prepared")
+            calls.append((closures, package, env))
+            return len(closures)
+
+        grant = {"elastic": True, "lock": str(self.temp / "lock")}
+        with mock.patch.object(fc, "audit_closures", return_value=[("A", "B")]), \
+                mock.patch.object(fc, "lean_processes_env", return_value={"LEAN": "wrapped"}), \
+                mock.patch.object(fc.assumptions, "prepare_replays", prepare):
+            with mock.patch.object(fc, "elastic_grant", return_value=grant):
+                self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
+                self.assertEqual(calls, [([("A", "B")], fc.ROOT / "tests/roadmap",
+                                          {"LEAN": "wrapped", "LEAN_NUM_THREADS": "6"})])
+                # A failure may concern a module that no audit reaches: the audits decide.
+                with mock.patch.object(fc.assumptions, "prepare_replays", side_effect=RuntimeError("killed")), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
+                self.assertIn("left to the audits, their preparation failed: killed", out.getvalue())
+            # Without processes admitted on their own the audits write them, within their own limits.
+            with mock.patch.object(fc, "elastic_grant", return_value=None):
+                self.assertIsNone(fc.prepare_shared(self.temp / "log", 6, None, [self.unit]))
+        self.assertEqual(len(calls), 1)
+
+    def test_audit_closures_are_the_built_imports_of_each_audited_module(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            package = root / "tests/roadmap"
+            built = (root / ".lake/build/lib/lean", package / ".lake/build/lib/lean")
+            sources = {"ZigLean/Used.lean": "import Init\nimport ZigLean.Below\n", "ZigLean/Below.lean": "",
+                       "ZigLean/Unused.lean": "", "ZigLean/Named.lean": "import ZigLean.Below\n", "tests/roadmap/a/A.lean": "import A.One\nimport Unbuilt\n",
+                       "tests/roadmap/a/A/One.lean": "import ZigLean.Used\n", "tests/roadmap/b/B.lean": "",
+                       "tests/roadmap/a/check.sh": "# ZigLean.Unused\nmodules=(ZigLean.Named)\n"
+                                                    'python3 -B scripts/fixtures.py audit A "${modules[@]}"\n',
+                       "tests/roadmap/b/check.sh": "python3 -B scripts/fixtures.py build B\n"}
+            for name, text in sources.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            (package / "lakefile.toml").write_text(
+                'name = "fixtures"\n[[lean_lib]]\nname = "A"\nsrcDir = "a"\n[[lean_lib]]\nname = "B"\nsrcDir = "b"\n')
+            for lib, names in zip(built, (("ZigLean/Used", "ZigLean/Below", "ZigLean/Unused",
+                                                "ZigLean/Named"), ("A", "A/One", "B"))):
+                for name in names:
+                    (lib / name).parent.mkdir(parents=True, exist_ok=True)
+                    (lib / (name + ".olean")).write_text("")
+            units = [{"checks": ["tests/roadmap/%s/check.sh" % d]} for d in "ab"]
+            with mock.patch.object(fc, "ROOT", root), mock.patch.object(fc, "SHARED", built):
+                self.assertEqual(fc.audit_closures(units), [
+                    ("A", "A.One", "ZigLean.Below", "ZigLean.Used"), ("A.One", "ZigLean.Below", "ZigLean.Used"),
+                    ("ZigLean.Below", "ZigLean.Named")])
+                self.assertEqual(fc.audit_closures(units[1:]), [])
+                self.assertEqual(fc.audit_closures([dict(units[0], error="no toolchain")]), [])
+
     def test_standalone_selection_still_prepares_extractor_and_runs_the_unit(self):
         (self.hidden / "input").write_text("ok\n")
         self.unit["checks"] = ["tests/roadmap/volatile-effects/check-device.sh"]
@@ -635,7 +694,8 @@ class RunInputs(unittest.TestCase):
                 key = lambda: fc.CAS.digest(fc.run_inputs([unit]))
                 first = key()
                 (root / "__pycache__/m.pyc").write_text("bytecode")  # bytecode: no input
-                for variable in ("AIR2LEAN_JOBS", "PWD", "CLAUDE_CODE_SESSION_ID", "WARP_X", "TERM", "TERM_PROGRAM"):
+                for variable in ("AIR2LEAN_JOBS", "PWD", "CLAUDE_CODE_SESSION_ID", "WARP_X", "TERM", "TERM_PROGRAM",
+                                 "WSL_INTEROP"):
                     os.environ[variable] = "changed"
                 self.assertEqual(key(), first)
                 git = lambda *args: subprocess.run(["git", "-C", str(root), *args], check=True)
@@ -683,6 +743,7 @@ class RunInputs(unittest.TestCase):
                     self.assertEqual(key(), first, output)
                 # Not output roots: a sibling, a path that merely starts like a root, a tracked source.
                 for other in (".lake/architecture-audit/other.json", ".lake/check-tree-x/f", ".lake/build/M.olean",
+                              "tests/roadmap/.lake/build/M.olean", ".lake/assurance/other.json", "replay/f",
                               "check-tree/f", "src"):
                     before = key()
                     (root / other).parent.mkdir(parents=True, exist_ok=True)

@@ -949,6 +949,13 @@ than build the same module at once. A run in which a unit changed a compiled mod
 or the fixture package fails, naming the modules: every audit binds the compiled modules on its
 lookup path, so such a unit fails the others' audits ("imported inputs changed"). A check that
 rebuilds a library on purpose does it in a check tree (`architecture-audit/claims/test_cache.py`).
+In an elastic admission the runner last writes the kernel-replay receipts the units' audits will
+ask for (`audit_closures`: per module that a check audits, its built import closure), each
+process admitted on its own (`assumptions.py` `prepare_replays`). The audits share one replay
+workspace whose builds take turns, and an audit runs only the checkers its own memory holds: before
+2026-12-22 four audits running at once spent 834 of their 2159 s waiting for each other's receipts,
+which were written one at a time. An audit still asks Lake for every receipt, so one the runner did
+not foresee, or whose inputs changed, is checked then.
 A converted check builds its
 library again (`fixtures.py build LIB`; Lake's trace makes that a no-op on an unchanged tree,
 seconds), reads the axioms from the built environment (`fixtures.py audit`, which runs
@@ -988,7 +995,11 @@ the host, the inherited environment (every variable but the run's own scratch, a
 session ones), and the unit's rendered CI step (`run_inputs`, `unit_key` in
 `scripts/fixture-checks.py`). So any edit anywhere runs every unit again, and only an unchanged
 tree reuses passes. The runner records a pass only when the inputs match at the start and
-end of the run. Use `--rerun` to run every selected unit.
+end of the run. Left out are only the directories of `OUTPUT_ROOTS` in the same script: reports
+that each run writes before it reads them, and the generated Lake workspaces (kernel replay,
+extraction, mutants), whose stored results Lake uses only after comparing their trace with the
+inputs above. Until 2026-12-22 the first run after any change wrote those and so recorded no pass.
+Use `--rerun` to run every selected unit.
 
 Local passes live under `~/.cache/air2lean/fixture-checks/passes`, grouped by checkout path
 and Git state. When that directory is missing, `fixture-checks.py --pending` requests a

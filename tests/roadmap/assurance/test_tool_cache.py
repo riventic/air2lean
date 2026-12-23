@@ -63,12 +63,15 @@ class Lake:
     def __call__(self, command):
         if command == ["lake", "env", "printenv", "LEAN_SYSROOT"]:
             return str(self.root)
-        assert command == ["lake", "--rehash", "build", "AssuranceTools", "assurance"], command
+        check = command == ["lake", "--rehash", "build", "--no-build", "AssuranceTools", "assurance"]
+        assert check or command == ["lake", "--rehash", "build", "AssuranceTools", "assurance"], command
         self.validations += 1
         inputs = b"".join((self.root / name).read_bytes() for name in INPUTS)
         artifact, trace, program = olean(self.root), olean(self.root).with_suffix(".trace"), executable(self.root)
         if (not artifact.is_file() or not trace.is_file() or not program.is_file()
                 or trace.read_bytes() != hashlib.sha256(inputs).digest()):
+            if check:
+                raise RuntimeError("command failed (3): target is out-of-date and needs to be rebuilt")
             self.builds += 1
             artifact.write_bytes(b"checked artifact: " + inputs)
             trace.write_bytes(hashlib.sha256(inputs).digest())
@@ -78,7 +81,7 @@ class Lake:
 
 def contend(root: Path) -> None:
     """The second invocation of the lock test (a separate process): mark when the extractor lock
-    blocks it, then prepare and print the trace."""
+    blocks it, then prepare and print the trace. It may validate beside the first holder, never build."""
     flock = fcntl.flock
 
     def reporting_flock(descriptor, operation):
@@ -92,7 +95,8 @@ def contend(root: Path) -> None:
     lake = Lake(root)
 
     def after_release(command):
-        assert (root / "released").is_file(), "prepared while the first holder had the lock"
+        assert "build" not in command or "--no-build" in command or (root / "released").is_file(), \
+            "built while the first holder had the lock"
         return lake(command)
 
     with audit.prepared_tool(root, after_release) as trace:
@@ -124,7 +128,8 @@ class ToolCacheTests(unittest.TestCase):
         def build(command):
             if command == ['lake', 'env', 'printenv', 'LEAN_SYSROOT']:
                 return str(root)
-            self.assertEqual(command, ['lake', '--rehash', 'build', 'AssuranceTools', 'assurance'])
+            self.assertIn(command, (['lake', '--rehash', 'build', 'AssuranceTools', 'assurance'],
+                                    ['lake', '--rehash', 'build', '--no-build', 'AssuranceTools', 'assurance']))
             artifact.parent.mkdir(parents=True, exist_ok=True)
             artifact.write_bytes(b'fixed compiled extractor')
             artifact.with_suffix('.trace').write_bytes(b'fixed Lake trace')
@@ -173,7 +178,7 @@ class ToolCacheTests(unittest.TestCase):
             (root / "imported-dependency").write_text("changed imported dependency")
             self.assertFalse(prepare()["cache_reused"])
             self.assertEqual(lake.builds, 6)
-            self.assertEqual(lake.validations, 8)
+            self.assertEqual(lake.validations, 9)  # the changed import: the check under readers, then the build
             # Same executable, path, size and mtime do not identify the loaded runtime.
             library = root / 'lib/libleanshared.so'
             saved = library.stat()
@@ -249,6 +254,59 @@ class ToolCacheTests(unittest.TestCase):
             output, _ = child.communicate(timeout=60)
             self.assertEqual(child.returncode, 0)
             self.assertFalse(json.loads(output)["cache_reused"])
+
+    def test_readers_of_a_valid_extractor_overlap(self):
+        # The run that reads the extractor holds the lock shared: a second invocation whose
+        # outputs are valid prepares and runs beside it, and Lake may build nothing under it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = make_root(directory)
+            lake = Lake(root)
+            with audit.prepared_tool(root, lake) as first:
+                commands = []
+
+                def recorded(command):
+                    commands.append(command)
+                    return lake(command)
+
+                blocked = AssertionError("a reader waited for another reader")
+                flock = fcntl.flock
+
+                def no_wait(descriptor, operation):
+                    try:
+                        flock(descriptor, operation | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        raise blocked from None
+
+                with patch.object(audit.fcntl, "flock", no_wait), audit.prepared_tool(root, recorded) as second:
+                    self.assertEqual(second["executable_sha256"], first["executable_sha256"])
+                    self.assertTrue(second["cache_reused"])
+                self.assertEqual([c for c in commands if "build" in c],
+                                 [["lake", "--rehash", "build", "--no-build", "AssuranceTools", "assurance"]])
+                # The first holder still excludes a rebuild after the second one has ended.
+                with open(root / ".lake/assurance/tool.lock") as other, self.assertRaises(BlockingIOError):
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(lake.builds, 1)
+
+    def test_a_stale_import_is_never_rebuilt_under_a_reader(self):
+        # The recorded hashes still match, but Lake finds a changed import: the shared check fails
+        # and the rebuild asks for the exclusive lock, which the reader keeps from it.
+        with tempfile.TemporaryDirectory() as directory:
+            root = make_root(directory)
+            lake = Lake(root)
+            with audit.prepared_tool(root, lake):
+                (root / "imported-dependency").write_text("changed dependency")
+                flock = fcntl.flock
+
+                def no_wait(descriptor, operation):
+                    flock(descriptor, operation | fcntl.LOCK_NB)
+
+                with patch.object(audit.fcntl, "flock", no_wait), self.assertRaises(BlockingIOError):
+                    with audit.prepared_tool(root, lake):
+                        self.fail("prepared a stale extractor under a reader")
+                self.assertEqual(lake.builds, 1)
+            with audit.prepared_tool(root, lake) as trace:
+                self.assertFalse(trace["cache_reused"])
+            self.assertEqual(lake.builds, 2)
 
     def test_lock_error_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:

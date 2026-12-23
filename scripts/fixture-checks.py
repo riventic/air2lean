@@ -47,7 +47,8 @@ files; every build output of the three Lake packages; the Lean toolchain's runti
 content of each Zig compiler it names; python3, bash and git on PATH; the host; the inherited
 environment (all of it but RUN_VARIABLES, RUN_PREFIXES); and its CI step (`run_inputs`, `unit_key`). So any edit
 anywhere runs every unit again, and an unchanged tree runs none (docs/ci.md#full-build). The
-one exception is `OUTPUT_ROOTS`, the directories a check only writes (check trees, claim reports):
+one exception is `OUTPUT_ROOTS`, the directories a check only writes (check trees, reports) and
+the workspaces whose stored results Lake validates on every use (replay, extraction, mutants):
 no input, so a check that writes there still records its pass. A pass
 is recorded (~/.cache/air2lean/fixture-checks/passes, AIR2LEAN_FIXTURE_PASSES) only when those
 inputs are the same at the end of the run as at its start. CI (GITHUB_ACTIONS or CI set: pull
@@ -73,6 +74,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import functools
 import hashlib
 import importlib.util
 import json
@@ -630,6 +632,53 @@ def focused_libraries(units, package=None):
     return tuple(sorted(targets)) if targets else None
 
 
+def audit_closures(units):
+    """For each module that a `fixtures.py audit` of UNITS may name, itself and the built modules it
+    imports: the ones whose kernel replay the audit asks for (assumptions.py `prepare_replays`).
+    Those are the modules of the check's fixture libraries (by directory, as `focused_libraries`)
+    and every other one its script names, since its module lists are shell arrays. An audit checks
+    the modules this misses itself, and one that no audit names costs a check nobody asks for."""
+    package = ROOT / 'tests/roadmap'
+    config = package / 'lakefile.toml'
+    if not config.is_file():
+        return []
+    sources = [(package / lib.get('srcDir', '.')).resolve()
+               for lib in tomllib.loads(config.read_text(encoding='utf-8')).get('lean_lib', [])]
+    named = set()
+    for check in {ROOT / check for unit in units if not unit.get('error') for check in unit['checks']}:
+        text = check.read_text(encoding='utf-8') if check.is_file() else ''
+        text = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
+        if not re.search(r'fixtures\.py[ \t]+audit\b', text):
+            continue
+        directory = check.parent.resolve()
+        named |= {'.'.join(file.relative_to(source).with_suffix('').parts) for source in sources
+                  if source.is_relative_to(directory) or directory.is_relative_to(source)
+                  for file in source.rglob('*.lean')}
+        # Capitalized: `air2lean`, the executable, would find Air2Lean.olean on a Mac's disk.
+        named |= set(re.findall(r'(?<![\w./-])(?=[A-Z])' + DEPS.MODULE_NAME.pattern + r'(?![\w/-])', text))
+
+    @functools.cache
+    def imports(module):
+        """MODULE's imports; None for the toolchain's or one not built: no replay of it is stored."""
+        relative = Path(*module.split('.'))
+        if not any((built / relative).with_suffix('.olean').is_file() for built in SHARED):
+            return None
+        files = ((source / relative).with_suffix('.lean') for source in (ROOT, *sources))
+        file = next((f for f in files if f.is_file()), None)
+        return None if file is None else DEPS.imports(file)
+
+    closures = set()
+    for module in named:
+        found, pending = set(), [module]
+        while pending:
+            module = pending.pop()
+            if module not in found and (below := imports(module)) is not None:
+                found.add(module)
+                pending += below
+        closures.add(tuple(sorted(found)))
+    return sorted(closures - {()})
+
+
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
     others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
@@ -638,7 +687,11 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
     Lean thread, so the slots they hold bound their memory, as in the full build's root phase.
     With the units' one thread the package (the largest modules of the tree) was built one module
-    at a time. Returns the failure, or None."""
+    at a time. In such an admission the kernel replays the audits will ask for (`audit_closures`)
+    are written last, each process admitted the same way (assumptions.py `prepare_replays`): the
+    audits share one replay workspace and would write them one at a time, the others waiting. That
+    only saves time: the audits write any that is missing, so its failure is reported and no more.
+    Returns the failure, or None."""
     try:
         with open(log, 'wb') as out:
             roots = root_build_targets(units)
@@ -661,6 +714,18 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
             pass
     except (OSError, ValueError, RuntimeError) as error:
         return 'the assurance extractor: %s' % error
+    if (grant := elastic_grant()) and (closures := audit_closures(units)):
+        started = time.monotonic()
+        env = lean_processes_env(grant)
+        if build_threads:
+            env['LEAN_NUM_THREADS'] = str(build_threads)
+        try:
+            count = assumptions.prepare_replays(closures, ROOT / 'tests/roadmap', env)
+            outcome = '%s kernel replays prepared' % ('no' if count is None else count)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            # No verdict: it may concern a module that no audit reaches. The audits write what is missing.
+            outcome = 'kernel replays left to the audits, their preparation failed: %s' % error
+        print('fixture-checks: %s in %.0f s' % (outcome, time.monotonic() - started), flush=True)
     return None
 
 
@@ -697,28 +762,44 @@ IN_CI = bool(os.environ.get('GITHUB_ACTIONS') or os.environ.get('CI'))
 # scratch paths, admission, worker counts and pass store, which differ per run and select no
 # result (the guard always sets ELAN_NO_OVERRIDE_NOTICE for the units; LEAN_NUM_THREADS and
 # AIR2LEAN_GUARD_MODE schedule, and differ between `--pending` and the guarded run); and the
-# shell's and the terminal's session state (RUN_PREFIXES). A variable not named here is an
-# input: a new one runs every unit again.
+# shell's and the terminal's session state (RUN_PREFIXES; WSL_INTEROP, a socket of each WSL
+# login). A variable not named here is an input: a new one runs every unit again.
 RUN_VARIABLES = ('AIR2LEAN_FIXTURE_REPLAY_CACHE', 'AIR2LEAN_TOOLCHAIN_RUNTIME_RUN', 'AIR2LEAN_GUARD_ADMISSION',
                  'AIR2LEAN_GUARD_MODE', 'AIR2LEAN_GUARD_PRIORITY', 'AIR2LEAN_JOBS', 'AIR2LEAN_MEM_MIB',
                  'AIR2LEAN_LOCK_WAIT', 'AIR2LEAN_BUILD_MEM_MIB',
                  'AIR2LEAN_FIXTURE_PASSES', 'AIR2LEAN_FULL_BUILD_INNER', 'GITHUB_WORKSPACE',
-                 'LEAN_NUM_THREADS', 'ELAN_NO_OVERRIDE_NOTICE', 'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM')
+                 'LEAN_NUM_THREADS', 'ELAN_NO_OVERRIDE_NOTICE', 'PWD', 'OLDPWD', 'SHLVL', '_', 'TERM',
+                 'WSL_INTEROP')
 RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XPC_', '__CF', 'HIST')
 
 
-# The worktree directories a check script only ever writes, never reads as an input of a later
-# run (the one list `worktree_records` leaves out of the digest, at the start and at the end of a
-# run alike: a run's leftovers must not change the next run's key either). A directory is here
-# only when it is rebuilt from scratch or overwritten before anything reads it:
+# The worktree directories that are no input of a later run (the one list `worktree_records` leaves
+# out of the digest, at the start and at the end of a run alike: a run's leftovers must not change
+# the next run's key either). A directory is here only when it is rebuilt from scratch or
+# overwritten before anything reads it:
 #   .lake/check-tree/                  derived workspaces (scripts/check-tree.py `create` removes
 #                                      DEST first); a copy of the checkout, never its source
 #   .lake/architecture-audit/claims/   the audit claims' reports (build.sh, test_cache.py), each
 #                                      written by the run that reads it
 #   .lake/assurance/claims/            the claim fixtures' reports (tests/roadmap/claims/check.sh)
+#   .lake/assurance/{outcome-taxonomy,regressions,fixtures}/
+#                                      the reports and compiled fixtures of
+#                                      tests/roadmap/{outcome-taxonomy,assurance}/check.sh, each
+#                                      written by the run that reads it
+# or when it is a generated Lake workspace, whose stored results are used only after Lake compared
+# their trace with the current inputs (which this key holds) and are built again otherwise. So a
+# result is the same with the workspace, without it or with an older one; the first run after a
+# change always writes there, which kept every such run from recording a pass:
+#   {,tests/roadmap/}.lake/replay/      kernel-replay receipts (assumptions.py `lake_kernel_replay`)
+#   {,tests/roadmap/}.lake/extraction/  extractor drivers (assumptions.py `lake_extraction`)
+#   tests/roadmap/.lake/mutants/        mutated copies (fixtures.py `mutant`: its sources are
+#                                       copied afresh, and a module that must fail is never stored)
 # A source, script, generated file or Lake build output is never here: an edit of it during a run
 # still prevents the pass.
-OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims')
+OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims',
+                '.lake/assurance/outcome-taxonomy', '.lake/assurance/regressions', '.lake/assurance/fixtures',
+                *(package + '.lake/' + workspace for package in ('', 'tests/roadmap/')
+                  for workspace in ('replay', 'extraction')), 'tests/roadmap/.lake/mutants')
 
 
 class Unkeyable(Exception):
