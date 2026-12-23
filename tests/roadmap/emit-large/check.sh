@@ -209,14 +209,16 @@ done
 
 # Every module above that must elaborate, over this run's translations (the build fails unless each
 # is up to date with the sources just written), and the theorem files, compiled and audited
-# (axioms, sorry, kernel replay) against those modules.
+# (axioms, sorry, kernel replay; the gates of this run share the replay of the ZigLean modules)
+# against those modules.
 workspaces=$repo_root/tests/roadmap/.lake/workspaces lib=.lake/build/lib/lean
 build_and_gate() {  # build_and_gate WORKSPACE SRC THEOREM-FILE...
   local name=$1 file
   python3 -B scripts/fixtures.py workspace "$name" --src "$2"
   for file in "${@:3}"; do
     python3 -B scripts/theorem_universe.py gate "$here/$file.lean" --root "$here" \
-      --lean-path "$workspaces/$name/$lib" --output-dir "$work/universe-$file-$name"
+      --lean-path "$workspaces/$name/$lib" --output-dir "$work/universe-$file-$name" \
+      --replay-cache "$work/replay-cache.json"
   done
 }
 build_and_gate emit-large "$gen" Agree BigEnum
