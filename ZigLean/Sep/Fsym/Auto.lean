@@ -1467,6 +1467,13 @@ where
     | .mdata _ b | .proj _ _ b => go b acc
     | _ => acc
 
+/-- The conjuncts of the fact `pf : ty` (`len + 2 ^ k ≤ N ∧ k ≤ 12`), each a fact of its own with
+its type; the fact itself where it is no conjunction. -/
+partial def factParts (pf ty : Expr) : Array (Expr × Expr) :=
+  if ty.isAppOfArity ``And 2 then
+    factParts (mkProj ``And 0 pf) ty.appFn!.appArg! ++ factParts (mkProj ``And 1 pf) ty.appArg!
+  else #[(pf, ty)]
+
 /-- Facts for `omega` about the symbolic powers of two `2 ^ x` of the target and the facts,
 which `omega` treats as atoms: `0 < 2 ^ x`; `2 ^ x < 2 ^ c` from `x < c` (`c` a literal); a mask
 `a &&& b` with `b = 2 ^ x - 1` (`a % 2 ^ x`) or, for a word `a` of width `w`,
@@ -1477,7 +1484,12 @@ literal (`symMods`): it is at most `z`, and below `y` where `omega` shows `0 < y
 facts. -/
 def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   let mut srcs := #[tgt]
-  for f in facts do srcs := srcs.push (← instantiateMVars (← inferType f))
+  -- the facts that may bound a power or its exponent: each conjunct
+  let mut bounds : Array (Expr × Expr) := #[]
+  for f in facts do
+    let ty ← instantiateMVars (← inferType f)
+    srcs := srcs.push ty
+    bounds := bounds ++ factParts f ty
   let mut pows := #[]
   let mut ands := #[]
   -- the widths of the words in scope (`2 ^ w - 2 ^ x` masks)
@@ -1508,8 +1520,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
     out := out.push (← mkAppM ``Nat.two_pow_pos #[x])
     -- `2 ^ x ≤ c` for a literal `c`: `x ≤ log2 c`; `c < 2 ^ x` (`c ≤ 2 ^ x`): `log2 c < x`
     -- (`log2 (c - 1) < x`)
-    for f in facts do
-      let ty ← instantiateMVars (← inferType f)
+    for (f, ty) in bounds do
       let lt := ty.isAppOfArity ``LT.lt 4
       unless lt || ty.isAppOfArity ``LE.le 4 do continue
       if !lt && ty.appFn!.appArg! == p then
@@ -1533,8 +1544,7 @@ def extraFacts (facts : Array Expr) (tgt : Expr) (cases := true) : MetaM (Array 
           (omegaFacts base (← mkAppM ``LE.le #[mkNatLit c, x]) cases) | continue
       let hL ← litPow L
       out := out.push (← mkAppOptM ``two_pow_mod_of_le #[x, mkNatLit c, mkNatLit L, hL, hx])
-    for f in facts do
-      let ty ← instantiateMVars (← inferType f)
+    for (f, ty) in bounds do
       let lt := ty.isAppOfArity ``LT.lt 4
       unless lt || ty.isAppOfArity ``LE.le 4 do continue
       unless ty.appFn!.appArg! == x do continue

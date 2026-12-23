@@ -579,4 +579,29 @@ example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
 
 end Closing
 
+/-! ## Bounds of an exponent inside a conjunction (ledger #conjunct-power-bound) -/
+
+section PowerBounds
+
+/-- The refuted branch of a page allocator's `map`: `2 ^ k > 4096` against `k ≤ 12`. -/
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ k ≤ 12) : 2 ^ k - min 4096 (2 ^ k) = 0 := by
+  fsym_arith
+
+/-- A strict bound, and one in a nested conjunction. -/
+example (len k N : Nat) (h : len ≤ N ∧ k < 13 ∧ 0 < N) : 2 ^ k < 8192 := by fsym_arith
+
+/-- The other way: a bound of the power bounds the exponent. -/
+example (k N : Nat) (h : N ≠ 0 ∧ 2 ^ k ≤ 4096) : k ≤ 12 := by fsym_arith
+
+/-- One of two bounds is no bound. -/
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ (k ≤ 12 ∨ len = 0)) : True := by
+  fail_if_success have : 2 ^ k ≤ 4096 := by fsym_arith
+  trivial
+
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ k ≤ 13) : True := by
+  fail_if_success have : 2 ^ k ≤ 4096 := by fsym_arith
+  trivial
+
+end PowerBounds
+
 end SepAuto.Arith

@@ -1022,9 +1022,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    direction its lanes and fields have. Regression:
    `tests/roadmap/sep-auto/SepAuto/Packed.lean`;
 2. normalizes the target the same way;
-3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of
-   opaque words (`a &&& b` with `b = 2 ^ x - 1` or `b = 2 ^ w - 2 ^ x`, checked by `omega`),
-   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
+3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`, a fact or a
+   conjunct of one), masks of opaque words (`a &&& b` with `b = 2 ^ x - 1` or
+   `b = 2 ^ w - 2 ^ x`, checked by `omega`), remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
    remainders `z % y` by any other divisor that is not a literal (`z % y ≤ z`, and `z % y < y`
    where `omega` shows `0 < y`);
 4. adds `z % 2 ^ x = z % L % 2 ^ x` for a literal power of two `L = 2 ^ c` of the problem with
