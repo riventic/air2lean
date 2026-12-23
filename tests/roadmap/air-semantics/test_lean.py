@@ -60,6 +60,9 @@ MUTATIONS = {
     # Error unions: the test, and the error a function returns.
     'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
     'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
+    # Names: the block of an enum's first tag name, and that of an error's name.
+    'colorname-wrong-block': ('Slices', '(.pair "slices.Color" 2)', '(.pair "slices.Color" 3)', 'colorName_step', 'def'),
+    'failname-wrong-block': ('Slices', '(.pair "TooLong" 6)', '(.pair "TooLong" 5)', 'failName_step', 'def'),
 }
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
@@ -105,6 +108,9 @@ def explicit(short):
                 args.append(term())
             pos += 1
             return '(' + '\n'.join([head] + args) + ')'
+        if tok == '.pair':
+            # A name and its block (`NameBlocks`).
+            return '@_root_.Prod.mk\n@_root_.String\n@_root_.Nat'
         if tok.startswith('.'):
             return f'@_root_.Air2Lean.{CTOR_TYPE[tok[1:]]}.{tok[1:]}'
         if tok in ('true', 'false'):

@@ -4410,6 +4410,16 @@
           "category": "other"
         },
         {
+          "name": "colorname-wrong-block",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "layout"
+        },
+        {
+          "name": "failname-wrong-block",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "layout"
+        },
+        {
           "name": "arith-add-checked-wraps",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -5067,7 +5077,7 @@
         {"name": "err-union-cast-any-errors", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "err-code-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "err-code-len-exclusive", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "err-of-code-undeclared","path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-of-code-undeclared", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-unnamed-tag", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-one-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bool-load-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

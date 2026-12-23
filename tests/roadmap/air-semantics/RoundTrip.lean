@@ -6,6 +6,7 @@ import Proofs.Iogroup.AirCert
 import Proofs.Options.AirCert
 import Proofs.Pointers.AirCert
 import Proofs.Recursion.AirCert
+import Proofs.Slices.AirCert
 import Proofs.Threads.AirCert
 import Proofs.Vectors.AirCert
 
@@ -50,5 +51,7 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program
 #eval checkTable "tests/golden/recursion/air" Recursion.AirCert.table Recursion.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.table Slices.AirCert.program
+#eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views Slices.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.table Threads.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
