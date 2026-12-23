@@ -393,7 +393,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
     h P ⟨h0, h1, bs, hs, hd, ReadAt.of_bytesRead hr ha (by rw [hs]; exact errU_size_pos h0 h1)⟩
 
 /-- **Pointer-form `try`**, an owned union of width `bits`. -/
-@[fsym] theorem tryPayloadPtrW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem tryPayloadPtrW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (up (pts⟨bits⟩ q a u))
       (Zig.tryPayloadPtrW bits α al q) (fun r => ⟪r = tryViewW bits α q u⟫ ⋆
@@ -401,7 +402,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => tryPayloadPtrW_of h hal heo
 
 /-- **The error** of a union that holds one, an owned union of width `bits`. -/
-@[fsym] theorem errCodeAtW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem errCodeAtW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (up (pts⟨bits⟩ q a (Except.error e : Except ErrName α)))
       (Zig.errCodeAtW bits α al q) (fun r => ⟪r = e⟫ ⋆
@@ -409,7 +411,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => errCodeAtW_of h hal heo
 
 /-- **Is it an error**, an owned union of width `bits`. -/
-@[fsym] theorem errIsErrAtW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem errIsErrAtW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (up (pts⟨bits⟩ q a u))
       (Zig.errIsErrAtW bits α al q) (fun r => ⟪r = (errTagOf u).isSome⟫ ⋆
@@ -417,7 +420,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => errIsErrAtW_of h hal heo
 
 /-- **Pointer-form `try`** with a finite error domain, an owned union of width `bits`. -/
-@[fsym] theorem finiteTryPayloadPtrW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteTryPayloadPtrW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : (errTagOf u).all d.names.contains = true) :
     FTotalTriple (up (pts⟨bits⟩ q a u))
@@ -426,7 +430,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => finiteTryPayloadPtrW_of h hal heo hdom
 
 /-- **The error** with a finite error domain, an owned union of width `bits`. -/
-@[fsym] theorem finiteErrCodeAtW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteErrCodeAtW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : d.names.contains e = true) :
     FTotalTriple (up (pts⟨bits⟩ q a (Except.error e : Except ErrName α)))
@@ -435,7 +440,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => finiteErrCodeAtW_of h hal heo hdom
 
 /-- **Is it an error** with a finite error domain, an owned union of width `bits`. -/
-@[fsym] theorem finiteErrIsErrAtW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteErrIsErrAtW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : (errTagOf u).all d.names.contains = true) :
     FTotalTriple (up (pts⟨bits⟩ q a u))
@@ -444,7 +450,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   ptsW_read h0 h1 fun _ h => finiteErrIsErrAtW_of h hal heo hdom
 
 /-- **Pointer-form `try`**, a shared union of width `bits`. -/
-@[fsym] theorem tryPayloadPtrW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem tryPayloadPtrW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (spts⟨bits⟩ q a φ u)
       (Zig.tryPayloadPtrW bits α al q) (fun r => ⟪r = tryViewW bits α q u⟫ ⋆
@@ -452,7 +459,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   sptsW_read h0 h1 fun _ h => tryPayloadPtrW_of h hal heo
 
 /-- **The error** of a union that holds one, a shared union of width `bits`. -/
-@[fsym] theorem errCodeAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem errCodeAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (spts⟨bits⟩ q a φ (Except.error e : Except ErrName α))
       (Zig.errCodeAtW bits α al q) (fun r => ⟪r = e⟫ ⋆
@@ -460,7 +468,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   sptsW_read h0 h1 fun _ h => errCodeAtW_of h hal heo
 
 /-- **Is it an error**, a shared union of width `bits`. -/
-@[fsym] theorem errIsErrAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem errIsErrAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (spts⟨bits⟩ q a φ u)
       (Zig.errIsErrAtW bits α al q) (fun r => ⟪r = (errTagOf u).isSome⟫ ⋆
@@ -468,7 +477,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   sptsW_read h0 h1 fun _ h => errIsErrAtW_of h hal heo
 
 /-- **Pointer-form `try`** with a finite error domain, a shared union of width `bits`. -/
-@[fsym] theorem finiteTryPayloadPtrW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteTryPayloadPtrW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : (errTagOf u).all d.names.contains = true) :
     FTotalTriple (spts⟨bits⟩ q a φ u)
@@ -477,7 +487,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   sptsW_read h0 h1 fun _ h => finiteTryPayloadPtrW_of h hal heo hdom
 
 /-- **The error** with a finite error domain, a shared union of width `bits`. -/
-@[fsym] theorem finiteErrCodeAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteErrCodeAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : d.names.contains e = true) :
     FTotalTriple (spts⟨bits⟩ q a φ (Except.error e : Except ErrName α))
@@ -486,7 +497,8 @@ theorem sptsW_read {β : Type} {c : MemM β} {v : β} (h0 : 0 < bits) (h1 : bits
   sptsW_read h0 h1 fun _ h => finiteErrCodeAtW_of h hal heo hdom
 
 /-- **Is it an error** with a finite error domain, a shared union of width `bits`. -/
-@[fsym] theorem finiteErrIsErrAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem finiteErrIsErrAtW_spts (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1)
     (hdom : (errTagOf u).all d.names.contains = true) :
     FTotalTriple (spts⟨bits⟩ q a φ u)
@@ -574,7 +586,8 @@ def errOkSlotW (bits : Nat) (α : Type) [Enc α] (q : Ptr) (a : Nat) : FAssn :=
       pure none⟫ ⋆ up (Zig.region q a bs)
 
 /-- **`errSetOkW`** on an owned union. -/
-@[fsym] theorem FTotalTriple.errSetOkW (h0 : 0 < bits) (h1 : bits ≤ 32) (hal : Nat.min al (errCodeAlign bits) ∣ a)
+@[fsym] theorem FTotalTriple.errSetOkW (h0 : 0 < bits) (h1 : bits ≤ 32)
+    (hal : Nat.min al (errCodeAlign bits) ∣ a)
     (heo : Nat.min al (errCodeAlign bits) ∣ (errUnionOffsetsW bits (Enc.size α) (Enc.align α)).1) :
     FTotalTriple (up (pts⟨bits⟩ q a u))
       (Zig.errSetOkW bits α al q)

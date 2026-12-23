@@ -956,7 +956,10 @@ waiter, no block):
 * a hypothesis of the same predicate whose arguments are equal up to unfolding (a ghost value
   `gOut 0` and the value a protocol's `init` fixed) closes a side goal (`wpAssumptionArgs`); a
   `ThreadId` order is the arithmetic's (`numAliases`); the first part of a conjunction left with
-  an unknown that the second part fixed is tried again.
+  an unknown that the second part fixed is tried again;
+* **a spawn's split of the thread's part**: a side goal `EUpd P (?A ⋆ B)` (`FJ.wp_spawn_upd`: the
+  child takes `B`, the thread keeps the unknown `?A`) is the planner's: it takes `B` out of `P`,
+  and what is left is `?A`.
 
 Regressions: `tests/roadmap/sep-auto/SepAuto/WPRaw.lean` (raw steps: each item above, and the cases
 that stay open) and `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
@@ -965,7 +968,8 @@ stack block and its fields, `block_fields`; the facts of the steps' runs, `run_f
 `ThreadId` bound, `thread_bound`; `wpAssumptionArgs`, `same_pred`; a Boolean fact,
 `bool_case`; a conjunction's part again, `and_retry`; a protocol's start at `main`'s spawn from
 `FOwned.start0_facts`, backwards with a caller's run lemma for the fork and the `init`
-equation, `main_start`, and forwards, `main_start_ex`), the
+equation, `main_start`, and forwards, `main_start_ex`; a spawn that splits the thread's part,
+`split_spawn`, and the rejected `split_spawn_gone` and `split_spawn_missing`), the
 `main` walks of `Proofs/Sync/{Mutex,Handoff}.lean`, `Proofs/Sync/SnapshotCache/Client.lean` and
 `Proofs/Threadsync/{Mutex,Handoff}.lean`, and `WPMutex.lean` (the generated `Io.Mutex` of
 `examples/iogroup`: `lock`, `unlock` and the lock loop's body for every protocol with the lock,

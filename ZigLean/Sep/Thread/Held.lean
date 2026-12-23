@@ -13,7 +13,8 @@ for exactly (`SCell.Total`), so no step of a thread drops or finds a share (`Hol
 the invariant is kept by every step of a thread (`Held.step`), by a step that touches no part's byte
 (`Held.frame`), by a spawn that splits a part (`Held.fork`) and by a join (`Held.join`). A join then
 gathers read shares with no premise (`FOwned.gather_of_held` for `FOwned.join`): the two parts are
-the last holders of what they gather. The rest is excluded since no clock is known of a share that a thread put there.
+the last holders of what they gather. The rest is excluded since no clock is known of a share that a
+thread put there.
 -/
 
 namespace Zig

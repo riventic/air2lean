@@ -459,6 +459,17 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
     `Conc/Base/Threads`; neither rule uses the retiring `Owned` judgment;
   * `FOwned.take` / `give` (legacy `add`/`shrink`): a part takes a sub-resource of `rO` whose bytes
     its clock owns, or gives one back to `rO` (a lock's acquire and release, a handoff).
+* **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `FJ.proto C` for programs whose
+  threads share no atomic word and no lock. It is `ScWords` (`Sync/ScWords.lean`) without words,
+  so one library proves both. `C tgt B R` is the caller's contract of a spawn target: it takes `B`
+  and ends with `R`. Threads of any number, nested spawns included, own parts that they split at a
+  spawn (`FJ.wp_spawn`, `wp_spawn_upd`), step on (`wp_step`, `wp_free`) and take back at the join
+  (`wp_join`, `wp_join_upd`); `FJ.kid_wp` proves a target from its contract, and `FJ.results`
+  gives the value on every schedule. A join gathers the read shares that two threads hold of one
+  cell (`FOwned.gather_of_held`, `Thread/Held.lean`): the invariant `Mem.Held` says that a cell's
+  footprint entries are of threads that own a share of it, so the shares' owner reads and writes
+  it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two
+  writers, on every schedule).
 
 ### Locks, transfer, spawn/join/detach, TLS
 

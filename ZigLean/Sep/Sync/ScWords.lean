@@ -927,8 +927,8 @@ theorem Of.spawn (hP : S.Of P) {c : ThreadId} {Pa A B : FAssn} (x₀ x₁ : X) (
 
 /-- **A join of `u` by `t`**, which runs: `R` gives that `u` is a child of `t` that nobody joined
 (`hrec`) and holds again after the join, at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose
-ghost value is final, with the read shares that the two parts gather (`FOwned.gather_of_held`). `h` also has `R` as it was
-before the join. -/
+ghost value is final, with the read shares that the two parts gather (`FOwned.gather_of_held`). `h`
+also has `R` as it was before the join. -/
 theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
     (x' : X) (hl : S.live x) (hut : u ≠ t) (hu0 : u ≠ 0) (hrk : P.rank t < P.rank u)
     (hj : P.joins (r, x)) (hi : P.inv (upd G t (r, x)) m)
@@ -967,8 +967,8 @@ theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
       (S.W i).hist m' = (S.W i).hist { m₁ with current := t } := fun i =>
     (hi.ok i).fields_size (by rw [hm]) (by rw [hm]) (by rw [hm]) (by rw [hm]; exact hsz)
       fun v => by rw [hm]; exact hcl v
-  refine h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ ?_ hcur ((hP.inv _ _).mpr ⟨⟨rY, hY, hoff, ?_⟩, fun i => (hw i).1,
-    fun i => join_allOnSc hjn ((hi.on i).of_eq rfl rfl rfl),
+  refine h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ ?_ hcur ((hP.inv _ _).mpr ⟨⟨rY, hY, hoff, ?_⟩,
+    fun i => (hw i).1, fun i => join_allOnSc hjn ((hi.on i).of_eq rfl rfl rfl),
     hi.joined.join (m := m₁) hi.csize ht.1 ht.2 hr rfl hut hjn, V,
     fun i => (hi.ok i).holds_hist (hw i).1 (hw i).2 (hV i), ?_⟩)
   · rw [← hot, ← hou]; exact ho.disj ht.1 hlu.1 (Ne.symm hut)

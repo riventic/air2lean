@@ -328,7 +328,8 @@ attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.sto
   ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress
-  ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw ThreadLocal.liftR ThreadLocal.checkAddr
+  ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw
+  ThreadLocal.liftR ThreadLocal.checkAddr
   ThreadLocal.ptrFromAddr ThreadLocal.optPtrFromAddr OwnsPtr.pts_in OwnsPtr.bytesAt_in
   ThreadLocal.ite OwnsPtr.of_zero ThreadLocal.ptrProject ThreadLocal.exLift ReadsPtr.of_owns
 

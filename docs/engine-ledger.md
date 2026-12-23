@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 256 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -284,6 +284,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [tuple-field-views](#row-tuple-field-views) | `fsym` has no field view of a tuple in memory: a load or store through a field pointer of a `pts` of a right-nested `Prod` with a tuple dictionary (`Zig.Enc.tupleCons`) has no rule |
 | [alloc-addr-nonzero](#row-alloc-addr-nonzero) | The allocation rules do not state that a new block's address is nonzero, so `fsym` cannot decide a null test (`ptrToOptional`, `ptrIsNull`, a C-ABI non-null check) of a local's or a heap block's pointer |
 | [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor |
+| [wp-part-split](#row-wp-part-split) | A spawn's split of the thread's part (`EUpd P (?A ⋆ B)`) is a side goal the WP walk does not close |
 
 ## Shared mechanisms
 
@@ -2955,3 +2956,14 @@ Historical note: DONE on claude/engine-rows. (1) `congrEq` (Auto.lean) unfolds a
 Request: (1) `congrEq` reduces a caller's definition or a `match` on a constructor at the head, as `proveEqGoal` does (its cost at `assumptionEq`, which runs it for every hypothesis, to be measured). (2) The value of an append at a literal width, by a simproc in `fsym_arith` in place of the `↓` lemma.
 
 Deletion plan: deleted `dsimp only` of `payloadBytes32_owned` and `payloadHalves64_owned` (TryLifetimes/V*/Payloads.lean) and the LedgerOpen example.
+
+<a id="row-wp-part-split"></a>
+### #wp-part-split A spawn's split of the thread's part (`EUpd P (?A ⋆ B)`) is a side goal the WP walk does not close
+
+Status: **closed**. Requester: L04 lane (2026-12-23, branch claude/l04-try).
+
+Historical note: DONE on claude/l04-try. (1) `wpAtom` (Auto.lean): a side goal `EUpd P (?A ⋆ B)` with `?A` unknown is the planner's (`closePre`): it takes `B` out of `P`, and the leftover is `?A`. (2) `unifyBlocks`: `some k` counts as a value for every `k` without a local, so a new block's index (`m.blocks.size`) fixes an unknown `Option BlockId`. (3) AutoThread.lean: `ThreadLocal.free_of` no longer needs the freed bytes' labels to equal the extent's, and `ThreadLocal.free_of_region` is its provider for bytes held as a region. Regression: sep-auto WP (`split_spawn`, two new stack blocks, with `split_spawn_gone` and `split_spawn_missing`: a cell the thread gave away or never had leaves the goal open). Clients: `concurrentWrites_every` and `concurrentReads_ok_every`, `_error_every` (TryLifetimes/V*/Lifetimes.lean).
+
+Request: A thread that spawns gives a sub-resource `B` (the target's precondition) to the child and keeps the rest `A`. The spawn rules (`FJ.wp_spawn_upd`, ZigLean/Sep/Sync/ForkJoin.lean) state it as `EUpd P (A ⋆ B)`, where only `P` and `B` are known. The walk has to find `A`, over ordinary memory and new stack blocks.
+
+Deletion plan: No workaround was built.

@@ -387,7 +387,9 @@ an `int_from_error`/`error_from_int` (0.17.1), a `bitcast` between an error set 
 or result is an array holding error storage in its items (an error set or error union item, at any
 depth through arrays, optional payloads, the fields of tuples and structs and the payloads of
 tagged unions, not `extern` or `packed` unions; 0.14.1 and 0.15.2 accept `[2]E` ↔ `u32`) is such a
-conversion too: its bytes are the codes (L07, `docs/aggregate-casts.md`). The trigger is additive:
+conversion too: its bytes are the codes (L07, `docs/aggregate-casts.md`). So is a cast between
+two typed pointers that changes the pointee, with error storage reachable from either pointee
+(`castsErrorPointee`): the bytes read at the other type are the codes'. The trigger is additive:
 no field changes, so the schema stays 12.
 
 | Field | Meaning |
@@ -401,7 +403,8 @@ Codes are assigned when an error is first interned and never change, and analysi
 this is the numbering of the compiled program and its error count is the bound that
 `cmp_lt(e)_errors_len` compares with (both tags compare `<=`). The translator reads it beside the
 AIR files, requires its version and width to be the files', and translates the casts over it
-(L10, `docs/profiles.md` §Error-code width); without it every integer/error cast is rejected. The
+(L10, `docs/profiles.md` §Error-code width); without it every integer/error cast and every
+pointer cast that changes the decoder over error storage is rejected. The
 numbering is per compilation: a fixture exports the compilation of its native probe
 (`tests/roadmap/lang-long-tail/exports.json`, entry `air/error_ints/{version}`).
 

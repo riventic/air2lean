@@ -13,7 +13,8 @@ declared error domain and every size of the region.
 
 * `finiteTryPayloadPtr_stored`, `finiteErrCodeAt_stored`: the payload pointer or the error of the
   union that was stored;
-* `errPayload_load_stored`: the payload read through that pointer;
+* `errPayload_load_stored`, `errPayload_store_stored`: the payload read and written through that
+  pointer; after a write the region holds the new union, so another pointer to it sees it;
 * `loadDiscard_regionIn`: the unused load of the whole union that Zig 0.17.1 emits before it.
 
 Proof-only: not reachable from `ZigLean.lean`.
@@ -42,6 +43,45 @@ theorem errUnion_decode_stored [LawfulEnc α] (hdom : (errTagOf w).all d.names.c
   have e := extract_writeBytes bs 0 (Enc.encode w) (by omega)
   rw [hw, Nat.zero_add] at e
   rw [e]; exact LawfulEnc.decode_encode w
+
+/-- A payload written into the bytes of a stored `.ok x` gives those of a stored `.ok y`. -/
+theorem errUnion_write_stored [LawfulEnc α] {x y : α}
+    (hfit : Enc.size (Except ErrName α) ≤ bs.size) :
+    writeBytes (writeBytes bs 0 ((errorUnionEnc d inferInstance).encode
+        (Except.ok x : Except ErrName α))) (errUnionOffsets (Enc.size α) (Enc.align α)).2
+        (Enc.encode y) =
+      writeBytes bs 0 ((errorUnionEnc d inferInstance).encode (Except.ok y : Except ErrName α)) := by
+  obtain ⟨h1, h2, -⟩ := errUnion_bounds (Enc.size α) (Enc.align α)
+  have hN : Enc.size (Except ErrName α) = errUnionSize (Enc.size α) (Enc.align α) := rfl
+  have hx := LawfulEnc.size_encode x
+  have hy := LawfulEnc.size_encode y
+  have hE : ∀ z : α, ((errorUnionEnc d inferInstance).encode (Except.ok z : Except ErrName α)) =
+      writeBytes (writeBytes (Array.replicate (errUnionSize (Enc.size α) (Enc.align α)) .undef)
+        (errUnionOffsets (Enc.size α) (Enc.align α)).1 (errBytes none))
+        (errUnionOffsets (Enc.size α) (Enc.align α)).2 (Enc.encode z) := fun _ => rfl
+  have hc : (errBytes none).size = 2 := rfl
+  have hB : (writeBytes (Array.replicate (errUnionSize (Enc.size α) (Enc.align α)) Byte.undef)
+      (errUnionOffsets (Enc.size α) (Enc.align α)).1 (errBytes none)).size =
+        errUnionSize (Enc.size α) (Enc.align α) := by
+    rw [writeBytes_size _ _ _ (by rw [Array.size_replicate]; omega), Array.size_replicate]
+  rw [hE, hE]
+  generalize writeBytes (Array.replicate _ _) _ (errBytes none) = B at hB ⊢
+  have sx := writeBytes_size B (errUnionOffsets (Enc.size α) (Enc.align α)).2 (Enc.encode x)
+    (by omega)
+  have sy := writeBytes_size B (errUnionOffsets (Enc.size α) (Enc.align α)).2 (Enc.encode y)
+    (by omega)
+  have s0 := writeBytes_size bs 0 (writeBytes B (errUnionOffsets (Enc.size α) (Enc.align α)).2
+    (Enc.encode x)) (by omega)
+  apply Array.ext_getElem?
+  intro i
+  rw [writeBytes_getElem? _ _ (Enc.encode y) (by rw [s0]; omega),
+    writeBytes_getElem? bs 0 _ (by rw [sx]; omega), writeBytes_getElem? bs 0 _ (by rw [sy]; omega),
+    writeBytes_getElem? B _ (Enc.encode x) (by omega),
+    writeBytes_getElem? B _ (Enc.encode y) (by omega), sx, sy, hx, hy]
+  simp only [Nat.sub_zero, Nat.zero_le, true_and, Nat.zero_add]
+  split
+  · rw [if_pos (by omega)]
+  · rfl
 
 /-- The error code of a stored union, readable where its region is owned. -/
 theorem errCode_stored [LawfulEnc α] (hdom : (errTagOf w).all d.names.contains = true)
@@ -113,6 +153,26 @@ namespace FTotalTriple
   rw [extract_extract_prefix (by omega)] at hx
   exact region_of fun hA _ => load_bytesAt hn (by omega) (mod_add_dvd hA hb hpo) hx
 
+/-- **A payload write** through the payload pointer of a union stored in a region: the region holds
+the union of the written value. -/
+@[fsym] theorem errPayload_store_stored [LawfulEnc α] {x : α} (y : α) {b : Nat}
+    (hn : 0 < Enc.size α) (hfit : Enc.size (Except ErrName α) ≤ bs.size) (hb : b ∣ a)
+    (hpo : b ∣ (errUnionOffsets (Enc.size α) (Enc.align α)).2) :
+    FTotalTriple
+      (up (regionIn p A S K a (writeBytes bs 0
+        ((errorUnionEnc d inferInstance).encode (Except.ok x : Except ErrName α)))))
+      (Zig.store b (errPayloadPtr α p) y)
+      (fun _ => up (regionIn p A S K a (writeBytes bs 0
+        ((errorUnionEnc d inferInstance).encode (Except.ok y : Except ErrName α))))) := by
+  have hB := (errUnion_bounds (Enc.size α) (Enc.align α)).2.1
+  have hN : Enc.size (Except ErrName α) = errUnionSize (Enc.size α) (Enc.align α) := rfl
+  have hs : (writeBytes bs 0
+      ((errorUnionEnc d inferInstance).encode (Except.ok x : Except ErrName α))).size = bs.size :=
+    writeBytes_size _ _ _ (by rw [errorUnionEnc_size_encode]; omega)
+  rw [← errUnion_write_stored (x := x) (y := y) hfit]
+  exact region_of' fun hA hK => store_bytesAt y (by rw [LawfulEnc.size_encode]; exact hn)
+    (by rw [LawfulEnc.size_encode]; omega) (mod_add_dvd hA hb hpo) hK
+
 /-- **An unused load** of the first `n` bytes of a region. -/
 @[fsym] theorem loadDiscard_regionIn {n : Nat} (hn : 0 < n) (hfit : n ≤ bs.size) (hb : al ∣ a) :
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.loadDiscardBytes n al p)
@@ -127,7 +187,7 @@ end FTotalTriple
 /-! ## In a thread
 
 The locality of these reads, per view of the union as in `Mem/Try.lean`: the region owns the bytes
-that each reads. The payload's load has the region's (`OwnsPtr.regionIn_in`). -/
+that each reads. The payload's load and store have the region's (`OwnsPtr.regionIn_in`). -/
 
 /-- The error code's bytes of a union at the start of a region. -/
 theorem OwnsPtr.errCode_regionIn (hfit : Enc.size (Except ErrName α) ≤ bs.size) :

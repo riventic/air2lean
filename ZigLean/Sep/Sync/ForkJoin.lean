@@ -70,8 +70,8 @@ theorem start : Rel (upd (fun _ => .none) 0 (.run K [])) #[{ spawner := 0, joine
       by_cases e : u = 0
       · subst e; rw [upd_self] at h; cases h; exact ⟨rfl, rfl⟩
       · rw [upd_ne _ _ e] at h; cases h
-  refine ⟨rfl, fun u r hr => ?_, fun u h => ?_, fun u _ _ h hu => absurd (h0 _ _ _ h).1 hu, fun t _ _ h k hk => ?_,
-    fun t _ _ h => ?_, fun t _ _ h u r hr hs hj => ?_⟩
+  refine ⟨rfl, fun u r hr => ?_, fun u h => ?_, fun u _ _ h hu => absurd (h0 _ _ _ h).1 hu,
+    fun t _ _ h k hk => ?_, fun t _ _ h => ?_, fun t _ _ h u r hr hs hj => ?_⟩
   · obtain rfl : u = 0 := Nat.lt_one_iff.mp (Array.getElem?_eq_some_iff.mp hr).1
     cases hr; exact Nat.le_refl _
   · by_cases e : u = 0
@@ -451,12 +451,17 @@ theorem wp_join_upd {u : ThreadId} {Pa R J Y F : FAssn} {ks' : List (ThreadId ×
 
 /-! ## The threads and the results -/
 
+variable {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {main : ConcM Tgt α} {m₀ : Mem}
+  {φ : α → Prop} {fuel : Nat} {o : Nat → Nat}
+  (henv : env.spawn = .available)
+  (hk : ∀ tgt B K, C tgt B K → ∀ t G m r n, m.current = t → B r →
+    (proto C).inv (upd G t (r, .run K [])) m → (proto C).WP t (dispatch tgt)
+      (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n)
+
+include hk in
 /-- **A target's contract gives the child's run** (`QKid`). `hk`: a child that starts with a part `B`
 keeps the protocol and ends with a part that its promise describes, and joined its own children. -/
-theorem kid_wp {dispatch : Tgt → ConcM Tgt Unit}
-    (hk : ∀ tgt B K, C tgt B K → ∀ t G m r n, m.current = t → B r →
-      (proto C).inv (upd G t (r, .run K [])) m → (proto C).WP t (dispatch tgt)
-        (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n)
+theorem kid_wp
     (tgt : Tgt) (g : Res × FJ) (hg : (proto C).init tgt g) (u : ThreadId) (G : ThreadId → Res × FJ)
     (m : Mem) (n : Nat) (_ : 0 < u) (hgu : G u = g) (hi : (proto C).inv G m) :
     (proto C).WP u (dispatch tgt) ((proto C).QKid u) G { m with current := u } n := by
@@ -475,16 +480,11 @@ theorem kid_of_triple {x : MemM α} {B : FAssn} (ht : FTTriple B x (fun _ => K))
       (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n :=
   WP.map (wp_step ht hi hc hb fun _ _ r' _ hi' hq _ => ⟨r', hq, hi'⟩)
 
-variable {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {main : ConcM Tgt α} {m₀ : Mem}
-  {φ : α → Prop} {fuel : Nat} {o : Nat → Nat}
-
+include henv hk in
 /-- **Every schedule**: from the targets' runs (`kid_wp`) and `main`'s walk, a run that returns gives a
 value with `φ` and no run gives an error: no data race, no deadlock, no panic, no thread left without
 a join (`Proto.run_sound`, `Proto.run_safe`). -/
-theorem results (henv : env.spawn = .available)
-    (hk : ∀ tgt B K, C tgt B K → ∀ t G m r n, m.current = t → B r →
-      (proto C).inv (upd G t (r, .run K [])) m → (proto C).WP t (dispatch tgt)
-        (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n)
+theorem results
     (hsz : m₀.threads.size = 1)
     (hmain : ∀ n, (proto C).WP 0 main
       (fun v G m _ => φ v ∧ ∃ r K, (proto C).inv (upd G 0 (r, .run K [])) m) G0
@@ -500,12 +500,10 @@ theorem results (henv : env.spawn = .available)
     (fun _ => hj) hsz hmain hr
   exact h
 
+include henv hk in
 /-- **`results` of a program without globals**: `main` starts with a part of the plain mode,
 which allows its allocations. -/
-theorem results_start {pl : Placement} (henv : env.spawn = .available)
-    (hk : ∀ tgt B K, C tgt B K → ∀ t G m r n, m.current = t → B r →
-      (proto C).inv (upd G t (r, .run K [])) m → (proto C).WP t (dispatch tgt)
-        (fun _ G' m' _ => ∃ r', K r' ∧ (proto C).inv (upd G' t (r', .run K [])) m') G m n)
+theorem results_start {pl : Placement}
     (hmain : ∀ m r n, m.current = 0 → plain r → (proto C).inv (upd G0 0 (r, .run emp [])) m →
       (proto C).WP 0 main (fun v G m _ => φ v ∧ ∃ r K, (proto C).inv (upd G 0 (r, .run K [])) m)
         G0 m n) :
