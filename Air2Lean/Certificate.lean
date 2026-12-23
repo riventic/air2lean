@@ -137,6 +137,7 @@ partial def printOp : Op → Option String
   | .errCode a => some s!"(.errCode {printVal a})"
   | .wrapErrPayload a => some s!"(.wrapErrPayload {printVal a})"
   | .wrapErr a => some s!"(.wrapErr {printVal a})"
+  | .arrayToSlice p => some s!"(.arrayToSlice {printVal p})"
   | .isNamedEnum a => some s!"(.isNamedEnum {printVal a})"
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
@@ -234,7 +235,7 @@ def Scalar.binder (sc : Scalar) : String := if sc.ignoresValue then "_" else "v"
 
 /-- A plain slice of a 64-bit target: `Zig.Slice` (a 32-bit target's is `Zig.Slice32`, and
 `Sem` reads a slice's length and indices as 64-bit). -/
-def slice64 (f : Func) (t : TyId) : Bool := f.plainSlice t && ptrBytesOf f.layouts == 8
+def slice64 (f : Func) (t : TyId) : Bool := f.sliceTy t && ptrBytesOf f.layouts == 8
 
 /-- The certificate's name of the enum `n`, its Zig name quoted; none if it cannot be. Its members
 (`enumDecls`): `bits` (its tag), `ofBits`, and the lemmas about them. -/
@@ -256,7 +257,7 @@ def scalar? (f : Func) (t : TyId) : Option Scalar :=
       decVar := fun i => s!"v{i}.toBool",
       decT := fun t => s!"(Value.toBool {t})" }
   | some (.ptr ..) =>
-    if f.plainPtr t then some <| valOk "valOk_ptr (hs := by decide)" {
+    if f.ptrTy t then some <| valOk "valOk_ptr (hs := by decide)" {
       lean := "Zig.Ptr", enc := fun v => s!"(Value.ptr {v})",
       dec := fun i => s!"((args.getD {i} .void).toPtr)",
       decVar := fun i => s!"v{i}.toPtr",
@@ -291,7 +292,6 @@ def retScalar? (f : Func) (t : TyId) : Option Scalar :=
   let payload (c : TyId) : Option (String × String) :=
     match f.types[c]? with
     | some .void => some ("Unit", "(fun _ => Value.void)")
-    | some (.ptr ..) => none
     | _ => (scalar? f c).map fun sc => (sc.lean, s!"(fun x => {sc.enc "x"})")
   -- A return value is never decoded (no `inv`): `dec` is a placeholder of the type.
   let wrap (ty enc dflt : String) (c : TyId) : Option Scalar := (payload c).map fun (lean, g) =>
@@ -369,6 +369,7 @@ def simpleVal (f : Func) : Val → Bool
   | .errUnionErr t n => Sem.errUnionIn f t n
   | .int t _ => isIntTy f t
   | .optNull t => Sem.plainOpt f t
+  | .ptrNull t => f.nullPtr t
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
   | _ => false
@@ -395,14 +396,15 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .int t _ => ok t
     | .bool _ => true
     | _ => false
-  -- A pointer operand: an instruction of a plain pointer type.
+  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or a nullable one's address zero.
   let ptrOf (v : Val) : Option TyId := match v with
-    | .inst x => (tyOfInst x).filter f.plainPtr
+    | .inst x => (tyOfInst x).filter f.ptrTy
+    | .ptrNull t => if f.nullPtr t then some t else none
     | _ => none
   let ptrVal (v : Val) : Except String TyId := do
     let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment"
     pure t
-  -- A slice operand: an instruction of a plain slice type.
+  -- A slice operand: an instruction of a slice type.
   let sliceOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter (slice64 f)
     | _ => none
@@ -431,7 +433,7 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     unless typed (cellTy p) v do throw s!"inst {i.id}: a store of a type outside the fragment"
   | .fieldPtr b idx => do
     let t ← ptrVal b
-    unless f.plainPtr i.ty && (f.fieldOffset? t idx).isSome do
+    unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
       throw s!"inst {i.id}: a field pointer outside the fragment"
   | .bitcast _ a => do
     -- A pointer `bitcast`, or `@bitCast` between integers of one width (`Sem.evalPure`).
@@ -444,15 +446,20 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).any (!· matches .union)
       | _ => false
-    unless intCast || valueCast do
-      let _ ← ptrVal a
-      unless f.plainPtr i.ty do throw s!"inst {i.id}: a bitcast outside the fragment"
+    -- `@ptrFromInt` and `@intFromPtr`.
+    let addrCast := ptr64 i.ty && match a with
+      | .inst x => (tyOfInst x).any fun t =>
+          ((Sem.usizeOf? f t).isSome && f.ptrTy i.ty) || (f.ptrTy t && (Sem.usizeOf? f i.ty).isSome)
+      | _ => false
+    unless intCast || valueCast || addrCast do
+      let t ← ptrVal a
+      unless f.ptrTy i.ty || (Sem.nullCast? f t i.ty).isSome do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
     -- `slice_elem_ptr`: both sides check the index against the length (`Zig.checkIndex`).
     if (sliceOf p).isNone || i.op matches .ptrAdd .. then
       let _ ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && f.plainPtr i.ty && ptr64 i.ty do
+    unless typed (isIntTy f) n && f.ptrTy i.ty && ptr64 i.ty do
       throw s!"inst {i.id}: pointer arithmetic outside the fragment"
   | .ptrElemVal p n => do
     let t ← ptrVal p
@@ -466,12 +473,16 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     let _ ← sliceVal sl
   | .slicePtr sl => do
     let _ ← sliceVal sl
-    unless f.plainPtr i.ty do throw s!"inst {i.id}: a slice pointer outside the fragment"
+    unless f.ptrTy i.ty do throw s!"inst {i.id}: a slice pointer outside the fragment"
+  | .arrayToSlice p => do
+    let t ← ptrVal p
+    unless (Sem.countOf? f t).isSome && slice64 f i.ty do
+      throw s!"inst {i.id}: a slice of an array outside the fragment"
   | .slice .. => throw s!"inst {i.id}: a slicing (the translator checks its bounds, which no AIR operation does)"
-  -- Optionals (not pointer optionals) and error unions as values (`Sem.Value.optSome`, `errOk`, …).
+  -- Optionals (not the pointer optionals `?*T`), nullable pointers and error unions as values (`Sem.Value.optSome`, `errOk`, …).
   | .isNonNull a | .isNull a | .optPayload a => do
     vals [a]
-    unless typed (Sem.plainOpt f) a do throw s!"inst {i.id}: an optional outside the fragment"
+    unless typed (fun t => Sem.plainOpt f t || f.nullPtr t) a do throw s!"inst {i.id}: an optional outside the fragment"
   | .wrapOptional a => do
     vals [a]
     unless Sem.plainOpt f i.ty do throw s!"inst {i.id}: an optional outside the fragment"
@@ -597,10 +608,11 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for p in f.params do
     unless (scalar? f p).isSome do throw "a parameter that is not an integer, bool, enum, error, plain pointer or slice"
   if !mem then
+    if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
     let views ← viewParams f
     unless views.isEmpty do
       -- `Sem.ArgsView`: no argument but the slices is a pointer.
-      if f.params.any f.plainPtr then
+      if f.params.any f.ptrTy then
         throw "a function with a slice parameter and a pointer parameter"
       unless (declaredErrs f).isEmpty do
         throw "a function with a slice parameter and a parameter of a declared error set"
@@ -718,7 +730,7 @@ parameter of `g`, the slice parameter of `f` that it gets. The items that `f`'s 
 `g`'s items, so the item type and the read's alignment (`Zig.readSlice`) must be the same. -/
 def viewCall (f g : Func) (as : Array Val) : Except String Sem.ViewCall := do
   let own ← viewParams f
-  if g.plainPtr g.ret then throw s!"calls `{g.name}`, which returns a pointer"
+  if g.ptrTy g.ret then throw s!"calls `{g.name}`, which returns a pointer"
   let slots ← (← viewParams g).toList.mapM fun (w : ViewParam) => do
     let passed : Option ViewParam := match as[w.idx]? with
       | some (.inst k) => own.find? (·.arg == k)

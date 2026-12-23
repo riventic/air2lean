@@ -1181,21 +1181,23 @@ def Func.plainSlice (f : Func) (t : TyId) : Bool :=
     size == "slice" && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
 
-/-- A pointer or slice type that is `allowzero`, or a C pointer: address zero is a value of it
-(`nullablePtrTy`). Not `volatile` and not a bit-pointer. -/
-def Func.nullable (f : Func) (t : TyId) : Bool :=
-  match f.types[t]?, f.layouts[t]? with
-  | some (.ptr size _ _), some l => (size == "c" || l.allowzero) && !l.isVolatile && l.hostSize == 0
-  | _, _ => false
-
-/-- A C pointer, or a single or many `allowzero` pointer. An access through it is an ordinary memory
-access, illegal at address zero; it is stored as `Zig.nullablePtrEnc`. -/
+/-- A C pointer, or a single or many `allowzero` pointer (`nullablePtrTy`), not `volatile` and not a
+bit-pointer: address zero is a value of it. An access through it is an ordinary memory access,
+illegal at address zero; it is stored as `Zig.nullablePtrEnc`. -/
 def Func.nullPtr (f : Func) (t : TyId) : Bool :=
-  f.nullable t && !(f.types[t]? matches some (.ptr "slice" ..))
+  match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l =>
+    (size == "c" || ((size == "one" || size == "many") && l.allowzero)) && !l.isVolatile && l.hostSize == 0
+  | _, _ => false
 
 /-- A slice of an `allowzero` pointer, stored as `Zig.nullableSliceEnc`. -/
 def Func.nullSlice (f : Func) (t : TyId) : Bool :=
-  f.nullable t && f.types[t]? matches some (.ptr "slice" ..)
+  match f.types[t]?, f.layouts[t]? with
+  | some (.ptr size _ _), some l => size == "slice" && l.allowzero && !l.isVolatile && l.hostSize == 0
+  | _, _ => false
+
+/-- A pointer or slice type of which address zero is a value. -/
+def Func.nullable (f : Func) (t : TyId) : Bool := f.nullPtr t || f.nullSlice t
 
 /-- A single, many or C pointer type of the AIR semantics: plain or nullable. -/
 def Func.ptrTy (f : Func) (t : TyId) : Bool := f.plainPtr t || f.nullPtr t

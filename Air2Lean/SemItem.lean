@@ -288,9 +288,11 @@ theorem itemPtr_slice {f : Func} {t : TyId} (h : f.sliceTy t = true) (size : Nat
         simp only [Bool.and_eq_true, beq_iff_eq] at h
         exact ⟨_, _, h.1.1.1 ▸ ht⟩
       · cases h
-    · have h := (Bool.and_eq_true_iff.1 h).2
+    · unfold Func.nullSlice at h
       split at h
-      · next ht => exact ⟨_, _, ht⟩
+      · next ht _ =>
+        simp only [Bool.and_eq_true, beq_iff_eq] at h
+        exact ⟨_, _, h.1.1.1 ▸ ht⟩
       · cases h
   have hc : cPtrTy f.types t = false := by
     obtain ⟨c, l, ht⟩ := hs

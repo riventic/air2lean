@@ -653,7 +653,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .float n, .float fmt _ => floatFmt? n == some fmt
   | .bool, .bool _ => true
   | .void, .void => true
-  | .ptr size _ _, .ptr _ => size == "one" || size == "many"
+  | .ptr size _ _, .ptr _ => size == "one" || size == "many" || size == "c"
   | .ptr size _ _, .slice _ => size == "slice"
   -- An aggregate by its shape (the field types are `valOkIn`'s): the contents of a register
   -- local, which never hold a register's address.
@@ -2360,9 +2360,9 @@ def checkCount (f : Func) (t : TyId) (k : BitVec 64) : MemM Unit :=
 
 /-- The pointer to item `k` after a pointer of the type `t` (`sub`: before it), for items of `size`
 bytes. The offset of a C pointer is signed (`Zig.Ptr.elemSigned`). -/
-def itemPtr (f : Func) (t : TyId) (sub : Bool) (size : Nat) (k : BitVec 64) (p : Zig.Ptr) : Zig.Ptr :=
-  if cPtrTy f.types t then if sub then p.elemSubSigned size k else p.elemSigned size k
-  else if sub then p.elemSub size k else p.elem size k
+def itemPtr (f : Func) (t : TyId) (sub : Bool) (size : Nat) (k : BitVec 64) : Zig.Ptr → Zig.Ptr :=
+  if cPtrTy f.types t then if sub then (·.elemSubSigned size k) else (·.elemSigned size k)
+  else if sub then (·.elemSub size k) else (·.elem size k)
 
 /-- The pointer of the type `rt` that `project` makes from the pointer `q` of the type `t` (or into
 the slice `q` of that type): pointer formation (`Zig.ptrProject`, MM-3). From a nullable pointer to a
@@ -2799,15 +2799,17 @@ def nullCast? (f : Func) (s t : TyId) : Option (NullCast × Nat) :=
     else none
   else none
 
+/-- An optional as a value (the encoding of a generated `Option α`). -/
+def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
+  | some a => .optSome (g a)
+  | none => .optNone
+
 /-- The conversion of the cast `c` of `q`. -/
 def nullConv (c : NullCast) (q : Option Zig.Ptr) : MemM Value :=
   match c, q with
   | .toNull, q => pure (.ptr (Zig.ptrOfOptional q))
   | .toPlain, some q => do pure (.ptr (← Zig.ptrRequireNonNull q))
-  | .toOpt, some q => do
-    match ← Zig.ptrToOptional q with
-    | some q => pure (.optSome (.ptr q))
-    | none => pure .optNone
+  | .toOpt, some q => do pure (.ofOpt .ptr (← Zig.ptrToOptional q))
   | _, none => StateT.lift stuck
 
 /-- The cast `c` of `q` of alignment `a` to a type of alignment `b`, which checks the address of a
@@ -4759,11 +4761,6 @@ theorem lift_map_run {α β : Type} (X : Result α) (g : α → β) (m : Zig.Mem
     (StateT.lift (g <$> X) : MemM β).run m = (fun r => (g r, m)) <$> X := by
   simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, Function.comp_def]
 
-/-- An optional as a value (the encoding of a generated `Option α`). -/
-def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
-  | some a => .optSome (g a)
-  | none => .optNone
-
 /-- An error union as a value (the encoding of a generated `Except Zig.ErrName α`). -/
 def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Value
   | .ok a => .errOk (g a)
@@ -4904,6 +4901,12 @@ theorem elemSubSigned_const (p : Zig.Ptr) (size n : Nat) (h : n < 2 ^ 63) :
     p.elemSubSigned size (BitVec.ofNat 64 n) = p.elemSub size (BitVec.ofNat 64 n) := by
   simp only [Zig.Ptr.elemSubSigned, Zig.Ptr.elemSub, toInt_ofNat_lt h, toNat_ofNat_lt h]
 
+/-- `@ptrFromInt` to a nullable pointer to bytes checks nothing: the generated code has no check. -/
+theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
+  simp [Zig.checkAddr, Nat.mod_one]
+
+theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
+
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
@@ -4941,7 +4944,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
-  optPtrTy nullCast? nullCast nullConv optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  optPtrTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset sameErrUnion errInt? Zig.errorIn List.all_toArray
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some

@@ -1996,9 +1996,9 @@ theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     · split
       · exact memFree_pure fun _ h => nomatch h
       · exact memFree_pure hq
-    · split
-      · exact memFree_pure (ho _ rfl)
-      · exact memFree_pure trivial
+    · cases o with
+      | none => exact memFree_pure trivial
+      | some r => exact memFree_pure (ho r rfl)
 
 theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) (a b : Nat) :
