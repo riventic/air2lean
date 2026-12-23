@@ -154,13 +154,13 @@ def byPointer (p0 : BitVec 16) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).t
     let i3 ← pure i2
-    Zig.store (α := BitVec 16) 2 i3 p0
+    let _i4 ← Zig.store (α := BitVec 16) 2 i3 p0
     let i5 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
-    Zig.store (α := BitVec 64) 8 i5 p1
+    let _i6 ← Zig.store (α := BitVec 64) 8 i5 p1
     let i7 ← pure i2
     let i8 ← Zig.load (BitVec 16) 2 i7
     let i9 ← pure (Zig.addWrap i8 (1 : BitVec 16))
-    Zig.store (α := BitVec 16) 2 i7 i9
+    let _i10 ← Zig.store (α := BitVec 16) 2 i7 i9
     let i11 ← pure (i2)
     let i12 ← Zig.callM (sumPtr i11)
     pure (.ret i12)) : Zig.MM byPointerLocals byPointerExit).run' { (default : byPointerLocals) with t := s2 }
@@ -179,9 +179,9 @@ inductive byteAtExit where
 
 def byteAt (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 8) (p3 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p1
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) p2
+    let _i4 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i5 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p1
+    let _i6 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) p2
     let i7 ← pure (Zig.lt false p3 (12 : BitVec 64))
     match ← ((do
       if i7 then (do
@@ -214,8 +214,8 @@ def errPair (p0 : Bool) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
       else (do
         pure (.br2 none))) : Zig.MM errPairLocals errPairExit) with
     | .br2 v2 => (do
-      (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 2 (⟨some 1, 0⟩ : Zig.Ptr) v2)
-      Zig.store (α := BitVec 64) 8 (⟨some 1, 8⟩ : Zig.Ptr) p1
+      let _i6 ← (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 2 (⟨some 1, 0⟩ : Zig.Ptr) v2)
+      let _i7 ← Zig.store (α := BitVec 64) 8 (⟨some 1, 8⟩ : Zig.Ptr) p1
       match ← ((do
         let i9 ← (letI : Zig.Enc (Option (Zig.ErrName) × BitVec 64) := Zig.Enc.tupleCons 0 (Zig.optionalErrorEnc (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.load (Option (Zig.ErrName) × BitVec 64) 8 (⟨some 1, 0⟩ : Zig.Ptr))
         let i10 ← pure ((i9).1)
@@ -244,12 +244,12 @@ inductive fieldPtrExit where
 
 def fieldPtr (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 8)
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) (2 : BitVec 8)
+    let _i1 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 8)
+    let _i2 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) (2 : BitVec 8)
     let i4 ← Zig.load (BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr)
     let i5 ← pure (Zig.addWrap i4 (5 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) i5
+    let _i6 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) i5
     let i7 ← (letI : Zig.Enc (BitVec 8 × BitVec 32 × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleLast 12 4 8 (inferInstance : Zig.Enc (BitVec 8)))); Zig.load (BitVec 8 × BitVec 32 × BitVec 8) 4 (⟨some 0, 0⟩ : Zig.Ptr))
     let i8 ← pure ((i7).2.1)
     pure (.ret i8)) : Zig.MM fieldPtrLocals fieldPtrExit).run' (default : fieldPtrLocals)
@@ -266,16 +266,16 @@ inductive inArrayExit where
 
 def inArray (p0 : BitVec 16) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 2, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 64) 8 (⟨some 2, 8⟩ : Zig.Ptr) p1
+    let _i2 ← Zig.store (α := BitVec 16) 2 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.store (α := BitVec 64) 8 (⟨some 2, 8⟩ : Zig.Ptr) p1
     let i4 ← pure (Zig.addWrap p0 (1 : BitVec 16))
-    Zig.store (α := BitVec 16) 2 (⟨some 2, 16⟩ : Zig.Ptr) i4
+    let _i5 ← Zig.store (α := BitVec 16) 2 (⟨some 2, 16⟩ : Zig.Ptr) i4
     let i6 ← pure (Zig.addWrap p1 (1 : BitVec 64))
-    Zig.store (α := BitVec 64) 8 (⟨some 2, 24⟩ : Zig.Ptr) i6
+    let _i7 ← Zig.store (α := BitVec 64) 8 (⟨some 2, 24⟩ : Zig.Ptr) i6
     let i8 ← pure (Zig.addWrap p0 (2 : BitVec 16))
-    Zig.store (α := BitVec 16) 2 (⟨some 2, 32⟩ : Zig.Ptr) i8
+    let _i9 ← Zig.store (α := BitVec 16) 2 (⟨some 2, 32⟩ : Zig.Ptr) i8
     let i10 ← pure (Zig.addWrap p1 (2 : BitVec 64))
-    Zig.store (α := BitVec 64) 8 (⟨some 2, 40⟩ : Zig.Ptr) i10
+    let _i11 ← Zig.store (α := BitVec 64) 8 (⟨some 2, 40⟩ : Zig.Ptr) i10
     let i12 ← Zig.callM ((letI : Zig.Enc (BitVec 16 × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.load (BitVec 16 × BitVec 64) 8 ((⟨some 2, 0⟩ : Zig.Ptr).elem 16 (2 : BitVec 64))))
     let i13 ← pure ((i12).1)
     let i14 ← Zig.callM ((letI : Zig.Enc (BitVec 16 × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.load (BitVec 16 × BitVec 64) 8 ((⟨some 2, 0⟩ : Zig.Ptr).elem 16 (1 : BitVec 64))))
@@ -296,9 +296,9 @@ inductive inStructExit where
 
 def inStruct (p0 : BitVec 16) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 3, 8⟩ : Zig.Ptr) (7 : BitVec 8)
-    Zig.store (α := BitVec 16) 2 (⟨some 3, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 4⟩ : Zig.Ptr) p1
+    let _i2 ← Zig.store (α := BitVec 8) 1 (⟨some 3, 8⟩ : Zig.Ptr) (7 : BitVec 8)
+    let _i3 ← Zig.store (α := BitVec 16) 2 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i4 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 4⟩ : Zig.Ptr) p1
     let i5 ← Zig.load (Holder) 4 (⟨some 3, 0⟩ : Zig.Ptr)
     let i6 ← pure ((i5).pair)
     let i7 ← pure ((i6).2)
@@ -325,9 +325,9 @@ inductive nestedExit where
 
 def nested (p0 : BitVec 8) (p1 : BitVec 16) (p2 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 4, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 16) 2 (⟨some 4, 8⟩ : Zig.Ptr) p1
-    Zig.store (α := BitVec 64) 8 (⟨some 4, 16⟩ : Zig.Ptr) p2
+    let _i3 ← Zig.store (α := BitVec 8) 1 (⟨some 4, 0⟩ : Zig.Ptr) p0
+    let _i4 ← Zig.store (α := BitVec 16) 2 (⟨some 4, 8⟩ : Zig.Ptr) p1
+    let _i5 ← Zig.store (α := BitVec 64) 8 (⟨some 4, 16⟩ : Zig.Ptr) p2
     let i6 ← (letI : Zig.Enc (BitVec 8 × (BitVec 16 × BitVec 64)) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))))); Zig.load (BitVec 8 × (BitVec 16 × BitVec 64)) 8 (⟨some 4, 0⟩ : Zig.Ptr))
     let i7 ← pure ((i6).1)
     let i8 ← Zig.load (BitVec 16) 2 (⟨some 4, 8⟩ : Zig.Ptr)
@@ -352,8 +352,8 @@ inductive optionalExit where
 def optional (p0 : BitVec 16) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let _i2 ← (letI : Zig.Enc (BitVec 16 × BitVec 64) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64))); Zig.optSetSome (BitVec 16 × BitVec 64) (⟨some 5, 0⟩ : Zig.Ptr))
-    Zig.store (α := BitVec 16) 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 64) 8 (⟨some 5, 8⟩ : Zig.Ptr) p1
+    let _i3 ← Zig.store (α := BitVec 16) 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 (⟨some 5, 8⟩ : Zig.Ptr) p1
     match ← ((do
       let i6 ← (letI : Zig.Enc (Option (BitVec 16 × BitVec 64)) := Zig.Enc.optionWith (Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 16)) (Zig.Enc.tupleLast 16 8 8 (inferInstance : Zig.Enc (BitVec 64)))); Zig.load (Option (BitVec 16 × BitVec 64)) 8 (⟨some 5, 0⟩ : Zig.Ptr))
       let i7 ← pure ((i6).isSome)
@@ -384,8 +384,8 @@ inductive sliceFieldExit where
 
 def sliceField (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 6, 0⟩ : Zig.Ptr) (1 : BitVec 8)
-    Zig.store (α := Zig.Slice) 8 (⟨some 6, 8⟩ : Zig.Ptr) (⟨(⟨some 7, 0⟩ : Zig.Ptr), (4 : BitVec 64)⟩ : Zig.Slice)
+    let _i1 ← Zig.store (α := BitVec 8) 1 (⟨some 6, 0⟩ : Zig.Ptr) (1 : BitVec 8)
+    let _i2 ← Zig.store (α := Zig.Slice) 8 (⟨some 6, 8⟩ : Zig.Ptr) (⟨(⟨some 7, 0⟩ : Zig.Ptr), (4 : BitVec 64)⟩ : Zig.Slice)
     let i3 ← (letI : Zig.Enc (BitVec 8 × Zig.Slice) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (inferInstance : Zig.Enc (Zig.Slice))); Zig.load (BitVec 8 × Zig.Slice) 8 (⟨some 6, 0⟩ : Zig.Ptr))
     let i4 ← pure ((i3).2)
     let i5 ← pure i4.len
@@ -416,9 +416,9 @@ inductive storeLoadExit where
 
 def storeLoad (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p1
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) p2
+    let _i3 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i4 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 4⟩ : Zig.Ptr) p1
+    let _i5 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 8⟩ : Zig.Ptr) p2
     let i6 ← (letI : Zig.Enc (BitVec 8 × BitVec 32 × BitVec 8) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleCons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.tupleLast 12 4 8 (inferInstance : Zig.Enc (BitVec 8)))); Zig.load (BitVec 8 × BitVec 32 × BitVec 8) 4 (⟨some 0, 0⟩ : Zig.Ptr))
     let i7 ← pure ((i6).2.1)
     let i8 ← pure ((i6).1)
@@ -442,13 +442,13 @@ inductive unionPayloadExit where
 
 def unionPayload (p0 : BitVec 16) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    Zig.store (α := UTag) 1 ((⟨some 8, 0⟩ : Zig.Ptr).add 16) UTag.pair
+    let _i2 ← Zig.store (α := UTag) 1 ((⟨some 8, 0⟩ : Zig.Ptr).add 16) UTag.pair
     let i3 ← pure (⟨some 8, 0⟩ : Zig.Ptr)
     let i4 ← pure i3
     let i5 ← pure (some p0)
-    Zig.store (α := Option (BitVec 16)) 2 i4 i5
+    let _i6 ← Zig.store (α := Option (BitVec 16)) 2 i4 i5
     let i7 ← Zig.callM (Zig.ptrProject i3 (·.add 8))
-    Zig.store (α := BitVec 64) 8 i7 p1
+    let _i8 ← Zig.store (α := BitVec 64) 8 i7 p1
     let i9 ← Zig.load (U) 8 (⟨some 8, 0⟩ : Zig.Ptr)
     let i10 ← pure (U.tag i9)
     match i10 with

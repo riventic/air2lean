@@ -204,7 +204,7 @@ inductive allowzeroStoreLoadExit where
 
 def allowzeroStoreLoad (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
   let e ← ((do
-    (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 p0 p1)
+    let _i2 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 p0 p1)
     let i3 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 p0)
     pure (.ret i3)) : Zig.MM allowzeroStoreLoadLocals allowzeroStoreLoadExit).run' (default : allowzeroStoreLoadLocals)
   match e with
@@ -290,9 +290,9 @@ inductive boxSetExit where
 
 def boxSet (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BoxTag) 1 (p0.add 8) BoxTag.ptr
+    let _i2 ← Zig.store (α := BoxTag) 1 (p0.add 8) BoxTag.ptr
     let i3 ← pure p0
-    (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i3 p1)
+    let _i4 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i3 p1)
     pure .ret) : Zig.MM boxSetLocals boxSetExit).run' (default : boxSetLocals)
   match e with
   | .ret => pure ()
@@ -498,7 +498,7 @@ inductive errStoreExit where
 def errStore (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure ((.ok p1) : Except Zig.ErrName (Zig.Ptr))
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) (Zig.nullablePtrEnc); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 i2)
+    let _i3 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) (Zig.nullablePtrEnc); Zig.store (α := Except Zig.ErrName (Zig.Ptr)) 8 p0 i2)
     match ← ((do
       let i5 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Ptr)) := Zig.errorUnionEnc (⟨#["Bad"], by decide, by decide⟩ : Zig.ErrorDomain) (Zig.nullablePtrEnc); Zig.load (Except Zig.ErrName (Zig.Ptr)) 8 p0)
       let i6 ← pure (Zig.isNonErr i5)
@@ -565,7 +565,7 @@ def memcpyAz (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
         else (do
           throw .panic)) : Zig.MM memcpyAzLocals memcpyAzExit) with
       | .br17 => (do
-        Zig.callM (Zig.memcpy 1 1 1 p0.ptr i10 p0.len p1.len)
+        let _i22 ← Zig.callM (Zig.memcpy 1 1 1 p0.ptr i10 p0.len p1.len)
         pure .ret)
       | e => pure e)
     | e => pure e) : Zig.MM memcpyAzLocals memcpyAzExit).run' (default : memcpyAzLocals)
@@ -584,7 +584,7 @@ inductive memsetAzExit where
 def memsetAz (p0 : Zig.Slice) (p1 : BitVec 8) : Zig.MemM (Unit) := do
   let e ← ((do
     let _i2 ← pure p0.len
-    Zig.callM (Zig.memset (α := BitVec 8) 1 p0.ptr p0.len (some p1))
+    let _i3 ← Zig.callM (Zig.memset (α := BitVec 8) 1 p0.ptr p0.len (some p1))
     pure .ret) : Zig.MM memsetAzLocals memsetAzExit).run' (default : memsetAzLocals)
   match e with
   | .ret => pure ()
@@ -611,7 +611,7 @@ def memsetC (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 8) : Zig.MemM (Unit) :=
       let i10 ← pure p0
       let i11 ← Zig.callM (Zig.ptrNonnull i10 >>= fun _ => pure (⟨i10, i3⟩ : Zig.Slice))
       let _i12 ← pure i11.len
-      Zig.callM (Zig.memset (α := BitVec 8) 1 i11.ptr i11.len (some p2))
+      let _i13 ← Zig.callM (Zig.memset (α := BitVec 8) 1 i11.ptr i11.len (some p2))
       pure .ret)
     | e => pure e) : Zig.MM memsetCLocals memsetCExit).run' (default : memsetCLocals)
   match e with
@@ -712,9 +712,9 @@ inductive nodeRoundTripExit where
 def nodeRoundTrip (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i2 ← pure p0
-    (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i2 Zig.Ptr.null)
+    let _i3 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 i2 Zig.Ptr.null)
     let i4 ← Zig.callM (Zig.ptrProject p0 (·.add 8))
-    Zig.store (α := BitVec 8) 8 i4 p1
+    let _i5 ← Zig.store (α := BitVec 8) 8 i4 p1
     let i6 ← Zig.load (Node) 8 p0
     match ← ((do
       let i8 ← pure ((i6).next)
@@ -856,7 +856,7 @@ inductive optStoreLoadExit where
 
 def optStoreLoad (p0 : Zig.Ptr) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Zig.Ptr)) := do
   let e ← ((do
-    (letI : Zig.Enc (Option (Zig.Ptr)) := Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.store (α := Option (Zig.Ptr)) 8 p0 p1)
+    let _i2 ← (letI : Zig.Enc (Option (Zig.Ptr)) := Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.store (α := Option (Zig.Ptr)) 8 p0 p1)
     let i3 ← (letI : Zig.Enc (Option (Zig.Ptr)) := Zig.Enc.optionWith (Zig.nullablePtrEnc); Zig.load (Option (Zig.Ptr)) 8 p0)
     pure (.ret i3)) : Zig.MM optStoreLoadLocals optStoreLoadExit).run' (default : optStoreLoadLocals)
   match e with
@@ -914,8 +914,8 @@ inductive pairMakeExit where
 
 def pairMake (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr × BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with fst := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with snd := (1 : BitVec 8) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with fst := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with snd := (1 : BitVec 8) } })
     pure (.ret (← get).local1)) : Zig.MM pairMakeLocals pairMakeExit).run' (default : pairMakeLocals)
   match e with
   | .ret v => pure v
@@ -1042,7 +1042,7 @@ inductive storeLoadExit where
 
 def storeLoad (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
   let e ← ((do
-    (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 p0 p1)
+    let _i2 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.store (α := Zig.Ptr) 8 p0 p1)
     let i3 ← (letI : Zig.Enc (Zig.Ptr) := Zig.nullablePtrEnc; Zig.load (Zig.Ptr) 8 p0)
     pure (.ret i3)) : Zig.MM storeLoadLocals storeLoadExit).run' (default : storeLoadLocals)
   match e with

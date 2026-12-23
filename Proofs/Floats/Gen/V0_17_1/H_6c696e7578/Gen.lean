@@ -91,20 +91,20 @@ def dot.loop15 (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) (i6 : BitVec 64) : 
       let i24 ← pure ((← get).s)
       let i25 ← pure (Zig.Float.mul i22 i23)
       let i26 ← pure (Zig.Float.add i24 i25)
-      modify (fun s => { s with s := i26 })
+      let _i27 ← modify (fun s => { s with s := i26 })
       pure .br17)
     else (do
       pure .br14)) : Zig.M dotLocals dotExit) with
   | .br17 => (do
     let i30 ← Zig.add false i16 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i30 })
+    let _i31 ← modify (fun s => { s with local4 := i30 })
     pure .rep15)
   | e => pure e
 
 def dot (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) : Zig.Result (Zig.F64) := do
   let e ← ((do
-    modify (fun s => { s with s := (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with s := (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← pure (Zig.len p0)
     let i7 ← pure (Zig.len p1)
     let i8 ← pure (i6 == i7)
@@ -159,20 +159,20 @@ def fitness.loop17 (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) (p2 : Zig.F64) 
       let i30 ← pure (Zig.Float.mul p3 i29)
       let i31 ← pure (Zig.Float.sub i28 i30)
       let i32 ← pure (Zig.Float.add i27 i31)
-      modify (fun s => { s with s := i32 })
+      let _i33 ← modify (fun s => { s with s := i32 })
       pure .br19)
     else (do
       pure .br16)) : Zig.M fitnessLocals fitnessExit) with
   | .br19 => (do
     let i36 ← Zig.add false i18 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local6 := i36 })
+    let _i37 ← modify (fun s => { s with local6 := i36 })
     pure .rep17)
   | e => pure e
 
 def fitness (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) (p2 : Zig.F64) (p3 : Zig.F64) : Zig.Result (Zig.F64) := do
   let e ← ((do
-    modify (fun s => { s with s := (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) })
-    modify (fun s => { s with local6 := (0 : BitVec 64) })
+    let _i5 ← modify (fun s => { s with s := (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64) })
+    let _i7 ← modify (fun s => { s with local6 := (0 : BitVec 64) })
     let i8 ← pure (Zig.len p0)
     let i9 ← pure (Zig.len p1)
     let i10 ← pure (i8 == i9)

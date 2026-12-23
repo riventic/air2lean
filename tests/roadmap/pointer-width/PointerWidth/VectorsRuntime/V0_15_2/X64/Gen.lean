@@ -23,7 +23,7 @@ def boolAt (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i1 ← pure (← get).v
     let i2 ← pure i1
-    Zig.store (α := Zig.Vec (Bool) 8) 1 i2 ((⟨#v[false, false, false, false, false, false, false, false]⟩) : Zig.Vec (Bool) 8)
+    let _i3 ← Zig.store (α := Zig.Vec (Bool) 8) 1 i2 ((⟨#v[false, false, false, false, false, false, false, false]⟩) : Zig.Vec (Bool) 8)
     let i4 ← pure i1
     let i5 ← pure (Zig.lt false p0 (8 : BitVec 64))
     match ← ((do
@@ -32,7 +32,7 @@ def boolAt (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
       else (do
         throw .outOfBounds)) : Zig.MM boolAtLocals boolAtExit) with
     | .br6 => (do
-      Zig.storeLaneAt (α := Bool) 8 1 1 i4 p0 true
+      let _i11 ← Zig.storeLaneAt (α := Bool) 8 1 1 i4 p0 true
       let i12 ← pure (i1)
       let i13 ← Zig.callM (Zig.load (BitVec 8) 1 (i12.elem 1 (0 : BitVec 64)))
       pure (.ret i13))
@@ -57,7 +57,7 @@ def u9At (p0 : BitVec 64) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (← get).v
     let i3 ← pure i2
-    Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i3 ((⟨#v[(257 : BitVec 9), (257 : BitVec 9), (257 : BitVec 9)]⟩) : Zig.Vec (BitVec 9) 3)
+    let _i4 ← Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i3 ((⟨#v[(257 : BitVec 9), (257 : BitVec 9), (257 : BitVec 9)]⟩) : Zig.Vec (BitVec 9) 3)
     let i5 ← pure i2
     let i6 ← pure (Zig.lt false p0 (3 : BitVec 64))
     match ← ((do
@@ -67,7 +67,7 @@ def u9At (p0 : BitVec 64) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
         throw .outOfBounds)) : Zig.MM u9AtLocals u9AtExit) with
     | .br7 => (do
       let i12 ← pure (Zig.trunc 9 p1)
-      Zig.storeLaneAt (α := BitVec 9) 3 4 4 i5 p0 i12
+      let _i13 ← Zig.storeLaneAt (α := BitVec 9) 3 4 4 i5 p0 i12
       let i14 ← pure (i2)
       let i15 ← Zig.callM (Zig.load (BitVec 8) 1 (i14.elem 1 (0 : BitVec 64)))
       let i16 ← Zig.intCast false false 32 i15 (safe := false)

@@ -20,19 +20,19 @@ inductive swap_prevExit where
 
 def swap_prev (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with p := p0 })
+    let _i2 ← modify (fun s => { s with p := p0 })
     let i4 ← pure ((← get).p)
     let i5 ← Zig.callM (Zig.load (BitVec 32) 4 (i4.elemSigned 4 (18446744073709551615 : BitVec 64)))
-    modify (fun s => { s with t := i5 })
+    let _i6 ← modify (fun s => { s with t := i5 })
     let i7 ← pure ((← get).p)
     let i8 ← Zig.callM (Zig.ptrProjectNonnull i7 (·.elemSigned 4 (18446744073709551615 : BitVec 64)))
     let i9 ← pure ((← get).p)
     let i10 ← Zig.callM (Zig.load (BitVec 32) 4 (i9.elem 4 (0 : BitVec 64)))
-    Zig.store (α := BitVec 32) 4 i8 i10
+    let _i11 ← Zig.store (α := BitVec 32) 4 i8 i10
     let i12 ← pure ((← get).p)
     let i13 ← pure i12
     let i14 ← pure ((← get).t)
-    Zig.store (α := BitVec 32) 4 i13 i14
+    let _i15 ← Zig.store (α := BitVec 32) 4 i13 i14
     pure .ret) : Zig.MM swap_prevLocals swap_prevExit).run' (default : swap_prevLocals)
   match e with
   | .ret => pure ()
@@ -99,7 +99,7 @@ def sort.loop27  : Zig.MM sortLocals sortExit := do
         let _i51 ← Zig.callM (swap_prev i50)
         let i52 ← pure ((← get).p)
         let i53 ← Zig.callM (Zig.ptrProject i52 (·.elemSub 4 (1 : BitVec 64)))
-        modify (fun s => { s with p := i53 })
+        let _i54 ← modify (fun s => { s with p := i53 })
         pure .br28)
       else (do
         pure .br26))
@@ -123,7 +123,7 @@ def sort.loop10  : Zig.MM sortLocals sortExit := do
         let i22 ← Zig.intCast true true 64 i21
         let i23 ← pure (i22)
         let i24 ← Zig.callM (Zig.ptrProject i20 (·.elemSigned 4 i23))
-        modify (fun s => { s with p := i24 })
+        let _i25 ← modify (fun s => { s with p := i24 })
         match ← ((do
           Zig.loop (sort.loop27 ) sort.again27) : Zig.MM sortLocals sortExit) with
         | .br26 => (do
@@ -132,7 +132,7 @@ def sort.loop10  : Zig.MM sortLocals sortExit := do
       | .br18 => (do
         let i59 ← pure ((← get).i)
         let i60 ← Zig.add true i59 (1 : BitVec 32)
-        modify (fun s => { s with i := i60 })
+        let _i61 ← modify (fun s => { s with i := i60 })
         pure .br11)
       | e => pure e)
     else (do
@@ -143,10 +143,10 @@ def sort.loop10  : Zig.MM sortLocals sortExit := do
 
 def sort (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with v := p0 })
-    modify (fun s => { s with n := p1 })
+    let _i3 ← modify (fun s => { s with v := p0 })
+    let _i5 ← modify (fun s => { s with n := p1 })
     match ← ((do
-      modify (fun s => { s with i := (1 : BitVec 32) })
+      let _i8 ← modify (fun s => { s with i := (1 : BitVec 32) })
       match ← ((do
         Zig.loop (sort.loop10 ) sort.again10) : Zig.MM sortLocals sortExit) with
       | .br9 => (do
@@ -172,8 +172,8 @@ inductive spanExit where
 
 def span (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with p := p0 })
-    modify (fun s => { s with q := p1 })
+    let _i3 ← modify (fun s => { s with p := p0 })
+    let _i5 ← modify (fun s => { s with q := p1 })
     let i6 ← pure ((← get).q)
     let i7 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i6)))
     let i8 ← pure ((← get).p)
@@ -207,8 +207,8 @@ inductive item_atExit where
 
 def item_at (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with p := p0 })
-    modify (fun s => { s with d := p1 })
+    let _i3 ← modify (fun s => { s with p := p0 })
+    let _i5 ← modify (fun s => { s with d := p1 })
     let i6 ← pure ((← get).d)
     let i7 ← Zig.intCast true true 64 i6
     let i8 ← pure (i7)
@@ -264,10 +264,10 @@ def entry.loop70  : Zig.MM entryLocals entryExit := do
       let i80 ← pure ((← get).d)
       let i81 ← Zig.callM (item_at i79 i80)
       let i82 ← pure (Zig.addWrap i77 i81)
-      modify (fun s => { s with r := i82 })
+      let _i83 ← modify (fun s => { s with r := i82 })
       let i84 ← pure ((← get).d)
       let i85 ← Zig.add true i84 (1 : BitVec 64)
-      modify (fun s => { s with d := i85 })
+      let _i86 ← modify (fun s => { s with d := i85 })
       pure .br71)
     else (do
       pure .br69)) : Zig.MM entryLocals entryExit) with
@@ -301,10 +301,10 @@ def entry.loop12 (i6 : Zig.Ptr) : Zig.MM entryLocals entryExit := do
         let i33 ← pure ((← get).b)
         let i34 ← pure (Zig.addWrap i32 i33)
         let i35 ← Zig.rem false i34 (101 : BitVec 32)
-        Zig.store (α := BitVec 32) 4 i27 i35
+        let _i36 ← Zig.store (α := BitVec 32) 4 i27 i35
         let i37 ← pure ((← get).i)
         let i38 ← Zig.add true i37 (1 : BitVec 32)
-        modify (fun s => { s with i := i38 })
+        let _i39 ← modify (fun s => { s with i := i38 })
         pure .br13)
       | e => pure e)
     else (do
@@ -316,12 +316,12 @@ def entry.loop12 (i6 : Zig.Ptr) : Zig.MM entryLocals entryExit := do
 def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s6 ← Zig.allocStack 24 4
   let e ← ((do
-    modify (fun s => { s with a := p0 })
-    modify (fun s => { s with b := p1 })
+    let _i3 ← modify (fun s => { s with a := p0 })
+    let _i5 ← modify (fun s => { s with b := p1 })
     let i6 ← pure (← get).v
-    Zig.storeUndef (Vector (BitVec 32) 6) 4 i6
+    let _i7 ← Zig.storeUndef (Vector (BitVec 32) 6) 4 i6
     match ← ((do
-      modify (fun s => { s with i := (0 : BitVec 32) })
+      let _i10 ← modify (fun s => { s with i := (0 : BitVec 32) })
       match ← ((do
         Zig.loop (entry.loop12 i6) entry.again12) : Zig.MM entryLocals entryExit) with
       | .br11 => (do
@@ -332,7 +332,7 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       let _i45 ← Zig.callM (sort i44 (6 : BitVec 32))
       let i47 ← pure (i6)
       let i48 ← Zig.callM (Zig.ptrProject i47 (·.elem 4 (6 : BitVec 64)))
-      modify (fun s => { s with «end» := i48 })
+      let _i49 ← modify (fun s => { s with «end» := i48 })
       let i51 ← pure ((← get).«end»)
       let i52 ← pure (i51)
       let i53 ← pure (i6)
@@ -347,9 +347,9 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       let i62 ← pure (Zig.trunc 32 i61)
       let i63 ← pure (i62)
       let i64 ← pure (Zig.addWrap i57 i63)
-      modify (fun s => { s with r := i64 })
+      let _i65 ← modify (fun s => { s with r := i64 })
       match ← ((do
-        modify (fun s => { s with d := (-(6 : BitVec 64)) })
+        let _i68 ← modify (fun s => { s with d := (-(6 : BitVec 64)) })
         match ← ((do
           Zig.loop (entry.loop70 ) entry.again70) : Zig.MM entryLocals entryExit) with
         | .br69 => (do

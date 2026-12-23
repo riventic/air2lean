@@ -48,7 +48,7 @@ inductive writeSlotExit where
 
 def writeSlot (p0 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
     pure .ret) : Zig.MM writeSlotLocals writeSlotExit).run' (default : writeSlotLocals)
   match e with
   | .ret => pure ()
@@ -136,7 +136,7 @@ def joinByShared (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
         let _i8 ← Zig.callRC (Zig.unwrapErr i3)
         pure (.ret (0 : BitVec 32)))) : Zig.CM Tgt joinBySharedLocals joinBySharedExit) with
     | .br1 v1 => (do
-      Zig.store (α := Zig.ThreadId) 8 (⟨some 1, 0⟩ : Zig.Ptr) v1
+      let _i10 ← Zig.store (α := Zig.ThreadId) 8 (⟨some 1, 0⟩ : Zig.Ptr) v1
       match ← ((do
         let i12 ← pure (p0)
         let i13 ← Zig.spawnC (Tgt.joinShared i12)

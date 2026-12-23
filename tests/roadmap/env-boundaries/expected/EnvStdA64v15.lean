@@ -496,7 +496,7 @@ def fs_File_readAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_readA
               | .br38 => (do
                 let i44 ← pure ((← get).index)
                 let i45 ← Zig.add false i44 v34
-                modify (fun s => { s with index := i45 })
+                let _i46 ← modify (fun s => { s with index := i45 })
                 pure .br13)
               | e => pure e))
           | e => pure e)
@@ -512,7 +512,7 @@ def fs_File_readAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_readA
 
 def fs_File_readAll (p0 : fs_File) (p1 : Zig.Slice) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
-    modify (fun s => { s with index := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with index := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fs_File_readAll.loop5 p0 p1) fs_File_readAll.again5) : Zig.MM fs_File_readAllLocals fs_File_readAllExit) with
     | .br4 => (do
@@ -707,7 +707,7 @@ def fs_File_writeAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_writ
             pure (.ret i36))
           | .ok v34 => (do
             let i38 ← Zig.add false i13 v34
-            modify (fun s => { s with index := i38 })
+            let _i39 ← modify (fun s => { s with index := i38 })
             pure .br6))
         | e => pure e)
       | e => pure e)
@@ -719,7 +719,7 @@ def fs_File_writeAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_writ
 
 def fs_File_writeAll (p0 : fs_File) (p1 : Zig.Slice) : Zig.MemM (Except Zig.ErrName (Unit)) := do
   let e ← ((do
-    modify (fun s => { s with index := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with index := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fs_File_writeAll.loop5 p0 p1) fs_File_writeAll.again5) : Zig.MM fs_File_writeAllLocals fs_File_writeAllExit) with
     | .br4 => (do

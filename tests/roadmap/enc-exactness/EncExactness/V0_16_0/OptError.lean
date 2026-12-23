@@ -45,7 +45,7 @@ inductive storeOptExit where
 def storeOpt (p0 : Zig.Ptr) (p1 : Zig.ErrName) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure (some p1)
-    (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 1 p0 i2)
+    let _i3 ← (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 1 p0 i2)
     pure .ret) : Zig.MM storeOptLocals storeOptExit).run' (default : storeOptLocals)
   match e with
   | .ret => pure ()
@@ -60,7 +60,7 @@ inductive storeErrExit where
 
 def storeErr (p0 : Zig.Ptr) (p1 : Zig.ErrName) : Zig.MemM (Unit) := do
   let e ← ((do
-    (letI : Zig.Enc (Zig.ErrName) := Zig.errorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Zig.ErrName) 1 p0 p1)
+    let _i2 ← (letI : Zig.Enc (Zig.ErrName) := Zig.errorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Zig.ErrName) 1 p0 p1)
     pure .ret) : Zig.MM storeErrLocals storeErrExit).run' (default : storeErrLocals)
   match e with
   | .ret => pure ()
@@ -98,9 +98,9 @@ def sameOptAndErr (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
   let s3 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).o
-    (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 1 i1 none)
+    let _i2 ← (letI : Zig.Enc (Option (Zig.ErrName)) := Zig.optionalErrorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Option (Zig.ErrName)) 1 i1 none)
     let i3 ← pure (← get).x
-    (letI : Zig.Enc (Zig.ErrName) := Zig.errorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Zig.ErrName) 1 i3 "E0")
+    let _i4 ← (letI : Zig.Enc (Zig.ErrName) := Zig.errorEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain); Zig.store (α := Zig.ErrName) 1 i3 "E0")
     let _i5 ← Zig.callM (storeOpt i1 p0)
     let _i6 ← Zig.callM (storeErr i3 p0)
     match ← ((do
@@ -134,7 +134,7 @@ inductive unionRoundTripExit where
 def unionRoundTrip (p0 : Zig.Ptr) (p1 : Zig.ErrName) : Zig.MemM (Bool) := do
   let e ← ((do
     let i2 ← pure ((.error p1) : Except Zig.ErrName (Unit))
-    (letI : Zig.Enc (Except Zig.ErrName (Unit)) := Zig.errorUnionEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Unit))); Zig.store (α := Except Zig.ErrName (Unit)) 1 p0 i2)
+    let _i3 ← (letI : Zig.Enc (Except Zig.ErrName (Unit)) := Zig.errorUnionEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Unit))); Zig.store (α := Except Zig.ErrName (Unit)) 1 p0 i2)
     let i4 ← (letI : Zig.Enc (Except Zig.ErrName (Unit)) := Zig.errorUnionEncW 6 (⟨#["E0", "E1", "E10", "E11", "E12", "E13", "E14", "E15", "E16", "E17", "E18", "E19", "E2", "E20", "E21", "E22", "E23", "E24", "E25", "E26", "E27", "E28", "E29", "E3", "E30", "E31", "E32", "E33", "E34", "E35", "E36", "E37", "E38", "E39", "E4", "E5", "E6", "E7", "E8", "E9"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Unit))); Zig.load (Except Zig.ErrName (Unit)) 1 p0)
     let i5 ← pure (Zig.isNonErr i4)
     if i5 then (do

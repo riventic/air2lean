@@ -71,7 +71,7 @@ def awaitError (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
     let i2 ← pure (← get).f
     let i3 ← pure (p1)
     let i4 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Zero"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.asyncWithPolicyC (α := Except Zig.ErrName (BitVec 32)) .available (fun futureSlot => Tgt.checked_future futureSlot i3) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (checked a)))) i3))
-    (letI : Zig.Enc (Zig.Future (Except Zig.ErrName (BitVec 32))) := @Zig.Future.instEnc (Except Zig.ErrName (BitVec 32)) (Zig.errorUnionEnc (⟨#["Zero"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32)))); Zig.store (α := Zig.Future (Except Zig.ErrName (BitVec 32))) 8 i2 i4)
+    let _i5 ← (letI : Zig.Enc (Zig.Future (Except Zig.ErrName (BitVec 32))) := @Zig.Future.instEnc (Except Zig.ErrName (BitVec 32)) (Zig.errorUnionEnc (⟨#["Zero"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32)))); Zig.store (α := Zig.Future (Except Zig.ErrName (BitVec 32))) 8 i2 i4)
     let i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Zero"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.awaitC (α := Except Zig.ErrName (BitVec 32)) p0 i2)
     pure (.ret i6)) : Zig.CM Tgt awaitErrorLocals awaitErrorExit).run' { (default : awaitErrorLocals) with f := s2 }
   Zig.free s2
@@ -88,7 +88,7 @@ inductive fillExit where
 
 def fill (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 p0 p1
+    let _i2 ← Zig.store (α := BitVec 32) 4 p0 p1
     pure .ret) : Zig.MM fillLocals fillExit).run' (default : fillLocals)
   match e with
   | .ret => pure ()
@@ -109,11 +109,11 @@ def awaitOwned (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let s4 ← Zig.allocStack 8 8
   let e ← ((do
     let i2 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).f
     let i5 ← pure (i2, p1)
     let i6 ← Zig.asyncWithPolicyC (α := Unit) .available (fun futureSlot => Tgt.fill_future futureSlot i5) ((fun a => (do let (capture0, capture1) := a; Zig.ConcM.liftMem (fill capture0 capture1))) i5)
-    Zig.store (α := Zig.Future (Unit)) 8 i4 i6
+    let _i7 ← Zig.store (α := Zig.Future (Unit)) 8 i4 i6
     let _i8 ← Zig.awaitC (α := Unit) p0 i4
     let i9 ← Zig.load (BitVec 32) 4 i2
     pure (.ret i9)) : Zig.CM Tgt awaitOwnedLocals awaitOwnedExit).run' { (default : awaitOwnedLocals) with out := s2, f := s4 }
@@ -155,11 +155,11 @@ def awaitPair (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (B
     let i3 ← pure (← get).first
     let i4 ← pure (p1)
     let i5 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i4) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i4)
-    Zig.store (α := Zig.Future (BitVec 32)) 8 i3 i5
+    let _i6 ← Zig.store (α := Zig.Future (BitVec 32)) 8 i3 i5
     let i7 ← pure (← get).second
     let i8 ← pure (p2)
     let i9 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i8) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i8)
-    Zig.store (α := Zig.Future (BitVec 32)) 8 i7 i9
+    let _i10 ← Zig.store (α := Zig.Future (BitVec 32)) 8 i7 i9
     let i11 ← Zig.awaitC (α := BitVec 32) p0 i3
     let i12 ← Zig.awaitC (α := BitVec 32) p0 i7
     let i13 ← pure (Zig.subWrap i11 i12)
@@ -185,7 +185,7 @@ def awaitTwice (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
     let i2 ← pure (← get).f
     let i3 ← pure (p1)
     let i4 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i3) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i3)
-    Zig.store (α := Zig.Future (BitVec 32)) 8 i2 i4
+    let _i5 ← Zig.store (α := Zig.Future (BitVec 32)) 8 i2 i4
     let i6 ← Zig.awaitC (α := BitVec 32) p0 i2
     let i7 ← Zig.awaitC (α := BitVec 32) p0 i2
     let i8 ← pure (Zig.addWrap i6 i7)
@@ -210,7 +210,7 @@ def awaitValue (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
     let i2 ← pure (← get).f
     let i3 ← pure (p1)
     let i4 ← Zig.asyncWithPolicyC (α := BitVec 32) .available (fun futureSlot => Tgt.square_future futureSlot i3) ((fun a => (do Zig.ConcM.liftMem (StateT.lift (square a)))) i3)
-    Zig.store (α := Zig.Future (BitVec 32)) 8 i2 i4
+    let _i5 ← Zig.store (α := Zig.Future (BitVec 32)) 8 i2 i4
     let i6 ← Zig.awaitC (α := BitVec 32) p0 i2
     pure (.ret i6)) : Zig.CM Tgt awaitValueLocals awaitValueExit).run' { (default : awaitValueLocals) with f := s2 }
   Zig.free s2
@@ -257,7 +257,7 @@ def cancelValue (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNa
     let i2 ← pure (← get).f
     let i3 ← pure (p0, p1)
     let i4 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Canceled"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.asyncWithPolicyC (α := Except Zig.ErrName (BitVec 32)) .available (fun futureSlot => Tgt.cancellable_future futureSlot i3) ((fun a => (do let (capture0, capture1) := a; cancellable capture0 capture1)) i3))
-    (letI : Zig.Enc (Zig.Future (Except Zig.ErrName (BitVec 32))) := @Zig.Future.instEnc (Except Zig.ErrName (BitVec 32)) (Zig.errorUnionEnc (⟨#["Canceled"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32)))); Zig.store (α := Zig.Future (Except Zig.ErrName (BitVec 32))) 8 i2 i4)
+    let _i5 ← (letI : Zig.Enc (Zig.Future (Except Zig.ErrName (BitVec 32))) := @Zig.Future.instEnc (Except Zig.ErrName (BitVec 32)) (Zig.errorUnionEnc (⟨#["Canceled"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32)))); Zig.store (α := Zig.Future (Except Zig.ErrName (BitVec 32))) 8 i2 i4)
     let i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Canceled"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.cancelC (α := Except Zig.ErrName (BitVec 32)) p0 i2)
     pure (.ret i6)) : Zig.CM Tgt cancelValueLocals cancelValueExit).run' { (default : cancelValueLocals) with f := s2 }
   Zig.free s2

@@ -52,9 +52,9 @@ inductive Ring_initExit where
 
 def Ring_init (p0 : Zig.Slice) : Zig.MemM (Ring) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with items := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with head := (0 : BitVec 64) } })
-    modify (fun s => { s with local1 := { s.local1 with len := (0 : BitVec 64) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with items := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with head := (0 : BitVec 64) } })
+    let _i7 ← modify (fun s => { s with local1 := { s.local1 with len := (0 : BitVec 64) } })
     pure (.ret (← get).local1)) : Zig.MM Ring_initLocals Ring_initExit).run' (default : Ring_initLocals)
   match e with
   | .ret v => pure v
@@ -111,11 +111,11 @@ def Ring_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 32)) := do
           else (do
             pure (.br25 i23))) : Zig.MM Ring_popLocals Ring_popExit) with
         | .br25 v25 => (do
-          Zig.store (α := BitVec 64) 8 i24 v25
+          let _i35 ← Zig.store (α := BitVec 64) 8 i24 v25
           let i36 ← Zig.callM (Zig.ptrProject p0 (·.add 24))
           let i37 ← Zig.load (BitVec 64) 8 i36
           let i38 ← Zig.sub false i37 (1 : BitVec 64)
-          Zig.store (α := BitVec 64) 8 i36 i38
+          let _i39 ← Zig.store (α := BitVec 64) 8 i36 i38
           let i40 ← pure (some i20)
           pure (.ret i40))
         | e => pure e)
@@ -185,11 +185,11 @@ def Ring_push (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Un
             throw .outOfBounds)) : Zig.MM Ring_pushLocals Ring_pushExit) with
         | .br38 => (do
           let i43 ← Zig.callM (Zig.checkIndex i35.len v17) >>= fun _ => Zig.callM (Zig.ptrProject i35.ptr (·.elem 4 v17))
-          Zig.store (α := BitVec 32) 4 i43 p1
+          let _i44 ← Zig.store (α := BitVec 32) 4 i43 p1
           let i45 ← Zig.callM (Zig.ptrProject p0 (·.add 24))
           let i46 ← Zig.load (BitVec 64) 8 i45
           let i47 ← Zig.add false i46 (1 : BitVec 64)
-          Zig.store (α := BitVec 64) 8 i45 i47
+          let _i48 ← Zig.store (α := BitVec 64) 8 i45 i47
           pure (.ret (.ok () : Except Zig.ErrName (Unit))))
         | e => pure e)
       | e => pure e)
@@ -225,8 +225,8 @@ inductive Shift_initExit where
 
 def Shift_init (p0 : Zig.Slice) : Zig.MemM (Shift) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with items := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with len := (0 : BitVec 64) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with items := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with len := (0 : BitVec 64) } })
     pure (.ret (← get).local1)) : Zig.MM Shift_initLocals Shift_initExit).run' (default : Shift_initLocals)
   match e with
   | .ret v => pure v
@@ -286,10 +286,10 @@ def Shift_pop.loop22 (p0 : Zig.Ptr) : Zig.MM Shift_popLocals Shift_popExit := do
             throw .outOfBounds)) : Zig.MM Shift_popLocals Shift_popExit) with
         | .br48 => (do
           let i53 ← Zig.callM (Zig.checkIndex i45.len i44 >>= fun _ => Zig.load (BitVec 16) 2 (i45.ptr.elem 2 i44))
-          Zig.store (α := BitVec 16) 2 i42 i53
+          let _i54 ← Zig.store (α := BitVec 16) 2 i42 i53
           let i55 ← pure ((← get).i)
           let i56 ← Zig.add false i55 (1 : BitVec 64)
-          modify (fun s => { s with i := i56 })
+          let _i57 ← modify (fun s => { s with i := i56 })
           pure .br23)
         | e => pure e)
       | e => pure e)
@@ -322,14 +322,14 @@ def Shift_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 16)) := do
           throw .outOfBounds)) : Zig.MM Shift_popLocals Shift_popExit) with
       | .br13 => (do
         let i18 ← Zig.callM (Zig.checkIndex i10.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 16) 2 (i10.ptr.elem 2 (0 : BitVec 64)))
-        modify (fun s => { s with i := (1 : BitVec 64) })
+        let _i20 ← modify (fun s => { s with i := (1 : BitVec 64) })
         match ← ((do
           Zig.loop (Shift_pop.loop22 p0) Shift_pop.again22) : Zig.MM Shift_popLocals Shift_popExit) with
         | .br21 => (do
           let i61 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
           let i62 ← Zig.load (BitVec 64) 8 i61
           let i63 ← Zig.sub false i62 (1 : BitVec 64)
-          Zig.store (α := BitVec 64) 8 i61 i63
+          let _i64 ← Zig.store (α := BitVec 64) 8 i61 i63
           let i65 ← pure (some i18)
           pure (.ret i65))
         | e => pure e)
@@ -378,11 +378,11 @@ def Shift_push (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (U
           throw .outOfBounds)) : Zig.MM Shift_pushLocals Shift_pushExit) with
       | .br20 => (do
         let i25 ← Zig.callM (Zig.checkIndex i17.len i16) >>= fun _ => Zig.callM (Zig.ptrProject i17.ptr (·.elem 2 i16))
-        Zig.store (α := BitVec 16) 2 i25 p1
+        let _i26 ← Zig.store (α := BitVec 16) 2 i25 p1
         let i27 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
         let i28 ← Zig.load (BitVec 64) 8 i27
         let i29 ← Zig.add false i28 (1 : BitVec 64)
-        Zig.store (α := BitVec 64) 8 i27 i29
+        let _i30 ← Zig.store (α := BitVec 64) 8 i27 i29
         pure (.ret (.ok () : Except Zig.ErrName (Unit))))
       | e => pure e)
     | e => pure e) : Zig.MM Shift_pushLocals Shift_pushExit).run' (default : Shift_pushLocals)
@@ -410,7 +410,7 @@ def Spill_popInto (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Bool) := do
       else (do
         pure (.ret false))) : Zig.MM Spill_popIntoLocals Spill_popIntoExit) with
     | .br2 v2 => (do
-      Zig.store (α := BitVec 32) 4 p1 v2
+      let _i9 ← Zig.store (α := BitVec 32) 4 p1 v2
       pure (.ret true))
     | e => pure e) : Zig.MM Spill_popIntoLocals Spill_popIntoExit).run' (default : Spill_popIntoLocals)
   match e with
@@ -431,7 +431,7 @@ def Spill_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 32)) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).item
-    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
     match ← ((do
       let i4 ← Zig.callM (Spill_popInto p0 i1)
       let i5 ← pure (!i4)
@@ -478,7 +478,7 @@ def Spill_push (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (U
   let s2 ← Zig.allocStack 4 4
   let e ← ((do
     let i2 ← pure (← get).item
-    Zig.store (α := BitVec 32) 4 i2 p1
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 p1
     let i4 ← pure (i2)
     let i5 ← Zig.callM (Spill_pushFrom p0 i4)
     pure (.ret i5)) : Zig.MM Spill_pushLocals Spill_pushExit).run' { (default : Spill_pushLocals) with item := s2 }
@@ -535,7 +535,7 @@ def pushAll.loop5 (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MM pushAllLocals pushAll
       | .br13 => (do
         let i29 ← pure ((← get).n)
         let i30 ← Zig.add false i29 (1 : BitVec 64)
-        modify (fun s => { s with n := i30 })
+        let _i31 ← modify (fun s => { s with n := i30 })
         pure .br6)
       | e => pure e)
     else (do
@@ -546,7 +546,7 @@ def pushAll.loop5 (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MM pushAllLocals pushAll
 
 def pushAll (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with n := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (pushAll.loop5 p0 p1) pushAll.again5) : Zig.MM pushAllLocals pushAllExit) with
     | .br4 => (do

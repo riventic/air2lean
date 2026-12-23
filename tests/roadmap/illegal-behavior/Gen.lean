@@ -67,7 +67,7 @@ def copyLenUnsafe (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
         throw .illegal)) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit) with
     | .br5 => (do
       let i9 ← pure p1.ptr
-      Zig.callM (Zig.memcpy 1 1 1 p0.ptr i9 p0.len p1.len)
+      let _i10 ← Zig.callM (Zig.memcpy 1 1 1 p0.ptr i9 p0.len p1.len)
       pure .ret)
     | e => pure e) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit).run' (default : copyLenUnsafeLocals)
   match e with
@@ -102,7 +102,7 @@ def copyOverlapUnsafe (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
         throw .illegal)) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit) with
     | .br12 => (do
       let i16 ← pure i8.ptr
-      Zig.callM (Zig.memcpy 1 1 1 i5.ptr i16 i5.len i8.len)
+      let _i17 ← Zig.callM (Zig.memcpy 1 1 1 i5.ptr i16 i5.len i8.len)
       pure .ret)
     | e => pure e) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit).run' (default : copyOverlapUnsafeLocals)
   match e with
@@ -222,20 +222,20 @@ def forArray.loop13 (p0 : Zig.Slice) (p1 : Zig.Ptr) : Zig.MM forArrayLocals forA
       let i21 ← pure ((← get).sum)
       let i22 ← pure (Zig.addWrap i19 i20)
       let i23 ← pure (Zig.addWrap i21 i22)
-      modify (fun s => { s with sum := i23 })
+      let _i24 ← modify (fun s => { s with sum := i23 })
       pure .br15)
     else (do
       pure .br12)) : Zig.MM forArrayLocals forArrayExit) with
   | .br15 => (do
     let i27 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i27 })
+    let _i28 ← modify (fun s => { s with local4 := i27 })
     pure .rep13)
   | e => pure e
 
 def forArray (p0 : Zig.Slice) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with sum := (0 : BitVec 32) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← pure p0.len
     let i7 ← pure ((3 : BitVec 64) == i6)
     match ← ((do
@@ -285,20 +285,20 @@ def forLen.loop14 (p0 : Array (BitVec 32)) (p1 : Array (BitVec 32)) (i6 : BitVec
       let i23 ← pure ((← get).sum)
       let i24 ← pure (Zig.addWrap i21 i22)
       let i25 ← pure (Zig.addWrap i23 i24)
-      modify (fun s => { s with sum := i25 })
+      let _i26 ← modify (fun s => { s with sum := i25 })
       pure .br16)
     else (do
       pure .br13)) : Zig.M forLenLocals forLenExit) with
   | .br16 => (do
     let i29 ← Zig.add false i15 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i29 })
+    let _i30 ← modify (fun s => { s with local4 := i29 })
     pure .rep14)
   | e => pure e
 
 def forLen (p0 : Array (BitVec 32)) (p1 : Array (BitVec 32)) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with sum := (0 : BitVec 32) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← pure (Zig.len p0)
     let i7 ← pure (Zig.len p1)
     let i8 ← pure (i6 == i7)
@@ -350,20 +350,20 @@ def forLenMem.loop16 (i6 : Zig.Slice) (i7 : Zig.Slice) (i8 : BitVec 64) : Zig.MM
       let i25 ← pure ((← get).sum)
       let i26 ← pure (Zig.addWrap i23 i24)
       let i27 ← pure (Zig.addWrap i25 i26)
-      modify (fun s => { s with sum := i27 })
+      let _i28 ← modify (fun s => { s with sum := i27 })
       pure .br18)
     else (do
       pure .br15)) : Zig.MM forLenMemLocals forLenMemExit) with
   | .br18 => (do
     let i31 ← Zig.add false i17 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i31 })
+    let _i32 ← modify (fun s => { s with local4 := i31 })
     pure .rep16)
   | e => pure e
 
 def forLenMem (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with sum := (0 : BitVec 32) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← Zig.load (Zig.Slice) 8 p0
     let i7 ← Zig.load (Zig.Slice) 8 p1
     let i8 ← pure i6.len
@@ -416,20 +416,20 @@ def forRange.loop13 (p0 : Array (BitVec 32)) (i6 : BitVec 64) : Zig.M forRangeLo
       let i22 ← pure (Zig.trunc 32 i14)
       let i23 ← pure (Zig.addWrap i20 i22)
       let i24 ← pure (Zig.addWrap i21 i23)
-      modify (fun s => { s with sum := i24 })
+      let _i25 ← modify (fun s => { s with sum := i24 })
       pure .br15)
     else (do
       pure .br12)) : Zig.M forRangeLocals forRangeExit) with
   | .br15 => (do
     let i28 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i28 })
+    let _i29 ← modify (fun s => { s with local4 := i28 })
     pure .rep13)
   | e => pure e
 
 def forRange (p0 : Array (BitVec 32)) (p1 : BitVec 64) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with sum := (0 : BitVec 32) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     let i6 ← pure (Zig.len p0)
     let i7 ← pure (i6 == p1)
     match ← ((do
@@ -480,20 +480,20 @@ def forRangeFrom.loop15 (p0 : Array (BitVec 32)) (p1 : BitVec 64) (i7 : BitVec 6
       let i25 ← pure (Zig.trunc 32 i23)
       let i26 ← pure (Zig.addWrap i22 i25)
       let i27 ← pure (Zig.addWrap i24 i26)
-      modify (fun s => { s with sum := i27 })
+      let _i28 ← modify (fun s => { s with sum := i27 })
       pure .br17)
     else (do
       pure .br14)) : Zig.M forRangeFromLocals forRangeFromExit) with
   | .br17 => (do
     let i31 ← Zig.add false i16 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local5 := i31 })
+    let _i32 ← modify (fun s => { s with local5 := i31 })
     pure .rep15)
   | e => pure e
 
 def forRangeFrom (p0 : Array (BitVec 32)) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with sum := (0 : BitVec 32) })
-    modify (fun s => { s with local5 := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i6 ← modify (fun s => { s with local5 := (0 : BitVec 64) })
     let i7 ← pure (Zig.len p0)
     let i8 ← Zig.sub false p2 p1 (safe := false)
     let i9 ← pure (i7 == i8)

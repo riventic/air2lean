@@ -110,7 +110,7 @@ inductive atomic_Value_threads_Phase_initExit where
 
 def atomic_Value_threads_Phase_init (p0 : Phase) : Zig.Result (atomic_Value_threads_Phase) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
     pure (.ret (← get).local1)) : Zig.M atomic_Value_threads_Phase_initLocals atomic_Value_threads_Phase_initExit).run' (default : atomic_Value_threads_Phase_initLocals)
   match e with
   | .ret v => pure v
@@ -126,7 +126,7 @@ inductive atomic_Value_u32_initExit where
 
 def atomic_Value_u32_init (p0 : BitVec 32) : Zig.Result (atomic_Value_u32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
     pure (.ret (← get).local1)) : Zig.M atomic_Value_u32_initLocals atomic_Value_u32_initExit).run' (default : atomic_Value_u32_initLocals)
   match e with
   | .ret v => pure v
@@ -165,7 +165,7 @@ def bump.loop4 (p0 : Zig.Ptr) : Zig.CM Tgt bumpLocals bumpExit := do
       | .br13 _v13 => (do
         let i17 ← pure ((← get).i)
         let i18 ← Zig.add false i17 (1 : BitVec 32)
-        modify (fun s => { s with i := i18 })
+        let _i19 ← modify (fun s => { s with i := i18 })
         pure .br5)
       | e => pure e)
     else (do
@@ -176,7 +176,7 @@ def bump.loop4 (p0 : Zig.Ptr) : Zig.CM Tgt bumpLocals bumpExit := do
 
 def bump (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (bump.loop4 p0) bump.again4) : Zig.CM Tgt bumpLocals bumpExit) with
     | .br3 => (do
@@ -248,15 +248,15 @@ def claimOnce  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
     let i0 ← pure (← get).phase
     let i1 ← Zig.callRC (atomic_Value_threads_Phase_init Phase.idle)
-    Zig.store (α := atomic_Value_threads_Phase) 4 i0 i1
+    let _i2 ← Zig.store (α := atomic_Value_threads_Phase) 4 i0 i1
     let i3 ← pure (← get).wins
     let i4 ← Zig.callRC (atomic_Value_u32_init (0 : BitVec 32))
-    Zig.store (α := atomic_Value_u32) 4 i3 i4
+    let _i5 ← Zig.store (α := atomic_Value_u32) 4 i3 i4
     let i6 ← pure (← get).ctx
     let i7 ← pure i6
-    Zig.store (α := Zig.Ptr) 8 i7 i0
+    let _i8 ← Zig.store (α := Zig.Ptr) 8 i7 i0
     let i9 ← Zig.callMC (Zig.ptrProject i6 (·.add 8))
-    Zig.store (α := Zig.Ptr) 8 i9 i3
+    let _i10 ← Zig.store (α := Zig.Ptr) 8 i9 i3
     let i11 ← pure (i6)
     let i12 ← Zig.spawnC (Tgt.claim i11)
     match i12 with
@@ -317,7 +317,7 @@ def writeFlag (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i2 ← Zig.load (Zig.Ptr) 8 i1
     let i3 ← Zig.callM (Zig.ptrProject p0 (·.add 8))
     let i4 ← Zig.load (BitVec 32) 4 i3
-    Zig.store (α := BitVec 32) 4 i2 i4
+    let _i5 ← Zig.store (α := BitVec 32) 4 i2 i4
     pure .ret) : Zig.MM writeFlagLocals writeFlagExit).run' (default : writeFlagLocals)
   match e with
   | .ret => pure ()
@@ -341,19 +341,19 @@ def disjoint (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNa
   let s11 ← Zig.allocStack 16 8
   let e ← ((do
     let i2 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).y
-    Zig.store (α := BitVec 32) 4 i4 (0 : BitVec 32)
+    let _i5 ← Zig.store (α := BitVec 32) 4 i4 (0 : BitVec 32)
     let i6 ← pure (← get).c1
     let i7 ← pure i6
-    Zig.store (α := Zig.Ptr) 8 i7 i2
+    let _i8 ← Zig.store (α := Zig.Ptr) 8 i7 i2
     let i9 ← Zig.callMC (Zig.ptrProject i6 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i9 p0
+    let _i10 ← Zig.store (α := BitVec 32) 4 i9 p0
     let i11 ← pure (← get).c2
     let i12 ← pure i11
-    Zig.store (α := Zig.Ptr) 8 i12 i4
+    let _i13 ← Zig.store (α := Zig.Ptr) 8 i12 i4
     let i14 ← Zig.callMC (Zig.ptrProject i11 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i14 p1
+    let _i15 ← Zig.store (α := BitVec 32) 4 i14 p1
     let i16 ← pure (i6)
     let i17 ← Zig.spawnC (Tgt.writeFlag i16)
     match i17 with
@@ -447,7 +447,7 @@ def parallelCounter.loop88 (i25 : Zig.Ptr) : Zig.CM Tgt parallelCounterLocals pa
       pure .br87)) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
   | .br90 => (do
     let i98 ← Zig.add false i89 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local85 := i98 })
+    let _i99 ← modify (fun s => { s with local85 := i98 })
     pure .rep88)
   | e => pure e
 
@@ -466,7 +466,7 @@ def parallelCounter.loop59 (i56 : Zig.Slice) (i57 : BitVec 64) : Zig.CM Tgt para
       pure .br58)) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
   | .br61 => (do
     let i70 ← Zig.add false i60 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local44 := i70 })
+    let _i71 ← modify (fun s => { s with local44 := i70 })
     pure .rep59)
   | e => pure e
 
@@ -484,7 +484,7 @@ def parallelCounter.loop32 (i4 : Zig.Ptr) (i25 : Zig.Ptr) : Zig.CM Tgt parallelC
       match i41 with
       | .error _ => (do
         let i43 ← Zig.callRC (Zig.unwrapErr i41)
-        modify (fun s => { s with local44 := (0 : BitVec 64) })
+        let _i45 ← modify (fun s => { s with local44 := (0 : BitVec 64) })
         let i46 ← pure ((← get).started)
         let i47 ← pure (i25)
         let i48 ← pure i47
@@ -507,16 +507,16 @@ def parallelCounter.loop32 (i4 : Zig.Ptr) (i25 : Zig.Ptr) : Zig.CM Tgt parallelC
           | e => pure e)
         | e => pure e)
       | .ok v42 => (do
-        Zig.store (α := Zig.ThreadId) 8 i38 v42
+        let _i76 ← Zig.store (α := Zig.ThreadId) 8 i38 v42
         let i77 ← pure ((← get).started)
         let i78 ← Zig.add false i77 (1 : BitVec 64)
-        modify (fun s => { s with started := i78 })
+        let _i79 ← modify (fun s => { s with started := i78 })
         pure .br34))
     else (do
       pure .br31)) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
   | .br34 => (do
     let i82 ← Zig.add false i33 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local29 := i82 })
+    let _i83 ← modify (fun s => { s with local29 := i82 })
     pure .rep32)
   | e => pure e
 
@@ -529,15 +529,15 @@ def parallelCounter.loop9 (p0 : BitVec 32) (i1 : Zig.Ptr) (i4 : Zig.Ptr) : Zig.C
     if i13 then (do
       let i15 ← Zig.callMC (Zig.checkIndex (4 : BitVec 64) i10) >>= fun _ => Zig.callMC (Zig.ptrProject i4 (·.elem 16 i10))
       let i16 ← pure i15
-      Zig.store (α := Zig.Ptr) 8 i16 i1
+      let _i17 ← Zig.store (α := Zig.Ptr) 8 i16 i1
       let i18 ← Zig.callMC (Zig.ptrProject i15 (·.add 8))
-      Zig.store (α := BitVec 32) 4 i18 p0
+      let _i19 ← Zig.store (α := BitVec 32) 4 i18 p0
       pure .br11)
     else (do
       pure .br8)) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
   | .br11 => (do
     let i22 ← Zig.add false i10 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local6 := i22 })
+    let _i23 ← modify (fun s => { s with local6 := i22 })
     pure .rep9)
   | e => pure e
 
@@ -548,21 +548,21 @@ def parallelCounter (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec
   let e ← ((do
     let i1 ← pure (← get).counter
     let i2 ← Zig.callRC (atomic_Value_u32_init (0 : BitVec 32))
-    Zig.store (α := atomic_Value_u32) 4 i1 i2
+    let _i3 ← Zig.store (α := atomic_Value_u32) 4 i1 i2
     let i4 ← pure (← get).ctxs
-    Zig.storeUndef (Vector (CounterCtx) 4) 8 i4
-    modify (fun s => { s with local6 := (0 : BitVec 64) })
+    let _i5 ← Zig.storeUndef (Vector (CounterCtx) 4) 8 i4
+    let _i7 ← modify (fun s => { s with local6 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (parallelCounter.loop9 p0 i1 i4) parallelCounter.again9) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
     | .br8 => (do
       let i25 ← pure (← get).handles
-      Zig.storeUndef (Vector (Zig.ThreadId) 4) 8 i25
-      modify (fun s => { s with started := (0 : BitVec 64) })
-      modify (fun s => { s with local29 := (0 : BitVec 64) })
+      let _i26 ← Zig.storeUndef (Vector (Zig.ThreadId) 4) 8 i25
+      let _i28 ← modify (fun s => { s with started := (0 : BitVec 64) })
+      let _i30 ← modify (fun s => { s with local29 := (0 : BitVec 64) })
       match ← ((do
         Zig.loop (parallelCounter.loop32 i4 i25) parallelCounter.again32) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
       | .br31 => (do
-        modify (fun s => { s with local85 := (0 : BitVec 64) })
+        let _i86 ← modify (fun s => { s with local85 := (0 : BitVec 64) })
         match ← ((do
           Zig.loop (parallelCounter.loop88 i25) parallelCounter.again88) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
         | .br87 => (do
@@ -602,17 +602,17 @@ def race (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (
   let s9 ← Zig.allocStack 16 8
   let e ← ((do
     let i2 ← pure (← get).flag
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).c1
     let i5 ← pure i4
-    Zig.store (α := Zig.Ptr) 8 i5 i2
+    let _i6 ← Zig.store (α := Zig.Ptr) 8 i5 i2
     let i7 ← Zig.callMC (Zig.ptrProject i4 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i7 p0
+    let _i8 ← Zig.store (α := BitVec 32) 4 i7 p0
     let i9 ← pure (← get).c2
     let i10 ← pure i9
-    Zig.store (α := Zig.Ptr) 8 i10 i2
+    let _i11 ← Zig.store (α := Zig.Ptr) 8 i10 i2
     let i12 ← Zig.callMC (Zig.ptrProject i9 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i12 p1
+    let _i13 ← Zig.store (α := BitVec 32) 4 i12 p1
     let i14 ← pure (i4)
     let i15 ← Zig.spawnC (Tgt.writeFlag i14)
     match i15 with
@@ -688,17 +688,17 @@ def xchgRace (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNa
   let e ← ((do
     let i2 ← pure (← get).flag
     let i3 ← Zig.callRC (atomic_Value_u32_init (0 : BitVec 32))
-    Zig.store (α := atomic_Value_u32) 4 i2 i3
+    let _i4 ← Zig.store (α := atomic_Value_u32) 4 i2 i3
     let i5 ← pure (← get).c1
     let i6 ← pure i5
-    Zig.store (α := Zig.Ptr) 8 i6 i2
+    let _i7 ← Zig.store (α := Zig.Ptr) 8 i6 i2
     let i8 ← Zig.callMC (Zig.ptrProject i5 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i8 p0
+    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p0
     let i10 ← pure (← get).c2
     let i11 ← pure i10
-    Zig.store (α := Zig.Ptr) 8 i11 i2
+    let _i12 ← Zig.store (α := Zig.Ptr) 8 i11 i2
     let i13 ← Zig.callMC (Zig.ptrProject i10 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i13 p1
+    let _i14 ← Zig.store (α := BitVec 32) 4 i13 p1
     let i15 ← pure (i5)
     let i16 ← Zig.spawnC (Tgt.swapFlag i15)
     match i16 with

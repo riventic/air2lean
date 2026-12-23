@@ -90,15 +90,15 @@ def leakSlot (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← pure (← get).mine
     let i2 ← Zig.callM (Zig.ptrProject i1 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i2 (9 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (9 : BitVec 32)
     let i4 ← pure i1
-    Zig.store (α := Option (Zig.Ptr)) 8 i4 none
+    let _i5 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 none
     let i6 ← Zig.tlsPtr 0
     let i7 ← pure (i1)
-    Zig.store (α := Option (Zig.Ptr)) 8 i6 i7
+    let _i8 ← Zig.store (α := Option (Zig.Ptr)) 8 i6 i7
     let i9 ← Zig.tlsPtr 0
     let i10 ← pure (i9)
-    Zig.store (α := Option (Zig.Ptr)) 8 p0 i10
+    let _i11 ← Zig.store (α := Option (Zig.Ptr)) 8 p0 i10
     pure .ret) : Zig.MM leakSlotLocals leakSlotExit).run' { (default : leakSlotLocals) with mine := s1 }
   Zig.free s1
   match e with
@@ -119,7 +119,7 @@ def leakedSlot  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 8 8
   let e ← ((do
     let i0 ← pure (← get).p
-    Zig.store (α := Option (Zig.Ptr)) 8 i0 none
+    let _i1 ← Zig.store (α := Option (Zig.Ptr)) 8 i0 none
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.leakSlot i2)
     match i3 with
@@ -170,18 +170,18 @@ def mainOnly (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).«local»
     let i2 ← Zig.callM (Zig.ptrProject i1 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i2 p0
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 p0
     let i4 ← pure i1
     let i5 ← Zig.tlsPtr 1
     let i6 ← Zig.load (Zig.Ptr) 8 i5
     let i7 ← pure (i6)
-    Zig.store (α := Option (Zig.Ptr)) 8 i4 i7
+    let _i8 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 i7
     let i9 ← Zig.callM (currentValue )
     let i10 ← Zig.tlsPtr 0
     let i11 ← pure (i1)
-    Zig.store (α := Option (Zig.Ptr)) 8 i10 i11
+    let _i12 ← Zig.store (α := Option (Zig.Ptr)) 8 i10 i11
     let i13 ← Zig.tlsPtr 1
-    Zig.store (α := Zig.Ptr) 8 i13 i1
+    let _i14 ← Zig.store (α := Zig.Ptr) 8 i13 i1
     let i15 ← Zig.callM (currentValue )
     let i16 ← Zig.tlsPtr 1
     let i17 ← Zig.load (Zig.Ptr) 8 i16
@@ -199,11 +199,11 @@ def mainOnly (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
       let i28 ← Zig.load (BitVec 32) 4 i27
       let i29 ← pure (Zig.addWrap i15 i28)
       let i30 ← Zig.tlsPtr 1
-      Zig.store (α := Zig.Ptr) 8 i30 (⟨some 2, 0⟩ : Zig.Ptr)
+      let _i31 ← Zig.store (α := Zig.Ptr) 8 i30 (⟨some 2, 0⟩ : Zig.Ptr)
       let i32 ← Zig.tlsPtr 0
-      Zig.store (α := Option (Zig.Ptr)) 8 i32 none
+      let _i33 ← Zig.store (α := Option (Zig.Ptr)) 8 i32 none
       let i34 ← Zig.tlsPtr 3
-      Zig.store (α := Zig.Slice) 8 i34 (⟨(⟨some 5, 0⟩ : Zig.Ptr), (11 : BitVec 64)⟩ : Zig.Slice)
+      let _i35 ← Zig.store (α := Zig.Slice) 8 i34 (⟨(⟨some 5, 0⟩ : Zig.Ptr), (11 : BitVec 64)⟩ : Zig.Slice)
       let i36 ← pure (Zig.addWrap i9 i29)
       let i37 ← Zig.tlsPtr 3
       let i38 ← Zig.callM (Zig.ptrProject i37 (·.add 8))
@@ -231,13 +231,13 @@ def worker (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← pure (← get).mine
     let i2 ← Zig.callM (Zig.ptrProject i1 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i2 (40 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (40 : BitVec 32)
     let i4 ← pure i1
-    Zig.store (α := Option (Zig.Ptr)) 8 i4 none
+    let _i5 ← Zig.store (α := Option (Zig.Ptr)) 8 i4 none
     let i6 ← Zig.callM (currentValue )
     let i7 ← Zig.tlsPtr 0
     let i8 ← pure (i1)
-    Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
+    let _i9 ← Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
     let i10 ← Zig.mul false i6 (1000 : BitVec 32)
     let i11 ← Zig.callM (currentValue )
     let i12 ← Zig.add false i10 i11
@@ -251,9 +251,9 @@ def worker (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i20 ← Zig.load (BitVec 64) 8 i19
     let i21 ← Zig.intCast false false 32 i20
     let i22 ← Zig.add false i17 i21
-    Zig.store (α := BitVec 32) 4 p0 i22
+    let _i23 ← Zig.store (α := BitVec 32) 4 p0 i22
     let i24 ← Zig.tlsPtr 0
-    Zig.store (α := Option (Zig.Ptr)) 8 i24 none
+    let _i25 ← Zig.store (α := Option (Zig.Ptr)) 8 i24 none
     pure .ret) : Zig.MM workerLocals workerExit).run' { (default : workerLocals) with mine := s1 }
   Zig.free s1
   match e with
@@ -274,15 +274,15 @@ def perThread  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).a
-    Zig.store (α := BitVec 32) 4 i0 (0 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (0 : BitVec 32)
     let i2 ← pure (← get).«local»
     let i3 ← Zig.callMC (Zig.ptrProject i2 (·.add 8))
-    Zig.store (α := BitVec 32) 4 i3 (1 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (1 : BitVec 32)
     let i5 ← pure i2
-    Zig.store (α := Option (Zig.Ptr)) 8 i5 none
+    let _i6 ← Zig.store (α := Option (Zig.Ptr)) 8 i5 none
     let i7 ← Zig.tlsPtr 0
     let i8 ← pure (i2)
-    Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
+    let _i9 ← Zig.store (α := Option (Zig.Ptr)) 8 i7 i8
     let i10 ← pure (i0)
     let i11 ← Zig.spawnC (Tgt.worker i10)
     match i11 with
@@ -295,7 +295,7 @@ def perThread  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
       let i17 ← Zig.callMC (currentValue )
       let _i18 ← Zig.joinC v12
       let i19 ← Zig.tlsPtr 0
-      Zig.store (α := Option (Zig.Ptr)) 8 i19 none
+      let _i20 ← Zig.store (α := Option (Zig.Ptr)) 8 i19 none
       let i21 ← Zig.load (BitVec 32) 4 i0
       let i22 ← Zig.mul false i21 (100 : BitVec 32)
       let i23 ← Zig.add false i22 i17

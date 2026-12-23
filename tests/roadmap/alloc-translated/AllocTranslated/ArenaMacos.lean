@@ -248,8 +248,8 @@ inductive heap_FixedBufferAllocator_initExit where
 
 def heap_FixedBufferAllocator_init (p0 : Zig.Slice) : Zig.MemM (heap_FixedBufferAllocator) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with buffer := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with end_index := (0 : BitVec 64) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with buffer := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with end_index := (0 : BitVec 64) } })
     pure (.ret (← get).local1)) : Zig.MM heap_FixedBufferAllocator_initLocals heap_FixedBufferAllocator_initExit).run' (default : heap_FixedBufferAllocator_initLocals)
   match e with
   | .ret v => pure v
@@ -266,8 +266,8 @@ inductive heap_FixedBufferAllocator_allocatorExit where
 def heap_FixedBufferAllocator_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator) := do
   let e ← ((do
     let i3 ← pure (p0)
-    modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 11, 0⟩ : Zig.Ptr) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 11, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM heap_FixedBufferAllocator_allocatorLocals heap_FixedBufferAllocator_allocatorExit).run' (default : heap_FixedBufferAllocator_allocatorLocals)
   match e with
   | .ret v => pure v
@@ -283,8 +283,8 @@ inductive heap_ArenaAllocator_State_promoteExit where
 
 def heap_ArenaAllocator_State_promote (p0 : heap_ArenaAllocator_State) (p1 : mem_Allocator) : Zig.MemM (heap_ArenaAllocator) := do
   let e ← ((do
-    modify (fun s => { s with local2 := { s.local2 with child_allocator := p1 } })
-    modify (fun s => { s with local2 := { s.local2 with state := p0 } })
+    let _i4 ← modify (fun s => { s with local2 := { s.local2 with child_allocator := p1 } })
+    let _i6 ← modify (fun s => { s with local2 := { s.local2 with state := p0 } })
     pure (.ret (← get).local2)) : Zig.MM heap_ArenaAllocator_State_promoteLocals heap_ArenaAllocator_State_promoteExit).run' (default : heap_ArenaAllocator_State_promoteLocals)
   match e with
   | .ret v => pure v
@@ -316,8 +316,8 @@ inductive heap_ArenaAllocator_allocatorExit where
 def heap_ArenaAllocator_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator) := do
   let e ← ((do
     let i3 ← pure (p0)
-    modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 10, 0⟩ : Zig.Ptr) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 10, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM heap_ArenaAllocator_allocatorLocals heap_ArenaAllocator_allocatorExit).run' (default : heap_ArenaAllocator_allocatorLocals)
   match e with
   | .ret v => pure v
@@ -403,8 +403,8 @@ inductive heap_ArenaAllocator_Node_Size_toIntExit where
 
 def heap_ArenaAllocator_Node_Size_toInt (p0 : heap_ArenaAllocator_Node_Size) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with int := p0 })
-    modify (fun s => { s with int := { s.int with resizing := false } })
+    let _i2 ← modify (fun s => { s with int := p0 })
+    let _i4 ← modify (fun s => { s with int := { s.int with resizing := false } })
     let i5 ← pure ((← get).int)
     let i6 ← pure (Zig.Packed.toBits i5)
     pure (.ret i6)) : Zig.M heap_ArenaAllocator_Node_Size_toIntLocals heap_ArenaAllocator_Node_Size_toIntExit).run' (default : heap_ArenaAllocator_Node_Size_toIntLocals)
@@ -541,7 +541,7 @@ def heap_ArenaAllocator_pushFreeList.loop19 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : 
     if i27 then (do
       let i29 ← Zig.optPayload i26
       let i30 ← Zig.callMC (Zig.ptrProject p2 (·.add 16))
-      Zig.store (α := Option (Zig.Ptr)) 8 i30 i29
+      let _i31 ← Zig.store (α := Option (Zig.Ptr)) 8 i30 i29
       pure .br20)
     else (do
       pure .br18)) : Zig.CM Tgt heap_ArenaAllocator_pushFreeListLocals heap_ArenaAllocator_pushFreeListExit) with
@@ -737,7 +737,7 @@ def heap_ArenaAllocator_Node_endResize (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Bit
     let _i14 ← Zig.callRC (debug_assert i13)
     let i15 ← pure p0
     let i16 ← Zig.callRC (heap_ArenaAllocator_Node_Size_fromInt p1)
-    Zig.atomicStoreAsC Zig.AtomicOrder.release 8 i15 i16
+    let _i17 ← Zig.atomicStoreAsC Zig.AtomicOrder.release 8 i15 i16
     pure .ret) : Zig.CM Tgt heap_ArenaAllocator_Node_endResizeLocals heap_ArenaAllocator_Node_endResizeExit).run' (default : heap_ArenaAllocator_Node_endResizeLocals)
   match e with
   | .ret => pure ()
@@ -805,8 +805,8 @@ def heap_ArenaAllocator_tryPushNode (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.ConcM Tg
     let i13 ← pure ((i12).isSome)
     if i13 then (do
       let i15 ← Zig.optPayload i12
-      modify (fun s => { s with local16 := (heap_ArenaAllocator_PushResult.setTag_failure s.local16) })
-      modify (fun s => { s with local16 := (heap_ArenaAllocator_PushResult.set_failure (i15) s.local16) })
+      let _i17 ← modify (fun s => { s with local16 := (heap_ArenaAllocator_PushResult.setTag_failure s.local16) })
+      let _i19 ← modify (fun s => { s with local16 := (heap_ArenaAllocator_PushResult.set_failure (i15) s.local16) })
       pure (.ret (← get).local16))
     else (do
       pure (.ret heap_ArenaAllocator_PushResult.success))) : Zig.CM Tgt heap_ArenaAllocator_tryPushNodeLocals heap_ArenaAllocator_tryPushNodeExit).run' (default : heap_ArenaAllocator_tryPushNodeLocals)
@@ -829,7 +829,7 @@ inductive heap_ArenaAllocator_resizeExit where
 
 def heap_ArenaAllocator_resize (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment) (p3 : BitVec 64) (p4 : BitVec 64) : Zig.ConcM Tgt (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local5 := p1 })
+    let _i6 ← modify (fun s => { s with local5 := p1 })
     let i8 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
     let i9 ← pure (i8 &&& (7 : BitVec 64))
     let i10 ← pure (i9 == (0 : BitVec 64))
@@ -944,8 +944,8 @@ inductive heap_FixedBufferAllocator_sliceContainsSliceExit where
 
 def heap_FixedBufferAllocator_sliceContainsSlice (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p0 })
-    modify (fun s => { s with local5 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p0 })
+    let _i6 ← modify (fun s => { s with local5 := p1 })
     let i9 ← pure (((← get).local5).ptr)
     let i10 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i9)))
     let i12 ← pure (((← get).local2).ptr)
@@ -1004,7 +1004,7 @@ inductive heap_FixedBufferAllocator_isLastAllocationExit where
 
 def heap_FixedBufferAllocator_isLastAllocation (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p1 })
     let i6 ← pure (((← get).local2).ptr)
     let i8 ← pure (((← get).local2).len)
     let i9 ← Zig.callM (Zig.ptrProject i6 (·.elem 1 i8))
@@ -1076,7 +1076,7 @@ def heap_FixedBufferAllocator_resize (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_A
             let i38 ← pure i13
             let i39 ← Zig.load (BitVec 64) 8 i38
             let i40 ← Zig.sub false i39 i37
-            Zig.store (α := BitVec 64) 8 i38 i40
+            let _i41 ← Zig.store (α := BitVec 64) 8 i38 i40
             pure (.ret true))
           else (do
             pure .br30)) : Zig.MM heap_FixedBufferAllocator_resizeLocals heap_FixedBufferAllocator_resizeExit) with
@@ -1101,7 +1101,7 @@ def heap_FixedBufferAllocator_resize (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_A
             let i59 ← pure i13
             let i60 ← Zig.load (BitVec 64) 8 i59
             let i61 ← Zig.add false i60 i45
-            Zig.store (α := BitVec 64) 8 i59 i61
+            let _i62 ← Zig.store (α := BitVec 64) 8 i59 i61
             pure (.ret true))
           | e => pure e)
         | e => pure e)
@@ -1153,7 +1153,7 @@ def mem_alignPointerOffset__anon_1fdb4fd23aee (p0 : Zig.Ptr) (p1 : BitVec 64) : 
       let i10 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
       let i12 ← Zig.sub false p1 (1 : BitVec 64)
       let i13 ← pure (Zig.addWithOverflow false i10 i12)
-      modify (fun s => { s with ov := i13 })
+      let _i14 ← modify (fun s => { s with ov := i13 })
       match ← ((do
         let i17 ← pure (((← get).ov).snd)
         let i18 ← pure (i17 != (0 : BitVec 1))
@@ -1166,7 +1166,7 @@ def mem_alignPointerOffset__anon_1fdb4fd23aee (p0 : Zig.Ptr) (p1 : BitVec 64) : 
         let i24 ← Zig.sub false p1 (1 : BitVec 64)
         let i25 ← pure (~~~i24)
         let i26 ← pure (i23 &&& i25)
-        modify (fun s => { s with ov := { s.ov with fst := i26 } })
+        let _i27 ← modify (fun s => { s with ov := { s.ov with fst := i26 } })
         let i29 ← pure (((← get).ov).fst)
         let i30 ← Zig.sub false i29 i10
         match ← ((do
@@ -1244,7 +1244,7 @@ def heap_FixedBufferAllocator_alloc (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : mem_Al
             pure .br31)) : Zig.MM heap_FixedBufferAllocator_allocLocals heap_FixedBufferAllocator_allocExit) with
         | .br31 => (do
           let i41 ← pure i12
-          Zig.store (α := BitVec 64) 8 i41 i30
+          let _i42 ← Zig.store (α := BitVec 64) 8 i41 i30
           let i43 ← Zig.callM (Zig.ptrProject i12 (·.add 8))
           let i44 ← pure i43
           let i45 ← Zig.load (Zig.Ptr) 8 i44
@@ -1398,7 +1398,7 @@ def heap_ArenaAllocator_alloc.loop287 (p1 : BitVec 64) (p2 : mem_Alignment) : Zi
               throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
           | .br312 => (do
             let i317 ← Zig.callMC (Zig.checkSliceEnd i299.len (24 : BitVec 64) i309 0 >>= fun _ => pure (⟨i301, i309⟩ : Zig.Slice))
-            modify (fun s => { s with local318 := i317 })
+            let _i319 ← modify (fun s => { s with local318 := i317 })
             let i322 ← pure (((← get).local318).ptr)
             let i323 ← Zig.callMC (heap_ArenaAllocator_alignedIndex i322 (0 : BitVec 64) p2)
             let i324 ← Zig.add false i323 p1
@@ -1411,10 +1411,10 @@ def heap_ArenaAllocator_alloc.loop287 (p1 : BitVec 64) (p2 : mem_Alignment) : Zi
               let i332 ← pure (Zig.lt false i330 i331)
               if i332 then (do
                 let i334 ← pure ((← get).it_prev)
-                modify (fun s => { s with best_fit_prev := i334 })
+                let _i335 ← modify (fun s => { s with best_fit_prev := i334 })
                 let i336 ← pure (i292)
-                modify (fun s => { s with best_fit := i336 })
-                modify (fun s => { s with best_fit_diff := i327 })
+                let _i337 ← modify (fun s => { s with best_fit := i336 })
+                let _i338 ← modify (fun s => { s with best_fit_diff := i327 })
                 pure .br328)
               else (do
                 pure .br328)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
@@ -1425,10 +1425,10 @@ def heap_ArenaAllocator_alloc.loop287 (p1 : BitVec 64) (p2 : mem_Alignment) : Zi
         | e => pure e) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
       | .br293 => (do
         let i342 ← pure (i292)
-        modify (fun s => { s with it_prev := i342 })
+        let _i343 ← modify (fun s => { s with it_prev := i342 })
         let i344 ← Zig.callMC (Zig.ptrProject i292 (·.add 16))
         let i345 ← Zig.load (Option (Zig.Ptr)) 8 i344
-        modify (fun s => { s with it := i345 })
+        let _i346 ← modify (fun s => { s with it := i345 })
         pure .br288)
       | e => pure e)
     else (do
@@ -1456,8 +1456,8 @@ def heap_ArenaAllocator_alloc (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : mem_Alignmen
       let i14 ← pure (Zig.gt false i13 (0 : BitVec 64))
       let _i15 ← Zig.callRC (debug_assert i14)
       let i17 ← Zig.callC (heap_ArenaAllocator_loadFirstNode i12)
-      modify (fun s => { s with cur_first_node := i17 })
-      modify (fun s => { s with cur_new_node := none })
+      let _i18 ← modify (fun s => { s with cur_first_node := i17 })
+      let _i20 ← modify (fun s => { s with cur_new_node := none })
       Zig.loop (heap_ArenaAllocator_alloc.loop21 p1 p2 i12) heap_ArenaAllocator_alloc.again21)
     | e => pure e) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit).run' (default : heap_ArenaAllocator_allocLocals)
   match e with
@@ -1476,12 +1476,12 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
           let i30 ← Zig.optPayload i27
           pure (.br26 i30))
         else (do
-          modify (fun s => { s with local23 := none })
-          modify (fun s => { s with local24 := (0 : BitVec 64) })
+          let _i32 ← modify (fun s => { s with local23 := none })
+          let _i33 ← modify (fun s => { s with local24 := (0 : BitVec 64) })
           pure .br25)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
       | .br26 v26 => (do
         let i35 ← Zig.callC (heap_ArenaAllocator_Node_loadBuf v26)
-        modify (fun s => { s with local36 := i35 })
+        let _i37 ← modify (fun s => { s with local36 := i35 })
         let i39 ← Zig.callRC (mem_Alignment_toByteUnits p2)
         let i40 ← Zig.add false p1 i39
         let i41 ← Zig.sub false i40 (1 : BitVec 64)
@@ -1518,9 +1518,9 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
             let i72 ← pure (Zig.gt false i70 i71)
             if i72 then (do
               let i74 ← pure (v26)
-              modify (fun s => { s with local23 := i74 })
+              let _i75 ← modify (fun s => { s with local23 := i74 })
               let i77 ← pure (((← get).local36).len)
-              modify (fun s => { s with local24 := i77 })
+              let _i78 ← modify (fun s => { s with local24 := i77 })
               pure .br25)
             else (do
               pure .br66)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
@@ -1538,7 +1538,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                 throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
             | .br87 => (do
               let i92 ← Zig.callMC (Zig.checkSliceEnd i81.len i46 p1 0 >>= fun _ => pure (⟨i83, p1⟩ : Zig.Slice))
-              modify (fun s => { s with local93 := i92 })
+              let _i94 ← modify (fun s => { s with local93 := i92 })
               let i97 ← pure (((← get).local93).ptr)
               match ← ((do
                 let i99 ← pure ((← get).cur_new_node)
@@ -1546,7 +1546,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                 if i100 then (do
                   let i102 ← Zig.optPayload i99
                   let i103 ← Zig.callMC (Zig.ptrProject i102 (·.add 16))
-                  Zig.store (α := Option (Zig.Ptr)) 8 i103 none
+                  let _i104 ← Zig.store (α := Option (Zig.Ptr)) 8 i103 none
                   let _i105 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i102 i102)
                   pure .br98)
                 else (do
@@ -1579,9 +1579,9 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
             else (do
               pure .br112)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
           | .br120 v120 => (do
-            modify (fun s => { s with local127 := v120 })
+            let _i128 ← modify (fun s => { s with local127 := v120 })
             let i132 ← pure (((← get).local127).len)
-            modify (fun s => { s with size := i132 })
+            let _i133 ← modify (fun s => { s with size := i132 })
             let i134 ← pure ((← get).local127)
             let i135 ← pure i134.ptr
             let i136 ← Zig.callMC (Zig.ptrProject i135 (·.elem 1 (24 : BitVec 64)))
@@ -1603,7 +1603,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                   throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
               | .br147 => (do
                 let i152 ← Zig.callMC (Zig.checkSliceEnd i134.len (24 : BitVec 64) i144 0 >>= fun _ => pure (⟨i136, i144⟩ : Zig.Slice))
-                modify (fun s => { s with local153 := i152 })
+                let _i154 ← modify (fun s => { s with local153 := i152 })
                 let i156 ← Zig.callMC (Zig.ptrProject v113 (·.add 8))
                 let i157 ← pure (i156)
                 let i158 ← Zig.atomicLoadC (n := 64) Zig.AtomicOrder.relaxed 8 i157
@@ -1641,7 +1641,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                         pure (.br184 i189)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                       | .br184 v184 => (do
                         if v184 then (do
-                          modify (fun s => { s with size := i164 })
+                          let _i192 ← modify (fun s => { s with size := i164 })
                           match ← ((do
                             let i194 ← Zig.callMC (Zig.ptrProject v113 (·.add 8))
                             let i195 ← Zig.add false i161 p1
@@ -1684,7 +1684,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                                       throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                                   | .br227 => (do
                                     let i232 ← Zig.callMC (Zig.checkSliceEnd i221.len i161 p1 0 >>= fun _ => pure (⟨i223, p1⟩ : Zig.Slice))
-                                    modify (fun s => { s with local233 := i232 })
+                                    let _i234 ← modify (fun s => { s with local233 := i232 })
                                     let i237 ← pure (((← get).local233).ptr)
                                     let i238 ← pure ((← get).size)
                                     let i240 ← pure (((← get).local127).len)
@@ -1695,7 +1695,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                                       if i244 then (do
                                         let i246 ← Zig.optPayload i243
                                         let i247 ← Zig.callMC (Zig.ptrProject i246 (·.add 16))
-                                        Zig.store (α := Option (Zig.Ptr)) 8 i247 none
+                                        let _i248 ← Zig.store (α := Option (Zig.Ptr)) 8 i247 none
                                         let _i249 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i246 i246)
                                         pure .br242)
                                       else (do
@@ -1739,16 +1739,16 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
               pure .br262)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
           | .br263 v263 => (do
             match ← ((do
-              modify (fun s => { s with best_fit_prev := none })
-              modify (fun s => { s with best_fit := none })
-              modify (fun s => { s with best_fit_diff := (18446744073709551615 : BitVec 64) })
-              modify (fun s => { s with it_prev := none })
+              let _i276 ← modify (fun s => { s with best_fit_prev := none })
+              let _i278 ← modify (fun s => { s with best_fit := none })
+              let _i280 ← modify (fun s => { s with best_fit_diff := (18446744073709551615 : BitVec 64) })
+              let _i282 ← modify (fun s => { s with it_prev := none })
               let i284 ← pure (v263)
-              modify (fun s => { s with it := i284 })
+              let _i285 ← modify (fun s => { s with it := i284 })
               match ← ((do
                 Zig.loop (heap_ArenaAllocator_alloc.loop287 p1 p2) heap_ArenaAllocator_alloc.again287) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
               | .br286 => (do
-                modify (fun s => { s with local270 := v263 })
+                let _i350 ← modify (fun s => { s with local270 := v263 })
                 let i351 ← pure ((← get).it_prev)
                 let i352 ← pure ((i351).isSome)
                 match ← ((do
@@ -1758,7 +1758,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                     throw .panic)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                 | .br353 => (do
                   let i358 ← Zig.optPayload i351
-                  modify (fun s => { s with local271 := i358 })
+                  let _i359 ← modify (fun s => { s with local271 := i358 })
                   let i360 ← pure ((← get).best_fit)
                   let i361 ← pure ((i360).isSome)
                   match ← ((do
@@ -1768,9 +1768,9 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                       throw .panic)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                   | .br362 => (do
                     let i367 ← Zig.optPayload i360
-                    modify (fun s => { s with local272 := i367 })
+                    let _i368 ← modify (fun s => { s with local272 := i367 })
                     let i369 ← pure ((← get).best_fit_prev)
-                    modify (fun s => { s with local273 := i369 })
+                    let _i370 ← modify (fun s => { s with local273 := i369 })
                     pure .br274)
                   | e => pure e)
                 | e => pure e)
@@ -1799,16 +1799,16 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                       throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                   | .br393 => (do
                     let i398 ← Zig.callMC (Zig.checkSliceEnd i380.len (24 : BitVec 64) i390 0 >>= fun _ => pure (⟨i382, i390⟩ : Zig.Slice))
-                    modify (fun s => { s with local399 := i398 })
+                    let _i400 ← modify (fun s => { s with local399 := i398 })
                     let i403 ← pure (((← get).local399).ptr)
                     let i404 ← Zig.callMC (heap_ArenaAllocator_alignedIndex i403 (0 : BitVec 64) p2)
-                    modify (fun s => { s with local376 := i404 })
+                    let _i405 ← modify (fun s => { s with local376 := i404 })
                     let i406 ← Zig.add false i404 p1
                     let i408 ← pure (((← get).local399).len)
                     let i409 ← pure (i406)
                     let i410 ← pure (i408)
                     let i411 ← pure (Zig.gt false i409 i410)
-                    modify (fun s => { s with local377 := i411 })
+                    let _i412 ← modify (fun s => { s with local377 := i411 })
                     pure .br378)
                   | e => pure e)
                 | e => pure e) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
@@ -1841,7 +1841,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                             let i439 ← pure ((← get).local272)
                             let i440 ← pure i439
                             let i441 ← Zig.callRC (heap_ArenaAllocator_Node_Size_fromInt i422)
-                            Zig.store (α := heap_ArenaAllocator_Node_Size) 8 i440 i441
+                            let _i442 ← Zig.store (α := heap_ArenaAllocator_Node_Size) 8 i440 i441
                             pure .br423)
                           else (do
                             let i444 ← pure ((← get).local270)
@@ -1885,11 +1885,11 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                       let i474 ← Zig.callMC (Zig.ptrProject i473 (·.add 8))
                       let i475 ← pure ((← get).local376)
                       let i476 ← Zig.add false i475 p1
-                      Zig.store (α := BitVec 64) 8 i474 i476
+                      let _i477 ← Zig.store (α := BitVec 64) 8 i474 i476
                       let i478 ← pure ((← get).local272)
                       let i479 ← Zig.callMC (Zig.ptrProject i478 (·.add 16))
                       let i480 ← pure ((← get).local23)
-                      Zig.store (α := Option (Zig.Ptr)) 8 i479 i480
+                      let _i481 ← Zig.store (α := Option (Zig.Ptr)) 8 i479 i480
                       let i482 ← pure ((← get).local272)
                       let i483 ← Zig.callC (heap_ArenaAllocator_tryPushNode i12 i482)
                       let i484 ← pure (heap_ArenaAllocator_PushResult.tag i483)
@@ -1901,7 +1901,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                           if i490 then (do
                             let i492 ← Zig.optPayload i489
                             let i493 ← Zig.callMC (Zig.ptrProject i492 (·.add 16))
-                            Zig.store (α := Option (Zig.Ptr)) 8 i493 i472
+                            let _i494 ← Zig.store (α := Option (Zig.Ptr)) 8 i493 i472
                             pure .br488)
                           else (do
                             pure .br488)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
@@ -1962,7 +1962,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                                     throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                                 | .br538 => (do
                                   let i543 ← Zig.callMC (Zig.checkSliceEnd i469.len i532 p1 0 >>= fun _ => pure (⟨i534, p1⟩ : Zig.Slice))
-                                  modify (fun s => { s with local544 := i543 })
+                                  let _i545 ← modify (fun s => { s with local544 := i543 })
                                   let i548 ← pure (((← get).local544).ptr)
                                   match ← ((do
                                     let i550 ← pure ((← get).cur_new_node)
@@ -1970,7 +1970,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                                     if i551 then (do
                                       let i553 ← Zig.optPayload i550
                                       let i554 ← Zig.callMC (Zig.ptrProject i553 (·.add 16))
-                                      Zig.store (α := Option (Zig.Ptr)) 8 i554 none
+                                      let _i555 ← Zig.store (α := Option (Zig.Ptr)) 8 i554 none
                                       let _i556 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i553 i553)
                                       pure .br549)
                                     else (do
@@ -1988,11 +1988,11 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                         let i561 ← Zig.callRC (heap_ArenaAllocator_PushResult.get_failure i483)
                         let i562 ← pure ((← get).local272)
                         let i563 ← Zig.callMC (Zig.ptrProject i562 (·.add 16))
-                        Zig.store (α := Option (Zig.Ptr)) 8 i563 i472
+                        let _i564 ← Zig.store (α := Option (Zig.Ptr)) 8 i563 i472
                         let i565 ← pure ((← get).local270)
                         let i566 ← pure ((← get).local271)
                         let _i567 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i565 i566)
-                        modify (fun s => { s with cur_first_node := i561 })
+                        let _i568 ← modify (fun s => { s with cur_first_node := i561 })
                         pure .br22))
                     | e => pure e)
                   | e => pure e)
@@ -2051,7 +2051,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                           if i610 then (do
                             let i612 ← Zig.optPayload i609
                             let i613 ← Zig.callMC (Zig.ptrProject i612 (·.add 16))
-                            Zig.store (α := Option (Zig.Ptr)) 8 i613 none
+                            let _i614 ← Zig.store (α := Option (Zig.Ptr)) 8 i613 none
                             let _i615 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i612 i612)
                             pure .br608)
                           else (do
@@ -2073,13 +2073,13 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                   | .br622 => (do
                     let i627 ← Zig.callMC (Zig.checkAlign 8 v590 >>= fun _ => pure v590)
                     let i628 ← pure i627
-                    Zig.store (α := heap_ArenaAllocator_Node_Size) 8 i628 v578
+                    let _i629 ← Zig.store (α := heap_ArenaAllocator_Node_Size) 8 i628 v578
                     let i630 ← Zig.callMC (Zig.ptrProject i627 (·.add 8))
-                    Zig.storeUndef (BitVec 64) 8 i630
+                    let _i631 ← Zig.storeUndef (BitVec 64) 8 i630
                     let i632 ← Zig.callMC (Zig.ptrProject i627 (·.add 16))
-                    Zig.storeUndef (Option (Zig.Ptr)) 8 i632
+                    let _i633 ← Zig.storeUndef (Option (Zig.Ptr)) 8 i632
                     let i634 ← pure (i627)
-                    modify (fun s => { s with cur_new_node := i634 })
+                    let _i635 ← modify (fun s => { s with cur_new_node := i634 })
                     pure (.br570 i627))
                   | e => pure e)
                 | e => pure e)
@@ -2107,7 +2107,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                   throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
               | .br650 => (do
                 let i655 ← Zig.callMC (Zig.checkSliceEnd i637.len (24 : BitVec 64) i647 0 >>= fun _ => pure (⟨i639, i647⟩ : Zig.Slice))
-                modify (fun s => { s with local656 := i655 })
+                let _i657 ← modify (fun s => { s with local656 := i655 })
                 let i660 ← pure (((← get).local656).ptr)
                 let i661 ← Zig.callMC (heap_ArenaAllocator_alignedIndex i660 (0 : BitVec 64) p2)
                 let i662 ← pure v570
@@ -2121,16 +2121,16 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                 let _i670 ← Zig.callRC (debug_assert i669)
                 let i671 ← Zig.callMC (Zig.ptrProject v570 (·.add 8))
                 let i672 ← Zig.add false i661 p1
-                Zig.store (α := BitVec 64) 8 i671 i672
+                let _i673 ← Zig.store (α := BitVec 64) 8 i671 i672
                 let i674 ← Zig.callMC (Zig.ptrProject v570 (·.add 16))
                 let i675 ← pure ((← get).local23)
-                Zig.store (α := Option (Zig.Ptr)) 8 i674 i675
+                let _i676 ← Zig.store (α := Option (Zig.Ptr)) 8 i674 i675
                 let i677 ← Zig.callC (heap_ArenaAllocator_tryPushNode i12 v570)
                 let i678 ← pure (heap_ArenaAllocator_PushResult.tag i677)
                 match ← ((do
                   match i678 with
                   | .success => (do
-                    modify (fun s => { s with cur_new_node := none })
+                    let _i683 ← modify (fun s => { s with cur_new_node := none })
                     let i684 ← pure ((← get).local656)
                     let i685 ← pure i684.ptr
                     let i686 ← Zig.callMC (Zig.ptrProject i685 (·.elem 1 i661))
@@ -2144,7 +2144,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                         throw .outOfBounds)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                     | .br690 => (do
                       let i695 ← Zig.callMC (Zig.checkSliceEnd i684.len i661 p1 0 >>= fun _ => pure (⟨i686, p1⟩ : Zig.Slice))
-                      modify (fun s => { s with local696 := i695 })
+                      let _i697 ← modify (fun s => { s with local696 := i695 })
                       let i700 ← pure (((← get).local696).ptr)
                       match ← ((do
                         let i702 ← pure ((← get).cur_new_node)
@@ -2152,7 +2152,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                         if i703 then (do
                           let i705 ← Zig.optPayload i702
                           let i706 ← Zig.callMC (Zig.ptrProject i705 (·.add 16))
-                          Zig.store (α := Option (Zig.Ptr)) 8 i706 none
+                          let _i707 ← Zig.store (α := Option (Zig.Ptr)) 8 i706 none
                           let _i708 ← Zig.callC (heap_ArenaAllocator_pushFreeList i12 i705 i705)
                           pure .br701)
                         else (do
@@ -2164,7 +2164,7 @@ def heap_ArenaAllocator_alloc.loop21 (p1 : BitVec 64) (p2 : mem_Alignment) (i12 
                     | e => pure e)
                   | .failure => (do
                     let i713 ← Zig.callRC (heap_ArenaAllocator_PushResult.get_failure i677)
-                    modify (fun s => { s with cur_first_node := i713 })
+                    let _i714 ← modify (fun s => { s with cur_first_node := i713 })
                     pure .br679)) : Zig.CM Tgt heap_ArenaAllocator_allocLocals heap_ArenaAllocator_allocExit) with
                 | .br679 => (do
                   pure .br22)
@@ -2224,7 +2224,7 @@ def mem_Allocator_allocBytesAligned__anon_0618802aa46a (p0 : mem_Allocator) (p1 
         let i23 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
         let i24 ← pure (⟨i22, i23⟩ : Zig.Slice)
         let _i25 ← pure i24.len
-        Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
+        let _i26 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
         let i27 ← pure (v9)
         let i28 ← pure ((.ok i27) : Except Zig.ErrName (Zig.Ptr))
         pure (.ret i28))
@@ -2291,7 +2291,7 @@ def mem_Allocator_alloc__anon_a8254a5f2b74 (p0 : mem_Allocator) (p1 : BitVec 64)
         pure (.br3 i12))) : Zig.CM Tgt mem_Allocator_alloc__anon_a8254a5f2b74Locals mem_Allocator_alloc__anon_a8254a5f2b74Exit) with
     | .br3 v3 => (do
       let i14 ← pure (← get).local14
-      (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i14 v3)
+      let _i15 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i14 v3)
       let i16 ← pure (i14)
       let i17 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i16)
       pure (.ret i17))
@@ -2315,7 +2315,7 @@ inductive heap_ArenaAllocator_freeExit where
 
 def heap_ArenaAllocator_free (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment) (p3 : BitVec 64) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local4 := p1 })
+    let _i5 ← modify (fun s => { s with local4 := p1 })
     let i7 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
     let i8 ← pure (i7 &&& (7 : BitVec 64))
     let i9 ← pure (i8 == (0 : BitVec 64))
@@ -2402,7 +2402,7 @@ def heap_FixedBufferAllocator_free (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Ali
           let i19 ← Zig.load (BitVec 64) 8 i18
           let i20 ← pure p1.len
           let i21 ← Zig.sub false i19 i20
-          Zig.store (α := BitVec 64) 8 i18 i21
+          let _i22 ← Zig.store (α := BitVec 64) 8 i18 i21
           pure .br15)
         else (do
           pure .br15)) : Zig.MM heap_FixedBufferAllocator_freeLocals heap_FixedBufferAllocator_freeExit) with
@@ -2449,7 +2449,7 @@ def heap_ArenaAllocator_deinit.loop19 (p0 : heap_ArenaAllocator) : Zig.CM Tgt he
       let i24 ← Zig.optPayload i21
       let i25 ← Zig.callMC (Zig.ptrProject i24 (·.add 16))
       let i26 ← Zig.load (Option (Zig.Ptr)) 8 i25
-      modify (fun s => { s with it := i26 })
+      let _i27 ← modify (fun s => { s with it := i26 })
       let i28 ← pure ((p0).child_allocator)
       let i29 ← Zig.callMC (heap_ArenaAllocator_Node_allocatedSliceUnsafe i24)
       match ← ((do
@@ -2481,7 +2481,7 @@ def heap_ArenaAllocator_deinit.loop9 (p0 : heap_ArenaAllocator) (i7 : Vector (Op
     let i13 ← pure (Zig.lt false i12 (2 : BitVec 64))
     if i13 then (do
       let i15 ← Zig.callRC (Zig.vindex i7 i10)
-      modify (fun s => { s with it := i15 })
+      let _i17 ← modify (fun s => { s with it := i15 })
       match ← ((do
         Zig.loop (heap_ArenaAllocator_deinit.loop19 p0) heap_ArenaAllocator_deinit.again19) : Zig.CM Tgt heap_ArenaAllocator_deinitLocals heap_ArenaAllocator_deinitExit) with
       | .br18 => (do
@@ -2491,13 +2491,13 @@ def heap_ArenaAllocator_deinit.loop9 (p0 : heap_ArenaAllocator) (i7 : Vector (Op
       pure .br8)) : Zig.CM Tgt heap_ArenaAllocator_deinitLocals heap_ArenaAllocator_deinitExit) with
   | .br11 => (do
     let i45 ← Zig.add false i10 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local1 := i45 })
+    let _i46 ← modify (fun s => { s with local1 := i45 })
     pure .rep9)
   | e => pure e
 
 def heap_ArenaAllocator_deinit (p0 : heap_ArenaAllocator) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with local1 := (0 : BitVec 64) })
     let i3 ← pure ((p0).state)
     let i4 ← pure ((i3).used_list)
     let i5 ← pure ((p0).state)
@@ -2586,7 +2586,7 @@ def mem_Allocator_free__anon_1e60e7ef40f5 (p0 : mem_Allocator) (p1 : Zig.Slice) 
         pure .br4)) : Zig.CM Tgt mem_Allocator_free__anon_1e60e7ef40f5Locals mem_Allocator_free__anon_1e60e7ef40f5Exit) with
     | .br4 => (do
       let _i11 ← pure i3.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i3.ptr i3.len none)
+      let _i12 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i3.ptr i3.len none)
       let i13 ← Zig.callRC (mem_Alignment_fromByteUnits (1 : BitVec 64))
       let i14 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -2616,7 +2616,7 @@ inductive heap_ArenaAllocator_remapExit where
 
 def heap_ArenaAllocator_remap (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment) (p3 : BitVec 64) (p4 : BitVec 64) : Zig.ConcM Tgt (Option (Zig.Ptr)) := do
   let e ← ((do
-    modify (fun s => { s with local5 := p1 })
+    let _i6 ← modify (fun s => { s with local5 := p1 })
     match ← ((do
       let i9 ← Zig.callC (heap_ArenaAllocator_resize p0 p1 p2 p3 p4)
       if i9 then (do
@@ -2644,7 +2644,7 @@ inductive heap_FixedBufferAllocator_remapExit where
 
 def heap_FixedBufferAllocator_remap (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment) (p3 : BitVec 64) (p4 : BitVec 64) : Zig.MemM (Option (Zig.Ptr)) := do
   let e ← ((do
-    modify (fun s => { s with local5 := p1 })
+    let _i6 ← modify (fun s => { s with local5 := p1 })
     match ← ((do
       let i9 ← Zig.callM (heap_FixedBufferAllocator_resize p0 p1 p2 p3 p4)
       if i9 then (do
@@ -2787,7 +2787,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
             pure (.br9 i18))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
         | .br9 v9 => (do
           let i20 ← pure (← get).local20
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i20 v9)
+          let _i21 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i20 v9)
           let i22 ← pure (i20)
           let i23 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i22)
           pure (.ret i23))
@@ -2900,9 +2900,9 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                     else (do
                       throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
                   | .br111 => (do
-                    Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)
+                    let _i116 ← Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)
                     let _i117 ← pure i34.len
-                    Zig.callMC (Zig.memset (α := BitVec 8) 1 i34.ptr i34.len none)
+                    let _i118 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i34.ptr i34.len none)
                     let i119 ← Zig.callRC (mem_Alignment_fromByteUnits (1 : BitVec 64))
                     match ← ((do
                       let i121 ← pure ((p0).vtable)
@@ -2987,13 +2987,13 @@ def kept.loop5 (p0 : Array (BitVec 8)) (i3 : BitVec 64) : Zig.M keptLocals keptE
       pure .br4)) : Zig.M keptLocals keptExit) with
   | .br7 => (do
     let i21 ← Zig.add false i6 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local1 := i21 })
+    let _i22 ← modify (fun s => { s with local1 := i21 })
     pure .rep5)
   | e => pure e
 
 def kept (p0 : Array (BitVec 8)) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with local1 := (0 : BitVec 64) })
     let i3 ← pure (Zig.len p0)
     match ← ((do
       Zig.loop (kept.loop5 p0 i3) kept.again5) : Zig.M keptLocals keptExit) with
@@ -3061,7 +3061,7 @@ def arena_grow.loop176 (i46 : Zig.Slice) (i174 : BitVec 64) : Zig.CM Tgt arena_g
       match ← ((do
         let i185 ← pure (i183 != (90 : BitVec 8))
         if i185 then (do
-          modify (fun s => { s with same := false })
+          let _i187 ← modify (fun s => { s with same := false })
           pure .br184)
         else (do
           pure .br184)) : Zig.CM Tgt arena_growLocals arena_growExit) with
@@ -3072,7 +3072,7 @@ def arena_grow.loop176 (i46 : Zig.Slice) (i174 : BitVec 64) : Zig.CM Tgt arena_g
       pure .br175)) : Zig.CM Tgt arena_growLocals arena_growExit) with
   | .br178 => (do
     let i192 ← Zig.add false i177 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local172 := i192 })
+    let _i193 ← modify (fun s => { s with local172 := i192 })
     pure .rep176)
   | e => pure e
 
@@ -3086,13 +3086,13 @@ def arena_grow.loop31 (i14 : Zig.Slice) (i29 : BitVec 64) : Zig.CM Tgt arena_gro
     if i36 then (do
       let i38 ← Zig.callMC (Zig.checkIndex i14.len i32) >>= fun _ => Zig.callMC (Zig.ptrProject i14.ptr (·.elem 1 i32))
       let i39 ← Zig.callRC (pattern i32)
-      Zig.store (α := BitVec 8) 1 i38 i39
+      let _i40 ← Zig.store (α := BitVec 8) 1 i38 i39
       pure .br33)
     else (do
       pure .br30)) : Zig.CM Tgt arena_growLocals arena_growExit) with
   | .br33 => (do
     let i43 ← Zig.add false i32 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local27 := i43 })
+    let _i44 ← modify (fun s => { s with local27 := i43 })
     pure .rep31)
   | e => pure e
 
@@ -3104,11 +3104,11 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
     let i5 ← Zig.callMC (mem_asBytes__anon_2d4f0a141bb5 (⟨some 0, 0⟩ : Zig.Ptr))
     let i6 ← pure (⟨i5, (4096 : BitVec 64)⟩ : Zig.Slice)
     let i7 ← Zig.callMC (heap_FixedBufferAllocator_init i6)
-    Zig.store (α := heap_FixedBufferAllocator) 8 i4 i7
+    let _i8 ← Zig.store (α := heap_FixedBufferAllocator) 8 i4 i7
     let i9 ← pure (← get).arena
     let i10 ← Zig.callMC (heap_FixedBufferAllocator_allocator i4)
     let i11 ← Zig.callMC (heap_ArenaAllocator_init i10)
-    Zig.store (α := heap_ArenaAllocator) 8 i9 i11
+    let _i12 ← Zig.store (α := heap_ArenaAllocator) 8 i9 i11
     let i13 ← Zig.callMC (heap_ArenaAllocator_allocator i9)
     match ← ((do
       let i15 ← Zig.callC (mem_Allocator_alloc__anon_a8254a5f2b74 i13 p0)
@@ -3122,8 +3122,8 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
         let _i22 ← Zig.callC (heap_ArenaAllocator_deinit i21)
         pure (.ret (32 : BitVec 64)))) : Zig.CM Tgt arena_growLocals arena_growExit) with
     | .br14 v14 => (do
-      modify (fun s => { s with local24 := v14 })
-      modify (fun s => { s with local27 := (0 : BitVec 64) })
+      let _i25 ← modify (fun s => { s with local24 := v14 })
+      let _i28 ← modify (fun s => { s with local27 := (0 : BitVec 64) })
       let i29 ← pure v14.len
       match ← ((do
         Zig.loop (arena_grow.loop31 v14 i29) arena_grow.again31) : Zig.CM Tgt arena_growLocals arena_growExit) with
@@ -3148,7 +3148,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
             pure (.br46 (⟨(⟨some 9, 0⟩ : Zig.Ptr), (0 : BitVec 64)⟩ : Zig.Slice)))) : Zig.CM Tgt arena_growLocals arena_growExit) with
         | .br46 v46 => (do
           let _i60 ← pure v46.len
-          Zig.callMC (Zig.memset (α := BitVec 8) 1 v46.ptr v46.len (some (90 : BitVec 8)))
+          let _i61 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 v46.ptr v46.len (some (90 : BitVec 8)))
           match ← ((do
             let i63 ← pure (p2 == (0 : BitVec 8))
             if i63 then (do
@@ -3169,15 +3169,15 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                 pure (.br62 v67))
               | e => pure e)) : Zig.CM Tgt arena_growLocals arena_growExit) with
           | .br62 v62 => (do
-            modify (fun s => { s with r := (0 : BitVec 64) })
+            let _i78 ← modify (fun s => { s with r := (0 : BitVec 64) })
             match ← ((do
               let i80 ← pure ((v62).isSome)
               if i80 then (do
                 let i82 ← Zig.optPayload v62
-                modify (fun s => { s with local83 := i82 })
+                let _i84 ← modify (fun s => { s with local83 := i82 })
                 let i86 ← pure ((← get).r)
                 let i87 ← pure (i86 ||| (1 : BitVec 64))
-                modify (fun s => { s with r := i87 })
+                let _i88 ← modify (fun s => { s with r := i87 })
                 match ← ((do
                   let i91 ← pure (((← get).local83).ptr)
                   let i92 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i91)))
@@ -3189,7 +3189,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                   if i98 then (do
                     let i100 ← pure ((← get).r)
                     let i101 ← pure (i100 ||| (2 : BitVec 64))
-                    modify (fun s => { s with r := i101 })
+                    let _i102 ← modify (fun s => { s with r := i101 })
                     pure .br89)
                   else (do
                     pure .br89)) : Zig.CM Tgt arena_growLocals arena_growExit) with
@@ -3217,7 +3217,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                       if i123 then (do
                         let i125 ← pure ((← get).r)
                         let i126 ← pure (i125 ||| (4 : BitVec 64))
-                        modify (fun s => { s with r := i126 })
+                        let _i127 ← modify (fun s => { s with r := i126 })
                         pure .br105)
                       else (do
                         pure .br105))
@@ -3234,7 +3234,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                         throw .outOfBounds)) : Zig.CM Tgt arena_growLocals arena_growExit) with
                     | .br134 => (do
                       let i139 ← Zig.callMC (Zig.checkIndex i131.len i130) >>= fun _ => Zig.callMC (Zig.ptrProject i131.ptr (·.elem 1 i130))
-                      Zig.store (α := BitVec 8) 1 i139 (165 : BitVec 8)
+                      let _i140 ← Zig.store (α := BitVec 8) 1 i139 (165 : BitVec 8)
                       match ← ((do
                         let i142 ← Zig.sub false p1 (1 : BitVec 64)
                         let i143 ← pure ((← get).local83)
@@ -3251,7 +3251,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                           if i152 then (do
                             let i154 ← pure ((← get).r)
                             let i155 ← pure (i154 ||| (8 : BitVec 64))
-                            modify (fun s => { s with r := i155 })
+                            let _i156 ← modify (fun s => { s with r := i155 })
                             pure .br141)
                           else (do
                             pure .br141))
@@ -3269,7 +3269,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                   if i162 then (do
                     let i164 ← pure ((← get).r)
                     let i165 ← pure (i164 ||| (4 : BitVec 64))
-                    modify (fun s => { s with r := i165 })
+                    let _i166 ← modify (fun s => { s with r := i165 })
                     pure .br160)
                   else (do
                     pure .br160)) : Zig.CM Tgt arena_growLocals arena_growExit) with
@@ -3277,8 +3277,8 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                   pure .br79)
                 | e => pure e)) : Zig.CM Tgt arena_growLocals arena_growExit) with
             | .br79 => (do
-              modify (fun s => { s with same := p3 })
-              modify (fun s => { s with local172 := (0 : BitVec 64) })
+              let _i171 ← modify (fun s => { s with same := p3 })
+              let _i173 ← modify (fun s => { s with local172 := (0 : BitVec 64) })
               let i174 ← pure v46.len
               match ← ((do
                 Zig.loop (arena_grow.loop176 v46 i174) arena_grow.again176) : Zig.CM Tgt arena_growLocals arena_growExit) with
@@ -3288,7 +3288,7 @@ def arena_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 8) (p3 : Bool) : Z
                   if i196 then (do
                     let i198 ← pure ((← get).r)
                     let i199 ← pure (i198 ||| (16 : BitVec 64))
-                    modify (fun s => { s with r := i199 })
+                    let _i200 ← modify (fun s => { s with r := i199 })
                     pure .br195)
                   else (do
                     pure .br195)) : Zig.CM Tgt arena_growLocals arena_growExit) with

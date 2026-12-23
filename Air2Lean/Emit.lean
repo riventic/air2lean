@@ -2991,14 +2991,21 @@ structure Line where
 def Line.letOf (name : String) (rhs : Rhs) : Line :=
   { code := s!"let {name} ← {rhs.code}", weight := rhs.weight, bind? := some (name, rhs) }
 
-/-- The statement `code`, an action with `nested` binds in it. -/
-def Line.act (code : String) (nested : Nat := 0) : Line := { code, weight := (Rhs.act code nested).weight }
+/-- The name of a result of instruction `id` that nothing reads: the `_` prefix stops Lean's
+unused-variable warning. -/
+def unreadName (id : InstId) : String := s!"_i{id}"
+
+/-- The unit command `code` of instruction `id` (a store, a local's update), an action with
+`nested` binds in it. Its result is bound too, so the binder of every command names its
+instruction and a residual goal maps back to it (`AirSite`, `ZigLean/Sep/Fsym/AutoReport.lean`). -/
+def Line.unit (id : InstId) (code : String) (nested : Nat := 0) : Line :=
+  { code := s!"let {unreadName id} ← {code}", weight := (Rhs.act code nested).weight }
 
 /-- AIR can compute a value that nothing reads (`catch 0` still unwraps the error code). The
 effect stays; the `_` prefix stops Lean's unused-variable warning. -/
 def bindLet (fc : FCtx) (env : Array (InstId × String)) (id : InstId) (rhs : Rhs) :
     Array (InstId × String) × Line :=
-  let name := if fc.isReferenced id then s!"i{id}" else s!"_i{id}"
+  let name := if fc.isReferenced id then s!"i{id}" else unreadName id
   (env.push (id, name), .letOf name rhs)
 
 /-- `bindLet` of the value `e`. -/
@@ -3711,12 +3718,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         let to := ((unionOffsets fc.types fc.layouts tagTy (fields.map (·.2)) fc.errBits).map (·.1)).getD 0
         let ty := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId tagTy)
         let align := Nat.min (fc.ptrAlign ptr) ((fc.layouts[tagTy]?.bind (·.align)).getD 1)
-        (env, some <| .act s!"Zig.store (α := {ty}) {align} ({rv ptr}.add {to}) {rv tag}")
-      | _ => (env, some <| .act (placeholder "set_union_tag of a non-union"))
+        (env, some <| .unit inst.id s!"Zig.store (α := {ty}) {align} ({rv ptr}.add {to}) {rv tag}")
+      | _ => (env, some <| .unit inst.id (placeholder "set_union_tag of a non-union"))
     else
     match fc.unionFieldOfTag? (fc.pointeeOf ptr) tag with
-    | some (u, f, _) => (env, some <| .act (fc.modifyPlace ptr fun old => s!"({u}.{fc.helperName (fc.pointeeOf ptr) s!"setTag_{f}"} {old})"))
-    | none => (env, some <| .act (placeholder "set_union_tag with an unknown tag"))
+    | some (u, f, _) => (env, some <| .unit inst.id (fc.modifyPlace ptr fun old => s!"({u}.{fc.helperName (fc.pointeeOf ptr) s!"setTag_{f}"} {old})"))
+    | none => (env, some <| .unit inst.id (placeholder "set_union_tag with an unknown tag"))
   | .load ptr =>
     if let some (field, off) := fc.bytePlace? ptr then
       -- A byte local: a whole copy keeps its bytes, a typed read decodes only the bytes read.
@@ -3741,7 +3748,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         let child := ((fc.valTyId? ptr).bind (ptrChild fc.types)).getD 0
         let size := if host != 0 then host else fc.sizeOf child
         let (p, align) := fc.accessAt ptr (rv ptr)
-        (env, some <| .act s!"Zig.loadDiscardBytes {size} {align} {p}")
+        (env, some <| .unit inst.id s!"Zig.loadDiscardBytes {size} {align} {p}")
       else
         let (env, l) := bindAct fc env inst.id (fc.loadMem ptr (rv ptr)); (env, some l)
     else
@@ -3757,14 +3764,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           else match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
             | some bytes => s!"Zig.Bytes.copy s.{field} {off} {bytes}"
             | none => s!"Zig.Bytes.set s.{field} {off} ({rv v} : {ty})"
-      (env, some <| .act (fc.pointeeStorageExpr ptr s!"modify (fun s => \{ s with {field} := {new} })"))
+      (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"modify (fun s => \{ s with {field} := {new} })"))
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
-      (env, some <| .act s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+      (env, some <| .unit inst.id s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
     else if fc.isMemPtr ptr then
       -- A lane pointer into an element-stride vector stores at its lane's cell (`accessAt`).
       let (ty, (p, align)) := (fc.pointeeTy ptr, fc.accessAt ptr (rv ptr))
       -- A copy of a value with undefined parts: its bytes (`rawUseOk`).
-      if isRaw then (env, some <| .act s!"Zig.storeBytes {p} {align} {rv v}") else
+      if isRaw then (env, some <| .unit inst.id s!"Zig.storeBytes {p} {align} {rv v}") else
       let ptrTy? := fc.valTyId? ptr
       let host := (ptrTy?.map fc.hostSize).getD 0
       let bitOff := (ptrTy?.map fc.bitOffset).getD 0
@@ -3773,10 +3780,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .undef _ =>
         if host != 0 then
           let bits := ((ptrTy?.bind (ptrChild fc.types)).bind (packedBits fc.types)).getD 0
-          (env, some <| .act s!"{fc.bitsFn "storeUndefBits"} {bits} {host} {align} {bitOff} {p}")
+          (env, some <| .unit inst.id s!"{fc.bitsFn "storeUndefBits"} {bits} {host} {align} {bitOff} {p}")
         else
         -- `undefined`: every byte of the value becomes undefined.
-        (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
+        (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
       -- Partly `undefined`: one store of the value's bytes, with the bytes of each `undefined`
       -- item or field undefined (`undefByteRanges`; `Check.lean` rejects any other shape).
       | v =>
@@ -3788,21 +3795,21 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
             let bytes := ranges.foldl (init := (fc.nanConstBytes? v enc).getD enc) fun acc (off, len) =>
               s!"(Zig.writeBytes ({acc}) {off} (Array.replicate {len} .undef))"
-            (env, some <| .act (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
-          | none => (env, some <| .act (placeholder "a store of a partly undefined value"))
+            (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
+          | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
         else
         if host != 0 then
           let f := fc.bitsFn (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
-          (env, some <| .act s!"{f} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
+          (env, some <| .unit inst.id s!"{f} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
           let store := match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
             | some bytes => s!"Zig.storeBytes {p} {align} {bytes}"
             | none => s!"Zig.store (α := {ty}) {align} {p} {rv v}"
-          (env, some <| .act (fc.pointeeStorageExpr ptr store))
+          (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr store))
     -- A wholly `undefined` value reaches a place only as a store no read observes
     -- (`deadUndefStores`; any other is a stack block or a byte local): filler.
-    else (env, some <| .act (fc.storePlace ptr (fc.resolveVal env v (undefFill := v matches .undef _))))
+    else (env, some <| .unit inst.id (fc.storePlace ptr (fc.resolveVal env v (undefFill := v matches .undef _))))
   -- An atomic op is a sync op: the oracle picks the message or the place, and another thread can
   -- run first (`ZigLean/Conc/Call.lean`).
   | .atomicLoad ptr order =>
@@ -3827,7 +3834,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         let f := if fc.atomicPtr ptr then s!"Zig.atomicStorePtrC (α := {fc.pointeeTy ptr})"
           else if fc.atomicTyped ptr then fc.atomicFn "atomicStoreAsC" else fc.atomicFn "atomicStoreC"
         s!"{f} {orderTerm order} {args}"
-    (env, some <| .act expr)
+    (env, some <| .unit inst.id expr)
   | .atomicRmw op order ptr v =>
     -- `RmwOp`'s constructors have the same names in `Air2Lean.RmwOp` (parsed AIR) and
     -- `Zig.RmwOp` (the model, `ZigLean/Mem/Thread.lean`).
@@ -3939,7 +3946,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .float .., #[(_, w, bits)] => (s!"BitVec {w}", s!"(some ({bits} : BitVec {w}))")
       | .undef _, _ => (itemTy, "none")
       | _, _ => (itemTy, s!"(some {rv v})")
-    (env, some <| .act s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
+    (env, some <| .unit inst.id s!"{fc.callMName} ({fc.storageExpr (fc.itemTyId dst) s!"{fc.widthFn "Zig.memset" "Zig.memsetOf"} (α := {item}) {fc.ptrAlign dst} {ptr} {n} {v'}"})")
   | .memcpy move dst src =>
     -- The item count of the operand that has one. The source's count must agree: `Zig.memcpy`
     -- checks it (and the overlap) itself, `memmove` checks it first (`Zig.checkCopyLen`); with
@@ -3963,7 +3970,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       else
         let mv := s!"{fc.widthFn "Zig.memmove" "Zig.memmoveOf"} {args}"
         if m == n then mv else s!"Zig.checkCopyLen {n} {m} >>= fun _ => {mv}"
-    (env, some <| .act s!"{fc.callMName} ({call})")
+    (env, some <| .unit inst.id s!"{fc.callMName} ({call})")
   | .tagName a =>
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"{fc.emitValTy a}.{fc.helperName (fc.valTy a) "tagName"} {rv a}")
     (env, some l)
@@ -3983,12 +3990,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           let size := fc.sizeOf e
           let store := s!"Zig.storeCellAt (α := {fc.emitTyOf e}) {n} {size} \
             {Nat.gcd (fc.ptrAlign vptr) size} {rv vptr} {rv idx} {rv v}"
-          (env, some <| .act (fc.storageExpr e store))
+          (env, some <| .unit inst.id (fc.storageExpr e store))
         else
-          (env, some <| .act s!"{fc.bitsFn "storeLaneAt"} (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
+          (env, some <| .unit inst.id s!"{fc.bitsFn "storeLaneAt"} (α := {fc.emitTyOf e}) {n} {(n * w + 7) / 8} \
             {fc.ptrAlign vptr} {rv vptr} {rv idx} {rv v}")
-      | none => (env, some <| .act (placeholder "a vector_store_elem lane without a bit width"))
-    | _ => (env, some <| .act (placeholder "a vector_store_elem through a non-vector pointer"))
+      | none => (env, some <| .unit inst.id (placeholder "a vector_store_elem lane without a bit width"))
+    | _ => (env, some <| .unit inst.id (placeholder "a vector_store_elem through a non-vector pointer"))
   | .errorsLenLe a =>
     -- `cmp_lt(e)_errors_len`: the code is at most the compilation's error count (L10).
     let (env, l) := bindVal fc env inst.id s!"(decide (({rv a}).toNat ≤ errorTable.size))"
@@ -4105,7 +4112,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let locs := memWrites.map (fun ptr =>
         s!"({rv ptr}, {fc.sizeOf (((fc.valTyId? ptr).bind (ptrChild fc.types)).getD 0)})") ++
       (writes ++ reads).map fun rg => s!"({operand rg.base}, {regionLen rg})"
-    let guard := if locs.length < 2 then [] else [Line.act s!"Zig.Asm.guard [{", ".intercalate locs}]"]
+    let guard := if locs.length < 2 then [] else [Line.unit inst.id s!"Zig.Asm.guard [{", ".intercalate locs}]"]
     -- A region guard names the old values, so it follows their reads; the earlier forms keep
     -- the guard first.
     let pre := if regions.isEmpty then guard ++ rwReads else rwReads ++ guard
@@ -4152,7 +4159,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           if envRead || isaFaults then bindT else { code := s!"let {t} := {call}", weight := 0 }
         | _ => bindT
       let regionWrites := writes.zipIdx.map fun (rg, k) =>
-        Line.act s!"{fc.callMName} (Zig.Asm.writeRegion {operand rg.base} ({regionLen rg}) {proj (outputs.size + k)})"
+        Line.unit inst.id s!"{fc.callMName} (Zig.Asm.writeRegion {operand rg.base} ({regionLen rg}) {proj (outputs.size + k)})"
       let (env, lines) := outputs.toList.zipIdx.foldl
         (init := (env, pre ++ regionReads ++ [first] ++ regionWrites))
         fun (env, ls) (o, k) =>
@@ -4163,14 +4170,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             (env, ls ++ [l])
           | some ptr =>
             if fc.isMemPtr ptr then
-              (env, ls ++ [.act <| fc.pointeeStorageExpr ptr
+              (env, ls ++ [.unit inst.id <| fc.pointeeStorageExpr ptr
                 s!"Zig.store (α := {fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr} {value}"])
-            else (env, ls ++ [.act (fc.storePlace ptr value)])
+            else (env, ls ++ [.unit inst.id (fc.storePlace ptr value)])
       (env, some { code := "\n".intercalate (lines.map (·.code)), weight := lines.foldl (· + ·.weight) 0 })
   -- `lowerStmts` and `lowerTerminator` emit these (`Op.emitRoute`).
   | .block .. | .loop .. | .br .. | .«repeat» .. | .condBr .. | .switchBr .. | .loopSwitchBr ..
   | .switchDispatch .. | .«try» .. | .tryPtr .. | .ret .. | .retLoad .. | .unreach | .trap =>
-    (env, some <| .act (placeholder s!"unexpected op in straight-line position (inst {inst.id})"))
+    (env, some <| .unit inst.id (placeholder s!"unexpected op in straight-line position (inst {inst.id})"))
 
 
 /-- `emitScalar`; on aarch64 an op that reads `f80` operands (`FCtx.softF80Reads`) is wrapped
@@ -4283,7 +4290,7 @@ def FCtx.naMarkOf (fc : FCtx) (id : InstId) : String :=
     | none => ""
     | some (r, w) =>
       let root (x : Option Nat) := match x with | some p => s!"(some {p})" | none => "none"
-      s!"Zig.naMark {root r} {root w}"
+      s!"let {unreadName id} ← Zig.naMark {root r} {root w}"
 
 /-! ## Split bodies
 
@@ -4474,7 +4481,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         let caps := fc.loopCaptures (dispatchCaptureBody inst)
         let args := String.intercalate " " ((caps.map fun (id, _, _) => fc.resolveVal env (.inst id)).toList)
         { EmittedCode.withRefs
-            s!"modify fun s => \{ s with {dispatchFieldName inst.id} := {fc.resolveVal env initial} }\nZig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
+            s!"let {unreadName inst.id} ← modify fun s => \{ s with {dispatchFieldName inst.id} := {fc.resolveVal env initial} }\nZig.loop ({fc.fnName}.loop{inst.id} {args}) {fc.fnName}.again{inst.id}"
             #[.loop fc.sourceName inst.id] with weight := 2 }
       | .«try» v errBody =>
         let errStr := lowerStmts fc env errBody.toList
@@ -4702,7 +4709,7 @@ def lowerLoopBody (fc : FCtx) (loopInst : Inst) : EmittedCode :=
          s!"  let dispatchExit ← {indentTail 2 branch}",
          "  match dispatchExit with",
          s!"  | .dispatch{loopInst.id} dispatchValue => do",
-         s!"    modify fun s => \{ s with {dispatchFieldName loopInst.id} := dispatchValue }",
+         s!"    let {unreadName loopInst.id} ← modify fun s => \{ s with {dispatchFieldName loopInst.id} := dispatchValue }",
          "    pure dispatchExit",
          "  | _ => pure dispatchExit"])
   | _ => EmittedCode.literal "" -- unreachable: only loop forms have extracted bodies

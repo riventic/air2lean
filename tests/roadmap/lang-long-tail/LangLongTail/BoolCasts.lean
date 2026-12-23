@@ -70,7 +70,7 @@ def fromInt__anon_af1580c5669c.loop183 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_af
           let i193 ← pure ((← get).h)
           let i194 ← Zig.callR (weight i184)
           let i195 ← pure (Zig.addWrap i193 i194)
-          modify (fun s => { s with h := i195 })
+          let _i196 ← modify (fun s => { s with h := i195 })
           pure .br190)
         else (do
           pure .br190)) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
@@ -81,7 +81,7 @@ def fromInt__anon_af1580c5669c.loop183 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_af
       pure .br182)) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
   | .br185 => (do
     let i201 ← Zig.add false i184 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local180 := i201 })
+    let _i202 ← modify (fun s => { s with local180 := i201 })
     pure .rep183)
   | e => pure e
 
@@ -118,14 +118,14 @@ def fromInt__anon_af1580c5669c.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
-            modify (fun s => { s with x := i35 })
+            let _i36 ← modify (fun s => { s with x := i35 })
             pure .br13)
           | e => pure e)
         | e => pure e) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
       | .br13 => (do
         let i38 ← pure ((← get).k)
         let i39 ← Zig.add false i38 (64 : BitVec 64)
-        modify (fun s => { s with k := i39 })
+        let _i40 ← modify (fun s => { s with k := i39 })
         pure .br8)
       | e => pure e)
     else (do
@@ -226,9 +226,9 @@ def fromInt__anon_af1580c5669c.part86 (i45 : Zig.Vec (Bool) 129) (i46 : Zig.Ptr)
   let i174 ← Zig.callR (Zig.vindex i45.lanes (127 : BitVec 64))
   let i175 ← Zig.callR (Zig.vindex i45.lanes (128 : BitVec 64))
   let i176 ← pure ((set_option maxRecDepth 1544 in #v[i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67, i68, i69, i70, i71, i72, i73, i74, i75, i76, i77, i78, i79, i80, i81, i82, i83, i84, i85, i86, i87, i88, i89, i90, i91, i92, i93, i94, i95, i96, i97, i98, i99, i100, i101, i102, i103, i104, i105, i106, i107, i108, i109, i110, i111, i112, i113, i114, i115, i116, i117, i118, i119, i120, i121, i122, i123, i124, i125, i126, i127, i128, i129, i130, i131, i132, i133, i134, i135, i136, i137, i138, i139, i140, i141, i142, i143, i144, i145, i146, i147, i148, i149, i150, i151, i152, i153, i154, i155, i156, i157, i158, i159, i160, i161, i162, i163, i164, i165, i166, i167, i168, i169, i170, i171, i172, i173, i174, i175]) : Vector (Bool) 129)
-  (letI : Zig.Enc (Vector (Bool) 129) := Zig.Enc.vectorWith 129 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 129) 1 i46 i176)
-  modify (fun s => { s with h := (0 : BitVec 64) })
-  modify (fun s => { s with local180 := (0 : BitVec 64) })
+  let _i177 ← (letI : Zig.Enc (Vector (Bool) 129) := Zig.Enc.vectorWith 129 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 129) 1 i46 i176)
+  let _i179 ← modify (fun s => { s with h := (0 : BitVec 64) })
+  let _i181 ← modify (fun s => { s with local180 := (0 : BitVec 64) })
   match ← ((do
     Zig.loop (fromInt__anon_af1580c5669c.loop183 i46) fromInt__anon_af1580c5669c.again183) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
   | .br182 => (do
@@ -239,8 +239,8 @@ def fromInt__anon_af1580c5669c.part86 (i45 : Zig.Vec (Bool) 129) (i46 : Zig.Ptr)
 def fromInt__anon_af1580c5669c (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let s46 ← Zig.allocStack 129 1
   let e ← ((do
-    modify (fun s => { s with x := (0 : BitVec 129) })
-    modify (fun s => { s with k := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with x := (0 : BitVec 129) })
+    let _i5 ← modify (fun s => { s with k := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fromInt__anon_af1580c5669c.loop7 p0 p1) fromInt__anon_af1580c5669c.again7) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
     | .br6 => (do
@@ -353,7 +353,7 @@ def fromInt__anon_58f531fcb60c.loop311 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_58
           let i321 ← pure ((← get).h)
           let i322 ← Zig.callR (weight i312)
           let i323 ← pure (Zig.addWrap i321 i322)
-          modify (fun s => { s with h := i323 })
+          let _i324 ← modify (fun s => { s with h := i323 })
           pure .br318)
         else (do
           pure .br318)) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
@@ -364,7 +364,7 @@ def fromInt__anon_58f531fcb60c.loop311 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_58
       pure .br310)) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
   | .br313 => (do
     let i329 ← Zig.add false i312 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local308 := i329 })
+    let _i330 ← modify (fun s => { s with local308 := i329 })
     pure .rep311)
   | e => pure e
 
@@ -401,14 +401,14 @@ def fromInt__anon_58f531fcb60c.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
-            modify (fun s => { s with x := i35 })
+            let _i36 ← modify (fun s => { s with x := i35 })
             pure .br13)
           | e => pure e)
         | e => pure e) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
       | .br13 => (do
         let i38 ← pure ((← get).k)
         let i39 ← Zig.add false i38 (64 : BitVec 64)
-        modify (fun s => { s with k := i39 })
+        let _i40 ← modify (fun s => { s with k := i39 })
         pure .br8)
       | e => pure e)
     else (do
@@ -509,9 +509,9 @@ def fromInt__anon_58f531fcb60c.part214 (i45 : Zig.Vec (Bool) 257) (i46 : Zig.Ptr
   let i302 ← Zig.callR (Zig.vindex i45.lanes (255 : BitVec 64))
   let i303 ← Zig.callR (Zig.vindex i45.lanes (256 : BitVec 64))
   let i304 ← pure ((set_option maxRecDepth 2568 in #v[i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67, i68, i69, i70, i71, i72, i73, i74, i75, i76, i77, i78, i79, i80, i81, i82, i83, i84, i85, i86, i87, i88, i89, i90, i91, i92, i93, i94, i95, i96, i97, i98, i99, i100, i101, i102, i103, i104, i105, i106, i107, i108, i109, i110, i111, i112, i113, i114, i115, i116, i117, i118, i119, i120, i121, i122, i123, i124, i125, i126, i127, i128, i129, i130, i131, i132, i133, i134, i135, i136, i137, i138, i139, i140, i141, i142, i143, i144, i145, i146, i147, i148, i149, i150, i151, i152, i153, i154, i155, i156, i157, i158, i159, i160, i161, i162, i163, i164, i165, i166, i167, i168, i169, i170, i171, i172, i173, i174, i175, i176, i177, i178, i179, i180, i181, i182, i183, i184, i185, i186, i187, i188, i189, i190, i191, i192, i193, i194, i195, i196, i197, i198, i199, i200, i201, i202, i203, i204, i205, i206, i207, i208, i209, i210, i211, i212, i213, i214, i215, i216, i217, i218, i219, i220, i221, i222, i223, i224, i225, i226, i227, i228, i229, i230, i231, i232, i233, i234, i235, i236, i237, i238, i239, i240, i241, i242, i243, i244, i245, i246, i247, i248, i249, i250, i251, i252, i253, i254, i255, i256, i257, i258, i259, i260, i261, i262, i263, i264, i265, i266, i267, i268, i269, i270, i271, i272, i273, i274, i275, i276, i277, i278, i279, i280, i281, i282, i283, i284, i285, i286, i287, i288, i289, i290, i291, i292, i293, i294, i295, i296, i297, i298, i299, i300, i301, i302, i303]) : Vector (Bool) 257)
-  (letI : Zig.Enc (Vector (Bool) 257) := Zig.Enc.vectorWith 257 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 257) 1 i46 i304)
-  modify (fun s => { s with h := (0 : BitVec 64) })
-  modify (fun s => { s with local308 := (0 : BitVec 64) })
+  let _i305 ← (letI : Zig.Enc (Vector (Bool) 257) := Zig.Enc.vectorWith 257 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 257) 1 i46 i304)
+  let _i307 ← modify (fun s => { s with h := (0 : BitVec 64) })
+  let _i309 ← modify (fun s => { s with local308 := (0 : BitVec 64) })
   match ← ((do
     Zig.loop (fromInt__anon_58f531fcb60c.loop311 i46) fromInt__anon_58f531fcb60c.again311) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
   | .br310 => (do
@@ -622,8 +622,8 @@ def fromInt__anon_58f531fcb60c.part117 (i45 : Zig.Vec (Bool) 257) (i46 : Zig.Ptr
 def fromInt__anon_58f531fcb60c (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let s46 ← Zig.allocStack 257 1
   let e ← ((do
-    modify (fun s => { s with x := (0 : BitVec 257) })
-    modify (fun s => { s with k := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with x := (0 : BitVec 257) })
+    let _i5 ← modify (fun s => { s with k := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fromInt__anon_58f531fcb60c.loop7 p0 p1) fromInt__anon_58f531fcb60c.again7) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
     | .br6 => (do
@@ -767,7 +767,7 @@ def fromInt__anon_33b535f5b1a3.loop119 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_33
           let i129 ← pure ((← get).h)
           let i130 ← Zig.callR (weight i120)
           let i131 ← pure (Zig.addWrap i129 i130)
-          modify (fun s => { s with h := i131 })
+          let _i132 ← modify (fun s => { s with h := i131 })
           pure .br126)
         else (do
           pure .br126)) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
@@ -778,7 +778,7 @@ def fromInt__anon_33b535f5b1a3.loop119 (i46 : Zig.Ptr) : Zig.MM fromInt__anon_33
       pure .br118)) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
   | .br121 => (do
     let i137 ← Zig.add false i120 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local116 := i137 })
+    let _i138 ← modify (fun s => { s with local116 := i137 })
     pure .rep119)
   | e => pure e
 
@@ -815,14 +815,14 @@ def fromInt__anon_33b535f5b1a3.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
-            modify (fun s => { s with x := i35 })
+            let _i36 ← modify (fun s => { s with x := i35 })
             pure .br13)
           | e => pure e)
         | e => pure e) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
       | .br13 => (do
         let i38 ← pure ((← get).k)
         let i39 ← Zig.add false i38 (64 : BitVec 64)
-        modify (fun s => { s with k := i39 })
+        let _i40 ← modify (fun s => { s with k := i39 })
         pure .br8)
       | e => pure e)
     else (do
@@ -834,8 +834,8 @@ def fromInt__anon_33b535f5b1a3.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
 def fromInt__anon_33b535f5b1a3 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let s46 ← Zig.allocStack 65 1
   let e ← ((do
-    modify (fun s => { s with x := (0 : BitVec 65) })
-    modify (fun s => { s with k := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with x := (0 : BitVec 65) })
+    let _i5 ← modify (fun s => { s with k := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fromInt__anon_33b535f5b1a3.loop7 p0 p1) fromInt__anon_33b535f5b1a3.again7) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
     | .br6 => (do
@@ -908,9 +908,9 @@ def fromInt__anon_33b535f5b1a3 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Bit
       let i110 ← Zig.callR (Zig.vindex i45.lanes (63 : BitVec 64))
       let i111 ← Zig.callR (Zig.vindex i45.lanes (64 : BitVec 64))
       let i112 ← pure ((set_option maxRecDepth 1032 in #v[i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67, i68, i69, i70, i71, i72, i73, i74, i75, i76, i77, i78, i79, i80, i81, i82, i83, i84, i85, i86, i87, i88, i89, i90, i91, i92, i93, i94, i95, i96, i97, i98, i99, i100, i101, i102, i103, i104, i105, i106, i107, i108, i109, i110, i111]) : Vector (Bool) 65)
-      (letI : Zig.Enc (Vector (Bool) 65) := Zig.Enc.vectorWith 65 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 65) 1 i46 i112)
-      modify (fun s => { s with h := (0 : BitVec 64) })
-      modify (fun s => { s with local116 := (0 : BitVec 64) })
+      let _i113 ← (letI : Zig.Enc (Vector (Bool) 65) := Zig.Enc.vectorWith 65 (Zig.boolEncLoose); Zig.store (α := Vector (Bool) 65) 1 i46 i112)
+      let _i115 ← modify (fun s => { s with h := (0 : BitVec 64) })
+      let _i117 ← modify (fun s => { s with local116 := (0 : BitVec 64) })
       match ← ((do
         Zig.loop (fromInt__anon_33b535f5b1a3.loop119 i46) fromInt__anon_33b535f5b1a3.again119) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
       | .br118 => (do
@@ -984,14 +984,14 @@ def pattern__anon_3fe4edfb7c78.loop7 (p0 : BitVec 64) (p1 : BitVec 64) (i2 : Zig
         let i29 ← pure (i28)
         let i30 ← pure (i29 == (0 : BitVec 64))
         let i31 ← pure (i27 != i30)
-        (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
+        let _i32 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.MM pattern__anon_3fe4edfb7c78Locals pattern__anon_3fe4edfb7c78Exit) with
   | .br9 => (do
     let i35 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i35 })
+    let _i36 ← modify (fun s => { s with local4 := i35 })
     pure .rep7)
   | e => pure e
 
@@ -999,8 +999,8 @@ def pattern__anon_3fe4edfb7c78 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Vec
   let s2 ← Zig.allocStack 129 1
   let e ← ((do
     let i2 ← pure (← get).lanes
-    (letI : Zig.Enc (Vector (Bool) 129) := Zig.Enc.vectorWith 129 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 129) 1 i2)
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← (letI : Zig.Enc (Vector (Bool) 129) := Zig.Enc.vectorWith 129 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 129) 1 i2)
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (pattern__anon_3fe4edfb7c78.loop7 p0 p1 i2) pattern__anon_3fe4edfb7c78.again7) : Zig.MM pattern__anon_3fe4edfb7c78Locals pattern__anon_3fe4edfb7c78Exit) with
     | .br6 => (do
@@ -1058,14 +1058,14 @@ def pattern__anon_ba309b93d3ca.loop7 (p0 : BitVec 64) (p1 : BitVec 64) (i2 : Zig
         let i29 ← pure (i28)
         let i30 ← pure (i29 == (0 : BitVec 64))
         let i31 ← pure (i27 != i30)
-        (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
+        let _i32 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.MM pattern__anon_ba309b93d3caLocals pattern__anon_ba309b93d3caExit) with
   | .br9 => (do
     let i35 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i35 })
+    let _i36 ← modify (fun s => { s with local4 := i35 })
     pure .rep7)
   | e => pure e
 
@@ -1073,8 +1073,8 @@ def pattern__anon_ba309b93d3ca (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Vec
   let s2 ← Zig.allocStack 257 1
   let e ← ((do
     let i2 ← pure (← get).lanes
-    (letI : Zig.Enc (Vector (Bool) 257) := Zig.Enc.vectorWith 257 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 257) 1 i2)
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← (letI : Zig.Enc (Vector (Bool) 257) := Zig.Enc.vectorWith 257 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 257) 1 i2)
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (pattern__anon_ba309b93d3ca.loop7 p0 p1 i2) pattern__anon_ba309b93d3ca.again7) : Zig.MM pattern__anon_ba309b93d3caLocals pattern__anon_ba309b93d3caExit) with
     | .br6 => (do
@@ -1132,14 +1132,14 @@ def pattern__anon_c775f66b0a2f.loop7 (p0 : BitVec 64) (p1 : BitVec 64) (i2 : Zig
         let i29 ← pure (i28)
         let i30 ← pure (i29 == (0 : BitVec 64))
         let i31 ← pure (i27 != i30)
-        (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
+        let _i32 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i13 i31)
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.MM pattern__anon_c775f66b0a2fLocals pattern__anon_c775f66b0a2fExit) with
   | .br9 => (do
     let i35 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i35 })
+    let _i36 ← modify (fun s => { s with local4 := i35 })
     pure .rep7)
   | e => pure e
 
@@ -1147,8 +1147,8 @@ def pattern__anon_c775f66b0a2f (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Vec
   let s2 ← Zig.allocStack 65 1
   let e ← ((do
     let i2 ← pure (← get).lanes
-    (letI : Zig.Enc (Vector (Bool) 65) := Zig.Enc.vectorWith 65 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 65) 1 i2)
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← (letI : Zig.Enc (Vector (Bool) 65) := Zig.Enc.vectorWith 65 (Zig.boolEncLoose); Zig.storeUndef (Vector (Bool) 65) 1 i2)
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (pattern__anon_c775f66b0a2f.loop7 p0 p1 i2) pattern__anon_c775f66b0a2f.again7) : Zig.MM pattern__anon_c775f66b0a2fLocals pattern__anon_c775f66b0a2fExit) with
     | .br6 => (do
@@ -1202,7 +1202,7 @@ def toInt__anon_41b8c4e2272e.loop139 (i133 : BitVec 129) : Zig.MM toInt__anon_41
             let i157 ← pure ((← get).h)
             let i158 ← Zig.callR (weight i140)
             let i159 ← pure (Zig.addWrap i157 i158)
-            modify (fun s => { s with h := i159 })
+            let _i160 ← modify (fun s => { s with h := i159 })
             pure .br145)
           else (do
             pure .br145))
@@ -1214,7 +1214,7 @@ def toInt__anon_41b8c4e2272e.loop139 (i133 : BitVec 129) : Zig.MM toInt__anon_41
       pure .br138)) : Zig.MM toInt__anon_41b8c4e2272eLocals toInt__anon_41b8c4e2272eExit) with
   | .br141 => (do
     let i165 ← Zig.add false i140 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local136 := i165 })
+    let _i166 ← modify (fun s => { s with local136 := i165 })
     pure .rep139)
   | e => pure e
 
@@ -1311,8 +1311,8 @@ def toInt__anon_41b8c4e2272e.part42 (i2 : Vector (Bool) 129) (i3 : Bool) (i4 : B
   let i131 ← Zig.callR (Zig.vindex i2 (128 : BitVec 64))
   let i132 ← pure ((⟨(set_option maxRecDepth 1544 in #v[i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15, i16, i17, i18, i19, i20, i21, i22, i23, i24, i25, i26, i27, i28, i29, i30, i31, i32, i33, i34, i35, i36, i37, i38, i39, i40, i41, i42, i43, i44, i45, i46, i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67, i68, i69, i70, i71, i72, i73, i74, i75, i76, i77, i78, i79, i80, i81, i82, i83, i84, i85, i86, i87, i88, i89, i90, i91, i92, i93, i94, i95, i96, i97, i98, i99, i100, i101, i102, i103, i104, i105, i106, i107, i108, i109, i110, i111, i112, i113, i114, i115, i116, i117, i118, i119, i120, i121, i122, i123, i124, i125, i126, i127, i128, i129, i130, i131])⟩ : Zig.Vec (Bool) 129))
   let i133 ← Zig.reprCast (BitVec 129) (i132 : Zig.Vec (Bool) 129)
-  modify (fun s => { s with h := (0 : BitVec 64) })
-  modify (fun s => { s with local136 := (0 : BitVec 64) })
+  let _i135 ← modify (fun s => { s with h := (0 : BitVec 64) })
+  let _i137 ← modify (fun s => { s with local136 := (0 : BitVec 64) })
   match ← ((do
     Zig.loop (toInt__anon_41b8c4e2272e.loop139 i133) toInt__anon_41b8c4e2272e.again139) : Zig.MM toInt__anon_41b8c4e2272eLocals toInt__anon_41b8c4e2272eExit) with
   | .br138 => (do
@@ -1424,7 +1424,7 @@ def toInt__anon_5feac96144d7.loop267 (i261 : BitVec 257) : Zig.MM toInt__anon_5f
             let i285 ← pure ((← get).h)
             let i286 ← Zig.callR (weight i268)
             let i287 ← pure (Zig.addWrap i285 i286)
-            modify (fun s => { s with h := i287 })
+            let _i288 ← modify (fun s => { s with h := i287 })
             pure .br273)
           else (do
             pure .br273))
@@ -1436,7 +1436,7 @@ def toInt__anon_5feac96144d7.loop267 (i261 : BitVec 257) : Zig.MM toInt__anon_5f
       pure .br266)) : Zig.MM toInt__anon_5feac96144d7Locals toInt__anon_5feac96144d7Exit) with
   | .br269 => (do
     let i293 ← Zig.add false i268 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local264 := i293 })
+    let _i294 ← modify (fun s => { s with local264 := i293 })
     pure .rep267)
   | e => pure e
 
@@ -1533,8 +1533,8 @@ def toInt__anon_5feac96144d7.part170 (i2 : Vector (Bool) 257) (i3 : Bool) (i4 : 
   let i259 ← Zig.callR (Zig.vindex i2 (256 : BitVec 64))
   let i260 ← pure ((⟨(set_option maxRecDepth 2568 in #v[i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15, i16, i17, i18, i19, i20, i21, i22, i23, i24, i25, i26, i27, i28, i29, i30, i31, i32, i33, i34, i35, i36, i37, i38, i39, i40, i41, i42, i43, i44, i45, i46, i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67, i68, i69, i70, i71, i72, i73, i74, i75, i76, i77, i78, i79, i80, i81, i82, i83, i84, i85, i86, i87, i88, i89, i90, i91, i92, i93, i94, i95, i96, i97, i98, i99, i100, i101, i102, i103, i104, i105, i106, i107, i108, i109, i110, i111, i112, i113, i114, i115, i116, i117, i118, i119, i120, i121, i122, i123, i124, i125, i126, i127, i128, i129, i130, i131, i132, i133, i134, i135, i136, i137, i138, i139, i140, i141, i142, i143, i144, i145, i146, i147, i148, i149, i150, i151, i152, i153, i154, i155, i156, i157, i158, i159, i160, i161, i162, i163, i164, i165, i166, i167, i168, i169, i170, i171, i172, i173, i174, i175, i176, i177, i178, i179, i180, i181, i182, i183, i184, i185, i186, i187, i188, i189, i190, i191, i192, i193, i194, i195, i196, i197, i198, i199, i200, i201, i202, i203, i204, i205, i206, i207, i208, i209, i210, i211, i212, i213, i214, i215, i216, i217, i218, i219, i220, i221, i222, i223, i224, i225, i226, i227, i228, i229, i230, i231, i232, i233, i234, i235, i236, i237, i238, i239, i240, i241, i242, i243, i244, i245, i246, i247, i248, i249, i250, i251, i252, i253, i254, i255, i256, i257, i258, i259])⟩ : Zig.Vec (Bool) 257))
   let i261 ← Zig.reprCast (BitVec 257) (i260 : Zig.Vec (Bool) 257)
-  modify (fun s => { s with h := (0 : BitVec 64) })
-  modify (fun s => { s with local264 := (0 : BitVec 64) })
+  let _i263 ← modify (fun s => { s with h := (0 : BitVec 64) })
+  let _i265 ← modify (fun s => { s with local264 := (0 : BitVec 64) })
   match ← ((do
     Zig.loop (toInt__anon_5feac96144d7.loop267 i261) toInt__anon_5feac96144d7.again267) : Zig.MM toInt__anon_5feac96144d7Locals toInt__anon_5feac96144d7Exit) with
   | .br266 => (do
@@ -1777,7 +1777,7 @@ def toInt__anon_3013d50d11dd.loop75 (i69 : BitVec 65) : Zig.MM toInt__anon_3013d
             let i93 ← pure ((← get).h)
             let i94 ← Zig.callR (weight i76)
             let i95 ← pure (Zig.addWrap i93 i94)
-            modify (fun s => { s with h := i95 })
+            let _i96 ← modify (fun s => { s with h := i95 })
             pure .br81)
           else (do
             pure .br81))
@@ -1789,7 +1789,7 @@ def toInt__anon_3013d50d11dd.loop75 (i69 : BitVec 65) : Zig.MM toInt__anon_3013d
       pure .br74)) : Zig.MM toInt__anon_3013d50d11ddLocals toInt__anon_3013d50d11ddExit) with
   | .br77 => (do
     let i101 ← Zig.add false i76 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local72 := i101 })
+    let _i102 ← modify (fun s => { s with local72 := i101 })
     pure .rep75)
   | e => pure e
 
@@ -1863,8 +1863,8 @@ def toInt__anon_3013d50d11dd (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVe
     let i67 ← Zig.callR (Zig.vindex i2 (64 : BitVec 64))
     let i68 ← pure ((⟨(set_option maxRecDepth 1032 in #v[i3, i4, i5, i6, i7, i8, i9, i10, i11, i12, i13, i14, i15, i16, i17, i18, i19, i20, i21, i22, i23, i24, i25, i26, i27, i28, i29, i30, i31, i32, i33, i34, i35, i36, i37, i38, i39, i40, i41, i42, i43, i44, i45, i46, i47, i48, i49, i50, i51, i52, i53, i54, i55, i56, i57, i58, i59, i60, i61, i62, i63, i64, i65, i66, i67])⟩ : Zig.Vec (Bool) 65))
     let i69 ← Zig.reprCast (BitVec 65) (i68 : Zig.Vec (Bool) 65)
-    modify (fun s => { s with h := (0 : BitVec 64) })
-    modify (fun s => { s with local72 := (0 : BitVec 64) })
+    let _i71 ← modify (fun s => { s with h := (0 : BitVec 64) })
+    let _i73 ← modify (fun s => { s with local72 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (toInt__anon_3013d50d11dd.loop75 i69) toInt__anon_3013d50d11dd.again75) : Zig.MM toInt__anon_3013d50d11ddLocals toInt__anon_3013d50d11ddExit) with
     | .br74 => (do

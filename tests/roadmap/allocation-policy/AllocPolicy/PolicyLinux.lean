@@ -322,7 +322,7 @@ def mem_alignPointerOffset__anon_7004c05f4892 (p0 : Zig.Ptr) (p1 : BitVec 64) : 
       let i10 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
       let i12 ← Zig.sub false p1 (1 : BitVec 64)
       let i13 ← pure (Zig.addWithOverflow false i10 i12)
-      modify (fun s => { s with ov := i13 })
+      let _i14 ← modify (fun s => { s with ov := i13 })
       match ← ((do
         let i17 ← pure (((← get).ov).snd)
         let i18 ← pure (i17 != (0 : BitVec 1))
@@ -335,7 +335,7 @@ def mem_alignPointerOffset__anon_7004c05f4892 (p0 : Zig.Ptr) (p1 : BitVec 64) : 
         let i24 ← Zig.sub false p1 (1 : BitVec 64)
         let i25 ← pure (~~~i24)
         let i26 ← pure (i23 &&& i25)
-        modify (fun s => { s with ov := { s.ov with fst := i26 } })
+        let _i27 ← modify (fun s => { s with ov := { s.ov with fst := i26 } })
         let i29 ← pure (((← get).ov).fst)
         let i30 ← Zig.sub false i29 i10
         match ← ((do
@@ -442,8 +442,8 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
           match ← ((do
             let i19 ← pure ((i17).isNone)
             if i19 then (do
-              modify (fun s => { s with local14 := none })
-              modify (fun s => { s with local15 := none })
+              let _i21 ← modify (fun s => { s with local14 := none })
+              let _i22 ← modify (fun s => { s with local15 := none })
               pure .br16)
             else (do
               pure .br18)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
@@ -463,8 +463,8 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                 throw .panic)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
             | .br33 => (do
               let i38 ← Zig.callMC (Zig.checkAddr 4096 false (i30).toNat >>= fun _ => Zig.optPtrFromAddr (i30).toNat)
-              modify (fun s => { s with local14 := i17 })
-              modify (fun s => { s with local15 := i38 })
+              let _i39 ← modify (fun s => { s with local14 := i17 })
+              let _i40 ← modify (fun s => { s with local15 := i38 })
               pure .br16)
             | e => pure e)
           | e => pure e) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
@@ -480,7 +480,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
               let _i51 ← Zig.callRC (Zig.unwrapErr i46)
               pure (.ret none))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
           | .br44 v44 => (do
-            modify (fun s => { s with local53 := v44 })
+            let _i54 ← modify (fun s => { s with local53 := v44 })
             let i57 ← pure (((← get).local53).ptr)
             let i58 ← Zig.callMC (mem_alignPointer__anon_53311c568cf7 i57 i10)
             let i59 ← pure ((i58).isSome)
@@ -609,7 +609,7 @@ inductive heap_PageAllocator_unmapExit where
 
 def heap_PageAllocator_unmap (p0 : Zig.Slice) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local1 := p0 })
+    let _i2 ← modify (fun s => { s with local1 := p0 })
     match ← ((do
       let i6 ← pure (((← get).local1).len)
       match ← ((do
@@ -697,7 +697,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
         throw .panic)) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
     | .br11 => (do
       let i16 ← Zig.callM (Zig.checkAlign 4096 p0.ptr >>= fun _ => pure p0)
-      modify (fun s => { s with local17 := i16 })
+      let _i18 ← modify (fun s => { s with local17 := i16 })
       match ← ((do
         pure .br20) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
       | .br20 => (do
@@ -739,7 +739,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
                     let _i55 ← Zig.callR (Zig.unwrapErr i50)
                     pure (.ret none))) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
                 | .br45 v45 => (do
-                  modify (fun s => { s with local57 := v45 })
+                  let _i58 ← modify (fun s => { s with local57 := v45 })
                   let i61 ← pure (((← get).local57).ptr)
                   let i62 ← pure (i61)
                   pure (.ret i62))
@@ -911,7 +911,7 @@ def mem_Allocator_allocBytesAligned__anon_0618802aa46a (p0 : mem_Allocator) (p1 
         let i23 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
         let i24 ← pure (⟨i22, i23⟩ : Zig.Slice)
         let _i25 ← pure i24.len
-        Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
+        let _i26 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
         let i27 ← pure (v9)
         let i28 ← pure ((.ok i27) : Except Zig.ErrName (Zig.Ptr))
         pure (.ret i28))
@@ -978,7 +978,7 @@ def mem_Allocator_alloc__anon_a8254a5f2b74 (p0 : mem_Allocator) (p1 : BitVec 64)
         pure (.br3 i12))) : Zig.CM Tgt mem_Allocator_alloc__anon_a8254a5f2b74Locals mem_Allocator_alloc__anon_a8254a5f2b74Exit) with
     | .br3 v3 => (do
       let i14 ← pure (← get).local14
-      (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i14 v3)
+      let _i15 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i14 v3)
       let i16 ← pure (i14)
       let i17 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i16)
       pure (.ret i17))
@@ -1026,7 +1026,7 @@ def mem_Allocator_free__anon_1e60e7ef40f5 (p0 : mem_Allocator) (p1 : Zig.Slice) 
         pure .br4)) : Zig.MM mem_Allocator_free__anon_1e60e7ef40f5Locals mem_Allocator_free__anon_1e60e7ef40f5Exit) with
     | .br4 => (do
       let _i11 ← pure i3.len
-      Zig.callM (Zig.memset (α := BitVec 8) 1 i3.ptr i3.len none)
+      let _i12 ← Zig.callM (Zig.memset (α := BitVec 8) 1 i3.ptr i3.len none)
       let i13 ← Zig.callR (mem_Alignment_fromByteUnits (1 : BitVec 64))
       let i14 ← Zig.callM Zig.returnAddress
       match ← ((do
@@ -1102,7 +1102,7 @@ def policy_run.loop103 (i101 : Vector (Option (Zig.Slice)) 6) : Zig.CM Tgt polic
       pure .br102)) : Zig.CM Tgt policy_runLocals policy_runExit) with
   | .br105 => (do
     let i119 ← Zig.add false i104 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local99 := i119 })
+    let _i120 ← modify (fun s => { s with local99 := i119 })
     pure .rep103)
   | e => pure e
 
@@ -1138,7 +1138,7 @@ def policy_run.loop34 (p0 : Bool) (i12 : Zig.Ptr) (i31 : Zig.Slice) (i32 : BitVe
                 throw .outOfBounds)) : Zig.CM Tgt policy_runLocals policy_runExit) with
             | .br56 => (do
               let i61 ← Zig.callMC (Zig.checkIndex v42.len (0 : BitVec 64)) >>= fun _ => pure v42.ptr
-              Zig.store (α := BitVec 8) 1 i61 (1 : BitVec 8)
+              let _i62 ← Zig.store (α := BitVec 8) 1 i61 (1 : BitVec 8)
               let i63 ← Zig.sub false i41 (1 : BitVec 64)
               let i64 ← pure v42.len
               let i65 ← pure (Zig.lt false i63 i64)
@@ -1149,7 +1149,7 @@ def policy_run.loop34 (p0 : Bool) (i12 : Zig.Ptr) (i31 : Zig.Slice) (i32 : BitVe
                   throw .outOfBounds)) : Zig.CM Tgt policy_runLocals policy_runExit) with
               | .br66 => (do
                 let i71 ← Zig.callMC (Zig.checkIndex v42.len i63) >>= fun _ => Zig.callMC (Zig.ptrProject v42.ptr (·.elem 1 i63))
-                Zig.store (α := BitVec 8) 1 i71 (1 : BitVec 8)
+                let _i72 ← Zig.store (α := BitVec 8) 1 i71 (1 : BitVec 8)
                 pure .br50)
               | e => pure e)
             | e => pure e)
@@ -1160,7 +1160,7 @@ def policy_run.loop34 (p0 : Bool) (i12 : Zig.Ptr) (i31 : Zig.Slice) (i32 : BitVe
           let i76 ← Zig.intCast false false 6 i35
           let i77 ← pure (Zig.shl (1 : BitVec 64) i76)
           let i78 ← pure (i75 ||| i77)
-          modify (fun s => { s with bits := i78 })
+          let _i79 ← modify (fun s => { s with bits := i78 })
           match ← ((do
             if p0 then (do
               let i82 ← pure (Zig.lt false i35 (6 : BitVec 64))
@@ -1172,7 +1172,7 @@ def policy_run.loop34 (p0 : Bool) (i12 : Zig.Ptr) (i31 : Zig.Slice) (i32 : BitVe
               | .br83 => (do
                 let i88 ← Zig.callMC (Zig.checkIndex (6 : BitVec 64) i35) >>= fun _ => Zig.callMC (Zig.ptrProject i12 (·.elem 16 i35))
                 let i89 ← pure (some v42)
-                Zig.store (α := Option (Zig.Slice)) 8 i88 i89
+                let _i90 ← Zig.store (α := Option (Zig.Slice)) 8 i88 i89
                 pure .br80)
               | e => pure e)
             else (do
@@ -1187,7 +1187,7 @@ def policy_run.loop34 (p0 : Bool) (i12 : Zig.Ptr) (i31 : Zig.Slice) (i32 : BitVe
       pure .br33)) : Zig.CM Tgt policy_runLocals policy_runExit) with
   | .br36 => (do
     let i96 ← Zig.add false i35 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local16 := i96 })
+    let _i97 ← modify (fun s => { s with local16 := i96 })
     pure .rep34)
   | e => pure e
 
@@ -1197,12 +1197,12 @@ def policy_run (p0 : Bool) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 64) (p
   let e ← ((do
     let i8 ← pure (#v[p2, p3, p4, p5, p6, p7] : Vector (BitVec 64) 6)
     let i9 ← pure (← get).local9
-    Zig.store (α := Vector (BitVec 64) 6) 8 i9 i8
+    let _i10 ← Zig.store (α := Vector (BitVec 64) 6) 8 i9 i8
     let i11 ← pure (i9)
     let i12 ← pure (← get).held
-    Zig.store (α := Vector (Option (Zig.Slice)) 6) 8 i12 (#v[none, none, none, none, none, none] : Vector (Option (Zig.Slice)) 6)
-    modify (fun s => { s with bits := (0 : BitVec 64) })
-    modify (fun s => { s with local16 := (0 : BitVec 64) })
+    let _i13 ← Zig.store (α := Vector (Option (Zig.Slice)) 6) 8 i12 (#v[none, none, none, none, none, none] : Vector (Option (Zig.Slice)) 6)
+    let _i15 ← modify (fun s => { s with bits := (0 : BitVec 64) })
+    let _i17 ← modify (fun s => { s with local16 := (0 : BitVec 64) })
     let i18 ← pure (p1)
     let i19 ← pure (Zig.min false (6 : BitVec 64) i18)
     let i20 ← Zig.intCast false false 3 i19 (safe := false)
@@ -1222,7 +1222,7 @@ def policy_run (p0 : Bool) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 64) (p
       match ← ((do
         Zig.loop (policy_run.loop34 p0 i12 i31 i32) policy_run.again34) : Zig.CM Tgt policy_runLocals policy_runExit) with
       | .br33 => (do
-        modify (fun s => { s with local99 := (0 : BitVec 64) })
+        let _i100 ← modify (fun s => { s with local99 := (0 : BitVec 64) })
         let i101 ← Zig.load (Vector (Option (Zig.Slice)) 6) 8 i12
         match ← ((do
           Zig.loop (policy_run.loop103 i101) policy_run.again103) : Zig.CM Tgt policy_runLocals policy_runExit) with

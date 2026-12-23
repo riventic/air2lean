@@ -33,7 +33,7 @@ def mem_findSentinel__anon_583bd97c811c.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br5)
     else (do
       pure .br3)) : Zig.MM mem_findSentinel__anon_583bd97c811cLocals mem_findSentinel__anon_583bd97c811cExit) with
@@ -43,7 +43,7 @@ def mem_findSentinel__anon_583bd97c811c.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
 
 def mem_findSentinel__anon_583bd97c811c (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (mem_findSentinel__anon_583bd97c811c.loop4 p0) mem_findSentinel__anon_583bd97c811c.again4) : Zig.MM mem_findSentinel__anon_583bd97c811cLocals mem_findSentinel__anon_583bd97c811cExit) with
     | .br3 => (do
@@ -79,7 +79,7 @@ def mem_findSentinel__anon_7119662e8cbd.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br5)
     else (do
       pure .br3)) : Zig.MM mem_findSentinel__anon_7119662e8cbdLocals mem_findSentinel__anon_7119662e8cbdExit) with
@@ -89,7 +89,7 @@ def mem_findSentinel__anon_7119662e8cbd.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
 
 def mem_findSentinel__anon_7119662e8cbd (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (mem_findSentinel__anon_7119662e8cbd.loop4 p0) mem_findSentinel__anon_7119662e8cbd.again4) : Zig.MM mem_findSentinel__anon_7119662e8cbdLocals mem_findSentinel__anon_7119662e8cbdExit) with
     | .br3 => (do
@@ -125,7 +125,7 @@ def mem_findSentinel__anon_bffb17295bb9.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br5)
     else (do
       pure .br3)) : Zig.MM mem_findSentinel__anon_bffb17295bb9Locals mem_findSentinel__anon_bffb17295bb9Exit) with
@@ -135,7 +135,7 @@ def mem_findSentinel__anon_bffb17295bb9.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
 
 def mem_findSentinel__anon_bffb17295bb9 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (mem_findSentinel__anon_bffb17295bb9.loop4 p0) mem_findSentinel__anon_bffb17295bb9.again4) : Zig.MM mem_findSentinel__anon_bffb17295bb9Locals mem_findSentinel__anon_bffb17295bb9Exit) with
     | .br3 => (do
@@ -256,7 +256,7 @@ def cmp8.loop6 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM cmp8Local
       | .br13 => (do
         let i28 ← pure ((← get).i)
         let i29 ← Zig.add false i28 (1 : BitVec 64)
-        modify (fun s => { s with i := i29 })
+        let _i30 ← modify (fun s => { s with i := i29 })
         pure .br7)
       | e => pure e)
     else (do
@@ -267,7 +267,7 @@ def cmp8.loop6 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM cmp8Local
 
 def cmp8 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (cmp8.loop6 p0 p1 p2) cmp8.again6) : Zig.MM cmp8Locals cmp8Exit) with
     | .br5 => (do
@@ -318,13 +318,13 @@ def eql16.loop20 (i7 : Zig.Slice) (i10 : Zig.Slice) (i11 : BitVec 64) : Zig.MM e
       pure .br19)) : Zig.MM eql16Locals eql16Exit) with
   | .br22 => (do
     let i36 ← Zig.add false i21 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local3 := i36 })
+    let _i37 ← modify (fun s => { s with local3 := i36 })
     pure .rep20)
   | e => pure e
 
 def eql16 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
     let i5 ← pure p0
     let i6 ← Zig.sub false p2 (0 : BitVec 64) (safe := false)
     let i7 ← pure (⟨i5, i6⟩ : Zig.Slice)
@@ -386,7 +386,7 @@ def find32.loop6 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 32) : Zig.MM find3
       | .br13 => (do
         let i20 ← pure ((← get).i)
         let i21 ← Zig.add false i20 (1 : BitVec 64)
-        modify (fun s => { s with i := i21 })
+        let _i22 ← modify (fun s => { s with i := i21 })
         pure .br7)
       | e => pure e)
     else (do
@@ -397,7 +397,7 @@ def find32.loop6 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 32) : Zig.MM find3
 
 def find32 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (find32.loop6 p0 p1 p2) find32.again6) : Zig.MM find32Locals find32Exit) with
     | .br5 => (do

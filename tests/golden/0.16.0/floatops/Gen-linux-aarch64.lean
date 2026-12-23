@@ -21,13 +21,13 @@ inductive cmp64Exit where
 
 def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with m := (0 : BitVec 8) })
+    let _i3 ← modify (fun s => { s with m := (0 : BitVec 8) })
     match ← ((do
       let i5 ← pure (Zig.Float.lt p0 p1)
       if i5 then (do
         let i7 ← pure ((← get).m)
         let i8 ← pure (i7 ||| (1 : BitVec 8))
-        modify (fun s => { s with m := i8 })
+        let _i9 ← modify (fun s => { s with m := i8 })
         pure .br4)
       else (do
         pure .br4)) : Zig.M cmp64Locals cmp64Exit) with
@@ -37,7 +37,7 @@ def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
         if i13 then (do
           let i15 ← pure ((← get).m)
           let i16 ← pure (i15 ||| (2 : BitVec 8))
-          modify (fun s => { s with m := i16 })
+          let _i17 ← modify (fun s => { s with m := i16 })
           pure .br12)
         else (do
           pure .br12)) : Zig.M cmp64Locals cmp64Exit) with
@@ -47,7 +47,7 @@ def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
           if i21 then (do
             let i23 ← pure ((← get).m)
             let i24 ← pure (i23 ||| (4 : BitVec 8))
-            modify (fun s => { s with m := i24 })
+            let _i25 ← modify (fun s => { s with m := i24 })
             pure .br20)
           else (do
             pure .br20)) : Zig.M cmp64Locals cmp64Exit) with
@@ -57,7 +57,7 @@ def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
             if i29 then (do
               let i31 ← pure ((← get).m)
               let i32 ← pure (i31 ||| (8 : BitVec 8))
-              modify (fun s => { s with m := i32 })
+              let _i33 ← modify (fun s => { s with m := i32 })
               pure .br28)
             else (do
               pure .br28)) : Zig.M cmp64Locals cmp64Exit) with
@@ -67,7 +67,7 @@ def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
               if i37 then (do
                 let i39 ← pure ((← get).m)
                 let i40 ← pure (i39 ||| (16 : BitVec 8))
-                modify (fun s => { s with m := i40 })
+                let _i41 ← modify (fun s => { s with m := i40 })
                 pure .br36)
               else (do
                 pure .br36)) : Zig.M cmp64Locals cmp64Exit) with
@@ -77,7 +77,7 @@ def cmp64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (BitVec 8) := do
                 if i45 then (do
                   let i47 ← pure ((← get).m)
                   let i48 ← pure (i47 ||| (32 : BitVec 8))
-                  modify (fun s => { s with m := i48 })
+                  let _i49 ← modify (fun s => { s with m := i48 })
                   pure .br44)
                 else (do
                   pure .br44)) : Zig.M cmp64Locals cmp64Exit) with

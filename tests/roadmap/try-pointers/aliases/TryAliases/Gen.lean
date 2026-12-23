@@ -18,12 +18,12 @@ inductive resetOnErrorExit where
 
 def resetOnError (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i2 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p0
       let i5 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 8))
-      (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.store (α := Except Zig.ErrName (BitVec 8)) 2 p0 i5)
+      let _i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 8)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 8))); Zig.store (α := Except Zig.ErrName (BitVec 8)) 2 p0 i5)
       let i7 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i7))
     | .ok v3 => (do
@@ -42,21 +42,21 @@ inductive twoPathsExit where
 
 def twoPaths (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i3 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p0 with
     | .error _ => (do
       let i5 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p0
       let i6 ← pure ((.error i5) : Except Zig.ErrName (BitVec 8))
       pure (.ret i6))
     | .ok v4 => (do
-      Zig.loadDiscardBytes 4 2 p1
+      let _i8 ← Zig.loadDiscardBytes 4 2 p1
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p1 with
       | .error _ => (do
         let i10 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 8) 2 p1
         let i11 ← pure ((.error i10) : Except Zig.ErrName (BitVec 8))
         pure (.ret i11))
       | .ok v9 => (do
-        Zig.store (α := BitVec 8) 1 v4 p2
+        let _i13 ← Zig.store (α := BitVec 8) 1 v4 p2
         let i14 ← Zig.load (BitVec 8) 1 v9
         let i15 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 8))
         pure (.ret i15)))) : Zig.MM twoPathsLocals twoPathsExit).run' (default : twoPathsLocals)

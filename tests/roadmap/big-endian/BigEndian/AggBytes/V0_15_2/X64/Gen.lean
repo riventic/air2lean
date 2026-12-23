@@ -124,7 +124,7 @@ def optional64Byte (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i2 ← pure (← get).v
     let i3 ← pure (some p0)
-    Zig.store (α := Option (BitVec 64)) 8 i2 i3
+    let _i4 ← Zig.store (α := Option (BitVec 64)) 8 i2 i3
     let i5 ← pure (i2)
     let i6 ← pure (Zig.lt false p1 (16 : BitVec 64))
     match ← ((do
@@ -163,7 +163,7 @@ def optionalByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVe
       else (do
         pure (.br4 none))) : Zig.MM optionalByteLocals optionalByteExit) with
     | .br4 v4 => (do
-      Zig.store (α := Option (BitVec 32)) 4 i3 v4
+      let _i9 ← Zig.store (α := Option (BitVec 32)) 4 i3 v4
       let i10 ← pure (i3)
       let i11 ← pure (Zig.lt false p2 (8 : BitVec 64))
       match ← ((do
@@ -196,21 +196,21 @@ def optionalFromBytes (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitV
   let e ← ((do
     let i5 ← pure (← get).bytes
     let i6 ← pure i5
-    Zig.store (α := BitVec 8) 4 i6 p0
+    let _i7 ← Zig.store (α := BitVec 8) 4 i6 p0
     let i8 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (1 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i8 p1
+    let _i9 ← Zig.store (α := BitVec 8) 1 i8 p1
     let i10 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (2 : BitVec 64)))
-    Zig.store (α := BitVec 8) 2 i10 p2
+    let _i11 ← Zig.store (α := BitVec 8) 2 i10 p2
     let i12 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (3 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i12 p3
+    let _i13 ← Zig.store (α := BitVec 8) 1 i12 p3
     let i14 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (4 : BitVec 64)))
-    Zig.store (α := BitVec 8) 4 i14 p4
+    let _i15 ← Zig.store (α := BitVec 8) 4 i14 p4
     let i16 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (5 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
+    let _i17 ← Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
     let i18 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (6 : BitVec 64)))
-    Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
+    let _i19 ← Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
     let i20 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (7 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
+    let _i21 ← Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
     let i22 ← pure (i5)
     match ← ((do
       let i24 ← Zig.load (Option (BitVec 32)) 4 i22
@@ -244,11 +244,11 @@ def optionalStructByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : B
     let i4 ← pure (← get).v
     let i5 ← Zig.optSetSome (A) i4
     let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 6))
-    Zig.store (α := BitVec 8) 1 i6 p0
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 p0
     let i8 ← pure i5
-    Zig.store (α := BitVec 32) 4 i8 p1
+    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p1
     let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))
-    Zig.store (α := BitVec 16) 2 i10 p2
+    let _i11 ← Zig.store (α := BitVec 16) 2 i10 p2
     let i12 ← pure (i4)
     let i13 ← pure (Zig.lt false p3 (12 : BitVec 64))
     match ← ((do
@@ -279,7 +279,7 @@ def optionalStructValueByte (p0 : Option (A)) (p1 : BitVec 64) : Zig.MemM (BitVe
   let s2 ← Zig.allocStack 12 4
   let e ← ((do
     let i2 ← pure (← get).w
-    Zig.store (α := Option (A)) 4 i2 p0
+    let _i3 ← Zig.store (α := Option (A)) 4 i2 p0
     let i4 ← pure (i2)
     let i5 ← pure (Zig.lt false p1 (12 : BitVec 64))
     match ← ((do
@@ -312,11 +312,11 @@ def structByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : BitVec 8)
   let e ← ((do
     let i5 ← pure (← get).v
     let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 6))
-    Zig.store (α := BitVec 8) 1 i6 p0
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 p0
     let i8 ← pure i5
-    Zig.store (α := BitVec 32) 4 i8 p1
+    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p1
     let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))
-    Zig.store (α := BitVec 16) 2 i10 p2
+    let _i11 ← Zig.store (α := BitVec 16) 2 i10 p2
     let i12 ← pure (i5)
     match ← ((do
       if p3 == (1 : BitVec 8) then (do
@@ -358,7 +358,7 @@ def structFromBytes (p0 : Vector (BitVec 8) 8) (p1 : BitVec 8) : Zig.MemM (BitVe
   let s2 ← Zig.allocStack 8 4
   let e ← ((do
     let i2 ← pure (← get).bytes
-    Zig.store (α := Vector (BitVec 8) 8) 4 i2 p0
+    let _i3 ← Zig.store (α := Vector (BitVec 8) 8) 4 i2 p0
     let i4 ← pure (i2)
     let i5 ← Zig.load (A) 4 i4
     match ← ((do
@@ -396,7 +396,7 @@ def structValueByte (p0 : A) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let s2 ← Zig.allocStack 8 4
   let e ← ((do
     let i2 ← pure (← get).w
-    Zig.store (α := A) 4 i2 p0
+    let _i3 ← Zig.store (α := A) 4 i2 p0
     let i4 ← pure (i2)
     let i5 ← pure (Zig.lt false p1 (8 : BitVec 64))
     match ← ((do
@@ -430,15 +430,15 @@ def unionByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVec 8
     let i3 ← pure (← get).v
     match ← ((do
       if p1 then (do
-        Zig.store (α := UTag) 1 (i3.add 4) UTag.a
+        let _i6 ← Zig.store (α := UTag) 1 (i3.add 4) UTag.a
         let i7 ← pure i3
-        Zig.store (α := BitVec 32) 4 i7 p0
+        let _i8 ← Zig.store (α := BitVec 32) 4 i7 p0
         pure .br4)
       else (do
-        Zig.store (α := UTag) 1 (i3.add 4) UTag.b
+        let _i10 ← Zig.store (α := UTag) 1 (i3.add 4) UTag.b
         let i11 ← pure i3
         let i12 ← pure (Zig.trunc 16 p0)
-        Zig.store (α := BitVec 16) 2 i11 i12
+        let _i13 ← Zig.store (α := BitVec 16) 2 i11 i12
         pure .br4)) : Zig.MM unionByteLocals unionByteExit) with
     | .br4 => (do
       let i15 ← pure (i3)
@@ -473,21 +473,21 @@ def unionFromBytes (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 
   let e ← ((do
     let i5 ← pure (← get).bytes
     let i6 ← pure i5
-    Zig.store (α := BitVec 8) 4 i6 p0
+    let _i7 ← Zig.store (α := BitVec 8) 4 i6 p0
     let i8 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (1 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i8 p1
+    let _i9 ← Zig.store (α := BitVec 8) 1 i8 p1
     let i10 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (2 : BitVec 64)))
-    Zig.store (α := BitVec 8) 2 i10 p2
+    let _i11 ← Zig.store (α := BitVec 8) 2 i10 p2
     let i12 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (3 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i12 p3
+    let _i13 ← Zig.store (α := BitVec 8) 1 i12 p3
     let i14 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (4 : BitVec 64)))
-    Zig.store (α := BitVec 8) 4 i14 p4
+    let _i15 ← Zig.store (α := BitVec 8) 4 i14 p4
     let i16 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (5 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
+    let _i17 ← Zig.store (α := BitVec 8) 1 i16 (0 : BitVec 8)
     let i18 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (6 : BitVec 64)))
-    Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
+    let _i19 ← Zig.store (α := BitVec 8) 2 i18 (0 : BitVec 8)
     let i20 ← Zig.callM (Zig.ptrProject i5 (·.elem 1 (7 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
+    let _i21 ← Zig.store (α := BitVec 8) 1 i20 (0 : BitVec 8)
     let i22 ← pure (i5)
     let i23 ← Zig.load (U) 4 i22
     let i24 ← pure (U.tag i23)
@@ -520,7 +520,7 @@ def unionValueByte (p0 : U) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let s2 ← Zig.allocStack 8 4
   let e ← ((do
     let i2 ← pure (← get).w
-    Zig.store (α := U) 4 i2 p0
+    let _i3 ← Zig.store (α := U) 4 i2 p0
     let i4 ← pure (i2)
     let i5 ← pure (Zig.lt false p1 (8 : BitVec 64))
     match ← ((do

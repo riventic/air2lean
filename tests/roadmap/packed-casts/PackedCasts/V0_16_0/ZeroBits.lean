@@ -182,7 +182,7 @@ def zeroArray  : Zig.MemM (BitVec 8) := do
   let s0 ← Zig.allocStack 1 1
   let e ← ((do
     let i0 ← pure (← get).q
-    Zig.store (α := ZA) 1 i0 ({ a := (9 : BitVec 8), zs := (#v[(0 : BitVec 0), (0 : BitVec 0), (0 : BitVec 0)] : Vector (BitVec 0) 3) } : ZA)
+    let _i1 ← Zig.store (α := ZA) 1 i0 ({ a := (9 : BitVec 8), zs := (#v[(0 : BitVec 0), (0 : BitVec 0), (0 : BitVec 0)] : Vector (BitVec 0) 3) } : ZA)
     let i2 ← pure i0
     let i3 ← Zig.load (BitVec 8) 1 i2
     let i4 ← Zig.callM (Zig.ptrProject i0 (·.add 1))
@@ -204,7 +204,7 @@ inductive zeroDefaultExit where
 
 def zeroDefault  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with q := (Zig.Packed.ofBits (101 : BitVec 8) : ZD) })
+    let _i1 ← modify (fun s => { s with q := (Zig.Packed.ofBits (101 : BitVec 8) : ZD) })
     let i2 ← pure ((← get).q)
     let i3 ← pure (Zig.Packed.toBits i2)
     pure (.ret i3)) : Zig.M zeroDefaultLocals zeroDefaultExit).run' (default : zeroDefaultLocals)
@@ -222,7 +222,7 @@ inductive zeroEnumExit where
 
 def zeroEnum  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with q := (Zig.Packed.ofBits (241 : BitVec 8) : SE) })
+    let _i1 ← modify (fun s => { s with q := (Zig.Packed.ofBits (241 : BitVec 8) : SE) })
     let i2 ← pure ((← get).q)
     let i3 ← pure (Zig.Packed.toBits i2)
     pure (.ret i3)) : Zig.M zeroEnumLocals zeroEnumExit).run' (default : zeroEnumLocals)
@@ -240,7 +240,7 @@ inductive zeroExternExit where
 
 def zeroExtern  : Zig.Result (BitVec 16) := do
   let e ← ((do
-    modify (fun s => { s with q := ({ a := (7 : BitVec 8), z := (), b := (4660 : BitVec 16) } : E) })
+    let _i1 ← modify (fun s => { s with q := ({ a := (7 : BitVec 8), z := (), b := (4660 : BitVec 16) } : E) })
     let i3 ← pure (((← get).q).b)
     let i5 ← pure (((← get).q).a)
     let i6 ← Zig.intCast false false 16 i5 (safe := false)
@@ -260,7 +260,7 @@ inductive zeroFieldExit where
 
 def zeroField  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with q := (Zig.Packed.ofBits (147 : BitVec 8) : Z) })
+    let _i1 ← modify (fun s => { s with q := (Zig.Packed.ofBits (147 : BitVec 8) : Z) })
     let i2 ← pure ((← get).q)
     let i3 ← pure (Zig.Packed.toBits i2)
     pure (.ret i3)) : Zig.M zeroFieldLocals zeroFieldExit).run' (default : zeroFieldLocals)
@@ -278,7 +278,7 @@ inductive zeroFirstExit where
 
 def zeroFirst  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with q := (Zig.Packed.ofBits (167 : BitVec 8) : ZV) })
+    let _i1 ← modify (fun s => { s with q := (Zig.Packed.ofBits (167 : BitVec 8) : ZV) })
     let i2 ← pure ((← get).q)
     let i3 ← pure (Zig.Packed.toBits i2)
     pure (.ret i3)) : Zig.M zeroFirstLocals zeroFirstExit).run' (default : zeroFirstLocals)
@@ -296,7 +296,7 @@ inductive zeroNestedExit where
 
 def zeroNested  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with q := (Zig.Packed.ofBits (60 : BitVec 8) : ZN) })
+    let _i1 ← modify (fun s => { s with q := (Zig.Packed.ofBits (60 : BitVec 8) : ZN) })
     let i2 ← pure ((← get).q)
     let i3 ← pure (Zig.Packed.toBits i2)
     pure (.ret i3)) : Zig.M zeroNestedLocals zeroNestedExit).run' (default : zeroNestedLocals)
@@ -314,7 +314,7 @@ inductive zeroStructExit where
 
 def zeroStruct  : Zig.Result (BitVec 16) := do
   let e ← ((do
-    modify (fun s => { s with q := ({ a := (7 : BitVec 8), z := (0 : BitVec 0), b := (4660 : BitVec 16) } : S) })
+    let _i1 ← modify (fun s => { s with q := ({ a := (7 : BitVec 8), z := (0 : BitVec 0), b := (4660 : BitVec 16) } : S) })
     let i3 ← pure (((← get).q).b)
     let i5 ← pure (((← get).q).a)
     let i6 ← Zig.intCast false false 16 i5 (safe := false)

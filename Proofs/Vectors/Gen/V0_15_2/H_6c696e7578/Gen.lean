@@ -20,7 +20,7 @@ def addTo (p0 : Zig.Ptr) (p1 : Zig.Vec (BitVec 32) 4) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← Zig.load (Zig.Vec (BitVec 32) 4) 16 p0
     let i3 ← pure (Zig.Vec.map2 Zig.addWrap i2 p1)
-    Zig.store (α := Zig.Vec (BitVec 32) 4) 16 p0 i3
+    let _i4 ← Zig.store (α := Zig.Vec (BitVec 32) 4) 16 p0 i3
     pure .ret) : Zig.MM addToLocals addToExit).run' (default : addToLocals)
   match e with
   | .ret => pure ()
@@ -285,7 +285,7 @@ def twiceInMem (p0 : Zig.Vec (BitVec 32) 4) : Zig.MemM (Zig.Vec (BitVec 32) 4) :
   let s1 ← Zig.allocStack 16 16
   let e ← ((do
     let i1 ← pure (← get).acc
-    Zig.store (α := Zig.Vec (BitVec 32) 4) 16 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 32) 4) 16 i1 p0
     let _i3 ← Zig.callM (addTo i1 p0)
     let i4 ← Zig.load (Zig.Vec (BitVec 32) 4) 16 i1
     pure (.ret i4)) : Zig.MM twiceInMemLocals twiceInMemExit).run' { (default : twiceInMemLocals) with acc := s1 }

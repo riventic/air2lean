@@ -206,7 +206,7 @@ def bump (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.load (BitVec 32) 4 p0
     let i2 ← pure (Zig.addWrap i1 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 p0 i2
+    let _i3 ← Zig.store (α := BitVec 32) 4 p0 i2
     pure .ret) : Zig.MM bumpLocals bumpExit).run' (default : bumpLocals)
   match e with
   | .ret => pure ()
@@ -284,7 +284,7 @@ def stack (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i1 p0
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 p0
     let _i3 ← Zig.callM (bump i1)
     let i4 ← Zig.load (BitVec 32) 4 i1
     pure (.ret i4)) : Zig.MM stackLocals stackExit).run' { (default : stackLocals) with x := s1 }

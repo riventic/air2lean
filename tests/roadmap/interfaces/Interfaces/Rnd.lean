@@ -61,7 +61,7 @@ def roll [Ext] (p0 : Random) : Zig.ConcM Tgt (BitVec 8) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).b
-    Zig.storeUndef (Vector (BitVec 8) 1) 1 i1
+    let _i2 ← Zig.storeUndef (Vector (BitVec 8) 1) 1 i1
     let i3 ← pure (⟨i1, (1 : BitVec 64)⟩ : Zig.Slice)
     let _i4 ← Zig.callC (Random_bytes p0 i3)
     let i5 ← Zig.callMC (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))

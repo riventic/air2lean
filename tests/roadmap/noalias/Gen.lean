@@ -20,12 +20,12 @@ def bumpThenRead (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
   Zig.naEnter
   let e ← ((do
     let i2 ← Zig.load (BitVec 32) 4 p0
-    Zig.naMark (some 0) none
+    let _i2 ← Zig.naMark (some 0) none
     let i3 ← Zig.add false i2 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 p0 i3
-    Zig.naMark (some 0) (some 0)
+    let _i4 ← Zig.store (α := BitVec 32) 4 p0 i3
+    let _i4 ← Zig.naMark (some 0) (some 0)
     let i5 ← Zig.load (BitVec 32) 4 p1
-    Zig.naMark none none
+    let _i5 ← Zig.naMark none none
     pure (.ret i5)) : Zig.MM bumpThenReadLocals bumpThenReadExit).run' (default : bumpThenReadLocals)
   Zig.naExit
   match e with
@@ -47,9 +47,9 @@ def bumpOther (p0 : Bool) : Zig.MemM (BitVec 32) := do
   let s3 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i1 (5 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (5 : BitVec 32)
     let i3 ← pure (← get).y
-    Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     match ← ((do
       if p0 then (do
         let i7 ← pure (i1)
@@ -92,24 +92,24 @@ def copy.loop6 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM copyLocal
     let i11 ← pure (Zig.lt false i9 i10)
     if i11 then (do
       let i13 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 i7))
-      Zig.naMark none none
+      let _i13 ← Zig.naMark none none
       let i14 ← Zig.callM (Zig.load (BitVec 8) 1 (p1.elem 1 i7))
-      Zig.naMark (some 1) none
-      Zig.store (α := BitVec 8) 1 i13 i14
-      Zig.naMark (some 0) (some 0)
+      let _i14 ← Zig.naMark (some 1) none
+      let _i15 ← Zig.store (α := BitVec 8) 1 i13 i14
+      let _i15 ← Zig.naMark (some 0) (some 0)
       pure .br8)
     else (do
       pure .br5)) : Zig.MM copyLocals copyExit) with
   | .br8 => (do
     let i18 ← Zig.add false i7 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local3 := i18 })
+    let _i19 ← modify (fun s => { s with local3 := i18 })
     pure .rep6)
   | e => pure e
 
 def copy (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
   Zig.naEnter
   let e ← ((do
-    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (copy.loop6 p0 p1 p2) copy.again6) : Zig.MM copyLocals copyExit) with
     | .br5 => (do
@@ -131,10 +131,10 @@ inductive readThenOverflowExit where
 def readThenOverflow (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
   Zig.naEnter
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 p0 (200 : BitVec 8)
-    Zig.naMark (some 0) (some 0)
+    let _i2 ← Zig.store (α := BitVec 8) 1 p0 (200 : BitVec 8)
+    let _i2 ← Zig.naMark (some 0) (some 0)
     let i3 ← Zig.load (BitVec 8) 1 p1
-    Zig.naMark none none
+    let _i3 ← Zig.naMark none none
     let i4 ← Zig.add false i3 (100 : BitVec 8) (safe := false)
     pure (.ret i4)) : Zig.MM readThenOverflowLocals readThenOverflowExit).run' (default : readThenOverflowLocals)
   Zig.naExit
@@ -157,9 +157,9 @@ def overflowAfterOverlap (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let s3 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 8) 1 i1 (0 : BitVec 8)
+    let _i2 ← Zig.store (α := BitVec 8) 1 i1 (0 : BitVec 8)
     let i3 ← pure (← get).y
-    Zig.store (α := BitVec 8) 1 i3 (200 : BitVec 8)
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 (200 : BitVec 8)
     match ← ((do
       if p0 then (do
         let i7 ← pure (i1)
@@ -189,7 +189,7 @@ inductive readCheckedExit where
 def readChecked (p0 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i1 ← Zig.load (BitVec 8) 1 p0
-    Zig.naMark none none
+    let _i1 ← Zig.naMark none none
     match ← ((do
       let i3 ← pure (i1 == (200 : BitVec 8))
       if i3 then (do
@@ -214,10 +214,10 @@ inductive writeThenCallExit where
 def writeThenCall (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
   Zig.naEnter
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 p0 (200 : BitVec 8)
-    Zig.naMark (some 0) (some 0)
+    let _i2 ← Zig.store (α := BitVec 8) 1 p0 (200 : BitVec 8)
+    let _i2 ← Zig.naMark (some 0) (some 0)
     let i3 ← Zig.callM (readChecked p1)
-    Zig.naMark none none
+    let _i3 ← Zig.naMark none none
     pure (.ret i3)) : Zig.MM writeThenCallLocals writeThenCallExit).run' (default : writeThenCallLocals)
   Zig.naExit
   match e with
@@ -239,9 +239,9 @@ def panicAfterOverlap (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let s3 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 8) 1 i1 (0 : BitVec 8)
+    let _i2 ← Zig.store (α := BitVec 8) 1 i1 (0 : BitVec 8)
     let i3 ← pure (← get).y
-    Zig.store (α := BitVec 8) 1 i3 (200 : BitVec 8)
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 (200 : BitVec 8)
     match ← ((do
       if p0 then (do
         let i7 ← pure (i1)
@@ -275,7 +275,7 @@ def shiftCopy (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let s2 ← Zig.allocStack 16 1
   let e ← ((do
     let i2 ← pure (← get).buf
-    Zig.store (α := Vector (BitVec 8) 16) 1 i2 (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8), (5 : BitVec 8), (6 : BitVec 8), (7 : BitVec 8), (8 : BitVec 8), (9 : BitVec 8), (10 : BitVec 8), (11 : BitVec 8), (12 : BitVec 8), (13 : BitVec 8), (14 : BitVec 8), (15 : BitVec 8), (16 : BitVec 8)] : Vector (BitVec 8) 16)
+    let _i3 ← Zig.store (α := Vector (BitVec 8) 16) 1 i2 (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8), (5 : BitVec 8), (6 : BitVec 8), (7 : BitVec 8), (8 : BitVec 8), (9 : BitVec 8), (10 : BitVec 8), (11 : BitVec 8), (12 : BitVec 8), (13 : BitVec 8), (14 : BitVec 8), (15 : BitVec 8), (16 : BitVec 8)] : Vector (BitVec 8) 16)
     let i4 ← pure (i2)
     let i5 ← Zig.callM (Zig.ptrProject i4 (·.elem 1 p0))
     let i6 ← pure (Zig.le false p0 (16 : BitVec 64))
@@ -294,7 +294,7 @@ def shiftCopy (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
           throw .outOfBounds)) : Zig.MM shiftCopyLocals shiftCopyExit) with
       | .br14 => (do
         let i19 ← Zig.callM (Zig.checkSliceEnd (16 : BitVec 64) p0 i12 0 >>= fun _ => pure (⟨i5, i12⟩ : Zig.Slice))
-        modify (fun s => { s with local20 := i19 })
+        let _i21 ← modify (fun s => { s with local20 := i19 })
         let i24 ← pure (((← get).local20).ptr)
         let i25 ← pure (i2)
         let _i26 ← Zig.callM (copy i24 i25 p1)
@@ -317,7 +317,7 @@ inductive sinkExit where
 
 def sink (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 p0 (0 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 p0 (0 : BitVec 32)
     pure .ret) : Zig.MM sinkLocals sinkExit).run' (default : sinkLocals)
   match e with
   | .ret => pure ()
@@ -334,9 +334,9 @@ def sum (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
   Zig.naEnter
   let e ← ((do
     let i2 ← Zig.load (BitVec 32) 4 p0
-    Zig.naMark (some 0) none
+    let _i2 ← Zig.naMark (some 0) none
     let i3 ← Zig.load (BitVec 32) 4 p1
-    Zig.naMark (some 1) none
+    let _i3 ← Zig.naMark (some 1) none
     let i4 ← Zig.add false i2 i3
     pure (.ret i4)) : Zig.MM sumLocals sumExit).run' (default : sumLocals)
   Zig.naExit
@@ -356,7 +356,7 @@ def sumSelf  : Zig.MemM (BitVec 32) := do
   let s0 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i0 (21 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (21 : BitVec 32)
     let i2 ← pure (i0)
     let i3 ← pure (i0)
     let i4 ← Zig.callM (sum i2 i3)
@@ -377,13 +377,13 @@ def swap (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   Zig.naEnter
   let e ← ((do
     let i2 ← Zig.load (BitVec 32) 4 p0
-    Zig.naMark (some 0) none
+    let _i2 ← Zig.naMark (some 0) none
     let i3 ← Zig.load (BitVec 32) 4 p1
-    Zig.naMark (some 1) none
-    Zig.store (α := BitVec 32) 4 p0 i3
-    Zig.naMark (some 0) (some 0)
-    Zig.store (α := BitVec 32) 4 p1 i2
-    Zig.naMark (some 1) (some 1)
+    let _i3 ← Zig.naMark (some 1) none
+    let _i4 ← Zig.store (α := BitVec 32) 4 p0 i3
+    let _i4 ← Zig.naMark (some 0) (some 0)
+    let _i5 ← Zig.store (α := BitVec 32) 4 p1 i2
+    let _i5 ← Zig.naMark (some 1) (some 1)
     pure .ret) : Zig.MM swapLocals swapExit).run' (default : swapLocals)
   Zig.naExit
   match e with
@@ -405,9 +405,9 @@ def swapSelf (p0 : Bool) : Zig.MemM (BitVec 32) := do
   let s3 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i1 (1 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (1 : BitVec 32)
     let i3 ← pure (← get).y
-    Zig.store (α := BitVec 32) 4 i3 (2 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (2 : BitVec 32)
     match ← ((do
       if p0 then (do
         pure (.br5 i1))
@@ -442,9 +442,9 @@ def twoBuffers (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let s1 ← Zig.allocStack 4 1
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := Vector (BitVec 8) 4) 1 i1 (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8)] : Vector (BitVec 8) 4)
+    let _i2 ← Zig.store (α := Vector (BitVec 8) 4) 1 i1 (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8)] : Vector (BitVec 8) 4)
     let i3 ← pure (← get).b
-    Zig.store (α := Vector (BitVec 8) 4) 1 i3 (#v[(0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4)
+    let _i4 ← Zig.store (α := Vector (BitVec 8) 4) 1 i3 (#v[(0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4)
     let i5 ← pure (i3)
     let i6 ← pure (i1)
     let _i7 ← Zig.callM (copy i5 i6 p0)

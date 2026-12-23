@@ -31,7 +31,7 @@ def above.loop4 (p0 : BitVec 64) : Zig.M aboveLocals aboveExit := do
     if i7 then (do
       let i9 ← pure ((← get).i)
       let i10 ← Zig.add false i9 (16 : BitVec 64)
-      modify (fun s => { s with i := i10 })
+      let _i11 ← modify (fun s => { s with i := i10 })
       pure .br5)
     else (do
       pure .br3)) : Zig.M aboveLocals aboveExit) with
@@ -41,7 +41,7 @@ def above.loop4 (p0 : BitVec 64) : Zig.M aboveLocals aboveExit := do
 
 def above (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (above.loop4 p0) above.again4) : Zig.M aboveLocals aboveExit) with
     | .br3 => (do
@@ -76,10 +76,10 @@ def blocks.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM blocksLocals blocksExi
     if i8 then (do
       let i10 ← Zig.load (BitVec 32) 4 p0
       let i11 ← Zig.add false i10 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p0 i11
+      let _i12 ← Zig.store (α := BitVec 32) 4 p0 i11
       let i13 ← pure ((← get).i)
       let i14 ← Zig.add false i13 (4 : BitVec 32)
-      modify (fun s => { s with i := i14 })
+      let _i15 ← modify (fun s => { s with i := i14 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM blocksLocals blocksExit) with
@@ -89,7 +89,7 @@ def blocks.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM blocksLocals blocksExi
 
 def blocks (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (blocks.loop5 p0 p1) blocks.again5) : Zig.MM blocksLocals blocksExit) with
     | .br4 => (do
@@ -133,11 +133,11 @@ def chunks.loop5 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM chunksLocals chunksExi
         let i17 ← Zig.intCast false false 5 i16 (safe := false)
         let i18 ← Zig.load (BitVec 64) 8 p0
         let i19 ← Zig.add false i18 (1 : BitVec 64)
-        Zig.store (α := BitVec 64) 8 p0 i19
+        let _i20 ← Zig.store (α := BitVec 64) 8 p0 i19
         let i21 ← pure ((← get).i)
         let i22 ← Zig.intCast false false 64 i17 (safe := false)
         let i23 ← Zig.add false i21 i22
-        modify (fun s => { s with i := i23 })
+        let _i24 ← modify (fun s => { s with i := i23 })
         pure .br12) : Zig.MM chunksLocals chunksExit) with
       | .br12 => (do
         pure .br6)
@@ -150,7 +150,7 @@ def chunks.loop5 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM chunksLocals chunksExi
 
 def chunks (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (chunks.loop5 p0 p1) chunks.again5) : Zig.MM chunksLocals chunksExit) with
     | .br4 => (do
@@ -192,7 +192,7 @@ def chunksOf.loop5 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.M chunksOfLocals chun
       let i17 ← pure (Zig.min false i15 i16)
       let i18 ← pure (i17)
       let i19 ← Zig.add false i12 i18
-      modify (fun s => { s with i := i19 })
+      let _i20 ← modify (fun s => { s with i := i19 })
       pure .br6)
     else (do
       pure .br4)) : Zig.M chunksOfLocals chunksOfExit) with
@@ -202,7 +202,7 @@ def chunksOf.loop5 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.M chunksOfLocals chun
 
 def chunksOf (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (chunksOf.loop5 p0 p1) chunksOf.again5) : Zig.M chunksOfLocals chunksOfExit) with
     | .br4 => (do
@@ -237,10 +237,10 @@ def down.loop5 (p0 : Zig.Ptr) : Zig.MM downLocals downExit := do
     if i8 then (do
       let i10 ← Zig.load (BitVec 64) 8 p0
       let i11 ← Zig.add false i10 (3 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 p0 i11
+      let _i12 ← Zig.store (α := BitVec 64) 8 p0 i11
       let i13 ← pure ((← get).i)
       let i14 ← Zig.sub false i13 (1 : BitVec 32)
-      modify (fun s => { s with i := i14 })
+      let _i15 ← modify (fun s => { s with i := i14 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM downLocals downExit) with
@@ -250,7 +250,7 @@ def down.loop5 (p0 : Zig.Ptr) : Zig.MM downLocals downExit := do
 
 def down (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := p1 })
+    let _i3 ← modify (fun s => { s with i := p1 })
     match ← ((do
       Zig.loop (down.loop5 p0) down.again5) : Zig.MM downLocals downExit) with
     | .br4 => (do
@@ -287,10 +287,10 @@ def lenCount.loop5 (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MM lenCountLocals lenCo
     if i11 then (do
       let i13 ← Zig.load (BitVec 64) 8 p0
       let i14 ← Zig.add false i13 (1 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 p0 i14
+      let _i15 ← Zig.store (α := BitVec 64) 8 p0 i14
       let i16 ← pure ((← get).i)
       let i17 ← Zig.add false i16 (1 : BitVec 64)
-      modify (fun s => { s with i := i17 })
+      let _i18 ← modify (fun s => { s with i := i17 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM lenCountLocals lenCountExit) with
@@ -300,7 +300,7 @@ def lenCount.loop5 (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MM lenCountLocals lenCo
 
 def lenCount (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (lenCount.loop5 p0 p1) lenCount.again5) : Zig.MM lenCountLocals lenCountExit) with
     | .br4 => (do
@@ -335,14 +335,14 @@ def pairAt.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM pairAtLocals pairAtExi
       let i10 ← pure p0
       let i11 ← Zig.load (BitVec 64) 8 i10
       let i12 ← Zig.add false i11 (1 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 i10 i12
+      let _i13 ← Zig.store (α := BitVec 64) 8 i10 i12
       let i14 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 (1 : BitVec 64)))
       let i15 ← Zig.load (BitVec 64) 8 i14
       let i16 ← Zig.add false i15 (2 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 i14 i16
+      let _i17 ← Zig.store (α := BitVec 64) 8 i14 i16
       let i18 ← pure ((← get).i)
       let i19 ← Zig.add false i18 (1 : BitVec 32)
-      modify (fun s => { s with i := i19 })
+      let _i20 ← modify (fun s => { s with i := i19 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM pairAtLocals pairAtExit) with
@@ -352,7 +352,7 @@ def pairAt.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM pairAtLocals pairAtExi
 
 def pairAt (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (pairAt.loop5 p0 p1) pairAt.again5) : Zig.MM pairAtLocals pairAtExit) with
     | .br4 => (do
@@ -387,10 +387,10 @@ def readBound.loop5 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MM readBoundLocals readB
     if i9 then (do
       let i11 ← Zig.load (BitVec 64) 8 p0
       let i12 ← Zig.add false i11 (1 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 p0 i12
+      let _i13 ← Zig.store (α := BitVec 64) 8 p0 i12
       let i14 ← pure ((← get).i)
       let i15 ← Zig.add false i14 (1 : BitVec 32)
-      modify (fun s => { s with i := i15 })
+      let _i16 ← modify (fun s => { s with i := i15 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM readBoundLocals readBoundExit) with
@@ -400,7 +400,7 @@ def readBound.loop5 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MM readBoundLocals readB
 
 def readBound (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (readBound.loop5 p0 p1) readBound.again5) : Zig.MM readBoundLocals readBoundExit) with
     | .br4 => (do
@@ -433,7 +433,7 @@ def rest.loop4  : Zig.M restLocals restExit := do
     if i7 then (do
       let i9 ← pure ((← get).r)
       let i10 ← Zig.sub false i9 (8 : BitVec 64)
-      modify (fun s => { s with r := i10 })
+      let _i11 ← modify (fun s => { s with r := i10 })
       pure .br5)
     else (do
       pure .br3)) : Zig.M restLocals restExit) with
@@ -443,7 +443,7 @@ def rest.loop4  : Zig.M restLocals restExit := do
 
 def rest (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with r := p0 })
+    let _i2 ← modify (fun s => { s with r := p0 })
     match ← ((do
       Zig.loop (rest.loop4 ) rest.again4) : Zig.M restLocals restExit) with
     | .br3 => (do
@@ -477,7 +477,7 @@ def roundUp.loop5 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.M roundUpLocals roundU
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 p1
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br6)
     else (do
       pure .br4)) : Zig.M roundUpLocals roundUpExit) with
@@ -487,7 +487,7 @@ def roundUp.loop5 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.M roundUpLocals roundU
 
 def roundUp (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (roundUp.loop5 p0 p1) roundUp.again5) : Zig.M roundUpLocals roundUpExit) with
     | .br4 => (do
@@ -524,10 +524,10 @@ def tri.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM triLocals triExit := do
       let i11 ← pure ((← get).i)
       let i12 ← Zig.intCast false false 64 i11 (safe := false)
       let i13 ← Zig.add false i10 i12
-      Zig.store (α := BitVec 64) 8 p0 i13
+      let _i14 ← Zig.store (α := BitVec 64) 8 p0 i13
       let i15 ← pure ((← get).i)
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      modify (fun s => { s with i := i16 })
+      let _i17 ← modify (fun s => { s with i := i16 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM triLocals triExit) with
@@ -537,7 +537,7 @@ def tri.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM triLocals triExit := do
 
 def tri (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (tri.loop5 p0 p1) tri.again5) : Zig.MM triLocals triExit) with
     | .br4 => (do
@@ -571,10 +571,10 @@ def upLe.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM upLeLocals upLeExit := d
     if i8 then (do
       let i10 ← Zig.load (BitVec 64) 8 p0
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 p0 i11
+      let _i12 ← Zig.store (α := BitVec 64) 8 p0 i11
       let i13 ← pure ((← get).i)
       let i14 ← Zig.add false i13 (1 : BitVec 32)
-      modify (fun s => { s with i := i14 })
+      let _i15 ← modify (fun s => { s with i := i14 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM upLeLocals upLeExit) with
@@ -584,7 +584,7 @@ def upLe.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM upLeLocals upLeExit := d
 
 def upLe (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (upLe.loop5 p0 p1) upLe.again5) : Zig.MM upLeLocals upLeExit) with
     | .br4 => (do
@@ -618,10 +618,10 @@ def upNe.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM upNeLocals upNeExit := d
     if i8 then (do
       let i10 ← Zig.load (BitVec 64) 8 p0
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      Zig.store (α := BitVec 64) 8 p0 i11
+      let _i12 ← Zig.store (α := BitVec 64) 8 p0 i11
       let i13 ← pure ((← get).i)
       let i14 ← Zig.add false i13 (1 : BitVec 32)
-      modify (fun s => { s with i := i14 })
+      let _i15 ← modify (fun s => { s with i := i14 })
       pure .br6)
     else (do
       pure .br4)) : Zig.MM upNeLocals upNeExit) with
@@ -631,7 +631,7 @@ def upNe.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MM upNeLocals upNeExit := d
 
 def upNe (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (upNe.loop5 p0 p1) upNe.again5) : Zig.MM upNeLocals upNeExit) with
     | .br4 => (do

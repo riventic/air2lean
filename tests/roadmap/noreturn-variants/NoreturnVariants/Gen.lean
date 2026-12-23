@@ -357,9 +357,9 @@ def bump (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i1 ← Zig.load (U) 4 p0
     let i2 ← Zig.callR (get_air2lean1 i1)
     let i3 ← Zig.add false i2 (1 : BitVec 32)
-    Zig.store (α := UTag) 1 (p0.add 4) UTag.c
+    let _i4 ← Zig.store (α := UTag) 1 (p0.add 4) UTag.c
     let i5 ← pure p0
-    Zig.store (α := BitVec 32) 4 i5 i3
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 i3
     pure .ret) : Zig.MM bumpLocals bumpExit).run' (default : bumpLocals)
   match e with
   | .ret => pure ()
@@ -457,7 +457,7 @@ def setMode (p0 : Zig.Ptr) (p1 : Bool) : Zig.MemM (Unit) := do
       else (do
         pure (.br3 Io_Terminal_Mode.no_color))) : Zig.MM setModeLocals setModeExit) with
     | .br3 v3 => (do
-      Zig.store (α := Io_Terminal_Mode) 1 i2 v3
+      let _i7 ← Zig.store (α := Io_Terminal_Mode) 1 i2 v3
       pure .ret)
     | e => pure e) : Zig.MM setModeLocals setModeExit).run' (default : setModeLocals)
   match e with
@@ -479,9 +479,9 @@ def holderRoundTrip (p0 : Bool) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (← get).h
     let i3 ← Zig.callM (Zig.ptrProject i2 (·.add 4))
-    Zig.store (α := Io_Terminal_Mode) 1 i3 Io_Terminal_Mode.no_color
+    let _i4 ← Zig.store (α := Io_Terminal_Mode) 1 i3 Io_Terminal_Mode.no_color
     let i5 ← pure i2
-    Zig.store (α := BitVec 32) 4 i5 p1
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 p1
     let _i7 ← Zig.callM (setMode i2 p0)
     match ← ((do
       let i9 ← pure (i2)
@@ -514,8 +514,8 @@ inductive mkExit where
 
 def mk (p0 : BitVec 8) : Zig.Result (U) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (U.setTag_a s.local1) })
-    modify (fun s => { s with local1 := (U.set_a (p0) s.local1) })
+    let _i2 ← modify (fun s => { s with local1 := (U.setTag_a s.local1) })
+    let _i4 ← modify (fun s => { s with local1 := (U.set_a (p0) s.local1) })
     pure (.ret (← get).local1)) : Zig.M mkLocals mkExit).run' (default : mkLocals)
   match e with
   | .ret v => pure v
@@ -550,7 +550,7 @@ def memRoundTrip (p0 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).u
     let i2 ← Zig.callR (mk p0)
-    Zig.store (α := U) 4 i1 i2
+    let _i3 ← Zig.store (α := U) 4 i1 i2
     let _i4 ← Zig.callM (bump i1)
     let _i5 ← Zig.callM (bump i1)
     let i6 ← pure (i1)
@@ -575,11 +575,11 @@ def mkV (p0 : BitVec 16) : Zig.Result (V) := do
     match ← ((do
       let i3 ← pure (p0 == (0 : BitVec 16))
       if i3 then (do
-        modify (fun s => { s with local1 := V.y })
+        let _i5 ← modify (fun s => { s with local1 := V.y })
         pure .br2)
       else (do
-        modify (fun s => { s with local1 := (V.setTag_x s.local1) })
-        modify (fun s => { s with local1 := (V.set_x (p0) s.local1) })
+        let _i7 ← modify (fun s => { s with local1 := (V.setTag_x s.local1) })
+        let _i9 ← modify (fun s => { s with local1 := (V.set_x (p0) s.local1) })
         pure .br2)) : Zig.M mkVLocals mkVExit) with
     | .br2 => (do
       let _i11 ← pure ((← get).local1)
@@ -647,7 +647,7 @@ def memV (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
   let e ← ((do
     let i1 ← pure (← get).v
     let i2 ← Zig.callR (mkV p0)
-    Zig.store (α := V) 2 i1 i2
+    let _i3 ← Zig.store (α := V) 2 i1 i2
     let i4 ← pure (i1)
     let i5 ← Zig.callM (readV i4)
     pure (.ret i5)) : Zig.MM memVLocals memVExit).run' { (default : memVLocals) with v := s1 }
@@ -687,8 +687,8 @@ inductive oneRoundTripExit where
 
 def oneRoundTrip (p0 : BitVec 16) : Zig.Result (BitVec 16) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (One.setTag_only s.local1) })
-    modify (fun s => { s with local1 := (One.modify_only (fun _ => p0) s.local1) })
+    let _i2 ← modify (fun s => { s with local1 := (One.setTag_only s.local1) })
+    let _i4 ← modify (fun s => { s with local1 := (One.modify_only (fun _ => p0) s.local1) })
     let i6 ← pure ((← get).local1)
     let i7 ← Zig.call (oneValue i6)
     pure (.ret i7)) : Zig.M oneRoundTripLocals oneRoundTripExit).run' (default : oneRoundTripLocals)
@@ -707,11 +707,11 @@ inductive roundTripExit where
 def roundTrip (p0 : BitVec 8) : Zig.Result (BitVec 32) := do
   let e ← ((do
     let i2 ← Zig.call (mk p0)
-    modify (fun s => { s with u := i2 })
-    modify (fun s => { s with u := (U.setTag_c s.u) })
+    let _i3 ← modify (fun s => { s with u := i2 })
+    let _i4 ← modify (fun s => { s with u := (U.setTag_c s.u) })
     let i6 ← Zig.intCast false false 32 p0 (safe := false)
     let i7 ← Zig.add false i6 (1 : BitVec 32)
-    modify (fun s => { s with u := (U.set_c (i7) s.u) })
+    let _i8 ← modify (fun s => { s with u := (U.set_c (i7) s.u) })
     let i9 ← pure ((← get).u)
     let i10 ← Zig.call (get_air2lean1 i9)
     pure (.ret i10)) : Zig.M roundTripLocals roundTripExit).run' (default : roundTripLocals)

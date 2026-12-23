@@ -100,7 +100,7 @@ inductive boolOpsExit where
 
 def boolOps (p0 : Bool) : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i2 ← pure (!p0)
     let i3 ← Zig.atomicRmwAsC Zig.RmwOp.xchg Zig.AtomicOrder.seqCst 1 (⟨some 0, 0⟩ : Zig.Ptr) i2
     let i4 ← pure (if i3 then 1 else 0 : BitVec 1)
@@ -125,7 +125,7 @@ inductive enumOpsExit where
 
 def enumOps  : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 1 (⟨some 1, 0⟩ : Zig.Ptr) E.b
+    let _i0 ← Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 1 (⟨some 1, 0⟩ : Zig.Ptr) E.b
     let i1 ← Zig.atomicRmwAsC Zig.RmwOp.xchg Zig.AtomicOrder.seqCst 1 (⟨some 1, 0⟩ : Zig.Ptr) E.c
     let i2 ← Zig.cmpxchgAsC Zig.AtomicOrder.seqCst Zig.AtomicOrder.seqCst 1 (⟨some 1, 0⟩ : Zig.Ptr) E.c E.a
     let i3 ← pure (E.toBits i1)
@@ -157,7 +157,7 @@ inductive i32MinExit where
 
 def i32Min (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 2, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.min true Zig.AtomicOrder.seqCst 4 (⟨some 2, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.CM Tgt i32MinLocals i32MinExit).run' (default : i32MinLocals)
@@ -174,7 +174,7 @@ inductive isizeMaxMinExit where
 
 def isizeMaxMin (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.relaxed 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.atomicStoreC Zig.AtomicOrder.relaxed 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
     let _i4 ← Zig.atomicRmwC Zig.RmwOp.max true Zig.AtomicOrder.relaxed 4 (⟨some 3, 0⟩ : Zig.Ptr) p1
     let _i5 ← Zig.atomicRmwC Zig.RmwOp.min true Zig.AtomicOrder.relaxed 4 (⟨some 3, 0⟩ : Zig.Ptr) p2
     let i6 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 (⟨some 3, 0⟩ : Zig.Ptr)
@@ -193,7 +193,7 @@ inductive packedOpsExit where
 def packedOps (p0 : BitVec 4) (p1 : BitVec 12) : Zig.ConcM Tgt (BitVec 16) := do
   let e ← ((do
     let i2 ← pure { lo := p0, hi := p1 : P }
-    Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 2 (⟨some 4, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.atomicStoreAsC Zig.AtomicOrder.seqCst 2 (⟨some 4, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.atomicLoadAsC (P) Zig.AtomicOrder.seqCst 2 (⟨some 4, 0⟩ : Zig.Ptr)
     let i5 ← pure ((i4).hi)
     let i6 ← Zig.intCast false false 16 i5 (safe := false)
@@ -215,7 +215,7 @@ inductive u16BitsExit where
 
 def u16Bits (p0 : BitVec 16) (p1 : BitVec 16) : Zig.ConcM Tgt (BitVec 16) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.xor false Zig.AtomicOrder.seqCst 2 (⟨some 5, 0⟩ : Zig.Ptr) p1
     let _i4 ← Zig.atomicRmwC Zig.RmwOp.or false Zig.AtomicOrder.seqCst 2 (⟨some 5, 0⟩ : Zig.Ptr) (257 : BitVec 16)
     let _i5 ← Zig.atomicRmwC Zig.RmwOp.and false Zig.AtomicOrder.seqCst 2 (⟨some 5, 0⟩ : Zig.Ptr) (32759 : BitVec 16)
@@ -234,7 +234,7 @@ inductive u32MaxXchgExit where
 
 def u32MaxXchg (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 6, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 6, 0⟩ : Zig.Ptr) p0
     let i3 ← Zig.atomicRmwC Zig.RmwOp.max false Zig.AtomicOrder.seqCst 4 (⟨some 6, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.atomicRmwC Zig.RmwOp.xchg false Zig.AtomicOrder.seqCst 4 (⟨some 6, 0⟩ : Zig.Ptr) (7 : BitVec 32)
     let i5 ← pure (i3 ^^^ i4)
@@ -254,7 +254,7 @@ inductive u8NandExit where
 
 def u8Nand (p0 : BitVec 8) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 1 (⟨some 7, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 1 (⟨some 7, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.nand false Zig.AtomicOrder.seqCst 1 (⟨some 7, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.atomicLoadC (n := 8) Zig.AtomicOrder.relaxed 1 (⟨some 7, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.CM Tgt u8NandLocals u8NandExit).run' (default : u8NandLocals)
@@ -271,7 +271,7 @@ inductive usizeAddExit where
 
 def usizeAdd (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.CM Tgt usizeAddLocals usizeAddExit).run' (default : usizeAddLocals)
@@ -288,7 +288,7 @@ inductive usizeBytesExit where
 
 def usizeBytes (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (BitVec 8) 1 (⟨some 8, 0⟩ : Zig.Ptr)
     let i3 ← Zig.intCast false false 32 i2 (safe := false)
     let i4 ← Zig.add false (1024 : BitVec 32) i3
@@ -308,7 +308,7 @@ inductive usizeCasExit where
 
 def usizeCas (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
     match ← ((do
       let i4 ← Zig.cmpxchgC Zig.AtomicOrder.seqCst Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0 p1
       let i5 ← pure ((i4).isSome)
@@ -344,7 +344,7 @@ inductive usizeCasWeakExit where
 
 def usizeCasWeak (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
     match ← ((do
       let i4 ← pure (Zig.addWrap p0 (1 : BitVec 32))
       let i5 ← Zig.cmpxchgWeakC Zig.AtomicOrder.acqRel Zig.AtomicOrder.relaxed 4 (⟨some 8, 0⟩ : Zig.Ptr) i4 p1
@@ -371,7 +371,7 @@ inductive usizeSubExit where
 
 def usizeSub (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.release 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.atomicStoreC Zig.AtomicOrder.release 4 (⟨some 8, 0⟩ : Zig.Ptr) p0
     let i3 ← Zig.atomicRmwC Zig.RmwOp.sub false Zig.AtomicOrder.acqRel 4 (⟨some 8, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 (⟨some 8, 0⟩ : Zig.Ptr)
     let i5 ← pure (i3 ^^^ i4)
@@ -394,7 +394,7 @@ inductive valueFetchExit where
 def valueFetch (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
     match ← ((do
-      Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 9, 0⟩ : Zig.Ptr) p0
+      let _i3 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 9, 0⟩ : Zig.Ptr) p0
       pure .br2) : Zig.CM Tgt valueFetchLocals valueFetchExit) with
     | .br2 => (do
       match ← ((do

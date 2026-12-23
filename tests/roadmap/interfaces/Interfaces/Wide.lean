@@ -209,7 +209,7 @@ def mem_Allocator_allocBytesAligned__anon_99a2f0789fbd [Ext] (p0 : mem_Allocator
         let i23 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
         let i24 ← pure (⟨i22, i23⟩ : Zig.Slice)
         let _i25 ← pure i24.len
-        Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
+        let _i26 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
         let i27 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr v9)))
         let i28 ← pure (i27 &&& (1 : BitVec 64))
         let i29 ← pure (i28 == (0 : BitVec 64))
@@ -272,7 +272,7 @@ def mem_Allocator_allocBytesAligned__anon_c9141768de1a [Ext] (p0 : mem_Allocator
         let i23 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
         let i24 ← pure (⟨i22, i23⟩ : Zig.Slice)
         let _i25 ← pure i24.len
-        Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
+        let _i26 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
         let i27 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr v9)))
         let i28 ← pure (i27 &&& (3 : BitVec 64))
         let i29 ← pure (i28 == (0 : BitVec 64))
@@ -335,7 +335,7 @@ def mem_Allocator_allocBytesAligned__anon_caf344927cea [Ext] (p0 : mem_Allocator
         let i23 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
         let i24 ← pure (⟨i22, i23⟩ : Zig.Slice)
         let _i25 ← pure i24.len
-        Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
+        let _i26 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i24.ptr i24.len none)
         let i27 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr v9)))
         let i28 ← pure (i27 &&& (7 : BitVec 64))
         let i29 ← pure (i28 == (0 : BitVec 64))
@@ -428,7 +428,7 @@ def mem_Allocator_allocWithOptionsRetAddr__anon_60efb1dccf03 [Ext] (p0 : mem_All
             throw .outOfBounds)) : Zig.CM Tgt mem_Allocator_allocWithOptionsRetAddr__anon_60efb1dccf03Locals mem_Allocator_allocWithOptionsRetAddr__anon_60efb1dccf03Exit) with
         | .br22 => (do
           let i27 ← Zig.callMC (Zig.checkIndex v16.len p1) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 8 p1))
-          Zig.store (α := BitVec 64) 8 i27 (0 : BitVec 64)
+          let _i28 ← Zig.store (α := BitVec 64) 8 i27 (0 : BitVec 64)
           let i29 ← pure v16.ptr
           let i30 ← pure i29
           let i31 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
@@ -475,7 +475,7 @@ def mem_Allocator_allocSentinel__anon_569668752178 [Ext] (p0 : mem_Allocator) (p
     let i2 ← Zig.callMC Zig.returnAddress
     let i3 ← Zig.callC (mem_Allocator_allocWithOptionsRetAddr__anon_60efb1dccf03 p0 p1 i2)
     let i4 ← pure (← get).local4
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
+    let _i5 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
     let i6 ← pure (i4)
     let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
     pure (.ret i7)) : Zig.CM Tgt mem_Allocator_allocSentinel__anon_569668752178Locals mem_Allocator_allocSentinel__anon_569668752178Exit).run' { (default : mem_Allocator_allocSentinel__anon_569668752178Locals) with local4 := s4 }
@@ -556,7 +556,7 @@ def mem_Allocator_allocWithOptionsRetAddr__anon_a1da89f8b5c5 [Ext] (p0 : mem_All
             throw .outOfBounds)) : Zig.CM Tgt mem_Allocator_allocWithOptionsRetAddr__anon_a1da89f8b5c5Locals mem_Allocator_allocWithOptionsRetAddr__anon_a1da89f8b5c5Exit) with
         | .br22 => (do
           let i27 ← Zig.callMC (Zig.checkIndex v16.len p1) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 2 p1))
-          Zig.store (α := BitVec 16) 2 i27 (0 : BitVec 16)
+          let _i28 ← Zig.store (α := BitVec 16) 2 i27 (0 : BitVec 16)
           let i29 ← pure v16.ptr
           let i30 ← pure i29
           let i31 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
@@ -603,7 +603,7 @@ def mem_Allocator_allocSentinel__anon_8437b5dedaa0 [Ext] (p0 : mem_Allocator) (p
     let i2 ← Zig.callMC Zig.returnAddress
     let i3 ← Zig.callC (mem_Allocator_allocWithOptionsRetAddr__anon_a1da89f8b5c5 p0 p1 i2)
     let i4 ← pure (← get).local4
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
+    let _i5 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
     let i6 ← pure (i4)
     let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
     pure (.ret i7)) : Zig.CM Tgt mem_Allocator_allocSentinel__anon_8437b5dedaa0Locals mem_Allocator_allocSentinel__anon_8437b5dedaa0Exit).run' { (default : mem_Allocator_allocSentinel__anon_8437b5dedaa0Locals) with local4 := s4 }
@@ -684,7 +684,7 @@ def mem_Allocator_allocWithOptionsRetAddr__anon_e27387733d94 [Ext] (p0 : mem_All
             throw .outOfBounds)) : Zig.CM Tgt mem_Allocator_allocWithOptionsRetAddr__anon_e27387733d94Locals mem_Allocator_allocWithOptionsRetAddr__anon_e27387733d94Exit) with
         | .br22 => (do
           let i27 ← Zig.callMC (Zig.checkIndex v16.len p1) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 4 p1))
-          Zig.store (α := BitVec 32) 4 i27 (0 : BitVec 32)
+          let _i28 ← Zig.store (α := BitVec 32) 4 i27 (0 : BitVec 32)
           let i29 ← pure v16.ptr
           let i30 ← pure i29
           let i31 ← Zig.sub false p1 (0 : BitVec 64) (safe := false)
@@ -731,7 +731,7 @@ def mem_Allocator_allocSentinel__anon_c8aadc923bc9 [Ext] (p0 : mem_Allocator) (p
     let i2 ← Zig.callMC Zig.returnAddress
     let i3 ← Zig.callC (mem_Allocator_allocWithOptionsRetAddr__anon_e27387733d94 p0 p1 i2)
     let i4 ← pure (← get).local4
-    (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
+    let _i5 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i4 i3)
     let i6 ← pure (i4)
     let i7 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i6)
     pure (.ret i7)) : Zig.CM Tgt mem_Allocator_allocSentinel__anon_c8aadc923bc9Locals mem_Allocator_allocSentinel__anon_c8aadc923bc9Exit).run' { (default : mem_Allocator_allocSentinel__anon_c8aadc923bc9Locals) with local4 := s4 }
@@ -781,7 +781,7 @@ def mem_Allocator_free__anon_10fd68fdc68d [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_10fd68fdc68dLocals mem_Allocator_free__anon_10fd68fdc68dExit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (4 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -810,7 +810,7 @@ inductive mem_absorbSentinel__anon_5c5a1474fdd7Exit where
 
 def mem_absorbSentinel__anon_5c5a1474fdd7 (p0 : Zig.Slice) : Zig.MemM (Zig.Slice) := do
   let e ← ((do
-    modify (fun s => { s with local1 := p0 })
+    let _i2 ← modify (fun s => { s with local1 := p0 })
     let i6 ← pure (((← get).local1).len)
     let i7 ← Zig.add false i6 (1 : BitVec 64)
     let i8 ← pure (((← get).local1).ptr)
@@ -849,7 +849,7 @@ def mem_Allocator_free__anon_85944fd5a0eb [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_85944fd5a0ebLocals mem_Allocator_free__anon_85944fd5a0ebExit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (4 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -909,7 +909,7 @@ def mem_Allocator_free__anon_906bba868805 [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_906bba868805Locals mem_Allocator_free__anon_906bba868805Exit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (2 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -938,7 +938,7 @@ inductive mem_absorbSentinel__anon_a765238f74e0Exit where
 
 def mem_absorbSentinel__anon_a765238f74e0 (p0 : Zig.Slice) : Zig.MemM (Zig.Slice) := do
   let e ← ((do
-    modify (fun s => { s with local1 := p0 })
+    let _i2 ← modify (fun s => { s with local1 := p0 })
     let i6 ← pure (((← get).local1).len)
     let i7 ← Zig.add false i6 (1 : BitVec 64)
     let i8 ← pure (((← get).local1).ptr)
@@ -977,7 +977,7 @@ def mem_Allocator_free__anon_dddca57af15b [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_dddca57af15bLocals mem_Allocator_free__anon_dddca57af15bExit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (8 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -1006,7 +1006,7 @@ inductive mem_absorbSentinel__anon_d8dc5dff15e7Exit where
 
 def mem_absorbSentinel__anon_d8dc5dff15e7 (p0 : Zig.Slice) : Zig.MemM (Zig.Slice) := do
   let e ← ((do
-    modify (fun s => { s with local1 := p0 })
+    let _i2 ← modify (fun s => { s with local1 := p0 })
     let i6 ← pure (((← get).local1).len)
     let i7 ← Zig.add false i6 (1 : BitVec 64)
     let i8 ← pure (((← get).local1).ptr)
@@ -1045,7 +1045,7 @@ def mem_Allocator_free__anon_ef346418a252 [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_ef346418a252Locals mem_Allocator_free__anon_ef346418a252Exit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (2 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -1105,7 +1105,7 @@ def mem_Allocator_free__anon_f1de31ec7442 [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_f1de31ec7442Locals mem_Allocator_free__anon_f1de31ec7442Exit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (8 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do
@@ -1172,7 +1172,7 @@ def mem_Allocator_reallocAdvanced__anon_1b00930347b4 [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_1b00930347b4Locals mem_Allocator_reallocAdvanced__anon_1b00930347b4Exit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          let _i22 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
           let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
@@ -1314,9 +1314,9 @@ def mem_Allocator_reallocAdvanced__anon_1b00930347b4 [Ext] (p0 : mem_Allocator) 
                     else (do
                       throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_1b00930347b4Locals mem_Allocator_reallocAdvanced__anon_1b00930347b4Exit) with
                   | .br137 => (do
-                    Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
+                    let _i142 ← Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
                     let _i143 ← pure i39.len
-                    Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
+                    let _i144 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
                     let i145 ← Zig.callRC (mem_Alignment_fromByteUnits (8 : BitVec 64))
                     match ← ((do
                       let i147 ← pure ((p0).vtable)
@@ -1420,7 +1420,7 @@ def mem_Allocator_reallocAdvanced__anon_37f73f8446a2 [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_37f73f8446a2Locals mem_Allocator_reallocAdvanced__anon_37f73f8446a2Exit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          let _i22 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
           let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
@@ -1562,9 +1562,9 @@ def mem_Allocator_reallocAdvanced__anon_37f73f8446a2 [Ext] (p0 : mem_Allocator) 
                     else (do
                       throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_37f73f8446a2Locals mem_Allocator_reallocAdvanced__anon_37f73f8446a2Exit) with
                   | .br137 => (do
-                    Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
+                    let _i142 ← Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
                     let _i143 ← pure i39.len
-                    Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
+                    let _i144 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
                     let i145 ← Zig.callRC (mem_Alignment_fromByteUnits (2 : BitVec 64))
                     match ← ((do
                       let i147 ← pure ((p0).vtable)
@@ -1668,7 +1668,7 @@ def mem_Allocator_reallocAdvanced__anon_f9642f2d8f58 [Ext] (p0 : mem_Allocator) 
             pure (.br9 i19))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f9642f2d8f58Locals mem_Allocator_reallocAdvanced__anon_f9642f2d8f58Exit) with
         | .br9 v9 => (do
           let i21 ← pure (← get).local21
-          (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
+          let _i22 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.store (α := Except Zig.ErrName (Zig.Slice)) 8 i21 v9)
           let i23 ← pure (i21)
           let i24 ← (letI : Zig.Enc (Except Zig.ErrName (Zig.Slice)) := Zig.errorUnionEnc (⟨#["OutOfMemory"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Zig.Slice))); Zig.load (Except Zig.ErrName (Zig.Slice)) 8 i23)
           pure (.ret i24))
@@ -1810,9 +1810,9 @@ def mem_Allocator_reallocAdvanced__anon_f9642f2d8f58 [Ext] (p0 : mem_Allocator) 
                     else (do
                       throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_f9642f2d8f58Locals mem_Allocator_reallocAdvanced__anon_f9642f2d8f58Exit) with
                   | .br137 => (do
-                    Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
+                    let _i142 ← Zig.callMC (Zig.memcpy 1 1 1 i109.ptr i130 i109.len i121.len)
                     let _i143 ← pure i39.len
-                    Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
+                    let _i144 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i39.ptr i39.len none)
                     let i145 ← Zig.callRC (mem_Alignment_fromByteUnits (4 : BitVec 64))
                     match ← ((do
                       let i147 ← pure ((p0).vtable)
@@ -1930,7 +1930,7 @@ inductive Buf_u16_appendExit where
 
 def Buf_u16_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 16) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -1957,7 +1957,7 @@ def Buf_u16_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 16) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u16_appendLocals Buf_u16_appendExit) with
       | .br27 => (do
         let i32 ← Zig.callMC (Zig.checkIndex v18.len i24) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 2 i24))
-        Zig.store (α := BitVec 16) 2 i32 p2
+        let _i33 ← Zig.store (α := BitVec 16) 2 i32 p2
         let i35 ← pure (((← get).local3).len)
         let i36 ← Zig.add false i35 (1 : BitVec 64)
         let i37 ← pure v18.len
@@ -1969,7 +1969,7 @@ def Buf_u16_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 16) 
             throw .outOfBounds)) : Zig.CM Tgt Buf_u16_appendLocals Buf_u16_appendExit) with
         | .br39 => (do
           let i44 ← Zig.callMC (Zig.checkIndex v18.len i36) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 2 i36))
-          Zig.store (α := BitVec 16) 2 i44 (0 : BitVec 16)
+          let _i45 ← Zig.store (α := BitVec 16) 2 i44 (0 : BitVec 16)
           let i47 ← pure (((← get).local3).len)
           let i48 ← Zig.add false i47 (1 : BitVec 64)
           let i49 ← pure v18.ptr
@@ -2048,7 +2048,7 @@ inductive Buf_u16_resizeExit where
 
 def Buf_u16_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -2073,7 +2073,7 @@ def Buf_u16_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u16_resizeLocals Buf_u16_resizeExit) with
       | .br23 => (do
         let i28 ← Zig.callMC (Zig.checkIndex v16.len p2) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 2 p2))
-        Zig.store (α := BitVec 16) 2 i28 (0 : BitVec 16)
+        let _i29 ← Zig.store (α := BitVec 16) 2 i28 (0 : BitVec 16)
         let i30 ← pure v16.ptr
         let i31 ← pure i30
         let i32 ← Zig.sub false p2 (0 : BitVec 64) (safe := false)
@@ -2119,7 +2119,7 @@ inductive Buf_u32_appendExit where
 
 def Buf_u32_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -2146,7 +2146,7 @@ def Buf_u32_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 32) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u32_appendLocals Buf_u32_appendExit) with
       | .br27 => (do
         let i32 ← Zig.callMC (Zig.checkIndex v18.len i24) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 4 i24))
-        Zig.store (α := BitVec 32) 4 i32 p2
+        let _i33 ← Zig.store (α := BitVec 32) 4 i32 p2
         let i35 ← pure (((← get).local3).len)
         let i36 ← Zig.add false i35 (1 : BitVec 64)
         let i37 ← pure v18.len
@@ -2158,7 +2158,7 @@ def Buf_u32_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 32) 
             throw .outOfBounds)) : Zig.CM Tgt Buf_u32_appendLocals Buf_u32_appendExit) with
         | .br39 => (do
           let i44 ← Zig.callMC (Zig.checkIndex v18.len i36) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 4 i36))
-          Zig.store (α := BitVec 32) 4 i44 (0 : BitVec 32)
+          let _i45 ← Zig.store (α := BitVec 32) 4 i44 (0 : BitVec 32)
           let i47 ← pure (((← get).local3).len)
           let i48 ← Zig.add false i47 (1 : BitVec 64)
           let i49 ← pure v18.ptr
@@ -2237,7 +2237,7 @@ inductive Buf_u32_resizeExit where
 
 def Buf_u32_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -2262,7 +2262,7 @@ def Buf_u32_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u32_resizeLocals Buf_u32_resizeExit) with
       | .br23 => (do
         let i28 ← Zig.callMC (Zig.checkIndex v16.len p2) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 4 p2))
-        Zig.store (α := BitVec 32) 4 i28 (0 : BitVec 32)
+        let _i29 ← Zig.store (α := BitVec 32) 4 i28 (0 : BitVec 32)
         let i30 ← pure v16.ptr
         let i31 ← pure i30
         let i32 ← Zig.sub false p2 (0 : BitVec 64) (safe := false)
@@ -2308,7 +2308,7 @@ inductive Buf_u64_appendExit where
 
 def Buf_u64_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -2335,7 +2335,7 @@ def Buf_u64_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u64_appendLocals Buf_u64_appendExit) with
       | .br27 => (do
         let i32 ← Zig.callMC (Zig.checkIndex v18.len i24) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 8 i24))
-        Zig.store (α := BitVec 64) 8 i32 p2
+        let _i33 ← Zig.store (α := BitVec 64) 8 i32 p2
         let i35 ← pure (((← get).local3).len)
         let i36 ← Zig.add false i35 (1 : BitVec 64)
         let i37 ← pure v18.len
@@ -2347,7 +2347,7 @@ def Buf_u64_append [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) 
             throw .outOfBounds)) : Zig.CM Tgt Buf_u64_appendLocals Buf_u64_appendExit) with
         | .br39 => (do
           let i44 ← Zig.callMC (Zig.checkIndex v18.len i36) >>= fun _ => Zig.callMC (Zig.ptrProject v18.ptr (·.elem 8 i36))
-          Zig.store (α := BitVec 64) 8 i44 (0 : BitVec 64)
+          let _i45 ← Zig.store (α := BitVec 64) 8 i44 (0 : BitVec 64)
           let i47 ← pure (((← get).local3).len)
           let i48 ← Zig.add false i47 (1 : BitVec 64)
           let i49 ← pure v18.ptr
@@ -2426,7 +2426,7 @@ inductive Buf_u64_resizeExit where
 
 def Buf_u64_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
   let e ← ((do
-    modify (fun s => { s with local3 := p1 })
+    let _i4 ← modify (fun s => { s with local3 := p1 })
     let i8 ← pure (((← get).local3).len)
     let i9 ← Zig.add false i8 (1 : BitVec 64)
     let i10 ← pure (((← get).local3).ptr)
@@ -2451,7 +2451,7 @@ def Buf_u64_resize [Ext] (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) 
           throw .outOfBounds)) : Zig.CM Tgt Buf_u64_resizeLocals Buf_u64_resizeExit) with
       | .br23 => (do
         let i28 ← Zig.callMC (Zig.checkIndex v16.len p2) >>= fun _ => Zig.callMC (Zig.ptrProject v16.ptr (·.elem 8 p2))
-        Zig.store (α := BitVec 64) 8 i28 (0 : BitVec 64)
+        let _i29 ← Zig.store (α := BitVec 64) 8 i28 (0 : BitVec 64)
         let i30 ← pure v16.ptr
         let i31 ← pure i30
         let i32 ← Zig.sub false p2 (0 : BitVec 64) (safe := false)

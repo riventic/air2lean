@@ -380,7 +380,7 @@ def posix_read.loop13 (p0 : BitVec 32) : Zig.MM posix_readLocals posix_readExit 
 
 def posix_read (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p1 })
     match ← ((do
       let i7 ← pure (((← get).local2).len)
       let i8 ← pure (i7)

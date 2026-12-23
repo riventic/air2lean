@@ -432,7 +432,7 @@ def storedLenByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
     | .br4 => (do
       let i9 ← Zig.callR (Color.tagName p0)
       let i10 ← pure (i9)
-      Zig.store (α := Zig.Slice) 8 i2 i10
+      let _i11 ← Zig.store (α := Zig.Slice) 8 i2 i10
       let i12 ← pure (i2)
       let i13 ← Zig.add false (8 : BitVec 64) p1
       let i14 ← pure (Zig.lt false i13 (16 : BitVec 64))

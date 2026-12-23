@@ -488,7 +488,7 @@ def posix_clock_gettime [Zig.Os.HasEnv] (p0 : c_clockid_t__enum_1) : Zig.ConcM T
   let s1 ← Zig.allocStack 16 8
   let e ← ((do
     let i1 ← pure (← get).tp
-    Zig.storeUndef (c_timespec__struct_1) 8 i1
+    let _i2 ← Zig.storeUndef (c_timespec__struct_1) 8 i1
     let i3 ← Zig.callC (Zig.Os.Darwin.clock_gettime Zig.Os.HasEnv.env (c_clockid_t__enum_1.toBits p0) i1)
     let i4 ← Zig.callMC (posix_errno__anon_2a72ec54dc4d i3)
     if i4 == c_darwin_E.SUCCESS then (do
@@ -536,7 +536,7 @@ def time_Instant_now [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (time_
       let i8 ← pure (← get).local8
       let i9 ← Zig.errSetOk (time_Instant) 8 i8
       let i10 ← pure i9
-      Zig.store (α := c_timespec__struct_1) 8 i10 v0
+      let _i11 ← Zig.store (α := c_timespec__struct_1) 8 i10 v0
       pure (.ret (← (letI : Zig.Enc (Except Zig.ErrName (time_Instant)) := Zig.errorUnionEnc (⟨#["Unsupported"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (time_Instant))); Zig.load (Except Zig.ErrName (time_Instant)) 8 i8))))
     | e => pure e) : Zig.CM Tgt time_Instant_nowLocals time_Instant_nowExit).run' { (default : time_Instant_nowLocals) with local8 := s8 }
   Zig.free s8
@@ -586,8 +586,8 @@ inductive Thread_Futex_Deadline_initExit where
 
 def Thread_Futex_Deadline_init [Zig.Os.HasEnv] (p0 : Option (BitVec 64)) : Zig.ConcM Tgt (Zig.Bytes (Thread_Futex_Deadline)) := do
   let e ← ((do
-    modify (fun s => { s with deadline := Zig.Bytes.setUndef (Thread_Futex_Deadline) s.deadline 0 })
-    modify (fun s => { s with deadline := Zig.Bytes.set s.deadline 0 (p0 : Option (BitVec 64)) })
+    let _i2 ← modify (fun s => { s with deadline := Zig.Bytes.setUndef (Thread_Futex_Deadline) s.deadline 0 })
+    let _i4 ← modify (fun s => { s with deadline := Zig.Bytes.set s.deadline 0 (p0 : Option (BitVec 64)) })
     match ← ((do
       let i6 ← pure (← get).deadline
       let i7 ← Zig.Bytes.get (Option (BitVec 64)) i6 0
@@ -604,7 +604,7 @@ def Thread_Futex_Deadline_init [Zig.Os.HasEnv] (p0 : Option (BitVec 64)) : Zig.C
             let _i18 ← pure (i17)
             throw .panic)) : Zig.CM Tgt Thread_Futex_Deadline_initLocals Thread_Futex_Deadline_initExit) with
         | .br11 v11 => (do
-          modify (fun s => { s with deadline := Zig.Bytes.set s.deadline 16 (v11 : time_Timer) })
+          let _i21 ← modify (fun s => { s with deadline := Zig.Bytes.set s.deadline 16 (v11 : time_Timer) })
           pure .br5)
         | e => pure e)
       else (do
@@ -633,19 +633,19 @@ inductive Thread_Futex_DarwinImpl_waitExit where
 
 def Thread_Futex_DarwinImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (BitVec 64)) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
   let e ← ((do
-    modify (fun s => { s with timeout_ns := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with timeout_ns := (0 : BitVec 64) })
     match ← ((do
       let i6 ← pure ((p2).isSome)
       if i6 then (do
         let i8 ← Zig.optPayload p2
         let i9 ← pure (i8 != (0 : BitVec 64))
         let _i10 ← Zig.callRC (debug_assert i9)
-        modify (fun s => { s with timeout_ns := i8 })
+        let _i11 ← modify (fun s => { s with timeout_ns := i8 })
         pure .br5)
       else (do
         pure .br5)) : Zig.CM Tgt Thread_Futex_DarwinImpl_waitLocals Thread_Futex_DarwinImpl_waitExit) with
     | .br5 => (do
-      modify (fun s => { s with timeout_overflowed := false })
+      let _i15 ← modify (fun s => { s with timeout_overflowed := false })
       let i16 ← pure (p0)
       let i17 ← pure (i16)
       let i18 ← Zig.intCast false false 64 p1 (safe := false)
@@ -771,7 +771,7 @@ def time_Instant_order (p0 : time_Instant) (p1 : time_Instant) : Zig.Result (mat
     let i5 ← pure ((p1).timestamp)
     let i6 ← pure ((i5).sec)
     let i7 ← Zig.call (math_order__anon_2e4ff451439d i4 i6)
-    modify (fun s => { s with ord := i7 })
+    let _i8 ← modify (fun s => { s with ord := i7 })
     match ← ((do
       let i10 ← pure ((← get).ord)
       let i11 ← pure (i10 == math_Order.eq)
@@ -781,7 +781,7 @@ def time_Instant_order (p0 : time_Instant) (p1 : time_Instant) : Zig.Result (mat
         let i15 ← pure ((p1).timestamp)
         let i16 ← pure ((i15).nsec)
         let i17 ← Zig.call (math_order__anon_2e4ff451439d i14 i16)
-        modify (fun s => { s with ord := i17 })
+        let _i18 ← modify (fun s => { s with ord := i17 })
         pure .br9)
       else (do
         pure .br9)) : Zig.M time_Instant_orderLocals time_Instant_orderExit) with
@@ -823,7 +823,7 @@ def time_Timer_sample [Zig.Os.HasEnv] (p0 : Zig.Ptr) : Zig.ConcM Tgt (time_Insta
         let i15 ← pure (i14 == math_Order.gt)
         if i15 then (do
           let i17 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
-          Zig.store (α := time_Instant) 8 i17 v1
+          let _i18 ← Zig.store (α := time_Instant) 8 i17 v1
           pure .br11)
         else (do
           pure .br11)) : Zig.CM Tgt time_Timer_sampleLocals time_Timer_sampleExit) with
@@ -1092,7 +1092,7 @@ def Thread_Condition_FutexImpl_wait.loop107 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 :
               pure (.ret (.ok () : Except Zig.ErrName (Unit)))))
           | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
         | .br117 v117 => (do
-          modify (fun s => { s with state := v117 })
+          let _i130 ← modify (fun s => { s with state := v117 })
           pure .br113)
         | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
       | .br113 => (do
@@ -1132,7 +1132,7 @@ def Thread_Condition_FutexImpl_wait.loop45 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : 
               pure (.ret (.ok () : Except Zig.ErrName (Unit)))))
           | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
         | .br55 v55 => (do
-          modify (fun s => { s with state := v55 })
+          let _i68 ← modify (fun s => { s with state := v55 })
           pure .br51)
         | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
       | .br51 => (do
@@ -1170,7 +1170,7 @@ def Thread_Condition_FutexImpl_wait.loop42 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : 
             pure (.ret i87)))
         | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
       | .br75 v75 => (do
-        modify (fun s => { s with state := v75 })
+        let _i89 ← modify (fun s => { s with state := v75 })
         pure .br43)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
@@ -1202,7 +1202,7 @@ def Thread_Condition_FutexImpl_wait.loop29 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : 
       let i96 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i95
       pure (.br94 i96)) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
     | .br94 v94 => (do
-      modify (fun s => { s with epoch := v94 })
+      let _i98 ← modify (fun s => { s with epoch := v94 })
       let i99 ← pure p0
       let i100 ← pure (i99)
       match ← ((do
@@ -1210,7 +1210,7 @@ def Thread_Condition_FutexImpl_wait.loop29 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : 
         let i103 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i102
         pure (.br101 i103)) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
       | .br101 v101 => (do
-        modify (fun s => { s with state := v101 })
+        let _i105 ← modify (fun s => { s with state := v101 })
         match ← ((do
           Zig.loop (Thread_Condition_FutexImpl_wait.loop107 p0 p1) Thread_Condition_FutexImpl_wait.again107) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
         | .br106 => (do
@@ -1230,25 +1230,25 @@ def Thread_Condition_FutexImpl_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Zig.Ptr
       let i8 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i7
       pure (.br6 i8)) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
     | .br6 v6 => (do
-      modify (fun s => { s with epoch := v6 })
+      let _i10 ← modify (fun s => { s with epoch := v6 })
       let i12 ← pure p0
       match ← ((do
         let i14 ← pure i12
         let i15 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.relaxed 4 i14 (1 : BitVec 32)
         pure (.br13 i15)) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
       | .br13 v13 => (do
-        modify (fun s => { s with state := v13 })
+        let _i17 ← modify (fun s => { s with state := v13 })
         let i18 ← pure ((← get).state)
         let i19 ← pure (i18 &&& (65535 : BitVec 32))
         let i20 ← pure (i19 != (65535 : BitVec 32))
         let _i21 ← Zig.callRC (debug_assert i20)
         let i22 ← pure ((← get).state)
         let i23 ← Zig.add false i22 (1 : BitVec 32)
-        modify (fun s => { s with state := i23 })
+        let _i24 ← modify (fun s => { s with state := i23 })
         let _i25 ← Zig.callC (Thread_Mutex_unlock p1)
         let i26 ← pure (← get).futex_deadline
         let i27 ← Zig.callC (Thread_Futex_Deadline_init p2)
-        Zig.storeBytes i26 8 i27
+        let _i28 ← Zig.storeBytes i26 8 i27
         Zig.loop (Thread_Condition_FutexImpl_wait.loop29 p0 p1 i26) Thread_Condition_FutexImpl_wait.again29)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit).run' { (default : Thread_Condition_FutexImpl_waitLocals) with futex_deadline := s26 }
@@ -1310,17 +1310,17 @@ def Thread_Futex_DarwinImpl_wake.loop25 (p0 : Zig.Ptr) : Zig.CM Tgt Thread_Futex
 
 def Thread_Futex_DarwinImpl_wake (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local2 := { s.local2 with op := c_darwin_UL_Op.COMPARE_AND_WAIT } })
-    modify (fun s => { s with local2 := { s.local2 with NO_ERRNO := true } })
+    let _i4 ← modify (fun s => { s with local2 := { s.local2 with op := c_darwin_UL_Op.COMPARE_AND_WAIT } })
+    let _i6 ← modify (fun s => { s with local2 := { s.local2 with NO_ERRNO := true } })
     let i8 ← pure (Zig.gt false p1 (1 : BitVec 32))
-    modify (fun s => { s with local2 := { s.local2 with WAKE_ALL := i8 } })
-    modify (fun s => { s with local2 := { s.local2 with WAKE_THREAD := false } })
-    modify (fun s => { s with local2 := { s.local2 with _10 := (0 : BitVec 6) } })
-    modify (fun s => { s with local2 := { s.local2 with WAIT_WORKQ_DATA_CONTENTION := false } })
-    modify (fun s => { s with local2 := { s.local2 with WAIT_CANCEL_POINT := false } })
-    modify (fun s => { s with local2 := { s.local2 with WAIT_ADAPTIVE_SPIN := false } })
-    modify (fun s => { s with local2 := { s.local2 with _19 := (0 : BitVec 5) } })
-    modify (fun s => { s with local2 := { s.local2 with «_» := (0 : BitVec 7) } })
+    let _i9 ← modify (fun s => { s with local2 := { s.local2 with WAKE_ALL := i8 } })
+    let _i11 ← modify (fun s => { s with local2 := { s.local2 with WAKE_THREAD := false } })
+    let _i13 ← modify (fun s => { s with local2 := { s.local2 with _10 := (0 : BitVec 6) } })
+    let _i15 ← modify (fun s => { s with local2 := { s.local2 with WAIT_WORKQ_DATA_CONTENTION := false } })
+    let _i17 ← modify (fun s => { s with local2 := { s.local2 with WAIT_CANCEL_POINT := false } })
+    let _i19 ← modify (fun s => { s with local2 := { s.local2 with WAIT_ADAPTIVE_SPIN := false } })
+    let _i21 ← modify (fun s => { s with local2 := { s.local2 with _19 := (0 : BitVec 5) } })
+    let _i23 ← modify (fun s => { s with local2 := { s.local2 with «_» := (0 : BitVec 7) } })
     Zig.loop (Thread_Futex_DarwinImpl_wake.loop25 p0) Thread_Futex_DarwinImpl_wake.again25) : Zig.CM Tgt Thread_Futex_DarwinImpl_wakeLocals Thread_Futex_DarwinImpl_wakeExit).run' (default : Thread_Futex_DarwinImpl_wakeLocals)
   match e with
   | .ret => pure ()
@@ -1417,7 +1417,7 @@ def Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6.loop9 (p0 : Zig.Ptr) : Zi
             | e => pure e))
         | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Locals Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Exit) with
       | .br26 v26 => (do
-        modify (fun s => { s with state := v26 })
+        let _i46 ← modify (fun s => { s with state := v26 })
         pure .br10)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Locals Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Exit) with
@@ -1434,7 +1434,7 @@ def Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6 (p0 : Zig.Ptr) : Zig.Conc
       let i6 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i5
       pure (.br4 i6)) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Locals Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Exit) with
     | .br4 v4 => (do
-      modify (fun s => { s with state := v4 })
+      let _i8 ← modify (fun s => { s with state := v4 })
       Zig.loop (Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6.loop9 p0) Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6.again9)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Locals Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Exit).run' (default : Thread_Condition_FutexImpl_wake__anon_2a7d9bbe22f6Locals)
   match e with
@@ -1506,7 +1506,7 @@ def Thread_Condition_FutexImpl_wake__anon_b3c587c57789.loop9 (p0 : Zig.Ptr) : Zi
             | e => pure e))
         | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit) with
       | .br25 v25 => (do
-        modify (fun s => { s with state := v25 })
+        let _i45 ← modify (fun s => { s with state := v25 })
         pure .br10)
       | e => pure e)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit) with
@@ -1523,7 +1523,7 @@ def Thread_Condition_FutexImpl_wake__anon_b3c587c57789 (p0 : Zig.Ptr) : Zig.Conc
       let i6 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.relaxed 4 i5
       pure (.br4 i6)) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit) with
     | .br4 v4 => (do
-      modify (fun s => { s with state := v4 })
+      let _i8 ← modify (fun s => { s with state := v4 })
       Zig.loop (Thread_Condition_FutexImpl_wake__anon_b3c587c57789.loop9 p0) Thread_Condition_FutexImpl_wake__anon_b3c587c57789.again9)
     | e => pure e) : Zig.CM Tgt Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals Thread_Condition_FutexImpl_wake__anon_b3c587c57789Exit).run' (default : Thread_Condition_FutexImpl_wake__anon_b3c587c57789Locals)
   match e with
@@ -1707,7 +1707,7 @@ def Thread_ResetEvent_FutexImpl_waitUntilSet.loop37 [Zig.Os.HasEnv] (p0 : Zig.Pt
       let i46 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i45
       pure (.br44 i46)) : Zig.CM Tgt Thread_ResetEvent_FutexImpl_waitUntilSetLocals Thread_ResetEvent_FutexImpl_waitUntilSetExit) with
     | .br44 v44 => (do
-      modify (fun s => { s with state := v44 })
+      let _i48 ← modify (fun s => { s with state := v44 })
       match ← ((do
         let i50 ← pure ((← get).state)
         let i51 ← pure (i50 != (1 : BitVec 32))
@@ -1739,7 +1739,7 @@ def Thread_ResetEvent_FutexImpl_waitUntilSet [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 
       let i7 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.acquire 4 i6
       pure (.br5 i7)) : Zig.CM Tgt Thread_ResetEvent_FutexImpl_waitUntilSetLocals Thread_ResetEvent_FutexImpl_waitUntilSetExit) with
     | .br5 v5 => (do
-      modify (fun s => { s with state := v5 })
+      let _i9 ← modify (fun s => { s with state := v5 })
       match ← ((do
         let i11 ← pure ((← get).state)
         let i12 ← pure (i11 == (0 : BitVec 32))
@@ -1760,7 +1760,7 @@ def Thread_ResetEvent_FutexImpl_waitUntilSet [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 
                 pure (.br14 (1 : BitVec 32))))
             | e => pure e) : Zig.CM Tgt Thread_ResetEvent_FutexImpl_waitUntilSetLocals Thread_ResetEvent_FutexImpl_waitUntilSetExit) with
           | .br14 v14 => (do
-            modify (fun s => { s with state := v14 })
+            let _i26 ← modify (fun s => { s with state := v14 })
             pure .br10)
           | e => pure e)
         else (do
@@ -1772,7 +1772,7 @@ def Thread_ResetEvent_FutexImpl_waitUntilSet [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 
           if i31 then (do
             let i33 ← pure (← get).futex_deadline
             let i34 ← Zig.callC (Thread_Futex_Deadline_init p1)
-            Zig.storeBytes i33 8 i34
+            let _i35 ← Zig.storeBytes i33 8 i34
             match ← ((do
               Zig.loop (Thread_ResetEvent_FutexImpl_waitUntilSet.loop37 p0 i33) Thread_ResetEvent_FutexImpl_waitUntilSet.again37) : Zig.CM Tgt Thread_ResetEvent_FutexImpl_waitUntilSetLocals Thread_ResetEvent_FutexImpl_waitUntilSetExit) with
             | .br36 => (do
@@ -2152,9 +2152,9 @@ def producer (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i1 ← pure p0
     let _i2 ← Zig.callC (Thread_Mutex_lock i1)
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
-    Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
+    let _i6 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2202,7 +2202,7 @@ def handoff [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) :=
   let s0 ← Zig.allocStack 24 4
   let e ← ((do
     let i0 ← pure (← get).b
-    Zig.store (α := Box) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), c := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Condition_FutexImpl) } : Thread_Condition), ready := false, done := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent), v := (0 : BitVec 32) } : Box)
+    let _i1 ← Zig.store (α := Box) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), c := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Condition_FutexImpl) } : Thread_Condition), ready := false, done := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent), v := (0 : BitVec 32) } : Box)
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.producer i2)
     match i3 with
@@ -2245,9 +2245,9 @@ def producerAll (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i1 ← pure p0
     let _i2 ← Zig.callC (Thread_Mutex_lock i1)
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
-    Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (7 : BitVec 32)
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
-    (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
+    let _i6 ← (letI : Zig.Enc (Bool) := Zig.boolEncLoose; Zig.store (α := Bool) 1 i5 true)
     let i7 ← pure p0
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
@@ -2295,7 +2295,7 @@ def handoffAll [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32))
   let s0 ← Zig.allocStack 24 4
   let e ← ((do
     let i0 ← pure (← get).b
-    Zig.store (α := Box) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), c := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Condition_FutexImpl) } : Thread_Condition), ready := false, done := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent), v := (0 : BitVec 32) } : Box)
+    let _i1 ← Zig.store (α := Box) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), c := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32), epoch := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_Condition_FutexImpl) } : Thread_Condition), ready := false, done := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent), v := (0 : BitVec 32) } : Box)
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.producerAll i2)
     match i3 with
@@ -2353,7 +2353,7 @@ def work.loop4 (p0 : Zig.Ptr) : Zig.CM Tgt workLocals workExit := do
       let i12 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
       let i13 ← Zig.load (BitVec 32) 4 i12
       let i14 ← Zig.add false i13 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 i12 i14
+      let _i15 ← Zig.store (α := BitVec 32) 4 i12 i14
       let i16 ← pure p0
       let _i17 ← Zig.callC (Thread_Mutex_unlock i16)
       pure .br6)
@@ -2361,13 +2361,13 @@ def work.loop4 (p0 : Zig.Ptr) : Zig.CM Tgt workLocals workExit := do
       pure .br3)) : Zig.CM Tgt workLocals workExit) with
   | .br6 => (do
     let i20 ← Zig.add false i5 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local1 := i20 })
+    let _i21 ← modify (fun s => { s with local1 := i20 })
     pure .rep4)
   | e => pure e
 
 def work (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with local1 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (work.loop4 p0) work.again4) : Zig.CM Tgt workLocals workExit) with
     | .br3 => (do
@@ -2390,7 +2390,7 @@ def mutexCounter  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 8 4
   let e ← ((do
     let i0 ← pure (← get).c
-    Zig.store (α := Counter) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), n := (0 : BitVec 32) } : Counter)
+    let _i1 ← Zig.store (α := Counter) 4 i0 ({ m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), n := (0 : BitVec 32) } : Counter)
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.work i2)
     match i3 with
@@ -2425,7 +2425,7 @@ def task (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i3 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
     let i4 ← Zig.load (BitVec 32) 4 i3
     let i5 ← Zig.add false i4 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i3 i5
+    let _i6 ← Zig.store (α := BitVec 32) 4 i3 i5
     let i7 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     let _i8 ← Zig.callC (Thread_Mutex_unlock i7)
     let i9 ← pure p0
@@ -2447,7 +2447,7 @@ def waitGroup [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) 
   let s0 ← Zig.allocStack 24 8
   let e ← ((do
     let i0 ← pure (← get).s
-    Zig.store (α := Tally) 8 i0 ({ wg := ({ state := ({ raw := (0 : BitVec 64) } : atomic_Value_usize), event := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent) } : Thread_WaitGroup), m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), n := (0 : BitVec 32) } : Tally)
+    let _i1 ← Zig.store (α := Tally) 8 i0 ({ wg := ({ state := ({ raw := (0 : BitVec 64) } : atomic_Value_usize), event := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent) } : Thread_WaitGroup), m := ({ impl := ({ oul := ({ _os_unfair_lock_opaque := (0 : BitVec 32) } : c_darwin_os_unfair_lock) } : Thread_Mutex_DarwinImpl) } : Thread_Mutex), n := (0 : BitVec 32) } : Tally)
     let i2 ← pure i0
     let _i3 ← Zig.callC (Thread_WaitGroup_startMany i2 (2 : BitVec 64))
     let i4 ← pure (i0)

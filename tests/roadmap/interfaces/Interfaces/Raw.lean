@@ -211,7 +211,7 @@ def mem_Allocator_free__anon_10fd68fdc68d [Ext] (p0 : mem_Allocator) (p1 : Zig.S
         pure .br8)) : Zig.CM Tgt mem_Allocator_free__anon_10fd68fdc68dLocals mem_Allocator_free__anon_10fd68fdc68dExit) with
     | .br8 => (do
       let _i15 ← pure i7.len
-      Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
+      let _i16 ← Zig.callMC (Zig.memset (α := BitVec 8) 1 i7.ptr i7.len none)
       let i17 ← Zig.callRC (mem_Alignment_fromByteUnits (4 : BitVec 64))
       let i18 ← Zig.callMC Zig.returnAddress
       match ← ((do

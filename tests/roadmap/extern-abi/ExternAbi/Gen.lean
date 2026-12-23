@@ -167,7 +167,7 @@ def mem_boundedOrderZ__anon_c47d7be5de32.loop11 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p
         if v25 then (do
           let i34 ← pure ((← get).i)
           let i35 ← Zig.add false i34 (1 : BitVec 64)
-          modify (fun s => { s with i := i35 })
+          let _i36 ← modify (fun s => { s with i := i35 })
           pure .br12)
         else (do
           pure .br10))
@@ -186,7 +186,7 @@ def mem_boundedOrderZ__anon_c47d7be5de32 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Bit
       else (do
         pure .br3)) : Zig.MM mem_boundedOrderZ__anon_c47d7be5de32Locals mem_boundedOrderZ__anon_c47d7be5de32Exit) with
     | .br3 => (do
-      modify (fun s => { s with i := (0 : BitVec 64) })
+      let _i9 ← modify (fun s => { s with i := (0 : BitVec 64) })
       match ← ((do
         Zig.loop (mem_boundedOrderZ__anon_c47d7be5de32.loop11 p0 p1 p2) mem_boundedOrderZ__anon_c47d7be5de32.again11) : Zig.MM mem_boundedOrderZ__anon_c47d7be5de32Locals mem_boundedOrderZ__anon_c47d7be5de32Exit) with
       | .br10 => (do
@@ -272,11 +272,11 @@ def cmp_case (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s3 ← Zig.allocStack 4 1
   let s5 ← Zig.allocStack 3 1
   let e ← ((do
-    modify (fun s => { s with k := p0 })
+    let _i2 ← modify (fun s => { s with k := p0 })
     let i3 ← pure (← get).s
-    Zig.store (α := Vector (BitVec 8) 4) 1 i3 (#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4)
+    let _i4 ← Zig.store (α := Vector (BitVec 8) 4) 1 i3 (#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4)
     let i5 ← pure (← get).t
-    Zig.store (α := Vector (BitVec 8) 3) 1 i5 (#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8)] : Vector (BitVec 8) 3)
+    let _i6 ← Zig.store (α := Vector (BitVec 8) 3) 1 i5 (#v[(97 : BitVec 8), (98 : BitVec 8), (99 : BitVec 8)] : Vector (BitVec 8) 3)
     let i7 ← pure ((← get).k)
     if i7 == (0 : BitVec 32) then (do
       let i12 ← pure (i3)
@@ -331,7 +331,7 @@ def mem_findSentinel__anon_583bd97c811c.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br5)
     else (do
       pure .br3)) : Zig.MM mem_findSentinel__anon_583bd97c811cLocals mem_findSentinel__anon_583bd97c811cExit) with
@@ -341,7 +341,7 @@ def mem_findSentinel__anon_583bd97c811c.loop4 (p0 : Zig.Ptr) : Zig.MM mem_findSe
 
 def mem_findSentinel__anon_583bd97c811c (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (mem_findSentinel__anon_583bd97c811c.loop4 p0) mem_findSentinel__anon_583bd97c811c.again4) : Zig.MM mem_findSentinel__anon_583bd97c811cLocals mem_findSentinel__anon_583bd97c811cExit) with
     | .br3 => (do
@@ -399,7 +399,7 @@ def mem_findScalarLast__anon_5a66a6dc3ac7.loop6 (p0 : Array (BitVec 8)) (p1 : Bi
     if i10 then (do
       let i12 ← pure ((← get).i)
       let i13 ← Zig.sub false i12 (1 : BitVec 64)
-      modify (fun s => { s with i := i13 })
+      let _i14 ← modify (fun s => { s with i := i13 })
       match ← ((do
         let i16 ← pure ((← get).i)
         let i17 ← pure (Zig.len p0)
@@ -431,7 +431,7 @@ def mem_findScalarLast__anon_5a66a6dc3ac7.loop6 (p0 : Array (BitVec 8)) (p1 : Bi
 def mem_findScalarLast__anon_5a66a6dc3ac7 (p0 : Array (BitVec 8)) (p1 : BitVec 8) : Zig.Result (Option (BitVec 64)) := do
   let e ← ((do
     let i3 ← pure (Zig.len p0)
-    modify (fun s => { s with i := i3 })
+    let _i4 ← modify (fun s => { s with i := i3 })
     match ← ((do
       Zig.loop (mem_findScalarLast__anon_5a66a6dc3ac7.loop6 p0 p1) mem_findScalarLast__anon_5a66a6dc3ac7.again6) : Zig.M mem_findScalarLast__anon_5a66a6dc3ac7Locals mem_findScalarLast__anon_5a66a6dc3ac7Exit) with
     | .br5 => (do
@@ -497,10 +497,10 @@ inductive last_caseExit where
 def last_case (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let s6 ← Zig.allocStack 17 1
   let e ← ((do
-    modify (fun s => { s with k := p0 })
-    modify (fun s => { s with c := p1 })
+    let _i3 ← modify (fun s => { s with k := p0 })
+    let _i5 ← modify (fun s => { s with c := p1 })
     let i6 ← pure (← get).words
-    Zig.store (α := Vector (BitVec 8) 17) 1 i6 (#v[(97 : BitVec 8), (108 : BitVec 8), (112 : BitVec 8), (104 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (98 : BitVec 8), (101 : BitVec 8), (116 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (103 : BitVec 8), (97 : BitVec 8), (109 : BitVec 8), (109 : BitVec 8), (97 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 17)
+    let _i7 ← Zig.store (α := Vector (BitVec 8) 17) 1 i6 (#v[(97 : BitVec 8), (108 : BitVec 8), (112 : BitVec 8), (104 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (98 : BitVec 8), (101 : BitVec 8), (116 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (103 : BitVec 8), (97 : BitVec 8), (109 : BitVec 8), (109 : BitVec 8), (97 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 17)
     match ← ((do
       let i10 ← pure ((← get).k)
       let i11 ← pure (i10)
@@ -517,7 +517,7 @@ def last_case (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
     | .br9 v9 => (do
       let i21 ← pure ((← get).c)
       let i22 ← (Zig.callM (zigc_c_string_strrchr (← Zig.callM (Zig.abiPtr ({ nonNull := true, align := 1, sentinel := some (0 : BitVec 8) } : Zig.AbiPtrReq) v9)) i21) >>= fun r => Zig.callM (Zig.abiPtr ({ nonNull := false, align := 1, sentinel := none } : Zig.AbiPtrReq) (Zig.ptrOfOptional r)))
-      modify (fun s => { s with p := i22 })
+      let _i23 ← modify (fun s => { s with p := i22 })
       match ← ((do
         let i25 ← pure ((← get).p)
         let i26 ← Zig.callM (do pure (!(← Zig.ptrIsNull i25)))
@@ -606,9 +606,9 @@ inductive rfind_caseExit where
 def rfind_case (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let s3 ← Zig.allocStack 17 1
   let e ← ((do
-    modify (fun s => { s with k := p0 })
+    let _i2 ← modify (fun s => { s with k := p0 })
     let i3 ← pure (← get).words
-    Zig.store (α := Vector (BitVec 8) 17) 1 i3 (#v[(97 : BitVec 8), (108 : BitVec 8), (112 : BitVec 8), (104 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (98 : BitVec 8), (101 : BitVec 8), (116 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (103 : BitVec 8), (97 : BitVec 8), (109 : BitVec 8), (109 : BitVec 8), (97 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 17)
+    let _i4 ← Zig.store (α := Vector (BitVec 8) 17) 1 i3 (#v[(97 : BitVec 8), (108 : BitVec 8), (112 : BitVec 8), (104 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (98 : BitVec 8), (101 : BitVec 8), (116 : BitVec 8), (97 : BitVec 8), (44 : BitVec 8), (103 : BitVec 8), (97 : BitVec 8), (109 : BitVec 8), (109 : BitVec 8), (97 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 17)
     match ← ((do
       let i7 ← pure ((← get).k)
       let i8 ← pure (i7)
@@ -620,7 +620,7 @@ def rfind_case (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
       else (do
         pure (.br6 none))) : Zig.MM rfind_caseLocals rfind_caseExit) with
     | .br6 v6 => (do
-      modify (fun s => { s with base := v6 })
+      let _i15 ← modify (fun s => { s with base := v6 })
       let i17 ← pure ((← get).base)
       match ← ((do
         let i19 ← pure ((← get).k)
@@ -634,7 +634,7 @@ def rfind_case (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
         let i25 ← pure (v18)
         let i26 ← Zig.callM (zigc_c_string_memrchr (← Zig.callM (Zig.abiPtr ({ nonNull := true, align := 1, sentinel := none } : Zig.AbiPtrReq) (Zig.ptrOfOptional i17))) (97 : BitVec 32) i25)
         let i27 ← pure (Zig.ptrOfOptional i26)
-        modify (fun s => { s with p := i27 })
+        let _i28 ← modify (fun s => { s with p := i27 })
         match ← ((do
           let i30 ← pure ((← get).p)
           let i31 ← Zig.callM (do pure (!(← Zig.ptrIsNull i30)))
@@ -756,8 +756,8 @@ inductive usable_caseExit where
 def usable_case (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let s6 ← Zig.allocStack 32 16
   let e ← ((do
-    modify (fun s => { s with k := p0 })
-    modify (fun s => { s with size := p1 })
+    let _i3 ← modify (fun s => { s with k := p0 })
+    let _i5 ← modify (fun s => { s with size := p1 })
     let i6 ← pure (← get).block
     let i7 ← pure ((← get).size)
     let i8 ← Zig.intCast false false 64 i7 (safe := false)
@@ -765,11 +765,11 @@ def usable_case (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
     let i10 ← pure ((4 : BitVec 64) ||| i9)
     let i11 ← pure (i10 ||| (10250192751895248896 : BitVec 64))
     let i12 ← pure (#v[(0 : BitVec 64), i11, (0 : BitVec 64), (0 : BitVec 64)] : Vector (BitVec 64) 4)
-    Zig.store (α := Vector (BitVec 64) 4) 16 i6 i12
+    let _i13 ← Zig.store (α := Vector (BitVec 64) 4) 16 i6 i12
     let i15 ← pure (i6)
     let i16 ← pure (i15)
     let i17 ← Zig.callM (Zig.ptrProject i16 (·.elem 1 (16 : BitVec 64)))
-    modify (fun s => { s with base := i17 })
+    let _i18 ← modify (fun s => { s with base := i17 })
     let i19 ← pure ((← get).k)
     if i19 == (0 : BitVec 32) then (do
       let i27 ← Zig.callM (zigc_c_malloc_malloc_usable_size (← Zig.callM (Zig.abiPtrOpt ({ nonNull := false, align := 16, sentinel := none } : Zig.AbiPtrReq) (Zig.ptrOfOptional none))))

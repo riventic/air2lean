@@ -26,23 +26,23 @@ inductive cleanup16Exit where
 
 def cleanup16 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitVec 16)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i3 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
     | .error _ => (do
       let i5 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
       let i6 ← Zig.load (BitVec 32) 4 p2
       let i7 ← Zig.add false i6 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p2 i7
+      let _i8 ← Zig.store (α := BitVec 32) 4 p2 i7
       let i9 ← Zig.load (BitVec 32) 4 p1
       let i10 ← Zig.add false i9 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i10
+      let _i11 ← Zig.store (α := BitVec 32) 4 p1 i10
       let i12 ← pure ((.error i5) : Except Zig.ErrName (BitVec 16))
       pure (.ret i12))
     | .ok v4 => (do
       let i14 ← Zig.load (BitVec 16) 2 v4
       let i15 ← Zig.load (BitVec 32) 4 p1
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i16
+      let _i17 ← Zig.store (α := BitVec 32) 4 p1 i16
       let i18 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 16))
       pure (.ret i18))) : Zig.MM cleanup16Locals cleanup16Exit).run' (default : cleanup16Locals)
   match e with
@@ -58,23 +58,23 @@ inductive cleanup32Exit where
 
 def cleanup32 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i3 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
     | .error _ => (do
       let i5 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
       let i6 ← Zig.load (BitVec 32) 4 p2
       let i7 ← Zig.add false i6 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p2 i7
+      let _i8 ← Zig.store (α := BitVec 32) 4 p2 i7
       let i9 ← Zig.load (BitVec 32) 4 p1
       let i10 ← Zig.add false i9 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i10
+      let _i11 ← Zig.store (α := BitVec 32) 4 p1 i10
       let i12 ← pure ((.error i5) : Except Zig.ErrName (BitVec 32))
       pure (.ret i12))
     | .ok v4 => (do
       let i14 ← Zig.load (BitVec 32) 4 v4
       let i15 ← Zig.load (BitVec 32) 4 p1
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i16
+      let _i17 ← Zig.store (α := BitVec 32) 4 p1 i16
       let i18 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 32))
       pure (.ret i18))) : Zig.MM cleanup32Locals cleanup32Exit).run' (default : cleanup32Locals)
   match e with
@@ -90,23 +90,23 @@ inductive cleanup64Exit where
 
 def cleanup64 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 16 8 p0
+    let _i3 ← Zig.loadDiscardBytes 16 8 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
     | .error _ => (do
       let i5 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
       let i6 ← Zig.load (BitVec 32) 4 p2
       let i7 ← Zig.add false i6 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p2 i7
+      let _i8 ← Zig.store (α := BitVec 32) 4 p2 i7
       let i9 ← Zig.load (BitVec 32) 4 p1
       let i10 ← Zig.add false i9 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i10
+      let _i11 ← Zig.store (α := BitVec 32) 4 p1 i10
       let i12 ← pure ((.error i5) : Except Zig.ErrName (BitVec 64))
       pure (.ret i12))
     | .ok v4 => (do
       let i14 ← Zig.load (BitVec 64) 8 v4
       let i15 ← Zig.load (BitVec 32) 4 p1
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i16
+      let _i17 ← Zig.store (α := BitVec 32) 4 p1 i16
       let i18 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 64))
       pure (.ret i18))) : Zig.MM cleanup64Locals cleanup64Exit).run' (default : cleanup64Locals)
   match e with
@@ -122,23 +122,23 @@ inductive cleanupAnyExit where
 
 def cleanupAny (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i3 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.tryPayloadPtr (BitVec 32) 4 p0 with
     | .error _ => (do
       let i5 ← Zig.errCodeAt (BitVec 32) 4 p0
       let i6 ← Zig.load (BitVec 32) 4 p2
       let i7 ← Zig.add false i6 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p2 i7
+      let _i8 ← Zig.store (α := BitVec 32) 4 p2 i7
       let i9 ← Zig.load (BitVec 32) 4 p1
       let i10 ← Zig.add false i9 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i10
+      let _i11 ← Zig.store (α := BitVec 32) 4 p1 i10
       let i12 ← pure ((.error i5) : Except Zig.ErrName (BitVec 32))
       pure (.ret i12))
     | .ok v4 => (do
       let i14 ← Zig.load (BitVec 32) 4 v4
       let i15 ← Zig.load (BitVec 32) 4 p1
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i16
+      let _i17 ← Zig.store (α := BitVec 32) 4 p1 i16
       let i18 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 32))
       pure (.ret i18))) : Zig.MM cleanupAnyLocals cleanupAnyExit).run' (default : cleanupAnyLocals)
   match e with
@@ -154,23 +154,23 @@ inductive cleanupPairExit where
 
 def cleanupPair (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (Except Zig.ErrName (Pair)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 12 4 p0
+    let _i3 ← Zig.loadDiscardBytes 12 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0 with
     | .error _ => (do
       let i5 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0
       let i6 ← Zig.load (BitVec 32) 4 p2
       let i7 ← Zig.add false i6 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p2 i7
+      let _i8 ← Zig.store (α := BitVec 32) 4 p2 i7
       let i9 ← Zig.load (BitVec 32) 4 p1
       let i10 ← Zig.add false i9 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i10
+      let _i11 ← Zig.store (α := BitVec 32) 4 p1 i10
       let i12 ← pure ((.error i5) : Except Zig.ErrName (Pair))
       pure (.ret i12))
     | .ok v4 => (do
       let i14 ← Zig.load (Pair) 4 v4
       let i15 ← Zig.load (BitVec 32) 4 p1
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      Zig.store (α := BitVec 32) 4 p1 i16
+      let _i17 ← Zig.store (α := BitVec 32) 4 p1 i16
       let i18 ← pure ((.ok i14) : Except Zig.ErrName (Pair))
       pure (.ret i18))) : Zig.MM cleanupPairLocals cleanupPairExit).run' (default : cleanupPairLocals)
   match e with
@@ -186,7 +186,7 @@ inductive payloadBytes32Exit where
 
 def payloadBytes32 (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName (BitVec 8)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i2 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
@@ -195,7 +195,7 @@ def payloadBytes32 (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Except Zig.ErrName
     | .ok v3 => (do
       let i7 ← pure (v3)
       let i8 ← Zig.callM (Zig.ptrProject i7 (·.elem 1 (1 : BitVec 64)))
-      Zig.store (α := BitVec 8) 1 i8 p1
+      let _i9 ← Zig.store (α := BitVec 8) 1 i8 p1
       let i10 ← Zig.callM (Zig.load (BitVec 8) 1 (i7.elem 1 (3 : BitVec 64)))
       let i11 ← pure ((.ok i10) : Except Zig.ErrName (BitVec 8))
       pure (.ret i11))) : Zig.MM payloadBytes32Locals payloadBytes32Exit).run' (default : payloadBytes32Locals)
@@ -212,7 +212,7 @@ inductive payloadHalves64Exit where
 
 def payloadHalves64 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 16 8 p0
+    let _i2 ← Zig.loadDiscardBytes 16 8 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
@@ -221,7 +221,7 @@ def payloadHalves64 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrNa
     | .ok v3 => (do
       let i7 ← pure (v3)
       let i8 ← pure i7
-      Zig.store (α := BitVec 32) 4 i8 p1
+      let _i9 ← Zig.store (α := BitVec 32) 4 i8 p1
       let i10 ← Zig.callM (Zig.load (BitVec 32) 4 (i7.elem 4 (1 : BitVec 64)))
       let i11 ← pure ((.ok i10) : Except Zig.ErrName (BitVec 32))
       pure (.ret i11))) : Zig.MM payloadHalves64Locals payloadHalves64Exit).run' (default : payloadHalves64Locals)
@@ -238,12 +238,12 @@ inductive resetOnError16Exit where
 
 def resetOnError16 (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i2 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
       let i5 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 16))
-      (letI : Zig.Enc (Except Zig.ErrName (BitVec 16)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 16))); Zig.store (α := Except Zig.ErrName (BitVec 16)) 2 p0 i5)
+      let _i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 16)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 16))); Zig.store (α := Except Zig.ErrName (BitVec 16)) 2 p0 i5)
       let i7 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i7))
     | .ok v3 => (do
@@ -262,12 +262,12 @@ inductive resetOnError32Exit where
 
 def resetOnError32 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i2 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
       let i5 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 32))
-      (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i5)
+      let _i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 32)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 32))); Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 p0 i5)
       let i7 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i7))
     | .ok v3 => (do
@@ -286,12 +286,12 @@ inductive resetOnError64Exit where
 
 def resetOnError64 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 16 8 p0
+    let _i2 ← Zig.loadDiscardBytes 16 8 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
       let i5 ← pure ((.ok p1) : Except Zig.ErrName (BitVec 64))
-      (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.store (α := Except Zig.ErrName (BitVec 64)) 8 p0 i5)
+      let _i6 ← (letI : Zig.Enc (Except Zig.ErrName (BitVec 64)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (BitVec 64))); Zig.store (α := Except Zig.ErrName (BitVec 64)) 8 p0 i5)
       let i7 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i7))
     | .ok v3 => (do
@@ -310,12 +310,12 @@ inductive resetOnErrorPairExit where
 
 def resetOnErrorPair (p0 : Zig.Ptr) (p1 : Pair) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 12 4 p0
+    let _i2 ← Zig.loadDiscardBytes 12 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0
       let i5 ← pure ((.ok p1) : Except Zig.ErrName (Pair))
-      (letI : Zig.Enc (Except Zig.ErrName (Pair)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Pair))); Zig.store (α := Except Zig.ErrName (Pair)) 4 p0 i5)
+      let _i6 ← (letI : Zig.Enc (Except Zig.ErrName (Pair)) := Zig.errorUnionEnc (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) ((inferInstance : Zig.Enc (Pair))); Zig.store (α := Except Zig.ErrName (Pair)) 4 p0 i5)
       let i7 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
       pure (.ret i7))
     | .ok v3 => (do
@@ -334,21 +334,21 @@ inductive writeAlias16Exit where
 
 def writeAlias16 (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (BitVec 16)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i2 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
       let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 16))
       pure (.ret i5))
     | .ok v3 => (do
-      Zig.loadDiscardBytes 4 2 p0
+      let _i7 ← Zig.loadDiscardBytes 4 2 p0
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
       | .error _ => (do
         let i9 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
         let i10 ← pure ((.error i9) : Except Zig.ErrName (BitVec 16))
         pure (.ret i10))
       | .ok v8 => (do
-        Zig.store (α := BitVec 16) 2 v3 p1
+        let _i12 ← Zig.store (α := BitVec 16) 2 v3 p1
         let i13 ← Zig.load (BitVec 16) 2 v8
         let i14 ← pure ((.ok i13) : Except Zig.ErrName (BitVec 16))
         pure (.ret i14)))) : Zig.MM writeAlias16Locals writeAlias16Exit).run' (default : writeAlias16Locals)
@@ -365,21 +365,21 @@ inductive writeAlias32Exit where
 
 def writeAlias32 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i2 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
       let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 32))
       pure (.ret i5))
     | .ok v3 => (do
-      Zig.loadDiscardBytes 8 4 p0
+      let _i7 ← Zig.loadDiscardBytes 8 4 p0
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0 with
       | .error _ => (do
         let i9 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 32) 4 p0
         let i10 ← pure ((.error i9) : Except Zig.ErrName (BitVec 32))
         pure (.ret i10))
       | .ok v8 => (do
-        Zig.store (α := BitVec 32) 4 v3 p1
+        let _i12 ← Zig.store (α := BitVec 32) 4 v3 p1
         let i13 ← Zig.load (BitVec 32) 4 v8
         let i14 ← pure ((.ok i13) : Except Zig.ErrName (BitVec 32))
         pure (.ret i14)))) : Zig.MM writeAlias32Locals writeAlias32Exit).run' (default : writeAlias32Locals)
@@ -396,21 +396,21 @@ inductive writeAlias64Exit where
 
 def writeAlias64 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 16 8 p0
+    let _i2 ← Zig.loadDiscardBytes 16 8 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
       let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 64))
       pure (.ret i5))
     | .ok v3 => (do
-      Zig.loadDiscardBytes 16 8 p0
+      let _i7 ← Zig.loadDiscardBytes 16 8 p0
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0 with
       | .error _ => (do
         let i9 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 64) 8 p0
         let i10 ← pure ((.error i9) : Except Zig.ErrName (BitVec 64))
         pure (.ret i10))
       | .ok v8 => (do
-        Zig.store (α := BitVec 64) 8 v3 p1
+        let _i12 ← Zig.store (α := BitVec 64) 8 v3 p1
         let i13 ← Zig.load (BitVec 64) 8 v8
         let i14 ← pure ((.ok i13) : Except Zig.ErrName (BitVec 64))
         pure (.ret i14)))) : Zig.MM writeAlias64Locals writeAlias64Exit).run' (default : writeAlias64Locals)
@@ -427,21 +427,21 @@ inductive writeAliasAnyExit where
 
 def writeAliasAny (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 8 4 p0
+    let _i2 ← Zig.loadDiscardBytes 8 4 p0
     match ← Zig.tryPayloadPtr (BitVec 32) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.errCodeAt (BitVec 32) 4 p0
       let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 32))
       pure (.ret i5))
     | .ok v3 => (do
-      Zig.loadDiscardBytes 8 4 p0
+      let _i7 ← Zig.loadDiscardBytes 8 4 p0
       match ← Zig.tryPayloadPtr (BitVec 32) 4 p0 with
       | .error _ => (do
         let i9 ← Zig.errCodeAt (BitVec 32) 4 p0
         let i10 ← pure ((.error i9) : Except Zig.ErrName (BitVec 32))
         pure (.ret i10))
       | .ok v8 => (do
-        Zig.store (α := BitVec 32) 4 v3 p1
+        let _i12 ← Zig.store (α := BitVec 32) 4 v3 p1
         let i13 ← Zig.load (BitVec 32) 4 v8
         let i14 ← pure ((.ok i13) : Except Zig.ErrName (BitVec 32))
         pure (.ret i14)))) : Zig.MM writeAliasAnyLocals writeAliasAnyExit).run' (default : writeAliasAnyLocals)
@@ -458,21 +458,21 @@ inductive writeAliasPairExit where
 
 def writeAliasPair (p0 : Zig.Ptr) (p1 : Pair) : Zig.MemM (Except Zig.ErrName (Pair)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 12 4 p0
+    let _i2 ← Zig.loadDiscardBytes 12 4 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0
       let i5 ← pure ((.error i4) : Except Zig.ErrName (Pair))
       pure (.ret i5))
     | .ok v3 => (do
-      Zig.loadDiscardBytes 12 4 p0
+      let _i7 ← Zig.loadDiscardBytes 12 4 p0
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0 with
       | .error _ => (do
         let i9 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (Pair) 4 p0
         let i10 ← pure ((.error i9) : Except Zig.ErrName (Pair))
         pure (.ret i10))
       | .ok v8 => (do
-        Zig.store (α := Pair) 4 v3 p1
+        let _i12 ← Zig.store (α := Pair) 4 v3 p1
         let i13 ← Zig.load (Pair) 4 v8
         let i14 ← pure ((.ok i13) : Except Zig.ErrName (Pair))
         pure (.ret i14)))) : Zig.MM writeAliasPairLocals writeAliasPairExit).run' (default : writeAliasPairLocals)
@@ -489,7 +489,7 @@ inductive writeAliasSignedExit where
 
 def writeAliasSigned (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (BitVec 16)) := do
   let e ← ((do
-    Zig.loadDiscardBytes 4 2 p0
+    let _i2 ← Zig.loadDiscardBytes 4 2 p0
     match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
     | .error _ => (do
       let i4 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
@@ -497,14 +497,14 @@ def writeAliasSigned (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrN
       pure (.ret i5))
     | .ok v3 => (do
       let i7 ← pure (v3)
-      Zig.loadDiscardBytes 4 2 p0
+      let _i8 ← Zig.loadDiscardBytes 4 2 p0
       match ← Zig.finiteTryPayloadPtr (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0 with
       | .error _ => (do
         let i10 ← Zig.finiteErrCodeAt (⟨#["Bad", "Other"], by decide, by decide⟩ : Zig.ErrorDomain) (BitVec 16) 2 p0
         let i11 ← pure ((.error i10) : Except Zig.ErrName (BitVec 16))
         pure (.ret i11))
       | .ok v9 => (do
-        Zig.store (α := BitVec 16) 2 i7 p1
+        let _i13 ← Zig.store (α := BitVec 16) 2 i7 p1
         let i14 ← Zig.load (BitVec 16) 2 v9
         let i15 ← pure ((.ok i14) : Except Zig.ErrName (BitVec 16))
         pure (.ret i15)))) : Zig.MM writeAliasSignedLocals writeAliasSignedExit).run' (default : writeAliasSignedLocals)

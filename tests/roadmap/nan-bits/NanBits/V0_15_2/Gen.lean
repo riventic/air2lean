@@ -84,7 +84,7 @@ inductive constStoreExit where
 
 def constStore  : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.storeBytes (⟨some 1, 0⟩ : Zig.Ptr) 4 (Zig.Enc.encode (2141192194 : BitVec 32))
+    let _i0 ← Zig.storeBytes (⟨some 1, 0⟩ : Zig.Ptr) 4 (Zig.Enc.encode (2141192194 : BitVec 32))
     let i1 ← Zig.load (BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM constStoreLocals constStoreExit).run' (default : constStoreLocals)
   match e with
@@ -107,10 +107,10 @@ def copyBytes (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
     let i3 ← pure (← get).local3
-    Zig.store (α := Zig.F32) 4 i3 i2
+    let _i4 ← Zig.store (α := Zig.F32) 4 i3 i2
     let i5 ← pure (i3)
     let i6 ← pure (← get).i
-    Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (i6)
     let i9 ← pure (i5)
     let i10 ← pure (i8)
@@ -126,7 +126,7 @@ def copyBytes (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
       else (do
         throw .panic)) : Zig.MM copyBytesLocals copyBytesExit) with
     | .br17 => (do
-      Zig.callM (Zig.memcpy 1 1 1 i8 i9 (4 : BitVec 64) (4 : BitVec 64))
+      let _i22 ← Zig.callM (Zig.memcpy 1 1 1 i8 i9 (4 : BitVec 64) (4 : BitVec 64))
       let i23 ← Zig.load (BitVec 32) 4 i6
       pure (.ret i23))
     | e => pure e) : Zig.MM copyBytesLocals copyBytesExit).run' { (default : copyBytesLocals) with i := s6, local3 := s3 }
@@ -147,7 +147,7 @@ inductive finiteBitsExit where
 def finiteBits (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
-    Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.load (BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.MM finiteBitsLocals finiteBitsExit).run' (default : finiteBitsLocals)
   match e with
@@ -164,7 +164,7 @@ inductive reloadIsNaNExit where
 def reloadIsNaN (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (Bool) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
-    Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.load (Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     let i5 ← Zig.load (Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     let i6 ← pure (Zig.Float.ne i4 i5)
@@ -183,7 +183,7 @@ inductive storeLoadExit where
 def storeLoad (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
-    Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.load (BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.MM storeLoadLocals storeLoadExit).run' (default : storeLoadLocals)
   match e with
@@ -200,7 +200,7 @@ inductive storeLoad64Exit where
 def storeLoad64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.div p0 p1)
-    Zig.store (α := Zig.F64) 8 (⟨some 2, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.store (α := Zig.F64) 8 (⟨some 2, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.load (BitVec 64) 8 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.MM storeLoad64Locals storeLoad64Exit).run' (default : storeLoad64Locals)
   match e with
@@ -221,9 +221,9 @@ def structView (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 64) := do
     let i2 ← pure (← get).local2
     let i3 ← pure i2
     let i4 ← pure (Zig.Float.div p0 p1)
-    Zig.store (α := Zig.F32) 4 i3 i4
+    let _i5 ← Zig.store (α := Zig.F32) 4 i3 i4
     let i6 ← Zig.callM (Zig.ptrProject i2 (·.add 4))
-    Zig.store (α := BitVec 32) 4 i6 (7 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (7 : BitVec 32)
     let i8 ← pure (i2)
     let i9 ← pure (i8)
     let i10 ← Zig.load (BitVec 64) 4 i9
@@ -243,7 +243,7 @@ inductive sumBitsExit where
 def sumBits (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (Zig.Float.add p0 p1)
-    Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.store (α := Zig.F32) 4 (⟨some 1, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.load (BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.MM sumBitsLocals sumBitsExit).run' (default : sumBitsLocals)
   match e with
@@ -261,7 +261,7 @@ inductive unionViewExit where
 def unionView (p0 : Zig.F32) (p1 : Zig.F32) : Zig.Result (BitVec 32) := do
   let e ← ((do
     let i4 ← pure (Zig.Float.div p0 p1)
-    modify (fun s => { s with local2 := (FU.set_f (i4) s.local2) })
+    let _i5 ← modify (fun s => { s with local2 := (FU.set_f (i4) s.local2) })
     let i7 ← pure ((← get).local2)
     let i8 ← Zig.call (FU.get_i i7)
     pure (.ret i8)) : Zig.M unionViewLocals unionViewExit).run' (default : unionViewLocals)

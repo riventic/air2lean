@@ -483,12 +483,12 @@ def viaMemory (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
     let i2 ← pure i1
     let i3 ← pure (p0)
     let i4 ← Zig.callR (Zig.intFromErrorIn 8 errorTable i3)
-    Zig.store (α := BitVec 8) 1 i2 i4
+    let _i5 ← Zig.store (α := BitVec 8) 1 i2 i4
     let i6 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i6 (0 : BitVec 8)
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 (0 : BitVec 8)
     let i8 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
     let i9 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i8 i9
+    let _i10 ← Zig.store (α := BitVec 8) 1 i8 i9
     let i11 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (1 : BitVec 64)))
     let i12 ← pure (decide ((i11).toNat ≤ errorTable.size))
     let i13 ← pure (i11 != (0 : BitVec 8))

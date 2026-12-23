@@ -131,12 +131,12 @@ def Io_Writer_write [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Excep
               else (do
                 throw .panic)) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
             | .br45 => (do
-              Zig.callMC (Zig.memcpy 1 1 1 i29.ptr i38 i29.len p1.len)
+              let _i50 ← Zig.callMC (Zig.memcpy 1 1 1 i29.ptr i38 i29.len p1.len)
               let i51 ← Zig.callMC (Zig.ptrProject p0 (·.add 24))
               let i52 ← Zig.load (BitVec 64) 8 i51
               let i53 ← pure p1.len
               let i54 ← Zig.add false i52 i53
-              Zig.store (α := BitVec 64) 8 i51 i54
+              let _i55 ← Zig.store (α := BitVec 64) 8 i51 i54
               let i56 ← pure p1.len
               let i57 ← pure ((.ok i56) : Except Zig.ErrName (BitVec 64))
               pure (.ret i57))
@@ -152,7 +152,7 @@ def Io_Writer_write [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Excep
       let i63 ← Zig.load (Zig.Ptr) 8 i62
       let i64 ← pure (← get).local64
       let i65 ← pure i64
-      Zig.store (α := Zig.Slice) 8 i65 p1
+      let _i66 ← Zig.store (α := Zig.Slice) 8 i65 p1
       let i67 ← pure (i64)
       let i68 ← pure (⟨i67, (1 : BitVec 64)⟩ : Zig.Slice)
       let i69 ← (Zig.callC (Zig.extCall (Ext.call0 i63 p0 i68 (1 : BitVec 64))))
@@ -220,7 +220,7 @@ def Io_Writer_writeAll.loop5 [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.CM Tgt 
             pure (.ret i36))
           | .ok v34 => (do
             let i38 ← Zig.add false i13 v34
-            modify (fun s => { s with index := i38 })
+            let _i39 ← modify (fun s => { s with index := i38 })
             pure .br6))
         | e => pure e)
       | e => pure e)
@@ -232,7 +232,7 @@ def Io_Writer_writeAll.loop5 [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.CM Tgt 
 
 def Io_Writer_writeAll [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Except Zig.ErrName (Unit)) := do
   let e ← ((do
-    modify (fun s => { s with index := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with index := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (Io_Writer_writeAll.loop5 p0 p1) Io_Writer_writeAll.again5) : Zig.CM Tgt Io_Writer_writeAllLocals Io_Writer_writeAllExit) with
     | .br4 => (do

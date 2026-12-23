@@ -39,22 +39,22 @@ def byteLocal (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i2 ← pure (← get).v
     let i3 ← pure i2
-    Zig.storeLane (α := BitVec 32) 16 4 0 i3 p0
+    let _i4 ← Zig.storeLane (α := BitVec 32) 16 4 0 i3 p0
     let i5 ← pure i2
     let i6 ← pure (Zig.addWrap p0 (1 : BitVec 32))
-    Zig.storeLane (α := BitVec 32) 16 4 32 i5 i6
+    let _i7 ← Zig.storeLane (α := BitVec 32) 16 4 32 i5 i6
     let i8 ← pure i2
     let i9 ← pure (Zig.addWrap p0 (2 : BitVec 32))
-    Zig.storeLane (α := BitVec 32) 16 4 64 i8 i9
+    let _i10 ← Zig.storeLane (α := BitVec 32) 16 4 64 i8 i9
     let i11 ← pure i2
     let i12 ← pure (Zig.addWrap p0 (3 : BitVec 32))
-    Zig.storeLane (α := BitVec 32) 16 4 96 i11 i12
+    let _i13 ← Zig.storeLane (α := BitVec 32) 16 4 96 i11 i12
     let i14 ← pure i2
     let i15 ← Zig.loadLane (BitVec 32) 16 4 32 i14
     let i16 ← pure (Zig.addWrap i15 p1)
-    Zig.storeLane (α := BitVec 32) 16 4 32 i14 i16
+    let _i17 ← Zig.storeLane (α := BitVec 32) 16 4 32 i14 i16
     let i18 ← pure i2
-    Zig.storeLane (α := BitVec 32) 16 4 96 i18 p1
+    let _i19 ← Zig.storeLane (α := BitVec 32) 16 4 96 i18 p1
     let i20 ← pure i2
     let i21 ← Zig.loadLane (BitVec 32) 16 4 0 i20
     let i22 ← Zig.loadLane (BitVec 32) 16 4 32 i14
@@ -88,19 +88,19 @@ def lanes (p0 : BitVec 32) : Zig.MemM (Zig.Vec (BitVec 9) 4) := do
     let i1 ← pure (← get).local1
     let i2 ← pure i1
     let i3 ← pure (Zig.trunc 9 p0)
-    Zig.storeLane (α := BitVec 9) 5 2 0 i2 i3
+    let _i4 ← Zig.storeLane (α := BitVec 9) 5 2 0 i2 i3
     let i5 ← pure i1
     let i6 ← pure (Zig.shr false p0 (9 : BitVec 5))
     let i7 ← pure (Zig.trunc 9 i6)
-    Zig.storeLane (α := BitVec 9) 5 2 9 i5 i7
+    let _i8 ← Zig.storeLane (α := BitVec 9) 5 2 9 i5 i7
     let i9 ← pure i1
     let i10 ← pure (Zig.shr false p0 (18 : BitVec 5))
     let i11 ← pure (Zig.trunc 9 i10)
-    Zig.storeLane (α := BitVec 9) 5 2 18 i9 i11
+    let _i12 ← Zig.storeLane (α := BitVec 9) 5 2 18 i9 i11
     let i13 ← pure i1
     let i14 ← pure (Zig.shr false p0 (27 : BitVec 5))
     let i15 ← pure (Zig.trunc 9 i14)
-    Zig.storeLane (α := BitVec 9) 5 2 27 i13 i15
+    let _i16 ← Zig.storeLane (α := BitVec 9) 5 2 27 i13 i15
     pure (.ret (← Zig.load (Zig.Vec (BitVec 9) 4) 8 i1))) : Zig.MM lanesLocals lanesExit).run' { (default : lanesLocals) with local1 := s1 }
   Zig.free s1
   match e with
@@ -136,7 +136,7 @@ def constLane (p0 : BitVec 32) : Zig.MemM (BitVec 16) := do
   let e ← ((do
     let i1 ← Zig.callM (lanes p0)
     let i2 ← pure (← get).local2
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i1
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i1
     let i4 ← pure (i2)
     let i5 ← Zig.callM (readConst i4)
     let i6 ← Zig.intCast false false 16 i5 (safe := false)
@@ -158,7 +158,7 @@ def pack (p0 : Zig.Vec (BitVec 9) 4) : Zig.MemM (BitVec 64) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).local1
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 p0
     let i3 ← pure (i1)
     let i4 ← pure i3
     let i5 ← Zig.loadLane (BitVec 9) 5 2 0 i4
@@ -197,14 +197,14 @@ def fieldLane (p0 : BitVec 32) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).s
     let i3 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
-    Zig.store (α := BitVec 8) 1 i3 (7 : BitVec 8)
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 (7 : BitVec 8)
     let i5 ← pure i2
     let i6 ← Zig.callM (lanes p0)
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i5 i6
+    let _i7 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i5 i6
     let i8 ← pure i2
     let i9 ← pure i8
     let i10 ← pure (Zig.trunc 9 p1)
-    Zig.storeLane (α := BitVec 9) 5 2 27 i9 i10
+    let _i11 ← Zig.storeLane (α := BitVec 9) 5 2 27 i9 i10
     let i12 ← pure i2
     let i13 ← pure i12
     let i14 ← pure i2
@@ -237,7 +237,7 @@ def globalLane (p0 : BitVec 16) : Zig.MemM (BitVec 64) := do
     let i1 ← Zig.loadLane (BitVec 9) 5 2 18 (⟨some 0, 0⟩ : Zig.Ptr)
     let i2 ← Zig.intCast false false 64 i1 (safe := false)
     let i3 ← pure (Zig.trunc 9 p0)
-    Zig.storeLane (α := BitVec 9) 5 2 18 (⟨some 0, 0⟩ : Zig.Ptr) i3
+    let _i4 ← Zig.storeLane (α := BitVec 9) 5 2 18 (⟨some 0, 0⟩ : Zig.Ptr) i3
     let i5 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 (⟨some 0, 0⟩ : Zig.Ptr)
     let i6 ← Zig.callM (pack i5)
     let i7 ← pure (Zig.shl i2 (36 : BitVec 6))
@@ -273,7 +273,7 @@ def writeHeld (p0 : Zig.Ptr) (p1 : BitVec 9) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
     let i3 ← Zig.load (Zig.Ptr) 8 i2
-    Zig.storeLane (α := BitVec 9) 5 2 9 i3 p1
+    let _i4 ← Zig.storeLane (α := BitVec 9) 5 2 9 i3 p1
     pure .ret) : Zig.MM writeHeldLocals writeHeldExit).run' (default : writeHeldLocals)
   match e with
   | .ret => pure ()
@@ -294,11 +294,11 @@ def viaField (p0 : BitVec 32) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).v
     let i3 ← Zig.callM (lanes p0)
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i3
+    let _i4 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i3
     let i5 ← pure (← get).local5
     let i6 ← pure i5
     let i7 ← pure i2
-    Zig.store (α := Zig.Ptr) 8 i6 i7
+    let _i8 ← Zig.store (α := Zig.Ptr) 8 i6 i7
     let i9 ← pure (i5)
     let i10 ← pure (Zig.trunc 9 p1)
     let _i11 ← Zig.callM (writeHeld i9 i10)
@@ -330,12 +330,12 @@ def viaResult (p0 : BitVec 32) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).v
     let i3 ← Zig.callM (lanes p0)
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i3
+    let _i4 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 i3
     let i5 ← Zig.callM (pick i2)
     let i6 ← Zig.loadLane (BitVec 9) 5 2 9 i5
     let i7 ← Zig.intCast false false 64 i6 (safe := false)
     let i8 ← pure (Zig.trunc 9 p1)
-    Zig.storeLane (α := BitVec 9) 5 2 9 i5 i8
+    let _i9 ← Zig.storeLane (α := BitVec 9) 5 2 9 i5 i8
     let i10 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 i2
     let i11 ← Zig.callM (pack i10)
     let i12 ← pure (Zig.shl i7 (36 : BitVec 6))

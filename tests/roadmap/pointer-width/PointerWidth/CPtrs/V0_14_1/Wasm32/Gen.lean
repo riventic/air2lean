@@ -66,7 +66,7 @@ def azManyItem (p0 : BitVec 32) : Zig.MemM (BitVec 8) := do
   let s1 ← Zig.allocStack 3 1
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := Vector (BitVec 8) 3) 1 i1 (#v[(7 : BitVec 8), (8 : BitVec 8), (9 : BitVec 8)] : Vector (BitVec 8) 3)
+    let _i2 ← Zig.store (α := Vector (BitVec 8) 3) 1 i1 (#v[(7 : BitVec 8), (8 : BitVec 8), (9 : BitVec 8)] : Vector (BitVec 8) 3)
     let i3 ← pure (i1)
     let i4 ← Zig.callM (Zig.ptrProject i3 (·.elemOf 1 p0))
     let i5 ← Zig.callM (Zig.load (BitVec 8) 1 (i4.elemOf 1 (0 : BitVec 32)))
@@ -92,7 +92,7 @@ def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i3 ← pure (← get).s
     let i4 ← pure i2
     let i5 ← pure (⟨i4, p1⟩ : Zig.Slice32)
-    (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i5)
+    let _i6 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i5)
     let i7 ← Zig.divTrunc false p1 (2 : BitVec 32)
     let i8 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.load (Zig.Slice32) 4 i3)
     let i9 ← pure i8.ptr
@@ -106,7 +106,7 @@ def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
         throw .outOfBounds)) : Zig.MM azSliceStoredLocals azSliceStoredExit) with
     | .br13 => (do
       let i18 ← Zig.callM (Zig.checkSliceEnd i8.len (0 : BitVec 32) i7 0 >>= fun _ => pure (⟨i10, i7⟩ : Zig.Slice32))
-      (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i18)
+      let _i19 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i18)
       let i20 ← pure (i3)
       let i21 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.load (Zig.Slice32) 4 i3)
       let i22 ← pure i21.ptr
@@ -141,7 +141,7 @@ def azStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).b
     let i2 ← pure i1
-    Zig.store (α := BitVec 8) 4 i2 (1 : BitVec 8)
+    let _i3 ← Zig.store (α := BitVec 8) 4 i2 (1 : BitVec 8)
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
     let i5 ← pure (p0 &&& (3 : BitVec 32))
     let i6 ← pure (i5 == (0 : BitVec 32))
@@ -152,11 +152,11 @@ def azStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
         throw .panic)) : Zig.MM azStoredLocals azStoredExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
-      (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i12)
+      let _i13 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i12)
       let i14 ← pure i1
       let i15 ← Zig.load (BitVec 8) 4 i14
       let i16 ← Zig.add false i15 (1 : BitVec 8)
-      Zig.store (α := BitVec 8) 4 i14 i16
+      let _i17 ← Zig.store (α := BitVec 8) 4 i14 i16
       let i18 ← pure (i1)
       let i19 ← Zig.load (AzBox) 4 i1
       let i20 ← pure ((i19).p)
@@ -190,7 +190,7 @@ def cAddDiff (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 10 2
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := Vector (BitVec 16) 5) 2 i1 (#v[(10 : BitVec 16), (11 : BitVec 16), (12 : BitVec 16), (13 : BitVec 16), (14 : BitVec 16)] : Vector (BitVec 16) 5)
+    let _i2 ← Zig.store (α := Vector (BitVec 16) 5) 2 i1 (#v[(10 : BitVec 16), (11 : BitVec 16), (12 : BitVec 16), (13 : BitVec 16), (14 : BitVec 16)] : Vector (BitVec 16) 5)
     let i3 ← pure (i1)
     let i4 ← Zig.callM (Zig.ptrProject i3 (·.elemSigned 2 p0))
     let i5 ← Zig.callM (Zig.ptrAddrOf .w32 i4)
@@ -220,17 +220,17 @@ def cArrayDeref (p0 : BitVec 32) : Zig.MemM (BitVec 16) := do
   let s1 ← Zig.allocStack 6 2
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := Vector (BitVec 16) 3) 2 i1 (#v[(5 : BitVec 16), (6 : BitVec 16), (7 : BitVec 16)] : Vector (BitVec 16) 3)
+    let _i2 ← Zig.store (α := Vector (BitVec 16) 3) 2 i1 (#v[(5 : BitVec 16), (6 : BitVec 16), (7 : BitVec 16)] : Vector (BitVec 16) 3)
     let i3 ← pure (← get).ps
     let i4 ← pure i3
     let i5 ← pure (i1)
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i5)
+    let _i6 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i5)
     let i7 ← Zig.callM (Zig.ptrProject i3 (·.elemOf 4 (1 : BitVec 32)))
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i7 Zig.Ptr.null)
+    let _i8 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i7 Zig.Ptr.null)
     let i9 ← Zig.callM (Zig.ptrProject i3 (·.elemOf 4 (1 : BitVec 32)))
     let i10 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 (i3.elemOf 4 (0 : BitVec 32))))
     let i11 ← Zig.callM (Zig.ptrProject i10 (·.elemSigned 2 p0))
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i9 i11)
+    let _i12 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i9 i11)
     let i13 ← Zig.callM ((letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 (i3.elemOf 4 (0 : BitVec 32))))
     let i14 ← Zig.callM (do pure (!(← Zig.ptrIsNull i13)))
     let i15 ← pure (if i14 then 1 else 0 : BitVec 1)
@@ -261,13 +261,13 @@ def cCompare (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i2 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
     let i3 ← Zig.callM (Zig.ptrFromAddrNullable (p1).toNat)
-    modify (fun s => { s with r := (0 : BitVec 8) })
+    let _i5 ← modify (fun s => { s with r := (0 : BitVec 8) })
     match ← ((do
       let i7 ← Zig.callM (Zig.ptrEqAddr i2 i3)
       if i7 then (do
         let i9 ← pure ((← get).r)
         let i10 ← pure (i9 ||| (1 : BitVec 8))
-        modify (fun s => { s with r := i10 })
+        let _i11 ← modify (fun s => { s with r := i10 })
         pure .br6)
       else (do
         pure .br6)) : Zig.MM cCompareLocals cCompareExit) with
@@ -277,7 +277,7 @@ def cCompare (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 8) := do
         if i15 then (do
           let i17 ← pure ((← get).r)
           let i18 ← pure (i17 ||| (2 : BitVec 8))
-          modify (fun s => { s with r := i18 })
+          let _i19 ← modify (fun s => { s with r := i18 })
           pure .br14)
         else (do
           pure .br14)) : Zig.MM cCompareLocals cCompareExit) with
@@ -287,7 +287,7 @@ def cCompare (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 8) := do
           if i23 then (do
             let i25 ← pure ((← get).r)
             let i26 ← pure (i25 ||| (4 : BitVec 8))
-            modify (fun s => { s with r := i26 })
+            let _i27 ← modify (fun s => { s with r := i26 })
             pure .br22)
           else (do
             pure .br22)) : Zig.MM cCompareLocals cCompareExit) with
@@ -315,22 +315,22 @@ def cDeref (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).v
     let i2 ← pure i1
-    Zig.store (α := BitVec 32) 4 i2 p0
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 p0
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.elemOf 4 (1 : BitVec 32)))
     let i5 ← pure (Zig.addWrap p0 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 i4 i5
+    let _i6 ← Zig.store (α := BitVec 32) 4 i4 i5
     let i7 ← Zig.callM (Zig.ptrProject i1 (·.elemOf 4 (2 : BitVec 32)))
     let i8 ← pure (Zig.addWrap p0 (2 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 i7 i8
+    let _i9 ← Zig.store (α := BitVec 32) 4 i7 i8
     let i10 ← pure (i1)
     let i11 ← Zig.callM (Zig.ptrProject i10 (·.elemOf 4 (1 : BitVec 32)))
     let i12 ← Zig.load (BitVec 32) 4 i11
     let i13 ← pure (Zig.addWrap i12 (10 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 i11 i13
+    let _i14 ← Zig.store (α := BitVec 32) 4 i11 i13
     let i15 ← Zig.callM (Zig.load (BitVec 32) 4 (i10.elemOf 4 (2 : BitVec 32)))
     let i16 ← Zig.callM (Zig.load (BitVec 32) 4 (i10.elemOf 4 (1 : BitVec 32)))
     let i17 ← pure (i15 ^^^ i16)
-    Zig.store (α := BitVec 32) 4 i10 i17
+    let _i18 ← Zig.store (α := BitVec 32) 4 i10 i17
     let i19 ← Zig.callM (Zig.load (BitVec 32) 4 (i1.elemOf 4 (0 : BitVec 32)))
     let i20 ← Zig.callM (Zig.load (BitVec 32) 4 (i1.elemOf 4 (1 : BitVec 32)))
     let i21 ← pure (Zig.addWrap i19 i20)
@@ -396,13 +396,13 @@ def cStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
     let i1 ← pure (← get).b
     let i2 ← pure i1
     let i3 ← Zig.callM (Zig.ptrFromAddrNullable (p0).toNat)
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i2 i3)
+    let _i4 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i2 i3)
     let i5 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
-    Zig.store (α := BitVec 32) 4 i5 (7 : BitVec 32)
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 (7 : BitVec 32)
     let i7 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
     let i8 ← Zig.load (BitVec 32) 4 i7
     let i9 ← Zig.add false i8 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i7 i9
+    let _i10 ← Zig.store (α := BitVec 32) 4 i7 i9
     let i11 ← pure (i1)
     let i12 ← Zig.load (CBox) 4 i1
     let i13 ← pure ((i12).p)
@@ -438,7 +438,7 @@ def cSubDiff (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 16 4
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := Vector (BitVec 32) 4) 4 i1 (#v[(20 : BitVec 32), (21 : BitVec 32), (22 : BitVec 32), (23 : BitVec 32)] : Vector (BitVec 32) 4)
+    let _i2 ← Zig.store (α := Vector (BitVec 32) 4) 4 i1 (#v[(20 : BitVec 32), (21 : BitVec 32), (22 : BitVec 32), (23 : BitVec 32)] : Vector (BitVec 32) 4)
     let i3 ← pure (i1)
     let i4 ← Zig.callM (Zig.ptrProject i3 (·.elemOf 4 (4 : BitVec 32)))
     let i5 ← Zig.callM (Zig.ptrProject i4 (·.elemSubSigned 4 p0))
@@ -506,7 +506,7 @@ def cUnwrap (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
   let s1 ← Zig.allocStack 2 2
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := BitVec 16) 2 i1 p0
+    let _i2 ← Zig.store (α := BitVec 16) 2 i1 p0
     let i3 ← pure (i1)
     let i4 ← Zig.callM (Zig.ptrAddrOf .w32 i3)
     let i5 ← pure (i4 != (0 : BitVec 32))
@@ -566,9 +566,9 @@ def cZeroedIsNull  : Zig.MemM (Bool) := do
   let s0 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).p
-    (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.storeUndef (Zig.Ptr) 4 i0)
+    let _i1 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.storeUndef (Zig.Ptr) 4 i0)
     let i2 ← pure (i0)
-    Zig.callM (Zig.memsetOf (α := BitVec 8) 1 i2 (4 : BitVec 32) (some (0 : BitVec 8)))
+    let _i3 ← Zig.callM (Zig.memsetOf (α := BitVec 8) 1 i2 (4 : BitVec 32) (some (0 : BitVec 8)))
     let i4 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.load (Zig.Ptr) 4 i0)
     let i5 ← Zig.callM (Zig.ptrIsNull i4)
     pure (.ret i5)) : Zig.MM cZeroedIsNullLocals cZeroedIsNullExit).run' { (default : cZeroedIsNullLocals) with p := s0 }

@@ -118,7 +118,7 @@ def mem_eqlBytes.loop178 (p0 : Zig.Slice) (p1 : Zig.Slice) (i176 : BitVec 64) : 
       pure .br177)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
   | .br180 => (do
     let i223 ← Zig.add false i179 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local172 := i223 })
+    let _i224 ← modify (fun s => { s with local172 := i223 })
     pure .rep178)
   | e => pure e
 
@@ -161,7 +161,7 @@ def mem_eqlBytes.loop116 (p0 : Zig.Slice) (p1 : Zig.Slice) (i114 : Vector (BitVe
           let i149 ← Zig.reprCast (BitVec 32) (i148 : Vector (BitVec 8) 4)
           let i150 ← pure (i136 ^^^ i149)
           let i151 ← pure (i123 ||| i150)
-          modify (fun s => { s with x := i151 })
+          let _i152 ← modify (fun s => { s with x := i151 })
           pure .br118)
         | e => pure e)
       | e => pure e)
@@ -169,7 +169,7 @@ def mem_eqlBytes.loop116 (p0 : Zig.Slice) (p1 : Zig.Slice) (i114 : Vector (BitVe
       pure .br115)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
   | .br118 => (do
     let i155 ← Zig.add false i117 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local101 := i155 })
+    let _i156 ← modify (fun s => { s with local101 := i155 })
     pure .rep116)
   | e => pure e
 
@@ -293,8 +293,8 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
               else (do
                 pure .br30)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
             | .br30 => (do
-              modify (fun s => { s with x := (0 : BitVec 32) })
-              modify (fun s => { s with local101 := (0 : BitVec 64) })
+              let _i100 ← modify (fun s => { s with x := (0 : BitVec 32) })
+              let _i102 ← modify (fun s => { s with local101 := (0 : BitVec 64) })
               let i103 ← pure p0.len
               let i104 ← Zig.sub false i103 (4 : BitVec 64)
               let i105 ← pure p0.len
@@ -333,7 +333,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                   match ← ((do
                     pure .br170) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                   | .br170 => (do
-                    modify (fun s => { s with local172 := (0 : BitVec 64) })
+                    let _i173 ← modify (fun s => { s with local172 := (0 : BitVec 64) })
                     let i174 ← pure p0.len
                     let i175 ← Zig.sub false i174 (1 : BitVec 64)
                     let i176 ← Zig.divTrunc false i175 (16 : BitVec 64)

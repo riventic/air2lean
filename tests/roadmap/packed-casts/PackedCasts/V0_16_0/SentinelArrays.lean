@@ -23,7 +23,7 @@ def intToSentAt (p0 : BitVec 32) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i2 ← Zig.reprCast (Vector (BitVec 8) 4) (p0 : BitVec 32)
     let i3 ← pure (← get).local3
-    Zig.store (α := Vector (BitVec 8) 4) 1 i3 i2
+    let _i4 ← Zig.store (α := Vector (BitVec 8) 4) 1 i3 i2
     let i5 ← pure (i3)
     let i6 ← pure (Zig.le false p1 (3 : BitVec 64))
     match ← ((do
@@ -85,13 +85,13 @@ def sentInit (p0 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).local1
     let i2 ← pure i1
-    Zig.store (α := BitVec 8) 1 i2 p0
+    let _i3 ← Zig.store (α := BitVec 8) 1 i2 p0
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i4 (2 : BitVec 8)
+    let _i5 ← Zig.store (α := BitVec 8) 1 i4 (2 : BitVec 8)
     let i6 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (2 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i6 (3 : BitVec 8)
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 (3 : BitVec 8)
     let i8 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (3 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i8 (7 : BitVec 8)
+    let _i9 ← Zig.store (α := BitVec 8) 1 i8 (7 : BitVec 8)
     let i10 ← pure (i1)
     let i11 ← Zig.load (Vector (BitVec 8) 4) 1 i10
     let i12 ← Zig.reprCast (BitVec 32) (i11 : Vector (BitVec 8) 4)
@@ -114,7 +114,7 @@ def sentItem3 (p0 : Vector (BitVec 8) 4) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i1 ← Zig.reprCast (Vector (BitVec 8) 4) (p0 : Vector (BitVec 8) 4)
     let i2 ← pure (← get).local2
-    Zig.store (α := Vector (BitVec 8) 4) 1 i2 i1
+    let _i3 ← Zig.store (α := Vector (BitVec 8) 4) 1 i2 i1
     let i4 ← pure (i2)
     let i5 ← Zig.callM (Zig.load (BitVec 8) 1 (i4.elem 1 (3 : BitVec 64)))
     pure (.ret i5)) : Zig.MM sentItem3Locals sentItem3Exit).run' { (default : sentItem3Locals) with local2 := s2 }
