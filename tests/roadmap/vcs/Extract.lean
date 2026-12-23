@@ -225,7 +225,7 @@ example (p : Ptr) (delta : BitVec 32) (old : BitVec 64) :
 error: unsolved goals
 p q : Ptr
 i2 i3 : BitVec 32
-x✝ x : Unit
+_i4 _i5 : Unit
 right✝¹ : 0 ≤ q.off
 w✝¹ : BlockId
 h✝¹ : q.block = some w✝¹
@@ -312,38 +312,38 @@ example (xs : Array (BitVec 32)) :
 
 /--
 info: fsym: no rule for the command
-  StateT.run (loop (Pointers.sumTo.loop6 n x✝) Pointers.sumTo.again6) { acc := x✝, i := 0#32 }
+  StateT.run (loop (Pointers.sumTo.loop6 n x) Pointers.sumTo.again6) { acc := x, i := 0#32 }
 with the precondition
-  up (bytesAt x✝ A 8 BlockKind.stack (writeBytes (Array.replicate 8 Byte.undef) 0 (Enc.encode 0#64))) ⋆
+  up (bytesAt x A 8 BlockKind.stack (writeBytes (Array.replicate 8 Byte.undef) 0 (Enc.encode 0#64))) ⋆
     bauth b 8 BlockKind.stack Frac.one ⋆ plain
 ---
 error: unsolved goals
 n : BitVec 32
-x✝ : Ptr
+x : Ptr
 A : Nat
 b : BlockId
-left✝² : x✝.block = some b
-left✝¹ : x✝.off = 0
+left✝² : x.block = some b
+left✝¹ : x.off = 0
 left✝ : 0 < A
 right✝¹ : A % 8 = 0
-x : Unit
-right✝ : 0 ≤ x✝.off
-h✝ : x✝.block = some b
+_i2 : Unit
+right✝ : 0 ≤ x.off
+h✝ : x.block = some b
 ⊢ FLogic.partial.T
-    (up (bytesAt x✝ A 8 BlockKind.stack (writeBytes (Array.replicate 8 Byte.undef) 0 (Enc.encode 0#64))) ⋆
+    (up (bytesAt x A 8 BlockKind.stack (writeBytes (Array.replicate 8 Byte.undef) 0 (Enc.encode 0#64))) ⋆
       bauth b 8 BlockKind.stack Frac.one ⋆ plain)
-    (StateT.run (loop (Pointers.sumTo.loop6 n x✝) Pointers.sumTo.again6) { acc := x✝, i := 0#32 } >>= fun x =>
+    (StateT.run (loop (Pointers.sumTo.loop6 n x) Pointers.sumTo.again6) { acc := x, i := 0#32 } >>= fun x_1 =>
       (do
           let e ←
             (fun x => x.fst) <$>
                 StateT.run
-                  (match x.fst with
+                  (match x_1.fst with
                   | Pointers.sumToExit.br5 => do
-                    let i19 ← liftM (load (BitVec 64) 8 x✝)
+                    let i19 ← liftM (load (BitVec 64) 8 x)
                     pure (Pointers.sumToExit.ret i19)
                   | e => pure e)
-                  x.snd
-          free x✝
+                  x_1.snd
+          free x
           match e with
             | Pointers.sumToExit.ret v => pure v
             | x => throw Error.panic) >>=

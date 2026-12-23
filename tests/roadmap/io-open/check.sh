@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# `std.Io` as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): a client
-# of every `Io` that calls through the vtable's `random` slot, proved from the slot's library
-# contract, a toy implementation of the program that meets it, and the negatives (a call through
-# a slot without a contract is rejected; a client outside its slot's contract has no proof).
-# Needs a built translator and `lake build ZigLean ZigLean.Sep.Alloc.Wrappers
-# ZigLean.Sep.Iface.Dispatch ZigLean.Sep.Fsym.Auto ZigLean.Sep.Mem.Block ZigLean.Sep.Fsym.AutoPrim
-# ZigLean.Sep.Mem.Typed ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region`; runs no compiler. Each Zig
-# version's export translates under the registry and elaborates, the proofs hold over it, and the
-# 0.17.1 translation is the retained one byte for byte.
+# `std.Io` as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): clients
+# of every `Io` that call through the vtable's `random` and futex slots, proved from the slots'
+# library contracts, implementations that meet them, and the negatives (a call through a slot
+# without a contract is rejected; a client outside its slot's contract, and an `Io` that breaks
+# the contract, have no proof).
+# Needs a built translator and the library modules that the fixture imports (`scripts/lean-deps.py
+# --build` builds them); runs no compiler. Each Zig version's exports translate under their
+# registry and elaborate, the proofs hold over them, and the 0.17.1 translations are the retained
+# ones byte for byte.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -23,21 +23,22 @@ trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check io-open
 export LEAN_PATH="$work/IoOpenRoot:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 mkdir -p "$work/IoOpenRoot/IoOpen"
-# The 0.17.1 round last: its sources stay for the retained comparison, the axioms and the
-# negatives.
-for version in 0.16.0 0.17.1; do
-  "$translator" "$here/air/$version" -o "$work/IoOpenRoot/IoOpen/IoSlot.lean" --namespace IoOpen.IoSlot \
-    --prefix ioslot. --profile abi64-le-v1 --model-registry "$here/registry.json" --io-model translated
-  "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/IoSlot.olean" \
-    "$work/IoOpenRoot/IoOpen/IoSlot.lean"
-  # The proofs, with only the standard axioms.
-  { cat "$here/IoOpen/IoSlotSpec.lean"; echo
-    grep -o '^theorem [^ :({\[]*' "$here/IoOpen/IoSlotSpec.lean" | while read -r _ t; do
-      echo "#print axioms IoOpen.IoSlotSpec.$t"; done; } > "$work/IoOpenRoot/IoOpen/IoSlotSpec.lean"
-  "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/IoSlotSpec.olean" \
-    "$work/IoOpenRoot/IoOpen/IoSlotSpec.lean" > "$work/spec-$version.txt" 2>&1 ||
-    { cat "$work/spec-$version.txt" >&2; exit 1; }
-  python3 - "$work/spec-$version.txt" "$(grep -c '^theorem ' "$here/IoOpen/IoSlotSpec.lean")" <<'PY'
+# translate VERSION AIR MODULE PREFIX REGISTRY: the export's translation, elaborated.
+translate() {
+  "$translator" "$here/$2/$1" -o "$work/IoOpenRoot/IoOpen/$3.lean" --namespace "IoOpen.$3" \
+    --prefix "$4" --profile abi64-le-v1 --model-registry "$here/$5" --io-model translated
+  "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/$3.olean" \
+    "$work/IoOpenRoot/IoOpen/$3.lean"
+}
+# proofs VERSION MODULE: the proofs over the last translations, with only the standard axioms.
+proofs() {
+  local out="$work/$2-$1.txt"
+  { cat "$here/IoOpen/$2.lean"; echo
+    grep -o '^theorem [^ :({\[]*' "$here/IoOpen/$2.lean" | while read -r _ t; do
+      echo "#print axioms IoOpen.$2.$t"; done; } > "$work/IoOpenRoot/IoOpen/$2.lean"
+  "${lean_cmd[@]}" -R "$work/IoOpenRoot" -o "$work/IoOpenRoot/IoOpen/$2.olean" \
+    "$work/IoOpenRoot/IoOpen/$2.lean" > "$out" 2>&1 || { cat "$out" >&2; exit 1; }
+  python3 - "$out" "$(grep -c '^theorem ' "$here/IoOpen/$2.lean")" <<'PY'
 import re, sys
 text, n = open(sys.argv[1]).read(), int(sys.argv[2])
 groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
@@ -45,9 +46,18 @@ used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
 assert ": error" not in text and len(groups) == n, text
 assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
 PY
-  echo "io-open: IoSlotSpec holds over the $version translation"
+  echo "io-open: $2 holds over the $1 translation"
+}
+# The 0.17.1 round last: its sources stay for the retained comparison and the negatives.
+for version in 0.16.0 0.17.1; do
+  translate "$version" air IoSlot ioslot. registry.json
+  translate "$version" air-futex IoFutex sync. registry-futex.json
+  translate "$version" air-park IoPark iopark. registry-futex.json
+  for module in IoSlotSpec IoFutexSpec IoFutexCx IoParkSpec; do proofs "$version" "$module"; done
 done
-cmp "$work/IoOpenRoot/IoOpen/IoSlot.lean" "$here/IoOpen/IoSlot.lean"
+for module in IoSlot IoFutex IoPark; do
+  cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"
+done
 # A client outside its slot's contract: every theorem of IoSlotNeg.lean fails, at its
 # obstruction (the file's doc).
 status=0

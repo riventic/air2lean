@@ -222,6 +222,12 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoSlot.lean", "tests/roadmap/io-open/air/0.17.1",
      ["--namespace", "IoOpen.IoSlot", "--prefix", "ioslot.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-open/IoOpen/IoFutex.lean", "tests/roadmap/io-open/air-futex/0.17.1",
+     ["--namespace", "IoOpen.IoFutex", "--prefix", "sync.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-open/IoOpen/IoPark.lean", "tests/roadmap/io-open/air-park/0.17.1",
+     ["--namespace", "IoOpen.IoPark", "--prefix", "iopark.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Gen.lean", "tests/roadmap/cond-cancel/air/0.16.0",
      ["--namespace", "CondCancel", "--prefix", "cond_cancel."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
@@ -438,6 +444,17 @@ FIXTURES = [
      ["--namespace", f"TwoLocks.Mutant.{module}", "--prefix", f"{name}."], "exact")
     for name, module in (("wrong_release", "WrongRelease"), ("other_resource", "OtherResource"),
                          ("lock_order", "LockOrder"))
+] + [
+    # sc-order/check-store-buffer.sh (C10): one translation per version, and its mutants.
+    (f"tests/roadmap/sc-order/StoreBuffer/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/sc-order/air/{v}",
+     ["--namespace", f"StoreBuffer.V{v.replace('.', '_')}", "--prefix", "store_buffer."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/sc-order/StoreBuffer/Mutant/{module}/Gen.lean", f"tests/roadmap/sc-order/mutants/air/{name}",
+     ["--namespace", f"StoreBuffer.Mutant.{module}", "--prefix", f"{name}."], "exact")
+    for name, module in (("monotonic", "Monotonic"), ("release_acquire", "ReleaseAcquire"),
+                         ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
+                         ("early_read", "EarlyRead"))
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",

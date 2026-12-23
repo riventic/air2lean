@@ -14,6 +14,16 @@ an open interface, proved against the slot's library contract.
   is the roll over the toy's `Io`. The slots without a contract hold std's failing functions.
   The closure cut leaves them out (`exports.json`, `io_vtable_cut` in
   `scripts/fixture-exports.py`), so they have no AIR.
+* The futex slots, whose contract is `IoFutexImpl`. `IoOpen/IoFutexSpec.lean` proves std's own
+  `Io.Mutex.lockUncancelable` and `unlock` (the closure of `mutexCounter` of `examples/sync`) for
+  every `Io` whose slots meet it (`lock_spec`, `unlock_spec`), and `IoOpen/IoParkSpec.lean` std's
+  cancelable wait with no timeout (`iopark.zig`, `park_spec`). `hand_slots` and `hand_slot` are
+  environments that meet the contract.
+* What the futex contract excludes: a wake that wakes nobody (`lost_no_slots`, by a run that
+  deadlocks) and a wait that returns another error than `Canceled` (`wrong_error_no_slot`).
+  `no_mutexImpl` (`IoOpen/IoFutexCx.lean`) shows why the clients of `MutexImpl` are not moved
+  over: its rules also hold where the memory has no vtable, and there the translated `Io.Mutex` is
+  illegal (ledger `io-open-interface`).
 * Negatives: `clock(io)` calls through `now`, a slot without a contract. Its translation and its
   diagnostics fail with `no contract for std.Io.now` (`test_cli.py`). `clockPassed(io)` passes
   that slot's function to `callNow`, whose call sees no slot. It is rejected by the function
@@ -21,7 +31,7 @@ an open interface, proved against the slot's library contract.
   states `roll_spec` with a client that knows only another slot, and with a claim beyond the
   contract. Both must fail at their obstruction.
 
-`check.sh` translates the 0.16.0 and 0.17.1 exports with `registry.json` (which opens the slot
-types of `Io.VTable` for the environment, premise EXT-05). It checks the proofs over both
-translations with only the standard axioms, compares the 0.17.1 translation with the retained
-`IoOpen/IoSlot.lean`, and runs the negatives.
+`check.sh` translates the 0.16.0 and 0.17.1 exports with `registry.json` and `registry-futex.json`
+(which open the slot types of `Io.VTable` for the environment, premise EXT-05). It checks the
+proofs over both translations with only the standard axioms, compares the 0.17.1 translations with
+the retained `IoSlot.lean`, `IoFutex.lean` and `IoPark.lean`, and runs the negatives.

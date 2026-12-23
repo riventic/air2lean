@@ -127,6 +127,10 @@ Four more runners report kills of mutants that are not edits of a retained trans
   observation check. A mutant is killed by a failing named
   `#guard`, or by a wrong observation (`BAD_OBSERVATIONS`) that it accepts and the unmutated check
   rejects.
+- `tests/roadmap/sc-order/mutants/*.zig` (C10, `check-store-buffer.sh`): `store_buffer.zig` with weaker
+  orders, or with a read before the join. The proofs over every schedule must fail on each mutant's
+  translation, and `StoreBuffer/Mutant/*/Fails.lean` has a kernel-checked schedule that gives 0 or a
+  data race.
 
 A research row has mutants only for code that exists. Where a row is a design without an
 implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's

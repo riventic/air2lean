@@ -33,7 +33,7 @@ def mutexS : LockWord.States Io_Mutex_State where
   ne12 := by decide
 
 /-- `Io.Mutex`'s code in this program. -/
-def ioMutexCode : IoMutexCode Tgt IoFutexImpl.hand where
+def ioMutexCode : IoMutexCode Tgt IoFutexImpl.hand.ops where
   S := Io_Mutex_State
   st := mutexS
   σ := Io_Mutex_lockUncancelableLocals
