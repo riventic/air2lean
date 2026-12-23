@@ -85,6 +85,13 @@ theorem storeSlots_allSc {slot : Nat} (hl : (m.atomics[li]!).AllSc) (ho : ord.is
 
 end Conc.Proto
 
+/-- A location that has only the value of plain memory is all `seq_cst`. -/
+theorem ALoc.AllSc.single {l : ALoc} {x : Msg} (h : l.msgs = #[x]) (hw : x.writer = none) :
+    l.AllSc := by
+  refine ⟨by simp [h], fun p hp => .inl ?_, .inl (by simp [h])⟩
+  have : p = 0 := by simpa [h] using hp
+  subst this; simp [h, hw]
+
 /-- A `seq_cst` write of a thread on the SC order at the end keeps the location all `seq_cst`. -/
 theorem ALoc.AllSc.push {l : ALoc} (hl : l.AllSc) {x : Msg} (h1 : x.sc = true)
     (h2 : x.dirty = false) : ({ l with msgs := l.msgs.push x } : ALoc).AllSc := by
