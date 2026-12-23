@@ -819,11 +819,11 @@ SEM = {
     'null-storage-plain': one(
         '        some (encVia Zig.nullablePtrEnc .ptr fun | .ptr p => some p | _ => none)\n',
         '        some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr fun | .ptr p => some p | _ => none)\n',
-        'null.mem.bytes'),
+        'null.mem.zero'),
     'null-slice-storage-plain': one(
         '        some (encVia Zig.nullableSliceEnc .slice fun | .slice s => some s | _ => none)\n',
         '        some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)\n',
-        'null.mem.slice.bytes'),
+        'null.mem.slice.zero'),
     'null-slice-unchecked': one(
         '      if (operandTy env p).any f.nullable && !f.nullable i.ty then do\n        let _ ← Zig.ptrNonnull q\n',
         '      if (operandTy env p).any f.nullable && f.nullable i.ty then do\n        let _ ← Zig.ptrNonnull q\n',

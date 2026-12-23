@@ -2532,7 +2532,7 @@ def nullChecks : List Check := [
     ⟨2, tBool, .cmp .ne (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool true)),
   -- `?[*c]u8` has a flag: its payload can be address zero.
   good "null.opt.payload" (viaNull tCP tOptCP (.wrapOptional (.inst 0))) [null] (.bool false),
-  -- In memory address zero is the zero bytes, and reads back.
+  -- In memory address zero is eight zero bytes, and reads back.
   good "null.mem" (fn #[tCP] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
     load 4 tCP 2, ⟨5, tBool, .isNull (.inst 4)⟩, ret 6 (.inst 5)]) [null] (.bool true),
   good "null.mem.bytes" (fn #[tCP] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
@@ -2542,9 +2542,13 @@ def nullChecks : List Check := [
   good "null.mem.slice" (fn #[tCP] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
     ⟨3, tAzSl, .slice (.inst 0) (cIdx 3)⟩, store 4 2 (.inst 3), load 5 tAzSl 2,
     ⟨6, tU64, .sliceLen (.inst 5)⟩, ret 7 (.inst 6)]) [null] (u64 3),
-  good "null.mem.slice.bytes" (fn #[tCP] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
-    ⟨3, tAzSl, .slice (.inst 0) (cIdx 3)⟩, store 4 2 (.inst 3), ⟨5, tPU64, .bitcast false (.inst 2)⟩,
-    load 6 tU64 5, ret 7 (.inst 6)]) [null] (u64 0)]
+  -- Zero bytes from another store read back as it (for a plain pointer they are no pointer).
+  good "null.mem.zero" (fn #[] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩,
+    ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), load 5 tCP 2, ⟨6, tBool, .isNull (.inst 5)⟩,
+    ret 7 (.inst 6)]) [] (.bool true),
+  good "null.mem.slice.zero" (fn #[] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
+    ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), ⟨5, tPU64, .sliceFieldPtr true (.inst 2)⟩,
+    store 6 5 (cIdx 3), load 7 tAzSl 2, ⟨8, tU64, .sliceLen (.inst 7)⟩, ret 9 (.inst 8)]) [] (u64 3)]
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
