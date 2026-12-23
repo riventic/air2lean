@@ -378,21 +378,8 @@ theorem U_own {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {g : 
     (hS : (S K).Inv (upd G t g) m') :
     U K (upd G t g) (rsum (W.cellsR m') rY) m' := by
   have hWb := twoW.box hW2
-  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
-  have hcs : ∀ l, BoxW l → ¬ W.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ hl hw
-    obtain ⟨h0, h1, h2⟩ := hl
-    simp only at h0 h1 h2; subst h0
-    refine StructLo.cell_eq hu.blk hbk' hi' (show x < st.size by show x < 32; omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := st.W) (l := (0, x)) ⟨rfl, h1, h2⟩, hIOoff (0, x) ⟨rfl, h1, h2⟩,
-      Option.or_none]
-  have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hi'
+  have hrest := StructLo.Rest.step (S := st) hWb hu.rest rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
     have hw : W'.Ok m := by

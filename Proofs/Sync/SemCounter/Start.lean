@@ -271,7 +271,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
         fun u i jr sn e h => (by rw [hc u] at h; cases h),
         fun v q n h' h => (by rw [hc v] at h; cases h)⟩⟩
     · show (upd G0 0 _ u).2.ph = _; rw [hXu u (by unfold ThreadId at *; omega)]
-    · rw [show sPtr = sPtr.add 0 from rfl]; exact hIO
+    · rw [show st.ptr = sPtr.add 0 from rfl]; exact hIO
 
 /-! ## Field pointers and `io` -/
 

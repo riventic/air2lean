@@ -200,7 +200,7 @@ def workPost (rp : Res) (t : ThreadId) (r : K.Ew × K.σw) (G : ThreadId → Gh)
 its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
 theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (h : K.workInv rp t s G m d) :
-    K.P.WP t ((K.body sPtr).run s) (fun r G' m' d' =>
+    K.P.WP t ((K.body K.lo.st.ptr).run s) (fun r G' m' d' =>
       if K.again r.1 then K.workInv rp t r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.σw) => 0) s)
       else K.workPost rp t r G' m' d') G m d := by
@@ -220,7 +220,8 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
 /-- **`work`**: two runs of its loop. -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : K.P.inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
-    K.P.WP t (K.work sPtr) (fun _ G' m' _ => m'.current = t ∧ K.P.inv (upd G' t (gOut rp 2)) m')
+    K.P.WP t (K.work K.lo.st.ptr) (fun _ G' m' _ => m'.current = t ∧
+      K.P.inv (upd G' t (gOut rp 2)) m')
       G m d := by
   rw [K.work_eq, workFn]
   fsym [WP.loop _ _ (K.workInv rp t) (fun _ => 0) (K.workPost rp t) (K.loop_body rp hp t),
@@ -251,7 +252,7 @@ owns both words (`main_counter`). -/
 theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {own : ThreadId → Res} {rX r : Res} {w : Nat} (ho : FOwned (upd own 0 r) rX m)
     (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts (sPtr.add (K.lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+    (hp : ((fun r => r = own 0) ⋆ (up (pts (K.lo.st.ptr.add (K.lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
       fun r => r = (L K.lo).wordR m)) r) (hb : K.lo.st.BlkOk m) (hcl : m.ClocksLe)
     (hw : (L K.lo).U32 m (BitVec.ofNat 32 w))
     {Q : K.μC → (ThreadId → Gh) → Mem → Nat → Prop}
@@ -285,11 +286,11 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   obtain ⟨hs, hW, hC⟩ := bs0_facts
   rw [K.main_eq, mainOf]
   fsym [FTriple.allocStack',
-    inv_start (Lo := K.lo) (workOf := K.workOf) (hs := hs) (hW := hW) (hC := hC)
-      (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
+    inv_start (Lo := K.lo) (workOf := K.workOf) (rB := rnil) .nil (hs := hs) (hW := hW) (hC := hC)
+      (hIo := fun h => absurd h (by show ¬ (bs0.extract 0 0).size = 16; simp)),
     inv_spawn (Lo := K.lo) (workOf := K.workOf), K.work_wp, inv_end (Lo := K.lo) (workOf := K.workOf),
-    wp_join (Lo := K.lo) (workOf := K.workOf), K.wp_counter, StructLo.BlkOk.freeable,
-    joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
+    wp_join (Lo := K.lo) (workOf := K.workOf), K.wp_counter,
+    StructLo.BlkOk.freeable, joinedAll_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 

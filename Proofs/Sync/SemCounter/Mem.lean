@@ -108,7 +108,7 @@ theorem UM_stepIn {G G' G'' : ThreadId → Gh} {rX : Res} {m m' : Mem}
   obtain ⟨hwS, hhS⟩ := facts _ (fun _ => ws_box) hu.ws
   obtain ⟨hwE, hhE⟩ := facts _ (fun _ => we_box) hu.we
   exact ⟨UM_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     (hu.rest.congr hcs) (StructLo.blk_of hi' hu.rest) hwS hwE hX, hhS, hhE⟩
 
 /-- One of the two condition's words. -/
@@ -141,21 +141,8 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
     (hi' : L.Inv G' (rsum (W.cellsR m') rY) m') (hX : xs G' = xs G) :
     UM G' (rsum (W.cellsR m') rY) m' ∧ WS.hist m' = WS.hist m ∧ WE.hist m' = WE.hist m := by
   have hWb := twoW.box hW2
-  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
-  have hcs : ∀ l, BoxW l → ¬ W.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ hl hw
-    obtain ⟨h0, h1, h2⟩ := hl
-    simp only at h0 h1 h2; subst h0
-    refine StructLo.cell_eq hu.blk hbk' hi' (show x < st.size by show x < 48; omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := st.W) (l := (0, x)) ⟨rfl, h1, h2⟩, hIOoff (0, x) ⟨rfl, h1, h2⟩,
-      Option.or_none]
-  have hrest := StructLo.Rest.step (S := st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hi'
+  have hrest := StructLo.Rest.step (S := st) hWb hu.rest rfl hY hcs
   have facts : ∀ W', Two W' → W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
     have hw : W'.Ok m := by
@@ -175,7 +162,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
   obtain ⟨hwS, hhS⟩ := facts _ (.inl rfl)
   obtain ⟨hwE, hhE⟩ := facts _ (.inr rfl)
   exact ⟨UM_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     hrest hbk' hwS hwE hX, hhS, hhE⟩
 
 /-! ## The threads -/

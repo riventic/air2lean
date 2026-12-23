@@ -152,8 +152,10 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have hc : ∀ k, k ≤ 4 → (bs.extract Lo.so (Lo.so + 12)).extract k (k + 4) =
       (Enc.encode (0 : BitVec 64)).extract k (k + 4) := fun k hk => by
     rw [← hC, Array.extract_extract, Array.extract_extract]; congr 1 <;> omega
+  have hio : (bs.extract 0 Lo.io).size = Lo.io := by simp; omega
   exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdVR hdB
-    ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩ hW₁ hB₁ hV₁ hR₁ hsz (by rw [hc 0 (by omega)]; decide +kernel)
+    ⟨A, _, hA, hio, fun h => by rw [hIo (hio.symm.trans h)]; exact LawfulEnc.decode_encode _, hIO⟩
+    hW₁ hB₁ hV₁ hR₁ hsz (by rw [hc 0 (by omega)]; decide +kernel)
     (by rw [hc 4 (by omega)]; decide +kernel) (by rw [hx 8 (by omega)]; exact hV') hA hth hat hq
 
 /-! ## The sync objects -/

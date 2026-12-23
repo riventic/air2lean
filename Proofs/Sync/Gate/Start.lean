@@ -292,8 +292,9 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     sep_gate (sep_mono_left (fun _ h => sep_mono_left (fun _ h => gate_split hs hc h) h) hF)
   refine ⟨rM, Res.plain_of_sep hpM, ?_⟩
   rw [hW] at hW₁; rw [hN] at hN₁; rw [hO] at hO₁; rw [hC] at hB₁
+  have hio : (bs.extract 0 Lo.io).size = Lo.io := by simp; omega
   exact inv_start (own := fun _ => rnil) ho (fun _ _ => rfl) hd hdM hdRW hdNO hdB
-    ⟨A, _, hA, by show _ = Lo.io; simp; omega, fun h => by rw [hIo h]; exact LawfulEnc.decode_encode _, hIO⟩
+    ⟨A, _, hA, hio, fun h => by rw [hIo (hio.symm.trans h)]; exact LawfulEnc.decode_encode _, hIO⟩
     hW₁ hB₁ hN₁ hO₁ (by decide +kernel) (by decide +kernel) (by decide +kernel) hA hth hat hq
 
 /-! ## `main`'s spawns -/

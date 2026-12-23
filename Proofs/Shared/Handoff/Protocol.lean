@@ -476,7 +476,7 @@ theorem U_stepIn {G G₀ G' : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : Thre
   obtain ⟨hwE, hhE⟩ := facts _ (fun _ => Lo.we_box) hu.we
   obtain ⟨hwV, hhV⟩ := facts _ (fun _ => Lo.wv_box) hu.wv
   exact U_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl))
     (fun i l hl => (hi.w.loc.ok i l hl).1)
@@ -493,21 +493,8 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
     (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
     U Lo (upd G t g) (rsum (W.cellsR m') rY) m' := by
   have hWb := (threeW (Lo := Lo)).box hW3
-  obtain ⟨rIO, hIO, hIOoff, hrX⟩ := hu.rest
-  have hg : rY.gh = rIO.gh := by
-    have := congrArg Res.gh hrX; simpa [cellsAt, Word.cellsR] using this
-  have hbk' := StructLo.blk_ofG hi' hIO (by simp [cellsAt, Word.cellsR, hg])
-  have hcs : ∀ l, Lo.BoxW l → ¬ W.In l → m'.heap l = m.heap l := by
-    rintro ⟨b, x⟩ hl hw
-    obtain ⟨h0, h1, h2⟩ := hl
-    simp only at h0 h1 h2; subst h0
-    refine StructLo.cell_eq hu.blk hbk' hi' (show x < Lo.size by have := Lo.ok; omega) ?_
-    have := congrFun (congrArg Res.heap hrX) (0, x)
-    simp only [FHeap.union_apply] at this ⊢
-    rw [cellsAt_none hw, Option.none_or] at this ⊢
-    rw [this, cellsAt_of (W := Lo.st.W) (l := (0, x)) ⟨rfl, h1, h2⟩, hIOoff (0, x) ⟨rfl, h1, h2⟩,
-      Option.or_none]
-  have hrest := StructLo.Rest.step (S := Lo.st) hWb ⟨rIO, hIO, hIOoff, hrX⟩ rfl hY hcs
+  obtain ⟨hbk', hcs⟩ := hu.rest.word_cells hu.blk hi'
+  have hrest := StructLo.Rest.step (S := Lo.st) hWb hu.rest rfl hY hcs
   have facts : ∀ W', (W' = Lo.WS ∨ W' = Lo.WE ∨ W' = Lo.WV) →
       W'.Ok m' ∧ W'.hist m' = W'.hist m := by
     intro W' hW'
@@ -531,7 +518,7 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
   obtain ⟨hwE, hhE⟩ := facts _ (.inr (.inl rfl))
   obtain ⟨hwV, hhV⟩ := facts _ (.inr (.inr rfl))
   exact U_frame_native hu hs
-    (fun x hx => StructLo.frame_rest (by simpa [FHeap.erase] using StructLo.rest_io hu.rest hx))
+    (fun x hx => StructLo.frame_io hu.rest hx)
     (fun x h1 h2 => StructLo.frame_word hi h1 h2)
     (fun l hl => StructLo.frame_rest (StructLo.rest_W hu.rest (fun _ => box_live hu) hl))
     (fun i l hl => (hi.w.loc.ok i l hl).1) hrest hbk'

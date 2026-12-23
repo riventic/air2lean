@@ -830,7 +830,7 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
   obtain ⟨h1, h2⟩ := hl
   simp only at h1 h2; subst h1
   obtain ⟨blk, hb, hlv, hs, hk⟩ := hu.blk
-  rw [StructLo.heap_blk hb hlv hk (by rw [hs]; show x < 24; omega)]; nofun
+  rw [StructLo.heap_blk (b := 0) hb hlv hk (by rw [hs]; show x < 24; omega)]; nofun
 
 /-- The frame of a step on a part with the mutex's word and the rest has the words' bytes
 (`StructLo.frame_rest`). -/

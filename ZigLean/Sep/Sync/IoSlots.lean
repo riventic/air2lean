@@ -27,7 +27,9 @@ calling thread's, `FLock.Fits.knows`). In such a memory the wrappers run as the 
 
 `F.Env S io` is that as the environment of a lock-family contract (`MutexImpl.env`): the slots of
 `io` hold two functions that meet `F`. With it std's `Io.Mutex` is a `MutexImpl` over every `Io`
-(`IoMutexCode.implOf` with `env_agreesAt`; `tests/roadmap/io-open`).
+(`IoMutexCode.implOf` with `env_agreesAt`; `tests/roadmap/io-open`). A program has the environment
+from its start when a `const` global of its holds the vtable (`IoFutexSlots.known_of_global` with
+`Slots.env`; `Enc.record_field` reads a field of the vtable's struct).
 -/
 
 namespace Zig
@@ -201,5 +203,70 @@ theorem env_agreesAt (hk : m.Knows (F.Env S io)) : (IoFutexSlots.ops S).AgreesAt
 end Env
 
 end IoFutexImpl
+
+/-! ## A vtable in a `const` global -/
+
+/-- **A struct's encoding has each field's bytes at its offset**: field `i`, of lawful fields that
+fit and do not overlap, reads back its value. -/
+theorem Enc.record_field {σ τ α : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
+    {ps : Enc.Parts τ} [Enc α] [LawfulEnc α] (hl : ps.Lawful)
+    (hok : LayoutOk size ps.ranges = true) {v : σ} {i o : Nat} {a : α}
+    (hi : (ps.parts (toFields v))[i]? = some (o, Enc.encode a)) :
+    Enc.decode (((Enc.record size align toFields ofFields ps).encode v).extract o
+      (o + Enc.size α)) = pure a := by
+  obtain ⟨_, he⟩ := List.getElem?_eq_some_iff.mp hi
+  have hL : ps.parts (toFields v) = (ps.parts (toFields v)).take i ++
+      (o, Enc.encode a) :: (ps.parts (toFields v)).drop (i + 1) := by
+    rw [← he, List.getElem_cons_drop, List.take_append_drop]
+  have h : LayoutOk size (partSizes (ps.parts (toFields v))) = true := by
+    rw [ps.partSizes_parts hl]; exact hok
+  rw [hL] at h
+  rw [Enc.record_encode, hL, ← LawfulEnc.size_encode a, fields_extract h, LawfulEnc.decode_encode]
+
+section Global
+
+variable {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)} {j v a : Nat}
+  {bs : Array Byte} (hj : gs[j]? = some (bs, a, .constGlobal)) (ha0 : 0 < a) (ha : 8 ∣ a)
+
+include hj ha0 ha
+
+/-- A program that starts with the globals `gs` knows the slot at `o` of a vtable at the offset `v`
+of the 8-aligned `const` global `j`, whose bytes there are the function `f`. -/
+theorem IoVtable.slot_of_global {S : IoVtable} {o : Nat} {f : Ptr} (hvt : S.vt = ⟨some j, v⟩)
+    (ho : (v + o) % 8 = 0) (hs : v + o + 8 ≤ bs.size)
+    (hf : Enc.decode (bs.extract (v + o) (v + o + 8)) = pure f) :
+    (Mem.ofGlobals σ gs).Knows (S.Slot o f) := by
+  obtain ⟨hlt, he⟩ := List.getElem?_eq_some_iff.mp hj
+  obtain ⟨A, -, hA, hsub⟩ := Mem.ofGlobals_kn σ gs hlt (by rw [he])
+  rw [he] at hA hsub
+  have hA8 : A % 8 = 0 :=
+    Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero (hA ha0)))
+  have hoff : (S.vt.add o).off.toNat = v + o := by rw [hvt]; simp [Ptr.add]; omega
+  obtain ⟨k, hk', hv⟩ := vtR_know (b := j) (A := A) (fns := [f]) (vtp := S.vt.add o)
+    (bs := bs.extract (v + o) (v + o + 8)) (by rw [hvt]; rfl)
+    (by rw [hvt]; simp [Ptr.add]; omega) (by rw [hoff]; omega) (by simp; omega) (by
+      intro i hi
+      obtain rfl : i = 0 := by simp at hi; omega
+      rw [Array.extract_extract, Nat.min_eq_left (by omega)]
+      exact hf)
+  refine .sep .lift ⟨rnil, ⟨by rw [hvt]; exact Int.natCast_nonneg v, rfl, rfl, rfl⟩,
+    Know.sub_none _⟩ ⟨_, hv, fun fact h => hsub fact ?_⟩
+  rcases hk' fact h with rfl | ⟨i, hi, rfl⟩
+  · exact .inl rfl
+  · simp only [Array.size_extract] at hi
+    exact .inr ⟨v + o + i, by simp only; omega, by rw [hoff]; simp [Array.getElem_extract]⟩
+
+/-- **A vtable in a `const` global whose futex slots hold `fw` and `fk`** (`slot_of_global`). With
+functions that meet a contract this is the environment (`IoFutexImpl.Slots.env`). -/
+theorem IoFutexSlots.known_of_global {Tgt : Type} {S : IoFutexSlots Tgt} {fw fk : Ptr}
+    (hvt : S.vt = ⟨some j, v⟩) (how : (v + S.offWait) % 8 = 0) (hok : (v + S.offWake) % 8 = 0)
+    (hsw : v + S.offWait + 8 ≤ bs.size) (hsk : v + S.offWake + 8 ≤ bs.size)
+    (hw : Enc.decode (bs.extract (v + S.offWait) (v + S.offWait + 8)) = pure fw)
+    (hk : Enc.decode (bs.extract (v + S.offWake) (v + S.offWake + 8)) = pure fk) :
+    (Mem.ofGlobals σ gs).Knows (S.Known fw fk) :=
+  .sep (S.slot_persistent _ _) (IoVtable.slot_of_global hj ha0 ha hvt how hsw hw)
+    (IoVtable.slot_of_global hj ha0 ha hvt hok hsk hk)
+
+end Global
 
 end Zig

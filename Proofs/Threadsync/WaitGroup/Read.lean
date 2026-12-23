@@ -150,7 +150,7 @@ theorem U_read {G : ThreadId → Gh} {rX : Res} {m : Mem} {o n : Nat} (hu : U Lo
 theorem heap0 {m : Mem} (hb : st.BlkOk m) {x : Nat} (hx : x < 24) : m.heap (0, x) ≠ none := by
   obtain ⟨blk, h1, hl, hsz, hk⟩ := hb
   change blk.bytes.size = 24 at hsz
-  rw [Mem.heap_of h1, dif_pos ⟨hl, by omega, by rw [hk]; exact Nat.zero_le _⟩]
+  rw [Mem.heap_of (b := 0) h1, dif_pos ⟨hl, by omega, by rw [hk]; exact Nat.zero_le _⟩]
   simp
 
 /-- **`main`'s read of the whole `Tally`** at `rd` (`FLock.Fits.wp_loadWith`, `FLock.Inv.loadMem`):
@@ -178,8 +178,7 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
     (by rw [hg0]; show LPh.out ≠ LPh.gone; decide) fun m' hc' _ hi' => h v m' hv2 hc' ?_
   · -- the load: the bytes of the complete rest, no race
     obtain ⟨blk', hb', -, -, ha, hK, -⟩ := hU'.wg.blk
-    change m.blocks[0]? = _ at hb'
-    rw [hb] at hb'; cases hb'
+    cases hb.symm.trans hb'
     refine hL'.loadMem (p := sPtr) (blk := blk) rfl (Int.le_refl _) (by rw [hT]; decide) hb hl
       (by rw [hsz]; exact Nat.le_of_eq e24) (by rw [hk]; exact Nat.zero_le _) hdec ha hK
       (fun rL hF _ _ _ x _ hx => ?_) hc (by rw [hg0]; show LPh.out ≠ LPh.gone; decide)

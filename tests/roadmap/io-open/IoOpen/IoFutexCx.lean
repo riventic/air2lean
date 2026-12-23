@@ -57,10 +57,9 @@ def runP (o : Nat → Nat) (fuel : Nat) :=
 end Prog
 
 /-- `mutexCounter`'s normal form over any mutex implementation. -/
-def counterOf (M : MutexImpl Tgt) (hM : M.c = 2) (he : EnvFree M.env) : IoMutexCounterCode Tgt where
+def counterOf (M : MutexImpl Tgt) (hM : M.c = 2) : IoMutexCounterCode Tgt where
   M := M
   hM := hM
-  envM := he
   μ := BitVec 32
   zM := 0
   zM_bytes := rfl
@@ -154,7 +153,8 @@ error, on any schedule. -/
 theorem not_error (M : MutexImpl Tgt) (hM : M.c = 2) (hE : EnvFree M.env) {e : Error}
     (he : e ≠ .stackOverflow) (o : Nat → Nat) (fuel : Nat) :
     Witness.errOf (runP M.lock M.unlock o fuel) ≠ some e := fun h =>
-  (counterOf M hM hE).run_safe ⟨.any, .available⟩ rfl ⟨⟩ he (Witness.errOf_eq_some.mp h)
+  (counterOf M hM).run_safe ⟨.any, .available⟩ rfl (gs := []) (by decide) ⟨⟩ (hE.knows _ _) he
+    (Witness.errOf_eq_some.mp h)
 
 attribute [local zig_run] mainP Counted.mainOf IoMutexCounterCode.tailOf dispatchP workP
   Counted.workOf loopP Counted.bodyOf kB lockN IoMutexCode.lockOf bodyN unlockN IoMutexCode.unlockOf
