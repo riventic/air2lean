@@ -30,7 +30,7 @@ GEN = "UnionFieldWrite/V0_17_1/Gen.lean"
 MODEL = "UnionFieldWrite.V0_17_1.Model"
 EXTERN_TAIL = ("    let i8 ← pure i2\n    let i9 ← Zig.load (BitVec 64) 8 i8\n"
                "    pure (.ret i9)) : Zig.MM externByteLocals")
-EXTERN_STORE = "    Zig.store (α := BitVec 32) 8 i6 p1\n" + EXTERN_TAIL
+EXTERN_STORE = "    let _i7 ← Zig.store (α := BitVec 32) 8 i6 p1\n" + EXTERN_TAIL
 
 # name -> (old, new): each `old` occurs exactly once in the retained translation GEN.
 MUTANTS = {

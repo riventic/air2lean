@@ -301,7 +301,7 @@ theorem payloadBytes32_owned (p : Ptr) (u : Except ErrName (BitVec 32)) (y : Bit
           | .ok x => .ok (x.extractLsb' 16 16 ++ y ++ x.extractLsb' 0 8 : BitVec 32)
           | .error e => .error e : Except ErrName (BitVec 32)))) := by
   have hd := hdom.all
-  cases u <;> dsimp only <;> unfold payloadBytes32 <;> fsym
+  unfold payloadBytes32; cases u <;> fsym
 
 /-- `*u64` as `*[2]u32`: the low half becomes `y`, the result is the high half. -/
 theorem payloadHalves64_owned (p : Ptr) (u : Except ErrName (BitVec 64)) (y : BitVec 32)
@@ -314,7 +314,7 @@ theorem payloadHalves64_owned (p : Ptr) (u : Except ErrName (BitVec 64)) (y : Bi
           | .ok x => .ok (x.extractLsb' 32 32 ++ y : BitVec 64)
           | .error e => .error e : Except ErrName (BitVec 64)))) := by
   have hd := hdom.all
-  cases u <;> dsimp only <;> unfold payloadHalves64 <;> fsym
+  unfold payloadHalves64; cases u <;> fsym
 
 /-- `*u32` as `*[4]u8` (little-endian): byte 1 written, byte 3 read. -/
 theorem payloadBytes32_native :

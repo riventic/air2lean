@@ -179,7 +179,7 @@ def Io_Mutex_unlock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := do
       match ← ((do
         match v3 with
         | .unlocked => (do
-          throw .unreachable)
+          throw (.site Io_Mutex_unlockLocals 11 .unreachable))
         | .locked_once => (do
           pure .br7)
         | .contended => (do
@@ -210,7 +210,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -238,11 +238,11 @@ def both (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
     let i6 ← Zig.load (BitVec 32) 4 i5
     let i7 ← Zig.add false i6 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i5 i7
+    let _i8 ← Zig.store (α := BitVec 32) 4 i5 i7
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 28))
     let i10 ← Zig.load (BitVec 32) 4 i9
     let i11 ← Zig.add false i10 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i9 i11
+    let _i12 ← Zig.store (α := BitVec 32) 4 i9 i11
     let i13 ← Zig.callMC (Zig.ptrProject p0 (·.add 24))
     let i14 ← pure p0
     let i15 ← Zig.load (Zig.Io) 8 i14
@@ -277,7 +277,7 @@ def inner (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 28))
     let i6 ← Zig.load (BitVec 32) 4 i5
     let i7 ← Zig.add false i6 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i5 i7
+    let _i8 ← Zig.store (α := BitVec 32) 4 i5 i7
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 24))
     let i10 ← pure p0
     let i11 ← Zig.load (Zig.Io) 8 i10
@@ -355,15 +355,15 @@ def twoLocks (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := d
   let e ← ((do
     let i1 ← pure (← get).p
     let i2 ← pure i1
-    Zig.store (α := Zig.Io) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Io) 8 i2 p0
     let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
-    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i5 ← Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
-    Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← Zig.callMC (Zig.ptrProject i1 (·.add 24))
-    Zig.store (α := Io_Mutex) 4 i8 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i9 ← Zig.store (α := Io_Mutex) 4 i8 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i10 ← Zig.callMC (Zig.ptrProject i1 (·.add 28))
-    Zig.store (α := BitVec 32) 4 i10 (0 : BitVec 32)
+    let _i11 ← Zig.store (α := BitVec 32) 4 i10 (0 : BitVec 32)
     let i12 ← pure (i1)
     let i13 ← Zig.spawnC (Tgt.work i12)
     match i13 with

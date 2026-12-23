@@ -38,10 +38,10 @@ def libc_ref_memset.loop8 (p0 : Zig.Ptr) (p2 : BitVec 64) (i4 : BitVec 8) : Zig.
     if i13 then (do
       let i15 ← pure ((← get).i)
       let i16 ← Zig.callM (Zig.ptrProject p0 (·.elem 1 i15))
-      Zig.store (α := BitVec 8) 1 i16 i4
+      let _i17 ← Zig.store (α := BitVec 8) 1 i16 i4
       let i18 ← pure ((← get).i)
       let i19 ← Zig.add false i18 (1 : BitVec 64)
-      modify (fun s => { s with i := i19 })
+      let _i20 ← modify (fun s => { s with i := i19 })
       pure .br9)
     else (do
       pure .br7)) : Zig.MM libc_ref_memsetLocals libc_ref_memsetExit) with
@@ -53,7 +53,7 @@ def libc_ref_memset (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 64) : Zig.MemM 
   let e ← ((do
     let i3 ← pure (p1)
     let i4 ← pure (Zig.trunc 8 i3)
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i6 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (libc_ref_memset.loop8 p0 p2 i4) libc_ref_memset.again8) : Zig.MM libc_ref_memsetLocals libc_ref_memsetExit) with
     | .br7 => (do
@@ -93,13 +93,13 @@ def fillSum.loop18 (i16 : Vector (BitVec 8) 16) : Zig.MM fillSumLocals fillSumEx
       let i25 ← pure ((← get).sum)
       let i26 ← Zig.intCast false false 32 i24 (safe := false)
       let i27 ← Zig.add false i25 i26
-      modify (fun s => { s with sum := i27 })
+      let _i28 ← modify (fun s => { s with sum := i27 })
       pure .br20)
     else (do
       pure .br17)) : Zig.MM fillSumLocals fillSumExit) with
   | .br20 => (do
     let i31 ← Zig.add false i19 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local14 := i31 })
+    let _i32 ← modify (fun s => { s with local14 := i31 })
     pure .rep18)
   | e => pure e
 
@@ -107,7 +107,7 @@ def fillSum (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s2 ← Zig.allocStack 16 1
   let e ← ((do
     let i2 ← pure (← get).buf
-    Zig.store (α := Vector (BitVec 8) 16) 1 i2 (#v[(1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8)] : Vector (BitVec 8) 16)
+    let _i3 ← Zig.store (α := Vector (BitVec 8) 16) 1 i2 (#v[(1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8), (1 : BitVec 8)] : Vector (BitVec 8) 16)
     match ← ((do
       let i5 ← pure (p0)
       let i6 ← pure (Zig.gt false i5 (16 : BitVec 64))
@@ -118,8 +118,8 @@ def fillSum (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
     | .br4 v4 => (do
       let i10 ← pure (i2)
       let _i11 ← Zig.callM (libc_ref_memset i10 p1 v4)
-      modify (fun s => { s with sum := (0 : BitVec 32) })
-      modify (fun s => { s with local14 := (0 : BitVec 64) })
+      let _i13 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+      let _i15 ← modify (fun s => { s with local14 := (0 : BitVec 64) })
       let i16 ← Zig.load (Vector (BitVec 8) 16) 1 i2
       match ← ((do
         Zig.loop (fillSum.loop18 i16) fillSum.again18) : Zig.MM fillSumLocals fillSumExit) with
@@ -158,7 +158,7 @@ def libc_ref_strlen.loop4 (p0 : Zig.Ptr) : Zig.MM libc_ref_strlenLocals libc_ref
     if i8 then (do
       let i10 ← pure ((← get).i)
       let i11 ← Zig.add false i10 (1 : BitVec 64)
-      modify (fun s => { s with i := i11 })
+      let _i12 ← modify (fun s => { s with i := i11 })
       pure .br5)
     else (do
       pure .br3)) : Zig.MM libc_ref_strlenLocals libc_ref_strlenExit) with
@@ -168,7 +168,7 @@ def libc_ref_strlen.loop4 (p0 : Zig.Ptr) : Zig.MM libc_ref_strlenLocals libc_ref
 
 def libc_ref_strlen (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (libc_ref_strlen.loop4 p0) libc_ref_strlen.again4) : Zig.MM libc_ref_strlenLocals libc_ref_strlenExit) with
     | .br3 => (do

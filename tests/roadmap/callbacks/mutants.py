@@ -38,11 +38,11 @@ MUTANTS = {
             {"elapsed_eq"}, {"elapsed_counter", "elapsed_not_repeatable"}),
         # The region write of `rep stosb` dropped.
         "region_write_dropped": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
-            [("def fill ", "    Zig.callM (Zig.Asm.writeRegion a7o0 ((a7o1).toNat) a7.2.2)\n", "")],
+            [("def fill ", "    let _i7 ← Zig.callM (Zig.Asm.writeRegion a7o0 ((a7o1).toNat) a7.2.2)\n", "")],
             {"fill_eq"}, {"fill_frame", "fill_zero"}),
         # The overlap guard of `rep movsb` dropped.
         "region_guard_dropped": ("AsmEnv/Gen.lean", "AsmEnv/Proofs.lean",
-            [("def copy ", "    Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]\n", "")],
+            [("def copy ", "    let _i9 ← Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]\n", "")],
             {"copy_eq"}, {"copy_frame", "copy_overlap"}),
         # A02 phase 5: the string block's operand size changed (`rep stosw` for `rep stosb`): the
         # footprint check still holds, the stored bytes do not.
@@ -114,7 +114,7 @@ MUTANTS = {
         # The `u8` `realloc` path: a moved buffer is not copied (`@memcpy` dropped).
         "sentinel-realloc-move-omits-copy": ("Interfaces/Sentinel.lean", "Interfaces/SentinelSpec.lean",
             [("def mem_Allocator_reallocAdvanced__anon_0df1ef68623e",
-              "                    Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)\n", "")],
+              "                    let _i116 ← Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)\n", "")],
             {"realloc_spec"}, set()),
         # The raw entry points (`Interfaces/Raw.lean`) under `RawSpec`: `rawFree` is called at
         # alignment 1 for a grant at alignment 4, outside the contract's precondition.
@@ -157,7 +157,7 @@ MUTANTS = {
         # the copy of an empty slice then holds no sentinel either.
         "kinds-copy-omits-sentinel": ("Interfaces/Kinds.lean", "Interfaces/KindsSpec.lean",
             [("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
-              "              Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", ""),
+              "              let _i51 ← Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)\n", ""),
              ("def mem_Allocator_dupeSentinel__anon_294b7c9823bd",
               "Zig.callMC (Zig.checkSentinelIndex i64.len i55 >>= fun _ => Zig.load (BitVec 8) 1 (i64.ptr.elem 1 i55))",
               "pure (0 : BitVec 8)")],

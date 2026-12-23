@@ -19,6 +19,7 @@ value), so the pointer operations are edits of the 0.17.1 export of `waiterPtrNu
 """
 import copy
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -184,9 +185,9 @@ def check(binary):
     checks += 2
     # A payload projection of `noreturn` is `unreach`: the body ends there, `.illegal`.
     gen = run_case(binary, waiter_ptr(payload_of_value), "waiterPtrNull")
-    assert "throw .illegal" in gen and "optPayload" not in gen, gen
+    assert re.search(r"throw \(\.site \w+ \d+ \.illegal\)", gen) and "optPayload" not in gen, gen
     gen = run_case(binary, reachable_capture(), "failedCode", prefix="capture.")
-    assert "throw .illegal" in gen and "unwrapPayload" not in gen, gen
+    assert re.search(r"throw \(\.site \w+ \d+ \.illegal\)", gen) and "unwrapPayload" not in gen, gen
     checks += 2
     # No `noreturn` value in memory.
     marker = "an access of a `noreturn` value in memory"

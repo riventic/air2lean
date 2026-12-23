@@ -305,22 +305,22 @@ def intToOptErrors.loop7 (i1 : Vector (Option (Zig.ErrName)) 2) : Zig.M intToOpt
         let i24 ← Zig.intCast false false 3 i23
         let i25 ← pure (Zig.shl v15 i24)
         let i26 ← pure (i14 ||| i25)
-        modify (fun s => { s with n := i26 })
+        let _i27 ← modify (fun s => { s with n := i26 })
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.M intToOptErrorsLocals intToOptErrorsExit) with
   | .br9 => (do
     let i30 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i30 })
+    let _i31 ← modify (fun s => { s with local4 := i30 })
     pure .rep7)
   | e => pure e
 
 def intToOptErrors (p0 : BitVec 32) : Zig.Result (BitVec 8) := do
   let e ← ((do
     let i1 ← (letI : Zig.Enc (Vector (Option (Zig.ErrName)) 2) := Zig.Enc.vectorWith 2 (Zig.optionalErrorCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain))); Zig.reprCast (Vector (Option (Zig.ErrName)) 2) (p0 : BitVec 32))
-    modify (fun s => { s with n := (0 : BitVec 8) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 8) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (intToOptErrors.loop7 i1) intToOptErrors.again7) : Zig.M intToOptErrorsLocals intToOptErrorsExit) with
     | .br6 => (do
@@ -410,22 +410,22 @@ def intToVoidUnions.loop7 (i1 : Vector (Except Zig.ErrName (Unit)) 2) : Zig.M in
         let i25 ← Zig.intCast false false 3 i24
         let i26 ← pure (Zig.shl v15 i25)
         let i27 ← pure (i14 ||| i26)
-        modify (fun s => { s with n := i27 })
+        let _i28 ← modify (fun s => { s with n := i27 })
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.M intToVoidUnionsLocals intToVoidUnionsExit) with
   | .br9 => (do
     let i31 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i31 })
+    let _i32 ← modify (fun s => { s with local4 := i31 })
     pure .rep7)
   | e => pure e
 
 def intToVoidUnions (p0 : BitVec 32) : Zig.Result (BitVec 8) := do
   let e ← ((do
     let i1 ← (letI : Zig.Enc (Vector (Except Zig.ErrName (Unit)) 2) := Zig.Enc.vectorWith 2 (Zig.errorUnionCodeEnc 16 errorTable (some (⟨#["A", "B"], by decide, by decide⟩ : Zig.ErrorDomain)) ((inferInstance : Zig.Enc (Unit)))); Zig.reprCast (Vector (Except Zig.ErrName (Unit)) 2) (p0 : BitVec 32))
-    modify (fun s => { s with n := (0 : BitVec 8) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 8) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (intToVoidUnions.loop7 i1) intToVoidUnions.again7) : Zig.M intToVoidUnionsLocals intToVoidUnionsExit) with
     | .br6 => (do

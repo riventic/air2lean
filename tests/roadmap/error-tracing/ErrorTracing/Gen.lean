@@ -36,7 +36,7 @@ def lang_returnError (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.optPayload p0
     let i2 ← pure i1
-    Zig.loadDiscardBytes 8 8 i2
+    let _i3 ← Zig.loadDiscardBytes 8 8 i2
     let i4 ← Zig.optPayload p0
     match ← ((do
       let i6 ← pure i4
@@ -53,7 +53,7 @@ def lang_returnError (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
         let i17 ← Zig.load (BitVec 64) 8 i16
         let i18 ← Zig.load (Zig.Slice) 8 i15
         let i19 ← Zig.callM (Zig.checkIndex i18.len i17) >>= fun _ => Zig.callM (Zig.ptrProject i18.ptr (·.elem 8 i17))
-        Zig.storeUndef (BitVec 64) 8 i19
+        let _i20 ← Zig.storeUndef (BitVec 64) 8 i19
         pure .br5)
       else (do
         pure .br5)) : Zig.MM lang_returnErrorLocals lang_returnErrorExit) with
@@ -61,7 +61,7 @@ def lang_returnError (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
       let i23 ← pure i4
       let i24 ← Zig.load (BitVec 64) 8 i23
       let i25 ← Zig.add false i24 (1 : BitVec 64) (safe := false)
-      Zig.store (α := BitVec 64) 8 i23 i25
+      let _i26 ← Zig.store (α := BitVec 64) 8 i23 i25
       pure .ret)
     | e => pure e) : Zig.MM lang_returnErrorLocals lang_returnErrorExit).run' (default : lang_returnErrorLocals)
   match e with
@@ -85,7 +85,7 @@ def error_tracing_bigRet (p0 : BitVec 64) (p1 : Option (Zig.Ptr)) : Zig.MemM (Ex
   let e ← ((do
     let i2 ← Zig.optPayload p1
     let i3 ← pure i2
-    Zig.loadDiscardBytes 8 8 i3
+    let _i4 ← Zig.loadDiscardBytes 8 8 i3
     match ← ((do
       let i6 ← pure (p0 == (0 : BitVec 64))
       if i6 then (do
@@ -106,17 +106,17 @@ def error_tracing_bigRet (p0 : BitVec 64) (p1 : Option (Zig.Ptr)) : Zig.MemM (Ex
         let i18 ← Zig.errSetOk (error_tracing_Big) 8 i17
         let i19 ← pure i18
         let i20 ← pure i19
-        Zig.store (α := BitVec 64) 8 i20 p0
+        let _i21 ← Zig.store (α := BitVec 64) 8 i20 p0
         let i22 ← Zig.callM (Zig.ptrProject i19 (·.elem 8 (1 : BitVec 64)))
-        Zig.store (α := BitVec 64) 8 i22 p0
+        let _i23 ← Zig.store (α := BitVec 64) 8 i22 p0
         let i24 ← Zig.callM (Zig.ptrProject i19 (·.elem 8 (2 : BitVec 64)))
-        Zig.store (α := BitVec 64) 8 i24 p0
+        let _i25 ← Zig.store (α := BitVec 64) 8 i24 p0
         let i26 ← Zig.callM (Zig.ptrProject i19 (·.elem 8 (3 : BitVec 64)))
-        Zig.store (α := BitVec 64) 8 i26 p0
+        let _i27 ← Zig.store (α := BitVec 64) 8 i26 p0
         let i28 ← Zig.callM (Zig.ptrProject i19 (·.elem 8 (4 : BitVec 64)))
-        Zig.store (α := BitVec 64) 8 i28 p0
+        let _i29 ← Zig.store (α := BitVec 64) 8 i28 p0
         let i30 ← Zig.callM (Zig.ptrProject i19 (·.elem 8 (5 : BitVec 64)))
-        Zig.store (α := BitVec 64) 8 i30 p0
+        let _i31 ← Zig.store (α := BitVec 64) 8 i30 p0
         let i32 ← (!·) <$> Zig.finiteErrIsErrAt (⟨#["Bad", "Worse"], by decide, by decide⟩ : Zig.ErrorDomain) (error_tracing_Big) 8 i17
         match ← ((do
           if i32 then (do
@@ -150,7 +150,7 @@ def error_tracing_pass (p0 : BitVec 64) (p1 : Option (Zig.Ptr)) : Zig.MemM (Exce
   let e ← ((do
     let i2 ← Zig.optPayload p1
     let i3 ← pure i2
-    Zig.loadDiscardBytes 8 8 i3
+    let _i4 ← Zig.loadDiscardBytes 8 8 i3
     let i5 ← Zig.callM (error_tracing_bigRet p0 p1)
     match i5 with
     | .error _ => (do
@@ -168,7 +168,7 @@ def error_tracing_pass (p0 : BitVec 64) (p1 : Option (Zig.Ptr)) : Zig.MemM (Exce
       | e => pure e)
     | .ok v6 => (do
       let i16 ← pure (← get).local16
-      Zig.store (α := error_tracing_Big) 8 i16 v6
+      let _i17 ← Zig.store (α := error_tracing_Big) 8 i16 v6
       let i18 ← pure (i16)
       let i19 ← pure i18
       let i20 ← Zig.callM (Zig.load (BitVec 64) 8 (i19.elem 8 (5 : BitVec 64)))
@@ -202,7 +202,7 @@ def error_tracing_traceIndex (p0 : Option (Zig.Ptr)) : Zig.MemM (BitVec 64) := d
   let e ← ((do
     let i1 ← Zig.optPayload p0
     let i2 ← pure i1
-    Zig.loadDiscardBytes 8 8 i2
+    let _i3 ← Zig.loadDiscardBytes 8 8 i2
     match ← ((do
       let i5 ← pure ((p0).isSome)
       if i5 then (do
@@ -239,9 +239,9 @@ def error_tracing_handledTwice (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let i2 ← pure (← get).local2
     let i3 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
     let i4 ← pure (⟨i1, (32 : BitVec 64)⟩ : Zig.Slice)
-    Zig.store (α := Zig.Slice) 8 i3 i4
+    let _i5 ← Zig.store (α := Zig.Slice) 8 i3 i4
     let i6 ← pure i2
-    Zig.store (α := BitVec 64) 8 i6 (0 : BitVec 64)
+    let _i7 ← Zig.store (α := BitVec 64) 8 i6 (0 : BitVec 64)
     let i8 ← pure i2
     let i9 ← Zig.load (BitVec 64) 8 i8
     match ← ((do
@@ -254,9 +254,9 @@ def error_tracing_handledTwice (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
       else (do
         let _i17 ← Zig.callR (Zig.unwrapErr i12)
         let i18 ← pure i2
-        Zig.loadDiscardBytes 8 8 i18
+        let _i19 ← Zig.loadDiscardBytes 8 8 i18
         let i20 ← pure i2
-        Zig.store (α := BitVec 64) 8 i20 i9
+        let _i21 ← Zig.store (α := BitVec 64) 8 i20 i9
         pure (.br10 (7 : BitVec 64)))) : Zig.MM error_tracing_handledTwiceLocals error_tracing_handledTwiceExit) with
     | .br10 v10 => (do
       let i23 ← pure (some i2)
@@ -271,9 +271,9 @@ def error_tracing_handledTwice (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
         else (do
           let _i32 ← Zig.callR (Zig.unwrapErr i27)
           let i33 ← pure i2
-          Zig.loadDiscardBytes 8 8 i33
+          let _i34 ← Zig.loadDiscardBytes 8 8 i33
           let i35 ← pure i2
-          Zig.store (α := BitVec 64) 8 i35 i9
+          let _i36 ← Zig.store (α := BitVec 64) 8 i35 i9
           pure (.br25 (9 : BitVec 64)))) : Zig.MM error_tracing_handledTwiceLocals error_tracing_handledTwiceExit) with
       | .br25 v25 => (do
         let i38 ← Zig.add false v10 v25
@@ -313,9 +313,9 @@ def error_tracing_traced (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let i2 ← pure (← get).local2
     let i3 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
     let i4 ← pure (⟨i1, (32 : BitVec 64)⟩ : Zig.Slice)
-    Zig.store (α := Zig.Slice) 8 i3 i4
+    let _i5 ← Zig.store (α := Zig.Slice) 8 i3 i4
     let i6 ← pure i2
-    Zig.store (α := BitVec 64) 8 i6 (0 : BitVec 64)
+    let _i7 ← Zig.store (α := BitVec 64) 8 i6 (0 : BitVec 64)
     let i8 ← pure i2
     let i9 ← Zig.load (BitVec 64) 8 i8
     let i10 ← pure (some i2)
@@ -327,7 +327,7 @@ def error_tracing_traced (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
     else (do
       let _i16 ← Zig.callR (Zig.unwrapErr i11)
       let i17 ← pure i2
-      Zig.loadDiscardBytes 8 8 i17
+      let _i18 ← Zig.loadDiscardBytes 8 8 i17
       let i19 ← Zig.callR (Zig.unwrapErr i11)
       match ← ((do
         let i21 ← pure (i19 == "Bad")
@@ -341,7 +341,7 @@ def error_tracing_traced (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
         let i27 ← pure (i26)
         let i28 ← Zig.add false v20 i27
         let i29 ← pure i2
-        Zig.store (α := BitVec 64) 8 i29 i9
+        let _i30 ← Zig.store (α := BitVec 64) 8 i29 i9
         pure (.ret i28))
       | e => pure e)) : Zig.MM error_tracing_tracedLocals error_tracing_tracedExit).run' { (default : error_tracing_tracedLocals) with local1 := s1, local2 := s2 }
   Zig.free s2

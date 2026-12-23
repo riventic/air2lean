@@ -122,8 +122,8 @@ inductive eqFloatExit where
 
 def eqFloat (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with f := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with f := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let _i7 ← pure ((0 : BitVec 8))
     let _i8 ← pure ((0 : BitVec 8))
     let i9 ← pure ((← get).local1)
@@ -159,8 +159,8 @@ inductive eqNanExit where
 def eqNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i3 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local1 := { s.local1 with f := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with f := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let _i8 ← pure ((0 : BitVec 8))
     let _i9 ← pure ((0 : BitVec 8))
     let i10 ← pure ((← get).local1)
@@ -182,11 +182,11 @@ inductive eqUnionNegNanExit where
 def eqUnionNegNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i1 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (i1) (s.local2).u) } })
-    modify (fun s => { s with local2 := { s.local2 with a := (1 : BitVec 8) } })
+    let _i5 ← modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (i1) (s.local2).u) } })
+    let _i8 ← modify (fun s => { s with local2 := { s.local2 with a := (1 : BitVec 8) } })
     let i13 ← pure (Zig.Float.neg i1)
-    modify (fun s => { s with local10 := { s.local10 with u := (U.set_h (i13) (s.local10).u) } })
-    modify (fun s => { s with local10 := { s.local10 with a := (1 : BitVec 8) } })
+    let _i14 ← modify (fun s => { s with local10 := { s.local10 with u := (U.set_h (i13) (s.local10).u) } })
+    let _i17 ← modify (fun s => { s with local10 := { s.local10 with a := (1 : BitVec 8) } })
     let i19 ← pure ((← get).local2)
     let i20 ← pure ((← get).local10)
     let i21 ← Zig.Packed.eq? i19 i20
@@ -205,8 +205,8 @@ inductive eqUnionViewsExit where
 
 def eqUnionViews (p0 : BitVec 32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with u := (U.set_i (p0) (s.local1).u) } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with u := (U.set_i (p0) (s.local1).u) } })
+    let _i7 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let _i9 ← pure ((0 : BitVec 8))
     let _i10 ← pure ((0 : BitVec 8))
     let i11 ← pure ((← get).local1)
@@ -227,11 +227,11 @@ inductive eqZerosExit where
 
 def eqZeros (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with f := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with f := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let i9 ← pure (Zig.Float.neg p0)
-    modify (fun s => { s with local7 := { s.local7 with f := i9 } })
-    modify (fun s => { s with local7 := { s.local7 with a := (1 : BitVec 8) } })
+    let _i10 ← modify (fun s => { s with local7 := { s.local7 with f := i9 } })
+    let _i12 ← modify (fun s => { s with local7 := { s.local7 with a := (1 : BitVec 8) } })
     let i14 ← pure ((← get).local1)
     let i15 ← pure ((← get).local7)
     let i16 ← Zig.Packed.eq? i14 i15
@@ -251,8 +251,8 @@ inductive neNanExit where
 def neNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i3 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local1 := { s.local1 with f := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with f := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let _i8 ← pure ((0 : BitVec 8))
     let _i9 ← pure ((0 : BitVec 8))
     let i10 ← pure ((← get).local1)

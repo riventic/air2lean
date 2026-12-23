@@ -2,7 +2,6 @@ import Interfaces.Scalars
 import ZigLean.Mem.WidthLemmas
 import ZigLean.Sep.Alloc.SentinelBuf
 import ZigLean.Sep.Alloc.Region
-import ZigLean.Sep.Core.WitnessStart
 import ZigLean.ReprCast
 import ZigLean.Sep.Iface.Dispatch
 import ZigLean.Sep.Fsym.Auto
@@ -30,8 +29,8 @@ import ZigLean.Sep.Mem.Slice
 They are instances of the generic statements and theorems of `ZigLean/Sep/Alloc/SentinelBuf.lean`,
 exactly as `KindsSpec`'s: each supplies the walk of its own copy of the generated code (`fsym`),
 from the contract `CAllocSpec` of the environment's allocator alone. They are `CTriple`s (partial
-correctness, no panic). For `P` and `N` the walk leaves one goal that `fsym` does not close: that
-the stored sentinel decodes to itself (engine ledger row `packed-open-enum-lawful-enc`).
+correctness, no panic). That a stored sentinel or item of `P` or `N` decodes to itself is its
+`LawfulEnc`, which `fsym` derives from the integer it is stored as (`bitsLawfulEnc?`).
 -/
 
 namespace Interfaces.ScalarsSpec
@@ -150,8 +149,7 @@ theorem makePack_spec (n : BitVec 64) (hn : n.toNat + 1 < 2 ^ 64)
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (Buf_scalars_Pack_make ⟨ctx, vtp⟩ n)
       (fun r => I.own ⋆ (made I φ 2 4 (Enc.encode packZ) n r ⋆ vtR vtp fns.toList) ⋆
         plain) := by
-  fsym [CAllocSpec.alloc h] <;>
-    exact Zig.Witness.result_eq _ (by decide +kernel)
+  fsym [CAllocSpec.alloc h]
 
 /-- **`append`** of an item for every allocator. -/
 theorem appendPack_grant (s : Slice) (c : P) (bs : Array Byte)
@@ -163,8 +161,7 @@ theorem appendPack_grant (s : Slice) (c : P) (bs : Array Byte)
       (fun r => I.own ⋆ (appended I φ 2 4 (Enc.encode packZ) (Enc.encode c) s.ptr bs
         s.len.toNat r ⋆ vtR vtp fns.toList) ⋆ plain) :=
   append_grant (by fsym_arith) (by fsym_arith) hlen (by
-    fsym [reallocPack_spec ctx vtp fns I e φ (h := h)] <;>
-      exact Zig.Witness.result_eq _ (by decide +kernel))
+    fsym [reallocPack_spec ctx vtp fns I e φ (h := h)])
 
 /-- **`resize`** for every allocator. -/
 theorem resizePack_grant (s : Slice) (n : BitVec 64) (bs : Array Byte)
@@ -175,8 +172,7 @@ theorem resizePack_grant (s : Slice) (n : BitVec 64) (bs : Array Byte)
       (fun r => I.own ⋆ (resized I φ 2 4 (Enc.encode packZ) s.ptr bs s.len.toNat n r ⋆
         vtR vtp fns.toList) ⋆ plain) :=
   resize_grant (by fsym_arith) hlen (by
-    fsym [reallocPack_spec ctx vtp fns I e φ (h := h)] <;>
-      exact Zig.Witness.result_eq _ (by decide +kernel))
+    fsym [reallocPack_spec ctx vtp fns I e φ (h := h)])
 
 /-- **`release`** (`free` of the sentinel slice) for every allocator. -/
 theorem releasePack_spec (s : Slice) (bs : Array Byte) (hlen : (s.len.toNat + 1) * 4 = bs.size)
@@ -218,8 +214,7 @@ theorem makeOpen_spec (n : BitVec 64) (hn : n.toNat + 1 < 2 ^ 64)
     CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) (Buf_scalars_Open_make ⟨ctx, vtp⟩ n)
       (fun r => I.own ⋆ (made I φ 1 2 (Enc.encode openZ) n r ⋆ vtR vtp fns.toList) ⋆
         plain) := by
-  fsym [CAllocSpec.alloc h] <;>
-    exact Zig.Witness.result_eq _ (by decide +kernel)
+  fsym [CAllocSpec.alloc h]
 
 /-- **`append`** of an item for every allocator. -/
 theorem appendOpen_grant (s : Slice) (c : N) (bs : Array Byte)
@@ -231,8 +226,7 @@ theorem appendOpen_grant (s : Slice) (c : N) (bs : Array Byte)
       (fun r => I.own ⋆ (appended I φ 1 2 (Enc.encode openZ) (Enc.encode c) s.ptr bs
         s.len.toNat r ⋆ vtR vtp fns.toList) ⋆ plain) :=
   append_grant (by fsym_arith) (by fsym_arith) hlen (by
-    fsym [reallocOpen_spec ctx vtp fns I e φ (h := h)] <;>
-      exact Zig.Witness.result_eq _ (by decide +kernel))
+    fsym [reallocOpen_spec ctx vtp fns I e φ (h := h)])
 
 /-- **`resize`** for every allocator. -/
 theorem resizeOpen_grant (s : Slice) (n : BitVec 64) (bs : Array Byte)
@@ -243,8 +237,7 @@ theorem resizeOpen_grant (s : Slice) (n : BitVec 64) (bs : Array Byte)
       (fun r => I.own ⋆ (resized I φ 1 2 (Enc.encode openZ) s.ptr bs s.len.toNat n r ⋆
         vtR vtp fns.toList) ⋆ plain) :=
   resize_grant (by fsym_arith) hlen (by
-    fsym [reallocOpen_spec ctx vtp fns I e φ (h := h)] <;>
-      exact Zig.Witness.result_eq _ (by decide +kernel))
+    fsym [reallocOpen_spec ctx vtp fns I e φ (h := h)])
 
 /-- **`release`** (`free` of the sentinel slice) for every allocator. -/
 theorem releaseOpen_spec (s : Slice) (bs : Array Byte) (hlen : (s.len.toNat + 1) * 2 = bs.size)

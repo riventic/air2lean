@@ -1,5 +1,6 @@
 import ZigLean.Sep.Fsym.AutoAll
 import Proofs.Basic.Gen
+import Proofs.Slices.Gen
 import Proofs.Pointers.Gen
 
 /-!
@@ -56,7 +57,7 @@ example : FTotalTriple emp
     (fun _ => emp) := by
   set_option fsym.report true in fsym
 
--- a unit command: the translator does not name it (yet), so no instruction, also not the
+-- a unit command without a generated name (hand-written): no instruction, also not the
 -- generated name of a later command (`i9`).
 #guard_msgs (drop error) in
 example (v : BitVec 32) : FTotalTriple emp
@@ -105,10 +106,29 @@ example (p : Ptr) (delta : BitVec 32) (old : BitVec 64) :
       (fun _ => up (pts p 8 (old + delta.setWidth 64))) := by
   set_option fsym.report true in fsym
 
+-- `setOpt` without ownership of `p`: its store (`_i2`), a unit command.
+#guard_msgs (drop error) in
+example (p : Ptr) (v : Option (BitVec 32)) :
+    FTotalTriple emp (Pointers.setOpt p v) (fun _ => emp) := by
+  set_option fsym.report true in fsym
+
 -- `same` without provenance facts: its pointer comparison (`i2`, a `callM`).
 #guard_msgs (drop error) in
 example (p q : Ptr) :
     FTotalTriple emp (Pointers.same p q) (fun r => ⟪r = decide (p.off = q.off)⟫ ⋆ emp) := by
+  set_option fsym.report true in fsym
+
+-- `factorial` without the bound of its index: the reachable panic of the bounds check, which
+-- ends its branch (`Zig.Error.site`).
+#guard_msgs (drop error) in
+example (n : BitVec 64) :
+    FTotalTriple emp (StateT.lift (Slices.factorial n) : MemM _) (fun _ => emp) := by
+  set_option fsym.report true in fsym
+
+-- `sum` without an invariant: its loop, which ends its block (`sum.loop7`).
+#guard_msgs (drop error) in
+example (xs : Array (BitVec 32)) :
+    FTotalTriple emp (StateT.lift (Basic.sum xs) : MemM _) (fun _ => emp) := by
   set_option fsym.report true in fsym
 
 end ResidualSites

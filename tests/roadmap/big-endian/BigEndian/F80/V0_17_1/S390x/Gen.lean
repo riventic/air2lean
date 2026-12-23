@@ -66,7 +66,7 @@ def arrayItem (p0 : BitVec 80) : Zig.MemM (BitVec 80) := do
     let i1 ← pure (← get).a
     let i2 ← pure ((Zig.Float.ofBits p0) : Zig.F80)
     let i3 ← pure (#v[(Zig.Float.ofBits (302222231531620438900736 : BitVec 80) : Zig.F80), i2, (Zig.Float.ofBits (906705893926017949499392 : BitVec 80) : Zig.F80)] : Vector (Zig.F80) 3)
-    (letI : Zig.Enc (Vector (Zig.F80) 3) := Zig.Enc.vectorWith 3 (Zig.floatEncOf .big .f80 (some 8) [8, 2]); Zig.store (α := Vector (Zig.F80) 3) 8 i1 i3)
+    let _i4 ← (letI : Zig.Enc (Vector (Zig.F80) 3) := Zig.Enc.vectorWith 3 (Zig.floatEncOf .big .f80 (some 8) [8, 2]); Zig.store (α := Vector (Zig.F80) 3) 8 i1 i3)
     let i5 ← pure (i1)
     let i6 ← Zig.callM (arrayAt i5)
     pure (.ret i6)) : Zig.MM arrayItemLocals arrayItemExit).run' { (default : arrayItemLocals) with a := s1 }
@@ -87,7 +87,7 @@ def f80Bytes (p0 : Zig.F80) : Zig.MemM (Vector (BitVec 8) 10) := do
   let s1 ← Zig.allocStack 16 8
   let e ← ((do
     let i1 ← pure (← get).v
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.store (α := Zig.F80) 8 i1 p0)
+    let _i2 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.store (α := Zig.F80) 8 i1 p0)
     let i3 ← pure (i1)
     let i4 ← Zig.load (Vector (BitVec 8) 10) 1 i3
     pure (.ret i4)) : Zig.MM f80BytesLocals f80BytesExit).run' { (default : f80BytesLocals) with v := s1 }
@@ -108,9 +108,9 @@ def f80FromBytes (p0 : Vector (BitVec 8) 10) : Zig.MemM (BitVec 80) := do
   let s1 ← Zig.allocStack 16 8
   let e ← ((do
     let i1 ← pure (← get).v
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.store (α := Zig.F80) 8 i1 (Zig.Float.ofBits (0 : BitVec 80) : Zig.F80))
+    let _i2 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.store (α := Zig.F80) 8 i1 (Zig.Float.ofBits (0 : BitVec 80) : Zig.F80))
     let i3 ← pure (i1)
-    Zig.store (α := Vector (BitVec 8) 10) 1 i3 p0
+    let _i4 ← Zig.store (α := Vector (BitVec 8) 10) 1 i3 p0
     let i5 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .big .f80 (some 8) [8, 2]; Zig.load (Zig.F80) 8 i1)
     let i6 ← Zig.Float.toBits? i5
     pure (.ret i6)) : Zig.MM f80FromBytesLocals f80FromBytesExit).run' { (default : f80FromBytesLocals) with v := s1 }
@@ -130,7 +130,7 @@ inductive f80OfBitsExit where
 def f80OfBits (p0 : BitVec 80) : Zig.Result (Zig.F80) := do
   let e ← ((do
     let i2 ← pure ((Zig.Float.ofBits p0) : Zig.F80)
-    modify (fun s => { s with v := i2 })
+    let _i3 ← modify (fun s => { s with v := i2 })
     let i5 ← pure ((← get).v)
     pure (.ret i5)) : Zig.M f80OfBitsLocals f80OfBitsExit).run' (default : f80OfBitsLocals)
   match e with
@@ -203,7 +203,7 @@ def optional (p0 : BitVec 80) (p1 : Bool) : Zig.MemM (BitVec 80) := do
         pure (.br3 none))) : Zig.MM optionalLocals optionalExit) with
     | .br3 v3 => (do
       let i9 ← pure (#v[(some (Zig.Float.ofBits (302261430862777071697920 : BitVec 80) : Zig.F80)), v3] : Vector (Option (Zig.F80)) 2)
-      (letI : Zig.Enc (Vector (Option (Zig.F80)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2])); Zig.store (α := Vector (Option (Zig.F80)) 2) 8 i2 i9)
+      let _i10 ← (letI : Zig.Enc (Vector (Option (Zig.F80)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionWith (Zig.floatEncOf .big .f80 (some 8) [8, 2])); Zig.store (α := Vector (Option (Zig.F80)) 2) 8 i2 i9)
       let i11 ← pure (i2)
       let i12 ← Zig.callM (optionalAt i11)
       pure (.ret i12))
@@ -252,7 +252,7 @@ def structField (p0 : BitVec 8) (p1 : BitVec 80) : Zig.MemM (BitVec 80) := do
     let i3 ← pure ((Zig.Float.ofBits p1) : Zig.F80)
     let i4 ← pure { a := p0, f := i3 : SA }
     let i5 ← pure (#v[({ a := (1 : BitVec 8), f := (Zig.Float.ofBits (302240678275694148452352 : BitVec 80) : Zig.F80) } : SA), i4] : Vector (SA) 2)
-    Zig.store (α := Vector (SA) 2) 8 i2 i5
+    let _i6 ← Zig.store (α := Vector (SA) 2) 8 i2 i5
     let i7 ← pure (i2)
     let i8 ← Zig.callM (structAt i7)
     pure (.ret i8)) : Zig.MM structFieldLocals structFieldExit).run' { (default : structFieldLocals) with s := s2 }

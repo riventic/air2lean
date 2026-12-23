@@ -22,13 +22,13 @@ def middle (p0 : Zig.F80) : Zig.MemM (Zig.F80) := do
   let e ← ((do
     let i1 ← pure (← get).v
     let i2 ← pure i1
-    Zig.storeLane (α := Zig.F80) 30 32 0 i2 (Zig.Float.ofBits (302226843217638866288640 : BitVec 80) : Zig.F80)
+    let _i3 ← Zig.storeLane (α := Zig.F80) 30 32 0 i2 (Zig.Float.ofBits (302226843217638866288640 : BitVec 80) : Zig.F80)
     let i4 ← pure i1
-    Zig.storeLane (α := Zig.F80) 30 32 80 i4 (Zig.Float.ofBits (302242984118703362146304 : BitVec 80) : Zig.F80)
+    let _i5 ← Zig.storeLane (α := Zig.F80) 30 32 80 i4 (Zig.Float.ofBits (302242984118703362146304 : BitVec 80) : Zig.F80)
     let i6 ← pure i1
-    Zig.storeLane (α := Zig.F80) 30 32 160 i6 (Zig.Float.ofBits (302247595804721789534208 : BitVec 80) : Zig.F80)
+    let _i7 ← Zig.storeLane (α := Zig.F80) 30 32 160 i6 (Zig.Float.ofBits (302247595804721789534208 : BitVec 80) : Zig.F80)
     let i8 ← pure i1
-    Zig.storeLane (α := Zig.F80) 30 32 80 i8 p0
+    let _i9 ← Zig.storeLane (α := Zig.F80) 30 32 80 i8 p0
     let i10 ← Zig.load (Zig.Vec (Zig.F80) 3) 32 i1
     let i11 ← Zig.callR (Zig.vindex i10.lanes (0 : BitVec 64))
     let i12 ← Zig.loadLane (Zig.F80) 30 32 80 i8
@@ -55,8 +55,8 @@ def swap (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i2 ← pure p0
     let i3 ← Zig.loadLane (Zig.F80) 20 32 0 i1
     let i4 ← Zig.loadLane (Zig.F80) 20 32 80 i2
-    Zig.storeLane (α := Zig.F80) 20 32 0 i1 i4
-    Zig.storeLane (α := Zig.F80) 20 32 80 i2 i3
+    let _i5 ← Zig.storeLane (α := Zig.F80) 20 32 0 i1 i4
+    let _i6 ← Zig.storeLane (α := Zig.F80) 20 32 80 i2 i3
     pure .ret) : Zig.MM swapLocals swapExit).run' (default : swapLocals)
   match e with
   | .ret => pure ()

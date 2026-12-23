@@ -50,10 +50,10 @@ inductive add256Exit where
 
 def add256 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with r0 := (0#64) })
-    modify (fun s => { s with r1 := (0#64) })
-    modify (fun s => { s with r2 := (0#64) })
-    modify (fun s => { s with r3 := (0#64) })
+    let _i4 ← modify (fun s => { s with r0 := (0#64) })
+    let _i6 ← modify (fun s => { s with r1 := (0#64) })
+    let _i8 ← modify (fun s => { s with r2 := (0#64) })
+    let _i10 ← modify (fun s => { s with r3 := (0#64) })
     let i11 ← Zig.callM (Zig.load (BitVec 64) 8 (p1.elem 8 (0 : BitVec 64)))
     let i12 ← Zig.callM (Zig.load (BitVec 64) 8 (p1.elem 8 (1 : BitVec 64)))
     let i13 ← Zig.callM (Zig.load (BitVec 64) 8 (p1.elem 8 (2 : BitVec 64)))
@@ -64,22 +64,22 @@ def add256 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.MemM (BitVec 64) :
     let i18 ← Zig.callM (Zig.load (BitVec 64) 8 (p2.elem 8 (3 : BitVec 64)))
     let a19 := airIsa_1378607901 i11 i12 i13 i14 i15 i16 i17 i18
     let i19 ← pure a19.1
-    modify (fun s => { s with r0 := a19.2.1 })
-    modify (fun s => { s with r1 := a19.2.2.1 })
-    modify (fun s => { s with r2 := a19.2.2.2.1 })
-    modify (fun s => { s with r3 := a19.2.2.2.2 })
+    let _i19 ← modify (fun s => { s with r0 := a19.2.1 })
+    let _i19 ← modify (fun s => { s with r1 := a19.2.2.1 })
+    let _i19 ← modify (fun s => { s with r2 := a19.2.2.2.1 })
+    let _i19 ← modify (fun s => { s with r3 := a19.2.2.2.2 })
     let i20 ← pure p0
     let i21 ← pure ((← get).r0)
-    Zig.store (α := BitVec 64) 8 i20 i21
+    let _i22 ← Zig.store (α := BitVec 64) 8 i20 i21
     let i23 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 (1 : BitVec 64)))
     let i24 ← pure ((← get).r1)
-    Zig.store (α := BitVec 64) 8 i23 i24
+    let _i25 ← Zig.store (α := BitVec 64) 8 i23 i24
     let i26 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 (2 : BitVec 64)))
     let i27 ← pure ((← get).r2)
-    Zig.store (α := BitVec 64) 8 i26 i27
+    let _i28 ← Zig.store (α := BitVec 64) 8 i26 i27
     let i29 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 (3 : BitVec 64)))
     let i30 ← pure ((← get).r3)
-    Zig.store (α := BitVec 64) 8 i29 i30
+    let _i31 ← Zig.store (α := BitVec 64) 8 i29 i30
     pure (.ret i19)) : Zig.MM add256Locals add256Exit).run' (default : add256Locals)
   match e with
   | .ret v => pure v

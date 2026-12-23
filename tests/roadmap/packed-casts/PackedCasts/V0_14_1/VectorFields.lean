@@ -55,7 +55,7 @@ inductive laneSumExit where
 def laneSum (p0 : BitVec 16) : Zig.MemM (BitVec 4) := do
   let e ← ((do
     let i1 ← Zig.Packed.ofBits? (α := VF) p0
-    Zig.store (α := VF) 2 (⟨some 0, 0⟩ : Zig.Ptr) i1
+    let _i2 ← Zig.store (α := VF) 2 (⟨some 0, 0⟩ : Zig.Ptr) i1
     let i3 ← Zig.load (VF) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     let i4 ← pure ((i3).v)
     let i5 ← Zig.callR (Zig.vindex i4.lanes (0 : BitVec 64))
@@ -79,17 +79,17 @@ inductive setVectorExit where
 def setVector (p0 : BitVec 4) (p1 : BitVec 4) (p2 : BitVec 4) : Zig.MemM (BitVec 16) := do
   let s4 ← Zig.allocStack 2 2
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 2 2 0 (⟨some 0, 0⟩ : Zig.Ptr) (10 : BitVec 4)
+    let _i3 ← Zig.storeBits (α := BitVec 4) 2 2 0 (⟨some 0, 0⟩ : Zig.Ptr) (10 : BitVec 4)
     let i4 ← pure (← get).local4
     let i5 ← pure i4
-    Zig.storeLane (α := BitVec 4) 2 2 0 i5 p0
+    let _i6 ← Zig.storeLane (α := BitVec 4) 2 2 0 i5 p0
     let i7 ← pure i4
-    Zig.storeLane (α := BitVec 4) 2 2 4 i7 p1
+    let _i8 ← Zig.storeLane (α := BitVec 4) 2 2 4 i7 p1
     let i9 ← pure i4
-    Zig.storeLane (α := BitVec 4) 2 2 8 i9 p2
+    let _i10 ← Zig.storeLane (α := BitVec 4) 2 2 8 i9 p2
     let i11 ← pure (i4)
     let i12 ← Zig.load (Zig.Vec (BitVec 4) 3) 2 i11
-    Zig.storeBits (α := Zig.Vec (BitVec 4) 3) 2 2 4 (⟨some 0, 0⟩ : Zig.Ptr) i12
+    let _i13 ← Zig.storeBits (α := Zig.Vec (BitVec 4) 3) 2 2 4 (⟨some 0, 0⟩ : Zig.Ptr) i12
     let i14 ← Zig.load (VF) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     let i15 ← pure (Zig.Packed.toBits i14)
     pure (.ret i15)) : Zig.MM setVectorLocals setVectorExit).run' { (default : setVectorLocals) with local4 := s4 }

@@ -98,20 +98,20 @@ def sumDigits.loop7 (p0 : Array (BitVec 8)) (i5 : BitVec 64) : Zig.M sumDigitsLo
       | .ok v17 => (do
         let i21 ← Zig.intCast false false 32 v17 (safe := false)
         let i22 ← Zig.add false i15 i21
-        modify (fun s => { s with total := i22 })
+        let _i23 ← modify (fun s => { s with total := i22 })
         pure .br9))
     else (do
       pure .br6)) : Zig.M sumDigitsLocals sumDigitsExit) with
   | .br9 => (do
     let i26 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local3 := i26 })
+    let _i27 ← modify (fun s => { s with local3 := i26 })
     pure .rep7)
   | e => pure e
 
 def sumDigits (p0 : Array (BitVec 8)) : Zig.Result (Except Zig.ErrName (BitVec 32)) := do
   let e ← ((do
-    modify (fun s => { s with total := (0 : BitVec 32) })
-    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with total := (0 : BitVec 32) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
     let i5 ← pure (Zig.len p0)
     match ← ((do
       Zig.loop (sumDigits.loop7 p0 i5) sumDigits.again7) : Zig.M sumDigitsLocals sumDigitsExit) with

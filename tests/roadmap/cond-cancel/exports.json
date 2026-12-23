@@ -1,0 +1,23 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "cond_cancel.zig",
+      "filter": "cond_cancel.,Io.Mutex.,Io.Condition.,Io.Timeout.,Io.Clock.,Io.Timestamp.,Io.Duration.,debug.assert",
+      "closure": [
+        "cond_cancel.*"
+      ],
+      "versions": [
+        "0.17.1",
+        "0.16.0"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}

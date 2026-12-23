@@ -56,7 +56,7 @@ inductive readvRawExit where
 
 def readvRaw (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p1 })
     let i6 ← pure (((← get).local2).ptr)
     let i8 ← pure (((← get).local2).len)
     let i9 ← Zig.callM (air2lean_model_0 p0 i6 i8)
@@ -75,7 +75,7 @@ inductive writevRawExit where
 
 def writevRaw (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p1 })
     let i6 ← pure (((← get).local2).ptr)
     let i8 ← pure (((← get).local2).len)
     let i9 ← Zig.callM (air2lean_model_1 p0 i6 i8)

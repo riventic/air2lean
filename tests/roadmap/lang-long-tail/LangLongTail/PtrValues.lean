@@ -87,7 +87,7 @@ inductive addrOfOptUnionExit where
 
 def addrOfOptUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (OptWord.set_int (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (OptWord.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (OptWord.get_ptr (← get).local1)))
     let i7 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.optPtrAddr i6)))
     pure (.ret i7)) : Zig.MM addrOfOptUnionLocals addrOfOptUnionExit).run' (default : addrOfOptUnionLocals)
@@ -105,7 +105,7 @@ inductive addrOfUnionExit where
 
 def addrOfUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (Word.get_ptr (← get).local1)))
     let i7 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i6)))
     pure (.ret i7)) : Zig.MM addrOfUnionLocals addrOfUnionExit).run' (default : addrOfUnionLocals)
@@ -123,7 +123,7 @@ inductive addrOfVarUnionExit where
 
 def addrOfVarUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with w := (Word.set_int (p0) s.w) })
+    let _i3 ← modify (fun s => { s with w := (Word.set_int (p0) s.w) })
     let i5 ← pure ((← Zig.callR (Word.get_ptr (← get).w)))
     let i6 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i5)))
     pure (.ret i6)) : Zig.MM addrOfVarUnionLocals addrOfVarUnionExit).run' (default : addrOfVarUnionLocals)
@@ -163,10 +163,10 @@ def callItemDistance (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i1 ← pure (← get).local1
     let i2 ← pure i1
-    Zig.store (α := BitVec 32) 4 i2 p0
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 p0
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.elem 4 (1 : BitVec 64)))
     let i5 ← pure (Zig.addWrap p0 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 i4 i5
+    let _i6 ← Zig.store (α := BitVec 32) 4 i4 i5
     let i7 ← pure (i1)
     let i8 ← Zig.callM (itemDistance i7)
     pure (.ret i8)) : Zig.MM callItemDistanceLocals callItemDistanceExit).run' { (default : callItemDistanceLocals) with local1 := s1 }
@@ -189,9 +189,9 @@ def distinctLocals  : Zig.MemM (Bool) := do
   let s2 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).a
-    Zig.store (α := BitVec 32) 4 i0 (1 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (1 : BitVec 32)
     let i2 ← pure (← get).b
-    Zig.store (α := BitVec 32) 4 i2 (2 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (2 : BitVec 32)
     let i4 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i0)))
     let i5 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i2)))
     let i6 ← pure (i4)
@@ -214,7 +214,7 @@ inductive fieldAddrOfUnionExit where
 
 def fieldAddrOfUnion (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (PairWord.set_int (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (PairWord.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (PairWord.get_ptr (← get).local1)))
     let i7 ← Zig.callM (Zig.ptrProject i6 (·.add 4))
     let i8 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i7)))
@@ -236,9 +236,9 @@ def fieldDistance  : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i0 ← pure (← get).s
     let i1 ← pure i0
-    Zig.store (α := BitVec 32) 4 i1 (1 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (1 : BitVec 32)
     let i3 ← Zig.callM (Zig.ptrProject i0 (·.add 4))
-    Zig.store (α := BitVec 32) 4 i3 (2 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (2 : BitVec 32)
     let i5 ← Zig.callM (Zig.ptrProject i0 (·.add 4))
     let i6 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i5)))
     let i7 ← pure i0
@@ -260,7 +260,7 @@ inductive loadThroughUnionExit where
 
 def loadThroughUnion (p0 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (Word.get_ptr (← get).local1)))
     let i7 ← Zig.load (BitVec 32) 4 i6
     pure (.ret i7)) : Zig.MM loadThroughUnionLocals loadThroughUnionExit).run' (default : loadThroughUnionLocals)
@@ -280,7 +280,7 @@ def selfEqual  : Zig.MemM (Bool) := do
   let s0 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).a
-    Zig.store (α := BitVec 32) 4 i0 (1 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (1 : BitVec 32)
     let i2 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i0)))
     let i3 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i0)))
     let i4 ← pure (i2)
@@ -302,9 +302,9 @@ inductive storeThroughUnionExit where
 
 def storeThroughUnion (p0 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (Word.set_int (p0) s.local1) })
     let i6 ← pure ((← Zig.callR (Word.get_ptr (← get).local1)))
-    Zig.store (α := BitVec 32) 4 i6 (5 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (5 : BitVec 32)
     pure .ret) : Zig.MM storeThroughUnionLocals storeThroughUnionExit).run' (default : storeThroughUnionLocals)
   match e with
   | .ret => pure ()
@@ -320,10 +320,10 @@ inductive unionIntOnlyExit where
 
 def unionIntOnly (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with w := (Word.set_int (p0) s.w) })
+    let _i3 ← modify (fun s => { s with w := (Word.set_int (p0) s.w) })
     let i5 ← pure ((← Zig.call (Word.get_int (← get).w)))
     let i6 ← pure (Zig.addWrap i5 (1 : BitVec 64))
-    modify (fun s => { s with w := (Word.set_int (i6) s.w) })
+    let _i7 ← modify (fun s => { s with w := (Word.set_int (i6) s.w) })
     let i9 ← pure ((← Zig.call (Word.get_int (← get).w)))
     pure (.ret i9)) : Zig.M unionIntOnlyLocals unionIntOnlyExit).run' (default : unionIntOnlyLocals)
   match e with
@@ -341,8 +341,8 @@ inductive unionPtrEqExit where
 
 def unionPtrEq (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (Word.set_int (p0) s.local2) })
-    modify (fun s => { s with local6 := (Word.set_int (p1) s.local6) })
+    let _i4 ← modify (fun s => { s with local2 := (Word.set_int (p0) s.local2) })
+    let _i8 ← modify (fun s => { s with local6 := (Word.set_int (p1) s.local6) })
     let i11 ← pure ((← Zig.callR (Word.get_ptr (← get).local2)))
     let i13 ← pure ((← Zig.callR (Word.get_ptr (← get).local6)))
     let i14 ← Zig.callM (Zig.ptrEqAddr i11 i13)
@@ -364,8 +364,8 @@ def unionRoundTrip (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).a
-    Zig.store (α := BitVec 32) 4 i1 p0
-    modify (fun s => { s with local3 := (Word.set_ptr (i1) s.local3) })
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 p0
+    let _i5 ← modify (fun s => { s with local3 := (Word.set_ptr (i1) s.local3) })
     let i8 ← pure ((← Zig.callR (Word.get_ptr (← get).local3)))
     let i9 ← Zig.load (BitVec 32) 4 i8
     pure (.ret i9)) : Zig.MM unionRoundTripLocals unionRoundTripExit).run' { (default : unionRoundTripLocals) with a := s1 }

@@ -59,7 +59,7 @@ def gcd (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do
         if i7 then (do
           pure .br8)
         else (do
-          throw .divByZero)) : Zig.M gcdLocals gcdExit) with
+          throw (.site gcdLocals 11 .divByZero))) : Zig.M gcdLocals gcdExit) with
       | .br8 => (do
         let i13 ← Zig.rem false p0 p1
         let i14 ← Zig.call (gcd p1 i13)

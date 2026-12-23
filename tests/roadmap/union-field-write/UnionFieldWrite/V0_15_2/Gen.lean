@@ -341,12 +341,12 @@ def copyBack (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure (← get).c
     let i3 ← Zig.load (U) 8 p0
-    Zig.store (α := U) 8 i2 i3
+    let _i4 ← Zig.store (α := U) 8 i2 i3
     let i5 ← pure i2
     let i6 ← pure i5
-    Zig.store (α := BitVec 32) 4 i6 p1
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 p1
     let i8 ← Zig.load (U) 8 i2
-    Zig.store (α := U) 8 p0 i8
+    let _i9 ← Zig.store (α := U) 8 p0 i8
     pure .ret) : Zig.MM copyBackLocals copyBackExit).run' { (default : copyBackLocals) with c := s2 }
   Zig.free s2
   match e with
@@ -372,17 +372,17 @@ def writePayload (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM writePayloadLocals writePayloadExit) with
+        throw (.site writePayloadLocals 8 .panic))) : Zig.MM writePayloadLocals writePayloadExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.checkAlign 4 p0 >>= fun _ => pure p0)
       let i11 ← pure (← get).c
       let i12 ← Zig.load (ErrorView) 4 i10
-      Zig.store (α := ErrorView) 4 i11 i12
+      let _i13 ← Zig.store (α := ErrorView) 4 i11 i12
       let i14 ← pure i11
       let i15 ← pure i14
-      Zig.store (α := BitVec 32) 4 i15 p1
+      let _i16 ← Zig.store (α := BitVec 32) 4 i15 p1
       let i17 ← Zig.load (ErrorView) 4 i11
-      Zig.store (α := ErrorView) 4 i10 i17
+      let _i18 ← Zig.store (α := ErrorView) 4 i10 i17
       pure .ret)
     | e => pure e) : Zig.MM writePayloadLocals writePayloadExit).run' { (default : writePayloadLocals) with c := s11 }
   Zig.free s11
@@ -405,7 +405,7 @@ def errorKept (p0 : BitVec 32) : Zig.MemM (BitVec 8) := do
   let s1 ← Zig.allocStack 8 4
   let e ← ((do
     let i1 ← pure (← get).e
-    Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 i1 (.error "Busy" : Except Zig.ErrName (BitVec 32))
+    let _i2 ← Zig.store (α := Except Zig.ErrName (BitVec 32)) 4 i1 (.error "Busy" : Except Zig.ErrName (BitVec 32))
     let i3 ← pure (i1)
     let _i4 ← Zig.callM (writePayload i3 p0)
     match ← ((do
@@ -448,10 +448,10 @@ def externByte (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let i5 ← pure i2
     let i6 ← pure i5
-    Zig.store (α := BitVec 32) 4 i6 p1
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 p1
     let i8 ← Zig.load (U) 8 i2
     let i9 ← Zig.callR (U.get_q i8)
     pure (.ret i9)) : Zig.MM externByteLocals externByteExit).run' { (default : externByteLocals) with u := s2 }
@@ -473,11 +473,11 @@ def externNested (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let i5 ← pure i2
     let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 4))
     let i7 ← pure i6
-    Zig.store (α := BitVec 32) 4 i7 p1
+    let _i8 ← Zig.store (α := BitVec 32) 4 i7 p1
     let i9 ← Zig.load (N) 8 i2
     let i10 ← Zig.callR (N.get_q i9)
     pure (.ret i10)) : Zig.MM externNestedLocals externNestedExit).run' { (default : externNestedLocals) with u := s2 }
@@ -499,10 +499,10 @@ def externPadding (p0 : BitVec 64) (p1 : BitVec 8) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let i5 ← pure i2
     let i6 ← pure i5
-    Zig.store (α := BitVec 8) 4 i6 p1
+    let _i7 ← Zig.store (α := BitVec 8) 4 i6 p1
     let i8 ← Zig.load (Q) 8 i2
     let i9 ← Zig.callR (Q.get_q i8)
     pure (.ret i9)) : Zig.MM externPaddingLocals externPaddingExit).run' { (default : externPaddingLocals) with u := s2 }
@@ -525,14 +525,14 @@ def externPointer (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s3 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 8) 1 i1 (1 : BitVec 8)
+    let _i2 ← Zig.store (α := BitVec 8) 1 i1 (1 : BitVec 8)
     let i3 ← pure (← get).u
     let i4 ← pure i3
     let i5 ← pure (i1)
-    Zig.store (α := Zig.Ptr) 8 i4 i5
+    let _i6 ← Zig.store (α := Zig.Ptr) 8 i4 i5
     let i7 ← pure i3
     let i8 ← pure i7
-    Zig.store (α := BitVec 32) 4 i8 p0
+    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p0
     let i10 ← Zig.load (P) 8 i3
     let i11 ← Zig.callR (P.get_w i10)
     let i12 ← pure ((i11).hi)
@@ -560,10 +560,10 @@ def externPtrField (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := d
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let i5 ← pure i2
     let i6 ← pure i5
-    Zig.store (α := BitVec 32) 4 i6 p1
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 p1
     let i8 ← Zig.load (U) 8 i2
     let i9 ← Zig.callR (U.get_q i8)
     pure (.ret i9)) : Zig.MM externPtrFieldLocals externPtrFieldExit).run' { (default : externPtrFieldLocals) with u := s2 }
@@ -585,14 +585,14 @@ def inStruct (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).s
     let i3 ← pure i2
-    Zig.store (α := BitVec 8) 8 i3 (1 : BitVec 8)
+    let _i4 ← Zig.store (α := BitVec 8) 8 i3 (1 : BitVec 8)
     let i5 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
     let i6 ← pure i5
-    Zig.store (α := BitVec 64) 8 i6 p0
+    let _i7 ← Zig.store (α := BitVec 64) 8 i6 p0
     let i8 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
     let i9 ← pure i8
     let i10 ← pure i9
-    Zig.store (α := BitVec 32) 4 i10 p1
+    let _i11 ← Zig.store (α := BitVec 32) 4 i10 p1
     let i12 ← Zig.load (S) 8 i2
     let i13 ← pure ((i12).u)
     let i14 ← Zig.callR (U.get_q i13)
@@ -615,10 +615,10 @@ def packedBits (p0 : BitVec 16) (p1 : BitVec 8) : Zig.MemM (BitVec 16) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 16) 2 i3 p0
+    let _i4 ← Zig.store (α := BitVec 16) 2 i3 p0
     let i5 ← pure i2
     let i6 ← Zig.callM (Zig.ptrProject i5 (·.add 1))
-    Zig.store (α := BitVec 8) 1 i6 p1
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 p1
     let i8 ← Zig.load (PU2) 2 i2
     let i9 ← Zig.callR (PU2.get_b i8)
     pure (.ret i9)) : Zig.MM packedBitsLocals packedBitsExit).run' { (default : packedBitsLocals) with u := s2 }
@@ -640,10 +640,10 @@ def packedByte (p0 : BitVec 16) (p1 : BitVec 8) : Zig.MemM (BitVec 16) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 16) 2 i3 p0
+    let _i4 ← Zig.store (α := BitVec 16) 2 i3 p0
     let i5 ← pure i2
     let i6 ← pure i5
-    Zig.store (α := BitVec 8) 2 i6 p1
+    let _i7 ← Zig.store (α := BitVec 8) 2 i6 p1
     let i8 ← Zig.load (PU) 2 i2
     let i9 ← Zig.callR (PU.get_b i8)
     pure (.ret i9)) : Zig.MM packedByteLocals packedByteExit).run' { (default : packedByteLocals) with u := s2 }
@@ -665,7 +665,7 @@ def viaCopy (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).u
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let _i5 ← Zig.callM (copyBack i2 p1)
     let i6 ← Zig.load (U) 8 i2
     let i7 ← Zig.callR (U.get_q i6)

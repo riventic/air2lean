@@ -61,19 +61,19 @@ inductive copyExit where
 
 def copy (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with d := p0 })
-    modify (fun s => { s with s := p1 })
-    modify (fun s => { s with c := p2 })
+    let _i4 ← modify (fun s => { s with d := p0 })
+    let _i6 ← modify (fun s => { s with s := p1 })
+    let _i8 ← modify (fun s => { s with c := p2 })
     let a9o0 ← pure ((← get).d)
     let a9o1 ← pure ((← get).s)
     let a9o2 ← pure ((← get).c)
-    Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
+    let _i9 ← Zig.Asm.guard [(a9o0, (a9o2).toNat), (a9o1, (a9o2).toNat)]
     let a9r0 ← Zig.callM (Zig.Asm.readRegion a9o1 ((a9o2).toNat))
     let a9 := airIsaFx_2096841937 a9o2 a9r0
-    Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
-    modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
-    modify (fun s => { s with s := (Zig.Asm.movePtr a9o1 a9.2.1) })
-    modify (fun s => { s with c := a9.2.2.1 })
+    let _i9 ← Zig.callM (Zig.Asm.writeRegion a9o0 ((a9o2).toNat) a9.2.2.2)
+    let _i9 ← modify (fun s => { s with d := (Zig.Asm.movePtr a9o0 a9.1) })
+    let _i9 ← modify (fun s => { s with s := (Zig.Asm.movePtr a9o1 a9.2.1) })
+    let _i9 ← modify (fun s => { s with c := a9.2.2.1 })
     pure .ret) : Zig.MM copyLocals copyExit).run' (default : copyLocals)
   match e with
   | .ret => pure ()
@@ -122,14 +122,14 @@ inductive fillExit where
 
 def fill (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 8) : Zig.MemM (Unit) := do
   let e ← ((do
-    modify (fun s => { s with d := p0 })
-    modify (fun s => { s with c := p1 })
+    let _i4 ← modify (fun s => { s with d := p0 })
+    let _i6 ← modify (fun s => { s with c := p1 })
     let a7o0 ← pure ((← get).d)
     let a7o1 ← pure ((← get).c)
     let a7 := airIsaFx_2696465393 p2 a7o1
-    Zig.callM (Zig.Asm.writeRegion a7o0 ((a7o1).toNat) a7.2.2)
-    modify (fun s => { s with d := (Zig.Asm.movePtr a7o0 a7.1) })
-    modify (fun s => { s with c := a7.2.1 })
+    let _i7 ← Zig.callM (Zig.Asm.writeRegion a7o0 ((a7o1).toNat) a7.2.2)
+    let _i7 ← modify (fun s => { s with d := (Zig.Asm.movePtr a7o0 a7.1) })
+    let _i7 ← modify (fun s => { s with c := a7.2.1 })
     pure .ret) : Zig.MM fillLocals fillExit).run' (default : fillLocals)
   match e with
   | .ret => pure ()
@@ -162,13 +162,13 @@ inductive rand64Exit where
 
 def rand64 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with v := (0#64) })
-    modify (fun s => { s with f := (0#8) })
+    let _i2 ← modify (fun s => { s with v := (0#64) })
+    let _i4 ← modify (fun s => { s with f := (0#8) })
     let a5 ← Zig.callM (Zig.Asm.envWord 64 >>= fun e0 => Zig.Asm.envWord 8 >>= fun e1 => pure (e0, e1))
-    modify (fun s => { s with v := a5.1 })
-    modify (fun s => { s with f := a5.2 })
+    let _i5 ← modify (fun s => { s with v := a5.1 })
+    let _i5 ← modify (fun s => { s with f := a5.2 })
     let i6 ← pure ((← get).f)
-    Zig.store (α := BitVec 8) 1 p0 i6
+    let _i7 ← Zig.store (α := BitVec 8) 1 p0 i6
     let i8 ← pure ((← get).v)
     pure (.ret i8)) : Zig.MM rand64Locals rand64Exit).run' (default : rand64Locals)
   match e with

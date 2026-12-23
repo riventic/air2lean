@@ -82,13 +82,13 @@ def main():
     for needle in [
         # `+m`: old value loaded, passed after the inputs, new value stored to the same place.
         "    let a1o0 ← Zig.load (BitVec 32) 4 p0\n    let a1 := airIsaFx_2840265087 a1o0\n"
-        "    Zig.store (α := BitVec 32) 4 p0 a1\n",
+        "    let _i1 ← Zig.store (α := BitVec 32) 4 p0 a1\n",
         # `=m`: no read, one store.
-        "    let a2 := airIsaFx_2229968081 p1\n    Zig.store (α := BitVec 64) 8 p0 a2\n",
+        "    let a2 := airIsaFx_2229968081 p1\n    let _i2 ← Zig.store (α := BitVec 64) 8 p0 a2\n",
         # Two memory operands: the alias guard first, then reads, call, stores in output order.
-        "    Zig.Asm.guard [(p0, 4), (p1, 4)]\n    let a2o0 ← Zig.load (BitVec 32) 4 p0\n"
+        "    let _i2 ← Zig.Asm.guard [(p0, 4), (p1, 4)]\n    let a2o0 ← Zig.load (BitVec 32) 4 p0\n"
         "    let a2o1 ← Zig.load (BitVec 32) 4 p1\n    let a2 := airIsaFx_3102165980 a2o0 a2o1\n"
-        "    Zig.store (α := BitVec 32) 4 p0 a2.1\n    Zig.store (α := BitVec 32) 4 p1 a2.2\n",
+        "    let _i2 ← Zig.store (α := BitVec 32) 4 p0 a2.1\n    let _i2 ← Zig.store (α := BitVec 32) 4 p1 a2.2\n",
         # `+r` on a local: the input, then the old value.
         "    let a4o0 ← pure ((← get).local2)\n    let a4 := airIsaFx_2072205809 p1 a4o0\n",
         # A02: every block of this fixture is a defined function over the instruction model,

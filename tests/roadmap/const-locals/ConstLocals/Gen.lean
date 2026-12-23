@@ -206,7 +206,7 @@ def bump (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.load (BitVec 32) 4 p0
     let i2 ← pure (Zig.addWrap i1 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 p0 i2
+    let _i3 ← Zig.store (α := BitVec 32) 4 p0 i2
     pure .ret) : Zig.MM bumpLocals bumpExit).run' (default : bumpLocals)
   match e with
   | .ret => pure ()
@@ -284,7 +284,7 @@ def stack (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i1 p0
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 p0
     let _i3 ← Zig.callM (bump i1)
     let i4 ← Zig.load (BitVec 32) 4 i1
     pure (.ret i4)) : Zig.MM stackLocals stackExit).run' { (default : stackLocals) with x := s1 }
@@ -329,7 +329,7 @@ def roundTrip (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM roundTripLocals roundTripExit) with
+        throw (.site roundTripLocals 6 .panic))) : Zig.MM roundTripLocals roundTripExit) with
     | .br3 => (do
       let i8 ← pure (i1 &&& (3 : BitVec 64))
       let i9 ← pure (i8 == (0 : BitVec 64))
@@ -337,7 +337,7 @@ def roundTrip (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
         if i9 then (do
           pure .br10)
         else (do
-          throw .panic)) : Zig.MM roundTripLocals roundTripExit) with
+          throw (.site roundTripLocals 13 .panic))) : Zig.MM roundTripLocals roundTripExit) with
       | .br10 => (do
         let i15 ← Zig.callM (Zig.checkAddr 4 true (i1).toNat >>= fun _ => Zig.ptrFromAddr (i1).toNat)
         let i16 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i15)))

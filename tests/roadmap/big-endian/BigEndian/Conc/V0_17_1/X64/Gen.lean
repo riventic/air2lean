@@ -124,7 +124,7 @@ def adder.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.CM Tgt adderLocals adderEx
       let _i10 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 4 p0 (257 : BitVec 32)
       let i11 ← pure ((← get).i)
       let i12 ← Zig.add false i11 (1 : BitVec 32)
-      modify (fun s => { s with i := i12 })
+      let _i13 ← modify (fun s => { s with i := i12 })
       pure .br6)
     else (do
       pure .br4)) : Zig.CM Tgt adderLocals adderExit) with
@@ -134,7 +134,7 @@ def adder.loop5 (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.CM Tgt adderLocals adderEx
 
 def adder (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (adder.loop5 p0 p1) adder.again5) : Zig.CM Tgt adderLocals adderExit) with
     | .br4 => (do
@@ -154,10 +154,10 @@ inductive bytesThenLoadExit where
 
 def bytesThenLoad (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 1⟩ : Zig.Ptr) p1
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 2⟩ : Zig.Ptr) p2
-    Zig.store (α := BitVec 8) 1 (⟨some 0, 3⟩ : Zig.Ptr) p3
+    let _i4 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i5 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 1⟩ : Zig.Ptr) p1
+    let _i6 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 2⟩ : Zig.Ptr) p2
+    let _i7 ← Zig.store (α := BitVec 8) 1 (⟨some 0, 3⟩ : Zig.Ptr) p3
     let i8 ← Zig.atomicLoadC (n := 32) Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i8)) : Zig.CM Tgt bytesThenLoadLocals bytesThenLoadExit).run' (default : bytesThenLoadLocals)
   match e with
@@ -174,7 +174,7 @@ inductive casSwapExit where
 
 def casSwap (p0 : BitVec 64) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
   let e ← ((do
-    Zig.store (α := BitVec 64) 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.store (α := BitVec 64) 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
     let i3 ← Zig.cmpxchgC Zig.AtomicOrder.seqCst Zig.AtomicOrder.seqCst 8 (⟨some 1, 0⟩ : Zig.Ptr) p0 p1
     match ← ((do
       let i5 ← pure ((i3).isNone)
@@ -209,7 +209,7 @@ def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
       let i6 ← pure ((.error i5) : Except Zig.ErrName (BitVec 32))
       pure (.ret i6))
     | .ok v3 => (do
-      Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 v3 p1
+      let _i8 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 v3 p1
       let i9 ← pure (v3)
       let i10 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (0 : BitVec 64)))
       let i11 ← Zig.intCast false false 32 i10 (safe := false)
@@ -233,7 +233,7 @@ inductive rmwCarryByte0Exit where
 
 def rmwCarryByte0 (p0 : BitVec 16) (p1 : BitVec 16) : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.store (α := BitVec 16) 2 (⟨some 2, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 2 (⟨some 2, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.load (BitVec 8) 1 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.CM Tgt rmwCarryByte0Locals rmwCarryByte0Exit).run' (default : rmwCarryByte0Locals)
@@ -250,7 +250,7 @@ inductive rmwMaxExit where
 
 def rmwMax (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i2 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
     let _i3 ← Zig.atomicRmwC Zig.RmwOp.max true Zig.AtomicOrder.seqCst 4 (⟨some 3, 0⟩ : Zig.Ptr) p1
     let i4 ← Zig.load (BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr)
     pure (.ret i4)) : Zig.CM Tgt rmwMaxLocals rmwMaxExit).run' (default : rmwMaxLocals)
@@ -267,7 +267,7 @@ inductive storeThenBytesExit where
 
 def storeThenBytes (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (BitVec 8) 1 (⟨some 0, 0⟩ : Zig.Ptr)
     let i3 ← Zig.intCast false false 32 i2 (safe := false)
     let i4 ← pure (Zig.shl i3 (24 : BitVec 5))
@@ -299,7 +299,7 @@ def threadsAdd (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32))
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).c
-    Zig.store (α := BitVec 32) 4 i1 (16711680 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (16711680 : BitVec 32)
     let i3 ← pure (i1, p0)
     let i4 ← Zig.spawnC (Tgt.adder i3)
     match i4 with
@@ -344,7 +344,7 @@ inductive unorderedBoolExit where
 
 def unorderedBool (p0 : Bool) : Zig.ConcM Tgt (Bool) := do
   let e ← ((do
-    Zig.atomicStoreUnorderedAsC 1 (⟨some 4, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreUnorderedAsC 1 (⟨some 4, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.atomicLoadUnorderedAsC (Bool) 1 (⟨some 4, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.CM Tgt unorderedBoolLocals unorderedBoolExit).run' (default : unorderedBoolLocals)
   match e with
@@ -360,7 +360,7 @@ inductive unorderedEnumExit where
 
 def unorderedEnum (p0 : Mode) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.atomicStoreUnorderedAsC 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreUnorderedAsC 2 (⟨some 5, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (BitVec 8) 1 (⟨some 5, 0⟩ : Zig.Ptr)
     let i3 ← Zig.intCast false false 32 i2 (safe := false)
     let i4 ← pure (Zig.shl i3 (16 : BitVec 5))
@@ -382,9 +382,9 @@ inductive writerExit where
 
 def writer (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
-    Zig.atomicStoreUnorderedC 4 p0 p1
+    let _i2 ← Zig.atomicStoreUnorderedC 4 p0 p1
     let i3 ← pure (Zig.addWrap p1 (1 : BitVec 32))
-    Zig.atomicStoreUnorderedC 4 p0 i3
+    let _i4 ← Zig.atomicStoreUnorderedC 4 p0 i3
     pure .ret) : Zig.CM Tgt writerLocals writerExit).run' (default : writerLocals)
   match e with
   | .ret => pure ()
@@ -402,7 +402,7 @@ def unorderedJoin (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 3
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).c
-    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
     let i3 ← pure (i1, p0)
     let i4 ← Zig.spawnC (Tgt.writer i3)
     match i4 with
@@ -432,7 +432,7 @@ inductive unorderedPackedExit where
 def unorderedPacked (p0 : BitVec 12) (p1 : BitVec 20) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
     let i2 ← pure { lo := p0, hi := p1 : Pair }
-    Zig.atomicStoreUnorderedAsC 4 (⟨some 6, 0⟩ : Zig.Ptr) i2
+    let _i3 ← Zig.atomicStoreUnorderedAsC 4 (⟨some 6, 0⟩ : Zig.Ptr) i2
     let i4 ← Zig.atomicLoadUnorderedAsC (Pair) 4 (⟨some 6, 0⟩ : Zig.Ptr)
     let i5 ← Zig.load (BitVec 8) 1 (⟨some 6, 0⟩ : Zig.Ptr)
     let i6 ← Zig.intCast false false 32 i5 (safe := false)
@@ -460,15 +460,15 @@ inductive unorderedPointersExit where
 
 def unorderedPointers (p0 : BitVec 32) (p1 : Bool) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
-    Zig.atomicStoreUnorderedEncC (α := Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr) (⟨some 0, 0⟩ : Zig.Ptr)
+    let _i2 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i3 ← Zig.atomicStoreUnorderedEncC (α := Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr) (⟨some 0, 0⟩ : Zig.Ptr)
     match ← ((do
       if p1 then (do
         pure (.br4 none))
       else (do
         pure (.br4 (some (⟨some 0, 0⟩ : Zig.Ptr))))) : Zig.CM Tgt unorderedPointersLocals unorderedPointersExit) with
     | .br4 v4 => (do
-      Zig.atomicStoreUnorderedEncC (α := Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr) v4
+      let _i8 ← Zig.atomicStoreUnorderedEncC (α := Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr) v4
       let i9 ← Zig.atomicLoadUnorderedEncC (Zig.Ptr) 8 (⟨some 7, 0⟩ : Zig.Ptr)
       match ← ((do
         let i11 ← Zig.atomicLoadUnorderedEncC (Option (Zig.Ptr)) 8 (⟨some 8, 0⟩ : Zig.Ptr)
@@ -481,7 +481,7 @@ def unorderedPointers (p0 : BitVec 32) (p1 : Bool) : Zig.ConcM Tgt (BitVec 32) :
       | .br10 v10 => (do
         let i17 ← Zig.load (BitVec 32) 4 i9
         let i18 ← pure (Zig.addWrap i17 (1 : BitVec 32))
-        Zig.store (α := BitVec 32) 4 i9 i18
+        let _i19 ← Zig.store (α := BitVec 32) 4 i9 i18
         let i20 ← Zig.load (BitVec 32) 4 v10
         pure (.ret i20))
       | e => pure e)
@@ -500,10 +500,10 @@ inductive unorderedSignedExit where
 
 def unorderedSigned (p0 : BitVec 8) (p1 : BitVec 8) (p2 : BitVec 8) (p3 : BitVec 8) : Zig.ConcM Tgt (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 3, 0⟩ : Zig.Ptr) p0
-    Zig.store (α := BitVec 8) 1 (⟨some 3, 1⟩ : Zig.Ptr) p1
-    Zig.store (α := BitVec 8) 1 (⟨some 3, 2⟩ : Zig.Ptr) p2
-    Zig.store (α := BitVec 8) 1 (⟨some 3, 3⟩ : Zig.Ptr) p3
+    let _i4 ← Zig.store (α := BitVec 8) 1 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i5 ← Zig.store (α := BitVec 8) 1 (⟨some 3, 1⟩ : Zig.Ptr) p1
+    let _i6 ← Zig.store (α := BitVec 8) 1 (⟨some 3, 2⟩ : Zig.Ptr) p2
+    let _i7 ← Zig.store (α := BitVec 8) 1 (⟨some 3, 3⟩ : Zig.Ptr) p3
     let i8 ← Zig.atomicLoadUnorderedC (n := 32) 4 (⟨some 3, 0⟩ : Zig.Ptr)
     pure (.ret i8)) : Zig.CM Tgt unorderedSignedLocals unorderedSignedExit).run' (default : unorderedSignedLocals)
   match e with
@@ -520,12 +520,12 @@ inductive unorderedWidthsExit where
 def unorderedWidths (p0 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
   let e ← ((do
     let i1 ← pure (Zig.trunc 8 p0)
-    Zig.atomicStoreUnorderedC 1 (⟨some 9, 0⟩ : Zig.Ptr) i1
+    let _i2 ← Zig.atomicStoreUnorderedC 1 (⟨some 9, 0⟩ : Zig.Ptr) i1
     let i3 ← pure (Zig.trunc 16 p0)
-    Zig.atomicStoreUnorderedC 2 (⟨some 2, 0⟩ : Zig.Ptr) i3
+    let _i4 ← Zig.atomicStoreUnorderedC 2 (⟨some 2, 0⟩ : Zig.Ptr) i3
     let i5 ← pure (Zig.trunc 24 p0)
-    Zig.atomicStoreUnorderedC 4 (⟨some 10, 0⟩ : Zig.Ptr) i5
-    Zig.atomicStoreUnorderedC 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i6 ← Zig.atomicStoreUnorderedC 4 (⟨some 10, 0⟩ : Zig.Ptr) i5
+    let _i7 ← Zig.atomicStoreUnorderedC 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
     let i8 ← Zig.atomicLoadUnorderedC (n := 8) 1 (⟨some 9, 0⟩ : Zig.Ptr)
     let i9 ← Zig.atomicLoadUnorderedC (n := 16) 2 (⟨some 2, 0⟩ : Zig.Ptr)
     let i10 ← Zig.intCast false false 64 i9 (safe := false)

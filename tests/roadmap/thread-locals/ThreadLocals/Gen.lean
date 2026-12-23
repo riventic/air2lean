@@ -38,14 +38,14 @@ def bumpTwice (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i1 ← Zig.tlsPtr 0
     let i2 ← Zig.load (BitVec 32) 4 i1
     let i3 ← Zig.add false i2 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i1 i3
+    let _i4 ← Zig.store (α := BitVec 32) 4 i1 i3
     let i5 ← Zig.tlsPtr 0
     let i6 ← Zig.load (BitVec 32) 4 i5
     let i7 ← Zig.add false i6 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i5 i7
+    let _i8 ← Zig.store (α := BitVec 32) 4 i5 i7
     let i9 ← Zig.tlsPtr 0
     let i10 ← Zig.load (BitVec 32) 4 i9
-    Zig.store (α := BitVec 32) 4 p0 i10
+    let _i11 ← Zig.store (α := BitVec 32) 4 p0 i10
     pure .ret) : Zig.MM bumpTwiceLocals bumpTwiceExit).run' (default : bumpTwiceLocals)
   match e with
   | .ret => pure ()
@@ -61,7 +61,7 @@ inductive leakExit where
 def leak (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.tlsPtr 0
-    Zig.store (α := Zig.Ptr) 8 p0 i1
+    let _i2 ← Zig.store (α := Zig.Ptr) 8 p0 i1
     pure .ret) : Zig.MM leakLocals leakExit).run' (default : leakLocals)
   match e with
   | .ret => pure ()
@@ -79,7 +79,7 @@ def leaked  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s0 ← Zig.allocStack 8 8
   let e ← ((do
     let i0 ← pure (← get).p
-    Zig.storeUndef (Zig.Ptr) 8 i0
+    let _i1 ← Zig.storeUndef (Zig.Ptr) 8 i0
     let i2 ← pure (i0)
     let i3 ← Zig.spawnC (Tgt.leak i2)
     match i3 with
@@ -113,9 +113,9 @@ def twoCounters  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s2 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).a
-    Zig.store (α := BitVec 32) 4 i0 (0 : BitVec 32)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (0 : BitVec 32)
     let i2 ← pure (← get).b
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (i0)
     let i5 ← Zig.spawnC (Tgt.bumpTwice i4)
     match i5 with
@@ -137,7 +137,7 @@ def twoCounters  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
         let i18 ← Zig.tlsPtr 0
         let i19 ← Zig.load (BitVec 32) 4 i18
         let i20 ← Zig.add false i19 (1 : BitVec 32)
-        Zig.store (α := BitVec 32) 4 i18 i20
+        let _i21 ← Zig.store (α := BitVec 32) 4 i18 i20
         let _i22 ← Zig.joinC v6
         let _i23 ← Zig.joinC v13
         let i24 ← Zig.load (BitVec 32) 4 i0

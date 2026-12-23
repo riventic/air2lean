@@ -86,10 +86,10 @@ inductive divmodExit where
 
 def divmod (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with rem := (0#32) })
+    let _i3 ← modify (fun s => { s with rem := (0#32) })
     let a4 ← Zig.Asm.isaFault (airIsa_3653072158_fault p0 p1) (airIsa_3653072158 p0 p1)
     let i4 ← pure a4.1
-    modify (fun s => { s with rem := a4.2 })
+    let _i4 ← modify (fun s => { s with rem := a4.2 })
     let i5 ← pure ((← get).rem)
     let i6 ← Zig.intCast false false 64 i5 (safe := false)
     let i7 ← pure (Zig.shl i6 (32 : BitVec 6))

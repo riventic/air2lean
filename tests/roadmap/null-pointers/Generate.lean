@@ -273,6 +273,34 @@ example : valueIn someZero (Nullable.optStoredIsNull block0) = some false := by 
     "example : failure (Nullable.cSlice Zig.Ptr.null 0) .illegal = true := by native_decide
 example : value (Nullable.cSlice ⟨none, 5⟩ 3) = some ⟨⟨none, 5⟩, 3⟩ := by native_decide"
     ["Zig.ptrNonnull"]
+  -- `@ptrCast` to `?[]T` slices a `?[*]T`: null stays null.
+  let ts := types ++ #[ptrTy "many" 1,
+    obj [("k", .str "optional"), ("child", num 6), ("abi_size", num 8), ("abi_align", num 8)], ptrTy "slice" 1,
+    obj [("k", .str "optional"), ("child", num 8), ("abi_size", num 16), ("abi_align", num 8)]]
+  writeCase dir "optSlice" (file "optSlice" ts #[7, 0] 9
+    (argInsts [7, 0] ++ #[inst 2 "slice" 9 #[ref 0, ref 1], inst 3 "ret" 4 #[ref 2]]))
+    "example : value (Nullable.optSlice none 3) = some none := by native_decide
+example : value (Nullable.optSlice (some ⟨none, 5⟩) 3) = some (some ⟨⟨none, 5⟩, 3⟩) := by native_decide" []
+  -- An `*allowzero` base whose address becomes a nonnullable pointer unchanged: null is illegal
+  -- behaviour, never a null `[]T` or `*T`. To a nullable slice it stays null.
+  let ts := types ++ #[
+    obj [("k", .str "array"), ("len", num 2), ("child", num 1), ("abi_size", num 2), ("abi_align", num 1)],
+    ptrTy "one" 6 true, ptrTy "slice" 1, ptrTy "slice" 1 true,
+    obj [("k", .str "optional"), ("child", num 1), ("abi_size", num 2), ("abi_align", num 1)],
+    ptrTy "one" 10 true,
+    obj [("k", .str "optional"), ("child", num 5), ("abi_size", num 8), ("abi_align", num 8)],
+    ptrTy "one" 12 true (align := 8), ptrTy "one" 5 (align := 8)]
+  for (name, tag, src, dst, null, needles) in [
+      ("azArraySlice", "array_to_slice", 7, 8, false, ["Zig.ptrRequireNonNull"]),
+      ("azArraySliceNullable", "array_to_slice", 7, 9, true, []),
+      ("azOptPayloadPtr", "optional_payload_ptr", 11, 5, false, ["Zig.ptrRequireNonNull"]),
+      ("azOptPayloadPtrSet", "optional_payload_ptr_set", 13, 14, false, ["Zig.ptrRequireNonNull"])] do
+    let of (p : String) := if tag == "array_to_slice" then s!"⟨{p}, 2⟩" else p
+    writeCase dir name (file name ts #[src] dst
+      (argInsts [src] ++ #[inst 1 tag dst #[ref 0], inst 2 "ret" 4 #[ref 1]]))
+      ((if null then s!"example : value (Nullable.{name} Zig.Ptr.null) = some {of "Zig.Ptr.null"} := by native_decide"
+        else s!"example : failure (Nullable.{name} Zig.Ptr.null) .illegal = true := by native_decide") ++
+        s!"\nexample : value (Nullable.{name} ⟨none, 8⟩) = some {of "⟨none, 8⟩"} := by native_decide") needles
   -- Bulk memory through a nullable slice: zero items touch nothing, also at address zero.
   let ts := (types "slice" true).push (obj [("k", .str "void"), ("abi_size", num 0), ("abi_align", num 1)])
   writeCase dir "azMemset" (file "azMemset" ts #[2] 6
@@ -329,4 +357,4 @@ example : valueIn (zeros 16) (Nullable.azParent ⟨some 0, 8⟩) = some block0 :
   let ts := #[intTy 64, intTy 8, (ptrTy "c" 1).setObjVal! "volatile" (.bool true), boolTy, nrTy]
   reject (file "volatileNullable" ts #[2] 2
     #[inst 0 "arg" 2 #[] [("param", num 0)], inst 1 "ret" 4 #[ref 0]]) "volatile nullable pointers"
-  IO.println "nullable pointer source pipeline: 30 generated cases; adjacent rejections checked"
+  IO.println "nullable pointer source pipeline: 35 generated cases; adjacent rejections checked"

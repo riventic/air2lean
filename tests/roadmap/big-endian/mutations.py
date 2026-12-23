@@ -88,11 +88,11 @@ MUTANTS = {
         "(letI : Zig.Enc (Option (BitVec 32)) := Zig.Enc.optionWith (Zig.intEncOf .little 32); "
         "Zig.store (α := Option (BitVec 32)) 4 i3 v4)"),
     "agg-struct-field-little-order": (
-        AGG, "    Zig.store (α := BitVec 32) 4 i8 p1\n    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
-        "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match",
+        AGG, "    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p1\n    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
+        "    let _i11 ← Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match",
         "    (letI : Zig.Enc (BitVec 32) := Zig.intEncOf .little 32; Zig.store (α := BitVec 32) 4 i8 p1)\n"
         "    let i10 ← Zig.callM (Zig.ptrProject i5 (·.add 4))\n"
-        "    Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match"),
+        "    let _i11 ← Zig.store (α := BitVec 16) 2 i10 p2\n    let i12 ← pure (i5)\n    match"),
     "agg-union-payload-little-order": (
         AGG, "| .a => do pure (.a (← @Zig.Enc.decodeAt _ d₀ bs 0))",
         "| .a => do pure (.a (← @Zig.Enc.decodeAt _ (Zig.intEncOf .little 32) bs 0))"),

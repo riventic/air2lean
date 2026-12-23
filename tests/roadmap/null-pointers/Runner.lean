@@ -201,7 +201,11 @@ def main : IO Unit := do
     let whole ← NullableNative.arrayAz Zig.Ptr.null
     pure (← addr empty.ptr, empty.len.toNat, (← addr part.ptr) - (← addr live), part.len.toNat,
       ← addr whole.ptr, whole.len.toNat))
-  IO.println s!"sliceAz {a} {b} {c} {d} arrayAz {e} {f}"
+  let (g, h) ← observed (do
+    let live ← live2
+    let whole ← NullableNative.arrayNonnull live
+    pure ((← addr whole.ptr) - (← addr live), whole.len.toNat))
+  IO.println s!"sliceAz {a} {b} {c} {d} arrayAz {e} {f} arrayNonnull {g} {h}"
   let (a, b, c, d, e, f) ← observed (do
     let live ← live2
     let empty ← NullableNative.sliceAz Zig.Ptr.null 0 0
@@ -242,7 +246,8 @@ def main : IO Unit := do
       ("parentSecond", do addr (← NullableNative.parentSecond Zig.Ptr.null)),
       ("parentSecondRaw", do addr (← NullableNative.parentSecond ⟨none, 8⟩)),
       ("memsetAz", do NullableNative.memsetAz ⟨Zig.Ptr.null, 1⟩ 1#8; pure 0),
-      ("mmioIsNull", do pure (bit (← NullableNative.mmioIsNull 4096 1)))] do
+      ("mmioIsNull", do pure (bit (← NullableNative.mmioIsNull 4096 1))),
+      ("arrayNonnull", do addr (← NullableNative.arrayNonnull Zig.Ptr.null).ptr)] do
     line := line ++ s!" {name} {← outcome x}"
   IO.println line
   -- The native `case` runs (`check.sh --native`): each ends the process.

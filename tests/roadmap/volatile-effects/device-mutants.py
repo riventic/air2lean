@@ -26,10 +26,10 @@ MUTANTS = {
     "merge_reads": ("DeviceEffects", [(f"let i4 ← {VLOAD} i3", "let i4 ← pure i2")],
                     {"statusTwice_trace", "statusTwice_trace_total"}, {"statusTwice_not_merged", "statusTwice_not_merged_total"}),
     # The status read moved before the data write.
-    "reorder_write_read": ("DeviceEffects", [(f"    Zig.vstore air2lean_device 32 4 i2 i3\n    let i5 ← pure p0\n"
+    "reorder_write_read": ("DeviceEffects", [(f"    let _i4 ← Zig.vstore air2lean_device 32 4 i2 i3\n    let i5 ← pure p0\n"
                              f"    let i6 ← {VLOAD} i5\n",
                              f"    let i5 ← pure p0\n    let i6 ← {VLOAD} i5\n"
-                             "    Zig.vstore air2lean_device 32 4 i2 i3\n")],
+                             "    let _i4 ← Zig.vstore air2lean_device 32 4 i2 i3\n")],
                            {"sendThenStatus_trace", "sendThenStatus_trace_total"}, set()),
     # An unused volatile read removed as dead code.
     "drop_unused_read": ("DeviceEffects", [(f"let _i2 ← {VLOAD} i1", "let _i2 ← pure (0 : BitVec 32)")],

@@ -299,7 +299,7 @@ inductive setMixedUsExit where
 def setMixedUs (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
-    Zig.store (α := BitVec 16) 8 i2 p1
+    let _i3 ← Zig.store (α := BitVec 16) 8 i2 p1
     pure .ret) : Zig.MM setMixedUsLocals setMixedUsExit).run' (default : setMixedUsLocals)
   match e with
   | .ret => pure ()

@@ -355,6 +355,15 @@ def make_workspace(kind: str, name: str, src: Path) -> tuple[Path, list[str]]:
     shutil.copytree(src, workspace / "src")
     modules = sorted(".".join(p.relative_to(workspace / "src").with_suffix("").parts)
                      for p in (workspace / "src").rglob("*.lean"))
+    # The compiled modules are on every import path of the workspace: one whose source is gone would
+    # still satisfy an import, in Lake's build too.
+    lib = workspace / ".lake" / "build" / "lib" / "lean"
+    for path in sorted(lib.rglob("*"), reverse=True):  # a directory after its files
+        if path.is_dir():
+            if not any(path.iterdir()):
+                path.rmdir()
+        elif ".".join((*path.parent.relative_to(lib).parts, path.name.split(".")[0])) not in modules:
+            path.unlink()
     (workspace / "lakefile.toml").write_text(MANIFEST.format(
         name=NAME, root=json.dumps(str(ROOT)), globs=json.dumps(modules)))
     check_names(workspace)
