@@ -28,6 +28,8 @@ theorem xs_upd {G : ThreadId → Gh} {t : ThreadId} {g : Gh} (h : g.2.ph = (G t)
   · rename_i e; subst e; exact h
   · rfl
 
+variable [StructSite]
+
 /-- A thread in the semaphore's code is thread 0 or 1. -/
 theorem lt2 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : UM G rX m) (hI : S.Inv G m)
     {u : ThreadId} (h : (G u).2.sp ≠ .out) : u < 2 := by

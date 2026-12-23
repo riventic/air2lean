@@ -459,6 +459,11 @@ def Op.isDbg : Op → Bool
   | .dbg .. => true
   | _ => false
 
+/-- `@errorName` (`error_name`). -/
+def Op.isErrorName : Op → Bool
+  | .errorName _ => true
+  | _ => false
+
 /-- A store of a wholly `undefined` value. -/
 def Op.isUndefStore : Op → Bool
   | .store _ (.undef _) => true

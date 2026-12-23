@@ -256,49 +256,50 @@ end FLock
 
 /-- The wait and wake operations of code that calls `std.Io`'s futex slots, as data: those of an
 implementation of the contract (`IoFutexImpl.ops`), or std's wrappers over the slots of a vtable
-(`IoFutexSlots.ops`, `ZigLean/Sep/Sync/IoSlots.lean`). A code structure (`IoMutexCode`) is stated
+(`IoFutexSlots.ops`, `ZigLean/Sep/Sync/IoSlots.lean`). `ι` is the type of the program's `Io`
+values: the model handle `Io`, or the translated struct. A code structure (`IoMutexCode`) is stated
 over them. -/
-structure IoFutexOps (Tgt : Type) where
-  wait : Io → Ptr → BitVec 32 → ConcM Tgt Unit
-  wake : Io → Ptr → BitVec 32 → ConcM Tgt Unit
+structure IoFutexOps (Tgt : Type) (ι : Type := Io) where
+  wait : ι → Ptr → BitVec 32 → ConcM Tgt Unit
+  wake : ι → Ptr → BitVec 32 → ConcM Tgt Unit
 
 namespace IoFutexOps
 
-variable {Tgt σ : Type} (O : IoFutexOps Tgt)
+variable {Tgt ι σ : Type} (O : IoFutexOps Tgt ι)
 
 /-- `io.futexWaitUncancelable(T, ptr, expected)` in generated code. -/
-def waitC {α : Type} {w : Nat} [Packed α w] (io : Io) (p : Ptr) (e : α) : CM Tgt σ Unit :=
+def waitC {α : Type} {w : Nat} [Packed α w] (io : ι) (p : Ptr) (e : α) : CM Tgt σ Unit :=
   callC (O.wait io p (IoFutexImpl.bits32 e))
 
 /-- `io.futexWake(T, ptr, max_waiters)` in generated code. -/
-def wakeC (io : Io) (p : Ptr) (c : BitVec 32) : CM Tgt σ Unit := callC (O.wake io p c)
+def wakeC (io : ι) (p : Ptr) (c : BitVec 32) : CM Tgt σ Unit := callC (O.wake io p c)
 
-/-- **The operations are the implementation `F`'s in the memory `m`**: their runs from `m` are
-the same, for a wake at a request of at least one waiter. So every rule of the contract holds of
-them there (`AgreesAt.wp_waitC`, `wp_wakeC`). -/
-def AgreesAt (F : IoFutexImpl Tgt) (m : Mem) : Prop :=
-  (∀ io p e n, O.wait io p e n m = F.wait io p e n m) ∧
-    ∀ io p c n, (c == 0) = false → O.wake io p c n m = F.wake io p c n m
+/-- **The operations with the `Io` value `io` are the implementation `F`'s in the memory `m`**:
+their runs from `m` are the same, for a wake at a request of at least one waiter. So every rule of
+the contract holds of them there (`AgreesAt.wp_waitC`, `wp_wakeC`). -/
+def AgreesAt (F : IoFutexImpl Tgt) (io : ι) (m : Mem) : Prop :=
+  (∀ p e n, O.wait io p e n m = F.wait ⟨⟩ p e n m) ∧
+    ∀ p c n, (c == 0) = false → O.wake io p c n m = F.wake ⟨⟩ p c n m
 
 variable {O} {F : IoFutexImpl Tgt} {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ}
-  {m : Mem} {n : Nat} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} {io : Io} {p : Ptr}
+  {m : Mem} {n : Nat} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} {io : ι} {p : Ptr}
 
 /-- The implementation's wait in generated code gives the operations'. -/
-theorem AgreesAt.wp_waitC {α : Type} {w : Nat} [Packed α w] {e : α} (h : O.AgreesAt F m)
-    (hw : P.WP t ((F.waitC io p e : CM Tgt σ Unit).run s) Q G m n) :
+theorem AgreesAt.wp_waitC {α : Type} {w : Nat} [Packed α w] {e : α} (h : O.AgreesAt F io m)
+    (hw : P.WP t ((F.waitC ⟨⟩ p e : CM Tgt σ Unit).run s) Q G m n) :
     P.WP t ((O.waitC io p e : CM Tgt σ Unit).run s) Q G m n := by
   unfold Proto.WP at hw ⊢
-  rwa [show (O.waitC io p e : CM Tgt σ Unit).run s n m = (F.waitC io p e : CM Tgt σ Unit).run s n m
-    from congrArg (CoN.bind · _) (h.1 io p _ n)]
+  rwa [show (O.waitC io p e : CM Tgt σ Unit).run s n m = (F.waitC ⟨⟩ p e : CM Tgt σ Unit).run s n m
+    from congrArg (CoN.bind · _) (h.1 p _ n)]
 
 /-- The implementation's wake of one waiter in generated code gives the operations'. -/
-theorem AgreesAt.wp_wakeC (h : O.AgreesAt F m)
-    (hw : P.WP t ((F.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n) :
+theorem AgreesAt.wp_wakeC (h : O.AgreesAt F io m)
+    (hw : P.WP t ((F.wakeC ⟨⟩ p (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n) :
     P.WP t ((O.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n := by
   unfold Proto.WP at hw ⊢
   rwa [show (O.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s n m =
-    (F.wakeC io p (1 : BitVec 32) : CM Tgt σ Unit).run s n m
-    from congrArg (CoN.bind · _) (h.2 io p _ n rfl)]
+    (F.wakeC ⟨⟩ p (1 : BitVec 32) : CM Tgt σ Unit).run s n m
+    from congrArg (CoN.bind · _) (h.2 p _ n rfl)]
 
 end IoFutexOps
 
@@ -309,7 +310,8 @@ variable {Tgt : Type} (F : IoFutexImpl Tgt)
 /-- The implementation's wait and wake. -/
 def ops : IoFutexOps Tgt := ⟨F.wait, F.wake⟩
 
-theorem ops_agreesAt (m : Mem) : F.ops.AgreesAt F m := ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl⟩
+theorem ops_agreesAt (io : Io) (m : Mem) : F.ops.AgreesAt F io m :=
+  ⟨fun _ _ _ => rfl, fun _ _ _ _ => rfl⟩
 
 end IoFutexImpl
 

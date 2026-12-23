@@ -252,7 +252,14 @@ theorem evalMem_zeroLe (f : Func) (env : Env) (x : InstId) (tx : TyId) {op : Op}
         cases s <;> try (simp at ht; done)
         have hop : operand f env (.int t 0) = pure (.int false w (litBV w 0)) := by
           simp only [operand, constVal, hty]
-        simp only [evalMem, hop, lift_pure_bind, evalLanes, laneOf?]
+        have hopt : (operandTy env (.int t 0)).any (optPtrTy f) = false := by
+          simp only [operandTy, Val.constTy?, Option.any_some]
+          unfold optPtrTy
+          split
+          · next ht' => simp [tyOf, ht'] at hty
+          · rfl
+        simp only [evalMem, hopt, Bool.false_eq_true, ↓reduceIte, hop, lift_pure_bind, evalLanes,
+          laneOf?]
         -- A vector comparison is stuck: the constant is no vector.
         cases hvt : vecTy? f tx with
         | some nc =>

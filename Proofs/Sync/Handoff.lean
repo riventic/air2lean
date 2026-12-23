@@ -137,13 +137,13 @@ def allCode : IoHandoffCode Tgt where
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoff` gives an error**: no data race, no deadlock at a futex, no
 `unreachable`, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 /-- One schedule completes: under the oracle that always picks option 0, the `Io.Condition` handoff returns 7 within
 fuel 1000, from `mem0` with the translation's spawn policy. The kernel computes the run once the
@@ -160,13 +160,13 @@ whose producer calls `Io.Condition.broadcast`, through the condition contract's
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  allCode.run_spec env henv io h
+  allCode.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoffAll` gives an error**: no data race, no deadlock at a futex, no
 `unreachable`, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run ≠ some (.error e) :=
-  allCode.run_safe env henv io
+  allCode.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 /-- One schedule of `handoffAll` completes (as `handoff_completes`): 7 within fuel 1000 under the
 oracle that always picks option 0. -/

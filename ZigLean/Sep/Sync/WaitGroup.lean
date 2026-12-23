@@ -371,6 +371,10 @@ structure WaitGroupImpl (Tgt : Type) where
   startMany : Ptr → BitVec 64 → ConcM Tgt Unit
   finish : Ptr → ConcM Tgt Unit
   wait : Ptr → ConcM Tgt Unit
+  /-- What the memory must hold for this code to run: its event's environment (`LockRules`, "The
+  environment of an implementation"; no function takes an `Io` value). -/
+  env : FAssn := FAssn.emp
+  env_persistent : Persistent env := by exact Persistent.emp
   finish_pre : ThreadId → FAssn
   finish_post : ThreadId → Res → FAssn
   finish_unmetered_pre : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → finish_pre t r
@@ -387,7 +391,7 @@ structure WaitGroupImpl (Tgt : Type) where
     (∀ G m, P.inv (upd G t g) m → W.pn (upd G t g) + n.toNat < 2 ^ 63 - 1) →
     (∀ G rY m m' old, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .add .relaxed (2 * n) old G rY m m' → P.inv (upd G t gx) m') →
-    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
+    P.Gives env → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
     P.WP t (startMany p n) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t gx) m')
       G m d
   finish_wp_resource : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {W : FGroup E} {P : Proto Tgt γ}
@@ -400,6 +404,7 @@ structure WaitGroupImpl (Tgt : Type) where
     (∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .sub .acqRel 2 old G rY m m' → (b = true ↔ old = 3) →
       P.inv (upd G t (gx (m'.clocks[t]!) b)) m') →
+    P.Gives env →
     ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), finish_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (finish p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ c r', finish_post t (L.part g) r' ∧
@@ -416,6 +421,7 @@ structure WaitGroupImpl (Tgt : Type) where
       P.inv (upd G t (gx b)) m') →
     (∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m → 0 < W.pn G →
       P.Live t G m) →
+    P.Gives env →
     ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), wait_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ b r', wait_post t (L.part g) r' ∧ W.Done t (upd G' t (L.setPart (gx b) r')) m' ∧
@@ -436,13 +442,13 @@ theorem finish_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     (hstep : ∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .sub .acqRel 2 old G rY m m' → (b = true ↔ old = 3) →
       P.inv (upd G t (gx (m'.clocks[t]!) b)) m')
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (hi : P.inv (upd G t g) m) :
+    (hgv : P.Gives I.env) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
     P.WP t (I.finish p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ c, P.inv (upd G' t (gx c false)) m' ∨
         E.IsSet m' ∧ P.inv (upd G' t (E.set (gx c true) .sd)) m') G m d := by
   refine WP.mono ?_ (I.finish_wp_resource hW hcost hp t g gx hlv hpart hph hlp hsx hj hpn hstep
-    G m d (I.finish_unmetered_pre t _ hu) hi)
+    hgv G m d (I.finish_unmetered_pre t _ hu) hi)
   rintro _ G' m' d' ⟨hd, hc, c, r', hr, h⟩
   have := I.finish_unmetered_post t _ r' hu hr
   subst this
@@ -461,11 +467,12 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
       P.inv (upd G t (gx b)) m')
     (hlive : ∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m →
       0 < W.pn G → P.Live t G m)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hpl : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
+    (hgv : P.Gives I.env) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hpl : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
     P.WP t (I.wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ b, W.Done t (upd G' t (gx b)) m' ∧ P.inv (upd G' t (gx b)) m') G m d := by
   refine WP.mono ?_ (I.wait_wp_resource hW hcost hp t g gx hlv hpart hph hlp hwx hnw hfc hwa
-    hstep hlive G m d (I.wait_plain_pre t _ hpl) hi)
+    hstep hlive hgv G m d (I.wait_plain_pre t _ hpl) hi)
   rintro _ G' m' d' ⟨hd, hc, b, r', hr, h⟩
   have := I.wait_plain_post t _ r' hpl hr
   subst this

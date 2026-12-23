@@ -99,14 +99,14 @@ theorem twoLocks_spec (env : Env) (henv : env.spawn = .available) {σ : Placemen
     {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (twoLocks io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 24 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp h
 
 /-- **No run of `twoLocks` gives an error**: no data race on `x` or `y`, no deadlock between the
 two locks, no panic, under every schedule. -/
 theorem twoLocks_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
     {o : Nat → Nat} {e : Error} (io : Io) : e ≠ .stackOverflow →
     (Sched.run env dispatch fuel o (twoLocks io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp
 
 /-- One schedule completes, with 24 (so `twoLocks_spec` is not empty). -/
 theorem twoLocks_completes :

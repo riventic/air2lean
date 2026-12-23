@@ -49,6 +49,7 @@ deriving instance ToExpr for ExportDecl
 deriving instance ToExpr for AbiPtrForm
 deriving instance ToExpr for AbiPtrConv
 deriving instance ToExpr for AbiCall
+deriving instance ToExpr for NameBlocks
 deriving instance ToExpr for Func
 deriving instance ToExpr for BuildProfile
 deriving instance ToExpr for ModelFootprint

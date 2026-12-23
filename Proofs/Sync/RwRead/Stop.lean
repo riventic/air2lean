@@ -5,7 +5,7 @@ import ZigLean.Sep.Thread.WPSteps
 # The end of `rwLockRead` and `rwLockSnapshotPair`
 
 `main`'s end, once for both programs and for every implementation of the lock: after its join
-(`done`) `main` frees the `Shared` (block 0, a stack block) and returns.
+(`done`) `main` frees the `Shared` (a stack block) and returns.
 
 - `Thr.allJoined`: at `done` there are two threads and the writer is joined (the program's
   threads' fact, `Thr`; every thread is joined: `joinedAll_done`, `Proofs/Sync/RwRead/Threads.lean`).
@@ -28,8 +28,6 @@ namespace RwRead
 
 open Conc Conc.Proto Zig Zig.FAssn
 
-variable {Tgt : Type} {wOf : Tgt → Option Ptr}
-
 /-! ## The threads at the end -/
 
 /-- After `main`'s join there are two threads, and the writer is joined. -/
@@ -44,11 +42,16 @@ theorem Thr.allJoined {Y : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts
 
 /-! ## The free of the `Shared` -/
 
+section Free
+
+variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
+
 /-- **At `done` `main` may free the `Shared`** (module doc): the block is live and a stack block
 (the base's pin), and its end races with no access: the writer is a child of `main` that `main`
 joined (`freeRaces_of_joined`). The free is the library's (`WP.liftMem_free`). -/
 theorem freeable_done {G : ThreadId → Gh} {m : Mem} {rp : Res}
-    (hi : (proto wOf).inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0) : m.Freeable 0 := by
+    (hi : (proto wOf).inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0) :
+    m.Freeable StructSite.b := by
   obtain ⟨blk, hblk, hl, -, hk⟩ := FRw.Base.inv_blk (W := W) (E := E) hi
   have h0 : (upd G 0 (gO rp .done) 0).2.x = .done := by rw [upd_self]; rfl
   obtain ⟨-, hs2, h1⟩ := (thr_of hi).allJoined h0
@@ -66,6 +69,8 @@ theorem joined_free {q : Ptr} {m m' : Mem} {x : Unit}
     (h : ((free q).run m).run = some (.ok (x, m'))) {G : ThreadId → Gh} {rp : Res}
     (hi : (proto wOf).inv (upd G 0 (gO rp .done)) m) : joinedAll 0 m' :=
   joinedAll_of_threads (joinedAll_done (thr_of hi) (by rw [upd_self]; rfl)) (free_runFacts h).1
+
+end Free
 
 /-! ## The posts' values -/
 

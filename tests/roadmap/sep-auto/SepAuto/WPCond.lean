@@ -25,7 +25,7 @@ theorem signal_preserves {Tgt γ : Type} (ci : CondImpl Tgt)
     (hgo : L.ph g = .out ∨ L.ph g = .holds) (hsx : C.sx g)
     (A B : FAssn) (ha : A (L.part g)) (hb : B (L.held g))
     (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : Io) (hgv : P.Gives (ci.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) :
     P.WP t (ci.signal C.S.ptr io) (fun _ G' m' d' =>
       d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m' ∧

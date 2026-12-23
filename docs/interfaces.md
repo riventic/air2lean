@@ -257,9 +257,38 @@ unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and so does the cancel
 (`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
 `Canceled` (`wrong_error_no_slot`) meet no contract.
 
-`MutexImpl` cannot take the translated `Io.Mutex` yet (`no_mutexImpl`, kernel-checked): its rules
-hold for every protocol, so also for one whose memory has no vtable. The change of the contract is
-an open decision (engine-ledger row `io-open-interface`).
+**The environment of a lock-family contract.** The code of an implementation may read memory that
+no part of its caller owns, such as a vtable. `MutexImpl`, `CondImpl`, `EventImpl`, `SemImpl`,
+`RwLockImpl` and `WaitGroupImpl` have a field for it: `env io` is persistent knowledge that may
+depend on the `Io` value of the call. Each rule takes one premise more, that the client's protocol
+gives it (`Proto.Gives`: in every state of the invariant the memory knows `env io`). An
+implementation that reads no such memory has the environment `emp`, which every protocol gives.
+`IoMutexCode.implOf` makes std's translated `Io.Mutex` a `MutexImpl` over every `Io`, with the
+environment `F.Env slots`: the two futex slots of the `Io` value hold functions that meet `F`
+(`ioMutex` of `tests/roadmap/io-open`). A memory without the vtable does not have it
+(`empty_no_env`, `null_no_env`), and no `MutexImpl` with this code asks for nothing (`needs_env`).
+
+A client gives the environment from its start memory: its protocol keeps the program's globals in
+its rest and knows the environment there. The library has the pieces
+(`ZigLean/Sep/Sync/StructRest.lean`):
+
+- `Backdrop E`: the memory of the globals with the knowledge `E`. A protocol whose rest is a
+  struct (`StructLo.IoRest`, `StructLo.Rest`) has it for `StructLo.env`, and `IoRest.knows` and
+  `Rest.knows` give the environment.
+- `FClient.env`: the same for the clients of the lock products (two nested locks, `TwoLock`, and
+  the reader/writer lock, `FRw.Base`). `TwoLock.Of.gives` and `FRw.Base.inv_env` give it.
+- `StructSite`: where the client's struct is (the block after the globals) and its environment.
+  The protocol and the walks are stated once at any site.
+- `FOwned.start_globals`: the start of `main` from globals that hold the environment.
+
+So the results of every client of the lock family hold from every start memory whose globals give
+the environments of the implementations it calls. For implementations that ask for nothing this is
+the empty memory. A vtable in a `const` global whose futex functions meet the contract gives the
+environment of the translated `Io.Mutex` (`IoFutexSlots.known_of_global`, `IoFutexImpl.Slots.env`).
+`mutexCounter` is instantiated with it (`IoMutexCounterCode`, for every `MutexImpl` and every type
+of the `Io` value): `IoOpen/IoMutexCounter.lean` shows the value 4 and no error under every
+schedule. The other clients still take the hand `Io` as the type of the `Io` value
+(engine-ledger row `io-open-interface`).
 
 In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
 of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated

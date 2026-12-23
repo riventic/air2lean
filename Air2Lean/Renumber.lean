@@ -528,6 +528,7 @@ def topVals : Op → List Val
   | .wrapErr a | .fieldPtr a _ | .load a | .sliceLen a | .slicePtr a | .condBr a _ _
   | .switchBr a _ _ | .«try» a _ | .ret a | .br _ a | .structFieldVal a _ | .isNamedEnum a => [a]
   | .unionTag a | .unionInit _ a => [a]
+  | .tagName a | .errorName a | .errorsLenLe a => [a]
   | .setUnionTag p tag => [p, tag]
   | .divFloat a b => [a, b]
   | .mulAdd a b c => [a, b, c]
@@ -625,7 +626,7 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
       and_true, Agree] at h
     -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
-    simp only [renFlat, evalMem, evalPure, ptrOperand, hc, h]
+    simp only [renFlat, evalMem, evalPure, optPtrOperand, ptrOperand, hc, h]
   case memset d v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -636,8 +637,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
   all_goals
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
-    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, ptrOperand, fieldBaseOperand,
-      sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?, laneOperand,
+    simp only [renFlat, evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand,
+      fieldBaseOperand, sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?, laneOperand,
       vecOperand, List.mapM_cons, List.mapM_nil, h]
 
 /-! ## Values without cell names -/
@@ -688,12 +689,66 @@ theorem rok_optCast (f : Func) (t s : TyId) {v : Value} (hv : cellFree v = true)
   repeat' split at hw
   all_goals (cases hw <;> simp_all [cellFree])
 
+/-- A cast of errors keeps its operand or makes an integer or an error: no cell name. -/
+theorem rok_errCast (f : Func) (c : ErrCast) (s t : TyId) {v : Value} (hv : cellFree v = true) :
+    OkR (cellFree · = true) (errCast f c s t v) := by
+  unfold errCast
+  split
+  · split
+    · exact rok_pure hv
+    · exact rok_throw
+  · exact rok_pure hv
+  · exact rok_pure hv
+  · exact rok_bind fun _ _ => rok_pure rfl
+  · refine rok_bind fun _ _ => rok_bind fun _ _ => ?_
+    split
+    · exact rok_pure rfl
+    · exact rok_throw
+  · exact rok_stuck
+
+/-- A name is a slice: no cell name. -/
+theorem rok_tagNameIn {w : Nat} : ∀ (fields : List (String × Int)) (first : Nat) (x : BitVec w),
+    OkR (cellFree · = true) (tagNameIn first fields x)
+  | [], _, _ => rok_throw
+  | _ :: fields, first, x => by
+    unfold tagNameIn
+    split
+    · exact rok_pure rfl
+    · exact rok_tagNameIn fields (first + 1) x
+
+theorem rok_errorNameIn : ∀ (errors : List (String × Nat)) (e : String),
+    OkR (cellFree · = true) (errorNameIn errors e)
+  | [], _ => rok_throw
+  | _ :: errors, e => by
+    unfold errorNameIn
+    split
+    · exact rok_pure rfl
+    · exact rok_errorNameIn errors e
+
+/-- `@tagName`'s value is a name. -/
+theorem rok_tagNameOf (f : Func) (t s : TyId) (v : Value) :
+    OkR (cellFree · = true) (tagNameOf f t s v) := by
+  unfold tagNameOf
+  split
+  · split
+    · exact rok_bind fun _ _ => rok_tagNameIn _ _ _
+    · exact rok_stuck
+  · exact rok_stuck
+
+/-- `@errorName`'s value is a name. -/
+theorem rok_errorNameOf (f : Func) (t : TyId) (v : Value) :
+    OkR (cellFree · = true) (errorNameOf f t v) := by
+  unfold errorNameOf
+  split
+  · exact rok_errorNameIn _ _
+  · exact rok_stuck
+
 /-- A field read of an `extern` or `packed` union names no cell. -/
 theorem rok_rawFieldVal (f : Func) (t : TyId) (idx : Nat) (w : Value) :
     OkR (cellFree · = true) (rawFieldVal f t idx w) := by
   cases w
   case bytes bs =>
-    exact cellFree_partWise.rawFieldVal_ok (R := fun _ => True) (fun _ _ => rfl)
+    exact cellFree_partWise.rawFieldVal_ok (R := fun _ => True) trivial (fun _ _ => rfl)
       (fun _ _ => rfl) (fun _ _ _ => rfl) f t idx bs (BytesIn.true _)
   all_goals (unfold rawFieldVal; split <;> first | exact rok_stuck | contradiction)
 
@@ -715,6 +770,7 @@ theorem evalPure_cf (f : Func) (E : Env) (i : Inst)
     | exact rok_enumCast _ _ _ _
     | exact cellFree_partWise.packedBitCast_ok (by assumption) _
     | exact rok_optCast _ _ _ (h _ ‹_›)
+    | exact rok_errCast _ _ _ _ (h _ ‹_›)
     | with_reducible exact rok_rawFieldVal _ _ _ _ | with_reducible exact rok_rawInit _ _ _ _
     | (with_reducible apply rok_bind; intro _ _)
     | split
@@ -776,19 +832,38 @@ theorem mok_tryPayloadAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) :
   · exact hrun _
   · exact mok_lift rok_stuck
 
+theorem mok_nullCast (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) :
+    ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((nullCast c a b q).run m) := by
+  have hconv : ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((nullConv c q).run m) := by
+    cases c <;> cases q <;> simp only [nullConv]
+    · exact mok_pure rfl
+    · exact mok_pure rfl
+    · exact mok_lift rok_stuck
+    · exact mok_bind fun _ => mok_pure rfl
+    · exact mok_lift rok_stuck
+    · refine mok_bind fun o => ?_
+      cases o <;> exact mok_pure rfl
+  unfold nullCast
+  split
+  · exact mok_bind fun _ => hconv
+  · exact hconv
+
 /-- When `evalPure`'s and `evalLanes`' values have no cell names, neither has `evalMem`'s: its own
 arms load and build integers, `bool`s, pointers and errors. -/
 theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (cellFree · = true) (evalPure f E i))
     (hl : OkR (cellFree · = true) (evalLanes f E i)) :
     ∀ m, OkR ((cellFree · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, addrOf] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | (with_reducible apply mok_bind; intro _)
     | with_reducible exact mok_errCodeAt _ _ _ _
     | with_reducible exact mok_tryPayloadAt _ _ _ _
+    | with_reducible exact mok_nullCast _ _ _ _
     | exact mok_lift hl | exact mok_lift hp | exact mok_lift rok_stuck | exact mok_pure rfl
-    | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) (fun _ _ => rfl)
+    | exact mok_lift (rok_bind fun _ _ => rok_tagNameOf _ _ _ _)
+    | exact mok_lift (rok_bind fun _ _ => rok_errorNameOf _ _ _)
+    | exact fun m => cellFree_partWise.loadEnc_ok (R := fun _ => True) trivial (fun _ _ => rfl)
         (fun _ _ => rfl) (fun _ _ _ => rfl) _ _ _ _ m (BlockBytesIn.true _ _)
     | exact cellFree_partWise.loadBits_ok (cellFree_partWise.bitAccess_ofBits (by assumption)) _ _ _ _
     | (apply mok_bind; intro _)

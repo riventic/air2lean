@@ -156,6 +156,10 @@ theorem word_of {l : Zig.Loc} (hl : C.S.In l ∨ C.Ep.In l) :
 theorem StepRest.gh (h : C.StepRest m m' rX rX') : rX'.gh = rX.gh := by
   rcases h with rfl | ⟨Wd, rY, -, rfl, rfl, -⟩ <;> rfl
 
+/-- The rest keeps its knowledge (a word's cells have none). -/
+theorem StepRest.know (h : C.StepRest m m' rX rX') : rX'.know = rX.know := by
+  rcases h with rfl | ⟨Wd, rY, -, rfl, rfl, -⟩ <;> rfl
+
 /-- The rest keeps its cells out of the condition's words. -/
 theorem StepRest.heap (h : C.StepRest m m' rX rX') {l : Zig.Loc}
     (hl : ¬ (C.S.In l ∨ C.Ep.In l)) : rX'.heap l = rX.heap l := by

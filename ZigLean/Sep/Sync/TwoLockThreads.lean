@@ -63,10 +63,11 @@ private theorem word_in {L : LockWord} {Al S : Nat} {Kd : BlockKind} {r : Res}
 /-- **The start of a program with two locks** (`FLock.Pair.start` for the one thread `0`): its
 part holds both words' bytes, which hold `0` in live blocks (`hwA`, `hwB`), each lock's resource
 at the start client parts, and the program's rest `I`, which has the read-shared bytes and pins
-the block. The invariant holds with thread `0` out of both locks at the client part `x`, its part
-`rM` with `Q`. -/
-theorem start {r : Res} {Q I : FAssn} {x xn : X} {Al S Al' S' : Nat} {Kd Kd' : BlockKind}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+the block. The program's globals `rG` have the environment of its sync objects (`hkn`). The
+invariant holds with thread `0` out of both locks at the client part `x`, its part `rM` with
+`Q`. -/
+theorem start {r rG : Res} {Q I : FAssn} {x xn : X} {Al S Al' S' : Nat} {Kd Kd' : BlockKind}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hkn : rG.know.Has T.E.env)
     (hF : (Q ⋆ ((T.RA (upd (fun _ => xn) 0 x) ⋆
         up (bytesAt T.A.ptr Al S Kd (Enc.encode (0 : BitVec 32)))) ⋆
       ((T.RB (upd (fun _ => xn) 0 x) ⋆
@@ -118,7 +119,8 @@ theorem start {r : Res} {Q I : FAssn} {x xn : X} {Al S Al' S' : Nat} {Kd Kd' : B
     hwA.1 hwA.2 hwB.1 hwB.2 (by rw [hat]; simp) (by rw [hat]; simp)
     (LockWord.waiters_empty hq) (LockWord.waiters_empty hq) (hall.on _)
   obtain ⟨hpin, r', hr', hsub⟩ := hI rI hrI
-  refine ⟨_, hi, _, rLB, rnil, _, rfl, .refl _, hk, ⟨by rw [hxs]; exact hT, ?_, r', hr', ?_⟩,
+  refine ⟨_, hi, _, rLB, rnil, _, rfl, .refl _, hk,
+    ⟨by rw [hxs]; exact hT, ?_, hkn.mono fun _ h => .inr (.inr h), r', hr', ?_⟩,
     Res.Pins.right (Res.Pins.left hpin), fun l hl => hi.rest_live
       ((Res.owned_sep rfl rfl).mpr (.inr (Res.owned_of_heap hl)))⟩
   · -- every access to the read-shared region happened before thread `0`, which owned it
@@ -131,13 +133,14 @@ theorem start {r : Res} {Q I : FAssn} {x xn : X} {Al S Al' S' : Nat} {Kd Kd' : B
     refine Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r (rsum_heap_ne_r ?_)))
     rw [hsub _ _ hfc]; nofun
   · intro l fc hl
-    show ((cellsAt (fun _ => False) m).heap l).or ((rI.heap l).or (rnil.heap l)) = some fc
+    show ((cellsAt (fun _ => False) m).heap l).or ((rI.heap l).or (rG.heap l)) = some fc
     rw [cellsAt_none (fun h => h), hsub l fc hl]; rfl
 
 /-- **The start with both locks in the pinned block** (`start`; a struct with two locks): the
 block's extent beside the words gives that they are live, aligned and at `0`. -/
-theorem start_block {r : Res} {Q I : FAssn} {x xn : X} {Al : Nat}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m) (hbA : T.bA = T.b) (hbB : T.bB = T.b)
+theorem start_block {r rG : Res} {Q I : FAssn} {x xn : X} {Al : Nat}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hkn : rG.know.Has T.E.env)
+    (hbA : T.bA = T.b) (hbB : T.bB = T.b)
     (hF : (Q ⋆ ((T.RA (upd (fun _ => xn) 0 x) ⋆
         up (bytesAt T.A.ptr Al T.Sz T.K (Enc.encode (0 : BitVec 32)))) ⋆
       ((T.RB (upd (fun _ => xn) 0 x) ⋆
@@ -160,7 +163,7 @@ theorem start_block {r : Res} {Q I : FAssn} {x xn : X} {Al : Nat}
   have h₁ := h
   rw [regA, ← hbA] at h
   rw [regB, ← hbB] at h₁
-  refine start ho hF (word_ok (L := T.A.toLockWord) ho ht hA.1 hA.2.1 hK hA.2.2 h)
+  refine start ho hkn hF (word_ok (L := T.A.toLockWord) ho ht hA.1 hA.2.1 hK hA.2.2 h)
     (word_ok (L := T.B.toLockWord) ho ht hB.1 hB.2.1 hK hB.2.2 h₁) (fun r hr => ?_) hT hth hat hq
   refine ⟨Res.Pins.of_bauth (q := Frac.one) (sep_comm hr), ?_⟩
   obtain ⟨r₁, r₂, -, rfl, h1, -⟩ := hr

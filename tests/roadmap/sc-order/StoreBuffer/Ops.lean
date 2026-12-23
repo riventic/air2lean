@@ -269,7 +269,7 @@ theorem whole {a b x y : BitVec 32} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil 
     obtain ⟨b', blk', hb', hblk, -, -, -, -, h, -⟩ :=
       (Holds.split hd hh).bytesAt_block h1 (by rw [hs]; decide)
     cases hb'
-    rw [hb] at hblk; cases hblk; exact h.symm
+    cases hb.symm.trans hblk; exact h.symm
   have reg₁ : ∀ a b c e p : FAssn, (((a ⋆ p) ⋆ (b ⋆ p)) ⋆ (c ⋆ e)) =
       (b ⋆ (a ⋆ ((c ⋆ e) ⋆ (p ⋆ p)))) := by intros; ac_rfl
   have reg₂ : ∀ a b c : FAssn, (b ⋆ (a ⋆ c)) = (a ⋆ (b ⋆ c)) := by intros; ac_rfl

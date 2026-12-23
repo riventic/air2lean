@@ -5,7 +5,7 @@ import ZigLean.Sep.Sync.StructRest
 /-!
 # The mailbox: its code and its sync objects
 
-A model client written in Lean (it is not a Zig export): a block (block 0, 32 bytes, 8-aligned)
+A model client written in Lean (it is not a Zig export): a block (32 bytes, 8-aligned)
 holds an `Io.Semaphore` with no permit (bytes 0..24: the permit count at 0, its mutex at 8, its
 condition's state and epoch at 12 and 16, padding at 20) and a two-field message `a` (24..28),
 `b` (28..32). `main` stores zeros, spawns a producer and hands it the message cells. The producer
@@ -125,16 +125,18 @@ abbrev Gh := FLG × X
 
 /-! ## The layout -/
 
-/-- The message's fields (the mailbox is block 0, the library's struct pointer `sPtr`). -/
+variable [StructSite]
+
+/-- The message's fields (the mailbox is at the library's struct pointer `sPtr`). -/
 def aPtr : Ptr := sPtr.add 24
 def bPtr : Ptr := sPtr.add 28
 
 /-- The condition's state and epoch. -/
-def WS : Word 32 4 := { b := 0, o := 12 }
-def WE : Word 32 4 := { b := 0, o := 16 }
+def WS : Word 32 4 := { b := StructSite.b, o := 12 }
+def WE : Word 32 4 := { b := StructSite.b, o := 16 }
 
 /-- The bytes of the condition's two words: `12 .. 20`. -/
-def BoxW (l : Zig.Loc) : Prop := l.1 = 0 ∧ 12 ≤ l.2 ∧ l.2 < 20
+def BoxW (l : Zig.Loc) : Prop := l.1 = StructSite.b ∧ 12 ≤ l.2 ∧ l.2 < 20
 
 instance (l : Zig.Loc) : Decidable (BoxW l) := by unfold BoxW; infer_instance
 
@@ -146,9 +148,11 @@ theorem we_box {l : Zig.Loc} (h : WE.In l) : BoxW l := by
 
 /-! ## The sync objects -/
 
+omit [StructSite] in
 /-- The permit is free: posted and not taken. -/
 def avail (Y : ThreadId → Ph) : Bool := (Y 1).posted && !(Y 0).took
 
+omit [StructSite] in
 /-- The permit count. -/
 def pv (Y : ThreadId → Ph) : BitVec 64 := if avail Y then 1 else 0
 
@@ -164,6 +168,7 @@ def Pool (Y : ThreadId → Ph) : FAssn := if avail Y then Msg 2 else emp
 def R (Y : ThreadId → X) : FAssn :=
   up (pts sPtr 8 (pv fun u => (Y u).ph)) ⋆ Pool fun u => (Y u).ph
 
+omit [StructSite] in
 /-- The semaphore's mutex: its contended value (module doc). -/
 structure Cfg where
   c : Nat
@@ -172,7 +177,7 @@ structure Cfg where
 variable (K : Cfg)
 
 /-- The mutex (byte 8). -/
-abbrev L : FLock Gh := FLock.prod 0 8 R K.c K.c_ok
+abbrev L : FLock Gh := FLock.prod StructSite.b 8 R K.c K.c_ok
 
 /-- The epoch's word and the mutex's word have different futex keys (one block, offsets 16 and 8,
 `Mem.wordKey_ne_off`). -/
@@ -222,6 +227,7 @@ def S : FSem Gh Ph (L K) C where
   set_cset _ _ _ := rfl
   sx_iff _ := Iff.rfl
 
+omit [StructSite] in
 /-- The threads that run the lock's code: out of the condition's busy code and out of `pst`. -/
 def ok (g : Gh) : Prop := (g.2.c).busy = false ∧ (g.2.s = .out ∨ g.2.s = .wt)
 

@@ -21,9 +21,15 @@ an open interface, proved against the slot's library contract.
   environments that meet the contract.
 * What the futex contract excludes: a wake that wakes nobody (`lost_no_slots`, by a run that
   deadlocks) and a wait that returns another error than `Canceled` (`wrong_error_no_slot`).
-  `no_mutexImpl` (`IoOpen/IoFutexCx.lean`) shows why the clients of `MutexImpl` are not moved
-  over: its rules also hold where the memory has no vtable, and there the translated `Io.Mutex` is
-  illegal (ledger `io-open-interface`).
+* std's `Io.Mutex` as a `MutexImpl` (`ioMutex`, `IoOpen/IoFutexSpec.lean`) for every implementation
+  of the futex contract. Its environment says that the `Io`'s futex slots meet the contract. A
+  memory without the vtable does not have it (`empty_no_env`, `null_no_env`), and the code needs it
+  (`needs_env`, `IoOpen/IoFutexCx.lean`).
+* The program `mutexCounter` over that mutex (`IoOpen/IoMutexCounter.lean`): 4 under every schedule
+  (`mutexCounter_spec`) and no error (`mutexCounter_safe`), for every start memory with the
+  environment. A `const` global with an `Io.VTable` gives it (`env_of_global`). Mutants: no vtable
+  (`no_vtable_illegal`), a wake that wakes nobody (`lost_deadlocks`, `lost_no_env`), no lock
+  (`no_lock_races`).
 * Negatives: `clock(io)` calls through `now`, a slot without a contract. Its translation and its
   diagnostics fail with `no contract for std.Io.now` (`test_cli.py`). `clockPassed(io)` passes
   that slot's function to `callNow`, whose call sees no slot. It is rejected by the function

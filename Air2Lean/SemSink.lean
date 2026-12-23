@@ -218,11 +218,46 @@ theorem ptrLe_silent (p q : Zig.Ptr) : Silent (Zig.ptrLe p q) := by
   unfold Zig.ptrLe
   exact Silent.bind (ptrAddr_silent p) fun _ => Silent.bind (ptrAddr_silent q) fun _ => Silent.pure _
 
+theorem optPtrEqAddr_silent (p q : Option Zig.Ptr) : Silent (Zig.optPtrEqAddr p q) := by
+  cases p <;> cases q <;> first | exact Silent.pure _ | exact ptrEqAddr_silent _ _
+
+theorem ptrIsNull_silent (p : Zig.Ptr) : Silent (Zig.ptrIsNull p) :=
+  Silent.bind (ptrAddr_silent p) fun _ => Silent.pure _
+
+theorem ptrRequireNonNull_silent (p : Zig.Ptr) : Silent (Zig.ptrRequireNonNull p) :=
+  Silent.bind (ptrIsNull_silent p) fun _ => by
+    split
+    · exact Silent.illegal
+    · exact Silent.pure _
+
+theorem sameAddr_silent (f : Func) (t rt : TyId) (p : Zig.Ptr) : Silent (sameAddr f t rt p) := by
+  unfold sameAddr
+  split
+  · exact ptrRequireNonNull_silent p
+  · exact Silent.pure _
+
+/-- The null tests and the unwrap leave the memory alone: a nullable pointer's read its address. -/
+theorem evalMem_null_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op} {a : Val}
+    (h : op = .isNull a ∨ op = .isNonNull a ∨ op = .optPayload a) :
+    StillM (evalMem f env ⟨id, ty, op⟩) := by
+  rcases h with rfl | rfl | rfl <;> simp only [evalMem] <;> split <;>
+    first
+      | exact StillM.lift _
+      | exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent
+          (Silent.bind (ptrIsNull_silent _) fun _ => Silent.pure _)
+      | exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent
+          (Silent.bind (ptrRequireNonNull_silent _) fun _ => Silent.pure _)
+
 /-- A comparison leaves the memory alone: of integers and booleans it reads none, of pointers it
 reads their blocks' addresses. -/
 theorem evalMem_cmp_still (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp) (a b : Val) :
     StillM (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
   simp only [evalMem]
+  split
+  · refine StillM.bind (StillM.lift _) fun _ => StillM.bind (StillM.lift _) fun _ => ?_
+    cases o <;> simp only <;> first
+      | exact StillM.of_silent (Silent.bind (optPtrEqAddr_silent _ _) fun _ => Silent.pure _)
+      | exact StillM.lift _
   refine StillM.bind (StillM.lift _) fun w => ?_
   split
   · refine StillM.bind (StillM.lift _) fun ⟨p, _⟩ => StillM.bind (StillM.lift _) fun ⟨q, _⟩ => ?_
@@ -247,6 +282,9 @@ theorem evalMem_still (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     (h : quiet op = true) : StillM (evalMem f env ⟨id, ty, op⟩) := by
   cases op
   case cmp o a b => exact evalMem_cmp_still f env id ty o a b
+  case isNull a => exact evalMem_null_still f env id ty (.inl rfl)
+  case isNonNull a => exact evalMem_null_still f env id ty (.inr (.inl rfl))
+  case optPayload a => exact evalMem_null_still f env id ty (.inr (.inr rfl))
   case elemPtr p idx => exact StillM.of_silent (evalMem_silent f env id ty rfl)
   case fieldPtr p idx => exact StillM.of_silent (evalMem_silent f env id ty rfl)
   case ptrAdd s p n => exact StillM.of_silent (evalMem_silent f env id ty rfl)

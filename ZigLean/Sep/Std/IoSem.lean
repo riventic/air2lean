@@ -145,6 +145,9 @@ attribute [instance] IoSemCode.inh IoSemCode.inhp
 
 variable {Tgt : Type} (K : IoSemCode Tgt)
 
+/-- What the memory must hold for the code: its mutex's and its condition's environments. -/
+def env (io : Io) : FAssn := K.M.env io ⋆ K.C.env io
+
 section
 variable {γ X : Type} {L : FLock γ} {C : FCond γ} {S : FSem γ X L C} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
@@ -172,7 +175,7 @@ theorem loop_body (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (D : Nat) (io : Io) (s : K.σ) (G : ThreadId → γ) (m : Mem)
+    (D : Nat) (io : Io) (hgv : P.Gives (K.env io)) (s : K.σ) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (h : K.waitInv P L S t g D s G m d) :
     P.WP t ((K.body S.p io).run s) (fun r G' m' d' =>
       if K.again r.1 then K.waitInv P L S t g D r.2 G' m' d' ∧
@@ -184,7 +187,8 @@ theorem loop_body (hS : S.Fits P U ok) (hcost : P.cost = none)
   rw [K.body_eq, bodyOf]
   fsym [hF.wp_tick_unmetered, Fits.wp_cnt hF hcost, WP.liftMem_pure (projI hF _ _ _) rfl,
     wp_cwait K.C hS hcost (hLc.trans K.c_eq.symm) S.ptr_c.symm S.ptr_l.symm t g hgx hwx hokg
-      (K.C.wait_plain_pre t _ hplain) (fun r' => K.C.wait_plain_post t _ r' hplain) hroom hlive,
+      (K.C.wait_plain_pre t _ hplain) (fun r' => K.C.wait_plain_post t _ r' hplain) hroom hlive
+      (hgv := hgv.right),
     L.part_set, lpart_s hF, L.ph_set, S.cph_set, cph_l hF, pv_supd, pv_lupd,
     waitInv, waitPost, K.again_rep, K.again_stop]
 
@@ -218,7 +222,7 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -252,17 +256,18 @@ theorem wait_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
     · rw [takeOf]
       fsym [WP.liftMem_pure (projI hF _ _ _) rfl,
         Fits.wp_cnt hF hcost, Fits.wp_take hF hcost hcnt hpool hU hgx hxx,
-        wp_csignal K.C hS hcost S.ptr_c.symm t,
-        Fits.wp_unlockPst K.M hF hcost S.ptr_l.symm hLc t,
-        K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t, hokp, hu',
+        wp_csignal K.C hS hcost S.ptr_c.symm t (hgv := hgv.right),
+        Fits.wp_unlockPst K.M hF hcost S.ptr_l.symm hLc t (hgv := hgv.left),
+        K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokp, hu',
         S.cph_set, S.ph_set, cph_l hF, cph_part hF, sph_l hF, sph_part hF, pv_lupd, pv_pupd,
         pv_supd, L.ph_set, L.ph_setPart, L.held_setPart, L.part_setPart, hxo, hxh, hxx, hxs]
   · -- the lock and the loop
     rw [lockLoopOf]
     fsym [WP.liftMem_pure (projI hF _ _ _) rfl,
-      wp_lockWt K.M hF hcost S.ptr_l.symm hLc t g hgo hgx hgs hwx hokg hplain,
+      wp_lockWt K.M hF hcost S.ptr_l.symm hLc t g hgo hgx hgs hwx hokg hplain
+        (hgv := hgv.left),
       WP.loop _ _ (K.waitInv P L S t g d) (fun _ => 0) (K.waitPost P L S t g d)
-        (K.loop_body hS hcost hLc t g hgx hwx hokg hplain hroom hlive d io),
+        (K.loop_body hS hcost hLc t g hgx hwx hokg hplain hroom hlive d io hgv),
       waitInv]
 
 /-- **`Io.Semaphore.waitUncancelable`** (`SemImpl.wait_wp_resource`): the kept part is the
@@ -298,7 +303,7 @@ theorem wait_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
     (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       S.cnt G₁ = 0 → P.Live t G₁ m₁)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : plainPart t (L.part g)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ Y r' r, keepPart t (L.part g) r' ∧ T Y r ∧ FHeap.Disjoint r'.heap r.heap ∧
@@ -309,7 +314,7 @@ theorem wait_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
   have hroom := hroom _ rfl
   simp only [L.setPart_self] at hcnt hpool hU hroom
   refine WP.mono ?_ (K.wait_wp hS hcost hLc hp t g gx T hgo hgx hgs hwx hokg hxo hxh hxx hxs
-    hokx hcnt hpool hU hroom hlive io G m d hu hi hc)
+    hokx hcnt hpool hU hroom hlive io hgv G m d hu hi hc)
   rintro _ G' m' d' ⟨hd, hc', Y, r, hT, hdj, hi'⟩
   exact ⟨hd, hc', Y, L.part g, r, rfl, hT, hdj, hi'⟩
 
@@ -332,7 +337,7 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
       S.Inv (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set gx .holds h₂) (.pst sh sc))) rX m)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hplain : (L.part gx).Plain) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
@@ -355,10 +360,11 @@ theorem post_wp (hS : S.Fits P U ok) (hcost : P.cost = none) (hLc : L.c = K.M.c)
     rw [hfin]
     exact WP.pure' h
   · fsym [WP.liftMem_pure (projI hF _ _ _) rfl,
-      K.M.lock_wp hF hcost S.ptr_l.symm hLc t g hgo hokg trivial hug,
+      K.M.lock_wp hF hcost S.ptr_l.symm hLc t g hgo hokg trivial hug
+        (hgv := hgv.left),
       Fits.wp_cnt hF hcost, hbound, Fits.wp_give hF hcost hcnt hpool hU hgx hgs hxx hsplit hdj,
-      wp_csignal K.C hS hcost S.ptr_c.symm t,
-      K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t, hokx, hu,
+      wp_csignal K.C hS hcost S.ptr_c.symm t (hgv := hgv.right),
+      K.M.unlock_wp_to hF hcost S.ptr_l.symm hLc t (hgv := hgv.left), hokx, hu,
       S.cph_set, S.ph_set, cph_l hF, sph_l hF, L.ph_set, hxo, hxh, hxx, hxs]
 
 /-- **`Io.Semaphore.post`** (`SemImpl.post_wp_resource`): the kept part is `L.part gx`
@@ -381,7 +387,7 @@ theorem post_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
       S.Inv (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       C.Inv L (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) m →
       U (upd G t (S.set (L.set (L.setPart gx rᵢ) .holds h₂) (.pst sh sc))) rX m)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : Io) (hgv : P.Gives (K.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : plainPart t (L.part gx)) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (K.post p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r',
       keepPart t (L.part gx) r' ∧ P.inv (upd G' t (L.setPart gx r')) m') G m d := by
@@ -391,7 +397,7 @@ theorem post_wp_resource (hS : S.Fits P U ok) (hcost : P.cost = none)
   have hU := hU _ rfl
   simp only [hg, L.setPart_self] at hcnt hpool hU
   refine WP.mono ?_ (K.post_wp hS hcost hLc hp t g gx rT hgo hgx hgs hokg hxo hxh hxx hxs hokx
-    hsplit hdj hcnt hpool hU io G m d hu hi hc)
+    hsplit hdj hcnt hpool hU io hgv G m d hu hi hc)
   rintro _ G' m' d' ⟨hd, hc', hi'⟩
   exact ⟨hd, hc', L.part gx, rfl, by rwa [L.setPart_self]⟩
 
@@ -403,6 +409,8 @@ def impl : SemImpl Tgt where
   wait := K.wait
   post := K.post
   c := K.M.c
+  env := K.env
+  env_persistent io := (K.M.env_persistent io).sep (K.C.env_persistent io)
   wait_pre := plainPart
   wait_during := keepPart
   wait_post := keepPart
