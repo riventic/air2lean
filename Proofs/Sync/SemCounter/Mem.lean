@@ -17,6 +17,8 @@ namespace SemCounter
 
 open Conc Conc.Proto Zig Zig.FAssn
 
+variable [StructSite]
+
 theorem ws_box {l : Zig.Loc} (h : WS.In l) : BoxW l := by
   obtain ⟨h1, h2, h3⟩ := h; exact ⟨h1, h2, by simp [WS] at h3; omega⟩
 
@@ -75,11 +77,11 @@ theorem UM.atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu 
 words in its frame), with the words' validity after it given. -/
 theorem UM_frame_native {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {hF : Heap}
     (hu : UM G rX m) (hs : FStepIn hF m m')
-    (hio : ∀ x, x < 16 → hF (0, x) ≠ none)
+    (hio : ∀ x, x < 16 → hF (StructSite.b, x) ≠ none)
     (hrest : st.Rest rX' m') (hbk : st.BlkOk m') (hwS : WS.Ok m') (hwE : WE.Ok m')
     (hX : xs G' = xs G) : UM G' rX' m' := by
   refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape,
-    Conc.ReadShared.prefixStep (b := 0) (n := 16) hu.io hs hio,
+    Conc.ReadShared.prefixStep (b := StructSite.b) (n := 16) hu.io hs hio,
     hrest, hbk, hwS, hwE, fun w hw => by
       obtain ⟨_, hb₀, -⟩ := hu.blk
       rw [hs.waiters] at hw
@@ -118,8 +120,8 @@ def Two (W : Word 32 4) : Prop := W = WS ∨ W = WE
 `.apart`, `.word`). -/
 theorem twoW : st.Words Two := by
   rintro _ (rfl | rfl)
-  · exact ⟨rfl, by decide, fun _ => ws_box⟩
-  · exact ⟨rfl, by decide, fun _ => we_box⟩
+  · exact ⟨rfl, by show 28 % 4 = 0; decide, fun _ => ws_box⟩
+  · exact ⟨rfl, by show 32 % 4 = 0; decide, fun _ => we_box⟩
 
 theorem two_o {W : Word 32 4} (h : Two W) : 28 ≤ W.o := by
   rcases h with rfl | rfl <;> simp [WS, WE]
@@ -167,6 +169,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
 
 /-! ## The threads -/
 
+omit [StructSite] in
 /-- The threads' shape after a step that keeps every program place. -/
 theorem Shape.congr {Y Y' : ThreadId → Ph} {m m' : Mem} (h : Shape Y m)
     (hth : m'.threads = m.threads) (hY : Y' = Y) : Shape Y' m' := by

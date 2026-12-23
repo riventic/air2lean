@@ -88,13 +88,13 @@ theorem semaphoreCounter_spec (env : Env) (henv : env.spawn = .available) {σ : 
     {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 4 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of `semaphoreCounter` gives an error**: no data race on `n`, no deadlock, no panic,
 under every schedule. -/
 theorem semaphoreCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp)
 
 /-- One schedule completes: under the oracle that always picks option 0, the semaphore counter returns 4 within
 fuel 1000, from `mem0` with the translation's spawn policy. The kernel computes the run once the

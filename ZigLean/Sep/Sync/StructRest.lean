@@ -134,8 +134,16 @@ structure StructLo where
 
 attribute [instance] StructLo.dec
 
-/-- The struct of a program with no globals (block 0). -/
-def sPtr : Ptr := ⟨some 0, 0⟩
+/-- **Where a client's struct is**: its block `b` (the one after the program's globals) and the
+environment `env` of its sync objects. A client whose layout has no other parameter takes it as an
+instance, so its protocol's definitions are stated once for every program that runs it; its
+results give it (`gs.length`, and the environments of the objects the program calls). -/
+class StructSite where
+  b : BlockId
+  env : FAssn
+
+/-- The struct of a client at its `StructSite`. -/
+abbrev sPtr [StructSite] : Ptr := ⟨some StructSite.b, 0⟩
 
 namespace StructLo
 

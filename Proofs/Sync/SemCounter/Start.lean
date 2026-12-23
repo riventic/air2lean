@@ -7,8 +7,8 @@ import ZigLean.Sep.Thread.WPSteps
 
 - **The start** (`inv_start`): `main`, before its spawn, owns the `SemCounter` after its stores. It
   gives `io` and the extent and the condition's two words (as their cells, `Rest`) to the
-  protocol's rest (`FOwned.give`), and the count with `n` (`R`: no thread has the permit, so the
-  pool owns `n = 0`) and the mutex's word to the lock (`FLock.Inv.make`). The condition and the
+  protocol's rest, next to the globals (`Rest.start`), and the count with `n` (`R`: no thread has
+  the permit, so the pool owns `n = 0`) and the mutex's word to the lock (`FLock.Inv.make`). The condition and the
   semaphore start with every thread out of their code (`FCond.Inv.start`, `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode for the kid; both threads go to
   `semWork` with no increment and no permit (`gW rp 0 false 0`). The fork keeps the condition's
@@ -35,6 +35,7 @@ def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
 
 /-! ## Bytes -/
 
+variable [StructSite]
 
 theorem o16 : (sPtr.add 16).off.toNat = 16 := by simp [sPtr, Ptr.add]
 theorem o24 : (sPtr.add 24).off.toNat = 24 := by simp [sPtr, Ptr.add]
@@ -67,6 +68,7 @@ theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 48)
     (split_at (a := 36) (b := 40) (c := 48) hr (by omega) (by omega) (by omega))
   exact split_at (a := 40) (b := 44) (c := 48) hr (by omega) (by omega) (by omega)
 
+omit [StructSite] in
 theorem sep_box {I C W B P1 N P2 b pl : FAssn} {r : Res}
     (h : (((I ⋆ (C ⋆ (W ⋆ (B ⋆ (P1 ⋆ (N ⋆ P2)))))) ⋆ b) ⋆ pl) r) :
     ((((P1 ⋆ P2) ⋆ pl) ⋆ ((C ⋆ N) ⋆ W)) ⋆ (B ⋆ (I ⋆ b))) r := by
@@ -81,9 +83,9 @@ theorem sep_box {I C W B P1 N P2 b pl : FAssn} {r : Res}
 count 1, the mutex 0, the condition's words 0, `n = 0`), with its extent, and the plain mode
 (module doc). The protocol's invariant holds with `main`'s part the paddings and the plain
 mode. -/
-theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt sPtr A 48 .stack bs) ⋆ bext 0 48 .stack) ⋆ plain) r)
+theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hG : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 48 .stack bs) ⋆ bext StructSite.b 48 .stack) ⋆ plain) r)
     (hs : bs.size = 48)
     (hIo : bs.extract 0 16 = Enc.encode (⟨⟩ : Io))
     (hC : bs.extract 16 24 = Enc.encode (1 : BitVec 64))
@@ -108,7 +110,8 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       (Enc.encode (1 : BitVec 64))) ⋆ up (bytesAt (sPtr.add 40) A 48 .stack
       (Enc.encode (0 : BitVec 32)))) ⋆ up (bytesAt (sPtr.add 24) A 48 .stack
       (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add 28) A 48 .stack (bs.extract 28 36)) ⋆
-      (up (bytesAt (sPtr.add 0) A 48 .stack (bs.extract 0 16)) ⋆ bext 0 48 .stack))))
+      (up (bytesAt (sPtr.add 0) A 48 .stack (bs.extract 0 16)) ⋆
+        bext StructSite.b 48 .stack))))
       (upd (fun _ => rnil) 0 (rsum (rsum rM (rsum (rsum rCn rN) rW)) (rsum rB rIO)) 0) := by
     rw [upd_self]
     obtain ⟨r₁, r₂, hd₁, rfl, h₁, h₂⟩ := hIO
@@ -121,9 +124,9 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have hPW := hP; rw [eW] at hPW
   have hPB := hP; rw [eB] at hPB
   obtain ⟨blk, hblk, hl, hAd, hSz, hK, hxW⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add 24).block = some 0) (by rw [hs4]; decide) hPW
+    ho.bytesOf ht (rfl : (sPtr.add 24).block = some StructSite.b) (by rw [hs4]; decide) hPW
   obtain ⟨blk', hblk', -, -, -, -, hxB⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add 28).block = some 0) (by rw [hs8]; decide) hPB
+    ho.bytesOf ht (rfl : (sPtr.add 28).block = some StructSite.b) (by rw [hs8]; decide) hPB
   rw [hblk] at hblk'; cases hblk'
   rw [o24, hs4] at hxW
   rw [o28, hs8] at hxB
@@ -133,10 +136,8 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     fun e he htc => allLe_of_one h1 ((ho.owns 0 ht).1 e he (.inl htc))
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
     rw [up_bytesAt_some hB₁ rfl l, o28, hs8]; rfl
-  have hIOoff : ∀ l, BoxW l → rIO.heap l = none := fun l hl =>
-    (hdB l).resolve_left ((hBin l).mpr hl)
   -- the two words
-  have hwi : ∀ W : Word 32 4, W.b = 0 → 28 ≤ W.o → W.o + 4 ≤ 36 → W.o % 4 = 0 →
+  have hwi : ∀ W : Word 32 4, W.b = StructSite.b → 28 ≤ W.o → W.o + 4 ≤ 36 → W.o % 4 = 0 →
       bs.extract W.o (W.o + 4) = Enc.encode (0 : BitVec 32) →
       W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec 32) ∧
         ∀ c, VClock.le (W.hist m)[0]!.clock c = true := fun W hb h1' h2' h4 he =>
@@ -149,41 +150,21 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       (fun e he' hh => hown0 e he' (Word.touches_of hh fun x a b => by
         rw [hb, upd_self]
         exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
-  obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi WS rfl (by decide) (by decide) (by decide) hS
-  obtain ⟨hweOk, hwez, hwev, hwec⟩ := hwi WE rfl (by decide) (by decide) (by decide) hE
+  obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi WS rfl (Nat.le_refl 28) (by show 32 ≤ 36; decide)
+    (by show 28 % 4 = 0; decide) hS
+  obtain ⟨hweOk, hwez, hwev, hwec⟩ := hwi WE rfl (by show 28 ≤ 32; decide) (Nat.le_refl 36)
+    (by show 32 % 4 = 0; decide) hE
   -- the mutex holds 0
   have h0 : L.U32 m 0 := by
-    show (intOfBytes 32 (curBytes m 0 24 4)).run = _
+    show (intOfBytes 32 (curBytes m StructSite.b 24 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
     rw [hxW]; exact intOfBytes_rmw 0
-  -- the rest: `rB` and `rIO`; read `rB` as the words' cells
-  have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
-  rw [upd_upd, rsum_rnil] at ho'
-  have ho'' : FOwned (upd (fun _ => rnil) 0 (rsum rM (rsum (rsum rCn rN) rW)))
-      (rsum (cellsAt BoxW m) rIO) m := by
-    have hBoff : ∀ l, ¬ BoxW l → rB.heap l = none := fun l hb => by
-      cases e : rB.heap l with
-      | none => rfl
-      | some _ => exact absurd ((hBin l).mp (by rw [e]; simp)) hb
-    refine ho'.congrRestU (fun l => ?_) (fun l fc' hl => ?_) ?_ ?_
-    · by_cases hb : BoxW l
-      · obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((hBin l).mpr hb)
-        have := ho'.rest_cell (l := l) (fc := fc) (by simp [FHeap.union_apply, hfc])
-        simp only [FHeap.union_apply, cellsAt_of hb, hIOoff l hb, hfc, Option.or_none]
-        cases e : m.heap l with
-        | none => rw [e] at this; cases this
-        | some c => rw [e] at this; simpa [Cell.norm] using this
-      · simp [FHeap.union_apply, cellsAt_none hb, hBoff l hb]
-    · by_cases hb : BoxW l
-      · simp only [FHeap.union_apply, cellsAt_of hb, hIOoff l hb, Option.or_none,
-          Option.map_eq_some_iff] at hl
-        obtain ⟨c, -, rfl⟩ := hl
-        exact .inl rfl
-      · simp only [FHeap.union_apply, cellsAt_none hb, Option.none_or] at hl
-        exact .inr ⟨fc', by simp [FHeap.union_apply, hBoff l hb, hl], rfl⟩
-    · simp [cellsAt, hB₁.2.1, Know.none_union]
-    · simp [cellsAt, hB₁.2.2]
+  -- the rest: `rB` as the words' cells, `rIO` and the globals
+  obtain ⟨rX, hrX, ho'⟩ := Rest.start (S := st) ht ho hd hdB hBin hB₁.2.1 hB₁.2.2
+    ⟨A, bs.extract 0 16, hA, by simp [hs, st],
+      fun _ => by rw [hIo]; exact LawfulEnc.decode_encode _,
+      by rw [show st.ptr = sPtr.add 0 from rfl]; exact hIO⟩ hG
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM { ph := .pre }) u = G0 u := fun u h => upd_ne _ _ h
   have hX0 : (upd G0 0 (gO rM { ph := .pre }) 0).2 = { ph := .pre } := by rw [upd_self]; rfl
@@ -209,18 +190,18 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have hsum : sum (xs (upd G0 0 (gO rM { ph := .pre }))) = 0 := by
     show ((upd G0 0 _ 0).2.ph).count + ((upd G0 0 _ 1).2.ph).count = 0
     rw [hp0, hp1]; rfl
-  refine ⟨rsum (cellsAt BoxW m) rIO, FLock.Inv.make (t := 0) (rL := rsum rCn rN) (rW := rW) ho''
+  refine ⟨rX, FLock.Inv.make (t := 0) (rL := rsum rCn rN) (rW := rW) ho'
     (by simp [joinedB, hth]) ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl)
     (by rw [upd_self]; exact hdM) hdLW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hSz]; decide, by show (blk.addr + 24) % 4 = 0; rw [hAd]; omega,
+    ⟨blk, hblk, hl, by rw [hSz]; show 24 + 4 ≤ 48; decide, by show (blk.addr + 24) % 4 = 0; rw [hAd]; omega,
       by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, o24, hs4]
-    show _ ↔ l.1 = 0 ∧ 24 ≤ l.2 ∧ l.2 < 24 + 4
+    show _ ↔ l.1 = StructSite.b ∧ 24 ≤ l.2 ∧ l.2 < 24 + 4
     rfl
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, by simp [joinedB, hth]⟩
@@ -253,10 +234,8 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
       rw [upd_self]
       exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_r hx))
-    refine ⟨⟨⟨by rw [hth]; rfl, .inl ⟨h1, hp0, fun u hu => ?_⟩⟩, hio,
-        ⟨rIO, ⟨A, bs.extract 0 16, hA, by simp [hs, st],
-          fun _ => by rw [hIo]; exact LawfulEnc.decode_encode _, ?_⟩, hIOoff,
-          rfl⟩, ⟨blk, hblk, hl, hSz, hK⟩, hwsOk, hweOk, fun w hw => by simp [hq] at hw⟩,
+    refine ⟨⟨⟨by rw [hth]; rfl, .inl ⟨h1, hp0, fun u hu => ?_⟩⟩, hio, hrX,
+        ⟨blk, hblk, hl, hSz, hK⟩, hwsOk, hweOk, fun w hw => by simp [hq] at hw⟩,
       FCond.Inv.start hwsz hwsv hwez hwev hc (LockWord.waiters_empty hq),
       FSem.Inv.start (S := S) hwsz hwsv hc hsp,
       ⟨.inr (by rw [hp1]; rfl), fun u k s h => absurd h (hnw u k true s),
@@ -270,8 +249,7 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
         fun u i jr sn e v q n h' h => (by rw [hc u] at h; cases h),
         fun u i jr sn e h => (by rw [hc u] at h; cases h),
         fun v q n h' h => (by rw [hc v] at h; cases h)⟩⟩
-    · show (upd G0 0 _ u).2.ph = _; rw [hXu u (by unfold ThreadId at *; omega)]
-    · rw [show st.ptr = sPtr.add 0 from rfl]; exact hIO
+    show (upd G0 0 _ u).2.ph = _; rw [hXu u (by unfold ThreadId at *; omega)]
 
 /-! ## Field pointers and `io` -/
 
@@ -286,13 +264,13 @@ read-shared, the condition's words, the places and the futex queue stay. -/
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat}
     (hu : U G rX m) (hcs : m.clocks.size = m.threads.size) (hc : m.current = t)
     (ht : t < m.threads.size) (hio : n ≤ 16) :
-    U G rX (m.recordAt 0 0 n .read) := by
-  have hclk := Conc.recordAt_le m 0 0 n .read
-  obtain ⟨hwS, hhS⟩ := hu.um.ws.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
-    (.inr (.inl (by show 0 + n ≤ 28; omega)))
-  obtain ⟨hwE, hhE⟩ := hu.um.we.record_apart_native (b := 0) (o := 0) (len := n) (k := .read)
-    (.inr (.inl (by show 0 + n ≤ 32; omega)))
-  exact ⟨⟨hu.um.shape, hu.um.io.read (hc ▸ ht) hcs 0 0 n, hu.um.rest.congr fun _ _ => rfl,
+    U G rX (m.recordAt StructSite.b 0 n .read) := by
+  have hclk := Conc.recordAt_le m StructSite.b 0 n .read
+  obtain ⟨hwS, hhS⟩ := hu.um.ws.record_apart_native (b := StructSite.b) (o := 0) (len := n)
+    (k := .read) (.inr (.inl (by show 0 + n ≤ 28; omega)))
+  obtain ⟨hwE, hhE⟩ := hu.um.we.record_apart_native (b := StructSite.b) (o := 0) (len := n)
+    (k := .read) (.inr (.inl (by show 0 + n ≤ 32; omega)))
+  exact ⟨⟨hu.um.shape, hu.um.io.read (hc ▸ ht) hcs StructSite.b 0 n, hu.um.rest.congr fun _ _ => rfl,
       hu.um.blk, hwS, hwE, hu.um.q⟩,
     hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_refl _) hclk,
     hu.sinv.mono (fun _ => rfl) (fun _ => rfl) rfl hu.sinv.pst (fun _ h => .inl h) hclk
@@ -304,6 +282,7 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
 
 /-! ## The threads -/
 
+omit [StructSite] in
 /-- `main` spawned every thread. -/
 theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
