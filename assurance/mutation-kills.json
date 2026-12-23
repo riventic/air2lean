@@ -5706,6 +5706,41 @@
       },
       "block_sha256": "2c606f318cb256594a4fcc768b575e266018b8e0fe30291272b001c2f4ff5fe1"
     },
+    "tests/roadmap/sc-order/mutants/acquire_load.zig#acquire_load": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/sc-order/check-store-buffer.sh"
+      },
+      "block_sha256": "bd88b6a7a0042e39d992228cd4cca34d32a791fffa0bd6698237ba53da6354ca"
+    },
+    "tests/roadmap/sc-order/mutants/early_read.zig#early_read": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/sc-order/check-store-buffer.sh"
+      },
+      "block_sha256": "9c7d199fd50fcdf1da78c4b4c2d22088cf22f0f34ef0ac58331e054962712b2d"
+    },
+    "tests/roadmap/sc-order/mutants/monotonic.zig#monotonic": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/sc-order/check-store-buffer.sh"
+      },
+      "block_sha256": "44ecc7c16db4cf9041eb9263f302627a4c4e654cc3a24bbfdaaf47b570d007da"
+    },
+    "tests/roadmap/sc-order/mutants/release_acquire.zig#release_acquire": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/sc-order/check-store-buffer.sh"
+      },
+      "block_sha256": "d5f789014e07e9524dda11e268405fa4ba97b6125a865c1548474f769b7822cf"
+    },
+    "tests/roadmap/sc-order/mutants/release_store.zig#release_store": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/sc-order/check-store-buffer.sh"
+      },
+      "block_sha256": "f0bc6c01147be7f351bc441d158168e806946a0ca80780a4be65ae958a4aa578"
+    },
     "tests/roadmap/sc-order/mutations.py#kernel-alloc-reuse-kept": {
       "killed_by": {
         "kind": "check",

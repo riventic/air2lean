@@ -8,7 +8,8 @@ A local whose address escapes is a stack block (`allocStack`): `fsym` holds its 
 full extent, `up (bytesAt p A S K bs) ⋆ bext b S K`, until `FTotalTriple.free` gives the block
 back. The `@[fsym]` rules here are the stores and loads at the start of such a block:
 `storeBytesBlock` (raw bytes, `storeUndef`), `storeBlock`, `loadBlock`, `loadBlock_stored` (a
-load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer). They are the
+load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), and at byte `k`
+of its bytes `storeBytesAt` and `loadBytesAt` (a field). They are the
 native byte rules of `Mem/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
 byte 0, with the extent framed.
 
@@ -107,6 +108,18 @@ fill leaves, `randomFillPost`) at the start of a block's bytes. -/
       (fun _ => up (bytesAt p A S K (writeBytes bs k.toNat (Enc.encode w)))) := by
   have t := FTotalTriple.store_bytesAt (q := p) (k := k.toNat) (bs := bs) (A := A) (S := S)
     (K := K) w hn hk ha hK
+  rwa [Int.toNat_of_nonneg h0] at t
+
+/-- **A load at byte `k` of a block's bytes** (`storeBytesAt`'s counterpart): the value that the
+bytes from `k` decode to. -/
+@[fsym] theorem FTotalTriple.loadBytesAt {k : Int} {v : T} (h0 : 0 ≤ k) (hn : 0 < Enc.size T)
+    (hk : k.toNat + Enc.size T ≤ bs.size)
+    (hv : Enc.decode (bs.extract k.toNat (k.toNat + Enc.size T)) = pure v)
+    (ha : (A + p.off.toNat + k.toNat) % al = 0) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.load T al (p.add k))
+      (fun x => ⟪x = v⟫ ⋆ up (bytesAt p A S K bs)) := by
+  have t := FTotalTriple.load_bytesAt (q := p) (k := k.toNat) (al := al) (bs := bs) (A := A)
+    (S := S) (K := K) hn hk ha hv
   rwa [Int.toNat_of_nonneg h0] at t
 
 end Block

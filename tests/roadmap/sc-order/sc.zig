@@ -1,9 +1,9 @@
 //! C10: sequentially consistent litmus tests, run natively (`docs/research/C10.md`). The harness
 //! is that of `tests/roadmap/weak-ordering/litmus.zig` (each test runs `rounds` times on fresh
 //! cells; the threads of a round meet at a relaxed barrier first). The tests are those whose
-//! outcome sets separate `unordered`, relaxed, acquire-release and `seq_cst` (the model does not
-//! separate the last two, `Sc.lean`), and three in which `seq_cst` accesses of one location surround
-//! weaker accesses of the other. One line per test and variant:
+//! outcome sets separate `unordered`, relaxed, acquire-release and `seq_cst` (the model separates
+//! all four, `Sc.lean`: the last two by the SC order of premise ORD-07), and three in which `seq_cst`
+//! accesses of one location surround weaker accesses of the other. One line per test and variant:
 //!
 //!   litmus <test> <variant> rounds <n> <outcome>:<count> ...
 //!
