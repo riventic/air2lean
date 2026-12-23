@@ -103,10 +103,10 @@ inductive addrExit where
 
 def addr (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p0 })
+    let _i3 ← modify (fun s => { s with local2 := p0 })
     let a4o0 ← pure ((← get).local2)
     let a4 := airIsaFx_2072205809 p1 a4o0
-    modify (fun s => { s with local2 := a4 })
+    let _i4 ← modify (fun s => { s with local2 := a4 })
     let i5 ← pure ((← get).local2)
     pure (.ret i5)) : Zig.M addrLocals addrExit).run' (default : addrLocals)
   match e with
@@ -138,10 +138,10 @@ inductive incLocalExit where
 
 def incLocal (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := p0 })
+    let _i2 ← modify (fun s => { s with local1 := p0 })
     let a3o0 ← pure ((← get).local1)
     let a3 := airIsaFx_2360474586 a3o0
-    modify (fun s => { s with local1 := a3 })
+    let _i3 ← modify (fun s => { s with local1 := a3 })
     let i4 ← pure ((← get).local1)
     pure (.ret i4)) : Zig.M incLocalLocals incLocalExit).run' (default : incLocalLocals)
   match e with
@@ -159,7 +159,7 @@ def incm (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let a1o0 ← Zig.load (BitVec 32) 4 p0
     let a1 := airIsaFx_2840265087 a1o0
-    Zig.store (α := BitVec 32) 4 p0 a1
+    let _i1 ← Zig.store (α := BitVec 32) 4 p0 a1
     pure .ret) : Zig.MM incmLocals incmExit).run' (default : incmLocals)
   match e with
   | .ret => pure ()
@@ -175,7 +175,7 @@ inductive setmExit where
 def setm (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
     let a2 := airIsaFx_2229968081 p1
-    Zig.store (α := BitVec 64) 8 p0 a2
+    let _i2 ← Zig.store (α := BitVec 64) 8 p0 a2
     pure .ret) : Zig.MM setmLocals setmExit).run' (default : setmLocals)
   match e with
   | .ret => pure ()
@@ -190,12 +190,12 @@ inductive swapmExit where
 
 def swapm (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.Asm.guard [(p0, 4), (p1, 4)]
+    let _i2 ← Zig.Asm.guard [(p0, 4), (p1, 4)]
     let a2o0 ← Zig.load (BitVec 32) 4 p0
     let a2o1 ← Zig.load (BitVec 32) 4 p1
     let a2 := airIsaFx_3102165980 a2o0 a2o1
-    Zig.store (α := BitVec 32) 4 p0 a2.1
-    Zig.store (α := BitVec 32) 4 p1 a2.2
+    let _i2 ← Zig.store (α := BitVec 32) 4 p0 a2.1
+    let _i2 ← Zig.store (α := BitVec 32) 4 p1 a2.2
     pure .ret) : Zig.MM swapmLocals swapmExit).run' (default : swapmLocals)
   match e with
   | .ret => pure ()

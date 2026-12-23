@@ -199,7 +199,7 @@ inductive globalSignedThenUnsigned24Exit where
 
 def globalSignedThenUnsigned24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 24) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 24) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (BitVec 24) 4 (⟨some 0, 0⟩ : Zig.Ptr)
     let i3 ← Zig.intCast false false 32 i2 (safe := false)
     pure (.ret i3)) : Zig.MM globalSignedThenUnsigned24Locals globalSignedThenUnsigned24Exit).run' (default : globalSignedThenUnsigned24Locals)
@@ -217,7 +217,7 @@ inductive initThenUnsigned24Exit where
 
 def initThenUnsigned24 (p0 : BitVec 24) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := (U24.set_i (p0) s.local1) })
+    let _i3 ← modify (fun s => { s with local1 := (U24.set_i (p0) s.local1) })
     let i6 ← pure ((← Zig.call (U24.get_x (← get).local1)))
     let i7 ← Zig.intCast false false 32 i6 (safe := false)
     pure (.ret i7)) : Zig.M initThenUnsigned24Locals initThenUnsigned24Exit).run' (default : initThenUnsigned24Locals)
@@ -235,7 +235,7 @@ inductive write24Exit where
 def write24 (p0 : Zig.Ptr) (p1 : BitVec 24) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
-    Zig.store (α := BitVec 24) 4 i2 p1
+    let _i3 ← Zig.store (α := BitVec 24) 4 i2 p1
     pure .ret) : Zig.MM write24Locals write24Exit).run' (default : write24Locals)
   match e with
   | .ret => pure ()
@@ -253,7 +253,7 @@ def pointerSignedThenUnsigned24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U24) 4 i1
+    let _i2 ← Zig.storeUndef (U24) 4 i1
     let _i3 ← Zig.callM (write24 i1 p0)
     let i4 ← pure i1
     let i5 ← Zig.load (BitVec 24) 4 i4
@@ -276,9 +276,9 @@ def sameField24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U24) 4 i1
+    let _i2 ← Zig.storeUndef (U24) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 24) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 24) 4 i5
     let i7 ← Zig.intCast true true 32 i6 (safe := false)
@@ -300,9 +300,9 @@ def signedThenEnum (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (UE) 4 i1
+    let _i2 ← Zig.storeUndef (UE) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 24) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (E24) 4 i5
     let i7 ← pure (E24.toBits i6)
@@ -325,9 +325,9 @@ def signedThenUnsigned24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U24) 4 i1
+    let _i2 ← Zig.storeUndef (U24) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 24) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 24) 4 i5
     let i7 ← Zig.intCast false false 32 i6 (safe := false)
@@ -349,9 +349,9 @@ def signedThenUnsigned32 (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U32) 4 i1
+    let _i2 ← Zig.storeUndef (U32) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 32) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 32) 4 i5
     pure (.ret i6)) : Zig.MM signedThenUnsigned32Locals signedThenUnsigned32Exit).run' { (default : signedThenUnsigned32Locals) with u := s1 }
@@ -372,9 +372,9 @@ def signedThenUnsigned33 (p0 : BitVec 33) : Zig.MemM (BitVec 64) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U33) 8 i1
+    let _i2 ← Zig.storeUndef (U33) 8 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 33) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 33) 8 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 33) 8 i5
     let i7 ← Zig.intCast false false 64 i6 (safe := false)
@@ -396,9 +396,9 @@ def signedThenUnsigned7 (p0 : BitVec 7) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U7) 1 i1
+    let _i2 ← Zig.storeUndef (U7) 1 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 7) 1 i3 p0
+    let _i4 ← Zig.store (α := BitVec 7) 1 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 7) 1 i5
     let i7 ← Zig.intCast false false 32 i6 (safe := false)
@@ -420,9 +420,9 @@ def signedThenUnsigned8 (p0 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U8) 1 i1
+    let _i2 ← Zig.storeUndef (U8) 1 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 8) 1 i3 p0
+    let _i4 ← Zig.store (α := BitVec 8) 1 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 8) 1 i5
     let i7 ← Zig.intCast false false 32 i6 (safe := false)
@@ -444,9 +444,9 @@ def unsignedThenSigned24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U24) 4 i1
+    let _i2 ← Zig.storeUndef (U24) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 24) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← pure i1
     let i6 ← Zig.load (BitVec 24) 4 i5
     let i7 ← Zig.intCast true true 32 i6 (safe := false)
@@ -468,9 +468,9 @@ def wholeCast24 (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).u
-    Zig.storeUndef (U24) 4 i1
+    let _i2 ← Zig.storeUndef (U24) 4 i1
     let i3 ← pure i1
-    Zig.store (α := BitVec 24) 4 i3 p0
+    let _i4 ← Zig.store (α := BitVec 24) 4 i3 p0
     let i5 ← Zig.load (U24) 4 i1
     let i6 ← Zig.PackedU.get (BitVec 24) i5.bytes
     let i7 ← Zig.intCast false false 32 i6 (safe := false)

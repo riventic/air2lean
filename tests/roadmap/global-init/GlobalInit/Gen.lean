@@ -33,7 +33,7 @@ def bump  : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i0 ← Zig.load (BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr)
     let i1 ← Zig.add false i0 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i1
+    let _i2 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i1
     let i3 ← Zig.load (BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM bumpLocals bumpExit).run' (default : bumpLocals)
   match e with
@@ -79,7 +79,7 @@ inductive setScratchExit where
 
 def setScratch (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 2, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (BitVec 32) 4 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM setScratchLocals setScratchExit).run' (default : setScratchLocals)
   match e with

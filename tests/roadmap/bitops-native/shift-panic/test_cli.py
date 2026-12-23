@@ -10,6 +10,7 @@ that branch only; a nearby foreign callee name stays rejected. Never builds or i
 Native agreement is qualified by ../qualify.py (`panics` lanes).
 """
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def main():
             assert result.returncode == 0, (version, result.stderr)
             bodies = defs(gen)
             for fn in ("shl40", "shr40"):
-                assert bodies[fn].count("throw .overflow") == 1, (version, fn, bodies[fn])
+                assert len(re.findall(r"throw \(\.site \w+ \d+ \.overflow\)", bodies[fn])) == 1, (version, fn, bodies[fn])
             assert "throw" not in bodies["shl64"], (version, bodies["shl64"])
             checks += 1
 

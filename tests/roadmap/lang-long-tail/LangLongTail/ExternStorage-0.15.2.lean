@@ -81,7 +81,7 @@ def nameLen.loop3  : Zig.MM nameLenLocals nameLenExit := do
     if i9 then (do
       let i11 ← pure ((← get).i)
       let i12 ← Zig.add false i11 (1 : BitVec 32)
-      modify (fun s => { s with i := i12 })
+      let _i13 ← modify (fun s => { s with i := i12 })
       pure .br4)
     else (do
       pure .br2)) : Zig.MM nameLenLocals nameLenExit) with
@@ -91,7 +91,7 @@ def nameLen.loop3  : Zig.MM nameLenLocals nameLenExit := do
 
 def nameLen  : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i1 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (nameLen.loop3 ) nameLen.again3) : Zig.MM nameLenLocals nameLenExit) with
     | .br2 => (do
@@ -130,10 +130,10 @@ def sumList.loop6  : Zig.MM sumListLocals sumListExit := do
       let i13 ← pure i11
       let i14 ← Zig.load (BitVec 32) 8 i13
       let i15 ← pure (Zig.addWrap i12 i14)
-      modify (fun s => { s with s := i15 })
+      let _i16 ← modify (fun s => { s with s := i15 })
       let i17 ← Zig.callM (Zig.ptrProject i11 (·.add 8))
       let i18 ← Zig.load (Option (Zig.Ptr)) 8 i17
-      modify (fun s => { s with n := i18 })
+      let _i19 ← modify (fun s => { s with n := i18 })
       pure .br7)
     else (do
       pure .br5)) : Zig.MM sumListLocals sumListExit) with
@@ -144,8 +144,8 @@ def sumList.loop6  : Zig.MM sumListLocals sumListExit := do
 def sumList  : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr)
-    modify (fun s => { s with n := i1 })
-    modify (fun s => { s with s := (0 : BitVec 32) })
+    let _i2 ← modify (fun s => { s with n := i1 })
+    let _i4 ← modify (fun s => { s with s := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (sumList.loop6 ) sumList.again6) : Zig.MM sumListLocals sumListExit) with
     | .br5 => (do
@@ -167,15 +167,15 @@ inductive pushLocalExit where
 def pushLocal  : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i0 ← Zig.load (Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr)
-    Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 3, 8⟩ : Zig.Ptr) i0
-    Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr) (some (⟨some 3, 0⟩ : Zig.Ptr))
+    let _i1 ← Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 3, 8⟩ : Zig.Ptr) i0
+    let _i2 ← Zig.store (α := Option (Zig.Ptr)) 8 (⟨some 2, 0⟩ : Zig.Ptr) (some (⟨some 3, 0⟩ : Zig.Ptr))
     let i3 ← Zig.load (Zig.Ptr) 8 (⟨some 4, 0⟩ : Zig.Ptr)
     let i4 ← Zig.load (BitVec 32) 4 i3
     let i5 ← pure (Zig.addWrap i4 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 i3 i5
+    let _i6 ← Zig.store (α := BitVec 32) 4 i3 i5
     let i7 ← Zig.load (BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr)
     let i8 ← pure (Zig.addWrap i7 (1 : BitVec 32))
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i8
+    let _i9 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i8
     let i10 ← Zig.callM (sumList )
     pure (.ret i10)) : Zig.MM pushLocalLocals pushLocalExit).run' (default : pushLocalLocals)
   match e with

@@ -332,7 +332,7 @@ def back (p0 : BitVec 16) : Zig.Result (Zig.ErrName) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.M backLocals backExit) with
+        throw (.site backLocals 7 .panic))) : Zig.M backLocals backExit) with
     | .br4 => (do
       let i9 ← Zig.call (Zig.errorFromIntIn errorTable p0)
       pure (.ret i9))
@@ -375,7 +375,7 @@ def nameOf (p0 : BitVec 16) : Zig.MemM (Zig.Slice) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.MM nameOfLocals nameOfExit) with
+        throw (.site nameOfLocals 7 .panic))) : Zig.MM nameOfLocals nameOfExit) with
     | .br4 => (do
       let i9 ← Zig.callR (Zig.errorFromIntIn errorTable p0)
       let i10 ← Zig.callR (errorNameOf i9)
@@ -406,7 +406,7 @@ def roundTrip (p0 : Zig.ErrName) : Zig.Result (Bool) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.M roundTripLocals roundTripExit) with
+        throw (.site roundTripLocals 9 .panic))) : Zig.M roundTripLocals roundTripExit) with
     | .br6 => (do
       let i11 ← Zig.call (Zig.errorFromIntIn errorTable i2)
       let i12 ← pure (i11 == p0)
@@ -433,12 +433,12 @@ def viaMemory (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
     let i2 ← pure i1
     let i3 ← pure (p0)
     let i4 ← Zig.callR (Zig.intFromErrorIn 16 errorTable i3)
-    Zig.store (α := BitVec 16) 2 i2 i4
+    let _i5 ← Zig.store (α := BitVec 16) 2 i2 i4
     let i6 ← Zig.callM (Zig.ptrProject i1 (·.elem 2 (1 : BitVec 64)))
-    Zig.store (α := BitVec 16) 2 i6 (0 : BitVec 16)
+    let _i7 ← Zig.store (α := BitVec 16) 2 i6 (0 : BitVec 16)
     let i8 ← Zig.callM (Zig.ptrProject i1 (·.elem 2 (1 : BitVec 64)))
     let i9 ← Zig.callM (Zig.load (BitVec 16) 2 (i1.elem 2 (0 : BitVec 64)))
-    Zig.store (α := BitVec 16) 2 i8 i9
+    let _i10 ← Zig.store (α := BitVec 16) 2 i8 i9
     let i11 ← Zig.callM (Zig.load (BitVec 16) 2 (i1.elem 2 (1 : BitVec 64)))
     let i12 ← pure (decide ((i11).toNat ≤ errorTable.size))
     let i13 ← pure (i11 != (0 : BitVec 16))
@@ -447,7 +447,7 @@ def viaMemory (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
       if i14 then (do
         pure .br15)
       else (do
-        throw .panic)) : Zig.MM viaMemoryLocals viaMemoryExit) with
+        throw (.site viaMemoryLocals 18 .panic))) : Zig.MM viaMemoryLocals viaMemoryExit) with
     | .br15 => (do
       let i20 ← Zig.callR (Zig.errorFromIntIn errorTable i11)
       let i21 ← pure (i20 == p0)

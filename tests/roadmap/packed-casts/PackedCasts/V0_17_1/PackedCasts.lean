@@ -175,12 +175,12 @@ inductive floatFieldExit where
 
 def floatField (p0 : Zig.F16) : Zig.Result (BitVec 40) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 4) } })
-    modify (fun s => { s with local1 := { s.local1 with u := (U.set_i ((2 : BitVec 16)) (s.local1).u) } })
-    modify (fun s => { s with local1 := { s.local1 with f := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with on := false } })
-    modify (fun s => { s with local1 := { s.local1 with mode := Mode.off } })
-    modify (fun s => { s with local1 := { s.local1 with pad := (0 : BitVec 1) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 4) } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with u := (U.set_i ((2 : BitVec 16)) (s.local1).u) } })
+    let _i8 ← modify (fun s => { s with local1 := { s.local1 with f := p0 } })
+    let _i10 ← modify (fun s => { s with local1 := { s.local1 with on := false } })
+    let _i12 ← modify (fun s => { s with local1 := { s.local1 with mode := Mode.off } })
+    let _i14 ← modify (fun s => { s with local1 := { s.local1 with pad := (0 : BitVec 1) } })
     let i16 ← pure ((← get).local1)
     let i17 ← Zig.Packed.toBits? i16
     pure (.ret i17)) : Zig.M floatFieldLocals floatFieldExit).run' (default : floatFieldLocals)
@@ -197,11 +197,11 @@ inductive floatInPlaceExit where
 
 def floatInPlace (p0 : Zig.F16) : Zig.MemM (Zig.F16) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i2 ← Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i3 ← Zig.loadBits (Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr)
     let i4 ← pure (Zig.Float.mul i3 (Zig.Float.ofBits (16384 : BitVec 16) : Zig.F16))
-    Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) i4
+    let _i5 ← Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) i4
     let i6 ← Zig.loadBits (Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i6)) : Zig.MM floatInPlaceLocals floatInPlaceExit).run' (default : floatInPlaceLocals)
   match e with
@@ -217,10 +217,10 @@ inductive floatKeepsNeighboursExit where
 
 def floatKeepsNeighbours  : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := Bool) 5 8 36 (⟨some 0, 0⟩ : Zig.Ptr) true
-    Zig.storeBits (α := Mode) 5 8 37 (⟨some 0, 0⟩ : Zig.Ptr) Mode.high
-    Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (49152 : BitVec 16) : Zig.F16)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := Bool) 5 8 36 (⟨some 0, 0⟩ : Zig.Ptr) true
+    let _i2 ← Zig.storeBits (α := Mode) 5 8 37 (⟨some 0, 0⟩ : Zig.Ptr) Mode.high
+    let _i3 ← Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (49152 : BitVec 16) : Zig.F16)
     let i4 ← Zig.loadBits (Bool) 5 8 36 (⟨some 0, 0⟩ : Zig.Ptr)
     let i5 ← pure (if i4 then 1 else 0 : BitVec 1)
     let i6 ← Zig.intCast false false 8 i5 (safe := false)
@@ -319,12 +319,12 @@ inductive makeRExit where
 
 def makeR (p0 : BitVec 4) (p1 : Zig.F16) : Zig.Result (BitVec 40) := do
   let e ← ((do
-    modify (fun s => { s with local2 := { s.local2 with a := p0 } })
-    modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (p1) (s.local2).u) } })
-    modify (fun s => { s with local2 := { s.local2 with f := p1 } })
-    modify (fun s => { s with local2 := { s.local2 with on := false } })
-    modify (fun s => { s with local2 := { s.local2 with mode := Mode.low } })
-    modify (fun s => { s with local2 := { s.local2 with pad := (0 : BitVec 1) } })
+    let _i4 ← modify (fun s => { s with local2 := { s.local2 with a := p0 } })
+    let _i7 ← modify (fun s => { s with local2 := { s.local2 with u := (U.set_h (p1) (s.local2).u) } })
+    let _i9 ← modify (fun s => { s with local2 := { s.local2 with f := p1 } })
+    let _i11 ← modify (fun s => { s with local2 := { s.local2 with on := false } })
+    let _i13 ← modify (fun s => { s with local2 := { s.local2 with mode := Mode.low } })
+    let _i15 ← modify (fun s => { s with local2 := { s.local2 with pad := (0 : BitVec 1) } })
     let i17 ← pure ((← get).local2)
     let i18 ← Zig.Packed.toBits? i17
     pure (.ret i18)) : Zig.M makeRLocals makeRExit).run' (default : makeRLocals)
@@ -356,8 +356,8 @@ inductive setFloatExit where
 
 def setFloat  : Zig.MemM (BitVec 16) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (15872 : BitVec 16) : Zig.F16)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (15872 : BitVec 16) : Zig.F16)
     let i2 ← Zig.loadBits (Zig.F16) 5 8 20 (⟨some 0, 0⟩ : Zig.Ptr)
     let i3 ← Zig.Float.toBits? i2
     pure (.ret i3)) : Zig.MM setFloatLocals setFloatExit).run' (default : setFloatLocals)
@@ -374,9 +374,9 @@ inductive setUnionExit where
 
 def setUnion  : Zig.MemM (BitVec 16) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := BitVec 4) 5 8 0 (⟨some 0, 0⟩ : Zig.Ptr) (3 : BitVec 4)
-    Zig.storeBits (α := BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (4660 : BitVec 16)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := BitVec 4) 5 8 0 (⟨some 0, 0⟩ : Zig.Ptr) (3 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (4660 : BitVec 16)
     let i3 ← Zig.loadBits (BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM setUnionLocals setUnionExit).run' (default : setUnionLocals)
   match e with
@@ -422,8 +422,8 @@ inductive unionFloatViewExit where
 
 def unionFloatView  : Zig.MemM (BitVec 16) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := Zig.F16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (15360 : BitVec 16) : Zig.F16)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := Zig.F16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Float.ofBits (15360 : BitVec 16) : Zig.F16)
     let i2 ← Zig.loadBits (BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM unionFloatViewLocals unionFloatViewExit).run' (default : unionFloatViewLocals)
   match e with
@@ -439,9 +439,9 @@ inductive unionHalfHiExit where
 
 def unionHalfHi  : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := BitVec 8) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (17 : BitVec 8)
-    Zig.storeBits (α := BitVec 8) 5 8 12 (⟨some 0, 0⟩ : Zig.Ptr) (34 : BitVec 8)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := BitVec 8) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (17 : BitVec 8)
+    let _i2 ← Zig.storeBits (α := BitVec 8) 5 8 12 (⟨some 0, 0⟩ : Zig.Ptr) (34 : BitVec 8)
     let i3 ← Zig.loadBits (BitVec 8) 5 8 12 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM unionHalfHiLocals unionHalfHiExit).run' (default : unionHalfHiLocals)
   match e with
@@ -457,9 +457,9 @@ inductive unionKeepsAExit where
 
 def unionKeepsA  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
-    Zig.storeBits (α := BitVec 4) 5 8 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
-    Zig.storeBits (α := BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
+    let _i0 ← Zig.store (α := R) 8 (⟨some 0, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 40) : R)
+    let _i1 ← Zig.storeBits (α := BitVec 4) 5 8 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 16) 5 8 4 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
     let i3 ← Zig.loadBits (BitVec 4) 5 8 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM unionKeepsALocals unionKeepsAExit).run' (default : unionKeepsALocals)
   match e with
@@ -505,10 +505,10 @@ inductive wideFloatExit where
 
 def wideFloat (p0 : Zig.F32) : Zig.MemM (Zig.F32) := do
   let e ← ((do
-    Zig.store (α := W) 8 (⟨some 1, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 64) : W)
-    Zig.storeBits (α := BitVec 3) 8 8 32 (⟨some 1, 0⟩ : Zig.Ptr) (5 : BitVec 3)
-    Zig.storeBits (α := Zig.F32) 8 8 0 (⟨some 1, 0⟩ : Zig.Ptr) p0
-    Zig.storeBits (α := BitVec 29) 8 8 35 (⟨some 1, 0⟩ : Zig.Ptr) (7 : BitVec 29)
+    let _i1 ← Zig.store (α := W) 8 (⟨some 1, 0⟩ : Zig.Ptr) (Zig.Packed.ofBits (0 : BitVec 64) : W)
+    let _i2 ← Zig.storeBits (α := BitVec 3) 8 8 32 (⟨some 1, 0⟩ : Zig.Ptr) (5 : BitVec 3)
+    let _i3 ← Zig.storeBits (α := Zig.F32) 8 8 0 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i4 ← Zig.storeBits (α := BitVec 29) 8 8 35 (⟨some 1, 0⟩ : Zig.Ptr) (7 : BitVec 29)
     let i5 ← Zig.loadBits (Zig.F32) 8 8 0 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i5)) : Zig.MM wideFloatLocals wideFloatExit).run' (default : wideFloatLocals)
   match e with

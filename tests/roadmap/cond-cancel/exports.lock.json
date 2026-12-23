@@ -1,0 +1,48 @@
+{
+  "air_sha256": {
+    "air/0.16.0/Io.Condition.signal.json": "b385bc1377a477bb18d8d6d65bc523a6be485c6063c731a7d770123050251433",
+    "air/0.16.0/Io.Condition.wait.json": "a79b01cf9207ecb88ef3f6afc71a25af0be125b99a21007686929776cf431873",
+    "air/0.16.0/Io.Condition.waitInner.json": "7f23fb1ce414de4211899651dab588a0d29e57586188b286bc98d460a6be005f",
+    "air/0.16.0/Io.Condition.waitUncancelable.json": "4b1e0df884f36905108cdee2f9a69a7d2d37f313ca582f0898dacf1081a8e45d",
+    "air/0.16.0/Io.Mutex.lockUncancelable.json": "febce870783b497fff607f6fc7ff30fd53dea43e05cf166a57e16ba00acb7ed5",
+    "air/0.16.0/Io.Mutex.unlock.json": "084d9a73558da9ccfab91872ab86e3796fb4b9db336b7fddb7148546ddf40f9a",
+    "air/0.16.0/cond_cancel.cancelThenWait.json": "5705c415914cca03bf374172450b8238de64550df4ec78f7c966cda12e5d77a1",
+    "air/0.16.0/cond_cancel.cancelWhileSignaled.json": "425caa142c96109f367d4ebd34923074f008e9589ddaa268027c31665971e4c5",
+    "air/0.16.0/cond_cancel.nudge.json": "ddcf1d0f4ba4438120921fe4faa94b0af6b67bab555e386f37a10d74521bed61",
+    "air/0.16.0/cond_cancel.waitOnce.json": "77c0b19cd98437c75a92c65611c129e94bb68057c8daf959377703523d3dabcc",
+    "air/0.16.0/cond_cancel.waitOrQuit.json": "d2357abd4f503c4e0182b7767e27e8ad054ecd078987fe26668d9d36df9a02ec",
+    "air/0.16.0/cond_cancel.waitReady.json": "481e338864fe5efff3b65b07df1c9488efdf05f8c4fc40e9539f9af0e3028b9a",
+    "air/0.16.0/debug.assert.json": "eef8894b5270a8edeafeca78aaeb4d8403ad8cc7510e84ec971541843d571fa1",
+    "air/0.17.1/Io.Clock.Timestamp.durationTo.json": "8474ea0f4c28da235f965fc2293be28cc3bdd1553f6b709d03affdae8684a818",
+    "air/0.17.1/Io.Clock.Timestamp.fromNow.json": "e566931213ae3bad819af744bb016df482f2b517681d1284eb9e1611e20cb667",
+    "air/0.17.1/Io.Clock.Timestamp.now.json": "99e5cddefa42db04b85eb66dac5e3c9162fa3e6900c07d7104cc012df8554c4e",
+    "air/0.17.1/Io.Clock.Timestamp.untilNow.json": "4d70739d7396a031b494ab67502ea0eea9e6c03804f949c3c9cdc38067e2342b",
+    "air/0.17.1/Io.Clock.now.json": "d77b2f344a0f522d538df8aaafd0fc2841d3cf68919ca4b5bad99e34f849100d",
+    "air/0.17.1/Io.Condition.deregister.json": "88edfcaf9923891c82c92583b967f57676a343fcf68912749671a13d81cee067",
+    "air/0.17.1/Io.Condition.signal.json": "4bdca46026cebe87f84e53c4d0ad40780da2b7031c349cc64bd427e34ecb1f5b",
+    "air/0.17.1/Io.Condition.wait.json": "1fd1304df0132b61a6a28de2083cf6d75196611373408a3c04bb2bad89e2521b",
+    "air/0.17.1/Io.Condition.waitTimeout.json": "99825081ca1ab08b040821e82cfeac08629249ae0f6151ec8e940450ac2bf112",
+    "air/0.17.1/Io.Condition.waitUncancelable.json": "7829f8069c1a825dfebc6ce3865344cda9e9b896534f593aef0351f5cc0e7525",
+    "air/0.17.1/Io.Mutex.lockUncancelable.json": "dfc3af34a5f25203bd005c27b136eec07750cf0bdecf275414e29872f4aeb86d",
+    "air/0.17.1/Io.Mutex.unlock.json": "ae9ed00dab8b1823a3afd137ecefe8d189e5126485fd21e5c52e996820eb795a",
+    "air/0.17.1/Io.Timeout.toDeadline.json": "95a70fa67903bca4d252340e6c548352de76b07e8c831ddc389fd41d7a1be5ed",
+    "air/0.17.1/Io.Timestamp.addDuration.json": "24f24e52b975af6a6e7d60acfc13800f0bff6c6ce1a6f43344c2575a4dd3fe0e",
+    "air/0.17.1/Io.Timestamp.durationTo.json": "410b566f627a42fdf779b8c49cbb9234c47ac73e0636984fa4d2e8dea3005d8f",
+    "air/0.17.1/cond_cancel.cancelThenWait.json": "0f4e8eb6e2e8abfcfb5569abdf1feb24eea0152a16d42f9a841c0cfa4c9fd499",
+    "air/0.17.1/cond_cancel.cancelWhileSignaled.json": "f6a0dc9d5f004ec36200797b92d306c46f6202292c00e3ae3c4559c125fae211",
+    "air/0.17.1/cond_cancel.nudge.json": "9de00ba0832e626ff3dff27d60094215e8080c1fd7f9324e9009411e5a9cd926",
+    "air/0.17.1/cond_cancel.waitOnce.json": "23d839aff3246d7d545a209ebd282cf5ab255142ebff30fa9f771dfe607fc8bb",
+    "air/0.17.1/cond_cancel.waitOrQuit.json": "2c4ae2856976e3abc02791cf52b691a56b5fc33e7d65c79b3775989603de0ce0",
+    "air/0.17.1/cond_cancel.waitReady.json": "63434e931d4626b9bf9426f537a9ba999dfc6614bd3e27459436bf13134c19be",
+    "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a"
+  },
+  "compilers": {
+    "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
+    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+  },
+  "manifest_sha256": "33b9fede64bd9688128958d6a0fc8308a39af62fe6cc947f81c7eef21553087c",
+  "schema": 1,
+  "sources_sha256": {
+    "cond_cancel.zig": "d65b3c46d2b81b488a74c1833502482c6efb5693294c64a2ffe1fa893d3056db"
+  }
+}

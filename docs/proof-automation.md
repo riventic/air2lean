@@ -349,7 +349,10 @@ wherever it synthesizes an instance (`lawfulEncOf?`: the encoding's parts at the
 step (§Views) a struct atom of the wanted atom's block is split for a wanted atom of another type
 (`splitFor`), and a wanted struct atom is joined from its pieces' atoms in the state (`joinView?`,
 its value the struct of the fields' values); a view's alignment that the wanted atom does not fix
-is the type's (`defaultAligns`). A packed struct, a union, a storage-wrapped field, a field of
+is the type's (`defaultAligns`). A type stored as an integer has the integer's `LawfulEnc`
+(`bitsLawfulEnc?`, by `LawfulEnc.ofTag`: an exhaustive enum by its tags, a non-exhaustive one by
+its bits, a packed struct by the value direction of its `LawfulPacked`), and no layout: it is one
+piece. A packed struct with a float or union field, a union, a storage-wrapped field, a field of
 size zero and an encoding that does not write each field where its decoding reads it get no
 layout or no `LawfulEnc`: the folds and views do not apply (fail closed). Regression:
 `tests/roadmap/sep-auto/SepAuto/Structs.lean` (a stored struct folded, its fields split and joined, a
@@ -436,7 +439,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`{ names := ns, .. }.names.contains e = true` by `Option.all domain.names.contains (some e)`):
   `assumptionEq`. Two applications of different functions are compared at their reducible head
   normal forms, there and in the planner's equations (`proveEqGoal`): an event named by an
-  abbreviation `wr c := .write a 32 c.toNat` is the event written out.
+  abbreviation `wr c := .write a 32 c.toNat` is the event written out. A caller's definition of a
+  value, `onPayload f (.ok x)` against `.ok a`, is unfolded where the heads differ, in both.
 * **Pure lemmas** (`@[fsym]` on a theorem that concludes a proposition `K …`, not a triple): a
   pure goal `K …`, a postcondition's fact or a rule's side goal, that no hypothesis states is
   closed by the newest registered lemma whose conclusion unifies with it (reducibly) and whose
@@ -476,9 +480,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   several regions. A pure fact `⟪φ⟫` of `P₀` is a side goal of the plan: closed by a hypothesis of
   the context, by the arithmetic solver from the context's facts, or by the state's own fact, an
   implication included (`⟪s.it = none → x0 = none⟫`; regression
-  `tests/roadmap/sep-auto/SepAuto/Walk.lean`, `rule_fact_*`). Among the rules whose command unifies, the first whose side goals are all
-  proved is taken; a side condition that the facts decide neither way is split on (the cases of
-  `mremap`: shrink or grow). So is the condition of an assertion-level `if` in a rule's
+  `tests/roadmap/sep-auto/SepAuto/Walk.lean`, `rule_fact_*`). A fact left open for its unknowns
+  (`⟪s'.ok = true → …⟫`) is tried again when another fact (`⟪r = s'⟫`) has fixed them. Among the
+  rules whose command unifies, the first whose side goals are all proved is taken; a side
+  condition that the facts decide neither way is split on (the cases of `mremap`: shrink or
+  grow). So is the condition of an assertion-level `if` in a rule's
   precondition (the refined `resize`'s released bytes `relBytes … n len …`): one frame cannot
   serve both cases of the planner's own split, so the planner notes the condition (`noteSplit`)
   and, when no rule applies, the walk splits the goal on it, before the command is inlined; each
@@ -1022,9 +1028,9 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    direction its lanes and fields have. Regression:
    `tests/roadmap/sep-auto/SepAuto/Packed.lean`;
 2. normalizes the target the same way;
-3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`), masks of
-   opaque words (`a &&& b` with `b = 2 ^ x - 1` or `b = 2 ^ w - 2 ^ x`, checked by `omega`),
-   remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
+3. adds facts about symbolic powers of two (`0 < 2 ^ x`, `2 ^ x < 2 ^ c` from `x < c`, a fact or a
+   conjunct of one), masks of opaque words (`a &&& b` with `b = 2 ^ x - 1` or
+   `b = 2 ^ w - 2 ^ x`, checked by `omega`), remainders by `2 ^ x` (bounds, multiples, `z % M = z` or `0` where `omega` shows so), and
    remainders `z % y` by any other divisor that is not a literal (`z % y ≤ z`, and `z % y < y`
    where `omega` shows `0 < y`);
 4. adds `z % 2 ^ x = z % L % 2 ^ x` for a literal power of two `L = 2 ^ c` of the problem with
@@ -1083,8 +1089,10 @@ siblings). A recursive step's `(a % 2 == 1) = (b % 2 == 0)` from `a + 1 = b` clo
 An **implication** (a loop invariant's `⟪s.it = none → x0 = none⟫` at the next iteration) is
 proved with its premise as a fact (a premise the facts refute, `some N = none`, closes it); an
 implication among the facts gives its conclusion once its premise normalizes to `True`
-(`true_implies`); a fact in normal form that is the target closes it before `omega` (a target
-that is no arithmetic, `x0 = none`; ledger #arith-implications).
+(`true_implies`) or, where the premise is no arithmetic (`b = true` of a Boolean term, `o = none`),
+is a fact itself (`premiseFacts`: `omega` reads the implications between arithmetic); a fact in
+normal form that is the target closes it before `omega` (a target that is no arithmetic,
+`x0 = none`; ledger #arith-implications).
 
 Results of the discharger and of the probes are cached per run; a cached proof is reused only
 where its free variables are in scope. **Nothing obtained under a limit is cached as a

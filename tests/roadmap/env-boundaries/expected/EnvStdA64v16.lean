@@ -335,10 +335,10 @@ def posix_read.loop13 (p0 : BitVec 32) : Zig.MM posix_readLocals posix_readExit 
         pure .br14)
       else (do
         if i24 == os_linux_E__enum_1.INVAL then (do
-          throw .unreachable)
+          throw (.site posix_readLocals 34 .unreachable))
         else (do
           if i24 == os_linux_E__enum_1.FAULT then (do
-            throw .unreachable)
+            throw (.site posix_readLocals 36 .unreachable))
           else (do
             if i24 == os_linux_E__enum_1.AGAIN then (do
               pure (.ret (.error "WouldBlock" : Except Zig.ErrName (BitVec 64))))
@@ -380,7 +380,7 @@ def posix_read.loop13 (p0 : BitVec 32) : Zig.MM posix_readLocals posix_readExit 
 
 def posix_read (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MemM (Except Zig.ErrName (BitVec 64)) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p1 })
     match ← ((do
       let i7 ← pure (((← get).local2).len)
       let i8 ← pure (i7)

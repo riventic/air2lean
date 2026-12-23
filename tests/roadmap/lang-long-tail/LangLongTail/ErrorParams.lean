@@ -167,7 +167,7 @@ def viaFail (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
               if i17 == "Right" then (do
                 pure (.br18 (201 : BitVec 32)))
               else (do
-                throw .panic))) : Zig.M viaFailLocals viaFailExit) with
+                throw (.site viaFailLocals 20 .panic)))) : Zig.M viaFailLocals viaFailExit) with
           | .br18 v18 => (do
             pure (.ret v18))
           | e => pure e)) : Zig.M viaFailLocals viaFailExit) with

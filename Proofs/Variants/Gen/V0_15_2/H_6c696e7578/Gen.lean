@@ -237,10 +237,10 @@ def advance.loop7 (p1 : BitVec 32) : Zig.M advanceLocals advanceExit := do
     if i10 then (do
       let i12 ← pure ((← get).cur)
       let i13 ← Zig.call (next i12)
-      modify (fun s => { s with cur := i13 })
+      let _i14 ← modify (fun s => { s with cur := i13 })
       let i15 ← pure ((← get).i)
       let i16 ← Zig.add false i15 (1 : BitVec 32)
-      modify (fun s => { s with i := i16 })
+      let _i17 ← modify (fun s => { s with i := i16 })
       pure .br8)
     else (do
       pure .br6)) : Zig.M advanceLocals advanceExit) with
@@ -250,8 +250,8 @@ def advance.loop7 (p1 : BitVec 32) : Zig.M advanceLocals advanceExit := do
 
 def advance (p0 : Light) (p1 : BitVec 32) : Zig.Result (Light) := do
   let e ← ((do
-    modify (fun s => { s with cur := p0 })
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i3 ← modify (fun s => { s with cur := p0 })
+    let _i5 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (advance.loop7 p1) advance.again7) : Zig.M advanceLocals advanceExit) with
     | .br6 => (do
@@ -399,7 +399,7 @@ def radius (p0 : Shape) : Zig.Result (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.M radiusLocals radiusExit) with
+        throw (.site radiusLocals 6 .panic))) : Zig.M radiusLocals radiusExit) with
     | .br3 => (do
       let i8 ← Zig.call (Shape.get_circle p0)
       pure (.ret i8))
@@ -425,28 +425,28 @@ def scale (p0 : Shape) (p1 : BitVec 32) : Zig.Result (Shape) := do
       match i3 with
       | .circle => (do
         let i8 ← Zig.call (Shape.get_circle p0)
-        modify (fun s => { s with local2 := (Shape.setTag_circle s.local2) })
+        let _i9 ← modify (fun s => { s with local2 := (Shape.setTag_circle s.local2) })
         let i11 ← Zig.mul false i8 p1
-        modify (fun s => { s with local2 := (Shape.set_circle (i11) s.local2) })
+        let _i12 ← modify (fun s => { s with local2 := (Shape.set_circle (i11) s.local2) })
         pure .br4)
       | .rect => (do
         let i14 ← Zig.call (Shape.get_rect p0)
-        modify (fun s => { s with local2 := (Shape.setTag_rect s.local2) })
+        let _i15 ← modify (fun s => { s with local2 := (Shape.setTag_rect s.local2) })
         let i18 ← pure ((i14).w)
         let i19 ← Zig.mul false i18 p1
-        modify (fun s => { s with local2 := (Shape.setField_rect "w" (fun x => { x with w := i19 }) s.local2) })
+        let _i20 ← modify (fun s => { s with local2 := (Shape.setField_rect "w" (fun x => { x with w := i19 }) s.local2) })
         let i22 ← pure ((i14).h)
         let i23 ← Zig.mul false i22 p1
-        modify (fun s => { s with local2 := (Shape.setField_rect "h" (fun x => { x with h := i23 }) s.local2) })
+        let _i24 ← modify (fun s => { s with local2 := (Shape.setField_rect "h" (fun x => { x with h := i23 }) s.local2) })
         pure .br4)
       | .square => (do
         let i26 ← Zig.call (Shape.get_square p0)
-        modify (fun s => { s with local2 := (Shape.setTag_square s.local2) })
+        let _i27 ← modify (fun s => { s with local2 := (Shape.setTag_square s.local2) })
         let i29 ← Zig.mul false i26 p1
-        modify (fun s => { s with local2 := (Shape.set_square (i29) s.local2) })
+        let _i30 ← modify (fun s => { s with local2 := (Shape.set_square (i29) s.local2) })
         pure .br4)
       | .empty => (do
-        modify (fun s => { s with local2 := Shape.empty })
+        let _i32 ← modify (fun s => { s with local2 := Shape.empty })
         pure .br4)) : Zig.M scaleLocals scaleExit) with
     | .br4 => (do
       let _i34 ← pure ((← get).local2)
@@ -510,20 +510,20 @@ def totalArea.loop7 (p0 : Array (Shape)) (i5 : BitVec 64) : Zig.M totalAreaLocal
       let i15 ← pure ((← get).total)
       let i16 ← Zig.call (area i14)
       let i17 ← Zig.add false i15 i16
-      modify (fun s => { s with total := i17 })
+      let _i18 ← modify (fun s => { s with total := i17 })
       pure .br9)
     else (do
       pure .br6)) : Zig.M totalAreaLocals totalAreaExit) with
   | .br9 => (do
     let i21 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local3 := i21 })
+    let _i22 ← modify (fun s => { s with local3 := i21 })
     pure .rep7)
   | e => pure e
 
 def totalArea (p0 : Array (Shape)) : Zig.Result (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with total := (0 : BitVec 64) })
-    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with total := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
     let i5 ← pure (Zig.len p0)
     match ← ((do
       Zig.loop (totalArea.loop7 p0 i5) totalArea.again7) : Zig.M totalAreaLocals totalAreaExit) with

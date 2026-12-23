@@ -54,7 +54,8 @@ lake build ZigLean air2lean ZigLean.Mem.NullLemmas
 lake env lean --run tests/roadmap/null-pointers/Generate.lean "$work/generated"
 for name in cNull cNonNull allowzeroAddress allowzeroManyAddress cZero cCast cUnwrap cLoad cEqual \
     storeLoad storedIsNull allowzeroStoreLoad nodeNext nodeNextNonnull nodeVal nodeRoundTrip arrayItem \
-    cAdd cIndex cElem toOptional fromOptional optStored optStoredIsNull cSlice azMemset azSliceStored \
+    cAdd cIndex cElem toOptional fromOptional optStored optStoredIsNull cSlice optSlice azArraySlice azArraySliceNullable azOptPayloadPtr \
+    azOptPayloadPtrSet azMemset azSliceStored \
     azParent unionNullable errorUnionNullable; do
   [ -f "$work/generated/$name.lean" ] || { echo "missing semantic fixture $name" >&2; exit 1; }
   lake env lean "$work/generated/$name.lean"
@@ -93,4 +94,4 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   done
 done
 python3 -B scripts/fixture-exports.py check null-pointers
-echo "nullable pointer gate passed: 30 semantic cases, 1 killed mutant, 4 versions x $(wc -l < "$here/expected/0.17.1.txt" | tr -d ' ') model lines (expected/<version>.txt), 2 compiler rejection roots per version"
+echo "nullable pointer gate passed: 35 semantic cases, 1 killed mutant, 4 versions x $(wc -l < "$here/expected/0.17.1.txt" | tr -d ' ') model lines (expected/<version>.txt), 2 compiler rejection roots per version"

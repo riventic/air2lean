@@ -579,4 +579,88 @@ example (P : FAssn) (f : BitVec 8 → BitVec 8) (n p r : BitVec 8)
 
 end Closing
 
+/-! ## Bounds of an exponent inside a conjunction (ledger #conjunct-power-bound) -/
+
+section PowerBounds
+
+/-- The refuted branch of a page allocator's `map`: `2 ^ k > 4096` against `k ≤ 12`. -/
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ k ≤ 12) : 2 ^ k - min 4096 (2 ^ k) = 0 := by
+  fsym_arith
+
+/-- A strict bound, and one in a nested conjunction. -/
+example (len k N : Nat) (h : len ≤ N ∧ k < 13 ∧ 0 < N) : 2 ^ k < 8192 := by fsym_arith
+
+/-- The other way: a bound of the power bounds the exponent. -/
+example (k N : Nat) (h : N ≠ 0 ∧ 2 ^ k ≤ 4096) : k ≤ 12 := by fsym_arith
+
+/-- One of two bounds is no bound. -/
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ (k ≤ 12 ∨ len = 0)) : True := by
+  fail_if_success have : 2 ^ k ≤ 4096 := by fsym_arith
+  trivial
+
+example (len k N : Nat) (h : len + 2 ^ k ≤ N ∧ k ≤ 13) : True := by
+  fail_if_success have : 2 ^ k ≤ 4096 := by fsym_arith
+  trivial
+
+end PowerBounds
+
+/-! ## Facts under a premise that is no arithmetic (ledger #bool-premise-fact) -/
+
+section PremiseFacts
+open Zig Zig.FAssn
+
+structure Locals where
+  ok : Bool
+  n : Nat
+
+/-- The goal's premise is a projection of a structure literal, the hypothesis' its value. -/
+example (ok : Bool) (n sz v : Nat) (h : ok = true → sz = 24 + v - v % 2) :
+    ({ ok, n } : Locals).ok = true → sz = 24 + v - v % 2 := by fsym_arith
+
+/-- The conclusion used by arithmetic, one conjunct of the fact's. -/
+example (s : Locals) (sz c : Nat) (h : (s.ok = true → sz = 24 + c - c % 2) ∧ s.n ≤ c) :
+    s.ok = true → sz - 24 = c - c % 2 := by fsym_arith
+
+/-- A conjunction as the premise, and a conclusion with a premise of its own. -/
+example (b : Bool) (o : Option Nat) (x y : Nat) (h : b = true ∧ o = none → (x = 0 → y = 3) ∧ x = 0)
+    (hb : b = true) (ho : o = none) : y + x = 3 := by fsym_arith
+
+example (a b : Bool) (x : Nat) (h : a = true → b = true → x ≤ 3) (h' : a = true → b = true)
+    (ha : a = true) : x < 4 := by fsym_arith
+
+/-- A postcondition over the returned structure, whose value `r = s'` fixes after the fact about
+it was tried (the exit of a loop over its locals). -/
+example (ok : Bool) (n c v : Nat) (X : Nat → FAssn) :
+    FTotalTriple (FAssn.ex fun sz : Nat => ⟪(ok = true → sz = 24 + v - v % 2) ∧ sz ≤ c⟫ ⋆ X sz)
+      (pure ⟨ok, n⟩ : MemM Locals)
+      (fun r => FAssn.ex fun s' => ⟪r = s'⟫ ⋆ FAssn.ex fun sz : Nat =>
+        ⟪(s'.ok = true → sz = 24 + v - v % 2) ∧ sz ≤ c⟫ ⋆ X sz) := by
+  fsym
+
+/-- The same with the premise of the other result. -/
+example (ok : Bool) (n v : Nat) (X : Nat → FAssn) : True := by
+  fail_if_success
+    have : FTotalTriple (FAssn.ex fun sz : Nat => ⟪ok = true → sz = v⟫ ⋆ X sz)
+        (pure ⟨!ok, n⟩ : MemM Locals)
+        (fun r => FAssn.ex fun s' => ⟪r = s'⟫ ⋆ FAssn.ex fun sz : Nat =>
+          ⟪s'.ok = true → sz = v⟫ ⋆ X sz) := by
+      fsym
+      done
+  trivial
+
+/-- A fact that denies the premise: the case is absurd. -/
+example (b : Bool) (x : Nat) (h : b = true → x < x) (hb : b = true) : x = 7 := by fsym_arith
+
+/-- The premise is no fact, or half of it is. -/
+example (s : Locals) (b : Bool) (sz c : Nat) (h : s.ok = true → sz = c) (hb : b = true) : True := by
+  fail_if_success have : sz = c := by fsym_arith
+  fail_if_success have : b = true → sz = c := by fsym_arith
+  trivial
+
+example (a b : Bool) (x : Nat) (h : a = true ∧ b = true → x = 0) (ha : a = true) : True := by
+  fail_if_success have : x = 0 := by fsym_arith
+  trivial
+
+end PremiseFacts
+
 end SepAuto.Arith

@@ -66,7 +66,7 @@ def sumVisit (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Bool) := do
   let e ← ((do
     let i2 ← Zig.load (BitVec 32) 4 p0
     let i3 ← pure (Zig.addWrap i2 p1)
-    Zig.store (α := BitVec 32) 4 p0 i3
+    let _i4 ← Zig.store (α := BitVec 32) 4 p0 i3
     pure (.ret true)) : Zig.MM sumVisitLocals sumVisitExit).run' (default : sumVisitLocals)
   match e with
   | .ret v => pure v
@@ -143,13 +143,13 @@ def forEach.loop7 [Ext] (p0 : Zig.Slice) (p1 : Zig.Ptr) (p2 : Zig.Ptr) (i5 : Bit
       pure .br6)) : Zig.CM Tgt forEachLocals forEachExit) with
   | .br9 => (do
     let i23 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local3 := i23 })
+    let _i24 ← modify (fun s => { s with local3 := i23 })
     pure .rep7)
   | e => pure e
 
 def forEach [Ext] (p0 : Zig.Slice) (p1 : Zig.Ptr) (p2 : Zig.Ptr) : Zig.ConcM Tgt (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
     let i5 ← pure p0.len
     match ← ((do
       Zig.loop (forEach.loop7 p0 p1 p2 i5) forEach.again7) : Zig.CM Tgt forEachLocals forEachExit) with

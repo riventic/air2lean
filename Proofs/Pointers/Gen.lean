@@ -41,7 +41,7 @@ def addDown (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
       let i7 ← Zig.load (BitVec 64) 8 p0
       let i8 ← Zig.intCast false false 64 p1 (safe := false)
       let i9 ← Zig.add false i7 i8
-      Zig.store (α := BitVec 64) 8 p0 i9
+      let _i10 ← Zig.store (α := BitVec 64) 8 p0 i9
       let i11 ← Zig.sub false p1 (1 : BitVec 32)
       let _i12 ← Zig.callM (addDown p0 i11)
       pure .ret)
@@ -67,7 +67,7 @@ def addTo (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
     let i2 ← Zig.load (BitVec 64) 8 p0
     let i3 ← Zig.intCast false false 64 p1 (safe := false)
     let i4 ← Zig.add false i2 i3
-    Zig.store (α := BitVec 64) 8 p0 i4
+    let _i5 ← Zig.store (α := BitVec 64) 8 p0 i4
     pure .ret) : Zig.MM addToLocals addToExit).run' (default : addToLocals)
   match e with
   | .ret => pure ()
@@ -89,7 +89,7 @@ def bumpOpt (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
         let i4 ← pure p0
         let i5 ← Zig.load (BitVec 32) 4 i4
         let i6 ← Zig.add false i5 (1 : BitVec 32)
-        Zig.store (α := BitVec 32) 4 i4 i6
+        let _i7 ← Zig.store (α := BitVec 32) 4 i4 i6
         pure .br1)
       else (do
         pure .br1)) : Zig.MM bumpOptLocals bumpOptExit) with
@@ -111,7 +111,7 @@ inductive copyJobExit where
 def copyJob (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← Zig.load (Job) 4 p1
-    Zig.store (α := Job) 4 p0 i2
+    let _i3 ← Zig.store (α := Job) 4 p0 i2
     pure .ret) : Zig.MM copyJobLocals copyJobExit).run' (default : copyJobLocals)
   match e with
   | .ret => pure ()
@@ -129,7 +129,7 @@ def delay (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
     let i2 ← pure p0
     let i3 ← Zig.load (BitVec 32) 4 i2
     let i4 ← Zig.add false i3 p1
-    Zig.store (α := BitVec 32) 4 i2 i4
+    let _i5 ← Zig.store (α := BitVec 32) 4 i2 i4
     pure .ret) : Zig.MM delayLocals delayExit).run' (default : delayLocals)
   match e with
   | .ret => pure ()
@@ -183,10 +183,10 @@ def maxPtr (p0 : Option (Zig.Ptr)) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Z
           let i16 ← Zig.load (BitVec 32) 4 v8
           let i17 ← pure (Zig.ge false i15 i16)
           if i17 then (do
-            let i19 ← pure (v2)
+            let i19 ← pure (some v2)
             pure (.br14 i19))
           else (do
-            let i21 ← pure (v8)
+            let i21 ← pure (some v8)
             pure (.br14 i21))) : Zig.MM maxPtrLocals maxPtrExit) with
         | .br14 v14 => (do
           pure (.ret v14))
@@ -222,7 +222,7 @@ inductive setOptExit where
 
 def setOpt (p0 : Zig.Ptr) (p1 : Option (BitVec 32)) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := Option (BitVec 32)) 4 p0 p1
+    let _i2 ← Zig.store (α := Option (BitVec 32)) 4 p0 p1
     pure .ret) : Zig.MM setOptLocals setOptExit).run' (default : setOptLocals)
   match e with
   | .ret => pure ()
@@ -239,11 +239,11 @@ def setOptJob (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← Zig.optSetSome (Job) p0
     let i3 ← pure i2
-    Zig.store (α := BitVec 32) 4 i3 p1
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 p1
     let i5 ← Zig.callM (Zig.ptrProject i2 (·.add 4))
-    Zig.store (α := BitVec 32) 4 i5 (2 : BitVec 32)
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 (2 : BitVec 32)
     let i7 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
-    Zig.store (α := BitVec 8) 1 i7 (3 : BitVec 8)
+    let _i8 ← Zig.store (α := BitVec 8) 1 i7 (3 : BitVec 8)
     pure .ret) : Zig.MM setOptJobLocals setOptJobExit).run' (default : setOptJobLocals)
   match e with
   | .ret => pure ()
@@ -275,7 +275,7 @@ def sumTo.loop6 (p0 : BitVec 32) (i1 : Zig.Ptr) : Zig.MM sumToLocals sumToExit :
       let _i12 ← Zig.callM (addTo i1 i11)
       let i13 ← pure ((← get).i)
       let i14 ← Zig.add false i13 (1 : BitVec 32)
-      modify (fun s => { s with i := i14 })
+      let _i15 ← modify (fun s => { s with i := i14 })
       pure .br7)
     else (do
       pure .br5)) : Zig.MM sumToLocals sumToExit) with
@@ -287,8 +287,8 @@ def sumTo (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).acc
-    Zig.store (α := BitVec 64) 8 i1 (0 : BitVec 64)
-    modify (fun s => { s with i := (0 : BitVec 32) })
+    let _i2 ← Zig.store (α := BitVec 64) 8 i1 (0 : BitVec 64)
+    let _i4 ← modify (fun s => { s with i := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (sumTo.loop6 p0 i1) sumTo.again6) : Zig.MM sumToLocals sumToExit) with
     | .br5 => (do
@@ -312,8 +312,8 @@ def swap (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← Zig.load (BitVec 32) 4 p0
     let i3 ← Zig.load (BitVec 32) 4 p1
-    Zig.store (α := BitVec 32) 4 p0 i3
-    Zig.store (α := BitVec 32) 4 p1 i2
+    let _i4 ← Zig.store (α := BitVec 32) 4 p0 i3
+    let _i5 ← Zig.store (α := BitVec 32) 4 p1 i2
     pure .ret) : Zig.MM swapLocals swapExit).run' (default : swapLocals)
   match e with
   | .ret => pure ()

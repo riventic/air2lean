@@ -383,7 +383,7 @@ def Toy_random (p0 : Option (Zig.Ptr)) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM Toy_randomLocals Toy_randomExit) with
+        throw (.site Toy_randomLocals 6 .panic))) : Zig.MM Toy_randomLocals Toy_randomExit) with
     | .br3 => (do
       let i8 ← Zig.optPayload p0
       let i9 ← pure (i8)
@@ -392,11 +392,11 @@ def Toy_random (p0 : Option (Zig.Ptr)) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
       let i12 ← Zig.load (BitVec 8) 1 i11
       let i13 ← pure (Zig.mulWrap i12 (5 : BitVec 8))
       let i14 ← pure (Zig.addWrap i13 (1 : BitVec 8))
-      Zig.store (α := BitVec 8) 1 i10 i14
+      let _i15 ← Zig.store (α := BitVec 8) 1 i10 i14
       let i16 ← pure i9
       let i17 ← Zig.load (BitVec 8) 1 i16
       let _i18 ← pure p1.len
-      Zig.callM (Zig.memset (α := BitVec 8) 1 p1.ptr p1.len (some i17))
+      let _i19 ← Zig.callM (Zig.memset (α := BitVec 8) 1 p1.ptr p1.len (some i17))
       pure .ret)
     | e => pure e) : Zig.MM Toy_randomLocals Toy_randomExit).run' (default : Toy_randomLocals)
   match e with
@@ -435,8 +435,8 @@ def Toy_io (p0 : Zig.Ptr) : Zig.MemM (Io) := do
   let e ← ((do
     let i3 ← pure (p0)
     let i4 ← pure (some i3)
-    modify (fun s => { s with local1 := { s.local1 with userdata := i4 } })
-    modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 0, 0⟩ : Zig.Ptr) } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with userdata := i4 } })
+    let _i7 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 0, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM Toy_ioLocals Toy_ioExit).run' (default : Toy_ioLocals)
   match e with
   | .ret v => pure v
@@ -454,7 +454,7 @@ def roll [Ext] (p0 : Io) : Zig.ConcM Tgt (BitVec 8) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).b
-    Zig.storeUndef (Vector (BitVec 8) 1) 1 i1
+    let _i2 ← Zig.storeUndef (Vector (BitVec 8) 1) 1 i1
     let i3 ← pure (⟨i1, (1 : BitVec 64)⟩ : Zig.Slice)
     let _i4 ← Zig.callC (Io_random p0 i3)
     let i5 ← Zig.callMC (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))

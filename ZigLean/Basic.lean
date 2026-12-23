@@ -54,6 +54,13 @@ inductive Error where
   | stackOverflow
   deriving Repr, DecidableEq, Inhabited
 
+/-- The error `e` of the generated instruction `inst`, in the function with the locals structure
+`locals`: a panic call, `unreach` or `trap` ends its branch, so no binder names it. The value is
+`e` (reducible: every rule about `throw e` applies, the marker passing through as part of the
+error); the report of a residual goal reads the instruction from it (`AirSite`,
+`ZigLean/Sep/Fsym/AutoReport.lean`). -/
+@[reducible] def Error.site (_locals : Type) (_inst : Nat) (e : Error) : Error := e
+
 /-- Whether the native program stops at this model error: a safety panic, illegal behaviour (no
 promise about the native run), a CPU trap, a hang, or a stack overflow (a signal; premise
 STK-01). A partial-correctness statement may drop a run that ends in one of them, as it drops a

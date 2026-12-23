@@ -41,13 +41,13 @@ def find.loop6 (p0 : Array (BitVec 32)) (p1 : BitVec 32) (i4 : BitVec 64) : Zig.
       pure .br5)) : Zig.M findLocals findExit) with
   | .br8 => (do
     let i22 ← Zig.add false i7 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local2 := i22 })
+    let _i23 ← modify (fun s => { s with local2 := i22 })
     pure .rep6)
   | e => pure e
 
 def find (p0 : Array (BitVec 32)) (p1 : BitVec 32) : Zig.Result (Option (BitVec 64)) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with local2 := (0 : BitVec 64) })
     let i4 ← pure (Zig.len p0)
     match ← ((do
       Zig.loop (find.loop6 p0 p1 i4) find.again6) : Zig.M findLocals findExit) with
@@ -102,7 +102,7 @@ def firstIndexPlusOne (p0 : Array (BitVec 32)) (p1 : BitVec 32) : Zig.Result (Bi
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.M firstIndexPlusOneLocals firstIndexPlusOneExit) with
+        throw (.site firstIndexPlusOneLocals 7 .panic))) : Zig.M firstIndexPlusOneLocals firstIndexPlusOneExit) with
     | .br4 => (do
       let i9 ← Zig.optPayload i2
       let i10 ← Zig.add false i9 (1 : BitVec 64)

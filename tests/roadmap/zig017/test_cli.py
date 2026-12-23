@@ -266,6 +266,7 @@ def as_version(doc, version):
 
 
 EXT_LET = re.compile(r"\(letI : Zig\.Enc \(BitVec (\d+)\) := Zig\.intEncExt \.(?:little|big) (?:true|false) \1; ")
+LOOSE_LET = re.compile(r"\(letI : Zig\.Enc \(Bool\) := Zig\.boolEncLoose; ")
 EXT_ENC = re.compile(r"\(Zig\.intEncExt \.(?:little|big) (?:true|false) \d+\)\.(encode|decode)\b")
 
 
@@ -282,8 +283,19 @@ def balanced(text, i):
 def without_int_ext(text):
     """`text` with 0.17.1's extended encoding of integers with padding bits (`Zig.intEncExt`,
     `Dialect.intPadding`) replaced by the default instance, as a 0.16.0 translation spells it."""
-    text = EXT_ENC.sub(r"Zig.Enc.\1", text)
-    while m := EXT_LET.search(text):
+    return without_let(EXT_ENC.sub(r"Zig.Enc.\1", text), EXT_LET)
+
+
+def without_loose_bools(text):
+    """`text` with the encoding of a `bool` that 0.16.0's LLVM backend stores as an `i1`
+    (`Zig.boolEncLoose`) replaced by the default instance: 0.17.1 stores the extended byte."""
+    text = text.replace("(Zig.boolEncLoose)", "(inferInstance : Zig.Enc (Bool))")
+    return without_let(text, LOOSE_LET)
+
+
+def without_let(text, pattern):
+    """`text` with every `(letI … := …; term)` whose head matches `pattern` replaced by `term`."""
+    while m := pattern.search(text):
         end = balanced(text, m.start())
         text = text[:m.start()] + text[m.end():end - 1] + text[end:]
     return text
@@ -359,10 +371,12 @@ def upgrades(binary):
             # The intended 0.17.1 semantic changes in these goldens: LLVM stores integers with
             # padding bits extended (`Dialect.intPadding`, docs/architecture-audit/enc-exactness.md)
             # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`),
-            # compiler-rt `@mulAdd` through 0.17.1's `fma.zig` (`Zig.Float.fmaRt017*` for `fmaRt*`)
-            # and an x86_64 `f16` `@mulAdd` done in `f64` (`without_f16_fma_via_f64`).
+            # compiler-rt `@mulAdd` through 0.17.1's `fma.zig` (`Zig.Float.fmaRt017*` for `fmaRt*`),
+            # an x86_64 `f16` `@mulAdd` done in `f64` (`without_f16_fma_via_f64`)
+            # and a `bool` stored as an `i1` before 0.17.1 (`without_loose_bools`).
             # Anything else is a spelling bug.
-            assert "Zig.intEncExt" not in old_body, example
+            assert "Zig.intEncExt" not in old_body and "Zig.boolEncLoose" not in new_body, example
+            old_body = without_loose_bools(old_body)
             assert not F16_FMA_VIA_F64.search(old_body), example
             new_body = without_f16_fma_via_f64(without_int_ext(new_body))
             if "--float-semantics" in extra:

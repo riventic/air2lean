@@ -40,7 +40,7 @@ inductive writeWorkerExit where
 
 def writeWorker (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 p0 p1
+    let _i2 ← Zig.store (α := BitVec 32) 4 p0 p1
     pure .ret) : Zig.MM writeWorkerLocals writeWorkerExit).run' (default : writeWorkerLocals)
   match e with
   | .ret => pure ()
@@ -61,9 +61,9 @@ def groupAsync (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
   let s4 ← Zig.allocStack 16 8
   let e ← ((do
     let i2 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
+    let _i5 ← Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let _i7 ← Zig.groupAsyncWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6) ((fun a => (do let (capture0, capture1) := a; discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)) : Zig.ConcM Tgt Unit)) i6)
     let i8 ← Zig.groupAwaitC i4 p0
@@ -98,9 +98,9 @@ def groupConcurrent (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
   let s4 ← Zig.allocStack 16 8
   let e ← ((do
     let i2 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).group
-    Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
+    let _i5 ← Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
     let i7 ← Zig.groupConcurrentWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6)
     match i7 with
@@ -143,7 +143,7 @@ def threadCatch (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
     match ← ((do
       let i4 ← pure (i1, p0)
       let i5 ← Zig.spawnWithPolicyC .fallible (Tgt.writeWorker i4)
@@ -180,9 +180,9 @@ def threadPair (p0 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32))
   let s3 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).left
-    Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 (0 : BitVec 32)
     let i3 ← pure (← get).right
-    Zig.store (α := BitVec 32) 4 i3 (0 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (0 : BitVec 32)
     let i5 ← pure (i1, p0)
     let i6 ← Zig.spawnWithPolicyC .fallible (Tgt.writeWorker i5)
     match i6 with

@@ -23,16 +23,16 @@ inductive branchOutExit where
 
 def branchOut (p0 : Bool) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((0 : BitVec 32) : BitVec 32) })
+    let _i2 ← modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((0 : BitVec 32) : BitVec 32) })
     match ← ((do
-      modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
+      let _i4 ← modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
       match ← ((do
         if p0 then (do
           pure .br3)
         else (do
           pure .br5)) : Zig.M branchOutLocals branchOutExit) with
       | .br5 => (do
-        modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((5 : BitVec 32) : BitVec 32) })
+        let _i9 ← modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((5 : BitVec 32) : BitVec 32) })
         pure .br3)
       | e => pure e) : Zig.M branchOutLocals branchOutExit) with
     | .br3 => (do
@@ -56,10 +56,10 @@ inductive condWriteExit where
 
 def condWrite (p0 : Bool) : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
+    let _i2 ← modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
     match ← ((do
       if p0 then (do
-        modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((5 : BitVec 32) : BitVec 32) })
+        let _i5 ← modify (fun s => { s with x := Zig.Bytes.set s.x 0 ((5 : BitVec 32) : BitVec 32) })
         pure .br3)
       else (do
         pure .br3)) : Zig.M condWriteLocals condWriteExit) with
@@ -83,8 +83,8 @@ inductive mkExit where
 
 def mk  : Zig.Result (Zig.Bytes (Pair)) := do
   let e ← ((do
-    modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
-    modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
+    let _i1 ← modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
+    let _i3 ← modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
     let i4 ← pure (← get).s
     pure (.ret i4)) : Zig.M mkLocals mkExit).run' { (default : mkLocals) with s := Zig.Bytes.undef (Pair) }
   match e with
@@ -133,8 +133,8 @@ inductive fieldAExit where
 
 def fieldA  : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
-    modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
+    let _i1 ← modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
+    let _i3 ← modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
     let i5 ← Zig.Bytes.get (BitVec 32) (← get).s 0
     pure (.ret i5)) : Zig.M fieldALocals fieldAExit).run' { (default : fieldALocals) with s := Zig.Bytes.undef (Pair) }
   match e with
@@ -151,8 +151,8 @@ inductive fieldBExit where
 
 def fieldB  : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
-    modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
+    let _i1 ← modify (fun s => { s with s := Zig.Bytes.setUndef (Pair) s.s 0 })
+    let _i3 ← modify (fun s => { s with s := Zig.Bytes.set s.s 0 ((1 : BitVec 32) : BitVec 32) })
     let i5 ← Zig.Bytes.get (BitVec 32) (← get).s 4
     pure (.ret i5)) : Zig.M fieldBLocals fieldBExit).run' { (default : fieldBLocals) with s := Zig.Bytes.undef (Pair) }
   match e with
@@ -169,7 +169,7 @@ inductive wholeReadExit where
 
 def wholeRead  : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
+    let _i1 ← modify (fun s => { s with x := Zig.Bytes.setUndef (BitVec 32) s.x 0 })
     let i2 ← Zig.Bytes.get (BitVec 32) (← get).x 0
     let i3 ← pure (Zig.addWrap i2 (1 : BitVec 32))
     pure (.ret i3)) : Zig.M wholeReadLocals wholeReadExit).run' { (default : wholeReadLocals) with x := Zig.Bytes.undef (BitVec 32) }
@@ -187,8 +187,8 @@ inductive writtenReadExit where
 
 def writtenRead  : Zig.Result (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with x := (0#32) })
-    modify (fun s => { s with x := (5 : BitVec 32) })
+    let _i1 ← modify (fun s => { s with x := (0#32) })
+    let _i2 ← modify (fun s => { s with x := (5 : BitVec 32) })
     let i3 ← pure ((← get).x)
     let i4 ← pure (Zig.addWrap i3 (1 : BitVec 32))
     pure (.ret i4)) : Zig.M writtenReadLocals writtenReadExit).run' (default : writtenReadLocals)

@@ -66,13 +66,13 @@ def drain.loop35 (i17 : Zig.Slice) (i33 : BitVec 64) : Zig.MM drainLocals drainE
       let i43 ← pure ((← get).written)
       let i44 ← pure i42.len
       let i45 ← Zig.add false i43 i44
-      modify (fun s => { s with written := i45 })
+      let _i46 ← modify (fun s => { s with written := i45 })
       pure .br37)
     else (do
       pure .br34)) : Zig.MM drainLocals drainExit) with
   | .br37 => (do
     let i49 ← Zig.add false i36 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local31 := i49 })
+    let _i50 ← modify (fun s => { s with local31 := i49 })
     pure .rep35)
   | e => pure e
 
@@ -91,7 +91,7 @@ def drain (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.MemM (Except Zi
       if i11 then (do
         pure .br12)
       else (do
-        throw .outOfBounds)) : Zig.MM drainLocals drainExit) with
+        throw (.site drainLocals 15 .outOfBounds))) : Zig.MM drainLocals drainExit) with
     | .br12 => (do
       let i17 ← Zig.callM (Zig.checkSliceEnd p1.len (0 : BitVec 64) i9 0 >>= fun _ => pure (⟨i8, i9⟩ : Zig.Slice))
       let i18 ← pure i17.len
@@ -101,13 +101,13 @@ def drain (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.MemM (Except Zi
         if i20 then (do
           pure .br21)
         else (do
-          throw .outOfBounds)) : Zig.MM drainLocals drainExit) with
+          throw (.site drainLocals 24 .outOfBounds))) : Zig.MM drainLocals drainExit) with
       | .br21 => (do
         let i26 ← Zig.callM (Zig.checkIndex p1.len i18 >>= fun _ => Zig.load (Zig.Slice) 8 (p1.ptr.elem 16 i18))
         let i28 ← pure i26.len
         let i29 ← Zig.mul false i28 p2
-        modify (fun s => { s with written := i29 })
-        modify (fun s => { s with local31 := (0 : BitVec 64) })
+        let _i30 ← modify (fun s => { s with written := i29 })
+        let _i32 ← modify (fun s => { s with local31 := (0 : BitVec 64) })
         let i33 ← pure i17.len
         match ← ((do
           Zig.loop (drain.loop35 i17 i33) drain.again35) : Zig.MM drainLocals drainExit) with
@@ -120,9 +120,9 @@ def drain (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.MemM (Except Zi
           let i57 ← Zig.add false i55 i56
           let i58 ← pure (i57)
           let i59 ← Zig.add false i53 i58
-          Zig.store (α := BitVec 64) 8 i52 i59
+          let _i60 ← Zig.store (α := BitVec 64) 8 i52 i59
           let i61 ← Zig.callM (Zig.ptrProject p0 (·.add 24))
-          Zig.store (α := BitVec 64) 8 i61 (0 : BitVec 64)
+          let _i62 ← Zig.store (α := BitVec 64) 8 i61 (0 : BitVec 64)
           let i63 ← pure ((← get).written)
           let i64 ← pure ((.ok i63) : Except Zig.ErrName (BitVec 64))
           pure (.ret i64))

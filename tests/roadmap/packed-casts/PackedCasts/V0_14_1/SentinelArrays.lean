@@ -25,7 +25,7 @@ def intToSentAt (p0 : BitVec 32) (p1 : BitVec 64) : Zig.Result (BitVec 8) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.M intToSentAtLocals intToSentAtExit) with
+        throw (.site intToSentAtLocals 7 .outOfBounds))) : Zig.M intToSentAtLocals intToSentAtExit) with
     | .br4 => (do
       let i9 ← Zig.call (Zig.vindex i2 p1)
       pure (.ret i9))
@@ -79,11 +79,11 @@ def sentInit (p0 : BitVec 8) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let i1 ← pure (← get).local1
     let i2 ← pure i1
-    Zig.store (α := BitVec 8) 1 i2 p0
+    let _i3 ← Zig.store (α := BitVec 8) 1 i2 p0
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i4 (2 : BitVec 8)
+    let _i5 ← Zig.store (α := BitVec 8) 1 i4 (2 : BitVec 8)
     let i6 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (2 : BitVec 64)))
-    Zig.store (α := BitVec 8) 1 i6 (3 : BitVec 8)
+    let _i7 ← Zig.store (α := BitVec 8) 1 i6 (3 : BitVec 8)
     let i8 ← pure (i1)
     let i9 ← Zig.load (Vector (BitVec 8) 4) 1 i8
     let i10 ← Zig.reprCast (BitVec 32) (i9 : Vector (BitVec 8) 4)

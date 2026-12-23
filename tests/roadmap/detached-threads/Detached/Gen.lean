@@ -32,7 +32,7 @@ inductive writeSlotExit where
 
 def writeSlot (p0 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 1, 0⟩ : Zig.Ptr) p0
     pure .ret) : Zig.MM writeSlotLocals writeSlotExit).run' (default : writeSlotLocals)
   match e with
   | .ret => pure ()
@@ -77,7 +77,7 @@ inductive readLocalExit where
 def readLocal (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
   let e ← ((do
     let i1 ← Zig.load (BitVec 32) 4 p0
-    Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i1
+    let _i2 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) i1
     pure .ret) : Zig.MM readLocalLocals readLocalExit).run' (default : readLocalLocals)
   match e with
   | .ret => pure ()
@@ -96,7 +96,7 @@ def detachStack (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).x
-    Zig.store (α := BitVec 32) 4 i1 p0
+    let _i2 ← Zig.store (α := BitVec 32) 4 i1 p0
     match ← ((do
       let i4 ← pure (i1)
       let i5 ← Zig.spawnC (Tgt.readLocal i4)

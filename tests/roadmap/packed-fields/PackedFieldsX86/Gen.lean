@@ -91,9 +91,9 @@ inductive hostAbiExit where
 
 def hostAbi  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 4 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
-    Zig.storeBits (α := BitVec 4) 4 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 4 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 4 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 4) 4 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 8) 4 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 8)
     let i3 ← Zig.loadBits (BitVec 4) 4 4 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM hostAbiLocals hostAbiExit).run' (default : hostAbiLocals)
   match e with

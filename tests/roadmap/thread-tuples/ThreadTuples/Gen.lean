@@ -53,7 +53,7 @@ inductive atomic_Value_u32_initExit where
 
 def atomic_Value_u32_init (p0 : BitVec 32) : Zig.Result (atomic_Value_u32) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with raw := p0 } })
     pure (.ret (← get).local1)) : Zig.M atomic_Value_u32_initLocals atomic_Value_u32_initExit).run' (default : atomic_Value_u32_initLocals)
   match e with
   | .ret v => pure v
@@ -84,7 +84,7 @@ inductive atomicWorkerExit where
 def atomicWorker (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 32) (p3 : BitVec 32) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
     let i4 ← pure (Zig.addWrap p2 p3)
-    Zig.store (α := BitVec 32) 4 p0 i4
+    let _i5 ← Zig.store (α := BitVec 32) 4 p0 i4
     match ← ((do
       let i7 ← pure p1
       let i8 ← Zig.atomicRmwC Zig.RmwOp.add false Zig.AtomicOrder.seqCst 4 i7 p3
@@ -115,11 +115,11 @@ def atomicShared (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
   let e ← ((do
     let i2 ← pure (← get).shared
     let i3 ← Zig.callRC (atomic_Value_u32_init (0 : BitVec 32))
-    Zig.store (α := atomic_Value_u32) 4 i2 i3
+    let _i4 ← Zig.store (α := atomic_Value_u32) 4 i2 i3
     let i5 ← pure (← get).left
-    Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
     let i7 ← pure (← get).right
-    Zig.store (α := BitVec 32) 4 i7 (0 : BitVec 32)
+    let _i8 ← Zig.store (α := BitVec 32) 4 i7 (0 : BitVec 32)
     let i9 ← pure (i5, i2, p0, p1)
     let i10 ← Zig.spawnC (Tgt.atomicWorker i9)
     match i10 with
@@ -176,7 +176,7 @@ def copyWorker (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : BitVec 32) (p3 : BitVec 32)
     let i6 ← pure (Zig.addWrap i4 i5)
     let i7 ← pure (Zig.mulWrap p3 (7 : BitVec 32))
     let i8 ← pure (Zig.addWrap i6 i7)
-    Zig.store (α := BitVec 32) 4 p0 i8
+    let _i9 ← Zig.store (α := BitVec 32) 4 p0 i8
     pure .ret) : Zig.MM copyWorkerLocals copyWorkerExit).run' (default : copyWorkerLocals)
   match e with
   | .ret => pure ()
@@ -194,9 +194,9 @@ inductive copiedExit where
 def copied (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   let s5 ← Zig.allocStack 4 4
   let e ← ((do
-    modify (fun s => { s with snapshot := p0 })
+    let _i4 ← modify (fun s => { s with snapshot := p0 })
     let i5 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
     let i7 ← pure ((← get).snapshot)
     let i8 ← pure (i5, i7, p1, p2)
     let i9 ← Zig.spawnC (Tgt.copyWorker i8)
@@ -207,7 +207,7 @@ def copied (p0 : BitVec 32) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (E
       let i13 ← pure ((.error i12) : Except Zig.ErrName (BitVec 32))
       pure (.ret i13))
     | .ok v10 => (do
-      modify (fun s => { s with snapshot := (99 : BitVec 32) })
+      let _i15 ← modify (fun s => { s with snapshot := (99 : BitVec 32) })
       let _i16 ← Zig.joinC v10
       let i17 ← Zig.load (BitVec 32) 4 i5
       let i18 ← pure ((← get).snapshot)
@@ -291,11 +291,11 @@ def mixedWorker (p0 : BitVec 32) (p1 : Zig.Ptr) (p2 : BitVec 32) (p3 : Zig.Ptr) 
     let i4 ← pure (Zig.mulWrap p0 (17 : BitVec 32))
     let i5 ← pure (Zig.mulWrap p2 (3 : BitVec 32))
     let i6 ← pure (Zig.addWrap i4 i5)
-    Zig.store (α := BitVec 32) 4 p1 i6
+    let _i7 ← Zig.store (α := BitVec 32) 4 p1 i6
     let i8 ← pure (Zig.mulWrap p0 (5 : BitVec 32))
     let i9 ← pure (Zig.mulWrap p2 (11 : BitVec 32))
     let i10 ← pure (Zig.addWrap i8 i9)
-    Zig.store (α := BitVec 32) 4 p3 i10
+    let _i11 ← Zig.store (α := BitVec 32) 4 p3 i10
     pure .ret) : Zig.MM mixedWorkerLocals mixedWorkerExit).run' (default : mixedWorkerLocals)
   match e with
   | .ret => pure ()
@@ -318,11 +318,11 @@ def groupMixed (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (
   let s5 ← Zig.allocStack 4 4
   let e ← ((do
     let i3 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i3 (0 : BitVec 32)
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 (0 : BitVec 32)
     let i5 ← pure (← get).other
-    Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
+    let _i6 ← Zig.store (α := BitVec 32) 4 i5 (0 : BitVec 32)
     let i7 ← pure (← get).group
-    Zig.store (α := Zig.IoGroup) 8 i7 Zig.IoGroup.init
+    let _i8 ← Zig.store (α := Zig.IoGroup) 8 i7 Zig.IoGroup.init
     let _i9 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.zeroWorker ()) ((fun a => (do discard (Zig.ConcM.liftMem (StateT.lift (zeroWorker))) : Zig.ConcM Tgt Unit)) ())
     let i10 ← pure (p1, i3, p2, i5)
     let _i11 ← Zig.groupAsyncWithPolicyC .available i7 p0 (Tgt.mixedWorker i10) ((fun a => (do let (capture0, capture1, capture2, capture3) := a; discard (Zig.ConcM.liftMem (mixedWorker capture0 capture1 capture2 capture3)) : Zig.ConcM Tgt Unit)) i10)
@@ -372,9 +372,9 @@ def mixed (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName 
   let s4 ← Zig.allocStack 4 4
   let e ← ((do
     let i2 ← pure (← get).out
-    Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
+    let _i3 ← Zig.store (α := BitVec 32) 4 i2 (0 : BitVec 32)
     let i4 ← pure (← get).other
-    Zig.store (α := BitVec 32) 4 i4 (0 : BitVec 32)
+    let _i5 ← Zig.store (α := BitVec 32) 4 i4 (0 : BitVec 32)
     let i6 ← pure (p0, i2, p1, i4)
     let i7 ← Zig.spawnC (Tgt.mixedWorker i6)
     match i7 with

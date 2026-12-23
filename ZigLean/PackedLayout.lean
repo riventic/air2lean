@@ -604,4 +604,10 @@ theorem Packed.valid_toBits_of {α : Type} {n : Nat} [Packed α n] [LawfulPacked
     (h : Packed.mask v = BitVec.allOnes n) : Packed.valid (α := α) (Packed.toBits v) = true :=
   (LawfulPackedVal.ofBits_toBits v h).1
 
+/-- A value with every bit determined, read back from its bits as `Packed.ofBits?` reads them (a
+packed struct's decoding of its backing integer; `LawfulEnc`, `fsym`'s `bitsLawfulEnc?`). -/
+theorem Packed.ofBits?_toBits_of {α : Type} {n : Nat} [Packed α n] [LawfulPackedVal α n] {v : α}
+    (h : Packed.mask v = BitVec.allOnes n) : Packed.ofBits? (Packed.toBits v) = pure v := by
+  rw [Packed.ofBits?_of_valid (Packed.valid_toBits_of h), Packed.ofBits_toBits_of h]
+
 end Zig

@@ -290,7 +290,7 @@ def Io_Mutex_unlock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := do
       match ← ((do
         match v3 with
         | .unlocked => (do
-          throw .unreachable)
+          throw (.site Io_Mutex_unlockLocals 11 .unreachable))
         | .locked_once => (do
           pure .br7)
         | .contended => (do
@@ -321,7 +321,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -349,7 +349,7 @@ def add (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
     let i5 ← Zig.callMC (Zig.ptrProject p0 (·.add 20))
     let i6 ← Zig.load (BitVec 32) 4 i5
     let i7 ← Zig.add false i6 (1 : BitVec 32)
-    Zig.store (α := BitVec 32) 4 i5 i7
+    let _i8 ← Zig.store (α := BitVec 32) 4 i5 i7
     let i9 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
     let i10 ← pure p0
     let i11 ← Zig.load (Zig.Io) 8 i10
@@ -398,7 +398,7 @@ def groupConcurrent.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM 
       pure .br12)) : Zig.CM Tgt groupConcurrentLocals groupConcurrentExit) with
   | .br15 => (do
     let i29 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local10 := i29 })
+    let _i30 ← modify (fun s => { s with local10 := i29 })
     pure .rep13)
   | e => pure e
 
@@ -409,14 +409,14 @@ def groupConcurrent (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32
   let e ← ((do
     let i1 ← pure (← get).c
     let i2 ← pure i1
-    Zig.store (α := Zig.Io) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Io) 8 i2 p0
     let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
-    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i5 ← Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
-    Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
-    modify (fun s => { s with local10 := (0 : BitVec 64) })
+    let _i9 ← Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
+    let _i11 ← modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupConcurrent.loop13 p0 i1 i8) groupConcurrent.again13) : Zig.CM Tgt groupConcurrentLocals groupConcurrentExit) with
     | .br12 => (do
@@ -464,7 +464,7 @@ def groupCounter.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM Tgt
       pure .br12)) : Zig.CM Tgt groupCounterLocals groupCounterExit) with
   | .br15 => (do
     let i23 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local10 := i23 })
+    let _i24 ← modify (fun s => { s with local10 := i23 })
     pure .rep13)
   | e => pure e
 
@@ -475,14 +475,14 @@ def groupCounter (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) 
   let e ← ((do
     let i1 ← pure (← get).c
     let i2 ← pure i1
-    Zig.store (α := Zig.Io) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Io) 8 i2 p0
     let i4 ← Zig.callMC (Zig.ptrProject i1 (·.add 16))
-    Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
+    let _i5 ← Zig.store (α := Io_Mutex) 4 i4 ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex)
     let i6 ← Zig.callMC (Zig.ptrProject i1 (·.add 20))
-    Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
+    let _i7 ← Zig.store (α := BitVec 32) 4 i6 (0 : BitVec 32)
     let i8 ← pure (← get).g
-    Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
-    modify (fun s => { s with local10 := (0 : BitVec 64) })
+    let _i9 ← Zig.store (α := Zig.IoGroup) 8 i8 Zig.IoGroup.init
+    let _i11 ← modify (fun s => { s with local10 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (groupCounter.loop13 p0 i1 i8) groupCounter.again13) : Zig.CM Tgt groupCounterLocals groupCounterExit) with
     | .br12 => (do

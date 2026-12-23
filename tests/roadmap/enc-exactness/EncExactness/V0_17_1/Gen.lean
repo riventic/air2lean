@@ -76,8 +76,8 @@ inductive boolByteExit where
 
 def boolByte (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
-    Zig.store (α := Bool) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
+    let _i2 ← Zig.store (α := Bool) 1 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i3 ← Zig.load (BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     let i4 ← pure (Zig.trunc 8 i3)
     pure (.ret i4)) : Zig.MM boolByteLocals boolByteExit).run' (default : boolByteLocals)
@@ -94,7 +94,7 @@ inductive boolOfAtomicBoolExit where
 
 def boolOfAtomicBool (p0 : Bool) : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.atomicStoreAsC Zig.AtomicOrder.release 1 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreAsC Zig.AtomicOrder.release 1 (⟨some 1, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (Bool) 1 (⟨some 1, 0⟩ : Zig.Ptr)
     let i3 ← pure (if i2 then 1 else 0 : BitVec 1)
     let i4 ← Zig.intCast false false 8 i3 (safe := false)
@@ -112,7 +112,7 @@ inductive boolOfAtomicU8Exit where
 
 def boolOfAtomicU8 (p0 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
   let e ← ((do
-    Zig.atomicStoreC Zig.AtomicOrder.release 1 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.atomicStoreC Zig.AtomicOrder.release 1 (⟨some 2, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (Bool) 1 (⟨some 2, 0⟩ : Zig.Ptr)
     let i3 ← pure (if i2 then 1 else 0 : BitVec 1)
     let i4 ← Zig.intCast false false 8 i3 (safe := false)
@@ -133,9 +133,9 @@ def boolOfBitStore (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).p
-    Zig.storeUndef (Bit0) 1 i1
+    let _i2 ← Zig.storeUndef (Bit0) 1 i1
     let i3 ← pure i1
-    Zig.storeBits (α := Bool) 1 1 0 i3 p0
+    let _i4 ← Zig.storeBits (α := Bool) 1 1 0 i3 p0
     let i5 ← pure (i1)
     let i6 ← Zig.load (Bool) 1 i5
     let i7 ← pure (if i6 then 1 else 0 : BitVec 1)
@@ -158,8 +158,8 @@ def boolOfMemset (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
   let s1 ← Zig.allocStack 4 1
   let e ← ((do
     let i1 ← pure (← get).buf
-    Zig.storeUndef (Vector (BitVec 8) 4) 1 i1
-    Zig.callM (Zig.memset (α := BitVec 8) 1 i1 (4 : BitVec 64) (some p0))
+    let _i2 ← Zig.storeUndef (Vector (BitVec 8) 4) 1 i1
+    let _i3 ← Zig.callM (Zig.memset (α := BitVec 8) 1 i1 (4 : BitVec 64) (some p0))
     let i4 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (2 : BitVec 64)))
     let i5 ← pure (i4)
     let i6 ← Zig.load (Bool) 1 i5
@@ -180,7 +180,7 @@ inductive boolOfU8Exit where
 
 def boolOfU8 (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := BitVec 8) 1 (⟨some 2, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 8) 1 (⟨some 2, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (Bool) 1 (⟨some 2, 0⟩ : Zig.Ptr)
     let i3 ← pure (if i2 then 1 else 0 : BitVec 1)
     let i4 ← Zig.intCast false false 8 i3 (safe := false)
@@ -198,7 +198,7 @@ inductive boolRoundTripExit where
 
 def boolRoundTrip (p0 : Bool) : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.store (α := Bool) 1 (⟨some 1, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := Bool) 1 (⟨some 1, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (Bool) 1 (⟨some 1, 0⟩ : Zig.Ptr)
     let i3 ← pure (if i2 then 1 else 0 : BitVec 1)
     let i4 ← Zig.intCast false false 8 i3 (safe := false)
@@ -216,7 +216,7 @@ inductive e24SetPadExit where
 
 def e24SetPad (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
     let i2 ← Zig.load (E24) 4 (⟨some 3, 0⟩ : Zig.Ptr)
     let i3 ← pure (E24.toBits i2)
     let i4 ← Zig.intCast false false 32 i3 (safe := false)
@@ -234,8 +234,8 @@ inductive i10StoreBytesExit where
 
 def i10StoreBytes (p0 : BitVec 10) : Zig.MemM (BitVec 16) := do
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
-    (letI : Zig.Enc (BitVec 10) := Zig.intEncExt .little true 10; Zig.store (α := BitVec 10) 2 (⟨some 0, 0⟩ : Zig.Ptr) p0)
+    let _i1 ← Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (65535 : BitVec 16)
+    let _i2 ← (letI : Zig.Enc (BitVec 10) := Zig.intEncExt .little true 10; Zig.store (α := BitVec 10) 2 (⟨some 0, 0⟩ : Zig.Ptr) p0)
     let i3 ← Zig.load (BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM i10StoreBytesLocals i10StoreBytesExit).run' (default : i10StoreBytesLocals)
   match e with
@@ -251,7 +251,7 @@ inductive i10ZeroPadExit where
 
 def i10ZeroPad (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) p0
     let i2 ← (letI : Zig.Enc (BitVec 10) := Zig.intEncExt .little true 10; Zig.load (BitVec 10) 2 (⟨some 0, 0⟩ : Zig.Ptr))
     let i3 ← Zig.intCast true true 16 i2 (safe := false)
     pure (.ret i3)) : Zig.MM i10ZeroPadLocals i10ZeroPadExit).run' (default : i10ZeroPadLocals)
@@ -268,7 +268,7 @@ inductive i24RoundTripExit where
 
 def i24RoundTrip (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little true 24; Zig.store (α := BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0)
+    let _i1 ← (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little true 24; Zig.store (α := BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0)
     let i2 ← (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little true 24; Zig.load (BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr))
     let i3 ← Zig.intCast true true 32 i2 (safe := false)
     pure (.ret i3)) : Zig.MM i24RoundTripLocals i24RoundTripExit).run' (default : i24RoundTripLocals)
@@ -285,7 +285,7 @@ inductive i24ZeroPadExit where
 
 def i24ZeroPad (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
     let i2 ← (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little true 24; Zig.load (BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr))
     let i3 ← Zig.intCast true true 32 i2 (safe := false)
     pure (.ret i3)) : Zig.MM i24ZeroPadLocals i24ZeroPadExit).run' (default : i24ZeroPadLocals)
@@ -302,7 +302,7 @@ inductive u24SetPadExit where
 
 def u24SetPad (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0
     let i2 ← (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little false 24; Zig.load (BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr))
     let i3 ← Zig.intCast false false 32 i2 (safe := false)
     pure (.ret i3)) : Zig.MM u24SetPadLocals u24SetPadExit).run' (default : u24SetPadLocals)
@@ -319,8 +319,8 @@ inductive u24StoreBytesExit where
 
 def u24StoreBytes (p0 : BitVec 24) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) (4294967295 : BitVec 32)
-    (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little false 24; Zig.store (α := BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0)
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr) (4294967295 : BitVec 32)
+    let _i2 ← (letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little false 24; Zig.store (α := BitVec 24) 4 (⟨some 3, 0⟩ : Zig.Ptr) p0)
     let i3 ← Zig.load (BitVec 32) 4 (⟨some 3, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM u24StoreBytesLocals u24StoreBytesExit).run' (default : u24StoreBytesLocals)
   match e with
