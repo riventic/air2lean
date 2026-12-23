@@ -3547,7 +3547,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         let toOptional := match fc.valTy a, fc.tyOfId inst.ty with
           | .ptr .., .optional _ => true
           | _, _ => false
-        let value := if toOptional then s!"(some {rv a})" else rv a
+        let value := rv a
+        let value := if toOptional then s!"(some {value})" else value
         match alignCheck? with
         | some check => .act s!"{fc.callMName} ({check} >>= fun _ => pure {value})"
         | none => .val (if toOptional then value else s!"({value})")
