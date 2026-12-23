@@ -290,6 +290,15 @@ theorem bump_elim_grant {i : Nat} {g : GRegion} {R Q : FAssn} (h : ∀ v, BumpFa
     EUpd (bump t N γ e ei ⋆ (gfrag γ e i g ⋆ R)) Q :=
   bump_elim fun v hv => EUpd.trans (eac (by ac_rfl)) (EUpd.withFact ledger_grant_fact (h v hv))
 
+/-- Open the bytes of a given size that an update takes. (The size is a fact of the update's
+precondition, so the planner carves them out of a larger region that the state holds.) -/
+private theorem sized_elim {F : Array Byte → FAssn} {c : Nat} {X Y Z Q : FAssn}
+    (h : ∀ bs, bs.size = c → EUpd (X ⋆ (Y ⋆ (F bs ⋆ Z))) Q) :
+    EUpd (X ⋆ (Y ⋆ ((FAssn.ex fun bs : Array Byte => ⟪bs.size = c⟫ ⋆ F bs) ⋆ Z))) Q :=
+  EUpd.trans (eac (Q := (FAssn.ex fun bs : Array Byte => ⟪bs.size = c⟫ ⋆ F bs) ⋆ (X ⋆ (Y ⋆ Z))) (by ac_rfl))
+    (EUpd.ex fun bs => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h)
+      (EUpd.lift fun hs => EUpd.trans (eac (by ac_rfl)) (h bs hs)))
+
 /-- Bytes at the end of the used part, with their claim, join the tail. -/
 private theorem tail_back {ej a S lo hi : Nat} {K : BlockKind} {p p' : Ptr} {tl tail : Array Byte} {c : STag}
     (hp : p.block = N.ptr.block) (hb : p'.block = N.ptr.block)
@@ -373,13 +382,15 @@ theorem bump_free_other {i A S a : Nat} {p : Ptr} {q φ : Frac} {K : BlockKind} 
 
 /-- **The last grant shrinks** to `n` bytes: the released bytes and their claim join the tail, the
 index moves back to the grant's new end `ej`. `q'` is the client's part of the grant's share. -/
-theorem bump_shrink_last {i A S a n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind} {tl : Array Byte}
+theorem bump_shrink_last {i A S n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind}
     (hlast : p.off.toNat + len = N.ptr.off.toNat + ei) (hej : N.ptr.off.toNat + ej = p.off.toNat + n)
-    (htl : n + tl.size = len) :
-    EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ (up (regionIn (p.add (n : Int)) A S K a tl) ⋆
-        (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆
-          pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e))))))
+    (hn : n ≤ len) :
+    EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ ((FAssn.ex fun tl : Array Byte =>
+        ⟪tl.size = len - n⟫ ⋆ up (regionIn (p.add (n : Int)) A S K 1 tl)) ⋆
+          (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆
+            pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e))))))
       (bump t N γ e ej ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))) := by
+  refine sized_elim fun tl htl => ?_
   refine bump_elim_grant fun v hv hM => ?_
   obtain ⟨hb, rfl, hK, hlo, _⟩ := hv.grants _ _ hM
   have h0 := hv.off
@@ -387,7 +398,7 @@ theorem bump_shrink_last {i A S a n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K 
   let F := known v.b N.A ⋆ (pshare N.ptr v.q N.fin t ⋆ (pcrcpt N.ptr N.ptr.off.toNat N.fin γ e ⋆ JunkAt v.jh))
   refine EUpd.trans (eac (Q := (gauthP γ e v.M t ⋆ (gfrag γ e i (p, len, q, N.A, K, φ) ⋆
       (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆ LedgerRcpts γ e v.M))) ⋆
-      ((up (regionIn (p.add (n : Int)) N.A S K a tl) ⋆ (up (regionIn (N.ptr.add (ei : Int)) N.A N.S N.K 1 v.tail) ⋆
+      ((up (regionIn (p.add (n : Int)) N.A S K 1 tl) ⋆ (up (regionIn (N.ptr.add (ei : Int)) N.A N.S N.K 1 v.tail) ⋆
         (pclaim p (p.off.toNat + n) (p.off.toNat + len) (some (γ, e)) ⋆
           pclaim N.ptr (N.ptr.off.toNat + ei) N.fin (some (γ, e))))) ⋆ F))
     (by simp only [BumpV.parts, F]; ac_rfl)) ?_
@@ -405,17 +416,18 @@ theorem bump_shrink_last {i A S a n len ej : Nat} {p : Ptr} {q q' φ : Frac} {K 
 
 /-- **Any grant shrinks** to `n` bytes: the released bytes join the junk. (Their claim is not
 needed: `fsym` forgets it.) -/
-theorem bump_shrink_other {i A S a n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind} {tl : Array Byte}
-    (htl : n + tl.size = len) :
-    EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ (up (regionIn (p.add (n : Int)) A S K a tl) ⋆
-        pshare p q' (p.off.toNat + len) (some (γ, e)))))
+theorem bump_shrink_other {i A S n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockKind} (hn : n ≤ len) :
+    EUpd (bump t N γ e ei ⋆ (gfrag γ e i (p, len, q, A, K, φ) ⋆ ((FAssn.ex fun tl : Array Byte =>
+        ⟪tl.size = len - n⟫ ⋆ up (regionIn (p.add (n : Int)) A S K 1 tl)) ⋆
+          pshare p q' (p.off.toNat + len) (some (γ, e)))))
       (bump t N γ e ei ⋆ (gfrag γ e i (p, n, q, A, K, φ) ⋆ pshare p q' (p.off.toNat + n) (some (γ, e)))) := by
+  refine sized_elim fun tl htl => ?_
   refine bump_elim_grant fun v hv hM => ?_
   obtain ⟨hb, rfl, hK, hlo, hhi⟩ := hv.grants _ _ hM
   have h0 := hv.off
   let F := known v.b N.A ⋆ (pshare N.ptr v.q N.fin t ⋆ (up (regionIn (N.ptr.add (ei : Int)) N.A N.S N.K 1 v.tail) ⋆
     (pclaim N.ptr (N.ptr.off.toNat + ei) N.fin (some (γ, e)) ⋆ pcrcpt N.ptr N.ptr.off.toNat N.fin γ e)))
-  refine EUpd.trans (eac (Q := (up (regionIn (p.add (n : Int)) N.A S K a tl) ⋆ JunkAt v.jh) ⋆ ((gauthP γ e v.M t ⋆
+  refine EUpd.trans (eac (Q := (up (regionIn (p.add (n : Int)) N.A S K 1 tl) ⋆ JunkAt v.jh) ⋆ ((gauthP γ e v.M t ⋆
       (gfrag γ e i (p, len, q, N.A, K, φ) ⋆ (pshare p q' (p.off.toNat + len) (some (γ, e)) ⋆
         LedgerRcpts γ e v.M))) ⋆ F))
     (by simp only [BumpV.parts, F]; ac_rfl)) ?_
@@ -680,6 +692,48 @@ def bumpInv.ledger {w : Nat} {hdr : BitVec w → FAssn} {fits : Nat → Nat → 
       (by simp only [bumpInv]; ac_rfl) h
     obtain ⟨j, h⟩ := sep_ex.mp h
     exact ⟨A, S, K, q, j, of_eq (by ac_rfl) h⟩
+
+/-- The pointer `p` is into a held block, at an address that is a multiple of `a`: what a struct's
+own memory does not say about the pointer to it, and code that asks for its address reads. -/
+def alignedAt (p : Ptr) (a : Nat) : FAssn :=
+  FAssn.ex fun b : BlockId => FAssn.ex fun A : Nat =>
+    ⟪p.block = some b ∧ (A + p.off.toNat) % a = 0⟫ ⋆ known b A
+
+/-- The requests a bump allocator with a `w`-bit index accepts: `n` bytes at alignment `2 ^ k` such
+that the end of a padded grant, computed from any index of the region, is a `w`-bit number. A
+request outside may overflow the computation, which a safe build checks. -/
+abbrev bumpFits (w : Nat) (N : BumpBuf) (n k : Nat) : Prop := N.cap + 2 ^ k + n ≤ 2 ^ w
+
+/-- **What a new bump allocator takes**: its memory at the start index `0` (`hdr` is `hdr 0`) and
+the whole free region of a held block of the root world, with its claim. -/
+def bumpInit (hdr : FAssn) (N : BumpBuf) : FAssn :=
+  FAssn.ex fun b : BlockId => FAssn.ex fun q : Frac => FAssn.ex fun bs : Array Byte =>
+    ⟪N.ptr.block = some b ∧ 0 ≤ N.ptr.off ∧ N.A + N.fin < 2 ^ 64 ∧ bs.size = N.cap⟫ ⋆
+      (hdr ⋆ (known b N.A ⋆ (pshare N.ptr q N.fin none ⋆ (up (regionIn N.ptr N.A N.S N.K 1 bs) ⋆
+        pclaim N.ptr N.ptr.off.toNat N.fin none))))
+
+/-- **Creation of a bump allocator** from `bumpInit`: its state with the whole fee of a new ledger
+at epoch `0`, if the allocator accepts a request of one byte (a region ends at most `2 ^ 63` into
+its block). The region may be empty: acceptance is not success. -/
+@[fsym_upd] theorem bumpInv_create {w : Nat} {hdr : BitVec w → FAssn} {fits : Nat → Nat → Prop} {N : BumpBuf}
+    {b : BlockId} {q : Frac} {bs : Array Byte} (hb : N.ptr.block = some b) (h0 : 0 ≤ N.ptr.off)
+    (hA : N.A + N.fin < 2 ^ 64) (hs : bs.size = N.cap) (hf : N.cap ≤ 2 ^ 63 → fits 1 0) :
+    EUpd (hdr 0 ⋆ (known b N.A ⋆ (pshare N.ptr q N.fin none ⋆ (up (regionIn N.ptr N.A N.S N.K 1 bs) ⋆
+        pclaim N.ptr N.ptr.off.toNat N.fin none))))
+      (FAssn.ex fun γ => (bumpInv hdr fits N γ 0).creationPost) := by
+  refine EUpd.withFact (φ := N.cap ≤ 2 ^ 63) (fun m r rF hh h hsq => ?_) fun hc => ?_
+  · have h := of_eq (Q := pshare N.ptr q N.fin none ⋆ (hdr 0 ⋆ (known b N.A ⋆
+      (up (regionIn N.ptr N.A N.S N.K 1 bs) ⋆ pclaim N.ptr N.ptr.off.toNat N.fin none)))) (by ac_rfl) h
+    obtain ⟨blk, hm, hl, hk, -⟩ := hh.bshare (sep_mono_left (fun _ => (pshare_iff hb).mp) h)
+    have := hsq.2.2.2 b blk hm hl
+    unfold BumpBuf.fin at hk
+    omega
+  · refine EUpd.trans (EUpd.frameL (bump_start hb h0 hA hs)) (EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun γ =>
+      (bumpInv hdr fits N γ 0).own ⋆ epTok γ 0 Frac.one) fun _ h => ?_) (EUpd.exAll fun γ =>
+        EUpd.trans (bumpInv.ledger.creationPost ⟨1, 0, by decide, by decide, hf hc⟩)
+          (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
+    obtain ⟨γ, h⟩ := sep_exR h
+    exact ⟨γ, sep_mono_left (fun _ x => ⟨0, x⟩) (sep_assoc' h)⟩
 
 end Zig
 

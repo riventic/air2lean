@@ -8334,7 +8334,7 @@ memory the program wrote:
 * `P₀`'s opaque atoms (`@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
   are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
-* `Q₀`'s atoms are the return's.
+* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact.
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
@@ -8346,9 +8346,20 @@ def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
   let (Qi, _) ← instQ (← reduceProjs Qv)
   let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
   let isAtom (a : Expr) := !a.isAppOfArity liftN 1 && headKey a != .anonymous
-  let qs := (atoms Qi).filter isAtom
   let us := (atoms Q₀i).filter isAtom
-  unifyUnique (qs.filter fun a => !us.any (headKey · == headKey a)) ats
+  -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
+  -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
+  let facts := (atoms Qi).filter (·.isAppOfArity liftN 1)
+  let qs ← ((atoms Qi).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+    unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
+    return match ← sizeFact? facts e.appArg! with
+      | some n => .done n
+      | none => .continue)
+  let kept ← qs.filterM fun a => do
+    if us.any (headKey · == headKey a) then return false
+    let some q := regionArgs? a | return true
+    return (← sizeFact? facts q[5]!).isNone
+  unifyUnique kept ats
   unifyUnique us (← qs.mapM fun a => instantiateMVars a)
   let vals ← args.mapM fun a => do
     let v ← instantiateMVars a
