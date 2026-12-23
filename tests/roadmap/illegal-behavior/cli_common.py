@@ -3,10 +3,12 @@ translator, once per supported version.
 
 A case is `(function, edits, message, accepted)`: the committed export of `function` with the
 `edits` applied (each a function of the decoded JSON) is rejected with `message` in the
-diagnostics, or, when `message` is None, translates to text that contains `accepted`.
+diagnostics, or, when `message` is None, translates to text that contains `accepted`
+(without the instruction of an error, `unsited`).
 Never builds or invokes compilers.
 """
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -46,10 +48,15 @@ def check_case(translate, name, case, doc, message, accepted):
     `case` labels a failure."""
     result, gen = translate(name, doc)
     if message is None:
-        assert result.returncode == 0 and accepted in gen, (case, result.stderr, gen)
+        assert result.returncode == 0 and accepted in unsited(gen), (case, result.stderr, gen)
     else:
         assert result.returncode == 1 and message in result.stderr, (case, result.stderr)
         assert gen == "sentinel\n", "a rejected input replaced the output"
+
+
+def unsited(gen):
+    """The generated text `gen` with every error's instruction (`Zig.Error.site`) left out."""
+    return re.sub(r"\(\.site \w+ \d+ (\.\w+)\)", r"\1", gen)
 
 
 def insts(body):
