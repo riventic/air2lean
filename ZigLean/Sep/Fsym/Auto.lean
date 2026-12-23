@@ -1961,8 +1961,53 @@ def ctorClash? (facts : Array (Expr × Expr)) : MetaM (Option Expr) := do
     if let some r ← ctorClashFact seen pf ty then return some r
   return none
 
+/-- What a fact `t` says under a premise that is no arithmetic: `(P, φ)` for `P → φ`, `(P, False)`
+for `¬ P`. -/
+def underPremise? (t : Expr) : MetaM (Option (Expr × Expr)) := do
+  let (P, φ) ← if t.isAppOfArity ``Not 1 then pure (t.appArg!, mkConst ``False)
+    else if t.isArrow then pure (t.bindingDomain!, t.bindingBody!)
+    else return none
+  if !(← isProp P) || (← isArithProp P) then return none
+  return some (P, φ)
+
+/-- A proof of the premise `P` from the facts `known` (compared syntactically: both are in normal
+form), a conjunction part by part. -/
+partial def premiseFrom? (known : Array (Expr × Expr)) (P : Expr) : Option Expr :=
+  match known.find? (·.2 == P) with
+  | some (pf, _) => some pf
+  | none => do
+    guard (P.isAppOfArity ``And 2)
+    let (a, b) := (P.appFn!.appArg!, P.appArg!)
+    return mkApp4 (mkConst ``And.intro) a b (← premiseFrom? known a) (← premiseFrom? known b)
+
+/-- The conclusions `φ` of the facts `P → φ` whose premise is a fact too, `P` a proposition that
+`omega` does not read (`b = true` of a Boolean term, `o = none`), each a fact of its own; the
+facts and the conclusions conjunct by conjunct, until no premise is a fact. -/
+def premiseFacts (typed : Array (Expr × Expr)) : MetaM (Array (Expr × Expr)) := do
+  let split (fs : Array (Expr × Expr)) := fs.flatMap fun (pf, t) => factParts pf t
+  let mut known := split typed
+  let mut waiting := known
+  let mut out := #[]
+  -- (ends: a round without a conclusion is the last, and each conclusion is a part of its fact)
+  repeat
+    let mut rest := #[]
+    let mut new := #[]
+    for (pf, t) in waiting do
+      let some (P, φ) ← underPremise? t | continue
+      match premiseFrom? known P with
+      | some h => unless known.any (·.2 == φ) do new := new.push (mkApp pf h, φ)
+      | none => rest := rest.push (pf, t)
+    if new.isEmpty then break
+    out := out ++ new
+    let parts := split new
+    known := known ++ parts
+    waiting := rest ++ parts
+  return out
+
 /-- The facts of the current context: its hypotheses in normal form, each normalized with the
-facts before it (`none`: a hypothesis normalized to `False`, with its proof). -/
+facts before it, and the conclusions of those whose premise is a fact (`premiseFacts`); with a
+proof of `False` where a hypothesis or a conclusion is `False` or two facts clash
+(`ctorClash?`). -/
 def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   let (ctx, procs) ← arithSimpCtx
   let mut facts : Array Expr := #[]
@@ -1990,6 +2035,10 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
       unless t.isTrue do
         facts := facts.push pf
         typed := typed.push (pf, t)
+  for (pf, t) in ← premiseFacts typed do
+    if t.isFalse then return (facts, some pf)
+    facts := facts.push pf
+    typed := typed.push (pf, t)
   return (facts, ← ctorClash? typed)
 where normHyp (ctx : Simp.Context) (procs : Simp.SimprocsArray) (facts : Array Expr) (d : LocalDecl)
     (cases : Bool) :
@@ -7134,6 +7183,11 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       left := (← arithGoals hφ.mvarId!) ++ left
       body ← mkAppM ``imp_lift #[hφ, body]
       T := mkSep f T
+    -- (a fact that was tried before a later one fixed its unknowns, `s'.ok = true → …` before
+    -- `r = s'`, once more: a goal's declared type keeps the unknowns it was tried with)
+    left ← left.flatMapM fun m => m.withContext do
+      let ty ← m.getType
+      if ty.hasExprMVar && !(← instantiateMVars ty).hasExprMVar then arithGoals m else return [m]
     let T' ← instantiateMVars T
     let Qf ← instantiateMVars Qi
     let eT ← acEq T' Qf
