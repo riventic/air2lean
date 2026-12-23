@@ -93,15 +93,17 @@ ASSERTION_TYPE = re.compile(r"\b(?:F?Assn|Res)\b|→\s*Prop\b")
 JUDGMENT_USE = re.compile(r"(?<![\w'])(?=[A-Z])[\w']*(?:" + "|".join(SUFFIXES) + r")(?![\w'])")
 SEP_ASSERTION = re.compile(r"\bF?Assn\b")
 MEM_BINDER = re.compile(r"((?:[\w']+\s+)+):\s*Mem\b")
+# The modifiers Lean takes before a declaration, `public` and `meta` also in a file without `module`.
+MODIFIERS = r"(?:(?:private|protected|public|meta|noncomputable|partial|unsafe|nonrec)\s+)*"
 DECL_START = re.compile(
-    r"(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe)\s+)*"
+    r"(?:@\[[^\]]*\]\s*)*" + MODIFIERS +
     r"(def|abbrev|structure|class|inductive|opaque)\s+([A-Za-z_][\w.]*)")
 DECL = re.compile(
-    r"^[ \t]*(?:@\[[^\]]*\]\s*)*(?:(?:private|protected|noncomputable|partial|unsafe)\s+)*"
+    r"^[ \t]*(?:@\[[^\]]*\]\s*)*" + MODIFIERS +
     r"(?:def|abbrev|structure|class|inductive|opaque)\s+([A-Za-z_][\w.]*)", re.M)
 TACTIC_DECL = re.compile(r"(?:@\[[^\]]*\]\s*)*(?:(?:scoped|local)\s+)?(?:syntax|macro|elab)\b")
 TACTIC_RULES = re.compile(r"(?:@\[[^\]]*\]\s*)*(?:(?:scoped|local)\s+)?(?:macro_rules|elab_rules)\b")
-TACTIC_RULE = re.compile(r"^\s*(?:macro_rules|elab_rules[^|]*)?\s*\|\s*`\((?:(tactic|command)\|)?\s*([^\s$)\]]+)", re.M)
+TACTIC_RULE = re.compile(r"^\s*(?:" + TACTIC_RULES.pattern + r"[^|]*)?\|\s*`\((?:(tactic|command)\|)?\s*([^\s$)\]]+)", re.M)
 # The syntax category of a declaration (before its `=>`) or of a rules block (`elab_rules : command`).
 # A command elaborator can add, hide or rewrite declarations (a block gated on a condition drops its
 # theorems when the condition fails), so new commands are gated like new tactics.
@@ -142,7 +144,7 @@ DEFINITION_BEFORE = re.compile(r"\b(?:def|abbrev|opaque|theorem|instance)\s+$")
 # judgment.
 LEGACY_MODULES = re.compile(r"^ZigLean\.Conc\.(Own|Csl|TlsLemmas|Witness|Lock|LockBase|LockRules)$")
 LEGACY_NAMES = re.compile(r"\b(Triple|TotalTriple|TotalTripleIn|TTriple|TTripleIn|TotalTripleWithin)\b")
-IMPORT = re.compile(r"^import\s+(\S+)", re.M)
+IMPORT = re.compile(r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
 IMPORT_LINE = re.compile(r"^[ \t]*(?:public\s+|meta\s+)*import\b[^\n]*", re.M)
 # The framework's own judgments and automation (tactics and registries).
 TARGET_JUDGMENTS = {"FTriple", "FTotalTriple", "FReturns", "CTriple", "FAllocSpec"}

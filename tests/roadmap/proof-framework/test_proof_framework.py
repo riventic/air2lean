@@ -28,6 +28,15 @@ class Scan(unittest.TestCase):
                                           "def applyTemplate : Nat := 0\n-- def NotTriple := 0\n")
         self.assertEqual(js, {"FooTriple", "BarTemplate"})
 
+    def test_every_modifier_lean_accepts_before_a_declaration(self):
+        # Lean 4.34 takes `public`, `meta` and `nonrec` in a file without `module` too.
+        for modifiers in ("private", "protected", "public", "meta", "public meta", "public protected", "nonrec",
+                          "public noncomputable", "public nonrec", "public partial", "unsafe", "@[expose] public"):
+            self.assertEqual(pf.scan_file("A.lean", f"{modifiers} def FooTriple (P : Assn) : Prop := True\n")[0],
+                             {"FooTriple"}, modifiers)
+            self.assertEqual(pf.scan_file("A.lean", f"{modifiers} def Holds (c : MemM Nat) (P : Assn) : Prop :=\n"
+                                                    "  True\n")[0], {"Holds"}, modifiers)
+
     def test_structural_judgments(self):
         js, _, _ = pf.scan_file("A.lean", (
             # suffix-less judgments: a program with a postcondition, a contract, a step relation
@@ -85,6 +94,12 @@ class Scan(unittest.TestCase):
                                           'macro_rules\n  | `(tactic| my_step $t) => `(tactic| exact $t)\n'
                                           'syntax foo := "x"\n')
         self.assertEqual(ts, {("syntax", "my_step"), ("syntax", "my_norm"), ("rules", "fsym_fact")})
+
+    def test_rules_on_the_line_of_their_command(self):
+        for head in ("macro_rules", "local macro_rules", "scoped macro_rules", "macro_rules (kind := k)",
+                     "elab_rules : tactic", "local elab_rules : tactic", "@[inline] local macro_rules"):
+            self.assertEqual(pf.scan_file("A.lean", head + " | `(tactic| fsym) => `(tactic| skip)\n")[1],
+                             {("rules", "fsym")}, head)
 
     def test_commands(self):
         _, ts, _ = pf.scan_file("A.lean", 'elab "if_decl " id:ident " in " cmds:command* " end_if" : command => do\n'
@@ -164,6 +179,9 @@ class Scan(unittest.TestCase):
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.Csl\n")[2], "imports ZigLean.Conc.Csl")
         self.assertEqual(pf.scan_file("A.lean", "import ZigLean.Conc.TlsLemmas\n")[2],
                          "imports ZigLean.Conc.TlsLemmas")
+        for form in ("public import", "meta import", "public meta import", "import all", " import"):
+            self.assertEqual(pf.scan_file("A.lean", f"module\n{form} ZigLean.Conc.Csl\n")[2],
+                             "imports ZigLean.Conc.Csl", form)
         self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Conc.Logic\n")[2])
         self.assertIsNone(pf.scan_file("A.lean", "import ZigLean.Sep.Core.Logic\n"
                                                   "theorem t : FTriple P c Q := FTriple.ofTriple h\n"
