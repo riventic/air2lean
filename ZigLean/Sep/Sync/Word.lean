@@ -1401,9 +1401,25 @@ theorem Ok.rmw_noErr_native [LocDisc D] {m : Mem} {c : Nat} {op : RmwOp} {signed
   have hc : c < (loadOpts m₁ li ord true).size := by rw [hcnt] at hcr; omega
   exact ⟨_, Array.getElem?_eq_getElem hc, hval _ (loadOpts_lt (Array.getElem?_eq_getElem hc))⟩
 
+/-- All admitted store places are error-free natively. -/
+theorem Ok.store_noErr_native [LocDisc D] {m : Mem} {c : Nat} {ord : AtomicOrder} {v : BitVec n}
+    (hw : W.Ok m A D) (ht : m.current < m.threads.size) (hA : A m.current)
+    (hcs : m.clocks.size = m.threads.size)
+    (hcr : c < storeCount n ord nb W.ptr m ∨ storeCount n ord nb W.ptr m = 0 ∧ c = 0)
+    (e : Error) : ((atomicStoreAt c ord nb W.ptr v).run m).run ≠ some (.error e) := by
+  obtain ⟨blk, _, haw, hnr, hloc⟩ := hw.prep_ok ht hA (k := .atomicWrite) rfl
+  refine atomicStoreAt_noErr (storePrep_noErr haw hnr hloc) (fun li slots m₁ hp => ?_) e
+  obtain ⟨b, blk', o, ha', _, hl, rfl⟩ := storePrep_ok hp
+  rw [haw] at ha'; cases ha'
+  obtain ⟨h0, -, -⟩ := hw.opts_native ht hcs rfl hl
+  have hne := storeSlots_ne (ord := ord) h0
+  have hcnt : storeCount n ord nb W.ptr m = (storeSlots m₁ li ord).size := by
+    unfold storeCount; rw [optCount_eq hp]
+  omega
+
 /-- All admitted strong-CAS selectors are error-free, including the write marking step. -/
-theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
-    {exp new : BitVec n} (hw : W.Ok m A) (ht : m.current < m.threads.size)
+theorem Ok.cas_noErr_native [LocDisc D] {m : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {exp new : BitVec n} (hw : W.Ok m A D) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
     (hcr : c < casCount n succ fail nb W.ptr exp m ∨ casCount n succ fail nb W.ptr exp m = 0 ∧ c = 0)
     (e : Error) : ((cmpxchgAt c succ fail nb W.ptr exp new).run m).run ≠ some (.error e) := by
@@ -1434,8 +1450,8 @@ theorem Ok.cas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
     cases he
 
 /-- Weak-CAS selectors, including all spurious failures, are error-free natively. -/
-theorem Ok.weakCas_noErr_native {m : Mem} {c : Nat} {succ fail : AtomicOrder}
-    {exp new : BitVec n} (hw : W.Ok m A) (ht : m.current < m.threads.size)
+theorem Ok.weakCas_noErr_native [LocDisc D] {m : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {exp new : BitVec n} (hw : W.Ok m A D) (ht : m.current < m.threads.size)
     (hA : A m.current) (hcs : m.clocks.size = m.threads.size)
     (hcr : c < weakCasCount n succ fail nb W.ptr exp m ∨
       weakCasCount n succ fail nb W.ptr exp m = 0 ∧ c = 0)
@@ -1525,8 +1541,34 @@ theorem rmwM_fstep {m : Mem} {li pos : Nat} {l : ALoc} {hF : Heap}
     he (by rw [hl0, hlb]; exact heb) (by rw [hl0, hlo]; exact heo) hel hec
     (by rw [hl0, getElem!_pos l.msgs pos (by omega)]; exact Array.getElem_mem _)
 
-/-- The actual newest-message RMW preserves the full resource rest. Its block write and
-location replacement are obtained from `insertM_last`, at every width and order. -/
+/-- **A new newest message preserves the full resource rest**: the common part of the stores and
+the RMWs. `m₂` is the memory after the op's read part. The block write and the location replacement
+are obtained from `insertM_last`. -/
+theorem pushM_rest {m m₂ M : Mem} {li : Nat} {l : ALoc} {blk : Block} {msg : Msg}
+    (hl : W.Loc m li l) (hb : m.blocks[W.b]? = some blk) (hlive : blk.live = true)
+    (hsize : W.o + nb ≤ blk.bytes.size) (hk : blk.kind ≠ .constGlobal)
+    (hlo : blk.kind.mappedLo ≤ W.o) (ha₂ : m₂.atomics = m.atomics) (hb₂ : m₂.blocks = m.blocks)
+    (hf₂ : m₂.footprint = m.footprint) (hx₂ : m.Aux m₂) (hbs : msg.bytes.size = nb)
+    (hM : M = observeM (insertM m₂ li l.msgs.size msg) li m₂.nextMsg)
+    (hs : FStepIn (fun _ => none) m M) : RestStep W.In m M := by
+  have hl₂ : m₂.atomics[li]! = l := by rw [ha₂]; exact (loc_get hl).2.2
+  obtain ⟨hlb, hlo'⟩ := loc_at hl
+  have hins := insertM_last (m := m₂) (li := li) (msg := msg) (blk := blk)
+    (by rw [hl₂, hlb, hb₂]; exact hb)
+  rw [hl₂] at hins
+  rw [hins] at hM
+  have hMa : M.atomics = m.atomics.set! li {l with msgs := l.msgs.push msg} := by
+    rw [hM]; simp only [observeM, ha₂]
+  have hMb : M.blocks = (m.write W.b blk W.o msg.bytes).blocks := by
+    rw [hM]; simp only [observeM, Mem.write, hb₂, hlb, hlo']
+  have hMf : M.footprint = m.footprint := by rw [hM]; exact hf₂
+  have hMx : m.Aux M := by rw [hM]; exact hx₂.trans ⟨rfl, rfl, rfl, rfl⟩
+  have hsh : shapes M = shapes m := by
+    rw [← keys_toList, keys_set (l' := {l with msgs := l.msgs.push msg}) hl.2 rfl hMa, keys_toList]
+  exact write_rest hs hb hlive hsize hk hlo hbs hMb hsh hMf hMx
+
+/-- The actual newest-message RMW preserves the full resource rest (`pushM_rest`), at every width
+and order. -/
 theorem rmwM_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
     (hl : W.Loc m li l) (hlen : l.len = nb) (hpos : pos + 1 = l.msgs.size)
     (hc : m.current < m.clocks.size) (hrec : W.Rec m m.current)
@@ -1534,33 +1576,46 @@ theorem rmwM_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
     (hsize : W.o + nb ≤ blk.bytes.size) (hk : blk.kind ≠ .constGlobal)
     (hlo : blk.kind.mappedLo ≤ W.o) (ord : AtomicOrder) (new : BitVec n) :
     RestStep W.In m (rmwM m li pos ord ((m.atomics[li]!).msgs[pos]!) new) := by
-  have hl0 := (loc_get hl).2.2
-  obtain ⟨hlb, hlo'⟩ := loc_at hl
   let rd := (m.atomics[li]!).msgs[pos]!
   let m₁ := m.leaveSc (m.weakRead ord rd)
   let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
-  let msg := rmwMsg m₂ ord rd new
-  let M := rmwM m li pos ord rd new
   have h2 : m₂.atomics = m.atomics ∧ m₂.blocks = m.blocks ∧
       m₂.footprint = m.footprint ∧ m.Aux m₂ := by
     simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨ha₂, hb₂, hf₂, hx₂⟩ := h2
-  have hMe : M = observeM {m₂ with
-      atomics := m₂.atomics.set! li {l with msgs := l.msgs.push msg}, nextMsg := m₂.nextMsg + 1,
-      blocks := m₂.blocks.set! l.block {blk with bytes := writeBytes blk.bytes l.off msg.bytes}}
-      li m₂.nextMsg := by
-    exact rmwM_last_eq hl0 hpos (by rw [hlb]; exact hb) ord rd new
-  have hMa : M.atomics = m.atomics.set! li {l with msgs := l.msgs.push msg} := by
-    rw [hMe]; simp only [observeM, ha₂]
-  have hMb : M.blocks = (m.write W.b blk W.o msg.bytes).blocks := by
-    rw [hMe]; simp only [observeM, Mem.write, hb₂, hlb, hlo']
-  have hMf : M.footprint = m.footprint := by rw [hMe]; exact hf₂
-  have hMx : m.Aux M := by rw [hMe]; exact hx₂.trans ⟨rfl, rfl, rfl, rfl⟩
-  have hsh : shapes M = shapes m := by
-    rw [← keys_toList, keys_set (l' := {l with msgs := l.msgs.push msg}) hl.2 rfl hMa, keys_toList]
-  exact write_rest (rmwM_fstep hl hlen hpos hc hrec ⟨blk, hb⟩
-    (hF := fun _ => none) (fun _ _ _ => rfl) ord new)
-    hb hlive hsize hk hlo (W.enc_size new) hMb hsh hMf hMx
+  exact pushM_rest (m₂ := m₂) (msg := rmwMsg m₂ ord rd new) hl hb hlive hsize hk hlo ha₂ hb₂ hf₂ hx₂
+    (W.enc_size new) (by rw [← hpos]; rfl)
+    (rmwM_fstep hl hlen hpos hc hrec ⟨blk, hb⟩ (fun _ _ _ => rfl) ord new)
+
+/-- An atomic store at the end of the word's location, after its recorded access, is a native
+full-state step of a disjoint frame. -/
+theorem storeM_fstep {m : Mem} {li : Nat} {l : ALoc} {hF : Heap}
+    (hl : W.Loc m li l) (hlen : l.len = nb) (hrec : W.Rec m m.current)
+    (hb : ∃ blk, m.blocks[W.b]? = some blk)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
+    (ord : AtomicOrder) (new : BitVec n) :
+    FStepIn hF m (storeM m li l.msgs.size ord new) := by
+  obtain ⟨blk, hb⟩ := hb
+  obtain ⟨e, he, heb, heo, hel, hec⟩ := hrec
+  obtain ⟨hlb, hlo⟩ := loc_at hl
+  have hl0 := (loc_get hl).2.2
+  have := FStepIn.storeM (hF := hF) (hR := Heap.empty) (li := li) (blk := blk) ord new
+    (by rw [hl0, hlb]; exact hb) (loc_notIn hl hlen hoff)
+    (Mem.MsgCovAt.of_entry (X := #[]) he (by rw [hl0, hlb]; exact heb) (by rw [hl0, hlo]; exact heo)
+      hel (fun _ _ _ => ALoc.CovBy.empty) (.inl hec.symm) (by
+        simp only [storeMsg]; cases ord.isRel <;> simp))
+  rwa [hl0] at this
+
+/-- An atomic store at the end of the word's location preserves the resource rest. -/
+theorem storeM_rest {m : Mem} {li : Nat} {l : ALoc} {blk : Block}
+    (hl : W.Loc m li l) (hlen : l.len = nb) (hrec : W.Rec m m.current)
+    (hb : m.blocks[W.b]? = some blk) (hlive : blk.live = true)
+    (hsize : W.o + nb ≤ blk.bytes.size) (hk : blk.kind ≠ .constGlobal)
+    (hlo : blk.kind.mappedLo ≤ W.o) (ord : AtomicOrder) (new : BitVec n) :
+    RestStep W.In m (storeM m li l.msgs.size ord new) :=
+  pushM_rest (m₂ := m) (msg := storeMsg m ord new) hl hb hlive hsize hk hlo rfl rfl rfl
+    ⟨rfl, rfl, rfl, rfl⟩ (W.enc_size new) rfl
+    (storeM_fstep hl hlen hrec ⟨blk, hb⟩ (fun _ _ _ => rfl) ord new)
 
 /-- The location `i` with another location of the same place. -/
 theorem loc_set {m : Mem} {i : Nat} {l l' : ALoc} (hl : W.Loc m i l) (hb : l'.block = l.block)
@@ -1864,11 +1919,53 @@ theorem rmwM_amap {m : Mem} {li pos : Nat} {l : ALoc} {hF : Heap}
   have hs := rmwM_fstep hl hlen hpos hc hrec hb hoff ord new
   exact ⟨hs.nextMsg, hs.atomics⟩
 
+variable (W) in
+/-- Every read that an RMW of order `ord` may do at the word from `m` is of the newest message:
+at a chain (`Ok.rmwNew`), and for a `seq_cst` RMW at an all-`seq_cst` word (`Ok.scRmwNew`). -/
+def RmwNew (m : Mem) (ord : AtomicOrder) : Prop :=
+  ∀ ⦃li c pos : Nat⦄ ⦃m₁ : Mem⦄,
+    ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicWrite)).run = some (.ok (li, m₁)) →
+    (loadOpts m₁ li ord true)[c]? = some pos → pos + 1 = (m₁.atomics[li]!).msgs.size
+
+variable (W) in
+/-- Every read of the expected value that a strong CAS may do at the word from `m` is of the
+newest message: at a chain (`Ok.casNew`), and for a `seq_cst` CAS at an all-`seq_cst` word
+(`Ok.scCasNew`). -/
+def CasNew (m : Mem) (succ fail : AtomicOrder) (expected : BitVec n) : Prop :=
+  ∀ ⦃li c pos : Nat⦄ ⦃m₁ : Mem⦄,
+    ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicRead)).run = some (.ok (li, m₁)) →
+    (casOpts m₁ li succ fail expected)[c]? = some pos →
+    (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected) →
+    pos + 1 = (m₁.atomics[li]!).msgs.size
+
+/-- At a chain a CAS that reads the expected value reads the newest message. -/
+theorem cas_chain_next {m : Mem} {li c pos : Nat} {succ fail : AtomicOrder} {e : BitVec n}
+    (hch : (m.atomics[li]!).Chain) (hr : (casOpts m li succ fail e)[c]? = some pos)
+    (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok e)) :
+    pos + 1 = (m.atomics[li]!).msgs.size := by
+  have := cas_chain_pos hch hr hv
+  have := (casOpts_pos hr).1
+  omega
+
+theorem Ok.rmwNew {m : Mem} (hw : W.Ok m A) (ord : AtomicOrder) : W.RmwNew m ord := by
+  intro li c pos m₁ hp hr
+  obtain ⟨l, hl, _, h0, hch, _⟩ := prepare hw rfl hp
+  have hl0 := (loc_get hl).2.2
+  have := rmw_chain_pos (by rwa [hl0]) (by rwa [hl0]) hr
+  rw [hl0] at this ⊢; omega
+
+theorem Ok.casNew {m : Mem} (hw : W.Ok m A) (succ fail : AtomicOrder) (expected : BitVec n) :
+    W.CasNew m succ fail expected := by
+  intro li c pos m₁ hp hr hv
+  obtain ⟨l, hl, _, _, hch, _⟩ := prepare hw rfl hp
+  exact cas_chain_next (by rwa [(loc_get hl).2.2]) hr hv
+
 /-- **A completed RMW is the actual preparation and the newest-message write** at the word's
-location: the facts every RMW rule (`atomicRmw_fstep`, `atomicRmw_rest`, `atomicRmw_fpNew`)
+location: the facts every RMW rule (`atomicRmwD_fstep`, `atomicRmwD_rest`, `atomicRmw_fpNew`)
 starts from. -/
-theorem atomicRmw_prep {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
-    {v old : BitVec n} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+theorem atomicRmwD_prep [LocDisc D] {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
+    {ord : AtomicOrder} {v old : BitVec n} (hw : W.Ok m A D) (hnew : W.RmwNew m ord)
+    (hc : m.current < m.clocks.size)
     (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
     ∃ li m₁ pos l,
       ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicWrite)).run = some (.ok (li, m₁)) ∧
@@ -1880,37 +1977,89 @@ theorem atomicRmw_prep {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord 
   rw [W.sz_eq, ha] at hacc
   rw [W.sz_eq] at hp
   cases hacc
-  obtain ⟨l, hl, hlen, h0, hch, _⟩ := prepare hw rfl hp
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
   obtain ⟨hrec, hcs, hblocks⟩ := prepare_rec hc hp
-  have hpos : pos + 1 = l.msgs.size := by
-    have := rmw_chain_pos (by rwa [(loc_get hl).2.2]) (by rwa [(loc_get hl).2.2]) hr
-    rw [(loc_get hl).2.2] at this
-    omega
+  have hpos := hnew hp hr
+  rw [(loc_get hl).2.2] at hpos
   exact ⟨li, m₁, pos, l, hp, hl, hlen, hpos, hrec, hcs, hblocks, rfl⟩
 
-/-- Every completed RMW operation and signedness is a native full-state step, using actual
-preparation and the newest-message write. -/
-theorem atomicRmw_fstep {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
-    {v old : BitVec n} {hF : Heap} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+/-- `atomicRmwD_prep` at an RMW chain. -/
+theorem atomicRmw_prep {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
+    {v old : BitVec n} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
+    ∃ li m₁ pos l,
+      ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicWrite)).run = some (.ok (li, m₁)) ∧
+      W.Loc m₁ li l ∧ l.len = nb ∧ pos + 1 = l.msgs.size ∧ W.Rec m₁ m₁.current ∧
+      m₁.current < m₁.clocks.size ∧ m₁.blocks = m.blocks ∧
+      m' = rmwM m₁ li pos ord ((m₁.atomics[li]!).msgs[pos]!) (op.apply signed old v) :=
+  atomicRmwD_prep hw (hw.rmwNew ord) hc h
+
+/-- Every completed RMW operation and signedness that reads the newest message (`RmwNew`) is a
+native full-state step, using actual preparation and the newest-message write. -/
+theorem atomicRmwD_fstep [LocDisc D] {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
+    {ord : AtomicOrder} {v old : BitVec n} {hF : Heap} (hw : W.Ok m A D) (hnew : W.RmwNew m ord)
+    (hc : m.current < m.clocks.size)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
     (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
     FStepIn hF m m' := by
-  obtain ⟨li, m₁, pos, l, hp, hl, hlen, hpos, hrec, hcs, hblocks, rfl⟩ := atomicRmw_prep hw hc h
+  obtain ⟨li, m₁, pos, l, hp, hl, hlen, hpos, hrec, hcs, hblocks, rfl⟩ :=
+    atomicRmwD_prep hw hnew hc h
   obtain ⟨blk₀, hb, _, _, _, _⟩ := hw.access
   exact (prepare_fstep hw hc hoff hp).trans
     (rmwM_fstep hl hlen hpos hcs hrec
       ⟨_, by rw [hblocks]; exact hb⟩ hoff ord (op.apply signed old v))
 
-/-- Every completed signed or unsigned RMW preserves the resource rest. -/
-theorem atomicRmw_rest {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
-    {v old : BitVec n} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+/-- `atomicRmwD_fstep` at an RMW chain. -/
+theorem atomicRmw_fstep {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
+    {v old : BitVec n} {hF : Heap} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
+    (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
+    FStepIn hF m m' :=
+  atomicRmwD_fstep hw (hw.rmwNew ord) hc hoff h
+
+/-- Every completed signed or unsigned RMW that reads the newest message (`RmwNew`) preserves the
+resource rest. -/
+theorem atomicRmwD_rest [LocDisc D] {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
+    {ord : AtomicOrder} {v old : BitVec n} (hw : W.Ok m A D) (hnew : W.RmwNew m ord)
+    (hc : m.current < m.clocks.size)
     (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
     RestStep W.In m m' := by
-  obtain ⟨li, m₁, pos, l, hp, hl, hlen, hpos, hrec, hcs, hblocks, rfl⟩ := atomicRmw_prep hw hc h
+  obtain ⟨li, m₁, pos, l, hp, hl, hlen, hpos, hrec, hcs, hblocks, rfl⟩ :=
+    atomicRmwD_prep hw hnew hc h
   obtain ⟨blk₁, hb, hlive, hsize, _, hk, hlo⟩ := hw.blk
   exact (prepare_rest hw hc rfl hp).trans
     (rmwM_rest hl hlen hpos hcs hrec (by rw [hblocks]; exact hb)
       hlive hsize hk hlo ord (op.apply signed old v))
+
+/-- `atomicRmwD_rest` at an RMW chain. -/
+theorem atomicRmw_rest {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
+    {v old : BitVec n} (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (h : ((atomicRmwAt c op signed ord nb W.ptr v).run m).run = some (.ok (old, m'))) :
+    RestStep W.In m m' :=
+  atomicRmwD_rest hw (hw.rmwNew ord) hc h
+
+/-- A completed store at the end of the word's location (`hend`) is the actual preparation and the
+new newest message. -/
+theorem atomicStoreD_prep [LocDisc D] {m m' : Mem} {c : Nat} {ord : AtomicOrder} {v : BitVec n}
+    {x : Unit} (hw : W.Ok m A D) (hc : m.current < m.clocks.size)
+    (hend : ∀ ⦃li c slot : Nat⦄ ⦃m₁ : Mem⦄,
+      ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicWrite)).run = some (.ok (li, m₁)) →
+      (storeSlots m₁ li ord)[c]? = some slot → slot = (m₁.atomics[li]!).msgs.size)
+    (h : ((atomicStoreAt c ord nb W.ptr v).run m).run = some (.ok (x, m'))) :
+    ∃ li m₁ l,
+      ((locIdx W.b W.o nb).run (m.recordAt W.b W.o nb .atomicWrite)).run = some (.ok (li, m₁)) ∧
+      W.Loc m₁ li l ∧ l.len = nb ∧ W.Rec m₁ m₁.current ∧ m₁.blocks = m.blocks ∧
+      m' = storeM m₁ li l.msgs.size ord v := by
+  obtain ⟨b, blk, o, li, m₁, slot, hacc, _, hp, hslot, rfl⟩ := atomicStoreAt_ok h
+  obtain ⟨blk₀, _, _, _, _, ha⟩ := hw.access
+  rw [W.sz_eq, ha] at hacc
+  rw [W.sz_eq] at hp
+  cases hacc
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
+  obtain ⟨hrec, _, hblocks⟩ := prepare_rec hc hp
+  have := hend hp hslot
+  rw [(loc_get hl).2.2] at this
+  exact ⟨li, m₁, l, hp, hl, hlen, hrec, hblocks, by rw [this]⟩
 
 /-- Every completed RMW operation uses actual preparation and the actual newest-message write. -/
 theorem atomicRmw_amap {m m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
@@ -1941,13 +2090,12 @@ theorem casRmw_amap {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : AL
   have hr : AMap hF m (m.recordAt W.b W.o nb .atomicWrite) some := AMap.of_eq rfl rfl
   exact ⟨hn, _, hr.trans ha rfl⟩
 
-/-- A successful CAS records its actual write and performs a native newest-message RMW.
-The non-constant block is supplied by the valid source word, not a client admission. -/
-theorem casRmw_fstep {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
-    {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
-    (hr : (casOpts m li succ fail expected)[c]? = some pos)
-    (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
-    (hc : m.current < m.clocks.size)
+/-- A CAS that read the newest message records its actual write and performs a native
+newest-message RMW. The non-constant block is supplied by the valid source word, not a client
+admission. -/
+theorem casRmwD_fstep {m : Mem} {li pos : Nat} {l : ALoc} {hF : Heap}
+    {new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb)
+    (hp : pos + 1 = (m.atomics[li]!).msgs.size) (hc : m.current < m.clocks.size)
     (hb : ∃ blk, m.blocks[W.b]? = some blk ∧ blk.kind ≠ .constGlobal)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none) (ord : AtomicOrder) :
     FStepIn hF m (rmwM (m.recordAt W.b W.o nb .atomicWrite) li pos ord
@@ -1958,20 +2106,30 @@ theorem casRmw_fstep {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : A
     rw [hb] at hb'
     cases hb'
     exact hk hk'
-  have hp := cas_chain_pos (by rwa [(loc_get hl).2.2]) hr hv
-  have hj := (casOpts_pos hr).1
-  rw [(loc_get hl).2.2] at hp hj
+  rw [(loc_get hl).2.2] at hp
   have hlr : W.Loc (m.recordAt W.b W.o nb .atomicWrite) li l := hl
   have hs : FStepIn hF m (m.recordAt W.b W.o nb .atomicWrite) :=
     FStepIn.recordAt_of hc hoff (Array.getElem?_eq_some_iff.mp hb).1 (fun _ => hnot)
-  exact hs.trans (rmwM_fstep (pos := pos) hlr hlen (by omega)
+  exact hs.trans (rmwM_fstep (pos := pos) hlr hlen hp
     (hs.cur hc) (rec_recordAt rfl hc) ⟨blk, hb⟩ hoff ord new)
 
-/-- A successful CAS preserves the resource rest through its actual write record and RMW. -/
-theorem casRmw_rest {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {blk : Block}
+/-- `casRmwD_fstep` at an RMW chain. -/
+theorem casRmw_fstep {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {hF : Heap}
     {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
     (hr : (casOpts m li succ fail expected)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
+    (hc : m.current < m.clocks.size)
+    (hb : ∃ blk, m.blocks[W.b]? = some blk ∧ blk.kind ≠ .constGlobal)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none) (ord : AtomicOrder) :
+    FStepIn hF m (rmwM (m.recordAt W.b W.o nb .atomicWrite) li pos ord
+      ((m.atomics[li]!).msgs[pos]!) new) :=
+  casRmwD_fstep hl hlen (cas_chain_next (by rwa [(loc_get hl).2.2]) hr hv) hc hb hoff ord
+
+/-- A CAS that read the newest message preserves the resource rest through its actual write record
+and RMW. -/
+theorem casRmwD_rest {m : Mem} {li pos : Nat} {l : ALoc} {blk : Block}
+    {new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb)
+    (hp : pos + 1 = (m.atomics[li]!).msgs.size)
     (hc : m.current < m.clocks.size) (hb : m.blocks[W.b]? = some blk)
     (hlive : blk.live = true) (hsize : W.o + nb ≤ blk.bytes.size)
     (hk : blk.kind ≠ .constGlobal) (hlo : blk.kind.mappedLo ≤ W.o) (ord : AtomicOrder) :
@@ -1981,9 +2139,7 @@ theorem casRmw_rest {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : AL
     rintro ⟨blk', hb', hk'⟩
     rw [hb] at hb'; cases hb'
     exact hk hk'
-  have hp := cas_chain_pos (by rwa [(loc_get hl).2.2]) hr hv
-  have hj := (casOpts_pos hr).1
-  rw [(loc_get hl).2.2] at hp hj
+  rw [(loc_get hl).2.2] at hp
   have hrest := record_rest_of (W := W) hc (Array.getElem?_eq_some_iff.mp hb).1
     (fun _ => hnot) (k := .atomicWrite) (fun ⟨b, x⟩ ⟨heq, h1, h2⟩ => by
       simp only at heq h1 h2; subst b
@@ -1991,13 +2147,26 @@ theorem casRmw_rest {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : AL
       rw [dite_eq_left_of_eq_true (eq_true ⟨hlive, by omega, by omega⟩)]
       simp)
   have hlr : W.Loc (m.recordAt W.b W.o nb .atomicWrite) li l := hl
-  exact hrest.trans (rmwM_rest (pos := pos) hlr hlen (by omega) (by simpa [Mem.recordAt] using hc)
+  exact hrest.trans (rmwM_rest (pos := pos) hlr hlen hp (by simpa [Mem.recordAt] using hc)
     (rec_recordAt rfl hc) hb hlive hsize hk hlo ord new)
 
-/-- Both branches of a completed strong CAS are native full-state steps of a disjoint frame. -/
-theorem cmpxchg_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+/-- `casRmwD_rest` at an RMW chain. -/
+theorem casRmw_rest {succ fail : AtomicOrder} {m : Mem} {li c pos : Nat} {l : ALoc} {blk : Block}
+    {expected new : BitVec n} (hl : W.Loc m li l) (hlen : l.len = nb) (hch : l.Chain)
+    (hr : (casOpts m li succ fail expected)[c]? = some pos)
+    (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok expected))
+    (hc : m.current < m.clocks.size) (hb : m.blocks[W.b]? = some blk)
+    (hlive : blk.live = true) (hsize : W.o + nb ≤ blk.bytes.size)
+    (hk : blk.kind ≠ .constGlobal) (hlo : blk.kind.mappedLo ≤ W.o) (ord : AtomicOrder) :
+    RestStep W.In m (rmwM (m.recordAt W.b W.o nb .atomicWrite) li pos ord
+      ((m.atomics[li]!).msgs[pos]!) new) :=
+  casRmwD_rest hl hlen (cas_chain_next (by rwa [(loc_get hl).2.2]) hr hv) hc hb hlive hsize hk hlo ord
+
+/-- Both branches of a completed strong CAS whose success reads the newest message (`CasNew`) are
+native full-state steps of a disjoint frame. -/
+theorem cmpxchgD_fstep [LocDisc D] {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
     {expected new : BitVec n} {r : Option (BitVec n)} {hF : Heap}
-    (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (hw : W.Ok m A D) (hnew : W.CasNew m succ fail expected) (hc : m.current < m.clocks.size)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
     (h : ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
     FStepIn hF m m' := by
@@ -2006,21 +2175,30 @@ theorem cmpxchg_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
   rw [W.sz_eq, ha] at hacc
   rw [W.sz_eq] at hp
   cases hacc
-  obtain ⟨l, hl, hlen, _, hch, _, _, _, _⟩ := prepare hw rfl hp
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
   obtain ⟨_, hcs, hblocks⟩ := prepare_rec hc hp
   obtain ⟨wordBlk, hword, _, _, _, hkind, _⟩ := hw.blk
   have hs := prepare_fstep hw hc hoff hp
   rcases hcase with ⟨rfl, _, _, rfl⟩ | ⟨_, _, rfl⟩
   · rw [W.sz_eq]
-    exact hs.trans (casRmw_fstep (new := new) hl hlen hch hr hv hcs
+    exact hs.trans (casRmwD_fstep (new := new) hl hlen (hnew hp hr hv) hcs
       ⟨wordBlk, by rw [hblocks]; exact hword, hkind⟩ hoff succ)
   · exact hs.trans
       (FStepIn.loadM hcs fail ((m₁.atomics[li]!).msgs[pos]!) (loc_notIn hl hlen hoff))
 
+/-- `cmpxchgD_fstep` at an RMW chain. -/
+theorem cmpxchg_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} {hF : Heap}
+    (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
+    (h : ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
+    FStepIn hF m m' :=
+  cmpxchgD_fstep hw (hw.casNew succ fail expected) hc hoff h
+
 /-- Both strong-CAS branches preserve the resource rest. -/
-theorem cmpxchg_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
-    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A)
-    (hc : m.current < m.clocks.size)
+theorem cmpxchgD_rest [LocDisc D] {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A D)
+    (hnew : W.CasNew m succ fail expected) (hc : m.current < m.clocks.size)
     (h : ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
     RestStep W.In m m' := by
   obtain ⟨b, blk, o, li, m₁, pos, old, hacc, _, hp, hr, hv, hcase⟩ := cmpxchgAt_ok h
@@ -2028,15 +2206,23 @@ theorem cmpxchg_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
   rw [W.sz_eq, ha] at hacc
   rw [W.sz_eq] at hp
   cases hacc
-  obtain ⟨l, hl, hlen, _, hch, _⟩ := prepare hw rfl hp
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
   obtain ⟨_, hcs, hblocks⟩ := prepare_rec hc hp
   obtain ⟨wordBlk, hb, hlive, hsize, _, hk, hlo⟩ := hw.blk
   have hs := prepare_rest hw hc rfl hp
   rcases hcase with ⟨rfl, _, _, rfl⟩ | ⟨_, _, rfl⟩
   · rw [W.sz_eq]
-    exact hs.trans (casRmw_rest (new := new) hl hlen hch hr hv hcs
+    exact hs.trans (casRmwD_rest (new := new) hl hlen (hnew hp hr hv) hcs
       (by rw [hblocks]; exact hb) hlive hsize hk hlo succ)
   · exact hs.trans (loadM_rest hs.live hl hlen hcs fail _)
+
+/-- `cmpxchgD_rest` at an RMW chain. -/
+theorem cmpxchg_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A)
+    (hc : m.current < m.clocks.size)
+    (h : ((cmpxchgAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
+    RestStep W.In m m' :=
+  cmpxchgD_rest hw (hw.casNew succ fail expected) hc h
 
 /-- Both branches of a completed strong CAS carry the actual disjoint-frame map. -/
 theorem cmpxchg_amap {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
@@ -2050,9 +2236,9 @@ theorem cmpxchg_amap {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
 
 /-- Success, mismatch and matching-value spurious failure of weak CAS are native full-state
 steps. The success branch uses the same newest-message write as strong CAS. -/
-theorem cmpxchgWeak_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+theorem cmpxchgWeakD_fstep [LocDisc D] {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
     {expected new : BitVec n} {r : Option (BitVec n)} {hF : Heap}
-    (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (hw : W.Ok m A D) (hnew : W.CasNew m succ fail expected) (hc : m.current < m.clocks.size)
     (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
     (h : ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
     FStepIn hF m m' := by
@@ -2061,22 +2247,31 @@ theorem cmpxchgWeak_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
   rw [W.sz_eq, ha] at hacc
   rw [W.sz_eq] at hp
   cases hacc
-  obtain ⟨l, hl, hlen, _, hch, _, _, _, _⟩ := prepare hw rfl hp
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
   obtain ⟨_, hcs, hblocks⟩ := prepare_rec hc hp
   obtain ⟨wordBlk, hword, _, _, _, hkind, _⟩ := hw.blk
   have hs := prepare_fstep hw hc hoff hp
   rcases hb with ⟨rfl, rfl, _, _, rfl⟩ | ⟨_, _, rfl⟩
   · obtain ⟨j, hj⟩ := weakCasOpts_strong hr
     rw [W.sz_eq]
-    exact hs.trans (casRmw_fstep (new := new) hl hlen hch hj hv hcs
+    exact hs.trans (casRmwD_fstep (new := new) hl hlen (hnew hp hj hv) hcs
       ⟨wordBlk, by rw [hblocks]; exact hword, hkind⟩ hoff succ)
   · exact hs.trans
       (FStepIn.loadM hcs fail ((m₁.atomics[li]!).msgs[pos]!) (loc_notIn hl hlen hoff))
 
+/-- `cmpxchgWeakD_fstep` at an RMW chain. -/
+theorem cmpxchgWeak_fstep {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} {hF : Heap}
+    (hw : W.Ok m A) (hc : m.current < m.clocks.size)
+    (hoff : ∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none)
+    (h : ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
+    FStepIn hF m m' :=
+  cmpxchgWeakD_fstep hw (hw.casNew succ fail expected) hc hoff h
+
 /-- Weak-CAS success, mismatch and matching-value spurious failure preserve the resource rest. -/
-theorem cmpxchgWeak_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
-    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A)
-    (hc : m.current < m.clocks.size)
+theorem cmpxchgWeakD_rest [LocDisc D] {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A D)
+    (hnew : W.CasNew m succ fail expected) (hc : m.current < m.clocks.size)
     (h : ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
     RestStep W.In m m' := by
   obtain ⟨b, blk, o, li, m₁, pos, spurious, old, hacc, _, hp, hr, hv, hcase⟩ := cmpxchgWeakAt_ok h
@@ -2084,16 +2279,24 @@ theorem cmpxchgWeak_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
   rw [W.sz_eq, ha] at hacc
   rw [W.sz_eq] at hp
   cases hacc
-  obtain ⟨l, hl, hlen, _, hch, _⟩ := prepare hw rfl hp
+  obtain ⟨l, hl, hlen, _⟩ := prepare hw rfl hp
   obtain ⟨_, hcs, hblocks⟩ := prepare_rec hc hp
   obtain ⟨wordBlk, hb, hlive, hsize, _, hk, hlo⟩ := hw.blk
   have hs := prepare_rest hw hc rfl hp
   rcases hcase with ⟨rfl, rfl, _, _, rfl⟩ | ⟨_, _, rfl⟩
   · obtain ⟨j, hj⟩ := weakCasOpts_strong hr
     rw [W.sz_eq]
-    exact hs.trans (casRmw_rest (new := new) hl hlen hch hj hv hcs
+    exact hs.trans (casRmwD_rest (new := new) hl hlen (hnew hp hj hv) hcs
       (by rw [hblocks]; exact hb) hlive hsize hk hlo succ)
   · exact hs.trans (loadM_rest hs.live hl hlen hcs fail _)
+
+/-- `cmpxchgWeakD_rest` at an RMW chain. -/
+theorem cmpxchgWeak_rest {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}
+    {expected new : BitVec n} {r : Option (BitVec n)} (hw : W.Ok m A)
+    (hc : m.current < m.clocks.size)
+    (h : ((cmpxchgWeakAt c succ fail nb W.ptr expected new).run m).run = some (.ok (r, m'))) :
+    RestStep W.In m m' :=
+  cmpxchgWeakD_rest hw (hw.casNew succ fail expected) hc h
 
 /-- Weak CAS carries the same map for success, mismatches and matching-value spurious failures. -/
 theorem cmpxchgWeak_amap {m m' : Mem} {c : Nat} {succ fail : AtomicOrder}

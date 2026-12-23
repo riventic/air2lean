@@ -9,7 +9,8 @@ message is a `seq_cst` write, or the location's only one. At such a location a `
 a thread on the SC order behaves as in an interleaving (premise ORD-07 through the model's floors
 `Mem.scReadOk` and `Mem.scSlotOk`):
 
-* a read has one option, the newest message (`loadOpts_allSc`, `casOpts_allSc`);
+* a read has one option, the newest message (`loadOpts_allSc`, `casOpts_allSc`,
+  `weakCasOpts_allSc`);
 * a store has one place, the end (`storeSlots_allSc`);
 * the thread stays on the SC order (`weakRead_allSc`), and the location stays all `seq_cst`
   (`ALoc.AllSc.push`).
@@ -68,6 +69,33 @@ theorem loadOpts_allSc {rmw : Bool} (hl : (m.atomics[li]!).AllSc) (ho : ord.isSc
     (hs : m.onSc m.current = true) (h : (loadOpts m li ord rmw)[c]? = some pos) :
     pos = (m.atomics[li]!).msgs.size - 1 :=
   scReadOk_allSc hl ho hs (loadOpts_lt h) (Array.mem_filter.mp (Array.mem_of_getElem? h)).2
+
+/-- **A strong `seq_cst` compare-exchange reads the newest message**, whether it succeeds or fails:
+both orders are `seq_cst`. -/
+theorem casOpts_allSc {n : Nat} {succ fail : AtomicOrder} {e : BitVec n}
+    (hl : (m.atomics[li]!).AllSc) (h1 : succ.isSc = true) (h2 : fail.isSc = true)
+    (hs : m.onSc m.current = true) (h : (casOpts m li succ fail e)[c]? = some pos) :
+    pos = (m.atomics[li]!).msgs.size - 1 := by
+  have hm := Array.mem_of_getElem? h
+  unfold casOpts casStrongOpts at hm
+  rw [Array.mem_filter, Bool.and_eq_true] at hm
+  exact scReadOk_allSc hl (by split <;> assumption) hs (casOpts_pos h).1 hm.2.2
+
+/-- **A weak `seq_cst` compare-exchange reads the newest message**, also when it fails
+spuriously. -/
+theorem weakCasOpts_allSc {n : Nat} {succ fail : AtomicOrder} {e : BitVec n} {spurious : Bool}
+    (hl : (m.atomics[li]!).AllSc) (h1 : succ.isSc = true) (h2 : fail.isSc = true)
+    (hs : m.onSc m.current = true)
+    (h : (weakCasOpts m li fail e (casOpts m li succ fail e))[c]? = some (pos, spurious)) :
+    pos = (m.atomics[li]!).msgs.size - 1 := by
+  have hm := Array.mem_of_getElem? h
+  simp only [weakCasOpts_eq, Array.mem_append, Array.mem_map, Prod.mk.injEq] at hm
+  rcases hm with ⟨p, hp, rfl, -⟩ | ⟨p, hp, rfl, -⟩
+  · obtain ⟨j, hj⟩ := Array.mem_iff_getElem?.mp hp
+    exact casOpts_allSc hl h1 h2 hs hj
+  · obtain ⟨hr, hf⟩ := Array.mem_filter.mp hp
+    obtain ⟨j, hj⟩ := Array.mem_iff_getElem?.mp hr
+    exact scReadOk_allSc hl h2 hs (readOpts_lt hj) (Bool.and_eq_true_iff.mp hf).2
 
 /-- **A `seq_cst` store goes to the end.** -/
 theorem storeSlots_allSc {slot : Nat} (hl : (m.atomics[li]!).AllSc) (ho : ord.isSc = true)
