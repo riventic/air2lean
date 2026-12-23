@@ -1046,30 +1046,31 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`) | `_run`; `sumSlice`: `_view`, `_step` up to reads |
 | `threads` | `writeFlag` (memory) | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
 
-27 of the 124 functions of these 13 examples certify (phase 2: 19; `basic.sum`, `errors.parseDigit`,
-`errors.digitOrZero` and `options.find` are new, then `pointers.addDown` with the stack frame, then the
-three view functions that call: `errors.sumDigits`, `options.findOr`, `options.firstIndexPlusOne`).
-Every other function is listed in its certificate with the first reason found:
+35 of the 146 functions of these 14 examples certify. Every other function is listed in its
+certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| a parameter that is not an integer, `bool`, plain pointer or slice (structs, optionals, enums, floats, vectors, …) | 55 |
+| a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
 | a concurrent function (`Zig.ConcM`) | 25 |
-| a return type outside the fragment (enums, unions, floats, …) | 7 |
-| an instruction outside the fragment | 5 |
+| an instruction outside the fragment | 9 |
+| a return type outside the fragment (unions, floats, …) | 6 |
+| an access through a pointer outside the fragment | 3 |
+| a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
-| an operand outside the fragment (`asm.divmod`: a local whose address is taken by an `asm` output) | 1 |
-| a load of a type outside the fragment (a struct) | 1 |
+| an operand, a load, a `switch` or a result outside the fragment | 2 each |
+| a call of a function outside the fragment, or one certified at the call boundary only; a comparison of non-integers; a register local read before it is set | 4 |
 
-The slices example has no committed certificate (its golden AIR mixes Zig versions); its Zig
-0.15.2 files certify `at`, `bumpAt`, `prevItem`, `second` (pointer arithmetic, item loads),
-`sumZ` (a loop over a many-pointer with register locals) and `sumSlice` (a pure function's slice)
-in `test_lean.py`.
+The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
+`tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in
+`test_lean.py`, and so do 22 functions of `tests/roadmap/null-pointers` (C and `allowzero`
+pointers, Zig 0.17.1).
 
 ### Conformance on the differential corpus
 
@@ -1259,9 +1260,9 @@ causal controls on fabricated outcomes.
   `CanonDupCheck` with their theorem roots.
 * `lake build Proofs/<Ex>/AirCert` for every committed certificate.
 * `tests/roadmap/air-semantics/test_lean.py`: the round trip (`RoundTrip.lean`: every
-  embedded `Func` is the decoded golden AIR); ten one-operator mutations (arithmetic, a
+  embedded `Func` is the decoded golden AIR); one-operator mutations (arithmetic, a
   comparison, a returned constant, a field offset, a store's value, a pointer comparison, a
-  loop's increment) each break exactly their function's `_step` (the loop's: its iteration
+  loop's increment, a name's block, the kind of a C pointer, a null test) each break exactly their function's `_step` (the loop's: its iteration
   lemma); a hand-written caller fixture gets `_eq`; the Zig 0.15.2 slices goldens certify their
   expected functions and the fresh certificate checks; so do the functions of
   `tests/roadmap/view-calls` (Zig 0.17.1) that pass their slices on: recursive, mutually

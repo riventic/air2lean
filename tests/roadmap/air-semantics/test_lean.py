@@ -7,9 +7,9 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     certificates are not vacuous.
 (c) fixtures/caller: a non-recursive caller of a certified function (a path the committed
     examples do not exercise) gets `_complete` and `_eq`, and its fresh certificate checks.
-(d) Slices and pointer arithmetic: the Zig 0.15.2 files of tests/golden/slices (the example has
-    no committed certificate: its golden mixes versions) certify the expected functions, and the
-    fresh certificate checks.
+(d) Slices and pointer arithmetic: the Zig 0.15.2 files of tests/golden/slices (the committed
+    certificate is that of Zig 0.17.1) certify the expected functions, and the fresh certificate
+    checks.
 (e) PlacementCounterexample.lean: an extra block changes a later allocation's address, so a
     memory extension cannot relate a promoted local to a block.
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
@@ -192,8 +192,8 @@ def check_native_binding():
     print(result.stdout, end='')
 
 
-SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.prevItem', 'slices.second', 'slices.sumSlice',
-                    'slices.sumZ']
+SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem',
+                    'slices.second', 'slices.sumSlice', 'slices.sumZ']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):

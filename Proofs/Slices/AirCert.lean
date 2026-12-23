@@ -26,7 +26,7 @@ Outside the certificate fragment:
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
 * `slices.subZ`: inst 20: a slicing (the translator checks its bounds, which no AIR operation does)
 * `slices.sumMid`: inst 19: a slicing (the translator checks its bounds, which no AIR operation does)
-* `slices.total`: inst 1: an instruction outside the fragment
+* `slices.total`: calls `slices.sumSlice`, whose slice parameter is certified at the call boundary only
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
