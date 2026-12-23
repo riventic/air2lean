@@ -2300,8 +2300,9 @@ def assumptionEq (g : MVarId) (cases := true) : TacticM Bool := g.withContext do
     if let some e ← congrEq dt' t' (cases := cases) then
       close d dt dt' (mkEqMP e); return true
     s.restore
-    -- unfolding: one function, one differing argument that is a Boolean test (data terms such
-    -- as bytes are equal up to arithmetic by `congrEq`, never by unfolding them)
+    -- unfolding of any definition, the library's too: one function, one differing argument that is a
+    -- Boolean test (`congrEq` compares the rest up to arithmetic, unfolding only a caller's
+    -- definition)
     if t'.hasExprMVar || !(← withReducible (isDefEq dt'.getAppFn t'.getAppFn)) then
       s.restore; continue
     let pairs := dt'.getAppArgs.zip t'.getAppArgs
