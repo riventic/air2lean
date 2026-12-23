@@ -577,11 +577,13 @@ def focused_libraries(units, package=None):
     names = {lib['name'] for lib in libraries}
 
     def standalone(text):
-        # "fixtures.py instance" compares source substitutions without invoking Lake.
+        # "fixtures.py instance" compares source substitutions without invoking Lake, and a
+        # workspace requires the root package only (the MANIFEST of scripts/fixtures.py).
         # Ignore whole-line shell comments as in include_builds. Keep every command
         # on other lines: a second invocation can still require the package.
         text = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
-        return not re.search(r'fixtures\.py(?![ \t]+instance(?:[ \t]|$))|roadmap/\.lake'
+        return not re.search(r'fixtures\.py(?![ \t]+(?:instance|workspace)(?:[ \t]|$))'
+                             r'|roadmap/\.lake(?!/workspaces\b)'
                              r'|\blake\s+(?:-d|--dir)\b|\bcd\s+tests/roadmap\b', text, re.M)
 
     def include_builds(text):
