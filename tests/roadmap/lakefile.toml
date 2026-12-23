@@ -243,6 +243,13 @@ name = "TwoLocks"
 srcDir = "two-locks"
 globs = ["TwoLocks.+"]
 
+# C10: store buffering with seq_cst (sc-order/check.sh): its translations, the client through the
+# rules of ZigLean/Sep/Sync/ScWords.lean, and each mutant's failing schedule.
+[[lean_lib]]
+name = "StoreBuffer"
+srcDir = "sc-order"
+globs = ["StoreBuffer.+"]
+
 # C pointer arithmetic (c-ptr-arith/check.sh, X01): the retained 0.17.1 translation of translate-c's
 # Zig (CPtrArith.Gen), its evaluation and its proofs.
 [[lean_lib]]
