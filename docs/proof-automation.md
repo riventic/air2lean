@@ -11,16 +11,16 @@ nothing else: the generated code is walked by general rules from the library (CL
 ```lean
 import ZigLean.Sep.Fsym.AutoAll
 
-theorem ffree_spec (ctx : Ptr) (B : FBuf) (γ e : Nat) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
+theorem ffree_spec (ctx : Ptr) (N : BumpBuf) (γ e : Nat) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (bs : Array Byte) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
-    FTotalTriple ((finv ctx B γ e).own ⋆ (finv ctx B γ e).granted s.ptr k φ bs) (impl.free ctx s k ra)
-      (fun _ => (finv ctx B γ e).own ⋆ (finv ctx B γ e).fee φ) := by
-  fsym [free_last_upd ctx B γ e, free_other_upd ctx B γ e]
+    FTotalTriple ((finv ctx N γ e).own ⋆ (finv ctx N γ e).granted s.ptr k φ bs) (impl.free ctx s k ra)
+      (fun _ => (finv ctx N γ e).own ⋆ (finv ctx N γ e).fee φ) := by
+  fsym
 ```
 
-The arguments of `fsym [u, …]` are the module's updates of the state at the returns (`EUpd P Q`:
-here the ledger's part of each branch of `free`, plain lemmas over the invariant built from the
-library's ledger updates); everything else is the library's.
+The updates of the state at the returns (`EUpd P Q`: here the ledger's part of each branch of
+`free`) are the state family's, registered with `@[fsym_upd]` (Registered updates, below). A module
+whose state is not of such a family passes its own as `fsym [u, …]`.
 
 `ZigLean.Sep.Fsym.AutoAll` is the one import of a proof: `fsym` with every rule of the library
 (arrays, typed values, error unions and optionals through pointers, regions, blocks, the
@@ -571,7 +571,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`if bs.size = 0 then … else …` of an `∃ bs`) is tried branch by branch with its condition as a
   fact of `Q`, proved once the planner has assigned the existential (`imp_ite_pos`/`_neg`); a
   region of `Q` whose unknown bytes' size another atom of `Q` names (the token `tok p bs.size …`)
-  is carved to the size of the state's atom of that head; `up` atoms left over go into `Junk`; `Q`'s facts go to the
+  is carved to the size of the state's atom of that head; a region of `Q` of unknown bytes whose size
+  is `0` and that no region of the state holds is made beside one of its labels (`makeEmpty`: it owns
+  nothing; ledger #66); `up` atoms left over go into `Junk`; `Q`'s facts go to the
   arithmetic solver. Unproved side goals are left to the caller. `fsym_entail` is the planner on
   an `EUpd P Q` goal.
 

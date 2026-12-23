@@ -22,6 +22,18 @@
 #                                       not free the old one: the old block stays live and the
 #                                       second fee does not come back (AllocFba.Wrappers,
 #                                       `reallocAdvanced_spec`, `realloc_spec`). M02.
+#
+# and wrong generated invariants (AllocFba/Inv.lean: the generator is untrusted, the proofs over its
+# output decide; each fails in AllocFba.Full). P09:
+#
+#   fba-inv-fits-any                    every request is accepted: the padded end of a large one
+#                                       overflows, which panics in a safe build
+#   fba-inv-fits-none                   no request is accepted: the creation post needs one
+#   fba-inv-buffer-short                the slice in the struct is one byte longer than the region:
+#                                       `alloc` grants a byte that the allocator does not own
+#   fba-inv-next-epoch                  the invariant at `e` holds the ledger at `e + 1`: a grant of
+#                                       the epoch `e` has no token for it
+#
 #   fba-wasm32-alloc-end-index-kept     the first mutation in the wasm32 translation
 #                                       (AllocFba/Wasm32/V0_17_1, the 4-byte `end_index` store): its
 #                                       evaluation no longer gives the native results
@@ -35,11 +47,11 @@ cd "$repo_root"
 here=tests/roadmap/alloc-fba
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-fba-mutant.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-# Writes each mutant's Gen.lean and one line "NAME MODULE" per mutant to $work/mutants.
-python3 - "$here/AllocFba/Gen.lean" "$work" <<'EOF'
+# Writes each mutant's Gen.lean and Inv.lean and one line "NAME MODULE" per mutant to $work/mutants.
+python3 - "$here/AllocFba/Gen.lean" "$here/AllocFba/Inv.lean" "$work" <<'EOF'
 import pathlib, re, sys
-src, work = sys.argv[1], pathlib.Path(sys.argv[2])
-text = open(src).read()
+src, inv, work = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+text, invariant = open(src).read(), open(inv).read()
 fail = ("            if i55 then (do\n"
         "              pure (.ret false))\n")
 # mutant -> (function (a generic instance's name without its hash), text in it, replacement, the
@@ -73,19 +85,33 @@ for name, (fn, before, after, module) in edits.items():
     out = work / name / "AllocFba" / "Gen.lean"
     out.parent.mkdir(parents=True)
     out.write_text(text[:start] + body.replace(before, after) + text[end:])
+    (out.parent / "Inv.lean").write_text(invariant)
     lines.append(f"{name} {module}\n")
+# mutant of the invariant -> (text in Inv.lean's definitions, replacement)
+for name, (before, after) in {
+    "fba-inv-fits-any": ("(bumpFits 64 N)", "(fun _ _ => True)"),
+    "fba-inv-fits-none": ("(bumpFits 64 N)", "(fun _ _ => False)"),
+    "fba-inv-buffer-short": ("BitVec.ofNat 64 N.cap", "BitVec.ofNat 64 (N.cap + 1)"),
+    "fba-inv-next-epoch": ("(bumpFits 64 N) N γ e", "(bumpFits 64 N) N γ (e + 1)"),
+}.items():
+    assert invariant.count(before) == 1, f"{name}: the mutated text is not once in Inv.lean"
+    out = work / name / "AllocFba"
+    out.mkdir(parents=True)
+    (out / "Gen.lean").write_text(text)
+    (out / "Inv.lean").write_text(invariant.replace(before, after))
+    lines.append(f"{name} Full\n")
 (work / "mutants").write_text("".join(lines))
 EOF
 mutants=()
 while read -r name module; do
   mutants+=("$name")
-  # The proof fails in its own module (the mutated translation and the modules it imports build).
-  cp "$here/AllocFba/Impl.lean" "$here/AllocFba/Inv.lean" "$here/AllocFba/Full.lean" \
-    "$here/AllocFba/$module.lean" "$work/$name/AllocFba/"
+  # The proof fails in its own module (the mutated file and the modules it imports build).
+  cp "$here/AllocFba/Impl.lean" "$here/AllocFba/Full.lean" "$here/AllocFba/$module.lean" \
+    "$work/$name/AllocFba/"
   python3 -B scripts/fixtures.py mutant "$name" --src "$work/$name" --fails "AllocFba.$module"
   echo "alloc-fba mutant $name: rejected (AllocFba.$module fails for it)"
 done < "$work/mutants"
-# Q02: the kills of the designated mutants (assurance/mutation-map.json, M01 and M02).
+# Q02: the kills of the designated mutants (assurance/mutation-map.json, M01, M02 and P09).
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "${mutants[@]}"
 # The same `alloc` mutation of the wasm32 translation (T02, the 4-byte `end_index` store): its
 # evaluation no longer gives the native results (AllocFba/Wasm32/V0_17_1/Eval.lean's `#guard`s).

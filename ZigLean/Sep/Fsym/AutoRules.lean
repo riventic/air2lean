@@ -913,7 +913,8 @@ theorem up_region_empty {q : Ptr} {b : BlockId} (hb : q.block = some b) (h0 : 0 
     (ha : (A + q.off.toNat) % a' = 0) :
     EUpd (up (regionIn p A S K a bs)) (up (regionIn q A S K a' #[]) ⋆ up (regionIn p A S K a bs)) :=
   EUpd.of_imp fun _ h => sep_mono_left
-    (fun _ he => up_imp (fun _ hh => hh ▸ Region.regionIn_empty (by simp [hb]) h0 ha h.1.2.1) (up_emp.mpr he))
+    (fun _ he => up_imp (P := Assn.emp) (fun _ (hh : _ = _) => hh ▸ Region.regionIn_empty (by simp [hb]) h0 ha h.1.2.1)
+      (up_emp.mpr he))
     (sep_comm (sep_emp.mpr h))
 
 /-- **A region as owned bytes** with its alignment and kind (`@[fsym_view]`: a rule about the

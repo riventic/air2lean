@@ -97,7 +97,7 @@ the executable contract or request bound cannot be hidden as fresh. Unused impos
 cannot be erased. The extractor then audits both companion proofs. Claims fail closed on missing,
 mismatched or unaudited
 companion, including contracts used inside client proofs and anonymous inline instances.
-The FBA starts from its initialized struct words, free buffer and raw claim (`fown_init`);
+The FBA starts from its initialized struct words, free buffer and raw claim (`bumpInit`);
 the page allocator starts from its null hint word. The arena follow-up is recorded as
 `arena-creation` in the soundness audit.
 

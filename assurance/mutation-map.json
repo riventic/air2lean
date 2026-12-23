@@ -4067,9 +4067,13 @@
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
-        {"name": "measure", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"}
+        {"name": "measure", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
+        {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh)."
     },
     "I01": {
       "categories": [

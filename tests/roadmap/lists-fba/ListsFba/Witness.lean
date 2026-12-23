@@ -197,7 +197,8 @@ theorem start_admissible_at : ∃ A1 γ, FAdmit.Start (startPreAt A1 γ ⋆ plai
     fun _ x => sep_comm (sep_lift.mpr ⟨Frac.half_pos (show (0 : Rat) < 1 by decide), x⟩)
   have h := ac_cast h (Q := (up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
       (known 3 A3 ⋆ epTok γ 0 Frac.one.half)) ⋆
-    (fownAt ctx (B A1) γ 0 0 ⋆ (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) (by ac_rfl)
+    ((AllocFba.Gen.heap_FixedBufferAllocator.hdr ctx (B A1) 0 ⋆ bump none (B A1) γ 0 0) ⋆
+      (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) (by unfold left; ac_rfl)
   have h : (Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [] ⋆ (fownAt ctx (B A1) γ 0 0 ⋆
       ((I0 A1 γ).fee Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) r :=
     sep_mono_right (fun _ x => sep_mono_right (fun _ y => sep_mono_left fee y) x)

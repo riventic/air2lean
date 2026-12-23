@@ -1051,8 +1051,8 @@ whose state and fees hold somewhere (`tests/roadmap/sep-full/AllocNeg.lean`,
 
 **Status.** The library, the wrapper contracts, the `FixedBufferAllocator`, the page allocator and
 the arena carry the fee. The page allocator's fee is `emp`; the `FixedBufferAllocator`'s is the
-epoch-token fraction of its reset ledger (`FBA.ledger`, `FBA.freset_spec`: `reset` takes the whole
-token of epoch `e` and gives back that of `e + 1`; `FBA.fown_init` starts a ledger); the
+epoch-token fraction of its reset ledger (the bump family, `ZigLean/Sep/Inv/Bump.lean`; `FBA.freset_spec`: `reset` takes the whole
+token of epoch `e` and gives back that of `e + 1`; `FBA.fallocSpec.creation` starts a ledger); the
 arena's is the epoch-token fraction (`free_spec`, `resize_spec` and `remap_spec` of
 `tests/roadmap/alloc-arena` are proved with it, `free` refunding it), with `grant_return`,
 `own_epTok_empty` and `granted_epTok_false`, `reset`'s ghost part (`reset_release`) and

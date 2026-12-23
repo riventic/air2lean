@@ -6161,10 +6161,13 @@ def carve (st : St) (q : Array Expr) (n? : Option Expr) (claimed : Array Expr :=
   return none
 
 /-- The region atom `q` of the postcondition, of unknown bytes, whose size `n` is `0`, made beside
-a region of its address, size and kind (`up_region_empty`): the padding of an allocation that
+a region of its address, size label and kind (`up_region_empty`): the padding of an allocation that
 needs none (ledger #66). -/
 def makeEmpty (st : St) (q : Array Expr) (n : Expr) : TacticM (Option (St × Expr)) := do
-  unless (← instantiateMVars q[5]!).isMVar do return none
+  -- (a size or label that the plan has not determined is not decided here)
+  let q ← q.mapM fun x => instantiateMVars x
+  let n ← instantiateMVars n
+  if !q[5]!.isMVar || n.hasExprMVar || q[:4].any (·.hasExprMVar) then return none
   if (← proveArith (← mkEq n (mkNatLit 0)) (quick := true) (cases := false)).isNone then return none
   let some (b, hb) ← blockOf q[0]! | return none
   for i in [0:st.ats.size] do
@@ -6173,7 +6176,7 @@ def makeEmpty (st : St) (q : Array Expr) (n : Expr) : TacticM (Option (St × Exp
     try
       unless ← withReducible (isDefEq q[1]! r[1]! <&&> isDefEq q[2]! r[2]! <&&> isDefEq q[3]! r[3]!) do
         throwError "labels"
-      if (← instantiateMVars q[4]!).isMVar then discard <| isDefEq q[4]! (mkNatLit 1)
+      if q[4]!.isMVar then discard <| isDefEq q[4]! (mkNatLit 1)
       let some h0 ← proveArith (← mkAppM ``LE.le #[mkIntLit 0, ← mkAppM ``Zig.Ptr.off #[q[0]!]]) | throwError "offset"
       let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[r[1]!,
         ← offNat q[0]!], q[4]!]) (mkNatLit 0)) | throwError "align"
