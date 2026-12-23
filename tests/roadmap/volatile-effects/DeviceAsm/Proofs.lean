@@ -76,12 +76,15 @@ theorem merged_is_zero (a : BitVec 64) : a - a = 0 := by simp
 The triples preserve frames but cannot imply these equations for arbitrary memories.
 See SepAuto/DeviceRunCX.lean for both counterexamples and the device-read-rules ledger row. -/
 
-/-- The memory `m` after the device events `es`, nothing else changed. -/
+/-- The memory `m` after the device events `es`: the trace grows by `es`, and if there is an event
+the current thread leaves the SC order (`Mem.scOff`, ORD-07). Nothing else changed. -/
 def after (m : Mem) (es : List DevEvent) : Mem :=
-  { m with dev := { m.dev with trace := m.dev.trace ++ es } }
+  { m with scOff := m.scOffIf !es.isEmpty, dev := { m.dev with trace := m.dev.trace ++ es } }
 
 theorem after_append (m : Mem) (es fs : List DevEvent) :
-    after (after m es) fs = after m (es ++ fs) := by simp [after]
+    after (after m es) fs = after m (es ++ fs) := by
+  cases es <;> cases fs <;> by_cases h : m.current ∈ m.scOff <;>
+    simp [after, Mem.scOffIf, Mem.onSc, h]
 
 theorem declared : air2lean_device.asms.contains tsc = true := by decide
 
