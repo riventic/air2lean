@@ -88,13 +88,13 @@ def code : IoGateCode Tgt where
 theorem gatePair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp h
 
 /-- **No run of `gatePair` gives an error** in the Zig 0.17.1 translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem gatePair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.Gate
 
@@ -169,13 +169,13 @@ def code : IoGateCode Tgt where
 theorem gatePair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp h
 
 /-- **No run of `gatePair` gives an error** in the Zig 0.16.0 Linux translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem gatePair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp
 
 end Sync.CaseContracts.V0_16_0.H_6c696e7578.Gate
 
@@ -250,12 +250,12 @@ def code : IoGateCode Tgt where
 theorem gatePair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp h
 
 /-- **No run of `gatePair` gives an error** in the Zig 0.16.0 Darwin translation: no data race,
 no deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem gatePair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp
 
 end Sync.CaseContracts.V0_16_0.H_64617277696e.Gate
