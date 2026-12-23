@@ -84,7 +84,7 @@ def Bits_get (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Option (BitVec 32)) := d
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM Bits_getLocals Bits_getExit) with
+        throw (.site Bits_getLocals 8 .panic))) : Zig.MM Bits_getLocals Bits_getExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
       match ← ((do
@@ -128,7 +128,7 @@ def Bits_get (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Option (BitVec 32)) := d
             if i40 then (do
               pure .br41)
             else (do
-              throw .outOfBounds)) : Zig.MM Bits_getLocals Bits_getExit) with
+              throw (.site Bits_getLocals 44 .outOfBounds))) : Zig.MM Bits_getLocals Bits_getExit) with
           | .br41 => (do
             let i46 ← Zig.callM (Zig.checkIndex i38.len i37 >>= fun _ => Zig.load (BitVec 32) 4 (i38.ptr.elem 4 i37))
             let i47 ← pure (some i46)
@@ -153,9 +153,9 @@ inductive Bits_mapExit where
 def Bits_map (p0 : Zig.Ptr) : Zig.MemM (Map) := do
   let e ← ((do
     let i3 ← pure (p0)
-    modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with getFn := (⟨some 0, 0⟩ : Zig.Ptr) } })
-    modify (fun s => { s with local1 := { s.local1 with putFn := (⟨some 1, 0⟩ : Zig.Ptr) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with getFn := (⟨some 0, 0⟩ : Zig.Ptr) } })
+    let _i8 ← modify (fun s => { s with local1 := { s.local1 with putFn := (⟨some 1, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM Bits_mapLocals Bits_mapExit).run' (default : Bits_mapLocals)
   match e with
   | .ret v => pure v
@@ -181,7 +181,7 @@ def Bits_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool) :
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.MM Bits_putLocals Bits_putExit) with
+        throw (.site Bits_putLocals 9 .panic))) : Zig.MM Bits_putLocals Bits_putExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
       match ← ((do
@@ -209,7 +209,7 @@ def Bits_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool) :
         let i29 ← Zig.load (BitVec 64) 8 i28
         let i30 ← pure (Zig.shl (1 : BitVec 64) i27)
         let i31 ← pure (i29 ||| i30)
-        Zig.store (α := BitVec 64) 8 i28 i31
+        let _i32 ← Zig.store (α := BitVec 64) 8 i28 i31
         let i33 ← Zig.callM (Zig.ptrProject i11 (·.add 8))
         let i34 ← Zig.intCast false false 64 p1 (safe := false)
         let i35 ← Zig.load (Zig.Slice) 8 i33
@@ -219,10 +219,10 @@ def Bits_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool) :
           if i37 then (do
             pure .br38)
           else (do
-            throw .outOfBounds)) : Zig.MM Bits_putLocals Bits_putExit) with
+            throw (.site Bits_putLocals 41 .outOfBounds))) : Zig.MM Bits_putLocals Bits_putExit) with
         | .br38 => (do
           let i43 ← Zig.callM (Zig.checkIndex i35.len i34) >>= fun _ => Zig.callM (Zig.ptrProject i35.ptr (·.elem 4 i34))
-          Zig.store (α := BitVec 32) 4 i43 p2
+          let _i44 ← Zig.store (α := BitVec 32) 4 i43 p2
           pure (.ret true))
         | e => pure e)
       | e => pure e)
@@ -253,7 +253,7 @@ def Direct_get (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Option (BitVec 32)) :=
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM Direct_getLocals Direct_getExit) with
+        throw (.site Direct_getLocals 8 .panic))) : Zig.MM Direct_getLocals Direct_getExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
       match ← ((do
@@ -278,7 +278,7 @@ def Direct_get (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Option (BitVec 32)) :=
             if i26 then (do
               pure .br27)
             else (do
-              throw .outOfBounds)) : Zig.MM Direct_getLocals Direct_getExit) with
+              throw (.site Direct_getLocals 30 .outOfBounds))) : Zig.MM Direct_getLocals Direct_getExit) with
           | .br27 => (do
             let i32 ← Zig.callM (Zig.checkIndex i24.len i23 >>= fun _ => Zig.load (Bool) 1 (i24.ptr.elem 1 i23))
             let i33 ← pure (!i32)
@@ -297,7 +297,7 @@ def Direct_get (p0 : Zig.Ptr) (p1 : BitVec 8) : Zig.MemM (Option (BitVec 32)) :=
             if i41 then (do
               pure .br42)
             else (do
-              throw .outOfBounds)) : Zig.MM Direct_getLocals Direct_getExit) with
+              throw (.site Direct_getLocals 45 .outOfBounds))) : Zig.MM Direct_getLocals Direct_getExit) with
           | .br42 => (do
             let i47 ← Zig.callM (Zig.checkIndex i39.len i38 >>= fun _ => Zig.load (BitVec 32) 4 (i39.ptr.elem 4 i38))
             let i48 ← pure (some i47)
@@ -322,9 +322,9 @@ inductive Direct_mapExit where
 def Direct_map (p0 : Zig.Ptr) : Zig.MemM (Map) := do
   let e ← ((do
     let i3 ← pure (p0)
-    modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with getFn := (⟨some 2, 0⟩ : Zig.Ptr) } })
-    modify (fun s => { s with local1 := { s.local1 with putFn := (⟨some 3, 0⟩ : Zig.Ptr) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with getFn := (⟨some 2, 0⟩ : Zig.Ptr) } })
+    let _i8 ← modify (fun s => { s with local1 := { s.local1 with putFn := (⟨some 3, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM Direct_mapLocals Direct_mapExit).run' (default : Direct_mapLocals)
   match e with
   | .ret v => pure v
@@ -350,7 +350,7 @@ def Direct_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool)
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.MM Direct_putLocals Direct_putExit) with
+        throw (.site Direct_putLocals 9 .panic))) : Zig.MM Direct_putLocals Direct_putExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
       match ← ((do
@@ -374,10 +374,10 @@ def Direct_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool)
           if i26 then (do
             pure .br27)
           else (do
-            throw .outOfBounds)) : Zig.MM Direct_putLocals Direct_putExit) with
+            throw (.site Direct_putLocals 30 .outOfBounds))) : Zig.MM Direct_putLocals Direct_putExit) with
         | .br27 => (do
           let i32 ← Zig.callM (Zig.checkIndex i24.len i23) >>= fun _ => Zig.callM (Zig.ptrProject i24.ptr (·.elem 1 i23))
-          Zig.store (α := Bool) 1 i32 true
+          let _i33 ← Zig.store (α := Bool) 1 i32 true
           let i34 ← Zig.callM (Zig.ptrProject i11 (·.add 16))
           let i35 ← Zig.intCast false false 64 p1 (safe := false)
           let i36 ← Zig.load (Zig.Slice) 8 i34
@@ -387,10 +387,10 @@ def Direct_put (p0 : Zig.Ptr) (p1 : BitVec 8) (p2 : BitVec 32) : Zig.MemM (Bool)
             if i38 then (do
               pure .br39)
             else (do
-              throw .outOfBounds)) : Zig.MM Direct_putLocals Direct_putExit) with
+              throw (.site Direct_putLocals 42 .outOfBounds))) : Zig.MM Direct_putLocals Direct_putExit) with
           | .br39 => (do
             let i44 ← Zig.callM (Zig.checkIndex i36.len i35) >>= fun _ => Zig.callM (Zig.ptrProject i36.ptr (·.elem 4 i35))
-            Zig.store (α := BitVec 32) 4 i44 p2
+            let _i45 ← Zig.store (α := BitVec 32) 4 i44 p2
             pure (.ret true))
           | e => pure e)
         | e => pure e)
@@ -498,7 +498,7 @@ def swap [Ext] (p0 : Map) (p1 : BitVec 8) (p2 : BitVec 8) : Zig.ConcM Tgt (Bool)
           let i18 ← Zig.callC (Map_put p0 p1 v10)
           let i19 ← pure (!i18)
           if i19 then (do
-            throw .unreachable)
+            throw (.site swapLocals 21 .unreachable))
           else (do
             pure .br17)) : Zig.CM Tgt swapLocals swapExit) with
         | .br17 => (do
@@ -506,7 +506,7 @@ def swap [Ext] (p0 : Map) (p1 : BitVec 8) (p2 : BitVec 8) : Zig.ConcM Tgt (Bool)
             let i25 ← Zig.callC (Map_put p0 p2 v3)
             let i26 ← pure (!i25)
             if i26 then (do
-              throw .unreachable)
+              throw (.site swapLocals 28 .unreachable))
             else (do
               pure .br24)) : Zig.CM Tgt swapLocals swapExit) with
           | .br24 => (do

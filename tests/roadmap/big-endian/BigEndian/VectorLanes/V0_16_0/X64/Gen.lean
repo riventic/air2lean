@@ -22,9 +22,9 @@ def arrayLane (p0 : Zig.Vec (BitVec 12) 3) (p1 : Zig.Vec (BitVec 12) 3) : Zig.Me
   let e ← ((do
     let i2 ← pure (← get).a
     let i3 ← pure i2
-    Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i3 p0
+    let _i4 ← Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i3 p0
     let i5 ← Zig.callM (Zig.ptrProject i2 (·.elem 8 (1 : BitVec 64)))
-    Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i5 p1
+    let _i6 ← Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i5 p1
     let i7 ← Zig.callM (Zig.ptrProject i2 (·.elem 8 (1 : BitVec 64)))
     let i8 ← pure i7
     let i9 ← Zig.loadLane (BitVec 12) 5 2 12 i8
@@ -46,7 +46,7 @@ def boolLane (p0 : Zig.Vec (Bool) 5) : Zig.MemM (Bool) := do
   let s1 ← Zig.allocStack 1 1
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (Bool) 5) 1 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (Bool) 5) 1 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (Bool) 1 1 3 i3
     pure (.ret i4)) : Zig.MM boolLaneLocals boolLaneExit).run' { (default : boolLaneLocals) with v := s1 }
@@ -67,9 +67,9 @@ def boolSetLane (p0 : Zig.Vec (Bool) 16) (p1 : Bool) : Zig.MemM (Zig.Vec (Bool) 
   let s2 ← Zig.allocStack 2 2
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (Bool) 16) 2 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (Bool) 16) 2 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := Bool) 2 1 15 i4 p1
+    let _i5 ← Zig.storeLane (α := Bool) 2 1 15 i4 p1
     let i6 ← Zig.load (Zig.Vec (Bool) 16) 2 i2
     pure (.ret i6)) : Zig.MM boolSetLaneLocals boolSetLaneExit).run' { (default : boolSetLaneLocals) with v := s2 }
   Zig.free s2
@@ -89,15 +89,15 @@ def buildDown (p0 : BitVec 9) (p1 : BitVec 9) (p2 : BitVec 9) (p3 : BitVec 9) : 
   let s4 ← Zig.allocStack 8 8
   let e ← ((do
     let i4 ← pure (← get).v
-    Zig.storeUndef (Zig.Vec (BitVec 9) 4) 8 i4
+    let _i5 ← Zig.storeUndef (Zig.Vec (BitVec 9) 4) 8 i4
     let i6 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 27 i6 p3
+    let _i7 ← Zig.storeLane (α := BitVec 9) 5 2 27 i6 p3
     let i8 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 18 i8 p2
+    let _i9 ← Zig.storeLane (α := BitVec 9) 5 2 18 i8 p2
     let i10 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 9 i10 p1
+    let _i11 ← Zig.storeLane (α := BitVec 9) 5 2 9 i10 p1
     let i12 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 0 i12 p0
+    let _i13 ← Zig.storeLane (α := BitVec 9) 5 2 0 i12 p0
     let i14 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 i4
     pure (.ret i14)) : Zig.MM buildDownLocals buildDownExit).run' { (default : buildDownLocals) with v := s4 }
   Zig.free s4
@@ -118,13 +118,13 @@ def buildInit (p0 : BitVec 9) (p1 : BitVec 9) (p2 : BitVec 9) (p3 : BitVec 9) : 
   let e ← ((do
     let i4 ← pure (← get).v
     let i5 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 0 i5 p0
+    let _i6 ← Zig.storeLane (α := BitVec 9) 5 2 0 i5 p0
     let i7 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 9 i7 p1
+    let _i8 ← Zig.storeLane (α := BitVec 9) 5 2 9 i7 p1
     let i9 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 18 i9 p2
+    let _i10 ← Zig.storeLane (α := BitVec 9) 5 2 18 i9 p2
     let i11 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 27 i11 p3
+    let _i12 ← Zig.storeLane (α := BitVec 9) 5 2 27 i11 p3
     let i13 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 i4
     pure (.ret i13)) : Zig.MM buildInitLocals buildInitExit).run' { (default : buildInitLocals) with v := s4 }
   Zig.free s4
@@ -144,15 +144,15 @@ def buildUp (p0 : BitVec 9) (p1 : BitVec 9) (p2 : BitVec 9) (p3 : BitVec 9) : Zi
   let s4 ← Zig.allocStack 8 8
   let e ← ((do
     let i4 ← pure (← get).v
-    Zig.storeUndef (Zig.Vec (BitVec 9) 4) 8 i4
+    let _i5 ← Zig.storeUndef (Zig.Vec (BitVec 9) 4) 8 i4
     let i6 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 0 i6 p0
+    let _i7 ← Zig.storeLane (α := BitVec 9) 5 2 0 i6 p0
     let i8 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 9 i8 p1
+    let _i9 ← Zig.storeLane (α := BitVec 9) 5 2 9 i8 p1
     let i10 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 18 i10 p2
+    let _i11 ← Zig.storeLane (α := BitVec 9) 5 2 18 i10 p2
     let i12 ← pure i4
-    Zig.storeLane (α := BitVec 9) 5 2 27 i12 p3
+    let _i13 ← Zig.storeLane (α := BitVec 9) 5 2 27 i12 p3
     let i14 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 i4
     pure (.ret i14)) : Zig.MM buildUpLocals buildUpExit).run' { (default : buildUpLocals) with v := s4 }
   Zig.free s4
@@ -172,7 +172,7 @@ def i9Lane (p0 : Zig.Vec (BitVec 9) 2) : Zig.MemM (BitVec 9) := do
   let s1 ← Zig.allocStack 4 4
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 9) 2) 4 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 9) 2) 4 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (BitVec 9) 3 2 0 i3
     pure (.ret i4)) : Zig.MM i9LaneLocals i9LaneExit).run' { (default : i9LaneLocals) with v := s1 }
@@ -193,9 +193,9 @@ def i9SetLane (p0 : Zig.Vec (BitVec 9) 2) (p1 : BitVec 9) : Zig.MemM (Zig.Vec (B
   let s2 ← Zig.allocStack 4 4
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 9) 2) 4 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 9) 2) 4 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := BitVec 9) 3 2 9 i4 p1
+    let _i5 ← Zig.storeLane (α := BitVec 9) 3 2 9 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 9) 2) 4 i2
     pure (.ret i6)) : Zig.MM i9SetLaneLocals i9SetLaneExit).run' { (default : i9SetLaneLocals) with v := s2 }
   Zig.free s2
@@ -215,7 +215,7 @@ def u12Lane (p0 : Zig.Vec (BitVec 12) 3) : Zig.MemM (BitVec 12) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (BitVec 12) 5 2 0 i3
     pure (.ret i4)) : Zig.MM u12LaneLocals u12LaneExit).run' { (default : u12LaneLocals) with v := s1 }
@@ -236,9 +236,9 @@ def u12SetLane (p0 : Zig.Vec (BitVec 12) 3) (p1 : BitVec 12) : Zig.MemM (Zig.Vec
   let s2 ← Zig.allocStack 8 8
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 12) 3) 8 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := BitVec 12) 5 2 24 i4 p1
+    let _i5 ← Zig.storeLane (α := BitVec 12) 5 2 24 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 12) 3) 8 i2
     pure (.ret i6)) : Zig.MM u12SetLaneLocals u12SetLaneExit).run' { (default : u12SetLaneLocals) with v := s2 }
   Zig.free s2
@@ -258,9 +258,9 @@ def u16SetLane (p0 : Zig.Vec (BitVec 16) 3) (p1 : BitVec 16) : Zig.MemM (Zig.Vec
   let s2 ← Zig.allocStack 8 8
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 16) 3) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 16) 3) 8 i2 p0
     let i4 ← pure i2
-    Zig.store (α := BitVec 16) 2 i4 p1
+    let _i5 ← Zig.store (α := BitVec 16) 2 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 16) 3) 8 i2
     pure (.ret i6)) : Zig.MM u16SetLaneLocals u16SetLaneExit).run' { (default : u16SetLaneLocals) with v := s2 }
   Zig.free s2
@@ -280,9 +280,9 @@ def u1SetLane (p0 : Zig.Vec (BitVec 1) 8) (p1 : BitVec 1) : Zig.MemM (Zig.Vec (B
   let s2 ← Zig.allocStack 1 1
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 1) 8) 1 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 1) 8) 1 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := BitVec 1) 1 1 6 i4 p1
+    let _i5 ← Zig.storeLane (α := BitVec 1) 1 1 6 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 1) 8) 1 i2
     pure (.ret i6)) : Zig.MM u1SetLaneLocals u1SetLaneExit).run' { (default : u1SetLaneLocals) with v := s2 }
   Zig.free s2
@@ -302,7 +302,7 @@ def u24Lane (p0 : Zig.Vec (BitVec 24) 2) : Zig.MemM (BitVec 24) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 24) 2) 8 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 24) 2) 8 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (BitVec 24) 6 4 24 i3
     pure (.ret i4)) : Zig.MM u24LaneLocals u24LaneExit).run' { (default : u24LaneLocals) with v := s1 }
@@ -323,7 +323,7 @@ def u4Lane (p0 : Zig.Vec (BitVec 4) 4) : Zig.MemM (BitVec 4) := do
   let s1 ← Zig.allocStack 2 2
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 4) 4) 2 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 4) 4) 2 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (BitVec 4) 2 1 12 i3
     pure (.ret i4)) : Zig.MM u4LaneLocals u4LaneExit).run' { (default : u4LaneLocals) with v := s1 }
@@ -344,9 +344,9 @@ def u4SetLane (p0 : Zig.Vec (BitVec 4) 4) (p1 : BitVec 4) : Zig.MemM (Zig.Vec (B
   let s2 ← Zig.allocStack 2 2
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 4) 4) 2 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 4) 4) 2 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := BitVec 4) 2 1 0 i4 p1
+    let _i5 ← Zig.storeLane (α := BitVec 4) 2 1 0 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 4) 4) 2 i2
     pure (.ret i6)) : Zig.MM u4SetLaneLocals u4SetLaneExit).run' { (default : u4SetLaneLocals) with v := s2 }
   Zig.free s2
@@ -366,7 +366,7 @@ def u9Lane (p0 : Zig.Vec (BitVec 9) 4) : Zig.MemM (BitVec 9) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 p0
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 p0
     let i3 ← pure i1
     let i4 ← Zig.loadLane (BitVec 9) 5 2 18 i3
     pure (.ret i4)) : Zig.MM u9LaneLocals u9LaneExit).run' { (default : u9LaneLocals) with v := s1 }
@@ -387,9 +387,9 @@ def u9SetLane (p0 : Zig.Vec (BitVec 9) 4) (p1 : BitVec 9) : Zig.MemM (Zig.Vec (B
   let s2 ← Zig.allocStack 8 8
   let e ← ((do
     let i2 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 p0
+    let _i3 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i2 p0
     let i4 ← pure i2
-    Zig.storeLane (α := BitVec 9) 5 2 9 i4 p1
+    let _i5 ← Zig.storeLane (α := BitVec 9) 5 2 9 i4 p1
     let i6 ← Zig.load (Zig.Vec (BitVec 9) 4) 8 i2
     pure (.ret i6)) : Zig.MM u9SetLaneLocals u9SetLaneExit).run' { (default : u9SetLaneLocals) with v := s2 }
   Zig.free s2

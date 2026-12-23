@@ -164,6 +164,21 @@ class Workspace(Repo):
         with self.assertRaises(SystemExit):
             self.workspace(wrong, ["Fix.Gone"])
 
+    def test_a_removed_module_leaves_nothing_to_import(self):
+        # The compiled modules are on the workspace's import path, where Lake's build finds them too.
+        self.assertEqual(self.workspace("theorem two : base = 2 := rfl\n"), 0)
+        src, lib = self.repo / "src", self.package / ".lake/workspaces/w/.lake/build/lib/lean"
+        built = (lib / "Fix/Use.olean").stat().st_mtime_ns
+        (src / "Other").mkdir()
+        (src / "Other/Gen.lean").write_text("def other : Nat := 2\n")
+        self.assertEqual(fx.build_workspace("w", src, []), 0)
+        shutil.rmtree(src / "Other")
+        self.assertEqual(fx.build_workspace("w", src, []), 0)
+        self.assertEqual([p.name for p in lib.iterdir()], ["Fix"])
+        self.assertEqual((lib / "Fix/Use.olean").stat().st_mtime_ns, built)  # still up to date
+        (src / "Fix/Base.lean").unlink()
+        self.assertEqual(fx.build_workspace("w", src, []), 1)
+
     def test_run_reads_the_workspace(self):
         self.write("tests/roadmap/a/Fix/Use.lean", 'def Fix.main : IO Unit := IO.println "package"\n')
         self.fixtures([("A", "a", '["Fix.+"]')])

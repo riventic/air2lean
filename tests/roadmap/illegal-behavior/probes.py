@@ -3,7 +3,8 @@
 
 Each entry of expected.json names the AIR files of one probe (the function and its callees), the
 expected translator result (`rejected` or `accepted`), and for `rejected` a fragment of the
-diagnostic; for `accepted` the Lean text that must appear in the translation. `strip` lists
+diagnostic; for `accepted` the Lean text that must appear in the translation
+(`cli_common.unsited`). `strip` lists
 top-level fields removed from each file first (an export from a compiler without that fact).
 A file name with a `/` is relative to this directory, else to `probe-air/`; `prefix` (default
 `probe.`) selects the translated functions.
@@ -17,6 +18,9 @@ import tempfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
+
+from cli_common import unsited
+
 HERE = Path(__file__).resolve().parent
 
 
@@ -45,7 +49,7 @@ def main():
         if probe['result'] == 'rejected':
             ok = rc != 0 and probe['diagnostic'] in log
         else:
-            ok = rc == 0 and all(t in text for t in probe['contains'])
+            ok = rc == 0 and all(t in unsited(text) for t in probe['contains'])
         print(f'{name}: {"ok" if ok else "FAIL"} (rc={rc})')
         if not ok:
             failures.append(f'{name}: rc={rc}: {log.strip()[:400]}')

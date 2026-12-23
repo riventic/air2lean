@@ -130,7 +130,7 @@ inductive succMaxExit where
 
 def succMax  : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with c := (255 : BitVec 8) })
+    let _i1 ← modify (fun s => { s with c := (255 : BitVec 8) })
     let i2 ← pure ((← get).c)
     let i3 ← Zig.add false i2 (1 : BitVec 8)
     pure (.ret i3)) : Zig.M succMaxLocals succMaxExit).run' (default : succMaxLocals)

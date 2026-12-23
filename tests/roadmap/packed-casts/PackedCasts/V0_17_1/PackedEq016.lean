@@ -82,11 +82,11 @@ inductive eqPaddingExit where
 def eqPadding (p0 : BitVec 12) : Zig.MemM (Bool) := do
   let s3 ← Zig.allocStack 2 2
   let e ← ((do
-    Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (61731 : BitVec 16)
+    let _i1 ← Zig.store (α := BitVec 16) 2 (⟨some 0, 0⟩ : Zig.Ptr) (61731 : BitVec 16)
     let i2 ← Zig.load (P) 2 (⟨some 0, 0⟩ : Zig.Ptr)
     let i3 ← pure (← get).local3
     let i4 ← pure i3
-    (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; Zig.store (α := BitVec 12) 2 i4 p0)
+    let _i5 ← (letI : Zig.Enc (BitVec 12) := Zig.intEncExt .little false 12; Zig.store (α := BitVec 12) 2 i4 p0)
     let i6 ← pure (i3)
     let i7 ← Zig.load (P) 2 i6
     let i8 ← Zig.Packed.eq? i2 i7
@@ -108,9 +108,9 @@ inductive eqUnionNegNanExit where
 def eqUnionNegNan (p0 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
     let i1 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local2 := (U.set_h (i1) s.local2) })
+    let _i4 ← modify (fun s => { s with local2 := (U.set_h (i1) s.local2) })
     let i8 ← pure (Zig.Float.neg i1)
-    modify (fun s => { s with local6 := (U.set_h (i8) s.local6) })
+    let _i9 ← modify (fun s => { s with local6 := (U.set_h (i8) s.local6) })
     let i11 ← pure ((← get).local2)
     let i12 ← pure ((← get).local6)
     let i13 ← Zig.Packed.eq? i11 i12
@@ -130,8 +130,8 @@ inductive eqUnionViewsExit where
 
 def eqUnionViews (p0 : BitVec 32) (p1 : Zig.F32) : Zig.Result (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := (U.set_i (p0) s.local2) })
-    modify (fun s => { s with local6 := (U.set_h (p1) s.local6) })
+    let _i4 ← modify (fun s => { s with local2 := (U.set_i (p0) s.local2) })
+    let _i8 ← modify (fun s => { s with local6 := (U.set_h (p1) s.local6) })
     let i10 ← pure ((← get).local2)
     let i11 ← pure ((← get).local6)
     let i12 ← Zig.Packed.eq? i10 i11
@@ -151,8 +151,8 @@ inductive switchFloatExit where
 
 def switchFloat (p0 : Zig.F32) : Zig.Result (BitVec 8) := do
   let e ← ((do
-    modify (fun s => { s with local1 := { s.local1 with f := p0 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i3 ← modify (fun s => { s with local1 := { s.local1 with f := p0 } })
+    let _i5 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let i7 ← pure ((← get).local1)
     match ← ((do
       if (← Zig.Packed.eq? i7 (Zig.Packed.ofBits (5364514816 : BitVec 40) : F)) then (do
@@ -182,8 +182,8 @@ inductive switchNanExit where
 def switchNan (p0 : Zig.F32) : Zig.Result (BitVec 8) := do
   let e ← ((do
     let i3 ← pure (Zig.Float.div p0 p0)
-    modify (fun s => { s with local1 := { s.local1 with f := i3 } })
-    modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with f := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with a := (1 : BitVec 8) } })
     let i8 ← pure ((← get).local1)
     match ← ((do
       if (← Zig.Packed.eq? i8 (Zig.Packed.ofBits (6438256640 : BitVec 40) : F)) then (do

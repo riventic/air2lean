@@ -232,22 +232,22 @@ def intToBools.loop7 (i1 : Vector (Option (Bool)) 2) : Zig.M intToBoolsLocals in
           pure (.br16 (0 : BitVec 8)))) : Zig.M intToBoolsLocals intToBoolsExit) with
       | .br16 v16 => (do
         let i26 ← Zig.add false i15 v16
-        modify (fun s => { s with n := i26 })
+        let _i27 ← modify (fun s => { s with n := i26 })
         pure .br9)
       | e => pure e)
     else (do
       pure .br6)) : Zig.M intToBoolsLocals intToBoolsExit) with
   | .br9 => (do
     let i30 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i30 })
+    let _i31 ← modify (fun s => { s with local4 := i30 })
     pure .rep7)
   | e => pure e
 
 def intToBools (p0 : BitVec 32) : Zig.Result (BitVec 8) := do
   let e ← ((do
     let i1 ← (letI : Zig.Enc (Vector (Option (Bool)) 2) := Zig.Enc.vectorWith 2 (Zig.Enc.optionRepr (Zig.boolEncLoose)); Zig.reprCast (Vector (Option (Bool)) 2) (p0 : BitVec 32))
-    modify (fun s => { s with n := (0 : BitVec 8) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 8) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (intToBools.loop7 i1) intToBools.again7) : Zig.M intToBoolsLocals intToBoolsExit) with
     | .br6 => (do
@@ -807,7 +807,7 @@ def intToZeros.loop7 (i1 : Vector (Option (BitVec 0)) 4) : Zig.M intToZerosLocal
         if i15 then (do
           let i17 ← pure ((← get).n)
           let i18 ← Zig.add false i17 (1 : BitVec 8)
-          modify (fun s => { s with n := i18 })
+          let _i19 ← modify (fun s => { s with n := i18 })
           pure .br14)
         else (do
           pure .br14)) : Zig.M intToZerosLocals intToZerosExit) with
@@ -818,15 +818,15 @@ def intToZeros.loop7 (i1 : Vector (Option (BitVec 0)) 4) : Zig.M intToZerosLocal
       pure .br6)) : Zig.M intToZerosLocals intToZerosExit) with
   | .br9 => (do
     let i24 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local4 := i24 })
+    let _i25 ← modify (fun s => { s with local4 := i24 })
     pure .rep7)
   | e => pure e
 
 def intToZeros (p0 : BitVec 32) : Zig.Result (BitVec 8) := do
   let e ← ((do
     let i1 ← (letI : Zig.Enc (Vector (Option (BitVec 0)) 4) := Zig.Enc.vectorWith 4 (Zig.Enc.optionRepr ((inferInstance : Zig.Enc (BitVec 0)))); Zig.reprCast (Vector (Option (BitVec 0)) 4) (p0 : BitVec 32))
-    modify (fun s => { s with n := (0 : BitVec 8) })
-    modify (fun s => { s with local4 := (0 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 8) })
+    let _i5 ← modify (fun s => { s with local4 := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (intToZeros.loop7 i1) intToZeros.again7) : Zig.M intToZerosLocals intToZerosExit) with
     | .br6 => (do

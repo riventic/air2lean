@@ -48,7 +48,7 @@
  "src": {
   "file": "nullpointers.zig",
   "module": "nullpointers",
-  "decl_line": 104
+  "decl_line": 109
  },
  "params": [
   0

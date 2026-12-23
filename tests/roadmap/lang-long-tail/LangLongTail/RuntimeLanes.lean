@@ -50,16 +50,16 @@ def fillSum.loop6 (p0 : BitVec 64) (i1 : Zig.Ptr) : Zig.MM fillSumLocals fillSum
           if i21 then (do
             pure .br22)
           else (do
-            throw .outOfBounds)) : Zig.MM fillSumLocals fillSumExit) with
+            throw (.site fillSumLocals 25 .outOfBounds))) : Zig.MM fillSumLocals fillSumExit) with
         | .br22 => (do
           let i27 ← pure ((← get).i)
           let i28 ← Zig.mul false i27 (100 : BitVec 64)
           let i29 ← Zig.add false i28 (7 : BitVec 64)
           let i30 ← Zig.intCast false false 9 i29
-          Zig.storeLaneAt (α := BitVec 9) 4 5 8 i1 i20 i30
+          let _i31 ← Zig.storeLaneAt (α := BitVec 9) 4 5 8 i1 i20 i30
           let i32 ← pure ((← get).i)
           let i33 ← Zig.add false i32 (1 : BitVec 64)
-          modify (fun s => { s with i := i33 })
+          let _i34 ← modify (fun s => { s with i := i33 })
           pure .br7)
         | e => pure e)
       else (do
@@ -73,8 +73,8 @@ def fillSum (p0 : BitVec 64) : Zig.MemM (BitVec 9) := do
   let s1 ← Zig.allocStack 8 8
   let e ← ((do
     let i1 ← pure (← get).v
-    Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 ((⟨#v[(1 : BitVec 9), (1 : BitVec 9), (1 : BitVec 9), (1 : BitVec 9)]⟩) : Zig.Vec (BitVec 9) 4)
-    modify (fun s => { s with i := (0 : BitVec 64) })
+    let _i2 ← Zig.store (α := Zig.Vec (BitVec 9) 4) 8 i1 ((⟨#v[(1 : BitVec 9), (1 : BitVec 9), (1 : BitVec 9), (1 : BitVec 9)]⟩) : Zig.Vec (BitVec 9) 4)
+    let _i4 ← modify (fun s => { s with i := (0 : BitVec 64) })
     match ← ((do
       Zig.loop (fillSum.loop6 p0 i1) fillSum.again6) : Zig.MM fillSumLocals fillSumExit) with
     | .br5 => (do
@@ -112,9 +112,9 @@ def setBool (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Bool) : Zig.MemM (Unit) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setBoolLocals setBoolExit) with
+        throw (.site setBoolLocals 7 .outOfBounds))) : Zig.MM setBoolLocals setBoolExit) with
     | .br4 => (do
-      Zig.storeLaneAt (α := Bool) 5 1 1 p0 p1 p2
+      let _i9 ← Zig.storeLaneAt (α := Bool) 5 1 1 p0 p1 p2
       pure .ret)
     | e => pure e) : Zig.MM setBoolLocals setBoolExit).run' (default : setBoolLocals)
   match e with
@@ -137,9 +137,9 @@ def setF80 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Zig.F80) : Zig.MemM (Unit) := d
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setF80Locals setF80Exit) with
+        throw (.site setF80Locals 7 .outOfBounds))) : Zig.MM setF80Locals setF80Exit) with
     | .br4 => (do
-      Zig.storeLaneAt (α := Zig.F80) 2 20 32 p0 p1 p2
+      let _i9 ← Zig.storeLaneAt (α := Zig.F80) 2 20 32 p0 p1 p2
       pure .ret)
     | e => pure e) : Zig.MM setF80Locals setF80Exit).run' (default : setF80Locals)
   match e with
@@ -162,9 +162,9 @@ def setU24 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 24) : Zig.MemM (Unit) :=
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setU24Locals setU24Exit) with
+        throw (.site setU24Locals 7 .outOfBounds))) : Zig.MM setU24Locals setU24Exit) with
     | .br4 => (do
-      Zig.storeLaneAt (α := BitVec 24) 3 9 16 p0 p1 p2
+      let _i9 ← Zig.storeLaneAt (α := BitVec 24) 3 9 16 p0 p1 p2
       pure .ret)
     | e => pure e) : Zig.MM setU24Locals setU24Exit).run' (default : setU24Locals)
   match e with
@@ -187,9 +187,9 @@ def setU9 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 9) : Zig.MemM (Unit) := d
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setU9Locals setU9Exit) with
+        throw (.site setU9Locals 7 .outOfBounds))) : Zig.MM setU9Locals setU9Exit) with
     | .br4 => (do
-      Zig.storeLaneAt (α := BitVec 9) 4 5 8 p0 p1 p2
+      let _i9 ← Zig.storeLaneAt (α := BitVec 9) 4 5 8 p0 p1 p2
       pure .ret)
     | e => pure e) : Zig.MM setU9Locals setU9Exit).run' (default : setU9Locals)
   match e with

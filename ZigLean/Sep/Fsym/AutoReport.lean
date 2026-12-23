@@ -1,3 +1,4 @@
+import ZigLean.Basic
 import Lean
 
 /-!
@@ -51,10 +52,12 @@ structure Plan where
 /-- The AIR instruction of a residual's command (P08, ledger #residual-air-site): the generated
 binder of the command's result (`i<id>`/`_i<id>`, `inst` its canonical instruction ID) and the
 locals structure of the generated function the same step packs it with (`locals`, which names
-the function and so the ID space). A field that the program does not determine is null, and
-`reason` says why: `no_continuation` (the command ends its block), `unnamed_binder` (the
-binder is not a generated one: a unit command, which the translator does not name yet, or a
-rewrite that did not keep the name), `unknown_function` (no locals packed with it). A binder
+the function and so the ID space). A command that ends its block has no binder: the error of a
+generated `throw` carries both (`Zig.Error.site`), and a loop's body is named after its
+instruction (`tailSite?`). A field that the program does not determine is null, and
+`reason` says why: `no_continuation` (another command that ends its block), `unnamed_binder` (the
+binder is not a generated one: a hand-written command, or a rewrite that did not keep the
+name), `unknown_function` (no locals packed with it). A binder
 `i<id>` claims the generated convention: hand-written normal forms of generated bodies that use
 it (`IoCond.sbodyOf`) name the instructions of the translation they were written from. -/
 structure AirSite where
@@ -109,11 +112,40 @@ def localsOf (n : Name) (body : Expr) : MetaM (Option Name) := do
   let .const σ _ := (ty.getArg! 1).consumeMData.getAppFn | return none
   return if isStructure (← getEnv) σ then some σ else none
 
-/-- The AIR site of the command `program` in the goal `t` (`AirSite`): the continuation of the
-bind on the head spine of one of `t`'s arguments whose command is `program`, else of
-`program` itself when it is a bind. -/
+/-- A generated loop body `<fn>.loop<id> …`, with its loop's instruction ID. -/
+def loopBody? (e : Expr) : Option (Expr × Nat) := do
+  let .const (.str _ s) _ := e.getAppFn | none
+  guard (s.startsWith "loop")
+  return (e, ← (s.drop 4).toString.toNat?)
+
+/-- The site that a generated command carries itself (`AirSite`): the instruction and locals of the
+error it throws (`Zig.Error.site`), or of a loop, whose body is a definition `<fn>.loop<id>` over
+the function's locals. -/
+def tailSite? (program : Expr) : MetaM (Option AirSite) := do
+  let structure? (ty : Expr) : MetaM (Option String) := do
+    let .const σ _ := ty.consumeMData.getAppFn | return none
+    return if isStructure (← getEnv) σ then some σ.toString else none
+  let site (id : Nat) (locals : Option String) : AirSite :=
+    { inst := id, locals, reason := if locals.isNone then "unknown_function" else none }
+  if program.getAppFn.isConst && program.getAppNumArgs > 0 then
+    let e := program.appArg!.consumeMData
+    if e.isAppOfArity ``Zig.Error.site 3 then
+      let some id := (e.getArg! 1).nat? | return none
+      return some (site id (← structure? (e.getArg! 0)))
+  -- the loop itself, below the steps' `StateT.run` and lifts (one of each at most)
+  let peel (e : Expr) (f : Name) (n i : Nat) := if e.isAppOfArity f n then (e.getArg! i).consumeMData else e
+  let loop := peel (peel program ``StateT.lift 5 4) ``StateT.run 5 3
+  unless loop.isAppOf ``Zig.loop do return none
+  let some (body, id) := loop.getAppArgs.findSome? loopBody? | return none
+  let ty ← whnfR (← inferType body)
+  return some (site id (← if ty.isAppOf ``StateT then structure? (ty.getArg! 0) else pure none))
+
+/-- The AIR site of the command `program` in the goal `t` (`AirSite`): its own (`tailSite?`), else
+that of the continuation of the bind on the head spine of one of `t`'s arguments whose command is
+`program`, else of `program` itself when it is a bind. -/
 def airSite (t program : Expr) : MetaM AirSite := do
   let program := (← instantiateMVars program).consumeMData
+  if let some site ← tailSite? program then return site
   let own := if program.isAppOfArity ``Bind.bind 6 then some program else none
   let isCmd (e : Expr) := (e.getArg! 4).consumeMData == program
   let some e := (t.getAppArgs.findSome? (spineBind? isCmd)).orElse fun _ => own

@@ -121,12 +121,15 @@ class FocusedLibraries(unittest.TestCase):
         env = {"checks": ["tests/roadmap/env-boundaries/check.sh"],
                "run": "lake build ZigLean ZigLean.Env ZigLean.Env.Linux air2lean"}
         device = {"checks": ["tests/roadmap/volatile-effects/check-device.sh"]}
-        for units in ([env], [device], [env, device]):
+        split = {"checks": ["tests/roadmap/emit-large/check.sh"]}  # its modules are workspaces of its own
+        for units in ([env], [device], [env, device], [split]):
             self.assertIsNone(fc.focused_libraries(units))
         self.assertEqual(fc.focused_libraries([]), ())
         for command in ("fixtures.py audit Extra", 'fixtures.py build "$target"',
                         "fixtures.py instance A && fixtures.py mutant X",
-                        "lake -d tests/roadmap build", "ls tests/roadmap/.lake"):
+                        "fixtures.py workspace A --src S; fixtures.py axioms --workspace A M",
+                        "lake -d tests/roadmap build", "ls tests/roadmap/.lake",
+                        "ls tests/roadmap/.lake/workspaces tests/roadmap/.lake/build"):
             self.assertEqual(fc.focused_libraries([dict(env, run=command)]), (), command)
             allocator = {"checks": ["tests/roadmap/alloc-fba/check.sh"]}
             self.assertEqual(fc.focused_libraries([allocator, dict(env, run=command)]), (), command)

@@ -1227,12 +1227,13 @@ class LawfulEnc (α : Type) [Enc α] : Prop where
   size_encode : ∀ v : α, (Enc.encode v).size = Enc.size α
   decode_encode : ∀ v : α, Enc.decode (Enc.encode v) = pure v
 
-/-- **An exhaustive enum is lawful when its tag is.** The translator's `Enc` of an exhaustive
-enum (`Air2Lean/Emit.lean`) writes the tag `toBits v` with the tag's encoding `tagEnc` and reads
-a tag with it, then names the value through the continuation `k` (`ofInt?` of the tag, `.illegal`
-for a tag that names no value). If the tag's encoding reads back and each value's tag names that
-value, the enum reads back. `fsym` instantiates it for every exhaustive enum
-(`ZigLean/Sep/Fsym/Auto.lean`, `enumLawfulEnc?`). -/
+/-- **A type stored as an integer is lawful when the integer is.** The translator's `Enc` of an
+enum or a packed struct (`Air2Lean/Emit.lean`) writes the bits `toBits v` (the tag, the backing
+integer) with the integer's encoding `tagEnc` and reads them with it, then names the value through
+the continuation `k` (an exhaustive enum's `ofInt?` of the tag, `.illegal` for a tag that names no
+value; a non-exhaustive enum's bits; `Packed.ofBits?`). If the integer's encoding reads back and
+each value's bits name that value, the type reads back. `fsym` instantiates it for every such type
+(`ZigLean/Sep/Fsym/Auto.lean`, `bitsLawfulEnc?`). -/
 theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : @LawfulEnc _ tagEnc)
     [Enc α] (toBits : α → BitVec n) (k : BitVec n → Result α)
     (hsize : Enc.size α = tagEnc.size)

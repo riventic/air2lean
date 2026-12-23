@@ -31,13 +31,13 @@ inductive word__anon_9d9a39facf65Exit where
 
 def word__anon_9d9a39facf65 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with r := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with r := (0 : BitVec 64) })
     match ← ((do
       let i4 ← pure ((← get).r)
       let i5 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elem 1 (0 : BitVec 64)))
       let i6 ← Zig.intCast false false 64 i5 (safe := false)
       let i7 ← pure (i4 ||| i6)
-      modify (fun s => { s with r := i7 })
+      let _i8 ← modify (fun s => { s with r := i7 })
       pure .br3) : Zig.MM word__anon_9d9a39facf65Locals word__anon_9d9a39facf65Exit) with
     | .br3 => (do
       match ← ((do
@@ -46,7 +46,7 @@ def word__anon_9d9a39facf65 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
         let i13 ← Zig.intCast false false 64 i12 (safe := false)
         let i14 ← pure (Zig.shl i13 (8 : BitVec 6))
         let i15 ← pure (i11 ||| i14)
-        modify (fun s => { s with r := i15 })
+        let _i16 ← modify (fun s => { s with r := i15 })
         pure .br10) : Zig.MM word__anon_9d9a39facf65Locals word__anon_9d9a39facf65Exit) with
       | .br10 => (do
         match ← ((do
@@ -55,7 +55,7 @@ def word__anon_9d9a39facf65 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
           let i21 ← Zig.intCast false false 64 i20 (safe := false)
           let i22 ← pure (Zig.shl i21 (16 : BitVec 6))
           let i23 ← pure (i19 ||| i22)
-          modify (fun s => { s with r := i23 })
+          let _i24 ← modify (fun s => { s with r := i23 })
           pure .br18) : Zig.MM word__anon_9d9a39facf65Locals word__anon_9d9a39facf65Exit) with
         | .br18 => (do
           match ← ((do
@@ -64,7 +64,7 @@ def word__anon_9d9a39facf65 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
             let i29 ← Zig.intCast false false 64 i28 (safe := false)
             let i30 ← pure (Zig.shl i29 (24 : BitVec 6))
             let i31 ← pure (i27 ||| i30)
-            modify (fun s => { s with r := i31 })
+            let _i32 ← modify (fun s => { s with r := i31 })
             pure .br26) : Zig.MM word__anon_9d9a39facf65Locals word__anon_9d9a39facf65Exit) with
           | .br26 => (do
             let i34 ← pure ((← get).r)
@@ -91,16 +91,16 @@ def afterUsize (p0 : BitVec 64) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).s
     let i3 ← pure i2
-    Zig.store (α := BitVec 64) 8 i3 p0
+    let _i4 ← Zig.store (α := BitVec 64) 8 i3 p0
     let i5 ← Zig.callM (Zig.ptrProject i2 (·.add 8))
     let i6 ← pure i5
-    Zig.storeLane (α := BitVec 16) 6 2 0 i6 p1
+    let _i7 ← Zig.storeLane (α := BitVec 16) 6 2 0 i6 p1
     let i8 ← pure i5
     let i9 ← pure (Zig.addWrap p1 (1 : BitVec 16))
-    Zig.storeLane (α := BitVec 16) 6 2 16 i8 i9
+    let _i10 ← Zig.storeLane (α := BitVec 16) 6 2 16 i8 i9
     let i11 ← pure i5
     let i12 ← pure (Zig.addWrap p1 (2 : BitVec 16))
-    Zig.storeLane (α := BitVec 16) 6 2 32 i11 i12
+    let _i13 ← Zig.storeLane (α := BitVec 16) 6 2 32 i11 i12
     let i14 ← pure (i2)
     let i15 ← pure (i14)
     let i16 ← Zig.callM (Zig.ptrProject i15 (·.elem 1 (8 : BitVec 64)))
@@ -128,17 +128,17 @@ def boolFlip (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
     let i1 ← pure (← get).buf
     let i2 ← pure i1
     let i3 ← pure (Zig.trunc 8 p0)
-    Zig.store (α := BitVec 8) 2 i2 i3
+    let _i4 ← Zig.store (α := BitVec 8) 2 i2 i3
     let i5 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
     let i6 ← pure (Zig.shr false p0 (8 : BitVec 4))
     let i7 ← pure (Zig.trunc 8 i6)
-    Zig.store (α := BitVec 8) 1 i5 i7
+    let _i8 ← Zig.store (α := BitVec 8) 1 i5 i7
     let i9 ← pure (i1)
     let i10 ← pure i9
     let i11 ← pure i10
     let i12 ← Zig.loadLane (Bool) 2 1 3 i11
     let i13 ← pure (!i12)
-    Zig.storeLane (α := Bool) 2 1 3 i11 i13
+    let _i14 ← Zig.storeLane (α := Bool) 2 1 3 i11 i13
     let i15 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (0 : BitVec 64)))
     let i16 ← Zig.intCast false false 16 i15 (safe := false)
     let i17 ← Zig.callM (Zig.load (BitVec 8) 1 (i1.elem 1 (1 : BitVec 64)))
@@ -165,13 +165,13 @@ def f32Lane (p0 : Zig.F32) : Zig.MemM (BitVec 32) := do
     let i1 ← pure (← get).v
     let i2 ← pure i1
     let i3 ← pure i2
-    Zig.storeLane (α := Zig.F32) 12 4 0 i3 (Zig.Float.ofBits (1065353216 : BitVec 32) : Zig.F32)
+    let _i4 ← Zig.storeLane (α := Zig.F32) 12 4 0 i3 (Zig.Float.ofBits (1065353216 : BitVec 32) : Zig.F32)
     let i5 ← pure i2
     let i6 ← pure (Zig.Float.neg p0)
-    Zig.storeLane (α := Zig.F32) 12 4 32 i5 i6
+    let _i7 ← Zig.storeLane (α := Zig.F32) 12 4 32 i5 i6
     let i8 ← pure i2
     let i9 ← pure (Zig.Float.mul p0 (Zig.Float.ofBits (1073741824 : BitVec 32) : Zig.F32))
-    Zig.storeLane (α := Zig.F32) 12 4 64 i8 i9
+    let _i10 ← Zig.storeLane (α := Zig.F32) 12 4 64 i8 i9
     let i11 ← pure (i1)
     let i12 ← pure (i11)
     let i13 ← Zig.callM (Zig.ptrProject i12 (·.elem 1 (8 : BitVec 64)))
@@ -200,19 +200,19 @@ def isizeNeg (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
     let i2 ← pure (← get).v
     let i3 ← pure i2
     let i4 ← pure i3
-    Zig.storeLane (α := BitVec 64) 16 8 0 i4 p0
+    let _i5 ← Zig.storeLane (α := BitVec 64) 16 8 0 i4 p0
     let i6 ← pure i3
-    Zig.storeLane (α := BitVec 64) 16 8 64 i6 p1
+    let _i7 ← Zig.storeLane (α := BitVec 64) 16 8 64 i6 p1
     let i8 ← Zig.callM (Zig.load (Zig.Vec (BitVec 64) 2) 16 (i2.elem 16 (0 : BitVec 64)))
     let i9 ← pure (Zig.Vec.map2 Zig.subWrap ((⟨#v[(0 : BitVec 64), (0 : BitVec 64)]⟩) : Zig.Vec (BitVec 64) 2) i8)
     let i10 ← pure i2
-    Zig.store (α := Zig.Vec (BitVec 64) 2) 16 i10 i9
+    let _i11 ← Zig.store (α := Zig.Vec (BitVec 64) 2) 16 i10 i9
     let i12 ← Zig.callM (Zig.load (Zig.Vec (BitVec 64) 2) 16 (i2.elem 16 (0 : BitVec 64)))
     let i13 ← Zig.callR (Zig.vindex i12.lanes (0 : BitVec 64))
     let i14 ← Zig.callR (Zig.vindex i12.lanes (1 : BitVec 64))
     let i15 ← pure (#v[i13, i14] : Vector (BitVec 64) 2)
     let i16 ← pure (← get).local16
-    Zig.store (α := Vector (BitVec 64) 2) 8 i16 i15
+    let _i17 ← Zig.store (α := Vector (BitVec 64) 2) 8 i16 i15
     let i18 ← pure (i16)
     let i19 ← Zig.callM (Zig.load (BitVec 64) 8 (i18.elem 8 (1 : BitVec 64)))
     let i20 ← pure (i19)
@@ -243,57 +243,57 @@ def u24Load (p0 : BitVec 64) : Zig.MemM (BitVec 32) := do
   let s45 ← Zig.allocStack 8 4
   let e ← ((do
     let i1 ← pure (← get).buf
-    Zig.store (α := Vector (BitVec 8) 8) 8 i1 (#v[(0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 8)
+    let _i2 ← Zig.store (α := Vector (BitVec 8) 8) 8 i1 (#v[(0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 8)
     match ← ((do
       let i4 ← pure i1
       let i5 ← pure (Zig.trunc 8 p0)
-      Zig.store (α := BitVec 8) 8 i4 i5
+      let _i6 ← Zig.store (α := BitVec 8) 8 i4 i5
       pure .br3) : Zig.MM u24LoadLocals u24LoadExit) with
     | .br3 => (do
       match ← ((do
         let i9 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (1 : BitVec 64)))
         let i10 ← pure (Zig.shr false p0 (8 : BitVec 6))
         let i11 ← pure (Zig.trunc 8 i10)
-        Zig.store (α := BitVec 8) 1 i9 i11
+        let _i12 ← Zig.store (α := BitVec 8) 1 i9 i11
         pure .br8) : Zig.MM u24LoadLocals u24LoadExit) with
       | .br8 => (do
         match ← ((do
           let i15 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (2 : BitVec 64)))
           let i16 ← pure (Zig.shr false p0 (16 : BitVec 6))
           let i17 ← pure (Zig.trunc 8 i16)
-          Zig.store (α := BitVec 8) 2 i15 i17
+          let _i18 ← Zig.store (α := BitVec 8) 2 i15 i17
           pure .br14) : Zig.MM u24LoadLocals u24LoadExit) with
         | .br14 => (do
           match ← ((do
             let i21 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (3 : BitVec 64)))
             let i22 ← pure (Zig.shr false p0 (24 : BitVec 6))
             let i23 ← pure (Zig.trunc 8 i22)
-            Zig.store (α := BitVec 8) 1 i21 i23
+            let _i24 ← Zig.store (α := BitVec 8) 1 i21 i23
             pure .br20) : Zig.MM u24LoadLocals u24LoadExit) with
           | .br20 => (do
             match ← ((do
               let i27 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (4 : BitVec 64)))
               let i28 ← pure (Zig.shr false p0 (32 : BitVec 6))
               let i29 ← pure (Zig.trunc 8 i28)
-              Zig.store (α := BitVec 8) 4 i27 i29
+              let _i30 ← Zig.store (α := BitVec 8) 4 i27 i29
               pure .br26) : Zig.MM u24LoadLocals u24LoadExit) with
             | .br26 => (do
               match ← ((do
                 let i33 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (5 : BitVec 64)))
                 let i34 ← pure (Zig.shr false p0 (40 : BitVec 6))
                 let i35 ← pure (Zig.trunc 8 i34)
-                Zig.store (α := BitVec 8) 1 i33 i35
+                let _i36 ← Zig.store (α := BitVec 8) 1 i33 i35
                 pure .br32) : Zig.MM u24LoadLocals u24LoadExit) with
               | .br32 => (do
                 let i38 ← Zig.callM (Zig.ptrProject i1 (·.elem 1 (6 : BitVec 64)))
-                Zig.store (α := BitVec 8) 2 i38 (90 : BitVec 8)
+                let _i39 ← Zig.store (α := BitVec 8) 2 i38 (90 : BitVec 8)
                 let i40 ← pure (i1)
                 let i41 ← Zig.callM (Zig.load (Zig.Vec (BitVec 24) 2) 8 (i40.elem 8 (0 : BitVec 64)))
                 let i42 ← Zig.callR (Zig.vindex i41.lanes (0 : BitVec 64))
                 let i43 ← Zig.callR (Zig.vindex i41.lanes (1 : BitVec 64))
                 let i44 ← pure (#v[i42, i43] : Vector (BitVec 24) 2)
                 let i45 ← pure (← get).local45
-                (letI : Zig.Enc (Vector (BitVec 24) 2) := Zig.Enc.vectorWith 2 (Zig.intEncExt .little false 24); Zig.store (α := Vector (BitVec 24) 2) 4 i45 i44)
+                let _i46 ← (letI : Zig.Enc (Vector (BitVec 24) 2) := Zig.Enc.vectorWith 2 (Zig.intEncExt .little false 24); Zig.store (α := Vector (BitVec 24) 2) 4 i45 i44)
                 let i47 ← pure (i45)
                 let i48 ← Zig.callM ((letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little false 24; Zig.load (BitVec 24) 4 (i47.elem 4 (0 : BitVec 64))))
                 let i49 ← Zig.callM ((letI : Zig.Enc (BitVec 24) := Zig.intEncExt .little false 24; Zig.load (BitVec 24) 4 (i47.elem 4 (1 : BitVec 64))))
@@ -326,13 +326,13 @@ inductive word__anon_bcf2f069ba21Exit where
 
 def word__anon_bcf2f069ba21 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    modify (fun s => { s with r := (0 : BitVec 64) })
+    let _i2 ← modify (fun s => { s with r := (0 : BitVec 64) })
     match ← ((do
       let i4 ← pure ((← get).r)
       let i5 ← Zig.callM (Zig.load (BitVec 8) 1 (p0.elem 1 (0 : BitVec 64)))
       let i6 ← Zig.intCast false false 64 i5 (safe := false)
       let i7 ← pure (i4 ||| i6)
-      modify (fun s => { s with r := i7 })
+      let _i8 ← modify (fun s => { s with r := i7 })
       pure .br3) : Zig.MM word__anon_bcf2f069ba21Locals word__anon_bcf2f069ba21Exit) with
     | .br3 => (do
       match ← ((do
@@ -341,7 +341,7 @@ def word__anon_bcf2f069ba21 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
         let i13 ← Zig.intCast false false 64 i12 (safe := false)
         let i14 ← pure (Zig.shl i13 (8 : BitVec 6))
         let i15 ← pure (i11 ||| i14)
-        modify (fun s => { s with r := i15 })
+        let _i16 ← modify (fun s => { s with r := i15 })
         pure .br10) : Zig.MM word__anon_bcf2f069ba21Locals word__anon_bcf2f069ba21Exit) with
       | .br10 => (do
         match ← ((do
@@ -350,7 +350,7 @@ def word__anon_bcf2f069ba21 (p0 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
           let i21 ← Zig.intCast false false 64 i20 (safe := false)
           let i22 ← pure (Zig.shl i21 (16 : BitVec 6))
           let i23 ← pure (i19 ||| i22)
-          modify (fun s => { s with r := i23 })
+          let _i24 ← modify (fun s => { s with r := i23 })
           pure .br18) : Zig.MM word__anon_bcf2f069ba21Locals word__anon_bcf2f069ba21Exit) with
         | .br18 => (do
           let i26 ← pure ((← get).r)
@@ -377,14 +377,14 @@ def u8x3Pair (p0 : BitVec 8) (p1 : BitVec 8) : Zig.MemM (BitVec 32) := do
     let i2 ← pure (← get).arr
     let i3 ← pure i2
     let i4 ← pure ((Zig.Vec.splat p0 : Zig.Vec (BitVec 8) 3))
-    Zig.store (α := Zig.Vec (BitVec 8) 3) 4 i3 i4
+    let _i5 ← Zig.store (α := Zig.Vec (BitVec 8) 3) 4 i3 i4
     let i6 ← Zig.callM (Zig.ptrProject i2 (·.elem 4 (1 : BitVec 64)))
     let i7 ← pure i6
-    Zig.storeLane (α := BitVec 8) 3 1 0 i7 p1
+    let _i8 ← Zig.storeLane (α := BitVec 8) 3 1 0 i7 p1
     let i9 ← pure i6
-    Zig.storeLane (α := BitVec 8) 3 1 8 i9 p0
+    let _i10 ← Zig.storeLane (α := BitVec 8) 3 1 8 i9 p0
     let i11 ← pure i6
-    Zig.storeLane (α := BitVec 8) 3 1 16 i11 p1
+    let _i12 ← Zig.storeLane (α := BitVec 8) 3 1 16 i11 p1
     let i13 ← pure (i2)
     let i14 ← pure (i13)
     let i15 ← Zig.callM (Zig.ptrProject i14 (·.elem 1 (4 : BitVec 64)))
@@ -415,7 +415,7 @@ def u9Image (p0 : BitVec 16) (p1 : BitVec 16) (p2 : BitVec 16) : Zig.MemM (BitVe
     let i7 ← pure (⟨i6⟩ : Zig.Vec (BitVec 9) 3)
     let i8 ← pure (← get).v
     let i9 ← pure i8
-    Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i9 i7
+    let _i10 ← Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i9 i7
     let i11 ← pure (i8)
     let i12 ← pure (i11)
     let i13 ← pure i12
@@ -442,11 +442,11 @@ def u9Put (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
     let i3 ← pure i2
     let i4 ← pure (Zig.trunc 9 p0)
     let i5 ← pure ((Zig.Vec.splat i4 : Zig.Vec (BitVec 9) 3))
-    Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i3 i5
+    let _i6 ← Zig.store (α := Zig.Vec (BitVec 9) 3) 4 i3 i5
     let i7 ← pure i2
     let i8 ← pure i7
     let i9 ← pure (Zig.trunc 9 p1)
-    Zig.storeLane (α := BitVec 9) 4 2 9 i8 i9
+    let _i10 ← Zig.storeLane (α := BitVec 9) 4 2 9 i8 i9
     let i11 ← pure (i2)
     let i12 ← pure (i11)
     let i13 ← pure i12
@@ -473,17 +473,17 @@ def usizeLanes (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
     let i2 ← pure (← get).local2
     let i3 ← pure i2
-    Zig.storeLane (α := BitVec 64) 24 8 0 i3 p0
+    let _i4 ← Zig.storeLane (α := BitVec 64) 24 8 0 i3 p0
     let i5 ← pure i2
-    Zig.storeLane (α := BitVec 64) 24 8 64 i5 p1
+    let _i6 ← Zig.storeLane (α := BitVec 64) 24 8 64 i5 p1
     let i7 ← pure i2
     let i8 ← pure (p0 ^^^ p1)
-    Zig.storeLane (α := BitVec 64) 24 8 128 i7 i8
+    let _i9 ← Zig.storeLane (α := BitVec 64) 24 8 128 i7 i8
     let i10 ← pure (i2)
     let i11 ← pure (← get).v
     let i12 ← pure i11
     let i13 ← Zig.load (Zig.Vec (BitVec 64) 3) 32 i10
-    Zig.store (α := Zig.Vec (BitVec 64) 3) 32 i12 i13
+    let _i14 ← Zig.store (α := Zig.Vec (BitVec 64) 3) 32 i12 i13
     let i15 ← pure (i11)
     let i16 ← pure (i15)
     let i17 ← Zig.callM (Zig.ptrProject i16 (·.elem 1 (4 : BitVec 64)))

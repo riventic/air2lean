@@ -120,7 +120,7 @@ inductive boolOnExit where
 
 def boolOn  : Zig.MemM (Bool) := do
   let e ← ((do
-    Zig.storeBits (α := Bool) 3 4 21 (⟨some 0, 0⟩ : Zig.Ptr) true
+    let _i0 ← Zig.storeBits (α := Bool) 3 4 21 (⟨some 0, 0⟩ : Zig.Ptr) true
     let i1 ← Zig.loadBits (Bool) 3 4 21 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM boolOnLocals boolOnExit).run' (default : boolOnLocals)
   match e with
@@ -136,8 +136,8 @@ inductive bytePtrExit where
 
 def bytePtr  : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 2 2 0 (⟨some 1, 0⟩ : Zig.Ptr) (1 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 2 2 4 (⟨some 1, 0⟩ : Zig.Ptr) (205 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 2 2 0 (⟨some 1, 0⟩ : Zig.Ptr) (1 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 8) 2 2 4 (⟨some 1, 0⟩ : Zig.Ptr) (205 : BitVec 8)
     let i2 ← Zig.loadBits (BitVec 8) 2 2 4 (⟨some 1, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM bytePtrLocals bytePtrExit).run' (default : bytePtrLocals)
   match e with
@@ -153,9 +153,9 @@ inductive hostAbiExit where
 
 def hostAbi  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
-    Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (9 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 8)
     let i3 ← Zig.loadBits (BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i3)) : Zig.MM hostAbiLocals hostAbiExit).run' (default : hostAbiLocals)
   match e with
@@ -171,8 +171,8 @@ inductive innerCExit where
 
 def innerC  : Zig.MemM (BitVec 8) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (171 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (171 : BitVec 8)
     let i2 ← Zig.loadBits (BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM innerCLocals innerCExit).run' (default : innerCLocals)
   match e with
@@ -188,8 +188,8 @@ inductive innerCKeepsAExit where
 
 def innerCKeepsA  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (171 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (1 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (171 : BitVec 8)
     let i2 ← Zig.loadBits (BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM innerCKeepsALocals innerCKeepsAExit).run' (default : innerCKeepsALocals)
   match e with
@@ -206,10 +206,10 @@ inductive innerCKeepsAPtrExit where
 def innerCKeepsAPtr (p0 : Zig.Ptr) : Zig.MemM (BitVec 4) := do
   let e ← ((do
     let i1 ← pure p0
-    Zig.storeBits (α := BitVec 4) 3 4 0 i1 (1 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 4) 3 4 0 i1 (1 : BitVec 4)
     let i3 ← pure p0
     let i4 ← pure i3
-    Zig.storeBits (α := BitVec 8) 3 4 8 i4 (171 : BitVec 8)
+    let _i5 ← Zig.storeBits (α := BitVec 8) 3 4 8 i4 (171 : BitVec 8)
     let i6 ← pure p0
     let i7 ← Zig.loadBits (BitVec 4) 3 4 0 i6
     pure (.ret i7)) : Zig.MM innerCKeepsAPtrLocals innerCKeepsAPtrExit).run' (default : innerCKeepsAPtrLocals)
@@ -227,10 +227,10 @@ inductive innerCPtrExit where
 def innerCPtr (p0 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
   let e ← ((do
     let i1 ← pure p0
-    Zig.storeBits (α := BitVec 4) 3 4 0 i1 (1 : BitVec 4)
+    let _i2 ← Zig.storeBits (α := BitVec 4) 3 4 0 i1 (1 : BitVec 4)
     let i3 ← pure p0
     let i4 ← pure i3
-    Zig.storeBits (α := BitVec 8) 3 4 8 i4 (171 : BitVec 8)
+    let _i5 ← Zig.storeBits (α := BitVec 8) 3 4 8 i4 (171 : BitVec 8)
     let i6 ← pure p0
     let i7 ← pure i6
     let i8 ← Zig.loadBits (BitVec 8) 3 4 8 i7
@@ -248,7 +248,7 @@ inductive innerPartialExit where
 
 def innerPartial  : Zig.MemM (Inner) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (90 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (90 : BitVec 8)
     let i1 ← Zig.loadBits (Inner) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM innerPartialLocals innerPartialExit).run' (default : innerPartialLocals)
   match e with
@@ -267,12 +267,12 @@ def localUndef  : Zig.MemM (BitVec 4) := do
   let s0 ← Zig.allocStack 4 4
   let e ← ((do
     let i0 ← pure (← get).r
-    Zig.storeUndef (Reg) 4 i0
+    let _i1 ← Zig.storeUndef (Reg) 4 i0
     let i2 ← pure i0
-    Zig.storeBits (α := BitVec 4) 3 4 0 i2 (6 : BitVec 4)
+    let _i3 ← Zig.storeBits (α := BitVec 4) 3 4 0 i2 (6 : BitVec 4)
     let i4 ← pure i0
     let i5 ← pure i4
-    Zig.storeUndefBits 4 3 4 4 i5
+    let _i6 ← Zig.storeUndefBits 4 3 4 4 i5
     let i7 ← pure i0
     let i8 ← Zig.loadBits (BitVec 4) 3 4 0 i7
     pure (.ret i8)) : Zig.MM localUndefLocals localUndefExit).run' { (default : localUndefLocals) with r := s0 }
@@ -290,7 +290,7 @@ inductive modeHighExit where
 
 def modeHigh  : Zig.MemM (Mode) := do
   let e ← ((do
-    Zig.storeBits (α := Mode) 3 4 22 (⟨some 0, 0⟩ : Zig.Ptr) Mode.high
+    let _i0 ← Zig.storeBits (α := Mode) 3 4 22 (⟨some 0, 0⟩ : Zig.Ptr) Mode.high
     let i1 ← Zig.loadBits (Mode) 3 4 22 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM modeHighLocals modeHighExit).run' (default : modeHighLocals)
   match e with
@@ -306,7 +306,7 @@ inductive setAExit where
 
 def setA  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (5 : BitVec 4)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (5 : BitVec 4)
     let i1 ← Zig.loadBits (BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM setALocals setAExit).run' (default : setALocals)
   match e with
@@ -322,8 +322,8 @@ inductive setInnerExit where
 
 def setInner  : Zig.MemM (Inner) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 4)
-    Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (90 : BitVec 8)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (2 : BitVec 4)
+    let _i1 ← Zig.storeBits (α := BitVec 8) 3 4 8 (⟨some 0, 0⟩ : Zig.Ptr) (90 : BitVec 8)
     let i2 ← Zig.loadBits (Inner) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM setInnerLocals setInnerExit).run' (default : setInnerLocals)
   match e with
@@ -341,9 +341,9 @@ def setInnerPtr (p0 : Zig.Ptr) : Zig.MemM (Inner) := do
   let e ← ((do
     let i1 ← pure p0
     let i2 ← pure i1
-    Zig.storeBits (α := BitVec 4) 3 4 4 i2 (2 : BitVec 4)
+    let _i3 ← Zig.storeBits (α := BitVec 4) 3 4 4 i2 (2 : BitVec 4)
     let i4 ← pure i1
-    Zig.storeBits (α := BitVec 8) 3 4 8 i4 (90 : BitVec 8)
+    let _i5 ← Zig.storeBits (α := BitVec 8) 3 4 8 i4 (90 : BitVec 8)
     let i6 ← pure p0
     let i7 ← Zig.loadBits (Inner) 3 4 4 i6
     pure (.ret i7)) : Zig.MM setInnerPtrLocals setInnerPtrExit).run' (default : setInnerPtrLocals)
@@ -360,7 +360,7 @@ inductive signedSExit where
 
 def signedS  : Zig.MemM (BitVec 5) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 5) 3 4 16 (⟨some 0, 0⟩ : Zig.Ptr) (-(3 : BitVec 5))
+    let _i0 ← Zig.storeBits (α := BitVec 5) 3 4 16 (⟨some 0, 0⟩ : Zig.Ptr) (-(3 : BitVec 5))
     let i1 ← Zig.loadBits (BitVec 5) 3 4 16 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM signedSLocals signedSExit).run' (default : signedSLocals)
   match e with
@@ -376,8 +376,8 @@ inductive undefFieldExit where
 
 def undefField  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (7 : BitVec 4)
-    Zig.storeUndefBits 4 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr) (7 : BitVec 4)
+    let _i1 ← Zig.storeUndefBits 4 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
     let i2 ← Zig.loadBits (BitVec 4) 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM undefFieldLocals undefFieldExit).run' (default : undefFieldLocals)
   match e with
@@ -393,8 +393,8 @@ inductive undefKeepsAExit where
 
 def undefKeepsA  : Zig.MemM (BitVec 4) := do
   let e ← ((do
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (3 : BitVec 4)
-    Zig.storeUndefBits 4 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
+    let _i0 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr) (3 : BitVec 4)
+    let _i1 ← Zig.storeUndefBits 4 3 4 4 (⟨some 0, 0⟩ : Zig.Ptr)
     let i2 ← Zig.loadBits (BitVec 4) 3 4 0 (⟨some 0, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM undefKeepsALocals undefKeepsAExit).run' (default : undefKeepsALocals)
   match e with
@@ -410,7 +410,7 @@ inductive unionBadModeExit where
 
 def unionBadMode  : Zig.MemM (Mode) := do
   let e ← ((do
-    Zig.store (α := BitVec 24) 4 (⟨some 2, 0⟩ : Zig.Ptr) (12582912 : BitVec 24)
+    let _i0 ← Zig.store (α := BitVec 24) 4 (⟨some 2, 0⟩ : Zig.Ptr) (12582912 : BitVec 24)
     let i1 ← Zig.loadBits (Mode) 3 4 22 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i1)) : Zig.MM unionBadModeLocals unionBadModeExit).run' (default : unionBadModeLocals)
   match e with
@@ -426,8 +426,8 @@ inductive unionRawExit where
 
 def unionRaw  : Zig.MemM (BitVec 24) := do
   let e ← ((do
-    Zig.store (α := BitVec 24) 4 (⟨some 2, 0⟩ : Zig.Ptr) (1193046 : BitVec 24)
-    Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 2, 0⟩ : Zig.Ptr) (15 : BitVec 4)
+    let _i0 ← Zig.store (α := BitVec 24) 4 (⟨some 2, 0⟩ : Zig.Ptr) (1193046 : BitVec 24)
+    let _i1 ← Zig.storeBits (α := BitVec 4) 3 4 0 (⟨some 2, 0⟩ : Zig.Ptr) (15 : BitVec 4)
     let i2 ← Zig.load (BitVec 24) 4 (⟨some 2, 0⟩ : Zig.Ptr)
     pure (.ret i2)) : Zig.MM unionRawLocals unionRawExit).run' (default : unionRawLocals)
   match e with

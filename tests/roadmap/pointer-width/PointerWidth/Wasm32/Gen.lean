@@ -35,7 +35,7 @@ def «at» (p0 : Array (BitVec 32)) (p1 : BitVec 32) : Zig.Result (BitVec 32) :=
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.M atLocals atExit) with
+        throw (.site atLocals 7 .outOfBounds))) : Zig.M atLocals atExit) with
     | .br4 => (do
       let i9 ← Zig.call (Zig.indexOf p0 p1)
       pure (.ret i9))
@@ -91,7 +91,7 @@ def copy4 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM copy4Locals copy4Exit) with
+        throw (.site copy4Locals 8 .panic))) : Zig.MM copy4Locals copy4Exit) with
     | .br5 => (do
       let i10 ← pure i2.ptr
       let i11 ← pure (i10)
@@ -106,9 +106,9 @@ def copy4 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
         if i18 then (do
           pure .br19)
         else (do
-          throw .panic)) : Zig.MM copy4Locals copy4Exit) with
+          throw (.site copy4Locals 22 .panic))) : Zig.MM copy4Locals copy4Exit) with
       | .br19 => (do
-        Zig.callM (Zig.memcpyOf 1 1 1 i11 p1 (4 : BitVec 32) (4 : BitVec 32))
+        let _i24 ← Zig.callM (Zig.memcpyOf 1 1 1 i11 p1 (4 : BitVec 32) (4 : BitVec 32))
         pure .ret)
       | e => pure e)
     | e => pure e) : Zig.MM copy4Locals copy4Exit).run' (default : copy4Locals)
@@ -128,7 +128,7 @@ inductive offsetOfExit where
 
 def offsetOf (p0 : Zig.Slice32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p0 })
+    let _i3 ← modify (fun s => { s with local2 := p0 })
     let i5 ← pure ((← get).local2)
     let i6 ← pure i5.len
     let i7 ← pure (Zig.lt false p1 i6)
@@ -136,7 +136,7 @@ def offsetOf (p0 : Zig.Slice32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i7 then (do
         pure .br8)
       else (do
-        throw .outOfBounds)) : Zig.MM offsetOfLocals offsetOfExit) with
+        throw (.site offsetOfLocals 11 .outOfBounds))) : Zig.MM offsetOfLocals offsetOfExit) with
     | .br8 => (do
       let i13 ← Zig.callM (Zig.checkIndex i5.len p1) >>= fun _ => Zig.callM (Zig.ptrProject i5.ptr (·.elemOf 4 p1))
       let i14 ← Zig.callM (Zig.ptrAddrOf .w32 i13)
@@ -194,7 +194,7 @@ def setFirst (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
   let e ← ((do
     let i2 ← pure p0
     let i3 ← Zig.load (Zig.Ptr) 4 i2
-    Zig.store (α := BitVec 32) 4 i3 p1
+    let _i4 ← Zig.store (α := BitVec 32) 4 i3 p1
     pure .ret) : Zig.MM setFirstLocals setFirstExit).run' (default : setFirstLocals)
   match e with
   | .ret => pure ()
@@ -234,7 +234,7 @@ def zeros (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (
       pure (.ret i6))
     | .ok v3 => (do
       let _i8 ← pure v3.len
-      Zig.callM (Zig.memsetOf (α := BitVec 32) 4 v3.ptr v3.len (some (0 : BitVec 32)))
+      let _i9 ← Zig.callM (Zig.memsetOf (α := BitVec 32) 4 v3.ptr v3.len (some (0 : BitVec 32)))
       let i10 ← pure ((.ok v3) : Except Zig.ErrName (Zig.Slice32))
       pure (.ret i10))) : Zig.MM zerosLocals zerosExit).run' (default : zerosLocals)
   match e with

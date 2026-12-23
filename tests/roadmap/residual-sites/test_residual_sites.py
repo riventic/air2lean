@@ -109,8 +109,9 @@ def test_goldens(binary, lean_output, work):
     reports = RS.reports(lean_output.read_text(encoding='utf-8'))
     assert reports, 'Sites.lean printed no fsym report'
     sidecars = {}
-    for ex in ('basic', 'pointers'):
-        command = [str(binary), str(ROOT / 'tests/golden' / ex / 'air'), '-o', str(work / f'{ex}.lean'),
+    # (the public slices export mixes two Zig versions; the 0.17.1 one gives the same translation)
+    for ex, golden in (('basic', 'basic'), ('pointers', 'pointers'), ('slices', '0.17.1/slices')):
+        command = [str(binary), str(ROOT / 'tests/golden' / golden / 'air'), '-o', str(work / f'{ex}.lean'),
                    '--namespace', ex.capitalize(), '--prefix', ex + '.',
                    '--source-map-json', str(work / f'{ex}.json')]
         command += example_args(ROOT, ex)

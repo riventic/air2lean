@@ -254,7 +254,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
     let i159 ← Zig.add false i158 (1 : BitVec 32)
     let i160 ← Zig.add false i159 (1 : BitVec 32)
     let i162 ← pure ((← get).i_air2lean1)
-    modify (fun s => { s with m := i162 })
+    let _i163 ← modify (fun s => { s with m := i162 })
     match ← ((do
       let i165 ← pure ((← get).len)
       let i166 ← pure (i159)
@@ -267,7 +267,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
             if i171 then (do
               pure .br172)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 175 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br172 => (do
             let i177 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i159 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i159))
             let i178 ← pure ((← get).m)
@@ -276,7 +276,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i179 then (do
                 pure .br180)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 183 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br180 => (do
               let i185 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i178 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i178))
               let i186 ← Zig.callR (before i177 i185)
@@ -287,7 +287,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
           pure (.br169 false))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
       | .br169 v169 => (do
         if v169 then (do
-          modify (fun s => { s with m := i159 })
+          let _i190 ← modify (fun s => { s with m := i159 })
           pure .br164)
         else (do
           pure .br164))
@@ -305,7 +305,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i200 then (do
                 pure .br201)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 204 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br201 => (do
               let i206 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i160 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i160))
               let i207 ← pure ((← get).m)
@@ -314,7 +314,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                 if i208 then (do
                   pure .br209)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 212 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br209 => (do
                 let i214 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i207 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i207))
                 let i215 ← Zig.callR (before i206 i214)
@@ -325,7 +325,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
             pure (.br198 false))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
         | .br198 v198 => (do
           if v198 then (do
-            modify (fun s => { s with m := i160 })
+            let _i219 ← modify (fun s => { s with m := i160 })
             pure .br193)
           else (do
             pure .br193))
@@ -348,7 +348,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
             if i232 then (do
               pure .br233)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 236 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br233 => (do
             let i238 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i231 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i231))
             let i239 ← pure ((← get).i_air2lean1)
@@ -357,7 +357,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i240 then (do
                 pure .br241)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 244 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br241 => (do
               let i246 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i239) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elemOf 16 i239))
               let i247 ← pure ((← get).m)
@@ -366,22 +366,22 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                 if i248 then (do
                   pure .br249)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 252 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br249 => (do
                 let i254 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i247 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i247))
-                Zig.store (α := Event) 8 i246 i254
+                let _i255 ← Zig.store (α := Event) 8 i246 i254
                 let i256 ← pure ((← get).m)
                 let i257 ← pure (Zig.lt false i256 (32 : BitVec 32))
                 match ← ((do
                   if i257 then (do
                     pure .br258)
                   else (do
-                    throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                    throw (.site des_queue_drainLocals 261 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
                 | .br258 => (do
                   let i263 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i256) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elemOf 16 i256))
-                  Zig.store (α := Event) 8 i263 i238
+                  let _i264 ← Zig.store (α := Event) 8 i263 i238
                   let i265 ← pure ((← get).m)
-                  modify (fun s => { s with i_air2lean1 := i265 })
+                  let _i266 ← modify (fun s => { s with i_air2lean1 := i265 })
                   pure .br156)
                 | e => pure e)
               | e => pure e)
@@ -405,7 +405,7 @@ def des_queue_drain.loop131 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
         let i138 ← Zig.callM (Zig.load (Event) 8 (i2.elemOf 16 (0 : BitVec 32)))
         let i139 ← pure ((← get).len)
         let i140 ← Zig.sub false i139 (1 : BitVec 32)
-        modify (fun s => { s with len := i140 })
+        let _i141 ← modify (fun s => { s with len := i140 })
         let i142 ← pure i2
         let i143 ← pure ((← get).len)
         let i144 ← pure (Zig.lt false i143 (32 : BitVec 32))
@@ -413,11 +413,11 @@ def des_queue_drain.loop131 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
           if i144 then (do
             pure .br145)
           else (do
-            throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+            throw (.site des_queue_drainLocals 148 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
         | .br145 => (do
           let i150 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i143 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i143))
-          Zig.store (α := Event) 8 i142 i150
-          modify (fun s => { s with i_air2lean1 := (0 : BitVec 32) })
+          let _i151 ← Zig.store (α := Event) 8 i142 i150
+          let _i153 ← modify (fun s => { s with i_air2lean1 := (0 : BitVec 32) })
           match ← ((do
             Zig.loop (des_queue_drain.loop155 i2) des_queue_drain.again155) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br154 => (do
@@ -439,7 +439,7 @@ def des_queue_drain.loop131 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                 pure .br269)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br269 => (do
               let i281 ← pure (some i138)
-              modify (fun s => { s with last := i281 })
+              let _i282 ← modify (fun s => { s with last := i281 })
               let i283 ← pure ((← get).hash)
               let i284 ← pure ((i138).time)
               let i285 ← pure (Zig.shl i284 (32 : BitVec 6))
@@ -448,7 +448,7 @@ def des_queue_drain.loop131 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               let i288 ← pure (i285 ||| i287)
               let i289 ← pure (i283 ^^^ i288)
               let i290 ← pure (Zig.mulWrap i289 (1099511628211 : BitVec 64))
-              modify (fun s => { s with hash := i290 })
+              let _i291 ← modify (fun s => { s with hash := i290 })
               pure .br137)
             | e => pure e)
           | e => pure e)
@@ -480,7 +480,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
             if i69 then (do
               pure .br70)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 73 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br70 => (do
             let i75 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i68 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i68))
             let i76 ← pure (Zig.lt false i66 (32 : BitVec 32))
@@ -488,7 +488,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
               if i76 then (do
                 pure .br77)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 80 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br77 => (do
               let i82 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i66 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i66))
               let i83 ← Zig.callR (before i75 i82)
@@ -506,7 +506,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
             if i89 then (do
               pure .br90)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 93 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br90 => (do
             let i95 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i88 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i88))
             let i96 ← pure ((← get).i)
@@ -515,7 +515,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
               if i97 then (do
                 pure .br98)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 101 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br98 => (do
               let i103 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i96) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elemOf 16 i96))
               let i104 ← pure (Zig.lt false i66 (32 : BitVec 32))
@@ -523,13 +523,13 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
                 if i104 then (do
                   pure .br105)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 108 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br105 => (do
                 let i110 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i66 >>= fun _ => Zig.load (Event) 8 (i2.elemOf 16 i66))
-                Zig.store (α := Event) 8 i103 i110
+                let _i111 ← Zig.store (α := Event) 8 i103 i110
                 let i112 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i66) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elemOf 16 i66))
-                Zig.store (α := Event) 8 i112 i95
-                modify (fun s => { s with i := i66 })
+                let _i113 ← Zig.store (α := Event) 8 i112 i95
+                let _i114 ← modify (fun s => { s with i := i66 })
                 pure .br63)
               | e => pure e)
             | e => pure e)
@@ -555,38 +555,38 @@ def des_queue_drain.loop14 (i2 : Zig.Ptr) (i10 : BitVec 32) : Zig.MM des_queue_d
         let i21 ← pure ((← get).x)
         let i22 ← pure (Zig.shl i21 (13 : BitVec 6))
         let i23 ← pure (i20 ^^^ i22)
-        modify (fun s => { s with x := i23 })
+        let _i24 ← modify (fun s => { s with x := i23 })
         let i25 ← pure ((← get).x)
         let i26 ← pure ((← get).x)
         let i27 ← pure (Zig.shr false i26 (7 : BitVec 6))
         let i28 ← pure (i25 ^^^ i27)
-        modify (fun s => { s with x := i28 })
+        let _i29 ← modify (fun s => { s with x := i28 })
         let i30 ← pure ((← get).x)
         let i31 ← pure ((← get).x)
         let i32 ← pure (Zig.shl i31 (17 : BitVec 6))
         let i33 ← pure (i30 ^^^ i32)
-        modify (fun s => { s with x := i33 })
+        let _i34 ← modify (fun s => { s with x := i33 })
         let i35 ← pure ((← get).len)
         let i36 ← pure (Zig.lt false i35 (32 : BitVec 32))
         match ← ((do
           if i36 then (do
             pure .br37)
           else (do
-            throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+            throw (.site des_queue_drainLocals 40 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
         | .br37 => (do
           let i42 ← Zig.callM (Zig.checkIndex (32 : BitVec 32) i35) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elemOf 16 i35))
           let i43 ← pure i42
           let i44 ← pure ((← get).x)
           let i45 ← Zig.rem false i44 (8 : BitVec 64)
-          Zig.store (α := BitVec 64) 8 i43 i45
+          let _i46 ← Zig.store (α := BitVec 64) 8 i43 i45
           let i47 ← Zig.callM (Zig.ptrProject i42 (·.add 8))
           let i48 ← pure ((← get).seq)
-          Zig.store (α := BitVec 32) 4 i47 i48
+          let _i49 ← Zig.store (α := BitVec 32) 4 i47 i48
           let i51 ← pure ((← get).len)
-          modify (fun s => { s with i := i51 })
+          let _i52 ← modify (fun s => { s with i := i51 })
           let i53 ← pure ((← get).len)
           let i54 ← Zig.add false i53 (1 : BitVec 32)
-          modify (fun s => { s with len := i54 })
+          let _i55 ← modify (fun s => { s with len := i54 })
           match ← ((do
             Zig.loop (des_queue_drain.loop57 i2) des_queue_drain.again57) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br56 => (do
@@ -596,7 +596,7 @@ def des_queue_drain.loop14 (i2 : Zig.Ptr) (i10 : BitVec 32) : Zig.MM des_queue_d
       | .br19 => (do
         let i120 ← pure ((← get).seq)
         let i121 ← Zig.add false i120 (1 : BitVec 32)
-        modify (fun s => { s with seq := i121 })
+        let _i122 ← modify (fun s => { s with seq := i121 })
         pure .br15)
       | e => pure e)
     else (do
@@ -609,18 +609,18 @@ def des_queue_drain (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := 
   let s2 ← Zig.allocStack 512 8
   let e ← ((do
     let i2 ← pure (← get).heap
-    Zig.storeUndef (Vector (Event) 32) 8 i2
-    modify (fun s => { s with len := (0 : BitVec 32) })
+    let _i3 ← Zig.storeUndef (Vector (Event) 32) 8 i2
+    let _i5 ← modify (fun s => { s with len := (0 : BitVec 32) })
     let i7 ← pure (p0 ||| (1 : BitVec 64))
-    modify (fun s => { s with x := i7 })
+    let _i8 ← modify (fun s => { s with x := i7 })
     let i9 ← Zig.rem false p1 (33 : BitVec 64)
     let i10 ← Zig.intCast false false 32 i9
-    modify (fun s => { s with seq := (0 : BitVec 32) })
+    let _i12 ← modify (fun s => { s with seq := (0 : BitVec 32) })
     match ← ((do
       Zig.loop (des_queue_drain.loop14 i2 i10) des_queue_drain.again14) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
     | .br13 => (do
-      modify (fun s => { s with hash := (14695981039346656037 : BitVec 64) })
-      modify (fun s => { s with last := none })
+      let _i127 ← modify (fun s => { s with hash := (14695981039346656037 : BitVec 64) })
+      let _i129 ← modify (fun s => { s with last := none })
       match ← ((do
         Zig.loop (des_queue_drain.loop131 i2) des_queue_drain.again131) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
       | .br130 => (do
@@ -836,14 +836,14 @@ def int_divmod (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .overflow)) : Zig.M int_divmodLocals int_divmodExit) with
+        throw (.site int_divmodLocals 10 .overflow))) : Zig.M int_divmodLocals int_divmodExit) with
     | .br7 => (do
       let i12 ← pure (i3 != (0 : BitVec 64))
       match ← ((do
         if i12 then (do
           pure .br13)
         else (do
-          throw .divByZero)) : Zig.M int_divmodLocals int_divmodExit) with
+          throw (.site int_divmodLocals 16 .divByZero))) : Zig.M int_divmodLocals int_divmodExit) with
       | .br13 => (do
         let i18 ← Zig.divTrunc true i2 i3
         let i19 ← Zig.mod true i2 i3
@@ -897,7 +897,7 @@ def int_mix (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
     let i6 ← Zig.mul false i4 i5
     let i8 ← pure (Zig.shr false i6 (64 : BitVec 7))
     let i9 ← pure (Zig.trunc 64 i8)
-    modify (fun s => { s with r := i9 })
+    let _i10 ← modify (fun s => { s with r := i9 })
     let i11 ← pure ((← get).r)
     let i12 ← Zig.rem false p1 (64 : BitVec 64)
     let i13 ← pure (Zig.trunc 7 i12)
@@ -905,7 +905,7 @@ def int_mix (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
     let i15 ← pure (Zig.mulWrap p1 (11400714819323198485 : BitVec 64))
     let i16 ← pure (Zig.addWrap i14 i15)
     let i17 ← pure (i11 ^^^ i16)
-    modify (fun s => { s with r := i17 })
+    let _i18 ← modify (fun s => { s with r := i17 })
     let i19 ← pure ((← get).r)
     let i20 ← pure (Zig.clz 7 p0)
     let i21 ← Zig.intCast false false 64 i20 (safe := false)
@@ -919,7 +919,7 @@ def int_mix (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
     let i29 ← pure (Zig.shl i28 (16 : BitVec 6))
     let i30 ← pure (i25 ||| i29)
     let i31 ← pure (Zig.addWrap i19 i30)
-    modify (fun s => { s with r := i31 })
+    let _i32 ← modify (fun s => { s with r := i31 })
     let i33 ← pure ((← get).r)
     let i34 ← pure (Zig.byteSwap i2)
     let i35 ← Zig.intCast false false 64 i34 (safe := false)
@@ -927,7 +927,7 @@ def int_mix (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
     let i37 ← pure (Zig.bitReverse p1)
     let i38 ← pure (i36 ^^^ i37)
     let i39 ← pure (i33 ^^^ i38)
-    modify (fun s => { s with r := i39 })
+    let _i40 ← modify (fun s => { s with r := i39 })
     let i41 ← pure ((← get).r)
     let i42 ← pure (Zig.byteSwap i3)
     let i43 ← Zig.intCast false false 64 i42 (safe := false)
@@ -935,7 +935,7 @@ def int_mix (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
     let i45 ← Zig.intCast false false 64 i44 (safe := false)
     let i46 ← pure (Zig.mulWrap i43 i45)
     let i47 ← pure (Zig.subWrap i41 i46)
-    modify (fun s => { s with r := i47 })
+    let _i48 ← modify (fun s => { s with r := i47 })
     let i49 ← pure ((← get).r)
     pure (.ret i49)) : Zig.M int_mixLocals int_mixExit).run' (default : int_mixLocals)
   match e with

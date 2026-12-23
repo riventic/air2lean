@@ -116,13 +116,12 @@ def Inv66 (pu pf : Ptr) (xu xf : Option Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat
   ⟪s.local55.toNat ≤ 2⟫ ⋆ (Lst CI (decide (0 < s.local55.toNat)) s.ok v0 nsu pu xu ⋆
     Lst CI (decide (1 < s.local55.toNat)) s.ok v1 nsf pf xf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
-/-- `loop66`'s exit: both lists handled, with the result `ok` (a variable of its own, not a
-projection of the locals: ledger #bool-premise-fact). -/
+/-- `loop66`'s exit: both lists handled, with the result `ok` of the locals `s'`. -/
 def Exit66 (pu pf : Ptr) (nsu nsf : List NodeV) (v0 v1 : Nat)
     (r : heap_ArenaAllocator_resetExit × heap_ArenaAllocator_resetLocals) : FAssn :=
-  FAssn.ex fun ok : Bool => FAssn.ex fun l : BitVec 64 => FAssn.ex fun it : Option Ptr =>
-    ⟪r = (.br65, ⟨ok, l, it⟩)⟫ ⋆ (KeptAt CI ok v0 (capOf nsu) pu ⋆
-      KeptAt CI ok v1 (capOf nsf) pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
+  FAssn.ex fun s' : heap_ArenaAllocator_resetLocals =>
+    ⟪r = (.br65, s')⟫ ⋆ (KeptAt CI s'.ok v0 (capOf nsu) pu ⋆
+      KeptAt CI s'.ok v1 (capOf nsf) pf ⋆ Cm CI ctx Ac Sc Kc ⋆ plain)
 
 end Retain
 -- END case instances

@@ -82,7 +82,7 @@ def mem_eqlBytes.loop208 (i206 : BitVec 64) : Zig.MM mem_eqlBytesLocals mem_eqlB
         if i222 then (do
           pure .br223)
         else (do
-          throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+          throw (.site mem_eqlBytesLocals 226 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
       | .br223 => (do
         let i228 ← Zig.load (Vector (BitVec 8) 16) 1 i220
         let i229 ← pure (⟨i228⟩ : Zig.Vec (BitVec 8) 16)
@@ -98,7 +98,7 @@ def mem_eqlBytes.loop208 (i206 : BitVec 64) : Zig.MM mem_eqlBytesLocals mem_eqlB
           if i237 then (do
             pure .br238)
           else (do
-            throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+            throw (.site mem_eqlBytesLocals 241 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
         | .br238 => (do
           let i243 ← Zig.load (Vector (BitVec 8) 16) 1 i235
           let i244 ← pure (⟨i243⟩ : Zig.Vec (BitVec 8) 16)
@@ -122,7 +122,7 @@ def mem_eqlBytes.loop208 (i206 : BitVec 64) : Zig.MM mem_eqlBytesLocals mem_eqlB
       pure .br207)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
   | .br210 => (do
     let i255 ← Zig.add false i209 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local201 := i255 })
+    let _i256 ← modify (fun s => { s with local201 := i255 })
     pure .rep208)
   | e => pure e
 
@@ -146,7 +146,7 @@ def mem_eqlBytes.loop143 (i141 : Vector (BitVec 64) 4) : Zig.MM mem_eqlBytesLoca
         if i157 then (do
           pure .br158)
         else (do
-          throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+          throw (.site mem_eqlBytesLocals 161 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
       | .br158 => (do
         let i163 ← Zig.load (Vector (BitVec 8) 4) 1 i155
         let i164 ← Zig.reprCast (BitVec 32) (i163 : Vector (BitVec 8) 4)
@@ -161,13 +161,13 @@ def mem_eqlBytes.loop143 (i141 : Vector (BitVec 64) 4) : Zig.MM mem_eqlBytesLoca
           if i171 then (do
             pure .br172)
           else (do
-            throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+            throw (.site mem_eqlBytesLocals 175 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
         | .br172 => (do
           let i177 ← Zig.load (Vector (BitVec 8) 4) 1 i169
           let i178 ← Zig.reprCast (BitVec 32) (i177 : Vector (BitVec 8) 4)
           let i179 ← pure (i164 ^^^ i178)
           let i180 ← pure (i150 ||| i179)
-          modify (fun s => { s with x := i180 })
+          let _i181 ← modify (fun s => { s with x := i180 })
           pure .br145)
         | e => pure e)
       | e => pure e)
@@ -175,14 +175,14 @@ def mem_eqlBytes.loop143 (i141 : Vector (BitVec 64) 4) : Zig.MM mem_eqlBytesLoca
       pure .br142)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
   | .br145 => (do
     let i184 ← Zig.add false i144 (1 : BitVec 64) (safe := false)
-    modify (fun s => { s with local124 := i184 })
+    let _i185 ← modify (fun s => { s with local124 := i184 })
     pure .rep143)
   | e => pure e
 
 def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
   let e ← ((do
-    modify (fun s => { s with local2 := p0 })
-    modify (fun s => { s with local5 := p1 })
+    let _i3 ← modify (fun s => { s with local2 := p0 })
+    let _i6 ← modify (fun s => { s with local5 := p1 })
     match ← ((do
       let i10 ← pure (((← get).local2).len)
       let i12 ← pure (((← get).local5).len)
@@ -230,7 +230,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                   if i50 then (do
                     pure .br51)
                   else (do
-                    throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                    throw (.site mem_eqlBytesLocals 54 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                 | .br51 => (do
                   let i56 ← Zig.callM (Zig.checkIndex i48.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 8) 1 (i48.ptr.elem 1 (0 : BitVec 64)))
                   let i57 ← pure ((← get).local5)
@@ -240,7 +240,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                     if i59 then (do
                       pure .br60)
                     else (do
-                      throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                      throw (.site mem_eqlBytesLocals 63 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                   | .br60 => (do
                     let i65 ← Zig.callM (Zig.checkIndex i57.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 8) 1 (i57.ptr.elem 1 (0 : BitVec 64)))
                     let i66 ← pure (i56 ^^^ i65)
@@ -253,7 +253,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                       if i72 then (do
                         pure .br73)
                       else (do
-                        throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                        throw (.site mem_eqlBytesLocals 76 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                     | .br73 => (do
                       let i78 ← Zig.callM (Zig.checkIndex i70.len i69 >>= fun _ => Zig.load (BitVec 8) 1 (i70.ptr.elem 1 i69))
                       let i80 ← pure (((← get).local2).len)
@@ -265,7 +265,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                         if i84 then (do
                           pure .br85)
                         else (do
-                          throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                          throw (.site mem_eqlBytesLocals 88 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                       | .br85 => (do
                         let i90 ← Zig.callM (Zig.checkIndex i82.len i81 >>= fun _ => Zig.load (BitVec 8) 1 (i82.ptr.elem 1 i81))
                         let i91 ← pure (i78 ^^^ i90)
@@ -279,7 +279,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                           if i98 then (do
                             pure .br99)
                           else (do
-                            throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                            throw (.site mem_eqlBytesLocals 102 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                         | .br99 => (do
                           let i104 ← Zig.callM (Zig.checkIndex i96.len i95 >>= fun _ => Zig.load (BitVec 8) 1 (i96.ptr.elem 1 i95))
                           let i106 ← pure (((← get).local2).len)
@@ -291,7 +291,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                             if i110 then (do
                               pure .br111)
                             else (do
-                              throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                              throw (.site mem_eqlBytesLocals 114 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                           | .br111 => (do
                             let i116 ← Zig.callM (Zig.checkIndex i108.len i107 >>= fun _ => Zig.load (BitVec 8) 1 (i108.ptr.elem 1 i107))
                             let i117 ← pure (i104 ^^^ i116)
@@ -307,8 +307,8 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
               else (do
                 pure .br42)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
             | .br42 => (do
-              modify (fun s => { s with x := (0 : BitVec 32) })
-              modify (fun s => { s with local124 := (0 : BitVec 64) })
+              let _i123 ← modify (fun s => { s with x := (0 : BitVec 32) })
+              let _i125 ← modify (fun s => { s with local124 := (0 : BitVec 64) })
               let i127 ← pure (((← get).local2).len)
               let i128 ← Zig.sub false i127 (4 : BitVec 64)
               let i130 ← pure (((← get).local2).len)
@@ -347,7 +347,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                   match ← ((do
                     pure .br199) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                   | .br199 => (do
-                    modify (fun s => { s with local201 := (0 : BitVec 64) })
+                    let _i202 ← modify (fun s => { s with local201 := (0 : BitVec 64) })
                     let i204 ← pure (((← get).local2).len)
                     let i205 ← Zig.sub false i204 (1 : BitVec 64)
                     let i206 ← Zig.divTrunc false i205 (16 : BitVec 64)
@@ -367,7 +367,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                         if i267 then (do
                           pure .br268)
                         else (do
-                          throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                          throw (.site mem_eqlBytesLocals 271 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                       | .br268 => (do
                         let i273 ← Zig.load (Vector (BitVec 8) 16) 1 i265
                         let i274 ← pure (⟨i273⟩ : Zig.Vec (BitVec 8) 16)
@@ -384,7 +384,7 @@ def mem_eqlBytes (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Bool) := do
                           if i284 then (do
                             pure .br285)
                           else (do
-                            throw .outOfBounds)) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
+                            throw (.site mem_eqlBytesLocals 288 .outOfBounds))) : Zig.MM mem_eqlBytesLocals mem_eqlBytesExit) with
                         | .br285 => (do
                           let i290 ← Zig.load (Vector (BitVec 8) 16) 1 i282
                           let i291 ← pure (⟨i290⟩ : Zig.Vec (BitVec 8) 16)

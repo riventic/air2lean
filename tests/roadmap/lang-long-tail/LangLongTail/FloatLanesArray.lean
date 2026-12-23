@@ -22,13 +22,13 @@ def middle (p0 : Zig.F80) : Zig.MemM (Zig.F80) := do
   let e ← ((do
     let i1 ← pure (← get).v
     let i2 ← pure i1
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 i2 (Zig.Float.ofBits (302226843217638866288640 : BitVec 80) : Zig.F80))
+    let _i3 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 i2 (Zig.Float.ofBits (302226843217638866288640 : BitVec 80) : Zig.F80))
     let i4 ← pure i1
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i4.add 16) (Zig.Float.ofBits (302242984118703362146304 : BitVec 80) : Zig.F80))
+    let _i5 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i4.add 16) (Zig.Float.ofBits (302242984118703362146304 : BitVec 80) : Zig.F80))
     let i6 ← pure i1
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i6.add 32) (Zig.Float.ofBits (302247595804721789534208 : BitVec 80) : Zig.F80))
+    let _i7 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i6.add 32) (Zig.Float.ofBits (302247595804721789534208 : BitVec 80) : Zig.F80))
     let i8 ← pure i1
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i8.add 16) p0)
+    let _i9 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i8.add 16) p0)
     let i10 ← pure i1
     let i11 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.load (Zig.F80) 8 i10)
     let i12 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.load (Zig.F80) 8 (i8.add 16))
@@ -55,8 +55,8 @@ def swap (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
     let i2 ← pure p0
     let i3 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.load (Zig.F80) 8 i1)
     let i4 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.load (Zig.F80) 8 (i2.add 16))
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 i1 i4)
-    (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i2.add 16) i3)
+    let _i5 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 i1 i4)
+    let _i6 ← (letI : Zig.Enc (Zig.F80) := Zig.floatEncOf .little .f80 (some 8); Zig.store (α := Zig.F80) 8 (i2.add 16) i3)
     pure .ret) : Zig.MM swapLocals swapExit).run' (default : swapLocals)
   match e with
   | .ret => pure ()

@@ -96,6 +96,11 @@ pub noinline fn errStore(slot: *(error{Bad}![*c]u8), p: [*c]u8) usize {
 }
 pub noinline fn sliceAz(p: [*]allowzero u8, a: usize, b: usize) []allowzero u8 { return p[a..b]; }
 pub noinline fn arrayAz(p: *allowzero [2]u8) []allowzero u8 { return p; }
+/// Without a safety check, a null `p` becomes a null `[]u8`: illegal behaviour.
+pub noinline fn arrayNonnull(p: *allowzero [2]u8) []u8 {
+    @setRuntimeSafety(false);
+    return p;
+}
 /// Sema forms `p + a` before its null check: with a null `p` the check panics first.
 pub noinline fn sliceC(p: [*c]u8, a: usize, b: usize) []u8 { return p[a..b]; }
 pub noinline fn memsetAz(s: []allowzero u8, v: u8) void { @memset(s, v); }
@@ -196,8 +201,9 @@ pub fn main() void {
     const live_many: [*]allowzero u8 = @ptrCast(live);
     const empty = sliceAz(nul_many, 0, 0);
     const part = sliceAz(live_many, 1, 2);
+    const nonnull = arrayNonnull(&byte2);
     const whole = arrayAz(@ptrFromInt(@as(*volatile usize, &runtime_zero).*));
-    std.debug.print("sliceAz {d} {d} {d} {d} arrayAz {d} {d}\n", .{ addr(empty.ptr), empty.len, addr(part.ptr) - addr(live), part.len, addr(whole.ptr), whole.len });
+    std.debug.print("sliceAz {d} {d} {d} {d} arrayAz {d} {d} arrayNonnull {d} {d}\n", .{ addr(empty.ptr), empty.len, addr(part.ptr) - addr(live), part.len, addr(whole.ptr), whole.len, addr(nonnull.ptr) - addr(live), nonnull.len });
     memsetAz(empty, 1);
     memcpyAz(empty, empty);
     memsetAz(sliceAz(live_many, 0, 2), 5);
