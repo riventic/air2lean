@@ -419,6 +419,14 @@ class LakeExtraction(unittest.TestCase):
         self.assertEqual(drivers(), first)
 
 
+# A theorem added without the kernel (debug.skipKernelTC): Lake builds it, leanchecker rejects it.
+UNCHECKED = ("import Lean\nopen Lean Elab Command Term\nelab \"#unchecked\" : command => liftTermElabM do\n"
+             "  let type ← elabType (← `((1 : Nat) = 2))\n"
+             "  withOptions (fun o => o.setBool `debug.skipKernelTC true) do\n"
+             "    addDecl (.thmDecl { name := `bad, levelParams := [], type, value := mkConst ``True.intro })\n"
+             "#unchecked\n")
+
+
 class LakeKernelReplay(unittest.TestCase):
     """A module's kernel check as a Lake-built receipt (tools/KernelReplay.lean,
     scripts/assumptions.py lake_kernel_replay) on the package's own lookup path, as a fixture
@@ -475,6 +483,53 @@ class LakeKernelReplay(unittest.TestCase):
             else:
                 self.assertNotEqual(first, stamp)
 
+    def test_prepared_receipts_are_the_ones_an_audit_reads(self):
+        # scripts/fixture-checks.py writes the receipts before the units (`prepare_replays`): the
+        # audit replays them unchanged, a rejected module's too, and a stale one is written again.
+        receipts = self.workspace / ".lake/build/lib/lean/KernelReplay"
+        stamps = lambda: {p.name: p.stat().st_mtime_ns for p in receipts.glob("*.olean")}
+        for text, status in (("theorem honest : 1 + 1 = 2 := rfl\n", "pass"), (UNCHECKED, "fail")):
+            (self.package / "AuditControl.lean").write_text(text)
+            with without_cache():
+                done = fx.lake(self.package, ["build", "AuditControl"], capture=True)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                before = stamps()
+                self.assertEqual(self.assumptions.prepare_replays([["AuditControl"]], self.package,
+                                                                  {"LEAN_NUM_THREADS": "2"}), 1)
+            prepared = stamps()
+            self.assertNotEqual(prepared, before)  # the source changed: a new check
+            self.assertEqual(self.replay(text)["status"], status)
+            self.assertEqual(stamps(), prepared)  # replayed by the audit, not checked again
+
+    def test_receipts_are_prepared_for_each_audit_not_for_their_union(self):
+        # One audit reaches a module and its prefix, so the prefix's receipt covers both; another
+        # reaches the module only and asks for its own. Prepared for the union of the two, only the
+        # prefix had one: 155 of 192 receipts of five audits were missing (2026-12-22, `ZigLean`).
+        parent, child = names = ["AuditControl", "AuditControl.Child"]
+        (self.package / "AuditControl").mkdir()
+        (self.package / "AuditControl/Child.lean").write_text("theorem child_ok : True := trivial\n")
+        (self.package / "AuditControl.lean").write_text("import AuditControl.Child\n")
+        receipts = self.workspace / ".lake/build/lib/lean/KernelReplay"
+        stamps = lambda: {p.name: p.stat().st_mtime_ns for p in receipts.glob("*.olean")}
+        with without_cache():
+            done = fx.lake(self.package, ["build", *names], capture=True)
+            self.assertEqual(done.returncode, 0, done.stdout)
+            self.assertEqual(self.assumptions.prepare_replays([names, [child]], self.package, {}), 2)
+            prepared = stamps()
+            path = fx.lake(self.package, ["env", "printenv", "LEAN_PATH"], capture=True).stdout.strip()
+            for audit in (names, [child], [parent]):
+                found = self.assumptions.lake_kernel_replay(audit, self.package, self.checker, self.runtime, path)
+                self.assertEqual({m: r["status"] for m, r in found.items()}, dict.fromkeys(audit, "pass"))
+        self.assertEqual(stamps(), prepared)
+
+    def test_prepared_receipts_need_the_toolchains_checker(self):
+        overlay = self.package / "sysroot"
+        (overlay / "bin").mkdir(parents=True)
+        (overlay / "bin/leanchecker").write_text("#!/bin/sh\nexit 0\n")
+        with self.assertRaisesRegex(ValueError, "another leanchecker"):
+            self.assumptions.prepare_replays([["AuditControl"]], self.package, {"LEAN_SYSROOT": str(overlay)})
+        self.assertFalse(self.workspace.exists())
+
     def test_receipts_are_lakes_trace(self):
         workspace = self.workspace
         receipts = workspace / ".lake/build/lib/lean/KernelReplay"
@@ -516,11 +571,7 @@ class LakeKernelReplay(unittest.TestCase):
         self.assertEqual(audit(honest + "theorem other : 2 + 2 = 4 := rfl\n"), 0)
         self.assertNotEqual(built()[1], first[1])  # the module changed: checked again
         # Kernel-unchecked (debug.skipKernelTC): leanchecker rejects it, built and replayed alike.
-        unchecked = ("import Lean\nopen Lean Elab Command Term\nelab \"#unchecked\" : command => liftTermElabM do\n"
-                     "  let type ← elabType (← `((1 : Nat) = 2))\n"
-                     "  withOptions (fun o => o.setBool `debug.skipKernelTC true) do\n"
-                     "    addDecl (.thmDecl { name := `bad, levelParams := [], type, value := mkConst ``True.intro })\n"
-                     "#unchecked\n" + honest)
+        unchecked = UNCHECKED + honest
         self.assertEqual(audit(unchecked), 1)
         rejected = built()
         self.assertEqual(audit(unchecked), 1)

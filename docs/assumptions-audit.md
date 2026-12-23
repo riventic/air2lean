@@ -430,9 +430,11 @@ context without a valid record unlinks the olean and Lake rebuilds it. The calle
 is not part of the context: Lake compiles every module on the workspace's own path, so it
 cannot change the olean or the executable. It binds each run instead (the trace's
 `caller_lean_path`, checked again after preparation and after extraction). All invocations in one
-worktree share the olean: an exclusive lock (`.lake/assurance/tool.lock`) is held from
-preparation until the extractor run and its input check end, so parallel audits never
-remove or rebuild it under each other. Kernel replay runs outside the lock. A lock or IO error
+worktree share the olean. Each holds `.lake/assurance/tool.lock` shared from preparation until its
+extractor run and input check end, so parallel audits overlap; a preparation that has to remove or
+rebuild the outputs takes the lock exclusively, so it never does so under another audit. Under the
+shared lock Lake only validates (`--no-build`). `.lake/assurance/tool-prepare.lock` makes
+preparations take turns. Kernel replay runs outside the locks. A lock or IO error
 fails the audit. scripts/fixture-checks.py prepares the extractor before its parallel units, so
 no unit rebuilds this root-package output under the others.
 The regression harness reuses a validated extractor while still importing every fixture

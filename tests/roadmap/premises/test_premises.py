@@ -1736,6 +1736,21 @@ def strip_comments_reference(text: str) -> str:
     return "".join(out)
 
 
+class ModifierTests(unittest.TestCase):
+    def test_a_declaration_is_read_behind_every_modifier_lean_accepts(self):
+        # Unread, its hypotheses name no premise. Lean 4.34 takes `public` and `meta` in a file
+        # without `module` too.
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "A.lean"
+            for modifiers in ("private", "protected", "public", "meta", "public meta", "public nonrec", "nonrec"):
+                path.write_text(f"theorem first : True := trivial\n{modifiers} theorem second : True := trivial\n")
+                self.assertEqual([(d.kind, d.name) for d in premises.parse_file(path, Path(directory)).decls],
+                                 [("theorem", "first"), ("theorem", "second")], modifiers)
+            for form in ("import", "public import", "meta import", "public meta import", "import all"):
+                path.write_text(f"module\n{form} ZigLean.Mem.Basic\n")
+                self.assertEqual(premises.parse_file(path, Path(directory)).imports, ["ZigLean.Mem.Basic"], form)
+
+
 class StripCommentsTests(unittest.TestCase):
     """The fast `strip_comments` equals the character-at-a-time definition on every tracked Lean
     file and on edge cases (nested and unclosed comments, delimiters at the ends, strings with
