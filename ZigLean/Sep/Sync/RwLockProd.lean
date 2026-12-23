@@ -590,8 +590,8 @@ theorem Inv.mstep {Wd : Word 32 4} {t : ThreadId} {G : ThreadId → γ} {rX : Re
       Word.actualRun_fstep hw hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop
   | @sleep M hw hc hM _ _ =>
     subst hM
-    exact (hrun _ _ (.inr rfl) (Word.record_rest hw hc) fun _ h0 =>
-      Word.record_fstep hw hc fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩).queue _ _ _
+    exact (hrun _ _ (.inr rfl) (Word.record_rest hw hc).kernelCompare fun _ h0 =>
+      Word.compare_fstep hw hc fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩).queue _ _ _
   | woken => exact hI.queue _ _ _
   | resume => exact hI.queue _ _ _
   | wake c cs h => obtain rfl := Proto.modify_ok h; exact hI.queue _ _ _

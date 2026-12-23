@@ -180,7 +180,7 @@ theorem free_run_core {m : Mem} {h hF : Heap} {p : Ptr} {A S : Nat} {K : BlockKi
   have hsz : blk.bytes.size = S := hc.2.2.1.symm
   have hk : blk.kind ≠ .constGlobal := by rw [← hc.2.2.2]; exact hK
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hblk).1
-  refine ⟨{ m with blocks := m.blocks.set! b { blk with live := false } }, ?_, ?_, by simp,
+  refine ⟨m.afterFree b blk, ?_, ?_, by simp,
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
   · simp [free, hpb, hblk, hl, h0, hsz, hk, hnr b hpb, zig_unfold, set, StateT.set, MonadStateOf.set]
   · funext ⟨x, y⟩

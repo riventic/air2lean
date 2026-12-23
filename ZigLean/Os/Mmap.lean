@@ -160,7 +160,8 @@ def Mem.afterMmap (m : Mem) (P n : Nat) : Mem :=
   { m with
     blocks := m.blocks.push
       { bytes := Array.replicate n (.int 0), align := P, kind := .mapped 0, live := true,
-        addr := m.mapAddr P n } }
+        addr := m.mapAddr P n }
+    scOff := m.scOffIf (m.reusesDirty (m.mapAddr P n) n) }
 
 /-- The bytes that a growth from `cur` to `n` live bytes adds: undefined up to the old page end,
 zero after it. -/
@@ -247,20 +248,24 @@ def munmap (os : Target) (memory : Slice) : MemM Unit := do
     let cut := Nat.min (off + alignUp memory.len.toNat os.pageSize) blk.bytes.size - off
     recordAccess b off cut .write
     let m ← get
-    set { m.retire b off cut with blocks := m.blocks.set! b (u.apply blk) }
+    set { m.retire b off cut with
+      blocks := m.blocks.set! b (u.apply blk)
+      dirtyFree := m.freedRange (blk.addr + off) cut }
 
 /-- The memory after an in-place shrink of mapping block `b` to `lo + n` bytes (`n` whole pages:
 `mremapLive`; nothing changes when the block ends before them): the atomic
 locations over the cut bytes are retired (`Mem.retire`). -/
 def _root_.Zig.Mem.mremapShrunk (m : Mem) (b : BlockId) (blk : Block) (lo n : Nat) : Mem :=
   { m.retire b (lo + n) (blk.bytes.size - (lo + n)) with
-    blocks := m.blocks.set! b { blk with bytes := blk.bytes.extract 0 (lo + n) } }
+    blocks := m.blocks.set! b { blk with bytes := blk.bytes.extract 0 (lo + n) }
+    dirtyFree := m.freedRange (blk.addr + (lo + n)) (blk.bytes.size - (lo + n)) }
 
 /-- The memory after an in-place growth of mapping block `b` (live from `lo`) to `n` live bytes:
 the grown offsets start with no access history (`Mem.forgetFrom`). -/
 def _root_.Zig.Mem.mremapGrown (m : Mem) (P : Nat) (b : BlockId) (blk : Block) (lo n : Nat) : Mem :=
   { m.forgetFrom b blk.bytes.size with
-    blocks := m.blocks.set! b { blk with bytes := blk.bytes ++ mremapFill P (blk.bytes.size - lo) n } }
+    blocks := m.blocks.set! b { blk with bytes := blk.bytes ++ mremapFill P (blk.bytes.size - lo) n }
+    scOff := m.scOffIf (m.reusesDirty (blk.addr + lo) n) }
 
 /-- The memory after moving mapping block `b` (live from `lo`) to a new block of `n` live bytes:
 the old block ends, the new one is at `Mem.mapAddr`, chosen while the old one is still mapped. -/
@@ -268,7 +273,9 @@ def _root_.Zig.Mem.mremapMoved (m : Mem) (P : Nat) (b : BlockId) (blk : Block) (
   { m with
     blocks := (m.blocks.set! b { blk with live := false }).push
       { bytes := blk.bytes.extract lo blk.bytes.size ++ mremapFill P (blk.bytes.size - lo) n,
-        align := P, kind := .mapped 0, live := true, addr := m.mapAddr P n } }
+        align := P, kind := .mapped 0, live := true, addr := m.mapAddr P n }
+    scOff := m.scOffIf (m.reusesDirty (m.mapAddr P n) n)
+    dirtyFree := m.freedRange (blk.addr + lo) (blk.bytes.size - lo) }
 
 /-- `mremap` of the whole live mapping `b` (from `lo`) at `p` to `newLen` bytes, after the
 argument checks (module doc). -/

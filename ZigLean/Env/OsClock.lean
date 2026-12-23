@@ -36,8 +36,10 @@ theorem readClock_withOsClock {σ : Type} (ops : Ops σ) (env : Os.Env) (k : Os.
     (s : σ) :
     (Os.readClock env k).run m =
       pure (((ops.withOsClock env).clock (s, m.os.clockReads) k).1,
-        { m with os := { m.os with
-          clockReads := ((ops.withOsClock env).clock (s, m.os.clockReads) k).2.2 } }) := rfl
+        { m with
+          scOff := m.scOffIf true
+          os := { m.os with
+            clockReads := ((ops.withOsClock env).clock (s, m.os.clockReads) k).2.2 } }) := rfl
 
 /-- **The contract holds for OSK-01's clocks**: the I/O operations' contract and OSK-01's
 monotone clocks (`Os.Env.ClockMono`, `Valid`'s `clock_mono`) give

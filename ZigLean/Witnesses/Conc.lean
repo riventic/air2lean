@@ -42,7 +42,7 @@ nonvacuity_witness Proto.intOfBytes_rmw := ⟨32, inferInstance, 0, trivial⟩
 nonvacuity_witness Proto.checkJoined_of := ⟨0, {}, by simp [Proto.joinedAll], trivial⟩
 
 nonvacuity_witness Proto.weakCasPrep_of :=
-  ⟨32, 4, _, p0, 0, mem1 (Enc.encode (0 : BitVec 32)), _, _, by with_unfolding_all rfl, trivial⟩
+  ⟨.relaxed, .relaxed, 32, 4, _, p0, 0, mem1 (Enc.encode (0 : BitVec 32)), _, _, by with_unfolding_all rfl, trivial⟩
 
 nonvacuity_witness TimedBody.selectedMessage_currentValue :=
   ⟨Enc.encode (0 : BitVec 32), Enc.encode (0 : BitVec 32), 0, rfl, by with_unfolding_all rfl, trivial⟩

@@ -677,9 +677,9 @@ theorem futexWait_ok {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Boo
     (m.woken.contains m.current = false ∧ ∃ bid blk o v m₁, m.access p 4 4 = pure (bid, blk, o) ∧
       ((recordAccess bid o 4 .atomicRead).run m).run = some (.ok ((), m₁)) ∧
       (intOfBytes 32 (blk.bytes.extract o (o + 4))).run = some (.ok v) ∧
-      ((v = e ∧ b = true ∧
-          m' = { m₁ with waiters := m₁.waiters.push (m₁.current, blk.key o sh) }) ∨
-       (v ≠ e ∧ b = false ∧ m' = m₁))) := by
+      ((v = e ∧ b = true ∧ m' = { m₁.kernelCompare bid o with
+          waiters := m₁.waiters.push (m₁.current, blk.key o sh) }) ∨
+       (v ≠ e ∧ b = false ∧ m' = m₁.kernelCompare bid o))) := by
   unfold Thread.futexWait at h
   obtain ⟨a, m₀, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -693,9 +693,11 @@ theorem futexWait_ok {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Boo
     obtain ⟨⟨bid, blk, o⟩, m₂, hx, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨hx', rfl⟩ := MemM.lift_ok (r := m₀.access p 4 4) hx
     obtain ⟨_, m₁, hr, h₃⟩ := MemM.bind_ok h₂
-    obtain ⟨a', m₃, hg', h₄⟩ := MemM.bind_ok h₃
+    obtain ⟨a', m₃, hg', h₃'⟩ := MemM.bind_ok h₃
     obtain ⟨ha', hm₃⟩ := MemM.get_ok hg'
     subst a' m₃
+    obtain ⟨_, m₃, hs', h₄⟩ := MemM.bind_ok h₃'
+    obtain rfl := MemM.set_ok hs'
     obtain ⟨v, m₄, hv, h₅⟩ := MemM.bind_ok h₄
     obtain ⟨hv', rfl⟩ := MemM.lift_ok hv
     refine ⟨bid, blk, o, v, _, hx', hr, hv', ?_⟩
@@ -725,9 +727,9 @@ theorem unfairWait_ok {p : Ptr} {m m' : Mem} {b : Bool}
       m' = { m with woken := m.woken.erase m.current }) ∨
     (m.woken.contains m.current = false ∧ ∃ bid blk o m₁, m.access p 4 4 = pure (bid, blk, o) ∧
       ((recordAccess bid o 4 .atomicRead).run m).run = some (.ok ((), m₁)) ∧
-      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧
-          m' = { m₁ with waiters := m₁.waiters.push (m₁.current, blk.key o false) }) ∨
-       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m₁))) := by
+      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { m₁.kernelCompare bid o with
+          waiters := m₁.waiters.push (m₁.current, blk.key o false) }) ∨
+       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m₁.kernelCompare bid o))) := by
   unfold Thread.unfairWait at h
   obtain ⟨a, m₀, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -741,9 +743,11 @@ theorem unfairWait_ok {p : Ptr} {m m' : Mem} {b : Bool}
     obtain ⟨⟨bid, blk, o⟩, m₂, hx, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨hx', rfl⟩ := MemM.lift_ok (r := m₀.access p 4 4) hx
     obtain ⟨_, m₁, hr, h₃⟩ := MemM.bind_ok h₂
-    obtain ⟨a', m₃, hg', h₄⟩ := MemM.bind_ok h₃
+    obtain ⟨a', m₃, hg', h₃'⟩ := MemM.bind_ok h₃
     obtain ⟨ha', hm₃⟩ := MemM.get_ok hg'
     subst a' m₃
+    obtain ⟨_, m₃, hs', h₄⟩ := MemM.bind_ok h₃'
+    obtain rfl := MemM.set_ok hs'
     refine ⟨bid, blk, o, _, hx', hr, ?_⟩
     split at h₄
     · rename_i he

@@ -32,8 +32,8 @@ instance : Enc ThreadId where
 
 /-! ## Atomics (RC11)
 
-The memory model approximates RC11's operational form without promises. Its missing SC order
-and read-view transfer can permit extra outcomes
+The memory model approximates RC11's operational form without promises. A thread off the SC order
+and the missing read-view transfer can permit extra outcomes
 (`docs/std-models.md` §Thread model). An atomic location (`ALoc`) keeps its writes (`Msg`) in
 modification order; the block's
 bytes are those of the last one. At each atomic op the oracle picks (`SyncOp.pick`, the options
@@ -45,12 +45,9 @@ from `*Count`):
 - A write goes to any place after those messages, but not between an RMW and the message it
   read. Option 0 is the end.
 - An RMW reads a message that has no RMW after it yet, and goes right after it.
-- A `seq_cst` op has the rule of `acq_rel` (premise ORD-03): the model has no global SC order, so
-  it allows more results than RC11, and a proof that needs the SC order (store buffering, Dekker)
-  does not go through. The order in which the scheduler runs the `seq_cst` ops is not such an
-  order: beside a weaker access RC11's SC order may contradict it, so "a `seq_cst` load reads the
-  newest `seq_cst` write or a later one" excludes results that RC11 and aarch64 have
-  (`docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md`).
+- A `seq_cst` op has the rule of `acq_rel` and, while its thread is on the SC order, the floors of
+  §SC order (premise ORD-07). A thread that is off it has no floor, so the model allows more results
+  than RC11 there.
 - An acquire read adopts the message's release clock (`Msg.relClock`): the writer's clock for a
   release write, joined along the RMWs after it. That is the only happens-before edge of atomics.
 
@@ -201,6 +198,39 @@ def floorPos (m : Mem) (li : Nat) : Nat :=
     | none => 0
   Nat.max hb own
 
+/-! ### SC order
+
+The order in which the scheduler runs the `seq_cst` operations is RC11's SC order as long as every
+edge between two threads is one that the SC order respects too. A thread is *off* the SC order
+(`Mem.scOff`) once it depends on another thread by any other edge; it stays off. The floors
+(`Mem.scReadOk`, `Mem.scSlotOk`) hold for the operations of a thread that is not off. -/
+
+/-- `Mem.leaveSc` as a step. -/
+def leaveScIf (b : Bool) : MemM Unit := modify fun m => m.leaveSc b
+
+/-- A read of `msg` with the order `ord` by the current thread depends on another thread by an edge
+that is not in the SC order: the message is another thread's, and not both are `seq_cst`, or its
+writer was off the SC order. -/
+def _root_.Zig.Mem.weakRead (m : Mem) (ord : AtomicOrder) (msg : Msg) : Bool :=
+  match msg.writer with
+  | some w => w != m.current && !(ord.isSc && msg.sc && !msg.dirty)
+  | none => false
+
+/-- The position of the newest `seq_cst` message of `l`. -/
+def _root_.Zig.ALoc.lastSc (l : ALoc) : Option Nat :=
+  l.msgs.zipIdx.foldl (fun a (x, i) => if x.sc then some i else a) none
+
+/-- The read floor: a `seq_cst` read of a thread on the SC order reads the newest `seq_cst` message,
+a later one, or an older one that takes the thread off the SC order. -/
+def _root_.Zig.Mem.scReadOk (m : Mem) (li : Nat) (ord : AtomicOrder) (p : Nat) : Bool :=
+  let l := m.atomics[li]!
+  !(ord.isSc && m.onSc m.current) || l.lastSc.all (· ≤ p) || m.weakRead ord l.msgs[p]!
+
+/-- The write floor: a `seq_cst` store of a thread on the SC order goes after the newest `seq_cst`
+message. -/
+def _root_.Zig.Mem.scSlotOk (m : Mem) (li : Nat) (ord : AtomicOrder) (p : Nat) : Bool :=
+  !(ord.isSc && m.onSc m.current) || (m.atomics[li]!).lastSc.all (· < p)
+
 /-- The positions that a read can read, newest first. `rmw`: only a message without an RMW after
 it. -/
 def readOpts (m : Mem) (li : Nat) (rmw : Bool) : Array Nat :=
@@ -216,6 +246,14 @@ def writeSlots (m : Mem) (li : Nat) : Array Nat :=
   let f := floorPos m li
   ((Array.range (n - f)).map fun k => n - k).filter fun p => p == n || !l.hasRmwAfter (p - 1)
 
+/-- The options of a load or an RMW with the order `ord`: the positions within its read floor. -/
+def loadOpts (m : Mem) (li : Nat) (ord : AtomicOrder) (rmw : Bool) : Array Nat :=
+  (readOpts m li rmw).filter (m.scReadOk li ord)
+
+/-- The places of a store with the order `ord`: the ones within its write floor. -/
+def storeSlots (m : Mem) (li : Nat) (ord : AtomicOrder) : Array Nat :=
+  (writeSlots m li).filter (m.scSlotOk li ord)
+
 /-- The current thread has read or written message `id` of location `li`. -/
 def observe (li id : Nat) : MemM Unit := modify fun m =>
   { m with seen := (m.seen.filter fun (t, j, _) => !(t == m.current && j == li)).push (m.current, li, id) }
@@ -223,6 +261,25 @@ def observe (li id : Nat) : MemM Unit := modify fun m =>
 /-- An acquire: the current thread adopts the clock `c`. -/
 def acquireClock (c : VClock) : MemM Unit := modify fun m =>
   { m with clocks := m.clocks.set! m.current (VClock.merge (m.clocks[m.current]!) c) }
+
+/-- The current thread reads message `rd` of location `li` with the order `ord`: it has seen the
+message, leaves the SC order if the read is an edge outside it (`Mem.weakRead`), and an acquire
+adopts the message's release clock. Every atomic read that does not write goes through it; an RMW's
+read is in `rmwWriteOf`. -/
+def readMsg (li : Nat) (ord : AtomicOrder) (rd : Msg) : MemM Unit := do
+  observe li rd.id
+  leaveScIf ((← get).weakRead ord rd)
+  if ord.isAcq then acquireClock rd.relClock
+
+theorem readMsg_run_ne_none (li : Nat) (ord : AtomicOrder) (rd : Msg) :
+    ∀ m, ((readMsg li ord rd).run m).run ≠ none := by
+  unfold readMsg
+  refine M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
+  split
+  · exact M.modify_run_ne_none _
+  · exact M.pure_run_ne_none _
 
 /-- Put `msg` at place `p` of location `li`; at the end it is also the block's bytes. -/
 def insertMsg (li p : Nat) (msg : Msg) : MemM Unit := modify fun m =>
@@ -248,7 +305,8 @@ def loadPrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) 
   let (b, _, o) ← (if rmw then m.accessW p (intSize n) align else m.access p (intSize n) align)
   recordAccess b o (intSize n) (if rmw then .atomicWrite else .atomicRead)
   let li ← locIdx b o (intSize n)
-  pure (li, readOpts (← get) li rmw)
+  let m ← get
+  pure (li, loadOpts m li ord rmw)
 
 /-- Atomic read preparation returns options or an error for every input and memory. -/
 theorem loadPrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) (rmw : Bool) :
@@ -273,8 +331,7 @@ def atomicLoadAt {n : Nat} (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr)
   let (li, opts) ← loadPrep n ord align p false
   let some pos := opts[c]? | throw .illegal
   let msg := (← get).atomics[li]!.msgs[pos]!
-  observe li msg.id
-  if ord.isAcq then acquireClock msg.relClock
+  readMsg li ord msg
   intOfBytes n msg.bytes
 
 /-- An atomic load returns a value or an error, even for an invalid pointer or oracle choice. -/
@@ -285,12 +342,9 @@ theorem atomicLoadAt_run_ne_none {n : Nat} (c : Nat) (ord : AtomicOrder) (align 
   obtain ⟨li, opts⟩ := r
   dsimp only
   split
-  · refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
-    split
-    · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
+  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ =>
         M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
-    · exact M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)
   · exact M.throw_run_ne_none _
 
 /-- An atomic write of `n` bits at `p`: the access, the race record, the location, the slots. -/
@@ -298,7 +352,8 @@ def storePrep (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : MemM (Nat 
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicWrite
   let li ← locIdx b o (intSize n)
-  pure (li, writeSlots (← get) li)
+  let m ← get
+  pure (li, storeSlots m li ord)
 
 /-- Atomic write preparation returns slots or an error for every input and memory. -/
 theorem storePrep_run_ne_none (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -324,7 +379,8 @@ def atomicStoreAt {n : Nat} (c : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr
   let id := m.nextMsg
   let msg : Msg :=
     { id := id, bytes := padTo (intSize n) (intBytes v), clock := cl,
-      relClock := (if ord.isRel then cl else #[]), writer := some m.current }
+      relClock := (if ord.isRel then cl else #[]), writer := some m.current, sc := ord.isSc,
+      dirty := !m.onSc m.current }
   insertMsg li slot msg
   observe li id
 
@@ -367,6 +423,7 @@ def rmwCount (n : Nat) (ord : AtomicOrder) (align : Nat) (p : Ptr) : Mem → Nat
 /-- An RMW that read message `pos` of location `li` and writes `bytes`: the new message right
 after it, in the release sequence of the message it read, by the current thread (`Msg.writer`). -/
 def rmwWriteOf (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte) : MemM Unit := do
+  leaveScIf ((← get).weakRead ord rd)
   if ord.isAcq then acquireClock rd.relClock
   let m ← get
   let cl := m.clocks[m.current]!
@@ -374,7 +431,7 @@ def rmwWriteOf (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte
   let msg : Msg :=
     { id := id, bytes := bytes, clock := cl,
       relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-      writer := some m.current }
+      writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
   insertMsg li (pos + 1) msg
   observe li id
 
@@ -415,21 +472,27 @@ def casReadPrep (n align : Nat) (p : Ptr) : MemM (Nat × Array Nat) := do
   let li ← locIdx b o (intSize n)
   pure (li, readOpts (← get) li false)
 
-/-- Success-capable strong choices from a prepared readable array. -/
-def casStrongOpts {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
+/-- Message `pos` of location `li` holds the value `expected`. -/
+def casMsgEq {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n) (pos : Nat) : Bool :=
+  match (intOfBytes n (m.atomics[li]!).msgs[pos]!.bytes).run with
+  | some (.ok v) => v == expected
+  | _ => false
+
+/-- The strong choices from a prepared readable array: a message with the value `expected` has no
+RMW after it. The read has the success order if the value matches, else the failure order, and that
+order's floor (`Mem.scReadOk`). -/
+def casStrongOpts {n : Nat} (m : Mem) (li : Nat) (succ fail : AtomicOrder) (expected : BitVec n)
     (readable : Array Nat) : Array Nat :=
   readable.filter fun pos =>
-    !((m.atomics[li]!).hasRmwAfter pos &&
-      match (intOfBytes n (m.atomics[li]!).msgs[pos]!.bytes).run with
-      | some (.ok v) => v == expected
-      | _ => false)
+    !((m.atomics[li]!).hasRmwAfter pos && casMsgEq m li expected pos) &&
+      m.scReadOk li (if casMsgEq m li expected pos then succ else fail) pos
 
 /-- A strong `cmpxchg` reads a message; one with the value `expected` must be one without an RMW
 after it (the write goes right after it). -/
-def casPrep (n : Nat) (align : Nat) (p : Ptr) (expected : BitVec n) :
+def casPrep (n : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : BitVec n) :
     MemM (Nat × Array Nat) := do
   let (li, readable) ← casReadPrep n align p
-  pure (li, casStrongOpts (← get) li expected readable)
+  pure (li, casStrongOpts (← get) li succ fail expected readable)
 
 /-- A successful CAS also writes. The scheduler cannot run another thread between its read
 preparation and this write access; both footprints belong to the same atomic operation. -/
@@ -437,14 +500,15 @@ def casMarkWrite (n align : Nat) (p : Ptr) : MemM Unit := do
   let (b, _, o) ← (← get).accessW p (intSize n) align
   recordAccess b o (intSize n) .atomicWrite
 
-def casCount (n : Nat) (succ : AtomicOrder) (align : Nat) (p : Ptr) (expected : BitVec n) : Mem → Nat :=
-  optCount ((·.2) <$> casPrep n align p expected)
+def casCount (n : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : BitVec n) :
+    Mem → Nat :=
+  optCount ((·.2) <$> casPrep n succ fail align p expected)
 
 /-- `cmpxchg_strong`: option `c` of `casCount`. It never fails
 spuriously. `none` on success (the store happened), `some` of the value read on failure. -/
 def cmpxchgAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected new : BitVec n) : MemM (Option (BitVec n)) := do
-  let (li, opts) ← casPrep n align p expected
+  let (li, opts) ← casPrep n succ fail align p expected
   let some pos := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old ← intOfBytes n rd.bytes
@@ -453,53 +517,49 @@ def cmpxchgAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : P
     rmwWrite li pos succ rd new
     pure none
   else
-    observe li rd.id
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-- Internal builder. The operation supplies the array returned by `casReadPrep` on this same
 prepared memory; arbitrary caller-supplied positions are not a model operation. -/
-private def weakCasOptsFromReads {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
-    (strong readable : Array Nat) : Array (Nat × Bool) :=
+private def weakCasOptsFromReads {n : Nat} (m : Mem) (li : Nat) (fail : AtomicOrder)
+    (expected : BitVec n) (strong readable : Array Nat) : Array (Nat × Bool) :=
   strong.map (fun pos => (pos, false)) ++
-    (readable.filter fun pos =>
-      match (intOfBytes n m.atomics[li]!.msgs[pos]!.bytes).run with
-      | some (.ok v) => v == expected
-      | _ => false).map (fun pos => (pos, true))
+    (readable.filter fun pos => casMsgEq m li expected pos && m.scReadOk li fail pos).map
+      (fun pos => (pos, true))
 
 /-- Weak choices keep the strong choices first, then add a forced failure for every
 readable message equal to `expected`. A failed read may observe a predecessor already consumed
 by an RMW: the restriction on successful RMW insertion does not apply to that read. -/
-def weakCasOpts {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
+def weakCasOpts {n : Nat} (m : Mem) (li : Nat) (fail : AtomicOrder) (expected : BitVec n)
     (strong : Array Nat) : Array (Nat × Bool) :=
-  weakCasOptsFromReads m li expected strong (readOpts m li false)
+  weakCasOptsFromReads m li fail expected strong (readOpts m li false)
 
-theorem weakCasOpts_eq {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n)
+theorem weakCasOpts_eq {n : Nat} (m : Mem) (li : Nat) (fail : AtomicOrder) (expected : BitVec n)
     (strong : Array Nat) :
-    weakCasOpts m li expected strong = strong.map (fun pos => (pos, false)) ++
+    weakCasOpts m li fail expected strong = strong.map (fun pos => (pos, false)) ++
       ((readOpts m li false).filter fun pos =>
-        match (intOfBytes n m.atomics[li]!.msgs[pos]!.bytes).run with
-        | some (.ok v) => v == expected
-        | _ => false).map (fun pos => (pos, true)) := rfl
+        casMsgEq m li expected pos && m.scReadOk li fail pos).map (fun pos => (pos, true)) := rfl
 
 /-- Prepare exactly one atomic-read footprint. Reuse every prepared readable position for
 both the ordinary strong choices and the additional forced read-only matching failures. -/
-def weakCasPrep (n align : Nat) (p : Ptr) (expected : BitVec n) :
+def weakCasPrep (n : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : BitVec n) :
     MemM (Nat × Array (Nat × Bool)) := do
   let (li, readable) ← casReadPrep n align p
   let m ← get
-  pure (li, weakCasOptsFromReads m li expected (casStrongOpts m li expected readable) readable)
+  pure (li, weakCasOptsFromReads m li fail expected (casStrongOpts m li succ fail expected readable)
+    readable)
 
-def weakCasCount (n : Nat) (succ : AtomicOrder) (align : Nat) (p : Ptr)
+def weakCasCount (n : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected : BitVec n) : Mem → Nat :=
-  optCount ((·.2) <$> weakCasPrep n align p expected)
+  optCount ((·.2) <$> weakCasPrep n succ fail align p expected)
 
 /-- `cmpxchg_weak`: `some expected` is a permitted spurious failure. Failure observes the
 read message using only `fail`, without an atomic-write footprint, new message or RMW edge.
 The oracle may always choose failure: no fairness or eventual-success claim is made. -/
 def cmpxchgWeakAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected new : BitVec n) : MemM (Option (BitVec n)) := do
-  let (li, opts) ← weakCasPrep n align p expected
+  let (li, opts) ← weakCasPrep n succ fail align p expected
   let some (pos, spurious) := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   let old ← intOfBytes n rd.bytes
@@ -508,8 +568,7 @@ def cmpxchgWeakAt {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat) (p
     rmwWrite li pos succ rd new
     pure none
   else
-    observe li rd.id
-    if fail.isAcq then acquireClock rd.relClock
+    readMsg li fail rd
     pure (some old)
 
 /-! ### Atomics on an enum or a `bool`
@@ -559,7 +618,9 @@ def checkJoinedByChild (t : ThreadId) : MemM Unit := do
 
 /-- The bookkeeping of a spawn: a new thread, spawned by the current one, whose clock is the
 spawner's clock after a bump (the fork edge of the happens-before order). The current thread
-does not change. `gated`: the record of a deferred task (`forkGated`). -/
+does not change. `gated`: the record of a deferred task (`forkGated`). The child is on the SC order
+if the parent is; a deferred task is not, as its start waits for the group's `groupTake`, an edge
+that the C11 model does not have (ORD-07). -/
 def forkWith (gated : Bool) : MemM ThreadId := do
   let m ← get
   let parent := m.current
@@ -567,7 +628,8 @@ def forkWith (gated : Bool) : MemM ThreadId := do
   let child := m.threads.size
   set { m with
     clocks := (m.clocks.set! parent parentClock).push parentClock
-    threads := m.threads.push { spawner := parent, joined := false, gated } }
+    threads := m.threads.push { spawner := parent, joined := false, gated }
+    scOff := if !gated && m.onSc parent then m.scOff else m.scOff.push child }
   pure child
 
 /-- `Thread.spawn`'s bookkeeping (`forkWith`). -/
@@ -599,6 +661,7 @@ def join (tid : ThreadId) : MemM Unit := do
   let callerClock := VClock.bump (m.clocks[m.current]!) m.current
   let merged := VClock.merge callerClock (m.clocks[tid]!)
   set { m with
+    scOff := m.scOffIf (!m.onSc tid),
     clocks := m.clocks.set! m.current merged
     threads := m.threads.set! tid { rec with joined := true } }
 
@@ -711,12 +774,12 @@ theorem _root_.Zig.unfairHeld_int : (intOfBytes 32 unfairHeld).run = some (.erro
   rw [unfairHeld_eq]; rfl
 
 /-- One try of `os_unfair_lock_lock`/`trylock` at the word `p`, option `c` of
-`casCount 32 .acquire 4 p 0` (the messages a strong `cmpxchg` from `0` may read): on a free word
+`casCount 32 .acquire .relaxed 4 p 0` (the messages a strong `cmpxchg` from `0` may read): on a free word
 (`0`), an acquire RMW that writes `unfairHeld` (`true`); on a held one, a relaxed read (`false`).
 Other bytes are no lock that OSL-01 covers (storage the program wrote while the lock was in use):
 `.illegal`. -/
 def unfairTryAt (c : Nat) (p : Ptr) : MemM Bool := do
-  let (li, opts) ← casPrep 32 4 p 0
+  let (li, opts) ← casPrep 32 .acquire .relaxed 4 p 0
   let some pos := opts[c]? | throw .illegal
   let rd := (← get).atomics[li]!.msgs[pos]!
   if word0 rd.bytes then
@@ -724,7 +787,7 @@ def unfairTryAt (c : Nat) (p : Ptr) : MemM Bool := do
     rmwWriteOf li pos .acquire rd unfairHeld
     pure true
   else if rd.bytes == unfairHeld then
-    observe li rd.id
+    readMsg li .relaxed rd
     pure false
   else throw .illegal
 
@@ -746,6 +809,13 @@ def unfairReleaseAt (c : Nat) (p : Ptr) : MemM Unit := do
   unless rd.bytes == unfairHeld do throw .illegal
   rmwWrite li pos .release rd (0 : BitVec 32)
 
+/-- The kernel's compare of the futex word at offset `o` of block `b` reads the newest value. That
+orders the current thread after its writer and before every later write of the word by another
+thread (`Mem.writesCompared`), and neither edge is in the SC order: the current thread leaves
+it here, a writer when it writes. -/
+def _root_.Zig.Mem.kernelCompare (m : Mem) (b : BlockId) (o : Nat) : Mem :=
+  { m with scOff := m.scOffIf true, compared := m.compared.push (m.current, b, o) }
+
 /-- The sleep of `os_unfair_lock_lock` at the word `p` (`SyncOp.unfairWait`): `true` if the
 current thread sleeps (it joins `waiters` at the word's private key). A woken thread goes on.
 Else the kernel compares the word's newest bytes (an atomic read, `recordAccess … .atomicRead`):
@@ -759,7 +829,8 @@ def unfairWait (p : Ptr) : MemM Bool := do
   else
     let (b, blk, o) ← m.access p 4 4
     recordAccess b o 4 .atomicRead
-    let m ← get
+    let m := (← get).kernelCompare b o
+    set m
     if blk.bytes.extract o (o + 4) == unfairHeld then
       set { m with waiters := m.waiters.push (m.current, blk.key o false) }
       pure true
@@ -767,13 +838,13 @@ def unfairWait (p : Ptr) : MemM Bool := do
 
 /-- `Io.Group`: the task `tid` belongs to the group at `g`. -/
 def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
-  { m with groups := m.groups.push (g, tid) }
+  { m with scOff := m.scOffIf true, groups := m.groups.push (g, tid) }
 
 /-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
 which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now. -/
 def groupTake (g : Ptr) : MemM (Array ThreadId) := do
   let m ← get
-  set { m with groups := m.groups.filter (·.1 != g) }
+  set { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) }
   pure ((m.groups.filter (·.1 == g)).map (·.2))
 
 /-! ## Cancelation (`Io.Group.cancel`, 0.16.0; `docs/std-models.md` §Cancelation)
@@ -793,15 +864,18 @@ def cancelPending : MemM Bool := do
   pure (m.current != 0 && m.cancels.contains m.current)
 
 /-- A cancelation point delivers the current thread's request: `error.Canceled`. -/
-def takeCancel : MemM Unit := modify fun m => { m with cancels := m.cancels.erase m.current }
+def takeCancel : MemM Unit := modify fun m =>
+  { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }
 
 /-- `Io.Group.cancel`: a cancelation request for each task in `tids`. A task that sleeps at a
 futex wakes: a cancelable wait is interrupted (std signals the blocked syscall); for an
 uncancelable wait this is a spurious return, which the futex API permits. -/
 def requestCancel (tids : Array ThreadId) : MemM Unit := modify fun m =>
-  { m with cancels := m.cancels ++ tids.filter (· != 0),
-           waiters := m.waiters.filter (fun w => !tids.contains w.1),
-           woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) }
+  { m with
+    scOff := m.scOffIf true,
+    cancels := m.cancels ++ tids.filter (· != 0)
+    waiters := m.waiters.filter (fun w => !tids.contains w.1)
+    woken := m.woken ++ (m.waiters.filter (fun w => tids.contains w.1)).map (·.1) }
 
 /-- The requests of the joined tasks `tids` end with them. -/
 def dropCancels (tids : Array ThreadId) : MemM Unit := modify fun m =>
@@ -826,7 +900,8 @@ def futexWait (p : Ptr) (e : BitVec 32) (shared : Bool) : MemM Bool := do
   else
     let (b, blk, o) ← m.access p 4 4
     recordAccess b o 4 .atomicRead
-    let m ← get
+    let m := (← get).kernelCompare b o
+    set m
     let v ← intOfBytes 32 (blk.bytes.extract o (o + 4))
     if v = e then
       set { m with waiters := m.waiters.push (m.current, blk.key o shared) }
@@ -854,7 +929,9 @@ choices `cs` pick (`wakeSet`; the scheduler takes them from the oracle). No happ
 (the std code reads the value again with an acquire). -/
 def futexWake (k : FutexKey) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m =>
   let woke := wakeSet m.waiters k n cs
-  { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+  { m with
+    scOff := m.scOffIf (!woke.isEmpty),
+    waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
 
 /-- A futex wake at `p` (`Io.futexWake`, `Thread.Futex.wake`): `futexWake` at `p`'s private key
 (`Mem.keyAt`), resolved in the step that wakes, as the kernel resolves it in the syscall. A
@@ -866,7 +943,9 @@ def futexWakePtr (p : Ptr) (n : Nat) (cs : List Nat) : MemM Unit := modify fun m
   match m.keyAt p false with
   | some k =>
     let woke := wakeSet m.waiters k n cs
-    { m with waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
+    { m with
+      scOff := m.scOffIf (!woke.isEmpty),
+      waiters := m.waiters.filter (fun w => !woke.contains w.1), woken := m.woken ++ woke }
   | none => m
 
 /-- The wake at a pointer with a key is the wake at the key. -/

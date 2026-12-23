@@ -15830,6 +15830,15 @@
         "closed": "Zig.OsState.mk"
        },
        {
+        "closed": "List.toArray"
+       },
+       {
+        "closed": "List.toArray"
+       },
+       {
+        "closed": "List.toArray"
+       },
+       {
         "closed": "OfNat.ofNat"
        }
       ],
@@ -15840,6 +15849,9 @@
       "fn": "Zig.Mem.mk",
       "fn_module": "ZigLean.Mem.Basic",
       "params": [
+       "default",
+       "default",
+       "default",
        "default",
        "default",
        "default",

@@ -118,7 +118,7 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 | Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
-| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-03](#ord-03) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-08](#ord-08) |
+| Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-07](#ord-07) [ORD-08](#ord-08) |
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
@@ -514,7 +514,8 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   clocks. Reads may see any message not older than a happens-before or own observation.
   RMWs read a message with no RMW after it. Messages are write events (equal values stay
   distinct; a plain write of an equal value is its own message). The model admits more outcomes
-  than RC11 (no SC order, read views not transferred through release/acquire), never fewer.
+  than RC11 (read views not transferred through release/acquire, no SC order for some threads:
+  ORD-07), never fewer.
   Overlapping atomic accesses of another offset or size are `.unspecified`. Atomic pointees are
   integers, enums, bools, packed structs or single/many pointers (ORD-05). `unordered` loads and
   stores have a weaker rule (ORD-08).
@@ -532,15 +533,6 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   complete, so every theorem with atomics carries this premise.
 - Derived from: implied by ORD-01.
 - Sources: [std-models.md](std-models.md#thread-model) (**Trusted assumption**).
-
-<a id="ord-03"></a>
-### ORD-03 — `seq_cst` treated as `acq_rel`
-
-- Kind: environment.
-- Statement: There is no global SC order. A proof never relies on an outcome RC11 forbids,
-  but proofs requiring the SC order (store buffering, Dekker) do not go through.
-- Derived from: tokens `seqCst`.
-- Sources: [std-models.md](std-models.md#thread-model).
 
 <a id="ord-04"></a>
 ### ORD-04 — Weak CAS spurious failure
@@ -603,6 +595,28 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Sources: [research/C12.md](research/C12.md), [std-models.md](std-models.md#thread-model),
   [architecture-audit/concurrency.md](architecture-audit/concurrency.md),
   [architecture-audit/memory-model-target-binding.md](architecture-audit/memory-model-target-binding.md).
+
+<a id="ord-07"></a>
+### ORD-07 — The SC order is the scheduler's order
+
+- Kind: environment.
+- Statement: The `seq_cst` operations of the threads that are on the SC order take effect in the
+  order in which the scheduler runs them. Such a store goes after the newest `seq_cst` message of
+  its location in modification order. Such a read takes that message, a later one, or an older one
+  whose read makes the thread leave the SC order. A `cmpxchg` reads a message under its success order
+  if the value matches, else under its failure order. A thread leaves for good (`Mem.scOff`) when it
+  depends on another thread by an edge that RC11's SC order need not respect: a read of another
+  thread's message unless both are `seq_cst` and its writer had not left; a join of a thread that had
+  left; the kernel's part of a futex wait or wake; a group, a cancelation, the host, a device, a clock,
+  an interrupt, a question about a thread's liveness, an allocation at an address that a thread which
+  had left had freed. The child of a thread that had left has left too.
+  From then on `seq_cst` has the rule of `acq_rel`, which allows more than RC11. That the rule loses
+  no RC11 outcome is argued in C10.md and compared with an executable RC11 oracle on litmus tests; it
+  is not proved.
+- Derived from: tokens `seqCst`.
+- Sources: [research/C10.md](research/C10.md#the-sc-order-2026-12-22),
+  [std-models.md](std-models.md#thread-model), `ZigLean/Mem/Thread.lean` (§SC order),
+  `tests/roadmap/sc-order`.
 
 <a id="ord-08"></a>
 ### ORD-08 — LLVM `unordered` loads and stores

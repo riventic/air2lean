@@ -57,7 +57,7 @@ def atomicRmwC {n : Nat} (op : RmwOp) (signed : Bool) (ord : AtomicOrder) (align
 
 def cmpxchgC {n : Nat} (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected new : BitVec n) :
     CM Tgt σ (Option (BitVec n)) := do
-  let c ← pickC (casCount n succ align p expected)
+  let c ← pickC (casCount n succ fail align p expected)
   callMC (cmpxchgAt c succ fail align p expected new)
 
 def atomicLoadAsC (α : Type) {n : Nat} [Packed α n] (ord : AtomicOrder) (align : Nat) (p : Ptr) :
@@ -77,18 +77,18 @@ def atomicRmwAsC {α : Type} {n : Nat} [Packed α n] (op : RmwOp) (ord : AtomicO
 
 def cmpxchgAsC {α : Type} {n : Nat} [Packed α n] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected new : α) : CM Tgt σ (Option α) := do
-  let c ← pickC (casCount n succ align p (Packed.toBits expected))
+  let c ← pickC (casCount n succ fail align p (Packed.toBits expected))
   callMC (cmpxchgAs c succ fail align p expected new)
 
 /-- Weak CAS has one scheduler choice covering both message selection and spurious failure. -/
 def cmpxchgWeakC {n : Nat} (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (expected new : BitVec n) : CM Tgt σ (Option (BitVec n)) := do
-  let c ← pickC (weakCasCount n succ align p expected)
+  let c ← pickC (weakCasCount n succ fail align p expected)
   callMC (cmpxchgWeakAt c succ fail align p expected new)
 
 def cmpxchgWeakAsC {α : Type} {n : Nat} [Packed α n] (succ fail : AtomicOrder) (align : Nat)
     (p : Ptr) (expected new : α) : CM Tgt σ (Option α) := do
-  let c ← pickC (weakCasCount n succ align p (Packed.toBits expected))
+  let c ← pickC (weakCasCount n succ fail align p (Packed.toBits expected))
   callMC (cmpxchgWeakAs c succ fail align p expected new)
 
 /-- `Thread.spawn`: a new thread, or a declared error when the run's environment lets assignment
@@ -285,7 +285,7 @@ a word that the program overwrote while the lock was in use are outside the cont
 /-- One acquire try of `os_unfair_lock_lock`/`trylock` at the word `p` (`Thread.unfairTryAt`):
 `true` if it took the free lock. -/
 def osUnfairTryC (p : Ptr) : CM Tgt σ Bool := do
-  let c ← pickC (casCount 32 .acquire 4 p 0)
+  let c ← pickC (casCount 32 .acquire .relaxed 4 p 0)
   callMC (Thread.unfairTryAt c p)
 
 /-- The sleep of `os_unfair_lock_lock` at the word `p` while the lock is in use

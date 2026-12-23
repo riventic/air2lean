@@ -179,7 +179,7 @@ theorem unorderedStorePrep_noErr {size align : Nat} {p : Ptr} {m : Mem} {b o : N
 /-- The message that an `unordered` store of `bytes` writes (`storeUnorderedAt`). -/
 def unorderedMsg (m : Mem) (bytes : Array Byte) : Msg :=
   { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],
-    writer := some m.current }
+    writer := some m.current, dirty := !m.onSc m.current }
 
 /-- An `unordered` store that took place `slot` of location `li`: the message, and no change of
 the thread's view. -/
@@ -334,7 +334,9 @@ theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) 
   have e : atomicLoadUnorderedEncAt α 0 8 p = (do
       let (li, opts) ← unorderedPrep 8 8 p
       let some pos := opts[0]? | throw .illegal
-      StateT.lift (Enc.decode ((← get).atomics[li]!.msgs[pos]!.bytes)) : MemM α) := rfl
+      let msg := (← get).atomics[li]!.msgs[pos]!
+      leaveScIf ((← get).weakRead .relaxed msg)
+      StateT.lift (Enc.decode msg.bytes) : MemM α) := rfl
   rw [e]
   refine ⟨fun e hrun => ?_, fun w m' hrun => ?_⟩
   ·
@@ -362,10 +364,12 @@ theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) 
       obtain ⟨e1, e2⟩ := MemM.get_ok hg
       rw [e1, e2] at h2
       obtain ⟨hw, e3⟩ := MemM.lift_ok h2
-      subst m'
       rw [hbytes, hdec] at hw
       have hwv : w = v := by cases hw; rfl
-      have hblocks : m₁.blocks = m.blocks := by rw [hm₁]; rfl
+      have e4 : m' = m₁.leaveSc (m₁.weakRead .relaxed
+          ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!)) := e3
+      have hblocks : m'.blocks = m.blocks := by rw [e4, hm₁]; rfl
+      have hshapes : shapes m' = shapes m₁ := by rw [e4]; rfl
       obtain ⟨r', hh', hab'⟩ := holds_after hh hab (bs' := bs) rfl hpb
         (fun l => by
           rw [heap_of_blocks hblocks]
@@ -373,13 +377,17 @@ theorem FTTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) 
           · rename_i hin
             exact hxr _ _ (abytesAt_cell hab hpb hin)
           · rfl)
-        (fun b' x => by rw [hsz]; exact htag b' x)
-        (kmono_of_blocks hblocks (by rw [hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩) (by rw [hm₁]; rfl))
+        (fun b' x => by rw [hshapes, hsz]; exact htag b' x)
+        (kmono_of_blocks hblocks (by rw [e4, hm₁]; exact ⟨rfl, rfl, rfl, rfl⟩)
+          (by rw [e4, hm₁]; rfl))
       refine ⟨r', hh', sep_lift.mpr ⟨hwv, A, S, K, bs, hal, hK, hsz, hv, by rw [← hsz]; exact hab'⟩,
-        hwf, LDMono.of_blocks hblocks hld,
-        (fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicRead).trans
-          (FStepIn.locIdx (by decide) (frame_off hh hab hsz hpb)
-            (word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat 8 .atomicRead) rfl) hl),
+        by rw [hshapes]; exact hwf, LDMono.of_blocks hblocks hld,
+        by
+          rw [e4]
+          exact ((fstep_record hh.erase_disj_owned hc hab hsz hpb hblk hKb hK .atomicRead).trans
+            (FStepIn.locIdx (by decide) (frame_off hh hab hsz hpb)
+              (word_inBlock hh hab hsz hpb (m.recordAt b p.off.toNat 8 .atomicRead) rfl) hl)).trans
+                (.leaveSc _),
         Mem.NoRevive.of_blocks hblocks⟩
 
 /-- **`unordered` atomic load** of an owned pointer-valued word (sequential: choice 0). -/
@@ -388,63 +396,6 @@ theorem FTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v : α) :
   (FTTriple.atomicLoadUnorderedEnc p v).toFTriple
 
 /-! ## Pointer `cmpxchg` -/
-
-/-- `rmwWriteBytes li pos ord rd bytes` on `m`. -/
-def rmwBM (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bytes : Array Byte) : Mem :=
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
-  let cl := m₂.clocks[m₂.current]!
-  observeM (insertM m₂ li (pos + 1)
-    { id := m₂.nextMsg, bytes, clock := cl,
-      relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock),
-      rmwOf := some rd.id }) li m₂.nextMsg
-
-theorem rmwWriteBytes_ok {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bytes : Array Byte}
-    {m m' : Mem} {x : Unit} (h : ((rmwWriteBytes li pos ord rd bytes).run m).run = some (.ok (x, m'))) :
-    m' = rmwBM m li pos ord rd bytes := by
-  unfold rmwWriteBytes at h
-  unfold rmwBM
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h ⊢
-  · obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h
-    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, hi, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok hi
-    subst this
-    exact modify_ok h₃
-  · obtain ⟨_, m₁, ha, h₁⟩ := MemM.bind_ok h
-    have := modify_ok ha
-    subst this
-    obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
-    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, hi, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok hi
-    subst this
-    exact modify_ok h₃
-
-theorem rmwWriteBytes_noErr {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bytes : Array Byte}
-    {m : Mem} (e : Error) : ((rmwWriteBytes li pos ord rd bytes).run m).run ≠ some (.error e) := by
-  intro h
-  unfold rmwWriteBytes at h
-  have tail : ∀ m₀, ((do
-      let m ← (get : MemM Mem)
-      let cl := m.clocks[m.current]!
-      let id := m.nextMsg
-      insertMsg li (pos + 1)
-        { id, bytes, clock := cl,
-          relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock),
-          rmwOf := some rd.id }
-      observe li id : MemM Unit).run m₀).run ≠ some (.error e) := by
-    intro m₀ h
-    rcases MemM.bind_err h with he | ⟨a, m₁, hg, h1⟩
-    · exact MemM.get_err he
-    obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    rcases MemM.bind_err h1 with he | ⟨_, m₂, hi, h2⟩
-    · exact MemM.modify_err he
-    exact MemM.modify_err h2
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h
-  · exact tail m h
-  · rcases MemM.bind_err h with he | ⟨_, m₁, ha, h1⟩
-    · exact MemM.modify_err he
-    exact tail m₁ h1
 
 theorem filter_head {xs : Array Nat} {f : Nat → Bool} {x : Nat} (h : xs[0]? = some x)
     (hf : f x = true) : (xs.filter f)[0]? = some x := by
@@ -493,7 +444,7 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
   have hdec : (Enc.decode bs : Result α).run = some (.ok v) := by rw [hv]; rfl
   have hpost : ∀ li m₁, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₁)) →
-      (casPtrStrongOpts m₁ li v (readOpts m₁ li false))[0]? =
+      (casPtrStrongOpts m₁ li succ fail v (readOpts m₁ li false))[0]? =
         some ((m₁.atomics[li]!).msgs.size - 1) ∧
       ((m₁.atomics[li]!).msgs[(m₁.atomics[li]!).msgs.size - 1]!).bytes = bs ∧
       li < m₁.atomics.size ∧ (m₁.atomics[li]!).block = b ∧ (m₁.atomics[li]!).off = p.off.toNat ∧
@@ -508,7 +459,7 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
       locIdx_post (m := m.recordAt b p.off.toNat 8 .atomicRead) hwf (by decide) (by rw [hcur, hsz]) hl
     refine ⟨filter_head (readOpts_zero hpos) ?_, by rw [lastBytes_eq hpos, hlast, hcur], hli, hb, ho,
       hupd, hwf, htag, hpos⟩
-    simp [hasRmwAfter_last]
+    simp [hasRmwAfter_last, scReadOk_newest]
   -- the second access (the write mark) does not race: the thread still owns the word
   have hnr₀ : ∀ li m₀, ((locIdx b p.off.toNat (intSize 64)).run
       (m.recordAt b p.off.toNat (intSize 64) .atomicRead)).run = some (.ok (li, m₀)) →
@@ -568,7 +519,7 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
             (hnr₀ li m₀ hl)] at he
           simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
         rcases MemM.bind_err h6 with he | ⟨_, m₇, hw, h7⟩
-        · exact rmwWriteBytes_noErr e he
+        · exact rmwWriteOf_noErr e he
         exact MemM.pure_err h7
   ·
       unfold cmpxchgPtrAt at hrun
@@ -613,7 +564,7 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
         Except.ok.injEq, Prod.mk.injEq] at hc'
       obtain ⟨-, rfl⟩ := hc'
       obtain ⟨_, m₇, hw, h7⟩ := MemM.bind_ok h6
-      have hm₇ := rmwWriteBytes_ok hw
+      have hm₇ := rmwWriteOf_ok hw
       obtain ⟨hres, e7⟩ := MemM.pure_ok h7
       subst m'
       subst m₇
@@ -627,14 +578,14 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
         (by rw [hblk₀]; exact hblk) hKb hK (k := .atomicWrite))
       have key := write_newest_aptsE hα hh hab hsz hal hK hpb hblk hlive hlo (by omega) hA hS hKb
         hli hb ho hwf htag hld hpos new
-      unfold rmwBM
+      unfold rmwMB
       dsimp only
       simp only [intSize_64]
       cases hq : succ.isAcq
       · simp only [Bool.false_eq_true, ↓reduceIte]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [Mem.recordAt]) (by simp [Mem.recordAt, hblk₀])
-            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩) hs₃ _ ?_ ?_)
+            (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩) (hs₃.trans (.leaveSc _)) _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
             (Mem.MsgCovAt.relClock_of_mem (last_mem hpos)) (.inl rfl) (rmw_relClock _ _ _)
@@ -642,10 +593,12 @@ theorem FTTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α]
         refine (fun ⟨r', hh', hap, h3⟩ => ⟨r', hh', sep_lift.mpr ⟨by first | rfl | trivial, hap⟩, h3⟩)
           (key _ (by simp [acqM, Mem.recordAt]) (by simp [acqM, Mem.recordAt, hblk₀])
             (by exact hax₀.trans ⟨rfl, rfl, rfl, rfl⟩)
-            (hs₃.trans (FStepIn.acq (hs₃.cur hc) _)) _ ?_ ?_)
+            ((hs₃.trans (.leaveSc _)).trans
+              (FStepIn.acq ((hs₃.trans (.leaveSc _)).cur hc) _)) _ ?_ ?_)
         · rfl
         · exact msgCovAt_recordAt (m := m₀) (hs₀.cur hc) (by decide) (fun _ he => he) hb ho
-            (Mem.MsgCovAt.relClock_of_mem (last_mem hpos)) (.inr (acqM_clock (hs₃.cur hc) _))
+            (Mem.MsgCovAt.relClock_of_mem (last_mem hpos)) 
+            (.inr (acqM_clock ((hs₃.trans (.leaveSc _)).cur hc) _))
             (rmw_relClock _ _ _)
 
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value

@@ -992,7 +992,7 @@ theorem StackAuth.keep_shape {m m' : Mem} {c : KCell} (h : StackAuth m c)
 theorem free_ok_live {m m' : Mem} {p : Ptr} {x : Unit}
     (h : ((Zig.free p).run m).run = some (.ok (x, m'))) :
     ∃ b blk, p.block = some b ∧ m.blocks[b]? = some blk ∧ blk.live = true ∧
-      m' = { m with blocks := m.blocks.set! b { blk with live := false } } := by
+      m' = m.afterFree b blk := by
   unfold Zig.free at h
   obtain ⟨a₁, m₁, hg, h₁⟩ := Conc.Proto.MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok hg
@@ -1163,7 +1163,7 @@ theorem StackAuth.free_top {m m' : Mem} {G : KCell} {t S ℓ ch b : Nat} {p : Pt
       ((spCell t S ℓ).add G).ex k v = ((spCell t S (ℓ + ch)).add ((entCell t (some b) ℓ ch).add G)).ex k v :=
     fun k v h1 h2 => by simp [spCell, entCell, h1, h2]
   have hdead : ∀ (b'' : Nat) (blk' : Block),
-      ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).blocks[b'']? = some blk' →
+      (m.afterFree b blk).blocks[b'']? = some blk' →
         blk'.live = true → b'' < m.blocks.size → ∃ blk₀, m.blocks[b'']? = some blk₀ ∧
           blk₀.live = true ∧ blk₀.addr = blk'.addr ∧ blk'.bytes.size ≤ blk₀.bytes.size ∧
             blk₀.kind.mappedLo ≤ blk'.kind.mappedLo ∧ b'' ≠ b := by
@@ -1171,11 +1171,11 @@ theorem StackAuth.free_top {m m' : Mem} {G : KCell} {t S ℓ ch b : Nat} {p : Pt
     rcases getElem?_set!_dead hb hb' with ⟨-, hd⟩ | ⟨hne, hb''⟩
     · rw [hd] at hl; cases hl
     · exact ⟨blk', hb'', hl, rfl, Nat.le_refl _, Nat.le_refl _, hne⟩
-  have hsz : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).blocks.size =
+  have hsz : (m.afterFree b blk).blocks.size =
       m.blocks.size := by simp
   refine ⟨fun t' => ?_, fun t₁ t₂ S₁ S₂ hne h₁ h₂ => h.apart t₁ t₂ S₁ S₂ hne h₁ h₂⟩
   have hold : ∀ (b'' : Nat) (blk' : Block),
-      ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).blocks[b'']? = some blk' →
+      (m.afterFree b blk).blocks[b'']? = some blk' →
         blk'.live = true → b'' < m.blocks.size → ∃ blk₀, m.blocks[b'']? = some blk₀ ∧
           blk₀.live = true ∧ ((∀ S', (m.stackOf t').budget = some S' →
             blk'.clearOf (m.stackOf t').base S' = true) ∨ (blk₀.addr = blk'.addr ∧
@@ -1184,15 +1184,15 @@ theorem StackAuth.free_top {m m' : Mem} {G : KCell} {t S ℓ ch b : Nat} {p : Pt
       obtain ⟨blk₀, h1, h2, h3, h4, h5, -⟩ := hdead b'' blk' hb' hl hbs
       exact ⟨blk₀, h1, h2, .inr ⟨h3, h4, h5⟩⟩
   have hnew : ∀ (b'' : Nat) (blk' : Block),
-      ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).blocks[b'']? = some blk' →
+      (m.afterFree b blk).blocks[b'']? = some blk' →
         m.blocks.size ≤ b'' → ∀ S', (m.stackOf t').budget = some S' →
           blk'.clearOf (m.stackOf t').base S' = true :=
     fun b'' blk' hb' hbs => absurd (Array.getElem?_eq_some_iff.mp hb').1 (by rw [hsz]; omega)
   by_cases e : t' = t
   · subst e
-    have hT := (h.thread t').transfer (m' := { m with blocks := m.blocks.set! b { blk with live := false } })
+    have hT := (h.thread t').transfer (m' := m.afterFree b blk)
       rfl (Nat.le_refl _) (by simp) hold hnew (fun _ _ _ => rfl)
-    have hso : ({ m with blocks := m.blocks.set! b { blk with live := false } } : Mem).stackOf t' =
+    have hso : (m.afterFree b blk).stackOf t' =
         m.stackOf t' := rfl
     unfold ThreadOk at hT ⊢
     rw [hso] at hT ⊢

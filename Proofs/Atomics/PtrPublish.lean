@@ -417,7 +417,10 @@ def nodeBlk (m : Mem) : Block :=
 
 /-- The memory after A's allocation succeeded. -/
 def allocM (m : Mem) : Mem :=
-  { m with allocs := m.allocs + 1, blocks := m.blocks.push (nodeBlk m) }
+  { m with
+    allocs := m.allocs + 1
+    blocks := m.blocks.push (nodeBlk m)
+    scOff := m.scOffIf (m.reusesDirty (m.newAddr 4 4) 4) }
 
 /-- `create(u32)`: `OutOfMemory`, or a new heap block. -/
 theorem create_ok {m m' : Mem} {r : Except ErrName Ptr}
@@ -711,7 +714,7 @@ theorem step_store {G : ThreadId → Gh} {m m' : Mem} {c : Nat} (hi : Inv G m) (
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
   obtain ⟨hlb, hlo, hll, hlast, hpl, ⟨m0, hms, h0⟩ | ⟨-, -, -, -, -, hfin, -⟩⟩ := hfl
   · have hl0 : ({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-    obtain ⟨hf1, hs1⟩ := writeSlots_bounds hs
+    obtain ⟨hf1, hs1⟩ := storeSlots_bounds hs
     rw [hl0, hms] at hs1
     have hslot : slot = (({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs.size := by
       rw [hl0, hms]; simp at hs1 ⊢; omega
@@ -765,10 +768,10 @@ theorem store_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} (hi : Inv G m)
   obtain ⟨b, blk, o, hacc', -, hl, rfl⟩ := storePrep_ok hp
   obtain ⟨rfl, rfl, -⟩ := accW_slot hi.b0 hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
-  have hne := writeSlots_ne (m := { m.recordAt 0 0 (intSize 64) .atomicWrite with atomics := #[l], nextMsg := k })
+  have hne := storeSlots_ne (ord := .release) (m := { m.recordAt 0 0 (intSize 64) .atomicWrite with atomics := #[l], nextMsg := k })
     (li := 0) (by show 0 < l.msgs.size; exact hfl.pos)
-  have hcount : storeCount 64 .release 8 sPtr m = (writeSlots { m.recordAt 0 0 (intSize 64) .atomicWrite with
-      atomics := #[l], nextMsg := k } 0).size := optCount_eq hp
+  have hcount : storeCount 64 .release 8 sPtr m = (storeSlots { m.recordAt 0 0 (intSize 64) .atomicWrite with
+      atomics := #[l], nextMsg := k } 0 .release).size := optCount_eq hp
   rw [hcount] at hcr
   rcases hcr with h | ⟨h0, -⟩
   · exact h
@@ -1000,7 +1003,7 @@ theorem step_acq {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} (
   have hg' := grows_loadM { mr with atomics := #[l], nextMsg := k } 0 .acquire
     ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!)
   refine ⟨by rw [loadM_current]; exact hcur, hg'.threads.trans hthr, hiM.grow hg', ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt hv
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, hfin, hn, h42, hle, -⟩⟩ := hfl
   · rw [hms] at hlt hv
@@ -1041,19 +1044,19 @@ theorem slotLoad_noErr {G : ThreadId → Gh} {m : Mem} {c : Nat} {ord : AtomicOr
   obtain ⟨rfl, rfl, -⟩ := acc_slot hi.b0 hacc'
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
   have hl0 : ({ m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
-  have hcount : loadCount 64 ord 8 sPtr m = (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := optCount_eq hp
-  have hne : 0 < (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false).size := readOpts_ne (by rw [hl0]; exact hfl.pos)
+  have hcount : loadCount 64 ord 8 sPtr m = (loadOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 ord false).size := optCount_eq hp
+  have hne : 0 < (loadOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 ord false).size := loadOpts_ne (by rw [hl0]; exact hfl.pos)
   rw [hcount] at hcr
-  have hc : c < (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } 0 false).size := by
+  have hc : c < (loadOpts { m.recordAt 0 0 (intSize 64) .atomicRead with atomics := #[l], nextMsg := k } 0 ord false).size := by
     rcases hcr with h | ⟨h0, -⟩
     · exact h
     · exact absurd h0 (Nat.pos_iff_ne_zero.mp hne)
-  obtain ⟨pos, hpos⟩ : ∃ pos, (readOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
-      atomics := #[l], nextMsg := k } 0 false)[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
+  obtain ⟨pos, hpos⟩ : ∃ pos, (loadOpts { m.recordAt 0 0 (intSize 64) .atomicRead with
+      atomics := #[l], nextMsg := k } 0 ord false)[c]? = some pos := ⟨_, Array.getElem?_eq_getElem hc⟩
   refine ⟨pos, hpos, ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   rw [hl0] at hlt ⊢
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -⟩⟩ := hfl
   · rw [hms] at hlt ⊢
@@ -1244,7 +1247,7 @@ theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} 
   refine ⟨hg'.threads.trans hthr, hg'.blocks.trans hblk,
     by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcsz],
     by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcur, hc], ?_⟩
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -, hn, -, -, -, hpost⟩⟩ := hfl
   · rw [hl0, hms] at hlt hv
     have : pos = 0 := by simp at hlt; omega
@@ -1263,7 +1266,7 @@ theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} 
       exact hpost hg
     have hflt := floorPos_lt (m := { mr with atomics := #[l], nextMsg := k }) (li := 0) (by rw [hsz2]; decide)
     rw [hsz2] at hflt
-    have hro := readOpts_floor (m := { mr with atomics := #[l], nextMsg := k }) (li := 0)
+    have hro := loadOpts_floor (ord := .relaxed) (m := { mr with atomics := #[l], nextMsg := k }) (li := 0)
       (by rw [hsz2]; decide) (by rw [hsz2]; omega)
     rw [hro, hsz2] at hpos
     have : pos = 1 := by

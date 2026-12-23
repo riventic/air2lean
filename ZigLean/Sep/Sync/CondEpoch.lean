@@ -134,14 +134,14 @@ theorem loadS (hA : C.Calm m w x) (ord : AtomicOrder) :
     ∃ m', ((atomicLoadAt (n := 32) 0 ord 4 C.S.ptr).run m).run = some (.ok (w, m')) ∧
       C.Calm m' w x ∧ m'.threads = m.threads ∧ m'.current = m.current := by
   obtain ⟨m', h, hS, hv, hs⟩ := hA.s.load_newest (ord := ord) ht hA.cs hA.sv
-  obtain ⟨hE, hh⟩ := hA.s.apart_run hA.ep (by rw [hA.cs]; exact ht) apartSE (.inl ⟨0, ord, w, h⟩)
+  obtain ⟨hE, hh⟩ := hA.s.apart_run hA.ep (by rw [hA.cs]; exact ht) apartSE (.load h)
   exact ⟨m', h, hA.next hs hS hE hv (hA.ep.holds_of_hist hE hh hA.ev), hs.threads, hs.current⟩
 
 theorem loadE (hA : C.Calm m w x) (ord : AtomicOrder) :
     ∃ m', ((atomicLoadAt (n := 32) 0 ord 4 C.Ep.ptr).run m).run = some (.ok (x, m')) ∧
       C.Calm m' w x ∧ m'.threads = m.threads ∧ m'.current = m.current := by
   obtain ⟨m', h, hE, hv, hs⟩ := hA.ep.load_newest (ord := ord) ht hA.cs hA.ev
-  obtain ⟨hS, hh⟩ := hA.ep.apart_run hA.s (by rw [hA.cs]; exact ht) apartES (.inl ⟨0, ord, x, h⟩)
+  obtain ⟨hS, hh⟩ := hA.ep.apart_run hA.s (by rw [hA.cs]; exact ht) apartES (.load h)
   exact ⟨m', h, hA.next hs hS hE (hA.s.holds_of_hist hS hh hA.sv) hv, hs.threads, hs.current⟩
 
 theorem rmwS (hA : C.Calm m w x) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
@@ -151,7 +151,7 @@ theorem rmwS (hA : C.Calm m w x) (op : RmwOp) (signed : Bool) (ord : AtomicOrder
   obtain ⟨m', h, hS, hv, hs⟩ := hA.s.rmw_newest (op := op) (signed := signed) (ord := ord)
     (v := v) ht hA.cs hA.sv
   obtain ⟨hE, hh⟩ := hA.s.apart_run hA.ep (by rw [hA.cs]; exact ht) apartSE
-    (.inr (.inl ⟨0, op, signed, ord, v, w, h⟩))
+    (.rmw h)
   exact ⟨m', h, hA.next hs hS hE hv (hA.ep.holds_of_hist hE hh hA.ev), hs.threads, hs.current⟩
 
 theorem rmwE (hA : C.Calm m w x) (op : RmwOp) (signed : Bool) (ord : AtomicOrder)
@@ -161,7 +161,7 @@ theorem rmwE (hA : C.Calm m w x) (op : RmwOp) (signed : Bool) (ord : AtomicOrder
   obtain ⟨m', h, hE, hv, hs⟩ := hA.ep.rmw_newest (op := op) (signed := signed) (ord := ord)
     (v := v) ht hA.cs hA.ev
   obtain ⟨hS, hh⟩ := hA.ep.apart_run hA.s (by rw [hA.cs]; exact ht) apartES
-    (.inr (.inl ⟨0, op, signed, ord, v, x, h⟩))
+    (.rmw h)
   exact ⟨m', h, hA.next hs hS hE (hA.s.holds_of_hist hS hh hA.sv) hv, hs.threads, hs.current⟩
 
 theorem casS (hA : C.Calm m w x) (succ fail : AtomicOrder) (new : BitVec 32) :
@@ -170,7 +170,7 @@ theorem casS (hA : C.Calm m w x) (succ fail : AtomicOrder) (new : BitVec 32) :
   obtain ⟨m', h, hS, hv, hs⟩ := hA.s.weakCas_newest (succ := succ) (fail := fail) (new := new)
     ht hA.cs hA.sv
   obtain ⟨hE, hh⟩ := hA.s.apart_run hA.ep (by rw [hA.cs]; exact ht) apartSE
-    (.inr (.inr (.inr (.inl ⟨0, succ, fail, w, new, none, h⟩))))
+    (.weakCas h)
   exact ⟨m', h, hA.next hs hS hE hv (hA.ep.holds_of_hist hE hh hA.ev), hs.threads, hs.current⟩
 
 /-- A futex wait at the epoch for a value it does not hold returns at once. -/
@@ -182,8 +182,11 @@ theorem waitGo (hA : C.Calm m w x) {e : BitVec 32} (hne : x ≠ e) :
   refine ⟨_, h, ?_, rfl, rfl⟩
   obtain ⟨hE, hhE⟩ := hA.ep.record_native (k := .atomicRead) rfl ht hA.cs rfl
   obtain ⟨hS, hhS⟩ := hA.s.record_apart_native (k := .atomicRead) apartES
-  exact ⟨hS, hE, hA.s.holds_of_hist hS hhS hA.sv, hA.ep.holds_of_hist hE hhE hA.ev,
-    by simp [Mem.recordAt, hA.cs], hA.wk, hA.q⟩
+  obtain ⟨hE', hhE'⟩ := hE.kernelCompare (b := C.Ep.b) (o := C.Ep.o)
+  obtain ⟨hS', hhS'⟩ := hS.kernelCompare (b := C.Ep.b) (o := C.Ep.o)
+  exact ⟨hS', hE', hA.s.holds_of_hist hS' (hhS'.trans hhS) hA.sv,
+    hA.ep.holds_of_hist hE' (hhE'.trans hhE) hA.ev,
+    by simp [Mem.futexCompare, Mem.kernelCompare, Mem.recordAt, hA.cs], hA.wk, hA.q⟩
 
 end Steps
 

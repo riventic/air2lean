@@ -191,6 +191,10 @@ def AccessKind.isWrite : AccessKind → Bool
   | .write | .atomicWrite => true
   | _ => false
 
+def AccessKind.isAtomicWrite : AccessKind → Bool
+  | .atomicWrite => true
+  | _ => false
+
 def AccessKind.isAtomic : AccessKind → Bool
   | .atomicRead | .atomicWrite => true
   | _ => false
@@ -244,6 +248,10 @@ def AtomicOrder.isRel : AtomicOrder → Bool
   | .release | .acqRel | .seqCst => true
   | _ => false
 
+def AtomicOrder.isSc : AtomicOrder → Bool
+  | .seqCst => true
+  | _ => false
+
 /-- One write to an atomic location (RC11, `ZigLean/Mem/Thread.lean`). -/
 structure Msg where
   id : Nat
@@ -256,9 +264,14 @@ structure Msg where
   relClock : VClock
   /-- For an RMW: the id of the message it read. It stays right after that message. -/
   rmwOf : Option Nat := none
-  /-- The thread of an atomic store or RMW (`none` for a plain write). Ghost: it only decides
-  the owner check of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`). -/
+  /-- The thread of an atomic store or RMW (`none` for a plain write). It decides the owner check
+  of a mutex unlock (`Thread.mutexOwnerCheck`, `ALoc.holder`) and whether a read is of another
+  thread's message (`Mem.weakRead`). -/
   writer : Option ThreadId := none
+  /-- The write was `seq_cst` (`ALoc.lastSc`). -/
+  sc : Bool := false
+  /-- The writer was off the SC order when it wrote the message (`Mem.scOff`). -/
+  dirty : Bool := false
   deriving Repr, Inhabited
 
 /-- An atomic location: its writes in modification order. -/
@@ -551,6 +564,16 @@ structure Mem where
   arbitraryNext : Nat := 0
   /-- The state of the trusted OS thread primitives (`ZigLean/Os/`). -/
   os : OsState := {}
+  /-- The threads off the SC order (premise ORD-07, `ZigLean/Mem/Thread.lean` §SC order): what
+  such a thread knows of the other threads came to it by an edge that the order of the `seq_cst`
+  operations need not respect, so no `seq_cst` floor holds for it. -/
+  scOff : Array ThreadId := #[]
+  /-- `(t, b, o)`: thread `t` compared the futex word at offset `o` of block `b` with its newest
+  value (`Thread.futexWait`), so a write of the word by another thread runs after that compare. -/
+  compared : Array (ThreadId × BlockId × Nat) := #[]
+  /-- The address ranges `(address, bytes)` that threads off the SC order freed. A thread whose new
+  block reuses one runs after that free (`Mem.reusesDirty`). -/
+  dirtyFree : Array (Nat × Nat) := #[]
   /-- The step count (`Zig.tick`): one per loop-body run and per entry into a function of a
   recursive call group (`docs/sep-full-state.md` §Step ticks). An observation of the run only: no
   native counterpart, no other primitive reads or writes it, and it never fails (SEM-05). -/
@@ -742,6 +765,67 @@ def raceCheck (m : Mem) (clock : VClock) (block : BlockId) (off len : Nat) (kind
     Option Error :=
   if m.solo then none else raceAt m.footprint clock block off len kind
 
+/-- Thread `t` is on the SC order. -/
+def Mem.onSc (m : Mem) (t : ThreadId) : Bool := !m.scOff.contains t
+
+/-- `Mem.scOff` after the current thread leaves the SC order if `b`. -/
+def Mem.scOffIf (m : Mem) (b : Bool) : Array ThreadId :=
+  if b && m.onSc m.current then m.scOff.push m.current else m.scOff
+
+/-- The current thread leaves the SC order if `b`; nothing else changes. -/
+def Mem.leaveSc (m : Mem) (b : Bool) : Mem := { m with scOff := m.scOffIf b }
+
+section
+
+variable (m : Mem) (b : Bool)
+
+@[simp] theorem Mem.leaveSc_blocks : (m.leaveSc b).blocks = m.blocks := rfl
+@[simp] theorem Mem.leaveSc_place : (m.leaveSc b).place = m.place := rfl
+@[simp] theorem Mem.leaveSc_allocs : (m.leaveSc b).allocs = m.allocs := rfl
+@[simp] theorem Mem.leaveSc_failAt : (m.leaveSc b).failAt = m.failAt := rfl
+@[simp] theorem Mem.leaveSc_allocPolicy : (m.leaveSc b).allocPolicy = m.allocPolicy := rfl
+@[simp] theorem Mem.leaveSc_current : (m.leaveSc b).current = m.current := rfl
+@[simp] theorem Mem.leaveSc_clocks : (m.leaveSc b).clocks = m.clocks := rfl
+@[simp] theorem Mem.leaveSc_threads : (m.leaveSc b).threads = m.threads := rfl
+@[simp] theorem Mem.leaveSc_footprint : (m.leaveSc b).footprint = m.footprint := rfl
+@[simp] theorem Mem.leaveSc_atomics : (m.leaveSc b).atomics = m.atomics := rfl
+@[simp] theorem Mem.leaveSc_seen : (m.leaveSc b).seen = m.seen := rfl
+@[simp] theorem Mem.leaveSc_nextMsg : (m.leaveSc b).nextMsg = m.nextMsg := rfl
+@[simp] theorem Mem.leaveSc_waiters : (m.leaveSc b).waiters = m.waiters := rfl
+@[simp] theorem Mem.leaveSc_woken : (m.leaveSc b).woken = m.woken := rfl
+@[simp] theorem Mem.leaveSc_groups : (m.leaveSc b).groups = m.groups := rfl
+@[simp] theorem Mem.leaveSc_spawnLimit : (m.leaveSc b).spawnLimit = m.spawnLimit := rfl
+@[simp] theorem Mem.leaveSc_cancels : (m.leaveSc b).cancels = m.cancels := rfl
+@[simp] theorem Mem.leaveSc_dev : (m.leaveSc b).dev = m.dev := rfl
+@[simp] theorem Mem.leaveSc_host : (m.leaveSc b).host = m.host := rfl
+@[simp] theorem Mem.leaveSc_stacks : (m.leaveSc b).stacks = m.stacks := rfl
+@[simp] theorem Mem.leaveSc_noalias : (m.leaveSc b).noalias = m.noalias := rfl
+@[simp] theorem Mem.leaveSc_arbitrary : (m.leaveSc b).arbitrary = m.arbitrary := rfl
+@[simp] theorem Mem.leaveSc_arbitraryNext : (m.leaveSc b).arbitraryNext = m.arbitraryNext := rfl
+@[simp] theorem Mem.leaveSc_os : (m.leaveSc b).os = m.os := rfl
+@[simp] theorem Mem.leaveSc_compared : (m.leaveSc b).compared = m.compared := rfl
+@[simp] theorem Mem.leaveSc_dirtyFree : (m.leaveSc b).dirtyFree = m.dirtyFree := rfl
+@[simp] theorem Mem.leaveSc_ticks : (m.leaveSc b).ticks = m.ticks := rfl
+
+end
+
+/-- `Mem.dirtyFree` after the current thread frees the `n` bytes at address `A`. -/
+def Mem.freedRange (m : Mem) (A n : Nat) : Array (Nat × Nat) :=
+  if m.onSc m.current then m.dirtyFree else m.dirtyFree.push (A, n)
+
+/-- A new block of `n` bytes at address `A` reuses bytes that a thread off the SC order freed. The
+free happens before the allocation (C11 7.22.3), as the end of a thread does before its join, so
+the allocating thread leaves the SC order with it. -/
+def Mem.reusesDirty (m : Mem) (A n : Nat) : Bool :=
+  m.dirtyFree.any fun (B, k) => decide (A < B + k) && decide (B < A + n)
+
+/-- An access of the kind `kind` to the `n` bytes at offset `o` of block `b` is an atomic write of
+bytes in which another thread compared a futex word (`Mem.compared`). The compare read an older
+value, and that edge is not in the SC order: the writer leaves it. -/
+def Mem.writesCompared (m : Mem) (b : BlockId) (o n : Nat) (kind : AccessKind) : Bool :=
+  kind.isAtomicWrite &&
+    m.compared.any fun (t, b', o') => t != m.current && b' == b && o' < o + n && o < o' + 4
+
 /-- Record one access at `block`/`off`/`len` by the current thread (`ZigLean/Mem/Thread.lean`),
 checking it against every earlier overlapping access from a concurrent thread (`racePair`, via
 `raceCheck`). Throws the race's error before recording anything. -/
@@ -752,9 +836,13 @@ def recordAccess (block : BlockId) (off len : Nat) (kind : AccessKind) : MemM Un
   match raceCheck m clock block off len kind with
   | some err => throw err
   | none =>
+    -- First, while nothing of `m` is updated: a use of `m` after the `push` would make it copy the
+    -- whole footprint, at every access.
+    let scOff := m.scOffIf (m.writesCompared block off len kind)
     set { m with
       clocks := m.clocks.set! t clock,
-      footprint := m.footprint.push { tid := t, clock, block, off, len, kind } }
+      footprint := m.footprint.push { tid := t, clock, block, off, len, kind },
+      scOff }
 
 /-- Recording an access always returns or reports a race, including in malformed memories. -/
 theorem recordAccess_run_ne_none (block : BlockId) (off len : Nat) (kind : AccessKind) :
@@ -1113,7 +1201,8 @@ def Mem.afterAlloc (m : Mem) (kind : BlockKind) (size align : Nat) : Mem :=
     blocks := m.blocks.push
       { bytes := Array.replicate size .undef, align, kind, live := true,
         addr := m.allocAddr kind size align }
-    stacks := m.stacksAfterAlloc kind size align }
+    stacks := m.stacksAfterAlloc kind size align
+    scOff := m.scOffIf (m.reusesDirty (m.allocAddr kind size align) size) }
 
 /-- A new block of `size` undefined bytes. Its id is new (`m.blocks.size`); its address is the
 placement's (`Mem.allocAddr`). The block is never placed above `Placement.addrLimit` (O-H): without
@@ -1142,6 +1231,13 @@ def Mem.freeRaces (m : Mem) (b : BlockId) (n : Nat) : Bool :=
     !VClock.le e.clock c && !VClock.le (m.clocks[e.tid]!) c &&
     !(m.threads[e.tid]?.any fun r => r.spawner == m.current && r.joined && !r.released)
 
+/-- The memory after `free` of block `b` (`blk`): the block is dead, and its addresses are in
+`Mem.dirtyFree` if the current thread is off the SC order. -/
+@[reducible] def Mem.afterFree (m : Mem) (b : BlockId) (blk : Block) : Mem :=
+  { m with
+    blocks := m.blocks.set! b { blk with live := false }
+    dirtyFree := m.freedRange blk.addr blk.bytes.size }
+
 /-- Free the block that `p` points to the start of. A dead block, an inner pointer or a `const`
 global (read-only static storage, which native code cannot free) throws `.illegal`; so does an
 end of the block that races with an access by another thread (`Mem.freeRaces`). It records
@@ -1156,7 +1252,7 @@ def free (p : Ptr) : MemM Unit := do
     | some blk =>
       if blk.live ∧ p.off = 0 ∧ blk.kind ≠ .constGlobal then
         if m.freeRaces b blk.bytes.size then throw .illegal
-        else set { m with blocks := m.blocks.set! b { blk with live := false } }
+        else set (m.afterFree b blk)
       else throw .illegal
     | none => throw .illegal
 

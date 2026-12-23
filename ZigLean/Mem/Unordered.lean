@@ -60,7 +60,9 @@ observation, no synchronization. -/
 def atomicLoadUnorderedAt {n : Nat} (c : Nat) (align : Nat) (p : Ptr) : MemM (BitVec n) := do
   let (li, opts) ← unorderedPrep (intSize n) align p
   let some pos := opts[c]? | throw .illegal
-  intOfBytes n ((← get).atomics[li]!.msgs[pos]!.bytes)
+  let msg := (← get).atomics[li]!.msgs[pos]!
+  leaveScIf ((← get).weakRead .relaxed msg)
+  intOfBytes n msg.bytes
 
 /-- `atomic_load .unordered` of an enum, a `bool` or a packed struct with `n` bits
 (`atomicLoadAs`). -/
@@ -72,7 +74,9 @@ def atomicLoadUnorderedAsAt (α : Type) {n : Nat} [Packed α n] (c : Nat) (align
 def atomicLoadUnorderedEncAt (α : Type) [Enc α] (c : Nat) (align : Nat) (p : Ptr) : MemM α := do
   let (li, opts) ← unorderedPrep 8 align p
   let some pos := opts[c]? | throw .illegal
-  Enc.decode ((← get).atomics[li]!.msgs[pos]!.bytes)
+  let msg := (← get).atomics[li]!.msgs[pos]!
+  leaveScIf ((← get).weakRead .relaxed msg)
+  Enc.decode msg.bytes
 
 /-- The places (the index of the new message) that an `unordered` store can take, the end first:
 `writeSlots` from the happens-before floor alone. -/
@@ -102,7 +106,7 @@ def storeUnorderedAt (c size align : Nat) (p : Ptr) (bytes : Array Byte) : MemM 
   let m ← get
   insertMsg li slot
     { id := m.nextMsg, bytes, clock := m.clocks[m.current]!, relClock := #[],
-      writer := some m.current }
+      writer := some m.current, dirty := !m.onSc m.current }
 
 /-- `atomic_store_unordered` of an `n`-bit integer (the message bytes of `atomicStoreAt`). -/
 def atomicStoreUnorderedAt {n : Nat} (c : Nat) (align : Nat) (p : Ptr) (v : BitVec n) : MemM Unit :=

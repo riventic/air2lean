@@ -208,7 +208,11 @@ inductive WaitResult where
 
 /-- The kernel's compare of a futex word: an atomic read of the newest message of the `u32` at
 `p` (module doc). -/
-def futexWord (p : Ptr) : MemM (BitVec 32) := atomicLoadAt 0 .relaxed 4 p
+def futexWord (p : Ptr) : MemM (BitVec 32) := do
+  let v ← atomicLoadAt 0 .relaxed 4 p
+  let (b, _, o) ← (← get).access p 4 4
+  modify (·.kernelCompare b o)
+  pure v
 
 /-- The options of a wait at `p` for `e`: one (`mismatch`, or the read throws) unless the word is
 `e`; then sleep and `EINTR`, and `ETIMEDOUT` if `timed`. -/
@@ -222,7 +226,7 @@ was one. -/
 def takeInterrupt : MemM Bool := do
   let m ← get
   if m.os.interrupts.contains m.current then
-    set { m with os := { m.os with interrupts := m.os.interrupts.erase m.current } }
+    set { m with scOff := m.scOffIf true, os := { m.os with interrupts := m.os.interrupts.erase m.current } }
     pure true
   else pure false
 
@@ -289,7 +293,9 @@ def wakeCountAt (p : Ptr) (shared : Bool) (n : Option Nat) (m : Mem) : Nat :=
 
 /-- The threads `ts` leave the queue and go on at their next turn. -/
 def wakeThreads (ts : List ThreadId) : MemM Unit := modify fun m =>
-  { m with waiters := m.waiters.filter (fun w => !ts.contains w.1), woken := m.woken ++ ts.toArray }
+  { m with
+    scOff := m.scOffIf (!ts.isEmpty),
+    waiters := m.waiters.filter (fun w => !ts.contains w.1), woken := m.woken ++ ts.toArray }
 
 /-- Wake option `c` of up to `n` waiters at the key `k`: the number woken, or `none` (nobody
 woken) past the last option. -/

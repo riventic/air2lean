@@ -71,6 +71,11 @@ def _root_.Zig.Mem.threadAlive (m : Mem) (t : ThreadId) : Bool :=
   | some r => t == 0 || !r.joined || m.os.detached.contains t
   | none => false
 
+/-- The caller asks the kernel which threads are alive. No edge of the C11 model orders the answer
+with the spawn, exit or join that it saw or that comes after it, so every thread leaves the SC
+order (`Mem.scOff`, ORD-07). -/
+def observeThreads : MemM Unit := modify fun m => { m with scOff := Array.range m.threads.size }
+
 /-- A signal to thread `t` (OSG-01): it wakes if it sleeps at a futex; the interrupt is pending
 until its next futex wait or sleep delivers it. -/
 def interrupt (t : ThreadId) : MemM Unit := modify fun m =>
@@ -209,8 +214,9 @@ def SIG_IO : BitVec 32 := 29
 `-ESRCH` if no live thread of the process has the id. -/
 def tgkill (env : Env) (tgid tid : BitVec 32) (sig : BitVec 32) : MemM (BitVec 64) := do
   if sig ≠ SIG_IO then throw .unspecified
-  let m ← get
   if tgid ≠ env.pid then return negErrno E.SRCH
+  observeThreads
+  let m ← get
   match (List.range m.threads.size).find? (fun t => env.tid t == tid && m.threadAlive t) with
   | none => return negErrno E.SRCH
   | some t =>
@@ -311,6 +317,7 @@ def pthread_self : MemM ThreadId := do pure (← get).current
 the caller), `ESRCH` for a thread that is not alive. -/
 def pthread_threadid_np (env : Env) (thread : Option ThreadId) (thread_id : Ptr) :
     MemM (BitVec 32) := do
+  if thread.isSome then observeThreads
   let m ← get
   let t := thread.getD m.current
   if !m.threadAlive t then return BitVec.ofNat 32 E.SRCH
@@ -324,6 +331,7 @@ def SIG_IO : BitVec 32 := 23
 for a thread that is not alive. -/
 def pthread_kill (thread : ThreadId) (sig : BitVec 32) : MemM (BitVec 32) := do
   if sig ≠ SIG_IO then throw .unspecified
+  observeThreads
   if !(← get).threadAlive thread then return BitVec.ofNat 32 E.SRCH
   interrupt thread
   return 0

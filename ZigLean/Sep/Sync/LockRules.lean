@@ -738,11 +738,12 @@ by a thread in the lock's code keeps the protocol's invariant. -/
 theorem Fits.osState (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} {t : ThreadId}
     (hi : P.inv G m) (hok : ok (G t)) (hng : L.ph (G t) ≠ .gone) (hna : L.ph (G t) ≠ .away)
     (hz : L.ph (G t) ≠ .holdsAway) (hen : L.ph (G t) = .out → K.enter (K.pl.ph (G t)))
-    (o : OsState) (hclock : o.clockReads = m.os.clockReads) : P.inv G { m with os := o } := by
+    (b : Bool) (o : OsState) (hclock : o.clockReads = m.os.clockReads) :
+    P.inv G { m.leaveSc b with os := o } := by
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi
-  have hst : L.Step t m { m with os := o } :=
-    Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState hclock)
-  exact hP.stay hiL hU hok hng hna hz hen hst (hiL.lstay hst (hiL.w.osState o))
+  have hst : L.Step t m { m.leaveSc b with os := o } :=
+    Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState (m := m.leaveSc b) hclock)
+  exact hP.stay hiL hU hok hng hna hz hen hst (hiL.lstay hst (hiL.w.osState b o))
 
 /-- `takeInterrupt` keeps the protocol's invariant. -/
 theorem Fits.takeInterrupt (hP : L.Fits K P U ok) {G : ThreadId → γ} {m m' : Mem} {t : ThreadId}
@@ -750,8 +751,8 @@ theorem Fits.takeInterrupt (hP : L.Fits K P U ok) {G : ThreadId → γ} {m m' : 
     (hna : L.ph (G t) ≠ .away) (hz : L.ph (G t) ≠ .holdsAway)
     (hen : L.ph (G t) = .out → K.enter (K.pl.ph (G t)))
     (h : (Os.takeInterrupt.run m).run = some (.ok (b, m'))) : P.inv G m' := by
-  obtain ⟨o, rfl, hclock⟩ := Os.takeInterrupt_os h
-  exact hP.osState hi hok hng hna hz hen o hclock
+  obtain ⟨b, o, rfl, hclock⟩ := Os.takeInterrupt_os h
+  exact hP.osState hi hok hng hna hz hen b o hclock
 
 /-- **The untimed OS futex wait for `c` at the lock's word** (`Os.futexWait`, OSF-01), by thread
 `t` at `spin` (`g`): it goes on at `spin` with a result other than `timedOut`. The thread stays at
@@ -787,10 +788,22 @@ theorem wp_osWait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {e : BitVec 32}
   obtain ⟨rX, hiL, hU, -⟩ := hP.curT t hi₁ ht
   have hU' := hP.curU t hU ht
   have hpl : L.pl G₁ t ≠ .gone := hng₁
-  refine ⟨fun er he => absurd he (hiL.w.load_noErr (c := 0) (ord := .relaxed) hc1 ht hpl
-      ((Nat.eq_zero_or_pos _).symm.imp_right (⟨·, rfl⟩)) er),
+  refine ⟨fun er he => absurd he (Os.futexWord_noErr
+      (hiL.w.load_noErr (c := 0) (ord := .relaxed) hc1 ht hpl
+        ((Nat.eq_zero_or_pos _).symm.imp_right (⟨·, rfl⟩)))
+      (fun v M hr => by
+        obtain ⟨-, -, hl⟩ := hiL.w.load rfl ht rfl hr
+        obtain ⟨blk, -, -, -, ha, -⟩ := hl.blk.access
+        exact ⟨_, ha⟩) er),
     fun _ => .inr hcost, fun v m₂ hr => ?_⟩
-  obtain ⟨hst, hcu, hl⟩ := hiL.w.load rfl ht rfl hr
+  obtain ⟨M, b, blk, o, hld, -, hm₂⟩ := Os.futexWord_ok hr
+  obtain ⟨hst, hcu, hl⟩ := hiL.w.load rfl ht rfl hld
+  have hst := hst.trans
+    (Step.same (m' := M.kernelCompare b o) rfl rfl rfl rfl rfl rfl rfl) (.inr rfl)
+  have hl := hl.sc (M.scOffIf true) (M.compared.push (M.current, b, o))
+  change (M.kernelCompare b o).current = t at hcu
+  change L.WInv _ (M.kernelCompare b o) at hl
+  rw [← hm₂] at hst hcu hl
   have hi₂ : P.inv (upd G₁ t g) m₂ := by
     rw [← hg₁, upd_same]
     exact hP.stay hiL hU' hok₁ hng₁ (by rw [hg₁]; exact hna) (by rw [hg₁]; exact hz)
@@ -808,13 +821,13 @@ theorem wp_osWait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {e : BitVec 32}
   have hend : ∀ m₄, m₄.current = t → P.inv (upd G₂ t g) m₄ →
       Q (if m₄.os.interrupts.contains m₄.current then .interrupted else .woken) G₂
         (if m₄.os.interrupts.contains m₄.current then
-          { m₄ with os := { m₄.os with interrupts := m₄.os.interrupts.erase m₄.current } }
+          { m₄.leaveSc true with os := { m₄.os with interrupts := m₄.os.interrupts.erase m₄.current } }
           else m₄) k' := fun m₄ hc₄ hi₄ => by
     have hok' : ok (upd G₂ t g t) := by rw [upd_self]; exact hok
     have hng' : L.ph (upd G₂ t g t) ≠ .gone := by rw [upd_self]; exact hng
     split
     · exact h k' (by omega) _ G₂ _ hc₄ (by decide)
-        (hP.osState hi₄ hok' hng' (by rw [upd_self]; exact hna) (by rw [upd_self]; exact hz) hen _ rfl)
+        (hP.osState hi₄ hok' hng' (by rw [upd_self]; exact hna) (by rw [upd_self]; exact hz) hen _ _ rfl)
     · exact h k' (by omega) _ G₂ _ hc₄ (by decide) hi₄
   refine ⟨fun _ => hP.live hiL₃ hU₃ (by rw [hg₂]; exact hgw), fun hq => ⟨fun _ => hwo,
     fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩

@@ -232,7 +232,8 @@ theorem stateAt_one (o : Nat → Nat) (n : Nat) :
       current := 0
       clocks := ((({} : Mem).clocks.set! 0 (VClock.bump ((({} : Mem).clocks)[0]!) 0)).push
         (VClock.bump ((({} : Mem).clocks)[0]!) 0))
-      threads := ({} : Mem).threads.push { spawner := 0, joined := false, gated := false } },
+      threads := ({} : Mem).threads.push { spawner := 0, joined := false, gated := false }
+      scOff := if ({} : Mem).onSc 0 then #[] else #[1] },
     #[1], ?_⟩
   have hr : (spinStart (n + 1)).ready = #[0] := rfl
   simp only [stateAt, next, nextWith, hr]

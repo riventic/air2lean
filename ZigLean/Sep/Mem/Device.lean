@@ -45,15 +45,15 @@ open FAssn
 attribute [fsym_atom] devOwn
 
 /-- **A device step**: a command that, in every memory with the device state `D`, returns `v` and
-changes the device state to `D'` and nothing else, takes `devOwn D` to `devOwn D'`. -/
+changes the device state to `D'` and nothing else (but who is on the SC order), takes `devOwn D` to `devOwn D'`. -/
 theorem FTotalTriple.devStep {α : Type} {c : MemM α} {D D' : DevState} {v : α}
-    (h : ∀ m : Mem, m.dev = D → c.run m = pure (v, { m with dev := D' })) :
+    (h : ∀ m : Mem, m.dev = D → c.run m = pure (v, (m.putEnv .dev D').leaveSc true)) :
     FTotalTriple (devOwn D) c (fun x => ⟪x = v⟫ ⋆ devOwn D') :=
   FTotalTriple.of_run fun m r rF hh hp hs => by
     have hd : m.dev = D := hh.env (sep_emp.mpr hp)
     obtain ⟨r₂, he, rfl⟩ := envOwn_sep_elim (sep_emp.mpr hp)
-    exact ⟨v, _, _, h m hd, hh.putEnv (k := .dev) D',
-      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro he)⟩, hs.putEnv .dev D'⟩
+    exact ⟨v, _, _, h m hd, (hh.putEnv (k := .dev) D').leaveSc true,
+      sep_lift.mpr ⟨rfl, sep_emp.mp (envOwn_sep_intro he)⟩, (hs.putEnv .dev D').leaveSc true⟩
 
 /-- **A volatile load of a declared register**: one `read` event with the oracle's answer `v`
 (`ho`: the environment's answer to this read after the trace so far, premise DEV-01). -/

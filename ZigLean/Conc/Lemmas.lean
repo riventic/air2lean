@@ -482,7 +482,7 @@ theorem alloc_ok {m m' : Mem} {kind : BlockKind} {size align : Nat} {q : Ptr}
 theorem free_ok {m m' : Mem} {p : Ptr} {x : Unit}
     (h : ((free p).run m).run = some (.ok (x, m'))) :
     ∃ b blk, p.block = some b ∧ m.blocks[b]? = some blk ∧
-      m' = { m with blocks := m.blocks.set! b { blk with live := false } } := by
+      m' = m.afterFree b blk := by
   unfold free at h
   obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -868,11 +868,12 @@ def rmwMsg {n : Nat} (m : Mem) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) :
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := padTo (intSize n) (intBytes new), clock := cl,
     relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-    writer := some m.current }
+    writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
 
 /-- `rmwWrite li pos ord rd new` on `m`. -/
 def rmwM {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) : Mem :=
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   observeM (insertM m₂ li (pos + 1) (rmwMsg m₂ ord rd new)) li m₂.nextMsg
 
 /-- The message that an RMW of the bytes `bs` writes (`rmwWriteOf`). -/
@@ -880,11 +881,12 @@ def rmwMsgB (m : Mem) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Msg :=
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := bs, clock := cl,
     relClock := (if ord.isRel then VClock.merge rd.relClock cl else rd.relClock), rmwOf := some rd.id,
-    writer := some m.current }
+    writer := some m.current, sc := ord.isSc, dirty := !m.onSc m.current }
 
 /-- `rmwWriteOf li pos ord rd bs` on `m`. -/
 def rmwMB (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : Msg) (bs : Array Byte) : Mem :=
-  let m₂ := if ord.isAcq then acqM m rd.relClock else m
+  let m₁ := m.leaveSc (m.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₁ rd.relClock else m₁
   observeM (insertM m₂ li (pos + 1) (rmwMsgB m₂ ord rd bs)) li m₂.nextMsg
 
 theorem rmwMsg_eq_B {n : Nat} (m : Mem) (ord : AtomicOrder) (rd : Msg) (new : BitVec n) :
@@ -896,7 +898,7 @@ theorem rmwM_eq_B {n : Nat} (m : Mem) (li pos : Nat) (ord : AtomicOrder) (rd : M
 
 /-- An atomic read of message `msg` of location `li` on `m` (`atomicLoadAt` after `loadPrep`). -/
 def loadM (m : Mem) (li : Nat) (ord : AtomicOrder) (msg : Msg) : Mem :=
-  let m₂ := observeM m li msg.id
+  let m₂ := (observeM m li msg.id).leaveSc (m.weakRead ord msg)
   if ord.isAcq then acqM m₂ msg.relClock else m₂
 
 theorem insertIdxIfInBounds_size_self {α : Type} (xs : Array α) (v : α) :
@@ -926,6 +928,16 @@ theorem modify_ok {f : Mem → Mem} {m m' : Mem} {x : PUnit}
     ExceptT.pure, ExceptT.mk, ExceptT.run] at h
   exact h.symm
 
+/-- A step that leaves the SC order if `g` of the memory, then `k`: `k` runs from the memory that
+left it. -/
+theorem MemM.leaveScIf_run {β : Type} {g : Mem → Bool} {k : MemM β} {m : Mem} :
+    (do leaveScIf (g (← get)); k : MemM β).run m = k.run (m.leaveSc (g m)) := rfl
+
+/-- A read of a message, then `k`: `k` runs from the memory after the read. -/
+theorem MemM.readMsg_run {β : Type} {li : Nat} {ord : AtomicOrder} {rd : Msg} {k : MemM β}
+    {m : Mem} : (do readMsg li ord rd; k : MemM β).run m = k.run (loadM m li ord rd) := by
+  unfold loadM; cases h : ord.isAcq <;> simp only [readMsg, h] <;> rfl
+
 theorem loadPrep_ok {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw : Bool}
     {m m' : Mem} {li : Nat} {opts : Array Nat}
     (h : ((loadPrep n ord align p rmw).run m).run = some (.ok ((li, opts), m'))) :
@@ -935,7 +947,7 @@ theorem loadPrep_ok {n : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} {rmw :
       ((locIdx b o (intSize n)).run
         (m.recordAt b o (intSize n) (if rmw then .atomicWrite else .atomicRead))).run =
         some (.ok (li, m')) ∧
-      opts = readOpts m' li rmw := by
+      opts = loadOpts m' li ord rmw := by
   unfold loadPrep at h
   cases rmw <;> simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢ <;>
   · obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
@@ -962,6 +974,7 @@ theorem rmwWriteOf_ok {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array 
     m' = rmwMB m li pos ord rd bs := by
   unfold rmwWriteOf at h
   unfold rmwMB
+  rw [MemM.leaveScIf_run] at h
   cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h ⊢
   · obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -992,7 +1005,7 @@ theorem atomicRmwAt_ok {n c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrd
       NoRace m b o (intSize n) .atomicWrite ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicWrite)).run =
         some (.ok (li, m₁)) ∧
-      (readOpts m₁ li true)[c]? = some pos ∧
+      (loadOpts m₁ li ord true)[c]? = some pos ∧
       (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok old) ∧
       m' = rmwM m₁ li pos ord ((m₁.atomics[li]!).msgs[pos]!) (op.apply signed old v) := by
   unfold atomicRmwAt at h
@@ -1018,7 +1031,7 @@ theorem atomicLoadAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} 
       NoRace m b o (intSize n) .atomicRead ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicRead)).run =
         some (.ok (li, m₁)) ∧
-      (readOpts m₁ li false)[c]? = some pos ∧
+      (loadOpts m₁ li ord false)[c]? = some pos ∧
       (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok v) ∧
       m' = loadM m₁ li ord ((m₁.atomics[li]!).msgs[pos]!) := by
   unfold atomicLoadAt at h
@@ -1032,28 +1045,18 @@ theorem atomicLoadAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr} 
     refine ⟨pos, ha, hnr, hl, hpos, ?_⟩
     obtain ⟨a₂, m₂, hg, h₂⟩ := MemM.bind_ok h₁
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    obtain ⟨_, m₃, ho, h₃⟩ := MemM.bind_ok h₂
-    have := modify_ok ho
-    subst this
-    unfold loadM
-    cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₃ ⊢
-    · obtain ⟨hd, rfl⟩ := MemM.lift_ok h₃
-      exact ⟨hd, rfl⟩
-    · obtain ⟨_, m₄, hc, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok hc
-      subst this
-      obtain ⟨hd, rfl⟩ := MemM.lift_ok h₄
-      exact ⟨hd, rfl⟩
+    rw [MemM.readMsg_run] at h₂
+    obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
+    exact ⟨hd, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 
 /-- The options of a `cmpxchg` (`casPrep`): the messages that a read can read, without one that
-has the value `expected` and an RMW after it. -/
-def casOpts {n : Nat} (m : Mem) (li : Nat) (expected : BitVec n) : Array Nat :=
-  (readOpts m li false).filter fun pos =>
-    !((m.atomics[li]!).hasRmwAfter pos && match (intOfBytes n (m.atomics[li]!).msgs[pos]!.bytes).run with
-      | some (.ok v) => v == expected
-      | _ => false)
+has the value `expected` and an RMW after it, within the read floor of the order that the read has
+(the success order for the value `expected`). -/
+def casOpts {n : Nat} (m : Mem) (li : Nat) (succ fail : AtomicOrder) (expected : BitVec n) :
+    Array Nat :=
+  casStrongOpts m li succ fail expected (readOpts m li false)
 
 theorem casReadPrep_ok {n align : Nat} {p : Ptr} {m m' : Mem} {li : Nat}
     {opts : Array Nat}
@@ -1079,14 +1082,14 @@ theorem casReadPrep_ok {n align : Nat} {p : Ptr} {m m' : Mem} {li : Nat}
   obtain ⟨rfl, rfl⟩ := he
   exact ⟨b, blk, o, ha, hnr, hl, rfl⟩
 
-theorem casPrep_ok {n align : Nat} {p : Ptr} {expected : BitVec n} {m m' : Mem} {li : Nat}
+theorem casPrep_ok {n align : Nat} {succ fail : AtomicOrder} {p : Ptr} {expected : BitVec n} {m m' : Mem} {li : Nat}
     {opts : Array Nat}
-    (h : ((casPrep n align p expected).run m).run = some (.ok ((li, opts), m'))) :
+    (h : ((casPrep n succ fail align p expected).run m).run = some (.ok ((li, opts), m'))) :
     ∃ b blk o, m.accessW p (intSize n) align = pure (b, blk, o) ∧
       NoRace m b o (intSize n) .atomicRead ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicRead)).run =
         some (.ok (li, m')) ∧
-      opts = casOpts m' li expected := by
+      opts = casOpts m' li succ fail expected := by
   unfold casPrep at h
   obtain ⟨⟨li₁, readable⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := casReadPrep_ok hp
@@ -1166,7 +1169,7 @@ theorem cmpxchgAt_ok {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Pt
       NoRace m b o (intSize n) .atomicRead ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicRead)).run =
         some (.ok (li, m₁)) ∧
-      (casOpts m₁ li expected)[c]? = some pos ∧
+      (casOpts m₁ li succ fail expected)[c]? = some pos ∧
       (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok old) ∧
       ((old = expected ∧ r = none ∧ NoRace m₁ b o (intSize n) .atomicWrite ∧
           m' = rmwM (m₁.recordAt b o (intSize n) .atomicWrite) li pos succ
@@ -1192,19 +1195,9 @@ theorem cmpxchgAt_ok {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Pt
       obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₅
       exact .inl ⟨he, rfl, hnw, rmwWrite_ok hw⟩
     · rename_i he
-      obtain ⟨_, m₄, ho, h₄⟩ := MemM.bind_ok h₃
-      have := modify_ok ho
-      subst this
-      refine .inr ⟨he, ?_⟩
-      unfold loadM
-      cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h₄ ⊢
-      · obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
-        exact ⟨rfl, rfl⟩
-      · obtain ⟨_, m₅, hc, h₅⟩ := MemM.bind_ok h₄
-        have := modify_ok hc
-        subst this
-        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₅
-        exact ⟨rfl, rfl⟩
+      rw [MemM.readMsg_run] at h₃
+      obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₃
+      exact .inr ⟨he, rfl, rfl⟩
   · exact (MemM.throw_ok h₁).elim
 
 /-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) that read message `pos` of location `li`:
@@ -1216,13 +1209,13 @@ theorem unfairTryAt_ok {c : Nat} {p : Ptr} {r : Bool} {m m' : Mem}
       NoRace m b o (intSize 32) .atomicRead ∧
       ((locIdx b o (intSize 32)).run (m.recordAt b o (intSize 32) .atomicRead)).run =
         some (.ok (li, m₁)) ∧
-      (casOpts m₁ li (0 : BitVec 32))[c]? = some pos ∧
+      (casOpts m₁ li .acquire .relaxed (0 : BitVec 32))[c]? = some pos ∧
       ((word0 ((m₁.atomics[li]!).msgs[pos]!).bytes = true ∧ r = true ∧
           NoRace m₁ b o (intSize 32) .atomicWrite ∧
           m' = rmwMB (m₁.recordAt b o (intSize 32) .atomicWrite) li pos .acquire
             ((m₁.atomics[li]!).msgs[pos]!) unfairHeld) ∨
        (((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld ∧ r = false ∧
-          m' = observeM m₁ li ((m₁.atomics[li]!).msgs[pos]!).id)) := by
+          m' = loadM m₁ li .relaxed ((m₁.atomics[li]!).msgs[pos]!))) := by
   unfold Thread.unfairTryAt at h
   obtain ⟨⟨li, opts⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := casPrep_ok hp
@@ -1242,10 +1235,8 @@ theorem unfairTryAt_ok {c : Nat} {p : Ptr} {r : Bool} {m m' : Mem}
       exact .inl ⟨he, rfl, hnw, rmwWriteOf_ok hw⟩
     · split at h₂
       · rename_i he
-        obtain ⟨_, m₄, ho, h₄⟩ := MemM.bind_ok h₂
-        have := modify_ok ho
-        subst this
-        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₄
+        rw [MemM.readMsg_run] at h₂
+        obtain ⟨rfl, rfl⟩ := MemM.pure_ok h₂
         exact .inr ⟨by simpa using he, rfl, rfl⟩
       · exact (MemM.throw_ok h₂).elim
   · exact (MemM.throw_ok h₁).elim
@@ -1258,7 +1249,7 @@ theorem unfairReleaseAt_ok {c : Nat} {p : Ptr} {m m' : Mem} {x : Unit}
       NoRace m b o (intSize 32) .atomicWrite ∧
       ((locIdx b o (intSize 32)).run (m.recordAt b o (intSize 32) .atomicWrite)).run =
         some (.ok (li, m₁)) ∧
-      (readOpts m₁ li true)[c]? = some pos ∧
+      (loadOpts m₁ li .release true)[c]? = some pos ∧
       ((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld ∧
       m' = rmwM m₁ li pos .release ((m₁.atomics[li]!).msgs[pos]!) (0 : BitVec 32) := by
   unfold Thread.unfairReleaseAt at h
@@ -1287,33 +1278,121 @@ theorem readOpts_lt {m : Mem} {li : Nat} {rmw : Bool} {c pos : Nat}
   obtain ⟨⟨k, hk, rfl⟩, -⟩ := hm
   omega
 
+/-! ### The SC floors
+
+A floor filters the options (`loadOpts`, `storeSlots`): every option is one without the floor, at
+some index, and the newest one always stays. -/
+
+theorem mem_filter_getElem? {α : Type} {P : α → Bool} {xs : Array α} {c : Nat} {x : α}
+    (h : (xs.filter P)[c]? = some x) : ∃ j : Nat, xs[j]? = some x :=
+  Array.mem_iff_getElem?.mp (Array.mem_filter.mp (Array.mem_of_getElem? h)).1
+
+theorem filter_zero {α : Type} {P : α → Bool} {xs : Array α} {x : α} (h : xs[0]? = some x)
+    (hx : P x = true) : (xs.filter P)[0]? = some x := by
+  rw [← Array.getElem?_toList] at h ⊢
+  rw [Array.toList_filter]
+  cases hl : xs.toList with
+  | nil => rw [hl] at h; cases h
+  | cons y ys =>
+    rw [hl] at h
+    simp only [List.getElem?_cons_zero, Option.some.injEq] at h
+    subst h
+    simp [List.filter_cons, hx]
+
+/-- The newest `seq_cst` message is a message of the location. -/
+theorem _root_.Zig.ALoc.lastSc_lt {l : ALoc} {s : Nat} (h : l.lastSc = some s) :
+    s < l.msgs.size := by
+  have aux : ∀ (xs : List (Msg × Nat)) (a : Option Nat),
+      xs.foldl (fun a (x, i) => if x.sc then some i else a) a = some s →
+        a = some s ∨ ∃ x, (x, s) ∈ xs := by
+    intro xs
+    induction xs with
+    | nil => exact fun a h => .inl h
+    | cons y ys ih =>
+      intro a h
+      rcases ih _ h with h | ⟨x, hx⟩
+      · dsimp only at h
+        split at h
+        · cases h; exact .inr ⟨y.1, List.mem_cons_self⟩
+        · exact .inl h
+      · exact .inr ⟨x, List.mem_cons_of_mem _ hx⟩
+  unfold ALoc.lastSc at h
+  rw [← Array.foldl_toList] at h
+  rcases aux _ _ h with h | ⟨x, hx⟩
+  · cases h
+  · rw [Array.mem_toList_iff, Array.mem_zipIdx_iff_getElem?] at hx
+    exact (Array.getElem?_eq_some_iff.mp hx).1
+
+/-- The newest message is within every read floor. -/
+theorem scReadOk_newest {m : Mem} {li : Nat} {ord : AtomicOrder} :
+    m.scReadOk li ord ((m.atomics[li]!).msgs.size - 1) = true := by
+  unfold Mem.scReadOk
+  cases hs : (m.atomics[li]!).lastSc with
+  | none => simp [hs]
+  | some s =>
+    have := ALoc.lastSc_lt hs
+    simp [hs, show s ≤ (m.atomics[li]!).msgs.size - 1 by omega]
+
+/-- The end is within every write floor. -/
+theorem scSlotOk_end {m : Mem} {li : Nat} {ord : AtomicOrder} :
+    m.scSlotOk li ord (m.atomics[li]!).msgs.size = true := by
+  unfold Mem.scSlotOk
+  cases hs : (m.atomics[li]!).lastSc with
+  | none => simp [hs]
+  | some s => simp [hs, ALoc.lastSc_lt hs]
+
+theorem loadOpts_read {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool} {c pos : Nat}
+    (h : (loadOpts m li ord rmw)[c]? = some pos) : ∃ j : Nat, (readOpts m li rmw)[j]? = some pos :=
+  mem_filter_getElem? h
+
+theorem loadOpts_lt {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool} {c pos : Nat}
+    (h : (loadOpts m li ord rmw)[c]? = some pos) : pos < (m.atomics[li]!).msgs.size :=
+  let ⟨_, hj⟩ := loadOpts_read h
+  readOpts_lt hj
+
+theorem loadOpts_size_le {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool} :
+    (loadOpts m li ord rmw).size ≤ (readOpts m li rmw).size := Array.size_filter_le
+
+theorem loadOpts_chain {m : Mem} {li : Nat} {ord : AtomicOrder}
+    (h0 : 0 < (m.atomics[li]!).msgs.size) (hc : (m.atomics[li]!).Chain) :
+    loadOpts m li ord true = #[(m.atomics[li]!).msgs.size - 1] := by
+  unfold loadOpts
+  rw [readOpts_chain h0 hc]
+  simp [scReadOk_newest]
+
+theorem storeSlots_write {m : Mem} {li : Nat} {ord : AtomicOrder} {c s : Nat}
+    (h : (storeSlots m li ord)[c]? = some s) : ∃ j : Nat, (writeSlots m li)[j]? = some s :=
+  mem_filter_getElem? h
+
+theorem storeSlots_size_le {m : Mem} {li : Nat} {ord : AtomicOrder} :
+    (storeSlots m li ord).size ≤ (writeSlots m li).size := Array.size_filter_le
+
 /-- An RMW at a chain reads the newest message. -/
-theorem rmw_chain_pos {m : Mem} {li c pos : Nat} (h0 : 0 < (m.atomics[li]!).msgs.size)
-    (hc : (m.atomics[li]!).Chain) (h : (readOpts m li true)[c]? = some pos) :
+theorem rmw_chain_pos {m : Mem} {li c pos : Nat} {ord : AtomicOrder} (h0 : 0 < (m.atomics[li]!).msgs.size)
+    (hc : (m.atomics[li]!).Chain) (h : (loadOpts m li ord true)[c]? = some pos) :
     pos = (m.atomics[li]!).msgs.size - 1 := by
-  rw [readOpts_chain h0 hc] at h
+  rw [loadOpts_chain h0 hc] at h
   cases c with
   | zero => simp at h; exact h.symm
   | succ c => simp at h
 
 /-- A `cmpxchg` option is a message; one with the value `expected` has no RMW after it. -/
-theorem casOpts_pos {n : Nat} {m : Mem} {li : Nat} {e : BitVec n} {c pos : Nat}
-    (h : (casOpts m li e)[c]? = some pos) :
+theorem casOpts_pos {n : Nat} {m : Mem} {li : Nat} {succ fail : AtomicOrder} {e : BitVec n} {c pos : Nat}
+    (h : (casOpts m li succ fail e)[c]? = some pos) :
     pos < (m.atomics[li]!).msgs.size ∧
       ((intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok e) →
         (m.atomics[li]!).hasRmwAfter pos = false) := by
   have hm := Array.mem_of_getElem? h
-  unfold casOpts at hm
-  rw [Array.mem_filter] at hm
-  obtain ⟨hr, hf⟩ := hm
+  unfold casOpts casStrongOpts at hm
+  rw [Array.mem_filter, Bool.and_eq_true] at hm
+  obtain ⟨hr, hf, -⟩ := hm
   obtain ⟨i, hi⟩ := Array.mem_iff_getElem?.mp hr
   refine ⟨readOpts_lt hi, fun hv => ?_⟩
-  rw [hv] at hf
-  simpa using hf
+  simpa [casMsgEq, hv] using hf
 
 /-- At a chain, a `cmpxchg` that reads the value `expected` reads the newest message. -/
-theorem cas_chain_pos {n : Nat} {m : Mem} {li : Nat} {e : BitVec n} {c pos : Nat}
-    (hc : (m.atomics[li]!).Chain) (h : (casOpts m li e)[c]? = some pos)
+theorem cas_chain_pos {n : Nat} {m : Mem} {li : Nat} {succ fail : AtomicOrder} {e : BitVec n} {c pos : Nat}
+    (hc : (m.atomics[li]!).Chain) (h : (casOpts m li succ fail e)[c]? = some pos)
     (hv : (intOfBytes n ((m.atomics[li]!).msgs[pos]!).bytes).run = some (.ok e)) :
     pos = (m.atomics[li]!).msgs.size - 1 := by
   obtain ⟨hlt, hr⟩ := casOpts_pos h
@@ -1328,7 +1407,8 @@ theorem cas_chain_pos {n : Nat} {m : Mem} {li : Nat} {e : BitVec n} {c pos : Nat
 def storeMsg {n : Nat} (m : Mem) (ord : AtomicOrder) (v : BitVec n) : Msg :=
   let cl := m.clocks[m.current]!
   { id := m.nextMsg, bytes := padTo (intSize n) (intBytes v), clock := cl,
-    relClock := if ord.isRel then cl else #[], writer := some m.current }
+    relClock := if ord.isRel then cl else #[], writer := some m.current, sc := ord.isSc,
+    dirty := !m.onSc m.current }
 
 /-- `atomicStoreAt` at place `slot` of location `li` on `m` (after `storePrep`). -/
 def storeM {n : Nat} (m : Mem) (li slot : Nat) (ord : AtomicOrder) (v : BitVec n) : Mem :=
@@ -1341,7 +1421,7 @@ theorem storePrep_ok {n align : Nat} {ord : AtomicOrder} {p : Ptr} {m m' : Mem} 
       NoRace m b o (intSize n) .atomicWrite ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicWrite)).run =
         some (.ok (li, m')) ∧
-      slots = writeSlots m' li := by
+      slots = storeSlots m' li ord := by
   unfold storePrep at h
   obtain ⟨a₁, m₁, hg, h₁⟩ := MemM.bind_ok h
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
@@ -1365,7 +1445,7 @@ theorem atomicStoreAt_ok {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Ptr}
       NoRace m b o (intSize n) .atomicWrite ∧
       ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicWrite)).run =
         some (.ok (li, m₁)) ∧
-      (writeSlots m₁ li)[c]? = some slot ∧ m' = storeM m₁ li slot ord v := by
+      (storeSlots m₁ li ord)[c]? = some slot ∧ m' = storeM m₁ li slot ord v := by
   unfold atomicStoreAt at h
   obtain ⟨⟨li, slots⟩, m₁, hp, h₁⟩ := MemM.bind_ok h
   obtain ⟨b, blk, o, ha, hnr, hl, rfl⟩ := storePrep_ok hp
@@ -1430,6 +1510,40 @@ theorem writeSlots_end {m : Mem} {li : Nat} (h : 0 < (m.atomics[li]!).msgs.size)
   unfold writeSlots
   rw [← Array.getElem?_toList]
   simp [hk, List.range_succ_eq_map, List.filter_cons]
+
+/-- Option 0 of a read (an RMW too) is the newest message, under every read floor. -/
+theorem loadOpts_newest {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    (loadOpts m li ord rmw)[0]? = some ((m.atomics[li]!).msgs.size - 1) :=
+  filter_zero (readOpts_newest h) scReadOk_newest
+
+theorem loadOpts_ne {m : Mem} {li : Nat} {ord : AtomicOrder} {rmw : Bool}
+    (h : 0 < (m.atomics[li]!).msgs.size) : 0 < (loadOpts m li ord rmw).size :=
+  (Array.getElem?_eq_some_iff.mp (loadOpts_newest h)).1
+
+/-- A thread that has seen the newest message has one option, at every order. -/
+theorem loadOpts_floor {m : Mem} {li : Nat} {ord : AtomicOrder} (h : 0 < (m.atomics[li]!).msgs.size)
+    (hf : floorPos m li = (m.atomics[li]!).msgs.size - 1) :
+    loadOpts m li ord false = #[(m.atomics[li]!).msgs.size - 1] := by
+  unfold loadOpts
+  rw [readOpts_floor h hf]
+  simp [scReadOk_newest]
+
+/-- Slot 0 of a store is the end, under every write floor. -/
+theorem storeSlots_end {m : Mem} {li : Nat} {ord : AtomicOrder}
+    (h : 0 < (m.atomics[li]!).msgs.size) :
+    (storeSlots m li ord)[0]? = some (m.atomics[li]!).msgs.size :=
+  filter_zero (writeSlots_end h) scSlotOk_end
+
+theorem storeSlots_ne {m : Mem} {li : Nat} {ord : AtomicOrder}
+    (h : 0 < (m.atomics[li]!).msgs.size) : 0 < (storeSlots m li ord).size :=
+  (Array.getElem?_eq_some_iff.mp (storeSlots_end h)).1
+
+theorem storeSlots_bounds {m : Mem} {li : Nat} {ord : AtomicOrder} {c s : Nat}
+    (h : (storeSlots m li ord)[c]? = some s) :
+    floorPos m li < s ∧ s ≤ (m.atomics[li]!).msgs.size :=
+  let ⟨_, hj⟩ := storeSlots_write h
+  writeSlots_bounds hj
 
 /-! ## No error: from a step's error back to its cause -/
 
@@ -1711,6 +1825,8 @@ theorem futexWait_native {p : Ptr} {e : BitVec 32} {sh : Bool} {m : Mem}
     rcases MemM.bind_err h₃ with h | ⟨a', m₃, hg', h₄⟩
     · exact (MemM.get_err h).elim
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg'
+    rcases MemM.bind_err h₄ with h | ⟨_, _, _, h₄⟩
+    · exact (MemM.set_err h).elim
     rcases MemM.bind_err h₄ with h | ⟨v, m₄, hv, h₅⟩
     · obtain ⟨v, hv⟩ := hd b blk o (access_pure hx')
       rw [MemM.lift_err (r := intOfBytes 32 (blk.bytes.extract o (o + 4))) h] at hv; cases hv
@@ -1864,6 +1980,7 @@ theorem rmwWriteOf_noErr {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Arr
     {m : Mem} (e : Error) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ some (.error e) := by
   intro h
   unfold rmwWriteOf at h
+  rw [MemM.leaveScIf_run] at h
   cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h
   · rcases MemM.bind_err h with he1 | ⟨a₂, m₂, hg, h1⟩
     · exact MemM.get_err he1
@@ -1926,20 +2043,10 @@ theorem atomicLoadAt_noErr {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : Pt
   rcases MemM.bind_err h1 with he2 | ⟨a₂, m₂, hg, h2⟩
   · exact MemM.get_err he2
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-  rcases MemM.bind_err h2 with he3 | ⟨_, m₃, ho, h3⟩
-  · exact MemM.modify_err he3
-  have := modify_ok ho; subst this
-  have hw' : (intOfBytes n ((m₂.atomics[li]!).msgs[pos]!).bytes).run = some (.ok w) := hw
-  cases hq : ord.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h3
-  · have := MemM.lift_err h3
-    change ExceptT.run (intOfBytes n _) = _ at this
-    rw [hw'] at this; cases this
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, hc, h4⟩
-    · exact MemM.modify_err he4
-    have := modify_ok hc; subst this
-    have := MemM.lift_err h4
-    change ExceptT.run (intOfBytes n _) = _ at this
-    rw [hw'] at this; cases this
+  rw [MemM.readMsg_run] at h2
+  have := MemM.lift_err h2
+  change ExceptT.run (intOfBytes n _) = _ at this
+  rw [hw] at this; cases this
 
 /-- The number of options of an op is at most 1 if every result of its preparation has at most
 1. -/
@@ -2008,8 +2115,13 @@ theorem cmpxchgAs_ok {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ fail : 
     obtain ⟨hd, rfl⟩ := MemM.lift_ok h₂
     exact .inr ⟨b, v, rfl, ho, hd⟩
 
-/-- What a futex wait did (`futexWait_ok`), with the recorded atomic read of the word spelled
-out: no race, and the memory `m.recordAt b o 4 .atomicRead`. -/
+/-- The memory after the kernel's compare of the futex word at offset `o` of block `b`: a recorded
+atomic read, and the current thread leaves the SC order (`Mem.kernelCompare`). -/
+def _root_.Zig.Mem.futexCompare (m : Mem) (b : BlockId) (o : Nat) : Mem :=
+  (m.recordAt b o 4 .atomicRead).kernelCompare b o
+
+/-- What a futex wait did (`futexWait_ok`), with the kernel's compare of the word spelled out: no
+race, and the memory `m.futexCompare b o`. -/
 theorem futexWait_eq {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Bool}
     (h : ((Thread.futexWait p e sh).run m).run = some (.ok (b, m'))) :
     (m.woken.contains m.current = true ∧ b = false ∧
@@ -2017,9 +2129,9 @@ theorem futexWait_eq {p : Ptr} {e : BitVec 32} {sh : Bool} {m m' : Mem} {b : Boo
     (m.woken.contains m.current = false ∧ ∃ bid blk o v, m.access p 4 4 = pure (bid, blk, o) ∧
       NoRace m bid o 4 .atomicRead ∧
       (intOfBytes 32 (blk.bytes.extract o (o + 4))).run = some (.ok v) ∧
-      ((v = e ∧ b = true ∧ m' = { m.recordAt bid o 4 .atomicRead with
+      ((v = e ∧ b = true ∧ m' = { m.futexCompare bid o with
           waiters := m.waiters.push (m.current, blk.key o sh) }) ∨
-       (v ≠ e ∧ b = false ∧ m' = m.recordAt bid o 4 .atomicRead))) := by
+       (v ≠ e ∧ b = false ∧ m' = m.futexCompare bid o))) := by
   rcases futexWait_ok h with hw | ⟨hw, bid, blk, o, v, m₁, ha, hr, hv, hc⟩
   · exact .inl hw
   obtain ⟨hnr, rfl⟩ := recordAccess_ok hr
@@ -2042,14 +2154,15 @@ theorem futexWait_run_go {p : Ptr} {e : BitVec 32} {sh : Bool} {m : Mem} {bid : 
     (ha : m.access p 4 4 = pure (bid, blk, o)) (hnr : NoRace m bid o 4 .atomicRead)
     (hv : intOfBytes 32 (blk.bytes.extract o (o + 4)) = pure v) :
     ((Thread.futexWait p e sh).run m).run = some (.ok (decide (v = e),
-      if v = e then { m.recordAt bid o 4 .atomicRead with waiters := m.waiters.push (m.current, blk.key o sh) }
-      else m.recordAt bid o 4 .atomicRead)) := by
+      if v = e then { m.futexCompare bid o with waiters := m.waiters.push (m.current, blk.key o sh) }
+      else m.futexCompare bid o)) := by
   unfold Thread.futexWait
   have hrec := recordAccess_run hnr
   simp only [hw, ha, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
   split <;> simp_all [StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift, set,
     StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
-    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get]
+    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.futexCompare, Mem.kernelCompare,
+    Mem.scOffIf]
 
 /-- What the sleep of `os_unfair_lock_lock` did (`unfairWait_ok`), with the recorded atomic read
 of the word spelled out: no race, and the memory `m.recordAt b o 4 .atomicRead`. -/
@@ -2059,9 +2172,9 @@ theorem unfairWait_eq {p : Ptr} {m m' : Mem} {b : Bool}
       m' = { m with woken := m.woken.erase m.current }) ∨
     (m.woken.contains m.current = false ∧ ∃ bid blk o, m.access p 4 4 = pure (bid, blk, o) ∧
       NoRace m bid o 4 .atomicRead ∧
-      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { m.recordAt bid o 4 .atomicRead with
+      ((blk.bytes.extract o (o + 4) = unfairHeld ∧ b = true ∧ m' = { m.futexCompare bid o with
           waiters := m.waiters.push (m.current, blk.key o false) }) ∨
-       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m.recordAt bid o 4 .atomicRead))) := by
+       (blk.bytes.extract o (o + 4) ≠ unfairHeld ∧ b = false ∧ m' = m.futexCompare bid o))) := by
   rcases unfairWait_ok h with hw | ⟨hw, bid, blk, o, m₁, ha, hr, hc⟩
   · exact .inl hw
   obtain ⟨hnr, rfl⟩ := recordAccess_ok hr
@@ -2083,14 +2196,15 @@ theorem unfairWait_run_go {p : Ptr} {m : Mem} {bid : BlockId} {blk : Block} {o :
     (ha : m.access p 4 4 = pure (bid, blk, o)) (hnr : NoRace m bid o 4 .atomicRead) :
     ((Thread.unfairWait p).run m).run = some (.ok ((blk.bytes.extract o (o + 4) == unfairHeld),
       if (blk.bytes.extract o (o + 4) == unfairHeld) = true then
-        { m.recordAt bid o 4 .atomicRead with waiters := m.waiters.push (m.current, blk.key o false) }
-      else m.recordAt bid o 4 .atomicRead)) := by
+        { m.futexCompare bid o with waiters := m.waiters.push (m.current, blk.key o false) }
+      else m.futexCompare bid o)) := by
   unfold Thread.unfairWait
   have hrec := recordAccess_run hnr
   simp only [hw, ha, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, StateT.run_get, pure_bind]
   split <;> simp_all [StateT.run, liftM, monadLift, MonadLift.monadLift, StateT.lift, set,
     StateT.set, pure, StateT.pure, bind, StateT.bind, ExceptT.bind, ExceptT.mk, ExceptT.pure,
-    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get]
+    ExceptT.bindCont, ExceptT.run, Mem.recordAt, MonadStateOf.get, StateT.get, Mem.futexCompare, Mem.kernelCompare,
+    Mem.scOffIf]
 
 /-- `Zig.add` of 1 that gave a result: no overflow, one more (`add_safe` and plain `add` alike). -/
 theorem add_one_ok {w : Nat} {a r : BitVec w} {safe : Bool} (h : (add false a 1 safe).run = some (.ok r))
@@ -2147,12 +2261,12 @@ theorem casReadPrep_noErr {n align : Nat} {p : Ptr} {m : Mem} {b o : Nat}
   obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
   exact MemM.pure_err h5
 
-theorem casPrep_noErr {n align : Nat} {p : Ptr} {expected : BitVec n} {m : Mem} {b o : Nat}
+theorem casPrep_noErr {n align : Nat} {succ fail : AtomicOrder} {p : Ptr} {expected : BitVec n} {m : Mem} {b o : Nat}
     {blk : Block} (hacc : m.accessW p (intSize n) align = pure (b, blk, o))
     (hnr : NoRace m b o (intSize n) .atomicRead)
     (hloc : ∀ e, ((locIdx b o (intSize n)).run (m.recordAt b o (intSize n) .atomicRead)).run ≠
       some (.error e)) (e : Error) :
-    ((casPrep n align p expected).run m).run ≠ some (.error e) := by
+    ((casPrep n succ fail align p expected).run m).run ≠ some (.error e) := by
   intro h
   unfold casPrep at h
   rcases MemM.bind_err h with he | ⟨⟨li, readable⟩, m₁, hp, h₁⟩
@@ -2170,12 +2284,12 @@ theorem casMarkWrite_run {n align : Nat} {p : Ptr} {m : Mem} {b o : Nat} {blk : 
 
 theorem cmpxchgAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p : Ptr}
     {expected new : BitVec n} {m : Mem}
-    (hprep : ∀ e, ((casPrep n align p expected).run m).run ≠ some (.error e))
-    (hpos : ∀ li opts m₁, ((casPrep n align p expected).run m).run =
+    (hprep : ∀ e, ((casPrep n succ fail align p expected).run m).run ≠ some (.error e))
+    (hpos : ∀ li opts m₁, ((casPrep n succ fail align p expected).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∃ pos, opts[c]? = some pos ∧
         ∃ w, (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok w))
-    (hwrite : ∀ li opts m₁, ((casPrep n align p expected).run m).run =
+    (hwrite : ∀ li opts m₁, ((casPrep n succ fail align p expected).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∀ e, ((casMarkWrite n align p).run m₁).run ≠ some (.error e))
     (e : Error) : ((cmpxchgAt c succ fail align p expected new).run m).run ≠ some (.error e) := by
@@ -2199,23 +2313,18 @@ theorem cmpxchgAt_noErr {n c : Nat} {succ fail : AtomicOrder} {align : Nat} {p :
     · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hr, h5⟩
       · exact rmwWrite_noErr e he5
       · exact MemM.pure_err h5
-  · rcases MemM.bind_err h3 with he4 | ⟨_, m₄, ho, h4⟩
-    · exact MemM.modify_err he4
-    cases hq : fail.isAcq <;> simp only [hq, Bool.false_eq_true, ↓reduceIte] at h4
-    · exact MemM.pure_err h4
-    · rcases MemM.bind_err h4 with he5 | ⟨_, m₅, hc, h5⟩
-      · exact MemM.modify_err he5
-      · exact MemM.pure_err h5
+  · rw [MemM.readMsg_run] at h3
+    exact MemM.pure_err h3
 
 /-- One try of `os_unfair_lock` (`Thread.unfairTryAt`) does not throw if its preparation does not,
 its choice is a message that holds `0` or the lock's handle bytes, and a success may write. -/
 theorem unfairTryAt_noErr {c : Nat} {p : Ptr} {m : Mem}
-    (hprep : ∀ e, ((casPrep 32 4 p (0 : BitVec 32)).run m).run ≠ some (.error e))
-    (hpos : ∀ li opts m₁, ((casPrep 32 4 p (0 : BitVec 32)).run m).run =
+    (hprep : ∀ e, ((casPrep 32 .acquire .relaxed 4 p (0 : BitVec 32)).run m).run ≠ some (.error e))
+    (hpos : ∀ li opts m₁, ((casPrep 32 .acquire .relaxed 4 p (0 : BitVec 32)).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∃ pos, opts[c]? = some pos ∧ (word0 ((m₁.atomics[li]!).msgs[pos]!).bytes = true ∨
         ((m₁.atomics[li]!).msgs[pos]!).bytes = unfairHeld))
-    (hwrite : ∀ li opts m₁, ((casPrep 32 4 p (0 : BitVec 32)).run m).run =
+    (hwrite : ∀ li opts m₁, ((casPrep 32 .acquire .relaxed 4 p (0 : BitVec 32)).run m).run =
         some (.ok ((li, opts), m₁)) →
       ∀ e, ((casMarkWrite 32 4 p).run m₁).run ≠ some (.error e))
     (e : Error) : ((Thread.unfairTryAt c p).run m).run ≠ some (.error e) := by
@@ -2236,9 +2345,8 @@ theorem unfairTryAt_noErr {c : Nat} {p : Ptr} {m : Mem}
       · exact MemM.pure_err h5
   · rename_i h0
     split at h2
-    · rcases MemM.bind_err h2 with he4 | ⟨_, m₄, ho, h4⟩
-      · exact MemM.modify_err he4
-      · exact MemM.pure_err h4
+    · rw [MemM.readMsg_run] at h2
+      exact MemM.pure_err h2
     · rename_i hne
       rcases hv with hv | hv
       · exact h0 hv
@@ -2306,13 +2414,13 @@ theorem cmpxchgAs_noErr {α : Type} {n : Nat} [Packed α n] {c : Nat} {succ fail
     · exact MemM.pure_err h2
 
 /-- A `cmpxchg` can always read the newest message. -/
-theorem casOpts_ne {n : Nat} {m : Mem} {li : Nat} {e : BitVec n}
-    (h0 : 0 < (m.atomics[li]!).msgs.size) : 0 < (casOpts m li e).size := by
+theorem casOpts_ne {n : Nat} {m : Mem} {li : Nat} {succ fail : AtomicOrder} {e : BitVec n}
+    (h0 : 0 < (m.atomics[li]!).msgs.size) : 0 < (casOpts m li succ fail e).size := by
   have hf := floorPos_lt h0
-  have hmem : (m.atomics[li]!).msgs.size - 1 ∈ casOpts m li e := by
-    unfold casOpts
+  have hmem : (m.atomics[li]!).msgs.size - 1 ∈ casOpts m li succ fail e := by
+    unfold casOpts casStrongOpts
     rw [Array.mem_filter]
-    refine ⟨?_, by simp [ALoc.hasRmwAfter_last]⟩
+    refine ⟨?_, by simp [ALoc.hasRmwAfter_last, scReadOk_newest]⟩
     unfold readOpts
     rw [Array.mem_filter]
     refine ⟨Array.mem_map.mpr ⟨0, Array.mem_range.mpr (by omega), by omega⟩, by simp⟩
@@ -2368,7 +2476,8 @@ theorem join_eq {m m' : Mem} {tid : ThreadId}
     ∃ rec, m.threads[tid]? = some rec ∧ rec.joined = false ∧ m' = { m with
       clocks := m.clocks.set! m.current
         (VClock.merge (VClock.bump (m.clocks[m.current]!) m.current) (m.clocks[tid]!)),
-      threads := m.threads.set! tid { rec with joined := true } } := by
+      threads := m.threads.set! tid { rec with joined := true },
+      scOff := m.scOffIf (!m.onSc tid) } := by
   unfold Thread.join at h
   cases hr : m.threads[tid]? with
   | none =>
@@ -2421,14 +2530,16 @@ theorem fork_run (m : Mem) :
     (Thread.fork.run m).run = some (.ok (m.threads.size, { m with
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
-      threads := m.threads.push { spawner := m.current, joined := false } })) := rfl
+      threads := m.threads.push { spawner := m.current, joined := false },
+      scOff := if m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
 
 /-- `fork_run` for a spawn or a deferred task (`Thread.forkWith`). -/
 theorem forkWith_run (gt : Bool) (m : Mem) :
     ((Thread.forkWith gt).run m).run = some (.ok (m.threads.size, { m with
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
-      threads := m.threads.push { spawner := m.current, joined := false, gated := gt } })) := rfl
+      threads := m.threads.push { spawner := m.current, joined := false, gated := gt },
+      scOff := if !gt && m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
 
 /-! ## Frames: steps that change only clocks, `current` or `seen` -/
 
@@ -2580,12 +2691,15 @@ theorem grows_acq (m : Mem) (c : VClock) : Grows m (acqM m c) := by
   · rename_i h; rw [h.1]; exact VClock.le_merge_left _ _
   · exact VClock.le_refl _
 
+theorem grows_leaveSc (m : Mem) (b : Bool) : Grows m (m.leaveSc b) :=
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ => VClock.le_refl _⟩
+
 theorem grows_loadM (m : Mem) (li : Nat) (ord : AtomicOrder) (msg : Msg) :
     Grows m (loadM m li ord msg) := by
   unfold loadM
   split
-  · exact (grows_observe _ _ _).trans (grows_acq _ _)
-  · exact grows_observe _ _ _
+  · exact ((grows_observe _ _ _).trans (grows_leaveSc _ _)).trans (grows_acq _ _)
+  · exact (grows_observe _ _ _).trans (grows_leaveSc _ _)
 
 theorem loadM_current (m : Mem) (li : Nat) (ord : AtomicOrder) (msg : Msg) :
     (loadM m li ord msg).current = m.current := by
@@ -2789,7 +2903,8 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
         P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
       ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀) { m' with groups := m'.groups.push (g, child) } k)
+        Q ((), s) (upd G₁ child g₀)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupAsyncC
@@ -2811,7 +2926,8 @@ theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Uni
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀) { m' with groups := m'.groups.push (g, child) } k)
+        Q ((), s) (upd G₁ child g₀)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
@@ -2827,7 +2943,8 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ ∀ child m',
         (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀) { m' with groups := m'.groups.push (g, child) } k)
+        Q ((), s) (upd G₁ child g₀)
+          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupDeferC
@@ -2932,13 +3049,9 @@ theorem atomicLoadAt_native {n c : Nat} {ord : AtomicOrder} {align : Nat} {p : P
     obtain ⟨w, hw⟩ := hv li opts m₁ hp pos hpos
     refine MemM.native_bind MemM.native_get fun a₂ m₂ hg => ?_
     obtain ⟨rfl, rfl⟩ := MemM.get_ok hg
-    refine MemM.native_bind MemM.native_modify fun _ m₃ ho => ?_
-    have := modify_ok ho; subst this
-    split
-    · exact MemM.native_bind MemM.native_modify fun _ _ _ => MemM.native_lift fun e he => by
-        change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
-    · exact MemM.native_lift fun e he => by
-        change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
+    rw [MemM.readMsg_run]
+    exact MemM.native_lift fun e he => by
+      change ExceptT.run (intOfBytes n _) = _ at he; rw [hw] at he; cases he
   · exact MemM.native_throw rfl
 
 /-! ### A word with one atomic location
@@ -3005,7 +3118,7 @@ theorem atomicLoadAt_native_single {n c : Nat} {ord : AtomicOrder} {align : Nat}
   obtain ⟨b, blk, o, hacc, -, hl, rfl⟩ := loadPrep_ok hp
   simp only [Bool.false_eq_true, ↓reduceIte] at hacc hl
   obtain ⟨hpb, -, -, -, -, -, rfl⟩ := access_eq hacc
-  have hlt := readOpts_lt hpos
+  have hlt := loadOpts_lt hpos
   have hmem : (m₁.atomics[li]!).msgs[pos]! ∈ (m₁.atomics[li]!).msgs := by
     rw [getElem!_pos (m₁.atomics[li]!).msgs pos hlt]; exact Array.getElem_mem hlt
   rcases ((h b hpb).recordAt (by decide)).locIdx_msgs hl _ hmem with ⟨l, ha, hk⟩ | hk

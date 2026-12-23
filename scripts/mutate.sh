@@ -1261,7 +1261,7 @@ else
   # that still excludes matching predecessors with an RMW after them.
   sed -i.bak '/^def casStrongOpts /,/^$/s/!((m.atomics\[li\]!).hasRmwAfter pos \&\&/!(false \&\&/' "$thread_lean"
   rm -f "$thread_lean.bak"
-  grep -q '^    !(false &&$' "$thread_lean" || {
+  grep -q '^    !(false && casMsgEq ' "$thread_lean" || {
     echo "error: mutation (ad): sed did not change casStrongOpts" >&2
     exit 1
   }
