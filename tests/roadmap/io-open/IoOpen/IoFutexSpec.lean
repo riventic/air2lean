@@ -28,9 +28,7 @@ variable [Ext]
 the call through a pointer of their type, which only the environment serves (the program has no
 function of the type). -/
 def slots (v : IoFutex.Io) (hv : 0 ≤ v.vtable.off) : IoFutexSlots Tgt where
-  ud := v.userdata
-  vt := v.vtable
-  vt_nonneg := hv
+  toIoVtable := ⟨v.userdata, v.vtable, hv⟩
   offWait := 104
   offWake := 112
   call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2)
@@ -42,7 +40,7 @@ theorem wait_eq (p : Ptr) (e : Io_Mutex_State) :
     Io_futexWaitUncancelable__anon_66142888cd0b v p e =
       (slots v hv).ops.wait ⟨⟩ p (IoFutexImpl.bits32 e) := by
   simp only [Io_futexWaitUncancelable__anon_66142888cd0b, slots, IoFutexSlots.ops,
-    IoFutexSlots.read, StateT.run'_eq,
+    IoVtable.read, StateT.run'_eq,
     StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
     bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
   rfl
@@ -51,7 +49,7 @@ theorem wait_eq (p : Ptr) (e : Io_Mutex_State) :
 theorem wake_eq (p : Ptr) (c : BitVec 32) :
     Io_futexWake__anon_abb0e28be9a9 v p c = (slots v hv).ops.wake ⟨⟩ p c := by
   by_cases h : (c == 0) = true <;>
-  simp only [h, Io_futexWake__anon_abb0e28be9a9, slots, IoFutexSlots.ops, IoFutexSlots.read,
+  simp only [h, Io_futexWake__anon_abb0e28be9a9, slots, IoFutexSlots.ops, IoVtable.read,
     Bool.false_eq_true, ↓reduceIte, StateT.run'_eq,
     StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
     bind_assoc, pure_bind, map_bind, map_pure, bind_pure_unit, extCall]
@@ -119,7 +117,7 @@ theorem lock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) 
     P.WP t (Io_Mutex_lockUncancelable L.ptr v) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
   (ioMutexCode v hv).lock_wp hP hcost rfl hS t g hg hok hen hpre.1
-    (IoFutexSlots.waitsLock hF hP hcost (by rw [hS]; decide) hpre.2 hk) ⟨⟩ G m d hi
+    (hF.waitsLock hP hcost (by rw [hS]; decide) hpre.2 hk) ⟨⟩ G m d hi
 
 /-- **std's `Io.Mutex.unlock` unlocks, for every `Io`** whose futex slots meet the contract: the
 rule `MutexImpl.unlock_wp`, by a thread that knows the two slots. -/
@@ -130,7 +128,7 @@ theorem unlock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2
     P.WP t (Io_Mutex_unlock L.ptr v) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d :=
   (ioMutexCode v hv).unlock_wp_ops hP hcost rfl hS t g hg hok
-    (IoFutexSlots.wakesLock hF hP hcost hk) ⟨⟩ G m d hi
+    (hF.wakesLock hP hcost hk) ⟨⟩ G m d hi
 
 end Every
 

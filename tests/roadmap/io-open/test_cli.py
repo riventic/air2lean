@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """CLI regressions for `std.Io` as an open interface (docs/interfaces.md, "std.Io").
 
-Usage: test_cli.py <air2lean>. `air/<version>` and `air-clock/<version>` are the closure exports
-of `exports.json`. Never invokes a compiler."""
+Usage: test_cli.py <air2lean>. `air*/<version>` are the closure exports of `exports.json`. Never invokes a compiler."""
 import json
 from pathlib import Path
 import re
@@ -16,11 +15,13 @@ ROOT = HERE.parent.parent.parent
 VERSIONS = ("0.17.1", "0.16.0")
 REGISTRY = HERE / "registry.json"
 NO_CONTRACT = "no contract for std.Io.now"
+REGISTRY_FUTEX = HERE / "registry-futex.json"
+FUTEX_SLOTS = {"futexWait", "futexWaitUncancelable", "futexWake"}
 
 
-def run(exe, air, out, *extra):
+def run(exe, air, out, *extra, prefix="ioslot."):
     return subprocess.run([str(exe), str(air), "-o", str(out), "--namespace", "T",
-                           "--prefix", "ioslot.", "--profile", "abi64-le-v1", *extra],
+                           "--prefix", prefix, "--profile", "abi64-le-v1", *extra],
                           capture_output=True, text=True, timeout=300)
 
 
@@ -40,7 +41,7 @@ def main(exe):
     translated = ("--io-model", "translated")
     # The closure cut of scripts/fixture-exports.py reads the same table as the translator.
     exports = runpy.run_path(str(ROOT / "scripts" / "fixture-exports.py"), run_name="fixture_exports")
-    assert set(exports["io_slot_contracts"]()) == set(lean_slots()) == {"random"}, lean_slots()
+    assert set(exports["io_slot_contracts"]()) == set(lean_slots()) == {"random"} | FUTEX_SLOTS, lean_slots()
     checks += 1
     with tempfile.TemporaryDirectory(prefix="air2lean-io-open-") as tmp:
         out = Path(tmp) / "Out.lean"
@@ -82,7 +83,21 @@ def main(exe):
             for extra in ((), ("--model-registry", str(REGISTRY))):
                 rejects(run(exe, passed, out, *translated, *extra),
                         "ioslot.callNow: inst 2: " + NO_CONTRACT + ": the indirect callee has the function type")
-            checks += 7
+            # The futex slots: std's wrappers read the slot and call it through the environment, or
+            # throw `.illegal` in a closed program, which has no function of the slots' type.
+            for air, prefix, calls in (
+                    ("air-futex", "sync.", ("Ext.call0 i7 i8 i9 i4)", "Ext.call0 i10 i11 i12 p2)")),
+                    ("air-park", "iopark.", ("Ext.call0 i7 i8 i9 i4 p3)",))):
+                air = HERE / air / version
+                result = run(exe, air, out, *translated, "--model-registry", str(REGISTRY_FUTEX),
+                             prefix=prefix)
+                assert result.returncode == 0, result.stderr
+                text = out.read_text()
+                assert all(call in text for call in calls), calls
+                result = run(exe, air, out, *translated, prefix=prefix)
+                assert result.returncode == 0, result.stderr
+                assert "Ext" not in out.read_text()
+            checks += 11
     print(f"io-open: {checks} CLI checks passed")
 
 

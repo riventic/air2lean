@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "std.Io",
+      "struct": "Io.VTable",
+      "contract": "Zig.IoFutexImpl",
+      "premise": "EXT-05"
+    }
+  ]
+}

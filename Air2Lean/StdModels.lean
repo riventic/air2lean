@@ -417,6 +417,7 @@ are then proved against it. Zig 0.16.0 and 0.17.1 (`std.Io` has no `VTable` befo
   `ZigLean/Sep/Sync/IoSlots.lean`). -/
 def ioSlotContracts : Array (String × String) := #[
   ("random", "Zig.randomFillPre"),
+  ("futexWait", "Zig.IoFutexImpl"),
   ("futexWaitUncancelable", "Zig.IoFutexImpl"),
   ("futexWake", "Zig.IoFutexImpl")]
 
