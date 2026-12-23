@@ -638,7 +638,7 @@ theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
 
 section Sync
 
-variable (mi : MutexImpl Tgt)
+variable (mi : MutexImpl Tgt) [EnvFree mi.env]
 
 theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hpP : rp.Plain)
@@ -646,14 +646,16 @@ theorem wp_lockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : I
     (proto Lo taskOf).WP t (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, (proto Lo taskOf).inv (upd G' t (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
-    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io G m d hi)
+    (mi.lock_wp fitsL rfl hp hLc t (gO rp { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial hpP io
+      (EnvFree.gives io) G m d hi)
 
 theorem wp_unlockT (hLc : (L Lo).c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
     {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp rL : Res}
     (hi : (proto Lo taskOf).inv (upd G t (gH rp rL { ph := .un })) m) (hc : m.current = t) :
     (proto Lo taskOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo taskOf).inv (upd G' t (gO rp { ph := .un })) m') G m d :=
-  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io G m d hi hc
+  mi.unlock_wp fitsL rfl hp hLc t (gH rp rL { ph := .un }) rfl ⟨rfl, nofun⟩ io (EnvFree.gives io)
+    G m d hi hc
 
 end Sync
 

@@ -13,10 +13,10 @@ variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ}
 
 theorem unlock_keeps_current (M : MutexImpl Tgt) {P : Proto Tgt γ} (hP : L.Fits K P U ok)
     (hc : L.c = M.c) {p : Ptr} (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .holds)
-    (hok : ok g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
-    (hcur : m.current = t) (hcost : P.cost = none) :
+    (hok : ok g) (io : Io) (hgv : P.Gives (M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (hcur : m.current = t) (hcost : P.cost = none) :
     P.WP t (M.unlock p io) (fun _ _ m' _ => m'.current = t) G m d :=
-  WP.mono (fun _ _ _ _ h => h.2.1) (M.unlock_wp hP hcost hp hc t g hg hok io G m d hi hcur)
+  WP.mono (fun _ _ _ _ h => h.2.1) (M.unlock_wp hP hcost hp hc t g hg hok io hgv G m d hi hcur)
 
 /-- Linux: the public translation's `Thread_Mutex_unlock`. -/
 theorem unlock_keeps_current_linux {P : Proto Threadsync.Tgt γ} (hP : L.Fits K P U ok)
@@ -24,7 +24,8 @@ theorem unlock_keeps_current_linux {P : Proto Threadsync.Tgt γ} (hP : L.Fits K 
     (hg : L.ph g = .holds) (hok : ok g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (hcur : m.current = t) (hcost : P.cost = none) :
     P.WP t (Threadsync.Thread_Mutex_unlock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  unlock_keeps_current Threadsync.threadMutex hP hc hp t g hg hok io G m d hi hcur hcost
+  unlock_keeps_current Threadsync.threadMutex hP hc hp t g hg hok io
+    (EnvFree.gives (h := .emp) io) G m d hi hcur hcost
 
 open Threadsync.Gen.V0_15_2.H_64617277696e Threadsync.CaseContracts.V0_15_2.H_64617277696e in
 /-- macOS: the 0.15.2 aarch64-macos golden case's `Thread_Mutex_unlock`. -/
@@ -33,6 +34,7 @@ theorem unlock_keeps_current_macos {P : Proto Threadsync.Gen.V0_15_2.H_646172776
     (hg : L.ph g = .holds) (hok : ok g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (hcur : m.current = t) (hcost : P.cost = none) :
     P.WP t (Thread_Mutex_unlock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  unlock_keeps_current mutex hP hc hp t g hg hok io G m d hi hcur hcost
+  unlock_keeps_current mutex hP hc hp t g hg hok io (EnvFree.gives (h := .emp) io) G m d hi hcur
+    hcost
 
 end CrossTarget

@@ -107,6 +107,9 @@ structure ThreadWaitGroupCode (Tgt : Type) where
   /-- The sync objects the code calls. -/
   M : MutexImpl Tgt
   Wg : WaitGroupImpl Tgt
+  /-- They ask for nothing in the memory: `std.Thread`'s sync objects read no vtable. -/
+  envM : EnvFree M.env := by exact .emp
+  envWg : EnvFree fun _ : Unit => Wg.env := by exact .emp
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   /-- The `Tally`: its start value, which `main` stores (its bytes are `tally0`), its counter, and
   its decoding. -/
@@ -144,7 +147,7 @@ structure ThreadWaitGroupCode (Tgt : Type) where
 
 namespace ThreadWaitGroupCode
 
-attribute [instance] ThreadWaitGroupCode.encT
+attribute [instance] ThreadWaitGroupCode.encT ThreadWaitGroupCode.envM ThreadWaitGroupCode.envWg
 
 variable {Tgt : Type} (K : ThreadWaitGroupCode Tgt)
 

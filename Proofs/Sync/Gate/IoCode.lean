@@ -153,6 +153,10 @@ structure IoGateCode (Tgt : Type) where
   /-- The sync objects the code calls; the mutex's contended value is the layout's. -/
   M : MutexImpl Tgt
   C : CondImpl Tgt
+  /-- The sync objects ask for nothing in the memory: the gate's protocol does not carry an
+  environment. -/
+  envM : EnvFree M.env := by exact .emp
+  envC : EnvFree C.env := by exact .emp
   /-- The translation's `bool` encoding, of `open`. -/
   eb : BoolEnc
   hM : (ioLo eb).c = M.c
@@ -221,6 +225,7 @@ structure IoGateCode (Tgt : Type) where
 namespace IoGateCode
 
 attribute [instance] IoGateCode.encM IoGateCode.encC IoGateCode.inhw IoGateCode.inho
+  IoGateCode.envM IoGateCode.envC
 
 variable {Tgt : Type} (K : IoGateCode Tgt)
 

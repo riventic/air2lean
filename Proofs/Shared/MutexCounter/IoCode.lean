@@ -55,6 +55,7 @@ structure IoMutexCounterCode (Tgt : Type) where
   /-- The mutex the code calls; its contended value is the layout's. -/
   M : MutexImpl Tgt
   hM : M.c = 2
+  envM : EnvFree M.env := by exact .emp
   /-- The mutex's start value, which `main` stores: the free lock word. -/
   μ : Type
   [enc : Enc μ]
@@ -75,7 +76,7 @@ structure IoMutexCounterCode (Tgt : Type) where
 
 namespace IoMutexCounterCode
 
-attribute [instance] IoMutexCounterCode.enc
+attribute [instance] IoMutexCounterCode.enc IoMutexCounterCode.envM
 
 variable {Tgt : Type} (K : IoMutexCounterCode Tgt)
 
@@ -105,8 +106,9 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : Th
       (fun _ _ _ hu => ⟨_, hu.rest, fun _ _ => id⟩) (fun _ _ _ hu => hu.io)
       (fun _ _ _ hu ht _ => U_rec _ hu ht),
     K.M.lock_wp (fits (Lo := ioLo) (workOf := K.workOf)) rfl rfl K.hM.symm _ (gOut rp k) _ _
-      trivial hp,
-    K.M.unlock_wp (fits (Lo := ioLo) (workOf := K.workOf)) rfl rfl K.hM.symm,
+      trivial hp (hgv := EnvFree.gives _),
+    K.M.unlock_wp (fits (Lo := ioLo) (workOf := K.workOf)) rfl rfl K.hM.symm _ _ _ _ _
+      (EnvFree.gives _),
     (fits (Lo := ioLo) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := ioLo) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
     U_hold (Lo := ioLo), shape_next, sum_le4, sum_next, set_out, set_hold, ph_out, ph_hold,

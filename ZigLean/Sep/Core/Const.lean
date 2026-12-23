@@ -226,18 +226,26 @@ theorem ConstAt.mono (h : ConstAt p φ P) (hφ : ∀ A bs, φ A bs → ψ A bs) 
     obtain ⟨b, blk, bs, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h m r rF hh hp
     exact ⟨b, blk, bs, h1, h2, h3, h4, h5, h6, hφ _ _ h7, h8⟩
 
+/-- Nonempty `const` bytes that the memory knows are what they say. -/
+theorem cbytesAt_known {m : Mem} {r : Res} {A : Nat} {bs : Array Byte} (hpos : 0 < bs.size)
+    (hk : Know.Sub r.know m.kn) (hp : cbytesAt p A bs r) :
+    ∃ b blk bs', p.block = some b ∧ m.blocks[b]? = some blk ∧
+      blk.kind = .constGlobal ∧ blk.live = true ∧ 0 ≤ p.off ∧ 0 < bs'.size ∧
+      (blk.addr = A ∧ bs' = bs) ∧
+      ∀ i (h : i < bs'.size), blk.bytes[p.off.toNat + i]? = some bs'[i] := by
+  obtain ⟨-, -, b, hpb, h0, he⟩ := hp
+  have kn : ∀ f, cknow b A p.off.toNat bs f → m.kn f := fun f hf => hk f (by rw [he]; exact hf)
+  obtain ⟨blk, hblk, hA⟩ := kn (.addr b A) (.inl rfl)
+  obtain ⟨blk', hb', hk', hl', -⟩ := kn _ (.inr ⟨0, hpos, rfl⟩)
+  rw [hblk] at hb'; cases hb'
+  refine ⟨b, blk, bs, hpb, hblk, hk', hl', h0, hpos, ⟨hA, rfl⟩, fun i hi => ?_⟩
+  obtain ⟨blk', hb', -, -, hx⟩ := kn _ (.inr ⟨i, hi, rfl⟩)
+  rw [hblk] at hb'; cases hb'; exact hx
+
 /-- Nonempty `const` bytes are what they say. -/
 theorem ConstAt.cbytesAt {A : Nat} {bs : Array Byte} (hpos : 0 < bs.size) :
     ConstAt p (fun A' bs' => A' = A ∧ bs' = bs) (cbytesAt p A bs) :=
-  fun m r _ hh hp => by
-    obtain ⟨-, -, b, hpb, h0, hk⟩ := hp
-    have kn : ∀ f, cknow b A p.off.toNat bs f → m.kn f := fun f hf => hh.know f (by rw [hk]; exact hf)
-    obtain ⟨blk, hblk, hA⟩ := kn (.addr b A) (.inl rfl)
-    obtain ⟨blk', hb', hk', hl', -⟩ := kn _ (.inr ⟨0, hpos, rfl⟩)
-    rw [hblk] at hb'; cases hb'
-    refine ⟨b, blk, bs, hpb, hblk, hk', hl', h0, hpos, ⟨hA, rfl⟩, fun i hi => ?_⟩
-    obtain ⟨blk', hb', -, -, hx⟩ := kn _ (.inr ⟨i, hi, rfl⟩)
-    rw [hblk] at hb'; cases hb'; exact hx
+  fun _ _ _ hh => cbytesAt_known hpos hh.know
 
 /-- A read-only typed value is `const` bytes that decode to it. -/
 theorem ConstAt.cpts {T : Type} [Enc T] {a : Nat} {v : T} (hn : 0 < Enc.size T) :
@@ -265,16 +273,65 @@ theorem ConstAt.reaches {b : BlockId} {n : Nat} (hpb : p.block = some b) (h : Co
 
 end Providers
 
-/-- The run of a load from `const` bytes that a provider gives: the value, and **the same
-memory** (a read of a `const` global records nothing, `recordAccessIn`), in every memory: no
-race-freedom or single-thread premise. -/
-theorem load_const_step {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} {φ : Nat → Array Byte → Prop}
-    {P : FAssn} (h : ConstAt p φ P)
-    (hφ : ∀ A bs, φ A bs → (A + p.off.toNat) % a = 0 ∧ bs.size = Enc.size T ∧ Enc.decode bs = pure v)
-    {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) :
+/-! ## What a memory knows -/
+
+/-- **The memory `m` knows `E`**: the facts of some resource with `E` are facts of `m`. For a
+persistent `E` (a vtable that a `const` global holds, `vtR`) this is all that `E` says. It holds
+in every later memory (`Knows.kmono`), and at every state whose resources have `E`
+(`Knows.of_holds`). -/
+def Mem.Knows (m : Mem) (E : FAssn) : Prop := ∃ r, E r ∧ Know.Sub r.know m.kn
+
+namespace Mem.Knows
+
+variable {m m' : Mem} {E E' : FAssn}
+
+theorem emp : m.Knows FAssn.emp :=
+  ⟨⟨FHeap.empty, Know.none, Ghost.unit⟩, ⟨rfl, rfl, rfl⟩, Know.sub_none _⟩
+
+theorem of_holds {r rF : Res} {R : FAssn} (hh : Holds m r rF) (h : (E ⋆ R) r) : m.Knows E := by
+  obtain ⟨r₁, r₂, -, rfl, h₁, -⟩ := h
+  exact ⟨r₁, h₁, hh.know.left⟩
+
+theorem mono (h : m.Knows E) (hE : ∀ r, E r → E' r) : m.Knows E' :=
+  h.imp fun _ h => ⟨hE _ h.1, h.2⟩
+
+theorem kmono (h : m.Knows E) (hm : KMono m m') : m'.Knows E :=
+  h.imp fun _ h => ⟨h.1, h.2.trans hm⟩
+
+theorem left (h : m.Knows (E ⋆ E')) : m.Knows E := by
+  obtain ⟨_, ⟨r₁, r₂, -, rfl, h₁, -⟩, hk⟩ := h
+  exact ⟨r₁, h₁, hk.left⟩
+
+theorem right (h : m.Knows (E ⋆ E')) : m.Knows E' := by
+  obtain ⟨_, ⟨r₁, r₂, -, rfl, -, h₂⟩, hk⟩ := h
+  exact ⟨r₂, h₂, hk.right⟩
+
+theorem sep (hE : Persistent E) (h : m.Knows E) (h' : m.Knows E') : m.Knows (E ⋆ E') := by
+  obtain ⟨r₁, h₁, k₁⟩ := h
+  obtain ⟨r₂, h₂, k₂⟩ := h'
+  exact ⟨_, ⟨r₁, r₂, fun _ => .inl (by rw [(hE r₁ h₁).1]; rfl), rfl, h₁, h₂⟩, k₁.union k₂⟩
+
+/-- A read-only typed value that the memory knows is `const` bytes that decode to it. -/
+theorem const {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} (hn : 0 < Enc.size T)
+    (h : m.Knows (cpts p a v)) : ∃ b blk bs, p.block = some b ∧ m.blocks[b]? = some blk ∧
+      blk.kind = .constGlobal ∧ blk.live = true ∧ 0 ≤ p.off ∧ 0 < bs.size ∧
+      ((blk.addr + p.off.toNat) % a = 0 ∧ bs.size = Enc.size T ∧ Enc.decode bs = pure v) ∧
+      ∀ i (h : i < bs.size), blk.bytes[p.off.toNat + i]? = some bs[i] := by
+  obtain ⟨r, ⟨A, bs, ha, hs, hv, hc⟩, hk⟩ := h
+  obtain ⟨b, blk, bs', h1, h2, h3, h4, h5, h6, ⟨hA, rfl⟩, h8⟩ := cbytesAt_known (by omega) hk hc
+  exact ⟨b, blk, bs', h1, h2, h3, h4, h5, h6, ⟨hA ▸ ha, hs, hv⟩, h8⟩
+
+end Mem.Knows
+
+/-- The run of a load from the bytes of a live `const` global: the value, and **the same memory**
+(a read of a `const` global records nothing, `recordAccessIn`). -/
+theorem load_const_run {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} {m : Mem}
+    (h : ∃ b blk bs, p.block = some b ∧ m.blocks[b]? = some blk ∧
+      blk.kind = .constGlobal ∧ blk.live = true ∧ 0 ≤ p.off ∧ 0 < bs.size ∧
+      ((blk.addr + p.off.toNat) % a = 0 ∧ bs.size = Enc.size T ∧ Enc.decode bs = pure v) ∧
+      ∀ i (h : i < bs.size), blk.bytes[p.off.toNat + i]? = some bs[i]) :
     (Zig.load T a p).run m = pure (v, m) := by
-  obtain ⟨b, blk, bs, hpb, hblk, hk, hl, h0, hpos, h7, hx⟩ := h m r rF hh hp
-  obtain ⟨ha, hs, hv⟩ := hφ _ _ h7
+  obtain ⟨b, blk, bs, hpb, hblk, hk, hl, h0, hpos, ⟨ha, hs, hv⟩, hx⟩ := h
   obtain ⟨hlt, -⟩ := Array.getElem?_eq_some_iff.mp (hx (bs.size - 1) (by omega))
   have hacc : m.access p (Enc.size T) a = pure (b, blk, p.off.toNat) :=
     access_of hpb hblk hl h0 (by omega) ha (by rw [hk]; simp)
@@ -285,6 +342,17 @@ theorem load_const_step {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} {φ : Nat
       obtain ⟨_, he⟩ := Array.getElem?_eq_some_iff.mp (hx i h2)
       simp only [Array.getElem_extract]; exact he
   exact Zig.load_const hacc (by rw [hext]; exact hv) hk
+
+/-- The run of a load from `const` bytes that a provider gives (`load_const_run`), in every
+memory: no race-freedom or single-thread premise. -/
+theorem load_const_step {T : Type} [Enc T] {p : Ptr} {a : Nat} {v : T} {φ : Nat → Array Byte → Prop}
+    {P : FAssn} (h : ConstAt p φ P)
+    (hφ : ∀ A bs, φ A bs →
+      (A + p.off.toNat) % a = 0 ∧ bs.size = Enc.size T ∧ Enc.decode bs = pure v)
+    {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) :
+    (Zig.load T a p).run m = pure (v, m) := by
+  obtain ⟨b, blk, bs, h1, h2, h3, h4, h5, h6, h7, h8⟩ := h m r rF hh hp
+  exact load_const_run ⟨b, blk, bs, h1, h2, h3, h4, h5, h6, hφ _ _ h7, h8⟩
 
 /-- **Load from a `const` global in a thread** (provider form): the bytes come from the
 knowledge, nothing is owned or consumed, and the memory does not change (`FTTotalTriple.of_read`),

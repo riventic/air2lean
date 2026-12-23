@@ -86,6 +86,9 @@ structure RwReadCode (Tgt : Type) where
   /-- The reader/writer lock the code calls; its mutexes' contended value is the protocol's. -/
   Lk : RwLockImpl Tgt
   hLk : Lk.c = 2
+  /-- It asks for nothing in the memory: the protocol does not carry an environment. -/
+  envLk : EnvFree Lk.env := by
+    exact .sep (fun _ => .emp) .emp (.sep (fun _ => .emp) .emp .emp)
   /-- The lock's start value, which each `main` stores: no reader and no writer, a semaphore
   with no permit, free mutexes. -/
   μ : Type
@@ -121,7 +124,7 @@ structure RwReadCode (Tgt : Type) where
 
 namespace RwReadCode
 
-attribute [instance] RwReadCode.enc RwReadCode.inhs
+attribute [instance] RwReadCode.enc RwReadCode.inhs RwReadCode.envLk
 
 variable {Tgt : Type} (K : RwReadCode Tgt)
 

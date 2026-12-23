@@ -330,7 +330,7 @@ theorem shape_done {X : ThreadId → Ph} {m : Mem} {k : Nat} (h : Shape (upd X 1
 
 section Proofs
 
-variable (mi : MutexImpl Tgt) (hmc : mi.c = 2)
+variable (mi : MutexImpl Tgt) [EnvFree mi.env] (hmc : mi.c = 2)
 
 include hmc in
 /-- **One update by the writer** (thread 1), through the mutex contract only: walked by `fsym`,
@@ -343,8 +343,9 @@ theorem update_spec (rp : Res) (hp : rp.Plain) {k : Nat} (hk : k < 2)
     (proto wkOf).WP 1 ((update mi.lock mi.unlock sPtr).run ()) (fun _ G' m' _ => m'.current = 1 ∧
       (proto wkOf).inv (upd G' 1 (gOut rp (.wk (k + 1) false))) m') G m d := by
   unfold update
-  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp,
-    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm,
+  fsym [mi.lock_wp (fits wkOf) rfl rfl hmc.symm _ (gOut rp (.wk k false)) _ _ trivial hp
+      (hgv := EnvFree.gives _),
+    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm _ _ _ _ _ (EnvFree.gives _),
     (fits wkOf).wp_hold (g' := gH rp (.wk k false)), (fits wkOf).wp_hold (g' := gH rp (.wk k true)),
     (fits wkOf).wp_hold (g' := gH rp (.wk (k + 1) false)), U_hold, shape_mid, shape_done,
     set_out, set_hold, ph_out, ph_hold, ok_out, ok_hold, aVal, Ph.cnt, Ph.mid]
@@ -383,7 +384,7 @@ theorem kid_end {G : ThreadId → Gh} {m : Mem} {rp : Res}
 
 section Proofs
 
-variable (mi : MutexImpl Tgt) (hmc : mi.c = 2)
+variable (mi : MutexImpl Tgt) [EnvFree mi.env] (hmc : mi.c = 2)
 
 include hmc in
 /-- The spawned writer keeps the protocol. -/
@@ -675,7 +676,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
 
 section Proofs
 
-variable (mi : MutexImpl Tgt) (hmc : mi.c = 2)
+variable (mi : MutexImpl Tgt) [EnvFree mi.env] (hmc : mi.c = 2)
 
 include hmc in
 /-- **`main`**, from the start memory `m₀` of a translation with no globals. -/
@@ -692,10 +693,12 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
   -- invariant's hypothesis fixes it before the post's obligations (`hR`) mention it.
   fsym [FTriple.allocStack', inv_start (wkOf := wkOf), inv_spawn (wkOf := wkOf),
     (fun {w : Res} (hw : w.Plain) =>
-      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw io),
+      mi.lock_wp (fits wkOf) rfl rfl hmc.symm 0 (gRun w) rfl rfl trivial hw io
+        (EnvFree.gives io)),
     snapshot_ok (wkOf := wkOf),
     (fits wkOf).wp_hold (G' := upd _ 0 (gH ?rp .run _)) (g' := gH ?rp .run), U_hold,
-    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm, wp_join (wkOf := wkOf), main_join (wkOf := wkOf),
+    mi.unlock_wp (fits wkOf) rfl rfl hmc.symm _ _ _ _ _ (EnvFree.gives _), wp_join (wkOf := wkOf),
+    main_join (wkOf := wkOf),
     StructLo.BlkOk.freeable, joinedAll_of_threads, set_out, set_hold, ph_hold, part_gOut, gRun,
     gJoin, aVal, hwk, hb]
 
@@ -707,9 +710,9 @@ section Results
 
 variable (wkOf)
 
-variable (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) (mi : MutexImpl Tgt) (hmc : mi.c = 2)
-  (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat}
-  (io : Io)
+variable (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) (mi : MutexImpl Tgt)
+  [EnvFree mi.env] (hmc : mi.c = 2) (env : Env) (henv : env.spawn = .available)
+  {σ : Placement} {fuel : Nat} {o : Nat → Nat} (io : Io)
 
 include hwk hmc henv
 

@@ -113,6 +113,8 @@ end ThreadMutexCounterCode
 structure ThreadMutexCounterCode (Tgt : Type) where
   /-- The mutex the code calls. -/
   M : MutexImpl Tgt
+  /-- It asks for nothing in the memory: `std.Thread`'s mutex reads no vtable. -/
+  envM : EnvFree M.env := by exact .emp
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   /-- The `Counter`: its start value, which `main` stores (its bytes are `cnt0`), its counter, and
   its decoding from a mutex word and the counter 4. -/
@@ -173,6 +175,7 @@ structure ThreadMutexCounterCode (Tgt : Type) where
 namespace ThreadMutexCounterCode
 
 attribute [instance] ThreadMutexCounterCode.encC ThreadMutexCounterCode.inhw
+  ThreadMutexCounterCode.envM
 
 variable {Tgt : Type} (K : ThreadMutexCounterCode Tgt)
 
@@ -206,8 +209,9 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
   fsym [(fits (Lo := K.lo) (workOf := K.workOf)).wp_tick_plain,
     WP.liftMem_pure (projI (Lo := K.lo) (workOf := K.workOf) _ _) rfl,
     K.M.lock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ (gOut rp k) _ _ trivial
-      hp ⟨⟩,
-    K.M.unlock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩,
+      hp ⟨⟩ (EnvFree.gives _),
+    K.M.unlock_wp (fits (Lo := K.lo) (workOf := K.workOf)) rfl rfl rfl _ _ _ _ ⟨⟩
+      (EnvFree.gives _),
     (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
     (fits (Lo := K.lo) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
     U_hold (Lo := K.lo), shape_next, sum_le4, sum_next,

@@ -216,9 +216,10 @@ theorem live_of {G : ThreadId → Gh} {m : Mem} {t : ThreadId} (hi : (proto semO
 
 /-- **`wait` of a thread in `semWork`** (`SemImpl.wait_wp` with this protocol's premises): it takes
 the permit with `n` at the increments of both threads. -/
-theorem wp_wait (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t : ThreadId)
-    {k : Nat} (hk : k < 2) {rp : Res} (hpl : rp.Plain) (io : Io) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (hi : (proto semOf).inv (upd G t (gW rp k false 0)) m) (hc : m.current = t) :
+theorem wp_wait (I : SemImpl Tgt) [EnvFree I.env] (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
+    (t : ThreadId) {k : Nat} (hk : k < 2) {rp : Res} (hpl : rp.Plain) (io : Io)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (proto semOf).inv (upd G t (gW rp k false 0)) m) (hc : m.current = t) :
     (proto semOf).WP t (I.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ Y r,
       Tn Y r ∧ FHeap.Disjoint rp.heap r.heap ∧
       (proto semOf).inv (upd G' t (gW (rsum rp r) k true (sum Y))) m') G m d := by
@@ -231,7 +232,7 @@ theorem wp_wait (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t 
     (fun _ => ⟨rfl, .inl rfl⟩) (fun G rL m _ hne => ?_) (fun G rL m _ hne r hr => ?_)
     (fun G rX m h₁ h₂ r sh sc hne _ _ hu hL hsi hci => U_take hk hne hu hci hsi)
     (fun G₁ rL m₁ hi₁ _ n hn => ?_) (fun _ _ _ _ hi₁ _ _ hcnt => live_of hi₁ hcnt)
-    io G m d hpl hi hc
+    io (EnvFree.gives io) G m d hpl hi hc
   · -- the count: 1 before the take, 0 after it
     have h1 : held (xs (upd G t (gW rp k false 0))) = false := pv_ne hne
     have h2 : held (xs (upd G t (gW rp k true (sum (S.xs (upd G t (gW rp k false 0))))))) = true :=
@@ -327,8 +328,8 @@ theorem U_give {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {rp rT 
 
 /-- **`post` of the permit's holder in `semWork`** (`SemImpl.post_wp` with this protocol's
 premises): it gives `n`, one increment further (`rT`), back to the free permit. -/
-theorem wp_post (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t : ThreadId)
-    {k s : Nat} (hk : k < 2) {rp rT : Res} (hpl : rp.Plain)
+theorem wp_post (I : SemImpl Tgt) [EnvFree I.env] (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
+    (t : ThreadId) {k s : Nat} (hk : k < 2) {rp rT : Res} (hpl : rp.Plain)
     (hdj : FHeap.Disjoint rp.heap rT.heap) (hrT : up (pts nPtr 4 (BitVec.ofNat 32 (s + 1))) rT)
     (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto semOf).inv (upd G t (gW (rsum rp rT) k true s)) m) (hc : m.current = t) :
@@ -364,7 +365,7 @@ theorem wp_post (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t 
   refine I.post_wp fits rfl hLc hp t (gW (rsum rp rT) k true s) (gW rp (k + 1) false 0) rT rfl rfl
     rfl ⟨rfl, .inl rfl⟩ rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj (fun G rL m hi' => ?_)
     (fun G rL m hi' r hr => ?_) (fun G rX m h₁ h₂ sh sc hu _ hsi hci => U_give hk hu hci hsi)
-    io G m d hpl hi hc
+    io (EnvFree.gives io) G m d hpl hi hc
   · obtain ⟨hf, -⟩ := facts G rL m hi'
     show pv (xs _) = pv (xs _) + 1 ∧ (pv (xs _)).toNat + 1 < 2 ^ 64
     unfold pv; rw [hf, hhold G]; decide
@@ -441,8 +442,8 @@ theorem wp_ownN {α : Type} {x : MemM α} {Qa : α → FAssn}
 
 /-- **`post` after the increment** (`wp_post`): the holder's part is `rp` and `n`, one increment
 further. -/
-theorem wp_postN (I : SemImpl Tgt) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p) (t : ThreadId)
-    {k s : Nat} (hk : k < 2) {rp r' : Res} (hpl : rp.Plain)
+theorem wp_postN (I : SemImpl Tgt) [EnvFree I.env] (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
+    (t : ThreadId) {k s : Nat} (hk : k < 2) {rp r' : Res} (hpl : rp.Plain)
     (hr' : ((fun x => x = rp) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 (s + 1)))) r')
     (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto semOf).inv (upd G t (gW r' k true s)) m) (hc : m.current = t) :

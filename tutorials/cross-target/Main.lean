@@ -30,13 +30,16 @@ target's implementation. The protocol counts no turns (`hcost`): a futex wait ha
 `ok` marks the threads that may run the lock's code (`FLock.Fits`), `hpl` gives the thread's part
 the plain mode that a blocking lock needs (the contract's caller resource: no stack token, and an
 unmetered fragment that pays a retry loop's ticks), and `io`
-is the `Io` argument of the contract's `lock`, which `Thread.Mutex.lock` ignores. -/
+is the `Io` argument of the contract's `lock`, which `Thread.Mutex.lock` ignores. `hgv` says that
+the protocol's memory holds what the implementation reads with that `Io` (its vtable, say); both
+targets' `Thread.Mutex` asks for nothing. -/
 theorem lock_keeps_current (M : MutexImpl Tgt) {P : Proto Tgt γ} (hP : L.Fits K P U ok)
     (hc : L.c = M.c) {p : Ptr} (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out)
     (hok : ok g) (hen : K.enter (K.pl.ph g)) (hpl : (L.part g).Plain) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
+    (hgv : P.Gives (M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
+    (hcost : P.cost = none) :
     P.WP t (M.lock p io) (fun _ _ m' _ => m'.current = t) G m d :=
-  WP.mono (fun _ _ _ _ h => h.2.1) (M.lock_wp hP hcost hp hc t g hg hok hen hpl io G m d hi)
+  WP.mono (fun _ _ _ _ h => h.2.1) (M.lock_wp hP hcost hp hc t g hg hok hen hpl io hgv G m d hi)
 
 /-- The Linux instance: the public x86_64-linux translation's `Thread_Mutex_lock`
 (`FutexImpl`, contended value `Threadsync.mutexC = 3`). -/
@@ -46,7 +49,8 @@ theorem lock_keeps_current_linux {P : Proto Threadsync.Tgt γ} (hP : L.Fits K P 
     (hpl : (L.part g).Plain) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Threadsync.Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  lock_keeps_current Threadsync.threadMutex hP hc hp t g hg hok hen hpl io G m d hi hcost
+  lock_keeps_current Threadsync.threadMutex hP hc hp t g hg hok hen hpl io
+    (EnvFree.gives (h := .emp) io) G m d hi hcost
 
 open Threadsync.Gen.V0_15_2.H_64617277696e Threadsync.CaseContracts.V0_15_2.H_64617277696e in
 /-- The macOS instance: the 0.15.2 aarch64-macos golden case's `Thread_Mutex_lock`
@@ -56,6 +60,7 @@ theorem lock_keeps_current_macos {P : Proto Threadsync.Gen.V0_15_2.H_64617277696
     (hen : K.enter (K.pl.ph g)) (hpl : (L.part g).Plain) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  lock_keeps_current mutex hP hc hp t g hg hok hen hpl io G m d hi hcost
+  lock_keeps_current mutex hP hc hp t g hg hok hen hpl io (EnvFree.gives (h := .emp) io) G m d hi
+    hcost
 
 end CrossTarget

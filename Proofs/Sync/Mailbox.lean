@@ -58,6 +58,8 @@ abbrev stdMain := mailMain Tgt.semWork semZ ioSem
 /-- The spawn targets with the translated std semaphore. -/
 abbrev stdDispatch := dispatch swOf ioSem
 
+instance : EnvFree ioSem.env := .sep (fun _ => .emp) .emp .emp
+
 /-- The std semaphore's mutex value. -/
 def stdK : Cfg := ⟨ioSem.c, .inr (.inl rfl)⟩
 

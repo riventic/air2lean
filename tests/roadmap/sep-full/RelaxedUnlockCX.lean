@@ -379,12 +379,14 @@ theorem relaxed_unlock_not_wp : ¬ UnlockWp := by
     by_cases h1 : u = 1 <;> simp [G0, hu, h1] <;> rfl
   · simp [G', upd, G0]
 
-/-- **No `MutexImpl` has the relaxed unlock** (`Io.Mutex`'s contended value `2`). -/
-theorem no_relaxed_mutexImpl : ¬ ∃ mi : MutexImpl Unit, mi.unlock = relaxedUnlock ∧ mi.c = 2 := by
-  rintro ⟨mi, hu, hc⟩
+/-- **No `MutexImpl` has the relaxed unlock** (`Io.Mutex`'s contended value `2`), unless it asks
+for something in the memory that this run's memory may not hold (`MutexImpl.env`). -/
+theorem no_relaxed_mutexImpl :
+    ¬ ∃ mi : MutexImpl Unit, EnvFree mi.env ∧ mi.unlock = relaxedUnlock ∧ mi.c = 2 := by
+  rintro ⟨mi, he, hu, hc⟩
   refine relaxed_unlock_not_wp fun hF hcost p hp hLc t g hg hok io G m d hi hcur => ?_
   rw [← hu]
-  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok io G m d hi hcur
+  exact mi.unlock_wp hF hcost hp (hLc.trans hc.symm) t g hg hok io (he.gives io) G m d hi hcur
 
 end Zig.RelaxedUnlockCX
 

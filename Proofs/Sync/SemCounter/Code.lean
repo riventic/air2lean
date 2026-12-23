@@ -44,6 +44,8 @@ structure SemCounterCode (Tgt : Type) where
   /-- The semaphore the code calls; its mutex's contended value is the protocol's. -/
   S : SemImpl Tgt
   hS : L.c = S.c
+  /-- It asks for nothing in the memory: the protocol does not carry an environment. -/
+  envS : EnvFree S.env := by exact .sep (fun _ => .emp) .emp .emp
   /-- The semaphore's start value, which `main` stores: one permit, a free mutex and a
   condition with no waiter. -/
   μ : Type
@@ -66,7 +68,7 @@ structure SemCounterCode (Tgt : Type) where
 
 namespace SemCounterCode
 
-attribute [instance] SemCounterCode.enc
+attribute [instance] SemCounterCode.enc SemCounterCode.envS
 
 variable {Tgt : Type} (K : SemCounterCode Tgt)
 

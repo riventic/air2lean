@@ -137,9 +137,10 @@ theorem wp_ownN {α : Type} {x : MemM α} {Qa : α → FAssn}
 
 /-- **`lockUncancelable` of the writer after `k` increments** (`RwLockImpl.lock_wp`): it gets `n`
 with the value `k` in its part, at `wr`. -/
-theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.add 16)
-    (t : ThreadId) {k : Nat} {rp : Res} (hpl : rp.Plain) (io : Io) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (hi : (proto wOf).inv (upd G t (gO rp (.wr k))) m) (hc : m.current = t) :
+theorem wp_lock (I : RwLockImpl Tgt) [EnvFree I.env] (hIc : I.c = 2) {p : Ptr}
+    (hp : p = cPtr.add 16) (t : ThreadId) {k : Nat} {rp : Res} (hpl : rp.Plain) (io : Io)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (proto wOf).inv (upd G t (gO rp (.wr k))) m) (hc : m.current = t) :
     (proto wOf).WP t (I.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ ∃ r rM,
       up (pts nPtr 4 (BitVec.ofNat 32 k)) r ∧ FHeap.Disjoint rp.heap r.heap ∧
       (proto wOf).inv (upd G' t (gW (rsum rp r) rM (.wr k))) m') G m d := by
@@ -149,7 +150,8 @@ theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.ad
       (Nat.le_trans (FRw.nwi_le G m) (thr_of hi).size_le) 1) (by decide)
   refine WP.mono (fun _ G' m' d' hq => ?_)
     (I.lock_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp (.wr k))
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io G m d hi hc)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io
+      (EnvFree.gives io) G m d hi hc)
   obtain ⟨hd, hc', r, rM, ⟨G₀, hR⟩, hdj, hi'⟩ := hq
   have hi'' : (proto wOf).inv (upd G' t (gW (rsum rp r) rM (.wr k))) m' := hi'
   obtain ⟨rfl, -⟩ := wr1 hi'' rfl
@@ -160,8 +162,8 @@ theorem wp_lock (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.ad
 /-- **`unlock` of the writer after its increment** (`RwLockImpl.unlock_wp`): its part is `rp`
 and `n`, one increment further; it moves to its next increment (`FRw.Base.inv_setX`) and gives
 `n` back. -/
-theorem wp_unlockN (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.add 16)
-    (t : ThreadId) {k : Nat} (hk : k < 2) {rp r' rM : Res} (hpl : rp.Plain)
+theorem wp_unlockN (I : RwLockImpl Tgt) [EnvFree I.env] (hIc : I.c = 2) {p : Ptr}
+    (hp : p = cPtr.add 16) (t : ThreadId) {k : Nat} (hk : k < 2) {rp r' rM : Res} (hpl : rp.Plain)
     (hr' : ((fun x => x = rp) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 (k + 1)))) r')
     (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto wOf).inv (upd G t (gW r' rM (.wr k))) m) (hc : m.current = t) :
@@ -185,16 +187,17 @@ theorem wp_unlockN (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr
     (fun G₁ => by
       show R (fun u => (upd G₁ 1 (gW (rsum rp rT) rM (.wr (k + 1))) u).2.x) rT
       rw [R_upd1]; exact hrT)
-    io G m d hi' hc
+    io (EnvFree.gives io) G m d hi' hc
 
 /-! ## The reader -/
 
 /-- **`lockSharedUncancelable`** of a thread at the place `y` (`RwLockImpl.lockShared_wp`): it
 gets a share `q` of a heap `H` with `n` at the writer's increments at that time (`cnt Y`, at
 client parts `Y` with the threads' fact and the caller at `y`), at `rd q H`. -/
-theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.add 16)
-    (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (hi : (proto wOf).inv (upd G t (gO rp y)) m) (hc : m.current = t) :
+theorem wp_lockShared (I : RwLockImpl Tgt) [EnvFree I.env] (hIc : I.c = 2) {p : Ptr}
+    (hp : p = cPtr.add 16) (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (proto wOf).inv (upd G t (gO rp y)) m) (hc : m.current = t) :
     (proto wOf).WP t (I.lockShared p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ (q : Frac) (H : FHeap) (Y : ThreadId → Ph), 0 < q.val ∧
         up (pts nPtr 4 (BitVec.ofNat 32 (cnt Y))) ⟨H, Know.none, Ghost.unit⟩ ∧
@@ -206,7 +209,8 @@ theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = c
       (Nat.le_trans (FRw.nrd_le G m) (thr_of hi).size_le) 1) (by decide)
   refine WP.mono (fun _ G' m' d' hq => ?_)
     (I.lockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io G m d hi hc)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl hroom io
+      (EnvFree.gives io) G m d hi hc)
   obtain ⟨hd, hc', q, H, hq, hR, hi'⟩ := hq
   have hi'' : (proto wOf).inv (upd G' t (gR (rsum rp (shareRes H q)) q H y)) m' := hi'
   have e : (fun u => (upd G' t (gO rp y) u).2.x) =
@@ -238,15 +242,15 @@ theorem wp_loadShare {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Pr
   exact h m' hc' hi'
 
 /-- **`unlockShared`** of a reader (`RwLockImpl.unlockShared_wp`): it gives its share back. -/
-theorem wp_unlockShared (I : RwLockImpl Tgt) (hIc : I.c = 2) {p : Ptr} (hp : p = cPtr.add 16)
-    (t : ThreadId) {y : Ph} {rp : Res} {q : Frac} {H : FHeap} (hpl : rp.Plain) (io : Io)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+theorem wp_unlockShared (I : RwLockImpl Tgt) [EnvFree I.env] (hIc : I.c = 2) {p : Ptr}
+    (hp : p = cPtr.add 16) (t : ThreadId) {y : Ph} {rp : Res} {q : Frac} {H : FHeap}
+    (hpl : rp.Plain) (io : Io) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (proto wOf).inv (upd G t (gR (rsum rp (shareRes H q)) q H y)) m) (hc : m.current = t) :
     (proto wOf).WP t (I.unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto wOf).inv (upd G' t (gO rp y)) m') G m d :=
   I.unlockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t
     (gR (rsum rp (shareRes H q)) q H y) rp q H rfl rfl rfl rfl rfl rfl rfl rfl trivial
-    ⟨rfl, .inl rfl⟩ hpl io G m d hi hc
+    ⟨rfl, .inl rfl⟩ hpl io (EnvFree.gives io) G m d hi hc
 
 end RwRead
 end Zig

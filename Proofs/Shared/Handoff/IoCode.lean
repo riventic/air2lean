@@ -149,6 +149,11 @@ structure IoBoxObjs (Tgt : Type) where
   M : MutexImpl Tgt
   C : CondImpl Tgt
   Ev : EventImpl Tgt
+  /-- The sync objects ask for nothing in the memory: the hand-off's protocol does not carry an
+  environment. -/
+  envM : EnvFree M.env := by exact .emp
+  envC : EnvFree C.env := by exact .emp
+  envE : EnvFree Ev.env := by exact .emp
   /-- The translation's `bool` encoding, of `ready`. -/
   eb : BoolEnc
   hM : (ioLo eb).c = M.c
@@ -218,6 +223,7 @@ structure IoHandoffCode (Tgt : Type) extends IoBoxObjs Tgt where
 namespace IoHandoffCode
 
 attribute [instance] IoBoxObjs.encM IoBoxObjs.encC IoBoxObjs.encE IoHandoffCode.inhp
+  IoBoxObjs.envM IoBoxObjs.envC IoBoxObjs.envE
 
 variable {Tgt : Type} (K : IoHandoffCode Tgt)
 

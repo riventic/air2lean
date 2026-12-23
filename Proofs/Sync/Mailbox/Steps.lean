@@ -318,8 +318,9 @@ theorem wait_room : ∀ (G₁ : ThreadId → Gh) rL m₁,
   exact Nat.lt_of_le_of_lt (hu.nreg_le n) (by decide)
 
 /-- **`main`'s wait** (`SemImpl.wait_wp`): it takes the permit and the message, to `got`. -/
-theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} (hpl : rM.Plain) (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
+theorem wp_waitM (I : SemImpl Tgt) [EnvFree I.env] (hLc : K.c = I.c) (io : Io)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} (hpl : rM.Plain)
+    (hi : (proto K swOf).inv (upd G 0 (gO rM { ph := .wt })) m)
     (hc : m.current = 0) :
     (proto K swOf).WP 0 (I.wait sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧ ∃ r, Msg 2 r ∧
       FHeap.Disjoint rM.heap r.heap ∧
@@ -327,7 +328,8 @@ theorem wp_waitM (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId →
   WP.mono (fun _ _ _ _ ⟨hd, hc', _, r, hT, hdj, hi'⟩ => ⟨hd, hc', r, hT, hdj, hi'⟩)
     (I.wait_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 0 (gW rM) (fun _ => gT rM) (fun _ => Msg 2)
       rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
-      (fun _ => ⟨rfl, .inl rfl⟩) wait_cnt wait_pool wait_U wait_room wait_live io G m d hpl hi hc)
+      (fun _ => ⟨rfl, .inl rfl⟩) wait_cnt wait_pool wait_U wait_room wait_live io
+      (EnvFree.gives io) G m d hpl hi hc)
 
 end Wait
 
@@ -398,13 +400,15 @@ theorem post_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ sh sc,
     · rw [upd_ne _ _ e] at h ⊢; have := hu.swt u; rw [upd_ne _ _ e] at this; exact this h
 
 /-- **The producer's post** (`SemImpl.post_wp`): it gives the message to the pool, to `pd`. -/
-theorem wp_postP (I : SemImpl Tgt) (hLc : K.c = I.c) (io : Io) {G : ThreadId → Gh} {m : Mem}
-    {d : Nat} (hpl : rp.Plain) (hm : Msg 2 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
+theorem wp_postP (I : SemImpl Tgt) [EnvFree I.env] (hLc : K.c = I.c) (io : Io)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} (hpl : rp.Plain) (hm : Msg 2 rc)
+    (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 2 })) m) (hc : m.current = 1) :
     (proto K swOf).WP 1 (I.post sPtr io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (gO rp { ph := .pd })) m') G m d :=
   I.post_wp (fitsS (K := K) (swOf := swOf)) rfl hLc rfl 1 (gP rp rc) (gD rp) rc rfl rfl rfl ⟨rfl, .inl rfl⟩
-    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io G m d hpl hi hc
+    rfl rfl rfl rfl ⟨rfl, .inl rfl⟩ rfl hdj post_cnt (post_pool hm) post_U io (EnvFree.gives io)
+    G m d hpl hi hc
 
 end Post
 
@@ -436,8 +440,9 @@ theorem st_b (rp : Res) :
   rw [msg1, msg2]; exact FTTriple.frameL (FTTriple.frameL (st32 bPtr 0 4))
 
 /-- **The producer**: it writes the message on its part, posts it (`wp_postP`) and ends. -/
-theorem producer_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    {rp rc : Res} (hp : rp.Plain) (hrc : Msg 0 rc) (hdj : FHeap.Disjoint rp.heap rc.heap)
+theorem producer_spec (I : SemImpl Tgt) [EnvFree I.env] (hLc : K.c = I.c) (G : ThreadId → Gh)
+    (m : Mem) (d : Nat) {rp rc : Res} (hp : rp.Plain) (hrc : Msg 0 rc)
+    (hdj : FHeap.Disjoint rp.heap rc.heap)
     (hi : (proto K swOf).inv (upd G 1 (gO (rsum rp rc) { ph := .pr 0 })) m) (hc : m.current = 1) :
     (proto K swOf).WP 1 (producer I sPtr) (fun _ G' m' _ => m'.current = 1 ∧
       (proto K swOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d := by

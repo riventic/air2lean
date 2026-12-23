@@ -49,7 +49,7 @@ theorem Shape.one {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
     · rw [hu u (by simp only [ThreadId] at *; omega)] at hp; cases hp
 
 /-- **The producer**: its code, then its end. -/
-theorem dispatch_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (tgt : Tgt) (g : Gh)
+theorem dispatch_spec (I : SemImpl Tgt) [EnvFree I.env] (hLc : K.c = I.c) (tgt : Tgt) (g : Gh)
     (hg : (proto K swOf).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
     (hi : (proto K swOf).inv G m) :
@@ -72,8 +72,8 @@ theorem dispatch_spec (I : SemImpl Tgt) (hLc : K.c = I.c) (tgt : Tgt) (g : Gh)
 (`inv_spawn`), the wait (`wp_waitM`), the loads of the message from its part, the join of the
 producer and the free of the block. -/
 theorem main_spec (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : Type} [Enc Sm]
-    (z : Sm) (hz : Enc.encode z = semBytes) (I : SemImpl Tgt) (hLc : K.c = I.c) {σ : Placement}
-    {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ []) (io : Io) (d : Nat) :
+    (z : Sm) (hz : Enc.encode z = semBytes) (I : SemImpl Tgt) [EnvFree I.env] (hLc : K.c = I.c)
+    {σ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ []) (io : Io) (d : Nat) :
     (proto K swOf).WP 0 (mailMain sw z I io) QM G0 { m₀ with current := 0 } d := by
   obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
   clear hm₀
@@ -89,8 +89,8 @@ theorem main_spec (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : T
 section Results
 
 variable (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : Type} [Enc Sm] (z : Sm)
-  (hz : Enc.encode z = semBytes) (I : SemImpl Tgt) (K : Cfg) (hLc : K.c = I.c) (env : Env)
-  (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} (io : Io)
+  (hz : Enc.encode z = semBytes) (I : SemImpl Tgt) [EnvFree I.env] (K : Cfg) (hLc : K.c = I.c)
+  (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} (io : Io)
 
 include hsw hz hLc henv
 

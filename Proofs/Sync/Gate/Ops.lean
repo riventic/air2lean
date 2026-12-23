@@ -81,7 +81,7 @@ theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.th
 
 section Sync
 
-variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt)
+variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt) [EnvFree mi.env] [EnvFree ci.env]
 
 /-- **`main`'s `lock`** in `gateOpen` at `run`: it holds the mutex, at `hl`. -/
 theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -91,7 +91,7 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       ∃ rL, (proto Lo kidOf).inv (upd G' 0 (gH rM rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, nofun⟩ trivial
-      hpl io G m d hi)
+      hpl io (EnvFree.gives io) G m d hi)
 
 /-- **`main`'s `unlock`** at `opn`: out of the mutex, before its `broadcast`. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -100,7 +100,8 @@ theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (proto Lo kidOf).WP 0 (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = 0 ∧
       (proto Lo kidOf).inv (upd G' 0 (gO rM { ph := .out })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_out hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩ io G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .opn }) rfl ⟨rfl, nofun⟩ io
+      (EnvFree.gives io) G m d hi hc)
 
 /-- **A waiter's `lock`** at `lk`: it holds the mutex, in its loop (`wl`). -/
 theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
@@ -110,7 +111,7 @@ theorem wp_lockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {
       ∃ rL, (proto Lo kidOf).inv (upd G' t (gH rK rL { ph := .wl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_wl ht hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc t (gO rK { ph := .lk }) rfl ⟨rfl, nofun⟩ trivial
-      hpl io G m d hi)
+      hpl io (EnvFree.gives io) G m d hi)
 
 /-- **A waiter's `unlock`** at `cnt`: its end (`gone`, `fin`). -/
 theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io) {t : ThreadId}
@@ -119,7 +120,8 @@ theorem wp_unlockK (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (proto Lo kidOf).WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       (proto Lo kidOf).inv (upd G' t (⟨.gone, rK, rnil⟩, { ph := .fin })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_fin ht hi'⟩)
-    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩ io G m d hi hc)
+    (mi.unlock_wp fitsL rfl hp hLc t (gH rK rL { ph := .cnt }) rfl ⟨rfl, nofun⟩ io
+      (EnvFree.gives io) G m d hi hc)
 
 /-- **A waiter's condition wait**, holding the mutex in its loop after it read `open = false`:
 the contract's client premises are `cwait_ok` and `cwait_live`. -/
@@ -131,8 +133,8 @@ theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = 
     (proto Lo kidOf).WP t (ci.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL', (proto Lo kidOf).inv (upd G' t (gH rK rL' { ph := .wl })) m') G m d := by
   obtain ⟨hroom, hent⟩ := cwait_ok (kid_ne ht) hi ho
-  exact ci.wait_wp fitsC rfl hp hq hLc t (gH rK rL { ph := .wl }) rfl rfl ⟨rfl, nofun⟩ io G m d
-    hroom hent (cwait_live t) hpl hi hc
+  exact ci.wait_wp fitsC rfl hp hq hLc t (gH rK rL { ph := .wl }) rfl rfl ⟨rfl, nofun⟩ io
+    (EnvFree.gives io) G m d hroom hent (cwait_live t) hpl hi hc
 
 /-- **`main`'s `broadcast`** at `out`, with its call snapshot (`inv_bc`): the contract's history
 post (`CondImpl.broadcast_wp`, for every implementation) sates the state (`bc_sated`); to its
@@ -147,7 +149,7 @@ theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → 
       obtain ⟨_, -, hu'⟩ := id hi'
       exact bc_sated hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs)⟩)
     (ci.broadcast_wp fitsC rfl hp 0 (gO rM { ph := .bc, sz := some ((C Lo).S.hist m).size }) rfl
-      (.inl rfl) rfl io G m d hpl.unmetered (inv_bc hi))
+      (.inl rfl) rfl io (EnvFree.gives io) G m d hpl.unmetered (inv_bc hi))
 
 end Sync
 

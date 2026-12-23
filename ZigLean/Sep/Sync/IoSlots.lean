@@ -9,9 +9,9 @@ With `--io-model translated` a program's `Io` is std's `{userdata, vtable}`, and
 `Io.futexWaitUncancelable`, `Io.futexWait` and `Io.futexWake` are translated: each reads a function
 pointer from its slot of the vtable and calls it (`Table.callOr`: the program's functions of the
 slots' type, then the environment, premise EXT-05). `IoFutexSlots` is that shape for one `Io` value
-(`IoVtable`), and `IoFutexSlots.ops` its wait and wake as the operations of a code structure
-(`IoFutexOps`). `IoCancelSlot` is the shape of the cancelable wait with no timeout; a program that
-does not call it needs no contract of it.
+(`IoVtable`), and `IoFutexSlots.ops` the wait and wake of a program's `Io` values as the operations
+of a code structure (`IoFutexOps`). `IoCancelSlot` is the shape of the cancelable wait with no
+timeout; a program that does not call it needs no contract of it.
 
 The slots' contract is `IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`), with no change of its
 statement: `F.Slots S fw fk` says that a call of the function `fw` with the `Io`'s userdata is
@@ -21,11 +21,13 @@ timeout is `F.waitCancelable`. The contract says nothing of another timeout.
 The contract starts after the slot is read. The read itself needs the vtable: `S.Known fw fk` is the
 persistent knowledge (`vtR`) that the two slots hold `fw` and `fk`. A read of a `const` global
 changes no memory, so it is no step of a protocol: a rule needs only that the memory at the call
-has the knowledge (`Mem.Knows`), which some part of the protocol's resources has (the calling
-thread's, `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
+has the knowledge (`Mem.Knows`), which some part of the protocol's resources has (for one, the
+calling thread's, `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
 (`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of `IoFutexImpl` applies, for every protocol.
-`IoMutexCode.lock_wp` and `unlock_wp` take the agreement, so std's `Io.Mutex` is proved over every
-`Io` (`tests/roadmap/io-open`).
+
+`F.Env S io` is that as the environment of a lock-family contract (`MutexImpl.env`): the slots of
+`io` hold two functions that meet `F`. With it std's `Io.Mutex` is a `MutexImpl` over every `Io`
+(`IoMutexCode.implOf` with `env_agreesAt`; `tests/roadmap/io-open`).
 -/
 
 namespace Zig
@@ -34,14 +36,6 @@ open Conc Proto FAssn
 
 /-- Resource `r` has the persistent knowledge `P` (and anything else). -/
 def Res.Knows (r : Res) (P : FAssn) : Prop := (P ⋆ fun _ => True) r
-
-/-- Some resource of the memory `m` has the persistent knowledge `P`. -/
-def Mem.Knows (m : Mem) (P : FAssn) : Prop := ∃ r rF, Holds m r rF ∧ r.Knows P
-
-theorem Mem.Knows.mono {m : Mem} {P Q : FAssn} (h : m.Knows P) (hPQ : ∀ r, P r → (Q ⋆ fun _ => True) r) :
-    m.Knows Q := by
-  obtain ⟨r, rF, hh, hk⟩ := h
-  exact ⟨r, rF, hh, sep_mono_right (fun _ _ => trivial) (sep_assoc (sep_mono_left hPQ hk))⟩
 
 /-- **What a live thread's part knows, the memory knows**, at every state of the protocol. -/
 theorem FLock.Fits.knows {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
@@ -55,9 +49,8 @@ theorem FLock.Fits.knows {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Prot
   have hd := hL.pdisj t
   rw [L.own_live hj, upd_self] at hh
   rw [upd_self] at hd
-  exact ⟨_, _, hh, sep_mono_right (fun _ _ => trivial) (sep_assoc
-    (⟨_, _, hd, rfl, by rw [hr]; exact hk, trivial⟩ :
-      ((A ⋆ fun _ => True) ⋆ fun _ => True) (rsum (L.part g) (L.held g))))⟩
+  exact .of_holds hh (sep_assoc (⟨_, _, hd, rfl, by rw [hr]; exact hk, trivial⟩ :
+    ((A ⋆ fun _ => True) ⋆ fun _ => True) (rsum (L.part g) (L.held g))))
 
 /-- One `std.Io` value. -/
 structure IoVtable where
@@ -65,7 +58,6 @@ structure IoVtable where
   ud : Option Ptr
   /-- `io.vtable`. -/
   vt : Ptr
-  vt_nonneg : 0 ≤ vt.off
 
 namespace IoVtable
 
@@ -76,27 +68,28 @@ def read (o : Nat) : ConcM Tgt Ptr := do
   let q ← ConcM.liftMem (ptrProject S.vt (·.add o))
   ConcM.liftMem (load Ptr 8 q)
 
-/-- The slot at the offset `o` holds the function `f`. -/
-def Slot (o : Nat) (f : Ptr) : FAssn := vtR (S.vt.add o) [f]
+/-- The slot at the offset `o` holds the function `f`, in the block that the vtable's pointer
+points into (`0 ≤ vt.off`: the read of a slot forms the slot's address from it). -/
+def Slot (o : Nat) (f : Ptr) : FAssn := ⟪0 ≤ S.vt.off⟫ ⋆ vtR (S.vt.add o) [f]
+
+theorem slot_persistent (o : Nat) (f : Ptr) : Persistent (S.Slot o f) :=
+  Persistent.lift.sep Persistent.vtR
 
 /-- **The read of a slot** that holds `f` gives `f` in the same memory: the code after it runs from
 that memory. -/
 theorem read_run {α : Type} {o : Nat} {f : Ptr} {k : Ptr → ConcM Tgt α} {m : Mem} {n : Nat}
     (h : m.Knows (S.Slot o f)) : (S.read o >>= k) n m = k f n m := by
-  obtain ⟨r, rF, hh, hk⟩ := h
-  have he := (vtR_entry (vtp := S.vt.add o) (fns := [f]) (i := 0) Nat.zero_lt_one).sepL
-    (R := fun _ => True)
-  rw [show (S.vt.add o).add (8 * (0 : Nat)) = S.vt.add o by simp [Ptr.add]] at he
-  obtain ⟨b, blk, bs, hqb, hblk, -, -, h0, hpos, -, hx⟩ := he m r rF hh hk
+  obtain ⟨_, hv, -⟩ := h.left
+  have he := Mem.Knows.const (p := S.vt.add o) (a := 8) (v := f) (by decide) h.right.left
+  have h2 : (load Ptr 8 (S.vt.add o)).run m = pure (f, m) := load_const_run he
+  obtain ⟨b, blk, bs, hqb, hblk, -, -, h0, hpos, -, hx⟩ := he
   obtain ⟨hlt, -⟩ := Array.getElem?_eq_some_iff.mp (hx (bs.size - 1) (by omega))
   have hvb : S.vt.block = some b := by simpa [Ptr.add] using hqb
   have hoff : (S.vt.add o).off = S.vt.off + o := by simp [Ptr.add]
-  have := S.vt_nonneg
+  have hv := hv.1
   have h1 : (ptrProject S.vt (·.add o)).run m = pure (S.vt.add o, m) :=
-    ptrProject_add_run (inBounds_of hvb hblk S.vt_nonneg (by omega))
+    ptrProject_add_run (inBounds_of hvb hblk hv (by omega))
       (inBounds_of hqb hblk h0 (by omega))
-  have h2 : (load Ptr 8 (S.vt.add o)).run m = pure (f, m) :=
-    load_const_step he (fun _ _ h => h) hh hk
   show (((CoN.leaf ((ptrProject S.vt (·.add o)).run m) : CoN Tgt _ n).bind _).bind _) = _
   rw [h1]
   show ((CoN.leaf ((load Ptr 8 (S.vt.add o)).run m) : CoN Tgt _ n).bind _) = _
@@ -123,16 +116,17 @@ structure IoCancelSlot (Tgt : Type) extends IoVtable where
 
 namespace IoFutexSlots
 
-variable {Tgt : Type} (S : IoFutexSlots Tgt)
+variable {Tgt ι : Type}
 
 /-- std's `Io.futexWaitUncancelable` and `Io.futexWake` (which returns at once for no waiter), on
-the `u32` bits of the expected value. The `Io` argument is the value the slots are of. -/
-def ops : IoFutexOps Tgt where
-  wait _ p e := do S.call (← S.read S.offWait) (S.ud, p, e)
-  wake _ p c := if c == 0 then pure () else do S.call (← S.read S.offWake) (S.ud, p, c)
+the `u32` bits of the expected value, for the slots `S io` of each `Io` value `io`. -/
+def ops (S : ι → IoFutexSlots Tgt) : IoFutexOps Tgt ι where
+  wait io p e := do (S io).call (← (S io).read (S io).offWait) ((S io).ud, p, e)
+  wake io p c :=
+    if c == 0 then pure () else do (S io).call (← (S io).read (S io).offWake) ((S io).ud, p, c)
 
 /-- The two slots hold the functions `fw` and `fk`. -/
-def Known (fw fk : Ptr) : FAssn := S.Slot S.offWait fw ⋆ S.Slot S.offWake fk
+def Known (S : IoFutexSlots Tgt) (fw fk : Ptr) : FAssn := S.Slot S.offWait fw ⋆ S.Slot S.offWake fk
 
 end IoFutexSlots
 
@@ -169,13 +163,42 @@ theorem CancelSlot.wp_wait {S : IoCancelSlot Tgt} {fc p : Ptr} {e : BitVec 32}
 
 /-- **std's wait and wake over every `Io` whose slots meet the contract are the contract's**, in
 every memory that knows the slots: the read of the slot, then the slot's function. -/
-theorem Slots.agreesAt {S : IoFutexSlots Tgt} {fw fk : Ptr} (hF : F.Slots S fw fk)
-    (hk : m.Knows (S.Known fw fk)) : S.ops.AgreesAt F m := by
-  refine ⟨fun _ p e n => ?_, fun _ p c n hc => ?_⟩
-  · show ((S.read S.offWait : ConcM Tgt Ptr) >>= fun f => S.call f (S.ud, p, e)) n m = _
-    rw [S.read_run (hk.mono fun _ => sep_mono_right fun _ _ => trivial), hF.wait]
+theorem Slots.agreesAt {ι : Type} {S : ι → IoFutexSlots Tgt} {io : ι} {fw fk : Ptr}
+    (hF : F.Slots (S io) fw fk) (hk : m.Knows ((S io).Known fw fk)) :
+    (IoFutexSlots.ops S).AgreesAt F io m := by
+  refine ⟨fun p e n => ?_, fun p c n hc => ?_⟩
+  · show (((S io).read (S io).offWait : ConcM Tgt Ptr) >>= fun f =>
+      (S io).call f ((S io).ud, p, e)) n m = _
+    rw [(S io).read_run hk.left, hF.wait]
   · simp only [IoFutexSlots.ops, hc, Bool.false_eq_true, ↓reduceIte]
-    rw [S.read_run (hk.mono fun _ h => sep_mono_right (fun _ _ => trivial) (sep_comm h)), hF.wake]
+    rw [(S io).read_run hk.right, hF.wake]
+
+/-! ## The environment of code that calls through the slots -/
+
+section Env
+
+variable (F) {ι : Type} (S : ι → IoFutexSlots Tgt)
+
+/-- **The slots of `io` hold two functions that meet the contract `F`** (module doc): the
+environment of a lock-family contract over std's wrappers. -/
+def Env (io : ι) : FAssn := fun r => ∃ fw fk, F.Slots (S io) fw fk ∧ (S io).Known fw fk r
+
+theorem env_persistent (io : ι) : Persistent (F.Env S io) := fun r ⟨_, _, _, h⟩ =>
+  ((S io).slot_persistent _ _).sep ((S io).slot_persistent _ _) r h
+
+variable {F S} {io : ι}
+
+/-- The slots' functions, once known, are the environment. -/
+theorem Slots.env {fw fk : Ptr} (hF : F.Slots (S io) fw fk) (hk : m.Knows ((S io).Known fw fk)) :
+    m.Knows (F.Env S io) := hk.mono fun _ h => ⟨fw, fk, hF, h⟩
+
+/-- In every memory that knows the environment, std's wrappers are the implementation's
+operations. -/
+theorem env_agreesAt (hk : m.Knows (F.Env S io)) : (IoFutexSlots.ops S).AgreesAt F io m := by
+  obtain ⟨r, ⟨fw, fk, hF, h⟩, hr⟩ := hk
+  exact hF.agreesAt ⟨r, h, hr⟩
+
+end Env
 
 end IoFutexImpl
 

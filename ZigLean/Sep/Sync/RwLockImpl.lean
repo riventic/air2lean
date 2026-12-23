@@ -3199,11 +3199,11 @@ unnaps at `wr` (`Fits.unnapW`). The take's premises are the component's: the cou
 (`cnt_posted`, `cnt_idle`, `pool_posted`, `pool_idle`, with `Inv.one`: no other writer), `US`'s
 stability (`utake`), the condition's room (only the writer at `ww` waits there: `wtw`, `Inv.one`)
 and its liveness (`wlive`). -/
-theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemImpl Tgt)
-    (hLc : L.c = I.c)
-    {p : Ptr} (hp : p = S.p) (hww : W.ph g = .ww) (hmh : M.ph g = .holds) (hlo : L.ph g = .out)
+theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
+    (I : SemImpl Tgt ι) (hLc : L.c = I.c) {p : Ptr} (hp : p = S.p)
+    (hww : W.ph g = .ww) (hmh : M.ph g = .holds) (hlo : L.ph g = .out)
     (hlh : L.held g = rnil) (hco : C.ph g = .out) (hso : S.ph g = .out) (hok : okS g)
-    (hu : (M.part g).Plain) (io : Io) (hi : P.inv (upd G t g) m)
+    (hu : (M.part g).Plain) (io : ι) (hgv : P.Gives (I.env io)) (hi : P.inv (upd G t g) m)
     (hc : m.current = t) :
     P.WP t (I.wait p io) (fun _ G' m' d' => d' < n ∧ m'.current = t ∧ ∃ r,
       (∃ G₀, W.R (W.xs (upd G₀ t g)) r) ∧ FHeap.Disjoint (M.part g).heap r.heap ∧
@@ -3281,7 +3281,7 @@ theorem wp_waitW (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (I : SemI
       obtain ⟨i, jr, e, he⟩ := hreg
       have hwt := (hW.sinv h₁).wt t (by rw [he]; rfl)
       exact hW.wlive t G₁ m₁ (hW.wtw _ _ t h₁ hwt) ⟨i, jr, e, he⟩ hla h₁ hs hsig hc0)
-    io G m n (I.wait_plain_pre t _ hu') hiN hc)
+    io hgv G m n (I.wait_plain_pre t _ hu') hiN hc)
   rintro _ G' m' d' ⟨hd, hc', Y, r', r, hr', ⟨-, hR⟩, hdj, hi'⟩
   obtain rfl := I.wait_plain_post t _ r' hu' hr'
   rw [hpN] at hdj hi'
@@ -3310,17 +3310,21 @@ end FRw
 /-- **A reader/writer lock implementation** in generated code with the contended value `c` of
 its two mutexes (module doc): the four uncancelable entry points and their rules, for every
 protocol with the component (`FRw.Fits`) that counts no turns. -/
-structure RwLockImpl (Tgt : Type) where
+structure RwLockImpl (Tgt : Type) (ι : Type := Io) where
   /-- `lockUncancelable(p, io)`. -/
-  lock : Ptr → Io → ConcM Tgt Unit
+  lock : Ptr → ι → ConcM Tgt Unit
   /-- `unlock(p, io)`. -/
-  unlock : Ptr → Io → ConcM Tgt Unit
+  unlock : Ptr → ι → ConcM Tgt Unit
   /-- `lockSharedUncancelable(p, io)`. -/
-  lockShared : Ptr → Io → ConcM Tgt Unit
+  lockShared : Ptr → ι → ConcM Tgt Unit
   /-- `unlockShared(p, io)`. -/
-  unlockShared : Ptr → Io → ConcM Tgt Unit
+  unlockShared : Ptr → ι → ConcM Tgt Unit
   /-- The contended value of the outer mutex and of the semaphore's mutex (`LockWord.c`). -/
   c : Nat
+  /-- What the memory must hold for this code to run with an `Io` value: the mutex's and the
+  semaphore's environments (`LockRules`, "The environment of an implementation"). -/
+  env : ι → FAssn := fun _ => FAssn.emp
+  env_persistent : ∀ io, Persistent (env io) := by intro _; exact Persistent.emp
   lockShared_wp : ∀ {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
     {W : FRw γ X Y M L C S} {P : Proto Tgt γ} {UM US : (ThreadId → γ) → Res → Mem → Prop}
     {okM okS : γ → Prop}, W.Fits P UM US okM okS → P.cost = none → M.c = c → L.c = c →
@@ -3328,7 +3332,8 @@ structure RwLockImpl (Tgt : Type) where
     (M.part g).Plain →
     -- room (`rwlock-reader-admission-room`): fewer than `2^31 - 1` other readers
     (∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (lockShared p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ (q : Frac) (H : FHeap), 0 < q.val ∧ W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
         P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m')
@@ -3340,7 +3345,8 @@ structure RwLockImpl (Tgt : Type) where
     W.ph g = .rd q H → M.ph g = .out → M.held g = rnil → L.ph g = .out → L.held g = rnil →
     C.ph g = .out → S.ph g = .out → M.part g = rsum r₀ (shareRes H q) → okM g → okS g →
     r₀.Plain →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (W.set (M.setPart g r₀) .out)) m') G m d
   lock_wp : ∀ {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
@@ -3350,7 +3356,8 @@ structure RwLockImpl (Tgt : Type) where
     (M.part g).Plain →
     -- room (`rwlock-reader-admission-room`): fewer than `2^31 - 1` other pending writers
     (∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rM, (∃ G₀, W.R (W.xs (upd G₀ t g)) r) ∧ FHeap.Disjoint (M.part g).heap r.heap ∧
         P.inv (upd G' t (M.set (W.set (M.setPart g (rsum (M.part g) r)) .wr) .holds rM)) m')
@@ -3363,7 +3370,8 @@ structure RwLockImpl (Tgt : Type) where
     S.ph g = .out → M.part g = rsum r₀ r → FHeap.Disjoint r₀.heap r.heap → okM g → okS g →
     0 < r₀.gh.ac.frag .unmetered →
     (∀ G, W.R (W.xs (upd G t g)) r) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (M.set (W.set (M.setPart g r₀) .out) .out rnil)) m') G m d
 

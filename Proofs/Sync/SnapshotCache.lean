@@ -38,6 +38,8 @@ def workOf : Tgt → Option Ptr
 
 /-! ## The results, for the translated `Io.Mutex` -/
 
+instance : EnvFree ioMutex.env := .emp
+
 /-- The cache client with the translated std mutex. -/
 abbrev stdMain := Zig.SnapshotCache.cacheMain Tgt.work Io_Mutex_lockUncancelable Io_Mutex_unlock
 

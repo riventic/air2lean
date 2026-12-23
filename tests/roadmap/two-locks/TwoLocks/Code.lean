@@ -145,6 +145,8 @@ end Forms
 structure TwoLockCode (Tgt : Type) where
   /-- The mutex the code calls: any implementation of the contract. -/
   M : MutexImpl Tgt
+  /-- It asks for nothing in the memory: the protocol does not carry an environment. -/
+  envM : EnvFree M.env := by exact .emp
   hM : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   /-- The mutex's start value: the free lock word. -/
   μ : Type
@@ -179,7 +181,7 @@ structure TwoLockCode (Tgt : Type) where
 
 namespace TwoLockCode
 
-attribute [instance] TwoLockCode.enc
+attribute [instance] TwoLockCode.enc TwoLockCode.envM
 
 variable {Tgt : Type} (K : TwoLockCode Tgt)
 
@@ -196,10 +198,10 @@ theorem both_wp (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 0 0))) m)
   rw [K.both_eq, bothOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fb.fin_ret]
 
@@ -211,8 +213,8 @@ theorem inner_wp (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m)
   rw [K.inner_eq, innerOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
     wp_loadY (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
 /-- **`work`**: one increment of `x`, two of `y`. -/
@@ -230,10 +232,10 @@ theorem read_wp (hp : rp.Plain) (hi : K.P.inv (upd G 0 (gO rp .done)) m) (hc : m
   rw [K.read_eq, readOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
     wp_loadX_done (hc := K.hM) (wOf := K.wOf), wp_loadY_done (hc := K.hM) (wOf := K.wOf),
     WP.liftMem_mul, K.Fr.fin_ret]
 

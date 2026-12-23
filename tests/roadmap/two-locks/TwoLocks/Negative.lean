@@ -129,10 +129,10 @@ theorem inner_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))
   rw [innerAt]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
@@ -145,10 +145,10 @@ example : True := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
@@ -164,10 +164,10 @@ example : True := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
@@ -181,10 +181,10 @@ theorem nest_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1)))
   rw [nestAt]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl, K.Fi.fin_ret]
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _), K.Fi.fin_ret]
 
 /-- **The inverted lock order**: `a` nested in `b`. The walk stops at the `lock` of `a`. -/
 example : True := by
@@ -195,10 +195,10 @@ example : True := by
       rw [nestAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl, K.Fi.fin_ret]
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _), K.Fi.fin_ret]
   trivial
 
 end Walks

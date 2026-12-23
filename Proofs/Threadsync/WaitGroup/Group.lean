@@ -90,7 +90,7 @@ theorem fitsG : Gp.Fits (L Lo) (proto Lo taskOf) (U Lo) ok := { fitsE with
 
 section Group
 
-variable (wi : WaitGroupImpl Tgt)
+variable (wi : WaitGroupImpl Tgt) [EnvFree fun _ : Unit => wi.env]
 
 /-- **`main`'s `startMany(2)`** at `pre`: to `sm`. -/
 theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
@@ -99,7 +99,8 @@ theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
       (proto Lo taskOf).inv (upd G' 0 (gO rM { ph := .sm })) m') G m d :=
   wi.startMany_wp fitsG rfl rfl 0 (gO rM { ph := .pre }) (gO rM { ph := .sm }) 2 rfl
     (fun _ _ _ => by simp only [Gp, upd_self, gO, ↓reduceIte]; decide)
-    (fun _ _ _ _ _ hg hU hr => inv_sm hg hU hr) G m d hi
+    (fun _ _ _ _ _ hg hU hr => inv_sm hg hU hr)
+    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hi
 
 /-- **A task's `finish`** at `un`: to `fin`, the setter after its `set`. -/
 theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}
@@ -114,7 +115,7 @@ theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp :
       fun h => by rw [hG] at h; cases h)
     (fun G m ⟨_, _, hu⟩ => ?_)
     (fun G rY m m' old b hg hU ⟨hc, hY, hv, _, hh, hacq, hw', hA, _, hL⟩ hb => ?_)
-    G m d hpP.unmetered hi)
+    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hpP.unmetered hi)
   · rintro _ G' m' d' ⟨hd, hc, c, h | ⟨hs, h⟩⟩
     · exact ⟨hd, hc, c, false, h⟩
     · exact ⟨hd, hc, c, true, inv_end h hs⟩
@@ -161,7 +162,8 @@ theorem wp_wait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.P
     (by rintro (_ | _) <;> rfl) rfl rfl rfl
     (fun h => by cases h) (fun _ h => by cases h.1) (fun _ _ _ => by simp only [Gp, upd_self]; rfl)
     (fun _ _ _ _ _ _ hg hU hr hb => inv_wa hg hU hr hb)
-    (fun G₁ m₁ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4) G m d hpl hi)
+    (fun G₁ m₁ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
+    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hpl hi)
   rintro _ G' m' d' ⟨hd, hc, b, hdn, h⟩
   cases b
   · exact ⟨hd, hc, false, h⟩

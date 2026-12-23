@@ -41,20 +41,33 @@ blocking operation of the family (`CondImpl.wait`, `EventImpl.wait`, `SemImpl.wa
 implementation admits a Plain caller part and returns it exactly (`lock_plain_pre`,
 `lock_plain_post`), so `lock_wp` is the exact-part rule for such a caller. Counting no turns
 provides no resource mode, and this interface claims no numerical tick or retry bound.
+
+**The environment** (`LockRules`, "The environment of an implementation"). `env io` is what the
+memory must hold for the implementation's code to run with the `Io` value `io`, as persistent
+knowledge: for std's `Io.Mutex` over a `std.Io` vtable, the vtable's futex slots
+(`IoMutexCode.implOf`); for an implementation that reads no such memory, `emp` (the default), which
+every memory knows. The rules take that the protocol's invariant gives it (`Proto.Gives`), so a
+client over every `MutexImpl` carries `env io` in its invariant and never learns what it is. `ι` is
+the type of the program's `Io` values: the model handle `Io`, or the translated struct
+(`--io-model translated`).
 -/
 
 namespace Zig
 
 open Conc Proto
 
-/-- A mutex implementation in generated code with the contended value `c` (module doc). -/
-structure MutexImpl (Tgt : Type) where
+/-- A mutex implementation in generated code with the contended value `c`, for the `Io` values of
+type `ι` (module doc). -/
+structure MutexImpl (Tgt : Type) (ι : Type := Io) where
   /-- `lock(p, io)`. -/
-  lock : Ptr → Io → ConcM Tgt Unit
+  lock : Ptr → ι → ConcM Tgt Unit
   /-- `unlock(p, io)`. -/
-  unlock : Ptr → Io → ConcM Tgt Unit
+  unlock : Ptr → ι → ConcM Tgt Unit
   /-- The word's value while a thread can wait (`LockWord.c`). -/
   c : Nat
+  /-- What the memory must hold for this code to run with an `Io` value (module doc). -/
+  env : ι → FAssn := fun _ => FAssn.emp
+  env_persistent : ∀ io, Persistent (env io) := by intro _; exact Persistent.emp
   /-- The caller part that admits `lock` in this implementation's actual code
   (`LockRules`, "Caller parts of composite operations"). -/
   lock_pre : ThreadId → FAssn
@@ -68,15 +81,15 @@ structure MutexImpl (Tgt : Type) where
   lock_wp_resource : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
     ∀ (t : ThreadId) (g : γ), L.ph g = .out → ok g → K.enter (K.pl.ph g) → lock_pre t (L.part g) →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem)
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem)
     (d : Nat), P.inv (upd G t g) m →
     P.WP t (lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rL, lock_post t (L.part g) r ∧
         P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d
   unlock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
-    ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : Io) (G : ThreadId → γ) (m : Mem)
-    (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
 
@@ -84,17 +97,17 @@ namespace MutexImpl
 
 /-- The exact-part rule for a Plain caller part, derived from the implementation's actual
 resource contract and its verified compatibility entailments. -/
-theorem lock_wp (C : MutexImpl Tgt) {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
+theorem lock_wp (C : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ}
     (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g))
-    (hplain : (L.part g).Plain) (io : Io) (G : ThreadId → γ) (m : Mem)
+    (hplain : (L.part g).Plain) (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   refine WP.mono ?_ (C.lock_wp_resource hP hcost hp hS t g hg hok hen
-    (C.lock_plain_pre t (L.part g) hplain) io G m d hi)
+    (C.lock_plain_pre t (L.part g) hplain) io hgv G m d hi)
   rintro _ G' m' d' ⟨hd, hc, r, rL, hr, hi'⟩
   have he := C.lock_plain_post t (L.part g) r hplain hr
   subst r
@@ -102,19 +115,21 @@ theorem lock_wp (C : MutexImpl Tgt) {γ : Type} {L : FLock γ} {P : Proto Tgt γ
 
 /-- **The holder's `unlock`** by the mutex's contract, back to its ghost value `g` out of the
 mutex's code with no held resource. -/
-theorem unlock_wp_to (mi : MutexImpl Tgt) {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
+theorem unlock_wp_to (mi : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ}
     (hF : L.Fits K P U ok)
     (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hLc : L.c = mi.c) (t : ThreadId) (g : γ)
-    (rh : Res) (hgo : L.ph g = .out) (hgh : L.held g = rnil) (hok : ok g) (io : Io)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t (L.set g .holds rh)) m)
+    (rh : Res) (hgo : L.ph g = .out) (hgh : L.held g = rnil) (hok : ok g) (io : ι)
+    (hgv : P.Gives (mi.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t (L.set g .holds rh)) m)
     (hc : m.current = t) :
     P.WP t (mi.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧ P.inv (upd G' t g) m')
       G m d := by
   have hg : L.set (L.set g .holds rh) .out rnil = g := by
     rw [L.set_set, ← hgo, ← hgh, L.set_self]
   refine WP.mono (fun _ G' m' d' ⟨hd, hc', hi'⟩ => ⟨hd, hc', ?_⟩)
-    (mi.unlock_wp hF hcost hp hLc t _ (L.ph_set _ _ _) ((hF.ok_set _ _ _).mpr hok) io G m d hi hc)
+    (mi.unlock_wp hF hcost hp hLc t _ (L.ph_set _ _ _) ((hF.ok_set _ _ _).mpr hok) io hgv
+      G m d hi hc)
   rwa [hg] at hi'
 
 end MutexImpl

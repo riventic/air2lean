@@ -160,7 +160,8 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
 
 section Sync
 
-variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt) (ei : EventImpl Tgt)
+variable (mi : MutexImpl Tgt) (ci : CondImpl Tgt) (ei : EventImpl Tgt) [EnvFree mi.env]
+  [EnvFree ci.env] [EnvFree ei.env]
 
 /-- **The producer's `lock`**: it holds the mutex, at `hl`. -/
 theorem wp_lockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -170,7 +171,7 @@ theorem wp_lockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       ∃ rL, (proto Lo prodOf).inv (upd G' 1 (gH rp rL { ph := .hl })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, rL, hi'⟩ => ⟨hd, hc, rL, inv_hl hi'⟩)
     (mi.lock_wp fitsL rfl hp hLc 1 (gO rp { ph := .lk }) rfl ⟨rfl, rfl, nofun, nofun⟩ trivial
-      hpP io G m d hi)
+      hpP io (EnvFree.gives io) G m d hi)
 
 /-- **The producer's `unlock`** at `rdy`: it is out of the mutex, to its `signal`. -/
 theorem wp_unlockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -180,7 +181,7 @@ theorem wp_unlockP (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       (proto Lo prodOf).inv (upd G' 1 (gO rp { ph := .sg })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_sg hi'⟩)
     (mi.unlock_wp fitsL rfl hp hLc 1 (gH rp rL { ph := .rdy }) rfl
-      ⟨rfl, rfl, nofun, nofun⟩ io G m d hi hc)
+      ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hi hc)
 
 /-- **`main`'s `lock`** at `run`. -/
 theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -189,7 +190,7 @@ theorem wp_lockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
     (proto Lo prodOf).WP 0 (mi.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = 0 ∧
       ∃ rL, (proto Lo prodOf).inv (upd G' 0 (gH rM rL { ph := .run })) m') G m d :=
   mi.lock_wp fitsL rfl hp hLc 0 (gO rM { ph := .run }) rfl ⟨rfl, rfl, nofun, nofun⟩ trivial
-    hpM io G m d hi
+    hpM io (EnvFree.gives io) G m d hi
 
 /-- **`main`'s `unlock`** at `run`: out of the mutex, to the event's wait. -/
 theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
@@ -199,7 +200,7 @@ theorem wp_unlockM (hLc : Lo.c = mi.c) {p : Ptr} (hp : p = (L Lo).ptr) (io : Io)
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .ev })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc', hi'⟩ => ⟨hd, hc', inv_ev hi'⟩)
     (mi.unlock_wp fitsL rfl hp hLc 0 (gH rM rL { ph := .run }) rfl
-      ⟨rfl, rfl, nofun, nofun⟩ io G m d hi hc)
+      ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hi hc)
 
 /-- **`main`'s condition wait**, holding the mutex at `run` after it read `ready = false`. -/
 theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr)
@@ -210,7 +211,7 @@ theorem wp_cwait (hLc : Lo.c = ci.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = 
       ∃ rL', (proto Lo prodOf).inv (upd G' 0 (gH rM rL' { ph := .run })) m') G m d := by
   obtain ⟨hroom, hent⟩ := cwait_ok hi hr
   exact ci.wait_wp fitsC rfl hp hq hLc 0 (gH rM rL { ph := .run }) rfl rfl
-    ⟨rfl, rfl, nofun, nofun⟩ io G m d hroom hent cwait_live hpl hi hc
+    ⟨rfl, rfl, nofun, nofun⟩ io (EnvFree.gives io) G m d hroom hent cwait_live hpl hi hc
 
 /-- **The producer's `signal`** at `sg`, with its call snapshot (`inv_snap`): a registered `main`
 is signalled (`signal_sig`); to the event's `set`. -/
@@ -225,7 +226,7 @@ theorem wp_signal {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → Gh}
       exact signal_sig hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs
         (by rw [upd1_0]; exact hr)⟩)
     (ci.signal_wp fitsC rfl hp 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size }) rfl
-      (.inl rfl) rfl io G m d hpl.unmetered (inv_snap hi))
+      (.inl rfl) rfl io (EnvFree.gives io) G m d hpl.unmetered (inv_snap hi))
 
 /-- **The producer's `broadcast`** at `sg`, in place of its `signal`: the contract's broadcast
 (`CondImpl.broadcast_wp`, for every implementation) returns the history post with `all = true`,
@@ -242,7 +243,7 @@ theorem wp_broadcast {p : Ptr} (hp : p = Lo.WS.ptr) (io : Io) {G : ThreadId → 
       exact signal_sig hu (by rw [upd_self]; rfl) hu' (by rw [upd_self]; rfl) hs.mono
         (by rw [upd1_0]; exact hr)⟩)
     (ci.broadcast_wp fitsC rfl hp 1 (gO rp { ph := .sg, sz := some (Lo.WS.hist m).size }) rfl
-      (.inl rfl) rfl io G m d hpl.unmetered (inv_snap hi))
+      (.inl rfl) rfl io (EnvFree.gives io) G m d hpl.unmetered (inv_snap hi))
 
 /-- **The producer's `set`** at `st`: the event is set; the producer's end. -/
 theorem wp_set {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat}
@@ -252,7 +253,7 @@ theorem wp_set {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} {m
       (proto Lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d :=
   WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' hs⟩)
     (ei.set_wp fitsE rfl hp 1 (gO rp { ph := .st }) rfl (.inl rfl) (.inl rfl)
-      (fun h => by cases h) io G m d hpl.unmetered hi)
+      (fun h => by cases h) io (EnvFree.gives io) G m d hpl.unmetered hi)
 
 /-- **`main`'s event wait** at `ev`: to its join. -/
 theorem wp_ewait {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} {m : Mem} {d : Nat}
@@ -261,8 +262,8 @@ theorem wp_ewait {p : Ptr} (hp : p = Lo.WV.ptr) (io : Io) {G : ThreadId → Gh} 
       (proto Lo prodOf).inv (upd G' 0 (gO rM { ph := .joins })) m') G m d := by
   obtain ⟨hone, hhb⟩ := ewait_ok hi
   exact WP.mono (fun _ _ _ _ ⟨hd, hc, _, _, hi'⟩ => ⟨hd, hc, inv_joins hi'⟩)
-    (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev }) rfl rfl (.inl rfl) io G m d hone hhb
-      ewait_live hpl hi)
+    (ei.wait_wp fitsE rfl hp 0 (gO rM { ph := .ev }) rfl rfl (.inl rfl) io (EnvFree.gives io) G m d
+      hone hhb ewait_live hpl hi)
 
 end Sync
 

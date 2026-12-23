@@ -159,6 +159,11 @@ structure ThreadHandoffCode (Tgt : Type) where
   M : MutexImpl Tgt
   C : CondImpl Tgt
   Ev : EventImpl Tgt
+  /-- The sync objects ask for nothing in the memory: the hand-off's protocol does not carry an
+  environment. -/
+  envM : EnvFree M.env := by exact .emp
+  envC : EnvFree C.env := by exact .emp
+  envE : EnvFree Ev.env := by exact .emp
   c_ok : M.c = 1 ∨ M.c = 2 ∨ M.c = 3
   hC : M.c = C.c
   /-- The translation's `bool` encoding, of `ready`. -/
@@ -215,7 +220,8 @@ structure ThreadHandoffCode (Tgt : Type) where
 
 namespace ThreadHandoffCode
 
-attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp
+attribute [instance] ThreadHandoffCode.encB ThreadHandoffCode.inhp ThreadHandoffCode.envM
+  ThreadHandoffCode.envC ThreadHandoffCode.envE
 
 variable {Tgt : Type} (K : ThreadHandoffCode Tgt)
 

@@ -40,6 +40,8 @@ abbrev stdMain := mailMain Tgt.semWork semZ sem
 /-- The spawn targets with the translated std semaphore. -/
 abbrev stdDispatch := dispatch swOf sem
 
+instance : EnvFree sem.env := .sep (fun _ => .emp) .emp .emp
+
 /-- The std semaphore's mutex value. -/
 def stdK : Cfg := ⟨sem.c, .inr (.inl rfl)⟩
 
