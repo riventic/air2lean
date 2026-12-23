@@ -95,8 +95,8 @@ python3 scripts/residual-sites.py lean-output.txt Gen.source-map.json Gen.lean [
 The sidecar must belong to that translation (`semantic-fingerprints.py`'s check of the profile
 header and declarations); a stale one is rejected, since its IDs could name other instructions.
 
-The carrier is the generated code itself. The translator binds a command's result to `i<id>`
-(`_i<id>` when unused), the canonical ID of its AIR instruction. The program normal form keeps
+The carrier is the generated code itself. The translator binds every command's result to `i<id>`
+(`_i<id>` when nothing reads it, as a store's or a local's `modify`), the canonical ID of its AIR instruction. The program normal form keeps
 these names where it rebinds a continuation (`runBindNaming`, `liftBindNaming`,
 `bindAssocNaming`, `bindMapNaming` and `mapBindNaming` in `ZigLean/Sep/Fsym/AutoRules.lean`).
 `Report.record` reads the binder of the stopped command's continuation on the walk's head
@@ -112,14 +112,14 @@ Every step fails closed: it reports no instruction with a reason, never another 
 | Case | Report |
 | --- | --- |
 | the command ends its block (no continuation) | `air.reason: no_continuation` |
-| the binder is not generated: a unit command (`Zig.store`, a local's `modify`; the translator does not name them yet), or a rewrite that did not keep the name | `air.reason: unnamed_binder`, `air.binder` the name found |
+| the binder is not generated: a hand-written command, or a rewrite that did not keep the name | `air.reason: unnamed_binder`, `air.binder` the name found |
 | the step does not pack the value with a locals structure (a `Zig.Result` function has none, so its instruction IDs name no function; a continuation normalized further) | `air.reason: unknown_function` |
 | a function or ID that the sidecar does not hold (another translation) | `function_not_in_sidecar`, `instruction_not_in_sidecar` |
-| an export without `src` (the schema-11 goldens) | the instruction, `unavailable_in_AIR` and the AIR's `nearest_dbg_line` (relative to the declaration of its inline scope); no absolute line |
+| an export without `src` (schema 11) | the instruction, `unavailable_in_AIR` and the AIR's `nearest_dbg_line` (relative to the declaration of its inline scope); no absolute line |
 
 Exports without `src` get no line from a search of the Zig source for the declaration (as the
-older bundle approximation does): spans come from `src` only. Migrating the goldens to schema 12
-is engine-ledger row `golden-schema-12`.
+older bundle approximation does): spans come from `src` only. The goldens are schema 12; the
+fixtures that are not are in engine-ledger row `golden-schema-12`.
 
 ## Classification
 

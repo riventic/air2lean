@@ -53,8 +53,8 @@ binder of the command's result (`i<id>`/`_i<id>`, `inst` its canonical instructi
 locals structure of the generated function the same step packs it with (`locals`, which names
 the function and so the ID space). A field that the program does not determine is null, and
 `reason` says why: `no_continuation` (the command ends its block), `unnamed_binder` (the
-binder is not a generated one: a unit command, which the translator does not name yet, or a
-rewrite that did not keep the name), `unknown_function` (no locals packed with it). A binder
+binder is not a generated one: a hand-written command, or a rewrite that did not keep the
+name), `unknown_function` (no locals packed with it). A binder
 `i<id>` claims the generated convention: hand-written normal forms of generated bodies that use
 it (`IoCond.sbodyOf`) name the instructions of the translation they were written from. -/
 structure AirSite where

@@ -56,7 +56,7 @@ example : FTotalTriple emp
     (fun _ => emp) := by
   set_option fsym.report true in fsym
 
--- a unit command: the translator does not name it (yet), so no instruction, also not the
+-- a unit command without a generated name (hand-written): no instruction, also not the
 -- generated name of a later command (`i9`).
 #guard_msgs (drop error) in
 example (v : BitVec 32) : FTotalTriple emp
@@ -103,6 +103,12 @@ example (p : Ptr) (delta : BitVec 32) :
 example (p : Ptr) (delta : BitVec 32) (old : BitVec 64) :
     FTotalTriple (up (pts p 8 old)) (Pointers.addTo p delta)
       (fun _ => up (pts p 8 (old + delta.setWidth 64))) := by
+  set_option fsym.report true in fsym
+
+-- `setOpt` without ownership of `p`: its store (`_i2`), a unit command.
+#guard_msgs (drop error) in
+example (p : Ptr) (v : Option (BitVec 32)) :
+    FTotalTriple emp (Pointers.setOpt p v) (fun _ => emp) := by
   set_option fsym.report true in fsym
 
 -- `same` without provenance facts: its pointer comparison (`i2`, a `callM`).
