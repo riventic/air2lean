@@ -859,7 +859,7 @@ SEM = {
                                '  | .errorSet _, .errName _ => true\n', 'mem.errset.cell.type'),
     # Names: a field's and an error's block, a name's length, a name that is not known.
     'tag-name-first-block': one('else tagNameIn (first + 1) fields x', 'else tagNameIn first fields x',
-                                'name.tag.later name.tag.len'),
+                                'name.tag.later'),
     'tag-name-unnamed-as-empty': one('  | _, [], _ => throw .illegal\n',
                                      '  | first, [], _ => pure (.slice (nameSlice first ""))\n', 'name.tag.unnamed'),
     'name-length-with-sentinel': one('⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩',

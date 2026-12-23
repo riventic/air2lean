@@ -2382,7 +2382,7 @@ def nameChecks : List Check := [
   ⟨"name.tag.signed", execG (nameByte tPr .tagName 0) [i8 (-1)], .val (u8 108)⟩,
   -- A tag without a name (`C` is not exhaustive) is illegal behaviour: safe code checks before.
   ⟨"name.tag.open", execG (nameByte tC .tagName 0) [u8 1], .val (u8 119)⟩,
-  ⟨"name.tag.unnamed", execG (nameByte tC .tagName 0) [u8 2], .err .illegal⟩,
+  ⟨"name.tag.unnamed", execG (nameLen tC .tagName) [u8 2], .err .illegal⟩,
   -- `@errorName`: an error that no error set of the program names has an unknown name.
   ⟨"name.err", execG (nameByte tSetABC .errorName 0) [.errName "C"], .val (u8 67)⟩,
   ⟨"name.err.len", execG (nameLen tAny .errorName) [.errName "B"], .val (u64 1)⟩,
