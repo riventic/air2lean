@@ -78,9 +78,22 @@ attribute [fsym_norm] ByteOrder.bitPos ByteOrder.place
 
 attribute [fsym_arith] BitVec.extractLsb'_toNat Nat.shiftRight_eq_div_pow
 
--- (before the subterms: Lean's simprocs make the width `24 + 8` of `x ++ y` the literal `32`, of
--- which the lemma's `m + n` finds no parts)
-attribute [fsym_arith ↓] toNat_append_mul
+open Lean Meta Simp in
+/-- Appended bits as a number (`toNat_append_mul`), the parts' widths read off the parts: the
+width of `x ++ y` itself is any term equal to `m + n`, as a rule the literal (`32` of `24 + 8`, by
+its type or Lean's simprocs), of which the lemma's `m + n` finds no parts. -/
+simproc ↓ [fsym_arith] toNatAppend (BitVec.toNat _) := fun e => do
+  let_expr BitVec.toNat _ z := e | return .continue
+  let_expr HAppend.hAppend X Y _ _ x y := z | return .continue
+  -- (a caller's abbreviation of a word type too)
+  let_expr BitVec _ := ← whnfR X | return .continue
+  let_expr BitVec n := ← whnfR Y | return .continue
+  let rhs ← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[← mkAppM ``BitVec.toNat #[x],
+    ← mkAppM ``HPow.hPow #[mkNatLit 2, n]], ← mkAppM ``BitVec.toNat #[y]]
+  let pf ← mkAppM ``toNat_append_mul #[x, y]
+  let ty ← mkEq e rhs
+  unless ← isDefEq (← inferType pf) ty do return .continue
+  return .visit { expr := rhs, proof? := some (mkExpectedPropHint pf ty) }
 
 end Zig
 

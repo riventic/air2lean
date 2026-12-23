@@ -436,7 +436,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`{ names := ns, .. }.names.contains e = true` by `Option.all domain.names.contains (some e)`):
   `assumptionEq`. Two applications of different functions are compared at their reducible head
   normal forms, there and in the planner's equations (`proveEqGoal`): an event named by an
-  abbreviation `wr c := .write a 32 c.toNat` is the event written out.
+  abbreviation `wr c := .write a 32 c.toNat` is the event written out. A caller's definition of a
+  value, `onPayload f (.ok x)` against `.ok a`, is unfolded where the heads differ, in both.
 * **Pure lemmas** (`@[fsym]` on a theorem that concludes a proposition `K …`, not a triple): a
   pure goal `K …`, a postcondition's fact or a rule's side goal, that no hypothesis states is
   closed by the newest registered lemma whose conclusion unifies with it (reducibly) and whose

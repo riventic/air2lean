@@ -134,6 +134,51 @@ theorem call_on_payload (q : Ptr) (x : BitVec 32) (f : Ptr → MemM Unit)
       (fun _ => up (pts q 4 (Except.ok (x + 1) : Except ErrName (BitVec 32)))) := by
   fsym [hf]
 
+/-! ## A caller's definition of the value (ledger #value-eq-user-def) -/
+
+/-- `f` of the payload; an error stays. -/
+def onPayload {α β : Type} (f : α → β) : Except ErrName α → Except ErrName β
+  | .ok x => .ok (f x)
+  | .error e => .error e
+
+/-- The two values are equal by arithmetic under `.ok`. -/
+theorem pure_on_payload (p : Ptr) (x : BitVec 32) (y : BitVec 8) :
+    FTotalTriple (up (pts p 4 x))
+      (pure (.ok ((putBits x 8 y).extractLsb' 24 8)) : MemM (Except ErrName (BitVec 8)))
+      (fun r => ⟪r = onPayload (·.extractLsb' 24 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
+  fsym
+
+/-- The definition on the left, applied twice. -/
+example (x : BitVec 32) (y : BitVec 8) (r : Except ErrName (BitVec 8))
+    (h : r = .ok ((putBits x 8 y).extractLsb' 24 8)) (P : FAssn) :
+    FTotalTriple P (pure r : MemM (Except ErrName (BitVec 8)))
+      (fun r => ⟪onPayload (·.extractLsb' 0 8) (onPayload (·.extractLsb' 24 8) (.ok x)) = r⟫ ⋆ P) := by
+  subst h; fsym
+
+/-- An append whose width is the literal `32` once the store's value is a beta step away. -/
+theorem store_append_payload (q : Ptr) (x : BitVec 32) (y : BitVec 8) :
+    FTotalTriple (up (pts q 4 (Except.ok x : Except ErrName (BitVec 32))))
+      (Zig.store 1 ((errPayloadPtr (BitVec 32) q).add 1) y)
+      (fun _ => up (pts q 4 (onPayload
+        (fun v => (v.extractLsb' 16 16 ++ y ++ v.extractLsb' 0 8 : BitVec 32)) (.ok x)))) := by
+  fsym
+
+/-- Another byte, and another constructor. -/
+example (p : Ptr) (x : BitVec 32) (y : BitVec 8) : True := by
+  fail_if_success
+    have : FTotalTriple (up (pts p 4 x))
+        (pure (.ok ((putBits x 8 y).extractLsb' 8 8)) : MemM (Except ErrName (BitVec 8)))
+        (fun r => ⟪r = onPayload (·.extractLsb' 8 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
+      fsym
+      done
+  fail_if_success
+    have : FTotalTriple (up (pts p 4 x))
+        (pure (.error "Bad") : MemM (Except ErrName (BitVec 8)))
+        (fun r => ⟪r = onPayload (·.extractLsb' 8 8) (.ok x)⟫ ⋆ up (pts p 4 x)) := by
+      fsym
+      done
+  trivial
+
 /-! ## Rejected accesses
 
 Each goal has the right shape and `fsym` leaves it: there is no view, or the view's value is

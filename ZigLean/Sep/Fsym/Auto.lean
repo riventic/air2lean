@@ -2222,7 +2222,9 @@ mutual
 /-- `x = y` up to arithmetic: equal up to reducible unfolding and proof irrelevance, numbers and
 words equal by the arithmetic solver, applications of one function equal argument by argument
 (`replicate x.toNat b` and `replicate (n + 1) b` with the fact `x.toNat = n + 1`), a list item by
-item. -/
+item, and a caller's definition of a value against another head by its unfolding (`onPayload f
+(.ok x)` against `.ok a`, as `proveEqGoal` compares an atom's arguments; not for a number, whose
+definition the solver unfolds). -/
 partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Option Expr) := do
   if ← withReducibleAndInstances (isDefEq x y) then return some (← mkEqRefl x)
   if fuel == 0 then return none
@@ -2232,7 +2234,23 @@ partial def congrEq (x y : Expr) (fuel : Nat := 8) (cases := true) : TacticM (Op
     if ← arithCore m.mvarId! (quick := true) (cases := cases) then return some (← instantiateMVars m)
     -- a number that the solver reads as opaque (an item `vs[i]`, `f n`) is an application too
     if isArithApp x then return none
-  congrApp x y fuel cases
+    return ← congrApp x y fuel cases
+  if let some e ← congrApp x y fuel cases then return some e
+  if sameHead x y then return none
+  for (z, w, left) in [(x, y, true), (y, x, false)] do
+    let .const c _ := z.getAppFn | continue
+    if ← isLibrary c then continue
+    let some r ← unfold1Eq? z | continue
+    let s ← saveState
+    if let some e ← congrEq r.expr w (fuel - 1) cases then
+      -- (`z = r` by the unfolding, `r = w` by `e`)
+      let hr ← match r.proof? with
+        | some h => pure h
+        | none => pure (mkExpectedPropHint (← mkEqRefl z) (← mkEq z r.expr))
+      let h ← mkEqTrans hr e
+      return some (← if left then pure h else mkEqSymm h)
+    s.restore
+  return none
 
 /-- `x = y` for two applications of one function, equal argument by argument (`congrEq`). Two
 applications of different functions are compared at their reducible head normal forms (an
