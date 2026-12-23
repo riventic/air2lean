@@ -119,7 +119,8 @@ imports), the architecture-audit claim fixtures, the claim-strength fixtures
 `try-pointers/lifetimes`, `interfaces`, `callbacks` and `emit-large`; the other checks still
 elaborate with `lake env lean`.
 
-`scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files, except the runs listed under "One mode" below:
+`scripts/fixtures.py` is the one entry point; a converted check runs nothing else on Lean files,
+except the runs listed under "One mode" below:
 
 | command | what it does |
 | --- | --- |

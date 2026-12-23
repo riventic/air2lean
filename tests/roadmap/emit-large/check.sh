@@ -207,21 +207,22 @@ for kn in dense3:Dense3 dense120:Dense120 dense128:Dense128 dense256:Dense256 sp
   "$translator" "$d/air" -o "$gen/$ns/Gen.lean" --namespace "$ns" --prefix big_enum.
 done
 
-# Every module above that must elaborate, over this run's translations: the build fails unless each
-# is up to date with the sources just written.
+# Every module above that must elaborate, over this run's translations (the build fails unless each
+# is up to date with the sources just written), and the theorem files, compiled and audited
+# (axioms, sorry, kernel replay) against those modules.
 workspaces=$repo_root/tests/roadmap/.lake/workspaces lib=.lake/build/lib/lean
-python3 -B scripts/fixtures.py workspace emit-large --src "$gen"
-for variant in whole split; do
-  python3 -B scripts/fixtures.py workspace "emit-large-tally-$variant" --src "$work/$variant"
-done
-# The theorem files, compiled and audited (axioms, sorry, kernel replay) against those modules.
-gate() {  # gate FILE WORKSPACE
-  python3 -B scripts/theorem_universe.py gate "$here/$1.lean" --root "$here" \
-    --lean-path "$workspaces/$2/$lib" --output-dir "$work/universe-$1-$2"
+build_and_gate() {  # build_and_gate WORKSPACE SRC THEOREM-FILE...
+  local name=$1 file
+  python3 -B scripts/fixtures.py workspace "$name" --src "$2"
+  for file in "${@:3}"; do
+    python3 -B scripts/theorem_universe.py gate "$here/$file.lean" --root "$here" \
+      --lean-path "$workspaces/$name/$lib" --output-dir "$work/universe-$file-$name"
+  done
 }
-gate Agree emit-large
-for variant in whole split; do gate TallySpec "emit-large-tally-$variant"; done
-gate BigEnum emit-large
+build_and_gate emit-large "$gen" Agree BigEnum
+for variant in whole split; do
+  build_and_gate "emit-large-tally-$variant" "$work/$variant" TallySpec
+done
 
 # The designated mutants, elaborated on every run. Those of tally.zig and of the enums import their
 # own changed module and, for the other enums, this run's modules of the workspace.
