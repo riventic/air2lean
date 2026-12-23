@@ -32,7 +32,7 @@ structure ALoc.AllSc (l : ALoc) : Prop where
 /-- The newest `seq_cst` message of a location whose newest message is one. -/
 theorem ALoc.lastSc_last {l : ALoc} (h0 : 0 < l.msgs.size)
     (h : (l.msgs[l.msgs.size - 1]!).sc = true) : l.lastSc = some (l.msgs.size - 1) := by
-  obtain ⟨xs, x, hx⟩ : ∃ xs x, l.msgs = Array.push xs x := 
+  obtain ⟨xs, x, hx⟩ : ∃ xs x, l.msgs = Array.push xs x :=
     Array.eq_push_of_size_ne_zero (by omega)
   unfold ALoc.lastSc
   rw [hx] at h ⊢
