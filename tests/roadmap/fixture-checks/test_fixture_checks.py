@@ -650,6 +650,16 @@ class Passes(unittest.TestCase):
         self.assertFalse((self.temp / "passes").exists())
 
 
+class Workflow(unittest.TestCase):
+    """The units of the repository's own workflow (`discover`)."""
+    def test_a_step_that_renders_the_same_for_every_row_is_one_unit(self):
+        # A job-wide `env` value that depends on the row makes every step of that row a unit of
+        # its own: AIR2LEAN_EXAMPLES, set for the whole job, ran five audits twice (2026-12-22).
+        for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
+            self.assertNotIn("matrix.", json.dumps(job.get("env") or {}),
+                             "%s: set it on the steps that read it" % job_id)
+
+
 class RunInputs(unittest.TestCase):
     """`run_inputs` covers every file of a scratch worktree (ignored ones and every `.lake` too),
     its git state, the toolchain, the stock Zig every unit runs and the environment, but not the
