@@ -2,10 +2,11 @@
 # L04 pointer-try lifetimes and native runs (README.md). Lake builds the library TryLifetimes
 # (tests/roadmap/lakefile.toml; scripts/fixtures.py, run it under scripts/build-guard.py).
 #   check.sh [--check]          translate air/<version>/, air-heap/<version>/ (with the translated
-#                               allocator, open at its vtable) and air-payloads/<version>/ (0.14.1,
-#                               0.15.2, 0.16.0, 0.17.1), compare with TryLifetimes/<version>/
-#                               Gen.lean, HeapGen.lean and PayloadsGen.lean, check that each
-#                               version's proof modules are the 0.17.1 ones with the version
+#                               allocator, open at its vtable), air-payloads/<version>/ and
+#                               air-width/<version>/bits<N>/ (0.14.1, 0.15.2, 0.16.0, 0.17.1),
+#                               compare with TryLifetimes/<version>/ Gen.lean, HeapGen.lean,
+#                               PayloadsGen.lean and Bits<N>Gen.lean, check that each version's
+#                               proof modules are the 0.17.1 ones with the version (and the width)
 #                               renamed, that without its error numbering the heap export is
 #                               rejected, build the library, audit the axioms and run each
 #                               version's `main`s (32 scheduler oracles; the payload-shape runtime
@@ -13,8 +14,9 @@
 #                               module to fail
 #   check.sh --native VERSION   with a stock Zig VERSION (AIR2LEAN_ZIG_NATIVE): the tests of
 #                               try_pointers.zig, try_aliases.zig, try_lifetimes.zig and
-#                               try_payloads.zig for x86_64-linux-musl, ReleaseSafe and Debug, in
-#                               Docker linux/amd64
+#                               try_payloads.zig, for x86_64-linux-musl, ReleaseSafe and
+#                               Debug, and the checks of try_widths.zig under both error limits,
+#                               ReleaseSafe, in Docker linux/amd64
 #                               (AIR2LEAN_X86_64_RUN overrides the runner; empty: the host)
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../../.." && pwd)
@@ -27,20 +29,33 @@ case "${1:---check}" in
     : "${AIR2LEAN_ZIG_NATIVE:?set a stock Zig of that version}"
     work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-try-native.XXXXXX")
     trap 'rm -rf "$work"' EXIT
+    run_native() {
+      if [ -n "${AIR2LEAN_X86_64_RUN+set}" ]; then
+        # shellcheck disable=SC2086
+        ${AIR2LEAN_X86_64_RUN} "$1"
+      else
+        docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/$(basename "$1")"
+      fi
+    }
     for src in tests/roadmap/try-pointers/try_pointers.zig tests/roadmap/try-pointers/try_aliases.zig \
         "$dir/try_lifetimes.zig" "$dir/try_payloads.zig"; do
       for mode in ReleaseSafe Debug; do
         bin="$work/$(basename "$src" .zig)-$mode"
         "$AIR2LEAN_ZIG_NATIVE" test "$src" "-O$mode" -target x86_64-linux-musl --test-no-exec \
           -femit-bin="$bin"
-        if [ -n "${AIR2LEAN_X86_64_RUN+set}" ]; then
-          # shellcheck disable=SC2086
-          ${AIR2LEAN_X86_64_RUN} "$bin"
-        else
-          docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/$(basename "$bin")"
-        fi
+        run_native "$bin"
         echo "$2 x86_64-linux-musl $mode: $(basename "$src") tests pass"
       done
+    done
+    # Another width of the error code is another compilation. ReleaseSafe only (LLVM): `std`'s Debug
+    # start code does not compile under these limits from 0.16.0 on, and the self-hosted x86_64
+    # backend, 0.15.2's Debug default, writes a constant error union with a 16-bit code.
+    for limit in 1000 100000; do
+      bin="$work/try_widths-$limit"
+      "$AIR2LEAN_ZIG_NATIVE" build-exe "$dir/try_widths_main.zig" -OReleaseSafe -fllvm -lc \
+        -fno-error-tracing --error-limit "$limit" -target x86_64-linux-musl -femit-bin="$bin"
+      run_native "$bin"
+      echo "$2 x86_64-linux-musl ReleaseSafe --error-limit $limit: try_widths.zig checks pass"
     done
     exit ;;
   --check) [ "$#" -le 1 ] || { echo 'usage: check.sh [--check]' >&2; exit 2; } ;;
@@ -75,8 +90,23 @@ for v in "${versions[@]}"; do
   fi
   grep -q 'a pointer cast exposing symbolic error storage .* requires finalized error ordinals' \
     "$work/$t.unnumbered.log" || { cat "$work/$t.unnumbered.log" >&2; exit 1; }
+  # Another `--error-limit`: the code is 10 or 17 bits wide.
+  for bits in Bits10 Bits17; do
+    "$translator" "$dir/air-width/$v/${bits/B/b}" -o "$work/$t.$bits.lean" \
+      --namespace "TryLifetimes.$t.$bits" --prefix try_widths.
+    cmp "$work/$t.$bits.lean" "$dir/TryLifetimes/$t/${bits}Gen.lean"
+    modules+=("TryLifetimes.$t.$bits")
+    for n in writeAlias8_owned writeAlias32_owned writeAliasAny_owned cleanup8_owned \
+        resetOnError32_owned payloadBytes32_owned incrementPayload_owned readPayload_shared \
+        readPayload_thread writeAlias8_thread writeAlias8_native payloadBytes32_native; do
+      theorems+=(--declaration "TryLifetimes.$t.$bits.$n")
+    done
+  done
+  widths=(--subst Bits10=Bits17 --rename Bits10Gen=Bits17Gen)
+  [ "$t" = V0_17_1 ] || widths+=(--subst "V0_17_1=$t")
+  python3 -B scripts/fixtures.py instance "$dir/TryLifetimes/V0_17_1/Bits10.lean" "${widths[@]}"
   # Every version's modules state the same theorems: the 0.17.1 ones, the version renamed.
-  for primary in Lifetimes Payloads HeapUnion; do
+  for primary in Lifetimes Payloads HeapUnion Bits10; do
     [ "$t" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
       "$dir/TryLifetimes/V0_17_1/$primary.lean" --subst "V0_17_1=$t"
   done

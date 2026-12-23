@@ -22,8 +22,8 @@ Stated once for a part `V` at byte `o` of a `T` whose other bytes say "this cons
 
 The instances are registered views (`@[fsym_view]`), so `fsym` splits such a container when it needs
 a typed atom inside it and joins it when the container is wanted again: `errPayload_split`/`_join`
-(every payload type; `errPayloadPtr`, `errUnionOffsets`: the default 16-bit error code, a union under
-another `--error-limit`, `errPayloadPtrW`, has no such view yet) and `optPayload_split`/`_join` (every
+(every payload type; `errPayloadPtr`, `errUnionOffsets`: the default 16-bit error code; a union under
+another `--error-limit` has its views in `Mem/TryWidth.lean`) and `optPayload_split`/`_join` (every
 payload type with `PrefixDecode`, which the encodings of the model and of generated code have; not
 `?*T` and `?[]T`, whose null is a payload byte pattern). Proof-only: not reachable from
 `ZigLean.lean`.
