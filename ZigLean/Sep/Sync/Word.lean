@@ -1571,111 +1571,133 @@ theorem loc_set {m : Mem} {i : Nat} {l l' : ALoc} (hl : W.Loc m i l) (hb : l'.bl
   refine ⟨(Conc.findIdx?_set_address hl.2 hb ho W.b W.o).trans hl.1, ?_⟩
   rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]; simp [hi]
 
-/-- A newest-message RMW preserves validity and appends its actual result entry. The proof
-uses the primitive's updates and native clock transport, without an operation summary. -/
-theorem Ok.rmwAt_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrder} {new : BitVec n}
-    (hw : W.Ok m₁ A) (hl : W.Loc m₁ li l) (hc : m₁.current = t) (ht : t < m₁.threads.size)
-    (hA : A t) (hcs : m₁.clocks.size = m₁.threads.size) (hrec : W.Rec m₁ t)
-    (hM : M = rmwM m₁ li (l.msgs.size - 1) ord (l.msgs[l.msgs.size - 1]!) new) :
-    W.Ok M A ∧ W.Holds M new ∧
-      W.hist M = (W.hist m₁).push (rmwEnt M t ord (W.hist m₁)[(W.hist m₁).size - 1]! new) ∧
-      (ord.isAcq = true →
-        VClock.le (W.hist m₁)[(W.hist m₁).size - 1]!.relClock (M.clocks[t]!) = true) := by
-  subst hc
-  obtain ⟨hlen, h0, hch, _, hval⟩ := hw.loc li l hl
+/-- **A new newest message** keeps the word's validity if its discipline allows the message, and
+appends its entry: the common part of the stores and the RMWs. `m₂` is the memory after the op's
+read part (its clocks may have grown). -/
+theorem Ok.pushAt_native {m₁ m₂ M : Mem} {t li : Nat} {l : ALoc} {msg : Msg} {new : BitVec n}
+    (hw : W.Ok m₁ A D) (hl : W.Loc m₁ li l) (ht : t < m₁.threads.size) (hA : A t)
+    (ha₂ : m₂.atomics = m₁.atomics) (hb₂ : m₂.blocks = m₁.blocks)
+    (hf₂ : m₂.footprint = m₁.footprint) (ht₂ : m₂.threads = m₁.threads)
+    (hcl : ∀ u : Nat, VClock.le (m₁.clocks[u]!) (m₂.clocks[u]!) = true)
+    (hbs : msg.bytes = padTo (intSize n) (intBytes new)) (hmc : msg.clock = m₂.clocks[t]!)
+    (hD : D { l with msgs := l.msgs.push msg })
+    (hM : M = observeM (insertM m₂ li l.msgs.size msg) li m₂.nextMsg) :
+    W.Ok M A D ∧ W.Holds M new ∧
+      W.hist M = (W.hist m₁).push ⟨msg.bytes, msg.clock, msg.relClock⟩ ∧ M.clocks = m₂.clocks := by
+  obtain ⟨hlen, h0, _, _, hval⟩ := hw.loc li l hl
   obtain ⟨hlb, hlo⟩ := loc_at hl
   obtain ⟨hli, _, hl0⟩ := loc_get hl
   obtain ⟨blk, hb, hlv, hsz, ha4, hk⟩ := hw.blk
-  have hct : m₁.current < m₁.clocks.size := by rw [hcs]; exact ht
-  have hs : FStepIn (fun _ => none) m₁ M := by
-    rw [hM]
-    simpa only [hl0] using
-      (rmwM_fstep (pos := l.msgs.size - 1) hl hlen (by omega) hct hrec
-        ⟨blk, hb⟩ (fun _ _ _ => rfl) ord new)
-  let rd := l.msgs[l.msgs.size - 1]!
-  let m₀ := m₁.leaveSc (m₁.weakRead ord rd)
-  let m₂ := if ord.isAcq then acqM m₀ rd.relClock else m₀
-  have h2 : m₂.atomics = m₁.atomics ∧ m₂.blocks = m₁.blocks ∧
-      m₂.footprint = m₁.footprint ∧ m₂.current = m₁.current := by
-    simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-  obtain ⟨ha₂, hb₂, hf₂, hc₂⟩ := h2
   have hl₂ : m₂.atomics[li]! = l := by rw [ha₂]; exact hl0
   have hblk₂ : m₂.blocks[(m₂.atomics[li]!).block]? = some blk := by
     rw [hl₂, hlb, hb₂]; exact hb
-  have hins := insertM_last (msg := rmwMsg m₂ ord rd new) hblk₂
+  have hins := insertM_last (msg := msg) hblk₂
   rw [hl₂] at hins
-  have hp : l.msgs.size - 1 + 1 = l.msgs.size := by omega
   have hMe : M = observeM { m₂ with
-      atomics := m₂.atomics.set! li { l with msgs := l.msgs.push (rmwMsg m₂ ord rd new) },
+      atomics := m₂.atomics.set! li { l with msgs := l.msgs.push msg },
       nextMsg := m₂.nextMsg + 1,
-      blocks := m₂.blocks.set! l.block
-        { blk with bytes := writeBytes blk.bytes l.off (rmwMsg m₂ ord rd new).bytes } }
+      blocks := m₂.blocks.set! l.block { blk with bytes := writeBytes blk.bytes l.off msg.bytes } }
       li m₂.nextMsg := by
-    rw [hM]; unfold rmwM; simp only; rw [hp, hins]
+    rw [hM, hins]
   have hMc : M.clocks = m₂.clocks := by rw [hMe]; rfl
-  have hMa : M.atomics = m₁.atomics.set! li
-      { l with msgs := l.msgs.push (rmwMsg m₂ ord rd new) } := by
+  have hMt : M.threads = m₁.threads := by rw [hMe]; exact ht₂
+  have hMa : M.atomics = m₁.atomics.set! li { l with msgs := l.msgs.push msg } := by
     rw [hMe]; simp only [observeM, ha₂]
   have hMb : M.blocks[W.b]? = some
       { blk with bytes := writeBytes blk.bytes W.o (padTo (intSize n) (intBytes new)) } := by
-    rw [hMe]; simp only [observeM, hb₂, hlb, hlo, rmwMsg]
+    rw [hMe]; simp only [observeM, hb₂, hlb, hlo, hbs]
     rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt
       (Array.getElem?_eq_some_iff.mp hb).1]
-  have hbs : (padTo (intSize n) (intBytes new)).size = nb := W.enc_size new
+  have hbs' : (padTo (intSize n) (intBytes new)).size = nb := W.enc_size new
   have hcur : curBytes M W.b W.o nb = padTo (intSize n) (intBytes new) := by
     unfold curBytes; rw [hMb]
     simp only [Option.map_some, Option.getD_some]
     have := extract_writeBytes blk.bytes W.o (padTo (intSize n) (intBytes new)) (by omega)
-    rwa [hbs] at this
+    rwa [hbs'] at this
   have hholds : W.Holds M new := by
     unfold Word.Holds; rw [hcur]; exact W.enc_val new
-  let l' : ALoc := { l with msgs := l.msgs.push (rmwMsg m₂ ord rd new) }
+  let l' : ALoc := { l with msgs := l.msgs.push msg }
   have hl' : W.Loc M li l' := by
     unfold Loc
     rw [hMa]
     exact loc_set hl rfl rfl
-  have hmr : (rmwMsg m₂ ord rd new).rmwOf = some (l.msgs[l.msgs.size - 1]!).id := rfl
   have hsz' : W.o + nb ≤
       (writeBytes blk.bytes W.o (padTo (intSize n) (intBytes new))).size := by
     rw [writeBytes_size _ _ _ (by omega)]; exact hsz
   have hMf : M.footprint = m₁.footprint := by rw [hMe]; exact hf₂
+  have hcl' : ∀ u : Nat, VClock.le (m₁.clocks[u]!) (M.clocks[u]!) = true := by rw [hMc]; exact hcl
   refine ⟨⟨⟨_, hMb, hlv, hsz', ha4, hk⟩,
     fun l₀ hl₀ hb' h1 h2 => ?_, fun i l₀ hl₀ => ?_, fun e he hh => ?_,
-    ⟨new, hholds⟩, fun i l₀ hl₀ => ?_⟩, hholds, ?_, fun hq => ?_⟩
+    ⟨new, hholds⟩, fun i l₀ hl₀ => ?_⟩, hholds, ?_, hMc⟩
   · rw [hMa, Array.set!_eq_setIfInBounds] at hl₀
     rcases Array.mem_or_eq_of_mem_set (w := hli)
       (by simpa [Array.setIfInBounds, hli] using hl₀) with h | rfl
     · exact hw.only l₀ h hb' h1 h2
     · exact hlo
   · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl'
-    refine ⟨hlen, by simp [l'], hch.push h0 hmr, ?_, fun j hj => ?_⟩
-    · unfold ALoc.lastBytes; simp [l', hcur, rmwMsg]
+    refine ⟨hlen, by simp [l'], hD, ?_, fun j hj => ?_⟩
+    · unfold ALoc.lastBytes; simp [l', hcur, hbs]
     · simp only [l', Array.size_push] at hj
       simp only [l', Array.getElem_push]
       split
       · exact hval j (by assumption)
-      · exact ⟨new, W.enc_val new⟩
+      · exact ⟨new, by rw [hbs]; exact W.enc_val new⟩
   · have he' : e ∈ m₁.footprint := hMf ▸ he
     rcases hw.wfp e he' hh with ⟨ha', hle⟩ | hle
-    · exact .inl ⟨ha', Conc.someLe_mono hs.threads (fun u _ => hs.clock u) hle⟩
-    · exact .inr (Conc.allLeOn_mono hs.threads (fun u _ => hs.clock u) hle)
+    · exact .inl ⟨ha', Conc.someLe_mono hMt (fun u _ => hcl' u) hle⟩
+    · exact .inr (Conc.allLeOn_mono hMt (fun u _ => hcl' u) hle)
   · obtain ⟨rfl, rfl⟩ := loc_unique hl₀ hl'
     intro e he hh
     have he' : e ∈ m₁.footprint := hMf ▸ he
-    have hlc : l'.lastClock = m₂.clocks[m₁.current]! := by
-      simp [l', ALoc.lastClock, rmwMsg, hc₂]
+    have hlc : l'.lastClock = m₂.clocks[t]! := by simp [l', ALoc.lastClock, hmc]
     rw [hlc]
     rcases hw.wfp e he' (hits_of_plain hh) with ⟨ha', _⟩ | hle
     · rw [plainHit_atomic ha'] at hh; cases hh
-    · have hle' := hs.clock m₁.current
-      rw [hMc] at hle'
-      exact VClock.le_trans (hle _ ht hA) hle'
+    · exact VClock.le_trans (hle _ ht hA) (hcl t)
   · rw [hist_loc hl', hist_loc hl, Array.mapIdx_push]
+    simp only [ent, if_neg (by omega : l.msgs.size ≠ 0)]
+
+/-- A newest-message RMW preserves validity and appends its actual result entry, if the word's
+discipline allows its message (`hD`; an RMW chain allows every order, `Ok.rmwAt_native`). -/
+theorem Ok.rmwAtD_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrder} {new : BitVec n}
+    (hw : W.Ok m₁ A D) (hl : W.Loc m₁ li l) (hc : m₁.current = t) (ht : t < m₁.threads.size)
+    (hA : A t) (hcs : m₁.clocks.size = m₁.threads.size)
+    (hD : ∀ m₂ : Mem, m₂.current = t →
+      m₂.scOff = m₁.scOffIf (m₁.weakRead ord (l.msgs[l.msgs.size - 1]!)) →
+      D { l with msgs := l.msgs.push (rmwMsg m₂ ord (l.msgs[l.msgs.size - 1]!) new) })
+    (hM : M = rmwM m₁ li (l.msgs.size - 1) ord (l.msgs[l.msgs.size - 1]!) new) :
+    W.Ok M A D ∧ W.Holds M new ∧
+      W.hist M = (W.hist m₁).push (rmwEnt M t ord (W.hist m₁)[(W.hist m₁).size - 1]! new) ∧
+      (ord.isAcq = true →
+        VClock.le (W.hist m₁)[(W.hist m₁).size - 1]!.relClock (M.clocks[t]!) = true) := by
+  subst hc
+  obtain ⟨_, h0, _, _, _⟩ := hw.loc li l hl
+  have hct : m₁.current < m₁.clocks.size := by rw [hcs]; exact ht
+  let rd := l.msgs[l.msgs.size - 1]!
+  let m₀ := m₁.leaveSc (m₁.weakRead ord rd)
+  let m₂ := if ord.isAcq then acqM m₀ rd.relClock else m₀
+  have h2 : m₂.atomics = m₁.atomics ∧ m₂.blocks = m₁.blocks ∧ m₂.footprint = m₁.footprint ∧
+      m₂.current = m₁.current ∧ m₂.threads = m₁.threads ∧
+      m₂.scOff = m₁.scOffIf (m₁.weakRead ord rd) := by
+    simp only [m₂]; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨ha₂, hb₂, hf₂, hc₂, ht₂, hs₂⟩ := h2
+  have hcl : ∀ u : Nat, VClock.le (m₁.clocks[u]!) (m₂.clocks[u]!) = true := by
+    intro u
+    simp only [m₂]
+    split
+    · exact (FStepIn.acq (hF := fun _ => none) (hR := Heap.empty) (m := m₀) hct rd.relClock).clock u
+    · exact VClock.le_refl _
+  have hp : l.msgs.size - 1 + 1 = l.msgs.size := by omega
+  obtain ⟨hw', hh, hist, hMc⟩ := hw.pushAt_native (m₂ := m₂) (M := M) (msg := rmwMsg m₂ ord rd new) (new := new)
+    hl ht hA ha₂ hb₂ hf₂ ht₂ hcl rfl (by rw [← hc₂]; rfl) (hD m₂ hc₂ hs₂)
+    (by rw [hM]; unfold rmwM; simp only; rw [hp])
+  refine ⟨hw', hh, ?_, fun hq => ?_⟩
+  · rw [hist, hist_loc hl]
     congr 1
     have hk : (l.msgs.mapIdx ent).size - 1 = l.msgs.size - 1 := by simp
     have hrd : rd = l.msgs[l.msgs.size - 1] := getElem!_pos l.msgs _ (by omega)
     rw [hk, getElem!_pos _ _ (by simp; omega), Array.getElem_mapIdx]
-    simp only [ent, rmwEnt, rmwMsg, hMc, hc₂, if_neg (by omega : l.msgs.size ≠ 0), ← hrd]
+    simp only [ent, rmwEnt, rmwMsg, hMc, hc₂, ← hrd]
   · have : ord.isAcq = true := hq
     have hk : (l.msgs.mapIdx ent).size - 1 = l.msgs.size - 1 := by simp
     rw [hist_loc hl, hk, getElem!_pos _ _ (by simp; omega)]
@@ -1683,6 +1705,18 @@ theorem Ok.rmwAt_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrde
     rw [hMc]; simp only [m₂, this, ↓reduceIte]
     rw [← getElem!_pos l.msgs _ (by omega)]
     exact (congrArg (VClock.le _) (Proto.acqM_clock m₀ _ hct)).trans (VClock.le_merge_right _ _)
+
+/-- `Ok.rmwAtD_native` at an RMW chain, which allows every RMW. -/
+theorem Ok.rmwAt_native {m₁ M : Mem} {t li : Nat} {l : ALoc} {ord : AtomicOrder} {new : BitVec n}
+    (hw : W.Ok m₁ A) (hl : W.Loc m₁ li l) (hc : m₁.current = t) (ht : t < m₁.threads.size)
+    (hA : A t) (hcs : m₁.clocks.size = m₁.threads.size)
+    (hM : M = rmwM m₁ li (l.msgs.size - 1) ord (l.msgs[l.msgs.size - 1]!) new) :
+    W.Ok M A ∧ W.Holds M new ∧
+      W.hist M = (W.hist m₁).push (rmwEnt M t ord (W.hist m₁)[(W.hist m₁).size - 1]! new) ∧
+      (ord.isAcq = true →
+        VClock.le (W.hist m₁)[(W.hist m₁).size - 1]!.relClock (M.clocks[t]!) = true) :=
+  let ⟨_, h0, hch, _, _⟩ := hw.loc li l hl
+  hw.rmwAtD_native hl hc ht hA hcs (fun _ _ _ => hch.push h0 rfl) hM
 
 /-- A completed RMW reads the newest value and appends the actual signed/unsigned result. -/
 theorem Ok.rmw_native {m m' : Mem} {t c : Nat} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
@@ -1710,7 +1744,7 @@ theorem Ok.rmw_native {m m' : Mem} {t c : Nat} {op : RmwOp} {signed : Bool} {ord
   rw [hl0] at hpl hold hm'
   rw [hpl] at hold hm'
   obtain ⟨hw', hU, hh, hacq⟩ := hw₁.rmwAt_native hl (hs.current.trans hc)
-    (by rw [hs.threads]; exact ht) hA (by rw [hs.size, hs.threads]; exact hcs) hrec hm'
+    (by rw [hs.threads]; exact ht) hA (by rw [hs.size, hs.threads]; exact hcs) hm'
   have hsz := hist_size hl
   refine ⟨?_, hw', hU, by rw [hh, hh₁], by rw [← hh₁]; exact hacq⟩
   rw [← hh₁, hsz]; exact val_of hl (by omega) hold
@@ -1752,7 +1786,7 @@ theorem Ok.cas_native {m m' : Mem} {t c : Nat} {succ fail : AtomicOrder} {exp ne
     obtain ⟨hw₂, hh₂⟩ := hw₁.record_native hc₁ ht₁ hcs₁ (k := .atomicWrite) rfl
     have hl₂ : W.Loc (m₁.recordAt W.b W.o nb .atomicWrite) li l := hl
     obtain ⟨hw', hU, hh, hacq⟩ := hw₂.rmwAt_native (M := m') (ord := succ) (new := new)
-      hl₂ hc₁ ht₁ hA (by simpa [Mem.recordAt] using hcs₁) (rec_recordAt hc₁ hct) hm'
+      hl₂ hc₁ ht₁ hA (by simpa [Mem.recordAt] using hcs₁) hm'
     refine ⟨hw', .inl ⟨rfl, ?_, hU,
       by rw [hh, hh₂, hh₁], by rw [← hh₁]; exact hacq⟩⟩
     rw [← hh₁, hsz]; exact val_of hl (by omega) hold
@@ -1804,7 +1838,7 @@ theorem Ok.weakCas_native {m m' : Mem} {t c : Nat} {succ fail : AtomicOrder} {ex
     obtain ⟨hw₂, hh₂⟩ := hw₁.record_native hc₁ ht₁ hcs₁ (k := .atomicWrite) rfl
     have hl₂ : W.Loc (m₁.recordAt W.b W.o nb .atomicWrite) li l := hl
     obtain ⟨hw', hU, hh, hacq⟩ := hw₂.rmwAt_native (M := m') (ord := succ) (new := new)
-      hl₂ hc₁ ht₁ hA (by simpa [Mem.recordAt] using hcs₁) (rec_recordAt hc₁ hct) hm'
+      hl₂ hc₁ ht₁ hA (by simpa [Mem.recordAt] using hcs₁) hm'
     refine ⟨hw', .inl ⟨rfl, ?_, hU,
       by rw [hh, hh₂, hh₁], by rw [← hh₁]; exact hacq⟩⟩
     rw [← hh₁, hsz]; exact val_of hl (by omega) hold
