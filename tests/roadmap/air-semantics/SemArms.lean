@@ -2529,6 +2529,8 @@ def nullChecks : List Check := [
     ⟨2, tBool, .cmp .eq (.inst 1) (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
   onBytes "null.opt.eq.some" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
     ⟨2, tBool, .cmp .eq (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool false)),
+  onBytes "null.opt.ne.some" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
+    ⟨2, tBool, .cmp .ne (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool true)),
   -- `?[*c]u8` has a flag: its payload can be address zero.
   good "null.opt.payload" (fn #[tCP] #[⟨1, tOptCP, .wrapOptional (.inst 0)⟩, ⟨2, tBool, .isNull (.inst 1)⟩,
     ret 3 (.inst 2)]) [null] (.bool false),

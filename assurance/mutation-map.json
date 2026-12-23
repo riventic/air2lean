@@ -4420,6 +4420,16 @@
           "category": "layout"
         },
         {
+          "name": "cadd-offset-unsigned",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "cnull-isnull-as-nonnull",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "arith-add-checked-wraps",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

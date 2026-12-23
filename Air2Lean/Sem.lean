@@ -1235,7 +1235,7 @@ def constAgg (f : Func) : Val → Result Value
   | v@(.float ..) => constVal f v
   | .bool b => pure (.bool b)
   | .void => pure .void
-  | .optNull t => if plainOpt f t then pure .optNone else stuck
+  | .optNull t => if optTy f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
@@ -1284,7 +1284,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
     | some (_, v) => pure v
     | none => stuck
   | v@(.int ..) | v@(.enumTag ..) | v@(.float ..) | v@(.bool _) | v@.void => constVal f v
-  | .optNull t => if plainOpt f t then pure .optNone else stuck
+  | .optNull t => if optTy f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
