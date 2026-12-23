@@ -60,7 +60,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
 
 /-- `main`'s post: not 0, with every thread joined. -/
 def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  (∃ w : BitVec 32, v = .ok w ∧ w ≠ 0) ∧ joinedAll 0 m
+  v ≠ .ok 0 ∧ (∀ e, v ≠ .error e) ∧ joinedAll 0 m
 
 /-- **`storeBuffer`**, from the start memory. -/
 theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
@@ -70,7 +70,43 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
     rw [hm₀]; exact (Mem.AllOnSc.start σ₀ []).of_eq rfl rfl rfl
   clear hm₀
   unfold storeBuffer
-  fsym [FTriple.allocStack', inv_start (wOf := wOf), inv_spawn (wOf := wOf), right_wp,
-    wp_join (wOf := wOf), joinedAll_of_threads, QM, hb]
+  fsym [FTriple.allocStack', inv_start (wOf := wOf), p_init (wOf := wOf),
+    inv_spawn (wOf := wOf), right_wp, loadBytesAt,
+    wp_join (wOf := wOf), Mem.Freeable.of_fowned, joinedAll_of_threads, QM, hb]
+
+/-! ## The results -/
+
+variable (env : Env) (henv : env.spawn = .available) (σ : Placement) (fuel : Nat) (o : Nat → Nat)
+
+include henv
+
+/-- **Not both threads read 0**: every completed run of `storeBuffer`, under every schedule (every
+oracle `o`, every `fuel`), gives a value that is not 0. -/
+theorem storeBuffer_ne_zero {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o storeBuffer (mem0 σ)).run = some (.ok (v, m))) :
+    ∃ w, v = .ok w ∧ w ≠ 0 := by
+  obtain ⟨_, _, h0, he, -⟩ := P.run_sound env (Proto.of_available henv) dispatch G0 dispatch_wp
+    (fun _ _ _ _ _ hq => hq.2.2) rfl (main_wp rfl) h
+  match v with
+  | .ok w => exact ⟨w, rfl, fun hw => h0 (by rw [hw])⟩
+  | .error e => exact absurd rfl (he e)
+
+/-- **No run of `storeBuffer` gives an error**: no data race, no panic, no deadlock, under every
+schedule. -/
+theorem storeBuffer_safe {e : Error} : e ≠ .stackOverflow →
+    (Sched.run env dispatch fuel o storeBuffer (mem0 σ)).run ≠ some (.error e) :=
+  P.run_safe env (Proto.of_available henv) dispatch G0 rfl dispatch_wp
+    (fun _ _ _ _ hq => hq.2.2) rfl (main_wp rfl)
+
+omit henv
+
+/-- One schedule completes (so `storeBuffer_ne_zero` is not empty): `main` runs first and reads 0,
+the child reads 1. -/
+theorem storeBuffer_completes :
+    ∃ σ, Witness.okVal (Sched.run ⟨.any, .available⟩ dispatch 1000 (fun _ => 0) storeBuffer
+      (mem0 σ)) = some 1 := by
+  refine ⟨.fresh, ?_⟩
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
 
 end StoreBuffer.V0_17_1

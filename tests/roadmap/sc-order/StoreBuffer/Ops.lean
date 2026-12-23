@@ -77,6 +77,41 @@ theorem slot_intro {Al o : Nat} (hAl : Al % 4 = 0)
     (h : (up (bytesAt (sPtr.add o) Al 16 .stack (Enc.encode v)) ⋆ plain) r) : Slot o v r :=
   ⟨Al, _, hAl, LawfulEnc.size_encode _, LawfulEnc.decode_encode _, h⟩
 
+/-- MOVE -/
+theorem loadBytesAt {T : Type} [Enc T] {v : T} {p : Ptr} {A S al : Nat} {K : BlockKind}
+    {bs : Array Byte} {k : Int} (h0 : 0 ≤ k) (hn : 0 < Enc.size T)
+    (hk : k.toNat + Enc.size T ≤ bs.size)
+    (hv : Enc.decode (bs.extract k.toNat (k.toNat + Enc.size T)) = pure v)
+    (ha : (A + p.off.toNat + k.toNat) % al = 0) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.load T al (p.add k))
+      (fun x => ⟪x = v⟫ ⋆ up (bytesAt p A S K bs)) := by
+  have t := FTotalTriple.load_bytesAt (q := p) (k := k.toNat) (al := al) (bs := bs) (A := A)
+    (S := S) (K := K) hn hk ha hv
+  rwa [Int.toNat_of_nonneg h0] at t
+
+/-- **A block that the running thread owns whole may be freed**: every access to its bytes happened
+before (`FOwned.owns`), whatever the other threads do. -/
+theorem _root_.Zig.Mem.Freeable.of_fowned {own : ThreadId → Res} {r rO : Res} {m : Mem}
+    {t : ThreadId} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId} {R : FAssn}
+    (ho : FOwned (upd own t r) rO m)
+    (hp : (up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ (bext b S K ⋆ R)) r)
+    (hc : m.current = t) (ht : t < m.threads.size)
+    (hS : bs.size = S) (hK : K ≠ .constGlobal) : m.Freeable b := by
+  subst hc
+  obtain ⟨rR, -, -, hh⟩ := ho.part ht
+  have hown := (ho.owns _ ht).cells
+  rw [upd_self] at hh hown
+  obtain ⟨blk, hb, hl, hsz, hk, -⟩ := hh.bauth (b := b) (S := S) (K := K)
+    (R := up (bytesAt ⟨some b, 0⟩ A S K bs) ⋆ R) (by
+      rw [show ∀ x y z : FAssn, (y ⋆ (x ⋆ z)) = (x ⋆ (y ⋆ z)) by intros; ac_rfl]; exact hp)
+  refine .intro hb hl (hk ▸ hK) (freeRaces_of_clock fun e he heb hlen hoff =>
+    hown e he (.inl ⟨e.off, Nat.le_refl _, by omega, ?_⟩))
+  obtain ⟨r₁, r₂, hd, rfl, h₁, -⟩ := hp
+  obtain ⟨fc, hfc, -⟩ := up_bytesAt_cell h₁ rfl (j := e.off) (by omega)
+  have hfc : r₁.heap (b, e.off) = some fc := by simpa using hfc
+  rw [heb]
+  simp [FHeap.erase, FHeap.union_apply, hfc]
+
 /-- A store of a word over the four bytes at `p`. -/
 theorem store_word {p : Ptr} {Al : Nat} {bs : Array Byte} {w : BitVec 32}
     (hal : (Al + p.off.toNat) % 4 = 0) (hs : bs.size = 4) :
@@ -123,6 +158,14 @@ theorem pre_split : EUpd Pre (Slot 12 0 ⋆ Slot 8 0) :=
       have reg : ∀ a b p : FAssn, (((a ⋆ b) ⋆ p) ⋆ p) = ((b ⋆ p) ⋆ (a ⋆ p)) := by intros; ac_rfl
       rw [reg] at h'
       exact sep_mono_right (fun _ => slot_intro hAl) (sep_mono_left (fun _ => slot_intro hAl) h')
+
+/-- The child has a start value: what `main` splits off at the fork. -/
+theorem p_init {tgt : Tgt} {rM : Res} (hp : Pre rM) (hw : wOf tgt = some sPtr) :
+    ∃ g, (proto wOf).init tgt g := by
+  obtain ⟨Al, hAl, h⟩ := hp
+  rw [show ∀ a b p : FAssn, ((a ⋆ b) ⋆ p) = ((a ⋆ p) ⋆ b) by intros; ac_rfl] at h
+  obtain ⟨r, _, -, -, h, -⟩ := h
+  exact ⟨(r, .go), hw, slot_intro hAl h, rfl⟩
 
 /-- **Before the spawn**: `main` owns the `Shared` after its stores (`bs`: all 0), its extent and the
 plain mode; the invariant holds with `main` at `pre`. -/
