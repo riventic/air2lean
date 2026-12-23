@@ -10,8 +10,8 @@ import ZigLean.Sep.Sync.LockSteps
 `main`, before `startMany`, owns the `Tally` after its store (`inv_of_box`): it gives the group's
 16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest,
 next to the globals (`StructLo.Rest.start`: the bytes are then read as their cells), and the
-mutex with the counter to the lock (`FLock.Inv.make`). The event starts with every thread out of its code
-(`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
+mutex with the counter to the lock (`FLock.Inv.make`). The event starts with every thread out of
+its code (`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
 `Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
 -/
 

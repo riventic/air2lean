@@ -13,10 +13,10 @@ lemma here, for every layout (`Layout`) and every implementation of the sync obj
 - **`io`**: a read of the `Gate`'s `io` prefix, read-shared in the protocol's rest (the
   library's `FLock.Fits.wp_readIo`; a read's record keeps `U`: `U_rec`).
 - **Field pointers** (`projI`): the `Gate` is the block `Lo.b` (`StructLo.proj`).
-- **The sync objects** (each rule takes that the protocol gives the object's environment): `main`'s and a waiter's `lock` and `unlock`, a waiter's condition wait
-  (`wp_cwait`, with the contract's client premises `cwait_ok`, `cwait_live`), `main`'s
-  `broadcast` (`wp_broadcast`: the call snapshot `inv_bc`, the contract's history post and
-  `bc_sated`).
+- **The sync objects** (each rule takes that the protocol gives the object's environment): `main`'s
+  and a waiter's `lock` and `unlock`, a waiter's condition wait (`wp_cwait`, with the contract's
+  client premises `cwait_ok`, `cwait_live`), `main`'s `broadcast` (`wp_broadcast`: the call
+  snapshot `inv_bc`, the contract's history post and `bc_sated`).
 - **`open` and `n`**: the holder's loads and stores, on the mutex's resource: the library's
   `FLock.Fits.wp_hold`, which the walks apply, with `U_holdStep`, `U_openStore` and
   `U_cntStore` (`nOf_cnt`: `n`'s bound and next value at a waiter's store of `n + 1`).

@@ -36,8 +36,8 @@ code are `Proofs/Threadsync/WaitGroup/Code.lean`'s.
   clocks (`isw`).
 - **`main`'s read of the whole `Tally`** (`FLock.Fits.wp_loadWith` with `FLock.Inv.loadMem`): every
   write access to its block is below `main`'s clock, a task's bound (`bnd`: its clock, its finish
-  clock once it finished) or an `is_set` write (`attr`; an event step's write access is a write of the word:
-  `FEvent.MStep.fpNew`). After `main`'s wait both tasks finished below `main`'s clock and each
+  clock once it finished) or an `is_set` write (`attr`; an event step's write access is a write of
+  the word: `FEvent.MStep.fpNew`). After `main`'s wait both tasks finished below `main`'s clock and each
   `is_set` write happened before it (`done`, from the wait's `FEvent.Synced` and
   `FEvent.Inv.synced_first`), so the read races with no write; the tasks are lock-`gone` after
   their finish (`lg`).

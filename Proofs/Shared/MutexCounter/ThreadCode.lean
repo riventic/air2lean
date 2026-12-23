@@ -255,7 +255,8 @@ owns both words (`main_counter`). -/
 theorem wp_counter {G : ThreadId → Gh} {m : Mem} {n : Nat}
     {own : ThreadId → Res} {rX r : Res} {w : Nat} (ho : FOwned (upd own 0 r) rX m)
     (hc : m.current = 0) (ht : 0 < m.threads.size)
-    (hp : ((fun r => r = own 0) ⋆ (up (pts ((K.lo b).st.ptr.add ((K.lo b).mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
+    (hp : ((fun r => r = own 0) ⋆
+      (up (pts ((K.lo b).st.ptr.add ((K.lo b).mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
       fun r => r = (L (K.lo b)).wordR m)) r) (hb : (K.lo b).st.BlkOk m) (hcl : m.ClocksLe)
     (hw : (L (K.lo b)).U32 m (BitVec.ofNat 32 w))
     {Q : K.μC → (ThreadId → Gh) → Mem → Nat → Prop}

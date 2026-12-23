@@ -340,7 +340,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     WP.liftMem_pure (projI (Lo := K.lo b) (prodOf := K.prodOf) _ _) rfl,
     wp_lockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b) _,
     WP.loop _ _ (K.loopInv b _) (fun _ => 0) (K.loopPost b _) (K.loop_body b _ _),
-    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold (g' := (fun rM r => gH rM r { ph := .run }) _),
+    (fitsL (Lo := K.lo b) (prodOf := K.prodOf)).wp_hold
+      (g' := (fun rM r => gH rM r { ph := .run }) _),
     U_holdStep (Lo := K.lo b), vOf_ready,
     wp_unlockM (Lo := K.lo b) (prodOf := K.prodOf) K.M rfl rfl ⟨⟩ (K.givesM b),
     wp_ewait (Lo := K.lo b) (prodOf := K.prodOf) K.Ev rfl ⟨⟩ (K.givesE b) _,

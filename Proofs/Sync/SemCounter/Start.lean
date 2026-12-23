@@ -8,8 +8,9 @@ import ZigLean.Sep.Thread.WPSteps
 - **The start** (`inv_start`): `main`, before its spawn, owns the `SemCounter` after its stores. It
   gives `io` and the extent and the condition's two words (as their cells, `Rest`) to the
   protocol's rest, next to the globals (`Rest.start`), and the count with `n` (`R`: no thread has
-  the permit, so the pool owns `n = 0`) and the mutex's word to the lock (`FLock.Inv.make`). The condition and the
-  semaphore start with every thread out of their code (`FCond.Inv.start`, `FSem.Inv.start`).
+  the permit, so the pool owns `n = 0`) and the mutex's word to the lock (`FLock.Inv.make`). The
+  condition and the semaphore start with every thread out of their code (`FCond.Inv.start`,
+  `FSem.Inv.start`).
 - **The spawn** (`inv_spawn`): `main` copies its plain mode for the kid; both threads go to
   `semWork` with no increment and no permit (`gW rp 0 false 0`). The fork keeps the condition's
   and the semaphore's facts (`FLock.HB.fork`, `FSem.Inv.grow`: a write that happened before every
@@ -194,8 +195,8 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (by simp [joinedB, hth]) ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl)
     (by rw [upd_self]; exact hdM) hdLW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hSz]; show 24 + 4 ≤ 48; decide, by show (blk.addr + 24) % 4 = 0; rw [hAd]; omega,
-      by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
+    ⟨blk, hblk, hl, by rw [hSz]; show 24 + 4 ≤ 48; decide,
+      by show (blk.addr + 24) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]

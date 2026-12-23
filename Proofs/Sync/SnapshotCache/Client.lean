@@ -718,8 +718,8 @@ theorem main_spec (wk : Ptr → Tgt) (hwk : ∀ p, wkOf (wk p) = some p) {σ : P
   rw [hgs] at hb
   clear hm₀ hE
   unfold cacheMain
-  -- the cache (the block after the globals, a stack block) and its stores in the plain mode; the protocol's start at
-  -- the spawn; `lock`; the snapshot (`a`, then `b`, in one hold: the lock holder's step; the
+  -- the cache (the block after the globals, a stack block) and its stores in the plain mode; the
+  -- protocol's start at the spawn; `lock`; the snapshot (`a`, then `b`, in one hold: the lock holder's step; the
   -- writer is not mid-update, `snapshot_ok`), `unlock`, the join of the writer and the free of
   -- the cache. The holder's step names `main`'s caller part `?rp` in both `G'` and `g'`, so the
   -- invariant's hypothesis fixes it before the post's obligations (`hR`) mention it.

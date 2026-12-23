@@ -78,7 +78,8 @@ namespace Base
 facts `E`: the rest is the state word's cells, the protected resource `rF` and the rest of the
 rest `rO`. `rO` holds the cells of the condition's two words (`hcw`: what the semaphore's
 primitive's rest asks), a pin of the lock's block (`hpin`), the program's read-shared bytes
-(`hio`) and the environment of its sync objects (`hkn`); the program's threads and read-shared region are its own facts (`hthr`, `hsh`). -/
+(`hio`) and the environment of its sync objects (`hkn`); the program's threads and read-shared
+region are its own facts (`hthr`, `hsh`). -/
 theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m : Mem}
     {rF rO : Res} {e0 : BitVec 32}
     (hw : ∀ u, W.ph (G u) = .out) (hc : ∀ u, C.ph (G u) = .out) (hs : ∀ u, S.ph (G u) = .out)

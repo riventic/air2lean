@@ -350,8 +350,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     inv_spawn2 (Lo := K.lo b) (kidOf := K.kidOf),
     WP.liftMem_pure (projI (Lo := K.lo b) (kidOf := K.kidOf) _ _) rfl,
     K.open_wp b, wp_join1 (Lo := K.lo b) (kidOf := K.kidOf), wp_join2 (Lo := K.lo b) (kidOf := K.kidOf),
-    StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads, K.hsw, K.b_init, K.zM_bytes, K.zC_bytes, K.k_br,
-    tailOf, K.fin_ret, hb]
+    StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads, K.hsw, K.b_init,
+    K.zM_bytes, K.zC_bytes, K.k_br, tailOf, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
 
