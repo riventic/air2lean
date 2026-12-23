@@ -49,12 +49,6 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
-      "name": "EnvFree",
-      "module": "ZigLean.Sep.Sync.LockRules",
-      "status": "target",
-      "approved": "Coordinator, 2026-12-23 (#1364): Conc.Proto.Gives is a property of a protocol's invariant and names no program; Layout is the existing data record with an environment field; EnvFree is transitional, deleted when every lock-family client's protocol gives its environment (engine-ledger row io-open-interface), the next lane"
-    },
-    {
       "name": "EventImpl",
       "module": "ZigLean.Sep.Sync.Event",
       "status": "target",

@@ -269,13 +269,26 @@ environment `F.Env slots`: the two futex slots of the `Io` value hold functions 
 (`empty_no_env`, `null_no_env`), and no `MutexImpl` with this code asks for nothing (`needs_env`).
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
-its rest (`Backdrop`, `ZigLean/Sep/Sync/StructRest.lean`), and a vtable in a `const` global whose
-futex functions meet the contract is the environment (`IoFutexSlots.known_of_global`,
-`IoFutexImpl.Slots.env`). `mutexCounter` is such a client (`IoMutexCounterCode`, for every
-`MutexImpl` and every type of the `Io` value): `IoOpen/IoMutexCounter.lean` instantiates it with
-the translated `Io.Mutex` and shows the value 4 and no error under every schedule. The other
-clients still ask for an implementation whose environment is free (`EnvFree`, transitional:
-engine-ledger row `io-open-interface`).
+its rest and knows the environment there. The library has the pieces
+(`ZigLean/Sep/Sync/StructRest.lean`):
+
+- `Backdrop E`: the memory of the globals with the knowledge `E`. A protocol whose rest is a
+  struct (`StructLo.IoRest`, `StructLo.Rest`) has it for `StructLo.env`, and `IoRest.knows` and
+  `Rest.knows` give the environment.
+- `FClient.env`: the same for the clients of the lock products (two nested locks, `TwoLock`, and
+  the reader/writer lock, `FRw.Base`). `TwoLock.Of.gives` and `FRw.Base.inv_env` give it.
+- `StructSite`: where the client's struct is (the block after the globals) and its environment.
+  The protocol and the walks are stated once at any site.
+- `FOwned.start_globals`: the start of `main` from globals that hold the environment.
+
+So the results of every client of the lock family hold from every start memory whose globals give
+the environments of the implementations it calls. For implementations that ask for nothing this is
+the empty memory. A vtable in a `const` global whose futex functions meet the contract gives the
+environment of the translated `Io.Mutex` (`IoFutexSlots.known_of_global`, `IoFutexImpl.Slots.env`).
+`mutexCounter` is instantiated with it (`IoMutexCounterCode`, for every `MutexImpl` and every type
+of the `Io` value): `IoOpen/IoMutexCounter.lean` shows the value 4 and no error under every
+schedule. The other clients still take the hand `Io` as the type of the `Io` value
+(engine-ledger row `io-open-interface`).
 
 In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
 of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
