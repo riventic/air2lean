@@ -24,7 +24,9 @@ and each word of 32 or 64 bits.
 - **A thread's own code** (`Of.step_wp`): a thread triple on its part. `R` stays. The step's run keeps
   every thread on the SC order; the run facts of `ZigLean/Sep/Thread/AllOnSc.lean` show it.
 - **The threads**: `Of.spawn` (the parent splits its part), `Of.move` (a change of the state alone),
-  `Of.join_wp`, and `ScWords.start` from the one thread's part that holds the words' bytes.
+  `Of.join_wp`, `ScWords.start` from the one thread's part that holds the words' bytes, and
+  `Of.finish`, by which thread 0 takes the words back as plain memory after it joined every other
+  thread (`Mem.JoinedLe`: what a joined thread did happened before).
 
 There is no rule for a weaker order, a futex op or a host call: a thread that takes another thread's
 message by one of them can leave the SC order, and `seq_cst` ops off the order may read an older value.

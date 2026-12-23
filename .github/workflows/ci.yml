@@ -2129,6 +2129,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/two-locks/check.sh
 
+      # C10: store buffering with `seq_cst` from Zig source, proved over every schedule by the client
+      # rules of ZigLean/Sep/Sync/ScWords.lean, and the mutants of its source (weaker orders).
+      - name: Store buffering client (C10)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/sc-order/check-store-buffer.sh
+
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
       # a check tree, must fail in the proof module of their code. Version-independent: one row.

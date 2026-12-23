@@ -769,8 +769,8 @@ backend):
   index in range, `WP.liftMem_checkIndex`) and `spawn`/`join`; and (`Thread/WPSteps.lean`) an item
   of a vector value (`WP.liftMem_vindex`, the vector's value taken from a fact of the context,
   `nextOf st = #v[…]`) and the free of a block that may be freed (`WP.liftMem_free`; its premise
-  `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_clocksLe` at `main`'s end after its
-  joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Thread/WPSolo.lean`) `main`
+  `Mem.Freeable` by a caller's lemma: `Mem.Freeable.of_fowned` for a block that the thread owns
+  whole, `Mem.Freeable.of_clocksLe` at `main`'s end after its joins, `Mem.Freeable.intro` with a fact of `Mem.freeRaces`); and (`Thread/WPSolo.lean`) `main`
   before its spawns, alone with its stack blocks (`Solo.Start L k fs m` over a client's block
   layout `L`): its allocations, field pointers and stores (`WP.liftMem_startAlloc`,
   `WP.liftMem_startProj`, `WP.liftMem_startStore`); a client gives `Solo.Start.init L` and its

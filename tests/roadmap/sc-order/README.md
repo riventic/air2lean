@@ -11,7 +11,35 @@ between `unordered`, relaxed, release/acquire and `seq_cst`.
 | `Sc.lean` | The model's outcome sets (`modelOutcomes`), the sequentially consistent interleavings (`scOutcomes`), the RC11 oracle (`oracle`), the named `checks` that compare them, and `main`, the check of observation files. |
 | `Kernel.lean` | The edges between threads that are no memory access (host, device, clock, group, cancelation, futex queue, liveness, the reuse of a freed address): after each, a `seq_cst` load may still miss the other thread's store. |
 | `mutations.py` | Wrong observations, and designated mutants of the model's SC order (`Sc.lean` or `Kernel.lean` must notice each) and of `Sc.lean`'s oracles and check. |
-| `check.sh` | Runs all of it; no compiler (CI: "SC order litmus evidence (C10)"; the native run is the step "aarch64-linux SC order litmus tests (C10)"). |
+| `store_buffer.zig` | Store buffering with `seq_cst` as a Zig program, proved for every schedule (below). `air/`, `exports.json` and `exports.lock.json` are its exports. |
+| `mutants/` | The same program with weaker orders, or with a read before the join. |
+| `StoreBuffer/` | The translations, the proofs and each mutant's failing schedule (Lake library `StoreBuffer`). |
+| `check-store-buffer.sh` | Checks the Zig client: translations, proofs, axioms, mutants (CI: "Store buffering client (C10)"). |
+| `check.sh` | Runs the litmus evidence (`Sc.lean`, `Kernel.lean`, `mutations.py`); no compiler (CI: "SC order litmus evidence (C10)"; the native run is the step "aarch64-linux SC order litmus tests (C10)"). |
+
+## The Zig client
+
+`store_buffer.zig` runs store buffering in two threads and returns how many of the two loads read 1.
+`StoreBuffer/V0_17_1/Proofs.lean` proves it for every schedule and every `fuel`:
+
+* `storeBuffer_ne_zero`: a completed run gives a value that is not 0;
+* `storeBuffer_safe`: no run gives an error (a data race, a panic, a deadlock);
+* `storeBuffer_completes`: one schedule completes.
+
+The proof uses only the client rules of `ZigLean/Sep/Sync/ScWords.lean`. `StoreBuffer/Protocol.lean`
+has the program's relation `R` between the threads' phases and the two words, `StoreBuffer/Ops.lean`
+one lemma for each op. The other versions' proofs are copies of the 0.17.1 one with the version renamed.
+
+Each mutant's translation makes the proofs fail, and `StoreBuffer/Mutant/*/Fails.lean` has a
+kernel-checked schedule for it:
+
+| Mutant | Change | Schedule |
+| --- | --- | --- |
+| `monotonic` | all four ops | gives 0 |
+| `release_acquire` | stores `.release`, loads `.acquire` | gives 0 |
+| `acquire_load` | one load `.acquire` | gives 0 |
+| `release_store` | one store `.release` | gives 0 |
+| `early_read` | `main` reads the results before the join | data race (`.illegal`) |
 
 ## The RC11 oracle
 
@@ -50,7 +78,8 @@ run by the interpreter over a finite family, not kernel proofs, and they show ag
 tests only, not for all programs (that is the simulation lemma of C10's phase 5). It has no fences
 (Zig has none), no RMW other than `cmpxchg` and exchange, and no non-atomic accesses yet.
 
-Run: `bash tests/roadmap/sc-order/check.sh` (through `scripts/build-guard.py`).
+Run: `bash tests/roadmap/sc-order/check.sh` and `bash tests/roadmap/sc-order/check-store-buffer.sh`
+(through `scripts/build-guard.py`).
 Observe: `python3 scripts/weak-ordering.py observe --suite sc-order --zig ZIG --target TRIPLE
 --output FILE` on a native host of TRIPLE (an x86_64-linux run in a `linux/amd64` container
 sources `scripts/rosetta.sh` first).

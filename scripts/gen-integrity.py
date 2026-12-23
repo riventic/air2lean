@@ -437,6 +437,17 @@ FIXTURES = [
     for name, module in (("wrong_release", "WrongRelease"), ("other_resource", "OtherResource"),
                          ("lock_order", "LockOrder"))
 ] + [
+    # sc-order/check-store-buffer.sh (C10): one translation per version, and its mutants.
+    (f"tests/roadmap/sc-order/StoreBuffer/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/sc-order/air/{v}",
+     ["--namespace", f"StoreBuffer.V{v.replace('.', '_')}", "--prefix", "store_buffer."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/sc-order/StoreBuffer/Mutant/{module}/Gen.lean", f"tests/roadmap/sc-order/mutants/air/{name}",
+     ["--namespace", f"StoreBuffer.Mutant.{module}", "--prefix", f"{name}."], "exact")
+    for name, module in (("monotonic", "Monotonic"), ("release_acquire", "ReleaseAcquire"),
+                         ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
+                         ("early_read", "EarlyRead"))
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
