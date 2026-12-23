@@ -3,20 +3,20 @@ import Proofs.Shared.MutexCounter.IoCode
 import ZigLean.Conc.RunResult
 
 /-!
-# What the futex-slot contract excludes, and what `MutexImpl` cannot express
+# What the futex-slot contract excludes, and why `MutexImpl` has an environment
 
 `runP lk ul` is `mutexCounter` over any mutex functions, run from the empty memory by the schedule
-`orc`. For every `MutexImpl` such a run ends in no error (`not_error`).
+`orc`. For every `MutexImpl` that asks for nothing in the memory such a run ends in no error
+(`not_error`).
 
 * **A futex that breaks the contract has no proof** (`lost_not_impl`, `lost_no_slots`): the hand
   wait with a wake that wakes nobody. Its run deadlocks (`lost_deadlocks`), so no `IoFutexImpl` has
   these operations, and no environment whose slots do this meets `IoFutexImpl.Slots`.
-* **`MutexImpl` has no room for the vtable** (`no_mutexImpl`): its rules hold for every protocol, so
-  also for one whose memory has no vtable. std's translated `Io.Mutex` with such an `Io` is illegal
-  (`bad_illegal`: the null vtable), so it is no `MutexImpl`, though `IoFutexSpec.lock_spec` and
-  `unlock_spec` prove it for a caller that knows the slots. The clients of `MutexImpl` therefore
-  cannot take the translated `Io` before the contract names what its callers know (ledger
-  `io-open-interface`).
+* **std's `Io.Mutex` needs its environment.** `IoFutexSpec.ioMutex` is the translated `Io.Mutex` as
+  a `MutexImpl`, with the environment that the `Io`'s two futex slots hold functions that meet the
+  contract. A memory without the vtable does not have it (`empty_no_env`: the empty memory, at every
+  `Io`; `null_no_env`: every memory, at the null vtable), and there the code is illegal
+  (`bad_illegal`). So no `MutexImpl` with this code asks for nothing (`needs_env`).
 -/
 
 namespace IoOpen.IoFutexCx
@@ -57,9 +57,10 @@ def runP (o : Nat → Nat) (fuel : Nat) :=
 end Prog
 
 /-- `mutexCounter`'s normal form over any mutex implementation. -/
-def counterOf (M : MutexImpl Tgt) (hM : M.c = 2) : IoMutexCounterCode Tgt where
+def counterOf (M : MutexImpl Tgt) (hM : M.c = 2) (he : EnvFree M.env) : IoMutexCounterCode Tgt where
   M := M
   hM := hM
+  envM := he
   μ := BitVec 32
   zM := 0
   zM_bytes := rfl
@@ -148,10 +149,12 @@ def ioBad : IoFutex.Io := ⟨none, ⟨none, 0⟩⟩
 /-- The schedule of the runs: the oracle's picks are the bits of 6. -/
 def orc (n : Nat) : Nat := (6 >>> n) % 2
 
-/-- `mutexCounter` over a mutex implementation ends in no error, on any schedule. -/
-theorem not_error (M : MutexImpl Tgt) (hM : M.c = 2) {e : Error} (he : e ≠ .stackOverflow)
-    (o : Nat → Nat) (fuel : Nat) : Witness.errOf (runP M.lock M.unlock o fuel) ≠ some e := fun h =>
-  (counterOf M hM).run_safe ⟨.any, .available⟩ rfl ⟨⟩ he (Witness.errOf_eq_some.mp h)
+/-- `mutexCounter` over a mutex implementation that asks for nothing in the memory ends in no
+error, on any schedule. -/
+theorem not_error (M : MutexImpl Tgt) (hM : M.c = 2) (hE : EnvFree M.env) {e : Error}
+    (he : e ≠ .stackOverflow) (o : Nat → Nat) (fuel : Nat) :
+    Witness.errOf (runP M.lock M.unlock o fuel) ≠ some e := fun h =>
+  (counterOf M hM hE).run_safe ⟨.any, .available⟩ rfl ⟨⟩ he (Witness.errOf_eq_some.mp h)
 
 attribute [local zig_run] mainP Counted.mainOf IoMutexCounterCode.tailOf dispatchP workP
   Counted.workOf loopP Counted.bodyOf kB lockN IoMutexCode.lockOf bodyN unlockN IoMutexCode.unlockOf
@@ -164,7 +167,7 @@ theorem lost_deadlocks : Witness.errOf (runP (lockN lost) (unlockN lost) orc 300
 
 /-- **No implementation of the contract has a wake that wakes nobody.** -/
 theorem lost_not_impl (F : IoFutexImpl Tgt) : F.ops ≠ lost := fun h =>
-  not_error (codeN F.ops).impl rfl (by decide : Error.deadlock ≠ .stackOverflow) orc 300 (by
+  not_error (codeN F.ops).impl rfl .emp (by decide : Error.deadlock ≠ .stackOverflow) orc 300 (by
     show Witness.errOf (runP (lockN F.ops) (unlockN F.ops) orc 300) = _
     rw [h]; exact lost_deadlocks)
 
@@ -189,13 +192,36 @@ theorem bad_illegal : letI := Ext.closed
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **std's translated `Io.Mutex` is no `MutexImpl` at every `Io`** (module doc): not at the null
-vtable, with the contended value 2 of std's state. -/
-theorem no_mutexImpl : letI := Ext.closed
-    ¬ ∃ M : MutexImpl Tgt, M.c = 2 ∧ (M.lock = fun p _ => Io_Mutex_lockUncancelable p ioBad) ∧
+/-- **std's translated `Io.Mutex` asks for something** (module doc): no `MutexImpl` whose
+environment every memory has is this code, not even at one `Io` (the null vtable's). -/
+theorem needs_env : letI := Ext.closed
+    ¬ ∃ M : MutexImpl Tgt, EnvFree M.env ∧ M.c = 2 ∧
+      (M.lock = fun p _ => Io_Mutex_lockUncancelable p ioBad) ∧
       M.unlock = fun p _ => Io_Mutex_unlock p ioBad := by
-  rintro ⟨M, hc, hl, hu⟩
-  exact not_error M hc (by decide : Error.illegal ≠ .stackOverflow) orc 300
+  rintro ⟨M, hE, hc, hl, hu⟩
+  exact not_error M hc hE (by decide : Error.illegal ≠ .stackOverflow) orc 300
     (by rw [hl, hu]; exact bad_illegal)
+
+/-- What a memory with `ioMutex`'s environment has: a block at the vtable. -/
+theorem env_block [Ext] {F : IoFutexImpl Tgt} {v : IoFutex.Io} {m : Mem}
+    (h : m.Knows ((ioMutex F).env v)) :
+    ∃ b blk, v.vtable.block = some b ∧ m.blocks[b]? = some blk := by
+  obtain ⟨r, ⟨fw, fk, -, h⟩, hr⟩ := h
+  have hk : m.Knows ((slots v).Known fw fk) := ⟨r, h, hr⟩
+  obtain ⟨b, blk, bs, hb, hblk, -⟩ :=
+    Mem.Knows.const (p := (slots v).vt.add 104) (a := 8) (v := fw) (by decide) hk.left.right.left
+  exact ⟨b, blk, hb, hblk⟩
+
+/-- **The empty memory does not have the environment**, at any `Io`. -/
+theorem empty_no_env [Ext] (F : IoFutexImpl Tgt) (v : IoFutex.Io) (σ : Placement) :
+    ¬ (Mem.ofGlobals σ []).Knows ((ioMutex F).env v) := fun h => by
+  obtain ⟨b, blk, -, hb⟩ := env_block h
+  exact absurd (show (#[] : Array Block)[b]? = some blk from hb) (by simp)
+
+/-- **No memory has the environment at the null vtable.** -/
+theorem null_no_env [Ext] (F : IoFutexImpl Tgt) (m : Mem) :
+    ¬ m.Knows ((ioMutex F).env ioBad) := fun h => by
+  obtain ⟨b, -, hb, -⟩ := env_block h
+  cases hb
 
 end IoOpen.IoFutexCx

@@ -24,16 +24,16 @@ section Every
 variable [Ext]
 
 /-- The slot `futexWait` (at 96) of the `Io` value `v`, called with no timeout. -/
-def slot (v : IoPark.Io) (hv : 0 ≤ v.vtable.off) : IoCancelSlot Tgt where
-  toIoVtable := ⟨v.userdata, v.vtable, hv⟩
+def slot (v : IoPark.Io) : IoCancelSlot Tgt where
+  toIoVtable := ⟨v.userdata, v.vtable⟩
   offWait := 96
   call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2 .none)
 
-variable (v : IoPark.Io) (hv : 0 ≤ v.vtable.off)
+variable (v : IoPark.Io)
 
 /-- `park`, through std's translated `Io.futexWait` and `Io.futexWaitTimeout`, is the slot's
 wait. -/
-theorem park_eq (p : Ptr) (e : BitVec 32) : park v p e = (slot v hv).wait p e := by
+theorem park_eq (p : Ptr) (e : BitVec 32) : park v p e = (slot v).wait p e := by
   simp only [park, Io_futexWait__anon_3817be9445db, Io_futexWaitTimeout__anon_e7b2900e549d, slot,
     IoCancelSlot.wait, IoVtable.read, StateT.run'_eq, StateT.run_bind, StateT.run_pure,
     CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM, bind_assoc, pure_bind, map_bind, map_pure,
@@ -42,9 +42,9 @@ theorem park_eq (p : Ptr) (e : BitVec 32) : park v p e = (slot v hv).wait p e :=
 
 /-- **`park` for every `Io`** whose `futexWait` slot meets the contract: the rule
 `IoFutexImpl.waitCancelableSched_wp`, in a memory that knows the slot. -/
-theorem park_spec {F : IoFutexImpl Tgt} {fc : Ptr} (hF : F.CancelSlot (slot v hv) fc) {γ : Type}
+theorem park_spec {F : IoFutexImpl Tgt} {fc : Ptr} (hF : F.CancelSlot (slot v) fc) {γ : Type}
     {P : Proto Tgt γ} {p : Ptr} {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
-    {g : γ} (hk : m.Knows ((slot v hv).Slot 96 fc))
+    {g : γ} (hk : m.Knows ((slot v).Slot 96 fc))
     (hcost : P.cost = none) (hns : P.strict = false) (hc : m.current = t) (hi : P.inv (upd G t g) m)
     (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
     (hadm : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → F.Admin t m₁ m₂ → P.inv G₁ m₂)
@@ -56,7 +56,7 @@ theorem park_spec {F : IoFutexImpl Tgt} {fc : Ptr} (hF : F.CancelSlot (slot v hv
     P.WP t (park v p e) (fun r G₁ m' d => d ≤ n ∧ m'.current = t ∧ P.inv (upd G₁ t g) m' ∧
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ F.Pending t m₀))
       G m n := by
-  rw [park_eq v hv]
+  rw [park_eq v]
   exact hF.wp_wait hk (F.waitCancelableSched_wp ⟨⟩ hcost hns hc hi hkeep hadm hbytes hread
     fun _ hd _ _ _ hc' hi' hr => ⟨hd, hc', hi', hr⟩)
 
@@ -69,9 +69,9 @@ end Every
     | .none => if f == fc then IoFutexImpl.hand.waitCancelable ⟨⟩ p e else throw .illegal
     | _ => throw .illegal
 
-theorem hand_slot (fc : Ptr) (v : IoPark.Io) (hv : 0 ≤ v.vtable.off) :
+theorem hand_slot (fc : Ptr) (v : IoPark.Io) :
     letI := handExt fc
-    IoFutexImpl.hand.CancelSlot (slot v hv) fc := fun p e => by
+    IoFutexImpl.hand.CancelSlot (slot v) fc := fun p e => by
   show extCall (if fc == fc then _ else _) = _
   rw [ite_eq_left (beq_self_eq_true _)]; rfl
 
