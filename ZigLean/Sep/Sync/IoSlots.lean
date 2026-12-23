@@ -22,12 +22,10 @@ The contract starts after the slot is read. The read itself needs the vtable: `S
 persistent knowledge (`vtR`) that the two slots hold `fw` and `fk`. A read of a `const` global
 changes no memory, so it is no step of a protocol: a rule needs only that the memory at the call
 has the knowledge (`Mem.Knows`), which some part of the protocol's resources has (the calling
-thread's, `FLock.Fits.knows`). `Slots.wp_wait`, `Slots.wp_wake` and `CancelSlot.wp_wait` reduce the
-wrappers to the contract's functions, for every protocol, so every rule of `IoFutexImpl` applies.
-
-`Slots.waitsLock` and `wakesLock` are the lock rules of std's wrappers, for every `Io` whose slots
-meet the contract. `IoMutexCode.lock_wp` and `unlock_wp_ops` take them, so std's `Io.Mutex` is
-proved over every `Io` (`tests/roadmap/io-open`).
+thread's, `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
+(`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of `IoFutexImpl` applies, for every protocol.
+`IoMutexCode.lock_wp` and `unlock_wp` take the agreement, so std's `Io.Mutex` is proved over every
+`Io` (`tests/roadmap/io-open`).
 -/
 
 namespace Zig
@@ -81,27 +79,28 @@ def read (o : Nat) : ConcM Tgt Ptr := do
 /-- The slot at the offset `o` holds the function `f`. -/
 def Slot (o : Nat) (f : Ptr) : FAssn := vtR (S.vt.add o) [f]
 
-/-- **The read of a slot** that holds `f`: it returns `f` in the same memory, for every protocol. -/
-theorem wp_read {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {o : Nat} {f : Ptr}
-    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {m : Mem} {n : Nat}
-    (hk : m.Knows (S.Slot o f)) (h : Q f G m n) : P.WP t (S.read o) Q G m n := by
-  obtain ⟨r, rF, hh, hk⟩ := hk
+/-- **The read of a slot** that holds `f` gives `f` in the same memory: the code after it runs from
+that memory. -/
+theorem read_run {α : Type} {o : Nat} {f : Ptr} {k : Ptr → ConcM Tgt α} {m : Mem} {n : Nat}
+    (h : m.Knows (S.Slot o f)) : (S.read o >>= k) n m = k f n m := by
+  obtain ⟨r, rF, hh, hk⟩ := h
   have he := (vtR_entry (vtp := S.vt.add o) (fns := [f]) (i := 0) Nat.zero_lt_one).sepL
     (R := fun _ => True)
   rw [show (S.vt.add o).add (8 * (0 : Nat)) = S.vt.add o by simp [Ptr.add]] at he
-  -- a computation with a known run in the same memory
-  have hrun : ∀ {α : Type} {x : MemM α} {v : α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop},
-      x.run m = pure (v, m) → Q v G m n → P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
-    fun {α x v Q} hx hQ => WP.liftMem (fun e h => by rw [hx] at h; cases h)
-      (fun a m' h => by rw [hx] at h; cases h; exact ⟨rfl, hQ⟩) fun h => by rw [hx] at h; cases h
-  refine WP.bind (hrun (v := S.vt.add o) ?_ (hrun (load_const_step he (fun _ _ h => h) hh hk) h))
   obtain ⟨b, blk, bs, hqb, hblk, -, -, h0, hpos, -, hx⟩ := he m r rF hh hk
   obtain ⟨hlt, -⟩ := Array.getElem?_eq_some_iff.mp (hx (bs.size - 1) (by omega))
   have hvb : S.vt.block = some b := by simpa [Ptr.add] using hqb
   have hoff : (S.vt.add o).off = S.vt.off + o := by simp [Ptr.add]
   have := S.vt_nonneg
-  exact ptrProject_add_run (inBounds_of hvb hblk S.vt_nonneg (by omega))
-    (inBounds_of hqb hblk h0 (by omega))
+  have h1 : (ptrProject S.vt (·.add o)).run m = pure (S.vt.add o, m) :=
+    ptrProject_add_run (inBounds_of hvb hblk S.vt_nonneg (by omega))
+      (inBounds_of hqb hblk h0 (by omega))
+  have h2 : (load Ptr 8 (S.vt.add o)).run m = pure (f, m) :=
+    load_const_step he (fun _ _ h => h) hh hk
+  show (((CoN.leaf ((ptrProject S.vt (·.add o)).run m) : CoN Tgt _ n).bind _).bind _) = _
+  rw [h1]
+  show ((CoN.leaf ((load Ptr 8 (S.vt.add o)).run m) : CoN Tgt _ n).bind _) = _
+  rw [h2]; rfl
 
 end IoVtable
 
@@ -163,51 +162,20 @@ read of the slot, then the slot's function. -/
 theorem CancelSlot.wp_wait {S : IoCancelSlot Tgt} {fc p : Ptr} {e : BitVec 32}
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (hF : F.CancelSlot S fc)
     (hk : m.Knows (S.Slot S.offWait fc)) (h : P.WP t (F.waitCancelable ⟨⟩ p e) Q G m n) :
-    P.WP t (S.wait p e) Q G m n :=
-  WP.bind (S.wp_read hk (by rw [hF]; exact h))
+    P.WP t (S.wait p e) Q G m n := by
+  unfold Proto.WP at h ⊢
+  rwa [show S.wait p e n m = F.waitCancelable ⟨⟩ p e n m from by
+    rw [IoCancelSlot.wait, S.read_run hk, hF]]
 
-namespace Slots
-
-variable {S : IoFutexSlots Tgt} {fw fk : Ptr} {io : Io} {p : Ptr}
-  {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-
-/-- **std's uncancelable wait over every `Io` whose slots meet the contract** is the
-contract's. -/
-theorem wp_wait (hF : F.Slots S fw fk) (hk : m.Knows (S.Known fw fk)) {e : BitVec 32}
-    (h : P.WP t (F.wait ⟨⟩ p e) Q G m n) : P.WP t (S.ops.wait io p e) Q G m n :=
-  WP.bind (S.wp_read (hk.mono fun _ => sep_mono_right fun _ _ => trivial)
-    (by rw [hF.wait]; exact h))
-
-/-- **std's wake over every `Io` whose slots meet the contract** is the contract's, for a request
-of at least one waiter. -/
-theorem wp_wake (hF : F.Slots S fw fk) (hk : m.Knows (S.Known fw fk)) {c : BitVec 32}
-    (hc : (c == 0) = false) (h : P.WP t (F.wake ⟨⟩ p c) Q G m n) :
-    P.WP t (S.ops.wake io p c) Q G m n := by
-  simp only [IoFutexSlots.ops, hc, Bool.false_eq_true, ↓reduceIte]
-  exact WP.bind (S.wp_read (hk.mono fun _ h => sep_mono_right (fun _ _ => trivial) (sep_comm h))
-    (by rw [hF.wake]; exact h))
-
-variable {L : FLock γ} {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
-  {r : Res}
-
-/-- **std's wait at the lock's word, over every `Io` whose slots meet the contract**
-(`IoFutexImpl.waitLock_wp`), by a thread whose part knows the slots. -/
-theorem waitsLock (hF : F.Slots S fw fk) (hP : L.Fits K P U ok) (hcost : P.cost = none)
-    (hc1 : L.c ≠ 1) (hpre : F.waitPre t r) (hk : r.Knows (S.Known fw fk)) :
-    S.ops.WaitsLock L P ok t r :=
-  fun _ _ _ _ _ _ hc hg hok hr hi h =>
-    hF.wp_wait (hP.knows hk hr (by rw [hg]; decide) hi)
-      (F.waitsLock hP hcost hc1 hpre _ hc hg hok hr hi h)
-
-/-- **std's wake of one waiter at the lock's word, over every `Io` whose slots meet the
-contract** (`IoFutexImpl.wakeLock_wp`), by a thread whose part knows the slots. -/
-theorem wakesLock (hF : F.Slots S fw fk) (hP : L.Fits K P U ok) (hcost : P.cost = none)
-    (hk : r.Knows (S.Known fw fk)) : S.ops.WakesLock L P ok t r :=
-  fun _ _ _ _ _ _ hc hg hok hr hi h =>
-    hF.wp_wake (hP.knows hk hr (by rw [hg]; decide) hi) rfl
-      (F.wakesLock hP hcost _ hc hg hok hr hi h)
-
-end Slots
+/-- **std's wait and wake over every `Io` whose slots meet the contract are the contract's**, in
+every memory that knows the slots: the read of the slot, then the slot's function. -/
+theorem Slots.agreesAt {S : IoFutexSlots Tgt} {fw fk : Ptr} (hF : F.Slots S fw fk)
+    (hk : m.Knows (S.Known fw fk)) : S.ops.AgreesAt F m := by
+  refine ⟨fun _ p e n => ?_, fun _ p c n hc => ?_⟩
+  · show ((S.read S.offWait : ConcM Tgt Ptr) >>= fun f => S.call f (S.ud, p, e)) n m = _
+    rw [S.read_run (hk.mono fun _ => sep_mono_right fun _ _ => trivial), hF.wait]
+  · simp only [IoFutexSlots.ops, hc, Bool.false_eq_true, ↓reduceIte]
+    rw [S.read_run (hk.mono fun _ h => sep_mono_right (fun _ _ => trivial) (sep_comm h)), hF.wake]
 
 end IoFutexImpl
 

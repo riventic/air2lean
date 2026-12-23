@@ -116,8 +116,8 @@ theorem lock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) 
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_lockUncancelable L.ptr v) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
-  (ioMutexCode v hv).lock_wp hP hcost rfl hS t g hg hok hen hpre.1
-    (hF.waitsLock hP hcost (by rw [hS]; decide) hpre.2 hk) ⟨⟩ G m d hi
+  (ioMutexCode v hv).lock_wp hP hcost rfl hS t g hg hok hen hpre.1 hpre.2
+    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) ⟨⟩ G m d hi
 
 /-- **std's `Io.Mutex.unlock` unlocks, for every `Io`** whose futex slots meet the contract: the
 rule `MutexImpl.unlock_wp`, by a thread that knows the two slots. -/
@@ -127,8 +127,8 @@ theorem unlock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_unlock L.ptr v) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d :=
-  (ioMutexCode v hv).unlock_wp_ops hP hcost rfl hS t g hg hok
-    (hF.wakesLock hP hcost hk) ⟨⟩ G m d hi
+  (ioMutexCode v hv).unlock_wp hP hcost rfl hS t g hg hok
+    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) ⟨⟩ G m d hi
 
 end Every
 

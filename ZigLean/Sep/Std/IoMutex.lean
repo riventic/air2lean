@@ -14,8 +14,9 @@ matches on its own exits is a continuation (`kL`, `fin`, `kX`, `kU`, `ufin`), of
 uses only its value at the exit it takes. The futex calls are the operations `O : IoFutexOps Tgt`,
 those of an implementation `F : IoFutexImpl Tgt` of `std.Io`'s futex slots
 (`ZigLean/Sep/Sync/IoFutex.lean`) or std's wrappers over a vtable that holds them
-(`ZigLean/Sep/Sync/IoSlots.lean`), and the walks use only the contract's rules at the lock's word
-(`IoFutexOps.WaitsLock`, `WakesLock`). Over an implementation `F`,
+(`ZigLean/Sep/Sync/IoSlots.lean`), and the walks use only the contract, in every memory of the
+protocol in which the operations are the implementation's (`IoFutexOps.AgreesAt`). Over an
+implementation `F`,
 `IoMutexCode.impl` proves the mutex contract (`ZigLean/Sep/Sync/Mutex.lean`) once from the rules
 of a lock's code (`ZigLean/Sep/Sync/LockRules.lean`); a program instantiates it with its names,
 its `Io`'s futex implementation and `rfl`/`simp` proofs of the equations
@@ -121,7 +122,7 @@ attribute [instance] IoMutexCode.pk IoMutexCode.deq IoMutexCode.inh IoMutexCode.
 
 open FLock
 
-variable {O : IoFutexOps Tgt} (C : IoMutexCode Tgt O) {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+variable {O : IoFutexOps Tgt} {F : IoFutexImpl Tgt} (C : IoMutexCode Tgt O) {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- `lock`'s loop invariant: thread `t` is at `spin`. -/
@@ -138,7 +139,8 @@ def lockPost (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat)
 the futex (a stop, so the depth gets smaller). -/
 theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.c)
     (t : ThreadId) (g : γ) (hok : ok g)
-    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hw : O.WaitsLock L P ok t (L.part g))
+    (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g))
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m)
     (D : Nat) (io : Io) (s : C.σ) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (h : C.lockInv P L t g D s G m d) :
     P.WP t ((C.body L.ptr io).run s) (fun r G' m' d' =>
@@ -162,8 +164,10 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.
     exact ⟨rfl, by omega, hc₁, rL, hi₁⟩
   · have hne : (r != C.st.unl) = true := by simpa using hr
     simp only [hne, ↓reduceIte, StateT.run_bind]
-    refine WP.bind (wp_waitOps C.st hS hw hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind ((hO (L.part_set _ _ _) (by rw [L.ph_set]; decide) hi₁).wp_waitC
+      (wp_waitOn F hP C.st hS hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
+        ((hP.ok_set _ _ _).mpr hok) (by rw [L.part_set]; exact hpre) hi₁
+        fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_))
     rw [StateT.run_pure]
     refine WP.pure' ?_
     simp only [C.again_rep, ↓reduceIte]
@@ -175,7 +179,8 @@ pays the retry loop's ticks from its unmetered fragment: it holds the mutex, wit
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
-    (hw : O.WaitsLock L P ok t (L.part g)) (io : Io)
+    (hpre : F.waitPre t (L.part g))
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
@@ -197,7 +202,7 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     intro G₃ m₃ d₃ h₃
     rw [StateT.run_bind]
     refine WP.bind (WP.mono ?_ (WP.loop _ _ (C.lockInv P L t g d) (fun _ => 0)
-      (C.lockPost P L t g d) (C.body_wp hP hcost hS t g hok hu hw d io) default G₃ m₃ d₃ h₃))
+      (C.lockPost P L t g d) (C.body_wp hP hcost hS t g hok hu hpre hO d io) default G₃ m₃ d₃ h₃))
     rintro ⟨e, s'⟩ G' m' d' ⟨rfl, hd', hc', rL, hi'⟩
     rw [hkL, StateT.run_pure]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨hd', hc', rL, hi'⟩)
@@ -214,11 +219,13 @@ theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     refine WP.bind (WP.callRC (fun e he => by cases he) fun a ha => ?_)
     cases ha
     simp only [beq_self_eq_true, ↓reduceIte, StateT.run_bind]
-    refine WP.bind (wp_waitOps C.st hS hw hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind ((hO (L.part_set _ _ _) (by rw [L.ph_set]; decide) hi₁).wp_waitC
+      (wp_waitOn F hP C.st hS hc₁ (g := L.set g .spin rnil) (L.ph_set _ _ _)
+        ((hP.ok_set _ _ _).mpr hok) (by rw [L.part_set]; exact hpre) hi₁
+        fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_))
     exact hloop G₂ m₂ k₂ ⟨by omega, hc₂, hi₂⟩
 
-variable {F : IoFutexImpl Tgt} (D : IoMutexCode Tgt F.ops) in
+variable (D : IoMutexCode Tgt F.ops) in
 /-- The resource-polymorphic lock contract for the actual emitted Io.Mutex code: the
 unbounded retry loop pays from the caller's unmetered fragment and returns its exact part,
 including stack budgets. This is this code family's proved profile, not a generic default. -/
@@ -229,14 +236,15 @@ theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr
     P.WP t (D.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rL, keepPart t (L.part g) r ∧
         P.inv (upd G' t (L.set (L.setPart g r) .holds rL)) m') G m d := by
-  refine WP.mono ?_ (D.lock_wp hP hcost hp hS t g hg hok hen hu.1
-    (F.waitsLock hP hcost (D.st.c_ne1 hS.symm) hu.2) io G m d hi)
+  refine WP.mono ?_ (D.lock_wp hP hcost hp hS t g hg hok hen hu.1 hu.2
+    (fun _ m _ _ _ _ => F.ops_agreesAt m) io G m d hi)
   rintro _ G' m' d' ⟨hd, hc, rL, hi'⟩
   exact ⟨hd, hc, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
 
 /-- `unlock` by the holder `t` (`g`): it goes to `out`. -/
-theorem unlock_wp_ops (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr) (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
-    (hw : O.WakesLock L P ok t (L.part g)) (io : Io)
+theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
+    (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
@@ -253,8 +261,9 @@ theorem unlock_wp_ops (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (
   · rw [StateT.run_bind, hone, StateT.run_pure, pure_bind, hkU, StateT.run_pure]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨by omega, hc₁, hi₁⟩)
   · rw [StateT.run_bind, htwo, StateT.run_bind, bind_assoc]
-    refine WP.bind (wp_wakeOps hw hc₁ (g := L.set g .wake rnil) (L.ph_set _ _ _)
-      ((hP.ok_set _ _ _).mpr hok) (L.part_set _ _ _) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_)
+    refine WP.bind ((hO (L.part_set _ _ _) (by rw [L.ph_set]; decide) hi₁).wp_wakeC
+      (wp_wakeOn F hP hc₁ (g := L.set g .wake rnil) (L.ph_set _ _ _)
+        ((hP.ok_set _ _ _).mpr hok) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_))
     rw [L.set_set] at hi₂
     simp only [StateT.run_pure, pure_bind, hkU]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨by omega, hc₂, hi₂⟩)
@@ -271,7 +280,7 @@ def impl {F : IoFutexImpl Tgt} (C : IoMutexCode Tgt F.ops) : MutexImpl Tgt where
   lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource := C.lock_wp_resource
   unlock_wp hP hcost _ hp hS t g hg hok io G m d hi _ :=
-    C.unlock_wp_ops hP hcost hp hS t g hg hok (F.wakesLock hP hcost) io G m d hi
+    C.unlock_wp hP hcost hp hS t g hg hok (fun _ m _ _ _ _ => F.ops_agreesAt m) io G m d hi
 
 end IoMutexCode
 
