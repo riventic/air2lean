@@ -7,12 +7,13 @@ import ZigLean.Sep.Thread.ThreadFacts
 
 `twoLocks` (two_locks.zig): `main` spawns one thread; each of the two threads adds 1 to `x` and 1
 to `y` with `b` nested in `a` (`both`), then 1 to `y` under `b` alone (`inner`); `main` joins the
-child and reads both counters under both locks: 24. The `Pair` (block 0, 32 bytes): `io` at 0, `a`
-at 16, `x` at 20, `b` at 24, `y` at 28.
+child and reads both counters under both locks: 24. The `Pair` (block `StructSite.b`, 32 bytes):
+`io` at 0, `a` at 16, `x` at 20, `b` at 24, `y` at 28.
 
 The proof uses the library's program with two locks (`TwoLock`) and states only what is this
 program's: where a thread is (`Ph`, with its increments of `x` and of `y`), that `a` protects `x`
-(`RA`) and `b` protects `y` (`RB`), and the threads (`Thr`).
+(`RA`) and `b` protects `y` (`RB`), and the threads (`Thr`). The program's facts hold the mutex's
+environment (`StructSite.env`), so the protocol gives it (`gives`).
 -/
 
 namespace Zig
@@ -50,6 +51,8 @@ def Ph.cy : Ph → Nat
 def sx (Y : ThreadId → Ph) : Nat := (Y 0).cx + (Y 1).cx
 def sy (Y : ThreadId → Ph) : Nat := (Y 0).cy + (Y 1).cy
 
+variable [StructSite]
+
 /-- `a` protects `x`; `b` protects `y`. -/
 def RA (Y : ThreadId → Ph) : FAssn := up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 (sx Y)))
 def RB (Y : ThreadId → Ph) : FAssn := up (pts (sPtr.add 28) 4 (BitVec.ofNat 32 (sy Y)))
@@ -59,6 +62,7 @@ def S : StructLo where
   size := 32
   align := 8
   io := 16
+  b := StructSite.b
   W _ := False
   dec _ := instDecidableFalse
   w_in _ h := h.elim
@@ -75,11 +79,12 @@ def Thr (Y : ThreadId → Ph) (ts : Array ThreadRec) : Prop :=
      ((ts[1]? = some { spawner := 0, joined := false } ∧ At .joins (Y 0) ∧ At .fin (Y 1)) ∨
       (ts[1]? = some { spawner := 0, joined := true } ∧ Y 0 = .done ∧ Y 1 = .fin))))
 
-/-- The program's two locks: `a` outer, `b` inner, for a mutex with the contended value `c`. -/
+/-- The program's two locks: `a` outer, `b` inner, for a mutex with the contended value `c`; its
+facts are the threads, `io` and the mutex's environment. -/
 def T (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : TwoLock Ph where
-  bA := 0
+  bA := StructSite.b
   oA := 16
-  bB := 0
+  bB := StructSite.b
   oB := 24
   apart := .inr (.inl (by decide))
   RA := RA
@@ -88,8 +93,8 @@ def T (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) : TwoLock Ph where
   RB_share _ _ _ h := by rw [h.2.2]; rfl
   c := c
   c_ok := hc
-  E := FClient.pre Thr 0 16 S.IoRest fun _ h _ hx => h.rest_io hx
-  b := 0
+  E := FClient.pre Thr StructSite.b 16 S.IoRest (fun _ h _ hx => h.rest_io hx) StructSite.env
+  b := StructSite.b
   Sz := 32
   K := .stack
 
@@ -112,9 +117,13 @@ def proto (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (wOf : Tgt → Option Ptr) 
 theorem isP : (T c hc).Of (proto c hc wOf) :=
   ⟨fun _ _ => Iff.rfl, fun _ h => h.1, fun _ h => h.2.1, fun _ h => h.1, fun _ h => h.2.1, rfl⟩
 
+/-- **The protocol gives the mutex's environment** (`TwoLock.Of.gives`). -/
+theorem gives : (proto c hc wOf).Gives StructSite.env := isP.gives
+
 /-! ## The threads' fact -/
 
 section
+omit [StructSite]
 variable {Y : ThreadId → Ph} {ts : Array ThreadRec} {t : ThreadId} {i j i' j' : Nat}
 
 /-- A thread in `work` is `main` or the child, before the join. -/

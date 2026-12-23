@@ -14,7 +14,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
-variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr} [StructSite]
 
 /-! ## A step at the group's state -/
 
@@ -88,7 +88,7 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
       (by rw [upd_self]; exact he₁.trans he₀.symm) (by rw [upd_self]; rfl) hhE hs.waiters hclk
       (Nat.le_of_eq (by rw [hs.threads])) (fun h => by rw [upd_self]; exact hwxk h)
       (fun h => absurd hmain (by rw [h.2]; decide)) hfr hkE hkL
-  have hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len →
+  have hnew : ∀ e ∈ m'.footprint, e.block = StructSite.b → e.kind.isWrite = true → 0 < e.len →
       e.off < 24 → (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true) :=
     fun e he _ _ _ _ => (hs.fpc e he).imp_right fun hle => ⟨0, by decide, hmain, by rw [← hc]; exact hle⟩
@@ -187,6 +187,7 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
         intro e; subst e; rw [hX0, hsx₁] at hx; cases hx
       rw [hX u e] at hx ⊢; exact k u hx
 
+omit [StructSite] in
 /-- **`main`'s next place** `g` keeps the threads' shape: at the same stage of the spawns, and
 joined (task 1) exactly at `j1`. -/
 theorem shape_main {G : ThreadId → Gh} {m : Mem} {g : Gh} (h : Shape (fun u => (G u).2) m)
@@ -272,6 +273,7 @@ theorem inv_sm {G₁ : ThreadId → Gh} {rY : Res} {m₁ m' : Mem} {rM : Res} {o
 
 /-! ## The spawns -/
 
+omit [StructSite] in
 /-- A task's bound grows with its clock, at the same finish (and finish clock). -/
 theorem bnd_le {G G' : ThreadId → Gh} {m m' : Mem} {u : ThreadId}
     (hfd : (G' u).2.ph.fd = (G u).2.ph.fd)
@@ -416,6 +418,7 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {k : ThreadId} {rM
     · exact absurd hs (hnis j hj)
   · intro h; rw [h0] at h; have h' : 6 ≤ x₁.ph.rank := h; omega
 
+omit [StructSite] in
 /-- **The threads after `main`'s spawn of task `k`**: one more, spawned by `main`, not joined. -/
 theorem shape_spawn {G : ThreadId → Gh} {m : Mem} {k : ThreadId} {rM rP : Res} {x₁ : X}
     (h : Shape (fun u => (G u).2) m)

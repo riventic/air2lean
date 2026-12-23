@@ -49,13 +49,15 @@ cache client returns `a + b = 10` (every oracle, every fuel). -/
 theorem cache_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 10 :=
-  Zig.SnapshotCache.run_spec workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io h
+  Zig.SnapshotCache.run_spec workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io (gs := [])
+    (by decide) .emp h
 
 /-- **No run of the cache client gives an error**: no data race on `a` or `b`, no deadlock at
 the futex, no lifetime error at the free, under every schedule. -/
 theorem cache_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env stdDispatch fuel o (stdMain io) (mem0 σ)).run ≠ some (.error e) :=
-  Zig.SnapshotCache.run_safe workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io
+  Zig.SnapshotCache.run_safe workOf Tgt.work (fun _ => rfl) ioMutex rfl env henv io (gs := [])
+    (by decide) .emp
 -- END case instances
 
 /-- One schedule completes: under the oracle that always picks option 0, the cache client

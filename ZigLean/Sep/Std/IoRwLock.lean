@@ -238,6 +238,9 @@ variable (C : IoRwLockCode Tgt) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
   {S : FSem γ Y L Cn} {W : FRw γ X Y M L Cn S} {P : Proto Tgt γ}
   {UM US : (ThreadId → γ) → Res → Mem → Prop} {okM okS : γ → Prop}
 
+/-- What the memory must hold for the code: its mutex's and its semaphore's environments. -/
+def env (io : Io) : FAssn := C.M.env io ⋆ C.S.env io
+
 /-! ## `lockUncancelable` -/
 
 /-- **`lockUncancelable`** (`RwLockImpl.lock_wp`): `+2`, the outer mutex, `-1`; with readers the
@@ -246,8 +249,8 @@ theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c
     (hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
     (hokM : okM g) (hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
-    (_hc : m.current = t) :
+    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r rM, (∃ G₀, W.R (W.xs (upd G₀ t g)) r) ∧ FHeap.Disjoint (M.part g).heap r.heap ∧
         P.inv (upd G' t (M.set (W.set (M.setPart g (rsum (M.part g) r)) .wr) .holds rM)) m')
@@ -272,7 +275,7 @@ theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c
       (by rw [W.pair.ph_ba, hmx]) (hW.okM_awaySet hokM (.inr (.inl rfl)) hsc)
       (Or.inr (by show W.ph (L.set (W.set g .wi) .away rnil) = .wi; rw [W.ph_l, W.ph_set]))
       (by rw [W.pair.part_ba, hW.mpart]; exact hu)
-      io G₁ m₁ k₁ (hW.lAway hlx (.inl hmx) hi₁))))
+      io hgv.left G₁ m₁ k₁ (hW.lAway hlx (.inl hmx) hi₁))))
   obtain ⟨hk₂, hc₂, rL, hi₂⟩ := h₂
   replace hi₂ := hW.lBack hlx (by rw [W.lheld, hlh]) (.inr rfl) hi₂
   -- `t` holds the outer mutex at `wi`
@@ -307,7 +310,7 @@ theorem lock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c
           (by rw [FRw.cph_w, (hW.ph_m _ _ _).2.1, FRw.cph_w, hco])
           (by rw [FRw.sph_w, (hW.ph_m _ _ _).2.2, FRw.sph_w, hso])
           ((hW.okS_set _ _).mpr ((hW.okS_m _ _ _).mpr ((hW.okS_set _ _).mpr hokS)))
-          (by rw [hW.mpart, hpart₂]; exact hu) io hi₃ hc₃)))
+          (by rw [hW.mpart, hpart₂]; exact hu) io hgv.right hi₃ hc₃)))
       obtain ⟨hk₄, hc₄, r, ⟨G₀, hR⟩, hdj, hi₄⟩ := h₄
       rw [hW.mpart, hpart₂] at hdj hi₄
       rw [← hW.wset_part, W.set_set, hset₂] at hi₄
@@ -340,8 +343,8 @@ theorem unlock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M
     (hco : Cn.ph g = .out) (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ r)
     (hd : FHeap.Disjoint r₀.heap r.heap) (hokM : okM g) (_hokS : okS g)
     (_hu : 0 < r₀.gh.ac.frag .unmetered) (hR : ∀ G, W.R (W.xs (upd G t g)) r)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
-    (_hc : m.current = t) :
+    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (M.set (W.set (M.setPart g r₀) .out) .out rnil)) m') G m d := by
   obtain rfl : p = W.st.ptr := hp.trans W.ptr_st.symm
@@ -364,7 +367,7 @@ theorem unlock_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M
       (L.set (W.set (M.setPart g r₀) .out) .away rnil) (by rw [W.pair.ph_ba, hmx])
       (hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inl rfl)
         (by rw [hW.splace_part]; exact hsc))
-      io G₁ m₁ k₁ (hW.lAway hlx (.inr hmx) hi₁) hc₁)))
+      io hgv.left G₁ m₁ k₁ (hW.lAway hlx (.inr hmx) hi₁) hc₁)))
   obtain ⟨hk₂, hc₂, hi₂⟩ := h₂
   replace hi₂ :=
     hW.lBack hlx (by rw [W.lheld, W.pair.setPart, L.held_setPart, hlh]) (.inl rfl) hi₂
@@ -466,8 +469,8 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
     (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
     (hokM : okM g) (_hokS : okS g) (hu : (M.part g).Plain)
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
-    (_hc : m.current = t) :
+    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.lockShared p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ (q : Frac) (H : FHeap), 0 < q.val ∧ W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
         P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m')
@@ -505,7 +508,7 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
       (C.M.lock_wp hW.m hcost (by rw [W.ptr_m, ← W.ptr_st]) hMc t (L.set g .away rnil)
         (by rw [W.pair.ph_ba, hmo]) (hW.okM_away hokM ⟨.inl hwo, hsc⟩)
         (Or.inl (by show W.ph (L.set g .away rnil) = .out; rw [W.ph_l, hwo]))
-        (by rw [W.pair.part_ba]; exact hu) io G₂ m₂ k₂ (hW.lAway hlo (.inl hmo) hi₂))))
+        (by rw [W.pair.part_ba]; exact hu) io hgv.left G₂ m₂ k₂ (hW.lAway hlo (.inl hmo) hi₂))))
     obtain ⟨hk₃, hc₃, rL, hi₃⟩ := h₃
     refine WP.bind (FRw.wp_addR hW (g := M.set (L.set g .away rnil) .holds rL)
       (by rw [(hW.ph_m _ _ _).1, W.ph_l, hwo]) (M.ph_set _ _ _)
@@ -530,7 +533,7 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
           rw [hyd]
           exact hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inr (.inr rfl))
             (by rw [hW.splace_part]; exact hsc)))
-        io G₄ m₄ k₄ hi₄ hc₄)))
+        io hgv.left G₄ m₄ k₄ hi₄ hc₄)))
     obtain ⟨hk₅, hc₅, hi₅⟩ := h₅
     rw [M.set_set] at hi₅
     replace hi₅ := hW.lBack hly hlhy (.inl rfl) hi₅
@@ -554,8 +557,8 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
     (hmh : M.held g = rnil) (hlo : L.ph g = .out) (hlh : L.held g = rnil) (hco : Cn.ph g = .out)
     (hso : S.ph g = .out) (hpart : M.part g = rsum r₀ (shareRes H q)) (_hokM : okM g)
     (hokS : okS g) (hu : r₀.Plain)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m)
-    (_hc : m.current = t) :
+    (io : Io) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (_hc : m.current = t) :
     P.WP t (C.unlockShared p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (W.set (M.setPart g r₀) .out)) m') G m d := by
   obtain rfl : p = W.st.ptr := hp.trans W.ptr_st.symm
@@ -671,7 +674,7 @@ theorem unlockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none)
         (fun G₂ rX m₂ h₁ h₂ sh sc hUS hL hS hC => by
           rw [hgx] at hL hS hC ⊢
           exact hW.upost G₂ rX m₂ t g₁ r₀ r h₁ h₂ sh sc hwg₁ hUS hL hS hC)
-        io G₁ m₁ k₁ hu' hi₁ hc₁)))
+        io hgv.right G₁ m₁ k₁ hu' hi₁ hc₁)))
     obtain ⟨hk₂, hc₂, hi₂⟩ := h₂
     -- back at the outer mutex's `out`
     replace hi₂ := hW.mUnaway (by rw [hgxd, M.ph_set]) hlgx hi₂
@@ -689,6 +692,8 @@ def impl : RwLockImpl Tgt where
   lockShared := C.lockShared
   unlockShared := C.unlockShared
   c := C.M.c
+  env := C.env
+  env_persistent io := (C.M.env_persistent io).sep (C.S.env_persistent io)
   lockShared_wp := C.lockShared_wp
   unlockShared_wp := C.unlockShared_wp
   lock_wp := C.lock_wp

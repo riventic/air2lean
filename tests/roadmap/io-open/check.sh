@@ -53,7 +53,9 @@ for version in 0.16.0 0.17.1; do
   translate "$version" air IoSlot ioslot. registry.json
   translate "$version" air-futex IoFutex sync. registry-futex.json
   translate "$version" air-park IoPark iopark. registry-futex.json
-  for module in IoSlotSpec IoFutexSpec IoFutexCx IoParkSpec; do proofs "$version" "$module"; done
+  for module in IoSlotSpec IoFutexSpec IoFutexCx IoMutexCounter IoParkSpec; do
+    proofs "$version" "$module"
+  done
 done
 for module in IoSlot IoFutex IoPark; do
   cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"

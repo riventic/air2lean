@@ -119,7 +119,8 @@ theorem rwLockRead_spec (env : Env) (henv : env.spawn = .available) {σ : Placem
     {v : Except ErrName (BitVec 32)} {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 ∨ v = .ok 12 ∨ v = .ok 22 :=
-  code.read_spec env henv io h
+  code.read_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockRead` gives an error**: no data race on `n`, no deadlock, no panic, under
 every schedule. -/
@@ -127,7 +128,8 @@ theorem rwLockRead_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
     {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockRead io) (mem0 σ)).run ≠ some (.error e) :=
-  code.read_safe env henv io
+  code.read_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 /-- One schedule completes: under the oracle that always picks option 0, the `Io.RwLock` reader
 returns 2 (it reads before the writer) within fuel 1000, from `mem0` with the translation's spawn
@@ -154,7 +156,8 @@ theorem snapshotPair_spec (env : Env) (henv : env.spawn = .available) {σ : Plac
     (h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run =
       some (.ok (v, m))) :
     v = .ok 0 ∨ v = .ok 11 ∨ v = .ok 22 :=
-  code.pair_spec env henv io h
+  code.pair_spec env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp)) h
 
 /-- **No run of `rwLockSnapshotPair` gives an error**: no data race on `n`, no deadlock, no
 panic, under every schedule. -/
@@ -162,7 +165,8 @@ theorem snapshotPair_safe (env : Env) (henv : env.spawn = .available) {σ : Plac
     {e : Error} (io : Io) :
     e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run ≠ some (.error e) :=
-  code.pair_safe env henv io
+  code.pair_safe env henv io (gs := []) (by decide)
+    (.sep Persistent.emp .emp (.sep Persistent.emp .emp .emp))
 
 /-- One schedule completes: under the oracle that always picks option 0, the snapshot-pair reader
 returns 0 (both reads before the writer) within fuel 1000, from `mem0` with the translation's

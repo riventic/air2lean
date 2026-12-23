@@ -127,26 +127,26 @@ translation. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoff` gives an error** in the Zig 0.17.1 translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 /-- **`handoffAll` gives 7 under every schedule** (every oracle `o`, every `fuel`), in the Zig
 0.17.1 translation: the hand-off whose producer calls `Io.Condition.broadcast`. -/
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  allCode.run_spec env henv io h
+  allCode.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoffAll` gives an error** in the Zig 0.17.1 translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run ≠ some (.error e) :=
-  allCode.run_safe env henv io
+  allCode.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.Handoff
 
@@ -259,26 +259,26 @@ Linux translation. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoff` gives an error** in the Zig 0.16.0 Linux translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 /-- **`handoffAll` gives 7 under every schedule** (every oracle `o`, every `fuel`), in the Zig
 0.16.0 Linux translation: the hand-off whose producer calls `Io.Condition.broadcast`. -/
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  allCode.run_spec env henv io h
+  allCode.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoffAll` gives an error** in the Zig 0.16.0 Linux translation: no data race,
 no deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run ≠ some (.error e) :=
-  allCode.run_safe env henv io
+  allCode.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 end Sync.CaseContracts.V0_16_0.H_6c696e7578.Handoff
 
@@ -391,25 +391,25 @@ Darwin translation. -/
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoff` gives an error** in the Zig 0.16.0 Darwin translation: no data race, no
 deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoff io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 /-- **`handoffAll` gives 7 under every schedule** (every oracle `o`, every `fuel`), in the Zig
 0.16.0 Darwin translation: the hand-off whose producer calls `Io.Condition.broadcast`. -/
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  allCode.run_spec env henv io h
+  allCode.run_spec env henv io (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `handoffAll` gives an error** in the Zig 0.16.0 Darwin translation: no data race,
 no deadlock at a futex, no `unreachable`, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (handoffAll io) (mem0 σ)).run ≠ some (.error e) :=
-  allCode.run_safe env henv io
+  allCode.run_safe env henv io (gs := []) (by decide) .emp .emp .emp
 
 end Sync.CaseContracts.V0_16_0.H_64617277696e.Handoff

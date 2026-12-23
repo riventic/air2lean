@@ -349,12 +349,14 @@ def impl : EventImpl Tgt where
   wait_post := keepPart
   wait_plain_pre _ _ := F.tickWaitPre_plain
   wait_plain_post _ _ _ _ hr := hr
-  wait_wp_resource := K.wait_wp_resource
+  wait_wp_resource hE hcost _ hp t g hgx hgo hwx io _ :=
+    K.wait_wp_resource hE hcost hp t g hgx hgo hwx io
   set_pre := anyPart
   set_post := keepPart
   set_unmetered_pre _ _ _ := trivial
   set_unmetered_post _ _ _ _ hr := hr
-  set_wp_resource := K.set_wp_resource
+  set_wp_resource hE hcost _ hp t g hgx hgo hsx hj io _ :=
+    K.set_wp_resource hE hcost hp t g hgx hgo hsx hj io
 
 end IoEventCode
 

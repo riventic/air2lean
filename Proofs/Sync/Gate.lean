@@ -104,13 +104,13 @@ wakes both waiters, and each counts itself. -/
 theorem gatePair_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) .emp .emp h
 
 /-- **No run of `gatePair` gives an error**: no data race, no deadlock at a futex, no
 `unreachable`, under every schedule. -/
 theorem gatePair_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (gatePair io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) .emp .emp
 
 /-- The waiters first: at every turn the last thread that can go on (a waiter whenever one can;
 each `1` is a turn with `main` and one waiter ready), and option 0 at every other choice (a futex

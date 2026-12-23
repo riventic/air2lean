@@ -133,6 +133,14 @@ theorem Inv.rest_live {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G r
   exact ho.rest_live
     ((Res.owned_sep rfl rfl).mpr (.inr ((Res.owned_sep rfl rfl).mpr (.inr h))))
 
+/-- **What the lock's rest knows, the memory knows.** So a protocol whose rest has the facts of an
+environment gives it (`Proto.Gives`). -/
+theorem Inv.rest_know {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m) :
+    Know.Sub rX.know m.kn := by
+  obtain ⟨rL, ho, -⟩ := hi.rest
+  obtain ⟨rT, -, hh⟩ := ho.holds
+  exact hh.knowF.right.right
+
 /-- **A block that the lock's rest pins is live with the claim's size and kind**
 (`FOwned.pinned`). -/
 theorem Inv.pinned {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m) {b : BlockId}

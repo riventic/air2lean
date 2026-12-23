@@ -8,7 +8,7 @@ import ZigLean.Conc.Share
 /-!
 # The protocol of `threadsync.waitGroup` (full-state logic)
 
-`waitGroup` (`Proofs/Threadsync/WaitGroup.lean`): `main` stores a `Tally` (block 0: the group's
+`waitGroup` (`Proofs/Threadsync/WaitGroup.lean`): `main` stores a `Tally` (at `sPtr`: the group's
 state, a `u64` at 0, the group's `Thread.ResetEvent` at 8, the `Thread.Mutex` at 16, the counter
 at 20), runs `startMany(2)`, spawns two tasks and waits on the group; it then reads the whole
 `Tally` and joins the tasks. A task adds 1 to the counter under the mutex and finishes the group
@@ -34,10 +34,10 @@ code are `Proofs/Threadsync/WaitGroup/Code.lean`'s.
 - **The set**: the setter read 3, so `main` added and both tasks finished, and both finish clocks
   are below the setter's clock (`sto`); each `is_set` write is the setter's and above both finish
   clocks (`isw`).
-- **`main`'s read of the whole `Tally`** (`FLock.Fits.wp_loadWith` with `FLock.Inv.loadMem`): every write access to block 0
-  is below `main`'s clock, a task's bound (`bnd`: its clock, its finish clock once it finished) or
-  an `is_set` write (`attr`; an event step's write access is a write of the word:
-  `FEvent.MStep.fpNew`). After `main`'s wait both tasks finished below `main`'s clock and each
+- **`main`'s read of the whole `Tally`** (`FLock.Fits.wp_loadWith` with `FLock.Inv.loadMem`): every
+  write access to its block is below `main`'s clock, a task's bound (`bnd`: its clock, its finish
+  clock once it finished) or an `is_set` write (`attr`; an event step's write access is a write of
+  the word: `FEvent.MStep.fpNew`). After `main`'s wait both tasks finished below `main`'s clock and each
   `is_set` write happened before it (`done`, from the wait's `FEvent.Synced` and
   `FEvent.Inv.synced_first`), so the read races with no write; the tasks are lock-`gone` after
   their finish (`lg`).
@@ -130,6 +130,53 @@ def X.cnt (x : X) : Nat := if x.ph.stored then 1 else 0
 /-- A task's finish. -/
 def X.fdn (x : X) : Nat := if x.ph.fd then 1 else 0
 
+/-- The threads that run the lock's code: out of the event's code, and not a task while it holds
+the mutex for its own steps. -/
+def ok (g : Gh) : Prop := g.2.e = .out ∧ g.2.ph ≠ .hl
+
+/-- The group's state: 0 before `startMany`, then 4, `+ 1` after `main`'s `add`, `- 2` per
+finish. -/
+def wgv (x0 x1 x2 : X) : Nat :=
+  if x0.ph = .pre then 0 else 4 + (if x0.ph.wa then 1 else 0) - 2 * (x1.fdn + x2.fdn)
+
+/-- A task's bound for its accesses: its clock, or its finish clock once it finished. -/
+def bnd (G : ThreadId → Gh) (m : Mem) (u : ThreadId) : VClock :=
+  if (G u).2.ph.fd then (G u).2.fc else m.clocks[u]!
+
+/-- The threads: `main` alone before its spawns; then the tasks, which `main` spawned. Task 1 is
+joined only at `j1`, after its end (`fin`, learned at the join): a task that is not `fin` was not
+joined (the gone setter's hypothesis of `EventImpl.set_wp`, THR-12). -/
+def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
+  m.threads[0]? = some { spawner := 0, joined := true } ∧ (Y 0).ph.isMain ∧ (∀ u, 3 ≤ u → Y u = {}) ∧
+  ((m.threads.size = 1 ∧ (Y 0).ph.rank ≤ 1 ∧ Y 1 = {} ∧ Y 2 = {}) ∨
+   (m.threads.size = 2 ∧ (Y 0).ph = .sp1 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+     (Y 1).ph.isTask ∧ Y 2 = {}) ∨
+   (m.threads.size = 3 ∧ 3 ≤ (Y 0).ph.rank ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
+     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .j1) } ∧
+     m.threads[2]? = some { spawner := 0, joined := false } ∧
+     ((Y 0).ph = .j1 → (Y 1).ph = .fin)))
+
+/-- The newest write of a word. -/
+abbrev newest {n nb : Nat} (W : Word n nb) (m : Mem) : Word.Entry := (W.hist m)[(W.hist m).size - 1]!
+
+theorem newest_push {n nb : Nat} {W : Word n nb} {m m' : Mem} {x : Word.Entry}
+    (h : W.hist m' = (W.hist m).push x) : newest W m' = x := by
+  unfold newest; rw [h, Array.size_push, Nat.add_sub_cancel, Word.get_push_eq]
+
+/-- A thread out of the lock's code with the part `r` at the places `x`. -/
+def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
+
+/-- A thread with the part `r` at the places `x` that holds the mutex and its resource `rL`. -/
+def gH (r rL : Res) (x : X) : Gh := (⟨.holds, r, rL⟩, x)
+
+/-- `main`'s post: the result. -/
+def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
+  fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
+
+/-! ## The sync objects, at the program's `StructSite` -/
+
+variable [StructSite]
+
 /-- The counter holds the stores of both tasks. -/
 def R (Y : ThreadId → X) : FAssn :=
   up (pts (sPtr.add 20) 4 (BitVec.ofNat 32 ((Y 1).cnt + (Y 2).cnt)))
@@ -141,11 +188,11 @@ structure Layout where
   c_ok : c = 1 ∨ c = 2 ∨ c = 3
 
 /-- The `Thread.Mutex`: bytes 16..20 of the `Tally`, with the contended value of `Lo`. -/
-abbrev L (Lo : Layout) : FLock Gh := FLock.prod 0 16 R Lo.c Lo.c_ok
+abbrev L (Lo : Layout) : FLock Gh := FLock.prod StructSite.b 16 R Lo.c Lo.c_ok
 
 /-- The group's state (bytes 0..8) and the event's state (bytes 8..12). -/
-def WG : Word 64 8 := { b := 0, o := 0 }
-def EV : Word 32 4 := { b := 0, o := 8 }
+def WG : Word 64 8 := { b := StructSite.b, o := 0 }
+def EV : Word 32 4 := { b := StructSite.b, o := 8 }
 
 /-- The event's word and the mutex's word have different futex keys (one block, offsets 8 and
 16, `Mem.wordKey_ne_off`). -/
@@ -188,25 +235,12 @@ theorem ELive_snd {g g' : Gh} (h : g'.2 = g.2) : ELive g' ↔ ELive g := by
     (g.2.ph.fd = false ∨ (g.2.wk = true ∨ (g.2.sx = true ∧ g.2.ph = .st)) ∧ ¬ g.2.e.Setting)
   rw [h]
 
-/-- The threads that run the lock's code: out of the event's code, and not a task while it holds
-the mutex for its own steps. -/
-def ok (g : Gh) : Prop := g.2.e = .out ∧ g.2.ph ≠ .hl
-
-/-- The group's state: 0 before `startMany`, then 4, `+ 1` after `main`'s `add`, `- 2` per
-finish. -/
-def wgv (x0 x1 x2 : X) : Nat :=
-  if x0.ph = .pre then 0 else 4 + (if x0.ph.wa then 1 else 0) - 2 * (x1.fdn + x2.fdn)
-
-/-- A task's bound for its accesses: its clock, or its finish clock once it finished. -/
-def bnd (G : ThreadId → Gh) (m : Mem) (u : ThreadId) : VClock :=
-  if (G u).2.ph.fd then (G u).2.fc else m.clocks[u]!
-
 /-- The write `j` of the event is `is_set`. -/
 def IsSetW (m : Mem) (j : Nat) : Prop := (EV.hist m)[j]!.Val (2 : BitVec 32)
 
 /-- The bytes of the two shared words (the group's state and the event's) and the group's
 padding: the `Tally` below the mutex. -/
-def BoxW (l : Zig.Loc) : Prop := l.1 = 0 ∧ l.2 < 16
+def BoxW (l : Zig.Loc) : Prop := l.1 = StructSite.b ∧ l.2 < 16
 
 instance (l : Zig.Loc) : Decidable (BoxW l) := by unfold BoxW; infer_instance
 
@@ -218,28 +252,10 @@ def st : StructLo where
   size := 24
   align := 8
   io := 0
+  b := StructSite.b
+  env := StructSite.env
   W := BoxW
   w_in _ h := ⟨h.1, by have := h.2; omega⟩
-
-/-- The threads: `main` alone before its spawns; then the tasks, which `main` spawned. Task 1 is
-joined only at `j1`, after its end (`fin`, learned at the join): a task that is not `fin` was not
-joined (the gone setter's hypothesis of `EventImpl.set_wp`, THR-12). -/
-def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
-  m.threads[0]? = some { spawner := 0, joined := true } ∧ (Y 0).ph.isMain ∧ (∀ u, 3 ≤ u → Y u = {}) ∧
-  ((m.threads.size = 1 ∧ (Y 0).ph.rank ≤ 1 ∧ Y 1 = {} ∧ Y 2 = {}) ∨
-   (m.threads.size = 2 ∧ (Y 0).ph = .sp1 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
-     (Y 1).ph.isTask ∧ Y 2 = {}) ∨
-   (m.threads.size = 3 ∧ 3 ≤ (Y 0).ph.rank ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
-     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .j1) } ∧
-     m.threads[2]? = some { spawner := 0, joined := false } ∧
-     ((Y 0).ph = .j1 → (Y 1).ph = .fin)))
-
-/-- The newest write of a word. -/
-abbrev newest {n nb : Nat} (W : Word n nb) (m : Mem) : Word.Entry := (W.hist m)[(W.hist m).size - 1]!
-
-theorem newest_push {n nb : Nat} {W : Word n nb} {m m' : Mem} {x : Word.Entry}
-    (h : W.hist m' = (W.hist m).push x) : newest W m' = x := by
-  unfold newest; rw [h, Array.size_push, Nat.add_sub_cancel, Word.get_push_eq]
 
 /-- The rest of the invariant (module doc). -/
 structure U (Lo : Layout) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
@@ -282,7 +298,8 @@ structure U (Lo : Layout) (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop wher
   sx1 : ∀ u v, (G u).2.sx = true → (G v).2.sx = true → u = v
   /-- Every write to the `Tally`'s bytes is below `main`'s clock, a task's bound or an `is_set`
   write (the accesses `NoRace` asks for: nonempty, in its 24 bytes). -/
-  attr : ∀ e ∈ m.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
+  attr : ∀ e ∈ m.footprint, e.block = StructSite.b → e.kind.isWrite = true → 0 < e.len →
+      e.off < 24 →
     VClock.le e.clock (m.clocks[0]!) = true ∨
     (∃ u, (u = 1 ∨ u = 2) ∧ VClock.le e.clock (bnd G m u) = true) ∨
     ∃ j < (EV.hist m).size, IsSetW m j ∧ VClock.le e.clock (EV.hist m)[j]!.clock = true
@@ -302,17 +319,12 @@ def proto {Tgt : Type} (Lo : Layout) (taskOf : Tgt → Option Ptr) : Proto Tgt G
   strict := true
   joins g := g.1.ph = .out ∧ (g.2.ph = .rdd ∨ g.2.ph = .j1) ∧ g.2.e = .out
 
-/-- A thread out of the lock's code with the part `r` at the places `x`. -/
-def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
-
-/-- A thread with the part `r` at the places `x` that holds the mutex and its resource `rL`. -/
-def gH (r rL : Res) (x : X) : Gh := (⟨.holds, r, rL⟩, x)
-
-/-- `main`'s post: the result. -/
-def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
-
 variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+
+/-- **The protocol gives the environments of the mutex and the group**, from the globals in its
+rest. -/
+theorem gives : (proto Lo taskOf).Gives StructSite.env :=
+  fun _ _ ⟨_, hi, hu⟩ => hu.rest.knows hi
 
 /-! ## The rest: the shared words' cells -/
 
@@ -347,20 +359,25 @@ theorem atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu : U
 
 /-! ## Steps that keep the threads' places -/
 
+omit [StructSite] in
 /-- `omega` does not see through `ThreadId`: the two thread facts it is needed for, over `Nat`. -/
 theorem lt3 {u : Nat} (h : u < 3) : u = 0 ∨ u = 1 ∨ u = 2 := by omega
+omit [StructSite] in
 theorem ne_of_lt3 {u t : Nat} (h : 3 ≤ u) (ht : t < 3) : u ≠ t := by omega
 
+omit [StructSite] in
 /-- An access that narrows another: the other is nonempty and starts in the `Tally` too. -/
 theorem narrows_box {e e₀ : FootprintEntry} (hn : e.Narrows e₀) (hl : 0 < e.len)
     (ho : e.off < 24) : 0 < e₀.len ∧ e₀.off < 24 := by
   obtain ⟨-, -, -, h1, h2, -⟩ := hn; omega
 
+omit [StructSite] in
 /-- The group's value reads only the places. -/
 theorem wgv_congr {a b c a' b' c' : X} (ha : a'.ph = a.ph) (hb : b'.ph = b.ph) (hc : c'.ph = c.ph) :
     wgv a' b' c' = wgv a b c := by
   unfold wgv X.fdn; rw [ha, hb, hc]
 
+omit [StructSite] in
 /-- A task's bound grows with the clocks, at the same places. -/
 theorem bnd_mono {G G' : ThreadId → Gh} {m m' : Mem} (hX : ∀ u, (G' u).2 = (G u).2)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) (u : ThreadId) :
@@ -376,10 +393,12 @@ theorem attr_step {G G' : ThreadId → Gh} {rX : Res} {m m' : Mem} (hu : U Lo G 
     (hX : ∀ u, (G' u).2 = (G u).2)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hhE : EV.hist m' = EV.hist m)
-    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
+    (hnew : ∀ e ∈ m'.footprint, e.block = StructSite.b → e.kind.isWrite = true → 0 < e.len →
+      e.off < 24 →
       (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true)) :
-    ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
+    ∀ e ∈ m'.footprint, e.block = StructSite.b → e.kind.isWrite = true → 0 < e.len →
+      e.off < 24 →
       VClock.le e.clock (m'.clocks[0]!) = true ∨
       (∃ u, (u = 1 ∨ u = 2) ∧ VClock.le e.clock (bnd G' m' u) = true) ∨
       ∃ j < (EV.hist m').size, IsSetW m' j ∧ VClock.le e.clock (EV.hist m')[j]!.clock = true := by
@@ -408,7 +427,8 @@ theorem U.congrX {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} (hu : U Lo
     (einv : E.Inv (L Lo) G' m')
     (hlg : ∀ u, (G u).2.ph.fd = true → (G' u).1.ph = .gone)
     (hout3 : ∀ u, 3 ≤ u → (G' u).1.ph = .gone)
-    (hnew : ∀ e ∈ m'.footprint, e.block = 0 → e.kind.isWrite = true → 0 < e.len → e.off < 24 →
+    (hnew : ∀ e ∈ m'.footprint, e.block = StructSite.b → e.kind.isWrite = true → 0 < e.len →
+      e.off < 24 →
       (∃ e₀ ∈ m.footprint, e.Narrows e₀) ∨
       (∃ u, u < 3 ∧ (G u).2.ph.fd = false ∧ VClock.le e.clock (m'.clocks[u]!) = true))
     (q : ∀ w ∈ m'.waiters, w.2 = (L Lo).key m' ∨ w.2 = EV.key m') : U Lo G' rX' m' := by
@@ -494,8 +514,8 @@ that is `gone` for the lock writes no byte of the `Tally`: its step frames all o
 theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {g : Gh}
     {hF : Heap} (hu : U Lo G rX m) (hs : FStepIn hF m m') (hc : m.current = t)
     (hng : (G t).1.ph ≠ .gone ∨
-      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hrest : st.Rest rX' m')
-    (hbk : st.BlkOk m')
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (StructSite.b, x) ≠ none)
+    (hrest : st.Rest rX' m') (hbk : st.BlkOk m')
     (hwG : WG.Ok m' (fun u => WLive (G u))) (hwE : EV.Ok m' (fun u => ELive (G u)))
     (hhG : WG.hist m' = WG.hist m) (hhE : EV.hist m' = EV.hist m)
     (hfr : EV.Fresh m') (hX : g.2 = (G t).2) (hph : g.1.ph = (G t).1.ph) :
@@ -530,6 +550,7 @@ theorem U_own {G : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {t : ThreadId} {
 
 /-! ## A step of the event's code -/
 
+omit [StructSite] in
 theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
     (hth : m'.threads = m.threads) (hp : ∀ u, (Y' u).ph = (Y u).ph)
     (he : ∀ u, Y u = {} → Y' u = {}) : Shape Y' m' := by
@@ -568,7 +589,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · subst e; rw [hXt]
     · rw [hG u e]
   have hclk := hs.clocks
-  obtain ⟨hwG, hhG⟩ := hs.wordApart hu.wg (.inr (.inr (by decide)))
+  obtain ⟨hwG, hhG⟩ := hs.wordApart hu.wg (.inr (.inr (by show 0 + 8 ≤ 8; decide)))
   obtain ⟨hwE, hhE⟩ := hs.word hu.ev (.inl rfl)
   -- the stepping thread's roles
   have hEt : E.ph (upd G t ((L Lo).set (E.set (G t) p) q rnil) t) = p := by rw [upd_self]; rfl
@@ -830,7 +851,7 @@ theorem box_live {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
   obtain ⟨h1, h2⟩ := hl
   simp only at h1 h2; subst h1
   obtain ⟨blk, hb, hlv, hs, hk⟩ := hu.blk
-  rw [StructLo.heap_blk hb hlv hk (by rw [hs]; show x < 24; omega)]; nofun
+  rw [StructLo.heap_blk (b := StructSite.b) hb hlv hk (by rw [hs]; show x < 24; omega)]; nofun
 
 /-- The frame of a step on a part with the mutex's word and the rest has the words' bytes
 (`StructLo.frame_rest`). -/
@@ -858,8 +879,8 @@ group's word (`StructLo.Rest.word_cells`); the event's word is the step's. -/
 theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId} {r : Res}
     (hu : U Lo G (rsum (EV.cellsR m) rY) m) (hY : ∀ l, EV.In l → rY.heap l = none)
     (hng : (G t).1.ph ≠ .gone ∨
-      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none) (hc : m.current = t)
-    (hs : FStepIn (rsum ((L Lo).wordR m) (rsum (EV.cellsR m) rY)).heap.erase m m')
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (StructSite.b, x) ≠ none)
+    (hc : m.current = t) (hs : FStepIn (rsum ((L Lo).wordR m) (rsum (EV.cellsR m) rY)).heap.erase m m')
     (hcW : ∀ l, EV.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm)
     (hh : EV.hist m' = EV.hist m)
     (hL : (L Lo).Inv (upd G t ((L Lo).setPart (G t) r)) (rsum (EV.cellsR m') rY) m') :
@@ -882,7 +903,8 @@ lock's resource, which the free lock's rest (`FreeRes`) or the holder's part (an
 has. -/
 theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
     (hu : U Lo G rX m) (hi : (L Lo).Inv G rX m) (hf : (L Lo).StepFrame G rX m t hF)
-    (hg : ((L Lo).ph (G t)).held = false) {x : Nat} (hx : x < 24) : hF.owned (0, x) ≠ none := by
+    (hg : ((L Lo).ph (G t)).held = false) {x : Nat} (hx : x < 24) :
+    hF.owned (StructSite.b, x) ≠ none := by
   obtain ⟨rR, rL, hR, ⟨-, -, -, hF, -⟩, rfl⟩ := hf
   refine Res.owned_of_heap ?_
   by_cases h16 : x < 16
@@ -893,10 +915,10 @@ theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
   by_cases h20 : x < 20
   · exact rsum_heap_ne_r (rsum_heap_ne_l ((L Lo).wordR_some hi.w.blk
       ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
-  have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (0, x) ≠ none := fun r hr => by
+  have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (StructSite.b, x) ≠ none := fun r hr => by
     change up (pts (sPtr.add 20) 4 _) r at hr
     obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
-    refine (up_bytesAt_some hbytes rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩
+    refine (up_bytesAt_some hbytes rfl (StructSite.b, x)).mpr ⟨rfl, ?_, ?_⟩
     · show 20 ≤ x; omega
     · rw [hbs]; show x < 20 + 4; omega
   by_cases hfr : (L Lo).Free G
@@ -919,7 +941,7 @@ theorem partStable (t : ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem)
   subst hrX
   obtain ⟨r, hc, -, hi, hfs, hG, hcW, -, hh, hi', hsim⟩ := hs.word hu.ev
   have hng : (G t).1.ph ≠ .gone ∨
-      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (0, x) ≠ none := by
+      ∃ hF' hR', FStepIn hF' m m' hR' ∧ ∀ x < 24, hF' (StructSite.b, x) ≠ none := by
     by_cases hgo : (G t).1.ph = .gone
     · obtain ⟨-, -, -, -, _, hf, hs', -⟩ := hs
       exact .inr ⟨_, _, hs', fun x hx =>
