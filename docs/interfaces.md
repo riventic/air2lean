@@ -177,10 +177,11 @@ The proof side belongs to the full-state framework (on main since the arena land
   `{"interface": "std.Io", "struct": "Io.VTable", …}` opens the slot types that the program calls
   through (the environment's arm `Ext.call<i>`, premise EXT-05), and without one the call is
   closed (`.illegal` for every pointer that is no function of the program).
-* **Contracts are per slot.** The contract of a slot is a library `FnSpec`. `ioSlotContracts`
+* **Contracts are per slot.** The contract of a slot is a library contract. `ioSlotContracts`
   (`Air2Lean/StdModels.lean`) lists the slots that have one, with the contract's name:
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
-  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata). A call
+  stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), and
+  `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
   (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
@@ -188,9 +189,7 @@ The proof side belongs to the full-state framework (on main since the arena land
   indirect call whose callee is read from no slot and whose function type is that of a slot
   without a contract (`ioUncontractedSlotTys`, `programIssues`). The rejection is conservative:
   a callback of the program with that type is rejected as well. A slot gets a contract by adding the library
-  `FnSpec` and its row there. The futex slots will use `IoFutexImpl` (next section). Its
-  operations take the `Io` value as an argument and no rule mentions it, so an instance over a
-  vtable needs no change of its statements.
+  contract and its row there.
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which
@@ -244,10 +243,28 @@ tests show that the contract does not give more: `Cancel.completed_not_provable`
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
 
-Each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
+**Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
+the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
+the slots `futexWaitUncancelable` and `futexWake` meet the contract `F`, and `F.CancelSlot S fc`
+that the function in `futexWait` does when it is called with no timeout. No rule covers another
+timeout, so a client that passes one has no proof. The read of the slot needs the vtable: the
+protocol's memory has the persistent knowledge of the slots (`Mem.Knows`, from a thread's part by
+`FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
+(`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of the contract applies.
+`IoMutexCode` takes its wait and wake as data (`IoFutexOps`), so one walk covers both readings of
+`Io`. `tests/roadmap/io-open` proves it over std's own code (0.16.0 and 0.17.1): `Io.Mutex` locks and
+unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and so does the cancelable wait
+(`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
+`Canceled` (`wrong_error_no_slot`) meet no contract.
+
+`MutexImpl` cannot take the translated `Io.Mutex` yet (`no_mutexImpl`, kernel-checked): its rules
+hold for every protocol, so also for one whose memory has no vtable. The change of the contract is
+an open decision (engine-ledger row `io-open-interface`).
+
+In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
 of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
-`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS `pthread_t`; and the futex
-slots have no `ioSlotContracts` row), and once its futex slots prove `IoFutexImpl` the hand
+`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS
+`pthread_t`), and once its futex slots prove `IoFutexImpl` the hand
 instance, the rows and STD-05 are deleted (engine ledger row `s6-futex-hand-rows`, steps E2 and
 E3).
 
