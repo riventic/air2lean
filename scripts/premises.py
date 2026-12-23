@@ -42,9 +42,10 @@ CMD_KW = DECL_KW | {"namespace", "section", "end", "open", "variable", "universe
                     "notation", "infix", "infixl", "infixr", "prefix", "postfix", "import",
                     "register_simp_attr", "initialize", "builtin_initialize", "deriving", "export",
                     "declare_syntax_cat", "add_decl_doc", "termination_by"}
-MODIFIERS = r"(?:(?:private|protected|noncomputable|partial|unsafe|nonrec|scoped|local)\s+)*"
+MODIFIERS = r"(?:(?:private|protected|public|meta|noncomputable|partial|unsafe|nonrec|scoped|local)\s+)*"
 ATTRS = r"(?:@\[[^\]]*\]\s*)*"
 COMMAND_RE = re.compile(r"^" + ATTRS + MODIFIERS + r"([#A-Za-z_][A-Za-z_0-9]*)")
+IMPORT_RE = re.compile(r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
 ATTR_ONLY_RE = re.compile(r"^(?:@\[[^\]]*\]\s*)+$")
 IDENT = r"[A-Za-z_À-ɏͰ-Ͽἀ-῿][A-Za-z_0-9'!?À-ɏͰ-Ͽἀ-῿₀-ₜ]*"
 TOKEN_RE = re.compile(IDENT + r"(?:\." + IDENT + r")*")
@@ -508,7 +509,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
     text = strip_comments(raw)
     rel = path.relative_to(root)
     lean = LeanFile(path, rel.as_posix(), module_name(rel),
-                    [m.group(1) for m in re.finditer(r"^import\s+(\S+)", text, re.M)],
+                    [m.group(1) for m in IMPORT_RE.finditer(text)],
                     profile_header(raw))
     markers, lean.errors = premise_markers(raw, lean.rel)
     items: list[list] = []  # [keyword, first line, lines]
