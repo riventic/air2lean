@@ -684,7 +684,8 @@
     },
     "L04": {
       "categories": [
-        "layout"
+        "layout",
+        "failure-cleanup"
       ],
       "negative_tests": [
         {

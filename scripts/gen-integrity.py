@@ -470,12 +470,20 @@ FIXTURES = [
      ["--namespace", f"EncExactness.V{v.replace('.', '_')}.OptError", "--prefix", "opt_error."], "exact")
     for v in ("0.14.1", "0.15.2", "0.16.0")
 ] + [
-    # L04 try-pointers/lifetimes/check.sh: two sources per version.
+    # L04 try-pointers/lifetimes/check.sh: five exports per version, the heap one with the
+    # allocator as an open interface.
     (f"tests/roadmap/try-pointers/lifetimes/TryLifetimes/V{v.replace('.', '_')}/{out}.lean",
-     f"tests/roadmap/try-pointers/lifetimes/{air}/{v}",
-     ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
-    for src, out, air, ns in (("try_lifetimes", "Gen", "air", ""),
-                              ("try_payloads", "PayloadsGen", "air-payloads", ".Payloads"))
+     f"tests/roadmap/try-pointers/lifetimes/{air.format(v)}",
+     ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags],
+     "exact")
+    for src, out, air, ns, flags in (
+        ("try_lifetimes", "Gen", "air/{}", "", ()),
+        ("try_lifetimes", "HeapGen", "air-heap/{}", ".Heap",
+         ("--profile", "abi64-le-v1", "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+          "--allocator-model", "translated")),
+        ("try_payloads", "PayloadsGen", "air-payloads/{}", ".Payloads", ()),
+        ("try_widths", "Bits10Gen", "air-width/{}/bits10", ".Bits10", ()),
+        ("try_widths", "Bits17Gen", "air-width/{}/bits17", ".Bits17", ()))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     (f"tests/roadmap/pointer-width/PointerWidth/{ns}/Gen.lean", f"tests/roadmap/pointer-width/air/0.16.0/{target}",
