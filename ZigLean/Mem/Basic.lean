@@ -836,10 +836,13 @@ def recordAccess (block : BlockId) (off len : Nat) (kind : AccessKind) : MemM Un
   match raceCheck m clock block off len kind with
   | some err => throw err
   | none =>
+    -- First, while nothing of `m` is updated: a use of `m` after the `push` would make it copy the
+    -- whole footprint, at every access.
+    let scOff := m.scOffIf (m.writesCompared block off len kind)
     set { m with
       clocks := m.clocks.set! t clock,
       footprint := m.footprint.push { tid := t, clock, block, off, len, kind },
-      scOff := m.scOffIf (m.writesCompared block off len kind) }
+      scOff }
 
 /-- Recording an access always returns or reports a race, including in malformed memories. -/
 theorem recordAccess_run_ne_none (block : BlockId) (off len : Nat) (kind : AccessKind) :
