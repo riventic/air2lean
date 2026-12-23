@@ -275,18 +275,25 @@ end Providers
 
 /-! ## What a memory knows -/
 
-/-- **The memory `m` knows `E`**: the facts of some resource with `E` are facts of `m`. For a
-persistent `E` (a vtable that a `const` global holds, `vtR`) this is all that `E` says. It holds
-in every later memory (`Knows.kmono`), and at every state whose resources have `E`
-(`Knows.of_holds`). -/
-def Mem.Knows (m : Mem) (E : FAssn) : Prop := ∃ r, E r ∧ Know.Sub r.know m.kn
+/-- **The facts `k` have `E`**: they include those of some resource with `E`. For a persistent `E`
+(a vtable that a `const` global holds, `vtR`) this is all that `E` says. -/
+def Know.Has (k : Know) (E : FAssn) : Prop := ∃ r, E r ∧ Know.Sub r.know k
+
+theorem Know.Has.emp {k : Know} : k.Has FAssn.emp :=
+  ⟨⟨FHeap.empty, Know.none, Ghost.unit⟩, ⟨rfl, rfl, rfl⟩, Know.sub_none _⟩
+
+theorem Know.Has.mono {k k' : Know} {E : FAssn} (h : k.Has E) (hk : Know.Sub k k') : k'.Has E :=
+  h.imp fun _ h => ⟨h.1, h.2.trans hk⟩
+
+/-- **The memory `m` knows `E`**: its facts have `E`. It holds in every later memory
+(`Knows.kmono`), and at every state whose resources have `E` (`Knows.of_holds`). -/
+def Mem.Knows (m : Mem) (E : FAssn) : Prop := m.kn.Has E
 
 namespace Mem.Knows
 
 variable {m m' : Mem} {E E' : FAssn}
 
-theorem emp : m.Knows FAssn.emp :=
-  ⟨⟨FHeap.empty, Know.none, Ghost.unit⟩, ⟨rfl, rfl, rfl⟩, Know.sub_none _⟩
+theorem emp : m.Knows FAssn.emp := Know.Has.emp
 
 theorem of_holds {r rF : Res} {R : FAssn} (hh : Holds m r rF) (h : (E ⋆ R) r) : m.Knows E := by
   obtain ⟨r₁, r₂, -, rfl, h₁, -⟩ := h
@@ -295,8 +302,7 @@ theorem of_holds {r rF : Res} {R : FAssn} (hh : Holds m r rF) (h : (E ⋆ R) r) 
 theorem mono (h : m.Knows E) (hE : ∀ r, E r → E' r) : m.Knows E' :=
   h.imp fun _ h => ⟨hE _ h.1, h.2⟩
 
-theorem kmono (h : m.Knows E) (hm : KMono m m') : m'.Knows E :=
-  h.imp fun _ h => ⟨h.1, h.2.trans hm⟩
+theorem kmono (h : m.Knows E) (hm : KMono m m') : m'.Knows E := Know.Has.mono h hm
 
 theorem left (h : m.Knows (E ⋆ E')) : m.Knows E := by
   obtain ⟨_, ⟨r₁, r₂, -, rfl, h₁, -⟩, hk⟩ := h

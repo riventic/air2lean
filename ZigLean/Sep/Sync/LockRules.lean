@@ -113,29 +113,9 @@ theorem Conc.Proto.Gives.left {Tgt γ : Type} {P : Proto Tgt γ} {E E' : FAssn}
 theorem Conc.Proto.Gives.right {Tgt γ : Type} {P : Proto Tgt γ} {E E' : FAssn}
     (h : P.Gives (E ⋆ E')) : P.Gives E' := fun _ _ hi => (h hi).right
 
-/-- **An environment that asks for nothing**: every memory has it. It is the premise of a client
-whose protocol does not carry its implementations' environments yet (engine-ledger row
-`io-open-interface`: each such client is moved to a protocol that gives `env`, as `mutexCounter`
-was). -/
-class EnvFree {ι : Type} (env : ι → FAssn) : Prop where
-  knows : ∀ (io : ι) (m : Mem), m.Knows (env io)
-
-namespace EnvFree
-
-variable {ι : Type} {env env' : ι → FAssn}
-
-theorem emp : EnvFree fun _ : ι => FAssn.emp := ⟨fun _ _ => .emp⟩
-
-/-- An implementation over two others whose environments ask for nothing. -/
-theorem sep (hp : ∀ io, Persistent (env io)) (h : EnvFree env) (h' : EnvFree env') :
-    EnvFree fun io => env io ⋆ env' io :=
-  ⟨fun io m => .sep (hp io) (h.knows io m) (h'.knows io m)⟩
-
-/-- Every protocol gives it. -/
-theorem gives {Tgt γ : Type} {P : Proto Tgt γ} [h : EnvFree env] (io : ι) : P.Gives (env io) :=
-  fun _ m _ => h.knows io m
-
-end EnvFree
+/-- Every protocol gives the environment of an implementation that reads no such memory. -/
+theorem Conc.Proto.Gives.emp {Tgt γ : Type} {P : Proto Tgt γ} : P.Gives FAssn.emp :=
+  fun _ _ _ => .emp
 
 namespace FLock
 

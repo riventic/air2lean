@@ -52,8 +52,8 @@ decided 2026-11-24).
 invariant is the two-lock product at the base.
 
 The writer changes its client part while it holds the resource (`Base.setX`, `Base.inv_setX`), and
-the invariant gives the lock's block and the program's threads' fact (`Base.inv_blk`,
-`Base.inv_thr`).
+the invariant gives the lock's block, the program's threads' fact and the environment of its sync
+objects (`Base.inv_blk`, `Base.inv_thr`, `Base.inv_env`).
 
 A read of the program's read-shared bytes is proved once: the base over the read's record
 (`Base.read`), the two-lock product at the base over it (`Base.readU`), and the read under the
@@ -425,7 +425,8 @@ theorem partStep {t : ThreadId} {r : Res} {hF hR : Heap} {m' : Mem} (hu : W.Base
   exact {
     cl := cl_of (hup W.x fun g => W.x_part g r)
       (hu.cl.fstep (Lk := fun _ => False) (fun _ _ _ h => h.elim) hs
-        (fun l hl _ => ⟨hXo l (Res.owned_of_heap hl), hRn l hl⟩) fun _ _ _ h => h)
+        (fun l hl _ => ⟨hXo l (Res.owned_of_heap hl), hRn l hl⟩) (fun _ _ _ h => h)
+        fun _ h => h)
     winv := hu.winv.stepIn hs hXo hu.live hstc hRn hrd hwph (hup W.x fun g => W.x_part g r)
       (fun u h => by rwa [hmph u] at h) (fun u h => by rw [hmph u]; exact hu.winv.wm u h)
     sub := ⟨⟨hC.other (t := t) (g' := M.setPart (G t) r) (cph _) (fun _ => lph _)
@@ -550,7 +551,11 @@ theorem wstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rX' rY rY' : Res}
     cl := cl_of hxs (hu.cl.fstep hIo hfs
       (fun l hl hk => ⟨by
         rw [(hFm l fun h => hk (.inl h)).1]; exact hu.live l (Res.owned_of_heap hl), rfl⟩)
-      fun l fc hk hh => by rw [hrO l hk hFR']; rwa [hrO l hk hFR] at hh)
+      (fun l fc hk hh => by rw [hrO l hk hFR']; rwa [hrO l hk hFR] at hh)
+      (by
+        show Know.Sub (Know.none.union (rF.know.union rO.know))
+          (Know.none.union (rF'.know.union rO.know))
+        rw [hFR.know, hFR'.know]; exact fun _ h => h))
     winv := hI'
     sub := hsub'
     win := hu.win.keep (fun u => congrArg Prod.fst (hspl u)) (hhist _ (.inl rfl))
@@ -1017,7 +1022,8 @@ theorem natStep {t : ThreadId} {G' G'' : ThreadId → γ} {sB rL rH rX' : Res} {
       hph hx (fun u h => by rwa [hmph u] at h) (fun u h => by rw [hmph u]; exact hu.winv.wm u h),
     fun V hV => ?_, hE,
     cl_of hx (hu.cl.fstep hIo hfs (fun l hl _ => ⟨hXo l (Res.owned_of_heap hl), hRn l hl⟩)
-      fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh)⟩
+      (fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh)
+      (by rw [hsh.know]; exact fun _ h => h))⟩
   -- the word stays valid: the step in the frame of its cells
   have hVx : ∀ l, (V.cellsR m).owned l ≠ none → rX.heap l ≠ none := fun l h => by
     have hl : V.In l := Classical.byContradiction fun hn => h (cellsAt_owned_none hn)
@@ -1110,7 +1116,8 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
           (fun e he => (hms.fp he).imp (fun h' => ⟨e, h', .refl e⟩) fun hw x h1 h2 _ =>
             Lk.ofC (hw.elim (fun ⟨hb, ho, hl⟩ => hin _ ⟨hb, by omega, by omega⟩)
               fun ⟨hb, ho, hl⟩ => .inr ⟨hb, by omega, by omega⟩))
-          fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh))
+          (fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh)
+          (by rw [hsh.know]; exact fun _ h => h)))
         (fun u e => upd_ne _ _ e)
         (by rw [upd_self]; exact hgm)
         (fun rZ hIZ ho _ =>
@@ -1211,7 +1218,8 @@ theorem sstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rL rH rX' : Res} 
       refine hu.ofStepRest hsh hRoff hCI' hSI' hwin
         (cl_of (hall W.x (W.x_c _ _)) (hu.cl.keep hIo rfl (fun _ => VClock.le_refl _)
           (fun e he => .inl ⟨e, he, .refl e⟩)
-          fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh))
+          (fun l fc hk hh => by rw [hsh.heap fun h => hk (Lk.ofC h)]; exact hh)
+          (by rw [hsh.know]; exact fun _ h => h)))
         (fun u e => upd_ne _ _ e)
         (by rw [upd_self]; exact hgm)
         (fun rZ hIZ _ _ => hIZ.congr hwph (hall M.ph hgm) (hall W.x (W.x_c _ _)))
@@ -1870,6 +1878,12 @@ theorem inv_thr (hi : ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G 
     E.T (W.xs G) m.threads := by
   obtain ⟨rX, hM, sB, rL, rH, rX₀, rfl, -, -, hb⟩ := hi
   exact hb.cl.thr
+
+/-- **The invariant gives the environment of the program's sync objects** (`Proto.Gives`). -/
+theorem inv_env (hi : ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m) :
+    m.Knows E.env := by
+  obtain ⟨rX, hM, sB, rL, rH, rX₀, rfl, -, -, hb⟩ := hi
+  exact hb.cl.kn.mono hM.rest_know.right
 
 end Base
 

@@ -4,6 +4,7 @@ import ZigLean.Sep.Sync.Word
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Conc.Share
 import ZigLean.Sep.Thread.WPSteps
+import ZigLean.Sep.Sync.LockRest
 import ZigLean.Sep.Sync.LockSteps
 
 /-!
@@ -35,8 +36,8 @@ when it is `io`'s part, `IoRest`), and `IoRest.io_rest` and `io_cov` discharge
 sync objects the client calls: their environments (`MutexImpl.env`, `CondImpl.env`, …). It is in
 `io`'s part of the rest (`IoRest`), so **every protocol with a struct in its rest gives the
 environments** (`Proto.Gives`, from `IoRest.knows` or `Rest.knows`), and a program starts with it
-when its globals hold them (`FOwned.start_globals`, `IoRest.make`). Objects that ask for nothing
-(`emp`) run from no globals (`Mem.Knows.emp`).
+when its globals hold them (`FOwned.start_globals`, `IoRest.start`, `Rest.start`). Objects that
+ask for nothing (`emp`) run from no globals (`Mem.Knows.emp`).
 
 A struct with no `io` prefix has the extent alone next to the globals (`IoExt.of_bext`); a
 client's padding is `main`'s part, not the rest's.
@@ -63,20 +64,17 @@ theorem Res.eq_of {a b : Res} (hh : a.heap = b.heap) (hk : a.know = b.know) (hg 
 
 /-- The memory of the program's globals in a protocol's rest (module doc): any cells, no ghost
 state, and knowledge that has the persistent assertion `E`. -/
-def Backdrop (E : FAssn) : FAssn := fun r =>
-  r.gh = Ghost.unit ∧ ∃ rE, E rE ∧ Know.Sub rE.know r.know
+def Backdrop (E : FAssn) : FAssn := fun r => r.gh = Ghost.unit ∧ r.know.Has E
 
 /-- A program with no globals, whose sync objects ask for nothing. -/
-theorem Backdrop.nil : Backdrop emp rnil := ⟨rfl, rnil, ⟨rfl, rfl, rfl⟩, fun _ h => h⟩
+theorem Backdrop.nil : Backdrop emp rnil := ⟨rfl, .emp⟩
 
 /-- **A lock's invariant whose rest has the backdrop of `E` knows `E`** (so a protocol with it gives
 the environment `E`, `Proto.Gives`). -/
 theorem Backdrop.knows {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
     {A E : FAssn} (hi : L.Inv G rX m) (h : (A ⋆ Backdrop E) rX) : m.Knows E := by
-  obtain ⟨rL, ho, -⟩ := hi.rest
-  obtain ⟨rT, -, hh⟩ := ho.holds
-  obtain ⟨r₁, r₂, -, rfl, -, -, rE, hE, hk⟩ := h
-  exact ⟨rE, hE, hk.trans hh.knowF.right.right.right⟩
+  obtain ⟨r₁, r₂, -, rfl, -, -, hk⟩ := h
+  exact hk.mono hi.rest_know.right
 
 /-- A part `r` of `main` at the start is apart from the globals in the rest `rB`. -/
 theorem FOwned.disj_rest {own : ThreadId → Res} {rB : Res} {m : Mem} {t : ThreadId}

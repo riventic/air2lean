@@ -77,8 +77,8 @@ namespace Base
 /-- **The base at a fresh lock** (module doc), for every reader/writer lock and every program's
 facts `E`: the rest is the state word's cells, the protected resource `rF` and the rest of the
 rest `rO`. `rO` holds the cells of the condition's two words (`hcw`: what the semaphore's
-primitive's rest asks), a pin of the lock's block (`hpin`) and the program's read-shared bytes
-(`hio`); the program's threads and read-shared region are its own facts (`hthr`, `hsh`). -/
+primitive's rest asks), a pin of the lock's block (`hpin`), the program's read-shared bytes
+(`hio`) and the environment of its sync objects (`hkn`); the program's threads and read-shared region are its own facts (`hthr`, `hsh`). -/
 theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m : Mem}
     {rF rO : Res} {e0 : BitVec 32}
     (hw : ∀ u, W.ph (G u) = .out) (hc : ∀ u, C.ph (G u) = .out) (hs : ∀ u, S.ph (G u) = .out)
@@ -96,7 +96,7 @@ theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {
     (hcw : ∀ Wd : Word 32 4, Wd = C.S ∨ Wd = C.Ep →
       ∃ rY, rO = rsum (Wd.cellsR m) rY ∧ ∀ l, Wd.In l → rY.heap l = none)
     (hpin : rO.Pins W.st.b Sz K)
-    (hthr : E.T (W.xs G) m.threads) (hsh : ReadShared E.Rg m)
+    (hthr : E.T (W.xs G) m.threads) (hsh : ReadShared E.Rg m) (hkn : rO.know.Has E.env)
     (hio : ∃ r, E.Io r ∧ ∀ l fc, r.heap l = some fc → rO.heap l = some fc)
     (hlF : ∀ l, rF.owned l ≠ none → m.heap l ≠ none)
     (hlO : ∀ l, rO.owned l ≠ none → m.heap l ≠ none) :
@@ -112,7 +112,7 @@ theorem start {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {
   exact {
     cl := by
       obtain ⟨r, hr, hsub⟩ := hio
-      refine ⟨hthr, hsh, r, hr, fun l fc h => ?_⟩
+      refine ⟨hthr, hsh, hkn.mono fun _ h => .inr (.inr h), r, hr, fun l fc h => ?_⟩
       have hO := hsub l fc h
       have hne : rO.heap l ≠ none := by rw [hO]; nofun
       simp only [FHeap.union_apply, cellsAt_none (hOst l hne), hOF l hne, Option.none_or]

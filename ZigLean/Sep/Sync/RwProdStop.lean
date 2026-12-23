@@ -300,10 +300,14 @@ theorem stop {E : FClient X} {Sz : Nat} {K : BlockKind} {G : ThreadId → γ} {m
     (hEok.ownsCells ht hgC hall hfut) (.none fun l => .inr (hplain rfl l)) hs3 rfl
   rw [upd_upd] at ho4
   simp only [sep_assoc_eq] at hs4
-  refine ⟨_, rZ, hs4, ho4, hu.pin.of_gh ?_, ⟨hu.cl.thr, hu.cl.sh, ?_⟩, fun l h => hu.live l ?_⟩
+  refine ⟨_, rZ, hs4, ho4, hu.pin.of_gh ?_, ⟨hu.cl.thr, hu.cl.sh, hu.cl.kn.mono ?_, ?_⟩,
+    fun l h => hu.live l ?_⟩
   · show rZ.gh = Ghost.unit.add (rF.gh.add (Ghost.unit.add (Ghost.unit.add rZ.gh)))
     rw [(W.R_plain _ _ hR).2]
     simp only [Ghost.unit_add]
+  · show Know.Sub (Know.none.union (rF.know.union (Know.none.union (Know.none.union rZ.know)))) _
+    rw [(W.R_plain _ _ hR).1]
+    simp only [Know.none_union]; exact fun _ h => h
   · obtain ⟨r, hr, hsub⟩ := hu.cl.io
     refine ⟨r, hr, fun l fc hfc => ?_⟩
     have hLk : ¬ W.Lk l := fun hk => by

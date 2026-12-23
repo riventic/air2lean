@@ -19,7 +19,8 @@ fresh lock (`FRw.Base.start`).
   each mutex's code or `away` (and alive), or ended; a thread that waits at a futex waits at none of
   the lock's keys and is `away` from both mutexes (`hq`). Each write `t` knows of in the program's
   read-shared region happened before every thread (`hsh`: a program's facts are about all its
-  threads, ended ones too). Then the invariant holds.
+  threads, ended ones too). The rest `rO` (the program's globals) has the environment of its sync
+  objects (`hkn`). Then the invariant holds.
 -/
 
 namespace Zig
@@ -45,8 +46,8 @@ private theorem heap_r {a c : Res} {l : Zig.Loc} (h : c.heap l ≠ none) :
 /-- **The start of a program with a reader/writer lock** (module doc). -/
 theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : ThreadId → Gh Xc}
     {m : Mem} {t : ThreadId} {e0 : BitVec 32}
-    (ho : FOwned own rO m) (hjt : joinedB m t = false) (ht : t < m.threads.size)
-    (hown : ∀ u, u ≠ t → (M b o).own G m u = own u)
+    (ho : FOwned own rO m) (hkn : rO.know.Has E.env) (hjt : joinedB m t = false)
+    (ht : t < m.threads.size) (hown : ∀ u, u ≠ t → (M b o).own G m u = own u)
     (hsplit : own t = rsum (G t).1.part
       (rsum (rsum rnil rWM) (rsum (rsum rCnt rWL) (rsum rYw (rsum rR rI)))))
     (hdP : FHeap.Disjoint (G t).1.part.heap
@@ -241,6 +242,7 @@ theorem start {own : ThreadId → Res} {rO rWM rCnt rWL rYw rR rI : Res} {G : Th
       have hle := (ho.owns t ht).1 e he
         (.inl ⟨x, h1, h2, Res.excl_of_heap (hIT _ (by rw [hsub _ _ hfc]; nofun))⟩)
       exact (hsh e he hRg hle).imp_left fun hk => ⟨hk, t, ht, hle⟩)
+    (hkn.mono fun _ h => .inr (.inr (.inr h)))
     ⟨r, hr, fun l fc hfc => by
       have hI := hsub l fc hfc
       have hIn : rI.heap l ≠ none := by rw [hI]; nofun

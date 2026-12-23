@@ -63,6 +63,4 @@ def ioMutexCode : IoMutexCode Tgt IoFutexImpl.hand.ops where
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def ioMutex : MutexImpl Tgt := ioMutexCode.impl
 
-instance : EnvFree ioMutex.env := .emp
-
 end Iogroup

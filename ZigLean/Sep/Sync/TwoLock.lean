@@ -30,8 +30,9 @@ rules, never an implementation's code).
 - **Each resource under its own lock.** `holdA_wp` and `holdB_wp` are a holder's step on `T.RA`,
   `T.RB`: they need the place `holds` at that lock, and the program shows that the other lock's
   resource stays at the thread's new client part.
-- `readIo_wp`: a read of the program's read-shared bytes. `Of.blk`, `Of.thr`: the pinned block and
-  the threads' fact from the invariant.
+- `readIo_wp`: a read of the program's read-shared bytes. `Of.blk`, `Of.thr`, `Of.gives`: the
+  pinned block, the threads' fact and the environment of the program's sync objects from the
+  invariant.
 -/
 
 namespace Zig
@@ -137,7 +138,8 @@ theorem step {L : FLock (FLG2 × X)} {G₁ : ThreadId → FLG2 × X} {r w : Res}
     simp only [FHeap.erase, ne_eq, Option.map_eq_none_iff] at hl ⊢
     exact fun e => hl (rsum_heap_none.mp e).2
   ⟨(h.cl.fstep (Lk := fun _ => False) (fun _ _ _ hk => hk.elim) hs'
-      (fun l hl _ => ⟨by simpa [FHeap.erase] using hl, rfl⟩) fun _ _ _ hl => hl).relabel
+      (fun l hl _ => ⟨by simpa [FHeap.erase] using hl, rfl⟩) (fun _ _ _ hl => hl)
+      fun _ hk => hk).relabel
     (by rw [hs.threads]; exact hT), h.pin,
     fun _ hl => hi'.rest_live ((Res.owned_sep rfl rfl).mpr (.inr (Res.owned_of_heap hl)))⟩
 
@@ -209,6 +211,11 @@ theorem Of.blk (hP : T.Of P) (hi : P.inv G m) :
   obtain ⟨_, hA, _, _, _, _, rfl, -, -, hb⟩ := (hP.inv _ _).mp hi
   obtain ⟨blk, h1, h2, h3, h4, -⟩ := hA.pinned (Res.Pins.right hb.pin)
   exact ⟨blk, h1, h2, h3, h4⟩
+
+/-- **The protocol gives the environment of the program's sync objects.** -/
+theorem Of.gives (hP : T.Of P) : P.Gives T.E.env := fun _ _ hi => by
+  obtain ⟨_, hA, _, _, _, _, rfl, -, -, hb⟩ := (hP.inv _ _).mp hi
+  exact hb.cl.kn.mono hA.rest_know.right
 
 /-- There is one clock per thread. -/
 theorem Of.csize (hP : T.Of P) (hi : P.inv G m) : m.clocks.size = m.threads.size := by
