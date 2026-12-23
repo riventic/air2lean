@@ -309,8 +309,6 @@ variable {Tgt : Type} (F : IoFutexImpl Tgt)
 /-- The implementation's wait and wake. -/
 def ops : IoFutexOps Tgt := ⟨F.wait, F.wake⟩
 
-instance : CoeOut (IoFutexImpl Tgt) (IoFutexOps Tgt) := ⟨ops⟩
-
 theorem ops_agreesAt (m : Mem) : F.ops.AgreesAt F m := ⟨fun _ _ _ _ => rfl, fun _ _ _ _ _ => rfl⟩
 
 end IoFutexImpl
