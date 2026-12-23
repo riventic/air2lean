@@ -85,6 +85,11 @@ Run this from the repository root. The command starts its own build guard.
 scripts/fixture-checks.sh --build-only SepAuto.Arith SepAuto.Updates SepAuto.Walk SepAuto.WP
 ```
 
+The `fsym` engine (`ZigLean/Sep/Fsym/`) has hundreds of importers, and every edit rebuilds all of
+them. Iterate on its regression library, `scripts/fixture-checks.sh --build-only SepAuto`, plus the
+one proof the change is for. Rebuild the importers once per batch of engine changes, on the merged
+tree, not once per commit. The batch lands only when that build is green.
+
 To find downstream proofs after editing a shared module, preview the import graph or
 build the module and its transitive importers in one guarded Lake invocation.
 
