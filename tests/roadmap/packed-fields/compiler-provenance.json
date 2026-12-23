@@ -58,8 +58,8 @@
     "air-fresh/0.16.0/llvm/packed_fields.unionBadMode.json": "1e5d0c51fe31871749c28b9d58fdb32415df8a25b7b7d4c25abb1a253117dc46",
     "air-fresh/0.16.0/llvm/packed_fields.unionRaw.json": "78cf9bc567e00a040611c7ecde8c02b083dda9a772de85edd81c4c26f703b4eb",
     "air-fresh/0.16.0/x86_64/packed_fields.hostAbi.json": "de31d052c7dbc9ab9f27ee66c84245edee90a6cdc7f17be97cdb707f464a9b00",
-    "PackedFieldsFresh/Gen.lean": "f80014ef6c8bedc2e76be2bdd4c65102680f63758251dd6a16b538b062e8f26f",
-    "PackedFieldsX86/Gen.lean": "7bba06584843f3a136bb47ccc0bb2b1cb97bc3c57eac684ad912043c3c4cd18b"
+    "PackedFieldsFresh/Gen.lean": "8b360a9f04eca6496eda1cbcf3c45076b6247d537d30a09bb649c731bc81bb72",
+    "PackedFieldsX86/Gen.lean": "f89541a6f059227b7b74e8b2ce8616e76c438d5cbddc5ffb2930d24995c59ea9"
   },
   "qualification": {
     "compiler_export": "passed",

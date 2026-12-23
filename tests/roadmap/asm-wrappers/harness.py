@@ -280,7 +280,7 @@ def divmod_shape(gen: str, ops: dict[str, dict]) -> tuple[str, str]:
 def mutants(gen: str, ops: dict[str, dict]) -> dict[str, tuple[str, str]]:
     """Mutant name -> (generated text, function whose wrapper check must fail)."""
     name, tup = divmod_shape(gen, ops)
-    store = f"modify (fun s => {{ s with rem := {tup}.2 }})"
+    store = f"let _i{tup[1:]} ← modify (fun s => {{ s with rem := {tup}.2 }})"
     return {
         "operand_order": (alter(gen, "divmod", f"({name} p0 p1)", f"({name} p1 p0)"), "divmod"),
         "result_placement": (alter(gen, "divmod", f"pure {tup}.1", f"pure {tup}.2"), "divmod"),

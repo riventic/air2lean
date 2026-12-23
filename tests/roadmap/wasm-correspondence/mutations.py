@@ -36,22 +36,22 @@ MUTANTS = {
     "int-mix-constant": ("(Zig.mulWrap p1 (11400714819323198485 : BitVec 64))",
                          "(Zig.mulWrap p1 (11400714819323198484 : BitVec 64))"),
     "divmod-panics-swapped": (
-        "throw .overflow)) : Zig.M int_divmodLocals int_divmodExit) with\n"
+        "throw (.site int_divmodLocals 10 .overflow))) : Zig.M int_divmodLocals int_divmodExit) with\n"
         "    | .br7 => (do\n"
         "      let i12 ← pure (i3 != (0 : BitVec 64))\n"
         "      match ← ((do\n"
         "        if i12 then (do\n"
         "          pure .br13)\n"
         "        else (do\n"
-        "          throw .divByZero))",
-        "throw .divByZero)) : Zig.M int_divmodLocals int_divmodExit) with\n"
+        "          throw (.site int_divmodLocals 16 .divByZero)))",
+        "throw (.site int_divmodLocals 10 .divByZero))) : Zig.M int_divmodLocals int_divmodExit) with\n"
         "    | .br7 => (do\n"
         "      let i12 ← pure (i3 != (0 : BitVec 64))\n"
         "      match ← ((do\n"
         "        if i12 then (do\n"
         "          pure .br13)\n"
         "        else (do\n"
-        "          throw .overflow))"),
+        "          throw (.site int_divmodLocals 16 .overflow)))"),
     "add-checked-wraps": ("    let i2 ← Zig.add false p0 p1\n    pure (.ret i2)) : Zig.M int_add_checkedLocals",
                           "    let i2 ← pure (Zig.addWrap p0 p1)\n    pure (.ret i2)) : Zig.M int_add_checkedLocals"),
     "shl-exact-cast-unchecked": (

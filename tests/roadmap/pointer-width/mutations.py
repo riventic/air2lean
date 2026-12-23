@@ -108,9 +108,9 @@ MUTANTS = {
 LINE_MUTANTS = {
     # The `usize` word stored with eight bytes on wasm32 (its global has four).
     "wasm32-atomic-usize-store-eight-bytes": ("Atomics/V0_17_1/Wasm32", [
-        ("    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0\n"
+        ("    let _i1 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) p0\n"
          "    let i2 ← Zig.load (BitVec 8) 1 (⟨some 8, 0⟩ : Zig.Ptr)",
-         "    Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) (p0.setWidth 64)\n"
+         "    let _i1 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 (⟨some 8, 0⟩ : Zig.Ptr) (p0.setWidth 64)\n"
          "    let i2 ← Zig.load (BitVec 8) 1 (⟨some 8, 0⟩ : Zig.Ptr)"),
     ], "atomics-wasm32.txt", ["usizeBytes"]),
     # A 32-bit RMW on the 64-bit `usize` word: the add wraps at 2^32 on x86_64.
