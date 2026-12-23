@@ -12,7 +12,7 @@ error** (`storeBuffer_safe`). This file is the 0.17.1 instance; the other versio
 the version renamed (`scripts/fixtures.py instance`, check.sh).
 -/
 
-open Zig Zig.Conc Zig.Conc.Proto Zig.StoreBufferClient
+open Zig Zig.Conc Zig.Conc.Proto Zig.StoreBufferClient FAssn
 
 namespace StoreBuffer.V0_14_1
 
@@ -58,6 +58,27 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : P.init tgt g) (u : ThreadId)
     rintro _ G' m' _ ⟨v, r', hr, hi'⟩
     exact kid_end hi' hr
 
+/-- A load of the whole `Shared`, whose four words the bytes hold (0.14.1 and 0.15.2 read each result
+from such a copy). -/
+theorem load_shared {p : Ptr} {b : BlockId} {Al : Nat} {bs : Array Byte} {x y r₁ r₂ : BitVec 32}
+    (hb : p.block = some b) (hal : (Al + p.off.toNat) % 4 = 0) (hs : bs.size = 16)
+    (h0 : Enc.decode (bs.extract 0 4) = pure x) (h1 : Enc.decode (bs.extract 4 8) = pure y)
+    (h2 : Enc.decode (bs.extract 8 12) = pure r₁) (h3 : Enc.decode (bs.extract 12 16) = pure r₂) :
+    FTotalTriple (up (bytesAt p Al 16 .stack bs) ⋆ bext b 16 .stack) (load Shared 4 p)
+      (fun v => ⟪v = ⟨⟨x⟩, ⟨y⟩, r₁, r₂⟩⟫ ⋆ (up (bytesAt p Al 16 .stack bs) ⋆ bext b 16 .stack)) := by
+  refine .loadBlock hb (by decide) (by rw [hs]; decide) ?_ hal
+  rw [show bs.extract 0 (Enc.size Shared) = bs from Array.extract_eq_self_of_le (by rw [hs]; decide)]
+  have e0 : Enc.decode (α := atomic_Value_u32) (bs.extract 0 4) = pure ⟨x⟩ := by
+    show (Enc.decode ((bs.extract 0 4).extract 0 4) >>= fun t => pure (atomic_Value_u32.mk t)) = _
+    rw [Array.extract_eq_self_of_le (by simp; omega), h0]; rfl
+  have e1 : Enc.decode (α := atomic_Value_u32) (bs.extract 4 8) = pure ⟨y⟩ := by
+    show (Enc.decode ((bs.extract 4 8).extract 0 4) >>= fun t => pure (atomic_Value_u32.mk t)) = _
+    rw [Array.extract_eq_self_of_le (by simp; omega), h1]; rfl
+  show (Enc.decode (bs.extract 0 4) >>= fun a => Enc.decode (bs.extract 4 8) >>= fun b =>
+    Enc.decode (bs.extract 8 12) >>= fun c => Enc.decode (bs.extract 12 16) >>= fun d =>
+    pure (Shared.mk a b c d)) = _
+  rw [e0, e1, h2, h3]; rfl
+
 /-- `main`'s post: not 0, with every thread joined. -/
 def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   v ≠ .ok 0 ∧ (∀ e, v ≠ .error e) ∧ joinedAll 0 m
@@ -72,7 +93,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   unfold storeBuffer
   fsym [FTriple.allocStack', inv_start (wOf := wOf), p_init (wOf := wOf),
     inv_spawn (wOf := wOf), right_wp,
-    wp_join (wOf := wOf), Mem.Freeable.of_fowned, joinedAll_of_threads, QM, hb]
+    wp_join (wOf := wOf), load_shared, Mem.Freeable.of_fowned, joinedAll_of_threads, QM, hb]
 
 /-! ## The results -/
 

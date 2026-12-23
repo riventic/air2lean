@@ -34,7 +34,7 @@
     "0.16.0": "a3e5a5f94a4f4b31de93827fe7eb38dbcaa48c334be2af3f1eb95628ccdf0835",
     "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
   },
-  "manifest_sha256": "6a65ddfb284977551a9de9c5fc8973922b7dedb13b97ed1c9cd3692e246a82ed",
+  "manifest_sha256": "6c8b66d01d52821aa2f315d5585a974d20f9e427187b9be7e0a9ff3d861dc607",
   "schema": 1,
   "sources_sha256": {
     "mutants/acquire_load.zig": "bd88b6a7a0042e39d992228cd4cca34d32a791fffa0bd6698237ba53da6354ca",
@@ -42,7 +42,7 @@
     "mutants/monotonic.zig": "44ecc7c16db4cf9041eb9263f302627a4c4e654cc3a24bbfdaaf47b570d007da",
     "mutants/release_acquire.zig": "d5f789014e07e9524dda11e268405fa4ba97b6125a865c1548474f769b7822cf",
     "mutants/release_store.zig": "f0bc6c01147be7f351bc441d158168e806946a0ca80780a4be65ae958a4aa578",
-    "sc.zig": "ae4d42b509bfb94c6b6f801989c732cadf0e5233d221a5e3892d0608b2ba724b",
+    "sc.zig": "8843499b7329c15dd908c017131b861341897f3a2770edef848a28a9f42d0c68",
     "store_buffer.zig": "0ef5a81a3c9b775755165558b0ae5d53eb2c093cdc3d189a6541426016a46367"
   }
 }
