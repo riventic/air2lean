@@ -11,8 +11,9 @@ written out, never computed through `ZigLean`, so a check does not follow a chan
 families: integer arithmetic in each overflow mode, division and remainder, bit and boolean
 operations, comparisons of integers, booleans and pointers, casts, optionals and error unions,
 constants, memory (blocks, register locals, fields, items of pointers and slices), control flow
-and calls (the oracle, the panic handlers, the argument check, the frame's end), and globals (the
-memory at program start of a one-function program, `withGlobals`).
+and calls (the oracle, the panic handlers, the argument check, the frame's end), globals (the
+memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
+and casts of errors.
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
@@ -231,9 +232,49 @@ def unitTypes : Array Ty := #[
   .ptr "one" false tArrU0, .enum "One" tU0 true #[("only", 0)], .ptr "one" false tOne,
   .enum "None" tU0 true #[], .ptr "one" false tNone, .tuple #[tVoid, tU0], .ptr "one" false tTupZ]
 
+def tName : TyId := 113
+def tSetABC : TyId := 114
+def tSet2 : TyId := 115
+def tEU2 : TyId := 116
+def tEUABC : TyId := 117
+def tU16 : TyId := 118
+def tOptName : TyId := 119
+
+/-- The type of a name `[:0]const u8`, the error sets `error{A, B, C}` and a second id of
+`E = error{A, B}`, their error unions with `u8`, the error code `u16`, and `?[:0]const u8`. -/
+def nameTypes : Array Ty := #[
+  .ptr "slice" true tU8, .errorSet (some #["A", "B", "C"]), .errorSet (some #["A", "B"]),
+  .errorUnion tSet2 tU8, .errorUnion tSetABC tU8, .int false 16, .optional tName]
+
+def tPU16 : TyId := 120
+def tU12 : TyId := 121
+def tPU12 : TyId := 122
+
+/-- Integers of two bytes, for the byte order: `*u16`, `u12` and `*u12`. -/
+def orderTypes : Array Ty := #[.ptr "one" false tU16, .int false 12, .ptr "one" false tU12]
+
+def tCP : TyId := 123
+def tPCP : TyId := 124
+def tOptCP : TyId := 125
+def tCP32 : TyId := 126
+def tAz : TyId := 127
+def tAzS : TyId := 128
+def tAzArr : TyId := 129
+def tAzSl : TyId := 130
+def tAzOpt : TyId := 131
+def tPAzSl : TyId := 132
+
+/-- The pointers with address zero as a value: `[*c]u8`, `*[*c]u8`, `?[*c]u8` (a flag after the
+pointer), `[*c]u32`, `*allowzero u8`, `*allowzero S`, `*allowzero [4]u8`, `[]allowzero u8`,
+`*allowzero ?u8` and `*[]allowzero u8`. -/
+def nullTypes : Array Ty := #[
+  .ptr "c" false tU8, .ptr "one" false tCP, .optional tCP, .ptr "c" false tU32, .ptr "one" false tU8,
+  .ptr "one" false tS, .ptr "one" false tArr, .ptr "slice" false tU8, .ptr "one" false tOpt,
+  .ptr "one" false tAzSl]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -296,9 +337,23 @@ def unitLayouts : Array Layout := #[
   unitLayout, ptrLayout 1, ptrLayout 1, unitLayout, ptrLayout 1, unitLayout, ptrLayout 1,
   unitLayout, ptrLayout 1, { unitLayout with offsets := #[0, 0] }, ptrLayout 1]
 
+def nameLayouts : Array Layout := #[
+  { size := some 16, align := some 8, ptrAlign := some 1, sentinel := true },
+  { size := some 2, align := some 2 }, { size := some 2, align := some 2 },
+  { size := some 4, align := some 2 }, { size := some 4, align := some 2 },
+  { size := some 2, align := some 2 }, { size := some 16, align := some 8 }]
+
+def orderLayouts : Array Layout := #[ptrLayout 2, { size := some 2, align := some 2 }, ptrLayout 2]
+
+def nullLayout (align : Nat) : Layout := { ptrLayout align with allowzero := true }
+
+def nullLayouts : Array Layout := #[
+  nullLayout 1, ptrLayout 8, { size := some 16, align := some 8 }, nullLayout 4, nullLayout 1,
+  nullLayout 4, nullLayout 1, { nullLayout 1 with size := some 16 }, nullLayout 1, ptrLayout 8]
+
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -867,9 +922,16 @@ def u7 (n : Nat) : Value := .int false 7 (BitVec.ofNat 7 n)
 
 def i7 (n : Int) : Value := .int true 7 (BitVec.ofInt 7 n)
 
+/-- A big-endian target. -/
+def big : Dialect := { llvm .v0_17_1 with endian := .big }
+
 /-- Every function above has the dialect of `fn`, whose backend is unknown: an integer without
 padding bits has its bytes at every backend. The padded ones follow the backend's rule. -/
 def paddedChecks : List Check := [
+  -- The first byte of an integer of two bytes, at both byte orders.
+  good "mem.int.little" (paddedStore (llvm .v0_17_1) tU16 tPU16) [.int false 16 0x1234] (u8 0x34),
+  good "mem.int.big" (paddedStore big tU16 tPU16) [.int false 16 0x1234] (u8 0x12),
+  good "mem.int.padded.big" (paddedStore big tU12 tPU12) [.int false 12 0x234] (u8 0x02),
   -- LLVM from Zig 0.17.0 stores the whole byte, zero- or sign-extended.
   good "mem.int.padded.store.extended" (paddedStore (llvm .v0_17_1) tU7 tPU7) [u7 127] (u8 127),
   good "mem.int.padded.store.signed" (paddedStore (llvm .v0_17_1) tI7 tPI7) [i7 (-1)] (u8 255),
@@ -2198,14 +2260,14 @@ def gLit (ty : TyId) (init : Val) : Global :=
 def fnG (gs : Array Global) (body : Array Inst) : Func :=
   { fn #[] body with globals := gs }
 
-/-- `f` in a program of its own, run from that program's memory at program start
+/-- `f` in a program of its own, run on `args` from that program's memory at program start
 (`withGlobals`); a program without one runs as it is from the empty memory. -/
-def execG (f : Func) : Zig.MemM Value :=
+def execG (f : Func) (args : List Value := []) : Zig.MemM Value :=
   match withGlobals { funcs := #[f] } with
   | .ok (p, blocks) => do
     set (Zig.Mem.ofGlobals .fresh blocks)
-    execFunc p oracle (p.funcs.getD 0 f) []
-  | .error _ => exec f []
+    execFunc p oracle (p.funcs.getD 0 f) args
+  | .error _ => exec f args
 
 def gptr (t g : Nat) (off : Nat := 0) : Val := .ptrConst t g off
 
@@ -2296,11 +2358,203 @@ def globalChecks : List Check := [
   globalCheck "global.threadlocal" #[{ gNamed "g" false tU8 (some (cU8 2)) with threadlocal := true }]
     #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck]
 
+/-! ## Names, slices with a sentinel, and casts of errors -/
+
+/-- `f(a) = (op a)[k]`: a byte of the name that `op` gives. -/
+def nameByte (pt : TyId) (op : Val → Op) (k : Int) (t : TyId := tName) : Func :=
+  fn #[pt] #[⟨1, t, op (.inst 0)⟩, ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx k)⟩, ret 3 (.inst 2)]
+
+/-- `f(a) = (op a).len`. -/
+def nameLen (pt : TyId) (op : Val → Op) : Func :=
+  fn #[pt] #[⟨1, tName, op (.inst 0)⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
+
+/-- `f` with the error numbering `A = 1`, `B = 2`, `C = 3`. -/
+def numbered (f : Func) : Func := { f with errorTable := some #["A", "B", "C"] }
+
+def nameChecks : List Check := [
+  -- `@tagName`: "red", "yellow", "green", each with a 0 after it.
+  ⟨"name.tag.len", execG (nameLen tL .tagName) [u8 1], .val (u64 6)⟩,
+  ⟨"name.tag.first", execG (nameByte tL .tagName 0) [u8 0], .val (u8 114)⟩,
+  ⟨"name.tag.later", execG (nameByte tL .tagName 0) [u8 2], .val (u8 103)⟩,
+  ⟨"name.tag.byte", execG (nameByte tL .tagName 5) [u8 1], .val (u8 119)⟩,
+  ⟨"name.tag.sentinel", execG (nameByte tL .tagName 6) [u8 1], .val (u8 0)⟩,
+  ⟨"name.tag.bounds", execG (nameByte tL .tagName 7) [u8 1], .err .illegal⟩,
+  ⟨"name.tag.signed", execG (nameByte tPr .tagName 0) [i8 (-1)], .val (u8 108)⟩,
+  -- A tag without a name (`C` is not exhaustive) is illegal behaviour: safe code checks before.
+  ⟨"name.tag.open", execG (nameByte tC .tagName 0) [u8 1], .val (u8 119)⟩,
+  ⟨"name.tag.unnamed", execG (nameLen tC .tagName) [u8 2], .err .illegal⟩,
+  -- `@errorName`: an error that no error set of the program names has an unknown name.
+  ⟨"name.err", execG (nameByte tSetABC .errorName 0) [.errName "C"], .val (u8 67)⟩,
+  ⟨"name.err.len", execG (nameLen tAny .errorName) [.errName "B"], .val (u64 1)⟩,
+  ⟨"name.err.sentinel", execG (nameByte tAny .errorName 1) [.errName "A"], .val (u8 0)⟩,
+  ⟨"name.err.outside", execG (nameByte tAny .errorName 0) [.errName "Other"], .err .unspecified⟩,
+  -- A name is read-only memory.
+  ⟨"name.store", execG (fn #[tL] #[⟨1, tName, .tagName (.inst 0)⟩, ⟨2, tMany, .slicePtr (.inst 1)⟩,
+    ⟨3, tPU8, .bitcast false (.inst 2)⟩, store 4 3 (cU8 1), ret 5 (cU8 0)]) [u8 0], .err .illegal⟩,
+  -- No meaning: a result that is no slice, an operand that is no enum or error, and a function that
+  -- never went through `withGlobals` (never block 0).
+  ⟨"name.tag.type", execG (fn #[tL] #[⟨1, tMany, .tagName (.inst 0)⟩, ret 2 (cU8 0)]) [u8 0], .stuck⟩,
+  ⟨"name.tag.int", execG (nameLen tU8 .tagName) [u8 0], .stuck⟩,
+  ⟨"name.err.int", execG (nameLen tU8 .errorName) [u8 0], .stuck⟩,
+  stuckOn "name.tag.unassigned" (nameLen tL .tagName) [u8 0],
+  stuckOn "name.err.unassigned" (nameLen tAny .errorName) [.errName "A"],
+  -- `[:0]const u8`: the sentinel is an item, the one after it is not. Cast to `[]u8` it is not.
+  onBytes "slice.sentinel.elem" tName (fun p => .slice ⟨p, 3⟩) #[⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩,
+    ret 2 (.inst 1)] (.val (u8 40)),
+  onBytes "slice.sentinel.elem.bounds" tName (fun p => .slice ⟨p, 2⟩)
+    #[⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 3)⟩, ret 2 (.inst 1)] (.err .illegal),
+  onBytes "slice.sentinel.elem.ptr" tName (fun p => .slice ⟨p, 3⟩)
+    #[⟨1, tPU8, .elemPtr (.inst 0) (cIdx 3)⟩, load 2 tU8 1, ret 3 (.inst 2)] (.val (u8 40)),
+  onBytes "slice.sentinel.cast" tName (fun p => .slice ⟨p, 2⟩) #[⟨1, tSlice, .bitcast false (.inst 0)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 1)⟩, ret 3 (.inst 2)] (.val (u8 20)),
+  onBytes "slice.sentinel.cast.bounds" tName (fun p => .slice ⟨p, 2⟩) #[⟨1, tSlice, .bitcast false (.inst 0)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 2)⟩, ret 3 (.inst 2)] (.err .illegal),
+  onBytes "slice.sentinel.cast.opt" tName (fun p => .slice ⟨p, 2⟩) #[⟨1, tOptName, .bitcast false (.inst 0)⟩,
+    ⟨2, tBool, .isNonNull (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+  stuckOn "slice.cast.of.opt" (un tOptSl tSlice (.bitcast false)) [.optNone],
+  -- `@errorCast`: the same error, of the wider or the narrower set.
+  good "err.cast.widen" (un tSet tSetABC (.bitcast false)) [.errName "B"] (.errName "B"),
+  good "err.cast.any" (un tSet tAny (.bitcast false)) [.errName "B"] (.errName "B"),
+  good "err.cast.narrow" (un tSetABC tSet (.bitcast false)) [.errName "B"] (.errName "B"),
+  bad "err.cast.outside" (un tSetABC tSet (.bitcast false)) [.errName "C"] .illegal,
+  bad "err.cast.any.outside" (un tAny tSet (.bitcast false)) [.errName "Other"] .illegal,
+  -- An error union under a second id; one with other errors has no cast.
+  good "err.cast.union" (un tEU tEU2 (.bitcast false)) [.errOk (u8 7)] (.errOk (u8 7)),
+  good "err.cast.union.err" (un tEU tEU2 (.bitcast false)) [.errErr "A"] (.errErr "A"),
+  stuckOn "err.cast.union.other" (un tEU tEUABC (.bitcast false)) [.errErr "A"],
+  -- `@intFromError` and `@errorFromInt` on the numbering, which starts at 1.
+  good "err.code.number" (numbered (un tSet tU16 (.bitcast false))) [.errName "B"] (.int false 16 2),
+  bad "err.code.unnumbered" (numbered (un tAny tU16 (.bitcast false))) [.errName "Other"] .unspecified,
+  stuckOn "err.code.no.table" (un tSet tU16 (.bitcast false)) [.errName "B"],
+  stuckOn "err.code.width" (numbered (un tSet tU32 (.bitcast false))) [.errName "B"],
+  good "err.of.code" (numbered (un tU16 tAny (.bitcast false))) [.int false 16 3] (.errName "C"),
+  bad "err.of.code.zero" (numbered (un tU16 tAny (.bitcast false))) [.int false 16 0] .illegal,
+  bad "err.of.code.past" (numbered (un tU16 tAny (.bitcast false))) [.int false 16 4] .illegal,
+  bad "err.of.code.outside" (numbered (un tU16 tSet (.bitcast false))) [.int false 16 3] .illegal,
+  stuckOn "err.of.code.no.table" (un tU16 tAny (.bitcast false)) [.int false 16 1],
+  -- The check of `@errorFromInt` that a code is not past the last one.
+  good "err.code.len.last" (numbered (un tU16 tBool .errorsLenLe)) [.int false 16 3] (.bool true),
+  good "err.code.len.past" (numbered (un tU16 tBool .errorsLenLe)) [.int false 16 4] (.bool false),
+  stuckOn "err.code.len.no.table" (un tU16 tBool .errorsLenLe) [.int false 16 1],
+  stuckOn "err.code.len.width" (numbered (un tU32 tBool .errorsLenLe)) [u32 1]]
+
+/-! ## C and `allowzero` pointers -/
+
+def null : Value := .ptr Zig.Ptr.null
+
+/-- The pointer to the third byte of `onBytes`, 30. -/
+def third (p : Zig.Ptr) : Value := .ptr (p.elem 1 2)
+
+/-- The `usize` constant whose two's complement value is -1. -/
+def cMinus : Val := cIdx 18446744073709551615
+
+/-- `f(p) = op(p)`, a pointer of the type `t` to a byte, then the load of the byte. -/
+def viaPtr (t : TyId) (op : Op) : Array Inst := #[⟨1, t, op⟩, load 2 tU8 1, ret 3 (.inst 2)]
+
+/-- `f(p) = op(p)` at the nullable pointer type `t`, then the null test of the result. -/
+def viaNull (s t : TyId) (op : Op) : Func :=
+  fn #[s] #[⟨1, t, op⟩, ⟨2, tBool, .isNull (.inst 1)⟩, ret 3 (.inst 2)]
+
+/-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
+def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
+
+/-- A slice made by `op` from a pointer of the type `s`, then its length. -/
+def viaLen (s t : TyId) (op : Op) : Func :=
+  fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
+
+def nullChecks : List Check := [
+  -- The null tests and the unwrap.
+  good "null.const" (fn #[] #[⟨0, tBool, .isNull (.ptrNull tCP)⟩, ret 1 (.inst 0)]) [] (.bool true),
+  stuckOn "null.const.plain" (fn #[] #[ret 0 (.ptrNull tPU8)]) [],
+  good "null.is.c" (un tCP tBool .isNull) [null] (.bool true),
+  good "null.is.allowzero" (un tAz tBool .isNull) [null] (.bool true),
+  good "null.isnon" (un tCP tBool .isNonNull) [null] (.bool false),
+  onBytes "null.is.pointer" tCP .ptr #[⟨1, tBool, .isNull (.inst 0)⟩, ret 2 (.inst 1)] (.val (.bool false)),
+  onBytes "null.isnon.pointer" tCP .ptr #[⟨1, tBool, .isNonNull (.inst 0)⟩, ret 2 (.inst 1)] (.val (.bool true)),
+  onBytes "null.unwrap" tCP .ptr (viaPtr tPU8 (.optPayload (.inst 0))) (.val (u8 10)),
+  bad "null.unwrap.null" (un tCP tPU8 .optPayload) [null] .illegal,
+  -- A load through a null pointer.
+  onBytes "null.load" tCP .ptr #[load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 10)),
+  bad "null.load.null" (un tCP tU8 .load) [null] .illegal,
+  -- The casts: to a pointer without address zero, to and from `?*T`, between nullable pointers.
+  onBytes "null.cast.plain" tCP .ptr (viaPtr tPU8 (.bitcast false (.inst 0))) (.val (u8 10)),
+  bad "null.cast.plain.null" (un tCP tPU8 (.bitcast false)) [null] .illegal,
+  bad "null.cast.plain.allowzero" (un tAz tPU8 (.bitcast false)) [null] .illegal,
+  good "null.cast.opt.null" (castNull tCP tOptP) [null] (.bool true),
+  onBytes "null.cast.opt" tCP .ptr #[⟨1, tOptP, .bitcast false (.inst 0)⟩,
+    ⟨2, tPU8, .optPayload (.inst 1)⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 10)),
+  good "null.cast.of.opt.null" (castNull tOptP tCP) [.optNone] (.bool true),
+  onBytes "null.cast.of.opt" tOptP (fun p => .optSome (.ptr p)) (viaPtr tCP (.bitcast false (.inst 0)))
+    (.val (u8 10)),
+  good "null.cast.nullable" (castNull tAz tCP) [null] (.bool true),
+  onBytes "null.cast.of.plain" tPU8 .ptr (viaPtr tCP (.bitcast false (.inst 0))) (.val (u8 10)),
+  -- `@alignCast` checks the address of a pointer; `null` has none.
+  onWords "null.cast.misaligned" tCP #[⟨1, tCP, .ptrAdd false (.inst 0) (cIdx 1)⟩,
+    ⟨2, tCP32, .bitcast false (.inst 1)⟩, ret 3 (cU8 0)] (.err .illegal),
+  good "null.cast.align.null" (castNull tOptP tCP32) [.optNone] (.bool true),
+  -- `@ptrFromInt` and `@intFromPtr`.
+  good "null.of.address" (castNull tU64 tCP) [u64 0] (.bool true),
+  bad "null.of.address.plain" (un tU64 tPU8 (.bitcast false)) [u64 0] .illegal,
+  bad "null.of.address.misaligned" (un tU64 tCP32 (.bitcast false)) [u64 2] .illegal,
+  good "null.address" (un tCP tU64 (.bitcast false)) [null] (u64 0),
+  -- Pointer arithmetic: the offset of a C pointer is signed, that of a many-item pointer is not.
+  onBytes "null.add.signed" tCP third (viaPtr tCP (.ptrAdd false (.inst 0) cMinus)) (.val (u8 20)),
+  onBytes "null.sub.signed" tCP third (viaPtr tCP (.ptrAdd true (.inst 0) cMinus)) (.val (u8 40)),
+  onBytes "null.add.unsigned" tMany third (viaPtr tMany (.ptrAdd false (.inst 0) cMinus)) (.err .illegal),
+  onBytes "null.elem.signed" tCP third #[⟨1, tU8, .ptrElemVal (.inst 0) cMinus⟩, ret 2 (.inst 1)]
+    (.val (u8 20)),
+  good "null.add.zero" (viaNull tCP tCP (.ptrAdd false (.inst 0) (cIdx 0))) [null] (.bool true),
+  bad "null.add.one" (viaNull tCP tCP (.ptrAdd false (.inst 0) (cIdx 1))) [null] .illegal,
+  -- Projections from address zero: to a nullable pointer it is a value, to another (Zig ≤0.15)
+  -- illegal behaviour, at offset zero too.
+  good "null.field" (viaNull tAzS tAz (.fieldPtr (.inst 0) 0)) [null] (.bool true),
+  bad "null.field.plain" (un tAzS tPU8 (.fieldPtr · 0)) [null] .illegal,
+  good "null.optpayload" (viaNull tAzOpt tAz (.optPayloadPtr false (.inst 0))) [null] (.bool true),
+  bad "null.optpayload.plain" (un tAzOpt tPU8 (.optPayloadPtr false)) [null] .illegal,
+  good "null.arrayslice" (viaLen tAzArr tAzSl (.arrayToSlice (.inst 0))) [null] (u64 4),
+  bad "null.arrayslice.plain" (un tAzArr tSlice .arrayToSlice) [null] .illegal,
+  onBytes "null.arrayslice.pointer" tAzArr .ptr #[⟨1, tSlice, .arrayToSlice (.inst 0)⟩,
+    ⟨2, tU8, .sliceElemVal (.inst 1) (cIdx 3)⟩, ret 3 (.inst 2)] (.val (u8 40)),
+  good "null.slice" (viaLen tCP tAzSl (.slice (.inst 0) (cIdx 0))) [null] (u64 0),
+  bad "null.slice.plain" (viaLen tCP tSlice (.slice (.inst 0) (cIdx 0))) [null] .illegal,
+  good "null.slice.ptr" (fn #[tCP] #[⟨1, tAzSl, .slice (.inst 0) (cIdx 0)⟩, ⟨2, tAz, .slicePtr (.inst 1)⟩,
+    ⟨3, tBool, .isNull (.inst 2)⟩, ret 4 (.inst 3)]) [null] (.bool true),
+  stuckOn "null.slice.ptr.plain" (fn #[tCP] #[⟨1, tAzSl, .slice (.inst 0) (cIdx 0)⟩,
+    ⟨2, tPU8, .slicePtr (.inst 1)⟩, ret 3 (cU8 0)]) [null],
+  -- Optional pointers: `null` is equal only to `null`.
+  good "null.opt.eq.null" (bin tOptP tBool (.cmp .eq)) [.optNone, .optNone] (.bool true),
+  good "null.opt.ne.null" (bin tOptP tBool (.cmp .ne)) [.optNone, .optNone] (.bool false),
+  onBytes "null.opt.eq" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
+    ⟨2, tBool, .cmp .eq (.inst 1) (.inst 1)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+  onBytes "null.opt.eq.some" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
+    ⟨2, tBool, .cmp .eq (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool false)),
+  onBytes "null.opt.ne.some" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
+    ⟨2, tBool, .cmp .ne (.inst 1) (.optNull tOptP)⟩, ret 3 (.inst 2)] (.val (.bool true)),
+  -- `?[*c]u8` has a flag: its payload can be address zero.
+  good "null.opt.payload" (viaNull tCP tOptCP (.wrapOptional (.inst 0))) [null] (.bool false),
+  -- In memory address zero is eight zero bytes, and reads back.
+  good "null.mem" (fn #[tCP] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    load 4 tCP 2, ⟨5, tBool, .isNull (.inst 4)⟩, ret 6 (.inst 5)]) [null] (.bool true),
+  good "null.mem.bytes" (fn #[tCP] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩, store 3 2 (.inst 0),
+    ⟨4, tPU64, .bitcast false (.inst 2)⟩, load 5 tU64 4, ret 6 (.inst 5)]) [null] (u64 0),
+  onBytes "null.mem.pointer" tCP .ptr #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩,
+    store 3 2 (.inst 0), load 4 tCP 2, load 5 tU8 4, ret 6 (.inst 5)] (.val (u8 10)),
+  good "null.mem.slice" (fn #[tCP] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
+    ⟨3, tAzSl, .slice (.inst 0) (cIdx 3)⟩, store 4 2 (.inst 3), load 5 tAzSl 2,
+    ⟨6, tU64, .sliceLen (.inst 5)⟩, ret 7 (.inst 6)]) [null] (u64 3),
+  -- Zero bytes from another store read back as it (for a plain pointer they are no pointer).
+  good "null.mem.zero" (fn #[] #[⟨1, tPCP, .alloc⟩, ⟨2, tPCP, .bitcast false (.inst 1)⟩,
+    ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), load 5 tCP 2, ⟨6, tBool, .isNull (.inst 5)⟩,
+    ret 7 (.inst 6)]) [] (.bool true),
+  good "null.mem.slice.zero" (fn #[] #[⟨1, tPAzSl, .alloc⟩, ⟨2, tPAzSl, .bitcast false (.inst 1)⟩,
+    ⟨3, tPU64, .bitcast false (.inst 2)⟩, store 4 3 (cIdx 0), ⟨5, tPU64, .sliceFieldPtr true (.inst 2)⟩,
+    store 6 5 (cIdx 3), load 7 tAzSl 2, ⟨8, tU64, .sliceLen (.inst 7)⟩, ret 9 (.inst 8)]) [] (u64 3)]
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks
+  unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

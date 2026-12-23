@@ -12,18 +12,18 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `variants.advance`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.area`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.codeOf`: a return type that is not an integer, bool, plain pointer or void, or an optional or error union of one
-* `variants.isRound`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.isUrgent`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.lightOf`: a return type that is not an integer, bool, plain pointer or void, or an optional or error union of one
-* `variants.next`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.prioValue`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.radius`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.scale`: a parameter that is not an integer, bool, plain pointer or slice
-* `variants.severity`: a parameter that is not an integer, bool, plain pointer or slice
+* `variants.area`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.codeOf`: inst 1: a non-integer result
+* `variants.isRound`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.isUrgent`: inst 1: a comparison of non-integers
+* `variants.lightOf`: inst 1: a non-integer result
+* `variants.next`: inst 2: a switch on a non-integer
+* `variants.prioValue`: inst 1: an access through a pointer outside the fragment
+* `variants.radius`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.scale`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `variants.severity`: inst 2: a switch on a non-integer
 * `variants.totalArea`: a slice parameter whose items are not integers or `bool`
+* `variants.advance`: calls `variants.next`, which is outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

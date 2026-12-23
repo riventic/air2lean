@@ -261,17 +261,18 @@ def Value.named (fields : Array (String × Int)) : Value → Bool
   | .int _ w x => fields.any fun (_, n) => litBV w n == x
   | _ => false
 
-/-- An optional type whose payload is not a pointer (a pointer optional `?*T` is an address,
-outside the fragment). -/
+/-- An optional type that is a payload and a flag: the payload is not a pointer, or one whose
+address zero is a value (`?[*c]T`, `?*allowzero T`: `Func.nullable`). Any other optional pointer is
+an address (`ptrOpt`). -/
 def plainOpt (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
-  | some (.optional c) => !(f.types[c]? matches some (.ptr ..))
+  | some (.optional c) => !(f.types[c]? matches some (.ptr ..)) || f.nullable c
   | _ => false
 
 /-- An optional of a plain pointer or slice (`?*T`, `?[*]T`, `?[]T`): `null` is no address, so
 the optional is `Option Zig.Ptr` or `Option Zig.Slice` as in the generated code, `.optNone` or
 `.optSome` of the pointer or slice here. An optional C or `allowzero` pointer, whose payload can
-be address zero, is not. -/
+be address zero, is `plainOpt`. -/
 def ptrOpt (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with
   | some (.optional c) => f.plainPtr c || f.plainSlice c
@@ -279,6 +280,19 @@ def ptrOpt (f : Func) (t : TyId) : Bool :=
 
 /-- An optional with values here: `plainOpt` or `ptrOpt`. -/
 def optTy (f : Func) (t : TyId) : Bool := plainOpt f t || ptrOpt f t
+
+/-- The payload type of an optional. -/
+def optPayloadTy? (f : Func) (t : TyId) : Option TyId :=
+  match f.types[t]? with
+  | some (.optional c) => some c
+  | _ => none
+
+/-- An optional single, many or C pointer: `==` and `!=` compare the addresses, `null` equal only to
+`null` (`Zig.optPtrEqAddr`). -/
+def optPtrTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.optional c) => f.ptrTy c
+  | _ => false
 
 def isErrorUnion (f : Func) (t : TyId) : Bool := f.types[t]? matches some (.errorUnion ..)
 
@@ -400,7 +414,10 @@ def packedStruct? (f : Func) (t : TyId) : Option PackedDict :=
   | _ => none
 
 /-- The byte order of the function's target. -/
-def byteOrder (f : Func) : Zig.ByteOrder := if f.dialect.bigEndian then .big else .little
+def byteOrder (f : Func) : Zig.ByteOrder :=
+  match f.dialect.endian with
+  | .little => .little
+  | .big => .big
 
 /-- An `extern` or `packed` union: no tag, its value is its bytes (`Value.bytes`). Its old AIR's
 `set_union_tag` does nothing. -/
@@ -636,7 +653,7 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .float n, .float fmt _ => floatFmt? n == some fmt
   | .bool, .bool _ => true
   | .void, .void => true
-  | .ptr size _ _, .ptr _ => size == "one" || size == "many"
+  | .ptr size _ _, .ptr _ => size == "one" || size == "many" || size == "c"
   | .ptr size _ _, .slice _ => size == "slice"
   -- An aggregate by its shape (the field types are `valOkIn`'s): the contents of a register
   -- local, which never hold a register's address.
@@ -858,17 +875,24 @@ read decodes them (§Extern and packed unions). The same bytes at every target. 
     | _ => Array.replicate size .undef
   decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
 
+/-- ZigLean's instance of `uN`/`iN` at the function's byte order (generated code for a big-endian
+profile opens `Zig.BigEndian`). -/
+def intEncAt (f : Func) (w : Nat) : Zig.Enc (BitVec w) :=
+  match f.dialect.endian with
+  | .little => Zig.instEncBitVec
+  | .big => Zig.BigEndian.encBitVec
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
-instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
+instance (`intEncAt`). One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
 the dialect does so (`Zig.intEncExt`; `Dialect.intPadding`: LLVM from Zig 0.17.0, the self-hosted
 x86_64 backend), with unspecified padding where it does not, and has no dictionary where the
 backend's rule is unknown (`Check.lean` rejects such an integer in memory; fail closed). -/
 def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
-  if w == 8 * Zig.intSize w then some Zig.instEncBitVec
+  if w == 8 * Zig.intSize w then some (intEncAt f w)
   else match f.dialect.intPadding with
-    | .extended => some (Zig.intEncExt .little s w)
-    | .loose => some Zig.instEncBitVec
+    | .extended => some (Zig.intEncExt (byteOrder f) s w)
+    | .loose => some (intEncAt f w)
     | .unknown => none
 
 /-- `k` at the memory dictionary of `bool` at the function's dialect, the one the generated code uses
@@ -1055,6 +1079,11 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
         some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr fun | .ptr p => some p | _ => none)
       else if f.plainSlice t then
         some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)
+      -- Address zero is the zero bytes, which read back as it.
+      else if f.nullPtr t then
+        some (encVia Zig.nullablePtrEnc .ptr fun | .ptr p => some p | _ => none)
+      else if f.nullSlice t then
+        some (encVia Zig.nullableSliceEnc .slice fun | .slice s => some s | _ => none)
       else none
     | some (.optional c) => optEncOf f t c (encOf f n c)
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
@@ -1092,15 +1121,15 @@ def errTy (f : Func) (t : TyId) : Bool :=
   | some (.errorSet _) | some (.errorUnion ..) => true
   | _ => false
 
-/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, an enum, a
-float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
+/-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
+pointer, an enum, a float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
 through `encOf`. The dictionaries are the little-endian ones with 64-bit pointers; another target
 has none, except for an `extern` or `packed` union, whose bytes are the same at every target
 (`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t
   else if !hasDicts f then none
-  else if (aggCount? f t).isSome || optTy f t || f.plainSlice t || (enumTag? f t).isSome ||
+  else if (aggCount? f t).isSome || optTy f t || f.sliceTy t || f.nullPtr t || (enumTag? f t).isSome ||
       (floatTy? f t).isSome || unionTy f t || errTy f t then
     encOf f.noBody (f.types.size + 1) t
   else none
@@ -1145,7 +1174,7 @@ def sliceFree (f : Func) : Nat → TyId → Bool
   | 0, _ => false
   | n + 1, t =>
     match f.types[t]? with
-    | some (.ptr ..) => !f.plainSlice t
+    | some (.ptr ..) => !f.sliceTy t
     | some (.optional c) => sliceFree f n c
     | some (.errorUnion _ p) => sliceFree f n p
     | some (.array _ c _) => sliceFree f n c
@@ -1206,7 +1235,7 @@ def constAgg (f : Func) : Val → Result Value
   | v@(.float ..) => constVal f v
   | .bool b => pure (.bool b)
   | .void => pure .void
-  | .optNull t => if plainOpt f t then pure .optNone else stuck
+  | .optNull t => if optTy f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constAgg f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
@@ -1255,7 +1284,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
     | some (_, v) => pure v
     | none => stuck
   | v@(.int ..) | v@(.enumTag ..) | v@(.float ..) | v@(.bool _) | v@.void => constVal f v
-  | .optNull t => if plainOpt f t then pure .optNone else stuck
+  | .optNull t => if optTy f t then pure .optNone else stuck
   | .optSome t v => if plainOpt f t then do pure (.optSome (← constVal f v)) else stuck
   | .err t n => if errIn f t n then pure (.errName n) else stuck
   | .errUnionErr t n => if errUnionIn f t n then pure (.errErr n) else stuck
@@ -1263,10 +1292,12 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | v@(.agg ..) => constAgg f.noBody v
   -- A pointer constant into a global (§Globals): byte `off` of the global's block. A global
   -- without a block (`Global.block`) has none.
-  | .ptrConst t g off => match f.plainPtr t, (f.globals[g]?).bind Global.block with
+  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with
     | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)
     | _, _ => stuck
   | v@(.unionVal ..) => constAgg f.noBody v
+  -- Address zero, a value of a C or `allowzero` pointer.
+  | .ptrNull t => if f.nullPtr t then pure (.ptr Zig.Ptr.null) else stuck
   | _ => stuck
 
 /-- An operand's AIR type: an instruction's from the environment, a constant's own. -/
@@ -1617,25 +1648,124 @@ def castOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
     if f.plainPtr c || f.plainSlice c then ((f.layouts[c]?).bind (·.ptrAlign)).map (·, f.plainSlice c)
     else none
 
-/-- `optCast` from the type `s` to the type `t` has a meaning: both are plain pointers or slices
-or their optionals (`castOf?`), of the same kind, the result no more aligned than the operand. -/
+/-- `optCast` from the type `s` to the type `t` has a meaning: `t` is an optional plain pointer or
+slice, or a slice, and `s` one of these or a pointer (`castOf?`), of the same kind and not an
+optional when `t` is a slice, the result no more aligned than the operand. -/
 def optCastOk (f : Func) (t s : TyId) : Bool :=
   match castOf? f s, castOf? f t with
-  | some (al, sl), some (b, tl) => b ≤ al && sl == tl
+  | some (al, sl), some (b, tl) =>
+    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl
   | _, _ => false
 
-/-- The cast of the value `v` of the type `s` to the optional pointer or slice type `t`
-(`*T → ?*U`, `?*T → ?*U`, `[]T → ?[]U`), as the generated code casts (the `bitcast` arm of
-`Air2Lean/Emit.lean`): the operand itself, wrapped when it is no optional. A cast to a stricter
-alignment checks the address (`Zig.checkAlign`), which reads the memory: it is outside here, as
-is one between a pointer and a slice. -/
+/-- The cast of the value `v` of the type `s` to the optional pointer or slice type or the slice
+type `t` (`*T → ?*U`, `?*T → ?*U`, `[]T → ?[]U`, `[:0]T → []const T`), as the generated code casts
+(the `bitcast` arm of `Air2Lean/Emit.lean`): the operand itself, wrapped when only the result is
+an optional. A cast to a stricter alignment checks the address (`Zig.checkAlign`), which reads the
+memory: it is outside here, as is one between a pointer and a slice. -/
 def optCast (f : Func) (t s : TyId) (v : Value) : Result Value :=
   if optCastOk f t s then
     match v with
-    | .ptr _ | .slice _ => pure (.optSome v)
+    | .ptr _ | .slice _ => pure (if ptrOpt f t then .optSome v else v)
     | .optNone | .optSome (.ptr _) | .optSome (.slice _) => pure v
     | _ => stuck
   else stuck
+
+/-! ## Errors: casts and names
+
+A cast between error sets (`@errorCast`, a coercion) keeps the error; to a set that lacks it,
+it is illegal behaviour (`Zig.errorIn`). `@intFromError` and `@errorFromInt` go through the
+compilation's error numbering (`Func.errorTable`, `Zig.intFromErrorIn`, `Zig.errorFromIntIn`);
+without one they have no meaning. -/
+
+/-- Is every error of the declared set `s` one of the set `t`? -/
+def errSubset (f : Func) (s t : TyId) : Bool :=
+  match f.types[s]? with
+  | some (.errorSet (some names)) => names.all (errIn f t)
+  | _ => false
+
+/-- The error unions `s` and `t` have the same declared errors, in one order, and the same payload
+type: one value type under two ids. -/
+def sameErrUnion (f : Func) (s t : TyId) : Bool :=
+  match f.types[s]?, f.types[t]? with
+  | some (.errorUnion es p), some (.errorUnion et q) =>
+    (p == q || f.types[p]? == f.types[q]? && f.layouts[p]? == f.layouts[q]?) &&
+      match f.types[es]?, f.types[et]? with
+      | some (.errorSet (some xs)), some (.errorSet (some ys)) => xs == ys
+      | _, _ => false
+  | _, _ => false
+
+/-- The integer type of an error's code: unsigned, of the compilation's error width. -/
+def errInt? (f : Func) (t : TyId) : Option Nat :=
+  match intTy? f t with
+  | some (false, w) => if w == f.errorSetBits then some w else none
+  | _ => none
+
+/-- The kinds of a cast that involves errors, from the type `s` to the type `t` (`errCast`). -/
+inductive ErrCast where
+  /-- Between two error sets, or two ids of one error union type. -/
+  | set | union
+  /-- `@intFromError` and `@errorFromInt`: the code's width and the numbering. -/
+  | toInt (w : Nat) (table : Array String)
+  | ofInt (w : Nat) (table : Array String)
+
+def errCast? (f : Func) (s t : TyId) : Option ErrCast :=
+  match tyOf f s, tyOf f t with
+  | .errorSet _, .errorSet _ => some .set
+  | .errorSet _, .int .. => match errInt? f t, f.errorTable with
+    | some w, some table => some (.toInt w table)
+    | _, _ => none
+  | .int .., .errorSet _ => match errInt? f s, f.errorTable with
+    | some w, some table => some (.ofInt w table)
+    | _, _ => none
+  | .errorUnion .., .errorUnion .. => if sameErrUnion f s t then some .union else none
+  | _, _ => none
+
+/-- The cast `c` of the value `v` of the type `s` to the type `t`. -/
+def errCast (f : Func) (c : ErrCast) (s t : TyId) (v : Value) : Result Value :=
+  match c, v with
+  | .set, .errName n => if errSubset f s t || errIn f t n then pure v else throw .illegal
+  | .union, .errOk _ | .union, .errErr _ => pure v
+  | .toInt w table, .errName n => do pure (.int false w (← Zig.intFromErrorIn w table n))
+  | .ofInt w table, v => do
+    let n ← Zig.errorFromIntIn table (← v.asInt w)
+    if errIn f t n then pure (.errName n) else throw .illegal
+  | _, _ => stuck
+
+/-- The slice that names `name`, whose bytes are the block `b` (§Globals): the name's length without
+its sentinel. -/
+def nameSlice (b : Nat) (name : String) : Zig.Slice := ⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩
+
+/-- The type `t` holds a name: a plain slice of a 64-bit target, which `Zig.Slice` is. -/
+def nameTy (f : Func) (t : TyId) : Bool := f.plainSlice t && f.dialect.ptrBytes == 8
+
+/-- The name of the field with the tag `x` among `fields`, whose names are the blocks from `first` on.
+A tag without a name (of an enum that is not exhaustive) is illegal behaviour, which with safety the
+AIR checks before (`is_named_enum_value`). -/
+def tagNameIn {w : Nat} : Nat → List (String × Int) → BitVec w → Result Value
+  | _, [], _ => throw .illegal
+  | first, (name, n) :: fields, x =>
+    if litBV w n == x then pure (.slice (nameSlice first name)) else tagNameIn (first + 1) fields x
+
+/-- The name of the error `e` among `errors`, each with its block. An error that no error set of the
+program names (it comes from outside it) has a name that the export does not give: `.unspecified`. -/
+def errorNameIn : List (String × Nat) → String → Result Value
+  | [], _ => throw .unspecified
+  | (name, b) :: errors, e =>
+    if e = name then pure (.slice (nameSlice b name)) else errorNameIn errors e
+
+/-- `@tagName` of the tag `v` of the enum type `s`, from the enum's name blocks. -/
+def tagNameOf (f : Func) (t s : TyId) (v : Value) : Result Value :=
+  match tyOf f s, enumTag? f s with
+  | .enum enum _ _ fields, some (_, w) => match f.nameBlocks.tags.find? (·.1 == enum), nameTy f t with
+    | some (_, first), true => do tagNameIn first fields.toList (← v.asInt w)
+    | _, _ => stuck
+  | _, _ => stuck
+
+/-- `@errorName` of the error `v`, from the program's error name blocks (none: no meaning). -/
+def errorNameOf (f : Func) (t : TyId) (v : Value) : Result Value :=
+  match v, nameTy f t && !f.nameBlocks.errors.isEmpty with
+  | .errName e, true => errorNameIn f.nameBlocks.errors.toList e
+  | _, _ => stuck
 
 /-! ## Vectors
 
@@ -1890,9 +2020,11 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   -- when it is a NaN, `Value.bitsOf`); any other `bitcast` of a value is outside the fragment (a
   -- pointer `bitcast` is `evalMem`'s).
   -- A packed struct and an integer, `bool` or packed struct: its bits (`packedBitCast`). A cast of
-  -- an instruction to an optional pointer or slice (`optCast`), or between an array and the vector
-  -- of its items (`laneCast`).
-  | .bitcast safe a => match packedCast? f ((operandTy env a).getD 0) i.ty with
+  -- an instruction to an optional pointer or slice or a slice (`optCast`), or between an array and
+  -- the vector of its items (`laneCast`). A cast of an error set or error union (`errCast`).
+  | .bitcast safe a => match errCast? f ((operandTy env a).getD 0) i.ty with
+    | some c => do errCast f c ((operandTy env a).getD 0) i.ty (← operand f env a)
+    | none => match packedCast? f ((operandTy env a).getD 0) i.ty with
     | some (d₁, d₂) => do packedBitCast d₁ d₂ (← operand f env a)
     | none => match intTy? f i.ty, enumTag? f i.ty with
       | some (s, w), _ => do pure (.int s w (← (← operand f env a).bitsOf w))
@@ -1902,7 +2034,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
         | none =>
           if a.constTy?.isNone then do
             let v ← operand f env a
-            if ptrOpt f i.ty then optCast f i.ty ((operandTy env a).getD 0) v
+            if ptrOpt f i.ty || f.plainSlice i.ty then optCast f i.ty ((operandTy env a).getD 0) v
             else laneCast f ((operandTy env a).getD 0) i.ty v
           else stuck
   -- `is_named_enum_value`: does the tag have a name?
@@ -1911,6 +2043,10 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
       let v ← operand f env a
       let _ ← v.asInt w
       pure (.bool (v.named fields))
+    | _, _ => stuck
+  -- `cmp_lt(e)_errors_len`: is the code at most the number of the compilation's errors, the last code?
+  | .errorsLenLe a => match errInt? f ((operandTy env a).getD 0), f.errorTable with
+    | some w, some table => do pure (.bool (decide ((← (← operand f env a).asInt w).toNat ≤ table.size)))
     | _, _ => stuck
   -- Aggregates as values: structs (a `packed` one with a dictionary, `packedStruct?`), tuples
   -- and arrays.
@@ -2055,20 +2191,20 @@ def pointee? (f : Func) (t : TyId) : Option TyId :=
   | .ptr _ _ c => some c
   | _ => none
 
-/-- The pointer operand `v`, with the alignment of its (plain) pointer type. -/
+/-- The pointer operand `v`, with the alignment of its type (`Func.ptrTy`). -/
 def ptrOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
-    match f.plainPtr t, ptrAlignOf f t, ← operand f env v with
+    match f.ptrTy t, ptrAlignOf f t, ← operand f env v with
     | true, some a, .ptr p => pure (p, a)
     | _, _, _ => stuck
   | none => stuck
 
-/-- The slice operand `v`, with the alignment of its (plain) slice type. -/
+/-- The slice operand `v`, with the alignment of its type (`Func.sliceTy`). -/
 def sliceOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Slice × Nat) := do
   match operandTy env v with
   | some t =>
-    match f.plainSlice t, ptrAlignOf f t, ← operand f env v with
+    match f.sliceTy t, ptrAlignOf f t, ← operand f env v with
     | true, some a, .slice s => pure (s, a)
     | _, _, _ => stuck
   | none => stuck
@@ -2110,11 +2246,11 @@ theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitA
     split at hp <;> simp_all
   simp only [bitAccess?, h]
 
-/-- The base of a field pointer: a plain pointer or a bit-pointer, with its alignment. -/
+/-- The base of a field pointer: a pointer (`Func.ptrTy`) or a bit-pointer, with its alignment. -/
 def fieldBaseOperand (f : Func) (env : Env) (v : Val) : Result (Zig.Ptr × Nat) := do
   match operandTy env v with
   | some t =>
-    match f.plainPtr t || (bitPtr? f t).isSome, ptrAlignOf f t, ← operand f env v with
+    match f.ptrTy t || (bitPtr? f t).isSome, ptrAlignOf f t, ← operand f env v with
     | true, some a, .ptr p => pure (p, a)
     | _, _, _ => stuck
   | none => stuck
@@ -2145,15 +2281,15 @@ def packedFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Na
       | none => host == (d.bits + 7) / 8 || some host == (layoutOf f c).map (·.1)
     if hostOk && off == bit && bit + fd.bits ≤ 8 * host then some 0 else none
   | none =>
-    if f.plainPtr rt && !f.dialect.bigEndian && bit % 8 == 0 &&
+    if f.ptrTy rt && !f.dialect.bigEndian && bit % 8 == 0 &&
         (layoutOf f ft).map (8 * ·.1) == some fd.bits
     then some (bit / 8) else none
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` of the union that a pointer
-of type `t` points to, both plain pointers: a tagged union's payload (`unionOffsets?`); byte 0 of an
+of type `t` points to, both `Func.ptrTy`: a tagged union's payload (`unionOffsets?`); byte 0 of an
 `extern` union, and of a `packed` one at a little-endian target (every field starts at bit 0). -/
 def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
-  if f.plainPtr t && f.plainPtr rt then
+  if f.ptrTy t && f.ptrTy rt then
     match (pointee? f t).map fun u => (u, tyOf f u) with
     | some (u, .union _ layout tag fields) =>
       if idx < fields.size then
@@ -2166,12 +2302,12 @@ def unionFieldOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat
   else none
 
 /-- The byte offset of a `struct_field_ptr` of type `rt` to field `idx` from a base of type `t`:
-a field of a struct between plain pointers (`Func.fieldOffset?`), of a union
+a field of a struct between pointers (`Func.fieldOffset?`), of a union
 (`unionFieldOffset?`), or of a packed struct (`packedFieldOffset?`). `evalMem` and the coverage
 classifier both decide by it. -/
 def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :=
   match f.fieldOffset? t idx with
-  | some off => if f.plainPtr t && f.plainPtr rt then some off else none
+  | some off => if f.ptrTy t && f.ptrTy rt then some off else none
   | none => (unionFieldOffset? f t idx rt).or (packedFieldOffset? f t idx rt)
 
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
@@ -2211,17 +2347,41 @@ def checkBound (f : Func) (t : TyId) (k : BitVec 64) : MemM Unit :=
     if sentinel then Zig.checkSentinelIndex (BitVec.ofNat 64 n) k else Zig.checkIndex (BitVec.ofNat 64 n) k
   | none => pure ()
 
+/-- The bounds check of an item of a slice of the type `t` and length `len`: an index at or past it
+is illegal behaviour (`Zig.checkIndex`); with a sentinel, the sentinel at `len` is an item too
+(`Zig.checkSentinelIndex`). -/
+def checkSliceIndex (f : Func) (t : TyId) (len k : BitVec 64) : MemM Unit :=
+  if f.sentinelTy t then Zig.checkSentinelIndex len k else Zig.checkIndex len k
+
 /-- `checkBound`, then a lane without a byte of its own (`byteLanes`) has no item pointer or item
 read here: stuck after the bounds check, which comes first as in Zig. -/
 def checkCount (f : Func) (t : TyId) (k : BitVec 64) : MemM Unit :=
   if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck
 
+/-- The pointer to item `k` after a pointer of the type `t` (`sub`: before it), for items of `size`
+bytes. The offset of a C pointer is signed (`Zig.Ptr.elemSigned`). -/
+def itemPtr (f : Func) (t : TyId) (sub : Bool) (size : Nat) (k : BitVec 64) : Zig.Ptr → Zig.Ptr :=
+  if cPtrTy f.types t then if sub then (·.elemSubSigned size k) else (·.elemSigned size k)
+  else if sub then (·.elemSub size k) else (·.elem size k)
+
+/-- The pointer of the type `rt` that `project` makes from the pointer `q` of the type `t` (or into
+the slice `q` of that type): pointer formation (`Zig.ptrProject`, MM-3). From a nullable pointer to a
+type without address zero (Zig ≤0.15's `struct_field_ptr`), address zero is illegal behaviour at
+every offset (`Zig.ptrProjectNonnull`). -/
+def projectTo (f : Func) (t rt : TyId) (q : Zig.Ptr) (project : Zig.Ptr → Zig.Ptr) : MemM Zig.Ptr :=
+  if f.nullable t && !f.nullable rt then Zig.ptrProjectNonnull q project else Zig.ptrProject q project
+
+/-- The pointer `q` of the type `t`, with the type `rt` and its address unchanged: from a nullable
+pointer to one that is not, address zero is illegal behaviour (`Zig.ptrRequireNonNull`). -/
+def sameAddr (f : Func) (t rt : TyId) (q : Zig.Ptr) : MemM Zig.Ptr :=
+  if f.nullable t && !f.nullable rt then Zig.ptrRequireNonNull q else pure q
+
 def itemBase (f : Func) (env : Env) (v : Val) (k : BitVec 64) : MemM Zig.Ptr :=
   match operandTy env v with
   | some t =>
-    if f.plainSlice t then do
+    if f.sliceTy t then do
       let (s, _) ← StateT.lift (sliceOperand f env v)
-      Zig.checkIndex s.len k
+      checkSliceIndex f t s.len k
       pure s.ptr
     else do
       let (q, _) ← StateT.lift (ptrOperand f env v)
@@ -2278,9 +2438,12 @@ global without an initial value in the export, an initial value without a memory
 with a part that is `undefined`, a NaN (the emitter writes its exact bits, which `encOf` leaves
 undefined) or a union, at a target without the dictionaries (`encFor`), and unnamed
 constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
-Then no global has a block, and a pointer constant has no value (`globalReason`). The emitter's
-blocks after the globals (the names of `@tagName` and `@errorName`) are not here: the interpreter
-has no arm that reads them, and they come after every block the interpreter has. -/
+Then no global has a block, and a pointer constant has no value (`globalReason`).
+
+After the globals come the names that `@tagName` and `@errorName` give (`tagNameOf`,
+`errorNameOf`): a read-only block per name, its bytes and a 0. Which names there are and their
+order is the program's table too (`assignNameBlocks`); `Func.nameBlocks` gives the blocks to the
+interpreter. -/
 
 mutual
 
@@ -2289,7 +2452,7 @@ mutual
 optionals and aggregates at any depth. `none`: no value here (see §Globals). -/
 def initVal (f : Func) (blockOf : Nat → Option Nat) : Val → Option Value
   | .ptrConst t g off =>
-    if f.plainPtr t then (blockOf g).map fun b => Value.ptr ⟨some b, Int.ofNat off⟩ else none
+    if f.ptrTy t then (blockOf g).map fun b => Value.ptr ⟨some b, Int.ofNat off⟩ else none
   | .sliceConst t p n =>
     if f.plainSlice t then
       match initVal f blockOf p, n with
@@ -2341,8 +2504,8 @@ def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (A
         let w ← initVal f.noBody blockOf v
         if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none
 
-/-- The program `p` with the block of each of its globals (`Global.block`), and the blocks of its
-memory at program start in order: bytes, alignment and kind, the list that `Zig.Mem.ofGlobals`
+/-- The program `p` with the block of each of its globals (`Global.block`) and names
+(`Func.nameBlocks`), and the blocks of its memory at program start in order: bytes, alignment and kind, the list that `Zig.Mem.ofGlobals`
 takes (block `k` is at the address that the placement gives it, as in the emitter's `mem0`).
 The blocks are the program's block table (`assignGlobalBlocks`); an unnamed constant shares the
 block of an earlier one with the same bytes and alignment. An error says why there is no such
@@ -2366,9 +2529,21 @@ def withGlobals (p : Program) :
     let some bytes := bytes
       | throw s!"the initial value of `{label}` has no memory encoding in the interpreter (stage 4)"
     pure (bytes, gb.aligns[id]!, if g.name.isSome && !g.isConst then .global else .constGlobal)
+  let (nameBlocks, names) := assignNameBlocks p.funcs gb.defs.size
   let funcs := p.funcs.zipIdx.map fun (f, k) =>
-    { f with globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
-  pure ({ p with funcs }, blocks)
+    { f with nameBlocks, globals := f.globals.mapIdx fun j g => { g with block := blockOf gb.ids[k]!.2 j } }
+  pure ({ p with funcs }, blocks ++ names.toList.map fun n =>
+    (n.toUTF8.data.map (Zig.Byte.int ·.toBitVec) |>.push (.int 0), 1, .constGlobal))
+
+/-- The program `p` with only the name blocks of `withGlobals p` (none if it has no blocks): a
+certificate's program. A pointer constant has no value in it. -/
+def withNames (p : Program) : Program :=
+  match withGlobals p with
+  | .ok (q, _) => match q.funcs[0]? with
+    | some f => { p with funcs := p.funcs.map ({ · with nameBlocks := f.nameBlocks }) }
+    | none => p
+  | .error _ => p
+
 /-- Load an aggregate, optional or slice of the type `t` through its dictionary. -/
 def loadEnc (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match encFor f t with
@@ -2416,7 +2591,10 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     match ← StateT.lift (operand f env v) with
     | .int s _ x => storeInt f s x p align
     | .bool b => withBoolEnc f fun e => @Zig.store Bool e align p b
-    | .ptr q => Zig.store align p q
+    -- A nullable pointer has a dictionary of its own (`Zig.nullablePtrEnc`).
+    | .ptr q =>
+      if (operandTy env v).any f.nullPtr then storeEnc f (operandTy env v) p align (.ptr q)
+        else Zig.store align p q
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
 
@@ -2439,7 +2617,8 @@ that is no pointer has a flag byte after it (`Zig.optIsSome`, `Zig.optSetSome`, 
 the payload's memory dictionary); an optional plain pointer or slice (`ptrOpt`) is null when its
 item pointer is, so it is loaded whole (`loadEnc`), and the store of its payload makes it
 non-null; an optional error set is null when its error code is 0 (`Zig.optionalErrorIsSomeW`), and
-the store of its payload makes it non-null too. An optional C or `allowzero` pointer is outside. -/
+the store of its payload makes it non-null too. An optional C or `allowzero` pointer has the flag
+byte. -/
 
 /-- The memory dictionary of the payload of the optional type `o` with a flag byte, when `o` has one
 (`encFor`); an optional error set has no flag byte (`optErrIn?`). -/
@@ -2472,14 +2651,15 @@ def optIsSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (a : Nat) : MemM Bool :=
 
 /-- `optional_payload_ptr_set`: the flag byte of the optional of type `o` at `q` is set (an
 optional pointer, slice or error set has none: the store of the payload makes it non-null); the
-payload pointer is `q`. -/
-def optSetSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) : MemM Zig.Ptr :=
-  if (optErrIn? f o).isSome then pure q
+payload pointer is `q`, with the result's type `same` (`sameAddr`; the write of a flag byte checks the
+address itself). -/
+def optSetSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (same : MemM Zig.Ptr) : MemM Zig.Ptr :=
+  if (optErrIn? f o).isSome then same
   else if plainOpt f o then
     match payloadEnc? f o with
     | some e => @Zig.optSetSome Value e q
     | none => StateT.lift stuck
-  else if ptrOpt f o then pure q
+  else if ptrOpt f o then same
   else StateT.lift stuck
 
 /-! ## Error unions in memory
@@ -2515,12 +2695,13 @@ def errCodeAt (f : Func) (u : TyId) (q : Zig.Ptr) (a : Nat) : MemM Value :=
   | some (b, none, e) => do pure (.errName (← @Zig.errCodeAtW b Value e a q))
   | none => StateT.lift stuck
 
-/-- `unwrap_errunion_payload_ptr`: the address of the payload of the error union of type `u` at `q`;
+/-- `unwrap_errunion_payload_ptr` of a pointer of the type `t`, with the result type `rt`: the address
+of the payload of the error union of type `u` at `q`;
 with `set` (`errunion_payload_ptr_set`) the error code is set to 0 first. -/
-def errPayloadAt (f : Func) (u : TyId) (set : Bool) (q : Zig.Ptr) (a : Nat) : MemM Zig.Ptr :=
+def errPayloadAt (f : Func) (t rt u : TyId) (set : Bool) (q : Zig.Ptr) (a : Nat) : MemM Zig.Ptr :=
   match errUnionAt? f u with
   | some (b, _, e) =>
-    if set then @Zig.errSetOkW b Value e a q else Zig.ptrProject q (@Zig.errPayloadPtrW b Value e)
+    if set then @Zig.errSetOkW b Value e a q else projectTo f t rt q (@Zig.errPayloadPtrW b Value e)
   | none => StateT.lift stuck
 
 /-- `try_ptr`'s test of the error union of type `u` at `q`: its error, or the address of its
@@ -2567,12 +2748,75 @@ def ptrOfAddr (align n : Nat) : MemM Value := do
   Zig.checkAddr align true n
   pure (.ptr (← Zig.ptrFromAddr n))
 
+/-- `@ptrFromInt` to a nullable pointer: address zero is a value, without provenance
+(`Zig.ptrFromAddrNullable`). -/
+def nullPtrOfAddr (align n : Nat) : MemM Value := do
+  Zig.checkAddr align false n
+  pure (.ptr (← Zig.ptrFromAddrNullable n))
+
 /-- A cast of the pointer `q` of alignment `a` to a pointer type of alignment `b`: to a stricter
 alignment (`@alignCast`) a misaligned address is illegal behaviour that only Sema's check catches
 (`Zig.checkAlign`); otherwise the pointer is unchanged. -/
 def alignTo (a b : Nat) (q : Zig.Ptr) : MemM Value := do
   if a < b then Zig.checkAlign b q
   pure (.ptr q)
+
+/-- The pointer or `?*T` operand `v` of a cast, as the generated code's `Option Zig.Ptr`, with its
+alignment: a pointer (`Func.ptrTy`) is `some`. -/
+def optPtrOperand (f : Func) (env : Env) (v : Val) : Result (Option Zig.Ptr × Nat) := do
+  match operandTy env v with
+  | some t =>
+    if f.ptrTy t then do
+      let (p, a) ← ptrOperand f env v
+      pure (some p, a)
+    else match f.types[t]? with
+      | some (.optional c) => match f.ptrTy c, ptrAlignOf f c, ← operand f env v with
+        | true, some a, .optSome (.ptr p) => pure (some p, a)
+        | true, some a, .optNone => pure (none, a)
+        | _, _, _ => stuck
+      | _ => stuck
+  | none => stuck
+
+/-- The casts with a nullable pointer on one side, from the type `s` to the type `t`
+(`nullCast`). -/
+inductive NullCast where
+  /-- From a pointer or `?*T` to a nullable pointer: `null` is address zero. -/
+  | toNull
+  /-- To a plain pointer: address zero is illegal behaviour. -/
+  | toPlain
+  /-- To a `?*T`: address zero is `null`. -/
+  | toOpt
+
+/-- The kind of the cast from the type `s` to the type `t`, when a nullable pointer is on one side
+and the other is a pointer or a `?*T` (`ptrOpt`), with the alignment of `t`. -/
+def nullCast? (f : Func) (s t : TyId) : Option (NullCast × Nat) :=
+  let opt (t : TyId) : Bool := ptrOpt f t && optPtrTy f t
+  if f.nullPtr t then
+    if f.ptrTy s || opt s then (ptrAlignOf f t).map (NullCast.toNull, ·) else none
+  else if f.nullPtr s then
+    if f.plainPtr t then (ptrAlignOf f t).map (NullCast.toPlain, ·)
+    else if opt t then ((optPayloadTy? f t).bind (ptrAlignOf f)).map (NullCast.toOpt, ·)
+    else none
+  else none
+
+/-- An optional as a value (the encoding of a generated `Option α`). -/
+def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
+  | some a => .optSome (g a)
+  | none => .optNone
+
+/-- The conversion of the cast `c` of `q`. -/
+def nullConv (c : NullCast) (q : Option Zig.Ptr) : MemM Value :=
+  match c, q with
+  | .toNull, q => pure (.ptr (Zig.ptrOfOptional q))
+  | .toPlain, some q => do pure (.ptr (← Zig.ptrRequireNonNull q))
+  | .toOpt, some q => do pure (.ofOpt .ptr (← Zig.ptrToOptional q))
+  | _, none => StateT.lift stuck
+
+/-- The cast `c` of `q` of alignment `a` to a type of alignment `b`, which checks the address of a
+pointer (not of `null`) where `b` is stricter, before the conversion. -/
+def nullCast (c : NullCast) (a b : Nat) (q : Option Zig.Ptr) : MemM Value := do
+  if a < b then q.forM (Zig.checkAlign b)
+  nullConv c q
 
 /-! ## Bulk memory, slicing and parent pointers
 
@@ -2588,14 +2832,14 @@ source's length (`copyLenMismatch`), which the operand no longer has. The genera
 both itself (`Zig.checkSliceEnd`, the source slice's length), so it is illegal behaviour there where an
 unchecked AIR slicing past the end is not yet: a run of a safe build never reaches either. -/
 
-/-- The item type of a slice, a pointer to an array or a many-item pointer type `t`. A slice and an
-array pointer have an item count (`countedTy`), a many-item pointer has none. -/
+/-- The item type of a slice, a pointer to an array or a many-item or C pointer type `t`. A slice and
+an array pointer have an item count (`countedTy`), the others have none. -/
 def itemsTy? (f : Func) (t : TyId) : Option TyId :=
-  if f.plainSlice t then pointee? f t
-  else if f.plainPtr t then
+  if f.sliceTy t then pointee? f t
+  else if f.ptrTy t then
     match tyOf f t with
     | .ptr size _ c =>
-      if size == "many" then some c
+      if size == "many" || size == "c" then some c
       else match tyOf f c with
         | .array _ item _ => some item
         | _ => none
@@ -2603,7 +2847,7 @@ def itemsTy? (f : Func) (t : TyId) : Option TyId :=
   else none
 
 /-- The operand type `t` of `itemsTy?` has an item count: a slice, or a pointer to an array. -/
-def countedTy (f : Func) (t : TyId) : Bool := f.plainSlice t || (countOf? f t).isSome
+def countedTy (f : Func) (t : TyId) : Bool := f.sliceTy t || (countOf? f t).isSome
 
 /-- The items of the operand `v` (`itemsTy?`): the item pointer, the item count (the slice's
 length, the array's length without its sentinel; a many-item pointer has none), the alignment of
@@ -2614,7 +2858,7 @@ def itemsOperand (f : Func) (env : Env) (v : Val) :
   | some t =>
     match itemsTy? f t with
     | some c =>
-      if f.plainSlice t then do
+      if f.sliceTy t then do
         let (s, a) ← sliceOperand f env v
         pure (s.ptr, some s.len, a, c)
       else do
@@ -2661,7 +2905,7 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalLanes`), `load`, `store`, `struct_field_ptr`, the
 pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer comparisons, bulk
-memory, slicing and parent pointers. -/
+memory, slicing, parent pointers and names. -/
 def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   match i.op with
   -- Through a bit-pointer: the field's bits of the host (`Zig.loadBits`).
@@ -2693,10 +2937,11 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | none => StateT.lift stuck
   | .optPayloadPtr set p => do
     let (q, _) ← StateT.lift (ptrOperand f env p)
-    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    match (operandTy env p).bind (pointee? f), f.ptrTy i.ty with
     | some o, true =>
-      if set then do pure (.ptr (← optSetSomeAt f o q))
-      else if optTy f o then pure (.ptr q) else StateT.lift stuck
+      let same := sameAddr f ((operandTy env p).getD 0) i.ty q
+      if set then do pure (.ptr (← optSetSomeAt f o q same))
+      else if optTy f o then do pure (.ptr (← same)) else StateT.lift stuck
     | _, _ => StateT.lift stuck
   -- Error unions in memory (§Error unions in memory).
   | .isErrPtr isErr p => do
@@ -2713,13 +2958,13 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | none => StateT.lift stuck
   | .errPayloadPtr set p => do
     let (q, a) ← StateT.lift (ptrOperand f env p)
-    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
-    | some u, true => do pure (.ptr (← errPayloadAt f u set q a))
+    match (operandTy env p).bind (pointee? f), f.ptrTy i.ty with
+    | some u, true => do pure (.ptr (← errPayloadAt f ((operandTy env p).getD 0) i.ty u set q a))
     | _, _ => StateT.lift stuck
   -- The test of a `try_ptr` (`tryPayloadAt`); `execInst` runs the branch that it selects.
   | .tryPtr p _ => do
     let (q, a) ← StateT.lift (ptrOperand f env p)
-    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    match (operandTy env p).bind (pointee? f), f.ptrTy i.ty with
     | some u, true => tryPayloadAt f u q a
     | _, _ => StateT.lift stuck
   -- A field of a struct at its offset, or of a packed struct (`packedFieldOffset?`), from a plain
@@ -2727,7 +2972,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .fieldPtr base idx => do
     let (q, _) ← StateT.lift (fieldBaseOperand f env base)
     match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
-    | some off => do pure (.ptr (← Zig.ptrProject q (·.add off)))
+    | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))
     | none => StateT.lift stuck
   -- `set_union_tag`: the tag of the tagged union at `p`, at its offset (`unionOffsets?`), the
   -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). Old AIR's vestigial write to an `extern` or
@@ -2742,48 +2987,56 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         | _, _ => StateT.lift stuck
       | _, _ => if untaggedUnion f u then pure .void else StateT.lift stuck
     | none => StateT.lift stuck
-  -- To a plain pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
+  -- To a pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
   -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
   -- (`Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a pointer
   -- constant): it is stuck, as a pointer cast of an integer is.
   | .bitcast _ a =>
-    if f.plainPtr i.ty then
+    match (operandTy env a).bind (nullCast? f · i.ty) with
+    -- A cast with a nullable pointer on one side (`nullCast`).
+    | some (c, b) => do
+      let (q, al) ← StateT.lift (optPtrOperand f env a)
+      nullCast c al b q
+    | none =>
+    if f.ptrTy i.ty then
       match ptrAlignOf f i.ty with
       | none => StateT.lift stuck
       | some b =>
         -- A `usize` that no constant gives (a typed constant has `constTy?`): an instruction.
         match a.constTy?, (operandTy env a).bind (usizeOf? f) with
         | none, some w => do
-          ptrOfAddr b (← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)).toNat
+          let n ← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)
+          if f.nullPtr i.ty then nullPtrOfAddr b n.toNat else ptrOfAddr b n.toNat
         | _, _ => do
           let (q, al) ← StateT.lift (ptrOperand f env a)
           alignTo al b q
     else
-      -- `@intFromPtr` of a plain pointer.
+      -- `@intFromPtr` of a pointer.
       match operandTy env a with
       | some t =>
-        if f.plainPtr t then
+        if f.ptrTy t then
           match usizeOf? f i.ty with
           | some w => do addrOf (← StateT.lift (ptrOperand f env a)).1 w
           | none => StateT.lift (evalPure f env i)
         else StateT.lift (evalPure f env i)
       | none => StateT.lift (evalPure f env i)
-  -- Pointer arithmetic is `getelementptr inbounds` (`Zig.ptrProject`, MM-3) by items of the
-  -- result's pointee.
+  -- Pointer arithmetic is `getelementptr inbounds` (`projectTo`) by items of the result's
+  -- pointee.
   | .ptrAdd sub p n => do
     let (q, _) ← StateT.lift (ptrOperand f env p)
     let k ← StateT.lift (indexOperand f env n)
-    match (pointee? f i.ty).bind (layoutOf f), f.plainPtr i.ty with
-    | some (size, _), true =>
-      do pure (.ptr (← Zig.ptrProject q (if sub then (·.elemSub size k) else (·.elem size k))))
+    let t := (operandTy env p).getD 0
+    match (pointee? f i.ty).bind (layoutOf f), f.ptrTy i.ty with
+    | some (size, _), true => do pure (.ptr (← projectTo f t i.ty q (itemPtr f t sub size k)))
     | _, _ => StateT.lift stuck
   -- `slice_elem_ptr`: an index at or past the length is illegal behaviour, as for
   -- `slice_elem_val` (Sema's bounds check is a separate instruction).
   | .elemPtr p idx => do
     let k ← StateT.lift (indexOperand f env idx)
     let base ← itemBase f env p k
-    match (pointee? f i.ty).bind (layoutOf f), f.plainPtr i.ty with
-    | some (size, _), true => do pure (.ptr (← Zig.ptrProject base (·.elem size k)))
+    let t := (operandTy env p).getD 0
+    match (pointee? f i.ty).bind (layoutOf f), f.ptrTy i.ty with
+    | some (size, _), true => do pure (.ptr (← projectTo f t i.ty base (itemPtr f t false size k)))
     | _, _ => StateT.lift stuck
   -- An item load reads the item pointer, without a projection of its own.
   | .ptrElemVal p idx => do
@@ -2792,15 +3045,15 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     match itemLayout f i.ty a with
     | some (size, align) => do
       checkCount f ((operandTy env p).getD 0) k
-      loadAs f i.ty (q.elem size k) align
+      loadAs f i.ty (itemPtr f ((operandTy env p).getD 0) false size k q) align
     | none => StateT.lift stuck
-  -- An index at or past the length is illegal behaviour (`Zig.checkIndex`).
+  -- An index past the items is illegal behaviour (`checkSliceIndex`).
   | .sliceElemVal sv idx => do
     let (s, a) ← StateT.lift (sliceOperand f env sv)
     let k ← StateT.lift (indexOperand f env idx)
     match itemLayout f i.ty a with
     | some (size, align) => do
-      Zig.checkIndex s.len k
+      checkSliceIndex f ((operandTy env sv).getD 0) s.len k
       loadAs f i.ty (s.ptr.elem size k) align
     | none => StateT.lift stuck
   -- `Zig.Slice` is the 64-bit slice: a `slice_len` of another `usize` is outside the fragment.
@@ -2809,7 +3062,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       pure (.int false 64 (← StateT.lift (sliceOperand f env sv)).1.len)
     else StateT.lift stuck
   | .slicePtr sv =>
-    if f.plainPtr i.ty then do pure (.ptr (← StateT.lift (sliceOperand f env sv)).1.ptr)
+    if f.ptrTy i.ty && (!(operandTy env sv).any f.nullable || f.nullable i.ty) then do
+      pure (.ptr (← StateT.lift (sliceOperand f env sv)).1.ptr)
     else StateT.lift stuck
   -- Bulk memory, slicing and parent pointers (§Bulk memory, slicing and parent pointers).
   | .memset dst v => do
@@ -2830,32 +3084,65 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | _, _ => StateT.lift stuck
   | .fieldParentPtr fp idx => do
     let (q, _) ← StateT.lift (ptrOperand f env fp)
-    match f.fieldOffset? i.ty idx, pointee? f i.ty, f.plainPtr i.ty with
+    match f.fieldOffset? i.ty idx, pointee? f i.ty, f.ptrTy i.ty with
     | some off, some c, true => do
-      let r ← Zig.ptrProject q (·.add (-(off : Int)))
+      let r ← projectTo f ((operandTy env fp).getD 0) i.ty q (·.add (-(off : Int)))
       checkParentOf f c r
       pure (.ptr r)
     | _, _, _ => StateT.lift stuck
   -- A slice in memory: its item pointer at offset 0, its length after it (`Zig.Enc Slice`).
   | .sliceFieldPtr len p => do
     let (q, _) ← StateT.lift (ptrOperand f env p)
-    match (operandTy env p).bind (pointee? f), f.plainPtr i.ty with
+    match (operandTy env p).bind (pointee? f), f.ptrTy i.ty with
     | some s, true =>
-      if f.plainSlice s then do
-        pure (.ptr (← Zig.ptrProject q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
+      if f.sliceTy s then do
+        pure (.ptr (← projectTo f ((operandTy env p).getD 0) i.ty q (·.add (if len then (f.dialect.ptrBytes : Int) else 0))))
       else StateT.lift stuck
     | _, _ => StateT.lift stuck
   | .slice p len => do
     let (q, _) ← StateT.lift (ptrOperand f env p)
     let n ← StateT.lift (indexOperand f env len)
-    if f.plainSlice i.ty then pure (.slice ⟨q, n⟩) else StateT.lift stuck
+    if f.sliceTy i.ty then
+      -- A slice without address zero, of a nullable pointer.
+      if (operandTy env p).any f.nullable && !f.nullable i.ty then do
+        let _ ← Zig.ptrNonnull q
+        pure (.slice ⟨q, n⟩)
+      else pure (.slice ⟨q, n⟩)
+    else StateT.lift stuck
   -- The items of an array (or vector) pointer, without a sentinel.
   | .arrayToSlice p => do
     let (q, _) ← StateT.lift (ptrOperand f env p)
-    match (operandTy env p).bind (countOf? f), f.plainSlice i.ty with
-    | some (n, _), true => pure (.slice ⟨q, BitVec.ofNat 64 n⟩)
+    match (operandTy env p).bind (countOf? f), f.sliceTy i.ty with
+    | some (n, _), true => do
+      let q ← sameAddr f ((operandTy env p).getD 0) i.ty q
+      pure (.slice ⟨q, BitVec.ofNat 64 n⟩)
     | _, _ => StateT.lift stuck
-  | .cmp op a b => do
+  -- A name is a slice of its block (§Globals).
+  | .tagName a => StateT.lift do tagNameOf f i.ty ((operandTy env a).getD 0) (← operand f env a)
+  | .errorName a => StateT.lift do errorNameOf f i.ty (← operand f env a)
+  -- The null tests and the unwrap of a C or `allowzero` pointer: its address (`Zig.ptrIsNull`).
+  | .isNull a =>
+    if (operandTy env a).any f.nullPtr then do
+      pure (.bool (← Zig.ptrIsNull (← StateT.lift (ptrOperand f env a)).1))
+    else StateT.lift (evalLanes f env i)
+  | .isNonNull a =>
+    if (operandTy env a).any f.nullPtr then do
+      pure (.bool (!(← Zig.ptrIsNull (← StateT.lift (ptrOperand f env a)).1)))
+    else StateT.lift (evalLanes f env i)
+  | .optPayload a =>
+    if (operandTy env a).any f.nullPtr then do
+      pure (.ptr (← Zig.ptrRequireNonNull (← StateT.lift (ptrOperand f env a)).1))
+    else StateT.lift (evalLanes f env i)
+  | .cmp op a b =>
+    -- Optional pointers: `null` is equal only to `null` (`Zig.optPtrEqAddr`).
+    if (operandTy env a).any (optPtrTy f) then do
+      let (p, _) ← StateT.lift (optPtrOperand f env a)
+      let (q, _) ← StateT.lift (optPtrOperand f env b)
+      match op with
+      | .eq => do pure (.bool (← Zig.optPtrEqAddr p q))
+      | .ne => do pure (.bool (!(← Zig.optPtrEqAddr p q)))
+      | _ => StateT.lift stuck
+    else do
     match ← StateT.lift (operand f env a) with
     | .ptr _ => do
       let (p, _) ← StateT.lift (ptrOperand f env a)
@@ -2905,6 +3192,7 @@ def regUse (a : InstId) : Op → Bool
   | .neg x | .abs x | .sqrt x | .floatRound _ x | .floatConv x | .floatFromInt x
   | .intFromFloat _ x => clearOf a x
   | .splat x | .reduce _ x | .arrayToVector x => clearOf a x
+  | .tagName x | .errorName x | .errorsLenLe x => clearOf a x
   | .select p x y => clearOf a p && clearOf a x && clearOf a y
   | .shuffle x y mask => clearOf a x && y.all (clearOf a) && (mask.toList.flatMap laneVals).all (clearOf a)
   | .call c args => clearOf a c && args.toList.all (clearOf a ·)
@@ -3185,9 +3473,7 @@ def outside? : Op → Option String
   | .withOverflow .. | .shlWithOverflow .. =>
     some "overflow builtins return a tuple, an aggregate (stage 4)"
   -- Enums and unions (stage 4).
-  | .tagName .. => some "enum and union tag names (stage 4)"
-  | .errorName .. => some "error names need the compilation's error numbering (stage 4)"
-  | .errorsLenLe .. => some "error codes need the compilation's error numbering (stage 4)"
+  | .tagName .. | .errorName .. | .errorsLenLe .. => none
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
   -- Concurrency (stage 6, `Zig.ConcM`).
   | .atomicLoad .. | .atomicStore .. | .atomicRmw .. | .cmpxchg .. => some "atomics (stage 6)"
@@ -3217,17 +3503,16 @@ def kindReason (f : Func) : Nat → TyId → Option String
     match f.types[t]? with
     | none => some "a type id outside the type table"
     | some (.int ..) | some .bool | some .void | some .noreturn | some (.errorSet _) => none
-    | some (.ptr size ..) =>
+    | some (.ptr ..) =>
       -- A lane pointer first: one whose `host_size` the normalizer cleared (strided lanes) looks
       -- plain, but its value is the vector's address (`Layout.laneStridePtr`).
       if f.layouts[t]?.any (·.isLanePtr) then some "pointers to a lane of a vector (stage 5)"
-      else if f.plainPtr t || f.plainSlice t || (bitAccess? f t).isSome then none
-      else if size == "c" then some "C pointers (not staged)"
-      else some "volatile, allowzero, bit-packed or sentinel-terminated pointers (not staged)"
+      else if f.ptrTy t || f.sliceTy t || (bitAccess? f t).isSome then none
+      else some "volatile or bit-packed pointers (not staged)"
     | some (.optional c) =>
-      if ptrOpt f t then none
+      if ptrOpt f t || f.nullable c then none
       else if f.types[c]? matches some (.ptr ..) then
-        some "optionals of C, allowzero, volatile, bit-packed or sentinel-terminated pointers (not staged)"
+        some "optionals of volatile or bit-packed pointers (not staged)"
       else kindReason f n c
     | some (.errorUnion _ p) => kindReason f n p
     | some (.float n) =>
@@ -3293,8 +3578,7 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   | .unionVal _ _ v => constReason false true v
   | .agg _ ⟨elems⟩ => constReasons elems
   -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
-  | .ptrConst .. => if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
-  | .ptrNull _ => some "null pointer constants (stage 4)"
+  | .ptrConst .. | .ptrNull _ => if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
   | .ptrOther .. => some "comptime pointers (not staged)"
   | .ptrInt .. => some "pointers from integers (not staged)"
   | .sliceConst .. => some "slice constants (stage 4)"
@@ -3306,16 +3590,19 @@ def constReasons : List Val → Option String
 
 end
 
-/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes a plain
-pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
+/-- Why a pointer constant of a type outside `Func.ptrTy` has no value. -/
+def pointerTypeReason : String := "pointer constants of a type that is no pointer of the interpreter (not staged)"
+
+/-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes address
+zero of a nullable pointer, and a pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
 a program whose initial memory it can build). -/
 def globalReason (f : Func) : Val → Option String
   | .ptrConst t g _ =>
     if ((f.globals[g]?).bind Global.block).isNone then
       some ("pointers to a global without a block in the interpreter's initial memory: the program " ++
         "has an `extern` or `threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)")
-    else if !f.plainPtr t then some "pointer constants of a type that is no plain pointer (not staged)"
-    else none
+    else if !f.ptrTy t then some pointerTypeReason else none
+  | .ptrNull t => if !f.nullPtr t then some pointerTypeReason else none
   | _ => none
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
@@ -3333,6 +3620,7 @@ def opVals : Op → List Val
   | .isNullPtr _ a | .optPayloadPtr _ a => [a]
   | .isErrPtr _ a | .errPayloadPtr _ a | .errCodePtr a | .tryPtr a _ => [a]
   | .unionTag a | .unionInit _ a => [a]
+  | .tagName a | .errorName a | .errorsLenLe a => [a]
   | .setUnionTag p tag => [p, tag]
   -- Vectors, and the lane-wise operations that only `evalLanes` reads (each lane is stuck).
   | .splat a | .reduce _ a | .arrayToVector a | .countBits _ a | .permuteBits _ a | .libm _ a => [a]
@@ -3409,6 +3697,11 @@ def rawFieldReason : String :=
   "a field of an `extern` union of a type without a memory encoding, or at a big-endian or " ++
     "32-bit target (not staged)"
 
+/-- Why `@tagName` or `@errorName` has no name block (`Func.nameBlocks`). -/
+def nameReason : String :=
+  "a name without a block in the interpreter's initial memory: the program has an `extern` or " ++
+    "`threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)"
+
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
 switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
@@ -3439,13 +3732,16 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   -- An optional error set has the error's code and no flag byte (`optErrIn?`).
   let flagged (o : TyId) : Bool := (plainOpt f o && (payloadEnc? f o).isSome) || (optErrIn? f o).isSome
   let optInMem (p : Val) (ok : TyId → Bool) : List String :=
-    operand p (fun t => f.plainPtr t && (pointee? f t).any ok)
+    operand p (fun t => f.ptrTy t && (pointee? f t).any ok)
       "optionals in memory of a payload without a memory encoding (stage 4)"
-  -- Error unions in memory (`errUnionAt?`); `res`: the result is a plain pointer.
+  -- Error unions in memory (`errUnionAt?`); `res`: the result is a pointer.
   let errInMem (p : Val) (res : Bool) : List String :=
-    operand p (fun t => f.plainPtr t && (pointee? f t).any (fun u => (errUnionAt? f u).isSome) &&
-        (!res || f.plainPtr i.ty))
+    operand p (fun t => f.ptrTy t && (pointee? f t).any (fun u => (errUnionAt? f u).isSome) &&
+        (!res || f.ptrTy i.ty))
       "error unions in memory of a payload without a memory encoding (stage 4)"
+  let names (rs : List String) : List String :=
+    if f.plainSlice i.ty && f.dialect.ptrBytes == 8 then rs
+    else ["names at a target without 64-bit pointers (not staged)"]
   match i.op with
   -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
   | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
@@ -3462,8 +3758,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .sliceElemVal .. => mem (some i.ty)
   -- A vector's comparison is its lanes' (`lane`), each an integer or `bool` (`vecLane`).
   | .cmp op a _ => operand a (fun t => sameShape t && (isTag (lane t) || isFloat (lane t) ||
-      f.types[lane t]? matches some .bool || f.plainPtr (lane t) ||
-      ((op == .eq || op == .ne) && (packedVal? f (lane t)).isSome)))
+      f.types[lane t]? matches some .bool || f.ptrTy (lane t) ||
+      ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t)))))
       "comparisons of slices, optionals and errors (stage 4)"
   | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
       ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
@@ -3475,13 +3771,15 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
       -- `optCast` and `laneCast`: of an instruction (`evalPure`'s `bitcast` arm); `optCast` to an
       -- alignment that is no stricter, of the same kind.
       operand a (fun t => (isTag t && isTag i.ty) || (isFloat t && isInt i.ty) || (isInt t && isFloat i.ty) ||
-          (packedCast? f t i.ty).isSome ||
-          ((f.plainPtr t || usize t) && f.plainPtr i.ty) || (f.plainPtr t && usize i.ty) ||
-          (ptrOpt f i.ty && a matches .inst _ && optCastOk f i.ty t) ||
+          (packedCast? f t i.ty).isSome || (errCast? f t i.ty).isSome ||
+          (nullCast? f t i.ty).isSome ||
+          ((f.ptrTy t || usize t) && f.ptrTy i.ty) || (f.ptrTy t && usize i.ty) ||
+          (a matches .inst _ && optCastOk f i.ty t) ||
           (a matches .inst _ && laneCastTys f t i.ty))
         ("casts other than integer to integer, between an integer and a float, between pointers, " ++
-          "between a pointer and its address and between an array and a vector of its items (stage 4)") ++
-      (if !f.plainPtr i.ty then []
+          "between a pointer and its address, between slices, between error sets and between an array and a " ++
+          "vector of its items (stage 4)") ++
+      (if !f.ptrTy i.ty then []
         else if (ptrAlignOf f i.ty).isNone then ["a pointer cast to a type without an alignment in the export (not staged)"]
         else match a with
           | .inst _ => []
@@ -3502,10 +3800,17 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .arrayToVector a => operand a (laneCastTys f · i.ty)
       "an `array_to_vector` between types of different lengths or item types"
   | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
+  -- Names: the program's name blocks (`withGlobals`), at a 64-bit target (`nameTy`).
+  | .tagName a => names (operand a (fun t => (enumTag? f t).isSome && match Sem.tyOf f t with
+      | .enum enum .. => f.nameBlocks.tags.any (·.1 == enum)
+      | _ => false) nameReason)
+  | .errorName _ => names (if f.nameBlocks.errors.isEmpty then [nameReason] else [])
+  | .errorsLenLe a => operand a (fun t => (errInt? f t).isSome && f.errorTable.isSome)
+      "an error code without the compilation's error numbering in the export (`Func.errorTable`)"
   -- Optionals in memory (`optInMem`).
   | .isNullPtr _ p => optInMem p fun o => flagged o || ptrOpt f o && (encFor f o).isSome
   | .optPayloadPtr set p =>
-    optInMem p fun o => f.plainPtr i.ty && if set then flagged o || ptrOpt f o else optTy f o
+    optInMem p fun o => f.ptrTy i.ty && if set then flagged o || ptrOpt f o else optTy f o
   | .isErrPtr _ p | .errCodePtr p => errInMem p false
   | .errPayloadPtr _ p | .tryPtr p _ => errInMem p true
   | .fieldPtr base idx => operand base (fun t => (fieldPtrOffset? f t idx i.ty).isSome)
@@ -3545,13 +3850,15 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     if ok then [] else ["`@memcpy` or `@memmove` of operands that are no slices, array or many-item " ++
       "pointers, or of items without a size (not staged)"]
   | .fieldParentPtr _ idx =>
-    let ok := (f.fieldOffset? i.ty idx).isSome && f.plainPtr i.ty &&
+    let ok := (f.fieldOffset? i.ty idx).isSome && f.ptrTy i.ty &&
       ((pointee? f i.ty).bind (parentCheck? f)).isSome
     if !valued i.ty || ok then [] else
       ["`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)"]
-  | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.plainSlice && f.plainPtr i.ty)
-      "pointers into the fields of a slice that is not plain (not staged)"
-  | .slice p _ => operand p f.plainPtr "a slicing of a pointer that is not plain (not staged)"
+  | .sliceFieldPtr _ p => operand p (fun t => (pointee? f t).any f.sliceTy && f.ptrTy i.ty)
+      "pointers into the fields of a slice that is volatile or bit-packed (not staged)"
+  | .slice p _ => operand p f.ptrTy "a slicing of a volatile or bit-packed pointer (not staged)"
+  | .slicePtr s => operand s (fun t => !f.nullable t || f.nullable i.ty)
+      "the pointer of a nullable slice as a nonnullable one (no meaning)"
   | .arrayToSlice p => operand p (fun t => (countOf? f t).isSome)
       "`array_to_slice` of a pointer that is no array pointer (not staged)"
   | _ => []
@@ -3641,6 +3948,11 @@ def Value.toPtr : Value → Zig.Ptr
   | .ptr p => p
   | _ => Zig.Ptr.null
 
+/-- The error an `errName` value holds (`""` for any other value). -/
+def Value.toErr : Value → Zig.ErrName
+  | .errName n => n
+  | _ => ""
+
 theorem argsOk_nil {f : Func} {args : List Value} (h : argsOk f [] args = true) : args = [] := by
   cases args <;> simp_all [argsOk]
 
@@ -3669,6 +3981,16 @@ theorem valOk_ptr {size : String} {c : Bool} {t : TyId} {v : Value}
 theorem valOk_slice {c : Bool} {t : TyId} {v : Value}
     (h : valOk (.ptr "slice" c t) v = true) : v = .slice v.toSlice := by
   cases v <;> simp_all [valOk, Value.toSlice]
+
+theorem valOk_err {f : Func} {t : TyId} {names : Option (Array String)} {v : Value}
+    (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet names)) : v = .errName v.toErr := by
+  cases v <;> simp_all [valOkIn, valOk, Value.toErr]
+
+/-- A value of a declared error set is one of the set's errors. -/
+theorem valOk_err_contains {f : Func} {t : TyId} {names : Array String} {v : Value}
+    (h : valOkIn f 3 t v = true) (ht : f.types[t]? = some (.errorSet (some names))) :
+    names.toList.contains v.toErr = true := by
+  cases v <;> simp_all [valOkIn, valOk, Value.toErr, errIn]
 
 /-! ## Programs -/
 
@@ -4439,11 +4761,6 @@ theorem lift_map_run {α β : Type} (X : Result α) (g : α → β) (m : Zig.Mem
     (StateT.lift (g <$> X) : MemM β).run m = (fun r => (g r, m)) <$> X := by
   simp only [StateT.run_lift, bind_pure_comp, Functor.map_map, Function.comp_def]
 
-/-- An optional as a value (the encoding of a generated `Option α`). -/
-def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
-  | some a => .optSome (g a)
-  | none => .optNone
-
 /-- An error union as a value (the encoding of a generated `Except Zig.ErrName α`). -/
 def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Value
   | .ok a => .errOk (g a)
@@ -4560,8 +4877,38 @@ theorem ptrProject_elem_size_zero (p : Zig.Ptr) (k : BitVec 64) :
 /-- A field offset, a natural-number literal, as the integer literal the generated code writes. -/
 theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (OfNat.ofNat n : Int) := rfl
 
+/-- The bound that `cmp_lt(e)_errors_len` tests, without the `Decidable` instance: the generated code
+names the error table in it (`errorTable`), and simp does not rewrite an instance. -/
+theorem decide_le_table (n : Nat) (table : Array String) {d : Decidable (n ≤ table.size)} :
+    @decide _ d = Nat.ble n table.size := by
+  rw [Bool.eq_iff_iff]; simp
+
+attribute [air_sem ↓] decide_le_table
+
+theorem toNat_ofNat_lt {n : Nat} (h : n < 2 ^ 63) : (BitVec.ofNat 64 n).toNat = n := by
+  rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+
+theorem toInt_ofNat_lt {n : Nat} (h : n < 2 ^ 63) : (BitVec.ofNat 64 n).toInt = n := by
+  rw [BitVec.toInt_eq_toNat_of_lt (by rw [toNat_ofNat_lt h]; omega), toNat_ofNat_lt h]
+
+/-- A constant index of a C pointer below half the address space, which the generated code writes
+unsigned. -/
+theorem elemSigned_const (p : Zig.Ptr) (size n : Nat) (h : n < 2 ^ 63) :
+    p.elemSigned size (BitVec.ofNat 64 n) = p.elem size (BitVec.ofNat 64 n) := by
+  simp only [Zig.Ptr.elemSigned, Zig.Ptr.elem, toInt_ofNat_lt h, toNat_ofNat_lt h]
+
+theorem elemSubSigned_const (p : Zig.Ptr) (size n : Nat) (h : n < 2 ^ 63) :
+    p.elemSubSigned size (BitVec.ofNat 64 n) = p.elemSub size (BitVec.ofNat 64 n) := by
+  simp only [Zig.Ptr.elemSubSigned, Zig.Ptr.elemSub, toInt_ofNat_lt h, toNat_ofNat_lt h]
+
+/-- `@ptrFromInt` to a nullable pointer to bytes checks nothing: the generated code has no check. -/
+theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
+  simp [Zig.checkAddr, Nat.mod_one]
+
+theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
+
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
+  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
@@ -4584,7 +4931,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Int.reduceLT Int.reduceNeg Int.reduceToNat BitVec.ofNat_eq_ofNat List.cons_append
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
-  Value.toBV Value.toBool List.getD_cons_zero List.getD_cons_succ bind_pure_comp
+  Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
@@ -4596,6 +4943,11 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
   evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
+  Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
+  optPtrTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
+  checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
+  errCast? errCast errSubset sameErrUnion errInt? Zig.errorIn List.all_toArray
+  tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
 
 end Cert
 

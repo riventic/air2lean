@@ -360,7 +360,8 @@ theorem adj_fold : Drop.dropFunc keepAll adjFold adjBefore = adjAfter := by
 theorem adj_ok : Drop.dropOk .ub keepAll adjFold adjTy adjBefore = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
-    clearOf, freeVal,adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.plainSlice, Func.plainPtr,
+    clearOf, freeVal,adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.sliceTy, Func.plainSlice,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, Func.nullPtr,
     ptrAlignOf, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `adjBefore` is below `adjAfter` in `≼`, for every program, oracle, argument list and
@@ -392,7 +393,8 @@ theorem slice_fold : Drop.dropFunc keepAll sliceFold sliceBefore = sliceAfter :=
 theorem slice_ok : Drop.dropOk .ub keepAll sliceFold sliceTy sliceBefore = true := by
   simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
-    clearOf, freeVal,sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.plainSlice, Func.plainPtr,
+    clearOf, freeVal,sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.sliceTy, Func.plainSlice,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, Func.nullPtr,
     ptrAlignOf, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `sliceBefore` is below `sliceAfter` in `≼`, for every program, oracle, argument list and
