@@ -45,6 +45,10 @@ if [ "${1:-}" = --native ]; then
   exit
 fi
 [ "$#" -eq 0 ] || { echo 'usage: check.sh [--native VERSION]' >&2; exit 2; }
+# Lake runs up to LEAN_NUM_THREADS Lean processes at once (scripts/build-guard.py sets it; unset, it
+# is the core count): as many as the memory budget holds, at up to 3.5 GiB for the larger specs.
+LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(python3 -B scripts/par.py --print-jobs --mem-mib 3584)}
+export LEAN_NUM_THREADS
 python3 -B scripts/lean-deps.py --build tests/roadmap/interfaces tests/roadmap/callbacks/CallbackModel.lean
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
@@ -88,8 +92,8 @@ translate() {  # translate VERSION ENTRY OUT
     --profile abi64-le-v1 --model-registry "${registry//\{v\}/$1}" $extra
 }
 # One workspace per mutant (scripts/fixtures.py mutant), several at once within the job and memory
-# budgets (par.py): a failing walk of the larger specs takes up to 3.5 GiB.
-parallel_mutants=(python3 -B scripts/par.py --mem-mib 3584 --)
+# budgets (par.py), each with one Lean process.
+parallel_mutants=(python3 -B scripts/par.py --mem-mib 3584 -- env LEAN_NUM_THREADS=1)
 # other_encoding_fails VERSION SOURCE KIND...: the spec file SOURCE states the items KIND over the
 # encoding of the other Zig versions, so it must fail over VERSION's translation ($work/VERSION),
 # exactly at the theorems whose postcondition holds a stored sentinel or item.

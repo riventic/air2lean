@@ -177,10 +177,11 @@ class Workspace(Repo):
     def test_axioms(self):
         package = self.package / ".lake/workspaces/w"
         honest = "theorem em (p : Prop) : p ∨ ¬p := Classical.em p\n"
-        for text, said in ((honest, "Fix.Use: 1 theorems, standard axioms only"),
+        for text, said in ((honest, "Fix.Use: 1 constants, standard axioms only"),
                            (honest + "theorem bad : base = 1 := sorry\n", "bad (Fix.Use): axioms [sorryAx]"),
                            (honest + "private theorem bad : base = 1 := sorry\n", "bad (Fix.Use): axioms [sorryAx]"),
                            (honest + "def bad : {n : Nat // n = 1} := ⟨base, sorry⟩\n", "bad (Fix.Use): axioms [sorryAx]"),
+                           (honest + "theorem eq_1 : base = 1 := sorry\n", "eq_1 (Fix.Use): axioms [sorryAx]"),
                            (honest + "axiom unused : base = 1\n", "unused (Fix.Use): axioms [unused]")):
             with self.subTest(text):
                 self.assertEqual(self.workspace(text), 0)

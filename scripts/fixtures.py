@@ -563,21 +563,20 @@ def run(outdir: Path, specs: list[str], package: Path | None = None) -> int:
     return 0
 
 
-# Lean's own auxiliary constants (`_proof_1`) count through the constants that use them.
+# No constant is skipped by its name: `isInternalDetail` also holds of names a source can declare
+# (`eq_1`, `match_1`).
 AXIOMS = """
 open Lean Elab Command in
 run_cmd
   let env ← getEnv
   for module in ([%s] : List Name) do
     let some index := env.getModuleIdx? module | throwError "no module {module}"
-    let mut count : Nat := 0
-    for name in env.header.moduleData[index.toNat]!.constNames do
-      if ((privateToUserName? name).getD name).isInternalDetail then continue
+    let names := env.header.moduleData[index.toNat]!.constNames
+    for name in names do
       let extra := (← collectAxioms name).filter
         (!([``propext, ``Classical.choice, ``Quot.sound] : List Name).contains ·)
       unless extra.isEmpty do throwError "{name} ({module}): axioms {extra.toList}"
-      if (env.find? name).any (·.isTheorem) then count := count + 1
-    logInfo m!"{module}: {count} theorems, standard axioms only"
+    logInfo m!"{module}: {names.size} constants, standard axioms only"
 """
 
 
@@ -589,7 +588,7 @@ def axioms(modules: list[str], package: Path | None = None) -> int:
         sys.stdout.write(done.stdout[-4000:] if done else "")
         print(f"fixtures axioms: FAILED ({', '.join(modules)})", file=sys.stderr)
         return 1
-    print("\n".join(re.findall(r"(\S+: \d+ theorems, standard axioms only)$", done.stdout, re.M)))
+    print("\n".join(re.findall(r"(\S+: \d+ constants, standard axioms only)$", done.stdout, re.M)))
     return 0
 
 
