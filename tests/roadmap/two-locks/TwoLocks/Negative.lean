@@ -81,8 +81,8 @@ end
 
 section Walks
 
-variable {Tgt : Type} (K : TwoLockCode Tgt) {G : ThreadId → Gh} {m : Mem} {t : ThreadId}
-  {rp : Res} {d : Nat}
+variable [StructSite] {Tgt : Type} (K : TwoLockCode Tgt) {G : ThreadId → Gh} {m : Mem}
+  {t : ThreadId} {rp : Res} {d : Nat}
 
 /-- `y += 1` under the lock at `p + o₁`, and the release of the one at `p + o₂`: `inner` at
 `24 24`. -/
@@ -122,33 +122,34 @@ def nestAt (lk ul : Ptr → Io → ConcM Tgt Unit) (o₁ o₂ : Int) (F : Frame 
   F.fin e
 
 /-- The right `inner` walks, with both locks' rules (the control of the next two). -/
-theorem inner_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m)
-    (hc : m.current = t) :
+theorem inner_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
     K.P.WP t (innerAt K.M.lock K.M.unlock 24 24 K.Fi sPtr) (fun _ G' m' _ => m'.current = t ∧
       K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
   rw [innerAt]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
 /-- **The wrong release**: the holder of `b` unlocks `a`. The walk stops at that `unlock`. -/
 example : True := by
   fail_if_success
-    have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
+    have (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+        (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
         K.P.WP t (innerAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
@@ -158,47 +159,49 @@ example : True := by
 of `y`. -/
 example : True := by
   fail_if_success
-    have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
+    have (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+        (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
         K.P.WP t (innerAt K.M.lock K.M.unlock 16 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
       rw [innerAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _),
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
         wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
         wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf),
         K.Fi.fin_ret]
   trivial
 
 /-- The lock order walks: `b` nested in `a` (the control of the next one). -/
-theorem nest_control (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m)
-    (hc : m.current = t) :
+theorem nest_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
     K.P.WP t (nestAt K.M.lock K.M.unlock 16 24 K.Fi sPtr) (fun _ G' m' _ => m'.current = t ∧
       K.P.inv (upd G' t (gO rp (.work 1 1))) m') G m d := by
   rw [nestAt]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _), K.Fi.fin_ret]
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv, K.Fi.fin_ret]
 
 /-- **The inverted lock order**: `a` nested in `b`. The walk stops at the `lock` of `a`. -/
 example : True := by
   fail_if_success
-    have (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
+    have (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+        (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
         K.P.WP t (nestAt K.M.lock K.M.unlock 24 16 K.Fi sPtr) (fun _ G' m' _ =>
         m'.current = t ∧ K.P.inv (upd G' t (gO rp (.work 1 1))) m') G m d := by
       rw [nestAt]
       fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
         wp_io (hc := K.hM) (wOf := K.wOf),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ (EnvFree.gives _),
-        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ (EnvFree.gives _), K.Fi.fin_ret]
+        (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+        (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv, K.Fi.fin_ret]
   trivial
 
 end Walks

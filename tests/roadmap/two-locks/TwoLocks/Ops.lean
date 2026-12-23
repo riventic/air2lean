@@ -17,7 +17,7 @@ namespace TwoLocksClient
 
 open Conc Conc.Proto Zig Zig.FAssn Zig.TwoLock
 
-variable {Tgt : Type} {c : Nat} {hc : c = 1 ∨ c = 2 ∨ c = 3} {wOf : Tgt → Option Ptr}
+variable [StructSite] {Tgt : Type} {c : Nat} {hc : c = 1 ∨ c = 2 ∨ c = 3} {wOf : Tgt → Option Ptr}
   {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {rA rB rp : Res} {a b : LPh} {x : Ph} {d : Nat}
 
 /-- The client parts with thread `t` at `x`. -/
@@ -46,11 +46,15 @@ theorem wp_io {Q : Io → (ThreadId → Gh) → Mem → Nat → Prop} {g : Gh}
     (h : ∀ m', m'.current = t → m'.threads = m.threads → (proto c hc wOf).inv (upd G t g) m' →
       Q ⟨⟩ G m' d) :
     (proto c hc wOf).WP t (ConcM.liftMem (load Io 8 sPtr) : ConcM Tgt Io) Q G m d :=
-  isP.readIo_wp (p := sPtr) (b := 0) (a := 8) (v := (⟨⟩ : Io)) rfl (by decide)
-    (fun _ h₀ => StructLo.IoRest.io_rest (S := S) (T := Io) rfl (fun _ hs h => h hs) (by decide) h₀)
-    (FClient.pre_covers (hio := fun _ h _ hx => h.rest_io hx) (by decide)) hi hcur hg h
+  isP.readIo_wp (p := sPtr) (b := StructSite.b) (a := 8) (v := (⟨⟩ : Io)) rfl (by decide)
+    (fun _ h₀ => StructLo.IoRest.io_rest (S := S) (T := Io) rfl (fun _ hs h => h hs)
+      (Nat.dvd_refl 8) h₀)
+    (FClient.pre_covers (hio := fun _ h _ hx => h.rest_io hx) (Nat.le_refl 16)) hi hcur hg h
 
 /-! ## The counters -/
+
+section
+omit [StructSite]
 
 theorem load_u32 {p : Ptr} {v : BitVec 32} :
     FTTriple (up (pts p 4 v)) (load (BitVec 32) 4 p) (fun w => ⟪w = v⟫ ⋆ up (pts p 4 v)) := by
@@ -63,6 +67,8 @@ theorem store_u32 {p : Ptr} {v w : BitVec 32} :
 theorem toNat_small {n k : Nat} (h : n ≤ k) (hk : k < 2 ^ 32) :
     (BitVec.ofNat 32 n).toNat = n := by
   rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+
+end
 
 /-- **The load of `x`** by the holder of `a`: the increments of both threads. -/
 theorem wp_loadX {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop}
@@ -173,10 +179,11 @@ theorem wp_loadY_done {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → P
 def G0 : ThreadId → Gh := g₀ .none
 
 /-- **Before the spawn**: `main` owns the `Pair` after its stores (`bs`: `io`, `a` and `b` free,
-`x = y = 0`), its extent and the plain mode; the invariant holds with `main` at `pre`. -/
-theorem inv_start {r : Res} {Al : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt sPtr Al 32 .stack bs) ⋆ bext 0 32 .stack) ⋆ plain) r)
+`x = y = 0`), its extent and the plain mode, next to the memory of the globals `rG`, which has the
+environment; the invariant holds with `main` at `pre`. -/
+theorem inv_start {r rG : Res} {Al : Nat} {bs : Array Byte}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hrG : Backdrop StructSite.env rG)
+    (hF : ((up (bytesAt sPtr Al 32 .stack bs) ⋆ bext StructSite.b 32 .stack) ⋆ plain) r)
     (hs : bs.size = 32) (hIo : bs.extract 0 16 = Enc.encode (⟨⟩ : Io))
     (hA : bs.extract 16 20 = Enc.encode (0 : BitVec 32))
     (hX : bs.extract 20 24 = Enc.encode (0 : BitVec 32))
@@ -203,7 +210,7 @@ theorem inv_start {r : Res} {Al : Nat} {bs : Array Byte}
   obtain ⟨_, _, hd, rfl, hP, _, _, hd₁, rfl, ⟨_, _, hd₂, rfl, hX, hA⟩, _, _, hd₃, rfl,
     ⟨_, _, hd₄, rfl, hY, hB⟩, hI⟩ := hF'
   obtain ⟨rM, hp, hi⟩ := TwoLock.start_block (T := T c hc) (Q := plain) (x := .pre) (xn := .none)
-    (I := up (bytesAt sPtr Al 32 .stack (Enc.encode (⟨⟩ : Io)))) (Al := Al) ho rfl rfl
+    (I := up (bytesAt sPtr Al 32 .stack (Enc.encode (⟨⟩ : Io)))) (Al := Al) ho hrG.2 rfl rfl
     ⟨_, _, hd, rfl, hP, _, _, hd₁, rfl, ⟨_, _, hd₂, rfl, pt (o := 20) (by omega) hX, hA⟩, _, _,
       hd₃, rfl, ⟨_, _, hd₄, rfl, pt (o := 28) (by omega) hY, hB⟩, hI⟩
     ⟨by show (Al + 16) % 4 = 0; omega, by show 16 + 4 ≤ 32; decide,
@@ -211,9 +218,11 @@ theorem inv_start {r : Res} {Al : Nat} {bs : Array Byte}
     ⟨by show (Al + 24) % 4 = 0; omega, by show 24 + 4 ≤ 32; decide,
       by show BlockKind.stack.mappedLo ≤ 24; decide⟩ nofun
     -- the region's bytes are `io`'s, with the extent the rest pins
-    (fun r hr => ⟨rsum r ⟨FHeap.empty, Know.none, Ghost.atExt 0 (ECell.auth1 32 .stack Frac.one)⟩,
-      ⟨Al, _, hAl, LawfulEnc.size_encode _, fun _ => LawfulEnc.decode_encode _, r, _,
-        FHeap.disjoint_empty _, rfl, hr, rfl, rfl, rfl⟩,
+    (fun r hr => ⟨rsum (rsum r ⟨FHeap.empty, Know.none,
+        Ghost.atExt StructSite.b (ECell.auth1 32 .stack Frac.one)⟩) rnil,
+      StructLo.IoRest.make ⟨Al, _, hAl, LawfulEnc.size_encode _,
+        fun _ => LawfulEnc.decode_encode _, r, _, FHeap.disjoint_empty _, rfl, hr, rfl, rfl, rfl⟩
+        Backdrop.nil (FHeap.disjoint_empty _),
       fun l fc h => by simpa [FHeap.union_apply, FHeap.empty] using h⟩) hT hth hat hq
   exact ⟨rM, Res.plain_of hp, hi⟩
 
@@ -288,7 +297,7 @@ theorem wp_join {σ : Type} {s : σ} {n : Nat} (hp : rp.Plain)
 /-- **At `done` `main` may free the `Pair`**: the rest pins the block, and the only other thread
 is a joined child of `main`. -/
 theorem freeable_done (hi : (proto c hc wOf).inv (upd G 0 (gO rp .done)) m)
-    (hcur : m.current = 0) : m.Freeable 0 := by
+    (hcur : m.current = 0) : m.Freeable StructSite.b := by
   obtain ⟨blk, hb, hl, -, hk⟩ := blk_of hi
   obtain ⟨-, hs, h1⟩ := (thr_of hi).joined (upd_self _ _ _)
   refine ⟨blk, hb, hl, by rw [hk]; nofun, freeRaces_of_joined (isP.csize hi) fun u hu => ?_⟩
