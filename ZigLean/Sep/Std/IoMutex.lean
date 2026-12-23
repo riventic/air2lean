@@ -140,7 +140,8 @@ the futex (a stop, so the depth gets smaller). -/
 theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.c)
     (t : ThreadId) (g : γ) (hok : ok g)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g))
-    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m)
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m →
+      O.AgreesAt F m)
     (D : Nat) (io : Io) (s : C.σ) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (h : C.lockInv P L t g D s G m d) :
     P.WP t ((C.body L.ptr io).run s) (fun r G' m' d' =>
@@ -175,12 +176,15 @@ theorem body_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : C.st.c = L.
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive (`hen`), whose part
 pays the retry loop's ticks from its unmetered fragment: it holds the mutex, with a resource
-`rL`. -/
+`rL`. The operations are the implementation's in every memory of the protocol at `t`'s part
+(`hO`). -/
 theorem lock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (hu : 0 < (L.part g).gh.ac.frag .unmetered)
     (hpre : F.waitPre t (L.part g))
-    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m) (io : Io)
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m →
+      O.AgreesAt F m)
+    (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
@@ -244,7 +248,9 @@ theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr
 /-- `unlock` by the holder `t` (`g`): it goes to `out`. -/
 theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
     (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
-    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m → O.AgreesAt F m) (io : Io)
+    (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m →
+      O.AgreesAt F m)
+    (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
