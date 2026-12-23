@@ -15,15 +15,18 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
-variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr} [StructSite]
 
+omit [StructSite] in
 theorem fdn_le (x : X) : x.fdn ≤ 1 := by unfold X.fdn; split <;> omega
 
+omit [StructSite] in
 theorem fdn_one {x : X} (h : x.fdn = 1) : x.ph.fd = true := by
   unfold X.fdn at h; split at h
   · assumption
   · cases h
 
+omit [StructSite] in
 /-- With both tasks finished there are three threads, and `main` is past `pre`. -/
 theorem size_fd {G : ThreadId → Gh} {m : Mem} (h : Shape (fun u => (G u).2) m)
     (h2 : (G 2).2.ph.fd = true) : m.threads.size = 3 := by
@@ -90,7 +93,9 @@ theorem fitsG : Gp.Fits (L Lo) (proto Lo taskOf) (U Lo) ok := { fitsE with
 
 section Group
 
-variable (wi : WaitGroupImpl Tgt) [EnvFree fun _ : Unit => wi.env]
+variable (wi : WaitGroupImpl Tgt) (hgv : (proto Lo taskOf).Gives wi.env)
+
+include hgv
 
 /-- **`main`'s `startMany(2)`** at `pre`: to `sm`. -/
 theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
@@ -100,7 +105,7 @@ theorem wp_startMany {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res}
   wi.startMany_wp fitsG rfl rfl 0 (gO rM { ph := .pre }) (gO rM { ph := .sm }) 2 rfl
     (fun _ _ _ => by simp only [Gp, upd_self, gO, ↓reduceIte]; decide)
     (fun _ _ _ _ _ hg hU hr => inv_sm hg hU hr)
-    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hi
+    hgv G m d hi
 
 /-- **A task's `finish`** at `un`: to `fin`, the setter after its `set`. -/
 theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}
@@ -115,7 +120,7 @@ theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp :
       fun h => by rw [hG] at h; cases h)
     (fun G m ⟨_, _, hu⟩ => ?_)
     (fun G rY m m' old b hg hU ⟨hc, hY, hv, _, hh, hacq, hw', hA, _, hL⟩ hb => ?_)
-    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hpP.unmetered hi)
+    hgv G m d hpP.unmetered hi)
   · rintro _ G' m' d' ⟨hd, hc, c, h | ⟨hs, h⟩⟩
     · exact ⟨hd, hc, c, false, h⟩
     · exact ⟨hd, hc, c, true, inv_end h hs⟩
@@ -163,7 +168,7 @@ theorem wp_wait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.P
     (fun h => by cases h) (fun _ h => by cases h.1) (fun _ _ _ => by simp only [Gp, upd_self]; rfl)
     (fun _ _ _ _ _ _ hg hU hr hb => inv_wa hg hU hr hb)
     (fun G₁ m₁ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
-    (EnvFree.gives (env := fun _ : Unit => wi.env) ()) G m d hpl hi)
+    hgv G m d hpl hi)
   rintro _ G' m' d' ⟨hd, hc, b, hdn, h⟩
   cases b
   · exact ⟨hd, hc, false, h⟩

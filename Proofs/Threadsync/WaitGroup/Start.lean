@@ -8,9 +8,9 @@ import ZigLean.Sep.Sync.LockSteps
 # The start of `waitGroup`'s protocol
 
 `main`, before `startMany`, owns the `Tally` after its store (`inv_of_box`): it gives the group's
-16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest
-(`FOwned.give`; the bytes are then read as their cells, `st.Rest`), and the mutex with the counter to
-the lock (`FLock.Inv.make`). The event starts with every thread out of its code
+16 bytes (the state, the event, the padding) with the `Tally`'s extent to the protocol's rest,
+next to the globals (`StructLo.Rest.start`: the bytes are then read as their cells), and the
+mutex with the counter to the lock (`FLock.Inv.make`). The event starts with every thread out of its code
 (`FEvent.Inv.start`). Once for every version: the one walk (`ThreadWaitGroupCode.main_wp`,
 `Code.lean`) gives the `Tally`'s bytes after its store (`bs0`, from the instance's `zT_bytes`).
 -/
@@ -23,6 +23,8 @@ variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, rnil⟩, {})
+
+variable [StructSite]
 
 /-- **The `Tally`'s bytes after `main`'s store**: the group's 16 bytes, the mutex, the counter. -/
 theorem tally_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 24)
@@ -38,6 +40,7 @@ theorem tally_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 24)
     (fun _ hr => StructLo.split_at hr (b := 20) (by omega) (by omega) (by omega))
     (StructLo.split_at h0 (b := 16) (by omega) (by omega) (by omega))
 
+omit [StructSite] in
 theorem sep_tally {P0 PW PN E pl : FAssn} {r : Res}
     (h : (((P0 ⋆ (PW ⋆ PN)) ⋆ E) ⋆ pl) r) : ((pl ⋆ (PN ⋆ PW)) ⋆ (P0 ⋆ E)) r := by
   have e : (((P0 ⋆ (PW ⋆ PN)) ⋆ E) ⋆ pl) = ((pl ⋆ (PN ⋆ PW)) ⋆ (P0 ⋆ E)) := by ac_rfl
@@ -47,9 +50,9 @@ theorem sep_tally {P0 PW PN E pl : FAssn} {r : Res}
 state, the event, the mutex and the counter 0) with its extent, and the plain mode. The protocol's
 invariant holds with `main`'s part the plain mode (`Res.Plain`: its event wait may use stack
 blocks, `EventImpl.wait_wp`). -/
-theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt sPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r)
+theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 24 .stack bs) ⋆ bext StructSite.b 24 .stack) ⋆ plain) r)
     (hs : bs.size = 24)
     (hG : bs.extract 0 8 = Enc.encode (0 : BitVec 64))
     (hE : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
@@ -62,19 +65,22 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Tally` is `main`'s
   obtain ⟨blk, hblk, hl, hAd, hS, hK, hx⟩ :=
-    ho.bytesOf ht (rfl : sPtr.block = some 0) (by rw [hs]; decide) (by rw [upd_self]; exact hF)
+    ho.bytesOf ht (rfl : sPtr.block = some StructSite.b) (by rw [hs]; decide)
+      (by rw [upd_self]; exact hF)
   have hx' : blk.bytes.extract 0 24 = bs := by
     have : sPtr.off.toNat = 0 := rfl
     rw [this, hs] at hx; exact hx
   have hext : ∀ a b, b ≤ 24 → blk.bytes.extract a b = bs.extract a b := fun a b hb => by
     rw [← hx', Array.extract_extract]; congr 1 <;> omega
-  have hown24 : ∀ x, x < 24 → r.heap (0, x) ≠ none := fun x hx24 => by
+  have hown24 : ∀ x, x < 24 → r.heap (StructSite.b, x) ≠ none := fun x hx24 => by
     obtain ⟨_, _, -, rfl, ⟨rBy, _, -, rfl, hBy, -⟩, -⟩ := hF
-    refine rsum_heap_ne_l (rsum_heap_ne_l ((up_bytesAt_some hBy rfl (0, x)).mpr ⟨rfl, ?_, ?_⟩))
+    refine rsum_heap_ne_l (rsum_heap_ne_l
+      ((up_bytesAt_some hBy rfl (StructSite.b, x)).mpr ⟨rfl, ?_, ?_⟩))
     · show sPtr.off.toNat ≤ x; exact Nat.zero_le _
     · show x < sPtr.off.toNat + bs.size; rw [hs]; exact hx24
   -- each access to a byte of `main`'s part happened before `main`
-  have hown0 : ∀ e ∈ m.footprint, e.block = 0 → (∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ x < 24) →
+  have hown0 : ∀ e ∈ m.footprint, e.block = StructSite.b →
+      (∃ x, e.off ≤ x ∧ x < e.off + e.len ∧ x < 24) →
       VClock.le e.clock (m.clocks[0]!) = true := fun e he hb ⟨x, h1x, h2x, h3x⟩ =>
     (ho.owns 0 ht).1 e he (.inl ⟨x, h1x, h2x, by rw [hb, upd_self]; exact Res.excl_of_heap (hown24 x h3x)⟩)
   -- the pieces
@@ -87,7 +93,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     have hloc := hl.2
     simp [hat] at hloc
   -- the two words
-  have hfpW : ∀ {n nb : Nat} (W : Word n nb), W.b = 0 → W.o + nb ≤ 24 →
+  have hfpW : ∀ {n nb : Nat} (W : Word n nb), W.b = StructSite.b → W.o + nb ≤ 24 →
       ∀ e ∈ m.footprint, W.Hits e → AllLe m e.clock := fun W hb hw e he hh =>
     allLe_of_one h1 (by
       obtain ⟨heb, x, h1x, h2x, h3x, h4x⟩ := hh
@@ -97,50 +103,26 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     hblk hl hK hat (by
       show (intOfBytes 64 (blk.bytes.extract 0 (0 + 8))).run = _
       rw [hext 0 8 (by decide), hG]; exact intOfBytes_rmw 0)
-    (hfpW WG rfl (by decide))
+    (hfpW WG rfl (by show 0 + 8 ≤ 24; decide))
   obtain ⟨hevOk, hevz, hevv, -⟩ := StructLo.word_init (W := EV) rfl
     (by show (blk.addr + 8) % 4 = 0; rw [hAd]; omega) (by show 8 + 4 ≤ _; rw [hS]; decide)
     hblk hl hK hat (by
       show (intOfBytes 32 (blk.bytes.extract 8 (8 + 4))).run = _
       rw [hext 8 12 (by decide), hE]; exact intOfBytes_rmw 0)
-    (hfpW EV rfl (by decide))
+    (hfpW EV rfl (by show 8 + 4 ≤ 24; decide))
   -- the mutex holds 0
   have h0 : (L Lo).U32 m 0 := by
-    show (intOfBytes 32 (curBytes m 0 16 4)).run = _
+    show (intOfBytes 32 (curBytes m StructSite.b 16 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
     rw [hext 16 20 (by decide), hM]; exact intOfBytes_rmw 0
-  -- the rest: `rB` (the group's 16 bytes) and `rE` (the extent); read `rB` as the cells
+  -- the rest: `rB` (the group's 16 bytes) as the cells, `rE` (the extent) and the globals
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
     rw [up_bytesAt_some hB₁ rfl l]
     have e : (sPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]; simp [BoxW]
-  have hEoff : ∀ l, rE.heap l = none := fun l => by rw [hE₁.1]; rfl
-  have ho' := ho.give (t := 0) ht (by rw [upd_self]) hd
-  rw [upd_upd, rsum_rnil] at ho'
-  have ho'' : FOwned (upd (fun _ => rnil) 0 (rsum rM (rsum rN rW)))
-      (rsum (cellsAt BoxW m) rE) m := by
-    have hBoff : ∀ l, ¬ BoxW l → rB.heap l = none := fun l hb => by
-      cases e : rB.heap l with
-      | none => rfl
-      | some _ => exact absurd ((hBin l).mp (by rw [e]; simp)) hb
-    refine ho'.congrRestU (fun l => ?_) (fun l fc' hl' => ?_) ?_ ?_
-    · by_cases hb : BoxW l
-      · obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp ((hBin l).mpr hb)
-        have := ho'.rest_cell (l := l) (fc := fc) (by simp [FHeap.union_apply, hfc])
-        simp only [FHeap.union_apply, cellsAt_of hb, hEoff l, hfc, Option.or_none]
-        cases e : m.heap l with
-        | none => rw [e] at this; cases this
-        | some c => rw [e] at this; simpa [Cell.norm] using this
-      · simp [FHeap.union_apply, cellsAt_none hb, hBoff l hb, hEoff l]
-    · by_cases hb : BoxW l
-      · simp only [FHeap.union_apply, cellsAt_of hb, hEoff l, Option.or_none,
-          Option.map_eq_some_iff] at hl'
-        obtain ⟨c, -, rfl⟩ := hl'
-        exact .inl rfl
-      · simp [FHeap.union_apply, cellsAt_none hb, hEoff l] at hl'
-    · simp [cellsAt, hB₁.2.1, Know.none_union]
-    · simp [cellsAt, hB₁.2.2]
+  obtain ⟨rX, hrX, ho'⟩ := StructLo.Rest.start (S := st) ht ho hd hdB hBin hB₁.2.1 hB₁.2.2
+    (.of_bext rfl hA hE₁) hEv
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM { ph := .pre }) u = G0 u := fun u h => upd_ne _ _ h
   have hX0 : (upd G0 0 (gO rM { ph := .pre }) 0).2 = { ph := .pre } := by rw [upd_self]; rfl
@@ -169,7 +151,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     unfold IsSetW at hs2
     have := hevv.symm.trans hs2
     exact absurd (Except.ok.inj (Option.some.inj this)) (by decide)
-  refine ⟨rsum (cellsAt BoxW m) rE, FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho''
+  refine ⟨rX, FLock.Inv.make (t := 0) (rL := rN) (rW := rW) ho'
     rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl) (by rw [upd_self]; exact hdM) hdNW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
     ⟨blk, hblk, hl, by rw [hS]; exact of_decide_eq_true rfl, by show (blk.addr + 16) % 4 = 0; rw [hAd]; omega,
@@ -181,7 +163,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   · rw [up_bytesAt_some hW₁ rfl l]
     have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]
-    show _ ↔ l.1 = 0 ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
+    show _ ↔ l.1 = StructSite.b ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
@@ -200,7 +182,7 @@ theorem inv_of_box {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
         fun u hu => hXu u (by unfold ThreadId at *; omega),
         .inl ⟨h1, by show (upd G0 0 _ 0).2.ph.rank ≤ 1; rw [hX0]; decide,
           hXu 1 (by decide), hXu 2 (by decide)⟩⟩,
-      ⟨rE, StructLo.IoRest.of_bext rfl hA hE₁, fun l _ => hEoff l, rfl⟩, ⟨blk, hblk, hl, hS, hK⟩, hwgOk.on _, hevOk.on _,
+      hrX, ⟨blk, hblk, hl, hS, hK⟩, hwgOk.on _, hevOk.on _,
       FEvent.Inv.start (E := E) hevz hevv he hq hFresh, ?_,
       fun u h => absurd h (by rw [hfd u]; decide),
       fun u h => absurd h (by rw [hsx u]; decide),
@@ -233,6 +215,7 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) {
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := st) hu.blk hk
 
+omit [StructSite] in
 /-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
 theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
   spawners_of_recs fun i hi => by
