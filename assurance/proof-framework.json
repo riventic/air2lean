@@ -289,6 +289,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "Of",
+      "module": "ZigLean.Sep.Sync.ScWords",
+      "status": "target",
+      "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
+    },
+    {
       "name": "OkR",
       "module": "Air2Lean.SemView",
       "status": "target",
@@ -347,6 +353,24 @@
       "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
+    },
+    {
+      "name": "ScPrep",
+      "module": "ZigLean.Sep.Sync.WordSc",
+      "status": "target",
+      "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
+    },
+    {
+      "name": "ScStep",
+      "module": "ZigLean.Sep.Sync.ScWords",
+      "status": "target",
+      "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
+    },
+    {
+      "name": "ScWords",
+      "module": "ZigLean.Sep.Sync.ScWords",
+      "status": "target",
+      "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
     },
     {
       "name": "SemImpl",
