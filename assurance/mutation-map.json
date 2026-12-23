@@ -4986,6 +4986,8 @@
         {"name": "int-padding-signedness-flipped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-load-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-store-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-big-endian-as-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-big-endian-as-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-store-undef-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-lanes-reversed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "vec-lanes-length-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

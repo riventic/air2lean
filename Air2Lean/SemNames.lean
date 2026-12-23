@@ -132,16 +132,19 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
 
 /-- `@errorName` by the position of the error in the error table, whose names are the blocks from
 `first` on. -/
-theorem errorNameIn_idxOf (e : Zig.ErrName) : ∀ (table : List Zig.ErrName) (first : Nat),
-    errorNameIn (table.zipIdx first) e = Value.slice <$> (match table.idxOf? e with
+theorem errorNameIn_idxOf (e : Zig.ErrName) (table : Array Zig.ErrName) (first : Nat) :
+    errorNameIn (table.toList.zipIdx first) e = Value.slice <$> (match table.idxOf? e with
       | some k => pure (nameSlice (first + k) e)
-      | none => throw .unspecified : Zig.Result Zig.Slice)
-  | [], _ => rfl
-  | n :: table, first => by
+      | none => throw .unspecified : Zig.Result Zig.Slice) := by
+  rcases table with ⟨table⟩
+  rw [List.idxOf?_toArray]
+  induction table generalizing first with
+  | nil => rfl
+  | cons n table ih =>
     simp only [List.zipIdx_cons, errorNameIn, List.idxOf?_cons, beq_iff_eq]
     by_cases h : e = n
     · subst h; simp
-    · rw [if_neg h, if_neg (Ne.symm h), errorNameIn_idxOf e table (first + 1)]
+    · rw [if_neg h, if_neg (Ne.symm h), ih (first + 1)]
       cases table.idxOf? e with
       | none => rfl
       | some k => simp [Nat.add_assoc, Nat.add_comm 1 k]

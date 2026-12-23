@@ -246,9 +246,16 @@ def nameTypes : Array Ty := #[
   .ptr "slice" true tU8, .errorSet (some #["A", "B", "C"]), .errorSet (some #["A", "B"]),
   .errorUnion tSet2 tU8, .errorUnion tSetABC tU8, .int false 16, .optional tName]
 
+def tPU16 : TyId := 120
+def tU12 : TyId := 121
+def tPU12 : TyId := 122
+
+/-- Integers of two bytes, for the byte order: `*u16`, `u12` and `*u12`. -/
+def orderTypes : Array Ty := #[.ptr "one" false tU16, .int false 12, .ptr "one" false tU12]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes ++ nameTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -317,9 +324,11 @@ def nameLayouts : Array Layout := #[
   { size := some 4, align := some 2 }, { size := some 4, align := some 2 },
   { size := some 2, align := some 2 }, { size := some 16, align := some 8 }]
 
+def orderLayouts : Array Layout := #[ptrLayout 2, { size := some 2, align := some 2 }, ptrLayout 2]
+
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts ++ nameLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -888,9 +897,16 @@ def u7 (n : Nat) : Value := .int false 7 (BitVec.ofNat 7 n)
 
 def i7 (n : Int) : Value := .int true 7 (BitVec.ofInt 7 n)
 
+/-- A big-endian target. -/
+def big : Dialect := { llvm .v0_17_1 with endian := .big }
+
 /-- Every function above has the dialect of `fn`, whose backend is unknown: an integer without
 padding bits has its bytes at every backend. The padded ones follow the backend's rule. -/
 def paddedChecks : List Check := [
+  -- The first byte of an integer of two bytes, at both byte orders.
+  good "mem.int.little" (paddedStore (llvm .v0_17_1) tU16 tPU16) [.int false 16 0x1234] (u8 0x34),
+  good "mem.int.big" (paddedStore big tU16 tPU16) [.int false 16 0x1234] (u8 0x12),
+  good "mem.int.padded.big" (paddedStore big tU12 tPU12) [.int false 12 0x234] (u8 0x02),
   -- LLVM from Zig 0.17.0 stores the whole byte, zero- or sign-extended.
   good "mem.int.padded.store.extended" (paddedStore (llvm .v0_17_1) tU7 tPU7) [u7 127] (u8 127),
   good "mem.int.padded.store.signed" (paddedStore (llvm .v0_17_1) tI7 tPI7) [i7 (-1)] (u8 255),

@@ -582,7 +582,7 @@ def errorNameDecls (f : Func) (ns : String) : Array String :=
   #["theorem errorName (e : Zig.ErrName) :",
     s!"    errorNameIn {list (fun (a, b) => s!"({str a}, {b})") errors} e = Value.slice <$> {ns}.errorNameOf e := " ++
     if f.errorTable.isSome then
-      s!"by\n  exact errorNameIn_idxOf e {ns}.errorTable.toList {((errors[0]?).map (·.2)).getD 0}"
+      s!"by\n  exact errorNameIn_idxOf e {ns}.errorTable {((errors[0]?).map (·.2)).getD 0}"
     else s!"by\n  simp only [errorNameIn, {ns}.errorNameOf, Cert.map_ite, Cert.map_throw, map_pure]\n  rfl",
     "attribute [local air_sem] errorName", ""]
 
@@ -1960,13 +1960,18 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let s := sig f
     if isMem f then s!"(fun r => ({s.ret.enc "r.1"}, r.2)) <$> ({head} {args}).run m"
     else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
+  let entries := max ((errorTableOf funcs).elim 0 (·.size)) <| match funcs[0]? with
+    | some f => max f.nameBlocks.errors.size ((tagNameEnums funcs).foldl (fun n (_, fields, _) => max n fields.size) 0)
+    | none => 0
   let mut lines : Array String := #[
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames"),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
-    "set_option linter.unusedSimpArgs false", "",
+    "set_option linter.unusedSimpArgs false", ""] ++
+    -- The proofs recurse over the error table and the names, one level per entry (`Emit.vectorLit`).
+    (if entries ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 8 * entries}", ""]) ++ #[
     s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem", "",
     "/-! Certified: " ++ (if frag.isEmpty then "(none)" else ", ".intercalate (frag.toList.map (s!"`{·.name}`"))),
     "", "Outside the certificate fragment:", ""]

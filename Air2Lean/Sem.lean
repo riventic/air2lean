@@ -400,7 +400,10 @@ def packedStruct? (f : Func) (t : TyId) : Option PackedDict :=
   | _ => none
 
 /-- The byte order of the function's target. -/
-def byteOrder (f : Func) : Zig.ByteOrder := if f.dialect.bigEndian then .big else .little
+def byteOrder (f : Func) : Zig.ByteOrder :=
+  match f.dialect.endian with
+  | .little => .little
+  | .big => .big
 
 /-- An `extern` or `packed` union: no tag, its value is its bytes (`Value.bytes`). Its old AIR's
 `set_union_tag` does nothing. -/
@@ -858,17 +861,24 @@ read decodes them (§Extern and packed unions). The same bytes at every target. 
     | _ => Array.replicate size .undef
   decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
 
+/-- ZigLean's instance of `uN`/`iN` at the function's byte order (generated code for a big-endian
+profile opens `Zig.BigEndian`). -/
+def intEncAt (f : Func) (w : Nat) : Zig.Enc (BitVec w) :=
+  match f.dialect.endian with
+  | .little => Zig.instEncBitVec
+  | .big => Zig.BigEndian.encBitVec
+
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
 generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
-instance. One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
+instance (`intEncAt`). One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
 the dialect does so (`Zig.intEncExt`; `Dialect.intPadding`: LLVM from Zig 0.17.0, the self-hosted
 x86_64 backend), with unspecified padding where it does not, and has no dictionary where the
 backend's rule is unknown (`Check.lean` rejects such an integer in memory; fail closed). -/
 def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
-  if w == 8 * Zig.intSize w then some Zig.instEncBitVec
+  if w == 8 * Zig.intSize w then some (intEncAt f w)
   else match f.dialect.intPadding with
-    | .extended => some (Zig.intEncExt .little s w)
-    | .loose => some Zig.instEncBitVec
+    | .extended => some (Zig.intEncExt (byteOrder f) s w)
+    | .loose => some (intEncAt f w)
     | .unknown => none
 
 /-- `k` at the memory dictionary of `bool` at the function's dialect, the one the generated code uses
@@ -4720,8 +4730,16 @@ theorem ptrProject_elem_size_zero (p : Zig.Ptr) (k : BitVec 64) :
 /-- A field offset, a natural-number literal, as the integer literal the generated code writes. -/
 theorem natCast_ofNat (n : Nat) : ((no_index (OfNat.ofNat n : Nat)) : Int) = (OfNat.ofNat n : Int) := rfl
 
+/-- The bound that `cmp_lt(e)_errors_len` tests, without the `Decidable` instance: the generated code
+names the error table in it (`errorTable`), and simp does not rewrite an instance. -/
+theorem decide_le_table (n : Nat) (table : Array String) {d : Decidable (n ≤ table.size)} :
+    @decide _ d = Nat.ble n table.size := by
+  rw [Bool.eq_iff_iff]; simp
+
+attribute [air_sem ↓] decide_le_table
+
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc
+  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
