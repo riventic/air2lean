@@ -390,7 +390,7 @@ def colorName (p0 : Color) : Zig.MemM (Zig.Slice) := do
       if i1 then (do
         pure .br2)
       else (do
-        throw .panic)) : Zig.MM colorNameLocals colorNameExit) with
+        throw (.site colorNameLocals 5 .panic))) : Zig.MM colorNameLocals colorNameExit) with
     | .br2 => (do
       let i7 ← Zig.callR (Color.tagName p0)
       pure (.ret i7))
@@ -431,7 +431,7 @@ def levelName (p0 : Level) : Zig.MemM (Zig.Slice) := do
       if i1 then (do
         pure .br2)
       else (do
-        throw .panic)) : Zig.MM levelNameLocals levelNameExit) with
+        throw (.site levelNameLocals 5 .panic))) : Zig.MM levelNameLocals levelNameExit) with
     | .br2 => (do
       let i7 ← Zig.callR (Level.tagName p0)
       pure (.ret i7))
@@ -457,7 +457,7 @@ def nameByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM nameByteLocals nameByteExit) with
+        throw (.site nameByteLocals 6 .panic))) : Zig.MM nameByteLocals nameByteExit) with
     | .br3 => (do
       let i8 ← Zig.callR (Color.tagName p0)
       let i9 ← pure i8.len
@@ -466,7 +466,7 @@ def nameByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
         if i10 then (do
           pure .br11)
         else (do
-          throw .outOfBounds)) : Zig.MM nameByteLocals nameByteExit) with
+          throw (.site nameByteLocals 14 .outOfBounds))) : Zig.MM nameByteLocals nameByteExit) with
       | .br11 => (do
         let i16 ← Zig.callM (Zig.checkSentinelIndex i8.len p1 >>= fun _ => Zig.load (BitVec 8) 1 (i8.ptr.elem 1 p1))
         pure (.ret i16))
@@ -496,7 +496,7 @@ def storedLenByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.MM storedLenByteLocals storedLenByteExit) with
+        throw (.site storedLenByteLocals 7 .panic))) : Zig.MM storedLenByteLocals storedLenByteExit) with
     | .br4 => (do
       let i9 ← Zig.callR (Color.tagName p0)
       let i10 ← pure (i9)
@@ -508,7 +508,7 @@ def storedLenByte (p0 : Color) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
         if i14 then (do
           pure .br15)
         else (do
-          throw .outOfBounds)) : Zig.MM storedLenByteLocals storedLenByteExit) with
+          throw (.site storedLenByteLocals 18 .outOfBounds))) : Zig.MM storedLenByteLocals storedLenByteExit) with
       | .br15 => (do
         let i20 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i13 >>= fun _ => Zig.load (BitVec 8) 1 (i12.elem 1 i13))
         pure (.ret i20))

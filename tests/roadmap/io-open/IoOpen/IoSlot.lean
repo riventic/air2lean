@@ -383,7 +383,7 @@ def Toy_random (p0 : Option (Zig.Ptr)) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM Toy_randomLocals Toy_randomExit) with
+        throw (.site Toy_randomLocals 6 .panic))) : Zig.MM Toy_randomLocals Toy_randomExit) with
     | .br3 => (do
       let i8 ← Zig.optPayload p0
       let i9 ← pure (i8)

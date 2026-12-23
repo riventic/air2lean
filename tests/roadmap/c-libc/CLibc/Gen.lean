@@ -65,7 +65,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -524,7 +524,7 @@ def compiler_rt_compiler_rt_fastMemset.loop41 (i4 : BitVec 8) (i19 : BitVec 64) 
       if i55 then (do
         pure .br56)
       else (do
-        throw .panic)) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
+        throw (.site compiler_rt_compiler_rt_fastMemsetLocals 59 .panic))) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
     | .br56 => (do
       let i61 ← pure (i51)
       let i62 ← pure (i53)
@@ -547,7 +547,7 @@ def compiler_rt_compiler_rt_fastMemset (p0 : Option (Zig.Ptr)) (p1 : BitVec 32) 
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
+        throw (.site compiler_rt_compiler_rt_fastMemsetLocals 9 .panic))) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
     | .br6 => (do
       let i11 ← Zig.optPayload p0
       match ← ((do
@@ -567,7 +567,7 @@ def compiler_rt_compiler_rt_fastMemset (p0 : Option (Zig.Ptr)) (p1 : BitVec 32) 
             if i24 then (do
               pure .br25)
             else (do
-              throw .panic)) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
+              throw (.site compiler_rt_compiler_rt_fastMemsetLocals 28 .panic))) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
           | .br25 => (do
             let i30 ← pure (i19 &&& (15 : BitVec 64))
             let i31 ← pure (i30 == (0 : BitVec 64))
@@ -575,7 +575,7 @@ def compiler_rt_compiler_rt_fastMemset (p0 : Option (Zig.Ptr)) (p1 : BitVec 32) 
               if i31 then (do
                 pure .br32)
               else (do
-                throw .panic)) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
+                throw (.site compiler_rt_compiler_rt_fastMemsetLocals 35 .panic))) : Zig.MM compiler_rt_compiler_rt_fastMemsetLocals compiler_rt_compiler_rt_fastMemsetExit) with
             | .br32 => (do
               let i37 ← Zig.callM (Zig.checkAddr 16 true (i19).toNat >>= fun _ => Zig.ptrFromAddr (i19).toNat)
               let _i39 ← modify (fun s => { s with i := (0 : BitVec 64) })
@@ -797,7 +797,7 @@ def math_order__anon_bc8ac1e4f1ba (p0 : BitVec 8) (p1 : BitVec 8) : Zig.Result (
         if i8 then (do
           pure (.ret math_Order.gt))
         else (do
-          throw .unreachable)))) : Zig.M math_order__anon_bc8ac1e4f1baLocals math_order__anon_bc8ac1e4f1baExit).run' (default : math_order__anon_bc8ac1e4f1baLocals)
+          throw (.site math_order__anon_bc8ac1e4f1baLocals 11 .unreachable))))) : Zig.M math_order__anon_bc8ac1e4f1baLocals math_order__anon_bc8ac1e4f1baExit).run' (default : math_order__anon_bc8ac1e4f1baLocals)
   match e with
   | .ret v => pure v
 
@@ -1044,7 +1044,7 @@ def mem_findScalarPos__anon_cb7245b9af75.loop28 (p0 : Zig.Slice) (i26 : Zig.Vec 
       if i36 then (do
         pure .br37)
       else (do
-        throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+        throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 40 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
     | .br37 => (do
       let i42 ← Zig.load (Vector (BitVec 8) 16) 1 i34
       let i43 ← pure (⟨i42⟩ : Zig.Vec (BitVec 8) 16)
@@ -1059,7 +1059,7 @@ def mem_findScalarPos__anon_cb7245b9af75.loop28 (p0 : Zig.Slice) (i26 : Zig.Vec 
             if i50 then (do
               pure .br51)
             else (do
-              throw .panic)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+              throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 54 .panic))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
           | .br51 => (do
             let i56 ← Zig.optPayload i49
             let i57 ← Zig.intCast false false 64 i56 (safe := false)
@@ -1089,7 +1089,7 @@ def mem_findScalarPos__anon_cb7245b9af75.loop28 (p0 : Zig.Slice) (i26 : Zig.Vec 
         if i73 then (do
           pure .br74)
         else (do
-          throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+          throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 77 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
       | .br74 => (do
         let i79 ← Zig.load (Vector (BitVec 8) 16) 1 i71
         let i80 ← pure (⟨i79⟩ : Zig.Vec (BitVec 8) 16)
@@ -1104,7 +1104,7 @@ def mem_findScalarPos__anon_cb7245b9af75.loop28 (p0 : Zig.Slice) (i26 : Zig.Vec 
               if i87 then (do
                 pure .br88)
               else (do
-                throw .panic)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+                throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 91 .panic))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
             | .br88 => (do
               let i93 ← Zig.optPayload i86
               let i94 ← Zig.intCast false false 64 i93 (safe := false)
@@ -1196,7 +1196,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
                       if i132 then (do
                         pure .br133)
                       else (do
-                        throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+                        throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 136 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
                     | .br133 => (do
                       let i138 ← Zig.load (Vector (BitVec 8) 16) 1 i130
                       let i139 ← pure (⟨i138⟩ : Zig.Vec (BitVec 8) 16)
@@ -1211,7 +1211,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
                             if i146 then (do
                               pure .br147)
                             else (do
-                              throw .panic)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+                              throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 150 .panic))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
                           | .br147 => (do
                             let i152 ← Zig.optPayload i145
                             let i153 ← Zig.intCast false false 64 i152 (safe := false)
@@ -1255,7 +1255,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
                         if i180 then (do
                           pure .br181)
                         else (do
-                          throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+                          throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 184 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
                       | .br181 => (do
                         let i186 ← Zig.load (Vector (BitVec 8) 8) 1 i178
                         let i187 ← pure (⟨i186⟩ : Zig.Vec (BitVec 8) 8)
@@ -1270,7 +1270,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
                               if i194 then (do
                                 pure .br195)
                               else (do
-                                throw .panic)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+                                throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 198 .panic))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
                             | .br195 => (do
                               let i200 ← Zig.optPayload i193
                               let i201 ← Zig.intCast false false 64 i200 (safe := false)
@@ -1311,7 +1311,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
           if i220 then (do
             pure .br221)
           else (do
-            throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+            throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 224 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
         | .br221 => (do
           let i226 ← Zig.sub false i219 i216 (safe := false)
           let i227 ← pure p0.len
@@ -1320,7 +1320,7 @@ def mem_findScalarPos__anon_cb7245b9af75 (p0 : Zig.Slice) (p1 : BitVec 64) (p2 :
             if i228 then (do
               pure .br229)
             else (do
-              throw .outOfBounds)) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
+              throw (.site mem_findScalarPos__anon_cb7245b9af75Locals 232 .outOfBounds))) : Zig.MM mem_findScalarPos__anon_cb7245b9af75Locals mem_findScalarPos__anon_cb7245b9af75Exit) with
           | .br229 => (do
             let i234 ← Zig.callM (Zig.checkSliceEnd p0.len i216 i226 0 >>= fun _ => pure (⟨i218, i226⟩ : Zig.Slice))
             let i235 ← pure ((← get).i)
@@ -1553,7 +1553,7 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i18 then (do
         pure .br19)
       else (do
-        throw .outOfBounds)) : Zig.MM entryLocals entryExit) with
+        throw (.site entryLocals 22 .outOfBounds))) : Zig.MM entryLocals entryExit) with
     | .br19 => (do
       let i24 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) i17) >>= fun _ => Zig.callM (Zig.ptrProject i6 (·.elem 1 i17))
       let _i25 ← Zig.store (α := BitVec 8) 1 i24 (0 : BitVec 8)
@@ -1620,7 +1620,7 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
             if i87 then (do
               pure .br88)
             else (do
-              throw .panic)) : Zig.MM entryLocals entryExit) with
+              throw (.site entryLocals 91 .panic))) : Zig.MM entryLocals entryExit) with
           | .br88 => (do
             let i93 ← pure (Zig.trunc 32 i85)
             let i94 ← pure (i93)

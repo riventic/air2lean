@@ -228,7 +228,7 @@ def totalWeightedTardiness.loop8 (p0 : Array (Job)) : Zig.M totalWeightedTardine
         if i19 then (do
           pure .br20)
         else (do
-          throw .outOfBounds)) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+          throw (.site totalWeightedTardinessLocals 23 .outOfBounds))) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
       | .br20 => (do
         let i25 ← Zig.call (Zig.index p0 i17)
         let i26 ← pure ((← get).t)
@@ -244,7 +244,7 @@ def totalWeightedTardiness.loop8 (p0 : Array (Job)) : Zig.M totalWeightedTardine
           if i34 then (do
             pure .br35)
           else (do
-            throw .outOfBounds)) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
+            throw (.site totalWeightedTardinessLocals 38 .outOfBounds))) : Zig.M totalWeightedTardinessLocals totalWeightedTardinessExit) with
         | .br35 => (do
           let i40 ← Zig.call (Zig.index p0 i32)
           let i41 ← pure ((i40).duration)

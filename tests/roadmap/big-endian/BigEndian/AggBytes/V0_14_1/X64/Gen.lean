@@ -131,7 +131,7 @@ def optional64Byte (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .outOfBounds)) : Zig.MM optional64ByteLocals optional64ByteExit) with
+        throw (.site optional64ByteLocals 10 .outOfBounds))) : Zig.MM optional64ByteLocals optional64ByteExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkIndex (16 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 p1))
       pure (.ret i12))
@@ -170,7 +170,7 @@ def optionalByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVe
         if i11 then (do
           pure .br12)
         else (do
-          throw .outOfBounds)) : Zig.MM optionalByteLocals optionalByteExit) with
+          throw (.site optionalByteLocals 15 .outOfBounds))) : Zig.MM optionalByteLocals optionalByteExit) with
       | .br12 => (do
         let i17 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p2 >>= fun _ => Zig.load (BitVec 8) 1 (i10.elem 1 p2))
         pure (.ret i17))
@@ -255,7 +255,7 @@ def optionalStructByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : B
       if i13 then (do
         pure .br14)
       else (do
-        throw .outOfBounds)) : Zig.MM optionalStructByteLocals optionalStructByteExit) with
+        throw (.site optionalStructByteLocals 17 .outOfBounds))) : Zig.MM optionalStructByteLocals optionalStructByteExit) with
     | .br14 => (do
       let i19 ← Zig.callM (Zig.checkIndex (12 : BitVec 64) p3 >>= fun _ => Zig.load (BitVec 8) 1 (i12.elem 1 p3))
       pure (.ret i19))
@@ -286,7 +286,7 @@ def optionalStructValueByte (p0 : Option (A)) (p1 : BitVec 64) : Zig.MemM (BitVe
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM optionalStructValueByteLocals optionalStructValueByteExit) with
+        throw (.site optionalStructValueByteLocals 9 .outOfBounds))) : Zig.MM optionalStructValueByteLocals optionalStructValueByteExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (12 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))
@@ -333,7 +333,7 @@ def structByte (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 16) (p3 : BitVec 8)
         if i19 then (do
           pure .br20)
         else (do
-          throw .outOfBounds)) : Zig.MM structByteLocals structByteExit) with
+          throw (.site structByteLocals 23 .outOfBounds))) : Zig.MM structByteLocals structByteExit) with
       | .br20 => (do
         let i25 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) i18 >>= fun _ => Zig.load (BitVec 8) 1 (i12.elem 1 i18))
         pure (.ret i25))
@@ -403,7 +403,7 @@ def structValueByte (p0 : A) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM structValueByteLocals structValueByteExit) with
+        throw (.site structValueByteLocals 9 .outOfBounds))) : Zig.MM structValueByteLocals structValueByteExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))
@@ -447,7 +447,7 @@ def unionByte (p0 : BitVec 32) (p1 : Bool) (p2 : BitVec 64) : Zig.MemM (BitVec 8
         if i16 then (do
           pure .br17)
         else (do
-          throw .outOfBounds)) : Zig.MM unionByteLocals unionByteExit) with
+          throw (.site unionByteLocals 20 .outOfBounds))) : Zig.MM unionByteLocals unionByteExit) with
       | .br17 => (do
         let i22 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p2 >>= fun _ => Zig.load (BitVec 8) 1 (i15.elem 1 p2))
         pure (.ret i22))
@@ -527,7 +527,7 @@ def unionValueByte (p0 : U) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM unionValueByteLocals unionValueByteExit) with
+        throw (.site unionValueByteLocals 9 .outOfBounds))) : Zig.MM unionValueByteLocals unionValueByteExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))

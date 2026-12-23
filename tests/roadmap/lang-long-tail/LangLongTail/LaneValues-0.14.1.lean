@@ -86,7 +86,7 @@ def Lanes_f32_bits (p0 : Zig.F32) : Zig.Result (BitVec 128) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .overflow)) : Zig.M Lanes_f32_bitsLocals Lanes_f32_bitsExit) with
+        throw (.site Lanes_f32_bitsLocals 10 .overflow))) : Zig.M Lanes_f32_bitsLocals Lanes_f32_bitsExit) with
     | .br7 => (do
       pure (.ret i1))
     | e => pure e) : Zig.M Lanes_f32_bitsLocals Lanes_f32_bitsExit).run' (default : Lanes_f32_bitsLocals)
@@ -305,7 +305,7 @@ def Lanes_f64_bits (p0 : Zig.F64) : Zig.Result (BitVec 128) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .overflow)) : Zig.M Lanes_f64_bitsLocals Lanes_f64_bitsExit) with
+        throw (.site Lanes_f64_bitsLocals 10 .overflow))) : Zig.M Lanes_f64_bitsLocals Lanes_f64_bitsExit) with
     | .br7 => (do
       pure (.ret i1))
     | e => pure e) : Zig.M Lanes_f64_bitsLocals Lanes_f64_bitsExit).run' (default : Lanes_f64_bitsLocals)

@@ -130,7 +130,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise (p0 : Zig.Ptr) (p1 : 
               if i48 then (do
                 pure .br49)
               else (do
-                throw .outOfBounds)) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
+                throw (.site array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals 52 .outOfBounds))) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
             | .br49 => (do
               let i54 ← Zig.callM (Zig.checkSliceEnd i43.len (0 : BitVec 64) i46 0 >>= fun _ => pure (⟨i45, i46⟩ : Zig.Slice))
               let i55 ← pure p0
@@ -142,7 +142,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise (p0 : Zig.Ptr) (p1 : 
                 if i59 then (do
                   pure .br60)
                 else (do
-                  throw .panic)) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
+                  throw (.site array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals 63 .panic))) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
               | .br60 => (do
                 let i65 ← pure i56.ptr
                 let i66 ← pure i54.ptr
@@ -155,7 +155,7 @@ def array_list_Aligned_u32_null_ensureTotalCapacityPrecise (p0 : Zig.Ptr) (p1 : 
                   if i71 then (do
                     pure .br72)
                   else (do
-                    throw .panic)) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
+                    throw (.site array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals 75 .panic))) : Zig.MM array_list_Aligned_u32_null_ensureTotalCapacityPreciseLocals array_list_Aligned_u32_null_ensureTotalCapacityPreciseExit) with
                 | .br72 => (do
                   let _i77 ← Zig.callM (Zig.memcpy 4 4 4 i54.ptr i65 i54.len i56.len)
                   let _i78 ← Zig.callM (Zig.Allocator.free p1 4 i13)
@@ -224,7 +224,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -271,7 +271,7 @@ def array_list_Aligned_u32_null_addOneAssumeCapacity (p0 : Zig.Ptr) : Zig.MemM (
       if i22 then (do
         pure .br23)
       else (do
-        throw .outOfBounds)) : Zig.MM array_list_Aligned_u32_null_addOneAssumeCapacityLocals array_list_Aligned_u32_null_addOneAssumeCapacityExit) with
+        throw (.site array_list_Aligned_u32_null_addOneAssumeCapacityLocals 26 .outOfBounds))) : Zig.MM array_list_Aligned_u32_null_addOneAssumeCapacityLocals array_list_Aligned_u32_null_addOneAssumeCapacityExit) with
     | .br23 => (do
       let i28 ← Zig.callM (Zig.checkIndex i20.len i19) >>= fun _ => Zig.callM (Zig.ptrProject i20.ptr (·.elem 4 i19))
       pure (.ret i28))
@@ -422,7 +422,7 @@ def array_list_Aligned_u32_null_toOwnedSlice (p0 : Zig.Ptr) (p1 : Zig.Allocator)
           if i28 then (do
             pure .br29)
           else (do
-            throw .panic)) : Zig.MM array_list_Aligned_u32_null_toOwnedSliceLocals array_list_Aligned_u32_null_toOwnedSliceExit) with
+            throw (.site array_list_Aligned_u32_null_toOwnedSliceLocals 32 .panic))) : Zig.MM array_list_Aligned_u32_null_toOwnedSliceLocals array_list_Aligned_u32_null_toOwnedSliceExit) with
         | .br29 => (do
           let i34 ← pure i25.ptr
           let i35 ← pure v20.ptr
@@ -435,7 +435,7 @@ def array_list_Aligned_u32_null_toOwnedSlice (p0 : Zig.Ptr) (p1 : Zig.Allocator)
             if i40 then (do
               pure .br41)
             else (do
-              throw .panic)) : Zig.MM array_list_Aligned_u32_null_toOwnedSliceLocals array_list_Aligned_u32_null_toOwnedSliceExit) with
+              throw (.site array_list_Aligned_u32_null_toOwnedSliceLocals 44 .panic))) : Zig.MM array_list_Aligned_u32_null_toOwnedSliceLocals array_list_Aligned_u32_null_toOwnedSliceExit) with
           | .br41 => (do
             let _i46 ← Zig.callM (Zig.memcpy 4 4 4 v20.ptr i34 v20.len i25.len)
             let _i47 ← Zig.callM (array_list_Aligned_u32_null_clearAndFree p0 p1)
@@ -524,7 +524,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
         if i14 then (do
           pure .br15)
         else (do
-          throw .outOfBounds)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+          throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 18 .outOfBounds))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
       | .br15 => (do
         let i20 ← Zig.callM (Zig.checkSliceEnd v5.len (0 : BitVec 64) i12 0 >>= fun _ => pure (⟨i11, i12⟩ : Zig.Slice))
         let i21 ← pure i20.len
@@ -534,7 +534,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
           if i23 then (do
             pure .br24)
           else (do
-            throw .panic)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+            throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 27 .panic))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
         | .br24 => (do
           let i29 ← pure p1.ptr
           let i30 ← pure i20.ptr
@@ -547,7 +547,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
             if i35 then (do
               pure .br36)
             else (do
-              throw .panic)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+              throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 39 .panic))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
           | .br36 => (do
             let _i41 ← Zig.callM (Zig.memcpy 1 1 1 i20.ptr i29 i20.len p1.len)
             let i42 ← pure p1.len
@@ -557,7 +557,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
               if i44 then (do
                 pure .br45)
               else (do
-                throw .outOfBounds)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+                throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 48 .outOfBounds))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
             | .br45 => (do
               let i50 ← Zig.callM (Zig.checkIndex v5.len i42) >>= fun _ => Zig.callM (Zig.ptrProject v5.ptr (·.elem 1 i42))
               let _i51 ← Zig.store (α := BitVec 8) 1 i50 (0 : BitVec 8)
@@ -572,7 +572,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
                 if i58 then (do
                   pure .br59)
                 else (do
-                  throw .outOfBounds)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+                  throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 62 .outOfBounds))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
               | .br59 => (do
                 let i64 ← Zig.callM (Zig.checkSliceEnd v5.len (0 : BitVec 64) i55 1 >>= fun _ => pure (⟨i54, i55⟩ : Zig.Slice))
                 let i65 ← Zig.callM (Zig.checkSentinelIndex i64.len i55 >>= fun _ => Zig.load (BitVec 8) 1 (i64.ptr.elem 1 i55))
@@ -581,7 +581,7 @@ def mem_Allocator_dupeSentinel__anon_294b7c9823bd (p0 : Zig.Allocator) (p1 : Zig
                   if i66 then (do
                     pure .br67)
                   else (do
-                    throw .panic)) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
+                    throw (.site mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals 70 .panic))) : Zig.MM mem_Allocator_dupeSentinel__anon_294b7c9823bdLocals mem_Allocator_dupeSentinel__anon_294b7c9823bdExit) with
                 | .br67 => (do
                   let i72 ← pure ((.ok i64) : Except Zig.ErrName (Zig.Slice))
                   pure (.ret i72))
@@ -638,7 +638,7 @@ def dupeZLen.loop11 (i3 : Zig.Slice) : Zig.MM dupeZLenLocals dupeZLenExit := do
       if i15 then (do
         pure .br16)
       else (do
-        throw .outOfBounds)) : Zig.MM dupeZLenLocals dupeZLenExit) with
+        throw (.site dupeZLenLocals 19 .outOfBounds))) : Zig.MM dupeZLenLocals dupeZLenExit) with
     | .br16 => (do
       let i21 ← Zig.callM (Zig.checkSentinelIndex i3.len i13 >>= fun _ => Zig.load (BitVec 8) 1 (i3.ptr.elem 1 i13))
       let i22 ← pure (i21 != (0 : BitVec 8))

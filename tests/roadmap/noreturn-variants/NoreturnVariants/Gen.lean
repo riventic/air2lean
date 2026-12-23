@@ -333,7 +333,7 @@ def get_air2lean1 (p0 : U) : Zig.Result (BitVec 32) := do
         let i7 ← Zig.intCast false false 32 i6 (safe := false)
         pure (.br2 i7))
       | .b => (do
-        throw .illegal)
+        throw (.site get_air2lean1Locals 9 .illegal))
       | .c => (do
         let i10 ← Zig.call (U.get_c p0)
         pure (.br2 i10))) : Zig.M get_air2lean1Locals get_air2lean1Exit) with
@@ -386,7 +386,7 @@ def isColor (p0 : Io_Terminal_Mode) : Zig.Result (Bool) := do
           if i4 then (do
             pure .br5)
           else (do
-            throw .panic)) : Zig.M isColorLocals isColorExit) with
+            throw (.site isColorLocals 8 .panic))) : Zig.M isColorLocals isColorExit) with
         | .br5 => (do
           pure (.br2 false))
         | e => pure e)) : Zig.M isColorLocals isColorExit) with
@@ -607,7 +607,7 @@ def vValue (p0 : V) : Zig.Result (BitVec 16) := do
         let i6 ← Zig.call (V.get_x p0)
         pure (.br2 i6))
       | .gone => (do
-        throw .illegal)
+        throw (.site vValueLocals 8 .illegal))
       | .y => (do
         pure (.br2 (0 : BitVec 16)))) : Zig.M vValueLocals vValueExit) with
     | .br2 v2 => (do

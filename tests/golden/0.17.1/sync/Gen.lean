@@ -401,7 +401,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -433,7 +433,7 @@ def Io_Mutex_unlock (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit) := do
       match ← ((do
         match v3 with
         | .unlocked => (do
-          throw .unreachable)
+          throw (.site Io_Mutex_unlockLocals 11 .unreachable))
         | .locked_once => (do
           pure .br7)
         | .contended => (do
@@ -719,7 +719,7 @@ def Io_Event_waitUncancelable.loop17 (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.CM Tgt I
     let i22 ← Zig.atomicLoadAsC (Io_Event) Zig.AtomicOrder.acquire 4 i21
     match i22 with
     | .unset => (do
-      throw .unreachable)
+      throw (.site Io_Event_waitUncancelableLocals 26 .unreachable))
     | .waiting => (do
       pure .br18)
     | .is_set => (do
@@ -739,7 +739,7 @@ def Io_Event_waitUncancelable (p0 : Zig.Ptr) (p1 : Zig.Io) : Zig.ConcM Tgt (Unit
         match ← ((do
           match i6 with
           | .unset => (do
-            throw .unreachable)
+            throw (.site Io_Event_waitUncancelableLocals 11 .unreachable))
           | .waiting => (do
             pure .br7)
           | .is_set => (do

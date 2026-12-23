@@ -25,7 +25,7 @@ def intToSentAt (p0 : BitVec 32) (p1 : BitVec 64) : Zig.Result (BitVec 8) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.M intToSentAtLocals intToSentAtExit) with
+        throw (.site intToSentAtLocals 7 .outOfBounds))) : Zig.M intToSentAtLocals intToSentAtExit) with
     | .br4 => (do
       let i9 ← Zig.call (Zig.vindex i2 p1)
       pure (.ret i9))

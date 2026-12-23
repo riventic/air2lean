@@ -96,8 +96,8 @@ The sidecar must belong to that translation (`semantic-fingerprints.py`'s check 
 header and declarations); a stale one is rejected, since its IDs could name other instructions.
 
 The carrier is the generated code itself. The translator binds every command's result to `i<id>`
-(`_i<id>` when nothing reads it, as a store's or a local's `modify`), the canonical ID of its AIR instruction. The program normal form keeps
-these names where it rebinds a continuation (`runBindNaming`, `liftBindNaming`,
+(`_i<id>` when nothing reads it, as a store's or a local's `modify`), the canonical ID of its
+AIR instruction. The program normal form keeps these names where it rebinds a continuation (`runBindNaming`, `liftBindNaming`,
 `bindAssocNaming`, `bindMapNaming` and `mapBindNaming` in `ZigLean/Sep/Fsym/AutoRules.lean`).
 `Report.record` reads the binder of the stopped command's continuation on the walk's head
 (`inst`) and, from the same step, the locals structure its value is packed with (`pure (i<id>,
@@ -107,11 +107,17 @@ ID space of an inlined callee or a loop body). The sidecar's `locals` and `sites
 location after the translator's rewrites (`Diagnostics.siteTable`, the spans of
 [diagnostics.md](diagnostics.md)).
 
+A command that ends its block has no binder, so it carries its ID itself. The error of a panic
+call, `unreach` or `trap` is `Zig.Error.site <fn>Locals <id> e`, which is `e` (reducible: the
+rules about `throw e` pass it through), and a loop's body is the definition `<fn>.loop<id>`. So
+the residual of a reachable panic (`panic_not_refuted`) names the panic's line, and that of a
+loop without an invariant the loop's.
+
 Every step fails closed: it reports no instruction with a reason, never another instruction.
 
 | Case | Report |
 | --- | --- |
-| the command ends its block (no continuation) | `air.reason: no_continuation` |
+| another command that ends its block (hand-written: no continuation) | `air.reason: no_continuation` |
 | the binder is not generated: a hand-written command, or a rewrite that did not keep the name | `air.reason: unnamed_binder`, `air.binder` the name found |
 | the step does not pack the value with a locals structure (a `Zig.Result` function has none, so its instruction IDs name no function; a continuation normalized further) | `air.reason: unknown_function` |
 | a function or ID that the sidecar does not hold (another translation) | `function_not_in_sidecar`, `instruction_not_in_sidecar` |

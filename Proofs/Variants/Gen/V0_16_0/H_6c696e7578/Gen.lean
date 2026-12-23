@@ -399,7 +399,7 @@ def radius (p0 : Shape) : Zig.Result (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.M radiusLocals radiusExit) with
+        throw (.site radiusLocals 6 .panic))) : Zig.M radiusLocals radiusExit) with
     | .br3 => (do
       let i8 ← Zig.call (Shape.get_circle p0)
       pure (.ret i8))

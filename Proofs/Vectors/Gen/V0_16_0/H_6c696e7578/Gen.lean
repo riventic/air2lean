@@ -207,7 +207,7 @@ def sMod (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .divByZero)) : Zig.M sModLocals sModExit) with
+        throw (.site sModLocals 6 .divByZero))) : Zig.M sModLocals sModExit) with
     | .br3 => (do
       let i8 ← Zig.mod true p0 p1
       pure (.ret i8))
@@ -232,7 +232,7 @@ def sRem (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .divByZero)) : Zig.M sRemLocals sRemExit) with
+        throw (.site sRemLocals 6 .divByZero))) : Zig.M sRemLocals sRemExit) with
     | .br3 => (do
       let i8 ← Zig.rem true p0 p1
       pure (.ret i8))
@@ -377,7 +377,7 @@ def vDiv (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) : Zig.Result 
       if i5 then (do
         pure .br6)
       else (do
-        throw .overflow)) : Zig.M vDivLocals vDivExit) with
+        throw (.site vDivLocals 9 .overflow))) : Zig.M vDivLocals vDivExit) with
     | .br6 => (do
       let i11 ← Zig.Vec.map2M (fun x0 x1 => pure (x0 != x1)) p1 ((⟨#v[(0 : BitVec 32), (0 : BitVec 32), (0 : BitVec 32), (0 : BitVec 32)]⟩) : Zig.Vec (BitVec 32) 4)
       let i12 ← pure (Zig.Vec.reduce (· && ·) i11)
@@ -385,7 +385,7 @@ def vDiv (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) : Zig.Result 
         if i12 then (do
           pure .br13)
         else (do
-          throw .divByZero)) : Zig.M vDivLocals vDivExit) with
+          throw (.site vDivLocals 16 .divByZero))) : Zig.M vDivLocals vDivExit) with
       | .br13 => (do
         let i18 ← Zig.Vec.map2M (fun x0 x1 => Zig.divTrunc true x0 x1) p0 p1
         pure (.ret i18))
@@ -445,7 +445,7 @@ def vMod (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) : Zig.Result 
       if i3 then (do
         pure .br4)
       else (do
-        throw .divByZero)) : Zig.M vModLocals vModExit) with
+        throw (.site vModLocals 7 .divByZero))) : Zig.M vModLocals vModExit) with
     | .br4 => (do
       let i9 ← Zig.Vec.map2M (fun x0 x1 => Zig.mod true x0 x1) p0 p1
       pure (.ret i9))

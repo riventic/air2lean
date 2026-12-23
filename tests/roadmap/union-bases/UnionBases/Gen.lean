@@ -687,7 +687,7 @@ def projectBare (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM projectBareLocals projectBareExit) with
+        throw (.site projectBareLocals 8 .panic))) : Zig.MM projectBareLocals projectBareExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.ptrProject i1 (·.add 1))
       let i11 ← Zig.callM (Zig.ptrProject i10 (·.elem 1 (1 : BitVec 64)))
@@ -716,7 +716,7 @@ def projectWide (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM projectWideLocals projectWideExit) with
+        throw (.site projectWideLocals 8 .panic))) : Zig.MM projectWideLocals projectWideExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.ptrProject i1 (·.add 4))
       let i11 ← Zig.callM (Zig.ptrProject i10 (·.elem 2 (2 : BitVec 64)))
@@ -742,7 +742,7 @@ def readExtByte (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i1 then (do
         pure .br2)
       else (do
-        throw .outOfBounds)) : Zig.MM readExtByteLocals readExtByteExit) with
+        throw (.site readExtByteLocals 5 .outOfBounds))) : Zig.MM readExtByteLocals readExtByteExit) with
     | .br2 => (do
       let i7 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p0 >>= fun _ => Zig.load (BitVec 8) 1 ((⟨some 0, 36⟩ : Zig.Ptr).elem 1 p0))
       pure (.ret i7))
@@ -767,7 +767,7 @@ def readWideCell (p0 : BitVec 64) : Zig.MemM (BitVec 16) := do
       if i1 then (do
         pure .br2)
       else (do
-        throw .outOfBounds)) : Zig.MM readWideCellLocals readWideCellExit) with
+        throw (.site readWideCellLocals 5 .outOfBounds))) : Zig.MM readWideCellLocals readWideCellExit) with
     | .br2 => (do
       let i7 ← Zig.callM (Zig.checkIndex (3 : BitVec 64) p0 >>= fun _ => Zig.load (BitVec 16) 2 ((⟨some 0, 44⟩ : Zig.Ptr).elem 2 p0))
       pure (.ret i7))

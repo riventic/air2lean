@@ -92,7 +92,7 @@ def Ring_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 32)) := do
         if i14 then (do
           pure .br15)
         else (do
-          throw .outOfBounds)) : Zig.MM Ring_popLocals Ring_popExit) with
+          throw (.site Ring_popLocals 18 .outOfBounds))) : Zig.MM Ring_popLocals Ring_popExit) with
       | .br15 => (do
         let i20 ← Zig.callM (Zig.checkIndex i12.len i11 >>= fun _ => Zig.load (BitVec 32) 4 (i12.ptr.elem 4 i11))
         let i21 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
@@ -182,7 +182,7 @@ def Ring_push (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Un
           if i37 then (do
             pure .br38)
           else (do
-            throw .outOfBounds)) : Zig.MM Ring_pushLocals Ring_pushExit) with
+            throw (.site Ring_pushLocals 41 .outOfBounds))) : Zig.MM Ring_pushLocals Ring_pushExit) with
         | .br38 => (do
           let i43 ← Zig.callM (Zig.checkIndex i35.len v17) >>= fun _ => Zig.callM (Zig.ptrProject i35.ptr (·.elem 4 v17))
           let _i44 ← Zig.store (α := BitVec 32) 4 i43 p1
@@ -271,7 +271,7 @@ def Shift_pop.loop22 (p0 : Zig.Ptr) : Zig.MM Shift_popLocals Shift_popExit := do
         if i36 then (do
           pure .br37)
         else (do
-          throw .outOfBounds)) : Zig.MM Shift_popLocals Shift_popExit) with
+          throw (.site Shift_popLocals 40 .outOfBounds))) : Zig.MM Shift_popLocals Shift_popExit) with
       | .br37 => (do
         let i42 ← Zig.callM (Zig.checkIndex i34.len i33) >>= fun _ => Zig.callM (Zig.ptrProject i34.ptr (·.elem 2 i33))
         let i43 ← pure p0
@@ -283,7 +283,7 @@ def Shift_pop.loop22 (p0 : Zig.Ptr) : Zig.MM Shift_popLocals Shift_popExit := do
           if i47 then (do
             pure .br48)
           else (do
-            throw .outOfBounds)) : Zig.MM Shift_popLocals Shift_popExit) with
+            throw (.site Shift_popLocals 51 .outOfBounds))) : Zig.MM Shift_popLocals Shift_popExit) with
         | .br48 => (do
           let i53 ← Zig.callM (Zig.checkIndex i45.len i44 >>= fun _ => Zig.load (BitVec 16) 2 (i45.ptr.elem 2 i44))
           let _i54 ← Zig.store (α := BitVec 16) 2 i42 i53
@@ -319,7 +319,7 @@ def Shift_pop (p0 : Zig.Ptr) : Zig.MemM (Option (BitVec 16)) := do
         if i12 then (do
           pure .br13)
         else (do
-          throw .outOfBounds)) : Zig.MM Shift_popLocals Shift_popExit) with
+          throw (.site Shift_popLocals 16 .outOfBounds))) : Zig.MM Shift_popLocals Shift_popExit) with
       | .br13 => (do
         let i18 ← Zig.callM (Zig.checkIndex i10.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 16) 2 (i10.ptr.elem 2 (0 : BitVec 64)))
         let _i20 ← modify (fun s => { s with i := (1 : BitVec 64) })
@@ -375,7 +375,7 @@ def Shift_push (p0 : Zig.Ptr) (p1 : BitVec 16) : Zig.MemM (Except Zig.ErrName (U
         if i19 then (do
           pure .br20)
         else (do
-          throw .outOfBounds)) : Zig.MM Shift_pushLocals Shift_pushExit) with
+          throw (.site Shift_pushLocals 23 .outOfBounds))) : Zig.MM Shift_pushLocals Shift_pushExit) with
       | .br20 => (do
         let i25 ← Zig.callM (Zig.checkIndex i17.len i16) >>= fun _ => Zig.callM (Zig.ptrProject i17.ptr (·.elem 2 i16))
         let _i26 ← Zig.store (α := BitVec 16) 2 i25 p1
@@ -521,7 +521,7 @@ def pushAll.loop5 (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.MM pushAllLocals pushAll
           if i16 then (do
             pure .br17)
           else (do
-            throw .outOfBounds)) : Zig.MM pushAllLocals pushAllExit) with
+            throw (.site pushAllLocals 20 .outOfBounds))) : Zig.MM pushAllLocals pushAllExit) with
         | .br17 => (do
           let i22 ← Zig.callM (Zig.checkIndex p1.len i14 >>= fun _ => Zig.load (BitVec 32) 4 (p1.ptr.elem 4 i14))
           let i23 ← Zig.callM (Ring_push p0 i22)
@@ -582,7 +582,7 @@ def rotate (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
           else (do
             let i11 ← Zig.callR (Zig.unwrapErr i7)
             let _i12 ← pure (i11)
-            throw .panic)) : Zig.MM rotateLocals rotateExit) with
+            throw (.site rotateLocals 13 .panic))) : Zig.MM rotateLocals rotateExit) with
         | .br6 => (do
           pure .br1)
         | e => pure e)
@@ -620,7 +620,7 @@ def rotateShift (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
           else (do
             let i11 ← Zig.callR (Zig.unwrapErr i7)
             let _i12 ← pure (i11)
-            throw .panic)) : Zig.MM rotateShiftLocals rotateShiftExit) with
+            throw (.site rotateShiftLocals 13 .panic))) : Zig.MM rotateShiftLocals rotateShiftExit) with
         | .br6 => (do
           pure .br1)
         | e => pure e)
@@ -658,7 +658,7 @@ def rotateSpill (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
           else (do
             let i11 ← Zig.callR (Zig.unwrapErr i7)
             let _i12 ← pure (i11)
-            throw .panic)) : Zig.MM rotateSpillLocals rotateSpillExit) with
+            throw (.site rotateSpillLocals 13 .panic))) : Zig.MM rotateSpillLocals rotateSpillExit) with
         | .br6 => (do
           pure .br1)
         | e => pure e)

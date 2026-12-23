@@ -91,7 +91,7 @@ def drain (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.MemM (Except Zi
       if i11 then (do
         pure .br12)
       else (do
-        throw .outOfBounds)) : Zig.MM drainLocals drainExit) with
+        throw (.site drainLocals 15 .outOfBounds))) : Zig.MM drainLocals drainExit) with
     | .br12 => (do
       let i17 ← Zig.callM (Zig.checkSliceEnd p1.len (0 : BitVec 64) i9 0 >>= fun _ => pure (⟨i8, i9⟩ : Zig.Slice))
       let i18 ← pure i17.len
@@ -101,7 +101,7 @@ def drain (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : BitVec 64) : Zig.MemM (Except Zi
         if i20 then (do
           pure .br21)
         else (do
-          throw .outOfBounds)) : Zig.MM drainLocals drainExit) with
+          throw (.site drainLocals 24 .outOfBounds))) : Zig.MM drainLocals drainExit) with
       | .br21 => (do
         let i26 ← Zig.callM (Zig.checkIndex p1.len i18 >>= fun _ => Zig.load (Zig.Slice) 8 (p1.ptr.elem 16 i18))
         let i28 ← pure i26.len

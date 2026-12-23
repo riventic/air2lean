@@ -275,7 +275,7 @@ def posix_close (p0 : BitVec 32) : Zig.MemM (Unit) := do
     let i1 ← Zig.callM (air2lean_model_0 p0)
     let i2 ← Zig.callR (posix_errno__anon_c57b4435c781 i1)
     if i2 == os_linux_E__enum_1.BADF then (do
-      throw .unreachable)
+      throw (.site posix_closeLocals 5 .unreachable))
     else (do
       if i2 == os_linux_E__enum_1.INTR then (do
         pure .ret)
@@ -349,10 +349,10 @@ def posix_read.loop9 (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MM posix_readLocals
         pure .br10)
       else (do
         if i18 == os_linux_E__enum_1.INVAL then (do
-          throw .unreachable)
+          throw (.site posix_readLocals 28 .unreachable))
         else (do
           if i18 == os_linux_E__enum_1.FAULT then (do
-            throw .unreachable)
+            throw (.site posix_readLocals 30 .unreachable))
           else (do
             if i18 == os_linux_E__enum_1.SRCH then (do
               pure (.ret (.error "ProcessNotFound" : Except Zig.ErrName (BitVec 64))))
@@ -467,7 +467,7 @@ def fs_File_readAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_readA
           if i18 then (do
             pure .br19)
           else (do
-            throw .outOfBounds)) : Zig.MM fs_File_readAllLocals fs_File_readAllExit) with
+            throw (.site fs_File_readAllLocals 22 .outOfBounds))) : Zig.MM fs_File_readAllLocals fs_File_readAllExit) with
         | .br19 => (do
           let i24 ← Zig.sub false i17 i14 (safe := false)
           let i25 ← pure p1.len
@@ -476,7 +476,7 @@ def fs_File_readAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_readA
             if i26 then (do
               pure .br27)
             else (do
-              throw .outOfBounds)) : Zig.MM fs_File_readAllLocals fs_File_readAllExit) with
+              throw (.site fs_File_readAllLocals 30 .outOfBounds))) : Zig.MM fs_File_readAllLocals fs_File_readAllExit) with
           | .br27 => (do
             let i32 ← Zig.callM (Zig.checkSliceEnd p1.len i14 i24 0 >>= fun _ => pure (⟨i16, i24⟩ : Zig.Slice))
             let i33 ← Zig.callM (fs_File_read p0 i32)
@@ -562,7 +562,7 @@ def posix_write.loop9 (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MM posix_writeLoca
           pure (.ret (.error "InvalidArgument" : Except Zig.ErrName (BitVec 64))))
         else (do
           if i18 == os_linux_E__enum_1.FAULT then (do
-            throw .unreachable)
+            throw (.site posix_writeLocals 29 .unreachable))
           else (do
             if i18 == os_linux_E__enum_1.SRCH then (do
               pure (.ret (.error "ProcessNotFound" : Except Zig.ErrName (BitVec 64))))
@@ -574,7 +574,7 @@ def posix_write.loop9 (p0 : BitVec 32) (p1 : Zig.Slice) : Zig.MM posix_writeLoca
                   pure (.ret (.error "NotOpenForWriting" : Except Zig.ErrName (BitVec 64))))
                 else (do
                   if i18 == os_linux_E__enum_1.DESTADDRREQ then (do
-                    throw .unreachable)
+                    throw (.site posix_writeLocals 34 .unreachable))
                   else (do
                     if i18 == os_linux_E__enum_1.DQUOT then (do
                       pure (.ret (.error "DiskQuota" : Except Zig.ErrName (BitVec 64))))
@@ -687,7 +687,7 @@ def fs_File_writeAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_writ
         if i18 then (do
           pure .br19)
         else (do
-          throw .outOfBounds)) : Zig.MM fs_File_writeAllLocals fs_File_writeAllExit) with
+          throw (.site fs_File_writeAllLocals 22 .outOfBounds))) : Zig.MM fs_File_writeAllLocals fs_File_writeAllExit) with
       | .br19 => (do
         let i24 ← Zig.sub false i17 i14 (safe := false)
         let i25 ← pure p1.len
@@ -696,7 +696,7 @@ def fs_File_writeAll.loop5 (p0 : fs_File) (p1 : Zig.Slice) : Zig.MM fs_File_writ
           if i26 then (do
             pure .br27)
           else (do
-            throw .outOfBounds)) : Zig.MM fs_File_writeAllLocals fs_File_writeAllExit) with
+            throw (.site fs_File_writeAllLocals 30 .outOfBounds))) : Zig.MM fs_File_writeAllLocals fs_File_writeAllExit) with
         | .br27 => (do
           let i32 ← Zig.callM (Zig.checkSliceEnd p1.len i14 i24 0 >>= fun _ => pure (⟨i16, i24⟩ : Zig.Slice))
           let i33 ← Zig.callM (fs_File_write p0 i32)

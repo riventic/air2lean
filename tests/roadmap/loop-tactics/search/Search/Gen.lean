@@ -338,7 +338,7 @@ def eql16 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Bool) := do
       if i13 then (do
         pure .br14)
       else (do
-        throw .panic)) : Zig.MM eql16Locals eql16Exit) with
+        throw (.site eql16Locals 17 .panic))) : Zig.MM eql16Locals eql16Exit) with
     | .br14 => (do
       match ← ((do
         Zig.loop (eql16.loop20 i7 i10 i11) eql16.again20) : Zig.MM eql16Locals eql16Exit) with

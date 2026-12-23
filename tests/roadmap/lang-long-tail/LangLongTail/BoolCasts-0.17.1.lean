@@ -114,7 +114,7 @@ def fromInt__anon_af1580c5669c.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
             if i28 then (do
               pure .br29)
             else (do
-              throw .overflow)) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
+              throw (.site fromInt__anon_af1580c5669cLocals 32 .overflow))) : Zig.MM fromInt__anon_af1580c5669cLocals fromInt__anon_af1580c5669cExit) with
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
@@ -397,7 +397,7 @@ def fromInt__anon_58f531fcb60c.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
             if i28 then (do
               pure .br29)
             else (do
-              throw .overflow)) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
+              throw (.site fromInt__anon_58f531fcb60cLocals 32 .overflow))) : Zig.MM fromInt__anon_58f531fcb60cLocals fromInt__anon_58f531fcb60cExit) with
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
@@ -811,7 +811,7 @@ def fromInt__anon_33b535f5b1a3.loop7 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MM 
             if i28 then (do
               pure .br29)
             else (do
-              throw .overflow)) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
+              throw (.site fromInt__anon_33b535f5b1a3Locals 32 .overflow))) : Zig.MM fromInt__anon_33b535f5b1a3Locals fromInt__anon_33b535f5b1a3Exit) with
           | .br29 => (do
             let i34 ← pure (Zig.shl v14 i27)
             let i35 ← pure (i25 ||| i34)
@@ -1194,7 +1194,7 @@ def toInt__anon_41b8c4e2272e.loop10 (i4 : BitVec 129) : Zig.MM toInt__anon_41b8c
           if i19 then (do
             pure .br20)
           else (do
-            throw .overflow)) : Zig.MM toInt__anon_41b8c4e2272eLocals toInt__anon_41b8c4e2272eExit) with
+            throw (.site toInt__anon_41b8c4e2272eLocals 23 .overflow))) : Zig.MM toInt__anon_41b8c4e2272eLocals toInt__anon_41b8c4e2272eExit) with
         | .br20 => (do
           let i25 ← pure (i18 &&& (1 : BitVec 129))
           let i26 ← pure (i25 == (1 : BitVec 129))
@@ -1284,7 +1284,7 @@ def toInt__anon_5feac96144d7.loop10 (i4 : BitVec 257) : Zig.MM toInt__anon_5feac
           if i19 then (do
             pure .br20)
           else (do
-            throw .overflow)) : Zig.MM toInt__anon_5feac96144d7Locals toInt__anon_5feac96144d7Exit) with
+            throw (.site toInt__anon_5feac96144d7Locals 23 .overflow))) : Zig.MM toInt__anon_5feac96144d7Locals toInt__anon_5feac96144d7Exit) with
         | .br20 => (do
           let i25 ← pure (i18 &&& (1 : BitVec 257))
           let i26 ← pure (i25 == (1 : BitVec 257))
@@ -1374,7 +1374,7 @@ def toInt__anon_3013d50d11dd.loop10 (i4 : BitVec 65) : Zig.MM toInt__anon_3013d5
           if i19 then (do
             pure .br20)
           else (do
-            throw .overflow)) : Zig.MM toInt__anon_3013d50d11ddLocals toInt__anon_3013d50d11ddExit) with
+            throw (.site toInt__anon_3013d50d11ddLocals 23 .overflow))) : Zig.MM toInt__anon_3013d50d11ddLocals toInt__anon_3013d50d11ddExit) with
         | .br20 => (do
           let i25 ← pure (i18 &&& (1 : BitVec 65))
           let i26 ← pure (i25 == (1 : BitVec 65))

@@ -83,7 +83,7 @@ def sort.loop27  : Zig.MM sortLocals sortExit := do
           if i37 then (do
             pure .br38)
           else (do
-            throw .panic)) : Zig.MM sortLocals sortExit) with
+            throw (.site sortLocals 41 .panic))) : Zig.MM sortLocals sortExit) with
         | .br38 => (do
           let i43 ← Zig.load (BitVec 32) 4 i36
           let i44 ← pure (i35)
@@ -187,7 +187,7 @@ def span (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
       if i14 then (do
         pure .br15)
       else (do
-        throw .panic)) : Zig.MM spanLocals spanExit) with
+        throw (.site spanLocals 18 .panic))) : Zig.MM spanLocals spanExit) with
     | .br15 => (do
       pure (.ret i12))
     | e => pure e) : Zig.MM spanLocals spanExit).run' (default : spanLocals)
@@ -290,7 +290,7 @@ def entry.loop12 (i6 : Zig.Ptr) : Zig.MM entryLocals entryExit := do
         if i21 then (do
           pure .br22)
         else (do
-          throw .outOfBounds)) : Zig.MM entryLocals entryExit) with
+          throw (.site entryLocals 25 .outOfBounds))) : Zig.MM entryLocals entryExit) with
       | .br22 => (do
         let i27 ← Zig.callM (Zig.checkIndex (6 : BitVec 64) i20) >>= fun _ => Zig.callM (Zig.ptrProject i6 (·.elem 4 i20))
         let i28 ← pure ((← get).a)

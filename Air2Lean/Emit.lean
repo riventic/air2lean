@@ -3031,6 +3031,12 @@ def abiConvExpr (c : AbiPtrConv) (v : String) : String :=
   let req := s!"(\{ nonNull := {c.nonNull}, align := {c.align}, sentinel := {sentinel} } : Zig.AbiPtrReq)"
   s!"{if c.dst == .optional then "Zig.abiPtrOpt" else "Zig.abiPtr"} {req} {p}"
 
+/-- The `throw` that ends a branch at instruction `id` (a panic call, `unreach`, `trap`): the
+error carries its instruction and the function's locals structure (`Zig.Error.site`), since the
+last command of a block has no binder that could name it. -/
+def FCtx.throwAt (fc : FCtx) (id : InstId) (ctor : String) : String :=
+  s!"throw (.site {fc.localsName} {id} {ctor})"
+
 /-- Select a call's actual lowering once, using the original canonical identity for model and
 panic classification. Only arms that name executable declarations contribute graph edges. Its
 weight is the call's (`Rhs.act`): one, and one per bind nested in its arguments and result. -/
@@ -3042,7 +3048,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
   let call (code : EmittedCode) (nested : Nat := 0) : EmittedCode := { code with weight := 1 + nested }
   if isNoreturn then
     call <| EmittedCode.literal <| match panicErrorFor? source with
-      | some ctor => s!"throw {ctor}"
+      | some ctor => fc.throwAt inst.id ctor
       | none => placeholder s!"unchecked noreturn callee {source}"
   else if let some fn := osFn? source fc.allocatorModel then
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
@@ -4612,8 +4618,8 @@ partial def lowerTerminator (fc : FCtx) (env : Array (InstId × String)) (inst :
       { EmittedCode.literal code with weight := binds + if mark.isEmpty then 0 else 1 }
   -- A bare `unreach` (no panic call before it, which would end the body first) is
   -- `unreachable` without a safety check: unchecked illegal behaviour.
-  | .unreach => { EmittedCode.literal "throw .illegal" with weight := 1 }
-  | .trap => { EmittedCode.literal "throw .panic" with weight := 1 }
+  | .unreach => { EmittedCode.literal (fc.throwAt inst.id ".illegal") with weight := 1 }
+  | .trap => { EmittedCode.literal (fc.throwAt inst.id ".panic") with weight := 1 }
   | .condBr c thenBody elseBody =>
     fc.fitNode 1
       #[⟨Cut.ofList thenBody.toList, env, lowerStmts fc env thenBody.toList, true⟩,

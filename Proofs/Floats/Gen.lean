@@ -111,7 +111,7 @@ def dot (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) : Zig.Result (Zig.F64) := 
       if i8 then (do
         pure .br9)
       else (do
-        throw .panic)) : Zig.M dotLocals dotExit) with
+        throw (.site dotLocals 12 .panic))) : Zig.M dotLocals dotExit) with
     | .br9 => (do
       match ← ((do
         Zig.loop (dot.loop15 p0 p1 i6) dot.again15) : Zig.M dotLocals dotExit) with
@@ -179,7 +179,7 @@ def fitness (p0 : Array (Zig.F64)) (p1 : Array (Zig.F64)) (p2 : Zig.F64) (p3 : Z
       if i10 then (do
         pure .br11)
       else (do
-        throw .panic)) : Zig.M fitnessLocals fitnessExit) with
+        throw (.site fitnessLocals 14 .panic))) : Zig.M fitnessLocals fitnessExit) with
     | .br11 => (do
       match ← ((do
         Zig.loop (fitness.loop17 p0 p1 p2 p3 i8) fitness.again17) : Zig.M fitnessLocals fitnessExit) with

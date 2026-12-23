@@ -32,7 +32,7 @@ def boolAt (p0 : BitVec 32) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM boolAtLocals boolAtExit) with
+        throw (.site boolAtLocals 9 .outOfBounds))) : Zig.MM boolAtLocals boolAtExit) with
     | .br6 => (do
       let _i11 ← Zig.storeLaneAt (α := Bool) 8 1 1 i4 p0 true
       let i12 ← pure (i1)
@@ -66,7 +66,7 @@ def u9At (p0 : BitVec 32) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .outOfBounds)) : Zig.MM u9AtLocals u9AtExit) with
+        throw (.site u9AtLocals 10 .outOfBounds))) : Zig.MM u9AtLocals u9AtExit) with
     | .br7 => (do
       let i12 ← pure (Zig.trunc 9 p1)
       let _i13 ← Zig.storeLaneAt (α := BitVec 9) 3 4 4 i5 p0 i12

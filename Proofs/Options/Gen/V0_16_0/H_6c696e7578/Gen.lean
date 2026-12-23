@@ -102,7 +102,7 @@ def firstIndexPlusOne (p0 : Array (BitVec 32)) (p1 : BitVec 32) : Zig.Result (Bi
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.M firstIndexPlusOneLocals firstIndexPlusOneExit) with
+        throw (.site firstIndexPlusOneLocals 7 .panic))) : Zig.M firstIndexPlusOneLocals firstIndexPlusOneExit) with
     | .br4 => (do
       let i9 ← Zig.optPayload i2
       let i10 ← Zig.add false i9 (1 : BitVec 64)

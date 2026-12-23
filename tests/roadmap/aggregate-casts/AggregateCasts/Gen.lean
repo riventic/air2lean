@@ -126,7 +126,7 @@ def optFromAddr (p0 : BitVec 64) : Zig.MemM (Option (Zig.Ptr)) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM optFromAddrLocals optFromAddrExit) with
+        throw (.site optFromAddrLocals 6 .panic))) : Zig.MM optFromAddrLocals optFromAddrExit) with
     | .br3 => (do
       let i8 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.optPtrFromAddr (p0).toNat)
       pure (.ret i8))
@@ -152,7 +152,7 @@ def optUnwrap (p0 : Option (Zig.Ptr)) : Zig.MemM (Zig.Ptr) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM optUnwrapLocals optUnwrapExit) with
+        throw (.site optUnwrapLocals 6 .panic))) : Zig.MM optUnwrapLocals optUnwrapExit) with
     | .br3 => (do
       let i8 ← Zig.optPtrUnwrap p0
       pure (.ret i8))

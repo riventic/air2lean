@@ -531,7 +531,7 @@ def scale (a : BitVec 32) (b : BitVec 8) : Zig.Result (BitVec 32) := ...
 ```
 
 - Parameters keep the Zig order. Their names are `p0`, `p1`, … unless a `dbg_arg_inline` gives the source name.
-- A function that panics (overflow, bounds, `unreachable`) returns `throw e`; for the error values see `Zig.Error`.
+- A function that panics (overflow, bounds, `unreachable`) returns `throw e`; for the error values see `Zig.Error`. The `throw` of a panic call, `unreach` or `trap` names its instruction: `throw (.site <fn>Locals <id> e)`, where `Zig.Error.site` is `e` (reducible); a residual proof goal at it maps to its Zig line ([counterexamples.md](counterexamples.md) §Residual goals).
 - A function that uses memory (§Memory) returns `Zig.MemM T`; `(f args).run m` is its result with the memory after the call.
 - A function that does not terminate returns `none` (the `Option` layer of `Zig.Result`).
 - Functions come in dependency order: a callee before its caller.

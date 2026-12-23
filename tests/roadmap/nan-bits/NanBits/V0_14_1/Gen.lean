@@ -145,7 +145,7 @@ def copyBytes (p0 : Zig.F32) (p1 : Zig.F32) : Zig.MemM (BitVec 32) := do
       if i16 then (do
         pure .br17)
       else (do
-        throw .panic)) : Zig.MM copyBytesLocals copyBytesExit) with
+        throw (.site copyBytesLocals 20 .panic))) : Zig.MM copyBytesLocals copyBytesExit) with
     | .br17 => (do
       let _i22 ← Zig.callM (Zig.memcpy 1 1 1 i8 i9 (4 : BitVec 64) (4 : BitVec 64))
       let i23 ← Zig.load (BitVec 32) 4 i6

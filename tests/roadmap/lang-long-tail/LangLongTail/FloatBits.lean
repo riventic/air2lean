@@ -422,7 +422,7 @@ def Bits_f80_u80_intOps (p0 : BitVec 80) (p1 : Zig.F80) : Zig.Result (BitVec 80)
       if i8 then (do
         pure .br9)
       else (do
-        throw .overflow)) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
+        throw (.site Bits_f80_u80_intOpsLocals 12 .overflow))) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
     | .br9 => (do
       let i14 ← pure (i2 &&& i7)
       let i15 ← pure (Zig.addWrap i6 i14)
@@ -433,7 +433,7 @@ def Bits_f80_u80_intOps (p0 : BitVec 80) (p1 : Zig.F80) : Zig.Result (BitVec 80)
         if i18 then (do
           pure .br19)
         else (do
-          throw .overflow)) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
+          throw (.site Bits_f80_u80_intOpsLocals 22 .overflow))) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
       | .br19 => (do
         let i24 ← pure (Zig.shl p0 (3 : BitVec 7))
         let i25 ← pure (i24 ||| i2)
@@ -446,14 +446,14 @@ def Bits_f80_u80_intOps (p0 : BitVec 80) (p1 : Zig.F80) : Zig.Result (BitVec 80)
           if i30 then (do
             pure .br31)
           else (do
-            throw .overflow)) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
+            throw (.site Bits_f80_u80_intOpsLocals 34 .overflow))) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
         | .br31 => (do
           let i36 ← pure (Zig.lt false (7 : BitVec 7) (80 : BitVec 7))
           match ← ((do
             if i36 then (do
               pure .br37)
             else (do
-              throw .overflow)) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
+              throw (.site Bits_f80_u80_intOpsLocals 40 .overflow))) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
           | .br37 => (do
             let i42 ← pure (Zig.shl i2 (7 : BitVec 7))
             let i43 ← pure (i29 ^^^ i42)
@@ -476,7 +476,7 @@ def Bits_f80_u80_intOps (p0 : BitVec 80) (p1 : Zig.F80) : Zig.Result (BitVec 80)
               if i58 then (do
                 pure .br59)
               else (do
-                throw .overflow)) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
+                throw (.site Bits_f80_u80_intOpsLocals 62 .overflow))) : Zig.M Bits_f80_u80_intOpsLocals Bits_f80_u80_intOpsExit) with
             | .br59 => (do
               let i64 ← pure (Zig.shl i57 (2 : BitVec 7))
               let i65 ← pure (i54 ||| i64)

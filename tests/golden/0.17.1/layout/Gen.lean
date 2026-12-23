@@ -611,7 +611,7 @@ def align4 (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.MM align4Locals align4Exit) with
+        throw (.site align4Locals 7 .panic))) : Zig.MM align4Locals align4Exit) with
     | .br4 => (do
       let i9 ← Zig.callM (Zig.checkAlign 4 p0 >>= fun _ => pure p0)
       pure (.ret i9))
@@ -681,7 +681,7 @@ def applyOp (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .outOfBounds)) : Zig.MM applyOpLocals applyOpExit) with
+        throw (.site applyOpLocals 6 .outOfBounds))) : Zig.MM applyOpLocals applyOpExit) with
     | .br3 => (do
       let i8 ← Zig.callR (Zig.vindex (#v[(⟨some 0, 0⟩ : Zig.Ptr), (⟨some 1, 0⟩ : Zig.Ptr), (⟨some 2, 0⟩ : Zig.Ptr)] : Vector (Zig.Ptr) 3) p0)
       let i9 ← (if i8 == (⟨some 0, 0⟩ : Zig.Ptr) then Zig.callR (double p1) else if i8 == (⟨some 1, 0⟩ : Zig.Ptr) then Zig.callR (square p1) else if i8 == (⟨some 2, 0⟩ : Zig.Ptr) then Zig.callR (succ p1) else throw .illegal)
@@ -868,7 +868,7 @@ def bumpDigit (p0 : BitVec 8) : Zig.MemM (BitVec 8) := do
           if i11 == "TooBig" then (do
             pure (.br7 (200 : BitVec 8)))
           else (do
-            throw .panic)))) : Zig.MM bumpDigitLocals bumpDigitExit) with
+            throw (.site bumpDigitLocals 13 .panic))))) : Zig.MM bumpDigitLocals bumpDigitExit) with
     | .br7 v7 => (do
       pure (.ret v7))
     | e => pure e) : Zig.MM bumpDigitLocals bumpDigitExit).run' { (default : bumpDigitLocals) with r := s1 }
@@ -1105,7 +1105,7 @@ def failedSet (p0 : Zig.Ptr) (p1 : Bool) : Zig.MemM (BitVec 32) := do
           if i10 == "Beta" then (do
             pure (.br13 (2 : BitVec 32)))
           else (do
-            throw .panic))) : Zig.MM failedSetLocals failedSetExit) with
+            throw (.site failedSetLocals 15 .panic)))) : Zig.MM failedSetLocals failedSetExit) with
       | .br13 v13 => (do
         let i19 ← pure (Zig.addWrap i12 v13)
         pure (.ret i19))
@@ -1173,7 +1173,7 @@ def growCircle (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
           if i5 then (do
             pure .br6)
           else (do
-            throw .panic)) : Zig.MM growCircleLocals growCircleExit) with
+            throw (.site growCircleLocals 9 .panic))) : Zig.MM growCircleLocals growCircleExit) with
         | .br6 => (do
           pure .br3)
         | e => pure e)) : Zig.MM growCircleLocals growCircleExit) with
@@ -1480,7 +1480,7 @@ def numInt (p0 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .panic)) : Zig.MM numIntLocals numIntExit) with
+        throw (.site numIntLocals 7 .panic))) : Zig.MM numIntLocals numIntExit) with
     | .br4 => (do
       let i9 ← pure p0
       let i10 ← Zig.load (BitVec 32) 4 i9
@@ -1591,7 +1591,7 @@ def ptrFromAddr (p0 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
       if i1 then (do
         pure .br2)
       else (do
-        throw .panic)) : Zig.MM ptrFromAddrLocals ptrFromAddrExit) with
+        throw (.site ptrFromAddrLocals 5 .panic))) : Zig.MM ptrFromAddrLocals ptrFromAddrExit) with
     | .br2 => (do
       let i7 ← pure (p0 &&& (3 : BitVec 64))
       let i8 ← pure (i7 == (0 : BitVec 64))
@@ -1599,7 +1599,7 @@ def ptrFromAddr (p0 : BitVec 64) : Zig.MemM (Zig.Ptr) := do
         if i8 then (do
           pure .br9)
         else (do
-          throw .panic)) : Zig.MM ptrFromAddrLocals ptrFromAddrExit) with
+          throw (.site ptrFromAddrLocals 12 .panic))) : Zig.MM ptrFromAddrLocals ptrFromAddrExit) with
       | .br9 => (do
         let i14 ← Zig.callM (Zig.checkAddr 4 true (p0).toNat >>= fun _ => Zig.ptrFromAddr (p0).toNat)
         pure (.ret i14))
@@ -1627,7 +1627,7 @@ def ptrRoundTrip (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM ptrRoundTripLocals ptrRoundTripExit) with
+        throw (.site ptrRoundTripLocals 6 .panic))) : Zig.MM ptrRoundTripLocals ptrRoundTripExit) with
     | .br3 => (do
       let i8 ← pure (i1 &&& (3 : BitVec 64))
       let i9 ← pure (i8 == (0 : BitVec 64))
@@ -1635,7 +1635,7 @@ def ptrRoundTrip (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
         if i9 then (do
           pure .br10)
         else (do
-          throw .panic)) : Zig.MM ptrRoundTripLocals ptrRoundTripExit) with
+          throw (.site ptrRoundTripLocals 13 .panic))) : Zig.MM ptrRoundTripLocals ptrRoundTripExit) with
       | .br10 => (do
         let i15 ← Zig.callM (Zig.checkAddr 4 true (i1).toNat >>= fun _ => Zig.ptrFromAddr (i1).toNat)
         pure (.ret i15))
@@ -1916,7 +1916,7 @@ def wordByte (p0 : BitVec 32) (p1 : BitVec 2) : Zig.MemM (BitVec 8) := do
       if i7 then (do
         pure .br8)
       else (do
-        throw .outOfBounds)) : Zig.MM wordByteLocals wordByteExit) with
+        throw (.site wordByteLocals 11 .outOfBounds))) : Zig.MM wordByteLocals wordByteExit) with
     | .br8 => (do
       let i13 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 i6))
       pure (.ret i13))
@@ -1958,7 +1958,7 @@ def writeTable (p0 : BitVec 64) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .outOfBounds)) : Zig.MM writeTableLocals writeTableExit) with
+        throw (.site writeTableLocals 6 .outOfBounds))) : Zig.MM writeTableLocals writeTableExit) with
     | .br3 => (do
       let i8 ← Zig.callM (Zig.checkIndex (3 : BitVec 64) p0) >>= fun _ => Zig.callM (Zig.ptrProject (⟨some 3, 0⟩ : Zig.Ptr) (·.elem 4 p0))
       let i9 ← pure (i8)

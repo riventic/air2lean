@@ -112,7 +112,7 @@ def divExact64 (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (Zig.F64) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.M divExact64Locals divExact64Exit) with
+        throw (.site divExact64Locals 8 .panic))) : Zig.M divExact64Locals divExact64Exit) with
     | .br5 => (do
       pure (.ret i2))
     | e => pure e) : Zig.M divExact64Locals divExact64Exit).run' (default : divExact64Locals)

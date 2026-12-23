@@ -33,7 +33,7 @@ def «at» (p0 : Array (BitVec 32)) (p1 : BitVec 64) : Zig.Result (BitVec 32) :=
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.M atLocals atExit) with
+        throw (.site atLocals 7 .outOfBounds))) : Zig.M atLocals atExit) with
     | .br4 => (do
       let i9 ← Zig.call (Zig.index p0 p1)
       pure (.ret i9))
@@ -89,7 +89,7 @@ def copy4 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM copy4Locals copy4Exit) with
+        throw (.site copy4Locals 8 .panic))) : Zig.MM copy4Locals copy4Exit) with
     | .br5 => (do
       let i10 ← pure i2.ptr
       let i11 ← pure (i10)
@@ -104,7 +104,7 @@ def copy4 (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Unit) := do
         if i18 then (do
           pure .br19)
         else (do
-          throw .panic)) : Zig.MM copy4Locals copy4Exit) with
+          throw (.site copy4Locals 22 .panic))) : Zig.MM copy4Locals copy4Exit) with
       | .br19 => (do
         let _i24 ← Zig.callM (Zig.memcpy 1 1 1 i11 p1 (4 : BitVec 64) (4 : BitVec 64))
         pure .ret)
@@ -131,7 +131,7 @@ def offsetOf (p0 : Zig.Slice) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM offsetOfLocals offsetOfExit) with
+        throw (.site offsetOfLocals 7 .outOfBounds))) : Zig.MM offsetOfLocals offsetOfExit) with
     | .br4 => (do
       let i9 ← Zig.callM (Zig.checkIndex p0.len p1) >>= fun _ => Zig.callM (Zig.ptrProject p0.ptr (·.elem 4 p1))
       let i10 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i9)))

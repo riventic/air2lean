@@ -106,7 +106,7 @@ def Io_Writer_write [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Excep
           if i23 then (do
             pure .br24)
           else (do
-            throw .outOfBounds)) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
+            throw (.site Io_Writer_writeLocals 27 .outOfBounds))) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
         | .br24 => (do
           let i29 ← Zig.callMC (Zig.checkSliceEnd i18.len i16 i17 0 >>= fun _ => pure (⟨i20, i17⟩ : Zig.Slice))
           let i30 ← pure i29.len
@@ -116,7 +116,7 @@ def Io_Writer_write [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Excep
             if i32 then (do
               pure .br33)
             else (do
-              throw .panic)) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
+              throw (.site Io_Writer_writeLocals 36 .panic))) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
           | .br33 => (do
             let i38 ← pure p1.ptr
             let i39 ← pure i29.ptr
@@ -129,7 +129,7 @@ def Io_Writer_write [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.ConcM Tgt (Excep
               if i44 then (do
                 pure .br45)
               else (do
-                throw .panic)) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
+                throw (.site Io_Writer_writeLocals 48 .panic))) : Zig.CM Tgt Io_Writer_writeLocals Io_Writer_writeExit) with
             | .br45 => (do
               let _i50 ← Zig.callMC (Zig.memcpy 1 1 1 i29.ptr i38 i29.len p1.len)
               let i51 ← Zig.callMC (Zig.ptrProject p0 (·.add 24))
@@ -200,7 +200,7 @@ def Io_Writer_writeAll.loop5 [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.CM Tgt 
         if i18 then (do
           pure .br19)
         else (do
-          throw .outOfBounds)) : Zig.CM Tgt Io_Writer_writeAllLocals Io_Writer_writeAllExit) with
+          throw (.site Io_Writer_writeAllLocals 22 .outOfBounds))) : Zig.CM Tgt Io_Writer_writeAllLocals Io_Writer_writeAllExit) with
       | .br19 => (do
         let i24 ← Zig.sub false i17 i14 (safe := false)
         let i25 ← pure p1.len
@@ -209,7 +209,7 @@ def Io_Writer_writeAll.loop5 [Ext] (p0 : Zig.Ptr) (p1 : Zig.Slice) : Zig.CM Tgt 
           if i26 then (do
             pure .br27)
           else (do
-            throw .outOfBounds)) : Zig.CM Tgt Io_Writer_writeAllLocals Io_Writer_writeAllExit) with
+            throw (.site Io_Writer_writeAllLocals 30 .outOfBounds))) : Zig.CM Tgt Io_Writer_writeAllLocals Io_Writer_writeAllExit) with
         | .br27 => (do
           let i32 ← Zig.callMC (Zig.checkSliceEnd p1.len i14 i24 0 >>= fun _ => pure (⟨i16, i24⟩ : Zig.Slice))
           let i33 ← Zig.callC (Io_Writer_write p0 i32)

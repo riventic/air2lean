@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 255 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -36,7 +36,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [arena-resize-update-cost](#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | arena-gen (arena macros -> fsym) | - | - |
 | [carve-size-probes](#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | arena-retain (retaining reset over wpts headers) | - | - |
 | [P09-E5](#row-p09-e5) | @[fsym_upd] ghost-update registry keyed by heads, tried at returns | P09 | - | - |
-| [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line | P08 lane p08-diag (2026-12-08; report only, nothing built) | - | - |
 | [golden-schema-12](#row-golden-schema-12) | the committed schema-11 goldens migrate to schema 12, so their residual goals and counterexample sites get Zig source spans | P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately) | - | - |
 | [naming-simprocs-cost](#row-naming-simprocs-cost) | the name-keeping normalization costs no more than the lemmas it replaces | P08 lane p08-diag (2026-12-17; coordinator: record, do not work around) | - | - |
 | [cond-start-anywhere](#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | lane lock-start (2026-11-25), the rest of #lock-start-anywhere; `FRw.Base.start` (RwLockStart.lean) and `RwProd.start` (RwProdStart.lean) inherit it | - | - |
@@ -203,6 +202,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [P09-E2](#row-p09-e2) | strongest-postcondition inference at returns for FTotalTriple/FTriple and the thread backends, as inferPost... |
 | [P09-E3](#row-p09-e3) | abduction report |
 | [P09-E4](#row-p09-e4) | @[fsym_inv] loop-invariant registry |
+| [residual-air-site](#row-residual-air-site) | a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line |
 | [lock-start-anywhere](#row-lock-start-anywhere) | a lock's start at any point of a program: the clock, waiter and atomics premises of `FLock.Inv.make` range over the whole machine |
 | [list-walk-step](#row-list-walk-step) | a list walk's step from its invariant: split the ghost list by the cursor's test, unfold and fold the list |
 | [arith-atom-congruence](#row-arith-atom-congruence) | arithmetic congruence of library atoms (counter-dependent sums) |
@@ -1692,9 +1692,9 @@ Request: `@[fsym_upd]` ghost-update registry keyed by heads, tried at returns; g
 <a id="row-residual-air-site"></a>
 ### #residual-air-site a residual goal names its AIR instruction, so a failed obligation maps to its Zig file and line
 
-Status: **open**. Requester: P08 lane p08-diag (2026-12-08; report only, nothing built).
+Status: **closed**. Requester: P08 lane p08-diag (2026-12-08; report only, nothing built).
 
-Progress: Phase 1 done (branch claude/p08-diag; coordinator decision 2026-12-17: option (b), name-preserving normalization). The rewrites of the program normal form that rebind a continuation (`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are `fsym_norm` simprocs that keep the generated binder `i<id>` (the lemma's proof, a binder name differs); the report's `origin.air` (additive to schema 1) names the command's instruction ID and the locals structure of its function, or gives a reason (`unnamed_binder`, `no_continuation`, `unknown_function`), never a guessed ID; the sidecar `air2lean-source-map-v4` lists every instruction's span (`sites`), and `scripts/residual-sites.py` maps a report to the AIR instruction and Zig line (docs/counterexamples.md §Residual goals; tests/roadmap/residual-sites, mutants ax/ay/az). Phase 2 done (branch claude/p08-unit-names): the emitter binds every unit command's result too (`Line.unit`: `let _i5 ← Zig.store …`; also a `noalias` mark and a labeled switch's state), so a residual at a store names its instruction and line (residual-sites report 10, `pointers.setOpt`); the terms change in binder names only. Open: a residual at a block's last command (a `throw .panic` of a panic call, `unreachable`, a loop without an invariant) has no continuation, so it names no instruction (`no_continuation`).
+Historical note: Phase 1 done (branch claude/p08-diag; coordinator decision 2026-12-17: option (b), name-preserving normalization). The rewrites of the program normal form that rebind a continuation (`StateT.run_bind`, `lift_bind`, `bind_assoc`, `bind_map_left`, `map_bind`) are `fsym_norm` simprocs that keep the generated binder `i<id>` (the lemma's proof, a binder name differs); the report's `origin.air` (additive to schema 1) names the command's instruction ID and the locals structure of its function, or gives a reason (`unnamed_binder`, `no_continuation`, `unknown_function`), never a guessed ID; the sidecar `air2lean-source-map-v4` lists every instruction's span (`sites`), and `scripts/residual-sites.py` maps a report to the AIR instruction and Zig line (docs/counterexamples.md §Residual goals; tests/roadmap/residual-sites, mutants ax/ay/az). Phase 2 done (branch claude/p08-unit-names): the emitter binds every unit command's result too (`Line.unit`: `let _i5 ← Zig.store …`; also a `noalias` mark and a labeled switch's state), so a residual at a store names its instruction and line (residual-sites report 10, `pointers.setOpt`); the terms change in binder names only. Commands that end their block have no binder and carry their ID themselves (`tailSite?`): the error of a panic call, `unreach` or `trap` is `Zig.Error.site <fn>Locals <id> e` (reducible to `e`, so every rule about `throw e` passes it through), and a loop's body is `<fn>.loop<id>`.
 
 Request: Each residual's origin carries the canonical AIR instruction id (and function) of the command it stopped at, from provenance the walk does not have to guess: for example the emitter names every command's binder `i<id>` (also a `Unit` one, which changes no term up to binder names) and the report reads the binder of the command's continuation, or the emitter marks commands with a reducible identity the rules see through. Which carrier is a design choice (translator output vs engine); a tool then maps id -> AIR `dbg_stmt`/`src` span as counterexample bundles do.
 
@@ -1703,7 +1703,7 @@ Request: Each residual's origin carries the canonical AIR instruction id (and fu
 
 Status: **open**. Requester: P08 lane p08-diag (2026-12-17; coordinator: not part of P08, sequenced separately).
 
-Progress: The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (hand-written: aggregate-casts 14, air-semantics 8, packed-casts 1, profiles 1; exports: undef-locals 9, try-pointers 7, undef-operands 5, global-init 4) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.
+Progress: The goldens are migrated: all 1587 AIR files under `tests/golden` are schema 12 with `src` (2026-12-23). Open: 49 schema-11 fixture files under `tests/roadmap` (aggregate-casts 14, undef-locals 9, air-semantics 8, try-pointers 7, undef-operands 5, global-init 4, packed-casts 1, profiles 1; most are hand-written AIR for a Zig source that the README quotes, so an `exports.json` can replace them) and the schema-11 path (`legacy-abi64-le`, its comparison receipts), which stays while a committed input needs it.
 
 Request: Re-export every golden example with the newest patched compiler of its version at schema 12 (with `src`), regenerate the translations and certificates by `scripts/regen.sh`, and retire the schema-11 receipt path where no committed input needs it.
 

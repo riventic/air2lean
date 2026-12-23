@@ -90,7 +90,7 @@ def byteOfF64 (p0 : Zig.F64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM byteOfF64Locals byteOfF64Exit) with
+        throw (.site byteOfF64Locals 9 .outOfBounds))) : Zig.MM byteOfF64Locals byteOfF64Exit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (8 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))
@@ -121,7 +121,7 @@ def byteOfU32 (p0 : BitVec 32) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM byteOfU32Locals byteOfU32Exit) with
+        throw (.site byteOfU32Locals 9 .outOfBounds))) : Zig.MM byteOfU32Locals byteOfU32Exit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))
@@ -401,7 +401,7 @@ def unionByte (p0 : BitVec 32) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i7 then (do
         pure .br8)
       else (do
-        throw .outOfBounds)) : Zig.MM unionByteLocals unionByteExit) with
+        throw (.site unionByteLocals 11 .outOfBounds))) : Zig.MM unionByteLocals unionByteExit) with
     | .br8 => (do
       let i13 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i6.elem 1 p1))
       pure (.ret i13))

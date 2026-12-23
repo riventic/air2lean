@@ -142,7 +142,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -359,7 +359,7 @@ def mem_alignPointer__anon_787bfe5d1eab (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.Me
         if i12 then (do
           pure .br13)
         else (do
-          throw .panic)) : Zig.MM mem_alignPointer__anon_787bfe5d1eabLocals mem_alignPointer__anon_787bfe5d1eabExit) with
+          throw (.site mem_alignPointer__anon_787bfe5d1eabLocals 16 .panic))) : Zig.MM mem_alignPointer__anon_787bfe5d1eabLocals mem_alignPointer__anon_787bfe5d1eabExit) with
       | .br13 => (do
         let i18 ← Zig.callM (Zig.checkAlign 16384 i9 >>= fun _ => pure i9)
         pure (.ret i18))
@@ -433,7 +433,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
               if i32 then (do
                 pure .br33)
               else (do
-                throw .panic)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
+                throw (.site heap_PageAllocator_mapLocals 36 .panic))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
             | .br33 => (do
               let i38 ← Zig.callMC (Zig.checkAddr 16384 false (i30).toNat >>= fun _ => Zig.optPtrFromAddr (i30).toNat)
               let _i39 ← modify (fun s => { s with local14 := i17 })
@@ -461,7 +461,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
               if i59 then (do
                 pure .br60)
               else (do
-                throw .panic)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
+                throw (.site heap_PageAllocator_mapLocals 63 .panic))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
             | .br60 => (do
               let i65 ← Zig.optPayload i58
               let i67 ← pure (((← get).local53).ptr)
@@ -483,7 +483,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                     if i81 then (do
                       pure .br82)
                     else (do
-                      throw .outOfBounds)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
+                      throw (.site heap_PageAllocator_mapLocals 85 .outOfBounds))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                   | .br82 => (do
                     let i87 ← Zig.callMC (Zig.checkSliceEnd i76.len (0 : BitVec 64) i79 0 >>= fun _ => pure (⟨i78, i79⟩ : Zig.Slice))
                     let i88 ← pure (i87)
@@ -505,7 +505,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                       if i99 then (do
                         pure .br100)
                       else (do
-                        throw .outOfBounds)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
+                        throw (.site heap_PageAllocator_mapLocals 103 .outOfBounds))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                     | .br100 => (do
                       let i105 ← Zig.sub false i92 i11 (safe := false)
                       let i106 ← pure (⟨i98, i105⟩ : Zig.Slice)
@@ -520,7 +520,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                         if i113 then (do
                           pure .br114)
                         else (do
-                          throw .panic)) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
+                          throw (.site heap_PageAllocator_mapLocals 117 .panic))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                       | .br114 => (do
                         let i119 ← Zig.callMC (Zig.checkAlign 16384 i106.ptr >>= fun _ => pure i106)
                         let _i120 ← Zig.callMC (Zig.Os.munmap Zig.Os.Target.macos i119)
@@ -626,7 +626,7 @@ def heap_PageAllocator_free (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignment)
       if i10 then (do
         pure .br11)
       else (do
-        throw .panic)) : Zig.MM heap_PageAllocator_freeLocals heap_PageAllocator_freeExit) with
+        throw (.site heap_PageAllocator_freeLocals 14 .panic))) : Zig.MM heap_PageAllocator_freeLocals heap_PageAllocator_freeExit) with
     | .br11 => (do
       let i16 ← Zig.callM (Zig.checkAlign 16384 p1.ptr >>= fun _ => pure p1)
       let _i17 ← Zig.callM (heap_PageAllocator_unmap i16)
@@ -664,7 +664,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
       if i10 then (do
         pure .br11)
       else (do
-        throw .panic)) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
+        throw (.site heap_PageAllocator_reallocLocals 14 .panic))) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
     | .br11 => (do
       let i16 ← Zig.callM (Zig.checkAlign 16384 p0.ptr >>= fun _ => pure p0)
       let _i18 ← modify (fun s => { s with local17 := i16 })
@@ -716,7 +716,7 @@ def heap_PageAllocator_realloc (p0 : Zig.Slice) (p1 : mem_Alignment) (p2 : BitVe
                   if i61 then (do
                     pure .br62)
                   else (do
-                    throw .panic)) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
+                    throw (.site heap_PageAllocator_reallocLocals 65 .panic))) : Zig.MM heap_PageAllocator_reallocLocals heap_PageAllocator_reallocExit) with
                 | .br62 => (do
                   let i67 ← Zig.callM (Zig.checkAlign 16384 i54.ptr >>= fun _ => pure i54)
                   let _i68 ← Zig.callM (Zig.Os.munmap Zig.Os.Target.macos i67)
@@ -918,7 +918,7 @@ def mem_Allocator_allocBytesAligned__anon_c9141768de1a (p0 : mem_Allocator) (p1 
           if i29 then (do
             pure .br30)
           else (do
-            throw .panic)) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_c9141768de1aLocals mem_Allocator_allocBytesAligned__anon_c9141768de1aExit) with
+            throw (.site mem_Allocator_allocBytesAligned__anon_c9141768de1aLocals 33 .panic))) : Zig.CM Tgt mem_Allocator_allocBytesAligned__anon_c9141768de1aLocals mem_Allocator_allocBytesAligned__anon_c9141768de1aExit) with
         | .br30 => (do
           let i35 ← Zig.callMC (Zig.checkAlign 4 v9 >>= fun _ => pure v9)
           let i36 ← pure ((.ok i35) : Except Zig.ErrName (Zig.Ptr))
@@ -1253,7 +1253,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                 if i89 then (do
                   pure .br90)
                 else (do
-                  throw .outOfBounds)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
+                  throw (.site mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals 93 .outOfBounds))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
               | .br90 => (do
                 let i95 ← Zig.callMC (Zig.checkSliceEnd i34.len (0 : BitVec 64) i87 0 >>= fun _ => pure (⟨i85, i87⟩ : Zig.Slice))
                 let i96 ← pure i83.len
@@ -1263,7 +1263,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                   if i98 then (do
                     pure .br99)
                   else (do
-                    throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
+                    throw (.site mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals 102 .panic))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
                 | .br99 => (do
                   let i104 ← pure i95.ptr
                   let i105 ← pure i83.ptr
@@ -1276,7 +1276,7 @@ def mem_Allocator_reallocAdvanced__anon_0df1ef68623e (p0 : mem_Allocator) (p1 : 
                     if i110 then (do
                       pure .br111)
                     else (do
-                      throw .panic)) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
+                      throw (.site mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals 114 .panic))) : Zig.CM Tgt mem_Allocator_reallocAdvanced__anon_0df1ef68623eLocals mem_Allocator_reallocAdvanced__anon_0df1ef68623eExit) with
                   | .br111 => (do
                     let _i116 ← Zig.callMC (Zig.memcpy 1 1 1 i83.ptr i104 i83.len i95.len)
                     let _i117 ← pure i34.len
@@ -1633,7 +1633,7 @@ def grow (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) (p3 : BitVec 8) 
                 if i64 then (do
                   pure .br65)
                 else (do
-                  throw .outOfBounds)) : Zig.CM Tgt growLocals growExit) with
+                  throw (.site growLocals 68 .outOfBounds))) : Zig.CM Tgt growLocals growExit) with
               | .br65 => (do
                 let i70 ← Zig.callMC (Zig.checkSliceEnd i58.len (0 : BitVec 64) i62 0 >>= fun _ => pure (⟨i60, i62⟩ : Zig.Slice))
                 let i71 ← pure (i70)
@@ -1655,7 +1655,7 @@ def grow (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) (p3 : BitVec 8) 
                 if i82 then (do
                   pure .br83)
                 else (do
-                  throw .outOfBounds)) : Zig.CM Tgt growLocals growExit) with
+                  throw (.site growLocals 86 .outOfBounds))) : Zig.CM Tgt growLocals growExit) with
               | .br83 => (do
                 let i88 ← Zig.callMC (Zig.checkIndex i80.len i79) >>= fun _ => Zig.callMC (Zig.ptrProject i80.ptr (·.elem 1 i79))
                 let _i89 ← Zig.store (α := BitVec 8) 1 i88 (165 : BitVec 8)
@@ -1668,7 +1668,7 @@ def grow (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) (p3 : BitVec 8) 
                     if i94 then (do
                       pure .br95)
                     else (do
-                      throw .outOfBounds)) : Zig.CM Tgt growLocals growExit) with
+                      throw (.site growLocals 98 .outOfBounds))) : Zig.CM Tgt growLocals growExit) with
                   | .br95 => (do
                     let i100 ← Zig.callMC (Zig.checkIndex i92.len i91 >>= fun _ => Zig.load (BitVec 8) 1 (i92.ptr.elem 1 i91))
                     let i101 ← pure (i100 == (165 : BitVec 8))
@@ -1707,7 +1707,7 @@ def grow (p0 : mem_Allocator) (p1 : Zig.Slice) (p2 : BitVec 64) (p3 : BitVec 8) 
             if i121 then (do
               pure .br122)
             else (do
-              throw .outOfBounds)) : Zig.CM Tgt growLocals growExit) with
+              throw (.site growLocals 125 .outOfBounds))) : Zig.CM Tgt growLocals growExit) with
           | .br122 => (do
             let i127 ← Zig.callMC (Zig.checkIndex i119.len i118) >>= fun _ => Zig.callMC (Zig.ptrProject i119.ptr (·.elem 1 i118))
             let _i128 ← Zig.store (α := BitVec 8) 1 i127 (165 : BitVec 8)
@@ -1831,7 +1831,7 @@ def page_grow (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 64) (p3 : BitVec 8)
               if i33 then (do
                 pure .br34)
               else (do
-                throw .outOfBounds)) : Zig.CM Tgt page_growLocals page_growExit) with
+                throw (.site page_growLocals 37 .outOfBounds))) : Zig.CM Tgt page_growLocals page_growExit) with
             | .br34 => (do
               let i39 ← Zig.callMC (Zig.checkSliceEnd i28.len (0 : BitVec 64) i31 0 >>= fun _ => pure (⟨i30, i31⟩ : Zig.Slice))
               let _i40 ← modify (fun s => { s with s := i39 })
@@ -2103,7 +2103,7 @@ def page_grow_stale (p0 : BitVec 64) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 64)
             if i46 then (do
               pure .br47)
             else (do
-              throw .outOfBounds)) : Zig.CM Tgt page_grow_staleLocals page_grow_staleExit) with
+              throw (.site page_grow_staleLocals 50 .outOfBounds))) : Zig.CM Tgt page_grow_staleLocals page_grow_staleExit) with
           | .br47 => (do
             let i52 ← Zig.callMC (Zig.checkIndex i44.len (0 : BitVec 64)) >>= fun _ => pure i44.ptr
             let _i53 ← Zig.store (α := BitVec 8) 1 i52 (7 : BitVec 8)
@@ -2161,7 +2161,7 @@ def page_grow_stale (p0 : BitVec 64) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 64)
                         if i106 then (do
                           pure .br107)
                         else (do
-                          throw .outOfBounds)) : Zig.CM Tgt page_grow_staleLocals page_grow_staleExit) with
+                          throw (.site page_grow_staleLocals 110 .outOfBounds))) : Zig.CM Tgt page_grow_staleLocals page_grow_staleExit) with
                       | .br107 => (do
                         let i112 ← Zig.callMC (Zig.checkIndex i104.len (0 : BitVec 64) >>= fun _ => Zig.load (BitVec 8) 1 (i104.ptr.elem 1 (0 : BitVec 64)))
                         let i113 ← Zig.intCast false false 64 i112 (safe := false)

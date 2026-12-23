@@ -30,7 +30,7 @@ def intToSentAt (p0 : BitVec 32) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .outOfBounds)) : Zig.MM intToSentAtLocals intToSentAtExit) with
+        throw (.site intToSentAtLocals 10 .outOfBounds))) : Zig.MM intToSentAtLocals intToSentAtExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkSentinelIndex (3 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 p1))
       pure (.ret i12))

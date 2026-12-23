@@ -296,7 +296,7 @@ def push.loop12 (p0 : Zig.Ptr) : Zig.CM Tgt pushLocals pushExit := do
     if i19 then (do
       pure .br20)
     else (do
-      throw .outOfBounds)) : Zig.CM Tgt pushLocals pushExit) with
+      throw (.site pushLocals 23 .outOfBounds))) : Zig.CM Tgt pushLocals pushExit) with
   | .br20 => (do
     let i25 ← Zig.callMC (Zig.checkIndex (3 : BitVec 64) i18) >>= fun _ => Zig.callMC (Zig.ptrProject i15 (·.elem 4 i18))
     let i26 ← pure ((← get).h)
@@ -545,7 +545,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
             if i48 then (do
               pure .br49)
             else (do
-              throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+              throw (.site stackPushLocals 52 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
           | .br49 => (do
             let i54 ← Zig.callRC (Zig.vindex i46 i47)
             let i55 ← Zig.mul false (10 : BitVec 32) i54
@@ -560,7 +560,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
               if i62 then (do
                 pure .br63)
               else (do
-                throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+                throw (.site stackPushLocals 66 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
             | .br63 => (do
               let i68 ← Zig.callRC (Zig.vindex i60 i61)
               let i69 ← Zig.intCast false false 64 i68 (safe := false)
@@ -569,7 +569,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
                 if i70 then (do
                   pure .br71)
                 else (do
-                  throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+                  throw (.site stackPushLocals 74 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
               | .br71 => (do
                 let i76 ← Zig.callRC (Zig.vindex i58 i69)
                 let i77 ← Zig.add false i56 i76

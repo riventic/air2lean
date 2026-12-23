@@ -329,7 +329,7 @@ def roundTrip (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM roundTripLocals roundTripExit) with
+        throw (.site roundTripLocals 6 .panic))) : Zig.MM roundTripLocals roundTripExit) with
     | .br3 => (do
       let i8 ← pure (i1 &&& (3 : BitVec 64))
       let i9 ← pure (i8 == (0 : BitVec 64))
@@ -337,7 +337,7 @@ def roundTrip (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
         if i9 then (do
           pure .br10)
         else (do
-          throw .panic)) : Zig.MM roundTripLocals roundTripExit) with
+          throw (.site roundTripLocals 13 .panic))) : Zig.MM roundTripLocals roundTripExit) with
       | .br10 => (do
         let i15 ← Zig.callM (Zig.checkAddr 4 true (i1).toNat >>= fun _ => Zig.ptrFromAddr (i1).toNat)
         let i16 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr i15)))

@@ -113,7 +113,7 @@ def math_order__anon_bc8ac1e4f1ba (p0 : BitVec 8) (p1 : BitVec 8) : Zig.Result (
         if i8 then (do
           pure (.ret math_Order.gt))
         else (do
-          throw .unreachable)))) : Zig.M math_order__anon_bc8ac1e4f1baLocals math_order__anon_bc8ac1e4f1baExit).run' (default : math_order__anon_bc8ac1e4f1baLocals)
+          throw (.site math_order__anon_bc8ac1e4f1baLocals 11 .unreachable))))) : Zig.M math_order__anon_bc8ac1e4f1baLocals math_order__anon_bc8ac1e4f1baExit).run' (default : math_order__anon_bc8ac1e4f1baLocals)
   match e with
   | .ret v => pure v
 
@@ -408,7 +408,7 @@ def mem_findScalarLast__anon_5a66a6dc3ac7.loop6 (p0 : Array (BitVec 8)) (p1 : Bi
           if i18 then (do
             pure .br19)
           else (do
-            throw .outOfBounds)) : Zig.M mem_findScalarLast__anon_5a66a6dc3ac7Locals mem_findScalarLast__anon_5a66a6dc3ac7Exit) with
+            throw (.site mem_findScalarLast__anon_5a66a6dc3ac7Locals 22 .outOfBounds))) : Zig.M mem_findScalarLast__anon_5a66a6dc3ac7Locals mem_findScalarLast__anon_5a66a6dc3ac7Exit) with
         | .br19 => (do
           let i24 ← Zig.call (Zig.index p0 i16)
           let i25 ← pure (i24 == p1)
@@ -535,7 +535,7 @@ def last_case (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 64) := do
             if i36 then (do
               pure .br37)
             else (do
-              throw .panic)) : Zig.MM last_caseLocals last_caseExit) with
+              throw (.site last_caseLocals 40 .panic))) : Zig.MM last_caseLocals last_caseExit) with
           | .br37 => (do
             pure (.br24 i34))
           | e => pure e)
@@ -652,7 +652,7 @@ def rfind_case (p0 : BitVec 32) : Zig.MemM (BitVec 64) := do
               if i41 then (do
                 pure .br42)
               else (do
-                throw .panic)) : Zig.MM rfind_caseLocals rfind_caseExit) with
+                throw (.site rfind_caseLocals 45 .panic))) : Zig.MM rfind_caseLocals rfind_caseExit) with
             | .br42 => (do
               pure (.br29 i39))
             | e => pure e)
@@ -682,7 +682,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do

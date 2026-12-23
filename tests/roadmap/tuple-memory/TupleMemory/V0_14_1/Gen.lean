@@ -187,7 +187,7 @@ def byteAt (p0 : BitVec 8) (p1 : BitVec 32) (p2 : BitVec 8) (p3 : BitVec 64) : Z
       if i7 then (do
         pure .br8)
       else (do
-        throw .outOfBounds)) : Zig.MM byteAtLocals byteAtExit) with
+        throw (.site byteAtLocals 11 .outOfBounds))) : Zig.MM byteAtLocals byteAtExit) with
     | .br8 => (do
       let i13 ← Zig.callM (Zig.checkIndex (12 : BitVec 64) p3 >>= fun _ => Zig.load (BitVec 8) 1 ((⟨some 0, 0⟩ : Zig.Ptr).elem 1 p3))
       pure (.ret i13))
@@ -393,7 +393,7 @@ def sliceField (p0 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM sliceFieldLocals sliceFieldExit) with
+        throw (.site sliceFieldLocals 9 .outOfBounds))) : Zig.MM sliceFieldLocals sliceFieldExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex i3.len p0 >>= fun _ => Zig.load (BitVec 8) 1 (i3.ptr.elem 1 p0))
       let i12 ← (letI : Zig.Enc (BitVec 8 × Zig.Slice) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 24 8 8 (inferInstance : Zig.Enc (Zig.Slice))); Zig.load (BitVec 8 × Zig.Slice) 8 (⟨some 6, 0⟩ : Zig.Ptr))

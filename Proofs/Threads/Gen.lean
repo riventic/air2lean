@@ -493,7 +493,7 @@ def parallelCounter.loop32 (i4 : Zig.Ptr) (i25 : Zig.Ptr) : Zig.CM Tgt parallelC
           if i50 then (do
             pure .br51)
           else (do
-            throw .outOfBounds)) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
+            throw (.site parallelCounterLocals 54 .outOfBounds))) : Zig.CM Tgt parallelCounterLocals parallelCounterExit) with
         | .br51 => (do
           let i56 ← Zig.callMC (Zig.checkSliceEnd (4 : BitVec 64) (0 : BitVec 64) i49 0 >>= fun _ => pure (⟨i48, i49⟩ : Zig.Slice))
           let i57 ← pure i56.len

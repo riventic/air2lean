@@ -297,7 +297,7 @@ def push.loop12 (p0 : Zig.Ptr) : Zig.CM Tgt pushLocals pushExit := do
     if i19 then (do
       pure .br20)
     else (do
-      throw .outOfBounds)) : Zig.CM Tgt pushLocals pushExit) with
+      throw (.site pushLocals 23 .outOfBounds))) : Zig.CM Tgt pushLocals pushExit) with
   | .br20 => (do
     let i25 ← Zig.callMC (Zig.checkIndex (3 : BitVec 64) i18) >>= fun _ => Zig.callMC (Zig.ptrProject i15 (·.elem 4 i18))
     let i26 ← pure ((← get).h)
@@ -545,7 +545,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
             if i47 then (do
               pure .br48)
             else (do
-              throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+              throw (.site stackPushLocals 51 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
           | .br48 => (do
             let i53 ← Zig.callMC (Zig.checkIndex (3 : BitVec 64) i46 >>= fun _ => Zig.load (BitVec 32) 4 (i45.elem 4 i46))
             let i54 ← Zig.mul false (10 : BitVec 32) i53
@@ -558,7 +558,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
               if i59 then (do
                 pure .br60)
               else (do
-                throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+                throw (.site stackPushLocals 63 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
             | .br60 => (do
               let i65 ← Zig.callMC (Zig.checkIndex (3 : BitVec 64) i58 >>= fun _ => Zig.load (BitVec 32) 4 (i57.elem 4 i58))
               let i66 ← Zig.intCast false false 64 i65 (safe := false)
@@ -567,7 +567,7 @@ def stackPush  : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
                 if i67 then (do
                   pure .br68)
                 else (do
-                  throw .outOfBounds)) : Zig.CM Tgt stackPushLocals stackPushExit) with
+                  throw (.site stackPushLocals 71 .outOfBounds))) : Zig.CM Tgt stackPushLocals stackPushExit) with
               | .br68 => (do
                 let i73 ← Zig.callMC (Zig.checkIndex (3 : BitVec 64) i66 >>= fun _ => Zig.load (BitVec 32) 4 (i56.elem 4 i66))
                 let i74 ← Zig.add false i55 i73

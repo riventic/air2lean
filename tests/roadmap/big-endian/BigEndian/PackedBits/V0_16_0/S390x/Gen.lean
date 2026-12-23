@@ -195,7 +195,7 @@ def nestedStore (p0 : SU) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM nestedStoreLocals nestedStoreExit) with
+        throw (.site nestedStoreLocals 9 .outOfBounds))) : Zig.MM nestedStoreLocals nestedStoreExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))
@@ -227,7 +227,7 @@ def nibbleByte (p0 : BitVec 12) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .outOfBounds)) : Zig.MM nibbleByteLocals nibbleByteExit) with
+        throw (.site nibbleByteLocals 10 .outOfBounds))) : Zig.MM nibbleByteLocals nibbleByteExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkIndex (2 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 p1))
       pure (.ret i12))
@@ -307,7 +307,7 @@ def structStore (p0 : S) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .outOfBounds)) : Zig.MM structStoreLocals structStoreExit) with
+        throw (.site structStoreLocals 9 .outOfBounds))) : Zig.MM structStoreLocals structStoreExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) p1 >>= fun _ => Zig.load (BitVec 8) 1 (i4.elem 1 p1))
       pure (.ret i11))

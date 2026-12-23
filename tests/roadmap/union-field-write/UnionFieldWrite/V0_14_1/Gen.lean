@@ -498,7 +498,7 @@ def writePayload (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Unit) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.MM writePayloadLocals writePayloadExit) with
+        throw (.site writePayloadLocals 8 .panic))) : Zig.MM writePayloadLocals writePayloadExit) with
     | .br5 => (do
       let i10 ← Zig.callM (Zig.checkAlign 4 p0 >>= fun _ => pure p0)
       let i11 ← pure (← get).c

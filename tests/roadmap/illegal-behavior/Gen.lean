@@ -64,7 +64,7 @@ def copyLenUnsafe (p0 : Zig.Slice) (p1 : Zig.Slice) : Zig.MemM (Unit) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .illegal)) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit) with
+        throw (.site copyLenUnsafeLocals 8 .illegal))) : Zig.MM copyLenUnsafeLocals copyLenUnsafeExit) with
     | .br5 => (do
       let i9 ← pure p1.ptr
       let _i10 ← Zig.callM (Zig.memcpy 1 1 1 p0.ptr i9 p0.len p1.len)
@@ -99,7 +99,7 @@ def copyOverlapUnsafe (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
       if i11 then (do
         pure .br12)
       else (do
-        throw .illegal)) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit) with
+        throw (.site copyOverlapUnsafeLocals 15 .illegal))) : Zig.MM copyOverlapUnsafeLocals copyOverlapUnsafeExit) with
     | .br12 => (do
       let i16 ← pure i8.ptr
       let _i17 ← Zig.callM (Zig.memcpy 1 1 1 i5.ptr i16 i5.len i8.len)
@@ -143,7 +143,7 @@ def divExactLanes (p0 : Zig.Vec (Zig.F64) 2) (p1 : Zig.Vec (Zig.F64) 2) : Zig.Re
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.M divExactLanesLocals divExactLanesExit) with
+        throw (.site divExactLanesLocals 9 .panic))) : Zig.M divExactLanesLocals divExactLanesExit) with
     | .br6 => (do
       pure (.ret i2))
     | e => pure e) : Zig.M divExactLanesLocals divExactLanesExit).run' (default : divExactLanesLocals)
@@ -169,7 +169,7 @@ def divExactSafe (p0 : Zig.F64) (p1 : Zig.F64) : Zig.Result (Zig.F64) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .panic)) : Zig.M divExactSafeLocals divExactSafeExit) with
+        throw (.site divExactSafeLocals 8 .panic))) : Zig.M divExactSafeLocals divExactSafeExit) with
     | .br5 => (do
       pure (.ret i2))
     | e => pure e) : Zig.M divExactSafeLocals divExactSafeExit).run' (default : divExactSafeLocals)
@@ -242,7 +242,7 @@ def forArray (p0 : Zig.Slice) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
       if i7 then (do
         pure .br8)
       else (do
-        throw .illegal)) : Zig.MM forArrayLocals forArrayExit) with
+        throw (.site forArrayLocals 11 .illegal))) : Zig.MM forArrayLocals forArrayExit) with
     | .br8 => (do
       match ← ((do
         Zig.loop (forArray.loop13 p0 p1) forArray.again13) : Zig.MM forArrayLocals forArrayExit) with
@@ -306,7 +306,7 @@ def forLen (p0 : Array (BitVec 32)) (p1 : Array (BitVec 32)) : Zig.Result (BitVe
       if i8 then (do
         pure .br9)
       else (do
-        throw .illegal)) : Zig.M forLenLocals forLenExit) with
+        throw (.site forLenLocals 12 .illegal))) : Zig.M forLenLocals forLenExit) with
     | .br9 => (do
       match ← ((do
         Zig.loop (forLen.loop14 p0 p1 i6) forLen.again14) : Zig.M forLenLocals forLenExit) with
@@ -373,7 +373,7 @@ def forLenMem (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
       if i10 then (do
         pure .br11)
       else (do
-        throw .illegal)) : Zig.MM forLenMemLocals forLenMemExit) with
+        throw (.site forLenMemLocals 14 .illegal))) : Zig.MM forLenMemLocals forLenMemExit) with
     | .br11 => (do
       match ← ((do
         Zig.loop (forLenMem.loop16 i6 i7 i8) forLenMem.again16) : Zig.MM forLenMemLocals forLenMemExit) with
@@ -436,7 +436,7 @@ def forRange (p0 : Array (BitVec 32)) (p1 : BitVec 64) : Zig.Result (BitVec 32) 
       if i7 then (do
         pure .br8)
       else (do
-        throw .illegal)) : Zig.M forRangeLocals forRangeExit) with
+        throw (.site forRangeLocals 11 .illegal))) : Zig.M forRangeLocals forRangeExit) with
     | .br8 => (do
       match ← ((do
         Zig.loop (forRange.loop13 p0 i6) forRange.again13) : Zig.M forRangeLocals forRangeExit) with
@@ -501,7 +501,7 @@ def forRangeFrom (p0 : Array (BitVec 32)) (p1 : BitVec 64) (p2 : BitVec 64) : Zi
       if i9 then (do
         pure .br10)
       else (do
-        throw .illegal)) : Zig.M forRangeFromLocals forRangeFromExit) with
+        throw (.site forRangeFromLocals 13 .illegal))) : Zig.M forRangeFromLocals forRangeFromExit) with
     | .br10 => (do
       match ← ((do
         Zig.loop (forRangeFrom.loop15 p0 p1 i7) forRangeFrom.again15) : Zig.M forRangeFromLocals forRangeFromExit) with
@@ -687,7 +687,7 @@ def shrExactSafe (p0 : BitVec 32) (p1 : BitVec 5) : Zig.Result (BitVec 32) := do
       if i4 then (do
         pure .br5)
       else (do
-        throw .overflow)) : Zig.M shrExactSafeLocals shrExactSafeExit) with
+        throw (.site shrExactSafeLocals 8 .overflow))) : Zig.M shrExactSafeLocals shrExactSafeExit) with
     | .br5 => (do
       pure (.ret i2))
     | e => pure e) : Zig.M shrExactSafeLocals shrExactSafeExit).run' (default : shrExactSafeLocals)

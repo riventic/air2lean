@@ -111,7 +111,7 @@ def afterUsize (p0 : BitVec 64) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
       if i18 then (do
         pure .br19)
       else (do
-        throw .outOfBounds)) : Zig.MM afterUsizeLocals afterUsizeExit) with
+        throw (.site afterUsizeLocals 22 .outOfBounds))) : Zig.MM afterUsizeLocals afterUsizeExit) with
     | .br19 => (do
       let i24 ← Zig.callM (word__anon_9d9a39facf65 i17)
       let i25 ← pure (i24 ||| (34359738368 : BitVec 64))
@@ -192,7 +192,7 @@ def f32Lane (p0 : Zig.F32) : Zig.MemM (BitVec 32) := do
       if i15 then (do
         pure .br16)
       else (do
-        throw .outOfBounds)) : Zig.MM f32LaneLocals f32LaneExit) with
+        throw (.site f32LaneLocals 19 .outOfBounds))) : Zig.MM f32LaneLocals f32LaneExit) with
     | .br16 => (do
       let i21 ← Zig.callM (word__anon_9d9a39facf65 i14)
       let i22 ← pure (Zig.trunc 32 i21)
@@ -401,7 +401,7 @@ def u8x3Pair (p0 : BitVec 8) (p1 : BitVec 8) : Zig.MemM (BitVec 32) := do
       if i17 then (do
         pure .br18)
       else (do
-        throw .outOfBounds)) : Zig.MM u8x3PairLocals u8x3PairExit) with
+        throw (.site u8x3PairLocals 21 .outOfBounds))) : Zig.MM u8x3PairLocals u8x3PairExit) with
     | .br18 => (do
       let i23 ← Zig.callM (word__anon_bcf2f069ba21 i16)
       let i24 ← pure (Zig.trunc 32 i23)
@@ -445,7 +445,7 @@ def u9Image (p0 : BitVec 16) (p1 : BitVec 16) (p2 : BitVec 16) : Zig.MemM (BitVe
       if i18 then (do
         pure .br19)
       else (do
-        throw .outOfBounds)) : Zig.MM u9ImageLocals u9ImageExit) with
+        throw (.site u9ImageLocals 22 .outOfBounds))) : Zig.MM u9ImageLocals u9ImageExit) with
     | .br19 => (do
       let i24 ← Zig.callM (word__anon_bcf2f069ba21 i17)
       pure (.ret i24))
@@ -486,7 +486,7 @@ def u9Put (p0 : BitVec 16) (p1 : BitVec 16) : Zig.MemM (BitVec 64) := do
       if i15 then (do
         pure .br16)
       else (do
-        throw .outOfBounds)) : Zig.MM u9PutLocals u9PutExit) with
+        throw (.site u9PutLocals 19 .outOfBounds))) : Zig.MM u9PutLocals u9PutExit) with
     | .br16 => (do
       let i21 ← Zig.callM (word__anon_bcf2f069ba21 i14)
       pure (.ret i21))
@@ -533,7 +533,7 @@ def usizeLanes (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 64) := do
       if i19 then (do
         pure .br20)
       else (do
-        throw .outOfBounds)) : Zig.MM usizeLanesLocals usizeLanesExit) with
+        throw (.site usizeLanesLocals 23 .outOfBounds))) : Zig.MM usizeLanesLocals usizeLanesExit) with
     | .br20 => (do
       let i25 ← Zig.callM (word__anon_9d9a39facf65 i18)
       let i26 ← pure (i25 ||| (137438953472 : BitVec 64))

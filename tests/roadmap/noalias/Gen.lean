@@ -193,7 +193,7 @@ def readChecked (p0 : Zig.Ptr) : Zig.MemM (BitVec 8) := do
     match ← ((do
       let i3 ← pure (i1 == (200 : BitVec 8))
       if i3 then (do
-        throw .unreachable)
+        throw (.site readCheckedLocals 5 .unreachable))
       else (do
         pure .br2)) : Zig.MM readCheckedLocals readCheckedExit) with
     | .br2 => (do
@@ -283,7 +283,7 @@ def shiftCopy (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .outOfBounds)) : Zig.MM shiftCopyLocals shiftCopyExit) with
+        throw (.site shiftCopyLocals 10 .outOfBounds))) : Zig.MM shiftCopyLocals shiftCopyExit) with
     | .br7 => (do
       let i12 ← Zig.sub false (16 : BitVec 64) p0 (safe := false)
       let i13 ← pure (Zig.le false (16 : BitVec 64) (16 : BitVec 64))
@@ -291,7 +291,7 @@ def shiftCopy (p0 : BitVec 64) (p1 : BitVec 64) : Zig.MemM (BitVec 8) := do
         if i13 then (do
           pure .br14)
         else (do
-          throw .outOfBounds)) : Zig.MM shiftCopyLocals shiftCopyExit) with
+          throw (.site shiftCopyLocals 17 .outOfBounds))) : Zig.MM shiftCopyLocals shiftCopyExit) with
       | .br14 => (do
         let i19 ← Zig.callM (Zig.checkSliceEnd (16 : BitVec 64) p0 i12 0 >>= fun _ => pure (⟨i5, i12⟩ : Zig.Slice))
         let _i21 ← modify (fun s => { s with local20 := i19 })

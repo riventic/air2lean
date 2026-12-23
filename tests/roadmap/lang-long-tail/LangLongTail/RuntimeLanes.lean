@@ -50,7 +50,7 @@ def fillSum.loop6 (p0 : BitVec 64) (i1 : Zig.Ptr) : Zig.MM fillSumLocals fillSum
           if i21 then (do
             pure .br22)
           else (do
-            throw .outOfBounds)) : Zig.MM fillSumLocals fillSumExit) with
+            throw (.site fillSumLocals 25 .outOfBounds))) : Zig.MM fillSumLocals fillSumExit) with
         | .br22 => (do
           let i27 ← pure ((← get).i)
           let i28 ← Zig.mul false i27 (100 : BitVec 64)
@@ -112,7 +112,7 @@ def setBool (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Bool) : Zig.MemM (Unit) := do
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setBoolLocals setBoolExit) with
+        throw (.site setBoolLocals 7 .outOfBounds))) : Zig.MM setBoolLocals setBoolExit) with
     | .br4 => (do
       let _i9 ← Zig.storeLaneAt (α := Bool) 5 1 1 p0 p1 p2
       pure .ret)
@@ -137,7 +137,7 @@ def setF80 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : Zig.F80) : Zig.MemM (Unit) := d
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setF80Locals setF80Exit) with
+        throw (.site setF80Locals 7 .outOfBounds))) : Zig.MM setF80Locals setF80Exit) with
     | .br4 => (do
       let _i9 ← Zig.storeLaneAt (α := Zig.F80) 2 20 32 p0 p1 p2
       pure .ret)
@@ -162,7 +162,7 @@ def setU24 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 24) : Zig.MemM (Unit) :=
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setU24Locals setU24Exit) with
+        throw (.site setU24Locals 7 .outOfBounds))) : Zig.MM setU24Locals setU24Exit) with
     | .br4 => (do
       let _i9 ← Zig.storeLaneAt (α := BitVec 24) 3 9 16 p0 p1 p2
       pure .ret)
@@ -187,7 +187,7 @@ def setU9 (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : BitVec 9) : Zig.MemM (Unit) := d
       if i3 then (do
         pure .br4)
       else (do
-        throw .outOfBounds)) : Zig.MM setU9Locals setU9Exit) with
+        throw (.site setU9Locals 7 .outOfBounds))) : Zig.MM setU9Locals setU9Exit) with
     | .br4 => (do
       let _i9 ← Zig.storeLaneAt (α := BitVec 9) 4 5 8 p0 p1 p2
       pure .ret)

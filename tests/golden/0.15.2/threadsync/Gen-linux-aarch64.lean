@@ -435,7 +435,7 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
     match ← ((do
       let i2 ← pure (!p0)
       if i2 then (do
-        throw .unreachable)
+        throw (.site debug_assertLocals 4 .unreachable))
       else (do
         pure .br1)) : Zig.M debug_assertLocals debug_assertExit) with
     | .br1 => (do
@@ -511,7 +511,7 @@ def Thread_Futex_LinuxImpl_wake (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt 
           if i8 == os_linux_E__enum_1.FAULT then (do
             pure .br9)
           else (do
-            throw .unreachable)))) : Zig.CM Tgt Thread_Futex_LinuxImpl_wakeLocals Thread_Futex_LinuxImpl_wakeExit) with
+            throw (.site Thread_Futex_LinuxImpl_wakeLocals 11 .unreachable))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_wakeLocals Thread_Futex_LinuxImpl_wakeExit) with
     | .br9 => (do
       pure .ret)
     | e => pure e) : Zig.CM Tgt Thread_Futex_LinuxImpl_wakeLocals Thread_Futex_LinuxImpl_wakeExit).run' (default : Thread_Futex_LinuxImpl_wakeLocals)
@@ -672,7 +672,7 @@ def posix_clock_gettime [Zig.Os.HasEnv] (p0 : os_linux_clockid_t) : Zig.ConcM Tg
       pure (.ret i11))
     else (do
       if i4 == os_linux_E__enum_1.FAULT then (do
-        throw .unreachable)
+        throw (.site posix_clock_gettimeLocals 13 .unreachable))
       else (do
         if i4 == os_linux_E__enum_1.INVAL then (do
           pure (.ret (.error "UnsupportedClock" : Except Zig.ErrName (os_linux_timespec__struct_1))))
@@ -777,7 +777,7 @@ def Thread_Futex_Deadline_init [Zig.Os.HasEnv] (p0 : Option (BitVec 64)) : Zig.C
           else (do
             let i17 ← Zig.callRC (Zig.unwrapErr i12)
             let _i18 ← pure (i17)
-            throw .panic)) : Zig.CM Tgt Thread_Futex_Deadline_initLocals Thread_Futex_Deadline_initExit) with
+            throw (.site Thread_Futex_Deadline_initLocals 19 .panic))) : Zig.CM Tgt Thread_Futex_Deadline_initLocals Thread_Futex_Deadline_initExit) with
         | .br11 v11 => (do
           let _i21 ← modify (fun s => { s with deadline := Zig.Bytes.set s.deadline 16 (v11 : time_Timer) })
           pure .br5)
@@ -856,9 +856,9 @@ def Thread_Futex_LinuxImpl_wait (p0 : Zig.Ptr) (p1 : BitVec 32) (p2 : Option (Bi
                     pure .br29)
                   else (do
                     if i28 == os_linux_E__enum_1.FAULT then (do
-                      throw .unreachable)
+                      throw (.site Thread_Futex_LinuxImpl_waitLocals 40 .unreachable))
                     else (do
-                      throw .unreachable))))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
+                      throw (.site Thread_Futex_LinuxImpl_waitLocals 31 .unreachable)))))))) : Zig.CM Tgt Thread_Futex_LinuxImpl_waitLocals Thread_Futex_LinuxImpl_waitExit) with
         | .br29 => (do
           pure (.ret (.ok () : Except Zig.ErrName (Unit))))
         | e => pure e)
@@ -889,9 +889,9 @@ def Thread_Futex_wait (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.ConcM Tgt (Unit) := 
         let i7 ← Zig.callRC (Zig.unwrapErr i2)
         if i7 == "Timeout" then (do
           let _i11 ← pure (i7)
-          throw .panic)
+          throw (.site Thread_Futex_waitLocals 12 .panic))
         else (do
-          throw .panic))) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit) with
+          throw (.site Thread_Futex_waitLocals 9 .panic)))) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit) with
     | .br4 => (do
       pure .ret)
     | e => pure e) : Zig.CM Tgt Thread_Futex_waitLocals Thread_Futex_waitExit).run' (default : Thread_Futex_waitLocals)
@@ -927,7 +927,7 @@ def math_order__anon_2e4ff451439d (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result
         if i14 then (do
           pure (.ret math_Order.gt))
         else (do
-          throw .unreachable)))) : Zig.M math_order__anon_2e4ff451439dLocals math_order__anon_2e4ff451439dExit).run' (default : math_order__anon_2e4ff451439dLocals)
+          throw (.site math_order__anon_2e4ff451439dLocals 17 .unreachable))))) : Zig.M math_order__anon_2e4ff451439dLocals math_order__anon_2e4ff451439dExit).run' (default : math_order__anon_2e4ff451439dLocals)
   match e with
   | .ret v => pure v
 
@@ -991,7 +991,7 @@ def time_Timer_sample [Zig.Os.HasEnv] (p0 : Zig.Ptr) : Zig.ConcM Tgt (time_Insta
       else (do
         let i7 ← Zig.callRC (Zig.unwrapErr i2)
         let _i8 ← pure (i7)
-        throw .panic)) : Zig.CM Tgt time_Timer_sampleLocals time_Timer_sampleExit) with
+        throw (.site time_Timer_sampleLocals 9 .panic))) : Zig.CM Tgt time_Timer_sampleLocals time_Timer_sampleExit) with
     | .br1 v1 => (do
       match ← ((do
         let i12 ← Zig.callMC (Zig.ptrProject p0 (·.add 16))
@@ -1495,7 +1495,7 @@ def Thread_Condition_FutexImpl_wait.loop29 [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : 
       if i38 == "Timeout" then (do
         Zig.loop (Thread_Condition_FutexImpl_wait.loop42 p0 p1 i38) Thread_Condition_FutexImpl_wait.again42)
       else (do
-        throw .panic))) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
+        throw (.site Thread_Condition_FutexImpl_waitLocals 40 .panic)))) : Zig.CM Tgt Thread_Condition_FutexImpl_waitLocals Thread_Condition_FutexImpl_waitExit) with
   | .br35 => (do
     let i92 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
     let i93 ← pure (i92)
@@ -1791,9 +1791,9 @@ def Thread_Condition_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.Co
         let i8 ← Zig.callRC (Zig.unwrapErr i3)
         if i8 == "Timeout" then (do
           let _i12 ← pure (i8)
-          throw .panic)
+          throw (.site Thread_Condition_waitLocals 13 .panic))
         else (do
-          throw .panic))) : Zig.CM Tgt Thread_Condition_waitLocals Thread_Condition_waitExit) with
+          throw (.site Thread_Condition_waitLocals 10 .panic)))) : Zig.CM Tgt Thread_Condition_waitLocals Thread_Condition_waitExit) with
     | .br5 => (do
       pure .ret)
     | e => pure e) : Zig.CM Tgt Thread_Condition_waitLocals Thread_Condition_waitExit).run' (default : Thread_Condition_waitLocals)
@@ -2065,9 +2065,9 @@ def Thread_ResetEvent_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit)
         let i7 ← Zig.callRC (Zig.unwrapErr i2)
         if i7 == "Timeout" then (do
           let _i11 ← pure (i7)
-          throw .panic)
+          throw (.site Thread_ResetEvent_waitLocals 12 .panic))
         else (do
-          throw .panic))) : Zig.CM Tgt Thread_ResetEvent_waitLocals Thread_ResetEvent_waitExit) with
+          throw (.site Thread_ResetEvent_waitLocals 9 .panic)))) : Zig.CM Tgt Thread_ResetEvent_waitLocals Thread_ResetEvent_waitExit) with
     | .br4 => (do
       pure .ret)
     | e => pure e) : Zig.CM Tgt Thread_ResetEvent_waitLocals Thread_ResetEvent_waitExit).run' (default : Thread_ResetEvent_waitLocals)
@@ -2204,7 +2204,7 @@ def math_order__anon_88b814a058f5 (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result
         if i8 then (do
           pure (.ret math_Order.gt))
         else (do
-          throw .unreachable)))) : Zig.M math_order__anon_88b814a058f5Locals math_order__anon_88b814a058f5Exit).run' (default : math_order__anon_88b814a058f5Locals)
+          throw (.site math_order__anon_88b814a058f5Locals 11 .unreachable))))) : Zig.M math_order__anon_88b814a058f5Locals math_order__anon_88b814a058f5Exit).run' (default : math_order__anon_88b814a058f5Locals)
   match e with
   | .ret v => pure v
 

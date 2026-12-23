@@ -43,7 +43,7 @@ def azAddr (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM azAddrLocals azAddrExit) with
+        throw (.site azAddrLocals 6 .panic))) : Zig.MM azAddrLocals azAddrExit) with
     | .br3 => (do
       let i8 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
       let i9 ← Zig.callM (Zig.ptrAddrOf .w32 i8)
@@ -110,7 +110,7 @@ def azSliceStored (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i14 then (do
         pure .br15)
       else (do
-        throw .outOfBounds)) : Zig.MM azSliceStoredLocals azSliceStoredExit) with
+        throw (.site azSliceStoredLocals 18 .outOfBounds))) : Zig.MM azSliceStoredLocals azSliceStoredExit) with
     | .br15 => (do
       let i20 ← Zig.callM (Zig.checkSliceEnd i9.len (0 : BitVec 32) i12 0 >>= fun _ => pure (⟨i11, i12⟩ : Zig.Slice32))
       let _i21 ← (letI : Zig.Enc (Zig.Slice32) := (Zig.nullableSliceEncOf .w32); Zig.store (α := Zig.Slice32) 4 i3 i20)
@@ -156,7 +156,7 @@ def azStored (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .panic)) : Zig.MM azStoredLocals azStoredExit) with
+        throw (.site azStoredLocals 10 .panic))) : Zig.MM azStoredLocals azStoredExit) with
     | .br7 => (do
       let i12 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
       let _i13 ← (letI : Zig.Enc (Zig.Ptr) := (Zig.nullablePtrEncOf .w32); Zig.store (α := Zig.Ptr) 4 i4 i12)
@@ -542,7 +542,7 @@ def cUnwrap (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
       if i5 then (do
         pure .br6)
       else (do
-        throw .panic)) : Zig.MM cUnwrapLocals cUnwrapExit) with
+        throw (.site cUnwrapLocals 9 .panic))) : Zig.MM cUnwrapLocals cUnwrapExit) with
     | .br6 => (do
       let i11 ← Zig.callM (Zig.ptrRequireNonNull i3)
       let i12 ← Zig.load (BitVec 16) 2 i11
@@ -571,7 +571,7 @@ def cWordIsNull (p0 : BitVec 32) : Zig.MemM (Bool) := do
       if i2 then (do
         pure .br3)
       else (do
-        throw .panic)) : Zig.MM cWordIsNullLocals cWordIsNullExit) with
+        throw (.site cWordIsNullLocals 6 .panic))) : Zig.MM cWordIsNullLocals cWordIsNullExit) with
     | .br3 => (do
       let i8 ← Zig.callM (Zig.checkAddr 4 false (p0).toNat >>= fun _ => Zig.ptrFromAddrNullable (p0).toNat)
       let i9 ← Zig.callM (Zig.ptrIsNull i8)
@@ -624,7 +624,7 @@ def optAddr (p0 : Bool) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
           if i5 then (do
             pure .br6)
           else (do
-            throw .panic)) : Zig.MM optAddrLocals optAddrExit) with
+            throw (.site optAddrLocals 9 .panic))) : Zig.MM optAddrLocals optAddrExit) with
         | .br6 => (do
           let i11 ← Zig.callM (Zig.checkAddr 2 false (p1).toNat >>= fun _ => Zig.optPtrFromAddr (p1).toNat)
           pure (.br2 i11))

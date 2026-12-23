@@ -265,7 +265,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
             if i171 then (do
               pure .br172)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 175 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br172 => (do
             let i177 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i159 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i159))
             let i178 ← pure ((← get).m)
@@ -274,7 +274,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i179 then (do
                 pure .br180)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 183 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br180 => (do
               let i185 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i178 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i178))
               let i186 ← Zig.callR (before i177 i185)
@@ -303,7 +303,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i200 then (do
                 pure .br201)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 204 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br201 => (do
               let i206 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i160 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i160))
               let i207 ← pure ((← get).m)
@@ -312,7 +312,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                 if i208 then (do
                   pure .br209)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 212 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br209 => (do
                 let i214 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i207 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i207))
                 let i215 ← Zig.callR (before i206 i214)
@@ -346,7 +346,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
             if i232 then (do
               pure .br233)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 236 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br233 => (do
             let i238 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i231 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i231))
             let i239 ← pure ((← get).i_air2lean1)
@@ -355,7 +355,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
               if i240 then (do
                 pure .br241)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 244 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br241 => (do
               let i246 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i239) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 16 i239))
               let i247 ← pure ((← get).m)
@@ -364,7 +364,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                 if i248 then (do
                   pure .br249)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 252 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br249 => (do
                 let i254 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i247 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i247))
                 let _i255 ← Zig.store (α := Event) 8 i246 i254
@@ -374,7 +374,7 @@ def des_queue_drain.loop155 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
                   if i257 then (do
                     pure .br258)
                   else (do
-                    throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                    throw (.site des_queue_drainLocals 261 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
                 | .br258 => (do
                   let i263 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i256) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 16 i256))
                   let _i264 ← Zig.store (α := Event) 8 i263 i238
@@ -411,7 +411,7 @@ def des_queue_drain.loop131 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_qu
           if i144 then (do
             pure .br145)
           else (do
-            throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+            throw (.site des_queue_drainLocals 148 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
         | .br145 => (do
           let i150 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i143 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i143))
           let _i151 ← Zig.store (α := Event) 8 i142 i150
@@ -478,7 +478,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
             if i69 then (do
               pure .br70)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 73 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br70 => (do
             let i75 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i68 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i68))
             let i76 ← pure (Zig.lt false i66 (32 : BitVec 64))
@@ -486,7 +486,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
               if i76 then (do
                 pure .br77)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 80 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br77 => (do
               let i82 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i66 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i66))
               let i83 ← Zig.callR (before i75 i82)
@@ -504,7 +504,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
             if i89 then (do
               pure .br90)
             else (do
-              throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+              throw (.site des_queue_drainLocals 93 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
           | .br90 => (do
             let i95 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i88 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i88))
             let i96 ← pure ((← get).i)
@@ -513,7 +513,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
               if i97 then (do
                 pure .br98)
               else (do
-                throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                throw (.site des_queue_drainLocals 101 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
             | .br98 => (do
               let i103 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i96) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 16 i96))
               let i104 ← pure (Zig.lt false i66 (32 : BitVec 64))
@@ -521,7 +521,7 @@ def des_queue_drain.loop57 (i2 : Zig.Ptr) : Zig.MM des_queue_drainLocals des_que
                 if i104 then (do
                   pure .br105)
                 else (do
-                  throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+                  throw (.site des_queue_drainLocals 108 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
               | .br105 => (do
                 let i110 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i66 >>= fun _ => Zig.load (Event) 8 (i2.elem 16 i66))
                 let _i111 ← Zig.store (α := Event) 8 i103 i110
@@ -570,7 +570,7 @@ def des_queue_drain.loop14 (i2 : Zig.Ptr) (i10 : BitVec 32) : Zig.MM des_queue_d
           if i36 then (do
             pure .br37)
           else (do
-            throw .outOfBounds)) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
+            throw (.site des_queue_drainLocals 40 .outOfBounds))) : Zig.MM des_queue_drainLocals des_queue_drainExit) with
         | .br37 => (do
           let i42 ← Zig.callM (Zig.checkIndex (32 : BitVec 64) i35) >>= fun _ => Zig.callM (Zig.ptrProject i2 (·.elem 16 i35))
           let i43 ← pure i42
@@ -834,14 +834,14 @@ def int_divmod (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
       if i6 then (do
         pure .br7)
       else (do
-        throw .overflow)) : Zig.M int_divmodLocals int_divmodExit) with
+        throw (.site int_divmodLocals 10 .overflow))) : Zig.M int_divmodLocals int_divmodExit) with
     | .br7 => (do
       let i12 ← pure (i3 != (0 : BitVec 64))
       match ← ((do
         if i12 then (do
           pure .br13)
         else (do
-          throw .divByZero)) : Zig.M int_divmodLocals int_divmodExit) with
+          throw (.site int_divmodLocals 16 .divByZero))) : Zig.M int_divmodLocals int_divmodExit) with
       | .br13 => (do
         let i18 ← Zig.divTrunc true i2 i3
         let i19 ← Zig.mod true i2 i3

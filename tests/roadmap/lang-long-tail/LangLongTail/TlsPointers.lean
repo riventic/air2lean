@@ -191,7 +191,7 @@ def mainOnly (p0 : BitVec 32) : Zig.MemM (BitVec 32) := do
       if i19 then (do
         pure .br20)
       else (do
-        throw .panic)) : Zig.MM mainOnlyLocals mainOnlyExit) with
+        throw (.site mainOnlyLocals 23 .panic))) : Zig.MM mainOnlyLocals mainOnlyExit) with
     | .br20 => (do
       let i25 ← pure i18
       let i26 ← Zig.load (Zig.Ptr) 8 i25

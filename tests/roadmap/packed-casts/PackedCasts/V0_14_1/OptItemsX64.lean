@@ -224,7 +224,7 @@ def intToBools.loop7 (i1 : Vector (Option (Bool)) 2) : Zig.M intToBoolsLocals in
         if i17 then (do
           pure .br18)
         else (do
-          throw .overflow)) : Zig.M intToBoolsLocals intToBoolsExit) with
+          throw (.site intToBoolsLocals 21 .overflow))) : Zig.M intToBoolsLocals intToBoolsExit) with
       | .br18 => (do
         let i23 ← pure ((i15).1)
         match ← ((do
@@ -249,7 +249,7 @@ def intToBools.loop7 (i1 : Vector (Option (Bool)) 2) : Zig.M intToBoolsLocals in
             if i36 then (do
               pure .br37)
             else (do
-              throw .overflow)) : Zig.M intToBoolsLocals intToBoolsExit) with
+              throw (.site intToBoolsLocals 40 .overflow))) : Zig.M intToBoolsLocals intToBoolsExit) with
           | .br37 => (do
             let i42 ← pure ((i34).1)
             let _i43 ← modify (fun s => { s with n := i42 })
@@ -836,7 +836,7 @@ def intToZeros.loop7 (i1 : Vector (Option (BitVec 0)) 4) : Zig.M intToZerosLocal
             if i20 then (do
               pure .br21)
             else (do
-              throw .overflow)) : Zig.M intToZerosLocals intToZerosExit) with
+              throw (.site intToZerosLocals 24 .overflow))) : Zig.M intToZerosLocals intToZerosExit) with
           | .br21 => (do
             let i26 ← pure ((i18).1)
             let _i27 ← modify (fun s => { s with n := i26 })

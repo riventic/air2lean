@@ -629,7 +629,7 @@ def u136Bytes (p0 : BitVec 136) : Zig.MemM (Vector (BitVec 8) 17) := do
       if i7 then (do
         pure .br8)
       else (do
-        throw .outOfBounds)) : Zig.MM u136BytesLocals u136BytesExit) with
+        throw (.site u136BytesLocals 11 .outOfBounds))) : Zig.MM u136BytesLocals u136BytesExit) with
     | .br8 => (do
       let i13 ← Zig.load (Vector (BitVec 8) 17) 1 i6
       pure (.ret i13))
