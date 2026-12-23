@@ -185,13 +185,13 @@ def allCode : ThreadHandoffCode Tgt where
 theorem handoff_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o handoff (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  code.run_spec env henv h
+  code.run_spec env henv (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `threadsync.handoff` gives an error**: no data race, no deadlock at a futex, no
 panic, under every schedule. -/
 theorem handoff_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoff (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv
+  code.run_safe env henv (gs := []) (by decide) .emp .emp .emp
 
 omit [Zig.Os.HasEnv] in
 /-- One schedule completes: under the oracle that always picks option 0, the `std.Thread.Condition` handoff returns 7 within
@@ -212,13 +212,13 @@ contract's `CondImpl.broadcast_wp`. -/
 theorem handoffAll_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 7 :=
-  allCode.run_spec env henv h
+  allCode.run_spec env henv (gs := []) (by decide) .emp .emp .emp h
 
 /-- **No run of `threadsync.handoffAll` gives an error**: no data race, no deadlock at a futex,
 no panic, under every schedule. -/
 theorem handoffAll_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o handoffAll (mem0 σ)).run ≠ some (.error e) :=
-  allCode.run_safe env henv
+  allCode.run_safe env henv (gs := []) (by decide) .emp .emp .emp
 
 omit [Zig.Os.HasEnv] in
 /-- One schedule of `handoffAll` completes (as `handoff_completes`): 7 within fuel 1000 under the

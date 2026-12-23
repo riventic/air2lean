@@ -142,13 +142,13 @@ def code : IoMutexCounterCode Tgt where
 theorem mutexCounter_spec (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (io : Io) (h : (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 4 :=
-  code.run_spec env henv io h
+  code.run_spec env henv (gs := []) (by decide) io .emp h
 
 /-- **No run of `mutexCounter` gives an error**: no data race on the counter, no deadlock at the
 futex, no panic, under every schedule. -/
 theorem mutexCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv (gs := []) (by decide) io .emp
 -- END case instances
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.MutexCounter

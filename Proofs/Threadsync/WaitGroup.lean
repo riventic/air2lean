@@ -136,13 +136,13 @@ def code [Zig.Os.HasEnv] : ThreadWaitGroupCode Tgt where
 theorem waitGroup_spec [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 2 :=
-  code.run_spec env henv h
+  code.run_spec env henv (gs := []) (by decide) (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of `threadsync.waitGroup` gives an error**: no data race on the `Tally` (its whole
 read included), no deadlock at a futex, no panic, under every schedule. -/
 theorem waitGroup_safe [Zig.Os.HasEnv] (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o waitGroup (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv
+  code.run_safe env henv (gs := []) (by decide) (.sep Persistent.emp .emp .emp)
 
 /-- **One schedule completes**: under the oracle that always picks option 0, the
 `std.Thread.WaitGroup` client returns 2 within fuel 1000, from `mem0` with the translation's spawn

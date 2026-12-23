@@ -1,3 +1,4 @@
+import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Sync.Lock
 import ZigLean.Sep.Os.OsFutex
 
@@ -89,6 +90,32 @@ def plainPart : ThreadId → FAssn := fun _ r => r.Plain
 
 /-- The operation returns (or holds meanwhile) the caller's exact part. -/
 def keepPart : ThreadId → Res → FAssn := fun _ r r' => r' = r
+
+/-! ## The environment of an implementation
+
+An implementation's code may read memory that no part of its caller owns: std's `Io.Mutex` over a
+`std.Io` value reads the futex functions from the value's vtable. A contract of the lock family
+(`MutexImpl`, `CondImpl`, `EventImpl`, `SemImpl`, `RwLockImpl`, `WaitGroupImpl`) names what the
+memory must hold for that: `env io`, persistent knowledge that may depend on the `Io` value of the
+call. Each rule takes that the protocol's invariant gives it (`Proto.Gives`). An implementation
+that reads no such memory has the environment `emp`, which every memory knows, so its rules hold
+for every protocol. An implementation that calls others has their environments. -/
+
+/-- **The protocol's invariant gives the environment `E`**: at each of its states the memory knows
+`E`. A protocol has it from any of its resources (`Mem.Knows.of_holds`), and keeps it, since a
+memory never loses knowledge (`Mem.Knows.kmono`). -/
+def Conc.Proto.Gives {Tgt γ : Type} (P : Proto Tgt γ) (E : FAssn) : Prop :=
+  ∀ ⦃G : ThreadId → γ⦄ ⦃m : Mem⦄, P.inv G m → m.Knows E
+
+theorem Conc.Proto.Gives.left {Tgt γ : Type} {P : Proto Tgt γ} {E E' : FAssn}
+    (h : P.Gives (E ⋆ E')) : P.Gives E := fun _ _ hi => (h hi).left
+
+theorem Conc.Proto.Gives.right {Tgt γ : Type} {P : Proto Tgt γ} {E E' : FAssn}
+    (h : P.Gives (E ⋆ E')) : P.Gives E' := fun _ _ hi => (h hi).right
+
+/-- Every protocol gives the environment of an implementation that reads no such memory. -/
+theorem Conc.Proto.Gives.emp {Tgt γ : Type} {P : Proto Tgt γ} : P.Gives FAssn.emp :=
+  fun _ _ _ => .emp
 
 namespace FLock
 

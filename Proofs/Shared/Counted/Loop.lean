@@ -28,27 +28,28 @@ namespace Counted
 
 open Conc
 
-variable {Tgt σ E μ : Type}
+variable {Tgt ι σ E μ : Type}
 
 /-- The loop body in normal form: the loop-entry tick and the run counter (`cnt` of the
 locals); below 2, `enter` (the sync object at `p + so`), the increment of `n` (at `p + no`) and
 `leave`, to the block's exit `mid`; else the loop's end (`stop`). `kB` is the generated match on
-the block's exit. The `io` of each call is read from the struct. -/
-def bodyOf (enter leave : Ptr → Io → ConcM Tgt Unit) (so no : Int) (cnt : σ → BitVec 64)
+the block's exit. The `io` of each call is read from the struct; its type `ι` is the handle `Io`,
+or the program's own translated `std.Io`. -/
+def bodyOf [Enc ι] (enter leave : Ptr → ι → ConcM Tgt Unit) (so no : Int) (cnt : σ → BitVec 64)
     (mid stop : E) (kB : BitVec 64 → E → CM Tgt σ E) (p : Ptr) : CM Tgt σ E := do
   callMC tick
   let s ← get
   let x ← ((do
     if Zig.lt false (cnt s) (2 : BitVec 64) then (do
       let po ← callMC (ptrProject p (·.add so))
-      let io ← Zig.load Io 8 p
+      let io ← Zig.load ι 8 p
       let _ ← callC (enter po io)
       let pn ← callMC (ptrProject p (·.add no))
       let n ← Zig.load (BitVec 32) 4 pn
       let n' ← Zig.add false n (1 : BitVec 32)
       Zig.store (α := BitVec 32) 4 pn n'
       let po ← callMC (ptrProject p (·.add so))
-      let io ← Zig.load Io 8 p
+      let io ← Zig.load ι 8 p
       let _ ← callC (leave po io)
       pure mid)
     else pure stop) : CM Tgt σ E)
@@ -77,14 +78,14 @@ its pointer, `cOf`), the stores of its fields (`io`; `z`, the sync object's star
 `so` with the alignment `za` of that field; `n = 0` at `no`), the spawn of the worker (`sw`; its
 failure is the result), then the client's `tail`; the free of the struct, and `fin`, the match on
 the function's exit. -/
-def mainOf [Enc μ] (size : Nat) (so no : Int) (za : Nat) (sw : Ptr → Tgt) (z : μ)
-    (ret : Except ErrName (BitVec 32) → E) (tail : Io → Ptr → ThreadId → CM Tgt σ E)
+def mainOf [Enc ι] [Enc μ] (size : Nat) (so no : Int) (za : Nat) (sw : Ptr → Tgt) (z : μ)
+    (ret : Except ErrName (BitVec 32) → E) (tail : ι → Ptr → ThreadId → CM Tgt σ E)
     (fin : E → ConcM Tgt (Except ErrName (BitVec 32))) (init : Ptr → σ) (cOf : σ → Ptr)
-    (io : Io) : ConcM Tgt (Except ErrName (BitVec 32)) := do
+    (io : ι) : ConcM Tgt (Except ErrName (BitVec 32)) := do
   let s1 ← Zig.allocStack size 8
   let e ← StateT.run' ((do
       let s ← get
-      Zig.store (α := Io) 8 (cOf s) io
+      Zig.store (α := ι) 8 (cOf s) io
       let po ← callMC (ptrProject (cOf s) (·.add so))
       Zig.store (α := μ) za po z
       let pn ← callMC (ptrProject (cOf s) (·.add no))
@@ -101,7 +102,8 @@ def mainOf [Enc μ] (size : Nat) (so no : Int) (za : Nat) (sw : Ptr → Tgt) (z 
 /-- The worker in a program's generated code: its locals (with the run counter), its exits (the
 return, the block's exit of one run, the loop's end and its repeat), the generated matches with
 their equations, and the code equations over the normal forms. -/
-structure Code (Tgt : Type) (enter leave : Ptr → Io → ConcM Tgt Unit) (so no : Int) where
+structure Code (Tgt : Type) {ι : Type} [Enc ι] (enter leave : Ptr → ι → ConcM Tgt Unit)
+    (so no : Int) where
   σ : Type
   [inh : Inhabited σ]
   cnt : σ → BitVec 64
@@ -131,9 +133,9 @@ structure Code (Tgt : Type) (enter leave : Ptr → Io → ConcM Tgt Unit) (so no
 
 /-- A `main` in a program's generated code: its locals (with the struct's pointer), its exit,
 the generated match on it, and the code equation over `mainOf` with the client's `tail`. -/
-structure Main (Tgt : Type) {μ : Type} [Enc μ] (size : Nat) (so no : Int) (za : Nat)
-    (sw : Ptr → Tgt) (z : μ) (tail : ∀ {σ E : Type}, (Except ErrName (BitVec 32) → E) → Io → Ptr → ThreadId →
-      CM Tgt σ E) where
+structure Main (Tgt : Type) {ι μ : Type} [Enc ι] [Enc μ] (size : Nat) (so no : Int) (za : Nat)
+    (sw : Ptr → Tgt) (z : μ) (tail : ∀ {σ E : Type}, (Except ErrName (BitVec 32) → E) → ι →
+      Ptr → ThreadId → CM Tgt σ E) where
   σ : Type
   init : Ptr → σ
   cOf : σ → Ptr
@@ -142,7 +144,7 @@ structure Main (Tgt : Type) {μ : Type} [Enc μ] (size : Nat) (so no : Int) (za 
   ret : Except ErrName (BitVec 32) → E
   fin : E → ConcM Tgt (Except ErrName (BitVec 32))
   fin_ret : ∀ v, fin (ret v) = pure v := by intros; rfl
-  main : Io → ConcM Tgt (Except ErrName (BitVec 32))
+  main : ι → ConcM Tgt (Except ErrName (BitVec 32))
   main_eq : ∀ io, main io = mainOf size so no za sw z ret (tail ret) fin init cOf io
 
 attribute [instance] Code.inh
@@ -151,7 +153,7 @@ namespace Code
 
 open Conc.Proto
 
-variable {γ : Type} {enter leave : Ptr → Io → ConcM Tgt Unit} {so no : Int}
+variable {γ : Type} [Enc ι] {enter leave : Ptr → ι → ConcM Tgt Unit} {so no : Int}
   (K : Code Tgt enter leave so no)
 
 /-- The loop's invariant, from a client's fact `I k` of the worker `t` after `k` runs: the run

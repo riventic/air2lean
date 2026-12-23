@@ -18,6 +18,7 @@ theorem lock_keeps_current_linux_constant (hP : L.Fits K P U ok) (hc : L.c = 3) 
     (hen : K.enter (K.pl.ph g)) (hpl : (L.part g).Plain) (io : Io)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) (hcost : P.cost = none) :
     P.WP t (Thread_Mutex_lock p) (fun _ _ m' _ => m'.current = t) G m d :=
-  WP.mono (fun _ _ _ _ h => h.2.1) (mutex.lock_wp hP hcost hp hc t g hg hok hen hpl io G m d hi)
+  WP.mono (fun _ _ _ _ h => h.2.1) (mutex.lock_wp hP hcost hp hc t g hg hok hen hpl io
+    Gives.emp G m d hi)
 
 end CrossTarget

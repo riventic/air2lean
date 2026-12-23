@@ -123,8 +123,8 @@ theorem finish_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     (hstep : ∀ G rY m m' old b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
       W.Rmw L t .sub .acqRel 2 old G rY m m' → (b = true ↔ old = 3) →
       P.inv (upd G t (gx (m'.clocks[t]!) b)) m')
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hpre : X.Ev.set_pre t (L.part g))
-    (hi : P.inv (upd G t g) m) :
+    (hgv : P.Gives (X.Ev.env ⟨⟩)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hpre : X.Ev.set_pre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.finish p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ c r', (r' = L.part g ∨ X.Ev.set_post t (L.part g) r') ∧
         (P.inv (upd G' t (L.setPart (gx c false) r')) m' ∨
@@ -137,7 +137,7 @@ theorem finish_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
           P.inv (upd G' t (L.setPart (E.set (gx c true) .sd) r')) m') G m d :=
     fun c io G m d hi => by
       have := X.Ev.set_wp_resource hW.toFits hcost W.ptr_e.symm t (gx c true) (hph c) (hlp c)
-        (hsx c) (hj c) io G m d (by rw [hpart]; exact hpre) hi
+        (hsx c) (hj c) io hgv G m d (by rw [hpart]; exact hpre) hi
       rwa [hpart] at this
   rw [X.finish_eq, finishOf]
   simp only [div2]
@@ -159,8 +159,8 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
       P.inv (upd G t (gx b)) m')
     (hlive : ∀ G m, E.ph (G t) = .w1 → L.ph (G t) = .away → P.inv G m → ¬ E.IsSet m →
       0 < W.pn G → P.Live t G m)
-    (G : ThreadId → γ) (m : Mem) (d : Nat) (hpre : X.Ev.wait_pre t (L.part g))
-    (hi : P.inv (upd G t g) m) :
+    (hgv : P.Gives (X.Ev.env ⟨⟩)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hpre : X.Ev.wait_pre t (L.part g)) (hi : P.inv (upd G t g) m) :
     P.WP t (X.wait p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ b r', (r' = L.part g ∨ X.Ev.wait_post t (L.part g) r') ∧
         W.Done t (upd G' t (L.setPart (gx b) r')) m' ∧
@@ -174,7 +174,7 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
           P.inv (upd G' t (L.setPart (gx true) r')) m') G m d := fun io G m d hi => by
     obtain ⟨hone, hhb⟩ := hW.entry hwx hi
     refine WP.mono ?_ (X.Ev.wait_wp_resource hW.toFits hcost W.ptr_e.symm t (gx true) hph hlp hwx
-      io G m d hone hhb (fun G₁ m₁ h1 h2 h3 h4 => hW.live h1 h3 h4 (hlive G₁ m₁ h1 h2 h3 h4))
+      io hgv G m d hone hhb (fun G₁ m₁ h1 h2 h3 h4 => hW.live h1 h3 h4 (hlive G₁ m₁ h1 h2 h3 h4))
       (by rw [hpart]; exact hpre) hi)
     rintro _ G' m' d' ⟨hd, hc, hs, hy, r', hr, hi'⟩
     exact ⟨hd, hc, r', by rwa [hpart] at hr, hW.done_set hi' hs hy, hi'⟩
@@ -192,6 +192,8 @@ def impl : WaitGroupImpl Tgt where
   startMany := X.startMany
   finish := X.finish
   wait := X.wait
+  env := X.Ev.env ⟨⟩
+  env_persistent := X.Ev.env_persistent _
   finish_pre := X.Ev.set_pre
   finish_post t r r' := r' = r ∨ X.Ev.set_post t r r'
   finish_unmetered_pre := X.Ev.set_unmetered_pre
@@ -200,7 +202,8 @@ def impl : WaitGroupImpl Tgt where
   wait_post t r r' := r' = r ∨ X.Ev.wait_post t r r'
   wait_plain_pre := X.Ev.wait_plain_pre
   wait_plain_post t r r' h := (·.elim id (X.Ev.wait_plain_post t r r' h))
-  startMany_wp hW hcost _ hp := X.startMany_wp hW hcost hp
+  startMany_wp hW hcost _ hp t g gx n hlv hroom hstep _ :=
+    X.startMany_wp hW hcost hp t g gx n hlv hroom hstep
   finish_wp_resource hW hcost _ hp := X.finish_wp hW hcost hp
   wait_wp_resource hW hcost _ hp := X.wait_wp hW hcost hp
 

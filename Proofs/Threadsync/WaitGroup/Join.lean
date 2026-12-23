@@ -19,7 +19,7 @@ open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 namespace Threadsync.WG
 
-variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
+variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr} [StructSite]
 
 /-- **`main`'s join of task 1** at `rdd`: it takes the task's part, and task 1 is joined at
 `j1`. -/

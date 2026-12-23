@@ -2331,9 +2331,13 @@ and counts no turns.
 condition (`LockRules`, "Caller parts of composite operations"); `EventImpl.wait_wp` (a Plain
 caller) and `EventImpl.set_wp` (a positive unmetered fragment) are derived. The posts are about
 the actual caller part, not an assertion implicitly closed under adding or removing resources. -/
-structure EventImpl (Tgt : Type) where
-  wait : Ptr → Io → ConcM Tgt Unit
-  set : Ptr → Io → ConcM Tgt Unit
+structure EventImpl (Tgt : Type) (ι : Type := Io) where
+  wait : Ptr → ι → ConcM Tgt Unit
+  set : Ptr → ι → ConcM Tgt Unit
+  /-- What the memory must hold for this code to run with an `Io` value (`LockRules`, "The
+  environment of an implementation"). -/
+  env : ι → FAssn := fun _ => FAssn.emp
+  env_persistent : ∀ io, Persistent (env io) := by intro _; exact Persistent.emp
   wait_pre : ThreadId → FAssn
   wait_post : ThreadId → Res → FAssn
   wait_plain_pre : ∀ (t : ThreadId) (r : Res), r.Plain → wait_pre t r
@@ -2349,7 +2353,8 @@ structure EventImpl (Tgt : Type) where
   wait_wp_resource : ∀ {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, L.Fits (E.prim L) P U ok →
     P.cost = none → ∀ {p : Ptr}, p = E.W.ptr → ∀ (t : ThreadId) (g : γ), E.ph g = .out →
-    L.ph g = .out → E.wx g → ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    L.ph g = .out → E.wx g → ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
     (∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting) →
     (∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true) →
@@ -2363,7 +2368,8 @@ structure EventImpl (Tgt : Type) where
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, L.Fits (E.prim L) P U ok →
     P.cost = none → ∀ {p : Ptr}, p = E.W.ptr → ∀ (t : ThreadId) (g : γ), E.ph g = .out →
     (L.ph g = .out ∨ L.ph g = .gone) → E.sx g → E.GoneUnjoined L P t g →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
     set_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       ∃ r', set_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart (E.set g .sd) r')) m') G m d
@@ -2372,15 +2378,16 @@ namespace EventImpl
 
 /-- The exact-part set rule for a caller part with a positive unmetered fragment: the
 implementation returns that part exactly (`set_unmetered_post`). -/
-theorem set_wp (I : EventImpl Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+theorem set_wp (I : EventImpl Tgt ι) {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = E.W.ptr)
     (t : ThreadId) (g : γ) (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone)
-    (hsx : E.sx g) (hjoin : E.GoneUnjoined L P t g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hsx : E.sx g) (hjoin : E.GoneUnjoined L P t g) (io : ι)
+    (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
     P.WP t (I.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       P.inv (upd G' t (E.set g .sd)) m') G m d := by
-  refine WP.mono ?_ (I.set_wp_resource hE hcost hp t g hg hgo hsx hjoin io G m d
+  refine WP.mono ?_ (I.set_wp_resource hE hcost hp t g hg hgo hsx hjoin io hgv G m d
     (I.set_unmetered_pre t (L.part g) hu) hi)
   rintro _ G' m' d' ⟨hd, hc, hset, r', hr, hi'⟩
   have he := I.set_unmetered_post t (L.part g) r' hu hr
@@ -2390,11 +2397,11 @@ theorem set_wp (I : EventImpl Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ} {P
 
 /-- The exact-part wait rule for a concrete Plain caller, derived from the implementation's
 actual endpoint entailments. Its intermediate deadline/stack resources remain genuine. -/
-theorem wait_wp (I : EventImpl Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+theorem wait_wp (I : EventImpl Tgt ι) {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = E.W.ptr)
     (t : ThreadId) (g : γ) (hg : E.ph g = .out) (hgo : L.ph g = .out) (hwx : E.wx g)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
     (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
@@ -2403,7 +2410,7 @@ theorem wait_wp (I : EventImpl Tgt) {γ : Type} {L : FLock γ} {E : FEvent γ} {
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) :
     P.WP t (I.wait p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
       E.Synced t m' ∧ P.inv (upd G' t g) m') G m d := by
-  refine WP.mono ?_ (I.wait_wp_resource hE hcost hp t g hg hgo hwx io G m d
+  refine WP.mono ?_ (I.wait_wp_resource hE hcost hp t g hg hgo hwx io hgv G m d
     hone hhb hlive (I.wait_plain_pre t (L.part g) hplain) hi)
   rintro _ G' m' d' ⟨hd, hc, hset, hsy, r', hr, hi'⟩
   have he := I.wait_plain_post t (L.part g) r' hplain hr

@@ -183,63 +183,72 @@ attribute [instance] TwoLockCode.enc
 
 variable {Tgt : Type} (K : TwoLockCode Tgt)
 
+/-- The `Pair`'s site after `n` globals, with the environment of the instance's mutex. -/
+abbrev site (n : Nat) : StructSite := ⟨n, K.M.env ⟨⟩⟩
+
+/-! The walks are at any site whose protocol gives the mutex's environment (`hgv`). -/
+
+variable [StructSite]
+
 /-- The instance's protocol. -/
 abbrev P : Proto Tgt Gh := proto K.M.c K.hM K.wOf
 
 variable {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {d : Nat}
 
 /-- **`both`**: `a`, `x += 1`, `b` nested in `a`, `y += 1`, the unlocks. -/
-theorem both_wp (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 0 0))) m)
-    (hc : m.current = t) :
+theorem both_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G t (gO rp (.work 0 0))) m) (hc : m.current = t) :
     K.P.WP t (K.both sPtr) (fun _ G' m' _ => m'.current = t ∧
       K.P.inv (upd G' t (gO rp (.work 1 1))) m') G m d := by
   rw [K.both_eq, bothOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fb.fin_ret]
 
 /-- **`inner`**: `b` alone, `y += 1`. -/
-theorem inner_wp (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m)
-    (hc : m.current = t) :
+theorem inner_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G t (gO rp (.work 1 1))) m) (hc : m.current = t) :
     K.P.WP t (K.inner sPtr) (fun _ G' m' _ => m'.current = t ∧
       K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
   rw [K.inner_eq, innerOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
     wp_loadY (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
 /-- **`work`**: one increment of `x`, two of `y`. -/
-theorem work_wp (hp : rp.Plain) (hi : K.P.inv (upd G t (gO rp (.work 0 0))) m)
-    (hc : m.current = t) :
+theorem work_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G t (gO rp (.work 0 0))) m) (hc : m.current = t) :
     K.P.WP t (K.work sPtr) (fun _ G' m' _ => m'.current = t ∧
       K.P.inv (upd G' t (gO rp (.work 1 2))) m') G m d := by
   rw [K.work_eq, workOf]
-  fsym [K.both_wp hp, K.inner_wp hp, K.Fw.fin_ret]
+  fsym [K.both_wp hgv hp, K.inner_wp hgv hp, K.Fw.fin_ret]
 
 /-- **`read` after the join**: 24. -/
-theorem read_wp (hp : rp.Plain) (hi : K.P.inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0) :
+theorem read_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
+    (hi : K.P.inv (upd G 0 (gO rp .done)) m) (hc : m.current = 0) :
     K.P.WP 0 (K.read sPtr) (fun v G' m' _ => m'.current = 0 ∧ v = 24 ∧
       K.P.inv (upd G' 0 (gO rp .done)) m') G m d := by
   rw [K.read_eq, readOf]
   fsym [WP.liftMem_pure (projI (hc := K.hM) (wOf := K.wOf) _ _) rfl,
     wp_io (hc := K.hM) (wOf := K.wOf),
-    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl,
-    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockA_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).lockB_wp K.M rfl rfl hp _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl _ hgv,
+    (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl _ hgv,
     wp_loadX_done (hc := K.hM) (wOf := K.wOf), wp_loadY_done (hc := K.hM) (wOf := K.wOf),
     WP.liftMem_mul, K.Fr.fin_ret]
 
 /-- **The spawn targets**: a target the protocol admits runs `work`, then the child's end. -/
-theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : K.P.inv G m) :
+theorem dispatch_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g)
+    (u : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
+    (hi : K.P.inv G m) :
     K.P.WP u (K.dispatch tgt) (K.P.QKid u) G { m with current := u } d := by
   obtain ⟨hp, rp, hplain, rfl⟩ := hg
   have hu1 : u = 1 := by
@@ -249,7 +258,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
     · rfl
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
-  refine WP.map (WP.mono ?_ (K.work_wp (G := G) (Res.plain_of hplain)
+  refine WP.map (WP.mono ?_ (K.work_wp hgv (G := G) (Res.plain_of hplain)
     (by rw [show gO rp (.work 0 0) = G 1 from hgu.symm, upd_same]
         exact isP.fits.1.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
   rintro _ G' m' _ ⟨-, hi'⟩
@@ -259,43 +268,58 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : K.P.init tgt g) (u : ThreadId)
 def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   v = .ok 24 ∧ joinedAll 0 m
 
-/-- **`twoLocks`**, from the start memory `m₀` of a translation with no globals. -/
-theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (io : Io) (d : Nat) :
+/-- **`twoLocks`**, from the start memory `m₀` of globals that fit and give the site's
+environment; the `Pair` is the block after them. -/
+theorem main_wp (hgv : K.P.Gives (K.M.env ⟨⟩)) {σ₀ : Placement}
+    {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+    (hgs : gs.length = StructSite.b) (hE : (Mem.ofGlobals σ₀ gs).Knows StructSite.env) {m₀ : Mem}
+    (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (io : Io) (d : Nat) :
     K.P.WP 0 (K.main io) QM G0 { m₀ with current := 0 } d := by
   cases io
-  obtain ⟨ho, hpl, hth, hat, hq, hb⟩ := FOwned.start0_facts hm₀
-  clear hm₀
+  obtain ⟨rG, hrG, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
+  rw [hgs] at hb
+  clear hm₀ hE
   have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
   rw [K.main_eq, mainOf]
-  fsym [FTriple.allocStack', inv_start (hc := K.hM) (wOf := K.wOf),
-    inv_spawn (hc := K.hM) (wOf := K.wOf), K.work_wp, inv_joins (hc := K.hM) (wOf := K.wOf),
-    wp_join (hc := K.hM) (wOf := K.wOf), K.read_wp, freeable_done (hc := K.hM) (wOf := K.wOf),
+  fsym [FTriple.allocStack', inv_start (hc := K.hM) (wOf := K.wOf) (hrG := hrG),
+    inv_spawn (hc := K.hM) (wOf := K.wOf), K.work_wp hgv, inv_joins (hc := K.hM) (wOf := K.wOf),
+    wp_join (hc := K.hM) (wOf := K.wOf), K.read_wp hgv, freeable_done (hc := K.hM) (wOf := K.wOf),
     joined_free (hc := K.hM) (wOf := K.wOf), K.hsw, K.p_init, K.zM_bytes, K.Fm.fin_ret, QM, hb]
 
-/-! ## The results, for every mutex -/
+/-! ## The results, for every mutex
+
+From the start memory of any globals `gs` that fit and give the mutex's environment (`hE`): the
+protocol is at the block after them (`site`). -/
 
 section Results
 
-variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
-  {o : Nat → Nat} (io : Io)
+omit [StructSite]
 
-include henv
+variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
+  {o : Nat → Nat} (io : Io) {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+  (hE : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩))
+
+include henv hfit hE
 
 /-- **`twoLocks` gives 24 under every schedule** (every oracle `o`, every `fuel`), for every
 mutex. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
-    (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run =
+    (h : (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 24 := by
+  letI := K.site gs.length
   obtain ⟨_, _, hv, -⟩ := K.P.run_sound env (Proto.of_available henv) K.dispatch G0
-    K.dispatch_wp (fun _ _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io) h
+    (K.dispatch_wp gives) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp gives hfit rfl hE rfl io) h
   exact hv
 
 /-- **No run of `twoLocks` gives an error**: no data race on `x` or `y`, no deadlock between the
 two locks, no panic, under every schedule, for every mutex. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
-    (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ [])).run ≠ some (.error e) :=
-  K.P.run_safe env (Proto.of_available henv) K.dispatch G0 rfl K.dispatch_wp
-    (fun _ _ _ _ hq => hq.2) rfl (K.main_wp rfl io)
+    (Sched.run env K.dispatch fuel o (K.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+  letI := K.site gs.length
+  K.P.run_safe env (Proto.of_available henv) K.dispatch G0 rfl (K.dispatch_wp gives)
+    (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.main_wp gives hfit rfl hE rfl io)
 
 end Results
 

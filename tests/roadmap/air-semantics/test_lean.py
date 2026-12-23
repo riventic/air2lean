@@ -7,9 +7,9 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     certificates are not vacuous.
 (c) fixtures/caller: a non-recursive caller of a certified function (a path the committed
     examples do not exercise) gets `_complete` and `_eq`, and its fresh certificate checks.
-(d) Slices and pointer arithmetic: the Zig 0.15.2 files of tests/golden/slices (the example has
-    no committed certificate: its golden mixes versions) certify the expected functions, and the
-    fresh certificate checks.
+(d) Slices and pointer arithmetic: the Zig 0.15.2 files of tests/golden/slices (the committed
+    certificate is that of Zig 0.17.1) certify the expected functions, and the fresh certificate
+    checks.
 (e) PlacementCounterexample.lean: an extra block changes a later allocation's address, so a
     memory extension cannot relate a promoted local to a block.
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
@@ -17,6 +17,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     recursion without changing the complete original program's recursive cost classification.
 (g) tests/roadmap/view-calls: functions that pass their slice parameters on to certified
     functions (recursive, with two slices, with a `try`) certify, and the fresh certificate checks.
+(h) tests/roadmap/null-pointers: the functions on C and `allowzero` pointers certify, the fresh
+    certificate checks, and its mutants do not.
 """
 import argparse
 import json
@@ -60,6 +62,22 @@ MUTATIONS = {
     # Error unions: the test, and the error a function returns.
     'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
     'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
+    # Names: the block of an enum's first tag name, and that of an error's name.
+    'colorname-wrong-block': ('Slices', '(.pair "slices.Color" 2)', '(.pair "slices.Color" 3)', 'colorName_step', 'def'),
+    'failname-wrong-block': ('Slices', '(.pair "TooLong" 6)', '(.pair "TooLong" 5)', 'failName_step', 'def'),
+}
+
+# The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
+NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
+    'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr mmioIsNull nextPtr nodeVal optWrap '
+    'toOptional valPtr').split()]
+
+# Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
+# of a many-item pointer, and the null test inverted.
+NULL_MUTATIONS = {
+    'cadd-offset-unsigned': ('"c"', '"many"', 'cAdd_step', 'def'),
+    'cnull-isnull-as-nonnull': ('(.isNull (.inst 1))', '(.isNonNull (.inst 1))', 'cNull_step', 'def'),
 }
 
 # CanonBinding.lean's wrong canonical functions, which the native binding must reject (V02's
@@ -82,7 +100,7 @@ BINDING_MUTANTS = {
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
 CTOR_TYPES = {
-    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr'),
+    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr', 'isNull', 'isNonNull'),
     'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
     'Val': ('inst', 'bool', 'int', 'errUnionErr'),
@@ -105,6 +123,9 @@ def explicit(short):
                 args.append(term())
             pos += 1
             return '(' + '\n'.join([head] + args) + ')'
+        if tok == '.pair':
+            # A name and its block (`NameBlocks`).
+            return '@_root_.Prod.mk\n@_root_.String\n@_root_.Nat'
         if tok.startswith('.'):
             return f'@_root_.Air2Lean.{CTOR_TYPE[tok[1:]]}.{tok[1:]}'
         if tok in ('true', 'false'):
@@ -171,8 +192,70 @@ def check_native_binding():
     print(result.stdout, end='')
 
 
-SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.prevItem', 'slices.second', 'slices.sumSlice',
-                    'slices.sumZ']
+SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem',
+                    'slices.second', 'slices.sumSlice', 'slices.sumZ']
+
+
+def reject_mutant(name, source, old, new, theorem, scope, tmp):
+    """The certificate `source` with `old` replaced by `new` fails, first at `theorem`."""
+    if scope == 'once':
+        # A text that occurs once in the certificate (a view's key).
+        assert source.count(old) == 1, (name, theorem, old)
+        mutated = source.replace(old, new)
+    else:
+        # Mutate the theorem's own function where the certificate embeds its AIR: the
+        # `source_<i>` term that `air_<fn>` names.
+        fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
+        start_def, end_def = source_block(source, fn)
+        block = source[start_def:end_def]
+        assert block.count(explicit(old)) == 1, (name, fn, old)
+        mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
+        if scope == 'all':
+            # A function with loops restates its AIR in its body and loop lemmas: mutate
+            # every copy too, so only the generated code disagrees with the AIR.
+            assert mutated.count(old) >= 2, (name, theorem, old)
+            mutated = mutated.replace(old, new)
+    mutant = tmp / f'Mutant-{name}.lean'
+    mutant.write_text(mutated)
+    result = run_certificate(mutant, tmp)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
+    lines = mutated.splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
+    errors = [int(l.split(':')[1]) for l in output.splitlines()
+              if l.startswith(str(mutant)) and ': error' in l]
+    assert errors and all(start < n <= end + 1 for n in errors[:1]), (theorem, errors, output[:2000])
+    log_kill(SELF, name, SELF)
+    print(f'mutant {name}: {theorem} rejected')
+
+
+def certify(binary, air, tmp, namespace, prefix):
+    """The generated module and the certificate of the AIR in `air`, and the certified functions."""
+    gen, cert = tmp / f'{namespace}Gen.lean', tmp / f'{namespace}Cert.lean'
+    result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', namespace, '--prefix', prefix,
+                             '--air-certificate', str(cert), '--air-certificate-import', gen.stem],
+                            capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr
+    return gen, cert, re.findall(r'`([^`]+)`', re.search(r'^/-! Certified: (.*)$', cert.read_text(), re.M)[1])
+
+
+def check_null_pointers(binary, tmp):
+    air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
+    gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
+    assert certified == NULL_CERTIFIED, certified
+    check_module(gen, cert, tmp)
+    print(f'null pointers: {len(certified)} certified functions check')
+    # The mutants run on a certificate of their own functions only, which is much smaller.
+    few = tmp / 'null-pointers-mutated'
+    few.mkdir()
+    for *_, theorem, _ in NULL_MUTATIONS.values():
+        fn = theorem.removesuffix('_step')
+        shutil.copy(air / f'nullpointers.{fn}.json', few)
+    gen, cert, _ = certify(binary, few, tmp, 'NullMutants', 'nullpointers.')
+    check_module(gen, cert, tmp)
+    for name, mutation in NULL_MUTATIONS.items():
+        reject_mutant(name, cert.read_text(), *mutation, tmp)
 
 
 def check_slices(binary, tmp):
@@ -181,12 +264,7 @@ def check_slices(binary, tmp):
     for path in sorted((ROOT / 'tests/golden/slices/air').glob('*.json')):
         if json.loads(path.read_text())['zig_version'] == '0.15.2':
             shutil.copy(path, air / path.name)
-    gen, cert = tmp / 'SlicesGen.lean', tmp / 'SlicesCert.lean'
-    result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', 'Slices', '--prefix', 'slices.',
-                             '--air-certificate', str(cert), '--air-certificate-import', 'SlicesGen'],
-                            capture_output=True, text=True, timeout=300)
-    assert result.returncode == 0, result.stderr
-    certified = re.findall(r'`([^`]+)`', re.search(r'^/-! Certified: (.*)$', cert.read_text(), re.M).group(1))
+    gen, cert, certified = certify(binary, air, tmp, 'Slices', 'slices.')
     assert certified == SLICES_CERTIFIED, certified
     check_module(gen, cert, tmp)
     print(f'slices: {len(certified)} certified functions check')
@@ -289,12 +367,7 @@ VIEW_CALLS = {
 
 def check_view_calls(binary, tmp):
     air = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
-    gen, cert = tmp / 'ViewCallsGen.lean', tmp / 'ViewCallsCert.lean'
-    result = subprocess.run([str(binary), str(air), '-o', str(gen), '--namespace', 'ViewCalls',
-                             '--prefix', 'view_calls.', '--air-certificate', str(cert),
-                             '--air-certificate-import', gen.stem],
-                            capture_output=True, text=True, timeout=300)
-    assert result.returncode == 0, result.stdout + result.stderr
+    gen, cert, _ = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
     text = cert.read_text()
     for kind, names in VIEW_CALLS.items():
         for name in names:
@@ -358,42 +431,13 @@ def main():
     print(result.stdout, end='')
     with tempfile.TemporaryDirectory() as tmp:
         check_native_binding()
-        for index, (name, (ex, old, new, theorem, scope)) in enumerate(MUTATIONS.items()):
-            source = (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text()
-            if scope == 'once':
-                # A text that occurs once in the certificate (a view's key).
-                assert source.count(old) == 1, (ex, theorem, old)
-                mutated = source.replace(old, new)
-            else:
-                # Mutate the theorem's own function where the certificate embeds its AIR: the
-                # `source_<i>` term that `air_<fn>` names.
-                fn = re.sub(r'_(step|loop\d+_body)$', '', theorem)
-                start_def, end_def = source_block(source, fn)
-                block = source[start_def:end_def]
-                assert block.count(explicit(old)) == 1, (ex, fn, old)
-                mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
-                if scope == 'all':
-                    # A function with loops restates its AIR in its body and loop lemmas: mutate
-                    # every copy too, so only the generated code disagrees with the AIR.
-                    assert mutated.count(old) >= 2, (ex, theorem, old)
-                    mutated = mutated.replace(old, new)
-            mutant = Path(tmp) / f'Mutant{index}.lean'
-            mutant.write_text(mutated)
-            result = lean(mutant)
-            output = result.stdout + result.stderr
-            assert result.returncode != 0, f'mutant {index} ({theorem}) still checks'
-            lines = mutated.splitlines()
-            start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
-            end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
-            errors = [int(l.split(':')[1]) for l in output.splitlines()
-                      if l.startswith(str(mutant)) and ': error' in l]
-            assert errors and all(start < n <= end + 1 for n in errors[:1]), (theorem, errors, output[:2000])
-            log_kill(SELF, name, SELF)
-            print(f'mutant {index} ({name}): {theorem} rejected')
+        for name, (ex, *mutation) in MUTATIONS.items():
+            reject_mutant(name, (ROOT / 'Proofs' / ex / 'AirCert.lean').read_text(), *mutation, Path(tmp))
         check_caller(args.binary, Path(tmp))
         check_slices(args.binary, Path(tmp))
         check_clique_order(args.binary, Path(tmp))
         check_view_calls(args.binary, Path(tmp))
+        check_null_pointers(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 

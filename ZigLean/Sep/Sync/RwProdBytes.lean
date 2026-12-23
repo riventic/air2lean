@@ -17,7 +17,8 @@ the lock as bytes, with the block's extent. This file does the split once for ev
   the invariant holds, under `RwProd.start`'s premises on the threads (ended, away, waiting at
   another futex) and on their clocks. The program says what the bytes before and after the lock
   are (`hrest`: the protected resource `R` and the rest `I`, which holds the bytes every thread
-  reads, `hI`); the lock's two paddings and the block's extent go to the rest.
+  reads, `hI`); the lock's two paddings and the block's extent go to the rest, next to the
+  program's globals `rO`, which have the environment of its sync objects (`hkn`).
 -/
 
 namespace Zig
@@ -46,7 +47,8 @@ private theorem regroup {Pre St Cnt WL S Ep P1 WM P2 Suf bx Q : FAssn} :
 /-- **The start of a program with a reader/writer lock, from the lock's bytes** (module doc). -/
 theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {A : Nat}
     {bs : Array Byte} {Q : FAssn} {e0 : BitVec 32}
-    (ho : FOwned own rO m) (hjt : joinedB m t = false) (ht : t < m.threads.size)
+    (ho : FOwned own rO m) (hkn : rO.know.Has E.env) (hjt : joinedB m t = false)
+    (ht : t < m.threads.size)
     (hF : ((up (bytesAt (p b 0) A Sz K bs) ⋆ bext b Sz K) ⋆ Q) (own t))
     (hsz : o + 40 ≤ bs.size) (hal : (A + o) % 8 = 0) (hK : K ≠ .constGlobal)
     (hlo : K.mappedLo ≤ o)
@@ -121,7 +123,7 @@ theorem start_bytes {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId}
   have hdPX' : FHeap.Disjoint (rR.heap ∪ rIp.heap) rX.heap := hdPX
   have h0 : RwState.encode 0 0 false = (0 : BitVec 64) := rfl
   refine start (rO := rO) (rWM := rWM) (rCnt := rCnt) (rWL := rWL)
-    (rYw := rsum rSt (rsum rS rEp)) (rR := rR) (rI := rsum rIp rX) (e0 := e0) ho hjt ht hown
+    (rYw := rsum rSt (rsum rS rEp)) (rR := rR) (rI := rsum rIp rX) (e0 := e0) ho hkn hjt ht hown
     (by rw [hGp, rnil_rsum, ← rsum_assoc (a := rR)]; exact e')
     (by rw [hGp, rnil_rsum, ← rsum_assoc (a := rR)]; exact hdP')
     (by rw [rnil_rsum, ← rsum_assoc (a := rR)]; exact hdAB')

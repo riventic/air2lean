@@ -4340,6 +4340,14 @@
           "anchor": "stuckOn \"call.arg.type\""
         },
         {
+          "path": "tests/roadmap/air-semantics/SemArms.lean",
+          "anchor": "stuckOn \"name.tag.unassigned\""
+        },
+        {
+          "path": "tests/roadmap/air-semantics/SemArms.lean",
+          "anchor": "stuckOn \"err.cast.union.other\""
+        },
+        {
           "path": "tests/roadmap/air-semantics/ViewGlobals.lean",
           "anchor": "\"view.global.var.records\""
         }
@@ -4407,6 +4415,26 @@
         },
         {
           "name": "parsedigit-wrong-error",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "colorname-wrong-block",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "layout"
+        },
+        {
+          "name": "failname-wrong-block",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "layout"
+        },
+        {
+          "name": "cadd-offset-unsigned",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "cnull-isnull-as-nonnull",
           "path": "tests/roadmap/air-semantics/test_lean.py",
           "category": "other"
         },
@@ -4977,6 +5005,26 @@
         {"name": "int-padding-signedness-flipped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-load-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "int-padding-store-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-big-endian-as-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "int-padding-big-endian-as-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "null-const-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-test-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "nonnull-test-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-unwrap-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-cast-plain-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-cast-opt-some", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-cast-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-of-address-illegal", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-of-address-misaligned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "c-add-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "c-sub-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-project-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-same-addr-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-opt-ne-as-eq", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-storage-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "null-slice-storage-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "slice-ptr-allowzero-as-plain", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "null-slice-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "int-padding-store-undef-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-lanes-reversed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "vec-lanes-length-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -5056,6 +5104,19 @@
         {"name": "opt-err-null-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "opt-err-set-flagged", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-error-any-name", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-sentinel-not-an-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "slice-sentinel-always-an-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "opt-cast-null-to-slice", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "tag-name-first-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "tag-name-unnamed-as-empty", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "name-length-with-sentinel", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "error-name-any-error", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "error-name-without-block", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-cast-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-union-cast-any-errors", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-code-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "err-code-len-exclusive", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "err-of-code-undeclared", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-unnamed-tag", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "retload-unit-one-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bool-load-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

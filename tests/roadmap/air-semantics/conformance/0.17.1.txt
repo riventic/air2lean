@@ -60,6 +60,7 @@ layout.setNum
 layout.setRegFlags
 layout.shapeArea
 layout.useRec
+layout.waiterInit
 layout.wordArg
 layout.wordByte
 layout.wordHalf
@@ -86,9 +87,11 @@ slices.at
 slices.bump
 slices.bumpAt
 slices.clear
+slices.colorName
 slices.copy
 slices.copyWithin
 slices.factorial
+slices.failName
 slices.fill
 slices.indexOfScalar
 slices.lenOr
@@ -97,6 +100,7 @@ slices.prevItem
 slices.reverse
 slices.second
 slices.sentinelArr
+slices.sumMid
 slices.sumZ
 slices.total
 variants.advance

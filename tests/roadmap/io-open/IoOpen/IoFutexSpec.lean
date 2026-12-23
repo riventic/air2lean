@@ -7,11 +7,12 @@ import ZigLean.Sep.Sync.IoFutexHand
 # std's `Io.Mutex` over every `std.Io` (docs/interfaces.md, "std.Io")
 
 `mutexCounter` of `examples/sync` under `--io-model translated`: std's `Io.Mutex` calls std's
-wrappers `Io.futexWaitUncancelable` and `Io.futexWake`, which call the `Io`'s vtable. `lock_spec`
-and `unlock_spec` prove the translated `lockUncancelable` and `unlock` for every protocol that has
-the lock and for **every `Io` whose two futex slots meet the contract** `IoFutexImpl`
-(`F.Slots`): they are the rules of `MutexImpl`, with one more premise, that the caller's part
-knows the two slots of the vtable (`Known`). No implementation of the slots is unfolded.
+wrappers `Io.futexWaitUncancelable` and `Io.futexWake`, which call the `Io`'s vtable. `ioMutex`
+is the translated `lockUncancelable` and `unlock` as a `MutexImpl`, for **every `Io` whose two futex
+slots meet the contract** `IoFutexImpl`: its environment says that they do (`F.Env slots`), and a
+client's protocol gives it. `lock_spec` and `unlock_spec` are the two rules for a protocol where
+instead the caller's part knows the two slots of the vtable (`Known`). No implementation of the
+slots is unfolded.
 
 `hand_slots` is an environment that meets the contract (so the premise is satisfiable).
 -/
@@ -27,18 +28,16 @@ variable [Ext]
 /-- The futex slots of the `Io` value `v`: `futexWaitUncancelable` at 104, `futexWake` at 112, and
 the call through a pointer of their type, which only the environment serves (the program has no
 function of the type). -/
-def slots (v : IoFutex.Io) (hv : 0 ≤ v.vtable.off) : IoFutexSlots Tgt where
-  toIoVtable := ⟨v.userdata, v.vtable, hv⟩
+def slots (v : IoFutex.Io) : IoFutexSlots Tgt where
+  toIoVtable := ⟨v.userdata, v.vtable⟩
   offWait := 104
   offWake := 112
   call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2)
 
-variable (v : IoFutex.Io) (hv : 0 ≤ v.vtable.off)
-
 /-- std's translated `Io.futexWaitUncancelable` is the slot's wait. -/
-theorem wait_eq (p : Ptr) (e : Io_Mutex_State) :
+theorem wait_eq (v : IoFutex.Io) (p : Ptr) (e : Io_Mutex_State) :
     Io_futexWaitUncancelable__anon_66142888cd0b v p e =
-      (slots v hv).ops.wait ⟨⟩ p (IoFutexImpl.bits32 e) := by
+      (IoFutexSlots.ops slots).wait v p (IoFutexImpl.bits32 e) := by
   simp only [Io_futexWaitUncancelable__anon_66142888cd0b, slots, IoFutexSlots.ops,
     IoVtable.read, StateT.run'_eq,
     StateT.run_bind, StateT.run_pure, CNorm.run_callMC, CNorm.run_callC, CNorm.run_liftM,
@@ -46,8 +45,8 @@ theorem wait_eq (p : Ptr) (e : Io_Mutex_State) :
   rfl
 
 /-- std's translated `Io.futexWake` is the slot's wake. -/
-theorem wake_eq (p : Ptr) (c : BitVec 32) :
-    Io_futexWake__anon_abb0e28be9a9 v p c = (slots v hv).ops.wake ⟨⟩ p c := by
+theorem wake_eq (v : IoFutex.Io) (p : Ptr) (c : BitVec 32) :
+    Io_futexWake__anon_abb0e28be9a9 v p c = (IoFutexSlots.ops slots).wake v p c := by
   by_cases h : (c == 0) = true <;>
   simp only [h, Io_futexWake__anon_abb0e28be9a9, slots, IoFutexSlots.ops, IoVtable.read,
     Bool.false_eq_true, ↓reduceIte, StateT.run'_eq,
@@ -71,8 +70,8 @@ def ioMutexS : LockWord.States Io_Mutex_State where
   ne02 := by decide
   ne12 := by decide
 
-/-- `Io.Mutex`'s code in this program, called with the `Io` value `v`. -/
-def ioMutexCode : IoMutexCode Tgt (slots v hv).ops where
+/-- `Io.Mutex`'s code in this program, over the futex slots of its `Io` values. -/
+def ioMutexCode : IoMutexCode Tgt (IoFutexSlots.ops slots) where
   S := Io_Mutex_State
   st := ioMutexS
   σ := Io_Mutex_lockUncancelableLocals
@@ -83,26 +82,31 @@ def ioMutexCode : IoMutexCode Tgt (slots v hv).ops where
   again := Io_Mutex_lockUncancelable.again23
   again_rep := rfl
   again_stop := rfl
-  body p _ := Io_Mutex_lockUncancelable.loop23 p v
+  body := Io_Mutex_lockUncancelable.loop23
   body_eq _ _ := by
-    simp only [Io_Mutex_lockUncancelable.loop23, wait_eq v hv, bind_assoc, pure_bind,
-      Norm.ite_bind]
+    simp only [Io_Mutex_lockUncancelable.loop23, wait_eq, bind_assoc, pure_bind, Norm.ite_bind]
     rfl
-  lock p _ := Io_Mutex_lockUncancelable p v
+  lock := Io_Mutex_lockUncancelable
   lock_eq := ⟨_, _, fun _ _ => by
-    simp only [Io_Mutex_lockUncancelable, wait_eq v hv, IoMutexCode.lockOf, bind_assoc, pure_bind,
+    simp only [Io_Mutex_lockUncancelable, wait_eq, IoMutexCode.lockOf, bind_assoc, pure_bind,
       Norm.ite_bind]
     rfl, rfl, rfl⟩
   μ := Io_Mutex_unlockLocals
   ν := Io_Mutex_unlockExit
   umid := .br7
   uret := .ret
-  unlock p _ := Io_Mutex_unlock p v
+  unlock := Io_Mutex_unlock
   unlock_eq := ⟨_, _, _, fun _ _ => by
-    simp only [Io_Mutex_unlock, wake_eq v hv, IoMutexCode.unlockOf, bind_assoc, pure_bind]; rfl,
+    simp only [Io_Mutex_unlock, wake_eq, IoMutexCode.unlockOf, bind_assoc, pure_bind]; rfl,
     fun _ _ => rfl, fun _ _ => rfl, rfl, rfl⟩
 
-variable {F : IoFutexImpl Tgt} {fw fk : Ptr} (hF : F.Slots (slots v hv) fw fk)
+/-- **std's translated `Io.Mutex` is a mutex** (`MutexImpl`), over every implementation `F` of the
+futex contract behind the vtable. Its environment for the `Io` value `v` is `F.Env slots v`: the
+two futex slots of `v`'s vtable hold functions that meet `F`. -/
+def ioMutex (F : IoFutexImpl Tgt) : MutexImpl Tgt IoFutex.Io :=
+  ioMutexCode.implOf F (F.Env slots) (F.env_persistent slots) fun _ _ => F.env_agreesAt
+
+variable (v : IoFutex.Io) {F : IoFutexImpl Tgt} {fw fk : Ptr} (hF : F.Slots (slots v) fw fk)
   {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
@@ -112,23 +116,23 @@ include hF
 contract: the rule `MutexImpl.lock_wp_resource`, by a thread that knows the two slots. -/
 theorem lock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) (t : ThreadId)
     (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
-    (hpre : F.tickWaitPre t (L.part g)) (hk : (L.part g).Knows ((slots v hv).Known fw fk))
+    (hpre : F.tickWaitPre t (L.part g)) (hk : (L.part g).Knows ((slots v).Known fw fk))
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_lockUncancelable L.ptr v) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
-  (ioMutexCode v hv).lock_wp hP hcost rfl hS t g hg hok hen hpre.1 hpre.2
-    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) ⟨⟩ G m d hi
+  ioMutexCode.lock_wp hP hcost rfl hS t g hg hok hen hpre.1 hpre.2 v
+    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) G m d hi
 
 /-- **std's `Io.Mutex.unlock` unlocks, for every `Io`** whose futex slots meet the contract: the
 rule `MutexImpl.unlock_wp`, by a thread that knows the two slots. -/
 theorem unlock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) (t : ThreadId)
     (g : γ) (hg : L.ph g = .holds) (hok : ok g)
-    (hk : (L.part g).Knows ((slots v hv).Known fw fk))
+    (hk : (L.part g).Knows ((slots v).Known fw fk))
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_unlock L.ptr v) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d :=
-  (ioMutexCode v hv).unlock_wp hP hcost rfl hS t g hg hok
-    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) ⟨⟩ G m d hi
+  ioMutexCode.unlock_wp hP hcost rfl hS t g hg hok v
+    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) G m d hi
 
 end Every
 
@@ -140,9 +144,9 @@ end Every
   call0 f _ p x := if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
     else if f == fk then IoFutexImpl.hand.wake ⟨⟩ p x else throw .illegal
 
-theorem hand_slots (fw fk : Ptr) (hne : fk ≠ fw) (v : IoFutex.Io) (hv : 0 ≤ v.vtable.off) :
+theorem hand_slots (fw fk : Ptr) (hne : fk ≠ fw) (v : IoFutex.Io) :
     letI := handExt fw fk
-    IoFutexImpl.hand.Slots (slots v hv) fw fk := by
+    IoFutexImpl.hand.Slots (slots v) fw fk := by
   refine ⟨fun p e => ?_, fun p c => ?_⟩
   · show extCall (if fw == fw then _ else _) = _
     rw [ite_eq_left (beq_self_eq_true _)]; rfl

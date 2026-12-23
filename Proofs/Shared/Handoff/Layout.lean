@@ -11,7 +11,8 @@ of the sync objects (proved once per version against the contracts `MutexImpl`, 
 `EventImpl`). `Layout` is the part of the layout that the protocol (`Proofs/Shared/Handoff/Protocol.lean`)
 reads; each version's walk (`Proofs/Shared/Handoff/IoCode.lean`: `ioLo`; `Proofs/Shared/Handoff/ThreadCode.lean`:
 `threadLo`) gives its own and checks the facts by `decide`. The `Box` is the library's struct on
-the stack (`Layout.st`, `StructLo`, `ZigLean/Sep/Sync/StructRest.lean`), block 0 (`sPtr`).
+the stack (`Layout.st`, `StructLo`, `ZigLean/Sep/Sync/StructRest.lean`) at `Layout.st.ptr`: the
+block `b` after the program's globals, which hold the environment `env` of the sync objects.
 -/
 
 namespace Zig
@@ -22,8 +23,10 @@ open Conc Zig
 /-- The `Box`'s layout (module doc): its size and alignment, the length of the `io` prefix (`0`
 when there is none), and the offsets of the mutex, the condition's state (its epoch follows), the
 event, `v` and `ready`; the mutex's contended value `c`; the encoding of `ready` (`eb`, the
-translation's `bool`). -/
+translation's `bool`); the block `b` and the environment `env` of the three sync objects. -/
 structure Layout where
+  b : BlockId
+  env : FAssn
   size : Nat
   align : Nat
   io : Nat
@@ -47,12 +50,12 @@ namespace Layout
 variable (Lo : Layout)
 
 /-- The condition's state, its epoch and the event. -/
-def WS : Word 32 4 := { b := 0, o := Lo.so }
-def WE : Word 32 4 := { b := 0, o := Lo.so + 4 }
-def WV : Word 32 4 := { b := 0, o := Lo.vo }
+def WS : Word 32 4 := { b := Lo.b, o := Lo.so }
+def WE : Word 32 4 := { b := Lo.b, o := Lo.so + 4 }
+def WV : Word 32 4 := { b := Lo.b, o := Lo.vo }
 
 /-- The bytes of the three shared words: `so .. so + 12`. -/
-def BoxW (l : Zig.Loc) : Prop := l.1 = 0 ∧ Lo.so ≤ l.2 ∧ l.2 < Lo.so + 12
+def BoxW (l : Zig.Loc) : Prop := l.1 = Lo.b ∧ Lo.so ≤ l.2 ∧ l.2 < Lo.so + 12
 
 instance (l : Zig.Loc) : Decidable (Lo.BoxW l) := by unfold BoxW; infer_instance
 
@@ -82,6 +85,8 @@ def st : StructLo where
   size := Lo.size
   align := Lo.align
   io := Lo.io
+  b := Lo.b
+  env := Lo.env
   W := Lo.BoxW
   w_in l h := ⟨h.1, by have := Lo.ok; have := h.2.2; omega⟩
 

@@ -2022,12 +2022,16 @@ operations"); `CondImpl.wait_wp` (a Plain caller), `CondImpl.signal_wp` and
 `CondImpl.broadcast_wp` (a positive unmetered fragment) are derived. Actual
 code proves payment at each reachable tick/retry and its native/stack obligations through the
 existing Full rules. -/
-structure CondImpl (Tgt : Type) where
-  wait : Ptr → Io → Ptr → ConcM Tgt Unit
-  signal : Ptr → Io → ConcM Tgt Unit
-  broadcast : Ptr → Io → ConcM Tgt Unit
+structure CondImpl (Tgt : Type) (ι : Type := Io) where
+  wait : Ptr → ι → Ptr → ConcM Tgt Unit
+  signal : Ptr → ι → ConcM Tgt Unit
+  broadcast : Ptr → ι → ConcM Tgt Unit
   /-- The contended value of the mutex that `wait` unlocks and locks. -/
   c : Nat
+  /-- What the memory must hold for this code to run with an `Io` value, the mutex's environment
+  included (`LockRules`, "The environment of an implementation"). -/
+  env : ι → FAssn := fun _ => FAssn.emp
+  env_persistent : ∀ io, Persistent (env io) := by intro _; exact Persistent.emp
   wait_pre : ThreadId → FAssn
   wait_post : ThreadId → Res → FAssn
   wait_plain_pre : ∀ (t : ThreadId) (r : Res), r.Plain → wait_pre t r
@@ -2053,7 +2057,7 @@ structure CondImpl (Tgt : Type) where
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
     P.cost = none → ∀ {p q : Ptr}, p = C.S.ptr → q = L.ptr → L.c = c →
     ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
     (∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535) →
     (∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m) →
@@ -2068,7 +2072,7 @@ structure CondImpl (Tgt : Type) where
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
     P.cost = none → ∀ {p : Ptr}, p = C.S.ptr → ∀ (t : ThreadId) (g : γ), C.ph g = .out →
     (L.ph g = .out ∨ L.ph g = .holds) → C.sx g →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
     signal_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r', signal_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m' ∧
@@ -2077,7 +2081,7 @@ structure CondImpl (Tgt : Type) where
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
     P.cost = none → ∀ {p : Ptr}, p = C.S.ptr → ∀ (t : ThreadId) (g : γ), C.ph g = .out →
     (L.ph g = .out ∨ L.ph g = .holds) → C.sx g →
-    ∀ (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
     broadcast_pre t (L.part g) → P.inv (upd G t g) m →
     P.WP t (broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ r', broadcast_post t (L.part g) r' ∧ P.inv (upd G' t (L.setPart g r')) m' ∧
@@ -2087,12 +2091,12 @@ namespace CondImpl
 
 /-- The exact-part wait rule for a concrete Plain caller. Stackful intermediate parts remain
 genuine; only the proved endpoint compatibility is used here. -/
-theorem wait_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+theorem wait_wp (I : CondImpl Tgt ι) {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hC : C.Fits L P U ok) (hcost : P.cost = none) {p q : Ptr}
     (hp : p = C.S.ptr) (hq : q = L.ptr) (hmc : L.c = I.c)
     (t : ThreadId) (g : γ) (hg : C.ph g = .out) (hgo : L.ph g = .holds) (hok : ok g)
-    (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m)
@@ -2102,7 +2106,7 @@ theorem wait_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ} {P 
     (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
     P.WP t (I.wait p io q) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
-  refine WP.mono ?_ (I.wait_wp_resource hC hcost hp hq hmc t g hg hgo hok io G m d
+  refine WP.mono ?_ (I.wait_wp_resource hC hcost hp hq hmc t g hg hgo hok io hgv G m d
     hroom hent hlive (I.wait_plain_pre t (L.part g) hplain) hi hc)
   rintro _ G' m' d' ⟨hd, hc', r', rL, hr, hi'⟩
   have he := I.wait_plain_post t (L.part g) r' hplain hr
@@ -2111,15 +2115,15 @@ theorem wait_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ} {P 
 
 /-- The exact-part signal rule for a caller part with a positive unmetered fragment: the
 implementation returns that part exactly (`signal_unmetered_post`). -/
-theorem signal_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+theorem signal_wp (I : CondImpl Tgt ι) {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hC : C.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = C.S.ptr)
     (t : ThreadId) (g : γ) (hg : C.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .holds)
-    (hsx : C.sx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hsx : C.sx g) (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
     P.WP t (I.signal p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m' ∧
       C.SigPost (C.S.hist m) (m.clocks[t]!) false m') G m d := by
-  refine WP.mono ?_ (I.signal_wp_resource hC hcost hp t g hg hgo hsx io G m d
+  refine WP.mono ?_ (I.signal_wp_resource hC hcost hp t g hg hgo hsx io hgv G m d
     (I.signal_unmetered_pre t (L.part g) hu) hi)
   rintro _ G' m' d' ⟨hd, hc, r', hr, hi', hsig⟩
   have he := I.signal_unmetered_post t (L.part g) r' hu hr
@@ -2130,15 +2134,15 @@ theorem signal_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ} {
 implementation returns that part exactly (`broadcast_unmetered_post`), with the history post
 `all = true` (every write at or after the call's floor is served; `SigPost.mono` gives the
 `signal` one). -/
-theorem broadcast_wp (I : CondImpl Tgt) {γ : Type} {L : FLock γ} {C : FCond γ}
+theorem broadcast_wp (I : CondImpl Tgt ι) {γ : Type} {L : FLock γ} {C : FCond γ}
     {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
     (hC : C.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = C.S.ptr)
     (t : ThreadId) (g : γ) (hg : C.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .holds)
-    (hsx : C.sx g) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hsx : C.sx g) (io : ι) (hgv : P.Gives (I.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hi : P.inv (upd G t g) m) :
     P.WP t (I.broadcast p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       P.inv (upd G' t g) m' ∧ C.SigPost (C.S.hist m) (m.clocks[t]!) true m') G m d := by
-  refine WP.mono ?_ (I.broadcast_wp_resource hC hcost hp t g hg hgo hsx io G m d
+  refine WP.mono ?_ (I.broadcast_wp_resource hC hcost hp t g hg hgo hsx io hgv G m d
     (I.broadcast_unmetered_pre t (L.part g) hu) hi)
   rintro _ G' m' d' ⟨hd, hc, r', hr, hi', hsig⟩
   have he := I.broadcast_unmetered_post t (L.part g) r' hu hr

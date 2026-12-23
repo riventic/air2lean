@@ -5,19 +5,20 @@ import ZigLean.Sep.Mem.Local
 /-!
 # The start of `rwLockRead`'s and `rwLockSnapshotPair`'s protocol
 
-Both programs start the same way: `main` (thread 0, alone) allocates the `Shared` (block 0, a
-stack block of 64 bytes) and stores `io` (bytes `0 .. 16`), the fresh `Io.RwLock` (`16 .. 56`) and
-`n = 0` (`56 .. 60`; `60 .. 64` is the `Shared`'s padding).
+Both programs start the same way: `main` (thread 0, alone) allocates the `Shared` (the block after
+the program's globals, a stack block of 64 bytes) and stores `io` (bytes `0 .. 16`), the fresh
+`Io.RwLock` (`16 .. 56`) and `n = 0` (`56 .. 60`; `60 .. 64` is the `Shared`'s padding).
 
 - **The start** (`inv_start`): `main`, before its spawn, owns the `Shared`'s bytes after its
   stores, with the block's extent and the plain mode. The protocol's invariant holds with `main`
   at `pre`, its part the plain mode, and every other thread ended. The lock's 40 bytes are split
-  once for every program (`RwProd.start_bytes`, at block 0, offset 16); this file says only what
-  the bytes outside the lock are: `n` is the protected resource (`R` at no increment), `io` and
-  the padding after `n` go to the rest (`io` is the bytes every thread reads, `IoB`).
+  once for every program (`RwProd.start_bytes`, at the `Shared`, offset 16); this file says only
+  what the bytes outside the lock are: `n` is the protected resource (`R` at no increment), `io`
+  and the padding after `n` go to the rest (`io` is the bytes every thread reads, `IoB`). The
+  memory of the globals is in the rest too, and knows the lock's environment (`Backdrop`).
 
-The statement has the shape of `Proofs/Sync/SemCounter/Start.lean`'s `inv_start`, so a walk of `main`
-applies it at the spawn from `FOwned.start0_facts` (`fsym [FTriple.allocStack', inv_start, …]`).
+A walk of `main` applies `inv_start` at the spawn from `FOwned.start_globals`
+(`fsym [FTriple.allocStack', inv_start, …]`).
 The walk of `main`'s stores into its own stack block needs the rules of
 `ZigLean/Sep/Mem/Local.lean` (`FTotalTriple.storeBytesAt`), which this file imports for them.
 -/
@@ -27,24 +28,25 @@ namespace RwRead
 
 open Conc Conc.Proto Zig Zig.FAssn
 
-variable {Tgt : Type} {wOf : Tgt → Option Ptr}
-
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, .gone, rnil, rnil⟩, { x := .none })
 
-/-- `n`'s pointer as the lock's library writes a pointer of block 0. -/
-theorem p56 : RwProd.p 0 56 = nPtr := by
+variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
+
+/-- `n`'s pointer as the lock's library writes a pointer of the `Shared`. -/
+theorem p56 : RwProd.p StructSite.b 56 = nPtr := by
   first
     | rfl
     | simp [RwProd.p, nPtr, cPtr, Ptr.add]
 
 /-- **Before the spawn**: `main` owns the `Shared` after its stores (the bytes `bs`: `io`, the
 lock's state word 0, the semaphore's count 0, its mutex 0, the condition's state and epoch 0, the
-outer mutex 0, `n = 0`), with its extent, and the plain mode (module doc). The protocol's
-invariant holds with `main` at `pre`, its part the plain mode. -/
-theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hF : ((up (bytesAt cPtr A 64 .stack bs) ⋆ bext 0 64 .stack) ⋆ plain) r)
+outer mutex 0, `n = 0`), with its extent, and the plain mode, next to the memory of the globals
+`rG`, which has the environment (module doc). The protocol's invariant holds with `main` at `pre`,
+its part the plain mode. -/
+theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hrG : Backdrop StructSite.env rG)
+    (hF : ((up (bytesAt cPtr A 64 .stack bs) ⋆ bext StructSite.b 64 .stack) ⋆ plain) r)
     (hs : bs.size = 64)
     (hIo : bs.extract 0 16 = Enc.encode (⟨⟩ : Io))
     (hSt : bs.extract 16 24 = Enc.encode (0 : BitVec 64))
@@ -60,12 +62,12 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   have hjt : joinedB m 0 = false := by simp [joinedB, hth]
-  have hF' : ((up (bytesAt (RwProd.p 0 0) A 64 .stack bs) ⋆ bext 0 64 .stack) ⋆ plain)
-      (upd (fun _ => rnil) 0 r 0) := by
+  have hF' : ((up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack bs) ⋆
+      bext StructSite.b 64 .stack) ⋆ plain) (upd (fun _ => rnil) 0 r 0) := by
     rw [upd_self]; exact hF
-  obtain ⟨rM, hpM, H⟩ := RwProd.start_bytes (Xc := Ph) (b := 0) (o := 16) (R := R)
+  obtain ⟨rM, hpM, H⟩ := RwProd.start_bytes (Xc := Ph) (b := StructSite.b) (o := 16) (R := R)
     (R_plain := R_plain) (R_fixed := R_fixed) (E := E) (Sz := 64) (K := .stack) (Q := plain)
-    (e0 := 0) ho hjt ht hF' (by omega) (by omega) (by decide)
+    (e0 := 0) ho hrG.2 hjt ht hF' (by omega) (by omega) (by decide)
     (by first | decide | simp [BlockKind.mappedLo]) hSt hCn hL hS hE hM
     (fun l hl => by rw [hat] at hl; simp at hl) fun _ _ _ h => .inr (allLe_of_one h1 h)
   refine ⟨rM, Res.plain_of hpM, ?_⟩
@@ -75,16 +77,17 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     show ((upd G0 0 (gO rM .pre) 1).2.x).count = 0
     rw [hGu 1 (by decide)]; rfl
   -- the bytes after the lock: `n` and the padding
-  have tail_cut : ∀ r', up (bytesAt (RwProd.p 0 56) A 64 .stack (bs.extract 56 64)) r' →
-      (up (bytesAt (RwProd.p 0 56) A 64 .stack (bs.extract 56 60)) ⋆
-        up (bytesAt (RwProd.p 0 60) A 64 .stack (bs.extract 60 64))) r' := fun r' h => by
-    have h0 : up (bytesAt ((RwProd.p 0 0).add ((56 : Nat) : Int)) A 64 .stack
+  have tail_cut : ∀ r', up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 64)) r' →
+      (up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 60)) ⋆
+        up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64))) r' := fun r' h => by
+    have h0 : up (bytesAt ((RwProd.p StructSite.b 0).add ((56 : Nat) : Int)) A 64 .stack
         (bs.extract 56 64)) r' := by
       rw [RwProd.p_add]; exact h
     have h2 := up_bytesAt_cut (b := 60) h0 (by omega) (by omega) (by omega)
     rwa [RwProd.p_add, RwProd.p_add] at h2
   have reorder : ∀ a n q : FAssn, (a ⋆ (n ⋆ q)) = (n ⋆ (a ⋆ q)) := by intros; ac_rfl
-  have hR0 : ∀ r', up (bytesAt (RwProd.p 0 56) A 64 .stack (Enc.encode (0 : BitVec 32))) r' →
+  have hR0 : ∀ r',
+      up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (Enc.encode (0 : BitVec 32))) r' →
       R (fun u => (upd G0 0 (gO rM .pre) u).2.x) r' := fun r' hx => by
     show up (pts nPtr 4 (BitVec.ofNat 32 (cnt fun u => (upd G0 0 (gO rM .pre) u).2.x))) r'
     rw [hcnt]
@@ -92,8 +95,8 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
     exact ⟨⟨A, 64, .stack, Enc.encode (0 : BitVec 32), by rw [o56]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hx.1, by decide⟩, hx.2.1, hx.2.2⟩
   refine H (upd G0 0 (gO rM .pre))
-    (up (bytesAt (RwProd.p 0 0) A 64 .stack (bs.extract 0 16)) ⋆
-      up (bytesAt (RwProd.p 0 60) A 64 .stack (bs.extract 60 64)))
+    (up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack (bs.extract 0 16)) ⋆
+      up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64)))
     (by rw [upd_self]; rfl) (fun u hu => ?_) (fun r' h => ?_) ?_ (fun u => ?_) (fun u => ?_)
     (fun u => ?_) (LockWord.waiters_empty hq) ((allLe_of_one h1 (VClock.le_refl _)).on _) ?_
   · -- the other threads own nothing
@@ -105,9 +108,9 @@ theorem inv_start {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}
       | simp [G0, FLock.prodA, rnil_rsum]
   · -- `n` to the lock, `io` and the padding to the rest
     rw [hs] at h
-    have h1' : (up (bytesAt (RwProd.p 0 0) A 64 .stack (bs.extract 0 16)) ⋆
-        (up (bytesAt (RwProd.p 0 56) A 64 .stack (bs.extract 56 60)) ⋆
-          up (bytesAt (RwProd.p 0 60) A 64 .stack (bs.extract 60 64)))) r' :=
+    have h1' : (up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack (bs.extract 0 16)) ⋆
+        (up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 60)) ⋆
+          up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64)))) r' :=
       sep_mono_right tail_cut h
     rw [hN, reorder] at h1'
     exact sep_mono_left hR0 h1'

@@ -83,13 +83,13 @@ theorem semaphoreCounter_spec (env : Env) (henv : env.spawn = .available) {σ : 
     {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 4 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of `semaphoreCounter` gives an error** in the Zig 0.17.1 Linux translation: no data
 race on `n`, no deadlock, no panic, under every schedule. -/
 theorem semaphoreCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp)
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.SemCounter
 
@@ -159,13 +159,13 @@ theorem semaphoreCounter_spec (env : Env) (henv : env.spawn = .available) {σ : 
     {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 4 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of `semaphoreCounter` gives an error** in the Zig 0.16.0 Linux translation: no data
 race on `n`, no deadlock, no panic, under every schedule. -/
 theorem semaphoreCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp)
 
 end Sync.CaseContracts.V0_16_0.H_6c696e7578.SemCounter
 
@@ -235,12 +235,12 @@ theorem semaphoreCounter_spec (env : Env) (henv : env.spawn = .available) {σ : 
     {m : Mem} (io : Io)
     (h : (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run = some (.ok (v, m))) :
     v = .ok 4 :=
-  code.run_spec env henv io h
+  code.run_spec env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp) h
 
 /-- **No run of `semaphoreCounter` gives an error** in the Zig 0.16.0 Darwin translation: no data
 race on `n`, no deadlock, no panic, under every schedule. -/
 theorem semaphoreCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (semaphoreCounter io) (mem0 σ)).run ≠ some (.error e) :=
-  code.run_safe env henv io
+  code.run_safe env henv io (gs := []) (by decide) (.sep Persistent.emp .emp .emp)
 
 end Sync.CaseContracts.V0_16_0.H_64617277696e.SemCounter
