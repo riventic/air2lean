@@ -47,7 +47,7 @@ theorem wp_io {Q : Io → (ThreadId → Gh) → Mem → Nat → Prop} {g : Gh}
       Q ⟨⟩ G m' d) :
     (proto c hc wOf).WP t (ConcM.liftMem (load Io 8 sPtr) : ConcM Tgt Io) Q G m d :=
   isP.readIo_wp (p := sPtr) (b := 0) (a := 8) (v := (⟨⟩ : Io)) rfl (by decide)
-    (fun _ h₀ => StructLo.IoRest.io_rest (S := S) rfl (by decide) h₀)
+    (fun _ h₀ => StructLo.IoRest.io_rest (S := S) (T := Io) rfl (fun _ hs h => h hs) (by decide) h₀)
     (FClient.pre_covers (hio := fun _ h _ hx => h.rest_io hx) (by decide)) hi hcur hg h
 
 /-! ## The counters -/
