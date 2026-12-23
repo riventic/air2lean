@@ -154,8 +154,8 @@ no translation and has no library: it exports and translates afresh on every run
 result as workspaces. The same source, compiler and translator write the same bytes, so Lake finds
 the modules up to date; a changed translation is a changed trace. `pointer-width` retains its
 translations and has no library either: after the `cmp` it builds the fresh ones, with the proofs, as
-one workspace. Its `Lines.lean` files each define `main` and run in every check, so as modules of a
-library they would be elaborated twice.
+one workspace. Its `Lines.lean` files stay outside: each defines `main` and is run from its source on
+every run of the check.
 
 **One model, several versions.** A fixture that checks the same model against the translation of
 each Zig version (or target) has one translation and one model module per version, with distinct
@@ -206,7 +206,8 @@ and run no tactic; in `interfaces` three files outside the package: `KindsPadByt
 theorem files (`theorem_universe.py gate` compiles what it audits) and the mutants, which load the
 same native code through `theorem_universe.py` and `lean-deps.py --lean`; and in `pointer-width` the
 `--run` files (`Lines.lean`, `LayoutChecker.lean`, the vector-layouts model) and the mutants
-(`mutations.py`, the shortened `Rules.lean`), against the workspace's modules.
+(`mutations.py`; the shortened `Rules.lean`, through `lean-deps.py --lean`), against the workspace's
+modules.
 
 **Builds in parallel.** Lake has no build lock. `scripts/full-build.sh` builds every fixture
 library once before the parallel fixture checks, so their `lake build` calls find the modules

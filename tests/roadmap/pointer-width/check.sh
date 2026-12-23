@@ -290,14 +290,17 @@ python3 -B scripts/fixtures.py workspace pointer-width --src "$modules"
 built=$repo_root/tests/roadmap/.lake/workspaces/pointer-width/.lake/build/lib/lean
 export LEAN_PATH="$built:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 
-# Negative: with a 3-byte source the 4-byte `@memcpy` of Rules.lean is provable for no translation.
+# Negative: with a 3-byte source the 4-byte `@memcpy` of Rules.lean is provable for no translation
+# (elaborated with Lake's native fsym, as Rules.lean itself is).
+native_lean=(python3 -B scripts/lean-deps.py --lean)
+if [ -n "${AIR2LEAN_LEAN:-}" ]; then native_lean=("$AIR2LEAN_LEAN"); fi
 for t in w32 wasi x64; do
   # Only copy4_$t gets the short source: its line, and no other, must fail.
   sed -e "/theorem copy4_$t /s/(hs : bs.size = 4)/(hs : bs.size = 3)/" "$case_dir/PointerWidth/Rules.lean" \
     > "$work/RulesShort.lean"
   line=$(grep -n "theorem copy4_$t .*bs.size = 3" "$work/RulesShort.lean" | cut -d: -f1)
   [ -n "$line" ] || { echo "pointer-width: no copy4_$t to shorten" >&2; exit 1; }
-  if "${lean_cmd[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
+  if "${native_lean[@]}" "$work/RulesShort.lean" > "$work/rules-short.out" 2>&1; then
     echo "pointer-width: copy4_$t from a 3-byte source was proved" >&2; exit 1
   fi
   errors=$(grep -o "RulesShort.lean:[0-9]*:[0-9]*: error" "$work/rules-short.out" | cut -d: -f2 | sort -u)
