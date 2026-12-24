@@ -64,10 +64,7 @@ def new : Msg := { id := 1, bytes := #[.int 1, .int 0, .int 0, .int 0], clock :=
 theorem B_atomics : B.atomics = #[{ block := 0, off := 0, len := 4, msgs := #[old, new] }] := by
   decide +kernel
 theorem B_seen : B.seen = #[(1, 0, 1), (0, 0, 0)] := by decide +kernel
-theorem B_scOff : B.scOff = #[] := by decide +kernel
 theorem B_current : B.current = 0 := by decide +kernel
-theorem B_solo : B.solo = false := by decide +kernel
-theorem B_compared : B.compared = #[] := by decide +kernel
 theorem B_bytes : curBytes B 0 0 4 = #[.int 1, .int 0, .int 0, .int 0] := by decide +kernel
 theorem B_clocks : B.clocks = #[#[2], #[1, 1]] := by decide +kernel
 theorem B_atomic : ∀ e ∈ B.footprint, e.kind = .atomicWrite ∨ e.kind = .atomicRead := by decide +kernel

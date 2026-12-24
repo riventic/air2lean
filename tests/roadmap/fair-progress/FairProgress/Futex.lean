@@ -3,8 +3,8 @@ import ZigLean.Conc.Fair
 /-!
 # A futex wait that returns without a wake
 
-The model lets a futex wait return spuriously at any turn (THR-05). `futex_starves`: with an oracle
-that is not fair, a waiter whose waits return early keeps the thread that would wake it from ever
+The model lets a futex wait that would sleep return spuriously instead (THR-05). `futex_starves`:
+with an oracle that is not fair, a waiter whose waits return early keeps the thread that would wake it from ever
 running. `lone_never`, `lone_weakFair`: a waiter that nobody wakes keeps running under a weakly fair
 oracle and never returns, so a spurious return must not count as progress.
 -/
