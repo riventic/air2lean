@@ -17,11 +17,11 @@ instance : Zig.Enc Event :=
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
-/-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"[\"0.16.0\",\"wasm32-wasi.0.1...0.3-musl\",\"musl\",\"lime1\",[\"bulk_memory_opt\",\"call_indirect_overlong\",\"extended_const\",\"multivalue\",\"mutable_globals\",\"nontrapping_fptoint\",\"sign_ext\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]"⟩
+/-- What computes this profile's transcendental calls (premise MTH-02). -/
+def libmImpl : Zig.LibmImpl := { key := "[\"0.16.0\",\"wasm32-wasi.0.1...0.3-musl\",\"musl\",\"lime1\",[\"bulk_memory_opt\",\"call_indirect_overlong\",\"extended_const\",\"multivalue\",\"mutable_globals\",\"nontrapping_fptoint\",\"sign_ext\"],\"ReleaseSafe\",\"stage2_llvm\",false,\"static\"]", folds := true }
 
 structure addDuration__anon_416c8a64dc69Locals where
   deriving Inhabited
@@ -757,12 +757,12 @@ structure f64_sinLocals where
 inductive f64_sinExit where
   | ret (v : BitVec 64)
 
-def f64_sin (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
+def f64_sin (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    let i1 ← Zig.call (f64of p0)
-    let i2 ← pure (Zig.Float.libm libmImpl .sin i1)
+    let i1 ← Zig.callR (f64of p0)
+    let i2 ← Zig.callM (Zig.Float.libmCall libmImpl .sin i1)
     let i3 ← Zig.Float.toBits? i2
-    pure (.ret i3)) : Zig.M f64_sinLocals f64_sinExit).run' (default : f64_sinLocals)
+    pure (.ret i3)) : Zig.MM f64_sinLocals f64_sinExit).run' (default : f64_sinLocals)
   match e with
   | .ret v => pure v
 

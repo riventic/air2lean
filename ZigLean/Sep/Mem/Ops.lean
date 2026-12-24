@@ -163,6 +163,16 @@ theorem _root_.Zig.Mem.FSeq.congrMem {m m' : Mem} (hs : m.FSeq) (hb : m'.blocks 
   · intro b b' blk blk' hne h h' hl; rw [hb] at h h'; exact hd b b' blk blk' hne h h' hl
   · intro b blk h hl; rw [hb] at h; exact hbd b blk h hl
 
+/-- **No resource holds the oracle** (`Mem.arbitrary`): what a memory holds, it holds with every
+sequence of arbitrary words. -/
+theorem Holds.withOracle {m : Mem} {r rF : Res} (hh : Holds m r rF) (arbitrary : Array (BitVec 64)) :
+    Holds { m with arbitrary } r rF :=
+  Holds.congrMem (m := m) rfl rfl hh
+
+theorem _root_.Zig.Mem.FSeq.withOracle {m : Mem} (hs : m.FSeq) (arbitrary : Array (BitVec 64)) :
+    ({ m with arbitrary } : Mem).FSeq :=
+  Mem.FSeq.congrMem (m := m) hs rfl rfl hs.1.single
+
 /-- `Holds` does not read the record of the addresses that threads off the SC order freed
 (`Mem.dirtyFree`). -/
 theorem Holds.freed {m : Mem} {r rF : Res} (hh : Holds m r rF) (d : Array (Nat × Nat)) :

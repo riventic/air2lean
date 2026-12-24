@@ -36,6 +36,11 @@ conclusion has one bound for all large fuels (`∃ bound, ∀ fuel ≥ bound`).
 `zero_not_weakFair` (the lowest ready thread spins and the other one is never picked) and
 `roundRobin_weakFair` with `roundRobin_not_cooperative`, both over `spinMain`, which spawns a
 thread and then yields forever, as does the thread.
+
+**Progress.** `progress` is the use of the premise: a number that no turn raises, and that stays the
+same only while another thread is *due*, together with `WeakFair`, gives a result for all large
+fuels. It knows no protocol; `docs/research/C13.md` (§Wait tokens) builds the adequacy theorem of
+the concurrent logic on it. `tests/roadmap/fair-progress` refutes it without each of its conditions.
 -/
 
 namespace Zig
@@ -345,6 +350,210 @@ theorem prefix_excludes_roundRobin :
   cases hs
   rw [spinState_pick] at hp
   simp [roundRobin] at hp
+
+/-! ## Progress under weak fairness -/
+
+/-- The thread that `next` runs is the oracle's pick. -/
+theorem next_pick {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {o : Nat → Nat} {fuel : Nat}
+    {s s' : State Tgt α} {t : ThreadId} (h : next env dispatch o fuel s = .inl (t, s')) :
+    s.pick o = some t := by
+  simp only [next, nextWith] at h
+  split at h
+  · cases h
+  rename_i hne
+  have hpos : 0 < s.ready.size := by
+    rw [Array.isEmpty_iff_size_eq_zero] at hne; omega
+  have hlt := Nat.mod_lt (o s.step) hpos
+  simp only [State.choose, Nat.pos_iff_ne_zero.mp hpos, ite_false] at h
+  have hp : s.pick o = some (s.ready[o s.step % s.ready.size]!) := by
+    unfold State.pick
+    rw [Array.getElem?_eq_getElem hlt, getElem!_pos s.ready _ hlt]
+  rw [hp]
+  generalize s.ready[o s.step % s.ready.size]! = u at h
+  split at h
+  · rename_i h0
+    split at h
+    · cases h
+    · split at h
+      · cases h
+      · cases h
+      · cases h; rw [h0]
+  · split at h
+    · split at h
+      · cases h
+      · cases h; rfl
+    · cases h
+
+/-- The rest of a run is the run from the state before its turn `j`. -/
+theorem go_of_stateAt {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {o : Nat → Nat} :
+    ∀ {j fuel : Nat} {s : State Tgt α} {f : Nat} {s' : State Tgt α},
+      stateAt env dispatch o fuel s j = some (f, s') → go env dispatch o fuel s = go env dispatch o f s'
+  | 0, _, _, _, _, h => by simp [stateAt] at h; obtain ⟨rfl, rfl⟩ := h; rfl
+  | j + 1, 0, _, _, _, h => by simp [stateAt] at h
+  | j + 1, fuel + 1, s, f, s', h => by
+    simp only [stateAt] at h
+    rw [go_succ]
+    split at h
+    · exact go_of_stateAt h
+    · cases h
+
+/-- One more turn after turn `j`. -/
+theorem stateAt_next {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {o : Nat → Nat} :
+    ∀ {j fuel : Nat} {s : State Tgt α} {f : Nat} {s₁ s₂ : State Tgt α} {t : ThreadId},
+      stateAt env dispatch o fuel s j = some (f + 1, s₁) → next env dispatch o f s₁ = .inl (t, s₂) →
+      stateAt env dispatch o fuel s (j + 1) = some (f, s₂)
+  | 0, _, _, _, _, _, _, h, hn => by
+    simp [stateAt] at h; obtain ⟨rfl, rfl⟩ := h; simp [stateAt, hn]
+  | j + 1, 0, _, _, _, _, _, h, _ => by simp [stateAt] at h
+  | j + 1, fuel + 1, s, f, s₁, s₂, t, h, hn => by
+    simp only [stateAt] at h
+    split at h
+    · rename_i hn'
+      have := stateAt_next h hn
+      simp only [stateAt, hn'] at this ⊢
+      exact this
+    · cases h
+
+/-- The first `n + 1` values of `f` have a bound. -/
+private theorem exists_max (f : Nat → Nat) : ∀ n, ∃ M, ∀ j ≤ n, f j ≤ M
+  | 0 => ⟨f 0, fun j hj => by simp at hj; subst hj; exact Nat.le_refl _⟩
+  | n + 1 => by
+    obtain ⟨M, hM⟩ := exists_max f n
+    refine ⟨Nat.max M (f (n + 1)), fun j hj => ?_⟩
+    rcases Nat.lt_or_eq_of_le hj with h | rfl
+    · exact Nat.le_trans (hM j (by omega)) (Nat.le_max_left _ _)
+    · exact Nat.le_max_right _ _
+
+/-- One turn under a potential `a` and a set `D` of due threads: the potential falls, or it
+stays, the thread that ran was not due, the due threads stay due and there is one. -/
+def Falls (t : ThreadId) (a : Nat) (D : ThreadId → Prop) (a' : Nat) (D' : ThreadId → Prop) : Prop :=
+  a' < a ∨ a' = a ∧ ¬ D t ∧ (∀ u, D u → D' u) ∧ ∃ u, D' u
+
+/-- **Progress under weak fairness.** `I F f a D s`: in the run with fuel `F`, the state `s` with
+`f` turns left has the potential `a` and the due threads `D`. Every turn `Falls` or gives a result;
+a due thread is ready. Then a weakly fair oracle gives a result for all large fuels. -/
+theorem progress {env : Env} {dispatch : Tgt → ConcM Tgt Unit} {o : Nat → Nat}
+    {main : ConcM Tgt α} {m0 : Mem} (hfair : WeakFair env dispatch main m0 o)
+    (I : Nat → Nat → Nat → (ThreadId → Prop) → State Tgt α → Prop) (a0 : Nat)
+    (hstart : ∀ F, 1 ≤ F → match start main m0 F with
+      | some s => ∃ a D, a ≤ a0 ∧ I F F a D s
+      | none => (runTrace env dispatch F o main m0).1 ≠ none)
+    (hready : ∀ {F f a D s u}, I F f a D s → D u → u ∈ s.ready ∧ u + f ≤ F)
+    (hstep : ∀ {F f a D s}, I F (f + 1) a D s → 1 ≤ f → match next env dispatch o f s with
+      | .inl (t, s') => ∃ a' D', I F f a' D' s' ∧ Falls t a D a' D'
+      | .inr r => r.1 ≠ none) :
+    ∃ bound, ∀ F, bound ≤ F → (run env dispatch F o main m0).run ≠ none := by
+  -- the window of turn `i`, for every thread that exists there
+  have hwin : ∀ i, ∃ M, i ≤ M ∧ ∀ u ≤ i, ∀ F,
+      (∀ j, i ≤ j → j ≤ M → ∃ s, turnState env dispatch o main m0 F j = some s ∧ u ∈ s.ready) →
+      ∃ j, i ≤ j ∧ j ≤ M ∧ ∃ s, turnState env dispatch o main m0 F j = some s ∧
+        s.pick o = some u := by
+    intro i
+    obtain ⟨J, hJ⟩ := Classical.axiomOfChoice (fun u => hfair u i)
+    obtain ⟨M, hM⟩ := exists_max J i
+    refine ⟨Nat.max i M, Nat.le_max_left _ _, fun u hu F h => ?_⟩
+    have hle : J u ≤ Nat.max i M := Nat.le_trans (hM u hu) (Nat.le_max_right _ _)
+    obtain ⟨j, h1, h2, h3⟩ := hJ u F fun j h1 h2 => h j h1 (Nat.le_trans h2 hle)
+    exact ⟨j, h1, Nat.le_trans h2 hle, h3⟩
+  -- the runs that reach turn `i` with a potential of at most `a` have a result
+  have key : ∀ a i, ∃ B, ∀ F, B ≤ F → ∀ s0, start main m0 F = some s0 → ∀ f s a' D, a' ≤ a →
+      stateAt env dispatch o F s0 i = some (f, s) → I F f a' D s → (go env dispatch o F s0).1 ≠ none := by
+    -- what one phase needs: every smaller potential is done
+    have phase : ∀ a, (∀ i, ∃ B, ∀ F, B ≤ F → ∀ s0, start main m0 F = some s0 → ∀ f s a' D, a' < a →
+        stateAt env dispatch o F s0 i = some (f, s) → I F f a' D s →
+          (go env dispatch o F s0).1 ≠ none) →
+        ∀ i, ∃ B, ∀ F, B ≤ F → ∀ s0, start main m0 F = some s0 → ∀ f s a' D, a' ≤ a →
+          stateAt env dispatch o F s0 i = some (f, s) → I F f a' D s →
+            (go env dispatch o F s0).1 ≠ none := by
+      intro a hlow i
+      obtain ⟨M, hiM, hM⟩ := hwin (i + 1)
+      obtain ⟨Bf, hBf⟩ := Classical.axiomOfChoice hlow
+      obtain ⟨B, hB⟩ := exists_max Bf (M + 1)
+      refine ⟨Nat.max B (M + 3), fun F hF s0 hs0 f s a' D ha hst hI => ?_⟩
+      have hFB : B ≤ F := Nat.le_trans (Nat.le_max_left _ _) hF
+      have hFM : M + 3 ≤ F := Nat.le_trans (Nat.le_max_right _ _) hF
+      have hdone : ∀ j ≤ M + 1, ∀ f s a' D, a' < a → stateAt env dispatch o F s0 j = some (f, s) →
+          I F f a' D s → (go env dispatch o F s0).1 ≠ none := fun j hj =>
+        hBf j F (Nat.le_trans (hB j hj) hFB) s0 hs0
+      by_cases hlt : a' < a
+      · exact hdone i (by omega) f s a' D hlt hst hI
+      obtain rfl : a' = a := by omega
+      -- one turn from turn `j ≤ M` of the phase
+      have hone : ∀ j ≤ M, ∀ f s D, stateAt env dispatch o F s0 j = some (f, s) → I F f a' D s →
+          (go env dispatch o F s0).1 ≠ none ∨ ∃ f' t s' D', f = f' + 1 ∧
+            stateAt env dispatch o F s0 (j + 1) = some (f', s') ∧ I F f' a' D' s' ∧
+            s.pick o = some t ∧ ¬ D t ∧ (∀ u, D u → D' u) ∧ ∃ u, D' u := by
+        intro j hj f s D hst hI
+        have hf := stateAt_fuel hst
+        obtain ⟨f, rfl⟩ : ∃ f', f = f' + 1 := ⟨f - 1, by omega⟩
+        have h := hstep hI (by omega)
+        cases hn : next env dispatch o f s with
+        | inr r =>
+          rw [hn] at h
+          left
+          rw [go_of_stateAt hst, go_succ, hn]
+          exact h
+        | inl p =>
+          obtain ⟨t, s'⟩ := p
+          rw [hn] at h
+          obtain ⟨a'', D', hI', hfall⟩ := h
+          have hst' := stateAt_next hst hn
+          rcases hfall with hfall | ⟨rfl, hnt, hkeep, hex⟩
+          · exact .inl (hdone (j + 1) (by omega) f s' a'' D' hfall hst' hI')
+          · exact .inr ⟨f, t, s', D', rfl, hst', hI', next_pick hn, hnt, hkeep, hex⟩
+      rcases hone i (by omega) f s D hst hI with h | ⟨f₁, -, s₁, D₁, -, hst₁, hI₁, -, -, -, u, hu⟩
+      · exact h
+      -- `u` is due from turn `i + 1` on, until the potential falls or it is picked
+      have hall : ∀ n, i + 1 + n ≤ M + 1 → (go env dispatch o F s0).1 ≠ none ∨
+          (∃ f s D, stateAt env dispatch o F s0 (i + 1 + n) = some (f, s) ∧ I F f a' D s ∧ D u) ∧
+          ∀ j, i + 1 ≤ j → j < i + 1 + n → ∃ s, turnState env dispatch o main m0 F j = some s ∧
+            u ∈ s.ready ∧ s.pick o ≠ some u := by
+        intro n
+        induction n with
+        | zero => exact fun _ => .inr ⟨⟨f₁, s₁, D₁, hst₁, hI₁, hu⟩, fun j h1 h2 => by omega⟩
+        | succ n ih =>
+          intro hn
+          rcases ih (by omega) with h | ⟨⟨f, s, D, hst, hI, hu⟩, hbef⟩
+          · exact .inl h
+          rcases hone (i + 1 + n) (by omega) f s D hst hI with
+            h | ⟨f', t, s', D', rfl, hst', hI', hp, hnt, hkeep, -⟩
+          · exact .inl h
+          refine .inr ⟨⟨f', s', D', hst', hI', hkeep u hu⟩, fun j h1 h2 => ?_⟩
+          by_cases hj : j < i + 1 + n
+          · exact hbef j h1 hj
+          obtain rfl : j = i + 1 + n := by omega
+          refine ⟨s, by simp only [turnState, hs0, Option.bind_some, hst], (hready hI hu).1, ?_⟩
+          rw [hp]
+          rintro ⟨⟩
+          exact hnt hu
+      rcases hall (M - i) (by omega) with h | ⟨-, hbef⟩
+      · exact h
+      have hui : u ≤ i + 1 := by
+        have h1 := (hready hI₁ hu).2; have h2 := stateAt_fuel hst₁; unfold ThreadId at *; omega
+      obtain ⟨j, h1, h2, s', hs', hp⟩ := hM u hui F fun j h1 h2 => by
+        obtain ⟨s, hs, hr, -⟩ := hbef j h1 (by omega)
+        exact ⟨s, hs, hr⟩
+      obtain ⟨s, hs, -, hnp⟩ := hbef j h1 (by omega)
+      rw [hs] at hs'; cases hs'
+      exact absurd hp hnp
+    intro a
+    induction a with
+    | zero => exact phase 0 fun i => ⟨0, fun _ _ _ _ _ _ _ _ h => absurd h (Nat.not_lt_zero _)⟩
+    | succ a ih =>
+      exact phase (a + 1) fun i => by
+        obtain ⟨B, hB⟩ := ih i
+        exact ⟨B, fun F hF s0 hs0 f s a' D ha => hB F hF s0 hs0 f s a' D (by omega)⟩
+  obtain ⟨B, hB⟩ := key a0 0
+  refine ⟨B + 1, fun F hF => ?_⟩
+  have h := hstart F (by omega)
+  show (runTrace env dispatch F o main m0).1 ≠ none
+  cases hs : start main m0 F with
+  | none => rw [hs] at h; exact h
+  | some s =>
+    rw [hs] at h
+    obtain ⟨a, D, ha, hI⟩ := h
+    rw [runTrace_of_start hs]
+    exact hB F (by omega) s hs F s a D ha (by simp [stateAt]) hI
 
 end Sched
 end Zig

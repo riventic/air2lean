@@ -179,4 +179,5 @@ libSystem. Native agreement would need independent evidence of the final binding
 `tests/roadmap/architecture-audit/libm-targets/check.sh`: `LibmTargets.lean` elaborates while
 the finding is open (`vulnerable`). A fix re-takes the copies from the fixed translation; the two
 `f64_sin` then name different keys, and the check reports `fixed` only when `f64_sin_same` is
-the file's one error (any other failure exits 2).
+the file's one error (any other failure exits 2). `f64_sin_same_of_impl` proves the same equality from
+`X64.libmImpl = A64.libmImpl`, so nothing but the key separates the two.

@@ -118,7 +118,7 @@ first. AIR op → generated code:
 | `splat` | `Zig.Vec.splat`; Zig 0.17.1's `splat` to an array `[n]T` (a runtime `@splat`) is `Vector.replicate n a`, and to a sentinel-terminated array `[n:s]T` `(Vector.replicate n a).push s` (the type's `sentinel_value`, `docs/air-json.md`; rejected without it) |
 | `select` (a vector of `bool` predicate) | `Zig.Vec.select` |
 | `shuffle` | a `Zig.Vec` literal picked from the comptime-known mask, `#v[a.lanes[i]!, …]` — not a runtime shuffle function, since AIR gives the mask at translation time |
-| every other lane-wise op: `div_*`, `rem`, `mod`, `div_float`, `min`/`max`, `add_with_overflow` family, `bit_and`/`bit_or`/`xor`, `not`, `abs`, shifts, `cmp_vector`, `bool_and`/`bool_or`, `intcast`, `trunc`, float rounding, `sqrt`, libm ops, `mul_add`, float/int conversions | the scalar op's expression on lane variables in `Zig.Vec.mapM`/`map2M`/`map3M` (`Emit.lean`'s `emitLaneWise`): each lane has the scalar semantics, and the first lane that throws gives the error. `@addWithOverflow` gives a vector of pairs, and `Zig.Vec.unzip` makes the tuple |
+| every other lane-wise op: `div_*`, `rem`, `mod`, `div_float`, `min`/`max`, `add_with_overflow` family, `bit_and`/`bit_or`/`xor`, `not`, `abs`, shifts, `cmp_vector`, `bool_and`/`bool_or`, `intcast`, `trunc`, float rounding, `sqrt`, libm ops (one call per lane), `mul_add`, float/int conversions | the scalar op's expression on lane variables in `Zig.Vec.mapM`/`map2M`/`map3M` (`Emit.lean`'s `emitLaneWise`): each lane has the scalar semantics, and the first lane that throws gives the error. `@addWithOverflow` gives a vector of pairs, and `Zig.Vec.unzip` makes the tuple |
 | `reduce` | `Zig.Vec.reduce` (int `.Add`/`.Mul` wrap: safe, since wraparound `+`/`*` stay associative; `.And`/`.Or`/`.Xor`/`.Min`/`.Max`; `bool` `.And`/`.Or`/`.Xor`, the safety checks of a vector op) or `Zig.Vec.reduceM` (float `.Min`/`.Max`: `Float.minChk`/`maxChk`, throws `.unspecified` on the `+0`/`-0` tie, docs/floats.md §+0 and −0 in `@min` / `@max`) |
 
 A float `reduce`'s lane order is exactly Zig's (`Vec.reduce_four`-style, lane 0 first for a
@@ -279,6 +279,16 @@ The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an 
 (`mem0 σ = Mem.ofGlobals σ (gs ++ globals0.drop gs.length)` by `rfl`) and frames the others with
 `FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
+
+**The oracle.** A program with a function that reads an arbitrary word of the oracle
+`Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer under `--allocator-model translated`,
+an environment read of inline assembly, ASM-05, and a transcendental call,
+[floats.md](floats.md#transcendental-functions)) gets the words as `mem0`'s last parameter:
+`def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem`. The parameter has no
+default: with the empty array every query answers 0, so a theorem about the program start
+quantifies over the words, and only one concrete run names them (`mem0 .fresh #[]`).
+`FTotalTriple.run_init_stack_claims` and `Holds.withOracle` carry a triple to every sequence. A
+program that never reads the oracle has no such parameter (`Air2Lean.readsOracle`).
 
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
 

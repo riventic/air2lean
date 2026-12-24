@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "status": "pass",
- "theorem_count": 124,
+ "theorem_count": 127,
  "theorems": [
   {
    "conclusion": {
@@ -17515,6 +17515,361 @@
     "ZigLean.Sep.Mem.Ops"
    ],
    "allowed": true
+  },
+  {
+   "conclusion": {
+    "head": "Zig.FTotalTriple"
+   },
+   "conclusion_dependencies": [
+    "Array",
+    "Nat",
+    "Prod",
+    "ClaimStartOracle.ret",
+    "List.nil",
+    "Zig.BlockKind",
+    "Zig.Byte",
+    "Zig.FTotalTriple",
+    "Zig.globals"
+   ],
+   "module": "Fixture",
+   "name": "ClaimStartOracle.start_total",
+   "statement": {
+    "allocator_creation": [],
+    "args": [
+     {
+      "args": [],
+      "atom": {
+       "closed": "Nat"
+      },
+      "extra": [],
+      "fn": "Nat",
+      "fn_module": "Init.Prelude",
+      "params": [],
+      "peeled": []
+     },
+     {
+      "args": [
+       {
+        "closed": "List.nil"
+       }
+      ],
+      "atom": {
+       "closed": "Zig.globals"
+      },
+      "extra": [],
+      "fn": "Zig.globals",
+      "fn_module": "ZigLean.Sep.Core.Init",
+      "params": [
+       "default"
+      ],
+      "peeled": []
+     },
+     {
+      "args": [
+       {
+        "bvar": 0
+       }
+      ],
+      "atom": {
+       "bvars": [
+        0
+       ],
+       "open": "ClaimStartOracle.ret"
+      },
+      "extra": [],
+      "fn": "ClaimStartOracle.ret",
+      "fn_module": "Fixture",
+      "params": [
+       "default"
+      ],
+      "peeled": []
+     },
+     {
+      "args": [],
+      "atom": {
+       "closed": null
+      },
+      "extra": [],
+      "fn": null,
+      "fn_module": null,
+      "params": [],
+      "peeled": []
+     }
+    ],
+    "binders": [
+     {
+      "binder": "default",
+      "defs": [],
+      "name": "v",
+      "prop": false,
+      "uses": []
+     }
+    ],
+    "head": {
+     "fingerprint": "04512c395272caf1b58acb3afbf32b43",
+     "kind": "definition",
+     "module": "ZigLean.Sep.Core.Logic",
+     "name": "Zig.FTotalTriple"
+    },
+    "outcomes": {
+     "concurrent": false,
+     "precision": "constructor upper bound",
+     "reason": null,
+     "returns": [
+      "valid"
+     ],
+     "schema_version": 1,
+     "scope": "all_outcomes",
+     "status": "computed",
+     "unexcluded": []
+    },
+    "witnesses": {
+     "liveness": {
+      "status": "not_required",
+      "theorem": null
+     },
+     "nonvacuity": {
+      "status": "verified",
+      "theorem": "ClaimStartOracle.start_total.nonvacuous"
+     },
+     "reachability": {
+      "status": "verified",
+      "theorem": "ClaimStartOracle.start_total.reachable"
+     }
+    }
+   },
+   "opaque_dependencies": [
+    "Lean.opaqueId",
+    "String.Internal.append"
+   ],
+   "runtime_modules": [
+    "ZigLean.Basic",
+    "ZigLean.Env.Host",
+    "ZigLean.Mem.Basic",
+    "ZigLean.Mem.Lemmas",
+    "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Init",
+    "ZigLean.Sep.Core.Logic",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple"
+   ],
+   "allowed": true
+  },
+  {
+   "conclusion": {
+    "head": "Exists"
+   },
+   "conclusion_dependencies": [
+    "Array",
+    "Exists",
+    "Nat",
+    "Prod",
+    "True",
+    "List.nil",
+    "Zig.BlockKind",
+    "Zig.Byte",
+    "Zig.Holds",
+    "Zig.Mem",
+    "Zig.Res",
+    "Zig.globals",
+    "Zig.Mem.FSeq"
+   ],
+   "module": "Fixture",
+   "name": "ClaimStartOracle.start_total.nonvacuous",
+   "statement": {
+    "allocator_creation": [],
+    "args": [
+     {
+      "args": [],
+      "atom": {
+       "closed": "Nat"
+      },
+      "extra": [],
+      "fn": "Nat",
+      "fn_module": "Init.Prelude",
+      "params": [],
+      "peeled": []
+     },
+     {
+      "args": [],
+      "atom": {
+       "closed": null
+      },
+      "extra": [],
+      "fn": null,
+      "fn_module": null,
+      "params": [],
+      "peeled": []
+     }
+    ],
+    "binders": [],
+    "head": {
+     "fingerprint": "0f05408bcb6ee88eab998afeb6d84b08",
+     "kind": "inductive",
+     "module": "Init.Core",
+     "name": "Exists"
+    },
+    "outcomes": {
+     "precision": null,
+     "reason": "conclusion has no supported outcome postcondition",
+     "returns": null,
+     "schema_version": 1,
+     "scope": null,
+     "status": "unsupported",
+     "unexcluded": null
+    },
+    "witnesses": {
+     "liveness": {
+      "status": "not_required",
+      "theorem": null
+     },
+     "nonvacuity": {
+      "status": "trivial",
+      "theorem": null
+     },
+     "reachability": {
+      "status": "not_required",
+      "theorem": null
+     }
+    }
+   },
+   "opaque_dependencies": [
+    "Lean.opaqueId",
+    "String.Internal.append"
+   ],
+   "runtime_modules": [
+    "ZigLean.Basic",
+    "ZigLean.Env.Host",
+    "ZigLean.Mem.Basic",
+    "ZigLean.Mem.Lemmas",
+    "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Init",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple",
+    "ZigLean.Sep.Core.Witness",
+    "ZigLean.Sep.Mem.Ops"
+   ],
+   "allowed": true
+  },
+  {
+   "conclusion": {
+    "head": "Exists"
+   },
+   "conclusion_dependencies": [
+    "Array",
+    "BitVec",
+    "Exists",
+    "Nat",
+    "Prod",
+    "True",
+    "instOfNatNat",
+    "ClaimStartOracle.mem0",
+    "List.nil",
+    "OfNat.ofNat",
+    "Zig.BlockKind",
+    "Zig.Byte",
+    "Zig.Holds",
+    "Zig.Placement",
+    "Zig.Res",
+    "Zig.globals",
+    "Zig.Mem.FSeq"
+   ],
+   "module": "Fixture",
+   "name": "ClaimStartOracle.start_total.reachable",
+   "statement": {
+    "allocator_creation": [],
+    "args": [
+     {
+      "args": [],
+      "atom": {
+       "closed": "Zig.Placement"
+      },
+      "extra": [],
+      "fn": "Zig.Placement",
+      "fn_module": "ZigLean.Mem.Basic",
+      "params": [],
+      "peeled": []
+     },
+     {
+      "args": [],
+      "atom": {
+       "closed": null
+      },
+      "extra": [],
+      "fn": null,
+      "fn_module": null,
+      "params": [],
+      "peeled": []
+     }
+    ],
+    "binders": [],
+    "head": {
+     "fingerprint": "0f05408bcb6ee88eab998afeb6d84b08",
+     "kind": "inductive",
+     "module": "Init.Core",
+     "name": "Exists"
+    },
+    "outcomes": {
+     "precision": null,
+     "reason": "conclusion has no supported outcome postcondition",
+     "returns": null,
+     "schema_version": 1,
+     "scope": null,
+     "status": "unsupported",
+     "unexcluded": null
+    },
+    "witnesses": {
+     "liveness": {
+      "status": "not_required",
+      "theorem": null
+     },
+     "nonvacuity": {
+      "status": "trivial",
+      "theorem": null
+     },
+     "reachability": {
+      "status": "not_required",
+      "theorem": null
+     }
+    }
+   },
+   "opaque_dependencies": [
+    "Lean.opaqueId",
+    "String.Internal.append"
+   ],
+   "runtime_modules": [
+    "ZigLean.Basic",
+    "ZigLean.Env.Host",
+    "ZigLean.Mem.Basic",
+    "ZigLean.Mem.Lemmas",
+    "ZigLean.Os.ClockKind",
+    "ZigLean.Sep.Alloc.AllocSpec",
+    "ZigLean.Sep.Base.Assert",
+    "ZigLean.Sep.Base.Heap",
+    "ZigLean.Sep.Core.ACell",
+    "ZigLean.Sep.Core.Disjoint",
+    "ZigLean.Sep.Core.Init",
+    "ZigLean.Sep.Core.MemAuth",
+    "ZigLean.Sep.Core.Res",
+    "ZigLean.Sep.Core.StackDepth",
+    "ZigLean.Sep.Core.Triple",
+    "ZigLean.Sep.Mem.Ops"
+   ],
+   "allowed": true
   }
  ],
  "nodes": [
@@ -18215,6 +18570,31 @@
   },
   {
    "name": "ClaimStart.start_unreached.nonvacuous",
+   "module": "Fixture",
+   "kind": "theorem"
+  },
+  {
+   "name": "ClaimStartOracle.mem0",
+   "module": "Fixture",
+   "kind": "definition"
+  },
+  {
+   "name": "ClaimStartOracle.ret",
+   "module": "Fixture",
+   "kind": "definition"
+  },
+  {
+   "name": "ClaimStartOracle.start_total",
+   "module": "Fixture",
+   "kind": "theorem"
+  },
+  {
+   "name": "ClaimStartOracle.start_total.nonvacuous",
+   "module": "Fixture",
+   "kind": "theorem"
+  },
+  {
+   "name": "ClaimStartOracle.start_total.reachable",
    "module": "Fixture",
    "kind": "theorem"
   },

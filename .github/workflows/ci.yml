@@ -2125,6 +2125,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/idle-loops/check.sh
 
+      # C13: the progress theorem under weak fairness without each of its conditions, a futex wait
+      # that returns without a wake, and a polling loop that never sees a store; with mutants.
+      - name: Progress under weak fairness, counterexamples (C13)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/fair-progress/check.sh
+
       # C02: thread-local storage. Retained 0.16.0/0.15.2 exports translate unchanged; per-thread
       # counters over every schedule; a use after the owning thread ended never returns.
       - name: Thread-local storage instances, initialization and lifetime
@@ -2134,10 +2140,10 @@ jobs:
           lake build ZigLean.Sep.Thread.ThreadTls ZigLean.Sep.Thread.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
-      # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
-      # versions are rejected; `detachGlobal` over every schedule; kernel witnesses on the
-      # translated code (a detached reader of a dead frame, a join after a detach, a race with a
-      # detached writer), the hand-written witnesses and the detach mutants.
+      # C07: detached threads. The exports of every version and target translate alike, except
+      # Linux without libc on 0.15.2 and 0.14.1 (rejected); `detachGlobal` over every schedule;
+      # kernel witnesses on the translated code (a detached reader of a dead frame, a join after
+      # a detach, a race with a detached writer), the hand-written witnesses and the detach mutants.
       - name: Detached threads (C07)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: |

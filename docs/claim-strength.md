@@ -86,7 +86,7 @@ inhabited. A total head's other half states the return, so it has no liveness ob
 * `liveness_witness T := proof` adds `T.returns : ∃ telescope, ∃ r, d = some (.ok r)`, where
   `d` is the result the unfolded partial head matches on (`(c.run m).run`);
 * `reachability_witness T := proof` adds `T.reachable : ∃ σ, ∃ telescope, True` with the
-  telescope's memory binder replaced by `N.mem0 σ`, where `N.f` is the first constant of the
+  telescope's memory binder replaced by `N.mem0 σ` (its other parameters are bound with `σ`), where `N.f` is the first constant of the
   conclusion whose namespace defines `mem0` (a generated module's memory at program start). It
   exists only for a claim that names such a start memory and has a memory premise; otherwise the
   extractor reports it `not_required`.

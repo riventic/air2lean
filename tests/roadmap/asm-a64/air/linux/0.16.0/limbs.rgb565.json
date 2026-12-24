@@ -1,0 +1,165 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-linux.5.10...6.19-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "generic",
+  "features": [
+   "enable_select_opt",
+   "ete",
+   "fp_armv8",
+   "fuse_adrp_add",
+   "fuse_aes",
+   "neon",
+   "trbe",
+   "use_postra_scheduler"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "limbs.rgb565",
+ "module": "root",
+ "src": {
+  "file": "limbs.zig",
+  "module": "limbs",
+  "decl_line": 69
+ },
+ "params": [
+  0,
+  0,
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "export": {
+  "name": "rgb565",
+  "cc": "aarch64_aapcs"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 0,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 4,
+   "tag": "assembly",
+   "ty": 1,
+   "source": "ubfx %[p:w], %[b:w], #3, #5\nubfx w17, %[g:w], #2, #6\nbfi %[p:w], w17, #5, #6\nubfx w17, %[r:w], #3, #5\nbfi %[p:w], w17, #11, #5",
+   "volatile": false,
+   "clobbers": [
+    "x17"
+   ],
+   "outputs": [
+    {
+     "constraint": "=&r",
+     "name": "p"
+    }
+   ],
+   "inputs": [
+    {
+     "constraint": "r",
+     "name": "r",
+     "ref": {
+      "inst": 0
+     }
+    },
+    {
+     "constraint": "r",
+     "name": "g",
+     "ref": {
+      "inst": 1
+     }
+    },
+    {
+     "constraint": "r",
+     "name": "b",
+     "ref": {
+      "inst": 2
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 6,
+   "tag": "ret_safe",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  }
+ ]
+}
