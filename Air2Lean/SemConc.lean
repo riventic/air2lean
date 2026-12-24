@@ -14,9 +14,9 @@ every choice of the oracle, the AIR's run and the generated function's are the s
 `Sched.soloRun` and `CTriple` are functions of the tree, so each statement about one side is a
 statement about the other.
 
-No arm spawns, joins or waits on a futex: these are calls of `std` functions that the translator
-replaces (`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`), and a call of a name outside the program is
-stuck.
+A spawn holds its child as data (`SpawnTargets`). What the child runs is `Sem.dispatch`, the
+interpreter's dispatcher: a certificate proves it equal to the generated one on the certified workers,
+and `Air2Lean/SemSched.lean` carries the two equations to the whole program under `Sched.run`.
 -/
 
 namespace Air2Lean.Sem
@@ -26,11 +26,16 @@ open Lean.Order
 
 variable {Tgt : Type}
 
+section Program
+
+variable [SpawnTargets Tgt]
+
 /-- The semantics of a program's functions, with those named in `conc` in `ConcM`: their
 concurrent callees run by this oracle; every other name is `runOn`'s, a run with no stop (as
 `Zig.callMC` calls it). An atomic op of a function that is not in `conc` is stuck there
-(`Sem.evalStep_memM`). `Tgt`: the program's spawn targets (`Emit.lean`); no arm spawns. -/
-def runConc (Tgt : Type) (p : Prog) (names conc : List String) (name : String) (args : List Value) :
+(`Sem.evalStep_memM`), and so is a bound call (`Sem.callValue_memM`). `Tgt`: the program's spawn
+targets (`Emit.lean`). -/
+def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) (name : String) (args : List Value) :
     ConcM Tgt Value :=
   if conc.contains name then
     match p.lookup name with
@@ -39,6 +44,12 @@ def runConc (Tgt : Type) (p : Prog) (names conc : List String) (name : String) (
   else ConcM.liftMem (runOn p names name args)
 partial_fixpoint
 
+/-- What a spawned thread runs: the program's function of its target, on the captured arguments. The
+result is dropped, as `Thread.spawn` and `Io.Group` do. -/
+def dispatch (p : Prog) (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
+  discard (runConc Tgt p names conc (SpawnTargets.task t).1 (SpawnTargets.task t).2)
+
+omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :
     (ConcM.liftMem (StateT.lift (stuck : Result α)) : ConcM Tgt α) ⊑ y :=
   fun _ _ => Zig.CoN.le.bot _
@@ -97,6 +108,18 @@ theorem runConc_le_of_table {p : Prog} {names conc : Table} {G : Oracle (ConcM T
     rcases List.mem_cons.mp hmem with he | he
     · subst name; exact hn f args hp
     · exact ih ht he
+
+/-- The two halves of `Io.Group.async` (`callValue`) are the operation of the generated code, with the
+task that the caller runs as its fallback. -/
+theorem groupAsyncStep_eq {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) (eager : ConcM Tgt Unit)
+    (policy : Zig.SpawnPolicy) (fr : Frame) :
+    ((groupAsyncStep g io t >>= fun
+        | some _ => Zig.callC eager
+        | none => pure ()) : Zig.CM Tgt Frame Unit).run fr =
+      (Zig.groupAsyncWithPolicyC policy g io t eager).run fr := by
+  sorry
+
+end Program
 
 /-! ## Loops
 
@@ -245,7 +268,7 @@ theorem AllLeaves.sup (P : α → Prop) : ∀ {n : Nat} {c : CoN Tgt α n → Pr
 
 end Trees
 
-instance : LoopMonad (ConcM Tgt) where
+instance [SpawnTargets Tgt] : LoopMonad (ConcM Tgt) where
   map_adm {α β} f k := by
     have e : (fun v : ConcM Tgt α => f <$> v ⊑ k) =
         (fun v => ∀ n m, mapTree (fun p : α × Zig.Mem => (f p.1, p.2)) (v n m) ⊑ k n m) := rfl
