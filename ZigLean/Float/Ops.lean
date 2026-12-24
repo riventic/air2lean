@@ -204,25 +204,45 @@ def Float.fma {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
     else
       Float.roundRat fmt neg sum
 
+/-- `a * b + c` rounded once to the format itself, for every format: what a multiply-add
+instruction gives, and LLVM's own folding (`APFloat::fusedMultiplyAdd`). `Float.fma` differs from it
+on `f16` (through `f32`) and `f80` (through `f128`). -/
+def Float.fmaExact {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
+  match a.classify, b.classify, c.classify with
+  | .finite sa ma ea, .finite sb mb eb, .finite sc mc ec =>
+    let sum := finiteToRat sa ma ea * finiteToRat sb mb eb + finiteToRat sc mc ec
+    let neg := if sum = 0 then ((sa != sb) && (ma == 0 || mb == 0)) && (sc && mc == 0) else sum < 0
+    Float.roundRat fmt neg sum
+  | _, _, _ => Float.fma a b c
+
 /-- `@mulAdd` on aarch64 (`docs/floats.md` §Targets): `f16`, `f32` and `f64` use the fused
 `fmadd` instruction (`f16` with `fullfp16`, in the `apple_m1` baseline), which rounds the exact
 result once to the format itself. `Float.fma` rounds an `f16` result through `f32` (the x86_64
 promotion); every other case, incl. `f80` and `f128` (compiler_rt `__fmax`/`fmaq` on both
 targets), is `Float.fma`. -/
 def Float.fmaFused {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
-  match fmt, a.classify, b.classify, c.classify with
-  | .f16, .finite sa ma ea, .finite sb mb eb, .finite sc mc ec =>
-    let sum := finiteToRat sa ma ea * finiteToRat sb mb eb + finiteToRat sc mc ec
-    let neg := if sum = 0 then ((sa != sb) && (ma == 0 || mb == 0)) && (sc && mc == 0) else sum < 0
-    Float.roundRat .f16 neg sum
-  | _, _, _, _ => Float.fma a b c
+  match fmt with
+  | .f16 => Float.fmaExact a b c
+  | _ => Float.fma a b c
 
-/-- `@mulAdd` on `f16` where the build does not fix the computation (`F16MulAdd.viaF32OrF64`,
-`docs/floats.md` §Targets): one function of the program rounds the fused result through `f32`,
-another through `f64`. The value where the two agree, else `.unspecified`. -/
-def Float.fmaF16Either (a b c : Float .f16) : Result (Float .f16) :=
-  let viaF64 := Float.conv .f16 (Float.fmaFused (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c))
-  if Float.fma a b c = viaF64 then pure viaF64 else throw .unspecified
+/-! ## Routes
+
+A native build can compute one float operation in more than one way: by the compiler_rt helper, by
+LLVM's own folding of known operands, or after a rewrite to another helper or instruction. Which
+way a call takes depends on the optimizer, which the profile does not tell. The model states every
+way (`docs/floats.md` §Routes) and has a value only where they agree. -/
+
+/-- The value of `first` if every other route computes the same one, else `.unspecified`. NaNs
+count as the same: Zig leaves a NaN's bits open (`Float.Allowed`, the relation in
+`ZigLean/Float/Allowed.lean`, with `Float.agree_ok`). `.unspecified` is no native stop
+(`Error.nativeStops`), so also a partial triple must exclude it. -/
+def Float.agree {fmt : FloatFmt} (first : Result (Float fmt)) (rest : List (Result (Float fmt))) :
+    Result (Float fmt) := do
+  let v ← first
+  if rest.all fun route => match route.run with
+      | some (.ok w) => w == v || v.isNaN && w.isNaN
+      | _ => false
+  then pure v else throw .unspecified
 
 /-! ## Round-to-integer ops
 
@@ -243,6 +263,15 @@ private def Float.roundToInt {fmt : FloatFmt} (rule : Rat → Int) (x : Float fm
 def Float.floor {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.floor) x
 def Float.ceil {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt (·.ceil) x
 def Float.trunc {fmt : FloatFmt} (x : Float fmt) : Float fmt := Float.roundToInt truncRat x
+
+/-- `@floor` and `@trunc` read their operand's class only. -/
+theorem Float.floor_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.floor x = Float.floor y := by
+  simp only [Float.floor, Float.roundToInt, h]
+
+theorem Float.trunc_congr {fmt : FloatFmt} {x y : Float fmt} (h : x.classify = y.classify) :
+    Float.trunc x = Float.trunc y := by
+  simp only [Float.trunc, Float.roundToInt, h]
 
 /-- `@round`: nearest integer, ties away from zero (unlike arithmetic rounding, which ties to
 even). -/
@@ -517,6 +546,24 @@ def Float.fmaChk {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
       a.isPseudoDenormalF80 || b.isPseudoDenormalF80 || c.isPseudoDenormalF80 then
     throw .unspecified
   else pure (Float.fma a b c)
+
+/-- `@mulAdd` where the target computes it by one of `first`, `others` (`Float.agree`): by each of
+them, by `first` with its factors exchanged (LLVM moves a constant factor to the right), and rounded
+once. -/
+def Float.fmaRoutes {fmt : FloatFmt} (first : Float fmt → Float fmt → Float fmt → Result (Float fmt))
+    (others : List (Float fmt → Float fmt → Float fmt → Result (Float fmt))) (a b c : Float fmt) :
+    Result (Float fmt) :=
+  Float.agree (first a b c)
+    (first b a c :: pure (Float.fmaExact a b c) :: others.map fun route => route a b c)
+
+/-- An `f16` operation done in `f64`: on the extended operands, rounded to `f16`. -/
+def Float.viaF64 (op : Float .f64 → Float .f64 → Float .f64 → Result (Float .f64))
+    (a b c : Float .f16) : Result (Float .f16) :=
+  Float.conv .f16 <$> op (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c)
+
+/-- A multiplication and an addition in place of a multiply-add (wasm32's `f16` `@mulAdd`). -/
+def Float.mulThenAdd {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
+  pure (Float.add (Float.mul a b) c)
 
 /-! ## aarch64: soft-float `f80` (`docs/floats.md` §Targets)
 

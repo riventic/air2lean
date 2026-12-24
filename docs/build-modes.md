@@ -132,7 +132,7 @@ host; under Rosetta the harness is linked with `-z norelro`, see [rosetta.md](ro
 `@mulAdd` through `f32` in one Debug function and through `f64` in another
 (`Dialect.f16MulAddPerFunction`, [floats.md](floats.md) §Targets,
 [upstream draft](upstream/llvm-aarch64-globalisel-f16-fma.md)). The Debug model is `.unspecified` where
-the two results differ (`Zig.Float.fmaF16Either`), and the ReleaseSafe model is the `f64` result.
+the two results differ (`Zig.Float.fmaRoutes` with both), and the ReleaseSafe model is the `f64` result.
 
 The list is checked from three sides:
 

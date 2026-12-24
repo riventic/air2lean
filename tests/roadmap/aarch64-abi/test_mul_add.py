@@ -10,7 +10,7 @@ Debug build of 0.17.1 on aarch64 without `fullfp16` it is the second or the thir
 (`debug_cases`; native rows: `tests/roadmap/mul-add-lowering/expected/f16.txt`). The other
 native rows are the `fma` and `cpu` rows of `expected/<zig>/<triple>-ReleaseSafe.txt`, which
 `Model.lean` checks against the same rule (`Dialect.f16MulAdd`); here the term that the translator
-emits is checked for every qualified target, recorded version, `fullfp16` setting and float mode,
+emits (each route of the build: docs/floats.md §Routes) is checked for every qualified target, recorded version, `fullfp16` setting and float mode,
 and an aarch64 profile without the float instructions (`fp_armv8`) is rejected. `--self-test`
 checks the expected table without a translator.
 """
@@ -47,6 +47,8 @@ TARGETS = {
 }
 AARCH64 = ("aarch64-linux", "aarch64-macos")
 A, B, C = "p0", "p1", "p2"
+# An `f16` done in `f32` in one function and in `f64` in another.
+PER_FUNCTION = f"Zig.Float.fmaRoutes Zig.Float.fmaChk [(Zig.Float.viaF64 Zig.Float.fmaChk)] {A} {B} {C}"
 
 
 def profile(target, version, backend=LLVM, features=None):
@@ -82,25 +84,40 @@ def rule(target, version, backend, features):
     return TARGETS[target][1]
 
 
+def helper_only(bits, target, version, backend):
+    """`Dialect.helperOnly .mulAdd`: every build calls compiler_rt's routine
+    (`tests/roadmap/float-routes/record.txt`)."""
+    if backend == SELF_HOSTED:
+        return True
+    return bits == 16 and version in {"s390x-linux": ("0.14.1", "0.15.2"),
+                                      "mips64-linux": ("0.14.1", "0.17.1"),
+                                      "wasm32-wasi": ("0.14.1", "0.15.2", "0.16.0")}.get(target, ())
+
+
+def routes(first, *others):
+    return f"Zig.Float.fmaRoutes {first} [{', '.join(others)}] {A} {B} {C}"
+
+
 def expected(bits, target, version, mode, backend=LLVM, features=None):
-    """The emitted term (`FCtx.mulAddExpr`)."""
+    """The emitted term (`FCtx.mulAddExpr`, `Dialect.mulAddRoutes?`)."""
     features = TARGETS[target][0]["features"] if features is None else features
+    aarch64 = target in AARCH64
     rt = "" if mode == "ieee" else "Rt017" if version == "0.17.1" else "Rt"
-    fused = f"pure (Zig.Float.fma{rt}Fused {A} {B} {C})"
-    reference = f"Zig.Float.fma{rt}Chk {A} {B} {C}"
-    a, b, c = (f"(Zig.Float.conv .f64 {x})" for x in (A, B, C))
-    wide = f"{a} {b} {c}"
-    kind = rule(target, version, backend, features) if bits == 16 else "f16"
-    if kind == "f16":
-        return fused if target in AARCH64 else reference
-    if kind == "f32":
-        return reference
+    kind = rule(target, version, backend, features) if bits == 16 else None
+    routine, exact = f"Zig.Float.fma{rt}Chk", "Zig.Float.fmaChk"
+    if kind == "f16" or aarch64 and bits != 16:
+        return f"pure (Zig.Float.fma{rt}Fused {A} {B} {C})"
+    if helper_only(bits, target, version, backend) or bits != 16 and not rt:
+        return f"{routine} {A} {B} {C}"
+    if bits != 16:
+        return routes(routine)
     if kind == "f64-mul-add":
-        return f"pure (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul {a} {b}) {c}))"
-    if target in AARCH64:
-        return f"pure (Zig.Float.conv .f16 (Zig.Float.fma{rt}Fused {wide}))"
-    routine = rt if kind == "f64-routine" else ""
-    return f"Zig.Float.conv .f16 <$> Zig.Float.fma{routine}Chk {wide}"
+        return routes("(Zig.Float.viaF64 Zig.Float.mulThenAdd)")
+    if kind != "f32":
+        routine, exact = f"(Zig.Float.viaF64 {routine})", f"(Zig.Float.viaF64 {exact})"
+    # The widened operation is compiler_rt's routine, or LLVM folds it.
+    calls = rt and not aarch64 and kind != "f64-instruction"
+    return routes(routine, exact) if calls else routes(exact)
 
 
 def instruction(bits, target, features):
@@ -193,7 +210,7 @@ def debug_cases():
                 for features in [own] + ([sorted(set(own) ^ {"fullfp16"})] if target in AARCH64 else []):
                     per_function = version == "0.17.1" and target in AARCH64 and "fullfp16" not in features
                     result.append((target, version, mode, features,
-                                   f"Zig.Float.fmaF16Either {A} {B} {C}" if per_function
+                                   PER_FUNCTION if per_function
                                    else expected(16, target, version, mode, features=features)))
     return result
 
@@ -268,26 +285,31 @@ class SelfTest(unittest.TestCase):
             self.assertEqual(rule(target, version, backend, features), want, (target, version))
 
     def test_terms(self):
-        wide = "(Zig.Float.conv .f64 p0) (Zig.Float.conv .f64 p1) (Zig.Float.conv .f64 p2)"
+        def several(first, *others):
+            return f"Zig.Float.fmaRoutes {first} [{', '.join(others)}] p0 p1 p2"
+
         for args, want in (
-                ((16, "aarch64-linux", "0.17.1", "ieee"),
-                 f"pure (Zig.Float.conv .f16 (Zig.Float.fmaFused {wide}))"),
-                ((16, "aarch64-linux", "0.17.1", "compiler-rt"),
-                 f"pure (Zig.Float.conv .f16 (Zig.Float.fmaRt017Fused {wide}))"),
-                ((16, "aarch64-linux", "0.16.0", "compiler-rt"), "Zig.Float.fmaRtChk p0 p1 p2"),
+                ((16, "aarch64-linux", "0.17.1", "ieee"), several("(Zig.Float.viaF64 Zig.Float.fmaChk)")),
+                ((16, "aarch64-linux", "0.17.1", "compiler-rt"), several("(Zig.Float.viaF64 Zig.Float.fmaChk)")),
+                ((16, "aarch64-linux", "0.16.0", "compiler-rt"), several("Zig.Float.fmaChk")),
                 ((16, "aarch64-macos", "0.17.1", "ieee"), "pure (Zig.Float.fmaFused p0 p1 p2)"),
                 ((32, "aarch64-linux", "0.16.0", "ieee"), "pure (Zig.Float.fmaFused p0 p1 p2)"),
                 ((16, "x86_64-linux", "0.17.1", "compiler-rt"),
-                 f"Zig.Float.conv .f16 <$> Zig.Float.fmaRt017Chk {wide}"),
-                ((16, "x86_64-linux", "0.17.1", "ieee"), f"Zig.Float.conv .f16 <$> Zig.Float.fmaChk {wide}"),
-                ((16, "s390x-linux", "0.17.1", "compiler-rt"),
-                 f"Zig.Float.conv .f16 <$> Zig.Float.fmaChk {wide}"),
+                 several("(Zig.Float.viaF64 Zig.Float.fmaRt017Chk)", "(Zig.Float.viaF64 Zig.Float.fmaChk)")),
+                ((16, "x86_64-linux", "0.16.0", "compiler-rt"),
+                 several("Zig.Float.fmaRtChk", "Zig.Float.fmaChk")),
+                ((16, "x86_64-linux", "0.16.0", "ieee"), several("Zig.Float.fmaChk")),
+                ((16, "x86_64-linux", "0.17.1", "compiler-rt", SELF_HOSTED), "Zig.Float.fmaRt017Chk p0 p1 p2"),
+                ((16, "s390x-linux", "0.17.1", "compiler-rt"), several("(Zig.Float.viaF64 Zig.Float.fmaChk)")),
+                ((16, "s390x-linux", "0.15.2", "compiler-rt"), "Zig.Float.fmaRtChk p0 p1 p2"),
                 ((16, "mips64-linux", "0.17.1", "compiler-rt"), "Zig.Float.fmaRt017Chk p0 p1 p2"),
-                ((64, "x86_64-linux", "0.17.1", "compiler-rt"), "Zig.Float.fmaRt017Chk p0 p1 p2")):
+                ((16, "wasm32-wasi", "0.17.1", "ieee"), several("(Zig.Float.viaF64 Zig.Float.mulThenAdd)")),
+                ((64, "x86_64-linux", "0.17.1", "ieee"), "Zig.Float.fmaChk p0 p1 p2"),
+                ((64, "x86_64-linux", "0.17.1", "compiler-rt"), several("Zig.Float.fmaRt017Chk"))):
             self.assertEqual(expected(*args), want, args)
 
     def test_debug_differs_only_where_the_native_rows_do(self):
-        either = [c for c in debug_cases() if "fmaF16Either" in c[4]]
+        either = [c for c in debug_cases() if c[4] == PER_FUNCTION]
         self.assertEqual({(c[0], c[1]) for c in either}, {(t, "0.17.1") for t in AARCH64})
         self.assertFalse(any("fullfp16" in c[3] for c in either))
         self.assertEqual(len(either), len(AARCH64) * len(MODES))

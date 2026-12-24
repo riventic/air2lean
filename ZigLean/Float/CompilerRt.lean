@@ -91,6 +91,20 @@ def Float.mulRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
 theorem Float.mulRt_eq_mul {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
     Float.mulRt a b = Float.mul a b := dite_eq_right h
 
+/-- `__multf3` with a NaN or an infinity is the IEEE product. -/
+theorem Float.mulRt_of_not_finite {a b : Float .f128} (h : a.isFinite = false) :
+    Float.mulRt a b = Float.mul a b := by
+  simp only [Float.mulRt, dite_true, mulF128]
+  unfold Float.isFinite at h
+  split <;> simp_all
+
+/-- `__multf3` with a zero operand and a finite one: the zero of the product's sign. -/
+theorem Float.mulRt_of_zero {a b : Float .f128} {sa sb : Bool} {ma mb : Nat} {ea eb : Int}
+    (ha : a.classify = .finite sa ma ea) (hb : b.classify = .finite sb mb eb) (h : ma = 0 ∨ mb = 0) :
+    Float.mulRt a b = Float.zero (sa != sb) := by
+  simp only [Float.mulRt, dite_true, mulF128, ha, hb]
+  rcases h with rfl | rfl <;> simp
+
 /-- `__fmodx` returns the original bits when the signless representations compare smaller.
 For canonical inputs its remaining integer remainder algorithm agrees with `Float.rem`. -/
 def Float.remRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
@@ -445,6 +459,45 @@ def Float.fmaRt {fmt : FloatFmt} (a b c : Float fmt) : Float fmt := fmaRtOf fals
 
 /-- `@mulAdd` in `compiler-rt` mode from Zig 0.17.1 (`fmaRtOf true`: 0.17.1's `fma.zig`). -/
 def Float.fmaRt017 {fmt : FloatFmt} (a b c : Float fmt) : Float fmt := fmaRtOf true a b c
+
+/-- `fmaq` with a zero addend: the multiplication helper, plus the zero for an operand that is zero,
+infinite or NaN (`Float.fmaRt_negZero` in `ZigLean/Float/RoutesLemmas.lean`). -/
+theorem Float.fmaRt_zero_addend (a b : Float .f128) (s : Bool)
+    (hz : (Float.conv .f128 (Float.zero s : Float .f128)) = Float.zero s) :
+    let x := Float.conv .f128 a
+    let y := Float.conv .f128 b
+    (Float.fmaRt a b (Float.zero s) = Float.mulRt x y ∨
+        ((∀ sx m e, x.classify = .finite sx m e → m = 0) ∨ ∀ sy m e, y.classify = .finite sy m e → m = 0) ∧
+        Float.fmaRt a b (Float.zero s) = Float.add (Float.mulRt x y) (Float.zero s)) ∧
+      Float.fmaRt017 a b (Float.zero s) = Float.fmaRt a b (Float.zero s) := by
+  have hf : (Float.zero s : Float .f128).isFinite = true := by cases s <;> decide
+  have h0 : (Float.zero s : Float .f128).isZero = true := by cases s <;> decide
+  intro x y
+  simp only [Float.fmaRt, Float.fmaRt017, fmaRtOf, reduceCtorEq, dite_false, dite_true, hz]
+  unfold fmaCore
+  rw [hf, h0]
+  refine ⟨?_, rfl⟩
+  split
+  · rename_i h
+    refine Or.inr ⟨?_, rfl⟩
+    simp only [Float.isFinite, Bool.or_eq_true, Bool.not_eq_true'] at h
+    rcases h with h | h
+    · exact Or.inl fun sx m e hx => by simp [x] at hx; simp [hx] at h
+    · exact Or.inr fun sx m e hx => by simp [y] at hx; simp [hx] at h
+  · split
+    · simp_all
+    · split
+      · rename_i h
+        refine Or.inr ⟨?_, rfl⟩
+        simp only [Bool.or_eq_true] at h
+        rcases h with h | h
+        · refine Or.inl fun sx m e hx => ?_
+          simp only [x] at hx
+          unfold Float.isZero at h; rw [hx] at h; split at h <;> simp_all
+        · refine Or.inr fun sx m e hx => ?_
+          simp only [y] at hx
+          unfold Float.isZero at h; rw [hx] at h; split at h <;> simp_all
+      · exact Or.inl rfl
 
 /-! ## `f128` division (`divtf3.zig`) -/
 

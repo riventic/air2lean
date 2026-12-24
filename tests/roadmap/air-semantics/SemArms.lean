@@ -1517,13 +1517,29 @@ def floatDivChecks : List Check := [
   bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
     [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
 
-/-- The dialect of Zig `v` translated with `--float-semantics compiler-rt`. -/
-def rtAt (v : ZigVersion) : Dialect := { Dialect.ofVersion v with floatSemantics := .compilerRt }
+/-- Zig `v` on x86_64-linux by the LLVM backend, or by `backend`. -/
+def x86At (v : ZigVersion) (backend : String := Target.llvmBackend) : Dialect :=
+  { Dialect.ofVersion v with arch := "x86_64", os := "linux", backend }
+
+/-- `x86At` with `--float-semantics compiler-rt`. -/
+def rtAt (v : ZigVersion) (backend : String := Target.llvmBackend) : Dialect :=
+  { x86At v backend with floatSemantics := .compilerRt }
+
+/-- `rtAt` by the self-hosted backend, which calls every helper itself. -/
+def rtSelf (v : ZigVersion) : Dialect := rtAt v "stage2_x86_64"
 
 def f128MinNormal := fv .f128 0x00010000000000000000000000000000
 def f128Two := fv .f128 0x40000000000000000000000000000000
 /-- An `f80` pseudo-denormal (exponent 0, integer bit set): the model's value `2⁻¹⁶³⁸²`. -/
 def f80Pseudo := fv .f80 0x00008000000000000000
+/-- The normal number with the same value: `__fmodx` compares the encodings and returns the dividend. -/
+def f80Smallest := fv .f80 0x00018000000000000000
+/-- `2⁻¹⁵` in `f80` and in `f128`. -/
+def f80Tiny := fv .f80 0x3FF08000000000000000
+def f128Tiny := fv .f128 0x3FF00000000000000000000000000000
+/-- `1 + 2⁻³²` and `2⁻²⁰⁰`. -/
+def f80X := fv .f80 0x3FFF8000000080000000
+def f80Z := fv .f80 0x3F378000000000000000
 /-- `(2 - 2⁻¹¹²)·2³⁰` and `(2 - 2⁻¹¹²)·2³¹` as `f128`. -/
 def f128X30 := fv .f128 0x401dffffffffffffffffffffffffffff
 def f128X31 := fv .f128 0x401effffffffffffffffffffffffffff
@@ -1551,18 +1567,72 @@ def floatRtChecks : List Check := [
   -- Before 0.16.0 `@floor` extends an `f80` to `f128`, which drops a pseudo-denormal's integer bit.
   good "float.floor.f80.pseudo" (withDialect (.ofVersion .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
     [fv .f80 0x80008000000000000000] (fv .f80 0xBFFF8000000000000000),
-  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtSelf .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
     [fv .f80 0x80008000000000000000] (fv .f80 0x80000000000000000000),
   -- compiler_rt's soft `f128` multiply (`mulf3`) and `fmaq` round `x²` of
   -- `x = (2 - 2⁻¹¹²)·2³⁰` one unit lower than IEEE (`tests/review/Floats.lean`).
   good "float.mul.f128" (bin tF128 tF128 (.arith .mul .checked)) [f128X30, f128X30]
     (fv .f128 0x403cfffffffffffffffffffffffffffe),
-  good "float.rt.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+  good "float.rt.mul.f128" (withDialect (rtAt .v0_16_0) (bin tF128 tF128 (.arith .mul .checked)))
     [f128X31, f128X31] (fv .f128 0x403efffffffffffffffffffffffffffd),
   good "float.muladd.f128" (withDialect (.ofVersion .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
     (fv .f128 0x403cfffffffffffffffffffffffffffe),
   good "float.rt.muladd.f128" (withDialect (rtAt .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
     (fv .f128 0x403cfffffffffffffffffffffffffffd)]
+
+/-- An operation that the build computes in several ways (`Dialect.severalRoutes`, docs/floats.md
+§Routes): no value where they differ, each beside the build with one route or operands on which
+they agree. -/
+def floatRouteChecks : List Check := [
+  -- `f128` `*` and `/`: LLVM lowers them on x86_64 from 0.17.1, on aarch64-linux at every version.
+  bad "float.routes.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] .unspecified,
+  good "float.routes.mul.f128.agree" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128Two, f128Two] (fv .f128 0x40010000000000000000000000000000),
+  bad "float.routes.div.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] .unspecified,
+  -- The quotients differ, and truncate to one value.
+  good "float.routes.div.trunc.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (fdiv .divTrunc tF128))
+    [f128MinNormal, f128Two] (fv .f128 0),
+  bad "float.routes.div.exact.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (fdiv .divExact tF128))
+    [f128MinNormal, f128Two] .unspecified,
+  -- A backend without a row: every operation has the routes.
+  bad "float.routes.unrecorded" (withDialect (rtAt .v0_16_0 "stage2_c") (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] .unspecified,
+  -- `f80` on x86_64: `@rem` and `@mod` of a pseudo-denormal, the legacy `@floor`, `@floatCast`.
+  bad "float.routes.rem.f80" (withDialect (rtAt .v0_16_0) (fdiv .rem tF80)) [f80Pseudo, f80Smallest] .unspecified,
+  bad "float.routes.mod.f80" (withDialect (rtAt .v0_16_0) (fdiv .mod tF80)) [f80Pseudo, f80Smallest] .unspecified,
+  good "float.routes.rem.f80.self" (withDialect (rtSelf .v0_16_0) (fdiv .rem tF80)) [f80Pseudo, f80Smallest] f80Pseudo,
+  bad "float.routes.floor.f80" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] .unspecified,
+  bad "float.routes.ceil.f80" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .ceil)))
+    [f80Pseudo] .unspecified,
+  bad "float.routes.conv.f80" (withDialect (rtAt .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] .unspecified,
+  good "float.routes.conv.f80.self" (withDialect (rtSelf .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] (fv .f16 0),
+  good "float.routes.conv.f80.ieee" (withDialect (x86At .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] (fv .f16 0x200),
+  -- 0.17.1 merges the conversions of an `f80` to `f128` and on to `f16`.
+  bad "float.routes.conv.f128" (withDialect (rtAt .v0_17_1) (un tF128 tF16 .floatConv)) [f128Tiny] .unspecified,
+  good "float.routes.conv.f128.016" (withDialect (rtAt .v0_16_0) (un tF128 tF16 .floatConv)) [f128Tiny] (fv .f16 0x200),
+  -- `@sqrt` before 0.16.0 through `f64`: a legacy profile's build may round correctly.
+  bad "float.routes.sqrt.f128" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt)) [f128Two] .unspecified,
+  -- `@mulAdd`: the helper's NaN for a far larger addend, which Debug's `x * 1 + c` does not give.
+  bad "float.routes.muladd.f64" (withDialect (rtAt .v0_16_0) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] .unspecified,
+  good "float.routes.muladd.f64.self" (withDialect (rtSelf .v0_16_0) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] dNaN,
+  good "float.routes.muladd.f64.017" (withDialect (rtAt .v0_17_1) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] (d 0x7FE0000000000000),
+  -- `f80` rounds through `f128` in `ieee` mode too: `(1 + 2⁻³²)² + 2⁻²⁰⁰`.
+  bad "float.routes.muladd.f80" (withDialect (x86At .v0_17_1) (mulAdd tF80)) [f80X, f80X, f80Z] .unspecified,
+  good "float.routes.muladd.f80.self" (withDialect (x86At .v0_17_1 "stage2_x86_64") (mulAdd tF80)) [f80X, f80X, f80Z]
+    (fv .f80 0x3FFF8000000100000000),
+  -- `f16` through `f32` up to 0.16.0; the self-hosted backend's `__fmah` alone has that value.
+  bad "float.routes.muladd.f16" (withDialect (x86At .v0_16_0) (mulAdd tF16))
+    [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] .unspecified,
+  -- wasm32's `f64` multiplication and addition.
+  good "float.routes.muladd.f16.mul.add" (withDialect
+      { Dialect.ofVersion .v0_17_1 with arch := "wasm32", os := "wasi", backend := Target.llvmBackend }
+      (mulAdd tF16)) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687)]
 
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
@@ -1585,7 +1655,7 @@ def floatChecks : List Check := [
     (d 0x3C30000000000000),
   -- `f16`: through `f64` from Zig 0.17.1 (the legacy profile: x86_64's routine), through `f32` before.
   good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
-  good "float.muladd.f16.f32" (withDialect (.ofVersion .v0_16_0) (mulAdd tF16))
+  good "float.muladd.f16.f32" (withDialect (x86At .v0_16_0 "stage2_x86_64") (mulAdd tF16))
     [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
   -- An aarch64 Debug build of 0.17.1 takes either route: no value where they differ.
   bad "float.muladd.f16.either" (withDialect aarch64Debug (mulAdd tF16))
@@ -1601,7 +1671,7 @@ def floatChecks : List Check := [
   -- `f128` `@sqrt(2)`: correctly rounded from Zig 0.16.0, through `f64` before.
   good "float.sqrt.f128" (un tF128 tF128 .sqrt) [fv .f128 0x40000000000000000000000000000000]
     (fv .f128 0x3fff6a09e667f3bcc908b2fb1366ea95),
-  good "float.sqrt.f128.legacy" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt))
+  good "float.sqrt.f128.legacy" (withDialect (x86At .v0_15_2) (un tF128 tF128 .sqrt))
     [fv .f128 0x40000000000000000000000000000000] (fv .f128 0x3fff6a09e667f3bcd000000000000000),
   good "float.floor" (un tF64 tF64 (.floatRound .floor)) [dHalf3] d1,
   good "float.ceil" (un tF64 tF64 (.floatRound .ceil)) [dHalf3] d2,
@@ -1653,7 +1723,7 @@ def floatChecks : List Check := [
   good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
     [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
   stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
-  floatDivChecks ++ floatRtChecks ++
+  floatDivChecks ++ floatRtChecks ++ floatRouteChecks ++
   fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
   fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
   fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
