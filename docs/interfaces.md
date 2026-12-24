@@ -255,8 +255,8 @@ protocol's memory has the persistent knowledge of the slots (`Mem.Knows`, from a
 walk covers both readings of `Io`. `IoSemCode` and `IoRwLockCode` call no futex themselves and take
 only the `Io` type. `tests/roadmap/io-open` proves it over std's own code (0.16.0 and 0.17.1):
 `Io.Mutex` locks and unlocks for every such `Io` (`lock_spec`, `unlock_spec`), and the cancelable
-wait has its rule (`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns another error than
-`Canceled` (`wrong_error_no_slot`) meet no contract.
+wait has its rule (`park_spec`). A wake that wakes nobody (`lost_no_slots`) and a wait that returns
+another error than `Canceled` (`wrong_error_no_slot`) meet no contract.
 
 **The environment of a lock-family contract.** The code of an implementation may read memory that
 no part of its caller owns, such as a vtable. `MutexImpl`, `CondImpl`, `EventImpl`, `SemImpl`,

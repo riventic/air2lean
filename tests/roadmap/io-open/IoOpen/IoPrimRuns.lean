@@ -8,7 +8,7 @@ One run per primitive that the kernel computes, over the futex functions behind 
 primitive, then main wakes it with the primitive's other operation and joins it. So:
 
 * `event_completes`, `cond_completes`, `sem_completes`, `rwlock_completes`: std's code wakes the
-  sleeper. `mutations.py` breaks the waking operation of each primitive, and its run fails.
+  sleeper. `mutations.py` breaks the waking operation of each primitive, and its run then deadlocks.
 * `lost_deadlocks`: over a futex wake that wakes nobody (`lostExt`) every run deadlocks. No
   implementation of the futex contract has that wake (`IoFutexCx.lost_no_slots`).
 * `no_vtable_illegal`: without the vtable in memory every run is illegal. The contracts'

@@ -9,11 +9,11 @@ import ZigLean.Sep.Sync.RwLockImpl
 uses them: only the names differ (each program's `Gen` defines its own exits and locals) and the
 outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`.
 `IoRwLockCode Tgt ι` is that code (`ι` the type of the program's `Io` values) passed as
-parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's `Gen` with their unfolding
-equations over the code's normal form (`bind_assoc`, `pure_bind`), the generated matches on the
-code's own exits as continuations of which the proof uses only their values at the exits it takes,
-the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code calls. The blocking
-entry points (`lock`, `lockShared`, `unlockShared`) take a Plain caller part, which the outer
+parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's
+`Gen` with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`), the
+generated matches on the code's own exits as continuations of which the proof uses only their values
+at the exits it takes, the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code
+calls. The blocking entry points (`lock`, `lockShared`, `unlockShared`) take a Plain caller part, which the outer
 mutex's `lock` (`MutexImpl.lock_wp`), the semaphore's wait (`FRw.wp_waitW`, by
 `SemImpl.wait_plain_*`) and its post (`SemImpl.post_wp`) admit and keep.
 

@@ -7,10 +7,10 @@ import ZigLean.Sep.Fsym.AutoWP
 `Io.Semaphore`'s `waitUncancelable` and `post` (Zig 0.16.0 and 0.17.1; 0.17.1's `waitTimeout` is
 not covered) are the same code in every program that uses them, up to names. `IoSemCode Tgt ι` is
 that code (`ι` the type of the program's `Io` values) passed as parameters, as `IoMutexCode` and
-`IoCondCode` are for `Io.Mutex` and `Io.Condition`: a program's functions with their unfolding equations over the code's normal form
-(`bind_assoc`, `pure_bind`, `ite_bind`), the generated matches on the code's own exits as
-continuations of which the proof uses only their values at the exits it takes, and the mutex and
-the condition the code calls as contract fields (`MutexImpl`, `CondImpl`; the mutex's lock and the
+`IoCondCode` are for `Io.Mutex` and `Io.Condition`: a program's functions with their unfolding
+equations over the code's normal form (`bind_assoc`, `pure_bind`, `ite_bind`), the generated matches
+on the code's own exits as continuations of which the proof uses only their values at the exits it
+takes, and the mutex and the condition the code calls as contract fields (`MutexImpl`, `CondImpl`; the mutex's lock and the
 condition's wait admit and keep a Plain caller part, `MutexImpl.lock_plain_pre`,
 `CondImpl.wait_plain_pre`).
 
