@@ -3793,126 +3793,140 @@
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#enum-cast-any-handler-or-condition": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#enum-cast-check-anywhere-later": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#enum-cast-check-of-any-cast": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#enum-from-int-expansion-any-backend": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#enum-from-int-expansion-unchecked": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#float-mod-any-backend": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#mul-sat-0141-any-width": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#narrow-union-field-any-backend": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#packed-struct-padding-any-backend": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-admitted-any-target": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "3bfe3435063000b72f414e3cdf26394045a6f8687a51cd0f5c5e47f3ab59f61f"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
+    },
+    "tests/roadmap/build-modes/mutations.py#stage2-error-width-narrow-accepted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/build-modes/stage2_rules.py"
+      },
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
+    },
+    "tests/roadmap/build-modes/mutations.py#stage2-error-width-wide-accepted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/build-modes/stage2_rules.py"
+      },
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-mod-emitted-as-llvm": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-mod-sign-test-as-negative": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/FloatMod.lean"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-mod-zero-remainder-added": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/FloatMod.lean"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-padded-atomic-load-accepted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-padded-union-accepted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#stage2-shl-sat-accepted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/build-modes/mutations.py#wide-mul-0141-admitted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/build-modes/stage2_rules.py"
       },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
+      "block_sha256": "b4aa68e5f310a020fe5de5907b21bb092f025453baf229a1fe3a707f1ee551d9"
     },
     "tests/roadmap/byte-permutation/mutations.py#byte_index_off_by_one": {
       "killed_by": {
