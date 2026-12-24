@@ -23,7 +23,7 @@ an open interface, proved against the slot's library contract.
   enumerated errors, and a handle that is open or closed. For every `Io` whose slots meet them, the
   spec proves std's `Io.operate` at a write of any header and slices (`operate_write_spec`), std's
   `File.close` (`close_spec`), and the client `offer`, one write and then `close` on every path
-  (`offer_spec`). `Halted`, whose operations are all canceled, meets both contracts
+  (`offer_spec`). `Halted`, whose operations are all canceled, meets the write and close contracts
   (`haltedOperate_write`, `haltedClose`, `offerHalted_spec`). `closeOne` closes one file only and
   meets no close contract (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail:
   one claims that a write accepts every byte, one closes a closed handle.
