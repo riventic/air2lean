@@ -203,9 +203,9 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
 - `fileClose_slot` (`ThrFile/EnvThr17.lean`, and its instances `EnvThr16`, `EnvThrA64v16`,
   `EnvThrA64v17`): the translated slot `fileClose` of `Io.Threaded` meets the contract of the slot
   (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
-  files, in every thread and for every host that meets ENV-01: it closes each file once, and each
-  keeps the log it had. A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
-  `ZigLean/Sep/Os/EnvFiles.lean`). `closeFile_spec`: std's `File.close` through the vtable entry.
+  files, in every thread and for every host that meets ENV-01: it closes every file, and each
+  keeps the log it had (`ClosedWith`). A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
+  `ZigLean/Sep/Os/EnvFiles.lean`). `closeFile_spec`: std's `File.close` through the vtable entry (partial: its stack push, STK-01).
 - `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
   0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
   ([futures.md](futures.md)).

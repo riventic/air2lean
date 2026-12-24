@@ -10,10 +10,12 @@ meets ENV-01's contract and from the ENV-03 model of `os.linux.close` only:
 
 * `fileClose_slot`: the slot meets the contract that a client of any `Io` relies on
   (`fileClosePre`, `fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), in every thread and for any
-  number of files. Each file is closed once and keeps the log it had; the slice is unchanged. The
-  files are tokens over the host (`ZigLean/Sep/Os/EnvFiles.lean`), and `Shared` is what the calls
+  number of files. Every file is closed: the host's log has its close, and up to there the log the
+  file had (`ClosedWith`); a repeated close would be `.illegal`. The slice is unchanged. The files are
+  tokens over the host (`ZigLean/Sep/Os/EnvFiles.lean`), and `Shared` is what the calls
   share.
-* `closeFile_spec`: `File.close` over an `Io` whose vtable holds the slot.
+* `closeFile_spec`: `File.close` over an `Io` whose vtable holds the slot. This triple is partial: the
+  generated code pushes a stack block, which can exhaust the address space (STK-01).
 
 std's function has no cancelation point, so nothing here is about `Syscall.start`. It ignores what
 `close` returns (`closeFd`: `EBADF` and unknown codes reach `recoverableOsBugDetected`, which does
