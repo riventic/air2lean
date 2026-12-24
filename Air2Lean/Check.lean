@@ -78,9 +78,9 @@ partial def hasErrorStorage (types : Array Ty) (id : TyId) (seen : Array TyId :=
 
 /-- A pointer of type `ty` whose pointee is no typed data storage, so a capability walk does not
 follow it. A function pointer stored as data is a code address (`Emit.lean`'s 1-byte function
-block, L11). A pointer to an opaque type (`*anyopaque`, a declared `opaque {}`; not one std
-declares: `opaqueTy`) cannot be loaded through: a typed view of its pointee exists only after a
-pointer cast recovers one, and that cast is checked on its own (`CheckCtx.bitcast`). -/
+block, L11). A pointer to an opaque type (`*anyopaque`, a declared `opaque {}`: `opaqueTy`)
+cannot be loaded through: a typed view of its pointee exists only after a pointer cast recovers
+one, and that cast is checked on its own (`CheckCtx.bitcast`). -/
 private def untypedPointee (types : Array Ty) (ty : Ty) : Bool :=
   match ty with
   | .ptr _ _ c => (types[c]?.map isFnTy).getD false || opaqueTy types c
@@ -112,8 +112,8 @@ private def castReach (types : Array Ty) (id : TyId) (stop hit : Ty → Bool) : 
 reached from type `id` through values and typed pointers (`untypedPointee` edges are not
 followed). It is reachability, so sharing and cycles (a list node's `?*Node`) add nothing
 (`docs/architecture-audit/error-storage-cycles.md`). `none`: a reachable type is unknown,
-unresolved (`.other`, an open `anyerror`, an opaque type by value or one std declares), or the
-graph has more than 1024 types. -/
+unresolved (`.other`, an open `anyerror`, an opaque type by value), or the graph has more than
+1024 types. -/
 private def castErrorCapability (types : Array Ty) (id : TyId) : Option Bool :=
   castReach types id
     (fun | .opaque .. | .other _ | .errorSet none => true | _ => false)
@@ -161,19 +161,13 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
   | .other name =>
     throw s!"{fnName}: near line {line}: type '{name}' is outside the subset (otherwise \
       unsupported)"
-  -- An opaque type of the standard library, in any use (also behind a single-item pointer:
-  -- `opaqueTy` is false for it). The hand-written std models keep their own records behind such
-  -- handles (`Io.Future`'s `any_future: ?*Io.AnyFuture`), so a pointer to one has no native
-  -- meaning in the model; no list of names decides this, the declaring module does.
-  | .opaque name true =>
-    throw s!"{fnName}: near line {line}: opaque type '{name}' is declared in the standard \
-      library: a pointer to it can be a handle of a hand-written std model, whose bytes are not \
-      the native ones, so it is outside the subset (only `anyopaque` and an opaque type declared \
-      outside std are admitted behind a single-item pointer; docs/std-models.md §Opaque std \
-      handles)"
   -- Reached only where the opaque type is used other than as the pointee of a single-item
   -- pointer (the `.ptr` arm does not recur into it): Zig gives it no size, alignment or values.
-  | .opaque name false =>
+  -- The declaring module does not matter: the record that a hand-written std model keeps behind
+  -- such a pointer (`Io.Future`'s `any_future: ?*Io.AnyFuture`, `Thread`'s `pthread_t`) is held as
+  -- model handle bytes, which every pointer load reads as `.unspecified` (docs/std-models.md
+  -- §Opaque std handles).
+  | .opaque name =>
     throw s!"{fnName}: near line {line}: opaque type '{name}' has no size, alignment or values: \
       only a single-item pointer to it is a value (a by-value use, and a many-item, slice or C \
       pointer to it, are outside the subset)"
@@ -2431,13 +2425,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- natively). `.unspecified` is no native stop (`Error.nativeStops`), so no proof drops it:
       -- a recovery as another type is a conservative over-approximation where native code reads
       -- the error's number (`docs/architecture-audit/2026-12-17-error-storage-cast-rules.md`).
-      -- Between two opaque pointees nothing is erased or recovered. An opaque type that std
-      -- declares (`Io.AnyFuture`) is a model handle, not program storage: neither side of a
-      -- round trip (`opaqueTy` excludes it; as a source it is rejected here too).
-      let pointeeIs (p : Array Ty → TyId → Bool) (t : TyId) : Bool :=
-        ((ptrOrOptChild cx.types t).map (p cx.types)).getD false
-      let fromOpaque := pointeeIs opaqueTy aty && !pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy ty
-      let toOpaque := pointeeIs opaqueTy ty && !pointeeIs stdOpaqueTy aty
+      -- Between two opaque pointees nothing is erased or recovered.
+      let opaquePointee (t : TyId) : Bool :=
+        ((ptrOrOptChild cx.types t).map (opaqueTy cx.types)).getD false
+      let fromOpaque := opaquePointee aty && !opaquePointee ty
+      let toOpaque := opaquePointee ty
       match ptrOrOptChild cx.types aty, ptrOrOptChild cx.types ty with
       | some source, some target =>
         unless qualifierOnly || optionalWrapOnly || fromOpaque || toOpaque do

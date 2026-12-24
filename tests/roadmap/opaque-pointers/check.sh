@@ -118,20 +118,6 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     done
   done
 done
-# An opaque type of the standard library (std_handles.zig; `Io` is 0.16.0 and later): the handle
-# of the hand-modelled `Io.Future` and the type alone, in both allocator models.
-for version in 0.17.1 0.16.0; do
-  for name in peek pending isNull; do
-    mkdir -p "$work/std-$version-$name"
-    cp "$here/air-std/$version/std_handles.$name.json" "$here/air-std/$version/std_handles.square.json" \
-      "$work/std-$version-$name/"
-    for model in std translated; do
-      rejected "$version: std handle $name ($model)" \
-        "opaque type 'Io.AnyFuture' is declared in the standard library" "$work/std-$version-$name" \
-        --profile abi64-le-v1 --allocator-model "$model"
-    done
-  done
-done
 # Fields of a std model handle (handle_fields.zig, io_fields.zig): a field of the handle's value
 # has no translation (the emitted projection or record would not type in Lean), so it is a
 # checker diagnostic; the fields' addresses in memory and the other functions translate, and
@@ -190,6 +176,33 @@ runs() { # runs OUT NAMESPACE PREFIX TAIL-FILE... -- TRANSLATOR-ARGS...: transla
   cat "$here/RunnerHandles.lean" "${tails[@]}" >> "$out"
   "${lean_cmd[@]}" --run "$out"
 }
+# An opaque type that std declares, behind which a hand model keeps its record (std_handles.zig;
+# `Io` is 0.16.0 and later).
+for version in 0.17.1 0.16.0; do
+  for model in std translated; do
+    runs "$work/Std-$version-$model.lean" StdHandles std_handles. "$here/RunnerStd.lean" -- \
+      "$here/air-std/$version" --allocator-model "$model"
+  done
+done
+# The opaque types of C handles that std declares (c_handles.zig), per target. `self` calls
+# libc's `pthread_self`, which needs a binding.
+c_functions=(sameFile dirOr put get hasLog address erase recover handleOf)
+for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  for target in linux macos; do
+    from=$here/air-c-$target/$version
+    pick "$work/c-$target-$version" "$from" c_handles "${c_functions[@]}"
+    pick "$work/c-self-$target-$version" "$from" c_handles self
+    for model in std translated; do
+      "$translator" "$work/c-$target-$version" -o "$work/C-$target-$version-$model.lean" \
+        --namespace CHandles --prefix c_handles. --profile abi64-le-v1 --allocator-model "$model"
+      cat "$here/RunnerC.lean" >> "$work/C-$target-$version-$model.lean"
+      "${lean_cmd[@]}" --run "$work/C-$target-$version-$model.lean"
+      rejected "$version: an unbound pthread_self ($target, $model)" \
+        "extern function 'pthread_self'" "$work/c-self-$target-$version" \
+        --profile abi64-le-v1 --allocator-model "$model"
+    done
+  done
+done
 group_common=(hasToken tokenInt stateWord castWords asBytes viaInt sibling siblingInt control
   controlNested controlPass controlGlobal task run)
 for version in 0.17.1 0.16.0; do
@@ -217,4 +230,4 @@ for version in 0.17.1 0.16.0; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 10 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0, the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 10 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0 (both allocator models: 2 unreadable rows and 2 values per version), the C handles of std (4 versions, Linux and macOS, both allocator models: 5 value rows, 2 unreadable and 1 rejection each), the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
