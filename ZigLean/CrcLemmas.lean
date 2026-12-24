@@ -54,8 +54,7 @@ theorem crc32_succ {n : Nat} (poly acc : BitVec 32) (d : BitVec (n + 1)) :
   have hm : ((acc.reverse.setWidth (n + 1 + 32) <<< (n + 1)) ^^^
       (d.reverse.setWidth (n + 1 + 32) <<< 32)).msb = (acc.getLsbD 0 ^^ d.getLsbD 0) := by
     rw [BitVec.msb_eq_getLsbD_last, dividend_bit]
-    have h1 : n + 1 + 31 - (n + 1 + 32 - 1) = 0 := by omega
-    simp [h1]
+    simp
   rw [hm]
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
@@ -204,8 +203,8 @@ theorem crc32_eq_shift {n : Nat} (hn : n ≤ 32) (poly acc : BitVec 32) (d : Bit
       apply BitVec.eq_of_getLsbD_eq
       intro i hi
       have h0 : (((d >>> 1).setWidth n).setWidth 32 <<< 1).getLsbD 0 = false := by simp
-      simp only [step, h0, Bool.false_eq_true, ite_false, BitVec.xor_zero, BitVec.getLsbD_ushiftRight,
-        BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth]
+      simp only [step, h0, Bool.false_eq_true, ite_false, BitVec.getLsbD_ushiftRight,
+        BitVec.getLsbD_setWidth]
       by_cases h : i < n
       · simp [h, hi, show 1 + i < 32 by omega]
       · simp [h]

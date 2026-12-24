@@ -1614,6 +1614,10 @@ class RepositoryTests(unittest.TestCase):
         # ASM-07 is stated per architecture, and no theorem relies on both halves.
         limbs = self.premises_of("tests/roadmap/asm-a64/Limbs/Proofs.lean", "Limbs.add256_spec")
         self.assertIn("ASM-07/aarch64", limbs)
+        # Of the CRC client only the accelerated side runs asm blocks; std's table code runs none.
+        crc = "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+        self.assertIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cHard_spec"))
+        self.assertNotIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cSoft_spec"))
         for entry in self.entries.values():
             self.assertLessEqual(len([p for p in entry["premises"] if p.startswith("ASM-07")]), 1, entry)
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)

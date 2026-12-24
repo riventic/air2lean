@@ -236,7 +236,9 @@ moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSign
 `(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
 applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
-they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+they are about). A load of `n` items as one `[n]T` (`buf[k..][0..n].*`, the read of
+`std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole (`arr_loadVecAt`,
+`Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 ### Atomic words
 
