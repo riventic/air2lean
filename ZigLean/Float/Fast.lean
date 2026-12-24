@@ -362,9 +362,9 @@ theorem Fits.mul {a b : FExpr fmt} (h : (FExpr.mul a b).Fits) : a.Fits ∧ b.Fit
 /-! ## Evaluations -/
 
 /-- `r` is a result of evaluating `e` with IEEE operations, with at most `n` roundings on the way of
-a leaf into `r`. A product that feeds a sum may be fused into it (LLVM's `contract`), with either
-fused operation of the targets (`Float.fma`, `Float.fmaFused`). It counts as the two operations it
-replaces: `f16` and `f80` have targets that round it twice. `same` makes the sign of every zero free
+a leaf into `r`. A product that feeds a sum may be fused into it (LLVM's `contract`), rounded through the
+wider format (`Float.fma` on `f16` and `f80`) or once (`Float.fmaExact`). It counts as the two operations
+it replaces, which covers both. `same` makes the sign of every zero free
 (`nsz`); it also covers an operation that changes no value (`x + 0`, `x·1`). -/
 inductive Evaluates : FExpr fmt → Nat → Float fmt → Prop where
   | leaf (x : Float fmt) : Evaluates (leaf x) 0 x
@@ -376,8 +376,8 @@ inductive Evaluates : FExpr fmt → Nat → Float fmt → Prop where
   | neg {a n x} : Evaluates a n x → Evaluates (neg a) n x.neg
   | fma {a b c n m k x y z} : Evaluates a n x → Evaluates b m y → Evaluates c k z →
       Evaluates (.add (.mul a b) c) (Max.max (n + m) k + 2) (x.fma y z)
-  | fmaFused {a b c n m k x y z} : Evaluates a n x → Evaluates b m y → Evaluates c k z →
-      Evaluates (.add (.mul a b) c) (Max.max (n + m) k + 2) (x.fmaFused y z)
+  | fmaExact {a b c n m k x y z} : Evaluates a n x → Evaluates b m y → Evaluates c k z →
+      Evaluates (.add (.mul a b) c) (Max.max (n + m) k + 2) (x.fmaExact y z)
   | same {e n r r'} : Evaluates e n r → r'.toRat? = r.toRat? → Evaluates e n r'
 
 /-- No path of an evaluation has more roundings than the expression has operations. -/
@@ -387,7 +387,7 @@ theorem Evaluates.count_le {e : FExpr fmt} {n : Nat} {r : Float fmt} (h : Evalua
   | leaf => exact Nat.le_refl _
   | neg _ ih | same _ _ ih => exact ih
   | add _ _ ih1 ih2 | sub _ _ ih1 ih2 | mul _ _ ih1 ih2 => simp only [size]; omega
-  | fma _ _ _ ih1 ih2 ih3 | fmaFused _ _ _ ih1 ih2 ih3 => simp only [size]; omega
+  | fma _ _ _ ih1 ih2 ih3 | fmaExact _ _ _ ih1 ih2 ih3 => simp only [size]; omega
 
 /-- Adding a zero leaves an evaluation as it is: the start value of a vectorized reduction's
 other lanes. -/
@@ -433,19 +433,19 @@ private theorem round_step {r : Float fmt} {q v S T X : Rat} {n : Nat}
   have h4 := Rat.mul_le_mul_of_nonneg_left hX (show 0 ≤ 1 + fmt.unitRoundoff by grind)
   exact ⟨w, hw, by grind, by grind⟩
 
-/-- `Float.fmaFused` on `f16` rounds the exact value once. -/
-private theorem fmaFused_error_f16 {x y z : Float .f16} {a b c A : Rat} (hx : x.toRat? = some a)
+/-- `Float.fmaExact` rounds the exact value once. -/
+private theorem fmaExact_error {x y z : Float fmt} {a b c A : Rat} (hx : x.toRat? = some a)
     (hy : y.toRat? = some b) (hz : z.toRat? = some c) (hlo : -A ≤ a * b + c) (hhi : a * b + c ≤ A)
-    (hov : A < FloatFmt.f16.overflowBound) :
-    ∃ r, (x.fmaFused y z).toRat? = some r ∧
-      r - (a * b + c) ≤ FloatFmt.f16.unitRoundoff * A + FloatFmt.f16.underflowError ∧
-      (a * b + c) - r ≤ FloatFmt.f16.unitRoundoff * A + FloatFmt.f16.underflowError := by
+    (hov : A < fmt.overflowBound) :
+    ∃ r, (x.fmaExact y z).toRat? = some r ∧
+      r - (a * b + c) ≤ fmt.unitRoundoff * A + fmt.underflowError ∧
+      (a * b + c) - r ≤ fmt.unitRoundoff * A + fmt.underflowError := by
   obtain ⟨sa, ma, ea, hxc, rfl⟩ := exists_finite_of_toRat? hx
   obtain ⟨sb, mb, eb, hyc, rfl⟩ := exists_finite_of_toRat? hy
   obtain ⟨sc, mc, ec, hzc, rfl⟩ := exists_finite_of_toRat? hz
-  unfold Float.fmaFused
+  unfold Float.fmaExact
   rw [hxc, hyc, hzc]
-  exact roundRat_error .f16 (fun hq => by simp only [hq, ↓reduceIte]) hlo hhi hov
+  exact roundRat_error fmt (fun hq => by simp only [hq, ↓reduceIte]) hlo hhi hov
 
 /-- One rounding stays below two. -/
 private theorem two_steps {r : Float fmt} {q v S T X : Rat} {n : Nat}
@@ -519,7 +519,7 @@ private theorem fma_step {x y z : Float fmt} {a b c v S T X : Rat} {n : Nat}
     (hx : x.toRat? = some a) (hy : y.toRat? = some b) (hz : z.toRat? = some c)
     (hq : a * b + c - v ≤ X - S ∧ v - (a * b + c) ≤ X - S) (hv : -S ≤ v ∧ v ≤ S)
     (hX : X ≤ grow fmt.unitRoundoff fmt.underflowError n S T) (hS : 0 ≤ S) (hST : S ≤ T) (hT : 1 ≤ T)
-    (hov : NoOverflow fmt (n + 2) T) (r : Float fmt) (hr : r = x.fma y z ∨ r = x.fmaFused y z) :
+    (hov : NoOverflow fmt (n + 2) T) (r : Float fmt) (hr : r = x.fma y z ∨ r = x.fmaExact y z) :
     ∃ w, r.toRat? = some w ∧
       w - v ≤ grow fmt.unitRoundoff fmt.underflowError (n + 2) S T - S ∧
       v - w ≤ grow fmt.unitRoundoff fmt.underflowError (n + 2) S T - S := by
@@ -543,10 +543,8 @@ private theorem fma_step {x y z : Float fmt} {a b c v S T X : Rat} {n : Nat}
       w - (a * b + c) ≤ fmt.unitRoundoff * X + fmt.underflowError ∧
       (a * b + c) - w ≤ fmt.unitRoundoff * X + fmt.underflowError) → _ :=
     fun h => two_steps h hq hX hS hT
-  have hfma : ∃ w, (x.fma y z).toRat? = some w ∧
-      w - v ≤ grow fmt.unitRoundoff fmt.underflowError (n + 2) S T - S ∧
-      v - w ≤ grow fmt.unitRoundoff fmt.underflowError (n + 2) S T - S := by
-    by_cases h16 : fmt = .f16
+  rcases hr with rfl | rfl
+  · by_cases h16 : fmt = .f16
     · subst h16
       have h1 : FloatFmt.f32.unitRoundoff ≤ FloatFmt.f16.unitRoundoff := by decide +kernel
       have h2 : FloatFmt.f32.underflowError ≤ FloatFmt.f16.underflowError := by decide +kernel
@@ -561,14 +559,7 @@ private theorem fma_step {x y z : Float fmt} {a b c v S T X : Rat} {n : Nat}
       exact two_steps_wide h1 h2 hX0 (fma_error_f80 hx hy hz (by grind) (by grind) (by grind)
         (wide .f128 h1 h2)) hq hX hT
     · exact one (fma_error h16 h80 hx hy hz (by grind) (by grind) hov1)
-  rcases hr with rfl | rfl
-  · exact hfma
-  · by_cases h16 : fmt = .f16
-    · subst h16
-      exact one (fmaFused_error_f16 hx hy hz (by grind) (by grind) hov1)
-    · have : x.fmaFused y z = x.fma y z := by cases fmt <;> first | rfl | exact absurd rfl h16
-      rw [this]
-      exact hfma
+  · exact one (fmaExact_error hx hy hz (by grind) (by grind) hov1)
 
 /-- **Every evaluation stays within the envelope of its own rounding count.** -/
 theorem Evaluates.error {e : FExpr fmt} {n : Nat} {r : Float fmt} (h : Evaluates e n r)
@@ -621,7 +612,7 @@ theorem Evaluates.error {e : FExpr fmt} {n : Nat} {r : Float fmt} (h : Evaluates
     have h4 := (FExpr.mul a b).abs1_bounds
     exact round_step (mul_error hqa hqb h1.1 h1.2
       (hov.lt (by omega) (by omega) (FExpr.mul a b).abs_nonneg h4.1 h3)) h2 h3 h4.2
-  | @fma a b c n m k x y z _ _ _ iha ihb ihc | @fmaFused a b c n m k x y z _ _ _ iha ihb ihc =>
+  | @fma a b c n m k x y z _ _ _ iha ihb ihc | @fmaExact a b c n m k x y z _ _ _ iha ihb ihc =>
     simp only [finite, Bool.and_eq_true] at hf
     have h4 := (FExpr.mul a b).abs1_bounds
     have h0 := (FExpr.mul a b).abs_nonneg

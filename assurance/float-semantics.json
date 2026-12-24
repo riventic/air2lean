@@ -8774,7 +8774,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Fast::Zig.FExpr.fmaFused_error_f16": {
+    "ZigLean.Float.Fast::Zig.FExpr.fmaExact_error": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
