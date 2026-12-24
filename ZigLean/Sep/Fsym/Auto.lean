@@ -3648,9 +3648,11 @@ type's alignment. `structLayoutOf?` builds it and proves its `get` and `of_piece
 of the decoding (`result_bind_eq_pure`, `result_bind_of_pure`), as `encFieldDirect` does.
 `lawfulEncOf?` proves a struct's `LawfulEnc` from its layout (`StructLayout.lawfulEnc`) when its
 encoding writes each field's encoding at the field's offset (`encParts?`, `fields_extract_sz`)
-and each field's type is lawful (an instance, or a struct again). Any other type (a packed
-struct, a union, a storage-wrapped field, a field of size zero) gets none, and the rules that
-need it do not apply. -/
+and each field's type is lawful (an instance, or a struct again). A struct that the translator
+registers (`Enc.record`) has its law from its fields' dictionaries without the layout, so also
+with a storage-wrapped field (`Enc.record_lawful`). Any other type (a packed struct, a union) gets
+no layout, nor does a storage-wrapped field or one of size zero, and the rules that need it do not
+apply. -/
 
 -- the steps name their hypotheses across tactics
 set_option hygiene false in
@@ -3803,9 +3805,19 @@ where
       return ← closeWith g (← `(tactic| exact fun _ => $lem rfl))
     closeWith g (← `(tactic| exact fun _ => rfl))
 
+/-- The struct type, size, field tuples and parts of a record dictionary: the arguments of the
+`Enc.record` that `inst` is by definition. -/
+partial def recordArgs? (inst : Expr) : MetaM (Option (Array Expr)) := do
+  let inst := inst.consumeMData.headBeta
+  if inst.isAppOfArity ``Zig.Enc.record 7 then return some inst.getAppArgs
+  let some e ← withDefault (unfoldDefinition? inst) | return none
+  recordArgs? e
+
 /-- An instance of `ty = LawfulEnc U inst`: synthesized, for a type stored as an integer (an enum,
-a packed struct) from the integer's (`bitsLawfulEnc?`), or for a struct (`inst` its `Enc`) from
-its layout (`lawfulEncOf?` above); cached per run. -/
+a packed struct) from the integer's (`bitsLawfulEnc?`), for a record dictionary from its fields'
+dictionaries (`Enc.record_lawful`), whichever they are (up to Zig 0.16 a `bool` field has
+`boolEncLoose`, not its type's registered one), or for a struct whose `Enc` is written out from its
+layout (`lawfulEncOf?` above); cached per run. -/
 partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) := do
   let ty ← instantiateMVars ty
   if let some i ← trySynth? ty then return some i
@@ -3816,10 +3828,38 @@ partial def lawfulEncOf? (ty : Expr) (fuel : Nat := 4) : TacticM (Option Expr) :
     let s ← saveState
     try
       if let some i ← bitsLawfulEnc? (ty.getArg! 0) (ty.getArg! 1) then return some i
+      if let some args ← recordArgs? (ty.getArg! 1) then return ← record args
       go (ty.getArg! 0)
     catch ex => do
       trace[fsym] "LawfulEnc of {ty.getArg! 0}: {ex.toMessageData}"; s.restore; pure none
-where go (U : Expr) : TacticM (Option Expr) := do
+where
+  /-- `Enc.record_lawful` at a record's arguments. -/
+  record (args : Array Expr) : TacticM (Option Expr) := do
+    let some hl ← partsLawful? args[6]! | return none
+    let (ms, _, _) ← forallMetaTelescope
+      (← inferType (mkAppN (mkConst ``Zig.Enc.record_lawful) (args.push hl)))
+    let #[hok, hof] := ms | return none
+    unless ← closeWith hok.mvarId! (← `(tactic| decide)) do return none
+    unless ← closeWith hof.mvarId! (← `(tactic| exact fun _ => rfl)) do return none
+    let pf ← instantiateMVars (mkAppN (mkConst ``Zig.Enc.record_lawful) (args ++ #[hl, hok, hof]))
+    if pf.hasExprMVar then return none
+    return some pf
+  /-- `ps.Lawful` from the law of each field's dictionary. -/
+  partsLawful? (ps : Expr) : TacticM (Option Expr) := do
+    let ps := ps.consumeMData
+    let law (α enc : Expr) : TacticM (Option Expr) := do
+      let enc := if enc.isAppOfArity ``inferInstance 2 then enc.appArg! else enc
+      lawfulEncOf? (mkApp2 (mkConst ``LawfulEnc) α enc) (fuel - 1)
+    let pf? ← match ps.getAppFn.constName?, ps.getAppArgs with
+      | some ``Zig.Enc.Parts.last, #[α, _, enc] => law α enc
+      | some ``Zig.Enc.Parts.cons, #[α, _, _, enc, rest] => do
+        let some h ← law α enc | return none
+        let some hs ← partsLawful? rest | return none
+        some <$> mkAppM ``And.intro #[h, hs]
+      | _, _ => return none
+    let some pf := pf? | return none
+    return some (← mkExpectedTypeHint pf (← mkAppM ``Zig.Enc.Parts.Lawful #[ps]))
+  go (U : Expr) : TacticM (Option Expr) := do
   let some (L, pcs) ← structLayoutOf? U | return none
   let some fs ← structFields? U | return none
   let inst ← synthInstance (mkApp (mkConst ``Zig.Enc) U)
@@ -7441,6 +7481,18 @@ def memFactsOf (P : Expr) (pairs : Option Bool) (asks : Option (Std.HashSet Expr
         | some (ψ, hψ) => do pure (← mkAppM ``And #[ψ, φ], ← mkAppM ``MemFacts.and #[hψ, h])
   return acc
 
+/-- The fact `φ` of the goal's precondition `P` in the context (`hP : MemFacts P φ`). -/
+def addMemFact (g : MVarId) (φ hP : Expr) : TacticM MVarId := g.withContext do
+  let (g, L, α, P, c, Q) ← view g
+  let PE := mkSep P (mkConst empN)
+  let g2 ← mkFreshExprSyntheticOpaqueMVar (mkT L α PE c Q)
+  g.assign (← mkAppOptM (L.nm ``pre_eq) #[L.L, none, P, PE, Q, c, ← acEq P PE, g2])
+  let k ← mkFreshExprSyntheticOpaqueMVar (← mkArrow φ (mkT L α PE c Q))
+  g2.mvarId!.assign (← mkAppM' (← mkAppOptM (L.nm ``pre_mfact) #[L.L]) #[hP, k])
+  let (h, g3) ← k.mvarId!.intro `hf
+  let g3 ← destruct g3 h
+  g3.withContext (unifyBlocks g3)
+
 /-- Add the facts of the precondition's atoms and ordered pairs of atoms (`@[fsym_facts]`: the
 block, offset and alignment of an owned pointer; a token's grant in its authority's map; two
 owned regions apart) that the context lacks, when the walk needs more facts (a rule's side goal,
@@ -7455,17 +7507,10 @@ def addFacts (g : MVarId) : TacticM (Option MVarId) := do
   let asks ← (← caches).asks.modifyGet (·, #[])
   let round (g : MVarId) (pairs : Option Bool) (asks : Option (Std.HashSet Expr) := none) :
       TacticM (Option MVarId) := g.withContext do
-    let (g, L, α, P, c, Q) ← view g
+    let (g, _, _, P, _, _) ← view g
     let some (φ, hP) ← memFactsOf P pairs asks | return none
     trace[fsym] "facts: {φ}"
-    let PE := mkSep P (mkConst empN)
-    let g2 ← mkFreshExprSyntheticOpaqueMVar (mkT L α PE c Q)
-    g.assign (← mkAppOptM (L.nm ``pre_eq) #[L.L, none, P, PE, Q, c, ← acEq P PE, g2])
-    let k ← mkFreshExprSyntheticOpaqueMVar (← mkArrow φ (mkT L α PE c Q))
-    g2.mvarId!.assign (← mkAppM' (← mkAppOptM (L.nm ``pre_mfact) #[L.L]) #[hP, k])
-    let (h, g3) ← k.mvarId!.intro `hf
-    let g3 ← destruct g3 h
-    return some (← g3.withContext (unifyBlocks g3))
+    return some (← addMemFact g φ hP)
   match ← round g (some false) with
   | some g1 => return some ((← round g1 (some true)).getD g1)
   | none =>
@@ -9233,6 +9278,63 @@ where
       unless clash do live := live + 1
     return live ≤ 1
 
+/-- **A fact that a folded list implies** (ledger #undef-ptr-null-test): a proof of
+`MemFacts P φ` from one atom of `P` that shares a variable with `φ` and is stuck on a list whose
+case the state fixes (`forcedSplit?.forced`). The cursor `p` of `Chain ns (some p)` has an address,
+because the node at it is owned. The list is split in this proof only: every case is refuted, or
+the facts of its atoms prove `φ`. The walk goes on with the list folded, as its invariants name
+it. -/
+def caseFact? (P φ : Expr) : TacticM (Option Expr) := do
+  let P ← instantiateMVars P
+  let vars := (Lean.collectFVars {} φ).fvarSet
+  let ats := atoms P
+  for h : i in [0:ats.size] do
+    let a := ats[i]
+    unless a.hasAnyFVar vars.contains do continue
+    for d in ← stuckRecVars a do
+      unless ← forcedSplit?.forced a d do continue
+      let some pf ← ofCases a d | continue
+      trace[fsym] "fact of {a} by the cases of {d}: {φ}"
+      let R := sepOf (ats.eraseIdx! i)
+      let pf ← mkAppOptM ``Zig.MemFacts.sepL #[a, R, φ, pf]
+      return some (← mkAppM ``MemFacts.of_eq #[← acEq P (mkSep a R), pf])
+  return none
+where
+  /-- `MemFacts a φ` by the cases of `d`: the triple of a program that does nothing, so that each
+  case is the walk's precondition (`normPre`, `addFacts`). -/
+  ofCases (a d : Expr) : TacticM (Option Expr) := do
+    let s ← saveState
+    let restoreArith ← (← caches).saveArith (← (← caches).recBoundary.get).isSome
+    let asks ← (← caches).asks.get
+    try
+      let unit := mkConst ``Unit
+      let Q := mkLambda `v .default unit (mkLambda `r .default (mkConst ``Zig.Res) φ)
+      let done ← mkAppOptM ``Pure.pure #[mkConst ``Zig.MemM, none, unit, mkConst ``Unit.unit]
+      let m ← mkFreshExprSyntheticOpaqueMVar (mkAppN (mkConst ``FTriple) #[unit, a, done, Q])
+      for b in ← m.mvarId!.cases d.fvarId! do
+        let g ← normPre b.mvarId
+        let refuted? ← g.withContext do (← getLCtx).findDeclM? fun h => do
+          let isFalse := !h.isImplementationDetail &&
+            (← instantiateMVars h.type).consumeMData.isFalse
+          return if isFalse then some h.toExpr else none
+        if let some h := refuted? then
+          g.withContext do g.assign (← mkFalseElim (← g.getType) h)
+          continue
+        let g := (← addFacts g).getD g
+        let ok ← g.withContext do
+          let (g, L, _, P, _, Q) ← view g
+          let .lam _ _ (.lam _ _ φ _) _ := Q.consumeMData | return false
+          let h ← mkFreshExprMVar φ
+          unless ← arith h.mvarId! (quick := true) do return false
+          g.assign (← mkAppOptM ``fact_ret #[L.L, P, φ, h])
+          return true
+        unless ok do s.restore; return none
+      return some (← mkAppM ``MemFacts.of_triple #[← instantiateMVars m])
+    catch _ => s.restore; return none
+    finally
+      restoreArith
+      (← caches).asks.set asks
+
 /-- The backend's loop rule (`Core/Loop`, `Thread/ThreadLoop`, `Conc`): with a measure in a total
 logic (`!L.part`), else partial correctness. `none` in a logic that is not one of the backends'
 constants (a proof over a variable `FLogic`). `ghost`: an invariant with a ghost measure
@@ -10168,6 +10270,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         (← isClass? φ).isNone then
       let hn ← mkFreshExprMVar (mkNot φ)
       unless ← arith hn.mvarId! (quick := true) do
+        -- (a folded list may imply it: no split, and the list stays folded)
+        if let some h ← caseFact? P φ then
+          return ← walk (← addMemFact g φ h) user extra (fuel - 1)
         trace[fsym] "split on the side condition {φ}"
         let (sp, sn) ← g.byCases φ `hc
         let [gp, gn] ← joinPosts Q [sp.mvarId, sn.mvarId] | throwError "fsym: join"
@@ -10934,8 +11039,10 @@ partial def wpSplit (g : MVarId) (h : FVarId) (keep := false) : TacticM (List MV
 
 /-- The run lemma `u` at a step's outcome `h` (`assignPremise`): its other premises side goals of
 the walk (`wpSides`: the invariant's facts in the context, the caller's lemmas), not only
-hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). -/
-partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
+hypotheses as in `forwardAt?`; the proof (`forwarded`; the state restored if there is none). With
+`tests`, only a lemma whose other premises are tests `b = true` or `b = false` (`isBoolFact`: a
+pointer that is not `undefined`, `ptrProject_runFacts`). -/
+partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) (tests := false) :
     TacticM (Option Expr) := do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
@@ -10950,7 +11057,9 @@ partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) :
       -- (the run of another step, an earlier store: a hypothesis or the lemma is not about `h`)
       if isStepRun ty then
         unless ← wpAssumption a.mvarId! do throwError "premise"
-      else prems := prems.push a
+      else
+        if tests then unless ← isBoolFact ty do throwError "premise"
+        prems := prems.push a
     if prems.isEmpty then throwError "no side goals"
     unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
         some [] do
@@ -10965,7 +11074,8 @@ hypotheses and whose conclusion is then determined and new; the conclusions, as 
 of an allocation, `c = 1` of a spawn). The other premises of a caller's lemma are side goals too
 (`forwardSides?`: the invariant at `{ m with current := u }` by the caller's frame lemma), and at
 an error outcome `h : (x.run m).run = some (.error e)` (an error premise, `WP.liftMem_native`)
-those of every lemma (`Decodes` of a load from the invariant's bytes). -/
+those of every lemma (`Decodes` of a load from the invariant's bytes). Of a library lemma at a value,
+the premises that are tests are side goals (`forwardSides?`). -/
 partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : TacticM (List MVarId) :=
   g.withContext do
   let lib ← (fsymRunExt.getState (← getEnv)).mapM fun n => (mkConstWithFreshMVarLevels n : MetaM _)
@@ -10974,7 +11084,7 @@ partial def wpRunFacts (g : MVarId) (h : FVarId) (extra : Array Syntax) : Tactic
   let mut pfs : Array Expr := #[]
   for (u, sides) in lib.map (·, errRun) ++ caller.map (·, true) do
     let pf? ← forwardAt? u h (run := true)
-    let pf? ← if pf?.isNone && sides then forwardSides? u h extra else pure pf?
+    let pf? ← if pf?.isNone then forwardSides? u h extra (tests := !sides) else pure pf?
     let some pf := pf? | continue
     let ty ← inferType pf
     if ← pfs.anyM fun p => return (← inferType p) == ty then continue

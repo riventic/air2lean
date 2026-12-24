@@ -57,10 +57,16 @@ theorem access_ok_efault :
     observeWake (Linux.futex_3arg ⟨none, 2 ^ 63 + 2 ^ 55⟩ 0x81 1) base =
       some (.ok (-14, #[], #[])) ∧
     observeWake (Linux.futex_3arg ⟨none, 2 ^ 63⟩ 0x81 1) base = some (.error .illegal) ∧
-    observeWake (Linux.futex_3arg ⟨none, -4⟩ 0x81 1) base = some (.ok (-14, #[], #[])) ∧
-    observeWake (Linux.futex_3arg ⟨none, -4⟩ 1 1) base = some (.ok (-14, #[], #[])) ∧
-    observeWake (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none) base = some (.ok (-14, #[], #[])) :=
+    observeWake (Linux.futex_3arg (p.add (-4100)) 0x81 1) base = some (.ok (-14, #[], #[])) ∧
+    observeWake (Linux.futex_3arg (p.add (-4100)) 1 1) base = some (.ok (-14, #[], #[])) ∧
+    observeWake (Linux.futex_4arg (p.add (-4100)) 0x80 0 none) base = some (.ok (-14, #[], #[])) :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+/-- An `undefined` pointer has no address (`Ptr.isUndef`): the call has no result. -/
+theorem undefined_pointer_unspecified :
+    observeWake (Linux.futex_3arg ⟨none, -4⟩ 0x81 1) base = some (.error .unspecified) ∧
+    observeWake (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none) base = some (.error .unspecified) :=
+  ⟨by decide +kernel, by decide +kernel⟩
 
 /-- A private key needs a user address, not a live word (core.c:596–611): a private WAKE below
 the end of a placed block returns 0. A shared key needs a writable page (`get_user_pages_fast`),

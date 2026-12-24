@@ -269,6 +269,12 @@ end Values
 
 @[fsym_arith] theorem off_add (p : Ptr) (k : Int) : (p.add k).off = p.off + k := rfl
 @[fsym_arith] theorem block_add (p : Ptr) (k : Int) : (p.add k).block = p.block := rfl
+/-- A pointer is not `undefined` when it has a block or a nonnegative offset, both of which the
+facts of an owned atom give. -/
+@[fsym_arith] theorem isUndef_eq_false (p : Ptr) :
+    (p.isUndef = false) = ¬ (p.block = none ∧ p.off < 0) := by
+  obtain ⟨_ | b, o⟩ := p <;> simp [Ptr.isUndef]
+attribute [fsym_arith] Option.any_none Option.any_some Option.any_map
 @[fsym_arith] theorem off_elem (p : Ptr) (s : Nat) (i : BitVec 64) :
     (p.elem s i).off = p.off + ((s * i.toNat : Nat) : Int) := rfl
 @[fsym_arith] theorem block_elem (p : Ptr) (s : Nat) (i : BitVec 64) : (p.elem s i).block = p.block := rfl

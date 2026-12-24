@@ -48,12 +48,13 @@ bounds registry-file reads before constructing a UTF-8 string.
 Schema 1 deliberately retains expanded tree-shaped JSON. Completed type memoization avoids
 revisiting shared children, while expanded-cost accounting rejects more than 65,536 JSON
 nodes or 1,048,576 UTF-8 bytes and nesting beyond 256 type nodes along any expanded path. Repeated DAG edges count
-again toward serialized cost. Registry/template inputs preflight the entire type table before
-normalization and recursive subset checking; consequently every type in those tables must
-be acyclic and fit these limits, including types outside an external signature. The same
-limits apply to all argument/return roots of each binding. Failure reports a budget/cycle
-diagnostic before output. This is a bounded extension interface, not a general V05 fix for
-unregistered inputs or all translator traversals.
+again toward serialized cost. These limits and the cycle check apply to every type that the
+argument and return types of a binding (or of a template entry) reach, at every call site. A
+binding whose signature reaches a recursive type (`*Node` with `Node = struct { next: *Node }`) is
+rejected before output, with a diagnostic that names the calling function and the model. Every
+other type of the program is outside the registry: a program may use recursive types that no
+binding reaches, as it may without a registry. This is a bounded extension interface, not a
+general V05 fix for all translator traversals.
 
 Each entry must add these fields:
 

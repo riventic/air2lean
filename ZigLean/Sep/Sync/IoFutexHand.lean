@@ -33,8 +33,7 @@ def handWait (_ : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt Unit :=
   discard (ConcM.sync (Tgt := Tgt) (.wait p e false))
 
 /-- The hand model of `futexWake` (`Zig.futexWakeC`). -/
-def handWake (_ : Io) (p : Ptr) (c : BitVec 32) : ConcM Tgt Unit :=
-  discard (ConcM.sync (Tgt := Tgt) (.wake p c.toNat))
+def handWake (_ : Io) (p : Ptr) (c : BitVec 32) : ConcM Tgt Unit := futexWakeAt p c
 
 /-- The hand model of `futexWait` without a timeout (`Zig.futexWaitCancelableC`). -/
 def handWaitCancelable (io : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt (Except ErrName Unit) :=
@@ -67,12 +66,13 @@ theorem wp_handWait {io : Io} {p : Ptr} {e : BitVec 32}
 
 /-- The hand wake: one stop at the scheduler's wake at `p`'s private key (as `WP.futexWakeC`). -/
 theorem wp_handWake {io : Io} {p : Ptr} {c : BitVec 32}
-    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hu : p.isUndef = false)
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
         some (.ok ((), m')) → Q () G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (handWake io p c : ConcM Tgt Unit) Q G m n := by
+  rw [handWake, futexWakeAt, hu]
   show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) Q G m n
   refine WP.map (WP.sync (fun k hk => ?_) hcost)
   obtain ⟨g, hi, hc⟩ := h k hk
@@ -188,7 +188,7 @@ theorem wp_handWakeWord (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
         some (.ok ((), m')) → L.Inv G₁ rX m' → Q () G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (handWake io W.ptr c : ConcM Tgt Unit) Q G m n := by
-  refine wp_handWake fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ cs m' hw => ?_⟩
+  refine wp_handWake rfl fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ cs m' hw => ?_⟩
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
   have hWo := (hW _ _ _ hU).1
   have hL := hiL.wakeOff hWo hap hw
@@ -363,8 +363,8 @@ def hand : IoFutexImpl Tgt where
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp {γ L K P U ok A W e t G m n g Q} io p hP hW hap hcost hg hc _ hi hreq hret _ hUa hlive
-      hUs hUo _ hlva h := by
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret _ hUa
+      hlive hUs hUo _ _ _ hlva h => by
     show P.WP t ((·.1) <$> (futexWaitCancelableC io W.ptr e : CM Tgt Unit _).run ()) Q G m n
     refine WP.map ?_
     unfold futexWaitCancelableC
@@ -384,7 +384,7 @@ theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
       have hgp : L.ph (K.pl.set g p) = .out := (hP.lph _ _).trans hg
       refine WP.bind (WP.futexWaitC fun k hk =>
         ⟨L.set g .away rnil, hP.goAway hg hi (hUa G · m), fun G₁ m₁ hg₁ hi₁ =>
-          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
+          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) (hlive not_false) hUs hUo
             (K' := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
             (fun G₂ m' hc' hi' => wp_handLateCancel hc' hi'
               (fun _ _ hg₁ hi₁ => hP.inv_cur t hi₁ (by rw [hg₁, hgp]; decide))

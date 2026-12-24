@@ -1993,6 +1993,10 @@ def optLocal (t pt : TyId) (v : Val) (rest : Array Inst) : Array Inst :=
 def optPtrChecks : List Check := [
   good "opt.ptr.null" (un tOptP tBool .isNull) [.optNone] (.bool true),
   good "opt.slice.null" (un tOptSl tBool .isNull) [.optNone] (.bool true),
+  -- An `undefined` pointer may or may not be null: the test makes no claim.
+  bad "opt.ptr.undef.null" (un tOptP tBool .isNull) [.optSome (.ptr ⟨none, -1⟩)] .unspecified,
+  bad "opt.ptr.undef.nonnull" (un tOptP tBool .isNonNull) [.optSome (.ptr ⟨none, -1⟩)] .unspecified,
+  bad "opt.slice.undef.null" (un tOptSl tBool .isNull) [.optSome (.slice ⟨⟨none, -1⟩, 0⟩)] .unspecified,
   -- `*u8` wrapped, unwrapped, and its byte read.
   onBytes "opt.ptr.payload" tPU8 .ptr #[⟨1, tOptP, .wrapOptional (.inst 0)⟩,
     ⟨2, tPU8, .optPayload (.inst 1)⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 10)),

@@ -61,8 +61,15 @@ original rejection.
   single/many-item, non-volatile, non-sentinel pointer with a nonzero address its alignment
   divides is admitted; every other integer pointer constant is rejected.
 - **An `undefined` single/many-item pointer operand** (`std.heap.page_allocator` is
-  `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block at an
-  arbitrary address from the same oracle. Other `undefined` operands stay rejected.
+  `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block and
+  without an address (its offset is negative, from the same oracle; `Zig.Ptr.isUndef`). A copy, a
+  cast, an offset or a store of it carries it. An operation whose result depends on its address or on
+  whether it is null (`@intFromPtr`, a comparison, a null test of a `?*T` or `[*c]T`, a pointer
+  compare-exchange, a futex key) is `.unspecified`: each use of an `undefined` pointer may see another
+  address, and native code goes on with some value. `.illegal` would be wrong there, since a partial
+  concurrent proof may drop an illegal run
+  ([audit](architecture-audit/2026-12-24-undefined-pointer-observation.md)). An access through it is
+  `.illegal`. A direct `undefined` operand of an atomic is rejected. Other `undefined` operands: [generated-code.md](generated-code.md).
 - **Pointer-valued atomics** (`PageAllocator`'s address hint) are the thread model's pointer
   atomics, the same in both modes (`ZigLean/Mem/AtomicPtr.lean`, C09): messages keep the
   pointer's bytes and provenance, and a compare-exchange compares identities (`.unspecified`

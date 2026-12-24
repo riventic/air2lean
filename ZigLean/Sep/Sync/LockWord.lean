@@ -2567,6 +2567,55 @@ theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hfq, hwit, hi.owner⟩
 
+/-- **A thread joins the futex queue at another key** (the sleep of another word's futex wait,
+`FCond.MStep.sleep`; `WInv.waitOff`/`waitNest` for the whole wait): the invariant holds with
+`(t, k)` in the queue, when `t` is `away` from the lock or holds it at `holdsAway` with `k` in its
+nest (`Queue`), unless `t` was queued at `k` already. -/
+theorem WInv.push {P : ThreadId → LPh} {t : ThreadId} {k : FutexKey} (hi : L.WInv P m)
+    (hk : k ≠ L.key m)
+    (hph : (t, k) ∉ m.waiters → P t = .away ∨ (P t = .holdsAway ∧ L.NestKey m k)) :
+    L.WInv P { m with waiters := m.waiters.push (t, k) } := by
+  refine hi.requeue (c := m.current) (wk := m.woken) (fun w hw => ?_) fun hw => ?_
+  · rcases Array.mem_push.mp hw with hw | rfl
+    · exact hi.fq w hw
+    · by_cases hm : (t, k) ∈ m.waiters
+      · exact hi.fq _ hm
+      · rcases hph hm with h | ⟨h1, h2⟩
+        · exact .inr (.inl ⟨hk, h⟩)
+        · exact .inr (.inr ⟨hk, h1, h2⟩)
+  · have hw' : L.Waits m m.waiters := by
+      unfold LockWord.Waits at hw ⊢
+      rw [Array.any_push] at hw
+      simpa [hk] using hw
+    obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
+    refine ⟨v, hv, fun hvw => ?_, h1, h2⟩
+    have hvq' : m.waiters.any (·.1 == v) = false := hvq hvw
+    have hvt : v ≠ t := by
+      rintro rfl
+      by_cases hm : (v, k) ∈ m.waiters
+      · exact ne_of_notQ hvq' hm rfl
+      · rcases hph hm with h | ⟨h, -⟩ <;> rw [h] at hvw <;> cases hvw
+    show (m.waiters.push (t, k)).any (·.1 == v) = false
+    rw [Array.any_push, hvq']; simp [Ne.symm hvt]
+
+/-- **Threads leave the futex queue** (a wake at another key, a waiter that stops waiting by itself):
+a queue with fewer threads keeps the invariant, for any pending wakes. -/
+theorem WInv.dequeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
+    {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId} (hi : L.WInv P m)
+    (hsub : ∀ w ∈ ws, w ∈ m.waiters) :
+    L.WInv P { m with current := c, waiters := ws, woken := wk } := by
+  refine hi.requeue (hi.fq.mono hsub fun _ _ => rfl) fun hw => ?_
+  have hw' : L.Waits m m.waiters := by
+    obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hw
+    exact Array.any_eq_true.mpr (by
+      obtain ⟨j, hj, hje⟩ := Array.mem_iff_getElem.mp (hsub _ (Array.getElem_mem hi'))
+      exact ⟨j, hj, by rw [hje]; exact he⟩)
+  obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
+  refine ⟨v, hv, fun hvw => Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
+  obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hc
+  have := ne_of_notQ (hvq hvw) (hsub _ (Array.getElem_mem hi'))
+  exact this (by simpa using he)
+
 /-- A futex wait of thread `t` (`away`, not in the queue) at another futex key, at `p` whose bytes
 are not the word's. If it sleeps, the invariant holds with `t` in the queue; else `t` goes to
 `out`. -/
@@ -2712,20 +2761,8 @@ theorem WInv.wakeOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {k : Fut
   have hm' := Proto.modify_ok h
   generalize hwk : Thread.wakeSet m.waiters k n cs = woke at hm'
   subst hm'
-  have hsub : ∀ w ∈ m.waiters.filter (fun w => !woke.contains w.1), w ∈ m.waiters :=
-    fun w hw => (Array.mem_filter.mp hw).1
-  refine (hi.requeue (c := t) (wk := m.woken ++ woke) (hi.fq.mono hsub fun _ _ => rfl)
-    fun hw => ?_).sc _ m.compared
-  have hw' : L.Waits m m.waiters := by
-    obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hw
-    exact Array.any_eq_true.mpr (by
-      obtain ⟨j, hj, hje⟩ := Array.mem_iff_getElem.mp (hsub _ (Array.getElem_mem hi'))
-      exact ⟨j, hj, by rw [hje]; exact he⟩)
-  obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
-  refine ⟨v, hv, fun hvw => Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
-  obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hc
-  have := ne_of_notQ (hvq hvw) (hsub _ (Array.getElem_mem hi'))
-  exact this (by simpa using he)
+  exact (hi.dequeue (c := t) (wk := m.woken ++ woke)
+    fun w hw => (Array.mem_filter.mp hw).1).sc _ m.compared
 
 /-! ## The ops of `Io.Mutex` -/
 
