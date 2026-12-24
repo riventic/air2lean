@@ -5722,6 +5722,14 @@
           "anchor": "Check.lean rejects operand references to debug instructions"
         },
         {
+          "path": "tests/roadmap/fuzz/regressions/seed-0.16.0-314/case.json",
+          "anchor": "Check.lean rejects operand references to instructions without a result (Op.hasResult)"
+        },
+        {
+          "path": "tests/roadmap/fuzz/regressions/seed-0.15.2-103211/case.json",
+          "anchor": "Check.lean rejects ptr_slice_len_ptr/ptr_slice_ptr_ptr of a pointer whose pointee is not a slice"
+        },
+        {
           "path": "tests/roadmap/fuzz/regressions/seed-6199/case.json",
           "anchor": "Check.lean rejects pointer arithmetic whose result type is not a pointer"
         },
@@ -5743,6 +5751,7 @@
         {"name": "fuzz-typecheck-literal-range-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-typecheck-shadowing-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "fuzz-eval-compound-assignment-order", "path": "tests/roadmap/mutation-map/mutants.py", "category": "operand-order"},
+        {"name": "fuzz-eval-union-padding-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "recursive-group-bound-ignored", "path": "tests/roadmap/emit-large/mutants.sh", "category": "other"},
         {"name": "prefix-resume-order", "path": "tests/roadmap/emit-large/mutants.sh", "category": "operand-order"}
       ]
@@ -5769,7 +5778,19 @@
           "name": "g",
           "path": "scripts/mutate.sh",
           "category": "other"
-        }
+        },
+        {"name": "rt-fmaf-rounds-once", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fmaf-017-as-legacy", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-fma-017-far-addend", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fma-017-addend-bound", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fma-denorm-condition", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-mulf3-correctly-rounded", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-divtf3-016-rounds-after-shift", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-divtf3-016-shift-unwrapped", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-truncxfhf2-correctly-rounded", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-fmodx-no-early-return", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "other"},
+        {"name": "rt-legacy-round-pseudo-denormal", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"},
+        {"name": "rt-sqrtq-via-f64-dropped", "path": "tests/roadmap/compiler-rt-floats/mutations.py", "category": "profile-selection"}
       ]
     },
     "Q03": {

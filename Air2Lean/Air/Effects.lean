@@ -351,6 +351,16 @@ def Op.emitRoute (op : Op) : EmitRoute :=
   | .block _ | .loop _ | .try _ => .structured
   | .next => if e.cls == .debug then .erased else .straightLine
 
+/-- Whether another instruction may name `op`'s result: the ops the emitter binds a name for.
+A store, a jump, an exit, a loop (left only by a jump) and debug information have none. The
+checker rejects a reference to such an instruction. The default is harmless: an op missing here
+still ends in the emitter's `unbound inst` placeholder, which the CLI refuses. -/
+def Op.hasResult (op : Op) : Bool :=
+  match op with
+  | .store .. | .setUnionTag .. | .atomicStore .. | .vectorStoreElem .. | .memset .. | .memcpy ..
+  | .loop .. | .loopSwitchBr .. => false
+  | _ => op.emitRoute matches .structured | .straightLine
+
 /-- The op table's name of a constructor (`air2lean --print-op-table`): the Lean constructor
 name, which `scripts/coverage.py` looks up in `ZigLean` and `Proofs`. No wildcard arm. -/
 def Op.ctorName : Op → String

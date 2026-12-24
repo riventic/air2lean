@@ -113,7 +113,8 @@ class Stale(Scratch):
         self.assertEqual(cells, {v: 'yes' if v == '0.16.0' else '—' for v in cells})
 
     def test_register_status_change_is_stale(self):
-        self.edit('assurance/register/Q01.md', 'status: partial', 'status: complete')
+        row = next(row['id'] for row in MATRIX['register'](self.root) if row['status'] == 'partial')
+        self.edit(f'assurance/register/{row}.md', 'status: partial', 'status: complete')
         self.assertProblem('docs/support-matrix.md: generated region is stale')
         reg = MATRIX['register'](self.root)
         complete = sum(row['status'] == 'complete' for row in reg)
