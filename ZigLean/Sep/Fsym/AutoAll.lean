@@ -13,6 +13,7 @@ import ZigLean.Sep.Mem.Try
 import ZigLean.Sep.Mem.TryPayload
 import ZigLean.Sep.Mem.TryWidth
 import ZigLean.Sep.Mem.ReadsBack
+import ZigLean.Sep.Mem.StructSize
 import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Mem.Items

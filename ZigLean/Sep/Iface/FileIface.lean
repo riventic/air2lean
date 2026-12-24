@@ -169,33 +169,41 @@ def fileClosePost [Enc F] (al : Nat) (R : FAssn) (Closed : F → FileLog → FAs
 theorem FnSpec.fileWrite {V : FileOps F O T} {Ew : List ErrName} {ctx : C} {R : FAssn}
     {Open : F → FileLog → FAssn} {op : C × O → ConcM Tgt (Except ErrName T)}
     (h : ∀ q l hd D, FnSpec (fileWritePre V ctx R Open q l hd D) (fileWritePost V Ew R Open q l hd D) op)
-    (q : FileWrite F) (l : FileLog) (hd : Option DataPart) (D : List DataPart) (hD : D ≠ [])
-    (hn : q.data.len.toNat = D.length) :
-    CTriple (R ⋆ Open q.file l ⋆ headerAt q.header hd ⋆ dataAt q.data.ptr D) (op (ctx, V.write q))
+    (q : FileWrite F) (l : FileLog) (hd : Option DataPart) (D : List DataPart) :
+    CTriple (⟪D ≠ [] ∧ q.data.len.toNat = D.length⟫ ⋆ R ⋆ Open q.file l ⋆ headerAt q.header hd ⋆
+        dataAt q.data.ptr D)
+      (op (ctx, V.write q))
       (fun r => R ⋆ headerAt q.header hd ⋆ dataAt q.data.ptr D ⋆ FAssn.ex fun l' : FileLog =>
         ⟪FileWrote V Ew l l' (fileBytes hd D q.splat.toNat) r⟫ ⋆ Open q.file l') :=
-  ((h q l hd D).call (ctx, V.write q)).pre fun _ hr => sep_lift.2 ⟨⟨rfl, hD, hn⟩, hr⟩
+  ((h q l hd D).call (ctx, V.write q)).pre fun _ hr =>
+    let ⟨hD, hr⟩ := sep_lift.1 hr
+    sep_lift.2 ⟨⟨rfl, hD⟩, hr⟩
 
 /-- The read step of the contract (an `fsym` rule: `fsym [FnSpec.fileRead h]`). -/
 theorem FnSpec.fileRead {V : FileOps F O T} {Er : List ErrName} {ctx : C} {R : FAssn}
     {Open : F → FileLog → FAssn} {op : C × O → ConcM Tgt (Except ErrName T)}
     (h : ∀ f data l D, FnSpec (fileReadPre V ctx R Open f data l D) (fileReadPost V Er R Open f data l D) op)
-    (f : F) (data : Slice) (l : FileLog) (D : List BufPart) (hD : D ≠ [])
-    (hn : data.len.toNat = D.length) :
-    CTriple (R ⋆ Open f l ⋆ buffersAt data.ptr D) (op (ctx, V.read f data))
+    (f : F) (data : Slice) (l : FileLog) (D : List BufPart) :
+    CTriple (⟪D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆ R ⋆ Open f l ⋆ buffersAt data.ptr D)
+      (op (ctx, V.read f data))
       (fun r => R ⋆ FAssn.ex fun D' : List BufPart => FAssn.ex fun l' : FileLog =>
         ⟪D'.map (·.place) = D.map (·.place) ∧ FileGot V Er l l' (bufferBytes D') r⟫ ⋆
           Open f l' ⋆ buffersAt data.ptr D') :=
-  ((h f data l D).call (ctx, V.read f data)).pre fun _ hr => sep_lift.2 ⟨⟨rfl, hD, hn⟩, hr⟩
+  ((h f data l D).call (ctx, V.read f data)).pre fun _ hr =>
+    let ⟨hD, hr⟩ := sep_lift.1 hr
+    sep_lift.2 ⟨⟨rfl, hD⟩, hr⟩
 
 /-- The close step of the contract (an `fsym` rule: `fsym [FnSpec.fileClose h]`). -/
 theorem FnSpec.fileClose [Enc F] {ctx : C} {al : Nat} {R : FAssn} {Open Closed : F → FileLog → FAssn}
     {close : C × Slice → ConcM Tgt Unit}
     (h : ∀ fs, FnSpec (fileClosePre ctx al R Open fs) (fileClosePost al R Closed fs) close)
-    (s : Slice) (fs : List (F × FileLog)) (hn : s.len.toNat = fs.length) :
-    CTriple (R ⋆ filesAt s.ptr al (fs.map (·.1)) ⋆ eachFile Open fs) (close (ctx, s))
+    (s : Slice) (fs : List (F × FileLog)) :
+    CTriple (⟪s.len.toNat = fs.length⟫ ⋆ R ⋆ filesAt s.ptr al (fs.map (·.1)) ⋆ eachFile Open fs)
+      (close (ctx, s))
       (fun _ => R ⋆ filesAt s.ptr al (fs.map (·.1)) ⋆ eachFile Closed fs) :=
-  ((h fs).call (ctx, s)).pre fun _ hr => sep_lift.2 ⟨⟨rfl, hn⟩, hr⟩
+  ((h fs).call (ctx, s)).pre fun _ hr =>
+    let ⟨hn, hr⟩ := sep_lift.1 hr
+    sep_lift.2 ⟨⟨rfl, hn⟩, hr⟩
 
 end FileIface
 
