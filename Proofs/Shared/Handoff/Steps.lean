@@ -82,12 +82,13 @@ theorem R_eq {Y Y' : ThreadId → X} (hv : (Y' 1).ph.hasV = (Y 1).ph.hasV)
 /-- **A change of thread `t`'s program place** at the same memory, out of the condition's and
 the event's code: `U` holds with the new ghost value `g₁` given its fields that read the
 program places (the threads' shape, `ep1`, `ent`, `hold`, `reg`, `snap`, `lvc`, `fin`) and the
-event's waiter role; `t` may leave the event's `sd` (after its `set`: `FEvent.Inv.toOut`). -/
-theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
+event's waiter role; `t` may leave the event's `sd` (after its `set`: `FEvent.Inv.toOut`). `hm`: the
+thread may consume the producer's handle there (`main`'s join call). -/
+theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g₀ g₁ : Gh}
     (hu : U Lo (upd G t g₀) rX m) (hc₀ : g₀.2.c = .out) (hc₁ : g₁.2.c = .out)
     (he₀ : g₀.2.e = .out ∨ g₀.2.e = .sd) (he₁ : g₁.2.e = .out)
     (hwx : (E Lo).wx g₀ → (E Lo).wx g₁)
-    (hsh : Shape (fun u => (upd G t g₁ u).2) m)
+    (hsh : Shape (fun u => (upd G t g₁ u).2) m')
     (hep1 : (upd G t g₁ 1).2.ph.sigd = false → (Lo.WE.hist m).size = 1)
     (hent : ((upd G t g₁ 0).2.c).crit → (upd G t g₁ 1).2.ph = .lk)
     (hhold : (upd G t g₁ 1).2.ph = .hl ∨ (upd G t g₁ 1).2.ph = .v7 → (upd G t g₁ 1).1.ph = .holds)
@@ -100,8 +101,9 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
       (upd G t g₁ 1).2.ph = .sg ∧ ∀ j, (C Lo).RegW m j → j < n)
     (hlvc : ((upd G t g₁ 0).2.c).waits → (upd G t g₁ 1).2.ph = .st ∨ (upd G t g₁ 1).2.ph = .fin →
       (C Lo).Signalled m)
-    (hfin : (upd G t g₁ 1).2.ph = .fin → (E Lo).IsSet m) :
-    U Lo (upd G t g₁) rX m := by
+    (hfin : (upd G t g₁ 1).2.ph = .fin → (E Lo).IsSet m)
+    (hm : m' = m ∨ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec := by exact .inl rfl) :
+    U Lo (upd G t g₁) rX m' := by
   have hI := FCond.Inv.out_upd (t := t) (g := g₁) hu.cinv (by rw [upd_self]; exact hc₀) hc₁
   rw [upd_upd] at hI
   have hcu : ∀ u, (upd G t g₁ u).2.c = (upd G t g₀ u).2.c := fun u => by
@@ -113,12 +115,19 @@ theorem U_relabel {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g�
   have hJ := hu.einv.toOut (t := t) (g := g₁) (by rw [upd_self]; exact he₀) (.inl he₁)
     (fun h => absurd h hsd) (fun h => by rw [upd_self] at h; exact hwx h) (fun h => absurd h hsd)
   rw [upd_upd] at hJ
-  refine ⟨hsh, hu.io, hu.rest, hu.blk, hu.ws, hu.we, hu.wv, hI, hJ, by rw [hcu]; exact hu.places,
-    hep1, hu.ep2, hu.epS, fun q n h hq => hu.incE q n h (by rw [← hcu]; exact hq), hent, hhold,
-    hreg, fun h => hu.w1 (by rw [← hcu]; exact h), hsnap, hlvc, hfin, hu.q, fun u hu' => ?_⟩
-  · by_cases e : u = t
+  have hxc : ∀ u, (upd G t g₁ u).2.c ≠ .out →
+      (upd G t g₁ u).2.ph = .run ∨ (upd G t g₁ u).2.ph = .sg := fun u hu' => by
+    by_cases e : u = t
     · subst e; rw [upd_self] at hu'; exact absurd hc₁ hu'
     · rw [upd_ne _ _ e] at hu' ⊢; have := hu.xc u; rw [upd_ne _ _ e] at this; exact this hu'
+  rcases hm with rfl | ⟨rec, -, rfl⟩
+  · exact ⟨hsh, hu.io, hu.rest, hu.blk, hu.ws, hu.we, hu.wv, hI, hJ, by rw [hcu]; exact hu.places,
+      hep1, hu.ep2, hu.epS, fun q n h hq => hu.incE q n h (by rw [← hcu]; exact hq), hent, hhold,
+      hreg, fun h => hu.w1 (by rw [← hcu]; exact h), hsnap, hlvc, hfin, hu.q, hxc⟩
+  · exact ⟨hsh, hu.io.claim, hu.rest.claim, hu.blk.claim, hu.ws.claim, hu.we.claim, hu.wv.claim,
+      hI.claim, hJ.claim, by rw [hcu]; exact hu.places,
+      hep1, hu.ep2, hu.epS, fun q n h hq => hu.incE q n h (by rw [← hcu]; exact hq), hent, hhold,
+      hreg, fun h => hu.w1 (by rw [← hcu]; exact h), hsnap, hlvc, hfin, hu.q, hxc⟩
 
 /-- `R` after a change of `t`'s ghost value with the same `v` and `ready`. -/
 theorem R_upd {G : ThreadId → Gh} {t : ThreadId} {g₀ g₁ : Gh} {r : Res}
@@ -131,32 +140,46 @@ theorem R_upd {G : ThreadId → Gh} {t : ThreadId} {g₀ g₁ : Gh} {r : Res}
 
 /-- **A change of `t`'s program place at the same lock place** keeps the protocol's invariant,
 given `U` after it (`U_relabel`) and the same `v` and `ready`. -/
-theorem inv_relabel {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
+theorem inv_relabel {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g₀ g₁ : Gh}
     (hi : (proto Lo prodOf).inv (upd G t g₀) m) (h1 : g₁.1 = g₀.1)
     (hv : (upd G t g₁ 1).2.ph.hasV = (upd G t g₀ 1).2.ph.hasV)
     (hr : (upd G t g₁ 1).2.ph.hasR = (upd G t g₀ 1).2.ph.hasR)
-    (hU : ∀ rX, (L Lo).Inv (upd G t g₀) rX m → U Lo (upd G t g₀) rX m → U Lo (upd G t g₁) rX m) :
-    (proto Lo prodOf).inv (upd G t g₁) m := by
+    (hU : ∀ rX, (L Lo).Inv (upd G t g₀) rX m → U Lo (upd G t g₀) rX m → U Lo (upd G t g₁) rX m')
+    (hm : m' = m ∨ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec := by exact .inl rfl) :
+    (proto Lo prodOf).inv (upd G t g₁) m' := by
   obtain ⟨rX, hL, hu⟩ := hi
   have hL' := hL.relabel (t := t) (g := g₁) (by rw [upd_self]; show g₁.1.ph = g₀.1.ph; rw [h1])
     (by rw [upd_self]; show g₁.1.part = g₀.1.part; rw [h1])
     (by rw [upd_self]; show g₁.1.held = g₀.1.held; rw [h1])
     (fun r hR => by rw [upd_upd]; exact R_upd hv hr hR)
   rw [upd_upd] at hL'
-  exact ⟨rX, hL', hU rX hL hu⟩
+  refine ⟨rX, ?_, hU rX hL hu⟩
+  rcases hm with rfl | ⟨rec, hr, rfl⟩
+  · exact hL'
+  · exact hL'.claim hr
 
 /-- **`main`'s program place** moves (out of the condition's and the event's code; it may wait
-at the event from `ev` on). -/
-theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a : FLG} {x₀ x₁ : X}
+at the event from `ev` on). `hj`: it stays on its side of its join call, or it makes the call. -/
+theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {a : FLG} {x₀ x₁ : X}
     (hu : U Lo (upd G 0 (a, x₀)) rX m) (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out)
     (he₀ : x₀.e = .out) (he₁ : x₁.e = .out) (hp₀ : x₀.ph ≠ .pre) (hm : x₁.ph.isMain = true)
-    (hp₁ : x₁.ph ≠ .pre) (hwx : x₀.ph = .ev ∨ x₀.ph = .joins → x₁.ph = .ev ∨ x₁.ph = .joins) :
-    U Lo (upd G 0 (a, x₁)) rX m := by
+    (hp₁ : x₁.ph ≠ .pre) (hwx : x₀.ph = .ev ∨ x₀.ph = .joins → x₁.ph = .ev ∨ x₁.ph = .joins)
+    (hj : (m' = m ∧ x₁.ph.joiner = x₀.ph.joiner) ∨ (x₀.ph.joiner = none ∧ x₁.ph.joiner = some 0 ∧
+      m.current = 0 ∧ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec)) :
+    U Lo (upd G 0 (a, x₁)) rX m' := by
   obtain ⟨h00, ⟨-, hy, -⟩ | ⟨hs, h1, -, -, hpr, hrest⟩⟩ := hu.shape
   · have h : (upd G 0 (a, x₀) 0).2 = { ph := .pre } := hy
     rw [upd_self] at h
     exact absurd (by rw [show x₀ = { ph := .pre } from h]) hp₀
-  exact U_relabel hu hc₀ hc₁ (.inl he₀) he₁ hwx ⟨h00, .inr ⟨hs, h1,
+  have hth : m'.threads[0]? = some { spawner := 0, joined := true } ∧ m'.threads.size = 2 ∧
+      m'.threads[1]? = some { spawner := 0, joined := false, joiner := x₁.ph.joiner } := by
+    dsimp only at h1; rw [upd_self] at h1
+    rcases hj with ⟨rfl, e⟩ | ⟨-, e, hc, rec, hr, rfl⟩
+    · exact ⟨h00, hs, by rw [e]; exact h1⟩
+    · refine ⟨by rw [claimed_ne (by decide)]; exact h00, by rw [claimed_size]; exact hs, ?_⟩
+      rw [claimed_rec hr, e, hc]; rw [h1] at hr; cases hr; rfl
+  exact U_relabel hu hc₀ hc₁ (.inl he₀) he₁ hwx ⟨hth.1, .inr ⟨hth.2.1,
+      by dsimp only; rw [upd_self]; exact hth.2.2,
       by show (upd G 0 (a, x₁) 0).2.ph.isMain = true; rw [upd_self]; exact hm,
       by show (upd G 0 (a, x₁) 0).2.ph ≠ .pre; rw [upd_self]; exact hp₁,
       by show (upd G 0 (a, x₁) 1).2.ph.isProd = true; rw [upd0_1]
@@ -173,27 +196,32 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m : Mem} {a : FLG} {x₀ x₁ :
     (fun n h => by simpa only [upd0_1] using hu.snap n (by simpa only [upd0_1] using h))
     (fun h => by rw [upd_self] at h; rw [hc₁] at h; cases h)
     (fun h => by rw [upd0_1] at h; have := hu.fin; rw [upd0_1] at this; exact this h)
+    (hj.imp (·.1) (·.2.2.2))
 
 /-- **`main`'s program place** moves: the protocol's invariant. -/
-theorem inv_main {G : ThreadId → Gh} {m : Mem} {a : FLG} {x₀ x₁ : X}
+theorem inv_main {G : ThreadId → Gh} {m m' : Mem} {a : FLG} {x₀ x₁ : X}
     (hi : (proto Lo prodOf).inv (upd G 0 (a, x₀)) m) (hc₀ : x₀.c = .out) (hc₁ : x₁.c = .out)
     (he₀ : x₀.e = .out) (he₁ : x₁.e = .out) (hp₀ : x₀.ph ≠ .pre) (hm : x₁.ph.isMain = true)
-    (hp₁ : x₁.ph ≠ .pre) (hwx : x₀.ph = .ev ∨ x₀.ph = .joins → x₁.ph = .ev ∨ x₁.ph = .joins) :
-    (proto Lo prodOf).inv (upd G 0 (a, x₁)) m :=
-  inv_relabel hi rfl (by rw [upd0_1, upd0_1]) (by rw [upd0_1, upd0_1]) fun _ _ hu =>
-    U_main hu hc₀ hc₁ he₀ he₁ hp₀ hm hp₁ hwx
+    (hp₁ : x₁.ph ≠ .pre) (hwx : x₀.ph = .ev ∨ x₀.ph = .joins → x₁.ph = .ev ∨ x₁.ph = .joins)
+    (hj : (m' = m ∧ x₁.ph.joiner = x₀.ph.joiner) ∨ (x₀.ph.joiner = none ∧ x₁.ph.joiner = some 0 ∧
+      m.current = 0 ∧ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec)) :
+    (proto Lo prodOf).inv (upd G 0 (a, x₁)) m' :=
+  inv_relabel hi rfl (by rw [upd0_1, upd0_1]) (by rw [upd0_1, upd0_1]) (fun _ _ hu =>
+    U_main hu hc₀ hc₁ he₀ he₁ hp₀ hm hp₁ hwx hj) (hj.imp (·.1) (·.2.2.2))
 
 /-- `main` after its `unlock`: to the event's wait. -/
 theorem inv_ev {G : ThreadId → Gh} {m : Mem} {a : FLG}
     (hi : (proto Lo prodOf).inv (upd G 0 (a, { ph := .run })) m) :
     (proto Lo prodOf).inv (upd G 0 (a, { ph := .ev })) m :=
-  inv_main hi rfl rfl rfl rfl (by decide) rfl (by decide) fun _ => .inl rfl
+  inv_main hi rfl rfl rfl rfl (by decide) rfl (by decide) (fun _ => .inl rfl) (.inl ⟨rfl, rfl⟩)
 
-/-- `main` after the event's wait: to its join. -/
-theorem inv_joins {G : ThreadId → Gh} {m : Mem} {a : FLG}
-    (hi : (proto Lo prodOf).inv (upd G 0 (a, { ph := .ev })) m) :
-    (proto Lo prodOf).inv (upd G 0 (a, { ph := .joins })) m :=
-  inv_main hi rfl rfl rfl rfl (by decide) rfl (by decide) fun _ => .inr rfl
+/-- **`main`'s join call** after the event's wait: it consumes the producer's handle and waits. -/
+theorem inv_joins {G : ThreadId → Gh} {m : Mem} {a : FLG} {rec : ThreadRec}
+    (hi : (proto Lo prodOf).inv (upd G 0 (a, { ph := .ev })) m) (hc : m.current = 0)
+    (hr : m.threads[1]? = some rec) :
+    (proto Lo prodOf).inv (upd G 0 (a, { ph := .joins })) (m.claimed 1 rec) :=
+  inv_main hi rfl rfl rfl rfl (by decide) rfl (by decide) (fun _ => .inr rfl)
+    (.inr ⟨rfl, rfl, hc, rec, hr, rfl⟩)
 
 /-- **The producer's program place** moves (out of the condition's and the event's code, or from
 the event's `sd` after its `set`), given the fields of `U` that read it. -/
@@ -213,7 +241,8 @@ theorem U_prod {G : ThreadId → Gh} {rX : Res} {m : Mem} {a₀ a₁ : FLG} {x�
   · have h : (upd G 1 (a₀, x₀) 1).2 = {} := hy 1 (Nat.le_refl _)
     rw [upd_self] at h
     rw [show x₀ = {} from h] at hp₀; cases hp₀
-  refine U_relabel hu hc₀ hc₁ he₀ he₁ (fun h => ?_) ⟨h00, .inr ⟨hs, h1,
+  refine U_relabel hu hc₀ hc₁ he₀ he₁ (fun h => ?_) ⟨h00, .inr ⟨hs,
+      by dsimp only at h1 ⊢; rw [upd1_0] at h1 ⊢; exact h1,
       by show (upd G 1 (a₁, x₁) 0).2.ph.isMain = true; rw [upd1_0]
          have : (upd G 1 (a₀, x₀) 0).2.ph.isMain = true := hmn; rwa [upd1_0] at this,
       by show (upd G 1 (a₁, x₁) 0).2.ph ≠ .pre; rw [upd1_0]
@@ -451,7 +480,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     ?_, ?_, ?_, fun h => (by rw [hX0] at h; cases h), fun _ h => (by rw [hX1] at h; cases h),
     ?_, ?_, fun w hw => hu.q w hw, fun u hu' => ?_⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · obtain ⟨hcl, hcn, -⟩ := Conc.fork_clocks (cs := m.clocks) (t := 0) (by rw [hcs, hs1]; decide)
     exact hu.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
       (fun u hu => hcl u (by rw [hcs]; exact hu)) (by rw [← hcs]; exact hcn) fun _ he _ => he

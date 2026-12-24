@@ -643,8 +643,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs2, hr1, -⟩⟩ := hu.shape
   · exfalso; change (G₁ 0).2 = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    joinValid_of hr1 (by show Ph.joiner (G₁ 0).2 = _; rw [hg]; rfl) rfl rfl
-      (joinCycle_of_free fun r h => .inl (by rw [h00] at h; cases h; rfl))⟩, fun hfin m' hj => ?_⟩
+    joinValid_main h00 rfl (hr1.trans (by dsimp only; rw [hg]; rfl))⟩,
+    fun hfin m' hj => ?_⟩
   have hcs : m₁.clocks.size = 2 := by rw [hL.w.csize, hs2]
   have hcl := Mem.ClocksLe.join2 hj hcs
   obtain ⟨rec, -, -, hm'⟩ := join_eq hj
@@ -686,18 +686,11 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     unfold R at hR'; rw [h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (hu.blk hL') hcl
-    (fun r hr => ?_) hs2' (by
+    (allConsumed_join hj fun i hi hne => ⟨_, by
+      obtain rfl : i = 0 := by unfold ThreadId at *; omega
+      exact h00, rfl⟩) hs2' (by
       obtain ⟨w, -, hw, hz⟩ := hL'.w.word
       exact ⟨0, (L Lo).word_zero.mp (by rwa [hz.mpr hF] at hw)⟩)
-  simp only [hth] at hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi']
-  split
-  · rfl
-  · obtain rfl : i = 0 := by omega
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
 
 /-- **`main`'s mutex and counter after its join** (`wp_join`): its block holds the mutex's word
 `w` and the counter 4 at an address that is a multiple of 4, and an access by `main` to them

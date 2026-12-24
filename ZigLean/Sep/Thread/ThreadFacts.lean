@@ -39,6 +39,29 @@ theorem allConsumed_of_recs {m : Mem}
   obtain ⟨r, hr, hj⟩ := h i hi
   rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]; exact hj
 
+/-- **After the last join**: every handle is consumed when every other record was joined before. -/
+theorem allConsumed_join {m m' : Mem} {t u : ThreadId}
+    (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
+    (h : ∀ i : ThreadId, i < m.threads.size → i ≠ u → ∃ r, m.threads[i]? = some r ∧ r.joined = true) :
+    allConsumed m' := by
+  obtain ⟨rec, hr, -, hm'⟩ := join_eq hj
+  have hth : m'.threads = m.threads.set! u { rec with joined := true } := by rw [hm']
+  refine allConsumed_of_recs fun i hi => ?_
+  rw [hth, Array.set!_eq_setIfInBounds] at hi ⊢
+  rw [Array.size_setIfInBounds] at hi
+  by_cases e : i = u
+  · subst e; exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hi, rfl⟩
+  · rw [Array.getElem?_setIfInBounds_ne (Ne.symm e)]; exact h i hi e
+
+/-- **`main` may wait for a thread whose handle it consumed**: nobody joins `main`, so no circle of
+joins passes it. -/
+theorem joinValid_main {m : Mem} {u : ThreadId} {r : ThreadRec} (h0 : m.threads[0]? = some r)
+    (hr : r.joined = true) {s : ThreadId}
+    (hu : m.threads[u]? = some { spawner := s, joined := false, joiner := some 0 }) :
+    Thread.joinValid m 0 u = true :=
+  joinValid_of hu rfl rfl rfl
+    (joinCycle_of_free fun r' h => .inl (by rw [h0] at h; cases h; exact hr))
+
 /-- `main` spawned every thread, by the records' indices. -/
 theorem spawners_of_getElem {m : Mem}
     (h : ∀ i (hi : i < m.threads.size), (m.threads[i]'hi).spawner = 0) :

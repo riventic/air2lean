@@ -2122,6 +2122,11 @@ theorem HB.mono {G G' : ThreadId → γ} {m m' : Mem} {c : VClock} (h : L.HB G m
   · exact .inr (.inr (fun u hu hg =>
       VClock.le_trans (hlive u (ht ▸ hu) (hgone u hg)) (hcl u)))
 
+/-- **`HB` over a join call** (`Thread.claim`). -/
+theorem HB.claim {G : ThreadId → γ} {m : Mem} {c : VClock} {u : ThreadId} {rec : ThreadRec}
+    (h : L.HB G m c) : L.HB G (m.claimed u rec) c := by
+  unfold HB LockWord.LiveLe at *; rw [AllLeOn_claimed]; exact h
+
 /-- **`HB` over a step that adds a thread** (a spawn by `t`, which has not ended): the new
 thread's clock is above `t`'s, so a clock below every thread that has not ended is below the new
 thread's too. The holders stay, the clocks grow, the word's newest release stays, and no old

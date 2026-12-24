@@ -222,6 +222,15 @@ theorem joinedB_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.thr
   · rename_i e; subst e; rw [hr, if_pos (Array.getElem?_eq_some_iff.mp hr).1]; rfl
   · rfl
 
+/-- A join call adds and removes no thread. -/
+theorem claimed_size {m : Mem} {tid : ThreadId} {rec : ThreadRec} :
+    (m.claimed tid rec).threads.size = m.threads.size := by simp
+
+/-- A join call moves no clock. -/
+theorem AllLeOn_claimed {A : ThreadId → Prop} {m : Mem} {tid : ThreadId} {rec : ThreadRec} :
+    AllLeOn A (m.claimed tid rec) = AllLeOn A m := by
+  funext c; unfold AllLeOn; rw [claimed_size]
+
 /-- The record of the claimed handle. -/
 theorem claimed_rec {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec) :
     (m.claimed tid rec).threads[tid]? = some { rec with joiner := some m.current } := by

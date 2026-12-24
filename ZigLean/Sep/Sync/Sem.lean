@@ -1689,6 +1689,11 @@ theorem wp_csignal (ci : CondImpl Tgt ι) (hS : S.Fits P U ok) (hcost : P.cost =
     (fun j hj => ⟨by have := Word.Prefix.size_le hsp.1; omega, Word.Prefix.get hsp.1 hj⟩)
     hsp.2 hsig hw
 
+/-- A join call (`Thread.claim`) keeps the semaphore's invariant. -/
+theorem Inv.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : S.Inv G m) : S.Inv G (m.claimed u rec) :=
+  { h with ex := by simpa using h.ex, hw := fun p h0 h1 => (h.hw p h0 h1).imp_right (.imp_left .claim) }
+
 end FSem
 
 /-- **A semaphore implementation** in generated code: `wait(sem, io)` and `post(sem, io)` with the

@@ -2512,6 +2512,11 @@ theorem Inv.wake {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {n q c : Nat}
   · have hut := hout u _ h nofun
     rw [hph u hut] at h; rw [hclk]; exact hI.snapC u sh' c' h
 
+/-- A join call (`Thread.claim`) keeps the condition's invariant. -/
+theorem Inv.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : C.Inv L G m) : C.Inv L G (m.claimed u rec) :=
+  { h with ex := by simpa using h.ex }
+
 end FCond
 
 end Zig
