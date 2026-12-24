@@ -9,7 +9,7 @@ namespace AllocArena.ArenaSpecFixed
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 /-- A live block's part lies below `2 ^ 63` in the address space. -/
-theorem live_end {b : BlockId} {A l k : Nat} {P : FAssn} (ha : AddrOf b A P) (hl : Live b l 0 P) (hr : Reaches b k P) :
+theorem live_end {b : BlockId} {A l k₀ k : Nat} {P : FAssn} (ha : AddrOf b A P) (hl : Live b l k₀ P) (hr : Reaches b k P) :
     MemFacts P (A + k ≤ 2 ^ 63) := fun m r rF hh hp hs => by
   obtain ⟨b1, h1, rfl⟩ := ha m r rF hh hp
   obtain ⟨b2, h2, hlive, -⟩ := hl m r rF hh hp
@@ -24,22 +24,20 @@ def SizePost (m : Nat) : Option (BitVec 64) → FAssn
   | none => ⟪2 ^ 64 ≤ m⟫
   | some r => ⟪r.toNat = m - m % 2⟫
 
-set_option trace.fsym.total true in
 theorem nodeSizeFor_spec (a n : BitVec 64) :
     FTotalTriple emp (StateT.lift (heap_ArenaAllocator_nodeSizeFor a n) : MemM _) (SizePost (a.toNat + n.toNat + 1)) := by
   unfold heap_ArenaAllocator_nodeSizeFor
   fsym
 
-set_option trace.fsym.total true in
-theorem alignedIndex_spec {P : FAssn} {b : BlockId} {A l : Nat} (p : Ptr) (i : BitVec 64) (k : Nat) (hk : k < 64)
-    (hb : p.block = some b) (h0 : 0 ≤ p.off) (ha : AddrOf b A P) (hl : Live b l 0 P)
-    (hr : Reaches b (p.off.toNat + i.toNat) P) :
-    FTotalTriple P (heap_ArenaAllocator_alignedIndex p i ⟨BitVec.ofNat 6 k⟩)
+theorem alignedIndex_spec {P : FAssn} {b : BlockId} {A l k₀ m : Nat} (p : Ptr) (i : BitVec 64) (k : Nat) (hk : k < 64)
+    (hb : p.block = some b) (h0 : 0 ≤ p.off) (ha : AddrOf b A P) (hl : Live b l k₀ P)
+    (hr : Reaches b m P) (hm : p.off.toNat + i.toNat ≤ m) :
+    FTTotalTriple P (heap_ArenaAllocator_alignedIndex p i ⟨BitVec.ofNat 6 k⟩)
       (fun r => ⟪i.toNat ≤ r.toNat ∧ r.toNat < i.toNat + 2 ^ k ∧ (A + p.off.toNat + r.toNat) % 2 ^ k = 0⟫ ⋆ P) := by
-  refine MemFacts.pre FLogic.total (live_end ha hl hr) fun hA => ?_
+  refine FTTotalTriple.eupd (live_end ha hl hr).eupd (FTTotalTriple.lift fun hA => ?_)
   have h2 : 2 ^ k ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
   unfold heap_ArenaAllocator_alignedIndex
-  fsym [FTotalTriple.ptrAddr_of hb ha]
+  fsym [FTTotalTriple.ptrAddr_of hb ha]
 
 /-- The body of a function cut at a bind of its locals. -/
 theorem cut {σ α β : Type} {P : FAssn} {x : CM Tgt σ α} {f : α → CM Tgt σ β} {s : σ} {S : β × σ → FAssn}

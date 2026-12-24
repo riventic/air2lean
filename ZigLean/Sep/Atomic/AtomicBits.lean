@@ -1,4 +1,5 @@
 import ZigLean.Sep.Atomic.AtomicPlain
+import ZigLean.Sep.Fsym.AutoThread
 import ZigLean.ByteViews
 import ZigLean.PackedLemmas
 
@@ -8,6 +9,7 @@ import ZigLean.PackedLemmas
 `loadBits` reads one field of a packed struct through a bit-pointer: the whole host integer is read and
 the field's bits are cut out of it. Over an owned 64-bit word the field is the word's bits there, one rule for
 every field type, offset and tag constraint of the word (`tptsE`), with the instances of `AtomicPlain.lean`.
+The load is local to its thread (`ThreadLocal.loadBits`), and a word's block is live at the word (`Live.wpts`).
 -/
 
 namespace Zig
@@ -71,5 +73,36 @@ theorem tptsE_loadBits {T : Type} [Packed T n] {v : BitVec 64} (ho : off + n ≤
   wptsE_of fun _ => (tptsE_loadBits ho hval hal).post fun _ _ => sep_mono_right fun _ => wptsE_of_tpts
 
 end FTotalTriple
+
+/-- **An owned load of a packed field** is local to its thread: a read of the host integer's bytes. -/
+@[fsym_provider] theorem ThreadLocal.loadBits {T : Type} {n N al off : Nat} [Packed T n] {P : FAssn} {p : Ptr}
+    (hown : OwnsPtr P p N) : ThreadLocal P (Zig.loadBits T N al off p) := by
+  unfold Zig.loadBits
+  refine ThreadLocal.loadBytes_bind (ReadsPtr.of_owns hown) fun bs => ?_
+  cases readBits bs off n with
+  | none => exact ThreadLocal.throw _
+  | some b => exact ThreadLocal.liftR _
+
+/-! ## The block of a word -/
+
+/-- A word: its block is live from the word on and reaches the word's end (`Live.region`). -/
+theorem Live.wptsE {α : Type} [Enc α] {p : Ptr} {v : α} {b : BlockId} (hpb : p.block = some b) :
+    Live b p.off.toNat (p.off.toNat + 8) (wptsE p v) := fun m r rF hh h => by
+  obtain ⟨A, S, K, bs, tg, -, -, hs, -, hab⟩ := h
+  exact Live.bytes (n := 8) hpb (fun _ h => ⟨A, S, K, bs, by omega, by omega, h⟩) m r rF hh ⟨abytesAt_bytesAt hab, hab.1, hab.2.1⟩
+
+theorem Live.wpts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some b) :
+    Live b p.off.toNat (p.off.toNat + 8) (wpts p v) :=
+  Live.wptsE (α := BitVec 64) hpb
+
+theorem Live.aptsE {α : Type} [Enc α] {p : Ptr} {v : α} {b : BlockId} (hpb : p.block = some b) :
+    Live b p.off.toNat (p.off.toNat + 8) (aptsE p v) :=
+  fun m r rF hh h => Live.wptsE hpb m r rF hh (aptsE_wptsE h)
+
+theorem Live.apts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some b) :
+    Live b p.off.toNat (p.off.toNat + 8) (apts p v) :=
+  Live.aptsE (α := BitVec 64) hpb
+
+attribute [fsym_provider] Live.wpts Live.wptsE Live.apts Live.aptsE
 
 end Zig

@@ -86,7 +86,7 @@ variable (Y CI)
 /-- **A search of a list for one node**, at the cursor `y` of the list from `x`: the nodes that the walk has
 passed, the last of them `it` (`null` at the start), as the segments before and after the node `b` that
 it has chosen, whose predecessor is `bp`. Nothing is chosen only before the first node. -/
-def Search (x y it bp : Option Ptr) : Option Ptr → FAssn
+@[fsym_atom] def Search (x y it bp : Option Ptr) : Option Ptr → FAssn
   | none => ⟪y = x ∧ it = none ∧ bp = none⟫
   | some B => FAssn.ex fun nd : ChildNode => FAssn.ex fun l₁ : List ChildNode => FAssn.ex fun l₂ : List ChildNode =>
       FAssn.ex fun nxt : Option Ptr => ⟪bp = lastN l₁ ∧ it = lastN (l₁ ++ nd :: l₂)⟫ ⋆
@@ -94,9 +94,9 @@ def Search (x y it bp : Option Ptr) : Option Ptr → FAssn
 
 variable {Y CI}
 
-/-- A node's own pointer. -/
-private theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} {r : Res} (h : Y.WholeAt CI N nd nxt r) :
-    nd.N = N := by
+/-- A node's own pointer: a fact of the whole node where a proof keeps it as one atom. -/
+@[fsym_facts] theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} :
+    Auto.AtomFacts (Y.WholeAt CI N nd nxt) (nd.N = N) := fun _ h => by
   obtain ⟨_, _, h⟩ := h
   exact (sep_lift.mp h).1.1
 
@@ -118,7 +118,7 @@ theorem search_choose {x q it bp b : Option Ptr} {C : Ptr} {nd : ChildNode} :
   EUpd.of_imp fun _ h => by
     obtain ⟨ns, h⟩ := sep_ex.mp (sep_mono_left (fun _ => search_seg) h)
     obtain ⟨hi, h⟩ := sep_lift.mp (sep_assoc h)
-    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N h
+    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N _ h
     exact ⟨nd, ns, [], q, sep_lift.mpr ⟨⟨hi, by rw [lastN_snoc, hN]⟩, sep_mono_right (fun _ h =>
       sep_comm (sep_lift.mpr ⟨rfl, h⟩)) h⟩⟩
 
@@ -126,7 +126,7 @@ theorem search_choose {x q it bp b : Option Ptr} {C : Ptr} {nd : ChildNode} :
 theorem search_pass {x q it bp : Option Ptr} {B C : Ptr} {nd : ChildNode} :
     EUpd (Y.Search CI x (some C) it bp (some B) ⋆ Y.WholeAt CI C nd q) (Y.Search CI x q (some C) bp (some B)) :=
   EUpd.of_imp fun _ h => by
-    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N h
+    have hN : nd.N = C := by obtain ⟨_, _, -, -, -, h⟩ := h; exact wholeAt_N _ h
     obtain ⟨n1, h⟩ := sep_ex.mp h
     obtain ⟨l₁, h⟩ := sep_ex.mp h
     obtain ⟨l₂, h⟩ := sep_ex.mp h
