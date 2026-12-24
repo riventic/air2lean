@@ -61,18 +61,15 @@ theorem FTTriple.load_keep {T : Type} [Enc T] {al : Nat} {p : Ptr} {r₀ : Res} 
 
 /-- The `threadlocal` `?*Thread` in the block `b` is `null`, somewhere in the part. -/
 def idleCell (b : BlockId) : FAssn :=
-  (FAssn.ex fun A => ⟪A % 8 = 0⟫ ⋆
-    up (bytesAt ⟨some b, 0⟩ A 8 .global (Enc.encode (none : Option Ptr)))) ⋆ fun _ => True
+  up (pts ⟨some b, 0⟩ 8 (none : Option Ptr)) ⋆ fun _ => True
 
 /-- Only the part's bytes matter. -/
 theorem idleCell.of_sub {b : BlockId} {r r' x : Res} (h : idleCell b r)
     (hr : r'.heap = r.heap ∪ x.heap) (hd : FHeap.Disjoint r.heap x.heap) : idleCell b r' := by
-  obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := h
+  obtain ⟨r₁, r₂, hd₁, rfl, hu, -⟩ := h
   have hd₂ := FHeap.disjoint_union_left.mp hd
-  obtain ⟨A, h₁⟩ := h₁
-  obtain ⟨hA, hu⟩ := sep_lift.mp h₁
   refine ⟨r₁, ⟨r₂.heap ∪ x.heap, r'.know, r'.gh⟩, FHeap.disjoint_union_right.mpr ⟨hd₁, hd₂.1⟩, ?_,
-    ⟨A, sep_lift.mpr ⟨hA, hu⟩⟩, trivial⟩
+    hu, trivial⟩
   show r' = ⟨r₁.heap ∪ (r₂.heap ∪ x.heap), r₁.know.union r'.know, r₁.gh.add r'.gh⟩
   rw [hu.2.1, hu.2.2, Know.none_union, Ghost.unit_add, ← FHeap.union_assoc]
   exact congrArg (fun h => (⟨h, r'.know, r'.gh⟩ : Res)) hr
@@ -80,9 +77,8 @@ theorem idleCell.of_sub {b : BlockId} {r r' x : Res} (h : idleCell b r)
 /-- The read of a `null` `Thread.current`. -/
 theorem idleCell.load {b : BlockId} {r : Res} (h : idleCell b r) :
     FTTriple (· = r) (Zig.load (Option Ptr) 8 ⟨some b, 0⟩) (fun v r' => v = none ∧ r' = r) := by
-  obtain ⟨r₁, r₂, hd₁, rfl, ⟨A, h₁⟩, -⟩ := h
-  obtain ⟨hA, hu⟩ := sep_lift.mp h₁
-  have hl : FTTriple (up (bytesAt ⟨some b, 0⟩ A 8 .global (Enc.encode (none : Option Ptr))))
+  obtain ⟨r₁, r₂, hd₁, rfl, hu, -⟩ := h
+  have hl : FTTriple (up (pts ⟨some b, 0⟩ 8 (none : Option Ptr)))
       (Zig.load (Option Ptr) 8 ⟨some b, 0⟩)
       (fun v => ⟪v = none⟫ ⋆ up (pts ⟨some b, 0⟩ 8 (none : Option Ptr))) := by
     fsym
@@ -212,7 +208,8 @@ theorem SyscallCode.ready_of_tlsEnter {Tgt : Type} (S : SyscallCode Tgt)
   · obtain ⟨r₃, r₄, hd', rfl, ⟨A, h₃⟩, h₄⟩ := hi
     obtain ⟨⟨-, hA⟩, r₅, r₆, hd₅, rfl, h₅, -⟩ := sep_lift.mp h₃
     exact sep_mono_right (fun _ _ => trivial) (sep_assoc (Q := fun _ => True) (R := fun _ => True)
-      ⟨_, r₄, hd', rfl, ⟨r₅, r₆, hd₅, rfl, ⟨A, sep_lift.mpr
-        ⟨Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA)), h₅⟩⟩, trivial⟩, h₄⟩)
+      ⟨_, r₄, hd', rfl, ⟨r₅, r₆, hd₅, rfl, ⟨⟨A, _, _, _,
+        Nat.mod_eq_zero_of_dvd (Nat.dvd_trans ha (Nat.dvd_of_mod_eq_zero hA)),
+        LawfulEnc.size_encode _, LawfulEnc.decode_encode _, h₅.1, by decide⟩, h₅.2⟩, trivial⟩, h₄⟩)
 
 end Zig
