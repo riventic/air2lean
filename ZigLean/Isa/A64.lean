@@ -636,4 +636,99 @@ theorem addWithCarry_toNat {n : Nat} (x y : BitVec n) (c : Bool) :
   · rw [Nat.mod_eq_of_lt (by omega)]
     simp [h]
 
+/-- `sub`: the sum with the inverted operand and a carry in is the difference. -/
+theorem addWithCarry_not {n : Nat} (x y : BitVec n) :
+    (addWithCarry x (~~~y) true).1 = x - y := by
+  have : x + ~~~y + (BitVec.ofBool true).setWidth n = x - y := by
+    rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add, BitVec.add_assoc]
+    congr 1
+    apply BitVec.eq_of_toNat_eq
+    simp
+  simpa [addWithCarry] using this
+
+theorem cmp_z {n : Nat} (x y : BitVec n) :
+    (addWithCarry x (~~~y) true).2.z = decide (x = y) := by
+  have h : (addWithCarry x (~~~y) true).2.z = ((addWithCarry x (~~~y) true).1 == 0) := rfl
+  rw [h, addWithCarry_not, Bool.eq_iff_iff]
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro h
+    have := congrArg (· + y) h
+    simpa [BitVec.sub_add_cancel] using this
+  · rintro rfl; simp
+
+theorem cmp_c {n : Nat} (x y : BitVec n) :
+    (addWithCarry x (~~~y) true).2.c = decide (y.toNat ≤ x.toNat) := by
+  have := x.isLt
+  have := y.isLt
+  simp only [addWithCarry, BitVec.toNat_not, Bool.toNat_true]
+  congr 1
+  apply propext
+  omega
+
+theorem cmp_nv {n : Nat} (h : 0 < n) (x y : BitVec n) :
+    ((addWithCarry x (~~~y) true).2.n == (addWithCarry x (~~~y) true).2.v) =
+      decide (y.toInt ≤ x.toInt) := by
+  cases n with
+  | zero => omega
+  | succ n =>
+    have h1 : (addWithCarry x (~~~y) true).2.n = (addWithCarry x (~~~y) true).1.msb := rfl
+    have h2 : (addWithCarry x (~~~y) true).2.v = decide ((addWithCarry x (~~~y) true).1.toInt ≠
+      x.toInt + (~~~y).toInt + 1) := rfl
+    have hn : (~~~y).toInt = - y.toInt - 1 := by
+      have := y.isLt
+      have := (~~~y).isLt
+      rw [BitVec.toInt_eq_toNat_cond, BitVec.toInt_eq_toNat_cond, BitVec.toNat_not]
+      rw [Nat.pow_succ] at *
+      split <;> split <;> omega
+    rw [h1, h2, addWithCarry_not, BitVec.msb_eq_toInt, BitVec.toInt_sub, hn]
+    have hx := BitVec.toInt_lt (x := x)
+    have hx' := BitVec.le_toInt (x := x)
+    have hy := BitVec.toInt_lt (x := y)
+    have hy' := BitVec.le_toInt (x := y)
+    simp only [Nat.add_sub_cancel] at *
+    generalize x.toInt = a at *
+    generalize y.toInt = b at *
+    have hp : ((2 ^ (n + 1) : Nat) : Int) = 2 * 2 ^ n := by rw [Nat.pow_succ]; push_cast; omega
+    rw [Bool.eq_iff_iff]
+    simp only [beq_iff_eq, decide_eq_true_eq, decide_eq_decide]
+    have h0 : (a - b).bmod (2 ^ (n + 1)) = a - b ∨ 2 ^ n ≤ a - b ∧ (a - b).bmod (2 ^ (n + 1)) = a - b - 2 * 2 ^ n
+        ∨ a - b < - 2 ^ n ∧ (a - b).bmod (2 ^ (n + 1)) = a - b + 2 * 2 ^ n := by
+      have hpos : (0 : Int) < 2 ^ n := Int.pow_pos (by decide)
+      by_cases h1 : 2 ^ n ≤ a - b
+      · refine .inr (.inl ⟨h1, ?_⟩)
+        rw [← Int.sub_bmod_right, Int.bmod_eq_of_le] <;> omega
+      by_cases h2 : a - b < - 2 ^ n
+      · refine .inr (.inr ⟨h2, ?_⟩)
+        rw [← Int.add_bmod_right, Int.bmod_eq_of_le] <;> omega
+      · exact .inl (Int.bmod_eq_of_le (by omega) (by omega))
+    generalize (a - b).bmod (2 ^ (n + 1)) = r at *
+    generalize (2 : Int) ^ n = p at *
+    omega
+/-- What each condition says after `cmp x, y`: the comparison it is named for, unsigned (`cs`, `cc`,
+`hi`, `ls`) or signed (`ge`, `lt`, `gt`, `le`). -/
+theorem Cond.holds_cmp {n : Nat} (h : 0 < n) (x y : BitVec n) (c : Cond) :
+    c.holds (addWithCarry x (~~~y) true).2 = match c with
+      | .eq => decide (x = y)
+      | .ne => decide (x ≠ y)
+      | .cs => decide (y.toNat ≤ x.toNat)
+      | .cc => decide (x.toNat < y.toNat)
+      | .hi => decide (y.toNat < x.toNat)
+      | .ls => decide (x.toNat ≤ y.toNat)
+      | .ge => decide (y.toInt ≤ x.toInt)
+      | .lt => decide (x.toInt < y.toInt)
+      | .gt => decide (y.toInt < x.toInt)
+      | .le => decide (x.toInt ≤ y.toInt)
+      | .mi => (addWithCarry x (~~~y) true).2.n
+      | .pl => !(addWithCarry x (~~~y) true).2.n
+      | .vs => (addWithCarry x (~~~y) true).2.v
+      | .vc => !(addWithCarry x (~~~y) true).2.v
+      | .al | .nv => true := by
+  have hu : x = y ↔ x.toNat = y.toNat := BitVec.toNat_inj.symm
+  have hs : x = y ↔ x.toInt = y.toInt := BitVec.toInt_inj.symm
+  cases c <;> simp only [Cond.holds, cmp_z, cmp_c, cmp_nv h, bne]
+  case ne => simp
+  case hi | ls | cc => rw [Bool.eq_iff_iff]; simp [hu] <;> omega
+  case gt | le | lt => rw [Bool.eq_iff_iff]; simp [hs] <;> omega
+
 end Zig.Isa.A64

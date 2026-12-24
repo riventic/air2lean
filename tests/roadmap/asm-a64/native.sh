@@ -54,4 +54,5 @@ for target in $targets; do
   done
 done
 python3 -B scripts/mutation_kill_log.py --check "$dir/native.sh" "$dir/Runner.lean" \
-  carry-dropped limb-swapped flag-inverted quotient-returned
+  carry-dropped limb-swapped flag-inverted quotient-returned high-half-signed channel-misplaced \
+  field-cleared bound-ignored

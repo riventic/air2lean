@@ -82,15 +82,15 @@ def main(binary):
             assert result.returncode == 1 and text == "sentinel\n", (system, name, result.stderr)
             assert "0.14.1 inline-assembly AIR uses a layout the exporter does not decode" in result.stderr, result.stderr
             checks += 1
-    # Both blocks are definitions over the aarch64 model with their footprint theorems.
-    assert retained.count("_block : Zig.Isa.A64.Block where") == 2, retained
-    assert retained.count(".check = none := by decide") == 2, retained
+    # Every block is a definition over the aarch64 model with its footprint theorem.
+    assert retained.count("_block : Zig.Isa.A64.Block where") == 5, retained
+    assert retained.count(".check = none := by decide") == 5, retained
     assert "opaque" not in retained and "Isa.X86" not in retained, retained
     checks += 1
 
     # One uncovered instruction or operand: no entry, with the reason.
     off = "is not on the reviewed asm allowlist"
-    for new, why in (("smull x17, %[n:w], w9", "'smull' is not in the CPU-feature table"),
+    for new, why in (("cnt v17.8b, v9.8b", "'cnt' is not in the CPU-feature table"),
                      ("ldr w17, [x9]", "'ldr' is not in the CPU-feature table"),
                      ("isb", "'isb' is not modelled"),
                      ("mov w17, w31", "'w31'"),
@@ -106,6 +106,12 @@ def main(binary):
     def late(i, _):
         i["outputs"][1]["constraint"] = "=r"
     checks += reject(binary, "add256", late, "after a write to an output", "ASM-07")
+    # `bfi` keeps the bits around the field, so it reads the destination; a field ends in the
+    # operand's 8 bits; `ccmp` reads flags that an instruction before it sets.
+    checks += reject(binary, "rgb565", replace("ubfx %[p:w], %[b:w], #3, #5\n", ""), "reads bits of operand 0",
+                     "ASM-07")
+    checks += reject(binary, "rgb565", replace("%[g:w], #2, #6", "%[g:w], #2, #7"), "reads bits of operand 2", "ASM-07")
+    checks += reject(binary, "between", replace("cmp %[x], %[lo]\n", ""), "reads bits of the condition flags", "ASM-07")
     # Only LLVM's aarch64 assembler is probed.
     def self_hosted(_, d):
         d["profile"]["backend"] = "stage2_aarch64"

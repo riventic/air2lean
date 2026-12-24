@@ -3297,6 +3297,21 @@
           "category": "other"
         },
         {
+          "name": "field-source-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "insert-old-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "conditional-flags-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
           "name": "sub-borrow",
           "path": "tests/roadmap/asm-semantics/A64Probe.lean",
           "category": "other"
@@ -3337,6 +3352,41 @@
           "category": "other"
         },
         {
+          "name": "sbfm-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "bfm-clears",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "extr-swapped",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-flags-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-unconditional",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smull-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smulh-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
           "name": "premises-architecture-unnamed",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "other"
@@ -3358,6 +3408,26 @@
         },
         {
           "name": "quotient-returned",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "high-half-signed",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "channel-misplaced",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "field-cleared",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "bound-ignored",
           "path": "tests/roadmap/asm-a64/Runner.lean",
           "category": "other"
         }
