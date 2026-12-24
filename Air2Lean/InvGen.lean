@@ -1812,23 +1812,13 @@ def opens : String := "open Zig Zig Zig.FAssn"
 /-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
-/-- One `fsym` walk of the step with the kept facts (`Cand.check`, elaborated in the current
-environment, which imports the library, with the opens of the generated file): each kept fact
-that it does not re-establish, with its residual goal, read off its report (P09-E1: a residual of
-the postcondition whose goal is a candidate's definition). It throws why the walk is no proof of
-the step: a residual that no candidate explains (the measure, an overflow), an error other than
-the unsolved goals of those residuals (a check that does not elaborate: a candidate whose text is
-ill-typed is an error here, never a pruned fact), or not exactly one report. The walk is not
-trusted: the generated definitions are checked by the proofs that use them. `final`
-(`Cand.check`'s): any residual is an error. `credits?`: the credit-mode definitions, whose step
-is walked instead (`Cand.creditCheck`), where any residual is an error too. -/
-def walk (ns : Name) (c : Cand) (keep : Array Bool) (final := false)
-    (credits? : Option String := none) : MetaM (Array (Nat × String)) := do
-  let check := match credits? with
-    | some out => c.creditCheck ns out
-    | none => c.check ns keep final
+/-- Elaborate the step check `check` (one theorem that `fsym` walks with its report on) in the
+current environment, which imports the library, with the opens of the generated file: the residuals
+of its report. It throws an error other than the unsolved goals of those residuals (a check that
+does not elaborate), or not exactly one report. -/
+def stepResiduals (ns : Name) (check : String) : MetaM (Array Json) := do
   let text := s!"namespace {ns}\n{opens}\n\
-    set_option linter.unusedVariables false\n\n{c.deps}{check}\nend {ns}\n"
+    set_option linter.unusedVariables false\n\n{check}\nend {ns}\n"
   let opts := ({} : Options).setBool `Elab.async false
   let (_, msgs) ← Lean.Elab.process text (← getEnv) opts (some "<air2lean-invgen check>")
   let mut reports := #[]
@@ -1844,6 +1834,24 @@ def walk (ns : Name) (c : Cand) (keep : Array Bool) (final := false)
   -- Each residual leaves the step theorem with unsolved goals; any other error is fatal.
   if let some e := errors.find? fun e => residuals.isEmpty || !e.startsWith "unsolved goals" then
     throwError "the step check failed: {e}"
+  return residuals
+
+/-- One `fsym` walk of the step with the kept facts (`Cand.check`, elaborated in the current
+environment, which imports the library, with the opens of the generated file): each kept fact
+that it does not re-establish, with its residual goal, read off its report (P09-E1: a residual of
+the postcondition whose goal is a candidate's definition). It throws why the walk is no proof of
+the step: a residual that no candidate explains (the measure, an overflow), an error other than
+the unsolved goals of those residuals (a check that does not elaborate: a candidate whose text is
+ill-typed is an error here, never a pruned fact), or not exactly one report. The walk is not
+trusted: the generated definitions are checked by the proofs that use them. `final`
+(`Cand.check`'s): any residual is an error. `credits?`: the credit-mode definitions, whose step
+is walked instead (`Cand.creditCheck`), where any residual is an error too. -/
+def walk (ns : Name) (c : Cand) (keep : Array Bool) (final := false)
+    (credits? : Option String := none) : MetaM (Array (Nat × String)) := do
+  let check := match credits? with
+    | some out => c.creditCheck ns out
+    | none => c.check ns keep final
+  let residuals ← stepResiduals ns (c.deps ++ check)
   let field (j : Json) (k : String) := (j.getObjValAs? String k).toOption.getD ""
   -- (the output has no candidates: a residual there is fatal, and this says why)
   if credits?.isSome then
@@ -2874,18 +2882,27 @@ structure LoopOut where
   credits : Json
   imports : Array Name
 
+/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`): the
+definitions of the loop `body` with the exit test `again` in the namespace `ns`, from the given
+contracts, or `none` if the loop is not of the family's kind (the other families then read it). It
+throws why a loop of its kind has no invariant. -/
+abbrev Family := (ns body again : Name) → (contracts : Array (Name × Name)) → MetaM (Option LoopOut)
+
 /-- The invariant `body.inv`, measure `body.meas` and exit post `body.post` of the loop `body`
 with exit test `again` (`candLoop`, pruned by `houdini`, the output walked once more with its exit
 post) as source text with the pruning decisions, or why there are none; then its credit-mode
 definitions `body.credits.inv` and `body.credits.post` with the record's entry for them
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
-count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`). -/
+count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
+`families`: the families that are asked first. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
-    (module : Name := .anonymous) (pointees : Pointees := #[]) :
+    (module : Name := .anonymous) (pointees : Pointees := #[]) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
+      for family in families do
+        if let some out ← family ns body again contracts then return .ok out
       let c := { ← candLoop ns body again contracts module pointees with deps }
       -- a file generated with contracts holds the loops that call by them; the others are in
       -- the module's file generated without contracts
@@ -2938,7 +2955,8 @@ the record's `states`: its family or why it has no invariant, and the function t
 current environment must import `ZigLean.Sep.Fsym.AutoAll`: the pruning walks run `fsym`. -/
 def generate (module ns : Name) (generator inputs : Json) (specs contracts : Array Name := #[])
     (fingerprints : Array (String × String)) (pointees : Pointees := #[])
-    (states : Array StateOut := #[]) : MetaM (String × Array (String × String)) := do
+    (states : Array StateOut := #[]) (families : Array Family := #[]) :
+    MetaM (String × Array (String × String)) := do
   let rules ← contracts.mapM fun r => return (← contractOf r, r)
   let all ← loopsOf module ns
   if all.isEmpty && states.isEmpty then
@@ -2963,7 +2981,7 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
         else if deps.size < inner[i]!.size then
           pure (.error s!"a nested loop without generated definitions: \
             {(inner[i]!.filter fun ib => !(results[ib]?.any (· matches .ok _))).map (relName ns ·)}")
-        else genLoop ns b a rules (String.join deps.toList) module pointees
+        else genLoop ns b a rules (String.join deps.toList) module pointees families
       results := results.insert b r
     pending := wait
   -- (in the order of `loopsOf`; `libs`: the library modules the definitions name besides the

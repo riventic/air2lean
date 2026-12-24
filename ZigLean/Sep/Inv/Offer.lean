@@ -63,25 +63,28 @@ instance {α : Type} (A S : Nat) (K : BlockKind) (f : α → Byte) :
       rw [he]; exact ptrProject_same (fun x => x.add ((1 * i.toNat : Nat) : Int)) he
     exact bytesAt_ptrProject_run hp' hm (by simpa using hi) (by simp; omega)
 
-/-- The layout of the items of an array: they take room, and the next one is aligned as the first. An
-item type of a program registers it by `⟨by decide, by decide⟩`. -/
-class ItemLayout (T : Type) [Enc T] : Prop where
-  pos : 0 < Enc.size T
-  dvd : Enc.align T ∣ Enc.size T
+/-- The layout of the items of an array: `sz` bytes each, some, and the next item is aligned as the
+first. An item type of a program registers it by `⟨rfl, by decide, by decide⟩`. -/
+class ItemLayout (T : Type) [Enc T] (sz : outParam Nat) : Prop where
+  size : Enc.size T = sz
+  pos : 0 < sz
+  dvd : Enc.align T ∣ sz
 
-instance : ItemLayout (BitVec 8) := ⟨by decide, by decide⟩
-instance : ItemLayout (BitVec 16) := ⟨by decide, by decide⟩
-instance : ItemLayout (BitVec 32) := ⟨by decide, by decide⟩
-instance : ItemLayout (BitVec 64) := ⟨by decide, by decide⟩
-instance : ItemLayout Slice := ⟨by decide, by decide⟩
+instance : ItemLayout (BitVec 8) 1 := ⟨rfl, by decide, by decide⟩
+instance : ItemLayout (BitVec 16) 2 := ⟨rfl, by decide, by decide⟩
+instance : ItemLayout (BitVec 32) 4 := ⟨rfl, by decide, by decide⟩
+instance : ItemLayout (BitVec 64) 8 := ⟨rfl, by decide, by decide⟩
+instance : ItemLayout Slice 16 := ⟨rfl, by decide, by decide⟩
 
 /-- An array of typed items. -/
-instance {T : Type} [Enc T] [h : ItemLayout T] :
-    Cuts (fun q (ys : List T) => up (arr q ys)) (Enc.size T) where
-  split hk := by simpa using EUpd.arr_split hk h.dvd
-  join {p xs ys} := by simpa using EUpd.arr_join (p := p) (xs := xs) (ys := ys) h.pos
-  facts := Auto.facts_arr
-  proj hi := FTotalTriple.arr_ptrProjectOf rfl hi
+instance {T : Type} [Enc T] {sz : Nat} [h : ItemLayout T sz] :
+    Cuts (fun q (ys : List T) => up (arr q ys)) sz := by
+  obtain ⟨rfl, hpos, hdvd⟩ := h
+  exact {
+    split := fun hk => by simpa using EUpd.arr_split hk hdvd
+    join := fun {p xs ys} => by simpa using EUpd.arr_join (p := p) (xs := xs) (ys := ys) hpos
+    facts := Auto.facts_arr
+    proj := fun hi => FTotalTriple.arr_ptrProjectOf rfl hi }
 
 section Rules
 
