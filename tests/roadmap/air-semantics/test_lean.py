@@ -464,7 +464,13 @@ def check_spawns(binary, tmp):
     assert source.count('.ofTask .available') == source.count(law) == 1
     other = source.replace('.ofTask .available', '.ofTask .fallible').replace(law, law.replace('available', 'fallible'))
     reject_first('spawn-other-policy', other, 'both_step', tmp)
-    check_certificate(ROOT / 'tests/roadmap/air-semantics/WholeProgram.lean', tmp)
+    # Its theorems are in the premise index: compiled and audited (axioms, sorry, kernel replay) by
+    # `theorem_universe.py gate`.
+    whole = fixture.parent / 'air-semantics/WholeProgram.lean'
+    audit = subprocess.run([sys.executable, '-B', str(ROOT / 'scripts/theorem_universe.py'), 'gate', str(whole),
+                            '--root', str(whole.parent), '--lean-path', str(tmp), '--output-dir', str(tmp / 'universe')],
+                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    assert audit.returncode == 0, audit.stdout + audit.stderr
     print('whole programs: the runs of spawn_arms.both and relay under the semantics are the generated ones')
 
 

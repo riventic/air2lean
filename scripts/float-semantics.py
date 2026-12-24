@@ -135,7 +135,8 @@ def split_key(key):
     return module, name
 
 
-def label_entry(key, entry, versions):
+def label_entry(key, entry, versions, one_program=False):
+    """`one_program`: a theorem about certified programs of one dialect, as a certificate's are."""
     demand(isinstance(entry, dict), 'label must be an object: ' + key)
     demand(entry.get('correspondence') == CORRESPONDENCE,
            'unsupported binary-correspondence claim: ' + key + ' (labels concern the Lean model only)')
@@ -152,7 +153,7 @@ def label_entry(key, entry, versions):
                semantics + ' label needs sorted unique Zig versions: ' + key)
         demand(set(chosen) <= versions, semantics + ' label names an unsupported Zig version: ' + key)
         # Stated for every dialect: every supported version, not a subset.
-        demand(semantics != COMBINED or set(chosen) == versions,
+        demand(semantics != COMBINED or one_program or set(chosen) == versions,
                COMBINED + ' label must list every supported Zig version: ' + key)
     elif semantics == CONTRACT:
         demand(set(entry) == {'semantics', 'implementation', 'targets', 'correspondence'},
@@ -206,8 +207,9 @@ def load_registry(path=None, root=ROOT):
     for field in ('theorems', 'module_defaults', 'non_numerical', 'checks'):
         demand(isinstance(registry[field], dict), 'registry ' + field + ' must be an object')
     for key, entry in registry['theorems'].items():
-        split_key(key)
-        label_entry(key, entry, versions)
+        module, _ = split_key(key)
+        # Only a check can state a theorem over a gate-time certificate (`certificate_defaults`).
+        label_entry(key, entry, versions, one_program=not module.startswith(('ZigLean', 'Proofs', DEFAULT_ROOT)))
     defaults = registry['module_defaults']
     for prefix, entry in defaults.items():
         # A family default labels theorems about the interpreter and canonical form of every

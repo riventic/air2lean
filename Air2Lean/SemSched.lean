@@ -9,10 +9,10 @@ tree holds a spawned child as data, so it says nothing about what the child does
 `dispatch` for the generated program. This file carries the relation of the trees and of the
 dispatchers to whole runs, once for every program:
 
-* `run_le`: if the main trees are related and so are the two dispatchers on the targets that are
+* `wholeRun_le`: if the main trees are related and so are the two dispatchers on the targets that are
   spawned, each whole run of the first program that has a result (a value, a panic, a deadlock) has the
   same result in the second one, for every environment, schedule, fuel and start memory.
-* `run_eq`: with equal trees, the whole runs are equal.
+* `wholeRun_eq`: with equal trees, the whole runs are equal.
 
 The relation is `LeOn P`: the order of trees `⊑`, where every target that the first tree spawns is in
 `P`. So a program needs the dispatch equation only for the workers that its trees spawn, not for every
@@ -455,7 +455,7 @@ variable {Tgt α : Type} {P : Tgt → Prop} {D₁ D₂ : Tgt → ConcM Tgt Unit}
 /-- Related main trees and related dispatchers give related whole runs: a result of the first program
 is the second one's. A child whose first run is stuck ends the run without a result, so nothing is
 said of it. -/
-theorem run_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) {x y : ConcM Tgt α}
+theorem wholeRun_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) {x y : ConcM Tgt α}
     (hx : LeOnM P x y) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) {r : Except Zig.Error (α × Mem)}
     (h : (Zig.Sched.run env D₁ fuel o x m₀).run = some r) :
     (Zig.Sched.run env D₂ fuel o y m₀).run = some r := by
@@ -487,7 +487,7 @@ theorem run_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) {
 
 /-- The same main tree and dispatchers that are equal on the targets it and its children spawn: the
 whole runs are equal. -/
-theorem run_eq (env : Zig.Env) (hD : ∀ t, P t → D₁ t = D₂ t) (hs : ∀ t, P t → LeOnM P (D₂ t) (D₂ t))
+theorem wholeRun_eq (env : Zig.Env) (hD : ∀ t, P t → D₁ t = D₂ t) (hs : ∀ t, P t → LeOnM P (D₂ t) (D₂ t))
     {x : ConcM Tgt α} (hx : LeOnM P x x) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) :
     Zig.Sched.run env D₁ fuel o x m₀ = Zig.Sched.run env D₂ fuel o x m₀ := by
   have h₁ : ∀ t, P t → LeOnM P (D₁ t) (D₂ t) := fun t ht => hD t ht ▸ hs t ht
@@ -495,10 +495,10 @@ theorem run_eq (env : Zig.Env) (hD : ∀ t, P t → D₁ t = D₂ t) (hs : ∀ t
   show ExceptT.mk (Zig.Sched.run env D₁ fuel o x m₀).run = ExceptT.mk (Zig.Sched.run env D₂ fuel o x m₀).run
   congr 1
   cases ha : (Zig.Sched.run env D₁ fuel o x m₀).run with
-  | some r => exact (run_le env h₁ hx fuel o m₀ ha).symm
+  | some r => exact (wholeRun_le env h₁ hx fuel o m₀ ha).symm
   | none => cases hb : (Zig.Sched.run env D₂ fuel o x m₀).run with
     | none => rfl
-    | some r => rw [run_le env h₂ hx fuel o m₀ hb] at ha; cases ha
+    | some r => rw [wholeRun_le env h₂ hx fuel o m₀ hb] at ha; cases ha
 
 variable [SpawnTargets Tgt]
 
@@ -521,7 +521,7 @@ theorem program_le {p : Prog} {names conc : List String} {G : Oracle (ConcM Tgt)
     (Zig.Sched.run env D fuel o (G name args) m₀).run = some r := by
   have hdisp (t : Tgt) : dispatch p names conc t ⊑ D t :=
     PartialOrder.rel_trans (runTask_mono hG t) (hd t)
-  exact run_le (P := fun _ => True) env (fun t _ n m => .of_le (fun _ => trivial) (hdisp t n m))
+  exact wholeRun_le (P := fun _ => True) env (fun t _ n m => .of_le (fun _ => trivial) (hdisp t n m))
     (fun n m => .of_le (fun _ => trivial) (hG name args n m)) fuel o m₀ h
 
 /-- **Whole programs, exactly.** With equations for the main function (`hm`) and for each target in `P`
@@ -535,7 +535,7 @@ theorem program_eq {p : Prog} {names conc : List String} {D : Tgt → ConcM Tgt 
     (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) :
     Zig.Sched.run env (dispatch p names conc) fuel o (runConc Tgt p names conc name args) m₀ =
       Zig.Sched.run env D fuel o x m₀ :=
-  hm ▸ run_eq env hd hs (hm ▸ hx) fuel o m₀
+  hm ▸ wholeRun_eq env hd hs (hm ▸ hx) fuel o m₀
 
 end Run
 
