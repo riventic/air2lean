@@ -1,4 +1,5 @@
 import ZigLean.Conc.Future
+import ZigLean.Conc.Sched
 
 /-!
 # Scheduling points of the cancelation operations: exhaustive outcome sets
@@ -11,8 +12,8 @@ fails), and its set of results is compared with the exact expected set.
 
 The parameters `Stops` name each scheduling point of `Io.Group.await` and `Io.Group.cancel`.
 With all of them the operations are the model's (`await_model`, `cancel_model`, by `rfl`), and
-each mutant drops one: its set of results is smaller. `before` is the model before this
-fixture.
+each mutant drops one: its set of results is smaller. `before` is the model before the
+scheduling points were added.
 
 `native.zig` has the clients `cancelResult`, `cancelOrder` and `awaitForwards` as Zig code.
 
@@ -199,6 +200,14 @@ def cancelResult (s : Stops) : M (BitVec 32) := do
   cancel s g ⟨⟩
   result r
 
+/-- As `cancelResult`, for a deferred task: it runs only once the cancel took it. -/
+def cancelDeferred (s : Stops) : M (BitVec 32) := do
+  let r ← word 0
+  let g ← group
+  groupDeferC g ⟨⟩ (.canceledTo7 r)
+  cancel s g ⟨⟩
+  result r
+
 /-- Two tasks: one acts on its request, the other passes a cancelation point after that. -/
 def cancelOrder (firstRaises : Bool) (s : Stops) : M (BitVec 32) := do
   let r ← word 0
@@ -302,13 +311,44 @@ def expect (name : String) (s : Stops) (client : Stops → M (BitVec 32)) (want 
 
 def illegal : String := reprStr Error.illegal
 
+/-- The model, and the model before the scheduling points: every client lost a result. -/
+def model : IO Unit := do
+  for (name, client, all, old) in ([
+      ("cancelResult", cancelResult, ["0", "7"], ["7"]),
+      ("cancelDeferred", cancelDeferred, ["0", "7"], ["7"]),
+      ("cancelOrder", cancelOrder true, ["0", "1"], ["0"]),
+      ("cancelOrder, other spawn order", cancelOrder false, ["0", "1"], ["0"]),
+      ("awaitForwards", awaitForwards, ["0", "7"], ["0"]),
+      ("awaitDeferred", awaitDeferred, ["0", "7"], ["0"]),
+      ("awaitOrder", awaitOrder, ["0", "1"], ["0"]),
+      ("lateAdd to a cancel", lateAdd false, ["0", illegal], ["0"]),
+      ("lateAdd to an await", lateAdd true, ["0", illegal], ["0"])] :
+      List (String × (Stops → M (BitVec 32)) × List String × List String)) do
+    expect name {} client all
+    expect s!"{name}, before" before client old
+
+/-- `Io.futexWait` needs no scheduling point before its first test: one more adds no result. -/
+def waits : IO Unit := do
+  for (w, want) in [((0 : BitVec 32), ["0", "1", "2", reprStr Error.deadlock]),
+      (1, ["0", "1", "2"])] do
+    expect s!"waitCanceled {w.toNat}" {} (waitCanceled false w) want
+    expect s!"waitCanceled {w.toNat}, one more stop" {} (waitCanceled true w) want
+
+/-- Each mutant drops one scheduling point, or the free order of the requests. The named client
+then has only the results `old`, so the check of `model` rejects the mutant. -/
+def mutants : IO Unit := do
+  expect "await-take-no-stop" { awaitTake := false } (lateAdd true) ["0"]
+  expect "await-test-no-stop" { awaitTest := false } awaitDeferred ["0"]
+  expect "cancel-take-no-stop" { cancelTake := false } (lateAdd false) ["0"]
+  expect "request-no-stop" { requests := .noStop } cancelDeferred ["7"]
+  expect "requests-together" { requests := .together } (cancelOrder true) ["0"]
+  expect "requests-in-spawn-order" { requests := .spawnOrder } (cancelOrder false) ["0"]
+  IO.println "scheduling point mutants: each lost a result"
+
 def main : IO Unit := do
-  expect "cancelResult" {} cancelResult ["0", "7"]
-  expect "cancelResult, before" before cancelResult ["7"]
-  expect "awaitForwards" {} awaitForwards ["0", "7"]
-  expect "awaitForwards, before" before awaitForwards ["0"]
-  expect "awaitDeferred" {} awaitDeferred ["0", "7"]
-  expect "awaitDeferred, before" before awaitDeferred ["0"]
+  model
+  waits
+  mutants
 
 end Cancel.Schedules
 

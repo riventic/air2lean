@@ -42,7 +42,7 @@ def pickC (count : Mem → Nat) : CM Tgt σ Nat := StateT.lift (ConcM.sync (Tgt 
 /-- A scheduling point (`SyncOp.yield`): another thread can run first. An operation that reads or
 writes state that other threads share needs one before it
 (`docs/architecture-audit/2026-12-24-cancel-scheduling-points.md`). -/
-def yieldC : CM Tgt σ Unit := StateT.lift (discard (ConcM.sync (Tgt := Tgt) .yield))
+def yieldC : CM Tgt σ Unit := StateT.lift (ConcM.sync (Tgt := Tgt) .yield)
 
 /-! ### Atomic ops: the oracle picks the message or the place (`ZigLean/Mem/Thread.lean`) -/
 
