@@ -334,7 +334,7 @@
      "ty": 15,
      "callee": {
       "ty": 16,
-      "func": "math.sub__anon_4098",
+      "func": "math.sub__anon_4121",
       "module": "std",
       "instance_key": "85a035d52c516295d94477e31536ce828addf229869e1de681013ff709717db1",
       "noreturn": false
@@ -711,7 +711,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2530",
+   "name": "os.linux.timespec__struct_2554",
    "module": "std",
    "layout": "extern",
    "fields": [

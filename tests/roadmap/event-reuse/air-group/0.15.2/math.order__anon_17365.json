@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "math.order__anon_17358",
+ "name": "math.order__anon_17365",
  "module": "std",
  "src": {
   "file": "math.zig",

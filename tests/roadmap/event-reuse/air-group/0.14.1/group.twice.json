@@ -494,7 +494,7 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 8,
-   "column": 6
+   "column": 24
   },
   {
    "id": 39,
@@ -511,10 +511,117 @@
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 8,
-   "column": 19
+   "column": 27
   },
   {
    "id": 41,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 30,
+   "args": [
+    {
+     "inst": 39
+    }
+   ]
+  },
+  {
+   "id": 42,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 39
+  },
+  {
+   "id": 43,
+   "tag": "bitcast",
+   "ty": 31,
+   "args": [
+    {
+     "inst": 41
+    }
+   ]
+  },
+  {
+   "id": 44,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 39
+  },
+  {
+   "id": 45,
+   "tag": "call",
+   "ty": 27,
+   "callee": {
+    "ty": 32,
+    "func": "Thread.ResetEvent.isSet",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 43
+    }
+   ]
+  },
+  {
+   "id": 46,
+   "tag": "not",
+   "ty": 27,
+   "args": [
+    {
+     "inst": 45
+    }
+   ]
+  },
+  {
+   "id": 47,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 8,
+   "column": 21
+  },
+  {
+   "id": 48,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 29,
+    "func": "debug.assert",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 46
+    }
+   ]
+  },
+  {
+   "id": 49,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 6
+  },
+  {
+   "id": 50,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 9,
+   "column": 19
+  },
+  {
+   "id": 52,
    "tag": "call",
    "ty": 1,
    "callee": {
@@ -525,7 +632,7 @@
    },
    "args": [
     {
-     "inst": 39
+     "inst": 50
     },
     {
      "ty": 6,
@@ -534,26 +641,26 @@
    ]
   },
   {
-   "id": 42,
+   "id": 53,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 9,
+   "line": 10,
    "column": 5
   },
   {
-   "id": 43,
+   "id": 54,
    "tag": "block",
    "ty": 20,
    "body": [
     {
-     "id": 44,
+     "id": 55,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 9,
+     "line": 10,
      "column": 31
     },
     {
-     "id": 46,
+     "id": 57,
      "tag": "aggregate_init",
      "ty": 15,
      "args": [
@@ -563,14 +670,14 @@
      ]
     },
     {
-     "id": 48,
+     "id": 59,
      "tag": "dbg_stmt",
      "ty": 1,
-     "line": 9,
+     "line": 10,
      "column": 31
     },
     {
-     "id": 49,
+     "id": 60,
      "tag": "call",
      "ty": 16,
      "callee": {
@@ -597,82 +704,82 @@
        ]
       },
       {
-       "inst": 46
+       "inst": 57
       }
      ]
     },
     {
-     "id": 50,
+     "id": 61,
      "tag": "is_non_err",
      "ty": 27,
      "args": [
       {
-       "inst": 49
+       "inst": 60
       }
      ]
     },
     {
-     "id": 63,
+     "id": 74,
      "tag": "cond_br",
      "ty": 23,
      "args": [
       {
-       "inst": 50
+       "inst": 61
       }
      ],
      "then": [
       {
-       "id": 51,
+       "id": 62,
        "tag": "unwrap_errunion_payload",
        "ty": 20,
        "args": [
         {
-         "inst": 49
+         "inst": 60
         }
        ]
       },
       {
-       "id": 52,
+       "id": 63,
        "tag": "br",
        "ty": 23,
-       "target": 43,
+       "target": 54,
        "args": [
         {
-         "inst": 51
+         "inst": 62
         }
        ]
       }
      ],
      "else": [
       {
-       "id": 53,
+       "id": 64,
        "tag": "unwrap_errunion_err",
        "ty": 21,
        "args": [
         {
-         "inst": 49
+         "inst": 60
         }
        ]
       },
       {
-       "id": 54,
+       "id": 65,
        "tag": "unwrap_errunion_err",
        "ty": 21,
        "args": [
         {
-         "inst": 49
+         "inst": 60
         }
        ]
       },
       {
-       "id": 55,
+       "id": 66,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 10,
+       "line": 11,
        "column": 15
       },
       {
-       "id": 56,
+       "id": 67,
        "tag": "load",
        "ty": 20,
        "args": [
@@ -682,62 +789,62 @@
        ]
       },
       {
-       "id": 57,
+       "id": 68,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 10,
+       "line": 11,
        "column": 15
       },
       {
-       "id": 58,
+       "id": 69,
        "tag": "call",
        "ty": 1,
        "callee": {
-        "ty": 30,
+        "ty": 33,
         "func": "Thread.join",
         "module": "std",
         "noreturn": false
        },
        "args": [
         {
-         "inst": 56
+         "inst": 67
         }
        ]
       },
       {
-       "id": 59,
+       "id": 70,
        "tag": "dbg_stmt",
        "ty": 1,
-       "line": 11,
+       "line": 12,
        "column": 9
       },
       {
-       "id": 60,
+       "id": 71,
        "tag": "bitcast",
        "ty": 22,
        "args": [
         {
-         "inst": 54
+         "inst": 65
         }
        ]
       },
       {
-       "id": 61,
+       "id": 72,
        "tag": "wrap_errunion_err",
        "ty": 0,
        "args": [
         {
-         "inst": 60
+         "inst": 71
         }
        ]
       },
       {
-       "id": 62,
+       "id": 73,
        "tag": "ret_safe",
        "ty": 23,
        "args": [
         {
-         "inst": 61
+         "inst": 72
         }
        ]
       }
@@ -746,53 +853,53 @@
    ]
   },
   {
-   "id": 64,
+   "id": 75,
    "tag": "alloc",
    "ty": 24
   },
   {
-   "id": 65,
+   "id": 76,
    "tag": "store_safe",
    "ty": 1,
    "args": [
     {
-     "inst": 64
+     "inst": 75
     },
     {
-     "inst": 43
+     "inst": 54
     }
    ]
   },
   {
-   "id": 66,
+   "id": 77,
    "tag": "bitcast",
    "ty": 25,
    "args": [
     {
-     "inst": 64
+     "inst": 75
     }
    ]
   },
   {
-   "id": 67,
+   "id": 78,
    "tag": "dbg_var_val",
    "ty": 1,
    "args": [
     {
-     "inst": 43
+     "inst": 54
     }
    ],
    "name": "u"
   },
   {
-   "id": 68,
+   "id": 79,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 13,
+   "line": 14,
    "column": 6
   },
   {
-   "id": 69,
+   "id": 80,
    "tag": "struct_field_ptr_index_0",
    "ty": 13,
    "args": [
@@ -802,14 +909,14 @@
    ]
   },
   {
-   "id": 70,
+   "id": 81,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 13,
+   "line": 14,
    "column": 14
   },
   {
-   "id": 71,
+   "id": 82,
    "tag": "call",
    "ty": 1,
    "callee": {
@@ -820,19 +927,19 @@
    },
    "args": [
     {
-     "inst": 69
+     "inst": 80
     }
    ]
   },
   {
-   "id": 72,
+   "id": 83,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 14,
+   "line": 15,
    "column": 11
   },
   {
-   "id": 73,
+   "id": 84,
    "tag": "load",
    "ty": 20,
    "args": [
@@ -842,62 +949,39 @@
    ]
   },
   {
-   "id": 74,
-   "tag": "dbg_stmt",
-   "ty": 1,
-   "line": 14,
-   "column": 11
-  },
-  {
-   "id": 75,
-   "tag": "call",
-   "ty": 1,
-   "callee": {
-    "ty": 30,
-    "func": "Thread.join",
-    "module": "std",
-    "noreturn": false
-   },
-   "args": [
-    {
-     "inst": 73
-    }
-   ]
-  },
-  {
-   "id": 76,
+   "id": 85,
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 15,
    "column": 11
   },
   {
-   "id": 77,
+   "id": 86,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 33,
+    "func": "Thread.join",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 84
+    }
+   ]
+  },
+  {
+   "id": 87,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 16,
+   "column": 11
+  },
+  {
+   "id": 88,
    "tag": "load",
    "ty": 20,
-   "args": [
-    {
-     "inst": 66
-    }
-   ]
-  },
-  {
-   "id": 78,
-   "tag": "dbg_stmt",
-   "ty": 1,
-   "line": 15,
-   "column": 11
-  },
-  {
-   "id": 79,
-   "tag": "call",
-   "ty": 1,
-   "callee": {
-    "ty": 30,
-    "func": "Thread.join",
-    "module": "std",
-    "noreturn": false
-   },
    "args": [
     {
      "inst": 77
@@ -905,14 +989,37 @@
    ]
   },
   {
-   "id": 80,
+   "id": 89,
    "tag": "dbg_stmt",
    "ty": 1,
    "line": 16,
+   "column": 11
+  },
+  {
+   "id": 90,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 33,
+    "func": "Thread.join",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 88
+    }
+   ]
+  },
+  {
+   "id": 91,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 17,
    "column": 5
   },
   {
-   "id": 81,
+   "id": 92,
    "tag": "load",
    "ty": 3,
    "args": [
@@ -922,47 +1029,47 @@
    ]
   },
   {
-   "id": 82,
+   "id": 93,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 16,
+   "line": 17,
    "column": 13
   },
   {
-   "id": 83,
+   "id": 94,
    "tag": "struct_field_val",
    "ty": 10,
    "args": [
     {
-     "inst": 81
+     "inst": 92
     }
    ],
    "index": 2
   },
   {
-   "id": 84,
+   "id": 95,
    "tag": "dbg_stmt",
    "ty": 1,
-   "line": 16,
+   "line": 17,
    "column": 5
   },
   {
-   "id": 85,
+   "id": 96,
    "tag": "wrap_errunion_payload",
    "ty": 0,
    "args": [
     {
-     "inst": 83
+     "inst": 94
     }
    ]
   },
   {
-   "id": 86,
+   "id": 97,
    "tag": "ret_safe",
    "ty": 23,
    "args": [
     {
-     "inst": 85
+     "inst": 96
     }
    ]
   }
@@ -1205,7 +1312,7 @@
   },
   {
    "k": "optional",
-   "child": 31,
+   "child": 34,
    "abi_size": 24,
    "abi_align": 8
   },
@@ -1217,7 +1324,7 @@
    "fields": [
     {
      "name": "impl",
-     "ty": 32,
+     "ty": 35,
      "offset": 0
     }
    ],
@@ -1297,6 +1404,38 @@
    "name": "fn (bool) void"
   },
   {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 7,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 7,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*const Thread.ResetEvent) bool"
+  },
+  {
    "k": "other",
    "name": "fn (Thread) void"
   },
@@ -1308,12 +1447,12 @@
    "fields": [
     {
      "name": "ptr",
-     "ty": 33,
+     "ty": 36,
      "offset": 0
     },
     {
      "name": "vtable",
-     "ty": 34,
+     "ty": 37,
      "offset": 8
     }
    ],
@@ -1328,7 +1467,7 @@
    "fields": [
     {
      "name": "thread",
-     "ty": 35,
+     "ty": 38,
      "offset": 0
     }
    ],
@@ -1339,7 +1478,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 36,
+   "child": 39,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1353,7 +1492,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 37,
+   "child": 40,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1367,7 +1506,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 38,
+   "child": 41,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1389,22 +1528,22 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 39,
+     "ty": 42,
      "offset": 0
     },
     {
      "name": "resize",
-     "ty": 40,
+     "ty": 43,
      "offset": 8
     },
     {
      "name": "remap",
-     "ty": 41,
+     "ty": 44,
      "offset": 16
     },
     {
      "name": "free",
-     "ty": 42,
+     "ty": 45,
      "offset": 24
     }
    ],
@@ -1419,65 +1558,26 @@
    "fields": [
     {
      "name": "completion",
-     "ty": 43,
+     "ty": 46,
      "offset": 24
     },
     {
      "name": "child_tid",
-     "ty": 44,
+     "ty": 47,
      "offset": 16
     },
     {
      "name": "parent_tid",
-     "ty": 45,
+     "ty": 48,
      "offset": 20
     },
     {
      "name": "mapped",
-     "ty": 46,
+     "ty": 49,
      "offset": 0
     }
    ],
    "abi_size": 32,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 47,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 48,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 49,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
    "abi_align": 8
   },
   {
@@ -1494,6 +1594,45 @@
    "abi_align": 8
   },
   {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 51,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 52,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 53,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
    "k": "struct",
    "name": "atomic.Value(Thread.Completion__enum_740)",
    "module": "std",
@@ -1501,7 +1640,7 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 51,
+     "ty": 54,
      "offset": 0
     }
    ],
@@ -1516,7 +1655,7 @@
    "fields": [
     {
      "name": "raw",
-     "ty": 45,
+     "ty": 48,
      "offset": 0
     }
    ],
@@ -1534,7 +1673,7 @@
    "k": "ptr",
    "size": "slice",
    "const": false,
-   "child": 52,
+   "child": 55,
    "ptr_align": 4096,
    "volatile": false,
    "allowzero": false,
@@ -1564,7 +1703,7 @@
    "k": "enum",
    "name": "Thread.Completion__enum_740",
    "module": "std",
-   "tag": 52,
+   "tag": 55,
    "exhaustive": true,
    "fields": [
     {

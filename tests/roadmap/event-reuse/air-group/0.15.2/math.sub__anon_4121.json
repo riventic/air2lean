@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.14.1",
+ "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.14.1",
+  "zig_version": "0.15.2",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "math.sub__anon_4840",
+ "name": "math.sub__anon_4121",
  "module": "std",
  "src": {
   "file": "math.zig",
   "module": "std",
-  "decl_line": 570
+  "decl_line": 575
  },
  "instance_key": "85a035d52c516295d94477e31536ce828addf229869e1de681013ff709717db1",
  "params": [
@@ -62,13 +62,13 @@
    "id": 0,
    "tag": "arg",
    "ty": 0,
-   "param": 0
+   "param": 1
   },
   {
    "id": 1,
    "tag": "arg",
    "ty": 0,
-   "param": 1
+   "param": 2
   },
   {
    "id": 2,

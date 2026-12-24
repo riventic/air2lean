@@ -145,7 +145,7 @@
    "ty": 7,
    "callee": {
     "ty": 8,
-    "func": "posix.errno__anon_2149",
+    "func": "posix.errno__anon_2161",
     "module": "std",
     "instance_key": "c57b4435c781f8ef64888c1ef324e0248ad8ccb2174d47aee499ab856992825e",
     "noreturn": false
@@ -448,7 +448,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2482",
+   "name": "os.linux.timespec__struct_2506",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -475,11 +475,11 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_2482) usize"
+   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_2506) usize"
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1855",
+   "name": "os.linux.E__enum_1862",
    "module": "std",
    "tag": 16,
    "exhaustive": false,
@@ -1090,7 +1090,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1855"
+   "name": "fn (usize) os.linux.E__enum_1862"
   },
   {
    "k": "noreturn"
@@ -1109,7 +1109,7 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.E__enum_1855) error{Unexpected}"
+   "name": "fn (os.linux.E__enum_1862) error{Unexpected}"
   },
   {
    "k": "error_set",

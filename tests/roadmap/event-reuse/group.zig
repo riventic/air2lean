@@ -23,6 +23,7 @@ pub fn twice() !u32 {
     s.wg.wait();
     s.wg.reset();
     std.debug.assert(s.wg.isDone());
+    std.debug.assert(!s.wg.event.isSet());
     s.wg.startMany(1);
     const u = std.Thread.spawn(.{}, task, .{&s}) catch |e| {
         t.join();

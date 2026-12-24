@@ -166,7 +166,7 @@
    "ty": 1,
    "callee": {
     "ty": 6,
-    "func": "math.order__anon_17026",
+    "func": "math.order__anon_17033",
     "module": "std",
     "instance_key": "2e4ff451439d4d685abd630681c95a2177d4f13ca457b63c09c2206744d144e0",
     "noreturn": false
@@ -335,7 +335,7 @@
        "ty": 1,
        "callee": {
         "ty": 6,
-        "func": "math.order__anon_17026",
+        "func": "math.order__anon_17033",
         "module": "std",
         "instance_key": "2e4ff451439d4d685abd630681c95a2177d4f13ca457b63c09c2206744d144e0",
         "noreturn": false
@@ -487,7 +487,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2482",
+   "name": "os.linux.timespec__struct_2506",
    "module": "std",
    "layout": "extern",
    "fields": [
