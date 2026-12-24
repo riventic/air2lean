@@ -18,6 +18,25 @@
         "x86_64-linux",
         "-mcpu=baseline"
       ]
+    },
+    {
+      "out": "air-receive/{version}",
+      "source": "receive.zig",
+      "filter": "receive.,Io.,atomic.,debug.assert",
+      "closure": [
+        "receive.handoff",
+        "receive.producer"
+      ],
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
     }
   ]
 }

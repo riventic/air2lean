@@ -200,6 +200,28 @@ theorem env_agreesAt (hk : m.Knows (F.Env S io)) : (IoFutexSlots.ops S).AgreesAt
   obtain ⟨r, ⟨fw, fk, hF, h⟩, hr⟩ := hk
   exact hF.agreesAt ⟨r, h, hr⟩
 
+variable (F) in
+/-- **The `futexWait` slot of `io` holds a function that meets the contract `F`**, called with no
+timeout: the environment of a cancelable wait's contract over std's wrapper. -/
+def CancelEnv (Sc : ι → IoCancelSlot Tgt) (io : ι) : FAssn :=
+  fun r => ∃ fc, F.CancelSlot (Sc io) fc ∧ (Sc io).Slot (Sc io).offWait fc r
+
+theorem cancelEnv_persistent (Sc : ι → IoCancelSlot Tgt) (io : ι) :
+    Persistent (F.CancelEnv Sc io) := fun r ⟨_, _, h⟩ => (Sc io).slot_persistent _ _ r h
+
+variable {Sc : ι → IoCancelSlot Tgt}
+
+/-- The slot's function, once known, is the environment. -/
+theorem CancelSlot.env {fc : Ptr} (hF : F.CancelSlot (Sc io) fc)
+    (hk : m.Knows ((Sc io).Slot (Sc io).offWait fc)) : m.Knows (F.CancelEnv Sc io) :=
+  hk.mono fun _ h => ⟨fc, hF, h⟩
+
+/-- In a memory that knows the environment, std's wrapper is the implementation's wait. -/
+theorem cancelEnv_wait (hk : m.Knows (F.CancelEnv Sc io)) (p : Ptr) (e : BitVec 32) (n : Nat) :
+    (Sc io).wait p e n m = F.waitCancelable ⟨⟩ p e n m := by
+  obtain ⟨r, ⟨fc, hF, h⟩, hr⟩ := hk
+  rw [IoCancelSlot.wait, (Sc io).read_run ⟨r, h, hr⟩, hF]
+
 end Env
 
 end IoFutexImpl

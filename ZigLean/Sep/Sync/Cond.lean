@@ -1739,21 +1739,29 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
     rw [hgq, Word.cellsR_congr (W := C.Ep) hbl] at hst
     exact hst
 
-/-- An interrupt's delivery (`Os.takeInterrupt`) by the current waiter `t` out of the lock's
-code, at `g` or at the primitive's place `p`, keeps the protocol's invariant (`Fits.wOs`). -/
-theorem waitEpOs (hC : C.Fits L P U ok) (hgo : L.ph g = .out) (p : CPh) (G₁ : ThreadId → γ)
-    (m₁ : Mem) (b : Bool) (o : OsState) (hg₁ : G₁ t = g ∨ G₁ t = (C.prim L).pl.set g p)
+/-- The delivery of an interrupt or of a cancelation request to the current waiter `t` out of the
+lock's code, at `g` or at the primitive's place `p`, keeps the protocol's invariant
+(`Fits.wRequest`). -/
+theorem waitEpRequest (hC : C.Fits L P U ok) (hgo : L.ph g = .out) (p : CPh) (G₁ : ThreadId → γ)
+    (m₁ : Mem) (b : Bool) (o : OsState) (cs : Array ThreadId)
+    (hg₁ : G₁ t = g ∨ G₁ t = (C.prim L).pl.set g p)
     (hc₁ : m₁.current = t) (hi₁ : P.inv G₁ m₁) (hclock : o.clockReads = m₁.os.clockReads) :
-    P.inv G₁ { m₁.leaveSc b with os := o } := by
+    P.inv G₁ { m₁.leaveSc b with os := o, cancels := cs } := by
   have hF := hC.toFits
   have hl : L.ph (G₁ t) = .out := by
     rcases hg₁ with h' | h'
     · rw [h', hgo]
     · rw [h']; exact (hF.lph _ _).trans hgo
-  exact hF.wOs (.inr rfl)
-    (fun G' m' b' o' hI => hI.stay rfl rfl rfl rfl rfl (fun _ h' _ => h') (fun _ _ h' => h')
-      (Nat.le_refl _) (fun _ => VClock.le_refl _))
-    (.inl hl) hc₁ hi₁ b o hclock
+  exact hF.wRequest (.inr rfl) (.inl hl) hc₁ hi₁ b o cs hclock
+    fun hI => hI.stay rfl rfl rfl rfl rfl (fun _ h' _ => h') (fun _ _ h' => h')
+      (Nat.le_refl _) (fun _ => VClock.le_refl _)
+
+/-- An interrupt's delivery (`Os.takeInterrupt`) alone (`waitEpRequest`). -/
+theorem waitEpOs (hC : C.Fits L P U ok) (hgo : L.ph g = .out) (p : CPh) (G₁ : ThreadId → γ)
+    (m₁ : Mem) (b : Bool) (o : OsState) (hg₁ : G₁ t = g ∨ G₁ t = (C.prim L).pl.set g p)
+    (hc₁ : m₁.current = t) (hi₁ : P.inv G₁ m₁) (hclock : o.clockReads = m₁.os.clockReads) :
+    P.inv G₁ { m₁.leaveSc b with os := o } :=
+  waitEpRequest hC hgo p G₁ m₁ b o m₁.cancels hg₁ hc₁ hi₁ hclock
 
 /-- The waiter's kernel compare at the epoch (`Os.futexWord`, an atomic read) at
 `reg i jr false e`, out of the lock's code: it stays at `g` (`Fits.afterReadC`). -/
@@ -1799,6 +1807,41 @@ theorem wp_waitEp {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io 
     (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpOs hC hgo _)
     (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
     (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) h))
+
+/-- **The waiter's cancelable futex wait at the epoch** with its value `e` (`std.Io`'s `futexWait`
+without a timeout, `IoFutexImpl.CancelWord`), as `wp_waitEp`: it goes on at `afterWait` with `ok`, or
+with `error.Canceled` when a cancelation request of `t` was pending while it was registered. The
+operation `cw` is `F`'s in every memory of the protocol. -/
+theorem wp_waitCancelEp {F : IoFutexImpl Tgt} (hF' : F.CancelWord)
+    {cw : ConcM Tgt (Except ErrName Unit)} (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
+    (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = F.waitCancelable ⟨⟩ C.Ep.ptr e n m)
+    (hg : C.ph g = .reg i jr false e)
+    (hgo : L.ph g = .out) (hc : m.current = t) (hpre : F.waitPre t (L.part g))
+    (hi : P.inv (upd G t g) m)
+    (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+      P.inv G₁ m₁ → sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
+      P.Live t G₁ m₁)
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t →
+      P.inv (upd G₁ t (C.set g (afterWait i jr e))) m' →
+      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧ (C.ph (G₀ t)).isReg = true ∧
+        F.Pending t m₀) → Q r G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t cw Q G m n := by
+  have hF := hC.toFits
+  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
+  have := hF'.wait_wp ⟨⟩ (afterWait i jr e) hF (hF.wRest (.inr rfl))
+    (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpRequest hC hgo _)
+    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
+    (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) (Q := Q) (n := n)
+    fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' hi' <| hr.imp And.left
+      fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
+        rw [upd_self]
+        rcases hg₀ with rfl | rfl
+        · rw [hg]; rfl
+        · exact congrArg CPh.isReg (C.ph_set _ _), hp⟩
+  unfold Proto.WP at this ⊢
+  rwa [hO hi]
 
 /-- **The waiter's untimed OS futex wait at the epoch** (`Os.futexWait`, OSF-01; std's translated
 `Thread.Futex.wait`) with its value `e`, at `reg i jr false e` out of the lock's code, the current
@@ -1853,8 +1896,8 @@ A wait that is canceled takes its registration back (`Io.Condition.deregister` o
 every waiter signalled (`s = w`) it takes a signal, as a consume does. With none (`s = 0`) there is
 none to pass on. Otherwise another waiter can be asleep with the signal still there, so it goes to
 `inc q 1` and raises the epoch and wakes one waiter, as a signaller does after its post
-(`wp_bump`, `wp_wakeEp`). Only the threads at `cx` may do so (`prim`), and they act as signallers
-(`sx`, `Inv.sx`). -/
+(`wp_bump`, `wp_wakeEp`). Only the threads at `cx` may leave (`prim`), and one that can owe a wake,
+because it is not the only waiter, acts as a signaller (`sx`, `Inv.sx`). -/
 
 /-- A state value that a canceled waiter reads: `s ≤ w` (H1), and it is counted itself. -/
 def LOk (b : BitVec 32) : Prop := SOk b ∧ 0 < b.toNat % 65536
@@ -1903,7 +1946,7 @@ theorem wp_loadLAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
 with `q` the new write. -/
 theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
     {G₁ : ThreadId → γ} {rY : Res} {m₁ m' : Mem} {i jr : Nat} {e exp new : BitVec 32}
-    {ord : AtomicOrder} (hcx : C.cx g) (hsx : C.sx g) (hgo : L.ph g = .out)
+    {ord : AtomicOrder} (hcx : C.cx g) (hsx : Owes exp → C.sx g) (hgo : L.ph g = .out)
     (hg₁ : G₁ t = g) (hg : C.ph g = .reg i jr true e)
     (hU : U G₁ (rsum (C.S.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
     (hY : ∀ l, C.S.In l → rY.heap l = none)
@@ -1944,7 +1987,7 @@ theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
     rw [C.ph_set]
     rcases hp with ⟨rfl, ho⟩ | ⟨rfl, ho⟩
     · unfold Owes at ho; exact .inl ⟨rfl, by omega⟩
-    · exact .inr ⟨rfl, .inl (by rw [hC.lph]; exact hgo), (C.sx_set _ _).mpr hsx,
+    · exact .inr ⟨rfl, .inl (by rw [hC.lph]; exact hgo), (C.sx_set _ _).mpr (hsx ho),
         VClock.le_refl _⟩
   refine ⟨fun ho => ?_, fun ho => ?_⟩
   · exact hC.backC (.inl rfl) hg₁ (live_of hg) (by rw [hg]; exact True.intro)
@@ -1955,11 +1998,13 @@ theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
 
 /-- The canceled waiter's weak `cmpxchg((w, s) → (w - 1, min s (w - 1)))` with a decode
 (`cmpxchgWeakAsC`, `Io.Condition.deregister`) at `reg i jr true e`, out of the lock's code: on
-success it left (`Fits.afterLeave`); on failure it read a state that counts it, and stays. -/
+success it left (`Fits.afterLeave`); on failure it read a state that counts it, and stays. It may
+signal, or it is the only waiter (`hsx`) and so owes no wake. -/
 theorem wp_leaveAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
     (hdec : ∀ b : BitVec 32, SOk b → ∃ r, (Packed.ofBits? (α := α) b).run = some (.ok r))
     {succ fail : AtomicOrder} {exp new : α} {i jr : Nat} {e : BitVec 32}
-    (hcx : C.cx g) (hsx : C.sx g) (hgo : L.ph g = .out)
+    (hcx : C.cx g) (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      wOf (C.lastS m₁) ≤ 1) (hgo : L.ph g = .out)
     (hn : LeaveOk (Packed.toBits exp) (Packed.toBits new))
     (hg : C.ph g = .reg i jr true e) (hi : P.inv (upd G t g) m)
     {Q : Option α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -1981,8 +2026,12 @@ theorem wp_leaveAs {α : Type} [Packed α 32] (hC : L.Fits (C.prim L) P U ok)
         hwL.csize
       have hq := h k hk G₁ m' (hop.current.trans hc₁)
       ⟨fun hv _ hh _ _hR => by
-        obtain ⟨h1, h2⟩ := hC.afterLeave hcx hsx hgo hg₁ hg hU hwL hY (hms (.inr ⟨_, _, hh⟩)) hA hL
-          hn hv hh
+        have hsx' : Owes (Packed.toBits exp) → C.sx g := fun ho => hsx.resolve_right fun h1 => by
+          have hw := h1 _ _ _ hU (by rw [hg₁, hg]; rfl)
+          unfold wOf at hw; rw [val_of hv] at hw
+          unfold Owes at ho; omega
+        obtain ⟨h1, h2⟩ := hC.afterLeave hcx hsx' hgo hg₁ hg hU hwL hY (hms (.inr ⟨_, _, hh⟩)) hA
+          hL hn hv hh
         by_cases ho : Owes (Packed.toBits exp)
         · exact hq.2.1 ho _ _ (h2 ho)
         · exact hq.1 ho (h1 ho),
@@ -2310,5 +2359,74 @@ theorem broadcast_wp (I : CondImpl Tgt ι) {γ : Type} {L : FLock γ} {C : FCond
   exact ⟨hd, hc, by simpa only [L.setPart_self] using hi', hsig⟩
 
 end CondImpl
+
+/-- **A condition whose wait can be canceled** (`CondImpl` with one operation more; std's
+`Io.Condition` of 0.17.1). A condition without it stays a `CondImpl`: `Thread.Condition` has no such
+wait, and 0.16.0's does not keep the condition's invariant (register C14).
+
+`wait_cancelable` is as `wait` for its caller (`CondImpl`, `wait_wp`; the same premises and caller
+parts), whose wait may be canceled (`FCond.cx`). It returns with the mutex held again and the waiter
+out of the condition's code in both cases:
+- `ok`: as after `wait`;
+- `error.Canceled`: only when a cancelation request of the waiter was pending while it was
+  registered (`Pending`). It took its registration back. A signal that it may have been woken for
+  goes on to another waiter: the waiter signals for it, so it may signal (`sx`), or it is the only
+  waiter in every state that the client's rest allows.
+
+It says nothing about when a request is delivered. -/
+structure CondCancelImpl (Tgt : Type) (ι : Type := Io) extends CondImpl Tgt ι where
+  waitCancelable : Ptr → ι → Ptr → ConcM Tgt (Except ErrName Unit)
+  /-- What the memory must hold for `waitCancelable` to run with an `Io` value. -/
+  cancelEnv : ι → FAssn := fun _ => FAssn.emp
+  cancelEnv_persistent : ∀ io, Persistent (cancelEnv io) := by intro _; exact Persistent.emp
+  /-- Thread `t` has a pending cancelation request in `m`. -/
+  Pending : ThreadId → Mem → Prop
+  wait_cancelable_wp_resource : ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
+    P.cost = none → ∀ {p q : Ptr}, p = C.S.ptr → q = L.ptr → L.c = c →
+    ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g → C.cx g →
+    (C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1) →
+    ∀ (io : ι), P.Gives (cancelEnv io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    (∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535) →
+    (∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
+      U (upd G t (C.set g .en)) rX m) →
+    (∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+      P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
+      P.Live t G₁ m₁) →
+    wait_pre t (L.part g) → P.inv (upd G t g) m → m.current = t →
+    P.WP t (waitCancelable p io q) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
+        (C.ph (G₀ t)).isReg = true ∧ Pending t m₀) ∧
+      ∃ r' rL, wait_post t (L.part g) r' ∧
+        P.inv (upd G' t (L.set (L.setPart g r') .holds rL)) m') G m d
+
+/-- The exact-part rule of the cancelable wait for a concrete Plain caller (as
+`CondImpl.wait_wp`). -/
+theorem CondCancelImpl.wait_cancelable_wp (I : CondCancelImpl Tgt ι) {γ : Type} {L : FLock γ}
+    {C : FCond γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
+    (hC : C.Fits L P U ok) (hcost : P.cost = none) {p q : Ptr}
+    (hp : p = C.S.ptr) (hq : q = L.ptr) (hmc : L.c = I.c)
+    (t : ThreadId) (g : γ) (hg : C.ph g = .out) (hgo : L.ph g = .holds) (hok : ok g) (hcx : C.cx g)
+    (hsx : C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1)
+    (io : ι) (hgv : P.Gives (I.cancelEnv io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
+    (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
+      U (upd G t (C.set g .en)) rX m)
+    (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+      P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
+      P.Live t G₁ m₁)
+    (hplain : (L.part g).Plain) (hi : P.inv (upd G t g) m) (hc : m.current = t) :
+    P.WP t (I.waitCancelable p io q) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
+        (C.ph (G₀ t)).isReg = true ∧ I.Pending t m₀) ∧
+      ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
+  refine WP.mono ?_ (I.wait_cancelable_wp_resource hC hcost hp hq hmc t g hg hgo hok hcx hsx io hgv
+    G m d hroom hent hlive (I.wait_plain_pre t (L.part g) hplain) hi hc)
+  rintro r G' m' d' ⟨hd, hc', hr, r', rL, hr', hi'⟩
+  have he := I.wait_plain_post t (L.part g) r' hplain hr'
+  subst r'
+  exact ⟨hd, hc', hr, rL, by simpa only [L.setPart_self] using hi'⟩
 
 end Zig
