@@ -9,9 +9,10 @@ full extent, `up (bytesAt p A S K bs) ⋆ bext b S K`, until `FTotalTriple.free`
 back. The `@[fsym]` rules here are the stores and loads at the start of such a block:
 `storeBytesBlock` (raw bytes, `storeUndef`), `storeBlock`, `loadBlock`, `loadBlock_stored` (a
 load of what a store wrote) and `loadBlock_u8` (the first item of a `u8` buffer), and at byte `k`
-of its bytes `storeBytesAt` and `loadBytesAt` (a field). They are the
-native byte rules of `Mem/Ops` (`storeBytes_bytesAt`, `load_bytesAt`, no legacy lifting) at
-byte 0, with the extent framed.
+of its bytes `storeBytesAt` and `loadBytesAt` (a field). `storeBlock_readsBack` stores a value of a
+type without a law that its dictionary reads back (`Enc.ReadsBack`), and `loadBlock` loads it by
+`Enc.ReadsBack.decode_written`. They are the native byte rules of `Mem/Ops` (`storeBytes_bytesAt`,
+`load_bytesAt`, no legacy lifting) at byte 0, with the extent framed.
 
 In a thread, `FTTriple.ptrProjectAt` is the pointer `k` bytes into a block with the extent framed
 (`FTTotalTriple.ptrProject_of` of `Mem/Ops`). Every load and store in a thread (a typed value
@@ -40,6 +41,18 @@ variable {T : Type} [Enc T] {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array By
       (fun _ => up (bytesAt p A S K (writeBytes bs 0 bs')) ⋆ bext b S K) := by
   have t := (FTotalTriple.storeBytes_bytesAt (q := p) (k := 0) (bs := bs) (A := A) (S := S)
     (K := K) (al := al) hn (by omega) (by simpa using ha) hK).frame (R := bext b S K)
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-- `storeBlock` for a value that a dictionary reads back (`Enc.ReadsBack`): its size is the
+dictionary's, where no law of the type gives it. Declared before `storeBlock`, so tried after it. -/
+@[fsym] theorem FTotalTriple.storeBlock_readsBack {w : T} (_hpb : p.block = some b)
+    (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size) (ha : (A + p.off.toNat) % al = 0)
+    (hK : K ≠ .constGlobal) (h : Enc.ReadsBack Enc.encode (inferInstanceAs (Enc T)) w) :
+    FTotalTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.store al p w)
+      (fun _ => up (bytesAt p A S K (writeBytes bs 0 (Enc.encode w))) ⋆ bext b S K) := by
+  have hs : (Enc.encode w).size = Enc.size T := h.size_encode
+  have t := (FTotalTriple.store_bytesAt (q := p) (k := 0) (bs := bs) (A := A) (S := S) (K := K)
+    w (hs ▸ hn) (by omega) (by simpa using ha) hK).frame (R := bext b S K)
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
 
 /-- **A store at the start of a block's bytes** held with the block's extent (an escaping local):

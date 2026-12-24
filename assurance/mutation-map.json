@@ -2772,6 +2772,16 @@
           "category": "other"
         },
         {
+          "name": "io-file-write-reads-smaller-error-set",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "io-file-read-checks-other-arm",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "deregister-epoch-kept",
           "path": "tests/roadmap/cond-cancel/mutations.py",
           "category": "invariant-transfer"

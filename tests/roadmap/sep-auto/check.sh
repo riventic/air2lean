@@ -56,8 +56,11 @@
 # and flagged float operations (FastFloat: a dot product under every permitted transformation, its
 # error bound, a comparison the envelopes decide; the strict value of a flagged result, equal uses and
 # an operand that may be NaN rejected).
+# and stored values whose encoding is lawful for some values only (StoredUnion: error unions of a
+# struct or a tagged union that hold an error of a declared set, every error width, optionals; an
+# error outside the set, another arm's read and another value rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure (now: the row stored-union-payload).
+# failure (none now).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
