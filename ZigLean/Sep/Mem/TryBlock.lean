@@ -38,7 +38,7 @@ theorem errCode_fitB (hk : Enc.size (Except ErrName α) ≤ bs.size) :
   Nat.le_trans (errUnion_bounds (Enc.size α) (Enc.align α)).1 hk
 
 /-- **`errSetOk` on a block's bytes**: the error code is 0, and the result is the payload's pointer. -/
-theorem FTotalTriple.errSetOk_block (hpb : p.block = some b) (h0 : 0 ≤ p.off)
+theorem FTotalTriple.errSetOk_block (hpb : p.block = some b)
     (ha : (A + p.off.toNat + (errUnionOffsets (Enc.size α) (Enc.align α)).1) % Nat.min al 2 = 0)
     (hk : Enc.size (Except ErrName α) ≤ bs.size) (hK : K ≠ .constGlobal) :
     FTotalTriple (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.errSetOk α al p)
@@ -64,8 +64,8 @@ theorem FTotalTriple.errSetOk_block (hpb : p.block = some b) (h0 : 0 ≤ p.off)
   have hf := errCode_fitB hk
   have he : (errBytes none).size = 2 := rfl
   exact ThreadLocal.errSetOk
-    (.of_within (OwnsPtr.bytesAt_in rfl (by simp only [Ptr.add]; omega)
-      (by simp only [Ptr.add]; omega)) (.sepL (.refl _)))
+    (.of_within (OwnsPtr.bytesAt_in (p := p) (A := A) (S := S) (K := K) (bs := bs) rfl
+      (by simp only [Ptr.add]; omega) (by simp only [Ptr.add]; omega)) (.sepL (.refl _)))
     ((FTotalTriple.storeBytes_bytesAt (by omega) hf ha hK).frame (R := bext b S K)).toPartial
 
 /-- **The load of the union** after `errSetOk` and the payload's store in the same bytes: the payload,

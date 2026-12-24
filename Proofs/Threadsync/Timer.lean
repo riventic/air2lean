@@ -118,7 +118,7 @@ theorem now_setOk (hq : q.block = some b) (h0 : q.off = 0) (hA : A % 8 = 0) :
       (errSetOk time_Instant 8 q) (fun r => ⟪r = q⟫ ⋆ (up (bytesAt q A 24 .stack
         (writeBytes (Array.replicate 24 Byte.undef) 16 (errBytes none))) ⋆ bext b 24 .stack)) := by
   have h := FTotalTriple.errSetOk_block (α := time_Instant) (al := 8) (A := A) (S := 24) (K := .stack)
-    (bs := Array.replicate 24 Byte.undef) hq (by omega) (by rw [union_offsets, h0]; simp; omega)
+    (bs := Array.replicate 24 Byte.undef) hq (by rw [union_offsets, h0]; simp; omega)
     (by decide) (by decide)
   simp only [union_offsets, Int.natCast_zero, Ptr.add_zero] at h
   exact h
