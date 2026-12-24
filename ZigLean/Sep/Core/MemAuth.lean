@@ -99,7 +99,7 @@ structure MemAuth (m : Mem) (c : KCell) (d : EnvCell) : Prop where
   tick : TickAuth m c
   noStack : 0 < c.frag .noStack → m.NoStack
   onlyAuth : ∀ k L, k.hasAuth = false → c.auth k L = 0
-  cur: ∀ v, 0 < c.ex .cur v → v.1 = m.current
+  cur : ∀ v, 0 < c.ex .cur v → v.1 = m.current
   /-- The environment fragments: each at most once, of its component's value in the memory. -/
   env : ∀ f : EnvFrag, 0 < d f → d f = 1 ∧ m.env f.1 = f.2
 
