@@ -3050,8 +3050,12 @@ def boundChecks : List Whole := [
   { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
     want := [.stuck] }]
 
-/-- A thread's handle and `std.Io` have no bytes: no load or store. -/
+/-- A body over memory has no bound call; a parameter of a handle type takes its own handle only. -/
 def handleChecks : List Check := [
+  ⟨"bound.arg.io", exec (bfn "arms.f" #[tIo] ok3) [.handle .io], .val (u8 3)⟩,
+  ⟨"bound.arg.io.wrong", exec (bfn "arms.f" #[tIo] ok3) [.handle (.thread 0)], .stuck⟩,
+  ⟨"bound.arg.thread", exec (bfn "arms.f" #[tTh] ok3) [.handle (.thread 0)], .val (u8 3)⟩,
+  ⟨"bound.arg.thread.wrong", exec (bfn "arms.f" #[tTh] ok3) [.handle .io], .stuck⟩,
   onBytes "bound.sequential" tPU8 .ptr (#[bcall 1 tVoid "Thread.join" #[.inst 0], ret 2 (cU8 0)]) .stuck]
 
 /-- The value as `atomics.zig` prints it. -/

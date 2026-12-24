@@ -1204,7 +1204,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → RegOk c.func l → Ok e
     have ho := operands_clear (fun x => x) hinv (op := .call (.func name nr sp) args)
       (fun a ha => regUse_of_regInst ((RegOk.cons hreg).1 a ha)) (by simp) (by simp)
     simp only [execInst, hn, callValue_memM]
-    refine ok_bind' (P := (cellFree · = true)) ?_ fun v hv => ih v (hinv.set _ _ hv) (RegOk.cons hreg).2
+    refine ok_bind' (Q := (cellFree · = true)) ?_ fun v hv => ih v (hinv.set _ _ hv) (RegOk.cons hreg).2
     split
     · exact ok_lift rok_stuck
     · exact ok_bind' (ok_lift (rok_mapM args.toList fun v hv =>
@@ -1734,7 +1734,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → RegOk c.func l →
     by_cases hb : (boundFn? c.func name).isSome = true
     · have hb' : (boundFn? (renFunc ρ c.func) name).isSome = true := hb
       rw [if_pos hb', if_pos hb]
-      exact sim_bind sim_stuck (Q := fun _ => False) (ok_lift rok_stuck) fun _ h => h.elim
+      exact sim_bind (sim_stuck (g := renV ρ)) (Q := fun _ => False) (ok_lift rok_stuck) fun _ h => h.elim
     have hb' : ¬ (boundFn? (renFunc ρ c.func) name).isSome = true := hb
     rw [if_neg hb', if_neg hb, bind_assoc, bind_assoc]
     exact sim_bind (sim_liftR_eq hvs)

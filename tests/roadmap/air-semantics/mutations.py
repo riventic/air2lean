@@ -58,6 +58,7 @@ SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
 # The program semantics of the concurrent functions: its simp set holds the equations of the atomic arms.
 CONC = 'Air2Lean/SemConc.lean'
+SCHED = 'Air2Lean/SemSched.lean'
 READS = 'Air2Lean/SemReads.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
@@ -68,7 +69,7 @@ GROUPS = {
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC]))
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC, SCHED]))
 TREES = ROOT / '.lake/check-tree'
 
 
@@ -76,6 +77,11 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
     assert not (cert and view), 'a certificate needs the view theorem that the mutant breaks'
     return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof,
                 view=list(view))
+
+
+def both(edits, kills, cert=None):
+    """An arm of `evalBound` and its rewrite in the certificates (`callValue_spawn`, …) changed alike."""
+    return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -1049,6 +1055,61 @@ SEM = {
     'atomic-optptr-as-ptr': one('pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))',
                                 'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
                                 'atomic.optptr.load atomic.optptr.load.null'),
+    # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
+    # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
+    'bound-spawn-policy-available': both([
+        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
+        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
+        'bound.spawn.fallible'),
+    'bound-spawn-policy-fallible': both([
+        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)'),
+        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .fallible t)')],
+        'bound.spawn.available', ('Threads', ['disjoint_step', 'race_step'])),
+    'bound-join-dropped': both([
+        ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
+        ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
+         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
+        'bound.spawn.join bound.join.twice', ('Threads', ['disjoint_step', 'race_step'])),
+    'bound-detach-dropped': both([
+        ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
+        ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
+         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')], 'bound.detach.join'),
+    'bound-futex-cancelable-swapped': one('(fn == .futexWait)', '(fn != .futexWait)',
+                                          'bound.futexWait.miss bound.futexWait.hit'),
+    'bound-futex-wait-little': one('Zig.futexWaitCOf .big (n := d.bits)', 'Zig.futexWaitCOf .little (n := d.bits)',
+                                   'bound.futexWaitU.big'),
+    'bound-futex-wait-cancelable-little': one(
+        'Zig.futexWaitCancelableCOf .big (n := d.bits)', 'Zig.futexWaitCancelableCOf .little (n := d.bits)',
+        'bound.futexWait.big'),
+    'bound-futex-any-width': one('      if d.bits != 32 then Zig.callRC stuck else do\n', '      if false then Zig.callRC stuck else do\n',
+                                 'bound.futexWaitU.width'),
+    'bound-futex-wake-none': one('Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))',
+                                 'Zig.futexWakeC (← io i) (← ptr p) 0', 'bound.futexWake'),
+    'bound-os-lock-dropped': one('do Zig.osUnfairLockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
+                                 'bound.osLock.held bound.osLock.twice'),
+    'bound-os-unlock-dropped': one('do Zig.osUnfairUnlockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
+                                   'bound.osLock.free bound.osUnlock.free'),
+    'bound-os-trylock-negated': one('pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))',
+                                    'pure (.bool (!(← Zig.osUnfairTryLockC (← ptr p))))',
+                                    'bound.osLock.held bound.osLock.free'),
+    'bound-group-concurrent-available': one('Zig.groupConcurrentWithPolicyC T.policy', 'Zig.groupConcurrentWithPolicyC .available',
+                                            'bound.groupConcurrent.fallible'),
+    'bound-group-await-cancels': one(
+        '    pure (.ofExcept (fun _ => .void) (← Zig.groupAwaitC (← ptr g) (← io i)))',
+        '    do Zig.groupCancelC (← ptr g) (← io i); pure (.errOk .void)', 'bound.groupAwait.no.cancel'),
+    'bound-group-cancel-awaits': one('do Zig.groupCancelC (← ptr g) (← io i); pure .void',
+                                     'do let _ ← Zig.groupAwaitC (← ptr g) (← io i); pure .void', 'bound.groupCancel'),
+    'bound-check-cancel-never': one('do pure (.ofExcept (fun _ => .void) (← Zig.checkCancelC (← io i)))',
+                                    'do let _ ← Zig.checkCancelC (← io i); pure (.errOk .void)', 'bound.groupCancel'),
+    'bound-group-async-eager-dropped': one('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
+                                           '        let _ := (name, vs)\n        pure .void\n',
+                                           'bound.groupAsync.await bound.groupAsync.eager'),
+    'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
+                                          'bound.groupAsync.await'),
+    'bound-io-model-ignored': one('threadFn? name f.ioModel', 'threadFn? name .std', 'bound.translated'),
+    'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
+                                   'bound.arg.thread.wrong', proof=['valOk_thread']),
+    'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -1264,7 +1325,7 @@ def kill(tree, work, name):
             if mutant.get('view_proof'):
                 view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
                 (tree / VIEW).write_text(view, encoding='utf-8')
-            for module in (VIEW, CONC):
+            for module in (VIEW, CONC, SCHED):
                 build(tree, name, module)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)

@@ -87,6 +87,39 @@ theorem LeOnM.sync (op : SyncOp Tgt) (hop : ∀ t, startsOf op = some t → P t)
   | zero => exact .bot _
   | succ n => exact .sync _ _ _ _ hop fun _ _ => .leaf _
 
+theorem LeOnM.discard {x : ConcM Tgt α} (h : LeOnM P x x) : LeOnM P (discard x) (discard x) :=
+  h.bind fun _ => .pure _
+
+/-- `LeOnM` of a body with locals, from every state. The rules are for one tree on both sides: which targets
+it spawns (`LeOnS P x x`), with a rule per step of the generated code. -/
+def LeOnS {σ : Type} (P : Tgt → Prop) (x : Zig.CM Tgt σ α) : Prop := ∀ s, LeOnM P (x.run s) (x.run s)
+
+variable {σ : Type}
+
+theorem LeOnS.run' {x : Zig.CM Tgt σ α} (h : LeOnS P x) (s : σ) : LeOnM P (x.run' s) (x.run' s) :=
+  (h s).bind fun _ => .pure _
+
+theorem LeOnS.bind {x : Zig.CM Tgt σ α} {f : α → Zig.CM Tgt σ β} (h : LeOnS P x) (hf : ∀ a, LeOnS P (f a)) :
+    LeOnS P (x >>= f) := fun s => (h s).bind fun r => hf r.1 r.2
+
+theorem LeOnS.pure (a : α) : LeOnS P (Pure.pure a : Zig.CM Tgt σ α) := fun _ => .pure _
+
+theorem LeOnS.get : LeOnS P (MonadState.get : Zig.CM Tgt σ σ) := fun _ => .pure _
+
+theorem LeOnS.lift {x : ConcM Tgt α} (h : LeOnM P x x) : LeOnS P (StateT.lift x : Zig.CM Tgt σ α) :=
+  fun _ => h.bind fun _ => .pure _
+
+theorem LeOnS.callMC (x : Zig.MemM α) : LeOnS P (Zig.callMC x : Zig.CM Tgt σ α) := .lift (.liftMem x)
+
+theorem LeOnS.callRC (x : Zig.Result α) : LeOnS P (Zig.callRC x : Zig.CM Tgt σ α) := .lift (.liftMem _)
+
+/-- A spawn is of a target in `P`. -/
+theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ _) :=
+  .lift (.sync _ fun _ ht => Option.some.inj ht ▸ h)
+
+theorem LeOnS.joinC (tid : Zig.ThreadId) : LeOnS P (Zig.joinC tid : Zig.CM Tgt σ Unit) :=
+  .lift (.discard (.sync _ nofun))
+
 end Rules
 
 /-! ## The simulation -/

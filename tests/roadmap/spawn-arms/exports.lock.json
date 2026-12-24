@@ -1,0 +1,45 @@
+{
+  "air_sha256": {
+    "air/0.14.1/spawn_arms.idle.json": "62a7492efc13e0dc04b778834ed9484d11d41f8ba48414ea99a9072215d89655",
+    "air/0.14.1/spawn_arms.idleTwice.json": "2fee0c92ab2836b3840bb3ecc74d2f43022b1cd4526ff38d0837d85fb0e876e1",
+    "air/0.14.1/spawn_arms.publish.json": "991b773b95f6f0f4f5dd787b7b31a168f38da0e778f5969a3be60b6701561bfc",
+    "air/0.14.1/spawn_arms.publishIn.json": "6161c49f77d354e0018844ae9a4696853e196dc250674e3a14885757d861556f",
+    "air/0.14.1/spawn_arms.put.json": "509d2acd2d6bc7d742c5c1b27b90d9b458482fd64cf004589d0698d8e198684c",
+    "air/0.14.1/spawn_arms.putIn.json": "0a506a9da9f4692a88ce7b230935b872a72892cd89bf1c9fab9c660aa1746e09",
+    "air/0.14.1/spawn_arms.relay.json": "9f3d05ad458c0f8e3ae8b888cf4948e0366fcaf009d78d29718aa0ba2064ff30",
+    "air/0.15.2/spawn_arms.idle.json": "d3c0ca3a5504ef3c72dbaff207fb66e810084821afbbb93693fea960301ba5b8",
+    "air/0.15.2/spawn_arms.idleTwice.json": "ea2493208dc8f83985ecffb23a5302eaeee8d9369e7c1115094e005124c2d98d",
+    "air/0.15.2/spawn_arms.publish.json": "68a182a7ddd2cef513e17750cd5ec2c11cc07ead32827c0c5dfc23e493b7fa7e",
+    "air/0.15.2/spawn_arms.publishIn.json": "47420e327abbe9a1f21d66fc81cd27ec4a6f112bbcff7eb1078b7be511cb5cab",
+    "air/0.15.2/spawn_arms.put.json": "70d61899309b4edaecc12f18b461bef72e616ac4b9d4aa4d9574e243bc2019f7",
+    "air/0.15.2/spawn_arms.putIn.json": "e2a065b4321dfd4c9077324b4dd1060b88245509608d932949a1a17c19a21029",
+    "air/0.15.2/spawn_arms.relay.json": "2bce78a0dfdf701d0858e9c339ce9df904a2b8c8ac06debcea2ce4b74b77567e",
+    "air/0.16.0/spawn_arms.idle.json": "1995dfcce5ed9223cce879f673236e6b22100640e421adc880bc63a615273f03",
+    "air/0.16.0/spawn_arms.idleTwice.json": "f1eb9080ef83bd19257b1ea5c108b01553d66cec7efbc4633b1971d5e5c493e1",
+    "air/0.16.0/spawn_arms.leave.json": "650611cc4d61aff1d10ec05d95ae8080c020017bf9760c4647b94c4f2c9834ee",
+    "air/0.16.0/spawn_arms.publish.json": "51c13747acc26e5a973278f82fad67c0dd2ed4b1a10e413622dbdf9f7068b73a",
+    "air/0.16.0/spawn_arms.publishIn.json": "419cc3031000154904ccb7fd5631088e721272b9d6d2da3a36a25ef362ddc463",
+    "air/0.16.0/spawn_arms.put.json": "ab99cd644408338c04be53d532fa911c5eef6db0f5c8ed69ef8736bd315cb111",
+    "air/0.16.0/spawn_arms.putIn.json": "cc62ad5275546a31644e947599e823cfae79b3ed1219dd1c5e2f6115b002492b",
+    "air/0.16.0/spawn_arms.relay.json": "354c3ac2de841d543cbe251dd6f491c934d5c0049cf423478dbcffbd5530337e",
+    "air/0.17.1/spawn_arms.idle.json": "767a7d9ab3fb205586a08569058a657ba9330b6546d807474b08d8c462c3fbda",
+    "air/0.17.1/spawn_arms.idleTwice.json": "bd5f9309a031e80be48ba782612d13857b9fe347fa7328c307bf4f131a25551b",
+    "air/0.17.1/spawn_arms.leave.json": "b5c842cbbdd2ad5bbdd662575a8a9315b4743e1b46e5195885b9fefdf91849cf",
+    "air/0.17.1/spawn_arms.publish.json": "b30e33fde4f77eae22785f2fe7277a01de55dee46b9b5e7fa334d6ed14951186",
+    "air/0.17.1/spawn_arms.publishIn.json": "1372a2832e6fd82ac3ec38b4381e931727527941a2073b81a9baee81633d59d6",
+    "air/0.17.1/spawn_arms.put.json": "b80b42711a7c50c9f96980e24b5d0d51e787bb0ee00f4ac4aa5ded795c7b7f5b",
+    "air/0.17.1/spawn_arms.putIn.json": "a25f08a93d7db7fc05cba0e7aa4240c5c2568f497af4256c3b0927ae3c5a34d7",
+    "air/0.17.1/spawn_arms.relay.json": "f70df951cd069cad07586fc78e213c7216156dfc0a1037bcd5ed6dd99251cffa"
+  },
+  "compilers": {
+    "0.14.1": "45472c27dd847ef9ee1b24ebd7ac1a801af8ca2ff7e21403254848f75f24029b",
+    "0.15.2": "cf1fc1e07bba3d97508404c4d69a81260df0b556a78f6dfb09b085b6eb02f7d0",
+    "0.16.0": "1e4f4c2155e144b16a946a17349d7c9b511bdb238d4797ecf26ee53067f1ae54",
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+  },
+  "manifest_sha256": "8375bfb671daf72be57252ccbbf4eaa2b865b127dca2d0a10a0be88e961b7a03",
+  "schema": 1,
+  "sources_sha256": {
+    "spawn_arms.zig": "32308d491a8eb4fb06741b39bc5588fdd39abf71bd03c160cc92429bd540b79a"
+  }
+}
