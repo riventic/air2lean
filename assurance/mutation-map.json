@@ -102,6 +102,10 @@
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "def check_f80(binary):"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "def check_threads(binary):"
         }
       ],
       "mutants": [

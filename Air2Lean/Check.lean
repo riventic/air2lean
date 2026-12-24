@@ -4096,8 +4096,8 @@ def checkBigEndian (f : Func) (insts : Array Inst) : Except String Unit := do
   -- integer representation is at most one byte or fills its ABI size. A padded one is accessed as
   -- its whole ABI integer (a `u24` cell is a `u32`), whose value bytes come last: a load or store
   -- of a padded integer is emitted at that width (`atomicCell?`); an RMW, whose result could
-  -- carry into the padding, and a padded enum or packed struct, whose extension the export does
-  -- not record, are not modelled. A pointer's bytes are symbolic, the same at both orders.
+  -- carry into the padding, and an op on a padded enum or packed struct are not modelled. A
+  -- pointer's bytes are symbolic, the same at both orders.
   let atomicPtr (v : Val) : Option TyId := (tyOf v).bind (ptrChild f.types)
   let atomicWidth (v : Val) (loadStore : Bool) : Except String Unit := do
     let some c := atomicPtr v | return

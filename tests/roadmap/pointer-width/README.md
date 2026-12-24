@@ -77,6 +77,17 @@ instance`). The `long double` functions are translated and their
 types and layout checked by `test_cli.py` only: `assurance/float-semantics.json` has no wasm32
 target to label a float theorem with.
 
+`handles.zig` keeps a `std.Thread` handle in memory: a struct field, a `?std.Thread` and an array of
+handles. The handle is one pointer wide (`Thread.WasiThreadImpl.thread`,
+`LinuxThreadImpl.thread`, a `pthread_t`; `Zig.threadEnc`): 4 bytes on wasm32-wasi and 8 on
+x86_64-linux, at every version. `PointerWidth/Handles/V0_17_1/Proofs.lean` and its instances prove the
+encoding lawful at both widths and check each layout through stored values. wasm32-freestanding has
+no threads and an empty handle, which the layout comparison rejects. `thread_calls.zig` holds the
+calls that stay rejected at 32 bits (`test_cli.py`, `check_threads`): `spawn`, `join` and
+`Thread.Futex` (Zig 0.15.2, 0.14.1; the std of 0.17.1 and 0.16.0 does not compile for wasm32-wasi with
+threads), `std.Io`'s futexes, groups and futures (0.17.1, 0.16.0). No theorem is about a
+wasm32 thread: premise ORD-06 covers wasm32 without threads only.
+
 `test_cli.py` checks the translations' runtime names, that an exported pointer layout of
 the other width is rejected (the model's sizes come from the profile), that
 `pointer_bits` must match the triple, that the name functions use the profile's slice type,
