@@ -2,8 +2,9 @@
 """Designated mutants of the compiler_rt float ports in ZigLean/Float (Q02, docs/mutation-map.md).
 
     mutations.py [--jobs N] [--only NAME]...   run under scripts/build-guard.py, after
-                                               `lake build ZigLean.Float.CompilerRt`; N mutants at
-                                               a time (default 4, about 1.5 GiB each)
+                                               `lake build ZigLean.Float.CompilerRt`; at most N
+                                               mutants at a time (default: as many as the memory
+                                               budget holds, MUTANT_MIB each)
     mutations.py --self-test                   check every anchor
 
 Each mutant changes one step of a port, mostly back to the correctly rounded operation or to
@@ -22,12 +23,15 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import par  # noqa: E402
 from lean_mutant import build_gen, edit, error_decls, reject, run, shadow  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
 SELF = 'tests/roadmap/compiler-rt-floats/mutations.py'
 CHECK = 'tests/roadmap/compiler-rt-floats/check.sh'
 ROWS = HERE / 'RtFloats.lean'
+# RtFloats.lean peaks at 5388 MiB on x86_64-linux.
+MUTANT_MIB = 5632
 RT, OPS = Path('ZigLean/Float/CompilerRt.lean'), Path('ZigLean/Float/Ops.lean')
 # name -> (module, old, new, prefix of the names of the rows it breaks)
 MUTANTS = {
@@ -90,14 +94,15 @@ def check(name):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n', 1)[0])
     parser.add_argument('--self-test', action='store_true')
-    parser.add_argument('--jobs', type=int, default=4)
+    parser.add_argument('--jobs', type=int)
     parser.add_argument('--only', action='append', default=[], choices=sorted(MUTANTS))
     args = parser.parse_args(argv)
     if args.self_test:
         print(f'compiler-rt-floats mutant self-test: {len([mutated(name) for name in MUTANTS])}')
         return
-    with ThreadPoolExecutor(args.jobs) as pool:
-        list(pool.map(check, args.only or MUTANTS))
+    names = args.only or list(MUTANTS)
+    with ThreadPoolExecutor(par.workers(args.jobs, mem_mib=MUTANT_MIB, count=len(names))) as pool:
+        list(pool.map(check, names))
 
 
 if __name__ == '__main__':
