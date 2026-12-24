@@ -5004,6 +5004,13 @@ theorem checkSentinelIndex_le {n : Nat} {len i : BitVec n} (h : i.toNat ≤ len.
 
 /-! ## Normalization lemmas for certificates -/
 
+/-- A result is stuck, an error or a value. -/
+theorem result_split {α : Type} (x : Result α) : x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
+  rcases hx : x.run with _ | (e | a)
+  · exact .inl (ExceptT.ext hx)
+  · exact .inr (.inl ⟨e, ExceptT.ext hx⟩)
+  · exact .inr (.inr ⟨a, ExceptT.ext hx⟩)
+
 namespace Cert
 
 theorem throw_bind {α β : Type} (e : Zig.Error) (f : α → Result β) :
@@ -5090,6 +5097,71 @@ theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
 
 theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
 
+/-! `execInst` binds what a `store` or an `alloc` did (`Env.hold`, `allocVal`) and then runs the rest
+of the body under that binder. `simp` normalizes such a rest once with the bound value unknown and
+again when it is known, and it normalizes both branches of an `if` before it decides the condition,
+so a body with `n` of them costs `2 ^ n`. The two equations below state the same steps with the rest
+under no such binder and in the branch of a `match`, whose discriminant `simp` decides first. The
+certificates evaluate with them. -/
+
+/-- The environment after the store of `v` through `p`, as a function of the one before. -/
+def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
+  match (operand f env p).run with
+  | some (.ok .refNew) => match (refStore f env p v).run with
+    | some (.ok w) => env.hold p (some w)
+    | _ => env
+  | _ => env
+
+theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
+
+theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst) (env : Env) :
+    execInst c ⟨id, ty, .store p v⟩ rest env = (do
+      (do
+        match ← liftR (operand c.func env p) with
+        | .cell k => modify (·.setCell k (← liftR (cellVal c.func env v)))
+        | .refNew => do let _ ← liftR (refStore c.func env p v)
+        | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
+      execBody c rest ((env.held c.func p v).set id ty .void)) := by
+  have lift_pure : ∀ {α β : Type} (a : α) (k : α → SM β), (liftR (pure a) >>= k) = k a := fun _ _ => rfl
+  simp only [execInst, bind_assoc]
+  unfold Env.held
+  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
+  · rw [h]; rfl
+  · rw [h]; rfl
+  · rw [h, lift_pure, lift_pure]
+    cases x
+    case refNew =>
+      simp only [run_pure_result, bind_assoc, map_eq_pure_bind, pure_bind]
+      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩ <;> rw [h] <;> rfl
+    all_goals simp only [run_pure_result, bind_assoc, pure_bind, Env.hold_none]
+
+theorem execInst_alloc (c : Ctx) (id : InstId) (ty : TyId) (rest : List Inst) (env : Env) :
+    execInst c ⟨id, ty, .alloc⟩ rest env =
+      match regAlloc c.func id with
+      | true => do
+        modify (·.setCell id none)
+        execBody c rest (env.set id ty (.cell id))
+      | false =>
+        match (pointee? c.func ty).bind (layoutOf c.func), ptrAlignOf c.func ty with
+        | some (size, _), some align =>
+          match copyAlloc c.func id ty with
+          | true => execBody c rest (env.set id ty .refNew)
+          | false => do
+            let p ← liftMem (Zig.allocStack size align)
+            modify fun fr => { fr with blocks := p :: fr.blocks }
+            execBody c rest (env.set id ty (.ptr p))
+        | _, _ => liftR stuck := by
+  simp only [execInst, allocVal]
+  cases regAlloc c.func id
+  · simp only [Bool.false_eq_true, if_false]
+    split
+    · cases copyAlloc c.func id ty <;>
+        simp only [Bool.false_eq_true, if_false, if_true, bind_assoc, pure_bind]
+    · rfl
+  · rfl
+
+attribute [air_sem ↓] execInst_store execInst_alloc
+attribute [air_sem] Env.held run_pure_result
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended

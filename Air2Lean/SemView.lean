@@ -844,13 +844,6 @@ end SimLoop
 
 /-! ## Results that satisfy a predicate -/
 
-/-- A result is stuck, an error or a value. -/
-theorem result_split {α : Type} (x : Result α) : x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
-  rcases hx : x.run with _ | (e | a)
-  · exact .inl (ExceptT.ext hx)
-  · exact .inr (.inl ⟨e, ExceptT.ext hx⟩)
-  · exact .inr (.inr ⟨a, ExceptT.ext hx⟩)
-
 /-- Every value that `x` returns satisfies `P`. -/
 def OkR {α : Type} (P : α → Prop) (x : Result α) : Prop := ∀ a, x.run = some (.ok a) → P a
 
