@@ -1,7 +1,7 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
- "target_endian": "big",
+ "zig_version": "0.14.1",
+ "target_endian": "little",
  "unchecked_ib": [
   "for_len",
   "copy_len",
@@ -10,15 +10,30 @@
   "slice_nonnull"
  ],
  "profile": {
-  "name": "abi64-be-v1",
-  "target_triple": "s390x-linux.5.10...6.19-musl",
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
   "pointer_bits": 64,
-  "endian": "big",
+  "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.14.1",
   "backend": "stage2_llvm",
-  "cpu": "arch8",
-  "features": [],
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
   "error_set_bits": 16,
@@ -28,18 +43,19 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "reject.paddedPacked",
+ "name": "padded_packed.structByte40",
  "module": "root",
  "src": {
-  "file": "reject.zig",
-  "module": "reject",
-  "decl_line": 46
+  "file": "padded_packed.zig",
+  "module": "padded_packed",
+  "decl_line": 33
  },
  "params": [
-  0
+  0,
+  1
  ],
  "noalias": [],
- "ret": 1,
+ "ret": 2,
  "body": [
   {
    "id": 0,
@@ -49,20 +65,26 @@
   },
   {
    "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 2,
    "column": 5
   },
   {
-   "id": 2,
+   "id": 3,
    "tag": "alloc",
-   "ty": 3
+   "ty": 4
   },
   {
-   "id": 3,
+   "id": 4,
    "tag": "bitcast",
-   "ty": 4,
+   "ty": 5,
    "args": [
     {
      "inst": 0
@@ -70,140 +92,173 @@
    ]
   },
   {
-   "id": 4,
+   "id": 5,
    "tag": "store_safe",
-   "ty": 2,
+   "ty": 3,
    "args": [
     {
-     "inst": 2
+     "inst": 3
     },
+    {
+     "inst": 4
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "dbg_var_ptr",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 3
+    }
+   ],
+   "name": "s"
+  },
+  {
+   "id": 7,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 3,
+   "column": 29
+  },
+  {
+   "id": 8,
+   "tag": "bitcast",
+   "ty": 6,
+   "args": [
     {
      "inst": 3
     }
    ]
   },
   {
-   "id": 5,
-   "tag": "dbg_var_ptr",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 2
-    }
-   ],
-   "name": "s"
-  },
-  {
-   "id": 6,
-   "tag": "dbg_stmt",
-   "ty": 2,
-   "line": 3,
-   "column": 29
-  },
-  {
-   "id": 7,
-   "tag": "bitcast",
-   "ty": 5,
-   "args": [
-    {
-     "inst": 2
-    }
-   ]
-  },
-  {
-   "id": 8,
-   "tag": "alloc",
-   "ty": 6
-  },
-  {
    "id": 9,
-   "tag": "store_safe",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 8
-    },
-    {
-     "inst": 7
-    }
-   ]
-  },
-  {
-   "id": 10,
-   "tag": "bitcast",
-   "ty": 7,
-   "args": [
-    {
-     "inst": 8
-    }
-   ]
-  },
-  {
-   "id": 11,
    "tag": "dbg_var_val",
-   "ty": 2,
+   "ty": 3,
    "args": [
     {
-     "inst": 7
+     "inst": 8
     }
    ],
    "name": "b"
   },
   {
-   "id": 12,
+   "id": 10,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 4,
    "column": 13
   },
   {
-   "id": 13,
-   "tag": "load",
-   "ty": 5,
+   "id": 11,
+   "tag": "cmp_lt",
+   "ty": 7,
    "args": [
     {
-     "inst": 10
+     "inst": 1
+    },
+    {
+     "ty": 1,
+     "val": "8"
     }
    ]
   },
   {
    "id": 14,
+   "tag": "block",
+   "ty": 3,
+   "body": [
+    {
+     "id": 15,
+     "tag": "cond_br",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 11
+      }
+     ],
+     "then": [
+      {
+       "id": 16,
+       "tag": "br",
+       "ty": 8,
+       "target": 14,
+       "args": [
+        {
+         "ty": 3,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 12,
+       "tag": "call",
+       "ty": 8,
+       "callee": {
+        "ty": 9,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 1
+        },
+        {
+         "ty": 1,
+         "val": "8"
+        }
+       ]
+      },
+      {
+       "id": 13,
+       "tag": "unreach",
+       "ty": 8
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 17,
    "tag": "ptr_elem_ptr",
-   "ty": 8,
+   "ty": 10,
    "args": [
     {
-     "inst": 13
+     "inst": 8
     },
     {
-     "ty": 9,
-     "val": "0"
+     "inst": 1
     }
    ]
   },
   {
-   "id": 15,
+   "id": 18,
    "tag": "load",
-   "ty": 1,
+   "ty": 2,
    "args": [
     {
-     "inst": 14
+     "inst": 17
     }
    ]
   },
   {
-   "id": 16,
+   "id": 19,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
    "line": 4,
    "column": 5
   },
   {
-   "id": 17,
+   "id": 20,
    "tag": "ret_safe",
-   "ty": 10,
+   "ty": 8,
    "args": [
     {
-     "inst": 15
+     "inst": 18
     }
    ]
   }
@@ -212,9 +267,16 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 24,
-   "abi_size": 4,
-   "abi_align": 4
+   "bits": 40,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "int",
@@ -232,8 +294,8 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 4,
-   "ptr_align": 4,
+   "child": 5,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -244,21 +306,21 @@
   },
   {
    "k": "struct",
-   "name": "reject.P24",
+   "name": "padded_packed.P40",
    "module": "root",
    "layout": "packed",
    "fields": [
     {
      "name": "a",
-     "ty": 1
+     "ty": 2
     },
     {
      "name": "b",
      "ty": 11
     }
    ],
-   "abi_size": 4,
-   "abi_align": 4
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -275,38 +337,22 @@
    "abi_align": 8
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 5,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (usize, usize) noreturn"
   },
   {
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 5,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 1,
+   "child": 2,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -319,26 +365,16 @@
   {
    "k": "int",
    "signed": false,
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "noreturn"
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 16,
-   "abi_size": 2,
-   "abi_align": 2
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
   },
   {
    "k": "array",
-   "len": 4,
-   "child": 1,
+   "len": 8,
+   "child": 2,
    "sentinel": false,
-   "abi_size": 4,
+   "abi_size": 8,
    "abi_align": 1
   }
  ]

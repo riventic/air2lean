@@ -4,9 +4,9 @@
 Accepts the real s390x-linux export as the big-endian model profile `abi64-be-v1` (and only
 with the `Zig.BigEndian` instances and `.big` bit-pointer accesses), keeps x86_64 on
 `abi64-le-v1` without them, rejects contradictory endian metadata, and rejects every real
-s390x export of `reject.zig` with its reason (`paddedPacked` from Zig 0.17.1 on: up to 0.16
-its export stores the value bytes first and translates), and translates `wide_align.zig` with each
-target's alignment caps. A rejection leaves the previous output intact.
+s390x export of `reject.zig` with its reason, translates `wide_align.zig` with each target's
+alignment caps, and `padded_packed.zig` with the padding of each version's packed types. A
+rejection leaves the previous output intact.
 Never builds or runs a compiler.
 """
 import copy
@@ -29,7 +29,7 @@ def exported_versions(*sources):
 
 
 VERSIONS = exported_versions("big_endian.zig", "reject.zig")
-CAP_VERSIONS = exported_versions("wide_align.zig")
+CAP_VERSIONS = exported_versions("wide_align.zig", "padded_packed.zig")
 # `std.Thread.Futex` exists up to 0.15.2 (0.16.0 moved futexes to `std.Io`).
 FUTEX_VERSIONS = tuple(v for v in exported_versions("concurrency.zig") if v in ("0.15.2", "0.14.1"))
 
@@ -72,6 +72,8 @@ def main():
     for version in CAP_VERSIONS:
         checks = check_caps(binary, version)
         print(f"alignment-cap CLI checks passed on {version} ({checks})")
+        checks = check_padded(binary, version)
+        print(f"padded packed CLI checks passed on {version} ({checks})")
         checks = check_f80(binary, version)
         print(f"f80 CLI checks passed on {version} ({checks})")
     for version in FUTEX_VERSIONS:
@@ -218,15 +220,12 @@ def check_version(binary, version):
     rejects = load(version, "s390x-reject")
     for name, error in [
         ("reject.atomicU12.json", "an atomic op on a 12-bit integer representation"),
+        ("reject.atomicU24.json", "an atomic op on a 24-bit integer representation"),
         # `f80` in memory is modelled (`f80.zig`); its arithmetic is compiler_rt soft float there.
         ("reject.f80Add.json", "an `f80` operation other than `@bitCast`, `-x` and `@abs`"),
         ("reject.vecByte.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.vecFromBytes.json", "a pointer cast between a vector and another pointee type is illegal behaviour"),
         ("reject.errorUnionByte.json", "a pointer cast exposing symbolic error storage as numeric or opaque bytes"),
-        # Translated up to 0.16, which leaves integer padding undefined (`Dialect.intPadding`):
-        # the value bytes first, as the model stores them (`reject.zig`).
-        ("reject.paddedPacked.json", None if minor < 17 else
-         "a packed struct or union whose backing integer has padding bytes"),
     ]:
         run(binary, one(rejects, name), error=error, prefix="reject.")
         checks += 1
@@ -244,6 +243,25 @@ def check_caps(binary, version):
     assert ("(some 8)" in mips) == (version == "0.14.1") and "Zig.floatEncOf" not in mips
     # A cap is the last argument `(some c)` of an encoding; an optional value is `(some (…))`.
     assert "(some 8)" not in run(binary, load(version, "wide_align/x86_64-linux"), prefix="wide_align.")
+    return 3
+
+
+def check_padded(binary, version):
+    """Packed types with padding bytes (`padded_packed.zig`): from Zig 0.17 a big-endian target
+    stores them extended, the padding first (`ZigLean/PackedExt.lean`), and reaches a 3-byte
+    bit-pointer host through its `u32`; up to 0.16, and at little endian, the value bytes come
+    first, and a store leaves the padding undefined."""
+    ext = int(version.split(".")[1]) >= 17
+    for target in ("s390x-linux", "mips64-linux", "x86_64-linux"):
+        text = run(binary, load(version, f"padded_packed/{target}"), prefix="padded_packed.")
+        first = ext and target != "x86_64-linux"
+        for term in ("(Zig.backingEncExt .big 24).encode", "Zig.Packed.encodeExt .big v",
+                     "Zig.PackedU.decodeExt .big 24 4 bs", "Zig.PackedU.getOf .big 32 ",
+                     "Zig.loadBitsExt .big 3 (BitVec 16) 4 ", "Zig.storeBitsExt .big 3 (α := BitVec 8) 4 "):
+            assert (term in text) == first, (target, term)
+        # A union's copy never carries the padding of the bytes it was loaded from.
+        union = text.split("instance : Zig.Enc U24 where")[1].split("\n\n")[0]
+        assert "encode v := v.bytes" not in union, target
     return 3
 
 
