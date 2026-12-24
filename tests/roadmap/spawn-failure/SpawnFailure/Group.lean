@@ -342,7 +342,7 @@ theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {x : Ptr} {ax :
     obtain ⟨ph', w', hm, B', h0', hB, hma, -⟩ := hi.main
     rw [h0] at h0'; cases h0'
     have hG : GroupRes B.g rG := grpA_res hB (by cases ph <;> first | exact hma | cases hp)
-    simpa [rest, h0, Gh.lent, hp, FHeap.erase] using hG.cell l hl
+    simp [rest, h0, Gh.lent, hp, FHeap.erase, hG.cell l hl]
 
 /-- `main` spawned every thread, also after a step that keeps the threads. -/
 theorem joined_of {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} (hi : (proto v).inv G m)
