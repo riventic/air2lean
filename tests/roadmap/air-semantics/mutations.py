@@ -460,7 +460,7 @@ SEM = {
                               'copy.class.pass copy.class.return copy.class.compare copy.block.compare'),
     'copy-load-itself': one('  | .load p => clearOf a p\n', '  | .load _ => true\n', 'copy.class.load.itself'),
     'copy-cast-mutable': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ _ c, some d => c == d\n',
-                             'copy.class.cast.mutable copy.block.mutable'),
+                             'copy.class.cast.mutable copy.block.struct'),
     'copy-cast-not-plain': one('  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with\n',
                                '  (match ptrAlignOf f pt, ptrAlignOf f t with\n',
                                'copy.class.cast.volatile copy.class.cast.bits'),
