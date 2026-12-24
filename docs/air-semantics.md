@@ -459,6 +459,9 @@ One inequality does, for every number and nesting of loops and every size of the
 A generated definition that is not the least solution of its equations would pass `f_step` and `f_sound`, and
 fails here.
 
+The induction is one declaration with a step for each function and loop of the clique, so the certificate gives
+it Lean's default `maxHeartbeats` for each of them (`inductionBudget`).
+
 ### Canonicalization (V02)
 
 `Canon.lean`'s rewrites run before decoding, so the semantics today starts at canonical AIR
