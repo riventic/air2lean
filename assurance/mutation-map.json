@@ -132,6 +132,8 @@
         {"name": "wasm32-c-pointer-zero-bytes-not-null", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-thread-handle-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-thread-handle-stride-8", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "premises-target-condition-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-arith-soft-float", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
@@ -171,7 +173,7 @@
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
-          "anchor": "(\"reject.paddedPacked.json\""
+          "anchor": "(\"reject.atomicP24.json\""
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
@@ -205,7 +207,12 @@
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "futex-wait-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"}
+        {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"},
+        {"name": "padded-struct-value-first", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-signed-struct-zero-extended", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-union-copy-keeps-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-union-load-ignores-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-bitptr-host-value-bytes", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
       "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail."
     },

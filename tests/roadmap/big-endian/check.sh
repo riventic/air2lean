@@ -97,8 +97,8 @@ case "${1:---check}" in
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
       # padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in memory,
-      # lane pointers), wide_align.zig (alignment caps), agg_bytes.zig (the bytes of an optional, a tagged union and an auto struct) and f80.zig
-      # (`f80` in memory).
+      # lane pointers), wide_align.zig (alignment caps), agg_bytes.zig (the bytes of an optional, a
+      # tagged union and an auto struct) and f80.zig (`f80` in memory).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
