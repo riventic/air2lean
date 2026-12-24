@@ -1,0 +1,857 @@
+import Air2Lean.SemReads
+
+/-!
+# Callers in `Zig.MemM` of functions of slices (V02)
+
+A function of slices without memory agrees with its generated definition at the call boundary, up to
+read entries (`Air2Lean/SemView.lean`). A generated function in `Zig.MemM` that calls it reads the
+slices whole before the call and passes the items on; its AIR callee reads the items that it needs.
+From the call on the two runs are at different memories.
+
+* **The congruence of the interpreter.** Every memory step of `Sem.evalMem` has `ReadCongr`
+  (`ReadCongr.evalMem`), so a body does (`execBody_agrees`), and so does a run of the program
+  (`run_congr`), by one fixpoint induction.
+* **The relation of the two sides**, `RelN`: equal values and errors and memories up to reads
+  (`Near`), unless the generated side ends in the error of a read (`ReadErr`). `Agrees`: from any two
+  memories up to reads.
+* **The calls.** `Agrees` holds of a callee of slices by `RelN.readSlice` and `RelN.answer`, of a
+  function certified without a slice by `Agrees.of_run_eq`, of a caller by `agrees_run`, and of a clique
+  of callers by `agrees_recursive`. `Air2Lean/Certificate.lean` (`callersCert`) instantiates them.
+* **Exactness.** A caller of functions without slices is equal to its generated definition (`run_eq`),
+  and a clique is so by both directions: `run_le_recursive` and the induction with `le_run_step`.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig
+
+/-! ## The interpreter's memory steps -/
+
+namespace ReadCongr
+
+theorem stuck {α : Type} : ReadCongr (StateT.lift Sem.stuck : MemM α) := .lift _
+
+theorem withBoolEnc {α : Type} (f : Func) {k : Enc Bool → MemM α} (h : ∀ e, ReadCongr (k e)) :
+    ReadCongr (Sem.withBoolEnc f k) := by
+  unfold Sem.withBoolEnc
+  split <;> exact h _
+
+theorem loadInt (f : Func) (s : Bool) (w : Nat) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadInt f s w p al) := by
+  unfold Sem.loadInt
+  split
+  · exact (load ..).bind fun _ => .pure _
+  · exact .stuck
+
+theorem storeUndefInt (f : Func) (s : Bool) (w : Nat) (p : Ptr) (al : Nat) :
+    ReadCongr (Sem.storeUndefInt f s w p al) := by
+  unfold Sem.storeUndefInt
+  split
+  · exact storeUndef ..
+  · exact .stuck
+
+theorem storeInt (f : Func) (s : Bool) {w : Nat} (x : BitVec w) (p : Ptr) (al : Nat) :
+    ReadCongr (Sem.storeInt f s x p al) := by
+  unfold Sem.storeInt
+  split
+  · exact store ..
+  · exact .stuck
+
+theorem loadEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadEnc f t p al) := by
+  unfold Sem.loadEnc
+  split
+  · exact load ..
+  · exact .stuck
+
+theorem storeUndefEnc (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.storeUndefEnc f t p al) := by
+  unfold Sem.storeUndefEnc
+  split
+  · exact storeUndef ..
+  · exact .stuck
+
+theorem storeEnc (f : Func) (t : Option TyId) (p : Ptr) (al : Nat) (w : Value) :
+    ReadCongr (Sem.storeEnc f t p al w) := by
+  unfold Sem.storeEnc
+  split
+  · split
+    · exact .ite (store ..) .stuck
+    · exact .stuck
+  · exact .stuck
+
+theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : ReadCongr (Sem.loadAs f t p al) := by
+  unfold Sem.loadAs
+  split
+  · exact loadInt ..
+  · exact withBoolEnc f fun e => (load ..).bind fun _ => .pure _
+  · exact .ite ((load ..).bind fun _ => .pure _) (loadEnc ..)
+  · exact loadEnc ..
+
+theorem storeAs (f : Func) (env : Env) (p : Ptr) (al : Nat) (v : Val) : ReadCongr (Sem.storeAs f env p al v) := by
+  unfold Sem.storeAs
+  split
+  · split
+    · exact storeUndefInt ..
+    · exact withBoolEnc f fun e => storeUndef ..
+    · exact .ite (storeUndef ..) (storeUndefEnc ..)
+    · exact storeUndefEnc ..
+  · refine (lift _).bind fun w => ?_
+    split
+    · exact storeInt ..
+    · exact withBoolEnc f fun e => store ..
+    · exact .ite (storeEnc ..) (store ..)
+    · exact storeEnc ..
+
+theorem storeBitsAs (f : Func) (env : Env) (d : PackedDict) (host al off : Nat) (q : Ptr) (v : Val) :
+    ReadCongr (Sem.storeBitsAs f env d host al off q v) := by
+  unfold Sem.storeBitsAs
+  split
+  · exact storeUndefBits ..
+  · exact (lift _).bind fun _ => .ite (@storeBits _ _ d.inst ..) .stuck
+
+theorem optIsSomeAt (f : Func) (o : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.optIsSomeAt f o q a) := by
+  unfold Sem.optIsSomeAt
+  split
+  · exact optionalErrorIsSomeW ..
+  · split
+    · split
+      · exact optIsSome ..
+      · exact .stuck
+    · refine .ite ((loadEnc ..).bind fun w => ?_) .stuck
+      split
+      · exact .pure _
+      · exact .pure _
+      · exact .stuck
+
+theorem optSetSomeAt (f : Func) (o : TyId) (q : Ptr) {same : MemM Ptr} (h : ReadCongr same) :
+    ReadCongr (Sem.optSetSomeAt f o q same) := by
+  unfold Sem.optSetSomeAt
+  split
+  · exact h
+  · split
+    · split
+      · exact optSetSome ..
+      · exact .stuck
+    · exact .ite h .stuck
+
+theorem projectTo (f : Func) (t rt : TyId) (q : Ptr) (project : Ptr → Ptr) :
+    ReadCongr (Sem.projectTo f t rt q project) := .ite (ptrProjectNonnull ..) (ptrProject ..)
+
+theorem sameAddr (f : Func) (t rt : TyId) (q : Ptr) : ReadCongr (Sem.sameAddr f t rt q) :=
+  .ite (ptrRequireNonNull ..) (.pure _)
+
+theorem errIsErrAt (f : Func) (u : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.errIsErrAt f u q a) := by
+  unfold Sem.errIsErrAt
+  split
+  · exact finiteErrIsErrAtW ..
+  · exact errIsErrAtW ..
+  · exact .stuck
+
+theorem errCodeAt (f : Func) (u : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.errCodeAt f u q a) := by
+  unfold Sem.errCodeAt
+  split
+  · exact (finiteErrCodeAtW ..).bind fun _ => .pure _
+  · exact (errCodeAtW ..).bind fun _ => .pure _
+  · exact .stuck
+
+theorem errPayloadAt (f : Func) (t rt u : TyId) (set : Bool) (q : Ptr) (a : Nat) :
+    ReadCongr (Sem.errPayloadAt f t rt u set q a) := by
+  unfold Sem.errPayloadAt
+  split
+  · exact .ite (errSetOkW ..) (projectTo ..)
+  · exact .stuck
+
+theorem tryPayloadAt (f : Func) (u : TyId) (q : Ptr) (a : Nat) : ReadCongr (Sem.tryPayloadAt f u q a) := by
+  unfold Sem.tryPayloadAt
+  split
+  · refine (finiteTryPayloadPtrW ..).bind fun r => ?_
+    split <;> exact .pure _
+  · refine (tryPayloadPtrW ..).bind fun r => ?_
+    split <;> exact .pure _
+  · exact .stuck
+
+theorem addrOf (p : Ptr) (w : PtrWidth) : ReadCongr (Sem.addrOf p w) := by
+  cases w
+  · exact (ptrAddrOf .w32 p).bind fun _ => .pure _
+  · exact (ptrAddr p).bind fun _ => .pure _
+
+theorem ptrOfAddr (al n : Nat) : ReadCongr (Sem.ptrOfAddr al n) :=
+  (checkAddr ..).bind fun _ => (ptrFromAddr n).bind fun _ => .pure _
+
+theorem nullPtrOfAddr (al n : Nat) : ReadCongr (Sem.nullPtrOfAddr al n) :=
+  (checkAddr ..).bind fun _ => (ptrFromAddrNullable n).bind fun _ => .pure _
+
+theorem alignTo (a b : Nat) (q : Ptr) : ReadCongr (Sem.alignTo a b q) :=
+  .ite ((checkAlign ..).bind fun _ => .pure _) (.pure _)
+
+theorem nullConv (c : NullCast) (q : Option Ptr) : ReadCongr (Sem.nullConv c q) := by
+  unfold Sem.nullConv
+  split
+  · exact .pure _
+  · exact (ptrRequireNonNull ..).bind fun _ => .pure _
+  · exact (ptrToOptional ..).bind fun _ => .pure _
+  · exact .stuck
+
+theorem nullCast (c : NullCast) (a b : Nat) (q : Option Ptr) : ReadCongr (Sem.nullCast c a b q) := by
+  refine .ite ((?_ : ReadCongr (q.forM (Zig.checkAlign b))).bind fun _ => nullConv ..) (nullConv ..)
+  cases q
+  · exact .pure _
+  · exact checkAlign ..
+
+theorem checkBound (f : Func) (t : TyId) (k : BitVec 64) : ReadCongr (Sem.checkBound f t k) := by
+  unfold Sem.checkBound
+  split
+  · exact .ite (checkSentinelIndex ..) (checkIndex ..)
+  · exact .pure _
+
+theorem checkCount (f : Func) (t : TyId) (k : BitVec 64) : ReadCongr (Sem.checkCount f t k) :=
+  .ite (checkBound ..) ((checkBound ..).bind fun _ => .stuck)
+
+theorem checkSliceIndex (f : Func) (t : TyId) (n k : BitVec 64) : ReadCongr (Sem.checkSliceIndex f t n k) :=
+  .ite (checkSentinelIndex ..) (checkIndex ..)
+
+theorem itemBase (f : Func) (env : Env) (v : Val) (k : BitVec 64) : ReadCongr (Sem.itemBase f env v k) := by
+  unfold Sem.itemBase
+  split
+  · exact .ite ((lift _).bind fun _ => (checkSliceIndex ..).bind fun _ => .pure _)
+      ((lift _).bind fun _ => (checkCount ..).bind fun _ => .pure _)
+  · exact .stuck
+
+theorem memsetAs (f : Func) (env : Env) (t : TyId) (p : Ptr) (n : BitVec 64) (a : Nat) (v : Val) :
+    ReadCongr (Sem.memsetAs f env t p n a v) := by
+  unfold Sem.memsetAs
+  split
+  · exact (lift _).bind fun _ => .ite (memset ..) .stuck
+  · exact .stuck
+
+theorem checkParentOf (f : Func) (c : TyId) (r : Ptr) : ReadCongr (Sem.checkParentOf f c r) := by
+  unfold Sem.checkParentOf
+  split
+  · exact .pure _
+  · exact checkParent ..
+  · exact .stuck
+
+/-- **The memory step of every instruction** does the same from memories up to reads. -/
+theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env i) := by
+  unfold Sem.evalMem
+  split
+  all_goals
+    repeat' first
+      | with_reducible exact .pure _
+      | with_reducible exact .lift _
+      | with_reducible exact .throw _
+      | with_reducible exact @loadBits _ _ (PackedDict.inst _) ..
+      | with_reducible exact loadAs ..
+      | with_reducible exact storeBitsAs ..
+      | with_reducible exact storeAs ..
+      | with_reducible exact optIsSomeAt ..
+      | with_reducible exact optSetSomeAt f _ _ (sameAddr ..)
+      | with_reducible exact sameAddr ..
+      | with_reducible exact errIsErrAt ..
+      | with_reducible exact errCodeAt ..
+      | with_reducible exact errPayloadAt ..
+      | with_reducible exact tryPayloadAt ..
+      | with_reducible exact projectTo ..
+      | with_reducible exact nullCast ..
+      | with_reducible exact nullPtrOfAddr ..
+      | with_reducible exact ptrOfAddr ..
+      | with_reducible exact alignTo ..
+      | with_reducible exact addrOf ..
+      | with_reducible exact itemBase ..
+      | with_reducible exact checkCount ..
+      | with_reducible exact checkSliceIndex ..
+      | with_reducible exact memsetAs ..
+      | with_reducible exact checkCopyLen ..
+      | with_reducible exact memmove ..
+      | with_reducible exact memcpy ..
+      | with_reducible exact checkParentOf ..
+      | with_reducible exact ptrNonnull ..
+      | with_reducible exact ptrIsNull ..
+      | with_reducible exact ptrRequireNonNull ..
+      | with_reducible exact optPtrEqAddr ..
+      | with_reducible exact ptrEqAddr ..
+      | with_reducible exact ptrLt ..
+      | with_reducible exact ptrLe ..
+      | with_reducible refine ReadCongr.bind ?_ fun _ => ?_
+      | split
+      | dsimp only
+
+end ReadCongr
+
+/-! ## Two runs up to reads
+
+`RelN E l r x y` relates a run `x` of the interpreter with a run `y` of the generated side: `y` ends in
+an error of `E` (a slice that it read has an item outside its type, or the read races: the callee need
+not read that item), or they agree up to reads. With `l` (`r`) the first (the second) may have no
+behaviour: a step of a fixpoint induction on that side. -/
+
+/-- Two results agree, up to the errors `E` of the second and a missing behaviour of either side. -/
+def RelN {α : Type} (E : Error → Prop) (l r : Bool) (x y : Result (α × Mem)) : Prop :=
+  (l = true ∧ x.run = none) ∨ (r = true ∧ y.run = none) ∨ (∃ e, E e ∧ y.run = some (.error e)) ∨
+    RelR SameUpTo x y
+
+/-- From memories up to reads, `x` and `y` agree (`RelN`). -/
+def Agrees {α : Type} (E : Error → Prop) (l r : Bool) (x y : MemM α) : Prop :=
+  ∀ m m', Near m m' → RelN E l r (x.run m) (y.run m')
+
+section Agrees
+
+variable {α β : Type} {E : Error → Prop} {l r : Bool}
+
+theorem relN_pure {a : α} {m m' : Mem} (h : Near m m') :
+    RelN E l r (pure (a, m)) (pure (a, m')) := .inr (.inr (.inr ⟨rfl, h⟩))
+
+theorem RelN.bind {x y : Result (α × Mem)} {f g : α × Mem → Result (β × Mem)} (h : RelN E l r x y)
+    (hf : ∀ a m m', Near m m' → RelN E l r (f (a, m)) (g (a, m'))) :
+    RelN E l r (x >>= f) (y >>= g) := by
+  rcases h with ⟨hl, h⟩ | ⟨hr, h⟩ | ⟨e, he, h⟩ | h
+  · exact .inl ⟨hl, by rw [Result.run_bind', h]⟩
+  · exact .inr (.inl ⟨hr, by rw [Result.run_bind', h]⟩)
+  · exact .inr (.inr (.inl ⟨e, he, by rw [Result.run_bind', h]⟩))
+  · unfold RelR at h
+    rcases hx : x.run with _ | (e | ⟨a, m⟩) <;> rcases hy : y.run with _ | (e' | ⟨b, m'⟩) <;>
+      simp only [hx, hy] at h
+    · refine .inr (.inr (.inr ?_))
+      unfold RelR; rw [Result.run_bind', Result.run_bind', hx, hy]; trivial
+    · refine .inr (.inr (.inr ?_))
+      unfold RelR; rw [Result.run_bind', Result.run_bind', hx, hy]; exact h
+    · obtain ⟨h1, h2⟩ := h
+      dsimp only at h1 h2
+      subst h1
+      have := hf a m m' h2
+      have ex : (x >>= f).run = (f (a, m)).run := by rw [Result.run_bind', hx]
+      have ey : (y >>= g).run = (g (a, m')).run := by rw [Result.run_bind', hy]
+      unfold RelN RelR at this ⊢
+      rw [ex, ey]
+      exact this
+
+/-- The two one-sided statements give the exact one. -/
+theorem RelN.both {x y : Result (α × Mem)} (h₁ : RelN E true r x y) (h₂ : RelN E l true x y) :
+    RelN E l r x y := by
+  unfold RelN RelR at *
+  rcases hx : x.run with _ | (e | a) <;> rcases hy : y.run with _ | (e' | b) <;>
+    simp only [hx, hy, reduceCtorEq, and_false, and_true, false_or, or_false, true_or, or_true,
+      Option.some.injEq, Except.error.injEq, exists_eq_right'] at h₁ h₂ ⊢ <;>
+    first | trivial | exact h₁ | exact h₂
+
+theorem RelN.weaken {x y : Result (α × Mem)} (h : RelN E l r x y) : RelN E true r x y :=
+  h.imp (fun h => ⟨rfl, h.2⟩) id
+
+theorem RelN.weaken_right {x y : Result (α × Mem)} (h : RelN E l r x y) : RelN E l true x y :=
+  h.imp id fun h => h.imp (fun h => ⟨rfl, h.2⟩) id
+
+theorem Agrees.weaken {x y : MemM α} (h : Agrees E l r x y) : Agrees E true r x y :=
+  fun m m' hn => (h m m' hn).weaken
+
+theorem _root_.Air2Lean.Sem.ReadCongr.agrees {x : MemM α} (h : ReadCongr x) : Agrees E l r x x :=
+  fun m m' hn => .inr (.inr (.inr (h.run m m' hn)))
+
+theorem Agrees.bind {x y : MemM α} {f g : α → MemM β} (h : Agrees E l r x y)
+    (hf : ∀ a, Agrees E l r (f a) (g a)) : Agrees E l r (x >>= f) (y >>= g) := by
+  intro m m' hn
+  simp only [StateT.run_bind]
+  exact (h m m' hn).bind fun a m m' hn => hf a m m' hn
+
+theorem Agrees.ite {c : Prop} [Decidable c] {x x' y y' : MemM α} (h : Agrees E l r x y)
+    (h' : Agrees E l r x' y') : Agrees E l r (if c then x else x') (if c then y else y') := by
+  split <;> assumption
+
+/-- A computation that agrees with itself where the first run has a behaviour has the congruence: the
+relation is symmetric. -/
+theorem _root_.Air2Lean.Sem.ReadCongr.of_agrees {x : MemM α}
+    (h : Agrees (fun _ => False) true false x x) : ReadCongr x := by
+  refine ⟨fun m m' hn => ?_⟩
+  have h₁ := h m m' hn
+  have h₂ := h m' m hn.symm
+  unfold RelN RelR at h₁ h₂
+  unfold RelR
+  rcases hx : (x.run m).run with _ | (e | a) <;> rcases hy : (x.run m').run with _ | (e' | b) <;>
+    simp only [hx, hy, reduceCtorEq, and_false, false_and, and_true, false_or, or_false,
+      or_true, exists_false, Bool.false_eq_true] at h₁ h₂ ⊢ <;>
+    first | trivial | exact h₁
+
+/-! ### Steps of the interpreter -/
+
+/-- `Agrees` for steps over a frame: from the same frame, the same values and frames. -/
+def AgreesS (E : Error → Prop) (l r : Bool) (x y : SM α) : Prop := ∀ fr, Agrees E l r (x.run fr) (y.run fr)
+
+theorem agreesS_pure (a : α) : AgreesS E l r (pure a : SM α) (pure a) := fun fr => (ReadCongr.pure (a, fr)).agrees
+
+theorem agreesS_bind {x y : SM α} {f g : α → SM β} (h : AgreesS E l r x y)
+    (hf : ∀ a, AgreesS E l r (f a) (g a)) : AgreesS E l r (x >>= f) (y >>= g) := by
+  intro fr
+  simp only [StateT.run_bind]
+  exact (h fr).bind fun p => hf p.1 p.2
+
+theorem agreesS_liftMem {x y : MemM α} (h : Agrees E l r x y) : AgreesS E l r (liftMem x) (liftMem y) := by
+  intro fr
+  simp only [liftMem, StateT.run_lift]
+  exact h.bind fun a => (ReadCongr.pure (a, fr)).agrees
+
+/-- The answer of a call. -/
+theorem agreesS_lift {x y : MemM α} (h : Agrees E l r x y) :
+    AgreesS E l r (StateT.lift x : SM α) (StateT.lift y) := agreesS_liftMem h
+
+theorem agreesS_liftR (x : Result α) : AgreesS E l r (liftR x) (liftR x) :=
+  agreesS_liftMem (ReadCongr.lift x).agrees
+
+theorem agreesS_get : AgreesS E l r (get : SM Frame) get := fun fr => (ReadCongr.pure (fr, fr)).agrees
+
+theorem agreesS_modify (g : Frame → Frame) : AgreesS E l r (modify g : SM Unit) (modify g) :=
+  fun fr => (ReadCongr.pure ((), g fr)).agrees
+
+section Loop
+open Lean.Order
+
+theorem relN_adm_left (y : Result (α × Mem)) : admissible (fun x : Result (α × Mem) => RelN E true r x y) := by
+  apply admissible_flatOrder
+  exact .inl ⟨rfl, rfl⟩
+
+theorem relN_adm_right (x : Result (α × Mem)) : admissible (fun y : Result (α × Mem) => RelN E l true x y) := by
+  apply admissible_flatOrder
+  exact .inr (.inl ⟨rfl, rfl⟩)
+
+/-- Two loops agree when their iterations do. -/
+theorem agreesS_loop {b₁ b₂ : SM α} (again : α → Bool) (h : AgreesS E l r b₁ b₂) :
+    AgreesS E l r (Zig.loop b₁ again) (Zig.loop b₂ again) := by
+  have hA : ∀ fr m m', Near m m' →
+      RelN E true r (((Zig.loop b₁ again).run fr).run m) (((Zig.loop b₂ again).run fr).run m') := by
+    apply Zig.loop.fixpoint_induct b₁ again (motive := fun w => ∀ fr m m', Near m m' →
+      RelN E true r ((w.run fr).run m) (((Zig.loop b₂ again).run fr).run m'))
+    · apply admissible_pi; intro fr; apply admissible_pi; intro m; apply admissible_pi; intro m'
+      apply admissible_imp
+      exact admissible_apply (fun _ (v : MemM (α × Frame)) => RelN E true r (v m) _) fr
+        (admissible_apply (fun _ (x : Result ((α × Frame) × Mem)) => RelN E true r x _) m (relN_adm_left _))
+    · intro w hw fr m m' hn
+      rw [Zig.loop.eq_1 b₂ again]
+      show RelN E true r (((b₁ >>= fun e => if again e then w else pure e).run fr).run m) _
+      simp only [StateT.run_bind]
+      refine (h fr m m' hn).weaken.bind ?_
+      rintro ⟨e, fr'⟩ m m' hn
+      dsimp only
+      split
+      · exact hw fr' m m' hn
+      · exact relN_pure hn
+  have hB : ∀ fr m m', Near m m' →
+      RelN E l true (((Zig.loop b₁ again).run fr).run m) (((Zig.loop b₂ again).run fr).run m') := by
+    apply Zig.loop.fixpoint_induct b₂ again (motive := fun w => ∀ fr m m', Near m m' →
+      RelN E l true (((Zig.loop b₁ again).run fr).run m) ((w.run fr).run m'))
+    · apply admissible_pi; intro fr; apply admissible_pi; intro m; apply admissible_pi; intro m'
+      apply admissible_imp
+      exact admissible_apply (fun _ (v : MemM (α × Frame)) => RelN E l true _ (v m')) fr
+        (admissible_apply (fun _ (x : Result ((α × Frame) × Mem)) => RelN E l true _ x) m' (relN_adm_right _))
+    · intro w hw fr m m' hn
+      rw [Zig.loop.eq_1 b₁ again]
+      show RelN E l true _ (((b₂ >>= fun e => if again e then w else pure e).run fr).run m')
+      simp only [StateT.run_bind]
+      refine (h fr m m' hn).weaken_right.bind ?_
+      rintro ⟨e, fr'⟩ m m' hn
+      dsimp only
+      split
+      · exact hw fr' m m' hn
+      · exact relN_pure hn
+  exact fun fr m m' hn => (hA fr m m' hn).both (hB fr m m' hn)
+
+end Loop
+
+/-- The value of a `ret_load`. -/
+theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
+    AgreesS E l r (retLoadVal f env id p) (retLoadVal f env id p) := by
+  unfold retLoadVal
+  split
+  · refine agreesS_bind (agreesS_liftR _) fun v => ?_
+    split
+    · exact agreesS_bind agreesS_get fun _ => agreesS_liftR _
+    · exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+  · split
+    · exact agreesS_pure _
+    · exact agreesS_liftR _
+
+/-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
+body do. -/
+theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
+    ∀ body env, AgreesS E l r (execBody ⟨prog, f, args, o₁, fun _ => none⟩ body env)
+      (execBody ⟨prog, f, args, o₂, fun _ => none⟩ body env) := by
+  apply execBody.induct ⟨prog, f, args, o₁, fun _ => none⟩
+    (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none⟩ i rest env)
+      (execInst ⟨prog, f, args, o₂, fun _ => none⟩ i rest env))
+    (motive3 := fun s w x cs el env => AgreesS E l r
+      (execSwitch ⟨prog, f, args, o₁, fun _ => none⟩ s x cs el env)
+      (execSwitch ⟨prog, f, args, o₂, fun _ => none⟩ s x cs el env))
+    (motive4 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none⟩ id body env)
+      (execLoop ⟨prog, f, args, o₂, fun _ => none⟩ id body env))
+  case case1 => intros; simp only [execBody]; exact agreesS_liftR _
+  case case2 => intro i rest env ih; simp only [execBody]; exact ih
+  case case29 => intro s w x el env ih; simp only [execSwitch]; exact ih
+  case case30 =>
+    intro s w x sc more el env ihb ihm
+    unfold execSwitch
+    refine agreesS_bind (agreesS_liftR _) fun b => ?_
+    split
+    · exact ihb
+    · exact ihm
+  case case31 =>
+    intro id body env ih
+    simp only [execLoop, iteration]
+    refine agreesS_loop _ ?_
+    split
+    · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => ih
+    · exact ih
+  all_goals
+    intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
+    simp only at *
+    subst_vars
+    simp only [execInst, evalStep_memM]
+    try simp only [*, ↓reduceIte, Bool.false_eq_true]
+    repeat' (first
+      | assumption
+      | contradiction
+      | with_reducible exact agreesS_pure _
+      | with_reducible exact agreesS_liftR _
+      | with_reducible exact agreesS_get
+      | with_reducible exact agreesS_modify _
+      | with_reducible exact agreesS_retLoadVal ..
+      | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
+      | with_reducible exact agreesS_liftMem (ReadCongr.alloc ..).agrees
+      | with_reducible exact agreesS_lift (h _ _)
+      | with_reducible refine agreesS_bind ?_ fun _ => ?_
+      | (apply_assumption <;> first | rfl | assumption; done)
+      | split)
+
+theorem ReadCongr.frees : ∀ ps : List Ptr, ReadCongr (ps.forM Zig.free)
+  | [] => .pure _
+  | p :: ps => by rw [Cert.free_cons]; exact (ReadCongr.free p).bind fun _ => frees ps
+
+/-- **One function under two oracles** (`execBody_agrees`). -/
+theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
+    Agrees E l r (execFunc prog o₁ f args) (execFunc prog o₂ f args) := by
+  unfold execFunc
+  repeat' first
+    | exact (ReadCongr.pure _).agrees
+    | exact ReadCongr.stuck.agrees
+    | exact ReadCongr.tick.agrees
+    | exact ReadCongr.enterFrame.agrees
+    | exact ReadCongr.leaveFrame.agrees
+    | exact (ReadCongr.frees _).agrees
+    | exact execBody_agrees prog f args h _ _ {}
+    | with_reducible refine Agrees.bind ?_ fun _ => ?_
+    | split
+
+end Agrees
+
+/-! ## The congruence of the program -/
+
+section Run
+open Lean.Order
+
+theorem agrees_adm {α : Type} {E : Error → Prop} {r : Bool} (y : MemM α) :
+    admissible (fun x : MemM α => Agrees E true r x y) := by
+  apply admissible_pi; intro m; apply admissible_pi; intro m'; apply admissible_imp
+  exact admissible_apply (fun _ (x : Result (α × Mem)) => RelN E true r x _) m (relN_adm_left _)
+
+/-- **The congruence of a whole run**: every function of a program does the same from memories up to
+the reads of the running thread, and leaves two such memories. -/
+theorem run_congr (p : Prog) (n : String) (args : List Value) : ReadCongr (run p n args) := by
+  refine .of_agrees ?_
+  revert n args
+  apply run.fixpoint_induct p (motive := fun o => ∀ n args, Agrees (fun _ => False) true false (o n args) (run p n args))
+  · apply admissible_pi; intro n; apply admissible_pi; intro args
+    exact admissible_apply (fun _ (o : List Value → MemM Value) => Agrees _ true false (o args) _) n
+      (admissible_apply (fun _ (x : MemM Value) => Agrees _ true false x _) args (agrees_adm _))
+  · intro o ih n args
+    show Agrees _ true false (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) _
+    rw [run]
+    rcases p.lookup n with _ | f
+    · exact ReadCongr.stuck.agrees
+    · exact execFunc_agrees p f args ih
+
+end Run
+
+/-! ## The calls of a generated caller
+
+A certificate answers the calls of a function in `Zig.MemM` by an oracle `G` over the generated
+definitions: a callee of slices reads them first (`Zig.readSlice`), as the generated caller does. The
+theorems below give that `G`'s answers agree with the program's (`Agrees`), for each kind of callee, and
+then for the caller, whose body under `G` is its generated definition. -/
+
+section Calls
+
+variable {α : Type} {E : Error → Prop} {l r : Bool}
+
+theorem Agrees.of_eq {x y : MemM α} (hx : ReadCongr x) (h : ∀ m, x.run m = y.run m) : Agrees E l r x y := by
+  intro m m' hn
+  rw [← h]
+  exact hx.agrees m m' hn
+
+theorem Agrees.of_below {x x' y : MemM α} (hx : Lean.Order.PartialOrder.rel x' x) (h : Agrees E l r x y) :
+    Agrees E true r x' y := by
+  intro m m' hn
+  have hb : Lean.Order.PartialOrder.rel (x'.run m) (x.run m) := hx m
+  have h := h m m' hn
+  generalize x'.run m = z, x.run m = w at hb h
+  cases hb with
+  | bot => exact .inl ⟨rfl, rfl⟩
+  | refl => exact h.weaken
+
+/-- **A callee of a slice.** The generated caller reads the slice `s` and goes on with its items `a`;
+the interpreter's callee has read nothing yet. -/
+theorem RelN.readSlice {β : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice} {x : Result (β × Mem)}
+    {k : Array α → MemM β} {m m' : Mem} (hn : Near m m')
+    (h : ∀ a m', Near m m' → readAt m (Zig.readSlice α al s) = pure a →
+      RelN ReadErr l r x ((k a).run m')) :
+    RelN ReadErr l r x ((Zig.readSlice α al s >>= k).run m') := by
+  rw [StateT.run_bind]
+  have hc := (ReadCongr.readSlice (α := α) al s).run m m' hn
+  unfold RelR at hc
+  rcases hy : ((Zig.readSlice α al s).run m').run with _ | (e | ⟨a, m₁⟩)
+  · exact (readSlice_defined al s m' hy).elim
+  · exact .inr (.inr (.inl ⟨e, readSlice_errs hy, by rw [Result.run_bind', hy]⟩))
+  · rcases hx : ((Zig.readSlice α al s).run m).run with _ | (e | ⟨a', m₀⟩) <;> simp only [hx, hy] at hc
+    obtain ⟨rfl, -⟩ := hc
+    have hk := h a' m₁ (hn.trans (.readSlice hn.right hy)) (readAt_of_run hx)
+    rw [show (Zig.readSlice α al s).run m' = pure (a', m₁) from Result.eq_pure_of_run hy, pure_bind]
+    exact hk
+
+/-- The end of `RelN.readSlice`: the callee answers from the items as its view does (`<d>_answer` of a
+certificate). -/
+theorem RelN.answer {le : Bool} {x : MemM Value} {y : Result α} {enc : α → Value} {m m' : Mem} (hx : ReadCongr x)
+    (hn : Near m m')
+    (h : RelLe le (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m p.2 ∧ q.2 = m)
+      (x.run m) ((fun v => (enc v, m)) <$> y)) :
+    RelN E le r (x.run m) ((fun v => (enc v, m')) <$> y) := by
+  rcases h with h | h
+  · exact .inl h
+  refine .inr (.inr (.inr ?_))
+  have hw := hx.run m m (.refl hn.left)
+  unfold RelR at h hw ⊢
+  rw [ExceptT.run_map] at h ⊢
+  rcases hxr : (x.run m).run with _ | (e | ⟨v, m₁⟩) <;> rcases hyr : y.run with _ | (e' | w) <;>
+    simp only [hxr, hyr] at h hw ⊢ <;>
+    first
+      | exact h
+      | exact ⟨h.1, (Near.of_upToReads h.2.2.1 hn.left hw.2.left).symm.trans hn⟩
+
+/-- A function that is `G`'s answer agrees with it. -/
+theorem Agrees.of_run_eq {p : Prog} {n : String} {G : Oracle} (h : ∀ args, run p n args = G n args)
+    (args : List Value) : Agrees E l r (run p n args) (G n args) :=
+  .of_eq (run_congr p n args) fun m => by rw [h]
+
+/-- A function whose behaviours are `G`'s agrees with it where it has one. -/
+theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
+    (h : ∀ args, Lean.Order.PartialOrder.rel (run p n args) (G n args)) (args : List Value) :
+    Agrees E true r (run p n args) (G n args) := by
+  intro m m' hn'
+  have hc' := (run_congr p n args).run m m' hn'
+  have hb : Lean.Order.PartialOrder.rel ((run p n args).run m') ((G n args).run m') := h args m'
+  generalize (G n args).run m' = y at hb
+  generalize (run p n args).run m' = z at hb hc'
+  cases hb with
+  | bot =>
+    refine .inl ⟨rfl, ?_⟩
+    unfold RelR at hc'
+    rcases hx : ((run p n args).run m).run with _ | (e | a)
+    · rfl
+    · rw [hx] at hc'; exact hc'.elim
+    · rw [hx] at hc'; exact hc'.elim
+  | refl => exact .inr (.inr (.inr hc'))
+
+/-- A call whose arguments do not match the parameters is stuck. -/
+theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+    (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
+  rw [run_of_lookup hf, execFunc, ite_eq_right h, mem_memM]
+
+theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
+    (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by
+  rw [run_illTyped hf h]; exact ReadCongr.stuck.agrees
+
+/-- A function whose body calls only `names` depends on the oracle only there. -/
+theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
+    (args : List Value) : execFunc p o₁ f args = execFunc p o₂ f args := by
+  unfold execFunc
+  rw [execBody_calls p f args (fun _ => none) h _ _ hc]
+
+/-- The oracle `o` on `names`, and no answer elsewhere. -/
+def Oracle.only (names : List String) (o : Oracle) : Oracle :=
+  fun c args => if c ∈ names then o c args else StateT.lift stuck
+
+theorem Oracle.only_eq {names : List String} {o : Oracle} : ∀ c ∈ names, o c = o.only names c := fun c hc => by
+  funext args; simp only [Oracle.only, hc, ite_true]
+
+/-- Oracles that agree on the callees of `f` give runs of `f` that agree. -/
+theorem execFunc_agrees_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (A c args)) (args : List Value) :
+    Agrees E l r (execFunc p o f args) (execFunc p A f args) := by
+  rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := A) hc Oracle.only_eq]
+  refine execFunc_agrees p f args fun c args => ?_
+  by_cases h : c ∈ names
+  · simp only [Oracle.only, h, ite_true]; exact hcall c h args
+  · simp only [Oracle.only, h, ite_false]; exact ReadCongr.stuck.agrees
+
+/-- **One caller.** A function whose callees answer as `G` does, and whose run under `G` is `G`'s own
+answer, answers as `G`. -/
+theorem agrees_execFunc {p : Prog} {n : String} {f : Func} {names : List String} {o G : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hfix : ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (o c args) (G c args)) (args : List Value) :
+    Agrees E l r (execFunc p o f args) (G n args) :=
+  hfix args ▸ execFunc_agrees_calls hc hcall args
+
+theorem agrees_run {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hfix : ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (G c args)) (args : List Value) :
+    Agrees E l r (run p n args) (G n args) := by
+  rw [run_of_lookup hf]
+  exact agrees_execFunc hc hfix hcall args
+
+open Lean.Order in
+/-- **Recursive callers.** The functions `ns` call each other and `names`, which answer as `G` does:
+where they have a behaviour, so do the functions `ns`. -/
+theorem agrees_recursive {p : Prog} {ns names : List String} {G : Oracle}
+    (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E true r (run p c args) (G c args)) :
+    ∀ n ∈ ns, ∀ args, Agrees E true r (run p n args) (G n args) := by
+  refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧
+    ∀ n ∈ ns, ∀ args, Agrees E true r (o n args) (G n args)) ?_ ?_).2
+  · apply admissible_and
+    · exact fun c hc h => csup_le hc h
+    · apply admissible_pi; intro n; apply admissible_imp; apply admissible_pi; intro args
+      exact admissible_apply (fun _ (o : List Value → MemM Value) => Agrees E true r (o args) _) n
+        (admissible_apply (fun _ (x : MemM Value) => Agrees E true r x _) args (agrees_adm _))
+  · rintro o ⟨hle, ih⟩
+    refine ⟨fun n args => ?_, fun n hn args => ?_⟩
+    · show (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) ⊑ run p n args
+      rw [run]
+      rcases p.lookup n with _ | f
+      · exact PartialOrder.rel_refl
+      · exact execFunc_le hle p f args
+    · show Agrees E true r (match p.lookup n with
+        | some f => execFunc p o f args | none => StateT.lift stuck : MemM Value) _
+      rcases hf : p.lookup n with _ | f
+      · exact fun m _ _ => .inl ⟨rfl, rfl⟩
+      · obtain ⟨hc, hx⟩ := hfix n hn f hf
+        refine agrees_execFunc hc hx (fun c hc args => ?_) args
+        by_cases h : c ∈ ns
+        · exact ih c h args
+        · exact (hcall c ((List.mem_append.1 hc).resolve_left h) args).of_below (hle c args)
+
+end Calls
+
+/-! ## Exactness
+
+The functions `ns` of a program call each other and `names`. `agrees_recursive` and `run_le_recursive`
+bound the program's runs by the generated definitions. The converse goes by the fixpoint induction of
+the generated definitions, whose step replaces the generated clique by an approximation: an oracle `A`
+that answers by it. `le_run_step` and `agrees_run_step` are that step. -/
+
+section Exact
+open Lean.Order
+
+variable {E : Error → Prop} {l r : Bool}
+
+/-- An oracle below another one on the callees of `f` gives a run of `f` below. -/
+theorem execFunc_le_calls {p : Prog} {f : Func} {names : List String} {o A : Oracle}
+    (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hcall : ∀ c ∈ names, ∀ args, A c args ⊑ o c args) (args : List Value) :
+    execFunc p A f args ⊑ execFunc p o f args := by
+  rw [execFunc_calls hc Oracle.only_eq, execFunc_calls (o₁ := o) hc Oracle.only_eq]
+  refine execFunc_le (fun c args => ?_) p f args
+  by_cases h : c ∈ names
+  · simp only [Oracle.only, h, ite_true]; exact hcall c h args
+  · simp only [Oracle.only, h, ite_false]; exact PartialOrder.rel_refl
+
+/-- **One caller, exactly.** -/
+theorem run_eq {p : Prog} {n : String} {f : Func} {names : List String} {G : Oracle}
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (hfix : ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args) (args : List Value) :
+    run p n args = G n args := by
+  rw [run_of_lookup hf, execFunc_calls hc fun c hc => funext (hcall c hc), hfix]
+
+/-- **Recursive callers: soundness.** -/
+theorem run_le_recursive {p : Prog} {ns names : List String} {G : Oracle}
+    (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, run p c args ⊑ G c args) :
+    ∀ n ∈ ns, ∀ args, run p n args ⊑ G n args := by
+  refine (run.fixpoint_induct p (motive := fun o => o ⊑ run p ∧ ∀ n ∈ ns, ∀ args, o n args ⊑ G n args) ?_ ?_).2
+  · apply admissible_and
+    · exact fun c hc h => csup_le hc h
+    · apply admissible_pi; intro n; apply admissible_imp; apply admissible_pi; intro args
+      exact admissible_apply (fun _ (o : List Value → MemM Value) => o args ⊑ _) n
+        (admissible_apply (fun _ (x : MemM Value) => x ⊑ _) args (adm_le _))
+  · rintro o ⟨hle, ih⟩
+    refine ⟨fun n args => ?_, fun n hn args => ?_⟩
+    · show (match p.lookup n with | some f => execFunc p o f args | none => StateT.lift stuck) ⊑ run p n args
+      rw [run]
+      rcases p.lookup n with _ | f
+      · exact PartialOrder.rel_refl
+      · exact execFunc_le hle p f args
+    · show (match p.lookup n with
+        | some f => execFunc p o f args | none => StateT.lift stuck : MemM Value) ⊑ _
+      rcases hf : p.lookup n with _ | f
+      · exact fun m => FlatOrder.rel.bot
+      · obtain ⟨hc, hx⟩ := hfix n hn f hf
+        show execFunc p o f args ⊑ _
+        rw [← hx]
+        refine execFunc_le_calls hc (fun c h args => ?_) args
+        by_cases hn : c ∈ ns
+        · exact ih c hn args
+        · exact PartialOrder.rel_trans (hle c args) (hcall c ((List.mem_append.1 h).resolve_left hn) args)
+
+/-- A certified function of the closed table `t` that has soundness only. -/
+theorem run_le_table {p : Prog} {t : Table} {G : Oracle} (hG : runOn p t ⊑ G)
+    (hc : (t.all fun n => (p.lookup n).all fun f => Walk.everyBody (callsIn t) f.body.toList) = true)
+    {n : String} (hn : n ∈ t) (args : List Value) : run p n args ⊑ G n args := by
+  rw [← runOn_eq_run hc hn]; exact hG n args
+
+/-- The step of a completeness proof: `x` is a generated body over the approximation that `A` answers
+by, and equals the run of `f` under `A` (`h`). `A` is below the program (`hcall`), so `x` is. -/
+theorem le_run_step {α : Type} {p : Prog} {n : String} {f : Func} {names : List String} {A : Oracle}
+    {args : List Value} {enc : α → Value} {x : MemM α}
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (h : ∀ m, (execFunc p A f args).run m = (fun r => (enc r.1, r.2)) <$> x.run m)
+    (hcall : ∀ c ∈ names, ∀ args, A c args ⊑ run p c args) : enc <$> x ⊑ run p n args := by
+  rw [run_of_lookup hf]
+  refine PartialOrder.rel_trans (rel_of_eq (funext fun m => (h m).symm)) (execFunc_le_calls hc hcall args)
+
+/-- `le_run_step` up to the read entries. -/
+theorem agrees_run_step {α : Type} {p : Prog} {n : String} {f : Func} {names : List String} {A : Oracle}
+    {args : List Value} {enc : α → Value} {x : MemM α}
+    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
+    (h : ∀ m, (execFunc p A f args).run m = (fun r => (enc r.1, r.2)) <$> x.run m)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (A c args)) :
+    Agrees E l r (run p n args) (enc <$> x) := by
+  rw [run_of_lookup hf, show enc <$> x = execFunc p A f args from funext fun m => (h m).symm]
+  exact execFunc_agrees_calls hc hcall args
+
+/-- The motives of these inductions are admissible. -/
+theorem le_run_adm {α β : Type} (f : α → β) (c : MemM β) : admissible (fun x : MemM α => f <$> x ⊑ c) := by
+  apply admissible_pi_apply (P := fun m (x : Result (α × Mem)) => (fun r => (f r.1, r.2)) <$> x ⊑ c m)
+  exact fun m => adm_app0 _ _
+
+theorem agrees_run_adm {α β : Type} (f : α → β) (x : MemM β) :
+    admissible (fun y : MemM α => Agrees E l true x (f <$> y)) := by
+  apply admissible_pi; intro m; apply admissible_pi; intro m'; apply admissible_imp
+  refine admissible_apply (fun _ (y : Result (α × Mem)) => RelN E l true (x.run m) ((fun r => (f r.1, r.2)) <$> y))
+    m' ?_
+  apply admissible_flatOrder (b := (none : Option (Except Zig.Error (α × Mem))))
+  exact .inr (.inl ⟨rfl, rfl⟩)
+
+/-- No behaviour is below every run, and agrees with it. -/
+theorem stuck_le_run {x : MemM Value} : (StateT.lift stuck : MemM Value) ⊑ x := fun _ => FlatOrder.rel.bot
+
+theorem agrees_stuck {x : MemM Value} : Agrees E l true x (StateT.lift stuck) := fun _ _ _ => .inr (.inl ⟨rfl, rfl⟩)
+
+theorem Agrees.weaken_right {α : Type} {x y : MemM α} (h : Agrees E l r x y) : Agrees E l true x y :=
+  fun m m' hn => (h m m' hn).weaken_right
+
+theorem Agrees.both {α : Type} {x y : MemM α} (h₁ : Agrees E true r x y) (h₂ : Agrees E l true x y) :
+    Agrees E l r x y := fun m m' hn => (h₁ m m' hn).both (h₂ m m' hn)
+
+end Exact
+
+end Air2Lean.Sem

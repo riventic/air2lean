@@ -195,7 +195,7 @@ def check_native_binding():
 
 
 SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem',
-                    'slices.second', 'slices.sumSlice', 'slices.sumZ']
+                    'slices.second', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):
@@ -359,23 +359,28 @@ def check_clique_order(binary, tmp):
     print(f'clique: rendered {rendered}, compiler {actual}; guessed motive order rejected')
 
 
-VIEW_CALLS = {
-    # Every callee is certified by an equality.
-    'run': ['equal', 'firstDigit'],
-    # The function or a callee is a recursive view: soundness (every run that has a behaviour).
-    'sound': ['countFrom', 'countTwo', 'evenFrom', 'oddFrom'],
+# Functions of slices that call: equal to the program, recursive or not.
+VIEW_CALLS = ['alternate', 'countFrom', 'countTwo', 'digitSum', 'equal', 'evenFrom', 'firstDigit', 'oddFrom']
+
+# The functions in `Zig.MemM` that call one of them, or each other (Air2Lean/SemCallers.lean).
+VIEW_CALLERS = {
+    'run': ['countAll', 'countDown', 'countEither', 'countHalves', 'countHalvesRest', 'countNext', 'countStored',
+            'cycleFirst', 'cycleSecond', 'cycleThird', 'digitStored', 'digitsDown', 'halve'],
+    # A recursive function with a loop has one direction only.
+    'sound': ['loopDown'],
 }
 
 
 def check_view_calls(binary, tmp):
     air = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
-    gen, cert, _ = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
+    gen, cert, certified = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
     text = cert.read_text()
-    for kind, names in VIEW_CALLS.items():
+    assert certified == sorted(path.stem for path in air.glob('*.json')), certified
+    for name in VIEW_CALLS:
+        assert f'theorem {name}_run ' in text and f'theorem {name}_view ' in text, name
+    for kind, names in VIEW_CALLERS.items():
         for name in names:
-            assert f'theorem {name}_{kind} ' in text and f'theorem {name}_view ' in text, (kind, name)
-    for name in ('countEither', 'countStored'):
-        assert f'* `view_calls.{name}`: calls `view_calls.countFrom`' in text, name
+            assert f'theorem {name}_{kind} ' in text and f'theorem {name}_callee ' in text, (kind, name)
     # `equal` passes its two slices on in both orders: two calls of one callee.
     assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
     check_module(gen, cert, tmp)
