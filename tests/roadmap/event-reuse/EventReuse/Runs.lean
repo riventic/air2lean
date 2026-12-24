@@ -93,10 +93,8 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds 
 /-- **The start memory has the futex slots that the timed client's results ask for**. -/
 theorem timed_env (h₀ : Ext.call0 = waitCall) (σ : Placement) :
     (Mem.ofGlobals σ gs).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
-  have hc : IoFutexImpl.TimedSlot handTimed (tslot io) fc := ⟨by
-    intro to m _ p e n
-    simp only [tslot, h₀]
-    cases to <;> rfl⟩
+  have hc : IoFutexImpl.TimedSlot handTimed (tslot io) fc :=
+    { wait := fun _ _ to _ _ _ => by simp only [tslot, h₀]; cases to <;> rfl }
   .sep (IoFutexImpl.env_persistent _ slots io) (hand_env h₁ σ) (hc.env .emp
     (slot σ (tslot io).toIoVtable rfl 96 fc (by decide) (by decide +kernel) (by decide +kernel)))
 
