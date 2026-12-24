@@ -1205,6 +1205,8 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
         | throw s!"calls `{n}`, whose spawned function is unknown"
       unless fields.all fun t => (scalar? g t).isSome do
         throw s!"spawns `{w}` with a captured value outside the fragment"
+      -- A step unfolds the encoding of a struct, and the equation of the target (`target_<fn>`) is over it.
+      unless (structsIn g fields).isEmpty do throw s!"spawns `{w}` with a captured struct, which has no certificate rule"
     | .join | .detach => pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
       throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"

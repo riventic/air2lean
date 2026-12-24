@@ -63,7 +63,20 @@ pub fn leave(p: *u32, v: u32) !void {
     h.detach();
 }
 
+const Job = struct { at: *u32, weight: u32 };
+
+fn give(j: Job) void {
+    j.at.* = j.weight;
+}
+
+/// A captured struct: no certificate, of the worker only.
+pub fn giveIn(j: Job) !void {
+    const h = try Thread.spawn(.{}, give, .{j});
+    h.join();
+}
+
 comptime {
+    _ = &giveIn;
     _ = &putIn;
     _ = &both;
     _ = &publishIn;

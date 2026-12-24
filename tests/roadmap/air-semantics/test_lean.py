@@ -23,8 +23,9 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
 (i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
     version, and the fresh certificates at a little-endian and a big-endian target check.
 (j) tests/roadmap/spawn-arms: the functions that spawn threads (two workers at once, one that spawns
-    itself, one with several captured values, a detached thread) certify at every Zig version, and the
-    fresh certificates of both spawn policies check. `SPAWN_MUTANTS`: a certificate does not check
+    itself, one with several captured values, a detached thread) certify at every Zig version, one
+    with a captured struct is rejected with its reason, and the fresh certificates of both spawn
+    policies check. `SPAWN_MUTANTS`: a certificate does not check
     against generated code that spawns another function, passes another argument or has another
     dispatcher, nor does one whose targets never answer or are over the other policy.
     WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
@@ -532,7 +533,8 @@ def check_spawns(binary, tmp):
         for policy in ('available', 'fallible'):
             namespace = 'Spawn' + policy.capitalize() + air.name.replace('.', '')
             gen, cert, certified = certify(binary, air, tmp, namespace, 'spawn_arms.', '--spawn-policy', policy)
-            assert set(certified) == names, (air, certified)
+            assert set(certified) == names - {'spawn_arms.giveIn'}, (air, certified)
+            assert 'spawns `spawn_arms.give` with a captured struct' in cert.read_text(), cert
             assert f'Spawn policy: `.{policy}`' in cert.read_text(), cert
             if air.name == '0.17.1':
                 compile_module(gen, tmp)

@@ -617,8 +617,9 @@ tree is then stuck and the generated one is not.
 Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
 the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
-the target alone), a worker outside the fragment, and a spawner that sets an escaping local before it
-declares another ([§Locals](#locals), allocation point).
+the target alone), a worker outside the fragment, a spawn with a captured struct (a step unfolds the
+encoding of the struct, over which the equation of its target is), and a spawner that sets an escaping local
+before it declares another ([§Locals](#locals), allocation point).
 
 The certified spawners are those of `tests/roadmap/spawn-arms` (no captured value, several, two workers at
 once, a worker with a sync op, one that spawns itself, a detached thread), at each Zig version and both
