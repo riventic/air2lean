@@ -5097,12 +5097,11 @@ theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
 
 theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
 
-/-! `execInst` binds what a `store` or an `alloc` did (`Env.hold`, `allocVal`) and then runs the rest
-of the body under that binder. `simp` normalizes such a rest once with the bound value unknown and
-again when it is known, and it normalizes both branches of an `if` before it decides the condition,
-so a body with `n` of them costs `2 ^ n`. The two equations below state the same steps with the rest
-under no such binder and in the branch of a `match`, whose discriminant `simp` decides first. The
-certificates evaluate with them. -/
+/-! `execInst` binds what a `store` did (`Env.hold`) and then runs the rest of the body under that
+binder. `simp` normalizes such a rest once with the bound value unknown and again when it is known,
+so a body with `n` stores costs `2 ^ n`. `execInst_store` states the same step with the rest under no
+such binder. An `if` before the rest (`alloc`: `regAlloc`, `copyAlloc`) has the same cost when both
+branches are normalized before the condition is decided, so `reduceIte` runs first (`↓`). -/
 
 /-- The environment after the store of `v` through `p`, as a function of the one before. -/
 def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
@@ -5135,32 +5134,7 @@ theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : L
       rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩ <;> rw [h] <;> rfl
     all_goals simp only [run_pure_result, bind_assoc, pure_bind, Env.hold_none]
 
-theorem execInst_alloc (c : Ctx) (id : InstId) (ty : TyId) (rest : List Inst) (env : Env) :
-    execInst c ⟨id, ty, .alloc⟩ rest env =
-      match regAlloc c.func id with
-      | true => do
-        modify (·.setCell id none)
-        execBody c rest (env.set id ty (.cell id))
-      | false =>
-        match (pointee? c.func ty).bind (layoutOf c.func), ptrAlignOf c.func ty with
-        | some (size, _), some align =>
-          match copyAlloc c.func id ty with
-          | true => execBody c rest (env.set id ty .refNew)
-          | false => do
-            let p ← liftMem (Zig.allocStack size align)
-            modify fun fr => { fr with blocks := p :: fr.blocks }
-            execBody c rest (env.set id ty (.ptr p))
-        | _, _ => liftR stuck := by
-  simp only [execInst, allocVal]
-  cases regAlloc c.func id
-  · simp only [Bool.false_eq_true, if_false]
-    split
-    · cases copyAlloc c.func id ty <;>
-        simp only [Bool.false_eq_true, ite_false, ite_true, bind_assoc, pure_bind]
-    · rfl
-  · rfl
-
-attribute [air_sem ↓] execInst_store execInst_alloc
+attribute [air_sem ↓] execInst_store reduceIte
 attribute [air_sem] Env.held run_pure_result
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
