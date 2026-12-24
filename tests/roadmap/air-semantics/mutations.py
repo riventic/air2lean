@@ -1014,8 +1014,29 @@ CANON = {
                                    ' && !l.allowzero && l.hostSize == 0 then l.ptrAlign',
                                    'forwardReadOnlyCopies.volatile.alloc'),
     # itemReads: an item of a loaded array is read from memory after a later write.
-    'item-read-past-write': one('u.args[0]? == some (.inst x.id) &&\n          next[x.id]? == some u.id then',
-                                'u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
+    'item-read-past-write': one('u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then',
+                                'u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
+    # itemReads: a whole-array load that another thread's write can race with becomes the read of one
+    # item (docs/architecture-audit/2026-12-24-narrowed-reads.md). One mutant per condition: any
+    # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer,
+    # any use of the address, an address that is not the pointer operand, and one that is a second
+    # operand too.
+    'item-read-any-pointer': one('      if isLocal && !packed', '      if !packed', 'itemReads.other.pointer'),
+    'item-read-other-type': one('(places[b]?).any (some · == x.ty)', '(places[b]?).isSome', 'itemReads.other.type'),
+    'item-read-cast-base': one('| some (.inst b) => allocAddressTags.contains i.tag && places.contains b',
+                               '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
+    'item-read-bit-pointer': one('(i.ty.bind (f.layouts[·]?)).any (·.hostSize == 0) do continue',
+                                 '(i.ty.bind (f.layouts[·]?)).isSome do continue', 'itemReads.bit.pointer'),
+    'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
+                             'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
+                             'itemReads.escape.slice itemReads.escape.atomic'),
+    'item-read-stored-address': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
+                                    '(i.uses.filter (· == p)).size == 1', 'itemReads.escape.stored'),
+    'item-read-stored-in-itself': one('i.args[0]? == some (.inst p) && (i.uses.filter (· == p)).size == 1',
+                                      'i.args[0]? == some (.inst p)', 'itemReads.escape.stored.in.itself'),
+    # An address formed from the local's address is not followed.
+    'item-read-formed-address': one('unless isDbgTag i.tag || (asPointer', 'unless root[p]? != some p || isDbgTag i.tag || (asPointer',
+                                    'itemReads.escape.item.call itemReads.escape.int.call'),
     # dropTrueChecks: `0 <= x` counts as always true for a signed `x`.
     'true-check-signed-dropped': one('        | ("cmp_lte", #[.int t 0, _]) => unsigned (some t)',
                                      '        | ("cmp_lte", #[.int _ 0, _]) => true', 'dropTrueChecks.signed'),
