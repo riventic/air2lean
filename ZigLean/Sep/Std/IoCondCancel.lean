@@ -557,7 +557,7 @@ theorem wait_wp_plain (hFc : F.CancelWord) (hC : C.Fits L P U ok)
   refine WP.bind (WP.callC ?_)
   rw [hcore]
   refine X.coreOf_wp hC hcost hLc t g hgx hgh hok io hgv G m d hroom hent
-    (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hplain jr d io hgv hO hOc hlive)
+    (fun _ _ _ _ _ h => h) (fun jr => X.outer_body hFc hC hcost hLc t g hgx hok hcx hsx hplain jr d io hgv hO hOc hlive)
     ?_ hi
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, hx, hc₄, hi₄⟩
   obtain ⟨r, hr, hf⟩ : ∃ r : Except ErrName Unit,

@@ -827,8 +827,9 @@ theorem take_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     (fun _ _ _ _ hd h => ⟨hd, .inr h⟩) hi
 
 /-- **A wait's code up to its outer loop** (`coreOf`: the epoch's load, the registration, `unlock`),
-by the mutex's holder, out of the condition's code, with the loop's body from `outerInv` (`hbody`)
-and the function's exit from the loop's post (`hfin`). -/
+by the mutex's holder, out of the condition's code, with the loop's invariant `I`, which holds where
+`outerInv` does at the start (`hstart`; a wait with a timeout keeps the clock's state in it), the
+loop's body (`hbody`) and the function's exit from the loop's post (`hfin`). -/
 theorem coreOf_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = B.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
     (hgh : L.ph g = .holds) (hok : ok g)
@@ -837,10 +838,12 @@ theorem coreOf_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
       U (upd G t (C.set g .en)) rX m)
     {outer : Ptr → ι → Ptr → CM Tgt X.σ X.E} {R : Type} {fin : X.E → ConcM Tgt R}
+    {I : Nat → X.σ → (ThreadId → γ) → Mem → Nat → Prop}
     {Post : X.E × X.σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (hbody : ∀ jr s G' m' d', X.outerInv P L C t g jr d s G' m' d' →
+    (hstart : ∀ jr s G' m' d', X.outerInv P L C t g jr d s G' m' d' → I jr s G' m' d')
+    (hbody : ∀ jr s G' m' d', I jr s G' m' d' →
       P.WP t ((outer C.S.ptr io L.ptr).run s) (fun r G₁ m₁ d₁ =>
-        if X.oagain r.1 then X.outerInv P L C t g jr d r.2 G₁ m₁ d₁ ∧
+        if X.oagain r.1 then I jr r.2 G₁ m₁ d₁ ∧
           (d₁ < d' ∨ d₁ = d' ∧ (fun _ => 0) r.2 < (fun (_ : X.σ) => 0) s)
         else Post r G₁ m₁ d₁) G' m' d')
     {Q : R → (ThreadId → γ) → Mem → Nat → Prop}
@@ -877,8 +880,8 @@ theorem coreOf_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     io hgv G₂ m₂ k₂ hi₂ hc₂)))
   rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
   rw [← hC.set_l] at hi₃
-  refine WP.mono ?_ (WP.loop _ _ (X.outerInv P L C t g jr d) (fun _ => 0) Post
-    (hbody jr) _ G₃ m₃ d₃ ⟨by omega, hc₃, i, by rw [X.ep_setEp]; exact hi₃⟩)
+  refine WP.mono ?_ (WP.loop _ _ (I jr) (fun _ => 0) Post
+    (hbody jr) _ G₃ m₃ d₃ (hstart _ _ _ _ _ ⟨by omega, hc₃, i, by rw [X.ep_setEp]; exact hi₃⟩))
   exact fun r G₄ m₄ d₄ h => hfin r G₄ m₄ d₄ h
 
 end
@@ -961,7 +964,7 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   obtain ⟨fin, hcore, hfin⟩ := X.core_eq
   rw [hcore]
   refine X.coreOf_wp hC' hcost hLc t g hgx hgh hok io hgv G m d hroom hent
-    (fun jr => X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hgv hO hlive) ?_ hi
+    (fun _ _ _ _ _ h => h) (fun jr => X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hgv hO hlive) ?_ hi
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, rfl, hc₄, rL, hi₄⟩
   show P.WP t (fin X.done) _ G₄ m₄ d₄
   rw [hfin]

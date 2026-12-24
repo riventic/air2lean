@@ -2568,4 +2568,62 @@ theorem CondCancelImpl.wait_cancelable_wp (I : CondCancelImpl Tgt ι) {γ : Type
   subst r'
   exact ⟨hd, hc', hr, rL, by simpa only [L.setPart_self] using hi'⟩
 
+/-- **A condition with a wait that can time out** (`CondCancelImpl` with one operation more; std's
+`Io.Condition` of 0.17.1). `T` is the type of the timeouts. `Ok to` says that the wait's arithmetic
+with `to` does not overflow, and `Expired to` what the clock's own contract says when the wait
+reports a timeout; both are parameters, so a client's statement names them.
+
+`waitTimeout` is as `waitCancelable` for its caller, with a third outcome. In every outcome the
+mutex is held again and the waiter is out of the condition's code:
+- `ok`: as after `wait`. The caller rechecks its predicate, as after every wait;
+- `error.Canceled`: as for `waitCancelable`;
+- `error.Timeout`: `Expired to`. The waiter took its registration back and owes no signal: one that
+  it may have been woken for went on to another waiter. It may also have absorbed a signal that no
+  other waiter needed, so the caller rechecks its predicate here too: a timeout does not say that
+  nobody signaled.
+
+A caller must not read more into the outcomes: nothing says when, or whether, a timeout comes.
+
+- The wait reads a clock while the caller holds the mutex and while it is registered. The clock's
+  own state (`clock io`) is a piece of the caller's part, next to a rest `rF` with the plain mode;
+  the wait returns that piece, changed. So only the thread that has the clock's state can wait with
+  a timeout, unless that state is empty or shared knowledge.
+- A clock read may stop, and other threads run before the waiter registers. So the caller shows
+  that there is room (`FCond.Inv`: the state's `u16` count) and that its rest allows the entry in
+  every later memory of its invariant in which it stands at its place, not only at the call.
+- The sleep is no deadlock when the timeout can end it, so the client owes the liveness argument
+  only for a timeout that never expires (`¬ Expired to`). -/
+structure CondTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Expired : T → Prop)
+    extends CondCancelImpl Tgt ι where
+  waitTimeout : Ptr → ι → Ptr → T → ConcM Tgt (Except ErrName Unit)
+  /-- What the memory must hold for `waitTimeout` to run with an `Io` value. -/
+  timedEnv : ι → FAssn := fun _ => FAssn.emp
+  timedEnv_persistent : ∀ io, Persistent (timedEnv io) := by intro _; exact Persistent.emp
+  /-- The state of the clock that the wait reads. -/
+  clock : ι → FAssn
+  wait_timeout_wp_resource : ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
+    P.cost = none → ∀ {p q : Ptr}, p = C.S.ptr → q = L.ptr → L.c = c →
+    ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g → C.cx g →
+    (C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1) →
+    ∀ (io : ι), P.Gives (timedEnv io) → ∀ (to : T), Ok to →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat) (rR rF : Res),
+    clock io rR → rF.Plain → FHeap.Disjoint rR.heap rF.heap → L.part g = rsum rR rF →
+    (∀ G₁ m₁ rR', clock io rR' → P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
+      ∀ T, (∀ u, T ≤ u → C.ph (upd G₁ t (L.setPart g (rsum rR' rF)) u) = .out) →
+        C.nreg (upd G₁ t (L.setPart g (rsum rR' rF))) T < 65535) →
+    (∀ G₁ m₁ rR', clock io rR' → ∀ rX, U (upd G₁ t (L.setPart g (rsum rR' rF))) rX m₁ →
+      C.Inv L (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) m₁ →
+      U (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) rX m₁) →
+    (¬ Expired to → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
+      L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
+      (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁) →
+    P.inv (upd G t g) m → m.current = t →
+    P.WP t (waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      (r = .ok () ∨ (r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
+        (C.ph (G₀ t)).isReg = true ∧ Pending t m₀) ∨ r = .error "Timeout" ∧ Expired to) ∧
+      ∃ rR' rL, clock io rR' ∧ FHeap.Disjoint rR'.heap rF.heap ∧
+        P.inv (upd G' t (L.set (L.setPart g (rsum rR' rF)) .holds rL)) m') G m d
+
 end Zig
