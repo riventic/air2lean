@@ -148,6 +148,11 @@ theorem FAdmit.Start.ex {γ : Type} {P : γ → FAssn} (h : FAdmit.Start (FAssn.
   have ⟨x, h⟩ := h.ex
   ⟨x, m, hm, h⟩
 
+theorem FAdmit.Start.lift {φ : Prop} {P : FAssn} (h : FAdmit.Start (⟪φ⟫ ⋆ P)) : φ ∧ FAdmit.Start P :=
+  have ⟨m, hm, h⟩ := h
+  have ⟨hφ, h⟩ := h.lift
+  ⟨hφ, m, hm, h⟩
+
 theorem FAdmit.Start.mono {P P' : FAssn} (h : FAdmit.Start P) (hp : ∀ r, P r → P' r) :
     FAdmit.Start P' :=
   have ⟨m, hm, h⟩ := h

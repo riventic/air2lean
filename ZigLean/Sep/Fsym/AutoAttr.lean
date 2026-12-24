@@ -51,6 +51,11 @@ import Lean
   body registers a second invariant for the credit mode (`B.credits.inv … s n` with its exact
   count `n`, and `B.credits.post`; `LoopMode`): `fsym` takes it when the state at the loop holds
   credits and no plain mode, with the backend's counted loop rule (`loop_exact`).
+* `@[fsym_upd]` marks a **ghost update** `EUpd P Q` of a library family (the bump ledger,
+  `ZigLean/Sep/Inv/Bump.lean`; P09-E5). At a return that neither the planner nor the caller's
+  updates close, `fsym` tries the registered updates whose `@[fsym_atom]`s are there: those of `P`
+  in the state and those of `Q` in the postcondition. Their unknowns come from the state and from
+  the postcondition (`Auto.lean` `readReturn`).
 * `fsym_norm` is the simp set that normalizes generated programs (pushes `StateT.run` through the
   generated `MM` layer, flattens binds, folds trivial results).
 * `fsym_arith` is the simp set that prepares arithmetic side goals for `omega` (`Ptr` offsets,
@@ -500,6 +505,42 @@ def loopInvOf (env : Environment) (body : Name) (mode : LoopMode := .plain) :
 unfolded). -/
 def isFsymAtom (env : Environment) (c : Name) : Bool :=
   (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c)
+
+/-- A registered ghost update (`@[fsym_upd]`): the theorem `decl : … → EUpd P Q` with its key, the
+`@[fsym_atom]` heads (`isFsymAtom`) that `P` and `Q` name. -/
+structure GhostUpd where
+  decl : Name
+  pre : Array Name
+  post : Array Name
+  deriving Inhabited
+
+/-- The registered ghost updates (`@[fsym_upd]`), in declaration order. -/
+initialize fsymUpdExt : SimpleScopedEnvExtension GhostUpd (Array GhostUpd) ←
+  registerSimpleScopedEnvExtension {
+    addEntry := fun s u => s.push u
+    initial := #[]
+  }
+
+open Meta in
+/-- The key of the update `decl` (`GhostUpd`), or why it is not one. -/
+def GhostUpd.ofDecl (decl : Name) : MetaM GhostUpd := do
+  let env ← getEnv
+  forallTelescope (← getConstInfo decl).type fun _ concl => do
+    unless concl.isAppOfArity `Zig.EUpd 2 do
+      throwError "@[fsym_upd] {decl}: expected an update `EUpd P Q`"
+    let heads (e : Expr) := e.getUsedConstants.filter (isFsymAtom env)
+    let (pre, post) := (heads concl.appFn!.appArg!, heads concl.appArg!)
+    -- (without an atom of its own it would be tried at every return)
+    if (pre ++ post).all fun c => (fsymPlanExt.getState env).any (·.head == c) then
+      throwError "@[fsym_upd] {decl}: neither side names an `@[fsym_atom]`, the key of the update"
+    return { decl, pre, post }
+
+initialize registerBuiltinAttribute {
+  name := `fsym_upd
+  descr := "a ghost update `EUpd P Q` of a library family's atoms (`@[fsym_atom]`), which the \
+    full-state symbolic executor `fsym` tries at a return"
+  add := fun decl _ kind => do fsymUpdExt.add (← (GhostUpd.ofDecl decl).run' {} {}) kind
+}
 
 /-- A constant of the library or of Lean (not generated code, not the user's). The simprocs ask
 this for every application, so it indexes `env.header.modules` directly: `moduleNames` would

@@ -1,4 +1,4 @@
-import AllocFba.Creation
+import AllocFba.Full
 
 /-!
 # The remaining empty-backing boundary
@@ -19,7 +19,7 @@ theorem init_empty_value (p : Ptr) :
   fsym
 
 /-- A share of any bound, including zero, requires a nonempty live backing block. In
-particular, the current `fparts` share cannot describe a slice backed by a zero-byte block. -/
+particular, the share of `bumpInit` cannot describe a slice backed by a zero-byte block. -/
 theorem empty_backing_no_share {m : Mem} {r rF : Res} {b : BlockId} {blk : Block}
     {q : Frac} {k : Nat} {R : FAssn} (hh : Holds m r rF)
     (hb : m.blocks[b]? = some blk) (hempty : blk.bytes.size = 0) :

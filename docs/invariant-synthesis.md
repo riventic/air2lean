@@ -30,7 +30,7 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | Module | Lines | Lemmas | Defs | Macros | Shape of the proof |
 |---|---|---|---|---|---|
 | FBA `tests/roadmap/alloc-fba/AllocFba/Full.lean` | 166 | 6 | 14 | 0 | invariant `fown` by hand; the four entries are plain `fsym` |
-| FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` |
+| FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` (since 2026-12-24 `Full.lean` is 53 lines, the statements over a generated invariant: "Implemented: allocator states") |
 | Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros |
 | Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas |
 | Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction |
@@ -97,7 +97,7 @@ the executable contract or request bound cannot be hidden as fresh. Unused impos
 cannot be erased. The extractor then audits both companion proofs. Claims fail closed on missing,
 mismatched or unaudited
 companion, including contracts used inside client proofs and anonymous inline instances.
-The FBA starts from its initialized struct words, free buffer and raw claim (`fown_init`);
+The FBA starts from its initialized struct words, free buffer and raw claim (`bumpInit`);
 the page allocator starts from its null hint word. The arena follow-up is recorded as
 `arena-creation` in the soundness audit.
 
@@ -1176,6 +1176,33 @@ The arena lane does not rewrite the arena invariant by hand in the meantime (coo
 2026-10-14). Its work after #337, moving the macro steps into general `fsym` rules, is a
 prerequisite of S4, not a parallel invariant.
 
+### Implemented: allocator states (S4, the bump ledger of the FBA)
+
+An allocator's invariant belongs to no loop: it is the state its entries share. `air2lean-invgen`
+finds the states of a module (`Air2Lean/InvGenState.lean`, `creatorsOf`): the structs that a
+function `f(self: *S) Allocator` (std's `allocator`) makes an `Allocator` of. The compiler's
+layout of `S` (`--headers`) picks a library family, and the file gets the instance:
+
+* **Bump region** (`ZigLean/Sep/Inv/Bump.lean`), for a struct of one unsigned word (the index) and
+  one slice (the region). `S.hdr ctx N i` is the struct's memory when the word holds `i` and the
+  slice is the region `N`; `S.inv ctx N γ e := bumpInv (S.hdr ctx N) (bumpFits w N) N γ e` is the
+  invariant at epoch `e` of the reset ledger `γ`. The family has its variable record, facts and
+  ghost updates once (a grant carved behind padding, the last or any grant given back, shrunk or
+  grown, the reset, the start of a ledger), registered with `@[fsym_upd]`; nothing of them names a
+  module.
+
+The candidate is decided by walks inside the generator, as Houdini pruning is (S2f): the four
+entries of std's vtable against `FAllocSpec`'s statements, `f` against the creation post and
+`S.reset`, where the module has it, against the next epoch. If any walk leaves a goal, the state
+gets no invariant and the record's `states` entry holds the reason (fail closed).
+
+Client: `tests/roadmap/alloc-fba`. `AllocFba/Inv.lean` is generated without hints, and
+`AllocFba/Full.lean` (53 lines) holds the statements `fits`, `fallocSpec`, `freset_spec` and
+`fallocSpec.creation`, each triple proved by a bare `fsym`. `AllocFba/Admission.lean` is the
+`FAdmit` companion of the creation precondition `Zig.bumpInit`, from the start memory of a program.
+Stronger theorems that the criterion does not ask for keep their own file (`AllocFba/Threads.lean`:
+the entries as thread triples, and `alloc` exactly, whose five padding lemmas are the module's).
+
 ### Engine ledger rows
 
 New rows. Numbers are assigned when the fsym lane records them in its ledger.
@@ -1190,7 +1217,7 @@ New rows. Numbers are assigned when the fsym lane records them in its ledger.
 * **P09-E4** `@[fsym_inv]` loop-invariant registry: apply the backend's loop rule with the
   registered invariant and measure; parameters by the planner, frame inferred.
 * **P09-E5** `@[fsym_upd]` ghost-update registry, keyed by heads, tried at returns. It generalizes
-  the caller updates of 9f.
+  the caller updates of 9f. Implemented (`docs/proof-automation.md`, "Registered updates").
 
 Existing open rows on the path: #55 and #60 (cost in large states: generation runs many
 walks over the arena's state), #58, #59, #61 (arena planning), #62 (struct ownership in a thread),

@@ -11,16 +11,16 @@ nothing else: the generated code is walked by general rules from the library (CL
 ```lean
 import ZigLean.Sep.Fsym.AutoAll
 
-theorem ffree_spec (ctx : Ptr) (B : FBuf) (γ e : Nat) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
+theorem ffree_spec (ctx : Ptr) (N : BumpBuf) (γ e : Nat) (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (bs : Array Byte) (hlen : s.len.toNat = bs.size) (hpos : 0 < bs.size) :
-    FTotalTriple ((finv ctx B γ e).own ⋆ (finv ctx B γ e).granted s.ptr k φ bs) (impl.free ctx s k ra)
-      (fun _ => (finv ctx B γ e).own ⋆ (finv ctx B γ e).fee φ) := by
-  fsym [free_last_upd ctx B γ e, free_other_upd ctx B γ e]
+    FTotalTriple ((finv ctx N γ e).own ⋆ (finv ctx N γ e).granted s.ptr k φ bs) (impl.free ctx s k ra)
+      (fun _ => (finv ctx N γ e).own ⋆ (finv ctx N γ e).fee φ) := by
+  fsym
 ```
 
-The arguments of `fsym [u, …]` are the module's updates of the state at the returns (`EUpd P Q`:
-here the ledger's part of each branch of `free`, plain lemmas over the invariant built from the
-library's ledger updates); everything else is the library's.
+The updates of the state at the returns (`EUpd P Q`: here the ledger's part of each branch of
+`free`) are the state family's, registered with `@[fsym_upd]` (Registered updates, below). A module
+whose state is not of such a family passes its own as `fsym [u, …]`.
 
 `ZigLean.Sep.Fsym.AutoAll` is the one import of a proof: `fsym` with every rule of the library
 (arrays, typed values, error unions and optionals through pointers, regions, blocks, the
@@ -29,8 +29,8 @@ witnesses. `tests/roadmap/one-logic/check.sh` fails when a library module that d
 rule is not reached from it.
 
 The users are the translated `FixedBufferAllocator` (`tests/roadmap/alloc-fba/AllocFba/Full.lean`:
-all four `FAllocSpec` fields, including the refined `resize` field, each proved once as a total
-thread triple `FTTotalTriple` and read in one thread for `FAllocSpec`) and the translated
+all four `FAllocSpec` fields, including the refined `resize` field, by a bare `fsym` over a
+generated invariant; the entries as thread triples `FTTotalTriple` in `Threads.lean`) and the translated
 `PageAllocator` (`tests/roadmap/alloc-translated/PageSpec.lean` for x86_64-linux and
 `PageSpecMacos.lean` for aarch64-macos: `free`, refined `resize`, `remap`; the invariant is
 `PageTok.lean`; `PageAlloc.lean` proves the concurrent `alloc` with the `CTriple` backend). The page
@@ -42,18 +42,18 @@ with its invariant).
 
 | Proof | heartbeats (default budget 200k) |
 | --- | --- |
-| FBA `alloc` | 88k |
-| FBA `resize` (refined; two `fsym` calls, ledger #64) | 45k + 69k |
-| FBA `remap` (from `resize`, `resize_granted_of`) | 10k |
-| FBA `free` | 39k |
-| FBA `reset` | 1k |
+| FBA `alloc` | 65k |
+| FBA `resize` (refined) | 159k |
+| FBA `remap` | 149k |
+| FBA `free` | 31k |
+| FBA creation | 2k |
 | page (linux) `free` / `resize` / `remap` | 9k / 72k / 89k |
 | page (macOS) `free` / `resize` / `remap` | 9k / 73k / 59k |
 | page `alloc` (concurrent, `CTriple`) | 89k |
 
-FBA `Full.lean` was 139 lines with four `fsym` calls (the handwritten version was 1025 lines); as
-a reset ledger (2026-10-14) it is about 790 lines: the entries are still `fsym` calls, and most of
-the rest are the updates of the returns (the ledger's part of each branch, plain `EUpd` lemmas); the page specs are 80 lines each (the legacy proofs were 582 and 501). Elaboration
+FBA `Full.lean` is 53 lines, the statements and a bare `fsym` for each (since 2026-12-24: the
+invariant is generated and the updates of the returns are the library's, `@[fsym_upd]`; the
+handwritten version was 1025 lines, and the one with the ledger's updates by hand about 790); the page specs are 80 lines each (the legacy proofs were 582 and 501). Elaboration
 on a loaded machine (load average about 17): FBA 66 s, each page spec 17 s, one theorem at a time
 (`-j1`). The largest single cost is `omega` (`trace.fsym.prof`, 2026-10-12): the three linux page
 specs make 986 `omega` calls (80k of their 170k heartbeats), 235 of them fail (17k: probes of
@@ -72,7 +72,8 @@ calls with 20 to 30 facts.
   `X … (a + b) … = X … a … ⋆ X … b …` (§Sum laws), `@[fsym_drop]` a drop lemma
   `EUpd (X ⋆ R) R` for atoms left over (knowledge, claims), `@[fsym_view]` a view lemma
   `EUpd X Y` of one atom (§Views), `@[fsym_inv]` a loop's invariant, measure and exit post, per
-  mode of the walk (plain, credits; §Loops).
+  mode of the walk (plain, credits; §Loops), `@[fsym_upd]` a **ghost update** `EUpd P Q` of a
+  library family, tried at returns ("Registered updates", §How it works).
 * `ZigLean/Sep/Fsym/AutoClaims.lean`: byte-range claims (`docs/sep-full-state.md` §Byte-range
   claims): `bclaim_split` is their range law, and claims left over are dropped (`claim_drop`).
   Import it (not just `Auto`) to prove allocator specifications: grants carry claims.
@@ -570,7 +571,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`if bs.size = 0 then … else …` of an `∃ bs`) is tried branch by branch with its condition as a
   fact of `Q`, proved once the planner has assigned the existential (`imp_ite_pos`/`_neg`); a
   region of `Q` whose unknown bytes' size another atom of `Q` names (the token `tok p bs.size …`)
-  is carved to the size of the state's atom of that head; `up` atoms left over go into `Junk`; `Q`'s facts go to the
+  is carved to the size of the state's atom of that head; a region of `Q` of unknown bytes whose size
+  is `0` and that no region of the state holds is made beside one of its labels (`makeEmpty`: it owns
+  nothing; ledger #66); `up` atoms left over go into `Junk`; `Q`'s facts go to the
   arithmetic solver. Unproved side goals are left to the caller. `fsym_entail` is the planner on
   an `EUpd P Q` goal.
 
@@ -623,7 +626,22 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   adds its fields next to it; two owned nonempty regions of one block have the same address and
   kind labels (`facts_regions_labels`). A postcondition atom whose head (a user definition) an
   update produces stays folded for the update to close; only a return's last attempt, after the
-  updates, unfolds it like any other atom. Regression `tests/roadmap/sep-auto/SepAuto/Updates.lean`.
+  updates, unfolds it like any other atom. Where the planner does not reach `Q v` from `Q₀` as it
+  is written, it is planned again with `Q₀`'s definitions unfolded, also below its existentials
+  (`unfoldLeavesEx`: `allocPost`, `epFee`, a user's; ledger #65). Regression
+  `tests/roadmap/sep-auto/SepAuto/Updates.lean`.
+* **Registered updates** (`@[fsym_upd]`, P09-E5): the ghost updates of a library family (the bump
+  ledger, `ZigLean/Sep/Inv/Bump.lean`), stated once over its opaque atoms, which no proof names. At
+  a return that neither the planner nor the caller's updates close, `fsym` tries each registered
+  update whose atoms are there, those of `P` in the state and those of `Q` in the postcondition,
+  and uses one only where it closes the return. A caller's update gets its variables from the
+  caller; a registered one has only its statement, so its unknowns are read off the return first
+  (`readReturn`): from the state's atoms, from the memory the program wrote (the word that holds
+  the new index) and from the postcondition (the grant's address; the size of unknown bytes from
+  their size fact). What is read is a proposal: the update's hypotheses are side goals and both
+  plans check it. The attribute rejects a theorem that is no `EUpd` and one that names no
+  `@[fsym_atom]`, which would be tried at every return. Regression
+  `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean`.
 
 ## The concurrent backend (`CTriple`)
 

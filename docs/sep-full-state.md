@@ -1051,8 +1051,8 @@ whose state and fees hold somewhere (`tests/roadmap/sep-full/AllocNeg.lean`,
 
 **Status.** The library, the wrapper contracts, the `FixedBufferAllocator`, the page allocator and
 the arena carry the fee. The page allocator's fee is `emp`; the `FixedBufferAllocator`'s is the
-epoch-token fraction of its reset ledger (`FBA.ledger`, `FBA.freset_spec`: `reset` takes the whole
-token of epoch `e` and gives back that of `e + 1`; `FBA.fown_init` starts a ledger); the
+epoch-token fraction of its reset ledger (the bump family, `ZigLean/Sep/Inv/Bump.lean`; `FBA.freset_spec`: `reset` takes the whole
+token of epoch `e` and gives back that of `e + 1`; `FBA.fallocSpec.creation` starts a ledger); the
 arena's is the epoch-token fraction (`free_spec`, `resize_spec` and `remap_spec` of
 `tests/roadmap/alloc-arena` are proved with it, `free` refunding it), with `grant_return`,
 `own_epTok_empty` and `granted_epTok_false`, `reset`'s ghost part (`reset_release`) and
@@ -1705,7 +1705,8 @@ An allocator whose `own` holds a ledger `γ` uses the invariant family
 Nothing in the ledger is specific to arenas: any allocator with a reset (a pool, a stack
 allocator's `freeAll`) can take the same family, and a named token is also what a `deinit` that
 requires every grant back needs. The `FixedBufferAllocator` is the second instance
-(`ResetLedger`, `tests/roadmap/alloc-fba/AllocFba/Full.lean`: `FBA.ledger`, `FBA.freset_spec`).
+(`ResetLedger`): the library's bump family (`Zig.bumpInv.ledger`, `ZigLean/Sep/Inv/Bump.lean`), whose
+reset for the translated code is `FBA.freset_spec` (`tests/roadmap/alloc-fba/AllocFba/Full.lean`).
 
 ### Why named grants with epochs
 

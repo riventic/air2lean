@@ -146,20 +146,21 @@ one of the program's allocator functions (`.illegal` otherwise). `dispatch impl 
 `RawVTable`; `dispatch_allocSpec : AllocSpec L impl ctx I → AllocSpec L (dispatch impl fns vtp)
 ctx (I.withVTable vtp fns)` adds the read-only vtable (`vtR`) to the invariant.
 
-`tests/roadmap/alloc-fba` proves `FBA.fallocSpec : FAllocSpec FLogic.total impl ctx (FBA.finv ctx B γ e)`
-for the translated `std.heap.FixedBufferAllocator` (Zig 0.16.0), for every struct and buffer:
+`tests/roadmap/alloc-fba` proves `FBA.fallocSpec : FAllocSpec FLogic.total impl ctx (FBA.finv ctx N γ e)`
+for the translated `std.heap.FixedBufferAllocator`, for every struct and buffer, over a generated
+invariant (`AllocFba/Inv.lean`: the library's bump family, `ZigLean/Sep/Inv/Bump.lean`):
 alignment padding (`alignPointerOffset` on the 64-bit address read from the block), out of
 memory, the last allocation shrinking, growing and being given back, a non-last allocation
 shrinking in place and leaking on free. Findings that shaped the specification:
 
 * `alloc` computes `end_index + adjust_off + n` and `resize` computes `new_len - len + end_index`
   with overflow checks: a large request panics. Hence `FAllocInv.fits`
-  (`FBA.ffits B n k := B.cap + 2^k + n ≤ 2^64`).
+  (`FBA.fits`: `N.cap + 2^k + n ≤ 2^64`, the family's `Zig.bumpFits`).
 * `alloc` with an alignment above 1 evaluates `@intFromPtr(buffer.ptr + end_index)` also when
   every buffer byte is lent out. The legacy invariant kept one byte of the buffer's block
   outside the buffer for it (`pin`); the full-state invariant holds a share of the block's
   extent instead, so no byte is pinned.
-* `reset` makes every buffer byte free again: the reset ledger (`FBA.ledger`, `FBA.freset_spec`)
+* `reset` makes every buffer byte free again: the reset ledger (`Zig.bumpInv.ledger`, `FBA.freset_spec`)
   takes the whole epoch token, so a caller that still holds a grant of the epoch has no
   precondition.
 
@@ -219,7 +220,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
   and `free` gives back (`emp` by default; [sep-full-state.md](sep-full-state.md) §The fee of a
   grant). The FixedBufferAllocator is proved against it natively
   (`FBA.fallocSpec`, `tests/roadmap/alloc-fba/AllocFba/Full.lean`: the invariant holds a share of
-  the buffer block's extent, so no pin byte; it is a reset ledger, `FBA.ledger`, with the fee a
+  the buffer block's extent, so no pin byte; it is a reset ledger, `Zig.bumpInv.ledger`, with the fee a
   part of the epoch token and `FBA.freset_spec` taking the whole token). The page allocator's `free`, `resize` and `remap`
   are proved against it, and its `alloc` for every alignment, as partial correctness
   (`PageAlloc.fallocSpec` on x86_64-linux, `PageAllocMacos.fallocSpec` on aarch64-macos,

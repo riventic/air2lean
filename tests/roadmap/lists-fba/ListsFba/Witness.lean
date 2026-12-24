@@ -1,4 +1,5 @@
-import AllocFba.Full
+import AllocFba.Admission
+import AllocFba.Threads
 import Proofs.Lists.Append
 import ZigLean.Sep.Alloc.AllocBridge
 import ZigLean.Sep.Core.WitnessStart
@@ -23,12 +24,12 @@ precondition are met by a concrete program and memory, so the theorems are not v
   global (`FAdmit.Start.init_claims`: no access recorded yet, so the thread owns every heap and
   the input is a concurrent claim's, `FAdmit.Start.cadmit`) become, by updates that keep the
   memory (`FAdmit.Start.eupd`), the
-  allocator's invariant at the start of a new reset ledger (`AllocFba.FBA.fown_init`: the struct's
+  allocator's invariant at the start of a new reset ledger (`Zig.bumpInit_start`: the struct's
   words, the buffer's region and claim, half of the buffer's extent lent off its authority), the
   fee and the list's unspent fee (each half of the new epoch's token: `FAllocInv.fee` is
   `epFee`), the list (`alist` of `[]`, whose items pointer is the header's own block) and the
   vtable (`vtR_intro`); the rest joins the frame (`FAdmit.Start.frame`). The buffer's region view
-  and its bound close by `fsym_entail` (`buffer_parts`, `MemFacts.regionIn_bound`).
+  and its bound close by `fsym_entail` (`AllocFba.FBA.start_parts`).
 * **A grant of the real allocator** (`granted_admissible`): a precondition that holds a grant is
   reached by running the allocator. The start is stated with `end_index = 0` and the buffer's
   address a multiple of 8 (`start_admissible_at`; `start_admissible` forgets both), `alloc` of
@@ -52,7 +53,7 @@ open Zig Zig.Witness Zig.FAssn AllocFba.FBA
 /-- The function pointers of the vtable. -/
 def fns : VTableFns := ⟨⟨none, 4096⟩, ⟨none, 4112⟩, ⟨none, 4128⟩, ⟨none, 4144⟩⟩
 
-def ctx : Ptr := ⟨some 0, 0⟩
+abbrev ctx : Ptr := ⟨some 0, 0⟩
 def bufp : Ptr := ⟨some 1, 0⟩
 def vtp : Ptr := ⟨some 2, 0⟩
 def hdr : Ptr := ⟨some 3, 0⟩
@@ -80,16 +81,12 @@ theorem env_runs : CVTable.env (Lists.Alloc.env env0) fns = CVTable.ofRaw AllocF
 
 /-! ## The globals -/
 
-/-- The allocator struct: `end_index = 0` and the buffer slice. -/
-def bs0 : Array Byte :=
-  Enc.encode ({ end_index := 0, buffer := ⟨bufp, 16⟩ } : AllocFba.Gen.heap_FixedBufferAllocator)
 /-- The vtable. -/
 def bs2 : Array Byte :=
   Enc.encode fns.alloc ++ Enc.encode fns.resize ++ Enc.encode fns.remap ++ Enc.encode fns.free
 /-- The header of an empty list whose items pointer is the header's own block. -/
 def bs3 : Array Byte := Enc.encode (Lists.Append.hdrVal hdr 0 0)
 
-theorem bs0_size : bs0.size = 24 := by decide +kernel
 theorem bs2_size : bs2.size = 32 := by decide +kernel
 theorem bs3_size : bs3.size = 32 := by decide +kernel
 
@@ -110,34 +107,17 @@ theorem bs2_decode : ∀ i (hi : i < fns.toList.length),
 /-- The program's globals: the allocator struct, its buffer, the vtable (a `const`), the list
 header. -/
 def gs : List (Array Byte × Nat × BlockKind) :=
-  [(bs0, 8, .global), (Array.replicate 16 .undef, 8, .global), (bs2, 8, .constGlobal), (bs3, 8, .global)]
+  [(struct0, 8, .global), (Array.replicate 16 .undef, 8, .global), (bs2, 8, .constGlobal), (bs3, 8, .global)]
 
 theorem fit : Mem.GlobalsFit gs := by
-  unfold Mem.GlobalsFit; simp [gs, bs0_size, bs2_size, bs3_size]
+  unfold Mem.GlobalsFit; simp [gs, struct0_size, bs2_size, bs3_size]
 
 theorem lo : ∀ g ∈ gs, g.2.2.mappedLo = 0 := by simp [gs, BlockKind.mappedLo]
 
 /-! ## The precondition at program start -/
 
-/-- The buffer (global 1, address `A1`) of the allocator struct (global 0, address `A0`). -/
-def B (A1 A0 : Nat) : FBuf := ⟨bufp, 16, A1, 16, .global, A0⟩
-
-/-- The free buffer as the allocator's start takes it (`fown_init`): its region and its untagged
-claim. -/
-def bufStart (A1 A0 : Nat) : FAssn :=
-  up (regionIn (B A1 A0).ptr (B A1 A0).A (B A1 A0).S (B A1 A0).K 1 (Array.replicate 16 .undef)) ⋆
-    bclaim 1 (B A1 A0).ptr.off.toNat (bnd (B A1 A0)) none
-
-attribute [local fsym_facts] MemFacts.bytesAt_bound MemFacts.regionIn_bound in
-/-- Global 1 is the free buffer: its region and claim, half of its extent lent off its authority,
-and the bound of its block (`MemFacts.bytesAt_bound`). -/
-theorem buffer_parts (A1 A0 : Nat) :
-    EUpd (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-        (bext 1 16 .global ⋆ bclaim 1 0 16))
-      (⟪A1 + 0 + 16 ≤ 2 ^ 63⟫ ⋆ (bufStart A1 A0 ⋆
-        (bshare 1 Frac.one.half (bnd (B A1 A0)) ⋆ bauth 1 16 .global Frac.one.half))) := by
-  unfold bufStart
-  fsym_entail
+/-- The buffer (global 1, address `A1`) of the allocator struct (global 0). -/
+abbrev B (A1 : Nat) : BumpBuf := startBuf A1
 
 /-- Global 3 is an empty list: the header, the address of its items pointer's block, and the
 list's unspent fee. -/
@@ -152,35 +132,34 @@ theorem header_parts (I : FAllocInv) (φ : Frac) (A3 : Nat) (h3 : A3 % 8 = 0) {r
 
 /-- What is left of the start resources besides the precondition (it joins the frame). -/
 def left (A2 : Nat) : FAssn :=
-  bauth 1 16 .global Frac.one.half ⋆ (up (bytesAt vtp A2 32 .constGlobal bs2) ⋆
-    (known 2 A2 ⋆ (bext 0 24 .global ⋆ (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
-      (bclaim 3 0 32 ⋆ (bclaim 2 0 32 ⋆ bclaim 0 0 24)))))))
+  startRest ⋆ (up (bytesAt vtp A2 32 .constGlobal bs2) ⋆ (known 2 A2 ⋆ (bext 2 32 .constGlobal ⋆
+    (bext 3 32 .global ⋆ (bclaim 3 0 32 ⋆ bclaim 2 0 32)))))
 
 /-- The allocator at the start of the epoch `0` of the ledger `γ`. -/
-abbrev I0 (A1 A0 γ : Nat) : FAllocInv := finv ctx (B A1 A0) γ 0
+abbrev I0 (A1 γ : Nat) : FAllocInv := finv ctx (B A1) γ 0
 
 /-- What the start resources become: the allocator's invariant, the client's fee, an empty list
 (with its own fee) and the vtable. -/
-def startPre (A1 A0 γ : Nat) : FAssn :=
-  (I0 A1 A0 γ).own ⋆ ((I0 A1 A0 γ).fee Frac.one.half ⋆
-    (Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [] ⋆ vtR vtp fns.toList))
+def startPre (A1 γ : Nat) : FAssn :=
+  (I0 A1 γ).own ⋆ ((I0 A1 γ).fee Frac.one.half ⋆
+    (Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [] ⋆ vtR vtp fns.toList))
 
 /-- `startPre` with what the start memory fixes besides: `end_index = 0` (`fownAt`) and the
 buffer's address, a multiple of its alignment 8. A witness that needs room in the buffer
 (`granted_admissible`) starts here. -/
-def startPreAt (A1 A0 γ : Nat) : FAssn :=
-  ⟪A1 % 8 = 0⟫ ⋆ (fownAt ctx (B A1 A0) γ 0 0 ⋆ ((I0 A1 A0 γ).fee Frac.one.half ⋆
-    (Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [] ⋆ vtR vtp fns.toList)))
+def startPreAt (A1 γ : Nat) : FAssn :=
+  ⟪A1 % 8 = 0⟫ ⋆ (fownAt ctx (B A1) γ 0 0 ⋆ ((I0 A1 γ).fee Frac.one.half ⋆
+    (Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [] ⋆ vtR vtp fns.toList)))
 
 /-- **The precondition of `append` (and of `push`) over the real `FixedBufferAllocator` holds in
 the memory at program start**: the allocator's invariant over the struct and its buffer at the
-start of a new ledger (`fown_init_at`: `end_index = 0`), the fee and the list's fee (each half of
+start of a new ledger (`bumpInit_start`: `end_index = 0`), the fee and the list's fee (each half of
 the epoch's token), an empty list, the vtable. -/
-theorem start_admissible_at : ∃ A1 A0 γ, FAdmit.Start (startPreAt A1 A0 γ ⋆ plain) := by
+theorem start_admissible_at : ∃ A1 γ, FAdmit.Start (startPreAt A1 γ ⋆ plain) := by
   have h := (FAdmit.Start.init_claims Placement.fresh gs fit lo).mono fun _ h =>
     ac_cast h (Q := (globals gs ⋆ gclaims gs) ⋆ plain) (by ac_rfl)
   simp only [globals, gclaims, gs, List.length_cons, List.length_nil, sepN, gblock, gext,
-    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, bs0_size, bs2_size, bs3_size,
+    List.getElem?_cons_succ, List.getElem?_cons_zero, Nat.reduceAdd, struct0_size, bs2_size, bs3_size,
     Array.size_replicate, sep_ex_eq, sep_ex_eq_right] at h
   simp only [Nat.reduceLT, ↓reduceIte, true_implies, Zig.sep_emp_eq] at h
   obtain ⟨A0, h⟩ := FAdmit.Start.ex h
@@ -188,81 +167,66 @@ theorem start_admissible_at : ∃ A1 A0 γ, FAdmit.Start (startPreAt A1 A0 γ �
   obtain ⟨A2, h⟩ := FAdmit.Start.ex h
   obtain ⟨A3, h⟩ := FAdmit.Start.ex h
   -- the ledger is new: its name `γ` comes out of the update
-  suffices hs : FAdmit.Start ((FAssn.ex fun γ => startPreAt A1 A0 γ ⋆ left A2) ⋆ plain) by
+  suffices hs : FAdmit.Start ((FAssn.ex fun γ => startPreAt A1 γ ⋆ left A2) ⋆ plain) by
     rw [sep_ex_eq] at hs
     obtain ⟨γ, hs⟩ := FAdmit.Start.ex hs
-    exact ⟨A1, A0, γ, FAdmit.Start.frame (R := left A2) (hs.mono fun _ h => ac_cast h (by ac_rfl))⟩
+    exact ⟨A1, γ, FAdmit.Start.frame (R := left A2) (hs.mono fun _ h => ac_cast h (by ac_rfl))⟩
   refine h.eupd (EUpd.frame ?_)
-  -- the address facts first; the buffer's and the vtable's parts next to each other
+  -- the address facts first; the struct's and its buffer's parts next to each other
   refine EUpd.trans (EUpd.of_imp fun r h => ac_cast h
     (Q := ⟪0 < A3 ∧ A3 % 8 = 0⟫ ⋆ (⟪0 < A2 ∧ A2 % 8 = 0⟫ ⋆ (⟪0 < A1 ∧ A1 % 8 = 0⟫ ⋆
       (⟪0 < A0 ∧ A0 % 8 = 0⟫ ⋆
-      ((up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
-          (bext 1 16 .global ⋆ bclaim 1 0 16)) ⋆
-        (up (bytesAt ⟨some 2, 0⟩ A2 32 .constGlobal bs2) ⋆
-          (up (bytesAt ⟨some 0, 0⟩ A0 24 .global bs0) ⋆ ((up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
-            known 3 A3) ⋆ (known 0 A0 ⋆ (known 1 A1 ⋆ (known 2 A2 ⋆ (bext 0 24 .global ⋆
-              (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
-                (bclaim 3 0 32 ⋆ (bclaim 2 0 32 ⋆ bclaim 0 0 24)))))))))))))))) (by ac_rfl)) ?_
+      (((up (bytesAt ⟨some 0, 0⟩ A0 24 .global struct0) ⋆ (known 0 A0 ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24))) ⋆
+          (up (bytesAt ⟨some 1, 0⟩ A1 16 .global (Array.replicate 16 .undef)) ⋆
+            (known 1 A1 ⋆ (bext 1 16 .global ⋆ bclaim 1 0 16)))) ⋆
+        (up (bytesAt ⟨some 2, 0⟩ A2 32 .constGlobal bs2) ⋆ ((up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
+          known 3 A3) ⋆ (known 2 A2 ⋆ (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
+            (bclaim 3 0 32 ⋆ bclaim 2 0 32))))))))))) (by ac_rfl)) ?_
   refine EUpd.lift fun ⟨_, h3⟩ => EUpd.lift fun ⟨_, h2⟩ => EUpd.lift fun ⟨_, h1⟩ =>
     EUpd.lift fun ⟨_, h0⟩ => ?_
-  refine EUpd.trans (EUpd.frame (buffer_parts A1 A0)) ?_
+  -- the creation precondition (`start_parts`), and a new ledger from it (`bumpInit_start`)
+  refine EUpd.trans (EUpd.frame (EUpd.trans (start_parts A0 A1 h0) (EUpd.frame bumpInit_start))) ?_
   refine EUpd.trans (EUpd.frameL (EUpd.frame (vtR_intro (vtp := vtp) (fns := fns.toList)
     (by simpa [vtp] using h2) (by rw [bs2_size]; rfl) (by decide) bs2_decode))) ?_
-  refine EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun hb => ?_)
-  -- the struct's words (its bytes are its encoding: its fields' `pts`); the allocator's parts
-  -- next to each other
-  refine EUpd.trans (EUpd.of_imp fun r h => ac_cast h (Q := up (bytesAt ⟨some 0, 0⟩ A0 24 .global bs0) ⋆
-      (bufStart A1 A0 ⋆ ((known 0 A0 ⋆ (known 1 A1 ⋆ bshare 1 Frac.one.half (bnd (B A1 A0)))) ⋆
-        ((up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆ known 3 A3) ⋆
-          (vtR vtp fns.toList ⋆ (bauth 1 16 .global Frac.one.half ⋆
-            (up (bytesAt vtp A2 32 .constGlobal bs2) ⋆ (known 2 A2 ⋆ (bext 0 24 .global ⋆
-              (bext 2 32 .constGlobal ⋆ (bext 3 32 .global ⋆
-                (bclaim 3 0 32 ⋆ (bclaim 2 0 32 ⋆ bclaim 0 0 24))))))))))))) (by ac_rfl)) ?_
-  refine EUpd.trans (EUpd.frame (P' := wEnd ctx 0 ⋆ wBuf ctx (B A1 A0))
-    (by unfold wEnd wBuf bs0; fsym_entail)) ?_
-  refine EUpd.trans (EUpd.of_imp (P' := (wEnd ctx 0 ⋆ (fparts ctx (B A1 A0) Frac.one.half 1 0 ⋆
-      bufStart A1 A0)) ⋆ ((up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆ known 3 A3) ⋆
-        (vtR vtp fns.toList ⋆ left A2))) fun r h => ac_cast h (by simp only [fparts, left, B]; ac_rfl)) ?_
-  -- a new ledger whose epoch `0` holds the buffer's claim (`fown_init_at`)
-  refine EUpd.trans (EUpd.frame (fown_init_at (by simp [B]) (by simp [B, bufp]; omega)
-    (by simp [B, bufp]) (by simpa [B, ctx] using h0) (by simp [ctx]) rfl rfl)) ?_
-  refine EUpd.ex fun γ => EUpd.of_imp fun r h => ⟨γ, ?_⟩
+  refine EUpd.of_imp fun r h => ?_
+  obtain ⟨γ, h⟩ := Zig.sep_ex.mp (sep_assoc h)
+  refine ⟨γ, ?_⟩
   -- the epoch's token: half is the client's fee, half the list's unspent fee
   rw [← Frac.half_add_half Frac.one, epTok_add] at h
-  have fee : ∀ r, epTok γ 0 Frac.one.half r → (I0 A1 A0 γ).fee Frac.one.half r :=
+  have fee : ∀ r, epTok γ 0 Frac.one.half r → (I0 A1 γ).fee Frac.one.half r :=
     fun _ x => sep_comm (sep_lift.mpr ⟨Frac.half_pos (show (0 : Rat) < 1 by decide), x⟩)
   have h := ac_cast h (Q := (up (bytesAt ⟨some 3, 0⟩ A3 32 .global bs3) ⋆
       (known 3 A3 ⋆ epTok γ 0 Frac.one.half)) ⋆
-    (fownAt ctx (B A1 A0) γ 0 0 ⋆ (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) (by ac_rfl)
-  have h : (Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [] ⋆ (fownAt ctx (B A1 A0) γ 0 0 ⋆
-      ((I0 A1 A0 γ).fee Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) r :=
+    ((AllocFba.Gen.heap_FixedBufferAllocator.hdr ctx (B A1) 0 ⋆ bump none (B A1) γ 0 0) ⋆
+      (epTok γ 0 Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) (by unfold left; ac_rfl)
+  have h : (Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [] ⋆ (fownAt ctx (B A1) γ 0 0 ⋆
+      ((I0 A1 γ).fee Frac.one.half ⋆ (vtR vtp fns.toList ⋆ left A2)))) r :=
     sep_mono_right (fun _ x => sep_mono_right (fun _ y => sep_mono_left fee y) x)
-      (sep_mono_left (fun _ x => header_parts (I0 A1 A0 γ) Frac.one.half A3 h3
+      (sep_mono_left (fun _ x => header_parts (I0 A1 γ) Frac.one.half A3 h3
         (sep_mono_right (fun _ y => sep_mono_right fee y) x)) h)
   exact ac_cast (Zig.sep_lift.mpr ⟨h1, h⟩) (by simp only [startPreAt]; ac_rfl)
 
 /-- The start with the index forgotten (`startPre`: the allocator's invariant `own`). -/
-theorem start_admissible : ∃ A1 A0 γ, FAdmit.Start (startPre A1 A0 γ ⋆ plain) :=
-  have ⟨A1, A0, γ, h⟩ := start_admissible_at
-  ⟨A1, A0, γ, h.mono fun _ h => sep_mono_left (fun _ h =>
-    sep_mono_left (fun _ x => x.fown) (Zig.sep_lift.mp h).2) h⟩
+theorem start_admissible : ∃ A1 γ, FAdmit.Start (startPre A1 γ ⋆ plain) :=
+  have ⟨A1, γ, h⟩ := start_admissible_at
+  ⟨A1, γ, h.mono fun _ h => sep_mono_left (fun _ h =>
+    sep_mono_left (fun _ x => ⟨0, x⟩) (Zig.sep_lift.mp h).2) h⟩
 
 /-- **`make`'s precondition at program start** (one statement for every `make` witness of the
 sentinel clients): the allocator's invariant, the fee and the vtable; the empty list joins the
 frame. -/
-theorem make_admissible : ∃ A1 A0 γ, CAdmit ((I0 A1 A0 γ).own ⋆
-    ((I0 A1 A0 γ).fee Frac.one.half ⋆ vtR vtp fns.toList) ⋆ plain) :=
-  have ⟨A1, A0, γ, h⟩ := start_admissible
-  ⟨A1, A0, γ, (FAdmit.Start.frame (R := Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [])
+theorem make_admissible : ∃ A1 γ, CAdmit ((I0 A1 γ).own ⋆
+    ((I0 A1 γ).fee Frac.one.half ⋆ vtR vtp fns.toList) ⋆ plain) :=
+  have ⟨A1, γ, h⟩ := start_admissible
+  ⟨A1, γ, (FAdmit.Start.frame (R := Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [])
     (h.mono fun _ h => ac_cast h (by simp only [startPre]; ac_rfl))).cadmit⟩
 
 /-- Requests up to `2 ^ 63` bytes at alignment up to 8 lie in the request domain.
 The allocator may return out of memory when the request exceeds the 16-byte buffer. -/
-theorem fits16 (A1 A0 γ : Nat) {n k : Nat} (hk : k ≤ 3) (hn : n ≤ 2 ^ 63) :
-    (I0 A1 A0 γ).fits n k := by
+theorem fits16 (A1 γ : Nat) {n k : Nat} (hk : k ≤ 3) (hn : n ≤ 2 ^ 63) :
+    (I0 A1 γ).fits n k := by
   have : 2 ^ k ≤ 2 ^ 3 := Nat.pow_le_pow_right (by decide) hk
-  simp only [finv, ffits, B]; omega
+  show 16 + 2 ^ k + n ≤ 2 ^ 64; omega
 
 /-- **A state in which the real allocator has granted a buffer** (one statement for every
 witness of a client that takes a grant: `append`, `resize`, `release`): `alloc` of `n ≤ 16`
@@ -273,103 +237,97 @@ start to the state after it (`FTTAdmit.of_total`). The client's fee is half of t
 quarter of the epoch's token pays for the grant, the other is the fee of the next request. -/
 theorem granted_admissible (n : BitVec 64) (k : Nat) (hn : 0 < n.toNat) (hk : k ≤ 3)
     (hroom : n.toNat ≤ 16) :
-    ∃ A1 A0 γ p bs, bs.size = n.toNat ∧ FTTAdmit ((I0 A1 A0 γ).own ⋆
-      ((I0 A1 A0 γ).granted p k Frac.one.half.half bs ⋆
-        ((I0 A1 A0 γ).fee Frac.one.half.half ⋆ vtR vtp fns.toList)) ⋆ plain) := by
-  obtain ⟨A1, A0, γ, h⟩ := start_admissible_at
+    ∃ A1 γ p bs, bs.size = n.toNat ∧ FTTAdmit ((I0 A1 γ).own ⋆
+      ((I0 A1 γ).granted p k Frac.one.half.half bs ⋆
+        ((I0 A1 γ).fee Frac.one.half.half ⋆ vtR vtp fns.toList)) ⋆ plain) := by
+  obtain ⟨A1, γ, h⟩ := start_admissible_at
   have hq : 0 < Frac.one.half.half.val := Frac.half_pos (Frac.half_pos (show (0 : Rat) < 1 by decide))
   obtain ⟨h8, h⟩ := FTTAdmit.lift (h.fttadmit.mono fun _ h =>
-    ac_cast h (Q := ⟪A1 % 8 = 0⟫ ⋆ ((fownAt ctx (B A1 A0) γ 0 0 ⋆ epFee γ 0 Frac.one.half.half) ⋆
+    ac_cast h (Q := ⟪A1 % 8 = 0⟫ ⋆ ((fownAt ctx (B A1) γ 0 0 ⋆ epFee γ 0 Frac.one.half.half) ⋆
       (epFee γ 0 Frac.one.half.half ⋆ (vtR vtp fns.toList ⋆ (plain ⋆
-        Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [])))))
-      (by simp only [startPreAt, finv_fee]
+        Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [])))))
+      (by simp only [startPreAt, show ∀ φ, (I0 A1 γ).fee φ = epFee γ 0 φ from fun _ => rfl]
           rw [← Frac.half_add_half Frac.one.half, epFee_add γ 0 hq hq, Frac.half_add_half]
           ac_rfl))
-  have hpad : fpad (B A1 A0) 0 k = 0 := fpad_of_aligned (by
+  have hpad : fpad (B A1) 0 k = 0 := fpad_of_aligned (by
     have : A1 % 2 ^ k = 0 := Nat.mod_eq_zero_of_dvd
       (Nat.dvd_trans (Nat.pow_dvd_pow 2 hk) (Nat.dvd_of_mod_eq_zero h8))
-    simpa [B, bufp] using this)
-  obtain ⟨v, h⟩ := FTTAdmit.of_total ((fthread_alloc_room ctx (B A1 A0) γ 0 0 n k 0
-    Frac.one.half.half hn (by omega) (fits16 A1 A0 γ hk (by omega))
-    (by rw [hpad]; simpa [B] using hroom)).frame) h
+    simpa using this)
+  obtain ⟨v, h⟩ := FTTAdmit.of_total ((fthread_alloc_room ctx (B A1) γ 0 0 n k 0
+    Frac.one.half.half hn (by omega) (fits16 A1 γ hk (by omega))
+    (by simpa [hpad] using hroom)).frame) h
   obtain ⟨p, h⟩ := FTTAdmit.ex (h.mono fun _ h => Zig.sep_ex.mp h)
   obtain ⟨-, h⟩ := FTTAdmit.lift (h.mono fun _ h => sep_assoc h)
   obtain ⟨bs, h⟩ := FTTAdmit.ex (h.mono fun _ h => Zig.sep_ex.mp (ac_cast h
-    (Q := (FAssn.ex fun bs => ⟪bs.size = n.toNat⟫ ⋆ (I0 A1 A0 γ).granted p k Frac.one.half.half bs) ⋆
-      (fownAt ctx (B A1 A0) γ 0 (0 + fpad (B A1 A0) 0 k + n.toNat) ⋆
+    (Q := (FAssn.ex fun bs => ⟪bs.size = n.toNat⟫ ⋆ (I0 A1 γ).granted p k Frac.one.half.half bs) ⋆
+      ((FAssn.ex fun j : BitVec 64 => ⟪j.toNat = (0 : BitVec 64).toNat + fpad (B A1) (0 : BitVec 64).toNat k + n.toNat⟫ ⋆
+          fownAt ctx (B A1) γ 0 j) ⋆
         (epFee γ 0 Frac.one.half.half ⋆ (vtR vtp fns.toList ⋆ (plain ⋆
-          Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr []))))) (by ac_rfl)))
+          Lists.Append.alist (I0 A1 γ) Frac.one.half hdr []))))) (by ac_rfl)))
   obtain ⟨hbs, h⟩ := FTTAdmit.lift (h.mono fun _ h => sep_assoc h)
-  refine ⟨A1, A0, γ, p, bs, hbs, FTTAdmit.frame
-    (R := Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr []) (h.mono fun _ h => ?_)⟩
-  have h : ((I0 A1 A0 γ).granted p k Frac.one.half.half bs ⋆ ((I0 A1 A0 γ).own ⋆
-      ((I0 A1 A0 γ).fee Frac.one.half.half ⋆ (vtR vtp fns.toList ⋆ (plain ⋆
-        Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr []))))) _ :=
-    sep_mono_right (fun _ x => sep_mono_left (fun _ y => fownAt.fown y) x) h
+  refine ⟨A1, γ, p, bs, hbs, FTTAdmit.frame
+    (R := Lists.Append.alist (I0 A1 γ) Frac.one.half hdr []) (h.mono fun _ h => ?_)⟩
+  have h : ((I0 A1 γ).granted p k Frac.one.half.half bs ⋆ ((I0 A1 γ).own ⋆
+      ((I0 A1 γ).fee Frac.one.half.half ⋆ (vtR vtp fns.toList ⋆ (plain ⋆
+        Lists.Append.alist (I0 A1 γ) Frac.one.half hdr []))))) _ :=
+    sep_mono_right (fun _ x => sep_mono_left (fun _ ⟨j, y⟩ => ⟨j, (Zig.sep_lift.mp y).2⟩) x) h
   exact ac_cast h (by ac_rfl)
 
 /-- `granted_admissible` for a client that takes only the grant (`release`): the second fee and
 `plain` join the frame. -/
 theorem granted_admissible' (n : BitVec 64) (k : Nat) (hn : 0 < n.toNat) (hk : k ≤ 3)
     (hroom : n.toNat ≤ 16) :
-    ∃ A1 A0 γ p bs, bs.size = n.toNat ∧ FTTAdmit ((I0 A1 A0 γ).own ⋆
-      ((I0 A1 A0 γ).granted p k Frac.one.half.half bs ⋆ vtR vtp fns.toList)) :=
-  have ⟨A1, A0, γ, p, bs, hbs, h⟩ := granted_admissible n k hn hk hroom
-  ⟨A1, A0, γ, p, bs, hbs, FTTAdmit.frame (R := (I0 A1 A0 γ).fee Frac.one.half.half ⋆ plain)
+    ∃ A1 γ p bs, bs.size = n.toNat ∧ FTTAdmit ((I0 A1 γ).own ⋆
+      ((I0 A1 γ).granted p k Frac.one.half.half bs ⋆ vtR vtp fns.toList)) :=
+  have ⟨A1, γ, p, bs, hbs, h⟩ := granted_admissible n k hn hk hroom
+  ⟨A1, γ, p, bs, hbs, FTTAdmit.frame (R := (I0 A1 γ).fee Frac.one.half.half ⋆ plain)
     (h.mono fun _ h => ac_cast h (by ac_rfl))⟩
 
 /-! ## The premises are met -/
 
 /-- The real allocator meets the contract that the list theorems assume. -/
-theorem fba_spec (A1 A0 γ : Nat) :
-    CAllocSpec (CVTable.env (Lists.Alloc.env env0) fns) ctx (I0 A1 A0 γ) :=
-  CAllocSpec.env_ofRaw env_runs (CAllocSpec.ofRaw
-    (fun len k ra φ h1 h2 h3 => (fthread_alloc ctx (B A1 A0) γ 0 len k ra φ h1 h2 h3).toPartial)
-    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 _ =>
-      (fthread_resize ctx (B A1 A0) γ 0 s k n ra A S K q q' φ tl h1 h2 h3 h4 h5).toPartial)
-    (fun s k n ra φ bs h1 h2 h3 h4 h5 =>
-      (fthread_remap ctx (B A1 A0) γ 0 s k n ra φ bs h1 h2 h3 h4 h5).toPartial)
-    (fun s k ra φ bs _ h2 h3 => (fthread_free ctx (B A1 A0) γ 0 s k ra φ bs h2 h3).toPartial.post
-      fun _ _ h => Zig.sep_emp.mpr h))
+theorem fba_spec (A1 γ : Nat) :
+    CAllocSpec (CVTable.env (Lists.Alloc.env env0) fns) ctx (I0 A1 γ) :=
+  CAllocSpec.env_ofRaw env_runs (fcallocSpec ctx (B A1) γ 0)
 
 nonvacuity_witness Lists.Append.append_spec := by
-  obtain ⟨A1, A0, γ, h⟩ := start_admissible
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, hdr, [], 0,
-    fits16 A1 A0 γ (by decide) (by
+  obtain ⟨A1, γ, h⟩ := start_admissible
+  exact ⟨ext, ctx, vtp, fns, I0 A1 γ, env0, Frac.one.half, hdr, [], 0,
+    fits16 A1 γ (by decide) (by
       change 4 * Lists.Append.growth.growTo 1 ≤ 2 ^ 63
       have := Lists.Append.growth.bound 1
-      omega), fba_spec A1 A0 γ,
+      omega), fba_spec A1 γ,
     (FAdmit.Start.frame (R := plain) h).cadmit⟩
 
 nonvacuity_witness Lists.Alloc.push_spec := by
-  obtain ⟨A1, A0, γ, h⟩ := make_admissible
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, none, 0,
-    by simp [finv, ffits, B], fba_spec A1 A0 γ, h⟩
+  obtain ⟨A1, γ, h⟩ := make_admissible
+  exact ⟨ext, ctx, vtp, fns, I0 A1 γ, env0, Frac.one.half, none, 0,
+    by show 16 + _ + _ ≤ 2 ^ 64; decide, fba_spec A1 γ, h⟩
 
 -- `freeAll` of the empty list (`list I φ none []` is `⟪none = none⟫`): the allocator's
 -- invariant and the vtable; the fee, the header and `plain` join the frame.
 /-- `freeAll`'s precondition for the empty list (`list I φ none []` is `⟪none = none⟫`): the
 allocator's invariant, the vtable and `plain` (its loop's steps); the fee and the header join the
 frame. -/
-theorem freeAll_admissible {A1 A0 γ : Nat} (h : FAdmit.Start (startPre A1 A0 γ ⋆ plain)) :
-    CAdmit ((I0 A1 A0 γ).own ⋆ (Lists.Alloc.list (I0 A1 A0 γ) Frac.one.half none [] ⋆
+theorem freeAll_admissible {A1 γ : Nat} (h : FAdmit.Start (startPre A1 γ ⋆ plain)) :
+    CAdmit ((I0 A1 γ).own ⋆ (Lists.Alloc.list (I0 A1 γ) Frac.one.half none [] ⋆
       vtR vtp fns.toList) ⋆ plain) :=
-  (FAdmit.Start.frame (R := (I0 A1 A0 γ).fee Frac.one.half ⋆
-      Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr [])
+  (FAdmit.Start.frame (R := (I0 A1 γ).fee Frac.one.half ⋆
+      Lists.Append.alist (I0 A1 γ) Frac.one.half hdr [])
     (h.mono fun _ h => sep_mono_left (fun _ h => sep_mono_right (fun _ h =>
       sep_mono_left (fun _ h => Zig.sep_lift.mpr ⟨rfl, h⟩) h) h)
-      (ac_cast h (Q := ((I0 A1 A0 γ).own ⋆ (vtR vtp fns.toList ⋆ plain)) ⋆
-        ((I0 A1 A0 γ).fee Frac.one.half ⋆ Lists.Append.alist (I0 A1 A0 γ) Frac.one.half hdr []))
+      (ac_cast h (Q := ((I0 A1 γ).own ⋆ (vtR vtp fns.toList ⋆ plain)) ⋆
+        ((I0 A1 γ).fee Frac.one.half ⋆ Lists.Append.alist (I0 A1 γ) Frac.one.half hdr []))
         (by simp only [startPre]; ac_rfl)))).cadmit
 
 nonvacuity_witness Lists.Alloc.freeAll_spec := by
-  obtain ⟨A1, A0, γ, h⟩ := start_admissible
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, none, [], fba_spec A1 A0 γ,
+  obtain ⟨A1, γ, h⟩ := start_admissible
+  exact ⟨ext, ctx, vtp, fns, I0 A1 γ, env0, Frac.one.half, none, [], fba_spec A1 γ,
     freeAll_admissible h⟩
 
 nonvacuity_witness Lists.Alloc.freeAll_freed := by
-  obtain ⟨A1, A0, γ, h⟩ := start_admissible
-  exact ⟨ext, ctx, vtp, fns, I0 A1 A0 γ, env0, Frac.one.half, none, [], fba_spec A1 A0 γ,
+  obtain ⟨A1, γ, h⟩ := start_admissible
+  exact ⟨ext, ctx, vtp, fns, I0 A1 γ, env0, Frac.one.half, none, [], fba_spec A1 γ,
     freeAll_admissible h⟩
 
 end ListsFba
