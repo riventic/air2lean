@@ -280,6 +280,15 @@ The globals are named: `globals0` (reducible and `simp`; `globals0 ext` with an 
 `FTotalTriple.run_init_stack_claims_prefix` (ZigLean/Sep/Core/WitnessStart.lean), however many
 there are: their number differs between Zig versions (`tests/roadmap/alloc-fba/AllocFba/Start.lean`).
 
+**The oracle.** A program with a function that reads an arbitrary word of the oracle
+`Mem.arbitrary` (`@returnAddress()` and an `undefined` pointer under `--allocator-model translated`,
+an environment read of inline assembly, ASM-05) gets the words as `mem0`'s last parameter:
+`def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem`. The parameter has no
+default: with the empty array every query answers 0, so a theorem about the program start
+quantifies over the words, and only one concrete run names them (`mem0 .fresh #[]`).
+`FTotalTriple.run_init_stack_claims` and `Holds.withOracle` carry a triple to every sequence. A
+program that never reads the oracle has no such parameter (`Air2Lean.readsOracle`).
+
 `mem0` holds the globals of every function, also of a pure one, so each global's type has a `Zig.Enc` instance when the program has `mem0`. A comptime-resolved local (`const u: U = .{ .b = 0 }; _ = &u;`) is such a constant global: Sema points its live uses at the global (`⟨some k, 0⟩`) and leaves its dead `alloc` and stores as `bitcast`s of address 0, which the translator drops; a read one is rejected (`tests/roadmap/const-locals`).
 
 `errorNameOf e` throws `.unspecified` for an error whose name no error set of the program has. A `const` global, a string literal, a tag or error name and a function block are read-only (`Zig.BlockKind.constGlobal`): a store, an atomic read-modify-write or a `cmpxchg` to one throws `.illegal` (`Zig.Mem.accessW`), for example a write through `@constCast`, and so does a `free` of one (`Zig.free`; no generated `free` reaches a `const` global). A `threadlocal` global has one instance per thread (§Thread-local storage).

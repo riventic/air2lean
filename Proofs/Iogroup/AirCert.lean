@@ -103,6 +103,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.lock"
 (@_root_.List.toArray
@@ -20462,6 +20465,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.lockUncancelable"
 (@_root_.List.toArray
@@ -40449,6 +40455,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.tryLock"
 (@_root_.List.toArray
@@ -42541,6 +42550,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "Io.Mutex.unlock"
 (@_root_.List.toArray
@@ -61675,6 +61687,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "debug.assert"
 (@_root_.List.toArray
@@ -62307,6 +62322,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.add"
 (@_root_.List.toArray
@@ -80609,6 +80627,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.groupConcurrent"
 (@_root_.List.toArray
@@ -100487,6 +100508,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "iogroup.groupCounter"
 (@_root_.List.toArray

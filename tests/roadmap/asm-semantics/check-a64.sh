@@ -69,7 +69,9 @@ for target in $targets; do
 done
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Decode.lean" \
   flags-undeclared-unchecked flags-undefined-unchecked reserved-unchecked bare-narrow-unchecked \
-  stack-pointer-unchecked semicolon-unchecked architecture-unchecked
+  stack-pointer-unchecked semicolon-unchecked architecture-unchecked field-source-unchecked \
+  insert-old-unchecked conditional-flags-unchecked
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Probe.lean" \
   sub-borrow w-upper-kept sxtw-unsigned condition-inverted rev32-whole logic-flags-kept \
-  shift-not-reduced div-zero-ones
+  shift-not-reduced div-zero-ones sbfm-unsigned bfm-clears extr-swapped ccmp-flags-kept \
+  ccmp-unconditional smull-unsigned smulh-unsigned

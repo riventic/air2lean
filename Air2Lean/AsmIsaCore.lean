@@ -54,6 +54,8 @@ inductive AsmIsaKind where
   | zero
   /-- aarch64: a shift or an extension of the operand before it, or a condition. -/
   | modifier
+  /-- aarch64: the option of `isb`. -/
+  | sys
   deriving DecidableEq, Repr
 
 def AsmIsaKind.letter : AsmIsaKind → String
@@ -65,6 +67,7 @@ def AsmIsaKind.letter : AsmIsaKind → String
   | .imm => "i"
   | .zero => "z"
   | .modifier => "x"
+  | .sys => "s"
 
 /-- The kind of the operand reference `%[x]` to an operand at location `l`. -/
 def AsmIsaKind.ofLoc {R : Type} : Loc R → AsmIsaKind
