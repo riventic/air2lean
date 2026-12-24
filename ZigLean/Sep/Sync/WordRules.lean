@@ -129,7 +129,8 @@ theorem wp_wordLoad (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.atomicLoad_fstep hw hc₁ hoff hr
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' v j hg₁ rfl hU hiL hY hj hv hfl hacq hh hw' hw hc₁ ⟨c, hr⟩ hA (fun hf => let hs := Word.atomicLoad_seen hw hf hr; ⟨hs.1, hs.2.1⟩)
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' v j hg₁ rfl hU hiL hY hj hv hfl hacq hh hw' hw hc₁ ⟨c, hr⟩ hA
+      (fun hf => let hs := Word.atomicLoad_seen hw hf hr; ⟨hs.1, hs.2.1⟩)
     (fun hf => (Word.atomicLoad_read_seen hw hf hr).2.2)
     (hiL.wordStep hY hw hrest hA hap)⟩
 
@@ -174,7 +175,8 @@ theorem wp_wordLoadAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : 
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.atomicLoad_fstep hw hc₁ hoff hb
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' b r j hg₁ rfl hU hiL hY hd hj hv hfl hacq hh hw' hw hc₁ ⟨c, hb⟩ hA (fun hf => let hs := Word.atomicLoad_seen hw hf hb; ⟨hs.1, hs.2.1⟩)
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' b r j hg₁ rfl hU hiL hY hd hj hv hfl hacq hh hw' hw hc₁ ⟨c, hb⟩ hA
+      (fun hf => let hs := Word.atomicLoad_seen hw hf hb; ⟨hs.1, hs.2.1⟩)
     (fun hf => (Word.atomicLoad_read_seen hw hf hb).2.2)
     (hiL.wordStep hY hw hrest hA hap)⟩
 
@@ -215,7 +217,8 @@ theorem wp_wordRmw (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.atomicRmw_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old hg₁ rfl hU hiL hY hv hH hh hacq hw' hw hc₁ ⟨c, hr⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩)
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old hg₁ rfl hU hiL hY hv hH hh hacq hw' hw hc₁ ⟨c, hr⟩ hA
+      (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩)
     (fun hf => Word.atomicRmw_write_seen hw ⟨ht, hAt⟩ hf hr)
     (hiL.wordStep hY hw hrest hA hap)⟩
 
@@ -264,7 +267,8 @@ theorem wp_wordRmwAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.atomicRmw_fstep hw ⟨ht, hAt⟩ hc₁ hoff hb
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old r hg₁ rfl hU hiL hY hd hv hH hh hacq hw' hw hc₁ ⟨c, hb⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hb; ⟨hs.1, hs.2.1⟩)
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old r hg₁ rfl hU hiL hY hd hv hH hh hacq hw' hw hc₁ ⟨c, hb⟩ hA
+      (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hb; ⟨hs.1, hs.2.1⟩)
     (fun hf => Word.atomicRmw_write_seen hw ⟨ht, hAt⟩ hf hb)
     (hiL.wordStep hY hw hrest hA hap)⟩
 
@@ -391,7 +395,8 @@ theorem wp_wordCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
         fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA
+      (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).1 hv hH hh hacq
         (fun hf => Word.cmpxchg_write_seen hw ⟨ht, hAt⟩ hf ho)⟩
     · cases he
@@ -403,7 +408,8 @@ theorem wp_wordCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
         fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA
+      (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).2 j b v hne hd hj hv hfl hacq hh
         (fun hf => (Word.cmpxchg_read_seen hw ⟨ht, hAt⟩ hf ho).2.2)⟩
 
@@ -451,7 +457,8 @@ theorem wp_wordCas (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
-  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
+  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA
+      (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
   refine ⟨by rw [hrest.threads], ?_⟩
   rcases hcase with ⟨rfl, hv, hH, hh, hacq⟩ | ⟨j, b, rfl, hne, hj, hv, hfl, hacq, hh⟩
   · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchg_write_seen hw ⟨ht, hAt⟩ hf hr)
@@ -500,7 +507,8 @@ theorem wp_wordWeakCas (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apart
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
     fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
-  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
+  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA
+      (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
   refine ⟨by rw [hrest.threads], ?_⟩
   rcases hcase with ⟨rfl, hv, hH, hh, hacq⟩ | ⟨j, b, rfl, hj, hv, hfl, hacq, hh⟩
   · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchgWeak_write_seen hw ⟨ht, hAt⟩ hf hr)
@@ -558,7 +566,8 @@ theorem wp_wordWeakCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
         fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA
+      (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).1 hv hH hh hacq
         (fun hf => Word.cmpxchgWeak_write_seen hw ⟨ht, hAt⟩ hf ho)⟩
     · cases he
@@ -570,7 +579,8 @@ theorem wp_wordWeakCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
         fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA
+      (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).2 j b v hd hj hv hfl hacq hh
         (fun hf => (Word.cmpxchgWeak_read_seen hw ⟨ht, hAt⟩ hf ho).2.2)⟩
 
@@ -1030,10 +1040,11 @@ end FLock
 
 /-- **A sync primitive over futex words** next to the lock `L` (an event, a condition; module
 `ZigLean/Sep/Sync/Lock.lean`, `FPrim`): its place `pl` (`out` out of its code), the calm places
-(a thread enters the lock's code at every place: `FPrim.enter`), the roles, its words `Ws`, its invariant `Inv`, the steps of its code at a word
-(`Move W t G p q h m m'`: thread `t` goes to the place `p`, the lock place `q` and the lock
-resource `h`; it may read the other threads' ghost values, e.g. that no other thread is live) and the lock places `ownAt` at which a thread in its code steps on its own
-part. The rest has each word's cells (`Sub`, `Word.InRest`), the word `Ok` for its live set `Lv W`
+(a thread enters the lock's code at every place: `FPrim.enter`), the roles, its words `Ws`, its
+invariant `Inv`, the steps of its code at a word (`Move W t G p q h m m'`: thread `t` goes to the
+place `p`, the lock place `q` and the lock resource `h`; it may read the other threads' ghost
+values, e.g. that no other thread is live) and the lock places `ownAt` at which a thread in its code
+steps on its own part. The rest has each word's cells (`Sub`, `Word.InRest`), the word `Ok` for its live set `Lv W`
 (the ghost values of the threads that may still access it). A step, with the word's new cells in
 the rest and the invariant after it, is either a step of its code at a word, with the lock's word
 invariant before it (`LockWord.WInv`: the step is taken from a state of the protocol, so a client's

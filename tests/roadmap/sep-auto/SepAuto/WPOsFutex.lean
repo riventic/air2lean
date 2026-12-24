@@ -113,7 +113,7 @@ theorem event_wakeAll (E : FEvent γ) (hE : L.Fits (E.prim L) P U ok) (hcost : P
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Darwin.__ulock_wake 0x01000101 (some E.W.ptr) 0)
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
-        (E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m' ∨
+        ((E.OneShot → E.IsSet m') ∧ P.inv (upd G' t (E.set g .sd)) m' ∨
          r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
   fsym [hE.wordWordAt (hE.wRest rfl) hi, wp_pick hE hi, FEvent.wp_osWake hE (w := none) (fun k hk => by cases hk) hg (.inl hgo),
     Darwin.wakeCode_none]

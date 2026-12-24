@@ -8,7 +8,8 @@ A wait group (`Thread.WaitGroup` of 0.14.1 and 0.15.2) is a `usize` state word (
 finishes `+ 1` once a thread waits) and, 8 bytes behind it, a futex event
 (`ZigLean/Sep/Sync/Event.lean`). `startMany(n)` adds `2n` (relaxed); `finish` subtracts 2
 (acq-rel) and sets the event if it read 3, the last pending finish with a waiter; `wait` adds 1
-(acquire) and waits at the event if a finish is pending. This module is the component once for
+(acquire) and waits at the event if a finish is pending; `isDone` reads whether a finish is pending;
+`reset` stores 0 and resets the event. This module is the component once for
 every protocol that has such a group (`FGroup`, its invariant `FGroup.Inv`, the protocol
 `FGroup.Fits`), and the contract of its code (`WaitGroupImpl`). An implementation walks its code
 with the rules here and those of its event (`EventImpl`).
@@ -19,18 +20,22 @@ with the rules here and those of its event (`EventImpl`).
 - **The roles** are the event's: `E.wx` is the waiter that read a pending finish, `E.sx` the
   thread whose finish read 3, until its set.
 - **The invariant** (`FGroup.Inv`): the word's newest write is `2 · pn + wa`; its release clock is
-  above every recorded finish; an `is_set` write exists only when nothing is pending, above every
-  recorded finish, and at most once; with a waiter and nothing pending the event is set or its
-  setter is on its way (no lost wakeup).
+  above every recorded finish, or the finish is of an earlier use and happened before every thread
+  that may access the state; the event's current round has an `is_set` write only when nothing is
+  pending, above every recorded finish, and at most once; with a waiter and nothing pending the
+  event is set or its setter is on its way (no lost wakeup).
 - **The waiter's return** (`FGroup.Done`): nothing is pending, every recorded finish happened
   before the waiter's next step, and so did the setter's write of the event. The protocol records
   the finisher's clock in `fc`, so the waiter sees what each finisher wrote before its finish.
 - **Any number of threads** may start and finish, and any number of finishes may be pending
   (below `2 ^ 63 - 1`, std's assertion).
 
-**Scope.** One waiter: std's `wait` asserts that no other thread waits, and `EventImpl` has one
-waiter at a time. `reset` and `isDone` are not in the contract (`EventImpl` has no `reset`), so a
-group is waited on once. The state word is 64 bits wide, as in every supported target.
+- **A second use**: after its wait returned, a thread that no other one shares the group with may
+  `reset` it (`FGroup.MayClear`, `FEvent.MayReset`). Between the store of 0 and the event's reset it
+  is at `FGroup.rs`. A group without a `reset` keeps the default (`rs` is empty).
+
+**Scope.** One waiter at a time: std's `wait` asserts that no other thread waits, and so does
+`EventImpl`'s rule. The state word is 64 bits wide, as in every supported target.
 -/
 
 namespace Zig
@@ -499,20 +504,21 @@ theorem Fits.wp_waitAdd (hW : W.Fits L P U ok) (hcost : P.cost = none) {σ : Typ
 
 end FGroup
 
-/-- **A wait-group implementation** in generated code: `startMany(wg, n)`, `finish(wg)` and
-`wait(wg)` with the rules that a client uses, for every protocol that keeps the group next to a
-lock (`W.Fits L P U ok`) and counts no turns. The group is at `W.S.ptr`, its event 8 bytes behind.
+/-- **A wait-group implementation** in generated code: `startMany(wg, n)`, `finish(wg)`, `wait(wg)`,
+`reset(wg)` and `isDone(wg)` with the rules that a client uses, for every protocol that keeps the
+group next to a lock (`W.Fits L P U ok`) and counts no turns. The group is at `W.S.ptr`, its event 8 bytes behind.
 
 - `startMany_wp`: the thread goes from `g` to `gx`. The protocol keeps room for `n` more finishes
   (std's assertion), and its invariant holds after the `add(2n)` (`hstep`).
 - `finish_wp_resource`: a finish is pending (`hpn`: a finish without a start has no rule). The
   thread goes to `gx c b` with the clock `c` of its `sub(2)`, `b` iff it read 3; the protocol's
   invariant holds after it (`hstep`). A thread that read 3 has the setter's role (`E.sx`) and sets
-  the event; it returns at the event's `sd`, the event set. The finisher is out of the lock's code
-  or left it for good (`gone`, premise THR-12: `FEvent.GoneUnjoined`).
+  the event; it returns at the event's `sd`, with the event set if no thread may reset it. The
+  finisher is out of the lock's code or left it for good (`gone`, premise THR-12: `FEvent.GoneUnjoined`).
 - `wait_wp_resource`: no thread waited before (`hwa`, std's assertion). The thread goes to `gx b`,
   `b` iff a finish was pending; then it has the waiter's role (`E.wx`) and waits at the event. The
-  protocol shows that its sleep while a finish is pending is no deadlock (`hlive`); with none
+  protocol shows that its sleep while a finish is pending is no deadlock (`FGroup.SleepLive`: in the
+  states that differ from its own only in its places); with none
   pending the group shows it (`FGroup.Fits.live`). It returns with `FGroup.Done`: nothing pending,
   and every recorded finish and the event's set happened before its next step. So a `wait` that
   returns early has no instance.

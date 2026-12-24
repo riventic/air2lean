@@ -2363,6 +2363,10 @@
         {
           "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveRuns.lean",
           "anchor": "theorem timeout_no_env"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
+          "anchor": "theorem next_early"
         }
       ],
       "mutants": [
@@ -2512,6 +2516,26 @@
         {
           "name": "deregister-takes-signal",
           "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-not-reset",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-after-spawn",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-set-before-store",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-stores-set",
+          "path": "tests/roadmap/event-reuse/mutations.py",
           "category": "invariant-transfer"
         }
       ]

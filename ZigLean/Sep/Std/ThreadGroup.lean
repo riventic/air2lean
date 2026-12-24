@@ -8,7 +8,8 @@ import ZigLean.Sep.Fsym.AutoWP
 `Thread.WaitGroup` (Zig 0.14.1 and 0.15.2; 0.16.0 and 0.17.1 have no such type) is the same code in
 every program that uses it, up to names. `ThreadGroupCode Tgt` is that code passed as parameters,
 as `ThreadEventCode` (`ZigLean/Sep/Std/ThreadEvent.lean`) is for `Thread.ResetEvent`: a program's
-`startMany`, `finish` and `wait` with their equations over the code's normal form, its event (any
+`startMany`, `finish`, `wait`, `reset` and `isDone` with their equations over the code's normal form
+(the last two are the normal form itself in a program that never calls them), its event (any
 `EventImpl`) and its `debug.assert` (`ThreadFutexCode`). `ThreadGroupCode.impl` proves the
 contract (`WaitGroupImpl`) once from them, for every event and every number of threads and
 finishes. The calls pass no `Io` (the event's `Io` argument is `⟨⟩`).

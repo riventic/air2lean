@@ -17,8 +17,8 @@ so a proof keeps facts about its values and clocks in the rest of its invariant.
   thread can always read it or a newer one.
 - **The invariant** (`Word.Ok`): the block is live and aligned, no other atomic location overlaps
   the word, the location's messages are of the word's size and in rounds of RMWs (`ALoc.Rounds`),
-  the newest has the word's bytes, and each access to the word is atomic or happened before every thread of the live
-  set (the threads that may still access it; every thread by default). So an atomic op at the word
+  the newest has the word's bytes, and each access to the word is atomic or happened before every
+  thread of the live set (the threads that may still access it; every thread by default). So an atomic op at the word
   by a live thread does not race, and an RMW reads the newest message. A smaller live set keeps
   the word (`Ok.anti`).
 - **The writes only grow** (`Word.Prefix`, `Word.Extends`): a step keeps the writes or adds one.

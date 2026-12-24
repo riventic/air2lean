@@ -15,7 +15,8 @@ continuations of which the proof uses only their values at the exits it takes (s
 delta is in a continuation, `wait_eq`'s `kok`, and needs no field), the state's fields (`state`,
 `futex_deadline`) as getters and setters, and the program's futex code (`ThreadFutexCode`,
 `ZigLean/Sep/Std/ThreadFutex.lean`, which the structure extends: `Thread.Futex.wake`,
-`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`).
+`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`). `reset` and `ResetEvent.isSet` are
+the normal form itself in a program that never calls them.
 
 The fields are programs and equations between programs only; the event contract (`EventImpl`) is
 proved once over them (`ThreadEventCode.impl`, `Proofs/Threadsync/EventCode.lean`), and each

@@ -3,33 +3,42 @@ import ZigLean.Sep.Sync.IoFutex
 /-!
 # The futex event, over full-state resources
 
-A one-shot futex event (`Io.Event` of 0.16.0, `Thread.ResetEvent.FutexImpl` of 0.15.2): a `u32`
-word `W` with the values `unset` 0, `waiting` 1 and `is_set` 2, and no reset. A waiter does an
+A futex event (`Io.Event` of 0.16.0 and 0.17.1, `Thread.ResetEvent.FutexImpl` of 0.14.1 and
+0.15.2): a `u32` word `W` with the values `unset` 0, `waiting` 1 and `is_set` 2. A waiter does an
 acquire `cmpxchg(unset → waiting)` and then, while the word holds `waiting`, a futex wait and an
 acquire load; a setter does a release `xchg(is_set)` and wakes every waiter if it read
-`waiting`. This module is the component once for every protocol that has such an event next to
-a lock (`FLock.Fits`, the event as a primitive over its word: `FEvent.prim`, `FPrim.ofWords`),
-and the rules of the event's ops in generated code; an implementation
-of a Zig version walks its code with them (`EventImpl`).
+`waiting`; a reset stores `unset`. This module is the component once for every protocol that has
+such an event next to a lock (`FLock.Fits`, the event as a primitive over its word: `FEvent.prim`,
+`FPrim.ofWords`), and the rules of the event's ops in generated code; an implementation of a Zig
+version walks its code with them (`EventImpl`).
 
 `FEvent γ` is the word and a thread's place in the event's code (`EPh`: `out`, `w0` registered
 before its first write, `w1` it saw or wrote `waiting` and may sleep, `sw` a setter that read
 `waiting` and has not woken yet, `sd` a setter after its set). `FEvent.Inv` is the event's
-invariant: the writes are 0, 1, 2 and never get smaller, the waiter saw a `waiting` write (it
-happened before it), a thread in the futex queue at the word is at `w1`, the newest write is
-`waiting` or a setter is at `sw` (no lost wakeup), each `is_set` write is a release write (its
-release clock covers its writer's clock), and the release clocks grow along the writes (each is
-an RMW of the newest). A protocol keeps the event (`FLock.Fits` with `E.prim L`): its rest `U`
-carries the invariant and has the word's cells (`Word.InRest`), and it is stable under each step
-of the event's code (`MStep`, with the place change of the stepping thread and what it writes:
-`Next`).
+invariant: the writes are 0, 1, 2 and never get smaller in a round, the waiter saw a `waiting` write
+of the current round (it happened before it), a thread in the futex queue at the word is at `w1`,
+the newest write is `waiting` or a setter is at `sw` (no lost wakeup), each `is_set` write is a
+release write (its release clock covers its writer's clock), and the release clocks grow along the
+writes of a round (each is an RMW of the newest). A protocol keeps the event (`FLock.Fits` with
+`E.prim L`): its rest `U` carries the invariant and has the word's cells (`Word.InRest`), and it is
+stable under each step of the event's code (`MStep`, with the place change of the stepping thread
+and what it writes: `Next`).
+
+**Rounds.** A reset starts a round (`Cur`: the writes from the last `unset` on). It writes only when
+the newest write happened before it (`MayReset`), and every reset happened before each thread that
+may still use the word (`ResetsLe`, for the threads of `Live`), so no thread reads a write of an
+earlier round. A client step that gives a thread a role shows that the resets happened before that
+thread. An event that no thread may reset has one round (`OneShot`). A setter of an earlier round
+may still be at its wake (`sw`) when the next round starts: its wake is no access to the word, and a
+waiter that it wakes too early waits again.
 
 **Setters.** The event's steps write only the waiter's `waiting` (`w0` → `w1`, a thread that may
-wait) and a setter's release `is_set` (`out` → `sw`/`sd`, a thread that may set); a thread at
-`sw` or `sd` writes nothing and leaves them only to `sd` (`EPh.Next`), and `set` returns at `sd`
-(`EventImpl.set_wp`). So a set orders memory: each set writes `is_set` at most once (not at all
-when it finds the event set), as a release write that carries the setter's clock; a waiter that read an `is_set` write with acquire
-(`Synced`) has the writer's clock of the first `is_set` write below its own (`Inv.synced_first`).
+wait), a setter's release `is_set` (`out` → `sw`/`sd`, a thread that may set) and a reset's `unset`
+(at `out`, a thread that may reset); a thread at `sw` or `sd` writes nothing and leaves them only to
+`sd` (`EPh.Next`), and `set` returns at `sd` (`EventImpl.set_wp`). So a set orders memory: each set
+writes `is_set` at most once (not at all when it finds the event set), as a release write that
+carries the setter's clock; a waiter that read an `is_set` write with acquire (`Synced`) has the
+writer's clock of the round's first `is_set` write below its own (`Inv.synced_first`).
 A protocol tells the setters apart by their ghost values: a thread that may not set (`sx`) does
 not write `is_set`, and a thread at `sd` does not write it again until the protocol moves it
 out (its own ghost step). Several setters are allowed; a client with several setters that need
@@ -42,12 +51,13 @@ threads those are); the invariant keeps that each waiter and the writer of each 
 may wait (`Inv.wx`, `Inv.wby`), so a client with one such thread discharges `hone` and `hhb`
 from the invariant. `FEvent.sx` are the ghost values of the threads that may set it: a setter (at
 `sw` or `sd`, `EPh.Setting`) has one (`Inv.sx`), so a client can tell which threads are in the
-setter's code. The roles also make the word's live set (`FEvent.Live`: a thread with a role, minus
-a setter that has set): a plain access to the word (a whole read of the struct) need only be
-below those threads, and every access to the word is by one of them (a peek takes a role). A step
-of
-the event's code changes the stepping thread's lock place only for a waiter's sleep (`w1`,
-`away`), so the event's steps keep the places of the other components of a protocol.
+setter's code. `FEvent.rx` are those that may reset it (by default none). The roles also make the
+word's live set (`FEvent.Live`: a thread with a role, minus a setter that has set): a plain access
+to the word (a whole read of the struct) need only be below those threads, and every access to the
+word is by one of them (a peek takes a role). A step of the event's code changes the stepping
+thread's lock place only for a waiter's sleep (`w1`, `away`), so the event's steps keep the places
+of the other components of a protocol.
+
 **Gone setters.** A setter may run the set path after it left the lock's protocol (lock place
 `gone`, e.g. a `WaitGroup`'s last `finish` after its `fetchSub`): the set ops take the setter's
 existence from its resumption (the scheduler resumes only a thread that exists), not from its lock
@@ -275,8 +285,8 @@ def Next (t : ThreadId) (g : γ) (p : EPh) (m m' : Mem) : Prop :=
       E.W.hist m' = (E.W.hist m).push (Word.storeEnt m' t ord (0 : BitVec 32)))
 
 /-- **The word's live set** (`Word.Ok`): a thread that may wait, set or reset (the protocol's
-roles), unless it is a setter that has set (`sw`, `sd`: it does not write or read the word there; its
-wake is no access). A thread out of it does not access the word, so a plain access to it (a whole
+roles), unless it is a setter that has set (`sw`, `sd`: it does not write or read the word there;
+its wake is no access). A thread out of it does not access the word, so a plain access to it (a whole
 read of the struct the event is in) need not be below that thread. A client step that puts a
 thread in the set (gives it a role, or moves a setter from `sd` back to `out`: `Inv.toOut`) has
 its rest show the word for the larger set (the plain accesses are below that thread). A thread
@@ -609,7 +619,8 @@ theorem addrs (hs : E.MStep S t m m') : m.SameAddrs m' := by
 theorem key (hs : E.MStep S t m m') : E.W.key m' = E.W.key m := by
   cases hs with
   | @op M hw hc hcs hop _ =>
-    exact hw.key_of_addrs (Word.actualRun_fstep (hF := fun _ => none) hw (.self hc hcs) hc (fun _ _ _ => rfl) hop).addrs
+    exact hw.key_of_addrs
+      (Word.actualRun_fstep (hF := fun _ => none) hw (.self hc hcs) hc (fun _ _ _ => rfl) hop).addrs
   | @sleep M _ _ _ hr _ => subst M; rfl
   | wake c cs h => rw [Proto.modify_ok h]; rfl
   | _ => rfl
@@ -808,8 +819,8 @@ theorem Inv.val3 {L : FLock γ} {G : ThreadId → γ} {m : Mem} (hI : E.Inv L G 
   · exact .inr (.inr rfl)
 
 /-- **A waiter synchronized with a set is synchronized with the first set of the round**: the
-writer's clock at the current round's first `is_set` write `j` is below the clock of a thread that synchronized with a set
-(`Synced`; the release sequence, `Inv.rel` and `Inv.relMono`). A client with one setter whose
+writer's clock at the current round's first `is_set` write `j` is below the clock of a thread that
+synchronized with a set (`Synced`; the release sequence, `Inv.rel` and `Inv.relMono`). A client with one setter whose
 write read a value other than `is_set` knows its write is the first (`Inv.mono`), so what happened
 before that set happened before the waiter's next step. -/
 theorem Inv.synced_first {L : FLock γ} {G : ThreadId → γ} {m : Mem} {t : ThreadId}
@@ -938,7 +949,8 @@ theorem Inv.moveW {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.I
       (E.ph (G' t) = .w1 → w.2 = E.W.key m ∨ w.2 = L.key m) ∧ (w.2 = E.W.key m → E.ph (G' t) = .w1))
     (hwx' : (E.ph (G' t)).Waiting → E.wx (G' t))
     (hwby : ∀ j < (E.W.hist m).size, Cur (E.W.hist m) j →
-      (E.W.hist m)[j]!.Val (1 : BitVec 32) → ∃ u, E.wx (G' u) ∧ VClock.le (E.W.hist m)[j]!.clock (m'.clocks[u]!) = true)
+      (E.W.hist m)[j]!.Val (1 : BitVec 32) →
+        ∃ u, E.wx (G' u) ∧ VClock.le (E.W.hist m)[j]!.clock (m'.clocks[u]!) = true)
     (hsxt : (E.ph (G' t)).Setting → E.sx (G' t))
     (hF : E.W.Fresh m') (hk : E.W.key m' = E.W.key m) (hkL : L.key m' = L.key m) :
     E.Inv L G' m' := by
@@ -1393,9 +1405,8 @@ theorem Inv.frame {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} (hI : E.I
 /-- **A thread out of the event's code or done (`out`, `sd`) gets any ghost value there, also one
 without its waiter role** (`g`, at `out` or `sd`; a client's own ghost step: a waiter that will
 not wait again, e.g. before it ends). The writes and the queue stay. When the step makes `t` live,
-every reset happened before it (`hml`, `MayLive`). `Inv.wby` is kept through
-the client's witness `hwby`: each `waiting` write of the round happened before a thread that may wait after
-the step (the thread itself when it keeps the role, `Inv.toOut`; a thread that joined it and may
+every reset happened before it (`hml`, `MayLive`). `Inv.wby` is kept through the client's witness
+`hwby`: each `waiting` write of the round happened before a thread that may wait after the step (the thread itself when it keeps the role, `Inv.toOut`; a thread that joined it and may
 wait when it gives the role up). With neither role `t` is out of the word's live set
 (`FEvent.Live`, `Live.ok_upd`), so a later plain access to the word need not be below it. At
 `sd` the thread is out of the lock's code or gone from it (`hgo`) and may set (`hsx`). -/
@@ -2261,7 +2272,8 @@ private theorem resetPost (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder} {v
 /-- **The reset** (`atomicStoreC` of `unset`, `Thread.ResetEvent.reset`; module doc, **Resets**)
 by a live thread out of the event's code that may reset now (`MayReset`): it starts a round. -/
 theorem wp_reset (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder} {v : BitVec 32} (hv : v = 0)
-    (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone) (hres :E.MayReset P t g) (hi : P.inv (upd G t g) m)
+    (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hres : E.MayReset P t g) (hi : P.inv (upd G t g) m)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → E.ResetBy t m' →
       Q ((), s) G₁ m' k)
@@ -2274,7 +2286,8 @@ theorem wp_reset (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder} {v : BitVec
 /-- `wp_reset` for a store of a packed value (`atomicStoreAsC`, `Io.Event.reset`). -/
 theorem wp_resetAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder}
     {v : α} (hv : Packed.toBits v = (0 : BitVec 32))
-    (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone) (hres :E.MayReset P t g) (hi : P.inv (upd G t g) m)
+    (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hres : E.MayReset P t g) (hi : P.inv (upd G t g) m)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → E.ResetBy t m' →
       Q ((), s) G₁ m' k)
@@ -2773,25 +2786,25 @@ abbrev GoneUnjoined {Tgt : Type} (L : FLock γ) (E : FEvent γ) (P : Proto Tgt �
 
 end FEvent
 
-/-- **An event implementation** in generated code: its `wait` and `set`, with the rules that a
-client uses, for every protocol that has the event next to a lock (`L.Fits (E.prim L) P U ok`)
-and counts no turns.
+/-- **An event implementation** in generated code: its `wait`, `set`, `reset` and `isSet`, with the
+rules that a client uses, for every protocol that has the event next to a lock
+(`L.Fits (E.prim L) P U ok`) and counts no turns.
 
 - `wait_wp`: a thread out of the event's and the lock's code, with a ghost value that may wait
   (`FEvent.wx`), that waits returns when the event is set. It enters only as the only waiter (no
-  other thread at `w0`/`w1`), after every `waiting` write (`hone`, `hhb`; the scope of the module
-  doc), and the client shows
-   that its sleep at an event that is not set is not a deadlock (`hlive`). The implementation
-   proves its actual caller-resource admission, including owned stack room when it keeps a
-   deadline block. A Plain caller has a permanent exact-part specialization; unmetered alone
+  other thread at `w0`/`w1`), after every `waiting` write of the round (`hone`, `hhb`; the scope of
+  the module doc), and the client shows that its sleep at an event that is not set is not a deadlock
+  (`FEvent.SleepLive`: in the states that differ from its own only in its places). The
+   implementation proves its actual caller-resource admission, including owned stack room when it
+   keeps a deadline block. A Plain caller has a permanent exact-part specialization; unmetered alone
    neither supplies stack room nor bounds retries. The waiter returns synchronized with a set
    (`FEvent.Synced`: it read an `is_set` write with acquire), so what happened before the set
    happened before the waiter's next step: a set that writes orders memory, not only control.
 - `set_wp`: a thread out of the event's code, with a ghost value that may set (`FEvent.sx`), that
-   sets it returns with the event set, done (`sd`), and its exact caller part
-   (`set_pre`/`set_post`). Its steps are the event's (`FEvent.prim`, `FEvent.Next`): at most one write, a release
-   `is_set` from `out`, so a client that tracks a clock below the setter's sees it in that write
-   (the write's `clock`, below its release clock: `Inv.rel`) and, with `Inv.synced_first`, below
+   sets it returns done (`sd`), with its exact caller part (`set_pre`/`set_post`), and with the
+   event set if no thread may reset it (`FEvent.OneShot`; otherwise a reset may come before the
+   return). Its steps are the event's (`FEvent.prim`, `FEvent.Next`): at most one write, a release
+   `is_set` from `out`, so a client that tracks a clock below the setter's sees it in that write (the write's `clock`, below its release clock: `Inv.rel`) and, with `Inv.synced_first`, below
    the waiter's after its `wait`. A set that finds the event set already (0.15.2's peek,
    `Fits.doneSet`) writes nothing: a client with several setters shows which write is the first.
    To set or wait again, the client moves the thread from `sd` back to `out` by its own ghost
@@ -2806,6 +2819,9 @@ and counts no turns.
    setter the client shows that it is not joined in any state where it is at a place of the
    event's code (premise THR-12, docs/premises.md; maintainer decision 2026-11-25, option (ii')).
    The scheduler cannot supply it: `Thread.detach` marks a running thread joined.
+- `reset_wp`: a thread out of the event's code that may reset it (`FEvent.MayReset`) starts a new
+  round.
+- `isSet_wp`: a thread with a role reads whether the event is set.
 
 `wait_wp_resource` and `set_wp_resource` state caller parts the same way as the mutex and
 condition (`LockRules`, "Caller parts of composite operations"); `EventImpl.wait_wp` (a Plain
