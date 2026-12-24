@@ -3243,6 +3243,66 @@
           "anchor": "mutant \"reuse-policy-ignored\""
         },
         {
+          "name": "alloc-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(heap, \"alloc\", \"free\")"
+        },
+        {
+          "name": "free-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(heap, \"alloc\", \"free\")"
+        },
+        {
+          "name": "malloc-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(malloc, \"malloc\", \"c-free\")"
+        },
+        {
+          "name": "c-free-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(malloc, \"malloc\", \"c-free\")"
+        },
+        {
+          "name": "mmap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(mmap, \"mmap\", \"munmap\")"
+        },
+        {
+          "name": "munmap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "(mmap, \"mmap\", \"munmap\")"
+        },
+        {
+          "name": "mremap-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"mremap\""
+        },
+        {
+          "name": "malloc-size-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"malloc-size\""
+        },
+        {
+          "name": "device-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"device\""
+        },
+        {
+          "name": "pthread-kill-no-stop",
+          "path": "tests/roadmap/address-reuse/Schedules.lean",
+          "category": "other",
+          "anchor": "op := \"pthread-kill\""
+        },
+        {
           "name": "integer-bytes-decode-as-pointer",
           "path": "tests/roadmap/pointer-bytes/mutations.py",
           "category": "other",
@@ -3255,7 +3315,7 @@
           "anchor": "\"zero-bytes-decode-as-non-nullable-pointer\""
         }
       ],
-      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
+      "note": "Check.lean (address-reuse/check.sh) runs the strict-provenance and reuse expectations under a mutated mode/policy and requires that they fail. Schedules.lean (same script) drops the stop before each step on shared state: each mutant loses a result of its client over every schedule. pointer-bytes/check.sh (MM-11): a pointer decode that reads nonzero integer bytes as a pointer, or zero bytes as a non-nullable pointer, fails the kernel theorems (`probe_nonzero_illegal`, `probe_null_illegal`)."
     },
     "M06": {
       "categories": [

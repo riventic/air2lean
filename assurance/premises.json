@@ -202,6 +202,7 @@
     "ZigLean.Conc.Progress": ["THR-07"],
     "ZigLean.Conc.Total": ["THR-07", "SEM-04"],
     "ZigLean.Conc.Fair": ["THR-01"],
+    "ZigLean.Conc.Outcomes": ["THR-01"],
     "ZigLean.Conc.Returns": ["THR-08", "SEM-04"],
     "ZigLean.Conc.RunInv": ["THR-08"],
     "ZigLean.Conc.TimedSched": ["TMR-02", "THR-05"],

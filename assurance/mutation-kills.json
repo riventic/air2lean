@@ -476,6 +476,76 @@
         "target": "tests/roadmap/address-reuse/check.sh"
       }
     },
+    "tests/roadmap/address-reuse/Schedules.lean#alloc-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#c-free-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#device-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#free-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#malloc-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#malloc-size-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#mmap-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#mremap-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#munmap-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
+    "tests/roadmap/address-reuse/Schedules.lean#pthread-kill-no-stop": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "c5aea4a75b574e7cd799e7af305ed8efe92d61526251fe51a90dc4a6d23827be"
+    },
     "tests/roadmap/aggregate-casts/opt-native/wrong.txt#opt_from_zero_null": {
       "block_sha256": "4a26c6790fe27b5fcb4858847cd03af80f3d872a81d3af607a17853cd1252409",
       "killed_by": {
@@ -6896,18 +6966,18 @@
       "block_sha256": "8062a290646f8b7a09a512f78a70813c3e184c1d5f370c7c406c8bf2a1ed278b"
     },
     "tests/roadmap/pointer-atomics/Mutants.lean#free-before-join": {
-      "block_sha256": "0715d5f3fa74172e6e6a4de4c1b034bf12242b1881419a8aed2c8de0c904079d",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/Mutants.lean"
-      }
+      },
+      "block_sha256": "3b123879dcdb8a6786a1a8d7d235ea999cbf6bde00320c38c81da787d426a5fc"
     },
     "tests/roadmap/pointer-atomics/Mutants.lean#relaxed-pointer-publish": {
-      "block_sha256": "0715d5f3fa74172e6e6a4de4c1b034bf12242b1881419a8aed2c8de0c904079d",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/Mutants.lean"
-      }
+      },
+      "block_sha256": "3b123879dcdb8a6786a1a8d7d235ea999cbf6bde00320c38c81da787d426a5fc"
     },
     "tests/roadmap/pointer-bytes/mutations.py#integer-bytes-decode-as-pointer": {
       "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863",

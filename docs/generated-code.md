@@ -464,7 +464,7 @@ A **function pointer** points to a 1-byte global block of its function in `mem0`
 
 ### Atomics and threads
 
-A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, or a call to such a function; `Air2Lean/Memory.lean`'s `concFunctions`) is a **concurrent function**: it returns `Zig.ConcM Tgt α`, and its body runs in `Zig.CM Tgt σ` (`ZigLean/Conc/`). Calls from it: to a concurrent function `Zig.callC`, to a memory function `Zig.callMC` (no stop), to a pure function `Zig.callRC`. The scheduler runs it ([std-models.md](std-models.md) §Thread model).
+A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`, or a call to such a function; `Air2Lean/Memory.lean`'s `concFunctions`) is a **concurrent function**: it returns `Zig.ConcM Tgt α`, and its body runs in `Zig.CM Tgt σ` (`ZigLean/Conc/`). Calls from it: to a concurrent function `Zig.callC`, to a memory function `Zig.callMC` (no stop), to a pure function `Zig.callRC`. A step on state that other threads change and no race check covers (a std allocator call, `mmap`/`munmap`/`mremap`, a `volatile` access or `asm volatile`) is `Zig.callSharedC`: a stop, then the step (`Zig.ConcM.shared`). The scheduler runs it ([std-models.md](std-models.md) §Thread model).
 
 | AIR | Lean |
 |---|---|

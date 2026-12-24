@@ -42,10 +42,11 @@ pub fn publishRead() u32 {
   and never a dead or foreign block. A failed allocation publishes nothing.
 
 **Protocol.** Ghost values (`Gh`): `main` is `pre`, `run` (at the acquire load), `joins`, `post`
-(at the load after the join); A is `start`, `wrote` (node allocated and 42 written, at its
-store), `fin`. The invariant (`Inv`) keeps the slot's location (`SlotLoc`): one message `null`,
-or `null` then A's message `some node`, and then A has ended, the node is live and holds 42, and
-every write to the node happened before the message's release clock.
+(at the load after the join), `held` (at the destroy: the node is live); A is `start`, `wrote`
+(node allocated and 42 written, at its store), `fin`. The invariant (`Inv`) keeps the slot's
+location (`SlotLoc`): one message `null`, or `null` then A's message `some node`, and then A has
+ended, the node is live and holds 42, and every write to the node happened before the message's
+release clock.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto
@@ -61,7 +62,7 @@ inductive Tgt where
 /-- Thread A. -/
 def producer (slot : Zig.Ptr) : Zig.ConcM Tgt Unit :=
   ((do
-    match ← Zig.callMC (Zig.Allocator.create ⟨⟩ 4 4) with
+    match ← Zig.callSharedC (Zig.Allocator.create ⟨⟩ 4 4) with
     | .error _ => pure ()
     | .ok n =>
       Zig.store (α := BitVec 32) 4 n (42 : BitVec 32)
@@ -84,7 +85,7 @@ def publishRead : Zig.ConcM Tgt (BitVec 32) := do
         | none => pure 0) : Zig.CM Tgt Unit (BitVec 32))
       Zig.joinC h
       ((match ← Zig.atomicLoadPtrC (Option Zig.Ptr) .relaxed 8 slot with
-        | some p => Zig.callMC (Zig.Allocator.destroy ⟨⟩ 4 p)
+        | some p => Zig.callSharedC (Zig.Allocator.destroy ⟨⟩ 4 p)
         | none => pure ()) : Zig.CM Tgt Unit Unit)
       pure r) : Zig.CM Tgt Unit (BitVec 32)).run' ()
   Zig.free slot
@@ -106,6 +107,8 @@ inductive Gh where
   | joins
   /-- `main` at its load after the join. -/
   | post
+  /-- `main` at its destroy of the node that this load gave. -/
+  | held
   /-- A before its allocation. -/
   | start
   /-- A after its allocation and its write of 42, at its store. -/
@@ -113,6 +116,11 @@ inductive Gh where
   /-- A has ended. -/
   | fin
   deriving DecidableEq
+
+/-- `main` has joined A. -/
+def Gh.joined : Gh → Bool
+  | .post | .held => true
+  | _ => false
 
 /-- The slot (block 0). -/
 def sPtr : Ptr := ⟨some 0, 0⟩
@@ -144,7 +152,7 @@ def SlotLoc (G : ThreadId → Gh) (m : Mem) (l : ALoc) : Prop :=
   ((∃ m0, l.msgs = #[m0] ∧ m0.bytes = noneBytes) ∨
    (∃ m0 m1, l.msgs = #[m0, m1] ∧ m0.bytes = noneBytes ∧ m1.bytes = someBytes ∧ G 1 = .fin ∧
      NodeAt m ∧ U32At m 1 42 ∧ NodeLe m m1.relClock ∧ VClock.le m1.clock (m.clocks[1]!) = true ∧
-     (G 0 = .post → VClock.le m1.clock (m.clocks[0]!) = true)))
+     ((G 0).joined = true → VClock.le m1.clock (m.clocks[0]!) = true)))
 
 /-- No atomic location yet (the slot holds `null`), or the slot's. -/
 def SlotOk (G : ThreadId → Gh) (m : Mem) : Prop :=
@@ -159,15 +167,15 @@ def FpOk (G : ThreadId → Gh) (m : Mem) (e : FootprintEntry) : Prop :=
   (e.block = 0 ∧ e.kind.isAtomic = true)
 
 /-- The threads: `main` alone before its spawn; then `main` and A, joined exactly when `main`
-is at `post`. -/
+is past its join (`Gh.joined`). -/
 def ThrOk (G : ThreadId → Gh) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧ m.clocks.size = m.threads.size ∧
   ((m.threads.size = 1 ∧ G 0 = .pre ∧ m.blocks.size = 1 ∧ ∀ u, 1 ≤ u → G u = .none) ∨
    (m.threads.size = 2 ∧
-    (∃ r, m.threads[1]? = some r ∧ r.spawner = 0 ∧ r.joined = decide (G 0 = .post) ∧ r.gated = false ∧
+    (∃ r, m.threads[1]? = some r ∧ r.spawner = 0 ∧ r.joined = (G 0).joined ∧ r.gated = false ∧
       r.released = false) ∧
-    (G 0 = .run ∨ G 0 = .joins ∨ G 0 = .post) ∧ (G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) ∧
-    (G 0 = .post → G 1 = .fin) ∧ ∀ u, 2 ≤ u → G u = .none))
+    (G 0 = .run ∨ G 0 = .joins ∨ (G 0).joined = true) ∧ (G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) ∧
+    ((G 0).joined = true → G 1 = .fin) ∧ ∀ u, 2 ≤ u → G u = .none))
 
 /-- The invariant (see the module doc). -/
 structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
@@ -176,6 +184,7 @@ structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
   start : G 1 = .start → m.blocks.size = 1
   wrote : G 1 = .wrote → NodeAt m ∧ U32At m 1 42
   slot : SlotOk G m
+  held : G 0 = .held → NodeAt m
   fp : ∀ e ∈ m.footprint, FpOk G m e
   own : ∀ e ∈ m.footprint, e.tid < m.threads.size ∧ VClock.le e.clock (m.clocks[e.tid]!) = true
 
@@ -216,6 +225,7 @@ theorem Inv.grow {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (hg : Grows m
           by unfold U32At; rw [curBytes_congr hg.blocks]; exact h42,
           by unfold NodeLe; rw [hg.footprint]; exact hle,
           VClock.le_trans hc1 (hg.cle 1), fun h => VClock.le_trans (hc0 h) (hg.cle 0)⟩⟩
+  held := fun h => (hi.held h).congr hg.blocks
   fp := by
     intro e he
     rw [hg.footprint] at he
@@ -260,7 +270,7 @@ theorem Inv.record {G : ThreadId → Gh} {m : Mem} {b o len : Nat} {k : AccessKi
   have hcur : (m.recordAt b o len k).clocks[m.current]! = VClock.bump (m.clocks[m.current]!) m.current := by
     simp only [Mem.recordAt]; rw [getElem!_set!_ite]; simp [hcs]
   exact {
-    thr := hi₁.thr, b0 := hi₁.b0, start := hi₁.start, wrote := hi₁.wrote
+    thr := hi₁.thr, b0 := hi₁.b0, start := hi₁.start, wrote := hi₁.wrote, held := hi₁.held
     slot := by
       have hpf : ∀ e ∈ (m.recordAt b o len k).footprint, e ∈ m₁.footprint ∨ plainHit 0 0 8 e = false := by
         intro e he
@@ -306,15 +316,15 @@ theorem noRace_inv {G : ThreadId → Gh} {m : Mem} {b o len : Nat} {k : AccessKi
 
 /-- `u`'s ghost value is `main`'s or A's: there are two threads and `u < 2`. -/
 theorem thr_of {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (h : ThrOk G m)
-    (hg : G u = .run ∨ G u = .joins ∨ G u = .post ∨ G u = .start ∨ G u = .wrote ∨ G u = .fin) :
+    (hg : G u = .run ∨ G u = .joins ∨ (G u).joined = true ∨ G u = .start ∨ G u = .wrote ∨ G u = .fin) :
     m.threads.size = 2 ∧ u < 2 := by
   obtain ⟨-, -, ⟨-, h0, -, hn⟩ | ⟨hs, -, -, -, -, hn⟩⟩ := h
   · by_cases hu : u = 0
-    · subst hu; rw [h0] at hg; simp at hg
-    · rw [hn u (by unfold ThreadId at *; omega)] at hg; simp at hg
+    · subst hu; rw [h0] at hg; simp [Gh.joined] at hg
+    · rw [hn u (by unfold ThreadId at *; omega)] at hg; simp [Gh.joined] at hg
   · refine ⟨hs, ?_⟩
     by_cases hu : 2 ≤ u
-    · rw [hn u hu] at hg; simp at hg
+    · rw [hn u hu] at hg; simp [Gh.joined] at hg
     · unfold ThreadId at *; omega
 
 /-- A change of A's ghost value from `start` or `wrote` keeps `ThrOk`. -/
@@ -331,6 +341,22 @@ theorem thr_upd1 {G : ThreadId → Gh} {m m' : Mem} {g : Gh} (h : ThrOk G m)
     have := gp hp
     rcases hg1 with h | h <;> rw [h] at this <;> cases this
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 v hv
+
+/-- While A has not ended, `main` is not past its join. -/
+theorem ThrOk.not_joined {G : ThreadId → Gh} {m : Mem} (h : ThrOk G m)
+    (hg : G 1 = .start ∨ G 1 = .wrote) : (G 0).joined = false := by
+  obtain ⟨-, -, ⟨-, h0, -⟩ | ⟨-, -, -, -, gp, -⟩⟩ := h
+  · rw [h0]; rfl
+  · cases hj : (G 0).joined with
+    | false => rfl
+    | true => have := gp hj; rcases hg with h | h <;> rw [h] at this <;> cases this
+
+/-- `ThrOk.not_joined`: `main` is not at its destroy after a step of A either. -/
+theorem ThrOk.not_held {G : ThreadId → Gh} {m : Mem} {g : Gh} (h : ThrOk G m)
+    (hg : G 1 = .start ∨ G 1 = .wrote) : upd G 1 g 0 ≠ .held := fun he => by
+  have := h.not_joined hg
+  rw [← upd_ne G g (show (0 : ThreadId) ≠ 1 by decide), he] at this
+  cases this
 
 /-! ## The slot's atomic location -/
 
@@ -577,6 +603,7 @@ theorem step_node {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (hg : G 1 = 
       rw [size_encode_u32] at this
       rw [this]
       exact intOfBytes_rmw 42⟩
+    held := fun h => absurd h (hi.thr.not_held (.inl hg))
     slot := by
       rcases hi.slot with ⟨ha, hb⟩ | ⟨l, ha, hlb, hlo, hll, hlast, hpl, h1 | ⟨-, -, -, -, -, hfin, -⟩⟩
       · exact .inl ⟨by rw [← hM]; exact ha, by rw [hcb]; exact hb⟩
@@ -615,6 +642,7 @@ theorem inv_oom {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 1 = .star
   b0 := hi.b0
   start := fun h => by rw [upd_self] at h; cases h
   wrote := fun h => by rw [upd_self] at h; cases h
+  held := fun h => absurd h (hi.thr.not_held (.inl hg))
   slot := by
     rcases hi.slot with h | ⟨l, ha, hlb, hlo, hll, hlast, hpl, h1 | ⟨-, -, -, -, -, hfin, -⟩⟩
     · exact .inl h
@@ -676,15 +704,13 @@ theorem Inv.pushSlot {G : ThreadId → Gh} {M : Mem} {l : ALoc} {m0 msg : Msg} {
     b0 := BlkAt.write hb hfit hi.b0
     start := fun h => by rw [upd_self] at h; cases h
     wrote := fun h => by rw [upd_self] at h; cases h
+    held := fun h => absurd h (hi.thr.not_held (.inr hg))
     slot := .inr ⟨_, rfl, hlb, hlo, hll, by rw [hcN]; exact hlast,
       fun e he hh => by simpa [ALoc.lastClock] using hpl e he hh,
       .inr ⟨m0, msg, rfl, h0, hbs, upd_self _ _ _, hn.write0,
         by unfold U32At; rw [hcN, curBytes_write_other hb hfit (.inl (by decide))]; exact h42,
         hrel, hcl, fun hp => by
-          rw [g0] at hp
-          obtain ⟨-, -, ⟨-, hp', -⟩ | ⟨-, -, -, -, gp, -⟩⟩ := hi.thr
-          · rw [hp'] at hp; cases hp
-          · have := gp hp; rw [hg] at this; cases this⟩⟩
+          rw [g0, hi.thr.not_joined (.inr hg)] at hp; cases hp⟩⟩
     fp := by
       intro e he
       rcases hi.fp e he with h | h | ⟨h1, h2, -⟩ | h
@@ -796,8 +822,8 @@ theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hi : Inv G
     · rw [Array.getElem?_eq_getElem hi'] at hr₁
       rw [Option.some.inj hr₁, hsp] at hs; exact absurd hs (Nat.ne_of_lt hu)
 
-/-- A (thread 1): the allocation, the write of 42 and the release store (a stop), or the end
-after a failed allocation. -/
+/-- A (thread 1): the allocation (after a stop), the write of 42 and the release store (a stop), or
+the end after a failed allocation. -/
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } d := by
@@ -812,14 +838,16 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       obtain ⟨hs2, hu2⟩ := thr_of hi₀.thr (.inr (.inr (.inr (.inl hgu))))
       have hu1 : u = 1 := by unfold ThreadId at *; omega
       subst hu1
-      have hs1 : ({ m with current := 1 } : Mem).blocks.size = 1 := hi₀.start hgu
       show proto.WP 1 (producer sPtr) _ G _ d
       unfold producer
       rw [StateT.run'_eq]
       refine WP.map ?_
       simp only [StateT.run_bind]
-      -- the allocation
-      refine WP.bind (WP.callMC (fun e he => (create_noErr _ e he).elim) fun r m₁ hr => ?_)
+      -- the allocation, after a stop
+      refine WP.bind (WP.callSharedC fun k₀ hk₀ => ⟨.start, by rw [← hgu, upd_same]; exact hi₀, fun G m hgu hi =>
+        WP.callMC (fun e he => (create_noErr _ e he).elim) fun r m₁ hr => ?_⟩)
+      have hi₀ : Inv G { m with current := 1 } := (hi : Inv G m).grow (grows_current m 1)
+      have hs1 : ({ m with current := 1 } : Mem).blocks.size = 1 := hi₀.start hgu
       rcases create_ok hr with ⟨err, rfl, rfl⟩ | ⟨rfl, rfl⟩
       · -- out of memory: A ends
         refine ⟨rfl, ?_⟩
@@ -888,6 +916,7 @@ theorem pre_inv {m : Mem} (h : Pre m) (hb : curBytes m 0 0 8 = noneBytes) : Inv 
   b0 := h.b0
   start := fun hg => by simp [G0] at hg
   wrote := fun hg => by simp [G0] at hg
+  held := fun hg => by simp [G0] at hg
   slot := .inl ⟨h.at0, hb⟩
   fp := fun e he => .inl ⟨(h.fp e he).1, fun u hu => by
     have : u = 0 := by rw [h.thr] at hu; simp at hu; omega
@@ -916,7 +945,7 @@ theorem thr_fork {G : ThreadId → Gh} {m : Mem} (h : ThrOk G m) (hg : G 0 = .pr
       rw [Array.getElem?_push_lt (by omega), ← Array.getElem?_eq_getElem (by omega)]; exact h0,
     by simp [hcs], .inr ⟨by simp [hs1], ⟨{ spawner := m.current, joined := false },
       by simp [Array.getElem_push, hs1], hc, by rw [hG0]; rfl, rfl, rfl⟩, .inl hG0, .inl hG1,
-      fun hp => absurd (hG0.symm.trans hp) (by decide), fun u hu => ?_⟩⟩⟩
+      fun hp => (by rw [hG0] at hp; cases hp), fun u hu => ?_⟩⟩⟩
   rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
   exact hnone u (by unfold ThreadId at *; omega)
 
@@ -941,6 +970,7 @@ theorem inv_fork {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} (hi : Inv G m
     b0 := hi.b0
     start := fun _ => hb1
     wrote := fun h => by rw [hG1] at h; cases h
+    held := fun h => by rw [upd_self] at h; cases h
     slot := ?_
     fp := ?_
     own := ?_ }
@@ -1123,11 +1153,12 @@ theorem Inv.retag0 {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 0 = .r
   · rw [hg] at hp; cases hp
   exact {
     thr := ⟨t0, tc, .inr ⟨hs2, ⟨r, hr, hsp, by rw [hj, hg, h0]; decide, hgt, hrl⟩, .inr (.inl h0), by rw [h1]; exact g1,
-      fun hp => absurd (h0.symm.trans hp) (by decide),
+      fun hp => (by rw [h0] at hp; cases hp),
       fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 u hu⟩⟩
     b0 := hi.b0
     start := by rw [h1]; exact hi.start
     wrote := by rw [h1]; exact hi.wrote
+    held := fun h => by rw [h0] at h; cases h
     slot := by
       unfold SlotOk SlotLoc
       rw [h1, h0]
@@ -1182,11 +1213,12 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (h0 : G 0 = .
         simp only [Array.set!_eq_setIfInBounds]
         exact Array.getElem?_setIfInBounds_self_of_lt (by omega), hsp', by rw [e0]; rfl,
         by rw [← hrr]; exact hgt, by rw [← hrr]; exact hrl⟩,
-      .inr (.inr e0), by rw [e1, hfin]; exact .inr (.inr rfl), fun _ => by rw [e1]; exact hfin,
+      .inr (.inr (by rw [e0]; rfl)), by rw [e1, hfin]; exact .inr (.inr rfl), fun _ => by rw [e1]; exact hfin,
       fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 u hu⟩⟩
     b0 := hi.b0
     start := fun h => by rw [e1, hfin] at h; cases h
     wrote := fun h => by rw [e1, hfin] at h; cases h
+    held := fun h => by rw [e0] at h; cases h
     slot := by
       rcases hi.slot with h | ⟨l, ha, hlb, hlo, hll, hlast, hpl, h1' |
           ⟨m0, m1, hms, a, b, -, d, e, f, hl1, -⟩⟩
@@ -1208,45 +1240,58 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (h0 : G 0 = .
       obtain ⟨h1, h2⟩ := hi.own e he
       exact ⟨by simpa using h1, VClock.le_trans h2 (hcl _)⟩ }⟩
 
-/-- At `post`, `main` joined every thread. -/
-theorem joinedAll_post {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : G 0 = .post) :
+/-- The load after the join gave the node: `main` goes from `post` to `held`. -/
+theorem inv_held {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hg : G 0 = .post) (hn : NodeAt m) :
+    Inv (upd G 0 .held) m := by
+  have e1 : upd G 0 Gh.held 1 = G 1 := upd_ne _ _ (by decide)
+  have e0 : (upd G 0 Gh.held 0).joined = (G 0).joined := by rw [upd_self, hg]; rfl
+  obtain ⟨t0, tc, ⟨-, hp, -⟩ | ⟨hs2, hr, -, g1, gp, g2⟩⟩ := hi.thr
+  · rw [hg] at hp; cases hp
+  exact {
+    thr := ⟨t0, tc, .inr ⟨hs2, by rw [e0]; exact hr, .inr (.inr (by rw [e0, hg]; rfl)),
+      by rw [e1]; exact g1, by rw [e0, e1]; exact gp,
+      fun u hu => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact g2 u hu⟩⟩
+    b0 := hi.b0
+    start := by rw [e1]; exact hi.start
+    wrote := by rw [e1]; exact hi.wrote
+    slot := by unfold SlotOk SlotLoc; rw [e1, e0]; exact hi.slot
+    held := fun _ => hn
+    fp := by intro e he; unfold FpOk; rw [e1]; exact hi.fp e he
+    own := hi.own }
+
+/-- Past its join, `main` joined every thread. -/
+theorem joinedAll_post {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : (G 0).joined = true) :
     joinedAll 0 m := by
   intro r hr _
   obtain ⟨t0, -, ⟨-, hp, -⟩ | ⟨hs2, ⟨r₁, hr₁, -, hj, -, -⟩, -⟩⟩ := hi.thr
-  · rw [h0] at hp; cases hp
+  · rw [hp] at h0; cases h0
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
   · rw [Array.getElem?_eq_getElem hi'] at t0; rw [Option.some.inj t0]
-  · rw [Array.getElem?_eq_getElem hi'] at hr₁; rw [Option.some.inj hr₁, hj, h0]; rfl
+  · rw [Array.getElem?_eq_getElem hi'] at hr₁; rw [Option.some.inj hr₁, hj, h0]
 
 /-- `main`'s load of the slot after the join: the newest message (the join put A's store before
 `main`): `null` if A published nothing, else the node, live. -/
 theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} (hi : Inv G m)
     (hg : G 0 = .post) (hc : m.current = 0)
     (h : ((atomicLoadPtrAt (Option Ptr) c .relaxed 8 sPtr).run m).run = some (.ok (v, m'))) :
-    m'.threads = m.threads ∧ m'.blocks = m.blocks ∧ m'.clocks.size = m.clocks.size ∧
-      m'.current = m.current ∧ (v = none ∨ (v = some nPtr ∧ NodeAt m)) := by
+    m'.threads = m.threads ∧ m'.current = m.current ∧ Inv G m' ∧ (v = none ∨ (v = some nPtr ∧ NodeAt m')) := by
   obtain ⟨b, blk, o, li, m₁, pos, hacc, -, hl, hpos, hv, rfl⟩ := atomicLoadPtrAt_ok h
   obtain ⟨rfl, rfl, -⟩ := acc_slot hi.b0 hacc
-  have hsz := (thr_of hi.thr (.inr (.inr (.inl hg)))).1
+  have hsz := (thr_of hi.thr (.inr (.inr (.inl (by rw [hg]; rfl))))).1
   have ht : m.current < m.threads.size := by rw [hc, hsz]; decide
   have hir := hi.record (b := 0) (o := 0) (len := intSize 64) (k := .atomicRead) ht
     (fun h => by cases h) (fun _ h => by cases h) (.inr (.inr (.inr ⟨rfl, rfl⟩)))
-  have hcl0 : VClock.le (m.clocks[0]!) ((m.recordAt 0 0 (intSize 64) .atomicRead).clocks[0]!) = true :=
-    recordAt_le _ _ _ _ _ _
   have hcur : (m.recordAt 0 0 (intSize 64) .atomicRead).current = 0 := hc
   have hthr : (m.recordAt 0 0 (intSize 64) .atomicRead).threads = m.threads := rfl
-  have hblk : (m.recordAt 0 0 (intSize 64) .atomicRead).blocks = m.blocks := rfl
-  have hcsz : (m.recordAt 0 0 (intSize 64) .atomicRead).clocks.size = m.clocks.size := by
-    simp [Mem.recordAt]
-  generalize m.recordAt 0 0 (intSize 64) .atomicRead = mr at hir hl hcur hthr hblk hcl0 hcsz
+  generalize m.recordAt 0 0 (intSize 64) .atomicRead = mr at hir hl hcur hthr
   obtain ⟨rfl, l, k, hfl, rfl⟩ := loc_slot hir.slot hl
+  have hiM := hir.setLoc hfl k
   have hl0 : ({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]! = l := rfl
   have hg' := grows_loadM { mr with atomics := #[l], nextMsg := k } 0 .relaxed
     ((({ mr with atomics := #[l], nextMsg := k } : Mem).atomics[0]!).msgs[pos]!)
-  refine ⟨hg'.threads.trans hthr, hg'.blocks.trans hblk,
-    by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcsz],
-    by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcur, hc], ?_⟩
+  refine ⟨hg'.threads.trans hthr,
+    by simp [Proto.loadM, Proto.observeM, AtomicOrder.isAcq, hcur, hc], hiM.grow hg', ?_⟩
   have hlt := loadOpts_lt hpos
   obtain ⟨-, -, -, -, -, ⟨m0, hms, h0⟩ | ⟨m0, m1, hms, h0, h1, -, hn, -, -, -, hpost⟩⟩ := hfl
   · rw [hl0, hms] at hlt hv
@@ -1263,7 +1308,7 @@ theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} 
       rw [e]
       show VClock.le m1.clock (mr.clocks[mr.current]!) = true
       rw [hcur]
-      exact hpost hg
+      exact hpost (by rw [hg]; rfl)
     have hflt := floorPos_lt (m := { mr with atomics := #[l], nextMsg := k }) (li := 0) (by rw [hsz2]; decide)
     rw [hsz2] at hflt
     have hro := loadOpts_floor (ord := .relaxed) (m := { mr with atomics := #[l], nextMsg := k }) (li := 0)
@@ -1276,7 +1321,7 @@ theorem step_last {G : ThreadId → Gh} {m m' : Mem} {c : Nat} {v : Option Ptr} 
     subst this
     rw [hl0, hms] at hv
     exact .inr ⟨decode_eq (by rw [show (#[m0, m1] : Array Msg)[1]! = m1 from rfl, h1]; exact decode_some) hv,
-      hn.congr hblk.symm⟩
+      hn.congr hg'.blocks⟩
 
 /-- `destroy(node)`: a free of the live heap block. -/
 theorem destroy_ok {m m' : Mem} (h : ((Allocator.destroy ⟨⟩ 4 nPtr).run m).run = some (.ok ((), m'))) :
@@ -1321,12 +1366,12 @@ theorem destroy_noErr {m : Mem} (hn : NodeAt m) (hnr : ∀ b n, m.freeRaces b n 
   exact free_noErr hb hl (hnr _ _) (by rw [hk]; nofun) e h₂
 
 /-- After the join, `main` (0) and the joined A are the only threads. -/
-theorem post_thr {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : G 0 = .post) :
+theorem post_thr {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : (G 0).joined = true) :
     m.clocks.size = m.threads.size ∧ m.threads.size = 2 ∧
       ∃ r, m.threads[1]? = some r ∧ r.spawner = 0 ∧ r.joined = true ∧ r.released = false := by
   obtain ⟨-, hcs, ⟨-, hp, -⟩ | ⟨hs2, ⟨r, hr, hs, hj, -, hrl⟩, -⟩⟩ := hi.thr
-  · rw [h0] at hp; cases hp
-  · exact ⟨hcs, hs2, r, hr, hs, by rw [hj, h0]; rfl, hrl⟩
+  · rw [hp] at h0; cases h0
+  · exact ⟨hcs, hs2, r, hr, hs, by rw [hj, h0], hrl⟩
 
 /-- With A joined by `main`, the end of a block races with no access (`Mem.freeRaces`). -/
 theorem freeRaces_post {m : Mem} (hcs : m.clocks.size = m.threads.size) (hc : m.current = 0)
@@ -1340,7 +1385,7 @@ theorem freeRaces_post {m : Mem} (hcs : m.clocks.size = m.threads.size) (hc : m.
   · exact .inr ⟨r, hr, by rw [hc]; exact hs, hj, hrl⟩
 
 /-- `main`: the slot, the store of `null`, the spawn, the acquire load (a stop), the read of the
-node, the join (a stop), the load after the join (a stop), the destroy, the free. -/
+node, the join (a stop), the load after the join (a stop), the destroy (a stop), the free. -/
 theorem main_spec (d : Nat) : proto.WP 0 publishRead QM G0 { mem0 with current := 0 } d := by
   unfold publishRead
   -- the slot
@@ -1411,35 +1456,36 @@ theorem main_spec (d : Nat) : proto.WP 0 publishRead QM G0 { mem0 with current :
   have hi₁₀' : Inv G₅ { m₁₀ with current := 0 } := (hi₁₀ : Inv G₅ m₁₀).grow (grows_current _ _)
   have ht₁₀ : ({ m₁₀ with current := 0 } : Mem).current <
       ({ m₁₀ with current := 0 } : Mem).threads.size := by
-    show 0 < _; rw [(thr_of hi₁₀'.thr (.inr (.inr (.inl hg₅)))).1]; decide
+    show 0 < _; rw [(thr_of hi₁₀'.thr (.inr (.inr (.inl (by rw [hg₅]; rfl))))).1]; decide
   refine WP.bind (WP.callMC (fun e he => (slotLoad_noErr hi₁₀' ht₁₀ hcr' e he).elim)
     fun w m₁₁ hl₂ => ?_)
-  obtain ⟨hth₁₁, hb₁₁, hcs₁₁, hc₁₁, hw⟩ := step_last hi₁₀' hg₅ rfl hl₂
-  obtain ⟨hcs₀, hs2₀, h1₀⟩ := post_thr hi₁₀' hg₅
-  have hnr₁₁ : ∀ b n, m₁₁.freeRaces b n = false :=
-    freeRaces_post (by rw [hcs₁₁, hth₁₁]; exact hcs₀) (by rw [hc₁₁]) (by rw [hth₁₁]; exact hs2₀)
-      (by rw [hth₁₁]; exact h1₀)
+  obtain ⟨hth₁₁, hc₁₁, hi₁₁, hw⟩ := step_last hi₁₀' hg₅ rfl hl₂
   refine ⟨by rw [hth₁₁], ?_⟩
-  have hja : joinedAll 0 m₁₁ := by
-    have := joinedAll_post hi₁₀' hg₅; unfold joinedAll at this ⊢; rw [hth₁₁]; exact this
-  have hb0 : ∃ blk, m₁₁.blocks[0]? = some blk ∧ blk.live = true ∧ blk.kind = .stack := by
-    obtain ⟨blk, hb, hl, -, hk, -⟩ := hi₁₀'.b0
-    exact ⟨blk, by rw [hb₁₁]; exact hb, hl, hk⟩
+  -- past the join, `main` can free: it joined every thread, and the slot is live
+  have after : ∀ {G : ThreadId → Gh} {m : Mem}, Inv G m → (G 0).joined = true → m.current = 0 →
+      joinedAll 0 m ∧ (∀ b n, m.freeRaces b n = false) ∧
+        ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.kind = .stack := by
+    intro G m hi hg hc
+    obtain ⟨hcs, hs2, h1⟩ := post_thr hi hg
+    obtain ⟨blk, hb, hl, -, hk, -⟩ := hi.b0
+    exact ⟨joinedAll_post hi hg, freeRaces_post hcs hc hs2 h1, blk, hb, hl, hk⟩
   dsimp only
-  -- the destroy of the node, if the slot held it
+  -- the destroy of the node, if the slot held it, after a stop
   refine WP.bind (WP.mono (Q := fun (p : Unit × Unit) G m _ =>
       joinedAll 0 m ∧ (∀ b n, m.freeRaces b n = false) ∧
         ∃ blk, m.blocks[0]? = some blk ∧ blk.live = true ∧ blk.kind = .stack) ?_ ?_)
   rotate_left
   · rcases hw with rfl | ⟨rfl, hn⟩
     · simp only [StateT.run_pure]
-      exact WP.pure' ⟨hja, hnr₁₁, hb0⟩
-    · refine WP.callMC (fun e he => (destroy_noErr (hn.congr hb₁₁) hnr₁₁ e he).elim)
-        fun _ m₁₂ hd => ?_
+      exact WP.pure' (after hi₁₁ (by rw [hg₅]; rfl) hc₁₁)
+    · refine WP.callSharedC fun k₄ hk₄ => ⟨.held, inv_held hi₁₁ hg₅ hn, fun G m hg hi => ?_⟩
+      have hi' : Inv G { m with current := 0 } := (hi : Inv G m).grow (grows_current _ _)
+      obtain ⟨hja, hnr, hb0⟩ := after hi' (by rw [hg]; rfl) rfl
+      refine WP.callMC (fun e he => (destroy_noErr (hi'.held hg) hnr e he).elim) fun _ m₁₂ hd => ?_
       obtain ⟨hth, hbk, hcl, hcu, hfp⟩ := destroy_ok hd
       refine ⟨by rw [hth], by unfold joinedAll at hja ⊢; rw [hth]; exact hja, fun b n => ?_,
         by rw [hbk 0 (by decide)]; exact hb0⟩
-      have := hnr₁₁ b n
+      have := hnr b n
       unfold Mem.freeRaces at this ⊢
       rw [hth, hcl, hcu, hfp]; exact this
   rintro ⟨_, _⟩ G₆ m₁₂ d₆ ⟨hja', hnr₁₂, blk, hb, hl, hk⟩
