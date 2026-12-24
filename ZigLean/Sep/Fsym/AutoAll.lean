@@ -44,6 +44,7 @@ import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
+import ZigLean.Sep.Iface.FileIface
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Thread.WPSolo

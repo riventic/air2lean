@@ -282,6 +282,7 @@
     "ZigLean.Sep.Iface.Dispatch": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Iface.MapIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Iface.WriterIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
+    "ZigLean.Sep.Iface.FileIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Alloc.AllocBridge": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.Init": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "STK-01", "STK-02"],
     "ZigLean.Sep.Core.WitnessStart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],

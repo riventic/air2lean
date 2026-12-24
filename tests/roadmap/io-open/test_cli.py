@@ -41,7 +41,8 @@ def main(exe):
     translated = ("--io-model", "translated")
     # The closure cut of scripts/fixture-exports.py reads the same table as the translator.
     exports = runpy.run_path(str(ROOT / "scripts" / "fixture-exports.py"), run_name="fixture_exports")
-    assert set(exports["io_slot_contracts"]()) == set(lean_slots()) == {"random", "now"} | FUTEX_SLOTS, \
+    assert set(exports["io_slot_contracts"]()) == set(lean_slots()) == \
+        {"random", "now", "operate", "fileClose"} | FUTEX_SLOTS, \
         lean_slots()
     checks += 1
     with tempfile.TemporaryDirectory(prefix="air2lean-io-open-") as tmp:
