@@ -1,6 +1,7 @@
 import ZigLean.Sep.Fsym.Auto
 import ZigLean.Sep.Fsym.AutoPrim
 import ZigLean.Sep.Fsym.AutoClaims
+import ZigLean.Sep.Fsym.FastFloat
 import ZigLean.Sep.Fsym.AutoWP
 import ZigLean.Sep.Thread.WPSteps
 import ZigLean.Sep.Core.Const
@@ -62,7 +63,8 @@ library: `fsym` (`Auto`) with every `@[fsym]`, `@[fsym_facts]`, `@[fsym_plan]`, 
 provider rule of the library (primitive commands, byte-range claims, `const` globals, arrays,
 the items a loop moves down an array (`ArrMove`), typed values and fields, loads of shared values (`Share`), error unions and optionals through pointers, regions, slices, the
 `std.mem.Allocator` wrappers, the checked integer divisions, remainders, negations and shifts
-(`IntSteps`), blocks, the stack pushes of a budget (`Stack`), a caller part's stack blocks
+(`IntSteps`), flagged float operations (`FastFloat`), blocks, the stack pushes of a budget (`Stack`),
+a caller part's stack blocks
 (`StackPart`), the stack room of a contract in both stack modes (`Room`), the page-mapping
 primitives), the loop and recursion rules (`Loop`, a thread's `ThreadLoop`), the
 thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),

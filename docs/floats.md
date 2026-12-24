@@ -356,8 +356,8 @@ own multi-precision reference and a declared bound per operation (one unit; `@ta
 
 ## Numerical bounds
 
-`ZigLean/Float/Error.lean` states error and range bounds on the model's exact `Rat` values
-(`Float.toRat?`). With `u = 2^-prec`, `η = 2^(emin − prec)` and the overflow bound `2^emax`
+`ZigLean/Float/Error.lean` (and `ErrorRt.lean` for the compiler-rt ports) states error and range bounds
+on the model's exact `Rat` values (`Float.toRat?`). With `u = 2^-prec`, `η = 2^(emin − prec)` and the overflow bound `2^emax`
 (`FloatFmt.unitRoundoff`, `underflowError`, `overflowBound`; f64: `2^-53`, `2^-1075`, `2^1023`):
 
 | Theorem | Statement |

@@ -96,6 +96,10 @@ calls with 20 to 30 facts.
   (`toNat_sdiv`; `srem_eq_zero` for an exact division, a C pointer difference). The
   signed-overflow and shift-count conditions are in `fsym_arith` as values, so the generated
   guards prove them (client: `tests/roadmap/zig017/divceil/DivCeil/Proof.lean`, every generated `@divCeil`).
+* `ZigLean/Sep/Fsym/FastFloat.lean`: the step rules of the flagged float operations
+  (`ZigLean/Float/FastOps.lean`, [research/F03.md](research/F03.md)). An operation gives its expression
+  and needs that it `Fits`; a use (`Float.fastObserve`) gives some `Permitted` float, so a proof holds
+  for every rewrite the flags allow. Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).

@@ -1,4 +1,4 @@
-import ZigLean.Float.Ops
+import ZigLean.Float.TargetOps
 
 /-!
 # `compiler-rt` semantics (opt-in)

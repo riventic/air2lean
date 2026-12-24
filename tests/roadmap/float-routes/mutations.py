@@ -34,6 +34,7 @@ CHECK = 'tests/roadmap/float-routes/check.sh'
 FIXTURE = HERE / 'Routes.lean'
 TABLE = Path('Air2Lean/Air/FloatRoutes.lean')
 OPS, ROUTES = Path('ZigLean/Float/Ops.lean'), Path('ZigLean/Float/Routes.lean')
+TARGET_OPS = Path('ZigLean/Float/TargetOps.lean')
 # name -> (module, old, new, the checks of Routes.lean that fail)
 MUTANTS = {
     # The default of the table: an operation without a row has one route.
@@ -67,7 +68,7 @@ MUTANTS = {
     'routes-first-value': (OPS, '  then pure v else throw .unspecified\n', '  then pure v else pure v\n',
                            ['routesOfF80MulAdd']),
     # The exact result of a folded operation is no route.
-    'routes-muladd-exact-dropped': (OPS, 'pure (Float.fmaExact a b c) :: others.map', 'others.map',
+    'routes-muladd-exact-dropped': (TARGET_OPS, 'pure (Float.fmaExact a b c) :: others.map', 'others.map',
                                     ['routesOfF80MulAdd']),
     'routes-mul-exact-dropped': (ROUTES, '[pure (Float.mulRt b a), pure (Float.mul a b)]',
                                  '[pure (Float.mulRt b a)]', ['routesOfMul']),
