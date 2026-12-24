@@ -2477,6 +2477,22 @@
         {
           "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
           "anchor": "theorem next_early"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
+          "anchor": "theorem timeout_not_set"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
+          "anchor": "theorem every_wait_ends"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/TimedRuns016.lean",
+          "anchor": "theorem spurious_run"
         }
       ],
       "mutants": [
@@ -2665,6 +2681,26 @@
         },
         {
           "name": "event-reset-stores-set",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-only-past-deadline",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-returns-ok",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-wait-sets",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-timeout-client-goes-on",
           "path": "tests/roadmap/event-reuse/mutations.py",
           "category": "invariant-transfer"
         }
