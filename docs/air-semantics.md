@@ -486,7 +486,7 @@ is the scheduler's part, outside the function's meaning.
   because the native op has another meaning (padding bits that a backend compares or does not mask,
   `.Max` and `.Min` of a packed struct on a self-hosted backend); the op is then stuck. AIR has no
   fence: Zig removed `@fence` in 0.14.
-* **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
+* **Program.** `runConc p names conc` (`Air2Lean/SemTree.lean`) is the least fixpoint for the
   functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
   `Zig.callMC` calls it. Such a callee stays in `table`, with `f_sound` if it has calls of its own, since
   the oracle `genC` answers by `gen` and not by `callGen`.
