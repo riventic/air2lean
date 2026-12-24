@@ -3,8 +3,8 @@
 #   check.sh   cond_timeout.zig translates under `--io-model translated` to the retained Gen.lean, std's
 #              condition is a `CondTimedImpl` for every `Io` (Spec.lean), the client is proved from the
 #              contract (Client.lean) and the runs are kernel-computed (Runs.lean). Two claims beyond the
-#              contract fail (Neg.lean), and so does each mutant of the wait, in the proof and in a run
-#              (mutations.py). The default mode rejects the wait.
+#              contract fail (Neg.lean). Each mutant of the wait breaks the proof, and a run then has
+#              another outcome (mutations.py). The default mode rejects the wait.
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
 #              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
 #              cond-timeout` makes the exports).

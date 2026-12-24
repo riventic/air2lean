@@ -449,6 +449,8 @@ def ioCondCancel (F : IoFutexImpl Tgt) (hFc : F.CancelWord) : CondCancelImpl Tgt
     (fun _ _ h => F.env_agreesAt h.left) (fun _ _ h => F.cancelEnv_wait h.right)
     fun _ _ h => h.left
 
+-- so that a wait without one of these calls fails at the call's name (mutations.py)
+seal Io_Condition_deregister Io_Mutex_lockUncancelable in
 /-- `Io.Condition.waitTimeout`'s code in this program, over the futex slots of its `Io` values. -/
 def ioCondTimedCode (F : IoFutexImpl Tgt) :
     IoCondTimedCode Tgt (IoFutexSlots.ops slots) fun to v => (tslot v).wait to where

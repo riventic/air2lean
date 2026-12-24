@@ -34,7 +34,8 @@ waiter needs it. So the caller looks at its predicate after each outcome.
   `tick_clock`, `tick_safe`).
 - `Neg.lean`: a client that takes `error.Timeout` as "nobody signaled" has no proof, nor has one that
   ignores `error.Timeout`. `assume_run` is a run in which the first one fails.
-- `mutations.py`: four changes of the wait. Each one breaks the proof of the contract and a run.
+- `mutations.py`: four changes of the wait. Each one breaks the proof of the contract, and the kernel
+  proves that a run then has another outcome.
 
 ## Limits
 
