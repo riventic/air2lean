@@ -93,12 +93,46 @@ class Relation(unittest.TestCase):
         errors = self.check(relation)
         self.assertTrue(any('never relabeled' in e and 'wasm32-freestanding' in e for e in errors), errors)
 
-    def test_every_contract_kernel_is_claimed_on_every_target(self):
+    def test_every_kernel_is_claimed_on_every_target(self):
         claimed = {(c['kernel'], c['target']) for c in self.relation['claims']}
-        for kernel in ('des_time_add32', 'des_time_add64', 'des_event_before', 'usize_bits',
-                       'pw_byte_count', 'pw_succ'):
-            for target in self.relation['targets']:
-                self.assertIn((kernel, target), claimed)
+        self.assertEqual(claimed, {(k, t) for k in self.relation['kernels'] for t in self.relation['targets']})
+
+    def test_no_claim_is_relabeled_to_another_target(self):
+        """Every claim's theorem is refused as a claim about each of the other three targets."""
+        relation = copy.deepcopy(self.relation)
+        for claim in self.relation['claims']:
+            for target in set(relation['targets']) - {claim['target']}:
+                relation['claims'] = [{**claim, 'target': target}]
+                errors = wc.check_claims(relation)
+                self.assertTrue(errors and 'never relabeled' in errors[0], (claim, target, errors))
+
+    def test_fma_records_are_the_words_of_the_targets_rule(self):
+        """The declared `f32_fma` cases return what `FmaRule.eval_witnesses` proves of the rule
+        that `FloatProofs.profile` gives the target: the fused instruction on aarch64, this version's
+        `fmaf` elsewhere."""
+        cases = [[int(v, 0) for v in row] for row in self.relation['kernels']['f32_fma']['cases']]
+        self.assertEqual(cases, [[0x3f800001, 0x3f7fffff, 0x28000001], [0x1a000001, 0x19fffffe, 0x00400001]])
+        fused, routine, routine017 = [0x3f800001, 0x400001], [0x3f800000, 0x400002], [0x3f800001, 0x400002]
+        for version, targets in self.relation['matrix'].items():
+            for target in targets:
+                words = json.loads((self.records / version / f'{target}.json').read_text())['results']['f32_fma'][:2]
+                rule = fused if target == 'aarch64-macos' else routine017 if version == '0.17.1' else routine
+                self.assertEqual(words, rule, (version, target))
+
+    def test_ulp_bound_is_per_native_target(self):
+        """aarch64's fused result may be a neighbour of wasm32's; x86_64 runs the same routine."""
+        self.assertEqual(self.check(), [])
+        self.edit('0.17.1', 'x86_64-linux', lambda d: d['results']['f32_fma'].__setitem__(1, 0x400001))
+        errors = self.check()
+        self.assertTrue(errors and all('x86_64-linux/' in e and '1 ulp > 0' in e for e in errors), errors)
+        relation = copy.deepcopy(self.relation)
+        del relation['kernels']['f32_fma']['ulp']['x86_64-linux']
+        self.assertTrue(any('needs a float format and an ulp bound' in e for e in self.check(relation)))
+
+    def test_declared_case_has_one_word_per_parameter(self):
+        relation = copy.deepcopy(self.relation)
+        relation['kernels']['f32_fma']['cases'][0].pop()
+        self.assertTrue(any('one word per parameter' in e for e in self.check(relation)))
 
     def test_unclassified_export_fails(self):
         relation = copy.deepcopy(self.relation)

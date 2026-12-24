@@ -38,7 +38,8 @@ echo "alloc-arena mutant: rejected (arena_three: two allocations overlap)"
 # meets the ownership contract of `free_all`, but not the retained capacity
 # (`reset_retain_capacity_spec`): ArenaSpec/Loop66C0.lean's walk of the first list must fail.
 retain=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-retain.XXXXXX")
-trap 'rm -rf "$work" "$retain"' EXIT
+invariant=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-invariant.XXXXXX")
+trap 'rm -rf "$work" "$retain" "$invariant"' EXIT
 mkdir -p "$retain/AllocArena" "$retain/ArenaSpec"
 python3 - "$here/AllocArena/ArenaLinux.lean" "$retain/AllocArena/ArenaLinux.lean" <<'EOF'
 import re, sys
@@ -52,8 +53,7 @@ assert len(hits) == 1, "expected exactly one header-size test in reset's loop66"
 m = hits[0]
 open(dst, "w").write(text[:m.start()] + "pure true" + text[m.end():])
 EOF
-cp "$here/AllocArena/Core.lean" "$here/AllocArena/Reset.lean" "$here/AllocArena/Code.lean" \
-  "$retain/AllocArena/"
+cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$retain/AllocArena/"
 cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/Loop66C0.lean" "$retain/ArenaSpec/"
 # (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
 # list's share)
@@ -62,3 +62,35 @@ python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.
   --expect "= true → 24 = 24 + "
 echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66C0 fails for it)"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "$name"
+
+# Wrong generated invariants (AllocArena/Inv.lean: the generator is untrusted, the proofs over its
+# definitions decide). The statements over each must fail:
+#   arena-inv-sizes-odd       a node's size may be odd (its lowest bit is the `resizing` flag): `retain_capacity`
+#                             keeps a capacity rounded down to even, not the whole one (AllocArena.Code);
+#   arena-inv-node-align      a node is aligned to 4 only: the child gets it back with alignment 8 (loop78);
+#   arena-inv-words-swapped   the node's index word is taken for its size (loop78);
+#   arena-inv-lists-swapped   the list heads are exchanged: `free` compares with the free list's head.
+invariant_mutant() {  # invariant_mutant NAME BEFORE AFTER MODULE
+  local file=${4//.//}.lean
+  mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpec"
+  python3 - "$here/AllocArena/Inv.lean" "$invariant/$1/AllocArena/Inv.lean" "$2" "$3" <<'EOF'
+import sys
+src, dst, before, after = sys.argv[1:]
+text = open(src).read()
+assert text.count(before) == 1, f"the mutated text is not once in Inv.lean: {before}"
+open(dst, "w").write(text.replace(before, after))
+EOF
+  cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
+    "$invariant/$1/AllocArena/"
+  cp "$here/$file" "$invariant/$1/$file"
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails "$4"
+  echo "alloc-arena mutant $1: rejected ($4 fails for it)"
+}
+invariant_mutant "arena-inv-sizes-odd" "unit := 2" "unit := 1" AllocArena.Code
+invariant_mutant "arena-inv-node-align" "lg := 3" "lg := 2" ArenaSpec.Retain
+invariant_mutant "arena-inv-words-swapped" "wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i" \
+  "wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)" ArenaSpec.Retain
+invariant_mutant "arena-inv-lists-swapped" "aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f" \
+  "aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f" ArenaSpec.Entries
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-inv-sizes-odd \
+  arena-inv-node-align arena-inv-words-swapped arena-inv-lists-swapped

@@ -87,6 +87,10 @@ the hardware formats keep correctly-rounded multiplication. -/
 def Float.mulRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then h ▸ mulF128 (h ▸ a) (h ▸ b) else Float.mul a b
 
+/-- Every format but `f128` multiplies with one IEEE rounding. -/
+theorem Float.mulRt_eq_mul {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.mulRt a b = Float.mul a b := dite_eq_right h
+
 /-- `__fmodx` returns the original bits when the signless representations compare smaller.
 For canonical inputs its remaining integer remainder algorithm agrees with `Float.rem`. -/
 def Float.remRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
@@ -396,7 +400,7 @@ value (its TODO: no double-rounding fix), so the result can differ from one roun
 `fixed017` (0.17.1): when the `f64` sum is inexact and lies exactly on an `f32` midpoint (its low
 29 bits are `0x10000000`), it is first moved one `f64` ulp towards the exact sum, so the final
 rounding to `f32` is the correct one. -/
-private def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
+def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
   let xy := Float.mul (Float.conv .f64 x) (Float.conv .f64 y)
   let z64 := Float.conv .f64 z
   let xyz := Float.add xy z64
@@ -552,6 +556,10 @@ def Float.divRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then
     h ▸ (divtf3Subnormal (h ▸ a) (h ▸ b)).getD (Float.div (h ▸ a) (h ▸ b))
   else Float.div a b
+
+/-- Every format but `f128` divides with one IEEE rounding. -/
+theorem Float.divRt016_eq_div {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.divRt016 a b = Float.div a b := dite_eq_right h
 
 /-- `@divTrunc` in `compiler-rt` mode on Zig 0.16.0. -/
 def Float.divTruncRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=

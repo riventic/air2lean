@@ -58,7 +58,7 @@ case "${1:---check}" in
         docker run --rm --platform linux/amd64 -v "$wasm_dir:/w:ro" alpine:3 "/w/$(basename "$1")" 2>&1
       fi
     }
-    for s in "$src" "$case_dir/names.zig" "$case_dir/c_ints.zig"; do
+    for s in "$src" "$case_dir/names.zig" "$case_dir/c_ints.zig" "$case_dir/handles.zig"; do
       "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe "$s"
       # Compiled for wasm32-freestanding: pointer_width.zig's comptime layout asserts are
       # evaluated for that target's ABI.
@@ -236,6 +236,17 @@ for source in names:Names c_ints:CInts; do
       "$case_dir/PointerWidth/$dir/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
     cp "$case_dir/PointerWidth/$dir/$V/Proofs.lean" "$modules/PointerWidth/$dir/$V/"
   done
+done
+# handles.zig (a `std.Thread` handle in memory) likewise, for the two targets with threads
+# (wasm32-freestanding has an empty handle: rejected, test_cli.py).
+for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
+  V="V${v//./_}"
+  for pair in Wasi:wasm32-wasi X64:x86_64-linux; do
+    translate "$case_dir/air/$v/handles/${pair#*:}" "PointerWidth.Handles.$V.${pair%%:*}" handles.
+  done
+  [ "$V" = V0_17_1 ] || python3 -B scripts/fixtures.py instance \
+    "$case_dir/PointerWidth/Handles/V0_17_1/Proofs.lean" --subst "V0_17_1=$V"
+  cp "$case_dir/PointerWidth/Handles/$V/Proofs.lean" "$modules/PointerWidth/Handles/$V/"
 done
 # layouts.zig (`extern` structs and unions with natural, under- and over-aligned, zero-sized and
 # nested fields) per exported Zig version and target: each translation passes the C layout rule and

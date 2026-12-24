@@ -13,6 +13,7 @@ pub fn main() !void {
     p("threadsAdd: {d}\n", .{try c.threadsAdd(3)});
     p("heapWord: {d}\n", .{try c.heapWord(std.heap.page_allocator, 0x0A0B_0C0D)});
     p("unorderedWidths: {d}\n", .{c.unorderedWidths(0x0102_0304_0506_0708)});
+    p("paddedCells: {d}\n", .{c.paddedCells(0x1122_3FAB)});
     p("unorderedSigned: {d}\n", .{c.unorderedSigned(0xFE, 2, 3, 0xFD)});
     p("unorderedBool: {}\n", .{c.unorderedBool(true)});
     p("unorderedEnum: {d}\n", .{c.unorderedEnum(.on)});

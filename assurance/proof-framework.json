@@ -14,6 +14,12 @@
       "approved": "coordinator 2026-12-20 (lists-open-cases option B, PR #1259)"
     },
     {
+      "name": "BumpLayout",
+      "module": "ZigLean.Sep.Inv.BumpList",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1381): a data record (the shape of an allocator's nodes: offsets, pointers, shares and header assertions); names no program and states no triple"
+    },
+    {
       "name": "CAllocSpec",
       "module": "ZigLean.Sep.Iface.Dispatch",
       "status": "target",
@@ -329,6 +335,12 @@
       "module": "ZigLean.Sep.Sync.Mutex",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "NodeLayout",
+      "module": "ZigLean.Sep.Inv.NodeBump",
+      "status": "target",
+      "approved": "Coordinator, 2026-12-24 (#1381): a data record (the shape of an allocator's nodes: offsets, pointers, shares and header assertions); names no program and states no triple"
     },
     {
       "name": "Of",

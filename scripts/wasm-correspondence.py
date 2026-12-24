@@ -9,13 +9,16 @@ its report, which wasm32-wasi writes to stderr, is not part of it). The relation
 
   exact            the native and the wasm32 observation are equal, word or trap;
   tolerated        floats: both NaN of the format (sign and payload may differ), or at most
-                   `ulp` units in the last place apart (0: bit-equal); a trap pairs with a trap;
+                   `ulp` units in the last place apart (0: bit-equal; one number, or one per
+                   native target); a trap pairs with a trap;
   target-specific  the targets are not compared with each other: each target's observation
                    equals `expect` evaluated with that target's `bits` (pointer width), the
                    per-profile model of the effect.
 
 `record` builds and runs one target and writes its observations, bound to the Zig version, the
-source bytes and the generated cases (the compiler hash is kept as provenance). A target whose
+source bytes and the generated cases (the compiler hash is kept as provenance). A native library is
+built for the baseline CPU, the one exports.json translates for: the host's own features change what
+a kernel does (`@mulAdd` is an instruction on an x86_64 with FMA, a routine on baseline x86_64). A target whose
 relation entry pins a `runtime` (wasm32-wasi: the Node release whose WASI preview1 runs it) is
 observed under exactly that runtime, or not at all. `check` relates every native record of a
 version to each of its wasm32 records, and fails
@@ -134,9 +137,15 @@ def validate(relation: dict, root: Path = ROOT) -> list[str]:
             errors.append(f'{name}: domains must name entries of `domains`')
         elif name in found and len(domains) != found[name]:
             errors.append(f'{name}: {len(domains)} domains for {found[name]} parameters')
-        if cls == 'tolerated' and (entry.get('format') not in FORMATS or type(entry.get('ulp')) is not int
-                                   or entry['ulp'] < 0):
-            errors.append(f'{name}: a tolerated class needs a float format and an ulp bound >= 0')
+        elif any(not isinstance(row, list) or len(row) != len(domains) for row in entry.get('cases', [])):
+            errors.append(f'{name}: each of `cases` needs one word per parameter')
+        if cls == 'tolerated':
+            ulp = entry.get('ulp')
+            natives = {t for t in relation['targets'] if not is_wasm(t)}
+            bounds = list(ulp.values()) if isinstance(ulp, dict) and set(ulp) == natives else [ulp]
+            if entry.get('format') not in FORMATS or any(type(b) is not int or b < 0 for b in bounds):
+                errors.append(f'{name}: a tolerated class needs a float format and an ulp bound >= 0 '
+                              '(one, or one for each native target)')
         if 'illegal' in entry:
             try:
                 evaluate(entry['illegal'], expect_env([0] * len(domains or []), 0))
@@ -180,14 +189,15 @@ def splitmix(seed: int):
 
 
 def cases(relation: dict) -> dict[str, list[list[int]]]:
-    """Per kernel: the product of its domains' edge values (capped), then seeded random draws."""
+    """Per kernel: its declared cases, the product of its domains' edge values (capped), then
+    seeded random draws."""
     out = {}
     for name, entry in sorted(relation['kernels'].items()):
         domains = [relation['domains'][d] for d in entry['domains']]
         rows: list[list[int]] = [[]]
         for domain in domains:
             rows = [r + [int(v, 0)] for r in rows for v in domain['edges']]
-        rows = rows[:entry.get('edge_cap', 400)]
+        rows = [[int(v, 0) for v in row] for row in entry.get('cases', [])] + rows[:entry.get('edge_cap', 400)]
         rng = splitmix(int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], 'little'))
         for _ in range(entry.get('random', 64) if domains else 0):
             row = []
@@ -235,8 +245,12 @@ def build(zig: str, relation: dict, target: str, out: Path) -> Path:
         command = [zig, 'build-exe', *common, '-target', target, '-fno-entry', '-rdynamic', *modules]
     else:
         binary = out / ('libkernels.dylib' if target.endswith('macos') else 'libkernels.so')
-        # macOS dylibs must link libSystem; the Linux library links no libc.
-        command = [zig, 'build-lib', '-dynamic', *common, *(['-lc'] if target.endswith('macos') else []), *modules]
+        # macOS dylibs must link libSystem; the Linux library links no libc and binds its own
+        # compiler_rt: 0.14.1 exports those symbols, and the process that loads the library (Python)
+        # would replace `fmaf` and `sin` by its glibc's.
+        command = [zig, 'build-lib', '-dynamic', '-mcpu=baseline', *common,
+                   *(['-lc'] if target.endswith('macos') else ['-Bsymbolic']),
+                   *os.environ.get('AIR2LEAN_ROSETTA_LINK_FLAGS', '').split(), *modules]
     subprocess.run([*command, f'-femit-bin={binary}'], check=True, cwd=out)
     return binary
 
@@ -350,6 +364,11 @@ def illegal(entry: dict, args: list[int], zig: int) -> bool:
     """The case is illegal behaviour that the version's safe mode does not check (the model's
     `.illegal`): any observation is allowed, and the pair is not compared."""
     return 'illegal' in entry and bool(evaluate(entry['illegal'], expect_env(args, 0, zig)))
+
+
+def for_native(entry: dict, target: str) -> dict:
+    """The entry with the ulp bound of the native `target` (0 for a wasm32 target against itself)."""
+    return {**entry, 'ulp': entry['ulp'].get(target, 0)} if isinstance(entry.get('ulp'), dict) else entry
 
 
 def relate(entry: dict, args: list[int], native, wasm, bits: dict, zig: int = 17) -> str | None:
@@ -498,7 +517,7 @@ def check(relation: dict, root: Path = ROOT, records: Path = RECORDS) -> tuple[l
                     'wasm32': relation['targets'][wasm]['pointer_bits']}
             counts = {cls: 0 for cls in (*CLASSES, 'illegal')}
             for name, rows in calls.items():
-                entry = relation['kernels'][name]
+                entry = for_native(relation['kernels'][name], target)
                 for i, args in enumerate(rows):
                     if illegal(entry, args, minor(version)):
                         counts['illegal'] += 1
@@ -529,8 +548,9 @@ def reobservation_errors(relation: dict, committed: dict | None, fresh: dict) ->
     bits = relation['targets'][fresh['target']]['pointer_bits']
     calls = cases(relation)
     for name, rows in calls.items():
+        entry = for_native(relation['kernels'][name], fresh['target'])
         for i, args in enumerate(rows):
-            reason = relate(relation['kernels'][name], args, committed['results'][name][i],
+            reason = relate(entry, args, committed['results'][name][i],
                             fresh['results'][name][i], {'native': bits, 'wasm32': bits}, minor(fresh['zig_version']))
             if reason:
                 errors.append(f'{name}{tuple(args)}: {reason}')

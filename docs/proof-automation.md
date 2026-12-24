@@ -114,6 +114,10 @@ calls with 20 to 30 facts.
   pointer order `ptrLe`/`ptrLt`, and the memory fact `MemFacts.regions_apart` (two separately
   owned regions lie at disjoint address ranges; `@[fsym_facts]`: `fsym` adds it for a pair of
   regions when it needs more facts, `MemFacts.pre` puts it in the context by hand).
+* `ZigLean/Sep/Mem/Items.lean`: the items of a region that a loop fills in any order, field by field
+  (a local `undefined` array): `HasItem T bs i` and `itemAt T bs i`, the load of an item that is
+  there and the store of one field (`regionLoadItemOf`, `regionStoreFieldOf`). The loop's invariant
+  speaks of `HasItem`/`itemAt` only; `free_room_region` (`Core/Room.lean`) frees the array.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -590,7 +594,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   which uses `MemAuth.dropCur` and does not refund stack space.
 * **The caller's updates** `fsym [u]` with `u : ∀ …, EUpd P₀ Q₀` (a module's step of its
   invariant that the planner cannot take: a ghost update, junk that grows, a pool push; the arena's
-  `free_last_upd`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
+  `bumps_free_last`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
   `u`'s hypotheses are side goals, and `EUpd (Q₀ ⋆ R) (Q v)` closes the return (`tryUpd`; an
   update that closes it is preferred, else the first that applies with its arithmetic goals
   left in caller order).
@@ -602,9 +606,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `trace.fsym.prof` reports attempts per return, the number of candidates and how many attempts
   failed to apply. An update leaving side goals counts only as an attempt.
 
-  The plan of `P₀` views the state's atoms as the atom it did not find, as a step's plan
-  does (§Views; `closePre`: the `apts` an atomic op left as the `wpts` an invariant names), not
-  as what other plans of the return missed (ledger #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
+  Each half's plan (`P₀` out of the state, `Q v` out of `Q₀` and the frame) views the state's atoms
+  as the atom it did not find, as a step's plan does (§Views; `closeViewed`: the `apts` an atomic op
+  left as the `wpts` an invariant names), not as what other plans of the return missed (ledger
+  #update-plan-views). A variable of `u` of a structure type that no local has (the bundle `v : FV` of the
   arena's variables) is expanded into its fields (`etaStructArgs`), so `v.N` unifies with the
   state's pointer, and its projections are reduced in `P₀`, in the side goals and in `Q₀`
   (`reduceCtorProjs`: an update whose postcondition names `v.A'` meets the return's). An unknown
@@ -833,6 +838,10 @@ backend):
   closed premises (a spawn of one target or another; regressions `SepAuto.WP`
   `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
   library's.
+* **Order of views.** A step whose rules miss atoms views the state's atoms as those atoms: first as
+  the ones that name a value (a typed cell), then as raw bytes (`regionIn`, `bytesAt`), whichever rule
+  asked first. So a new rule over regions does not change how a typed cell is walked (regression
+  `SepAuto.ByteViews` `width_payload_bytes`).
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a

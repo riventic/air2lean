@@ -116,7 +116,7 @@ instance : Zig.Packed N 12 where
 instance : Zig.Enc N where
   size := 2
   align := 2
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 2 bs⟩
 
 inductive UTag where
