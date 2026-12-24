@@ -26,6 +26,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import copy
 import functools
+import itertools
 import json
 import os
 from pathlib import Path
@@ -603,12 +604,14 @@ def cmd_sweep(args):
         files = [_dump(doc) for doc in docs]
         return tag, what, files, evaluate(binary, files)
 
+    cases = type_sweep(load_corpus(args.zig_version), args.per_tag)
     with ThreadPoolExecutor(min(8, os.cpu_count() or 1)) as pool:
-        for tag, what, files, (kind, observed) in pool.map(one, type_sweep(load_corpus(args.zig_version), args.per_tag)):
-            outcomes[kind or f"ok:{observed.get('emit')}"] += 1
-            if kind:
-                print(f"{what}: {kind}", flush=True)
-                failures.setdefault((tag, kind), (files, what))
+        while batch := list(itertools.islice(cases, 256)):  # `map` would hold every case at once
+            for tag, what, files, (kind, observed) in pool.map(one, batch):
+                outcomes[kind or f"ok:{observed.get('emit')}"] += 1
+                if kind:
+                    print(f"{what}: {kind}", flush=True)
+                    failures.setdefault((tag, kind), (files, what))
     if args.save:  # one case of each tag and failure kind
         for (tag, kind), (files, what) in failures.items():
             save_regression(Path(args.save), f"sweep-{tag}", kind, shrink_case(binary, files, kind),

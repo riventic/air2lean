@@ -359,8 +359,6 @@ def Op.hasResult (op : Op) : Bool :=
   match op with
   | .store .. | .setUnionTag .. | .atomicStore .. | .vectorStoreElem .. | .memset .. | .memcpy ..
   | .loop .. | .loopSwitchBr .. => false
-  -- Outputs through pointers only: each is a store.
-  | .asm _ _ _ outputs _ => outputs.isEmpty || outputs.any (·.ref.isNone)
   | _ => op.emitRoute matches .structured | .straightLine
 
 /-- The op table's name of a constructor (`air2lean --print-op-table`): the Lean constructor

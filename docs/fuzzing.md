@@ -65,12 +65,20 @@ failure classes, each now rejected by the checker before emission:
 | Shrunk reproducers | Original failure | Fix |
 |---|---|---|
 | `seed-582`, `seed-644`, `seed-8382` | emitter placeholder `unbound inst` | operands may not name a debug instruction (`dbg_stmt`, `dbg_var_*`, `dbg_arg_inline`, `dbg_empty_stmt`); it binds no value |
-| `seed-0.16.0-314` | emitter placeholder `unbound inst` | the general rule: operands may not name an instruction without a result (`Op.hasResult`: a store, `memset`, `memcpy`, a jump, an exit, a loop, an asm whose outputs are all stores, debug information). No reference in the committed exports of the four versions names one |
+| `seed-0.16.0-314` | emitter placeholder `unbound inst` | the general rule: operands may not name an instruction without a result (`Op.hasResult`: a store, `memset`, `memcpy`, a jump, an exit, a loop, debug information). No reference in the committed exports of the four versions names one |
 | `seed-6199`, `seed-8734` | `Option.get!` PANIC, exit 0 | `ptr_add`/`ptr_sub` with a non-pointer result type |
+| `seed-0.15.2-103211` | emitter placeholder `unbound inst` | `ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` of anything but a pointer to a slice |
 | `seed-6547` | placeholder `items of a pointer without a length` | `array_to_slice` of a pointer whose pointee is not an array or vector |
 
 The value of a `void` block also had no name in the emitter. Here the input is valid AIR, so the fix is
 in the emitter (the value is `()`), and the in-file seed `builtin:void` keeps it.
+
+`air_fuzz.py sweep BINARY --zig-version V [--per-tag N]` is the directed counterpart: every tag of V's
+committed AIR (its first N instructions), with one wrong type at a time. Each operand becomes a new
+parameter, and an earlier instruction, of every kind of type in the file, and the result gets every
+such type. The random mutations rarely make such a pair for a rare tag: 40000 seeds found one case
+of the slice-field rule above, the sweep finds it with N = 1 in about 15 seconds. `check.sh --air`
+runs it first when it has a version.
 
 Emission and diagnostics may disagree only where diagnostics mode has its own documented
 input limits (`INPUT_LIMIT`, such as 1024-character function names). Emission mode has
@@ -352,8 +360,8 @@ python3 scripts/build-guard.py --cwd "$PWD" --report R.json --log R.log --rss-mi
 
 `--light` runs `test_fuzz.py`, which uses synthetic oracles to check generator
 determinism, oracle classification, shrinker 1-minimality and the reference semantics, and
-generates 300 typed programs. `--air` replays the committed regressions and then fuzzes the given
-number of seeds (default 200). `--heavy` runs each seed in stages: native `zig test` of the
+generates 300 typed programs. `--air` replays the committed regressions, runs the type sweep of the given
+version and then fuzzes the given number of seeds (default 200). `--heavy` runs each seed in stages: native `zig test` of the
 rendered program (Zig against the reference evaluator), `scripts/translate.sh` (AIR export,
 translation and Lean elaboration), then `#guard` checks of the translated `entry` against
 the same reference values (`zig_gen.py lean-checks`). The first failing stage is shrunk
@@ -373,7 +381,7 @@ so a fix has to update the record and a fixed bug cannot come back unnoticed.
 CI runs `--light` (all profiles) on every job, `--air` with 1000 seeds of the mixed corpus and 1000 of
 the default version's seed set (`scripts/compat.py default`) against the built translator, and `--heavy`
 over seeds 0-2 of the `core`, `wide`, `ext`, `lang` and `conc` profiles in the full 0.16.0 job, which also
-runs `--control` and `--regressions`; the 0.17.1 `lean` job runs both too, with `mem` seeds 0-2. Larger ranges are a manual job (`--campaign`).
+runs `--control` and `--regressions`; the 0.17.1 `lean` job runs both too, with `mem` seeds 0-2 and 287. Larger ranges are a manual job (`--campaign`).
 
 Every run is bounded:
 
@@ -538,6 +546,7 @@ ranges of the older versions are short.
 | 0.17.1 | conc 0-9; 24 | c15273aa4; 47000537f | 11 | |
 | 0.17.1 | conc 25-124 | 4ffe64412 | 100 | |
 | 0.17.1 | mem 0-99 | 4ffe64412 | 99 | LB 75 |
+| 0.17.1 | mem 0-59, 100-159 | 8ed32969f | 120 | |
 | 0.16.0 | conc 0-2 | c15273aa4 | 3 | |
 | 0.15.2 | conc 0-4 | 47000537f | 5 | |
 | 0.14.1 | conc 0-5 | c15273aa4 | 0 | threadlocal 0-4; assembly 5 |
@@ -556,7 +565,8 @@ lines within 80 probes and 300 s, still with a relaxed load followed by a relaxe
 ## Limits
 
 The JSON oracle detects crashes, placeholders and inconsistent diagnostics. It does not
-decide whether an accepted mutated input is semantically correct. The corpus is a
+decide whether an accepted mutated input is semantically correct, and an accepted input with an
+operand of a wrong type can be Lean text that does not elaborate. The corpus is a
 committed snapshot, so changing goldens changes what a seed generates. Reproduce a run with
 the same commit. The Zig generator covers a
 deliberately small subset: the `core` and `wide` profiles are free of illegal behaviour, and `ext`
@@ -564,6 +574,6 @@ generates only illegal behaviour that a native safety check reports (see its exc
 `lang` adds the families of its table. `conc` generates threads, but only programs whose result does
 not depend on the schedule, and it samples schedules; programs with a schedule-dependent outcome
 belong to `scripts/diff.sh` (`tests/diff/ScheduleSearch.lean`). No profile does IO beyond `std.Io`'s
-locks and events. Two `lang` constructs are rejected by the translator on some seeds, fail closed (run tables below): a tuple
-whose storage is in memory, and relaxed atomics in load-buffering shape (premise ORD-02). A
+locks and events. The translator rejects relaxed atomics in load-buffering shape (premise ORD-02) on some seeds, fail
+closed (run tables above). A
 native-stage failure can be a generator or evaluator bug rather than a translator bug.
