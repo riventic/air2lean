@@ -214,6 +214,7 @@
     "ZigLean.Float.Between": ["MTH-01"],
     "ZigLean.Float.Enclosure": ["MTH-01"],
     "ZigLean.Float.Libm": ["MTH-02"],
+    "ZigLean.Float.LibmCall": ["MTH-02"],
     "ZigLean.Float.LibmContract": ["MTH-01"],
     "ZigLean.Float.PlatformLibm": ["MTH-08"],
     "ZigLean.Float.CompilerRt": ["MTH-03"],

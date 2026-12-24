@@ -256,3 +256,10 @@ globs = ["StoreBuffer.+"]
 name = "CPtrArith"
 srcDir = "c-ptr-arith"
 globs = ["CPtrArith.+"]
+
+# C13: `Sched.progress` without each of its conditions, the futex wait that returns without a wake,
+# and the load that never sees a store (fair-progress/check.sh). No translation: programs of the model.
+[[lean_lib]]
+name = "FairProgress"
+srcDir = "fair-progress"
+globs = ["FairProgress.+"]

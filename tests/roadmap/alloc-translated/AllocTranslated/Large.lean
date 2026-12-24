@@ -35,8 +35,8 @@ aarch64-macos, `expected.txt`), from the program's start memory with the main th
 reserve of the compared runs. -/
 def lineOf (os : String) (P : Zig.AllocPolicy := {}) : Option String :=
   match os with
-  | "linux" => some (line PageLinux.dispatch ((PageLinux.mem0 .fresh).withStack stackBytes) PageLinux.page_sum P)
-  | "macos" => some (line PageMacos.dispatch ((PageMacos.mem0 .fresh).withStack stackBytes) PageMacos.page_sum P)
+  | "linux" => some (line PageLinux.dispatch ((PageLinux.mem0 .fresh #[]).withStack stackBytes) PageLinux.page_sum P)
+  | "macos" => some (line PageMacos.dispatch ((PageMacos.mem0 .fresh #[]).withStack stackBytes) PageMacos.page_sum P)
   | _ => none
 
 end AllocTranslated.Large

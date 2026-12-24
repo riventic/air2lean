@@ -1,6 +1,7 @@
 import ZigLean.Sep.Fsym.AutoRules
 import ZigLean.Sep.Core.Loop
 import ZigLean.Mem.Repr
+import ZigLean.Float.LibmCall
 
 /-!
 # The thread backend of `fsym` (`docs/proof-automation.md` §Threads)
@@ -157,14 +158,24 @@ theorem free_of_region {p : Ptr} {A S S' a : Nat} {K K' : BlockKind} {bs : Array
     ThreadLocal P (Zig.free p) :=
   free_of (fun r hr => (hx r hr).imp fun _ => sep_mono_left fun _ h => ⟨h.1.2.2, h.2⟩) he hpb hS h0
 
-/-- **`@returnAddress()`** is local: it reads the oracle's words, not the record or a byte. -/
-theorem returnAddress : ThreadLocal P Zig.returnAddress :=
+/-- **A value that a word of the oracle picks** is local: it reads the oracle's words, not the record
+or a byte. -/
+theorem arbitraryWord_map (f : BitVec 64 → α) :
+    ThreadLocal P (do Pure.pure (f (← Zig.arbitraryWord))) :=
   intro fun m _ _ _ _ _ _ => ⟨rfl, fun _ m₀ e => by
-    have hr : Zig.returnAddress.run m.noFp = Pure.pure (m.noFp.arbitrary.getD m.noFp.arbitraryNext 0,
-        { m.noFp with arbitraryNext := m.noFp.arbitraryNext + 1 }) := rfl
+    have hr : (do Pure.pure (f (← Zig.arbitraryWord)) : MemM α).run m.noFp =
+        Pure.pure (f (m.noFp.arbitrary.getD m.noFp.arbitraryNext 0),
+          { m.noFp with arbitraryNext := m.noFp.arbitraryNext + 1 }) := rfl
     rw [hr] at e
     obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
     exact ⟨.of_same fun _ h => h, fun _ _ _ h => h⟩⟩
+
+/-- **`@returnAddress()`** is local. -/
+theorem returnAddress : ThreadLocal P Zig.returnAddress := arbitraryWord_map id
+
+/-- **A transcendental call** is local. -/
+theorem libmCall {impl : LibmImpl} {op : LibmOp} {fmt : FloatFmt} {x : Float fmt} :
+    ThreadLocal P (Float.libmCall impl op x) := arbitraryWord_map _
 
 /-- **`@ptrFromInt`'s check** is local: it reads no memory. -/
 theorem checkAddr (al : Nat) (nonNull : Bool) (n : Nat) : ThreadLocal P (Zig.checkAddr al nonNull n) := by
@@ -327,7 +338,7 @@ end OwnsPtr
 attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.store_lawful
   ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
-  ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress
+  ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress ThreadLocal.libmCall
   ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw
   ThreadLocal.liftR ThreadLocal.checkAddr
   ThreadLocal.ptrFromAddr ThreadLocal.optPtrFromAddr OwnsPtr.pts_in OwnsPtr.bytesAt_in
