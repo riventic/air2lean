@@ -113,6 +113,7 @@ theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some n
     unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
     simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
       StateT.run_get, StateT.run_pure, Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    trace_state
     rfl⟩
 
 /-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
