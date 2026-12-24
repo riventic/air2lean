@@ -319,9 +319,8 @@ schedule. The other clients still take the hand `Io` as the type of the `Io` val
 (engine-ledger row `io-open-interface`).
 
 In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
-of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
-`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS
-`pthread_t`), and once its futex slots prove `IoFutexImpl` the hand
+of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the futex
+slots of `Io.Threaded` translate for Linux and macOS, and once they prove `IoFutexImpl` the hand
 instance, the rows and STD-05 are deleted (engine ledger row `s6-futex-hand-rows`, steps E2 and
 E3).
 

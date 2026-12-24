@@ -25,6 +25,22 @@
       "cwd": "repo"
     },
     {
+      "out": "air-c-linux/{version}",
+      "source": "c_handles.zig",
+      "filter": "c_handles.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-gnu", "-mcpu=baseline", "-lc"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-c-macos/{version}",
+      "source": "c_handles.zig",
+      "filter": "c_handles.",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-lc"],
+      "cwd": "repo"
+    },
+    {
       "out": "air-fields/{version}",
       "source": "handle_fields.zig",
       "filter": "handle_fields.",
