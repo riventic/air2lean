@@ -8215,10 +8215,16 @@ def closeView (lem : Expr) (args : Array Expr) : TacticM Expr := do
 /-- A wanted typed atom `w = up (pts q a v)` joined from the state's atoms `ats` by a registered
 join (`@[fsym_view]`, `EUpd (X₁ ⋆ X₂) (up (pts q a _))`: an error union from its payload's cell and
 the rest, `errPayload_join`), as `joinView?` joins a struct: the atoms' indices, the joined atom
-(its value from the pieces, not `v`) and the update; `none` if a piece is not in the state. -/
+(its value from the pieces, not `v`) and the update; `none` if a piece is not in the state. Wanted
+bytes at `q` (`rawKeys`; `free`'s whole block) are joined too: the pieces give the type. -/
 def joinLemma? (ats : Array Expr) (w : Expr) : TacticM (Option (Array Nat × Expr × Expr)) := do
-  let some (T, q, al, _) ← ptsArgs? w | return none
-  if T.hasExprMVar || q.hasExprMVar then return none
+  let some (T?, q, al?) ← (do
+      if let some (T, q, al, _) ← ptsArgs? w then
+        return if T.hasExprMVar then none else some (some T, q, some al)
+      unless rawKeys.contains (headKey w) do return none
+      let some q := w.appArg!.consumeMData.getAppArgs[0]? | return none
+      return some (none, q, none)) | return none
+  if q.hasExprMVar then return none
   for n in fsymViewExt.getState (← getEnv) do
     unless ((← getConstInfo n).type.getForallBody.getArg! 0).isAppOfArity sepN 2 do continue
     let s ← saveState
@@ -8227,8 +8233,10 @@ def joinLemma? (ats : Array Expr) (w : Expr) : TacticM (Option (Array Nat × Exp
       let (args, _, concl) ← forallMetaTelescope (← inferType lem)
       let (X, Y) := (concl.appFn!.appArg!, concl.appArg!)
       let some (T', q', al', _) ← ptsArgs? Y | throwError "another join"
-      unless ← withReducibleAndInstances (isDefEq T' T <&&> isDefEq q' q) do throwError "another join"
-      unless al.hasExprMVar || (← isDefEq al' al) do throwError "another alignment"
+      unless ← withReducibleAndInstances (T?.elim (pure true) (isDefEq T' ·) <&&> isDefEq q' q) do
+        throwError "another join"
+      if let some al := al? then
+        unless al.hasExprMVar || (← isDefEq al' al) do throwError "another alignment"
       let mut idx : Array Nat := #[]
       for x in atoms (← instantiateMVars X) do
         let mut found := none
@@ -8328,8 +8336,9 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
     if k == .anonymous || k == `fvar then continue
     -- (an atom of an unknown block names no atoms to view: a one-way view would lose others)
     let some wb ← atomBlock? w | continue
-    -- a wanted struct joined from its pieces' atoms (ledger #79), or by a registered join
-    if k == ptsKey then
+    -- a wanted struct joined from its pieces' atoms (ledger #79), or by a registered join (also for
+    -- the bytes of a value in pieces: the typed value first, viewed as bytes at the retry)
+    if k == ptsKey || rawKeys.contains k then
       let join? ← match ← joinView? st.ats w with
         | some r => pure (some r)
         | none => joinLemma? st.ats w

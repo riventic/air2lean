@@ -28,22 +28,6 @@ namespace Zig
 
 open FAssn
 
-/-- The dictionary `d` reads the value `v` back from the bytes `enc v`; `enc` is the `encode` of the
-dictionary that stored it. The law of one value, where `LawfulEnc` is the law of a type: a
-dictionary that names errors reads back only the errors of its set (`Mem/ReadsBack.lean`). -/
-structure Enc.ReadsBack {α : Type} (enc : α → Array Byte) (d : Enc α) (v : α) : Prop where
-  size_encode : (enc v).size = d.size
-  decode_encode : d.decode (enc v) = pure v
-
-/-- The first bytes of a block over which `enc v` was written decode to `v` (`loadBlock`'s premise;
-`fsym` applies it at this shape). -/
-theorem Enc.ReadsBack.decode_written {α : Type} {enc : α → Array Byte} {d : Enc α} {v : α}
-    {bs : Array Byte} (h : Enc.ReadsBack enc d v) (hk : d.size ≤ bs.size) :
-    d.decode ((writeBytes bs 0 (enc v)).extract 0 d.size) = pure v := by
-  have e := extract_writeBytes bs 0 (enc v) (by rw [h.size_encode]; omega)
-  rw [h.size_encode, Nat.zero_add] at e
-  rw [e]; exact h.decode_encode
-
 section Block
 
 variable {T : Type} [Enc T] {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId}

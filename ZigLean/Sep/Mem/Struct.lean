@@ -1,6 +1,5 @@
 import ZigLean.Sep.Mem.Parts
 import ZigLean.Sep.Mem.Arr
-import ZigLean.Sep.Mem.Local
 import ZigLean.Mem.Tuple
 
 /-!

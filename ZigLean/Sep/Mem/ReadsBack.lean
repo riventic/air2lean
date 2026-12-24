@@ -12,7 +12,7 @@ unions and for tuples with such fields. The two dictionaries are not lawful on t
 (an error is a name, and only the names of the set are stored as valid errors), so `LawfulEnc`
 does not say what the load reads.
 
-`Enc.ReadsBack enc d v` (`Mem/Local.lean`) says it for one value: `d` reads `v` from the bytes
+`Enc.ReadsBack enc d v` (`Mem/Ops.lean`) says it for one value: `d` reads `v` from the bytes
 `enc v` (`enc` is the `encode` of the dictionary that stored it). It is the proposition of `fsym`'s
 pure lemmas (`@[fsym]`, `Fsym/AutoAttr.lean`), one for each kind of storage: a lawful dictionary, an
 error set, an optional error, an error union and an optional from their payload, and a tuple and a
@@ -29,7 +29,7 @@ at the union's arm.
   `Mem/Try.lean` do): the payload is decoded from the whole optional's bytes.
 
 The steps are a store into a stack block and the load from it (`storeBlock_readsBack`,
-`Enc.ReadsBack.decode_written`, `Mem/Local.lean`), the block's bytes as a typed cell, at which the typed rules
+`Enc.ReadsBack.decode_written`), the block's bytes as a typed cell, at which the typed rules
 apply (`pts_fold_readsBack`, `Mem/Struct.lean`), and a store into a typed cell or a field of one
 (`store_readsBack`, `encField_store_readsBack`). The `@[fsym_arith]` lemmas give the size of what
 these dictionaries write, for any value: the extent of the store.

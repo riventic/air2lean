@@ -112,7 +112,6 @@ globs = [
   "ZigLean.Sep.Iface.Dispatch",
   "ZigLean.Sep.Mem.Arr",
   "ZigLean.Sep.Mem.Block",
-  "ZigLean.Sep.Mem.Local",
   "ZigLean.Sep.Mem.Ops",
   "ZigLean.Sep.Mem.Parts",
   "ZigLean.Sep.Mem.Struct",

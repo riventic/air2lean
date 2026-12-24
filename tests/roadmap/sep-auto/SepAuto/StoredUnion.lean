@@ -143,6 +143,18 @@ theorem takeCount_spec (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat)
         up (pts p 8 r) ⋆ bext b 32 .stack) := by
   fsym
 
+/-- The slot goes back after the read: `free` takes the whole block, whose union the read had split
+into the payload's cell and the rest. -/
+theorem takeCount_free (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (h0 : p.off = 0)
+    (ha : A % 8 = 0) (n : BitVec 64) :
+    FTotalTriple
+      (up (bytesAt p A 32 .stack (Array.replicate 32 .undef)) ⋆ bext b 32 .stack)
+      (do let r ← takeCount p (.ok (.count (.ok n)))
+          Zig.free p
+          pure r)
+      (fun s => ⟪s = .ok n⟫) := by
+  fsym
+
 /-- An arm without a payload. -/
 theorem void_arm (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (h0 : p.off = 0)
     (ha : A % 8 = 0) :

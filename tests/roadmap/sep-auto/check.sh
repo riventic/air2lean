@@ -53,8 +53,11 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and stored values whose encoding is lawful for some values only (StoredUnion: error unions of a
+# struct or a tagged union that hold an error of a declared set, every error width, optionals; an
+# error outside the set, another arm's read and another value rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure (now: the row stored-union-payload).
+# failure (none now).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
