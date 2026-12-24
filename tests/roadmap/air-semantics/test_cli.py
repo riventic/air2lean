@@ -281,11 +281,10 @@ def check_bound_rewrites(binary, work):
     only still instructions between (`DupCheck.execFunc_dupTyped`: `s[a..b]`'s second `a <= b`) or
     with an integer constant past a store (`layout.writeTable`'s second `i < 3`) go, and so does
     `x <= x + y` after its unsigned `add` (`slices.copyWithin`, the same theorem, `DupCheck.addLe`).
-    Such a constant duplicate past a store or a load goes in the
-    other versions too. A copy that whole `load`s read (`forwardReadOnlyCopies`,
-    `Copies.execFunc_forward_le`) goes as well, also beside a store of an aggregate constant
-    (`toOwnedSlice`; `Sem.clearOf`). On Zig 0.17.1, `versionTags` (a renaming of tags that the decoder applies
-    too, bound by `renumberBound`) goes;
+    Such a constant duplicate past a store or a load goes in the other versions too. A copy that whole
+    `load`s read (`forwardReadOnlyCopies`, `Copies.execFunc_forward_le`) goes as well, also beside a
+    store of an aggregate constant (`toOwnedSlice`; `Sem.clearOf`). On Zig 0.17.1, `versionTags` (a
+    renaming of tags that the decoder applies too, bound by `renumberBound`) goes;
     `None` as the fired list asks only that `versionTags` fired."""
     fro, dtc = 'forwardReadOnlyCopies', 'dropTrueChecks'
     expected = {
