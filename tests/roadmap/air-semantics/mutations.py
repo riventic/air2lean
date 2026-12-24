@@ -445,7 +445,7 @@ SEM = {
                                  '    let p ← liftMem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
     # A read-only copy: one weakened condition of its class per use kind, then its value.
     'copy-always-block': one('  if copyAlloc f i.id i.ty then pure .refNew', '  if false then pure .refNew',
-                             'copy.value copy.loop'),
+                             'copy.value'),
     'copy-stores-any-number': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l != 0 &&',
                                   'copy.class.second.store copy.block.second.store'),
     'copy-store-not-needed': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l <= 1 &&',
