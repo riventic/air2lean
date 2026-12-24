@@ -708,9 +708,10 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
       have hv : ((Y.lay CI).buf nd').Ok := ⟨by simp only [BumpBuf.blk, nd', Ptr.add, hb, Option.getD_some],
         by simp only [nd', Ptr.add]; omega, by rw [e2']; simp only [nd']; omega, hKc⟩
       refine EUpd.trans (EUpd.of_imp fun _ x => ?_) (EUpd.trans (EUpd.frame (bumps_grow_node (L := Y.lay CI) (v := nd)
-        (v' := nd') (vs := ns) (γ := γ) (e := e) (ei := ei) (q := q) rfl rfl hK (by simp only [nd']; omega) rfl hv))
-        (EUpd.trans (EUpd.frameL (EUpd.frame (EUpd.relabel (S' := S') hK))) (EUpd.of_imp fun _ x => ?_)))
-      · exact CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ CI.own
+        (v' := nd') (vs := ns) (t := CI.tag) (γ := γ) (e := e) (ei := ei) (q := q) rfl rfl hK (by simp only [nd']; omega) rfl hv))
+        (EUpd.trans (EUpd.frameL (EUpd.frame (R := CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ CI.own)
+          (EUpd.relabel (p := nd.N.add Y.link) (A := nd.A) (S := nd.S) (a := 8) (bs := lk) (S' := S') hK)))
+          (EUpd.of_imp fun _ x => ?_)))
       · have x := sep_mono_left (Q := FAssn.ex fun bs : Array Byte => ⟪bs.size = (n.toNat - Y.hdr) - (nd.sz - Y.hdr)⟫ ⋆
             (up (regionIn (nd.N.add nd.sz) nd.A S' K' 1 bs) ⋆
               pclaim nd.N (nd.N.off.toNat + nd.sz) (nd.N.off.toNat + n.toNat) CI.tag))
