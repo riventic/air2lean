@@ -23,7 +23,7 @@ namespace Zig
 open FAssn Conc Os
 
 /-- The seconds of a clock reading, as a `timespec` holds them. Opaque, like `nsecOf`: a proof that
-computes with a reading uses `toInt_secOf`, and no other step reduces the literal. -/
+computes with a reading uses `toNat_secOf`, and no other step reduces the literal. -/
 @[irreducible] def Os.secOf (v : Nat) : BitVec 64 := BitVec.ofNat 64 (v / 1000000000)
 
 /-- The nanoseconds of a clock reading, as a `timespec` holds them. -/
