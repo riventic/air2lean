@@ -95,7 +95,7 @@ join yet. -/
 def ThrOk (G : ThreadId → Gh) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧ m.clocks.size = m.threads.size ∧
   ((m.threads.size = 1 ∧ G 0 = .pre ∧ ∀ u, 1 ≤ u → G u = .none) ∨
-   (m.threads.size = 2 ∧ 
+   (m.threads.size = 2 ∧
     m.threads[1]? = some { spawner := 0, joined := false, joiner := (G 0).joiner } ∧
     (G 0 = .run ∨ G 0 = .joins) ∧ (G 1 = .start ∨ G 1 = .wrote ∨ G 1 = .fin) ∧
     ∀ u, 2 ≤ u → G u = .none))

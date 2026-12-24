@@ -84,7 +84,7 @@ spawned and did not join yet; `main` took the permit only after the producer pos
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ (Y 0).ph = .pre ∧ ∀ u, 1 ≤ u → Y u = {}) ∨
-   (m.threads.size = 2 ∧ 
+   (m.threads.size = 2 ∧
     m.threads[1]? = some { spawner := 0, joined := false, joiner := (Y 0).ph.joiner } ∧
     (Y 0).ph.isMain ∧ (Y 0).ph ≠ .pre ∧ (Y 1).ph.isProd ∧
     ((Y 0).ph.took = true → (Y 1).ph.posted = true) ∧ ∀ u, 2 ≤ u → Y u = {}))

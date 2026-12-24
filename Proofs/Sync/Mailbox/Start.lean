@@ -21,7 +21,7 @@ wait (`wp_waitM`, `Proofs/Sync/Mailbox/Steps.lean`), for every mutex value of th
 - **The message** (`wp_loadA`, `wp_loadB`): `main`'s loads of `a` and `b` on its own part after its
   take (`FCond.wp_liftPart`): 3 and 4.
 - **The join** (`inv_joins`, `wp_join`; the free is the library's `WP.liftMem_free`), and the
-  threads (`spawners`, `qkid`; the invariant at a thread's stop is the library's
+  threads (`qkid`; the invariant at a thread's stop is the library's
   `FLock.Fits.inv_cur`).
 -/
 
@@ -453,11 +453,6 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       exact h00, rfl⟩)
 
 /-! ## The threads -/
-
-omit [StructSite] in
-/-- `main` spawned every thread. -/
-theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-- **The producer's end** (`QKid`): it is `gone` at `fin` and spawned no thread. -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res}

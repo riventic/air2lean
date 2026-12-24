@@ -153,7 +153,6 @@ that no part frees stays visible: `Inv.freed`. -/
 structure Inv (G : ThreadId → Gh Tgt) (m : Mem) : Prop where
   own : FOwned (ownOf G m) rnil m
   t0 : m.threads[0]? = some { spawner := 0, joined := true }
-  spawner0 : ∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false
   tasks : ∀ u r tgt A d, G u = .task r tgt A d → 0 < u ∧ TaskA slotOf Done R tgt A d r
   main : ∃ r tk w, G 0 = .main r tk w ∧ Pending G m tk w
   outside : ∀ u, m.threads.size ≤ u → G u = .none
@@ -231,7 +230,7 @@ theorem Inv.mainStep {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' : Res}
     · subst hw; simp [upd, Gh.res]
     · simp only [upd, hw, ↓reduceIte, ownOf]
   have hjb : joinedB m' = joinedB m := by funext u; unfold joinedB; rw [ht]
-  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0,
     fun u r₁ tgt A d hu => ?_, ?_, fun u hu => ?_, fun u r₁ tgt A hu => ?_⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
@@ -260,8 +259,7 @@ theorem Inv.init {m : Mem} {r : Res} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil
     by_cases h0 : u = 0
     · subst h0; simp [ownOf, joinedB_zero, Gh.res]
     · simp only [ownOf, upd, h0, ↓reduceIte, Gh.res]; split <;> rfl
-  refine ⟨by rw [e]; exact ho, by rw [ht]; rfl, fun x hx => by
-    rw [ht] at hx; simp at hx; subst hx; exact ⟨rfl, rfl⟩, fun u r' tgt A d hu => ?_,
+  refine ⟨by rw [e]; exact ho, by rw [ht]; rfl, fun u r' tgt A d hu => ?_,
     ⟨r, [], _, upd_self _ _ _, fun _ _ _ h => (by cases h), fun u hu hus _ => ?_, List.nodup_nil⟩,
     fun u hu => ?_, fun u r' tgt A hu => ?_⟩
   · by_cases h0 : u = 0
@@ -331,7 +329,7 @@ theorem Inv.keep {G : ThreadId → Gh Tgt} {m m' : Mem} (hi : Inv slotOf Done R 
   have ho := hi.own
   obtain ⟨r, tk, w, h0, hp⟩ := hi.main
   exact ⟨by rw [hown]; exact ho.keep hb ha ht hc hf hx, ht ▸ hi.t0,
-    fun x hx' => hi.spawner0 x (ht ▸ hx'), hi.tasks, ⟨r, tk, w, h0, hp.of_threads ht⟩,
+    hi.tasks, ⟨r, tk, w, h0, hp.of_threads ht⟩,
     fun u hu => hi.outside u (ht ▸ hu), fun u r' tgt A hu => by rw [hjb]; exact hi.pend u r' tgt A hu⟩
 
 /-- The thread that runs changes nothing of the invariant. -/
@@ -373,7 +371,7 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
   -- the table's old entries are threads below the new one
   have hlt : ∀ c' tgt' A', (c', tgt', A') ∈ tk → c' < m.threads.size := fun c' tgt' A' h =>
     (Array.getElem?_eq_some_iff.mp (hl c' tgt' A' h).2.1).1
-  refine ⟨?_, ?_, fun x hx => ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, _, upd_self _ _ _, ?_⟩,
+  refine ⟨?_, ?_, fun u r tgt' A' d hu => ?_, ⟨r₁, _, _, upd_self _ _ _, ?_⟩,
     fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
   · have e : ownOf (upd (upd G m.threads.size (.task r₂ tgt A false)) 0
         (.main r₁ ((m.threads.size, tgt, A) :: tk))) m' =
@@ -388,10 +386,6 @@ theorem Inv.spawn {G : ThreadId → Gh Tgt} {m m' : Mem} {r₁ r₂ : Res} {tk :
         · simp [upd, h0, hc]
     rw [e]; exact ho'
   · rw [hth, Array.getElem?_push, ite_eq_right (Ne.symm hc0)]; exact hi.t0
-  · rw [hth] at hx
-    rcases Array.mem_push.mp hx with hx | rfl
-    · exact hi.spawner0 x hx
-    · exact ⟨rfl, rfl⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
@@ -447,7 +441,7 @@ theorem Inv.claim {G : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (Thre
       (m.claimed c { spawner := 0, joined := false }).threads[u]? = m.threads[u]? := claimed_ne
   have hst : ∀ {u : ThreadId} {g : Gh Tgt}, u ≠ 0 → upd G 0 (.main r tk (some c)) u = g →
       upd G 0 (.main r tk) u = g := fun h hg => by rw [upd_ne _ _ h] at hg ⊢; exact hg
-  refine ⟨hrec, hne, ?_, by rw [hold (Ne.symm hne)]; exact hi.t0, fun x hx => ?_,
+  refine ⟨hrec, hne, ?_, by rw [hold (Ne.symm hne)]; exact hi.t0,
     fun u r' tgt' A' d hu => ?_, ⟨r, tk, some c, upd_self _ _ _, fun c' tgt' A' hm' => ?_,
       fun u hu hus hnt => by rw [hjb]; exact hjd u hu (hsz ▸ hus) hnt, hn⟩,
     fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩
@@ -458,10 +452,6 @@ theorem Inv.claim {G : ThreadId → Gh Tgt} {m : Mem} {r : Res} {tk : List (Thre
       · subst h0; simp only [upd_self, Gh.res]
       · rw [upd_ne _ _ h0, upd_ne _ _ h0]
     rw [e]; exact hi.own.setThread _ _
-  · obtain ⟨i, hx⟩ := Array.mem_iff_getElem?.mp hx
-    by_cases hic : i = c
-    · subst hic; rw [claimed_rec hrec] at hx; cases hx; exact ⟨rfl, rfl⟩
-    · rw [hold hic] at hx; exact hi.spawner0 _ (Array.mem_of_getElem? hx)
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · exact hi.tasks u r' tgt' A' d (hst h0 hu)
@@ -509,7 +499,7 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
     · rw [Array.getElem?_setIfInBounds_ne (Ne.symm hu)]; simp [hu]
   have hsz' : m'.threads.size = m.threads.size := by rw [hth, Array.size_setIfInBounds]
   have hc0' : c ≠ 0 := Nat.ne_of_gt hc0
-  refine ⟨⟨?_, ?_, fun x hx => ?_, fun u r' tgt' A' d hu => ?_,
+  refine ⟨⟨?_, ?_, fun u r' tgt' A' d hu => ?_,
     ⟨rsum r rc, _, _, upd_self _ _ _, ?_⟩, fun u hu => ?_, fun u r' tgt' A' hu => ?_⟩,
     (hi.tasks c rc tgt A true hgc).2⟩
   · have e : ownOf (upd G 0 (.main (rsum r rc) (tk.filter (·.1 != c)))) m' =
@@ -525,15 +515,6 @@ theorem Inv.join {G : ThreadId → Gh Tgt} {m m' : Mem} {r rc : Res} {tk : List 
         · simp [upd, h0, hu]
     rw [e]; exact ho'
   · rw [hth, Array.getElem?_setIfInBounds_ne hc0']; exact hi.t0
-  · rw [hth] at hx
-    obtain ⟨i, hx⟩ := Array.mem_iff_getElem?.mp hx
-    by_cases hic : i = c
-    · subst hic
-      rw [Array.getElem?_setIfInBounds_self_of_lt hcs] at hx
-      cases hx
-      exact ⟨rfl, rfl⟩
-    · rw [Array.getElem?_setIfInBounds_ne (Ne.symm hic)] at hx
-      exact hi.spawner0 _ (Array.mem_of_getElem? hx)
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; exact hi.tasks u r' tgt' A' d hu
@@ -830,7 +811,7 @@ theorem Inv.taskStep {G : ThreadId → Gh Tgt} {m m' : Mem} {u : ThreadId} {r r'
       upd (ownOf (upd G u (.task r tgt A d)) m) u r' := by
     rw [← upd_upd G u (.task r tgt A d) (.task r' tgt A d')]
     exact ownOf_upd ht hj
-  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0, fun x hx => hi.spawner0 x (ht ▸ hx),
+  refine ⟨by rw [e]; exact ho, ht ▸ hi.t0,
     fun w r₁ tgt' A' d₁ hw => ?_, ?_, fun w hw => ?_, fun w r₁ tgt' A' hw => ?_⟩
   · by_cases hwu : w = u
     · subst hwu; rw [upd_self] at hw; cases hw; exact ⟨hu, hT⟩

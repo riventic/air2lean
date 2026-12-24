@@ -288,11 +288,6 @@ theorem shape_main {X : ThreadId → Ph} {m m' : Mem} (h : Shape X m) (hx : X 0 
   · rw [upd_ne _ _ (by decide)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h2 u hu
 
-omit [StructSite] in
-/-- `main` spawned every thread. -/
-theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
-
 /-- The lock's resource reads only the writer's `a` and `b`. -/
 theorem R_congr {X Y : ThreadId → Ph} {r : Res} (ha : aVal (X 1) = aVal (Y 1))
     (hc : (X 1).cnt = (Y 1).cnt) (h : R Y r) : R X r := by

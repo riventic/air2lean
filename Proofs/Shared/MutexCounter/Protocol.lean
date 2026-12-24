@@ -108,7 +108,7 @@ and did not join yet. -/
 def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ X 0 = .pre ∧ ∀ u, 1 ≤ u → X u = .none) ∨
-   (m.threads.size = 2 ∧ 
+   (m.threads.size = 2 ∧
     m.threads[1]? = some { spawner := 0, joined := false, joiner := (X 0).joiner } ∧
     (X 0 = .joins ∨ ∃ k ≤ 2, X 0 = .work k) ∧ (X 1 = .fin ∨ ∃ k ≤ 2, X 1 = .work k) ∧
     ∀ u, 2 ≤ u → X u = .none))
@@ -294,10 +294,6 @@ theorem sum_succ {X : ThreadId → Ph} {t k : Nat} (ht : t < 2) (hx : X t = .wor
   rcases (by omega : t = 0 ∨ t = 1) with rfl | rfl
   · rw [upd_self, upd_ne _ _ (by decide : (1 : Nat) ≠ 0), hx]; simp only [Ph.count]; omega
   · rw [upd_self, upd_ne _ _ (by decide : (0 : Nat) ≠ 1), hx]; simp only [Ph.count]; omega
-
-/-- `main` spawned every thread. -/
-theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-! ## The holder's increment -/
 

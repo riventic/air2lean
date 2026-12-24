@@ -64,7 +64,7 @@ theorem leaf_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (f n : Nat) (v : α) 
       | .ok (_, some v, s') => some (.ok (v, s'.mem))
       | .ok (ts, none, s') => (go env d (fun _ => 0) f { s' with main := ts }).1) =
       seqTree (CoN.leaf (some (.ok (v, m))) : CoN Tgt (α × Mem) n) := by
-  have hd : s.detachedRuns m = false := by 
+  have hd : s.detachedRuns m = false := by
     unfold State.detachedRuns; rw [Array.any_eq_false]; intro i hi; simp [hk] at hi
   have hl : s.leaks m = m.unjoined := by simp [State.leaks, hd]
   simp only [settle, seqTree, hl, true_and]

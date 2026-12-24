@@ -120,36 +120,6 @@ theorem joinValid_main {m : Mem} {u : ThreadId} {r : ThreadRec} (h0 : m.threads[
   joinValid_of hu rfl rfl rfl
     (joinCycle_of_free fun r' h => .inl (by rw [h0] at h; cases h; exact hr))
 
-/-- `main` spawned every thread, by the records' indices. -/
-theorem spawners_of_getElem {m : Mem}
-    (h : ∀ i (hi : i < m.threads.size), (m.threads[i]'hi).spawner = 0) :
-    ∀ r ∈ m.threads, r.spawner = 0 := fun r hr => by
-  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
-  exact h i hi
-
-/-- `main` spawned every thread, by the records: each thread's record (`main`'s included) names
-`main` as its spawner. A client's thread shape gives the record of each index. -/
-theorem spawners_of_recs {m : Mem}
-    (h : ∀ i, i < m.threads.size → ∃ r : ThreadRec, m.threads[i]? = some r ∧ r.spawner = 0) :
-    ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_getElem fun i hi => by
-    obtain ⟨r, hr, hs⟩ := h i hi
-    rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]; exact hs
-
-/-- `main` spawned every thread, when the threads are `main` alone or `main` and one child of
-`main` (a client with one spawn; `spawners_of_recs`). -/
-theorem spawners_of_two {m : Mem} {r₀ : ThreadRec} (h0 : m.threads[0]? = some r₀)
-    (hr₀ : r₀.spawner = 0)
-    (h : m.threads.size = 1 ∨
-      m.threads.size = 2 ∧ ∃ r₁ : ThreadRec, m.threads[1]? = some r₁ ∧ r₁.spawner = 0) :
-    ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_recs fun i hi => by
-    rcases (by rcases h with h | ⟨h, -⟩ <;> omega : i = 0 ∨ i = 1) with rfl | rfl
-    · exact ⟨r₀, h0, hr₀⟩
-    · rcases h with h | ⟨-, h1⟩
-      · omega
-      · exact h1
-
 /-- While `main` is the only thread, a clock below `main`'s is below every thread's. -/
 theorem allLe_of_one {m : Mem} {c : VClock} (h1 : m.threads.size = 1)
     (h : VClock.le c (m.clocks[0]!) = true) : AllLe m c := fun u hu => by

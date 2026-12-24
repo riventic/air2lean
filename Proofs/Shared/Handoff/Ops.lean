@@ -77,12 +77,6 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo prodOf).inv G m) {
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := Lo.st) hu.blk hk
 
-/-! ## The threads -/
-
-/-- `main` spawned every thread. -/
-theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
-
 /-! ## `main`'s start -/
 
 /-- **The `Box`'s bytes after `main`'s stores**, in the pieces of `inv_start` (a layout whose

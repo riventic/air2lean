@@ -39,7 +39,7 @@ nonvacuity_witness Proto.futexWait_run_woken :=
 
 nonvacuity_witness Proto.intOfBytes_rmw := ⟨32, inferInstance, 0, trivial⟩
 
-nonvacuity_witness Proto.allConsumed_of_threads := 
+nonvacuity_witness Proto.allConsumed_of_threads :=
   ⟨{ threads := #[{ spawner := 0, joined := true }] },
     { threads := #[{ spawner := 0, joined := true }] }, by simp [Proto.allConsumed], rfl,
     { spawner := 0, joined := true }, by simp, trivial⟩

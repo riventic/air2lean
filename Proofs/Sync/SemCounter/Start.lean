@@ -281,13 +281,6 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
         rw [hhE] at hj ⊢
         exact (hu.lg.ehb j hj).mono (fun _ h => .inl h) hclk (fun _ h => h) rfl (fun _ h => h))⟩
 
-/-! ## The threads -/
-
-omit [StructSite] in
-/-- `main` spawned every thread. -/
-theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
-
 /-- `R` reads only whether a thread has the permit and the increments. -/
 theorem R_eq_of {Y Y' : ThreadId → X} (hh : held (fun u => (Y' u).ph) = held (fun u => (Y u).ph))
     (hs : sum (fun u => (Y' u).ph) = sum (fun u => (Y u).ph)) : R Y' = R Y := by

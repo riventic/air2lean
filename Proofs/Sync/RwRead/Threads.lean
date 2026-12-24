@@ -14,7 +14,7 @@ rules. The program supplies only its threads' fact (`Thr`) and that `n`'s value 
 - **The threads' fact** over each change: `Thr.spawn` (`main` `pre → run`, the writer new at
   `wr 0`, one more record), `Thr.toJoins` (`main` `run → joins`), `Thr.finish` (the writer
   `wr k → fin`), `Thr.joined` (`main` `joins → done`, the writer's record joined); what it gives
-  at a place: `Thr.pre`, `Thr.rec`, `spawners`, `allConsumed_done`.
+  at a place: `Thr.pre`, `Thr.rec`, `allConsumed_done`.
 - `inv_spawn`: `main`'s spawn of the writer (`FRw.Base.spawn`): the plain mode is copied for the
   child.
 - `inv_joins`: `main`'s join call (`FRw.Base.inv_claim`), as `Proto.joins` asks before the
@@ -113,13 +113,6 @@ theorem Thr.joined {Y Y' : ThreadId → Ph} {ts : Array ThreadRec} (h : Thr Y ts
     · simp [Array.set!_eq_setIfInBounds, hs]
     · rw [hY 1 (by decide)]; exact h1
   · rw [h0c] at h0; cases h0
-
-/-- `main` spawned every thread (`spawners_of_two`: `main` alone, or `main` and the writer). -/
-theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Thr Y m.threads) :
-    ∀ r ∈ m.threads, r.spawner = 0 := by
-  obtain ⟨h0, ⟨hs, -⟩ | ⟨hs, -, ⟨h1, -⟩ | ⟨h1, -⟩⟩⟩ := h
-  · exact spawners_of_two h0 rfl (.inl hs)
-  all_goals exact spawners_of_two h0 rfl (.inr ⟨hs, _, h1, rfl⟩)
 
 /-- **After its join `main` has consumed every handle** (the program's post, `QRead`/`QPair`), in every
 memory with the threads' fact and `main` at `done`. -/
