@@ -36,8 +36,8 @@ client theorem.
 
 ### Hypotheses of the client theorems
 
-`snapshotPair_spec` and `snapshotPair_safe`, for the default translation and for the Zig 0.17.1
-Linux one. A user of the theorems owes only `henv`.
+`snapshotPair_spec` and `snapshotPair_safe`, for the committed translation (Zig 0.16.0 Linux) and
+for the Zig 0.17.1 Linux one. A user of the theorems owes only `henv`.
 
 <!-- hypotheses: Sync.RwLockSnapshotPair.snapshotPair_spec Sync.RwLockSnapshotPair.snapshotPair_safe Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_spec Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_safe -->
 | Hypothesis | What it is | Who discharges it | Where |
@@ -110,17 +110,17 @@ that this program does not run.
 | Premises | What they say here | Who answers for them |
 |---|---|---|
 | SEM-01, SEM-03, SEM-04, SEM-05, THR-01, THR-08 | What the statements mean: Zig's safety errors, partial correctness, every schedule of the model's scheduler. | Nobody: they are meanings. |
-| PRF-02, PRF-04, TRU-07 | The exported program: its target, Zig version and options, the 64-bit pointer width, and how LLVM up to Zig 0.16 reads a `bool`. | The profile line of the generated module. The user compares it with the build. |
+| PRF-02, PRF-04 | The exported program: its target, Zig version and options, and the 64-bit pointer width. | The profile line of the generated module. The user compares it with the build. |
 | THR-02, STD-02 | `Thread.spawn` succeeds, and spawn and join are the scheduler's operations. | The user, by `henv`; the hand model is trusted. |
 | IOM-01, THR-05, STD-05 | The caller's `Io` behaves as the model, and a futex wait and wake are the model's. | The user, for the `Io` passed; the hand model is trusted. |
-| ORD-01, ORD-02, ORD-04, ORD-06, ORD-07 | The memory model of the lock's atomics, its weak compare and exchange, its `seq_cst` operations, and the compiled code's agreement with it. | Trusted for the qualified targets. |
+| ORD-01, ORD-02, ORD-04, ORD-06, ORD-07 | The memory model of the lock's atomics, its weak compare and exchange, its `seq_cst` operations, and the compiled code's agreement with it. | The model; ORD-02 and ORD-06 are trusted, for the qualified targets. |
 | SEM-02, SEM-07, ALC-08 | Memory is blocks of bytes, at any addresses the environment picks. | The model; the theorems hold for every placement `σ`. |
 | STK-01 | The native stack holds the call chain. | The user, for the native run. |
-| TRU-01, TRU-02, TRU-03, TRU-04 | Lean's kernel and axioms, the exporter and translator, the compiler backend, and the reviewed opaque list. | Trusted. |
-| ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-10, STD-01, OSM-01, OSM-02, STK-02 | Allocators and stack budgets: the program calls no allocator and sets no stack budget. | Not met by this program. |
-| THR-03, THR-04, THR-07, THR-10, THR-12, STD-03, STD-06, STD-08, OSL-01 | Failing spawns, task groups, progress hints, detached threads, events and the macOS lock: none is used. | Not met by this program. |
-| OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OST-01, OST-02, OST-03, OSY-01, ENV-01, ENV-02, ENV-03 | Direct system calls, clocks and files: the program makes none. The model's futex and threads stand for the system calls under them (STD-02, STD-05). | Not met by this program. |
-| ORD-05, ORD-08, MTH-01, MTH-02, EXT-01, EXT-04, EXT-05, EXT-06, DEV-01 | Pointer atomics, `unordered` accesses, floats, external calls and devices: none is used. | Not met by this program. |
+| TRU-01, TRU-02, TRU-03, TRU-04, TRU-07 | Lean's kernel and axioms, the exporter and translator, the compiler backend, the reviewed opaque list, and how LLVM up to Zig 0.16 reads a `bool`. | Trusted. |
+| ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-10, STD-01, OSM-01, OSM-02, STK-02 | Allocators and stack budgets: the program calls no allocator and sets no stack budget. | Nobody: the program does not reach them. |
+| THR-03, THR-04, THR-07, THR-10, THR-12, STD-03, STD-06, STD-08, OSL-01 | Failing spawns, task groups, progress hints, detached threads, events and the macOS lock: none is used. | Nobody: the program does not reach them. |
+| OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OST-01, OST-02, OST-03, OSY-01, ENV-01, ENV-02, ENV-03 | Direct system calls, clocks and files: the program makes none. The model's futex and threads stand for the system calls under them (STD-02, STD-05). | Nobody: the program does not reach them. |
+| ORD-05, ORD-08, MTH-01, MTH-02, EXT-01, EXT-04, EXT-05, EXT-06, DEV-01 | Pointer atomics, `unordered` accesses, floats, external calls and devices: none is used. | Nobody: the program does not reach them. |
 <!-- /premises -->
 
 No premise was added for this proof.

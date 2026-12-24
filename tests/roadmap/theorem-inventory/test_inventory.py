@@ -1388,8 +1388,9 @@ class ApplicabilityTests(unittest.TestCase):
     def test_a_further_hypothesis_is_a_problem(self):
         self.prove(extra=' (hf : fuel < 10)')
         self.assertProblem('assumes `hf : fuel < 10`', self.evaluate())
-        self.prove(before='variable (hz : False)\ninclude hz\n')
-        self.assertProblem('has an `include`', self.evaluate())
+        for before in ('variable (hz : False)\ninclude hz\n', 'variable (n : Nat)\n  [Fact False]\n'):
+            self.prove(before=before)
+            self.assertProblem('False`', self.evaluate())
 
     def test_a_missing_or_stale_build_result_is_a_problem(self):
         self.executed.write_text('namespace Conc\ndef main : Nat := 2\nend Conc\n')

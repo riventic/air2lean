@@ -1031,8 +1031,8 @@ class DocumentListTests(unittest.TestCase):
 
     def test_section_variables_are_refused(self):
         self.fixture.files["Proofs/Asm/Proofs.lean"] = self.fixture.files["Proofs/Asm/Proofs.lean"].replace(
-            "theorem wrap_spec", "variable (y : Nat)\n                theorem wrap_spec")
-        self.assertTrue(any("wrap_spec has section variables (y)" in e for e in self.errors()))
+            "theorem wrap_spec", "variable [Inhabited Nat]\n                theorem wrap_spec")
+        self.assertTrue(any("wrap_spec is under a `variable`" in e for e in self.errors()))
 
 
 class CompiledTests(unittest.TestCase):

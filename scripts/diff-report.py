@@ -539,9 +539,7 @@ def load_schedule_cli():
     # Share this module (and its Invalid class) with schedules.py instead of loading a second copy.
     this=sys.modules.get(__name__)
     if this is not None and getattr(this,'Exploration',None) is Exploration:sys.modules.setdefault('diff_report',this)
-    spec=importlib.util.spec_from_file_location('air2lean_schedules',Path(__file__).with_name('schedules.py'))
-    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-    return module
+    return sibling('schedules.py')
 
 def sibling(script):
     spec=importlib.util.spec_from_file_location('air2lean_'+script[:-3].replace('-','_'),Path(__file__).with_name(script))

@@ -283,6 +283,18 @@ class Qualified(Temp):
         self.assertRejected('proof_exclusions are not', dict(evaluated(self.SPEC), proof_exclusions=[{}]))
 
 
+class Clients(unittest.TestCase):
+    """Each summary in assurance/accounting/clients/<example>.<function>/ qualifies that function,
+    with theorems that this tree has."""
+
+    def test_committed_summaries_qualify_their_function(self):
+        summaries = sorted((ROOT/'assurance/accounting/clients').glob('*/*.json'))
+        self.assertTrue(summaries)
+        for path in summaries:
+            with self.subTest(path=path.relative_to(ROOT).as_posix()):
+                self.assertEqual(ACC.qualified_problems(ROOT, [path], [path.parent.name]), [])
+
+
 class Published(unittest.TestCase):
     """Each committed table (assurance/accounting/<sha>.json) regenerates from the CI summaries
     committed beside it (assurance/accounting/<sha>/), real producer output from that run."""

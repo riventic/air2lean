@@ -422,6 +422,19 @@ def top_level(text: str, sep: str) -> int:
     return -1
 
 
+def leading_group(text: str) -> tuple[str, str] | None:
+    """The bracket group `text` starts with and the text after it."""
+    if not text or text[0] not in "([{⦃":
+        return None
+    depth = 0
+    for i, c in enumerate(text):
+        depth += c in "([{⟨⦃"
+        depth -= c in ")]}⟩⦄"
+        if depth == 0:
+            return text[1:i], text[i + 1:].lstrip()
+    return None
+
+
 def statement_of(text: str) -> str:
     """Text of a declaration before its first top-level `:=`."""
     end = top_level(text, ":=")
@@ -444,6 +457,7 @@ class Decl:
     dot_fields: set = field(default_factory=set)
     targets: list | None = None
     markers: dict = field(default_factory=dict)  # premise ID -> parameter indices
+    section_variables: bool = False  # a `variable` command is in scope
 
 
 @dataclass
@@ -580,6 +594,7 @@ def _parse_file(path: Path, root: Path, *, references: bool) -> LeanFile:
             if not references:
                 continue
             decl.tokens = name_tokens(body)
+            decl.section_variables = bool(ambient_vars)
             # A used section variable carries its whole declared type, including concrete
             # generated target parameters absent from this theorem's explicit telescope.
             while ambient_vars:
@@ -1122,14 +1137,9 @@ def fair_argument(text: str) -> str | None:
     (`(Fair := …)`) or explicit-mode (`@…`)."""
     text = text.lstrip()
     if text.startswith("("):
-        depth = 0
-        for i, c in enumerate(text):
-            depth += c in "([{⟨⦃"
-            depth -= c in ")]}⟩⦄"
-            if depth == 0:
-                inner = " ".join(text[1:i].split())
-                return None if top_level(inner, ":=") >= 0 else inner
-        return None
+        group = leading_group(text)
+        inner = " ".join(group[0].split()) if group else ""
+        return None if group is None or top_level(inner, ":=") >= 0 else inner
     match = TOKEN_RE.match(text)
     return match.group(0) if match else None
 
@@ -1233,24 +1243,9 @@ LIST_RE = re.compile(r"^<!-- (premises|hypotheses|places)(?:: ([^\n]+?))? -->\n(
 LIST_MARK_RE = re.compile(r"^\s*<!-- /?(?:premises|hypotheses|places)\b", re.M)
 CODE_RE = re.compile(r"`([^`]+)`")
 FIELD_RE = re.compile(r"^  (" + IDENT + r"(?: +" + IDENT + r")*)(?= *[:(\[{⦃])", re.M)
-BRACKETS = dict(zip("([{⦃", ")]}⦄"))
-
-
-def leading_group(text: str) -> tuple[str, str] | None:
-    """The bracket group `text` starts with and the text after it."""
-    if text[:1] not in BRACKETS:
-        return None
-    depth = 0
-    for i, c in enumerate(text):
-        depth += c in "([{⟨⦃"
-        depth -= c in ")]}⟩⦄"
-        if depth == 0:
-            return text[1:i], text[i + 1:].lstrip()
-    return None
-
-
-def telescope(text: str) -> list[str]:
-    """Every binder group and every premise of `(x : A) … : ∀ (y : B), P → … → C`, in order."""
+def telescope(text: str) -> tuple[list[str], str]:
+    """Every binder group and every premise of `(x : A) … : ∀ (y : B), P → … → C`, in order, and
+    the conclusion `C`."""
     items = []
 
     def groups(rest: str) -> str:
@@ -1275,7 +1270,7 @@ def telescope(text: str) -> list[str]:
             continue
         arrow = top_level(rest, "→")
         if arrow < 0:
-            return [" ".join(item.split()) for item in items]
+            return [item.strip() for item in items], rest
         premise = rest[:arrow].strip()
         found = leading_group(premise)
         items.append(found[0] if found and not found[1] else premise)
@@ -1306,11 +1301,9 @@ def hypotheses(repo: Repository, name: str) -> list[str]:
             raise ValueError("names no theorem, structure or field of a structure")
         decl, text = owners[0], fields[rule]
     # A `variable` of the section may be a hypothesis that the statement's text does not show.
-    ambient = set(decl.binders) - {n for n, _ in binders(decl.text)}
-    if ambient:
-        raise ValueError(f"has section variables ({', '.join(sorted(ambient))}); "
-                         "list a declaration that states its own hypotheses")
-    return telescope(text)
+    if decl.section_variables:
+        raise ValueError("is under a `variable`; list a declaration that states its own hypotheses")
+    return telescope(text)[0]
 
 
 def table_rows(body: str) -> list[list[str]]:

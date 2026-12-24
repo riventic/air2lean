@@ -76,6 +76,7 @@ def sibling(script: str):
     spec = importlib.util.spec_from_file_location('inventory_' + script[:-3].replace('-', '_'),
                                                   Path(__file__).resolve().with_name(script))
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # a dataclass looks its module up there
     spec.loader.exec_module(module)
     return module
 
@@ -83,6 +84,8 @@ def sibling(script: str):
 DEPS = sibling('lean-deps.py')
 # The case API (`case_api`, `open_module`) and the Open case matrix (`OPEN_INSTANCES`).
 GI = functools.cache(lambda: sibling('gen-integrity.py'))
+# The parser of a statement's binders and premises (`telescope`).
+PREMISES = functools.cache(lambda: sibling('premises.py'))
 
 
 class Error(Exception):
@@ -844,32 +847,24 @@ DATA_TYPE = re.compile(r'Env|Placement|Mem|Nat|Nat → Nat|Error|Io|BitVec \d+|E
 # The hypotheses that every differential run meets: its environment is `⟨.any, .available⟩`
 # (tests/diff/Concurrent.lean `runWith`), and a `.stackOverflow` run is no exact match (STK-01).
 RUN_HYPOTHESIS = re.compile(r'env\.spawn = \.available'
-                            r'|\(Sched\.run env dispatch .*\)\.run = some \(\.ok \(v, m\)\)')
-RUN_CONDITION = 'e ≠ .stackOverflow →'
+                            r'|\(Sched\.run env dispatch .*\)\.run = some \(\.ok \(v, m\)\)|e ≠ \.stackOverflow')
 
 
-def unmet_hypotheses(statement: str) -> list[str]:
+def unmet_hypotheses(statement: str, module: str = '') -> list[str]:
     """What an all-schedules statement assumes beyond what a differential run is known to meet
-    (`RUN_HYPOTHESIS`, `RUN_CONDITION`): binders of any other type and further premises of its
-    conclusion. A form that is not recognized is listed, never taken as met."""
-    text = ' '.join(statement.split())
-    rest = text.split(' ', 2)[2].strip() if text.count(' ') >= 2 else ''
-    unmet = []
-    while rest and rest[0] in '({[':
-        depth = 0
-        for end, ch in enumerate(rest):
-            depth += (ch in '({[⟨') - (ch in ')}]⟩')
-            if depth == 0:
-                break
-        binder = rest[1:end].strip()
-        kind = binder if rest[0] == '[' else binder.partition(':')[2].strip()
-        if not (DATA_TYPE.fullmatch(kind) or RUN_HYPOTHESIS.fullmatch(kind)):
-            unmet.append(binder)
-        rest = rest[end + 1:].strip()
-    conclusion = rest.removeprefix(':').strip().removeprefix(RUN_CONDITION)
-    if not rest.startswith(':') or re.search(r'→|∀|\blet\b|\bfun\b', conclusion):
-        unmet.append(conclusion.strip())
-    return unmet
+    (`DATA_TYPE`, `RUN_HYPOTHESIS`). A form that is not recognized is listed, never taken as met.
+    `module`: the text around the statement; a theorem can take each `variable` of it without
+    showing it in its statement."""
+    telescope = PREMISES().telescope
+    groups = re.findall(r'^[ \t]*variable\b(.*(?:\n[ \t]+\S.*)*)', module, re.M)
+    try:
+        assumed = [item for group in groups for item in telescope(f'{group} : _')[0]]
+        items, conclusion = telescope(' '.join(statement.split()).split(' ', 2)[2])
+    except (ValueError, IndexError) as error:
+        return [f'a statement of an unknown form ({error})']
+    kinds = [(item, item.partition(':')[2].strip() or item) for item in assumed + items]
+    return ([item for item, kind in kinds if not (DATA_TYPE.fullmatch(kind) or RUN_HYPOTHESIS.fullmatch(kind))]
+            + ([conclusion] if re.search(r'→|∀|\blet\b|\bfun\b', conclusion) else []))
 
 
 def exported_programs(statement: str) -> set[str]:
@@ -932,9 +927,7 @@ def applicability(root: Path, example: str, zig: str, target: str, executed: Pat
             continue
         text = (root / module_path(thm['module'])).read_text()
         decl = declarations(text)[name]
-        own += [f'{name}: assumes `{h}`' for h in unmet_hypotheses(decl['statement'])]
-        if re.search(r'^\s*include\b', text, re.M):
-            own.append(f'{name}: {thm["module"]} has an `include`: its statement may assume more than its text')
+        own += [f'{name}: assumes `{h}`' for h in unmet_hypotheses(decl['statement'], text)]
         entry = {'name': name, 'module': thm['module'], 'statement_sha256': statement_sha256(decl)}
         for check in checks[name, thm['module']]:
             if 'excluded' in check:
