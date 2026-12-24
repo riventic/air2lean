@@ -2567,6 +2567,24 @@ theorem WInv.requeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hfq, hwit, hi.owner⟩
 
+/-- **Threads leave the futex queue** (a wake at another key, a waiter that stops waiting by itself):
+a queue with fewer threads keeps the invariant, for any pending wakes. -/
+theorem WInv.dequeue {P : ThreadId → LPh} {m : Mem} {c : ThreadId}
+    {ws : Array (ThreadId × FutexKey)} {wk : Array ThreadId} (hi : L.WInv P m)
+    (hsub : ∀ w ∈ ws, w ∈ m.waiters) :
+    L.WInv P { m with current := c, waiters := ws, woken := wk } := by
+  refine hi.requeue (hi.fq.mono hsub fun _ _ => rfl) fun hw => ?_
+  have hw' : L.Waits m m.waiters := by
+    obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hw
+    exact Array.any_eq_true.mpr (by
+      obtain ⟨j, hj, hje⟩ := Array.mem_iff_getElem.mp (hsub _ (Array.getElem_mem hi'))
+      exact ⟨j, hj, by rw [hje]; exact he⟩)
+  obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
+  refine ⟨v, hv, fun hvw => Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
+  obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hc
+  have := ne_of_notQ (hvq hvw) (hsub _ (Array.getElem_mem hi'))
+  exact this (by simpa using he)
+
 /-- A futex wait of thread `t` (`away`, not in the queue) at another futex key, at `p` whose bytes
 are not the word's. If it sleeps, the invariant holds with `t` in the queue; else `t` goes to
 `out`. -/
@@ -2712,20 +2730,8 @@ theorem WInv.wakeOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {k : Fut
   have hm' := Proto.modify_ok h
   generalize hwk : Thread.wakeSet m.waiters k n cs = woke at hm'
   subst hm'
-  have hsub : ∀ w ∈ m.waiters.filter (fun w => !woke.contains w.1), w ∈ m.waiters :=
-    fun w hw => (Array.mem_filter.mp hw).1
-  refine (hi.requeue (c := t) (wk := m.woken ++ woke) (hi.fq.mono hsub fun _ _ => rfl)
-    fun hw => ?_).sc _ m.compared
-  have hw' : L.Waits m m.waiters := by
-    obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hw
-    exact Array.any_eq_true.mpr (by
-      obtain ⟨j, hj, hje⟩ := Array.mem_iff_getElem.mp (hsub _ (Array.getElem_mem hi'))
-      exact ⟨j, hj, by rw [hje]; exact he⟩)
-  obtain ⟨v, hv, hvq, h1, h2⟩ := hi.wit hw'
-  refine ⟨v, hv, fun hvw => Bool.eq_false_iff.mpr fun hc => ?_, h1, h2⟩
-  obtain ⟨i, hi', he⟩ := Array.any_eq_true.mp hc
-  have := ne_of_notQ (hvq hvw) (hsub _ (Array.getElem_mem hi'))
-  exact this (by simpa using he)
+  exact (hi.dequeue (c := t) (wk := m.woken ++ woke)
+    fun w hw => (Array.mem_filter.mp hw).1).sc _ m.compared
 
 /-! ## The ops of `Io.Mutex` -/
 

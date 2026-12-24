@@ -88,7 +88,11 @@ theorem Live.of_upd {L : FLock γ} {G : ThreadId → γ} {t : ThreadId} {g' : γ
 
 /-- A step of thread `t` in the condition's code, as the protocol's rest sees it: no change, an
 op at the word `W` (the state or the epoch: a read, or an RMW of the newest write), the futex
-wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. An op and the
+wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. A waiter with a
+timeout joins the queue at the epoch in the turn of its own compare (`queue`: that compare is an `op`
+before it, and a wake left over from an earlier wait stays), and can leave its futex wait by itself
+(`expire`): it goes off the queue at the epoch if it is still there, and takes a wake that it has. An
+op and the
 sleep's compare come with the word for `t` alone (`t` is live, so its access does not race;
 `Word.Ok.single`), and a step keeps the words for every live set (`MStep.word`). -/
 inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
@@ -108,6 +112,10 @@ inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
       MStep W t m { M with waiters := M.waiters.push (t, C.Ep.key m) }
   | woken : MStep W t m { m with current := t, woken := m.woken.erase t }
   | resume : MStep W t m { m with current := t }
+  | queue : MStep W t m { m with current := t, waiters := m.waiters.push (t, C.Ep.key m) }
+  | expire : (∀ w ∈ m.waiters, w.1 = t → w.2 = C.Ep.key m) →
+      MStep W t m { m with
+        current := t, waiters := m.waiters.filter (·.1 != t), woken := m.woken.erase t }
   | wake {m' : Mem} (c : Nat) (cs : List Nat) :
       ((Thread.futexWake (C.Ep.key m) c cs).run { m with current := t }).run =
         some (.ok ((), m')) → MStep W t m m'
@@ -437,6 +445,8 @@ theorem waiters (hs : C.MStep W t m m') {w : ThreadId × FutexKey} (hw : w ∈ m
     · exact .inl hw
     · exact .inr hw
   | wake c cs h => rw [Proto.modify_ok h] at hw; exact .inl (Array.mem_filter.mp hw).1
+  | queue => exact (Array.mem_push.mp hw)
+  | expire => exact .inl (Array.mem_filter.mp hw).1
   | _ => exact .inl hw
 
 /-- A step of the condition's code keeps another thread's pending wake. -/
@@ -451,6 +461,7 @@ theorem woken_ne (hs : C.MStep W t m m') {u : ThreadId} (hu : u ≠ t)
     subst hr
     exact h
   | woken => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
+  | expire => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
   | wake c cs h' =>
     rw [Proto.modify_ok h']
     show (m.woken ++ _).contains u = true
@@ -475,7 +486,20 @@ theorem waiters_at (hs : C.MStep W t m m') {p : FutexKey} (hp : p ≠ C.Ep.key m
       List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
       List.append_nil]
     rfl
+  | queue =>
+    apply Array.toList_inj.mp
+    simp only [Array.toList_filter, Array.toList_push, List.filter_append, List.filter_cons,
+      List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
+      List.append_nil]
   | wake c cs h => exact FLock.futexWake_waitersAt (m := { m with current := t }) hone h
+  | expire hq =>
+    show (m.waiters.filter (·.1 != t)).filter (·.2 == p) = m.waiters.filter (·.2 == p)
+    rw [Array.filter_filter, ← Array.toList_inj, Array.toList_filter, Array.toList_filter]
+    refine List.filter_congr fun w hw => ?_
+    rw [Bool.and_eq_left_iff_imp]
+    intro h
+    rw [bne_iff_ne]
+    exact fun ht => hp ((beq_iff_eq.mp h).symm.trans (hq w (Array.mem_toList_iff.mp hw) ht))
   | _ => rfl
 
 /-- A word stays valid for its live set `A`; its writes stay, or the step's op at it adds the
@@ -531,6 +555,8 @@ theorem word_rmw {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m'
     exact ⟨hw'', .inl (hh'.trans hM.2)⟩
   | woken => exact hk rfl rfl rfl rfl rfl
   | resume => exact hk rfl rfl rfl rfl rfl
+  | queue => exact hk rfl rfl rfl rfl rfl
+  | expire _ => exact hk rfl rfl rfl rfl rfl
   | wake c cs h => rw [Proto.modify_ok h]; exact hk rfl rfl rfl rfl rfl
 
 theorem word {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m') (hok : W'.Ok m A)
