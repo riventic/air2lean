@@ -24,6 +24,7 @@ theorem not_dropped {α : Type} {x : MemM α} {m : Mem} (P : Proto Tgt γ) (t : 
   have e : (ConcM.liftMem x : ConcM Tgt α) n m = .leaf (some (.error .unspecified)) :=
     congrArg CoN.leaf hx
   rw [e] at h
+  simp only [Proto.Safe] at h
   rcases h with ⟨-, h⟩ | h <;> cases h
 
 /-- `p == p` for `p : *u32 = undefined`; the result is returned, never branched on. -/
@@ -36,22 +37,34 @@ def nullTest : MemM Bool := do let p ← undefPtr; StateT.lift (optPtrIsSome (so
 pointer. -/
 def exchange : MemM Bool := do let p ← undefPtr; StateT.lift (ptrValEq (← get) p p)
 
-/-- `undefPtr` gives an `undefined` pointer, whatever the oracle. -/
-theorem undefPtr_isUndef {m m' : Mem} {p : Ptr} (h : undefPtr.run m = pure (p, m')) :
-    p.isUndef = true := by
-  cases h; simp [Ptr.isUndef]; omega
+/-- A step that throws `e` for every `undefined` pointer throws it for `undefPtr`'s, whatever the
+oracle. -/
+theorem undefPtr_run {β : Type} {f : Ptr → MemM β} {e : Error}
+    (hf : ∀ p m, p.isUndef = true → ((f p).run m).run = some (.error e)) (m : Mem) :
+    ((undefPtr >>= f).run m).run = some (.error e) :=
+  hf ⟨none, -1 - ((m.arbitrary.getD m.arbitraryNext 0).toNat : Int)⟩
+    { m with arbitraryNext := m.arbitraryNext + 1 } (by simp [Ptr.isUndef]; omega)
 
-theorem cmp_run (m : Mem) : (cmp.run m).run = some (.error .unspecified) := by
-  have h0 : ¬ (0 : Int) ≤ -1 - ((m.arbitrary.getD m.arbitraryNext 0).toNat : Int) := by omega
-  simp [cmp, undefPtr, ptrEqAddr, ptrAddr, h0, StateT.run_bind, StateT.run]; rfl
+theorem cmp_run : ∀ m : Mem, (cmp.run m).run = some (.error .unspecified) :=
+  undefPtr_run fun p m hu => by
+    obtain ⟨_ | _, o⟩ := p
+    · have h0 : ¬ 0 ≤ o := by simp [Ptr.isUndef] at hu; omega
+      have ha : (ptrAddr ⟨none, o⟩).run m = throw .unspecified := by
+        show (if 0 ≤ o then pure o else throw .unspecified : MemM Int).run m = _
+        rw [ite_eq_right h0]; rfl
+      show ((ptrAddr ⟨none, o⟩ >>= _).run m).run = _
+      rw [StateT.run_bind, ha]; rfl
+    · cases hu
 
-theorem nullTest_run (m : Mem) : (nullTest.run m).run = some (.error .unspecified) := by
-  have h0 : (-1 - ((m.arbitrary.getD m.arbitraryNext 0).toNat : Int)) < 0 := by omega
-  simp [nullTest, undefPtr, optPtrIsSome, ptrObserve, Ptr.isUndef, h0, StateT.run_bind, StateT.run]; rfl
+theorem nullTest_run : ∀ m : Mem, (nullTest.run m).run = some (.error .unspecified) :=
+  undefPtr_run fun p m hu => by
+    have h : optPtrIsSome (some p) = throw .unspecified := by simp [optPtrIsSome, ptrObserve, hu]
+    rw [h]; rfl
 
-theorem exchange_run (m : Mem) : (exchange.run m).run = some (.error .unspecified) := by
-  have h0 : (-1 - ((m.arbitrary.getD m.arbitraryNext 0).toNat : Int)) < 0 := by omega
-  simp [exchange, undefPtr, ptrValEq, AtomicPtrVal.isUndef, Ptr.isUndef, h0, StateT.run_bind, StateT.run]; rfl
+theorem exchange_run : ∀ m : Mem, (exchange.run m).run = some (.error .unspecified) :=
+  undefPtr_run fun p m hu => by
+    show ((StateT.lift (ptrValEq m p p) : MemM Bool).run m).run = _
+    rw [ptrValEq_undef m (Or.inl hu)]; rfl
 
 theorem cmp_not_dropped (P : Proto Tgt γ) (t : ThreadId) (G : ThreadId → γ) (m : Mem) (n : Nat) :
     ¬ P.WP t (ConcM.liftMem cmp : ConcM Tgt Bool) (fun _ _ _ _ => False) G m n :=
