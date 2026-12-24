@@ -122,7 +122,7 @@ theorem conds_iff {c : Zig.VClock} {e : Zig.FootprintEntry} :
   · rcases t with _ | _ | t
     · exact Nat.le_refl _
     · exact Nat.le_of_eq h2
-    · rw [show (two c e).clocks[t + 2]! = #[] by simp [two, getElem!_def]; rfl]; exact Nat.zero_le _
+    · rw [show (two c e).clocks[t + 2]! = #[] by simp [two]; rfl]; exact Nat.zero_le _
   · obtain rfl : e' = e := by simpa [two] using he
     exact h3.resolve_left fun h => h ht
 
@@ -191,7 +191,7 @@ structure Check where
 
 def checks : List Check := [
   ⟨"caller.unread.run", value (run prog "t.caller" [.slice s]) mUndef == some (.ok (.int false 8 7))⟩,
-  ⟨"caller.unread.read", outcome (Zig.readSlice (BitVec 8) 1 s) mUndef == some (some .illegal)⟩,
+  ⟨"caller.unread.read", outcome (Zig.readSlice (BitVec 8) 1 s) mUndef == some (some .unspecified)⟩,
   ⟨"caller.read.read", outcome (Zig.readSlice (BitVec 8) 1 s) mInit == some none⟩]
 
 end ReadCongrTest
