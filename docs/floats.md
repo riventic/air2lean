@@ -296,15 +296,22 @@ contract) and never learns which one a call gets. `LibmOp.Accepts x r` relates o
 |---|---|
 | Special values | a NaN gives a NaN; the C Annex F results at `±inf` and `±0` |
 | Domain | a logarithm of a negative number is a NaN; inside the domain the result is a number |
-| Classification | `@sin`, `@cos`, `@tan` and the logarithms are finite at finite operands of the domain, except the pole at zero |
+| Classification | an operation overflows only where no certificate puts the exact value inside the format, and with the sign of the exact value |
 | Error | the exponentials and logarithms are faithfully rounded: the result does not pass a float that a certificate puts on one side of the exact value |
 
 The certificates (`ZigLean/Float/Enclosure.lean`) are rational: `(1 + q/n)^n ≤ e^q ≤ (1 − q/n)^(−n)` for
 `n > |q|`, and integer powers of 2 and 10. `LibmOp.Ge.consistent` proves that no two contradict
 each other, and `LibmContract.exists` that every contract has an implementation, so the hypothesis is
-satisfiable. The contract has no error bound for `@sin`, `@cos` and `@tan` (that is a contract of its own,
+satisfiable. The contract bounds no finite result of `@sin`, `@cos` and `@tan` (that is a contract of its own,
 §Error bounds), and it never says that a function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
 function against it, for `f32` and `f64` at every version.
+
+**Where a result is finite.** `LibmOp.Accepts.finite`: at every operand whose exact value is certified between
+two finite floats (`LibmOp.FiniteAt`). The library proves that for `@sin` and `@cos` at every finite operand, for
+the logarithms at every positive one, for `@exp` at `q ≤ 0` and for `@tan` on `[-1, 1]`, in every format. A tangent
+outside `[-1, 1]` needs a certificate at its operand, because `tan 177.5 = -66350.7…` is past the least `f16`,
+-65504. There every version returns `-inf`, which the contract accepts (`LibmClient.tan_f16_overflow`). It
+refutes a `+inf` there and any overflow at 1 (`tan_f16_overflow_sign`, `tan_one_overflow`).
 
 **Which routine a program calls.** compiler_rt exports the names of all eight operations in every
 format, and Zig links it into every executable. Without libc its routine serves every call. With
@@ -400,9 +407,9 @@ names one.
   ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
   `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
   aarch64-linux.
-- **`f16` `@tan` breaks `LibmContract`**, not the bound: `tan(177.5)` is about -66350, past the greatest `f16`,
-  and every version returns `-inf`, which `LibmContract.finite` excludes
-  (`LibmClient.tan_f16_overflow`). No premise claims the contract for `f16`.
+- **`f16` `@tan` overflows** at two operands, `±177.5`, with the sign of the exact value, which
+  `LibmContract` accepts. All builds give the same result at every finite operand (one digest), and on aarch64-macos
+  the results at all 65536 encodings meet the contract's conditions (`native.judge`, all four versions).
 - Not run: wasm32, Windows, and an optimized build with other CPU features than the baseline.
 
 `tests/roadmap/libm-contract/LibmClient/Refute.lean` proves the refutations by the kernel from the one recorded

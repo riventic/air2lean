@@ -3375,6 +3375,10 @@
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "other"
         },
+        {"name": "overflow-never-negative", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+
+        {"name": "overflow-sides-swapped", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+
         {
           "name": "libm-pick-never-compiler",
           "path": "tests/roadmap/libm-contract/mutations.py",

@@ -1,5 +1,4 @@
 import ZigLean.Float.LibmContract
-import ZigLean.Float.TrigEnclosure
 
 /-!
 # The error bound of a transcendental routine
@@ -30,20 +29,6 @@ namespace Zig
 variable {fmt : FloatFmt}
 
 /-! ## Certificates of the eight operations -/
-
-/-- `b` is certified to be at most the exact value at `q`. -/
-def LibmOp.Below : LibmOp → Rat → Rat → Prop
-  | .sin, q, b => SinGe q b
-  | .cos, q, b => CosGe q b
-  | .tan, q, b => TanGe q b
-  | op, q, b => op.Ge q b
-
-/-- `b` is certified to be at least the exact value at `q`. -/
-def LibmOp.Above : LibmOp → Rat → Rat → Prop
-  | .sin, q, b => SinLe q b
-  | .cos, q, b => CosLe q b
-  | .tan, q, b => TanLe q b
-  | op, q, b => op.Le q b
 
 /-- The operations whose error `LibmContract` leaves open. -/
 def LibmOp.isTrig : LibmOp → Bool
@@ -292,7 +277,7 @@ theorem LibmOp.exists_near (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts x r
     have hn := Float.isNaN_false_of_toRat? hq
     refine ⟨r, ⟨by simp [hn], fun neg h => by simp [Float.toRat?, h] at hq,
       fun h => hz (Option.some.inj (hq.symm.trans h)), ?_, fun _ _ _ => Float.isNaN_false_of_toRat? hr,
-      fun _ _ _ => ⟨v, hr⟩, ?_, ?_⟩, ?_, ?_⟩
+      fun _ _ _ _ _ => LibmOp.not_overflow_of_toRat? hr, ?_, ?_⟩, ?_, ?_⟩
     · intro _ _ hd; cases op <;> first | exact hd.elim | exact absurd hop (by decide)
     · intro _ _ _ _ _ hc; cases op <;> first | exact hc.elim | exact absurd hop (by decide)
     · intro _ _ _ _ _ hc; cases op <;> first | exact hc.elim | exact absurd hop (by decide)

@@ -1,6 +1,7 @@
 import ZigLean.Float.Between
 import ZigLean.Float.Enclosure
 import ZigLean.Float.Libm
+import ZigLean.Float.TrigEnclosure
 
 /-!
 # The contract of a transcendental routine
@@ -21,8 +22,14 @@ open contract (`docs/interfaces.md`, `docs/floats.md` §Contract of a transcende
 and faithful rounding (`ge`, `le`): the result does not pass a float that a certificate of
 `ZigLean/Float/Enclosure.lean` puts on one side of the exact value. A result with an error below
 one unit in the last place is faithful; the converse holds away from the format's limits. It
-bounds no error of `sin`, `cos` and `tan`: that is a contract of its own (`LibmBound`,
+bounds no finite result of `sin`, `cos` and `tan`: that is a contract of its own (`LibmBound`,
 `ZigLean/Float/LibmBound.lean`), which premise MTH-08 does not give.
+
+An infinite result is faithful for all eight operations (`overflow`): an operation overflows only where
+no certificate puts the exact value inside the format, and with the sign of the exact value. So the
+result is finite where the exact value is certified inside the format (`LibmOp.FiniteAt`,
+`LibmOp.Accepts.finite`): at every finite operand for `sin` and `cos`, at every positive one for the
+logarithms. A `tan` can overflow: `tan 177.5` is beyond `f16`.
 The contract never says that two calls agree or that a function is monotone.
 
 `LibmContract.exists` shows that every contract has an implementation, so an assumption of one is
@@ -39,14 +46,6 @@ variable {fmt : FloatFmt}
 def LibmOp.DomainError : LibmOp → Rat → Prop
   | .log, q | .log2, q | .log10, q => q < 0
   | _, _ => False
-
-/-- Operands whose result the contract makes finite, in every format. The exponentials can overflow (`le`
-bounds their results from above where the exact value is small enough); a logarithm has its pole at zero.
-No native `f16` `@tan` has this contract: `tan 177.5` is beyond the format and the result `-inf`. -/
-def LibmOp.FiniteAt : LibmOp → Rat → Prop
-  | .sin, _ | .cos, _ | .tan, _ => True
-  | .exp, _ | .exp2, _ => False
-  | .log, q | .log2, q | .log10, q => 0 < q
 
 /-- The result at `-inf` (`neg`) and `+inf`. -/
 def LibmOp.AtInf : LibmOp → Bool → Float fmt → Prop
@@ -90,6 +89,20 @@ theorem LibmOp.Ge.consistent {op : LibmOp} {q a b : Rat} (ha : op.Ge q a) (hb : 
   | log => exact ExpLe.consistent_log ha.2 hb.2
   | log2 | log10 => exact PowLe.consistent_log (by decide) ha hb.2
 
+/-- `b` is certified to be at most the exact value at `q`, for all eight operations. -/
+def LibmOp.Below : LibmOp → Rat → Rat → Prop
+  | .sin, q, b => SinGe q b
+  | .cos, q, b => CosGe q b
+  | .tan, q, b => TanGe q b
+  | op, q, b => op.Ge q b
+
+/-- `b` is certified to be at least the exact value at `q`, for all eight operations. -/
+def LibmOp.Above : LibmOp → Rat → Rat → Prop
+  | .sin, q, b => SinLe q b
+  | .cos, q, b => CosLe q b
+  | .tan, q, b => TanLe q b
+  | op, q, b => op.Le q b
+
 /-- `r` is an acceptable result of `op` at `x`. -/
 structure LibmOp.Accepts (op : LibmOp) (x r : Float fmt) : Prop where
   /-- A NaN gives a NaN. -/
@@ -99,7 +112,10 @@ structure LibmOp.Accepts (op : LibmOp) (x r : Float fmt) : Prop where
   domain : ∀ q, x.toRat? = some q → op.DomainError q → r.isNaN = true
   /-- Inside the domain the result is a number (possibly infinite). -/
   defined : ∀ q, x.toRat? = some q → ¬ op.DomainError q → r.isNaN = false
-  finite : ∀ q, x.toRat? = some q → op.FiniteAt q → ∃ v, r.toRat? = some v
+  /-- An overflow: `+inf` only where no finite float is certified to be at least the exact value, `-inf`
+  only where none is certified to be at most it. -/
+  overflow : ∀ q (b : Float fmt) c, x.toRat? = some q → b.toRat? = some c →
+    (op.Above q c → r.classify ≠ .inf false) ∧ (op.Below q c → r.classify ≠ .inf true)
   /-- Faithful rounding from below: a float certified below the exact value is below `r`. -/
   ge : ∀ q (b : Float fmt) c, x.toRat? = some q → b.toRat? = some c → op.Ge q c →
     Float.le b r = true
@@ -146,6 +162,134 @@ theorem LibmMeets.of {impl : LibmImpl} {op : LibmOp}
 theorem LibmMeets.of_linked {impl : LibmImpl} {op : LibmOp} (h : impl.folds = false)
     (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k))) : LibmMeets impl op fmt :=
   LibmImpl.Every.of_linked h hl
+
+/-! ## Finite results -/
+
+/-- The exact value at `q` is certified inside the format: between two finite floats. -/
+def LibmOp.FiniteAt (fmt : FloatFmt) (op : LibmOp) (q : Rat) : Prop :=
+  (∃ (b : Float fmt) (c : Rat), b.toRat? = some c ∧ op.Below q c) ∧
+    ∃ (b : Float fmt) (c : Rat), b.toRat? = some c ∧ op.Above q c
+
+/-- A certificate exists only inside the domain. -/
+theorem LibmOp.Below.domain {op : LibmOp} {q b : Rat} (h : op.Below q b) : ¬ op.DomainError q := by
+  cases op with
+  | sin | cos | tan | exp | exp2 => exact id
+  | log | log2 | log10 => exact Rat.not_lt.mpr (Rat.le_of_lt h.1)
+
+/-- **A result is finite where the exact value is certified inside the format.** -/
+theorem LibmOp.Accepts.finite {op : LibmOp} {x r : Float fmt} (h : op.Accepts x r) (q : Rat)
+    (hx : x.toRat? = some q) (hq : op.FiniteAt fmt q) : ∃ v, r.toRat? = some v := by
+  obtain ⟨⟨a, c, ha, hc⟩, ⟨b, d, hb, hd⟩⟩ := hq
+  have hn := h.defined q hx hc.domain
+  cases hr : r.classify with
+  | nan => rw [(isNaN_iff r).mpr hr] at hn; cases hn
+  | inf neg =>
+    cases neg with
+    | false => exact absurd hr ((h.overflow q b d hx hb).1 hd)
+    | true => exact absurd hr ((h.overflow q a c hx ha).2 hc)
+  | finite s m e => exact ⟨_, by rw [Float.toRat?, hr]⟩
+
+/-- A sine is finite at every finite operand. -/
+theorem LibmOp.FiniteAt.sin (q : Rat) : LibmOp.sin.FiniteAt fmt q :=
+  ⟨⟨_, _, representable_intCast (-1) (by decide), SinGe.neg_one q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), SinLe.one q⟩⟩
+
+/-- A cosine is finite at every finite operand. -/
+theorem LibmOp.FiniteAt.cos (q : Rat) : LibmOp.cos.FiniteAt fmt q :=
+  ⟨⟨_, _, representable_intCast (-1) (by decide), CosGe.neg_one q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), CosLe.one q⟩⟩
+
+/-- A tangent is finite on `[-1, 1]`, in every format. Elsewhere it needs a certificate at the operand. -/
+theorem LibmOp.FiniteAt.tan {q : Rat} (h1 : -1 ≤ q) (h2 : q ≤ 1) : LibmOp.tan.FiniteAt fmt q :=
+  ⟨⟨_, _, representable_intCast (-2) (by decide), TanGe.neg_two h1 h2⟩,
+    ⟨_, _, representable_intCast 2 (by decide), TanLe.two h1 h2⟩⟩
+
+/-- The exponential of a nonpositive number is finite. -/
+theorem LibmOp.FiniteAt.exp {q : Rat} (hq : q ≤ 0) : LibmOp.exp.FiniteAt fmt q :=
+  ⟨⟨_, _, representable_intCast 0 (by decide), ExpGe.zero q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), ExpLe.one hq⟩⟩
+
+/-- Every positive float is in `[2^-K, 2^K]` for this `K`. -/
+private def FloatFmt.logRange (fmt : FloatFmt) : Nat := fmt.emax.toNat + fmt.prec
+
+private theorem logRange_spec {x : Float fmt} {q : Rat} (hx : x.toRat? = some q) (hq : 0 < q) :
+    1 ≤ q * 2 ^ fmt.logRange ∧ q ≤ 2 ^ fmt.logRange := by
+  obtain ⟨s, m, e, hc, hv⟩ := exists_finite_of_toRat? hx
+  obtain ⟨rfl, hm⟩ := finiteToRat_sign_of_pos hv hq
+  have he := (classify_finite_range hc).1
+  have hup := (Float.toRat?_range hx).2
+  have hK : (fmt.logRange : Int) = fmt.emax + fmt.prec := by
+    have : 0 ≤ fmt.emax := by cases fmt <;> decide
+    simp only [FloatFmt.logRange]; omega
+  have hmin : fmt.emin - fmt.fracBits = 2 - (fmt.logRange : Int) := by
+    rw [hK]; cases fmt <;> decide
+  generalize fmt.logRange = K at *
+  have hle {a b : Int} (h : a ≤ b) : (2 : Rat) ^ a ≤ 2 ^ b := (Rat.zpow_le_zpow_iff (by decide)).mpr h
+  have hm1 : (1 : Rat) ≤ m := by
+    exact_mod_cast (Rat.natCast_le_natCast.mpr (Nat.one_le_iff_ne_zero.mpr hm) : ((1 : Nat) : Rat) ≤ m)
+  rw [← Rat.zpow_natCast]
+  constructor
+  · rw [← hv, finiteToRat_false_eq_zpow, Rat.mul_assoc, ← Rat.zpow_add (by decide)]
+    have h1 := hle (a := 0) (b := e + K) (by omega)
+    rw [Rat.zpow_zero] at h1
+    have := Rat.mul_le_mul_of_nonneg_right hm1 (show (0 : Rat) ≤ 2 ^ (e + (K : Int)) by grind)
+    grind
+  · exact Rat.le_trans hup (hle (by have : 1 ≤ fmt.prec := Nat.succ_pos _; omega))
+
+/-- `1 ≤ q 2^K` and `q ≤ 2^K` bound each logarithm of `q` by `2 K`. -/
+private theorem log_bounds {op : LibmOp} (hop : op = .log ∨ op = .log2 ∨ op = .log10) {q : Rat} {K : Nat}
+    (hq : 0 < q) (h1 : 1 ≤ q * 2 ^ K) (h2 : q ≤ 2 ^ K) :
+    op.Below q (-(2 * K : Nat) : Int) ∧ op.Above q ((2 * K : Nat) : Int) := by
+  have h2K : (2 : Rat) ^ K ≤ 2 ^ (2 * K) := by
+    rw [← Rat.zpow_natCast, ← Rat.zpow_natCast]
+    exact (Rat.zpow_le_zpow_iff (by decide)).mpr (by omega)
+  -- powers of a base `β ≥ 2`
+  have pow {β : Rat} (hβ : 2 ≤ β) :
+      PowLe β (-(2 * K : Nat) : Int) q ∧ PowGe β ((2 * K : Nat) : Int) q := by
+    have hb := Rat.le_trans h2K (Rat.pow_le_pow_left (by decide) hβ (2 * K))
+    have hp : 0 < β ^ (2 * K) := Rat.pow_pos (by grind)
+    refine ⟨⟨hq, ?_⟩, .inr ?_⟩
+    · rw [Rat.num_intCast, Rat.den_intCast, Rat.pow_one, Rat.zpow_neg, Rat.zpow_natCast]
+      refine Rat.le_of_mul_le_mul_right ?_ hp
+      rw [Rat.inv_mul_cancel _ (by grind)]
+      exact Rat.le_trans h1 (Rat.mul_le_mul_of_nonneg_left hb (Rat.le_of_lt hq))
+    · rw [Rat.num_intCast, Rat.den_intCast, Rat.pow_one, Rat.zpow_natCast]
+      exact Rat.le_trans h2 hb
+  -- `(1 + 2K / (2K + 1))^(2K + 1) ≥ 2^K`
+  have hn : (0 : Rat) < (2 * K + 1 : Nat) := Rat.natCast_pos.mpr (by omega)
+  have key : (2 : Rat) ^ K ≤ (1 + ((2 * K : Nat) : Int) / ((2 * K + 1 : Nat) : Rat)) ^ (2 * K + 1) := by
+    rcases Nat.eq_zero_or_pos K with rfl | hK
+    · decide +kernel
+    have he : (((2 * K : Nat) : Int) : Rat) / ((2 * K + 1 : Nat) : Rat) * ((2 * K + 1 : Nat) : Rat) =
+        ((2 * K : Nat) : Int) := Rat.div_mul_cancel (by grind)
+    generalize (((2 * K : Nat) : Int) : Rat) / ((2 * K + 1 : Nat) : Rat) = t at *
+    have hK1 : (1 : Rat) ≤ K := by exact_mod_cast (Rat.natCast_le_natCast.mpr hK : ((1 : Nat) : Rat) ≤ K)
+    have ht : 1 / 2 ≤ t := Rat.le_of_mul_le_mul_right (by rw [he]; push_cast; grind) hn
+    have s1 := Rat.pow_le_pow_left (by decide +kernel) (show (3 / 2 : Rat) ≤ 1 + t by grind) (2 * K + 1)
+    refine Rat.le_trans ?_ s1
+    rw [Rat.pow_succ, Rat.pow_mul']
+    have s2 := Rat.pow_le_pow_left (by decide) (show (2 : Rat) ≤ (3 / 2) ^ 2 by decide +kernel) K
+    have s3 : (0 : Rat) < 2 ^ K := Rat.pow_pos (by decide)
+    grind
+  have idx : ((2 * K : Nat) : Int) < ((2 * K + 1 : Nat) : Rat) := by push_cast; grind
+  have h0 : (0 : Rat) ≤ ((2 * K : Nat) : Int) := by push_cast; have := Rat.natCast_nonneg (a := K); grind
+  rcases hop with rfl | rfl | rfl
+  · refine ⟨⟨hq, 2 * K + 1, ⟨by push_cast at *; grind, by push_cast at *; grind⟩, ?_⟩,
+      hq, 2 * K + 1, ⟨by grind, idx⟩, Rat.le_trans h2 key⟩
+    rw [Rat.intCast_neg, show ∀ a b : Rat, 1 - -a / b = 1 + a / b from fun a b => by
+      rw [Rat.div_def, Rat.div_def]; grind]
+    exact Rat.le_trans h1 (Rat.mul_le_mul_of_nonneg_left key (Rat.le_of_lt hq))
+  · exact ⟨(pow (by decide)).1, hq, (pow (by decide)).2⟩
+  · exact ⟨(pow (by decide)).1, hq, (pow (by decide)).2⟩
+
+/-- **A logarithm is finite at every positive finite float**, in every format. -/
+theorem LibmOp.FiniteAt.log {op : LibmOp} (hop : op = .log ∨ op = .log2 ∨ op = .log10) {x : Float fmt}
+    {q : Rat} (hx : x.toRat? = some q) (hq : 0 < q) : op.FiniteAt fmt q :=
+  have h := logRange_spec hx hq
+  have hb := log_bounds hop hq h.1 h.2
+  have hK : 2 * fmt.logRange ≤ 2 ^ fmt.prec := by cases fmt <;> decide
+  ⟨⟨_, _, roundRat_intCast_toRat fmt _ (by rw [Int.natAbs_neg]; exact hK), hb.1⟩,
+    ⟨_, _, roundRat_intCast_toRat fmt _ (by rw [Int.natAbs_natCast]; exact hK), hb.2⟩⟩
 
 /-! ## Consequences for a client -/
 
@@ -239,6 +383,11 @@ private theorem LibmOp.not_ge_le_of_nonpos {op : LibmOp} {q c : Rat}
   rcases hop with rfl | rfl | rfl <;>
     exact ⟨fun h => hn h.1, fun h => hn h.1⟩
 
+/-- A finite result is no overflow. -/
+theorem LibmOp.not_overflow_of_toRat? {r : Float fmt} {v : Rat} {P Q : Prop} (hr : r.toRat? = some v) :
+    (P → r.classify ≠ .inf false) ∧ (Q → r.classify ≠ .inf true) := by
+  constructor <;> intro _ h <;> simp [Float.toRat?, h] at hr
+
 /-- Every operand has an acceptable result. -/
 theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts x r := by
   cases hn : x.isNaN with
@@ -275,9 +424,9 @@ theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts 
         ?_, ?_, ?_, ?_⟩
       · intro h; rw [hq] at h; cases h; exact absurd hneg Rat.lt_irrefl
       · intro q' h hd; rw [hq] at h; cases h; exact absurd hdom hd
-      · intro q' h hf; rw [hq] at h; cases h
-        have : 0 < q := by rcases hop with rfl | rfl | rfl <;> exact hf
-        grind
+      · intro _ _ _ _ _
+        have hnan := (isNaN_iff _).mp (isNaN_nan (fmt := fmt))
+        exact ⟨fun _ => by simp [hnan], fun _ => by simp [hnan]⟩
       · intro q' b c h _ hge; rw [hq] at h; cases h; exact absurd hge (hno c).1
       · intro q' b c h _ hle; rw [hq] at h; cases h; exact absurd hle (hno c).2
     by_cases hlogz : (op = .log ∨ op = .log2 ∨ op = .log10) ∧ q = 0
@@ -287,9 +436,9 @@ theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts 
       refine ⟨Float.inf true, by simp [hn], fun neg h => absurd h (hc neg),
         fun _ => by rcases hop with rfl | rfl | rfl <;> rfl, ?_, fun _ _ _ => by simp, ?_, ?_, ?_⟩
       · intro q' h hd; rw [hq] at h; cases h; exact absurd hd hdom
-      · intro q' h hf; rw [hq] at h; cases h
-        have : (0 : Rat) < 0 := by rcases hop with rfl | rfl | rfl <;> exact hf
-        exact absurd this Rat.lt_irrefl
+      · intro q' b c h _; rw [hq] at h; cases h
+        exact ⟨fun _ => by cases fmt <;> decide,
+          fun hb => absurd (by rcases hop with rfl | rfl | rfl <;> exact hb) (hno c).1⟩
       · intro q' b c h _ hge; rw [hq] at h; cases h; exact absurd hge (hno c).1
       · intro q' b c h _ hle; rw [hq] at h; cases h; exact absurd hle (hno c).2
     -- a number: one that satisfies the operation's value at zero and lies between the certificates
@@ -311,7 +460,7 @@ theorem LibmOp.exists_accepts (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts 
     exact ⟨r, by simp [hn], fun neg h => absurd h (hc neg),
       fun h => hz (by rw [hq] at h; exact Option.some.inj h),
       fun q' h hd => by rw [hq] at h; cases h; exact absurd hd hdom,
-      fun _ _ _ => Float.isNaN_false_of_toRat? hr, fun _ _ _ => ⟨v, hr⟩,
+      fun _ _ _ => Float.isNaN_false_of_toRat? hr, fun _ _ _ _ _ => LibmOp.not_overflow_of_toRat? hr,
       fun q' b c h hb hg => by rw [hq] at h; cases h; exact hge b c hb hg,
       fun q' b c h hb hl => by rw [hq] at h; cases h; exact hle b c hb hl⟩
 

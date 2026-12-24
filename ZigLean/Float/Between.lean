@@ -11,6 +11,7 @@ representable number. `a` is representable when rounding it gives it back
 * `roundRat_between`, `add_between`, `div_between`: an exact nonnegative result between two
   representable numbers gives a finite float between them.
 * `Float.toRat?_of_le_le`: a float between two finite floats is finite.
+* `Float.toRat?_range`: the magnitude of every finite float.
 -/
 
 namespace Zig
@@ -56,6 +57,22 @@ theorem representable_half : (Float.roundRat fmt false (1 / 2)).toRat? = some (1
     (Nat.one_lt_two_pow (by simp [FloatFmt.prec])) (by cases fmt <;> decide)
     (by cases fmt <;> decide)
   rwa [h] at this
+
+/-- A finite float has magnitude at most `2 ^ (emax + 1)`. -/
+theorem Float.toRat?_range {x : Float fmt} {a : Rat} (hx : x.toRat? = some a) :
+    -(2 : Rat) ^ (fmt.emax + 1) ≤ a ∧ a ≤ (2 : Rat) ^ (fmt.emax + 1) := by
+  obtain ⟨s, m, e, hc, rfl⟩ := exists_finite_of_toRat? hx
+  have hm := classify_mantissa_lt hc
+  obtain ⟨-, he, -⟩ := classify_finite_range hc
+  have h : finiteToRat false m e ≤ (2 : Rat) ^ (fmt.emax + 1) := by
+    rw [show (2 : Rat) ^ (fmt.emax + 1) = finiteToRat false (2 ^ fmt.prec) (fmt.emax + 1 - fmt.prec) by
+      cases fmt <;> decide +kernel]
+    apply finiteToRat_false_le
+    exact Nat.mul_le_mul (Nat.le_of_lt hm) (Nat.pow_le_pow_right (by decide) (by omega))
+  have h0 := finiteToRat_nonneg m e
+  cases s
+  · constructor <;> grind
+  · rw [finiteToRat_true_eq]; constructor <;> grind
 
 /-- Every format's overflow bound is above 2. -/
 theorem two_lt_overflowBound (fmt : FloatFmt) : 2 < fmt.overflowBound := by
