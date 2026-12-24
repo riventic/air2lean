@@ -3582,8 +3582,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let opName := match op with
       | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
       | .exp2 => ".exp2" | .log => ".log" | .log2 => ".log2" | .log10 => ".log10"
-    -- The profile's own function (`Zig.LibmImpl`, MTH-02): two targets' `@sin` are unrelated.
-    let (env, l) := bindVal fc env inst.id s!"(Zig.Float.libm libmImpl {opName} {rv a})"
+    -- The profile's own family (`Zig.LibmImpl`, MTH-02): two targets' `@sin` are unrelated, and so
+    -- are two calls.
+    let (env, l) := bindAct fc env inst.id s!"{fc.callMName} (Zig.Float.libmCall libmImpl {opName} {rv a})"
     (env, some l)
   | .mulAdd a b c =>
     let fmt := match fc.valTy a with | .float n => n | _ => 0
@@ -4214,7 +4215,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
 
 
 /-- `emitScalar`; on aarch64 an op that reads `f80` operands (`FCtx.softF80Reads`) is wrapped
-in `Zig.Float.softF80Chk`, over every lane of a vector. -/
+in `Zig.Float.softF80Chk`, over every lane of a vector (a transcendental call follows the check). -/
 def emitScalarGuarded (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     Array (InstId × String) × Option Line :=
   let (env', line?) := emitScalar fc env inst
@@ -4227,7 +4228,11 @@ def emitScalarGuarded (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       match fc.valTy v with | .vector .. => s!"({rv v}).lanes.toList" | _ => s!"[{rv v}]"
     let xs := if reads.all (fun v => match fc.valTy v with | .vector .. => false | _ => true)
       then s!"[{", ".intercalate (reads.toList.map rv)}]" else " ++ ".intercalate lanes
-    (env', some (.letOf name (rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})"))))
+    -- A transcendental call is no `Zig.Result` that the check could wrap (`Zig.Float.libmCall`).
+    let guarded := if inst.op matches .libm .. then
+        rhs.wrap (s!"(do Zig.Float.softF80Chk {xs} (pure ()); {·})")
+      else rhs.wrap (s!"Zig.Float.softF80Chk {xs} ({·})")
+    (env', some (.letOf name guarded))
   | none => (env', line?)
 
 /-- A lane-wise op on vectors: its operands, and the same op with other operands. `arith`,
@@ -5272,7 +5277,7 @@ def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : 
   funcs.any fun f => f.allInsts.any fun i =>
     f.readsUndefPtr i.op ||
     match i.op with
-    | .retAddr => true
+    | .retAddr | .libm .. => true
     | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
         !i.op.isDeclaredAsm device
     | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
@@ -5745,14 +5750,16 @@ def programPtrBits (funcs : Array Func) : Nat :=
 
 /-- The profile's transcendental functions (`Zig.LibmImpl`, premise MTH-02), declared (and
 `libmImpl` reserved) once per program that calls one (`Op.libm`): every `@sin` … `@log10` of the
-module is `Zig.Float.libm libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
+module is `Zig.Float.libmCall libmImpl`. The key is the profile's (`BuildProfile.libmKey`; every
 function of one export has the same profile), so two targets' transcendental functions are
-unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
+unrelated (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md), and so is whether
+the compiler may compute a call (`Dialect.libmFolds`). -/
 def libmDecl (funcs : Array Func) : Option String := do
-  let key ← funcs[0]?.bind (·.libmKey)
+  let f ← funcs[0]?
+  let key ← f.libmKey
   guard (funcs.any (·.allInsts.any (·.op matches .libm ..)))
-  return s!"/-- The routine of this profile's transcendental functions (premise MTH-02). -/\n\
-    def libmImpl : Zig.LibmImpl := ⟨{key.quote}⟩"
+  return s!"/-- What computes this profile's transcendental calls (premise MTH-02). -/\n\
+    def libmImpl : Zig.LibmImpl := \{ key := {key.quote}, folds := {f.dialect.libmFolds} }"
 
 /-- `--name-bool-enc` (`docs/generated-code.md` §The `bool` encoding): the dictionary of the
 translation's `bool` loads, stores and struct fields (`boolStorageEnc`; every function of one

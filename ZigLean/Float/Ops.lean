@@ -533,7 +533,8 @@ def Float.isNoncanonicalF80 {fmt : FloatFmt} (x : Float fmt) : Bool :=
   x.isInvalidF80 || x.isPseudoDenormalF80
 
 /-- An aarch64 `f80` operation on the operands `xs`: `.unspecified` if one of them is
-noncanonical, else `r`. The emitter wraps every such operation in it. -/
+noncanonical, else `r`. The emitter wraps every such operation in it (a transcendental call, which
+is a `MemM` action, follows it). -/
 def Float.softF80Chk {α : Type} (xs : List (Float .f80)) (r : Result α) : Result α :=
   if xs.any Float.isNoncanonicalF80 then throw .unspecified else r
 

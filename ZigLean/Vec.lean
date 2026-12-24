@@ -223,7 +223,9 @@ def Vec.map2 {α β γ : Type} {n : Nat} (f : α → β → γ) (a : Vec α n) (
   ⟨Vector.zipWith f a.lanes b.lanes⟩
 
 /-- Lane-wise unary op in a monad, lane 0 first: `Result` (throws on the first lane that throws) or
-`MemM` (a transcendental function, `Float.libmCall`: one call per lane). -/
+`MemM` (a transcendental function, `Float.libmCall`: one call per lane). The monad is the one of `f`,
+not the one that the context expects: a body lifts the whole op, not each lane. -/
+@[elab_without_expected_type]
 def Vec.mapM {m : Type → Type} [Monad m] {α β : Type} {n : Nat} (f : α → m β) (v : Vec α n) :
     m (Vec β n) := do
   let lanes ← v.lanes.mapM f

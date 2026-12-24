@@ -114,7 +114,7 @@ libSystem on macOS) and compiler_rt itself differs between targets and versions,
 unrelated functions per key (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md). -/
 structure LibmImpl where
   key : String
-  /-- The compiler may compute a call itself (`BuildProfile.libmFolds`): it folds a call on a known
+  /-- The compiler may compute a call itself (`Dialect.libmFolds`): it folds a call on a known
   operand with its own host's libm, or rewrites it to another routine's call. Every LLVM build
   except Debug does (docs/architecture-audit/2026-12-08-libm-fold.md). -/
   folds : Bool

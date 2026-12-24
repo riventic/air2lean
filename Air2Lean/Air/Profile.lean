@@ -65,7 +65,7 @@ symbol to different libraries without changing any profile field. Even a static 
 later be linked against a system library, so this key never certifies the final binding.
 Two profiles with different keys have unrelated
 transcendental functions (docs/architecture-audit/2026-12-17-libm-one-function-all-targets.md).
-Build mode and backend can affect folding. Without linkage facts (including legacy AIR),
+Build mode and backend can affect folding (`Dialect.libmFolds`). Without linkage facts (including legacy AIR),
 the checker rejects transcendental calls. Encode fields structurally to preserve boundaries. -/
 def libmKey (p : BuildProfile) : Option String := do
   guard (p.targetTriple != unverified)
@@ -81,32 +81,6 @@ def tripleOs (triple : String) : String :=
   match triple.splitOn "-" with
   | [_, os, _] => (os.splitOn ".").head!
   | _ => ""
-
-/-- The platform's libm that `--assume-platform-libm` is about (premise MTH-08), for a profile whose
-`f32` and `f64` transcendental calls it serves. Rejected:
-* a program without libc: its routines are compiler_rt's, whose translated code needs no premise;
-* a build that LLVM optimizes: it folds a call on a known operand with the compiler host's libm,
-  which is not the platform's (docs/architecture-audit/2026-12-08-libm-fold.md);
-* a program with libc that Zig still links to compiler_rt's routines. compiler_rt exports the
-  same names, and it wins on glibc at every version and everywhere from 0.16.0 on
-  (docs/floats.md §Contract of a transcendental function; `tests/roadmap/libm-contract/native.json`);
-* a target whose routines no native row covers: a libm has other code per architecture.
-A dynamically linked program has no transcendental call to assume anything about (`libmKey`). -/
-def platformLibm (p : BuildProfile) : Except String String := do
-  let flag := "--assume-platform-libm"
-  unless p.linkLibc == some true do
-    throw s!"{flag} contradicts the profile: without profile.link_libc = true the transcendental \
-      functions are compiler_rt's, not the platform's"
-  if p.backend == Target.llvmBackend && p.buildMode != "Debug" then
-    throw s!"{flag}: LLVM folds transcendental calls of a {p.buildMode} build with the compiler \
-      host's libm, which premise MTH-08 does not cover; only a Debug build or another backend \
-      calls the platform's routine every time"
-  match p.version?, (p.targetTriple.splitOn "-").head!, tripleOs p.targetTriple, p.abi with
-  | some .v0_14_1, "aarch64", "macos", _ | some .v0_15_2, "aarch64", "macos", _ => return "libsystem"
-  | some .v0_14_1, "aarch64", "linux", "musl" | some .v0_14_1, "x86_64", "linux", "musl" => return "musl"
-  | _, _, _, _ =>
-    throw s!"{flag}: Zig {p.zigVersion} is not recorded to link the platform's libm into a \
-      {p.targetTriple} program (docs/floats.md)"
 
 private def strField (j : Json) (k : String) : Except String String := do
   let v ← ((j.getObjVal? k).bind Json.getStr?).mapError fun e => s!"profile.{k}: {e}"
@@ -427,5 +401,31 @@ def Dialect.ofProfile (version : ZigVersion) (p : BuildProfile) : Dialect :=
     endian := (Endian.ofString? p.endian).getD .little
     errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode
     features := p.features }
+
+/-- The platform's libm that `--assume-platform-libm` is about (premise MTH-08), for a profile whose
+`f32` and `f64` transcendental calls it serves. Rejected:
+* a program without libc: its routines are compiler_rt's, whose translated code needs no premise;
+* a build whose compiler may compute a call itself (`Dialect.libmFolds`), with the compiler host's
+  libm, which is not the platform's;
+* a program with libc that Zig still links to compiler_rt's routines. compiler_rt exports the
+  same names, and in a Debug build it wins on glibc at every version and everywhere from 0.16.0 on
+  (docs/floats.md §Contract of a transcendental function; `tests/roadmap/libm-contract/native.json`);
+* a target whose routines no native row covers: a libm has other code per architecture.
+A dynamically linked program has no transcendental call to assume anything about (`BuildProfile.libmKey`). -/
+def BuildProfile.platformLibm (p : BuildProfile) : Except String String := do
+  let flag := "--assume-platform-libm"
+  unless p.linkLibc == some true do
+    throw s!"{flag} contradicts the profile: without profile.link_libc = true the transcendental \
+      functions are compiler_rt's, not the platform's"
+  if p.version?.any fun version => (Dialect.ofProfile version p).libmFolds then
+    throw s!"{flag}: the compiler of a {p.buildMode} build with {p.backend} may compute a \
+      transcendental call itself, with its host's libm, which premise MTH-08 does not cover; only an \
+      LLVM Debug build or a self-hosted backend leaves every call to a linked routine"
+  match p.version?, (p.targetTriple.splitOn "-").head!, tripleOs p.targetTriple, p.abi with
+  | some .v0_14_1, "aarch64", "macos", _ | some .v0_15_2, "aarch64", "macos", _ => return "libsystem"
+  | some .v0_14_1, "aarch64", "linux", "musl" | some .v0_14_1, "x86_64", "linux", "musl" => return "musl"
+  | _, _, _, _ =>
+    throw s!"{flag}: Zig {p.zigVersion} is not recorded to link the platform's libm into a \
+      {p.targetTriple} program (docs/floats.md)"
 
 end Air2Lean
