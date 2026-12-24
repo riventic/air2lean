@@ -5266,32 +5266,46 @@
       }
     },
     "tests/roadmap/io-open/mutations.py#io-cond-signal-not-counted": {
-      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
-      }
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
     },
     "tests/roadmap/io-open/mutations.py#io-event-set-wakes-nobody": {
-      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
-      }
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
+    },
+    "tests/roadmap/io-open/mutations.py#io-file-read-checks-other-arm": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
+    },
+    "tests/roadmap/io-open/mutations.py#io-file-write-reads-smaller-error-set": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/io-open/check.sh"
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
     },
     "tests/roadmap/io-open/mutations.py#io-rwlock-last-reader-no-post": {
-      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
-      }
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
     },
     "tests/roadmap/io-open/mutations.py#io-sem-post-no-signal": {
-      "block_sha256": "e12a78ec5915d20b9d1afe40ac0edfa78c27c2b9091a51912f6668906e1489bf",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
-      }
+      },
+      "block_sha256": "4c40e8450a00b9ef6462c7c31220e3ffee9853c7118fb1f3e1931e9eac97cc15"
     },
     "tests/roadmap/lang-long-tail/mutants.py#bool_cast_bits_reversed": {
       "block_sha256": "9b8e68bb64d12e6ecb1b89ca9dd34d1e001e4c80ba797cd98cce155d99b5b46f",
