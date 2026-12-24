@@ -4397,6 +4397,20 @@
       },
       "block_sha256": "a35538a12974ffbdd6243c33e219d4e8cb2b9209aaa496f49d5d336bc43f94fc"
     },
+    "tests/roadmap/detached-threads/gate_mutants.py#every-target": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/detached-threads/check.sh"
+      },
+      "block_sha256": "ffbdf947698b82c805690dac9350aca0997054f3ac7f9e080900e4f41dea77f3"
+    },
+    "tests/roadmap/detached-threads/gate_mutants.py#unrecorded-libc": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/detached-threads/check.sh"
+      },
+      "block_sha256": "ffbdf947698b82c805690dac9350aca0997054f3ac7f9e080900e4f41dea77f3"
+    },
     "tests/roadmap/detached-threads/mutations.py#keep-handle": {
       "killed_by": {
         "kind": "check",

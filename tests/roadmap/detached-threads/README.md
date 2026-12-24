@@ -41,11 +41,11 @@ bash tests/roadmap/detached-threads/check.sh
 | `air-macos`: macOS | translated | translated |
 
 The ten translations are the retained `Detached/Gen.lean` (0.17.1, `air`) except for the profile
-header, so the proof and the witnesses hold for each. The rejection says why: `Thread.detach is not
-qualified for this target with Zig <version>: a detached thread of std's LinuxThreadImpl unmaps its
-own block and exits with CHILD_CLEARTID set` ([audit
-note](../../../docs/architecture-audit/2026-12-24-detach-clear-tid.md)). An export that does not
-record `link_libc` is rejected too. `targets.py` checks all of this in `check.sh`.
+header, so the proof and the witnesses hold for each. The rejection says why: `model callee
+'Thread.detach' is not qualified for this target with Zig <version>: a detached thread of std's
+LinuxThreadImpl unmaps its own block and exits with CHILD_CLEARTID set`
+([audit note](../../../docs/architecture-audit/2026-12-24-detach-clear-tid.md)). An export that
+does not record `link_libc` is rejected too. `targets.py` checks all of this in `check.sh`.
 
 `gate_mutants.py` holds the mutants of the gate (`every-target`: the reviews of 0.15.2 and 0.14.1
 cover every target; `unrecorded-libc`: a missing `link_libc` counts as libc). Each needs a
