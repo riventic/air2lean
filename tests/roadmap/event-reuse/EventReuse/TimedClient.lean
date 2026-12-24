@@ -32,9 +32,19 @@ variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
 theorem timed_eq : Io_Event_waitTimeout = (ioEventTimed F hFt V R).waitTimeout := rfl
 
 omit [Ext] in
-/-- `main`'s part at its start: the clock's state and the plain mode. -/
-theorem timed_of_plain {K : FAssn} {r : Res} (h : (K ⋆ plain) r) : timed K r :=
-  sep_mono_right (fun _ h => Res.plain_of h) h
+/-- `inv_of_box_part` for a `main` that starts with `K` and the plain mode. -/
+theorem inv_of_box_timed [StructSite] {taskOf : Tgt → Option Ptr} {K : FAssn} {m : Mem} {r rG : Res}
+    {A : Nat} {bs : Array Byte} (hEv : Backdrop StructSite.env rG)
+    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ (K ⋆ plain)) r)
+    (hs : bs.size = 12) (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32)) (hA : A % 4 = 0)
+    (hth : m.threads = #[{ spawner := 0, joined := true }]) (hat : m.atomics = #[])
+    (hq : m.waiters = #[]) :
+    ∃ rM, timed K rM ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m :=
+  let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
+  ⟨rM, sep_mono_right (fun _ h => Res.plain_of h) hp, hi⟩
 
 section Walks
 
@@ -61,7 +71,8 @@ theorem nextTimed_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {to : Io_Timeout} (
     wp_isSetT (taskOf := taskOf io) (ioEvent F) rfl ha,
     wp_lockM (taskOf := taskOf io) (ioMutex F) rfl rfl io hF ha,
     wp_unlock (taskOf := taskOf io) (ioMutex F) rfl rfl io hF hl,
-    (fitsL (taskOf := taskOf io)).wp_hold (g' := fun r => gH _ r { ph := q₁ }), U_hold,
+    (fitsL (taskOf := taskOf io)).wp_hold
+      (g' := (fun rM r => gH rM r { ph := q₁ }) _), U_hold,
     timed_plain]
 
 set_option maxHeartbeats 800000 in
@@ -84,7 +95,7 @@ theorem twiceTimed_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × Block
   have hsw : taskOf io (.add (sPtr, io)) = some sPtr := by simp only [taskOf, ↓reduceIte]
   unfold twiceTimed debug_assert
   simp only [ops_eq F]
-  fsym [inv_of_box_part (taskOf := taskOf io) (Q := clock V R io ⋆ plain) hG (hs := hs) (hM := hM)
+  fsym [inv_of_box_timed (taskOf := taskOf io) (K := clock V R io) hG (hs := hs) (hM := hM)
       (hE := hE) (hN := hN),
     inv_spawn1 (taskOf := taskOf io), inv_spawn2 (taskOf := taskOf io),
     WP.liftMem_pure (projI (taskOf := taskOf io) _ _) rfl,
@@ -93,7 +104,7 @@ theorem twiceTimed_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × Block
     wp_reset (taskOf := taskOf io) (ioEvent F) rfl, wp_isSetF (taskOf := taskOf io) (ioEvent F) rfl,
     wp_join1 (taskOf := taskOf io), wp_join2 (taskOf := taskOf io),
     StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
-    timed_plain, timed_of_plain, hsw, hb]
+    timed_plain, plain_intro, hsw, hb]
 
 end Walks
 

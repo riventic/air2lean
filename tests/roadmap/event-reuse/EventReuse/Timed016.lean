@@ -59,7 +59,7 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
   xmid := .br3
   xrep := .br3
   past := fun _ _ => pure true
-  kB _ _
+  kT _ _
     | .unset => throw (.site Io_Event_waitTimeoutLocals 30 .unreachable)
     | .waiting => pure (.ret (.error "Timeout"))
     | .is_set => pure (.ret (.ok ()))
@@ -76,7 +76,7 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
   waitTimeout := Io_Event_waitTimeout
   timed_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Io_Event_waitTimeout, twait_eq, IoEventCode.waitOf, bind_assoc, pure_bind]
-    rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl⟩
+    rfl, by rfl, by rfl, by intros; rfl, by intros; rfl, by intros; rfl⟩
 
 section Impl
 

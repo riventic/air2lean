@@ -1,4 +1,5 @@
 import EventReuse.Spec
+import ZigLean.Sep.Std.IoCondTimed
 import ZigLean.Sep.Std.IoEventTimed
 import ZigLean.Sep.Std.IoTimeout
 
@@ -137,7 +138,7 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
   xmid := .br3
   xrep := .rep19
   past := past
-  kB dl v
+  kT dl v
     | .unset => throw (.site Io_Event_waitTimeoutLocals 34 .unreachable)
     | .waiting => do
       let b ← callC (past dl v)
@@ -149,20 +150,20 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
   waitTimeout := Io_Event_waitTimeout
   timed_eq := ⟨_, _, _, fun _ _ _ => by
     simp only [Io_Event_waitTimeout, IoEventCode.waitOf, bind_assoc, pure_bind]
-    rfl, rfl, rfl, fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl⟩
+    rfl, by rfl, by rfl, by intros; rfl, by intros; rfl, by intros; rfl⟩
 
 /-- The generated loop's body is a tick and a pass. -/
 theorem loop_eq (p : Ptr) (v : EventReuse.Io) (to dl : Io_Timeout) :
-    Io_Event_waitTimeout.loop19 p v to dl = do
+    Io_Event_waitTimeout.loop19 p v to dl = (do
       callMC tick
-      ioEventTimedCode.pass to dl p v := by
+      ioEventTimedCode.pass to dl p v) := by
   simp only [Io_Event_waitTimeout.loop19, twait_eq, IoEventTimedCode.pass, bind_assoc, pure_bind]
   refine congrArg (callMC tick >>= ·) (funext fun _ => ?_)
   refine congrArg (callC ((tslot v).wait to p (IoFutexImpl.bits32 Io_Event.waiting)) >>= ·)
     (funext fun r => ?_)
   rcases r with e | _
   · rfl
-  simp only [bind_assoc, pure_bind]
+  simp only [bind_assoc]
   refine congrArg (atomicLoadAsC Io_Event .acquire 4 p >>= ·) (funext fun x => ?_)
   cases x
   · rfl
@@ -171,8 +172,11 @@ theorem loop_eq (p : Ptr) (v : EventReuse.Io) (to dl : Io_Timeout) :
     cases r with
     | none => rfl
     | some d =>
-      simp only [Option.isSome_some, ↓reduceIte, optPayload, Option.elim_some, pure_bind]
-      split <;> rfl
+      have hd : (liftM (optPayload (some d)) :
+        CM Tgt Io_Event_waitTimeoutLocals Io_Clock_Duration) = pure d := rfl
+      simp only [Option.isSome_some, ↓reduceIte, hd, Option.elim_some, pure_bind]
+      by_cases h : Zig.le true d.raw.nanoseconds (0 : BitVec 96) = true <;>
+        simp only [h, ↓reduceIte] <;> rfl
   · rfl
 
 section Impl
@@ -196,7 +200,8 @@ def ioEventTimed (V : Io_Clock → Int → Prop) (R : FAssn) :
         show (do
           let dl ← callC (Io_Timeout_toDeadline to v)
           Zig.loop (Io_Event_waitTimeout.loop19 p v to dl) Io_Event_waitTimeout.again19) = _
-        simp only [loop_eq], rfl, fun _ => rfl⟩
+        simp only [loop_eq]
+        rfl, rfl, fun _ => rfl⟩
       (TDeadline V) (fun v to h => toDeadline_spec v to h) fun v to dl h => past_spec v to dl h
 
 end Impl

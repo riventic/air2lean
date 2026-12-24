@@ -42,11 +42,11 @@ structure IoEventTimedCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) {T :
   /-- The decision after a wake-up that found the event not set: does the wait stop? -/
   past : T → ι → ConcM Tgt Bool
   /-- The generated match on the value that a pass loads. -/
-  kB : T → ι → ε → CM Tgt τ X
-  kB_waiting : ∀ dl io, kB dl io waiting = (do
+  kT : T → ι → ε → CM Tgt τ X
+  kT_waiting : ∀ dl io, kT dl io waiting = (do
     let b ← callC (past dl io)
     pure (if b = true then xret (.error "Timeout") else xrep)) := by intros; rfl
-  kB_isSet : ∀ dl io, kB dl io isSet = pure (xret (.ok ())) := by intros; rfl
+  kT_isSet : ∀ dl io, kT dl io isSet = pure (xret (.ok ())) := by intros; rfl
   /-- What follows the entry: the version's passes. -/
   rest : T → Ptr → ι → CM Tgt τ X
   waitTimeout : Ptr → ι → T → ConcM Tgt (Except ErrName Unit)
@@ -73,7 +73,7 @@ def pass (to dl : T) (p : Ptr) (io : ι) : CM Tgt K.τ K.X := do
   | .error e => pure (K.xret (.error e))
   | .ok () => do
     let v ← atomicLoadAsC K.ε .acquire 4 p
-    K.kB dl io v
+    K.kT dl io v
 
 /-- 0.17.1's passes: the deadline, then a loop of passes. -/
 def Loops (toDl : T → ι → ConcM Tgt T) (again : K.X → Bool) : Prop :=
@@ -91,13 +91,13 @@ variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- Between two passes: `t` is a waiter at `w1`, with some state of the clock in its part. -/
-def Waits (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ) (C : FAssn) (rF : Res) (t : ThreadId)
+def tInv (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ) (C : FAssn) (rF : Res) (t : ThreadId)
     (g : γ) (D : Nat) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
   d < D ∧ m.current = t ∧ ∃ rR, C rR ∧ FHeap.Disjoint rR.heap rF.heap ∧
     P.inv (upd G t (E.set (L.setPart g (rsum rR rF)) .w1)) m
 
 /-- The wait ends with the outcome `r`, and `t` is out of the event's code (`EventTimedImpl`). -/
-def Ends (F : IoFutexImpl Tgt) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ) (C : FAssn) (rF : Res)
+def tPost (F : IoFutexImpl Tgt) (P : Proto Tgt γ) (L : FLock γ) (E : FEvent γ) (C : FAssn) (rF : Res)
     (Ex : Prop) (t : ThreadId) (g : γ) (D : Nat) (r : Except ErrName Unit) (G : ThreadId → γ)
     (m : Mem) (d : Nat) : Prop :=
   d < D ∧ m.current = t ∧
@@ -116,10 +116,10 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
     (hgx : E.ph g = .out) (hgo : L.ph g = .out) {rF : Res} (hplain : rF.Plain) (D : Nat)
     (hOt : ∀ ⦃G m⦄, P.inv G m → ∀ p e n, tw to io p e n m = w ⟨⟩ p e n m)
     (hlive : ¬ expires → E.SleepLive L P t g) (s : K.τ) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (h : Waits P L E C rF t g D G m d) :
+    (h : tInv P L E C rF t g D G m d) :
     P.WP t ((K.pass to dl E.W.ptr io).run s) (fun r G' m' d' =>
-      (J false ∧ r.1 = K.xrep ∧ d' ≤ d ∧ Waits P L E C rF t g D G' m' d') ∨
-        ∃ x, r.1 = K.xret x ∧ Ends F P L E C rF (J true) t g D x G' m' d') G m d := by
+      (J false ∧ r.1 = K.xrep ∧ d' < d ∧ tInv P L E C rF t g D G' m' d') ∨
+        ∃ x, r.1 = K.xret x ∧ tPost F P L E C rF (J true) t g D x G' m' d') G m d := by
   obtain ⟨hD, hc, rR, hC, hdis, hi⟩ := h
   -- the waiter's places do not read the part
   have hgx' : ∀ r, E.ph (L.setPart g r) = .out := fun r => (hE.ph_part g r).trans hgx
@@ -140,7 +140,7 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
     · -- the event is not set: the decision, on the waiter's own part
       rw [E.set_set] at hi₂
       dsimp only
-      rw [K.kB_waiting, StateT.run_bind]
+      rw [K.kT_waiting, StateT.run_bind]
       refine WP.bind (WP.callC (hE.wp_callPart hcost (hpast.frame (R := (· = rF))) hi₂ hc₂
         (by rw [hgo']; decide) (by rw [hpt]; exact ⟨rR, rF, hdis, rfl, hC, rfl⟩)
         fun b G₃ m₃ r d₃ hd₃ hq hc₃ hi₃ => ?_))
@@ -149,7 +149,7 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
       obtain ⟨hb, hC'⟩ := sep_lift.1 hb
       rw [show L.setPart (E.set (L.setPart g (rsum rR rF)) .w1) (rsum rR' rF) =
         E.set (L.setPart g (rsum rR' rF)) .w1 from
-          (hE.set_part _ _ _).symm.trans (by rw [L.setPart_setPart]; rfl)] at hi₃
+          (hE.set_part _ _ _).symm.trans (by rw [L.setPart_setPart])] at hi₃
       dsimp only
       rw [StateT.run_pure]
       refine WP.pure' ?_
@@ -161,7 +161,7 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
         exact .inr ⟨_, rfl, by omega, hc₃, .inr (.inr ⟨rfl, hb⟩), rR', hC', hdis', hi₄⟩
     · rw [E.set_set, FEvent.set_of (hgx' _)] at hi₂
       dsimp only
-      rw [K.kB_isSet, StateT.run_pure]
+      rw [K.kT_isSet, StateT.run_pure]
       exact WP.pure' (.inr ⟨_, rfl, by omega, hc₂, .inl ⟨rfl, hs, hy rfl⟩, rR, hC, hdis, hi₂⟩)
   · rw [StateT.run_pure]
     have hi₂ := hE.leaveWait (E.ph_set _ _) (hgo' _) hi₁
@@ -178,9 +178,9 @@ def RestOk (F : IoFutexImpl Tgt) (Ok Fires Expired : T → Prop) (Ev clock : ι 
     P.Gives (Ev io) → ∀ (to : T), Ok to → ∀ (rF : Res), rF.Plain →
     (¬ Fires to → E.SleepLive L P t g) →
     ∀ (D : Nat) (s : K.τ) (G : ThreadId → γ) (m : Mem) (d : Nat),
-    Waits P L E (clock io) rF t g D G m d →
+    tInv P L E (clock io) rF t g D G m d →
     P.WP t ((K.rest to E.W.ptr io).run s) (fun r G' m' d' =>
-      ∃ x, r.1 = K.xret x ∧ Ends F P L E (clock io) rF (Expired to) t g D x G' m' d') G m d
+      ∃ x, r.1 = K.xret x ∧ tPost F P L E (clock io) rF (Expired to) t g D x G' m' d') G m d
 
 section
 variable {K} {Ok Fires Expired : T → Prop} (hFt : F.TimedWord T Fires) {Ev clock : ι → FAssn}
@@ -214,7 +214,7 @@ theorem loops_ok {toDl : T → ι → ConcM Tgt T} {again : K.X → Bool} (h : K
   have hpt : ∀ r, L.part (E.set (L.setPart g r) .w1) = r := fun r =>
     (hE.lpart _ _).trans (L.part_setPart _ _)
   have hset : ∀ r r', L.setPart (E.set (L.setPart g r) .w1) r' = E.set (L.setPart g r') .w1 :=
-    fun r r' => (hE.set_part _ _ _).symm.trans (by rw [L.setPart_setPart]; rfl)
+    fun r r' => (hE.set_part _ _ _).symm.trans (by rw [L.setPart_setPart])
   obtain ⟨hrest, hrep, hret⟩ := h
   rw [hrest, StateT.run_bind]
   -- the deadline, on the waiter's own part
@@ -226,9 +226,9 @@ theorem loops_ok {toDl : T → ι → ConcM Tgt T} {again : K.X → Bool} (h : K
   rw [show rF' = rF from hrF] at hdis₁
   obtain ⟨hDl, hC₁⟩ := sep_lift.1 hb
   dsimp only
-  refine WP.mono ?_ (WP.loop _ _ (fun _ => Waits P L E (clock io) rF t g D) (fun _ => 0)
+  refine WP.mono ?_ (WP.loop _ _ (fun _ => tInv P L E (clock io) rF t g D) (fun _ => 0)
     (fun r G' m' d' => ∃ x, r.1 = K.xret x ∧
-      Ends F P L E (clock io) rF (true = true → Expired to) t g D x G' m' d')
+      tPost F P L E (clock io) rF (true = true → Expired to) t g D x G' m' d')
     (fun s G m d hw => ?_) s G₁ m₁ d₁ ⟨by omega, hc₁, rR₁, hC₁, hdis₁, hi₁⟩)
   · rintro r G' m' d' ⟨x, hr, hd, hc, ho, hi⟩
     exact ⟨x, hr, hd, hc, ho.imp_right (·.imp_right fun ⟨e, he⟩ => ⟨e, he rfl⟩), hi⟩
@@ -280,7 +280,7 @@ def implOf {Ok Fires Expired : T → Prop} (F : IoFutexImpl Tgt) (D : EventImpl 
     -- the entry's end: the passes, from a waiter at `w1`
     have hgo₁ : P.inv (upd G₁ t (E.set (E.set g .w0) .w1)) m₁ →
         P.WP t ((K.rest to E.W.ptr io).run default) (fun r G' m' d' => P.WP t (fin r.1)
-          (fun r G' m' d' => Ends F P L E (clock io) rF (Expired to) t g d r G' m' d') G' m' d')
+          (fun r G' m' d' => tPost F P L E (clock io) rF (Expired to) t g d r G' m' d') G' m' d')
           G₁ m₁ k := fun hi₁ => by
       rw [E.set_set] at hi₁
       refine WP.mono ?_ (hrest hE hcost t g hgx hgo io hgv to hto rF hplain hlive d _ G₁ m₁ k
@@ -289,12 +289,15 @@ def implOf {Ok Fires Expired : T → Prop} (F : IoFutexImpl Tgt) (D : EventImpl 
       dsimp only
       rw [hfin]
       exact WP.pure' he
+    have hv (v : K.ε) : (liftM (optPayload (some v)) : CM Tgt K.τ K.ε) = pure v := rfl
     refine ⟨fun hi₁ => ?_, fun hi₁ => ?_, fun hs hy hi₁ => ?_⟩
     · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, pure_bind, hkm]
       exact hgo₁ hi₁
-    · simp only [Option.isSome_some, ↓reduceIte, optPayload, pure_bind, hkw, hkm]
+    · simp only [Option.isSome_some, ↓reduceIte, hv, StateT.run_bind,
+        StateT.run_pure, pure_bind, hkw, hkm]
       exact hgo₁ hi₁
-    · simp only [Option.isSome_some, ↓reduceIte, optPayload, pure_bind, hks, hkr, StateT.run_pure]
+    · simp only [Option.isSome_some, ↓reduceIte, hv, StateT.run_bind,
+        StateT.run_pure, pure_bind, hks, hkr]
       refine WP.pure' ?_
       dsimp only
       rw [hfin]
