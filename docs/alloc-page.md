@@ -116,9 +116,14 @@ line (`Eval.enomemLine`, printed by `growLinux`) is the same run under the failu
 `page_grow_enomem` line of `expected-linux.txt`. The line is Linux-only: macOS has no `mremap`
 and does not enforce `RLIMIT_AS`.
 
-Not compared natively: a kernel that moves a mapping although there is room in place (the
-model's oracle `mremapMoves`; nothing in user space forces that choice) and alignments above a
-page. The model's lines are run
+A move although there is room in place, which `MREMAP_MAYMOVE` allows and Linux never makes, runs
+under QEMU's user mode, whose `mremap` moves every growth: `moves.sh` runs the stock-Zig binary of
+`moves.zig` there. `page_grow(81920, 10, 49152)` frees the pages behind the block before it grows, so
+there is room by construction (Linux grows it in place: 13). Both `remap` and `realloc` give 15, moved
+with the bytes kept, as the model's line does under its oracle `mremapMoves` (`Eval.growMoves`,
+`expected-linux-moves.txt`).
+
+Not compared natively: alignments above a page. The model's lines are run
 with an 8 MiB main-thread stack reserve (`Eval.stackBytes`, premise STK-02): with the fresh
 placement alone, a stack block of 0.17.1's `realloc` wrapper lies right behind the mapping, and
 the model's `mremap` moves the block where the kernel, whose stack is elsewhere, grows it in place.

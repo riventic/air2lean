@@ -683,6 +683,7 @@
   "sources_sha256": {
     "arena.zig": "f28b15fb3cd2408c492491ba39314eb8ed5bd45446d50ad2567f055941f885c7",
     "fba.zig": "e94ef379e8a919e37b4061d6c93342878306931c2c4b08221f6911fb34a9d02c",
+    "moves.zig": "a6dff887fe4777b6449de76dd7f7fabf3dc10e05622b33f2bdc42adaf78f3d8e",
     "native.zig": "e951a249a9d5e1d6439c06ab9d0b7dbffdf5681a76946fc7283e5f82eed8bcf2",
     "page.zig": "e41d289765a6fdb8b77552262845c5b81685a0f388df32c8fecd8809b0471a6e"
   }

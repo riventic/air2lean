@@ -76,13 +76,18 @@ forced natively on Linux: a child process of `native.zig` limits its address spa
 plus one page (`RLIMIT_AS`, from `/proc/self/statm`) and calls `page_grow`; the model's line
 (`Eval.enomemLine`) denies every attempt after the block's own mapping. Where the kernel has a
 choice the model has
-an oracle, and `Eval.lean` also runs the choices the kernel did not take: a move with room in
-place (`mremapMoves`, 15; no native run forces it), and on x86_64-linux `realloc`'s copying path
+an oracle, and `Eval.lean` also runs the choices the Linux kernel did not take: a move with room in
+place (`mremapMoves`, 15), and on x86_64-linux `realloc`'s copying path
 after a denied `mremap` whose new mapping succeeds (15). The comparison is of these calls only; the claim for every call is
 the proof (`PageSpec.remap_spec`, `resize_spec`; the `realloc` wrapper's contract is proved for
 every allocator that meets `FAllocSpec` in `alloc-fba` and `interfaces`, not for this program's
 instance of it). Under Rosetta the native run is refused: Rosetta aborts on the `2^47`-byte
 growth where a kernel returns `ENOMEM`.
+
+A move with room in place has a native run too: QEMU's user-mode `mremap` moves every `MAYMOVE`
+growth. `moves.sh ZIG` runs the stock binary of `moves.zig` under `qemu-x86_64` (Zig 0.16.0 and 0.17.1:
+`remap` 15, `realloc` 15) and compares it with `expected-linux-moves.txt`, and `check.sh` compares the
+model's line (`Eval.growMoves`) with the same file.
 
 ### The fixed buffer
 
