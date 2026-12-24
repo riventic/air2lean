@@ -200,7 +200,7 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
   | .shlWithOverflow a b | .bit _ a b | .shift _ a b | .cmp _ a b | .boolAnd a b | .boolOr a b
   | .arrayElemVal a b => .pure #[a, b]
   | .countBits _ a | .permuteBits _ a | .not a | .neg a | .abs a | .intCast _ a | .trunc a
-  | .floatRound _ a | .sqrt a | .libm _ a | .floatConv a | .floatFromInt a | .intFromFloat _ a
+  | .floatRound _ a | .sqrt a | .floatConv a | .floatFromInt a | .intFromFloat _ a
   | .isNull a | .isNonNull a | .optPayload a | .isErr a | .isNonErr a | .errPayload a
   | .errCode a | .wrapErrPayload a | .wrapErr a | .isNamedEnum a | .unionTag a | .unionInit _ a
   | .splat a | .reduce _ a | .arrayToVector a | .sliceLen a | .structFieldVal a _ => .pure #[a]
@@ -211,6 +211,8 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
   | .aggregateInit elems => .pure elems
   -- `?*T` from `*T`: the optional carries the pointer and its qualifiers.
   | .wrapOptional p => { Effects.pure #[p] with derives := some p }
+  -- The oracle that picks the routine of a call is in memory (`Zig.Float.libmCall`).
+  | .libm _ a => { Effects.pure #[a] with memoryOnly := true }
   -- The name tables are in memory.
   | .tagName a | .errorName a => { Effects.pure #[a] with memoryOnly := true }
   | .errorsLenLe a => Effects.pure #[a]

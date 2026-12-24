@@ -41,6 +41,8 @@ globs = [
   "ZigLean.Env.Host",
   "ZigLean.External",
   "ZigLean.Float.Format",
+  "ZigLean.Float.Libm",
+  "ZigLean.Float.LibmCall",
   "ZigLean.Float.Value",
   "ZigLean.Lemmas",
   "ZigLean.Mem.Alloc",

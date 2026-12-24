@@ -1310,13 +1310,13 @@ theorem Keeps.wordStep {W : Zig.Loc → Prop} {G' : ThreadId → γ} {rL rH rX r
 /-- **An actual op at a word apart from `B`'s side keeps what the product keeps of `B`**
 (`Keeps.wordStep` at `Word.actualRun_rest` and `Word.actualRun_fstep`): `B`'s side is the same. -/
 theorem Keeps.wordRun {n nb : Nat} {W : Word n nb} {X : ThreadId → Prop} {rL rH rX : Res}
-    {m' : Mem} (hk : B.Keeps G m rL rH rX) (hw : W.Ok m X) (hc : m.current < m.clocks.size)
-    (hop : W.Run m m')
+    {m' : Mem} (hk : B.Keeps G m rL rH rX) (hw : W.Ok m X) (hA : Word.Acts X m)
+    (hc : m.current < m.clocks.size) (hop : W.Run m m')
     (hWo : ∀ l, W.In l → (side B m rL rH).owned l = none)
     (h4 : 4 ≤ nb := by decide) :
     side B m' rL rH = side B m rL rH ∧ B.Keeps G m' rL rH rX :=
-  Keeps.wordStep hk (Word.actualRun_rest hw hc hop)
-    (fun _ h0 => Word.actualRun_fstep hw hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop h4) hWo
+  Keeps.wordStep hk (Word.actualRun_rest hw hA hc hop)
+    (fun _ h0 => Word.actualRun_fstep hw hA hc (fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hop h4) hWo
     (fun _ => ⟨rfl, rfl⟩) (fun _ h => h) hk.facts.pdisj hk.xdisj hk.xoff
 
 /-- **The sleep of a futex wait at another word keeps what the product keeps of `B`** (an event's
@@ -1332,8 +1332,10 @@ theorem Keeps.sleepAt {W : Word 32 4} {X : ThreadId → Prop} {rL rH rX : Res} {
         waiters := m.waiters.push (t, W.key m) } rL rH = side B m rL rH ∧
       B.Keeps G { (({ m with current := t } : Mem).futexCompare W.b W.o) with
         waiters := m.waiters.push (t, W.key m) } rL rH rX := by
-  obtain ⟨he, hkM⟩ := Keeps.wordRun (m := { m with current := t }) (Keeps.cur hk t).2 hw hc
-    (.compare rfl) hWo
+  obtain ⟨he, hkM⟩ := Keeps.wordStep (m := { m with current := t }) (Keeps.cur hk t).2
+    (Word.record_rest hw hc).kernelCompare
+    (fun _ h0 => Word.compare_fstep hw hc fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩) hWo
+    (fun _ => ⟨rfl, rfl⟩) (fun _ h => h) hk.facts.pdisj hk.xdisj hk.xoff
   exact ⟨he, Keeps.queue hkM (hkM.facts.w.push hkey ht)⟩
 
 /-- **A futex wake at another key keeps what the product keeps of `B`** (an event's or a

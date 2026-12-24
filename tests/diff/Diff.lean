@@ -399,9 +399,11 @@ def runDigitOrZero : IO Unit :=
     pure (render (Errors.digitOrZero (bv 8 c)) false)
 
 /-- `sel a b c` shared shape of `op16`/`op32`/`op64`/`op80`/`op128` (`examples/floatops`): a
-`u8` opcode plus three same-format float operands (unused ones filled with `0`, gen_inputs.zig). -/
+`u8` opcode plus three same-format float operands (unused ones filled with `0`, gen_inputs.zig).
+Memory functions, because a transcendental call reads the oracle: with no words every call is the
+routine that the operation names (`Zig.LibmImpl.pick_zero`). -/
 def runFloatOp (fmt : Zig.FloatFmt) (name : String)
-    (f : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)) :
+    (f : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.MemM (Zig.Float fmt)) :
     IO Unit :=
   processFile "floatops" name fun j => do
     let items ← getArr j
@@ -409,7 +411,7 @@ def runFloatOp (fmt : Zig.FloatFmt) (name : String)
     let a ← getFloat fmt items[1]!
     let b ← getFloat fmt items[2]!
     let c ← getFloat fmt items[3]!
-    pure (renderOk (f (bv 8 sel) a b c) floatStr)
+    pure (renderOk ((f (bv 8 sel) a b c).run' (Floatops.mem0 .fresh #[])) floatStr)
 
 def runOp16 : IO Unit := runFloatOp .f16 "op16" Floatops.op16
 def runOp32 : IO Unit := runFloatOp .f32 "op32" Floatops.op32

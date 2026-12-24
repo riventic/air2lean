@@ -304,9 +304,9 @@ Canon proofs rest, says that an arm reads nothing of the body). A function with 
 therefore outside the conformance run with a reason of its own (`Sem.exactDivChecked`, read from
 the AIR, not from the translator).
 
-Outside: the transcendental functions (`sin` … `log10`): the model's `Zig.Float.libm` is opaque
-(premise MTH-02), a function with no definition, so the generated code states no meaning that the
-interpreter could restate; they stay stuck until a libm contract (F02) defines one. `@sqrt`,
+Outside: the transcendental functions (`sin` … `log10`): the generated call
+(`Zig.Float.libmCall`) picks one of a family of opaque functions by a word of the oracle (premise
+MTH-02), so the generated code states no value that the interpreter could restate; they stay stuck. `@sqrt`,
 `@floor`, `@ceil`, `@trunc`, `@round` and `@abs` are AIR instructions of their own and run. Float
 vectors are the vector family's. An example translated with `--float-semantics compiler-rt`
 (`floatops`, `examples/<ex>/translate.args`) runs at that mode: `conformance.py` hands the

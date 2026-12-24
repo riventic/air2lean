@@ -622,10 +622,11 @@ theorem cwait_live (G₁ : ThreadId → Gh) (m₁ : Mem)
 theorem ewait_ok {G : ThreadId → Gh} {m : Mem} {rM : Res}
     (hi : (proto Lo prodOf).inv (upd G 0 (gO rM { ph := .ev })) m) :
     (∀ u, u ≠ 0 → ¬ ((E Lo).ph (G u)).Waiting) ∧
-    (∀ j < ((E Lo).W.hist m).size, ((E Lo).W.hist m)[j]!.Val (1 : BitVec 32) →
+    (∀ j < ((E Lo).W.hist m).size, FEvent.Cur ((E Lo).W.hist m) j →
+      ((E Lo).W.hist m)[j]!.Val (1 : BitVec 32) →
       VClock.le ((E Lo).W.hist m)[j]!.clock (m.clocks[0]!) = true) := by
   obtain ⟨rX, -, hu⟩ := hi
-  refine ⟨fun u hu0 hw => ?_, fun j hj hv => ?_⟩
+  refine ⟨fun u hu0 hw => ?_, fun j hj hcur hv => ?_⟩
   · have hx := hu.einv.wx u (by rw [upd_ne _ _ hu0]; exact hw)
     have hx' : (G u).2.ph = .ev ∨ (G u).2.ph = .joins := by
       have : (upd G 0 (gO rM { ph := .ev }) u).2.ph = .ev ∨
@@ -633,7 +634,7 @@ theorem ewait_ok {G : ThreadId → Gh} {m : Mem} {rM : Res}
       rwa [upd_ne _ _ hu0] at this
     have hm : (G u).2.ph.isMain = true := by rcases hx' with h | h <;> rw [h] <;> rfl
     exact hu0 (hu.shape.zero (u := u) (by rw [upd_ne _ _ hu0]; exact hm))
-  · obtain ⟨u, hx, hle⟩ := hu.einv.wby j hj hv
+  · obtain ⟨u, hx, hle⟩ := hu.einv.wby j hj hcur hv
     have hm : (upd G 0 (gO rM { ph := .ev }) u).2.ph.isMain = true := by
       have hx' : (upd G 0 (gO rM { ph := .ev }) u).2.ph = .ev ∨
         (upd G 0 (gO rM { ph := .ev }) u).2.ph = .joins := hx

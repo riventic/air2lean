@@ -29,7 +29,7 @@ if out=$(lake env lean "$file" 2>&1); then
   exit 0
 fi
 # Exactly one error, and it lies at or after `theorem f64_sin_same` (the file's last theorem).
-first=$(grep -n '^theorem f64_sin_same' "$file" | cut -d: -f1)
+first=$(grep -n '^theorem f64_sin_same ' "$file" | cut -d: -f1)
 errors=$(grep -E ':[0-9]+:[0-9]+: error' <<<"$out" || true)
 if [ -z "$first" ] || [ -z "$errors" ] || [ "$(grep -c . <<<"$errors")" != 1 ] ||
    [ "$(cut -d: -f2 <<<"$errors")" -lt "$first" ]; then

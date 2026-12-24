@@ -10,8 +10,10 @@ the wrong rule.
 For each Zig version, native target and example, this takes the committed AIR that check.sh compares
 on that host, where it is one complete export with that target's profile. It translates the AIR twice:
 with the recorded profile (this must reproduce the committed translation) and with `build_mode` set
-to Debug. The Debug translation must be another one exactly for the listed examples. The mode in the
-libm key (`libmImpl`, premise MTH-02) is not a difference: the key only names the opaque function.
+to Debug. The Debug translation must be another one exactly for the listed examples. The
+declaration `libmImpl` (premise MTH-02) is not a difference: the mode in its key only names the opaque
+functions, and `folds` (tests/roadmap/profiles/test_cli.py) only takes the compiler's results out of
+those that the ReleaseSafe translation permits.
 Every translation with its own host golden (`Gen-<host>.lean`) must be covered (but `OVERLAYS`). An
 example without one has one translation for every target.
 
@@ -75,7 +77,8 @@ def target_docs(air, version, target):
 
 def translate(docs, ex, target, mode, backend=LLVM):
     """The translated body of `docs` with build mode `mode` and `backend`, or None when it is
-    rejected. The mode in a libm key is written as ReleaseSafe."""
+    rejected. The mode in `libmImpl` (its key, and `folds` of an LLVM build) is written as
+    ReleaseSafe."""
     with tempfile.TemporaryDirectory(prefix='air2lean-mode-') as tmp:
         air, gen = Path(tmp) / 'air', Path(tmp) / 'Gen.lean'
         air.mkdir()
@@ -90,7 +93,8 @@ def translate(docs, ex, target, mode, backend=LLVM):
             return None
         body = norm.split_generated(gen.read_bytes(), required=True)[1]
         key = '\\"%s\\",\\"' + backend + '\\"'
-        return body.replace((key % mode).encode(), (key % 'ReleaseSafe').encode())
+        body = body.replace((key % mode).encode(), (key % 'ReleaseSafe').encode())
+        return body.replace(b', folds := false }', b', folds := true }') if backend == LLVM else body
 
 
 def derive():
