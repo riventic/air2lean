@@ -134,7 +134,6 @@ partial def printOp : Op → Option String
   | .sliceLen sl => some s!"(.sliceLen {printVal sl})"
   | .slicePtr sl => some s!"(.slicePtr {printVal sl})"
   | .call c args => some s!"(.call {printVal c} {arr printVal args})"
-  | .aggregateInit es => some s!"(.aggregateInit {arr printVal es})"
   | .isNonNull a => some s!"(.isNonNull {printVal a})"
   | .isNull a => some s!"(.isNull {printVal a})"
   | .optPayload a => some s!"(.optPayload {printVal a})"
@@ -150,6 +149,8 @@ partial def printOp : Op → Option String
   | .tagName a => some s!"(.tagName {printVal a})"
   | .errorName a => some s!"(.errorName {printVal a})"
   | .errorsLenLe a => some s!"(.errorsLenLe {printVal a})"
+  | .structFieldVal a idx => some s!"(.structFieldVal {printVal a} {idx})"
+  | .aggregateInit elems => some s!"(.aggregateInit {arr printVal elems})"
   | .atomicLoad p o => some s!"(.atomicLoad {printVal p} {atomicOrder o})"
   | .atomicStore p v o => some s!"(.atomicStore {printVal p} {printVal v} {atomicOrder o})"
   | .atomicRmw op o p v => some s!"(.atomicRmw {rmwOp op} {atomicOrder o} {printVal p} {printVal v})"
@@ -224,7 +225,7 @@ def printDialect (d : Dialect) : String :=
   s!"\{ version := {repr d.version}, arch := {str d.arch}, os := {str d.os}, ptrBytes := {d.ptrBytes}, " ++
   s!"endian := {repr d.endian}, errorSetBits := {d.errorSetBits}, backend := {str d.backend}, " ++
   s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc}, " ++
-  s!"features := {repr d.features}, floatSemantics := {repr d.floatSemantics} }"
+  s!"features := {arr str d.features}, linkLibc := {repr d.linkLibc}, floatSemantics := {repr d.floatSemantics} }"
 
 /-- Constructor quotation of the whole decoded `Func`, including every source field and
 operations outside the proof fragment (the round trip compares it with the decoded golden AIR).
@@ -241,10 +242,10 @@ structure Scalar where
   /-- The `Sem.Value` of a Lean term of this type. -/
   enc : String → String
   dec : Nat → String
-  /-- What `argsOk` checks of the argument `v` of the function `air`, and the inversion lemma applied
-  to a proof `h` of it: `v` is the encoding of `decVar`. -/
+  /-- What `argsOk` checks of the argument `v` of the function `air`, and the inversion lemma of `air`
+  applied to a proof `h` of it: `v` is the encoding of `decVar`. -/
   ok : String → String → String := fun _ _ => ""
-  inv : String → String := fun _ => ""
+  inv : String → String → String := fun _ _ => ""
   decVar : Nat → String
   /-- `enc` ignores its argument (`void`): a lambda over the value binds `_`. -/
   ignoresValue : Bool := false
@@ -258,16 +259,52 @@ def Scalar.binder (sc : Scalar) : String := if sc.ignoresValue then "_" else "v"
 `Sem` reads a slice's length and indices as 64-bit). -/
 def slice64 (f : Func) (t : TyId) : Bool := f.sliceTy t && ptrBytesOf f.layouts == 8
 
-/-- The certificate's name of the enum `n`: a Lean identifier that is distinct for each Zig name (a `'`
-for a dot, any other character of no identifier by its code between two `!`). Its members (`enumDecls`):
-`bits` (its tag), `ofBits`, and the lemmas about them. -/
-def enumName (n : String) : String :=
-  "enum_" ++ String.join (n.toList.map fun c =>
-    if c.isAlphanum || c == '_' then c.toString else if c == '.' then "'" else s!"!{c.toNat}!")
+/-- A Lean identifier for the Zig name `n`, distinct for each name (a `'` for a dot, any other character of
+no identifier by its code between two `!`). -/
+def nameText (n : String) : String := String.join (n.toList.map fun c =>
+  if c.isAlphanum || c == '_' then c.toString else if c == '.' then "'" else s!"!{c.toNat}!")
 
-def scalar? (f : Func) (t : TyId) : Option Scalar :=
+/-- The certificate's name of the enum `n`. Its members (`enumDecls`): `bits` (its tag), `ofBits`, and
+the lemmas about them. -/
+def enumName (n : String) : String := "enum_" ++ nameText n
+
+/-- The certificate's name of the struct `n`. Its members (`structDecls`): `enc`, `dec` and the lemmas
+about them. -/
+def structName (n : String) : String := "struct_" ++ nameText n
+
+/-- The nesting of the type `t`: the fuel that `Sem.valOkIn` spends on its values. -/
+partial def typeDepth (f : Func) (t : TyId) : Nat :=
+  match f.types[t]? with
+  | some (.struct _ _ fields) => 1 + fields.foldl (fun n (_, c) => max n (typeDepth f c)) 0
+  | some (.optional c) | some (.errorUnion _ c) => 1 + typeDepth f c
+  | _ => 1
+
+mutual
+
+/-- The type of a field of a struct, or the payload of an optional or error union in one: a `scalar?`
+type, `void`, an optional or an error union. An error only of an inferred set or `anyerror`: the
+Lean type `Zig.ErrName` has every name, so a structure with an error of a declared set would encode a
+value that is none of the type. -/
+partial def fieldScalar? (f : Func) (t : TyId) : Option Scalar :=
+  let anyErr (e : TyId) : Bool := f.types[e]? matches some (.errorSet none)
+  let wrap (ty enc dec : String) (c : TyId) : Option Scalar := (fieldScalar? f c).map fun sc =>
+    let decT := fun v => s!"({dec} (fun x => {sc.decT "x"}) {v})"
+    { lean := s!"{ty} ({sc.lean})", enc := fun v => s!"({enc} (fun x => {sc.enc "x"}) {v})", decT,
+      dec := fun i => decT s!"(args.getD {i} .void)", decVar := fun i => decT s!"v{i}" }
+  match f.types[t]? with
+  | some .void => some {
+      lean := "Unit", enc := fun _ => "Value.void", dec := fun _ => "()", decVar := fun _ => "()",
+      ignoresValue := true }
+  | some (.optional c) => if Sem.optTy f t then wrap "Option" "Value.ofOpt" "Value.toOpt" c else none
+  | some (.errorUnion e c) => if anyErr e then wrap "Except Zig.ErrName" "Value.ofExcept" "Value.toExcept" c else none
+  | some (.errorSet _) => if anyErr t then scalar? f t else none
+  -- A handle has no memory encoding (`Sem.memReason`), nor a law of `Sem.Typed`.
+  | some .thread | some .io => none
+  | _ => scalar? f t
+
+partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
   let valOk (inv : String) (sc : Scalar) : Scalar := { sc with
-    ok := fun _ v => s!"valOk {printTy (f.types[t]?.getD .void)} {v} = true", inv := fun h => s!"{inv} {h}" }
+    ok := fun _ v => s!"valOk {printTy (f.types[t]?.getD .void)} {v} = true", inv := fun _ h => s!"{inv} {h}" }
   match f.types[t]? with
   | some (.int s w) => some <| valOk "valOk_int" {
       lean := s!"BitVec {w}", enc := fun v => s!"(Value.int {bool s} {w} {v})",
@@ -302,7 +339,7 @@ def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := e, enc := fun v => s!"(Value.int {bool s} {w} ({e}.bits {v}))",
       dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}", decT := dec,
       ok := fun _ v => s!"(valOk {printTy (.int s w)} {v} && valOk {printTy (f.types[t]?.getD .void)} {v}) = true",
-      inv := fun h => s!"{e}.inv {h}" }
+      inv := fun _ h => s!"{e}.inv {h}" }
   -- A thread's handle and `std.Io` (`Value.handle`).
   | some .thread => some <| valOk "valOk_thread" {
       lean := "Zig.ThreadId", enc := fun v => s!"(Value.handle (.thread {v}))",
@@ -315,11 +352,50 @@ def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := "Zig.ErrName", enc := fun v => s!"(Value.errName {v})",
       dec := fun i => s!"((args.getD {i} .void).toErr)", decVar := fun i => s!"v{i}.toErr",
       decT := fun t => s!"(Value.toErr {t})",
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true", inv := fun h => s!"valOk_err {h} rfl" }
+      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true", inv := fun _ h => s!"valOk_err {h} rfl" }
+  -- A struct is the aggregate of its fields in the semantics, a structure in the generated code
+  -- (`structDecls`). A `packed` one is its bits in memory and in a `@bitCast`.
+  | some (.struct n layout fields) => do
+    if layout == "packed" || fields.any fun (_, c) => (fieldScalar? f c).isNone then none
+    let x := structName n
+    some {
+      lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
+      dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
+      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
+      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
   | _ => none
 
+end
+
+/-- Why the struct type `t` (or the struct in the optional or error union `t`) has no `scalar?`. -/
+partial def structReason (f : Func) (t : TyId) : Option String :=
+  match f.types[t]? with
+  | some (.struct n layout fields) =>
+    if layout == "packed" then some s!"the packed struct `{n}`"
+    else fields.findSome? fun (name, c) => if (fieldScalar? f c).isSome then none else
+      some <| match structReason f c, f.types[c]? with
+      | some r, _ => r
+      | _, some (.errorSet (some _)) | _, some (.errorUnion ..) =>
+        s!"the struct `{n}`, whose field `{name}` has an error of a declared set or a payload outside the fragment"
+      | _, _ => s!"the struct `{n}`, whose field `{name}` has a type outside the fragment"
+  | some (.optional c) | some (.errorUnion _ c) => structReason f c
+  | _ => none
+
+/-- The struct types among the values of the types `ts` of `f`, through optionals, error unions and
+fields: a struct after the structs of its fields. -/
+partial def structsIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
+  let mut out : Array TyId := #[]
+  for t in ts do
+    let inner : Array TyId := match f.types[t]? with
+      | some (.struct _ _ fields) => structsIn f (fields.map fun (_, c) => c) ++
+          if (scalar? f t).isSome then #[t] else #[]
+      | some (.optional c) | some (.errorUnion _ c) => structsIn f #[c]
+      | _ => #[]
+    for c in inner do unless out.contains c do out := out.push c
+  return out
+
 def retScalar? (f : Func) (t : TyId) : Option Scalar :=
-  -- The payload of an optional or error union: an integer or `bool` (`void` for `E!void`).
+  -- The payload of an optional or error union: a `scalar?` type (`void` for `E!void`).
   let payload (c : TyId) : Option (String × String) :=
     match f.types[c]? with
     | some .void => some ("Unit", "(fun _ => Value.void)")
@@ -354,10 +430,49 @@ def panicCallee? (name : String) : Option String :=
 def isIntTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with | some (.int ..) => true | _ => false
 
-/-- A value type that memory holds in the fragment: an integer, `bool` or plain pointer. Any other
-`scalar?` only a register local's cell holds. -/
+/-- A value type that memory holds in the fragment as one scalar: an integer, `bool` or plain pointer. -/
 def memValTy (f : Func) (t : TyId) : Bool :=
   isIntTy f t || f.plainPtr t || f.types[t]? matches some .bool
+
+/-- A type that a field of a struct in memory has: `storedTerm` states that the generated dictionary is
+the interpreter's. Not an error, an error union or a struct without fields (each has a dictionary of
+its own), nor an integer under a profile's alignment cap (its layout is not its width's). -/
+partial def storable (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.int s w) =>
+    (Sem.intEnc f s w).isSome && Sem.layoutOf f t == some (Zig.intSize w, Zig.intAlign w)
+  | some .bool | some .void => true
+  | some (.ptr ..) => f.plainPtr t || f.plainSlice t || f.nullPtr t || f.nullSlice t
+  | some (.optional c) => f.plainPtr c || f.plainSlice c ||
+      (Sem.plainOpt f t && !(f.types[c]? matches some (.errorSet _)) && storable f c)
+  | some (.enum _ tag _ _) => storable f tag && Sem.layoutOf f t == Sem.layoutOf f tag
+  | some (.struct _ layout fields) =>
+    layout != "packed" && !fields.isEmpty && (Sem.layoutOf f t).isSome &&
+      ((f.layouts[t]?).any (·.offsets.size == fields.size)) && fields.all fun (_, c) => storable f c
+  | _ => false
+
+/-- A struct of the fragment (`scalar?`). -/
+def isStruct (f : Func) (t : TyId) : Bool :=
+  f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
+
+/-- A struct that memory holds in the fragment. -/
+def memStruct (f : Func) (t : TyId) : Bool := isStruct f t && storable f t && Sem.hasDicts f
+
+/-- What a reason about a type in memory adds at a target where that excludes every struct. -/
+def noDictsNote (f : Func) : String :=
+  if Sem.hasDicts f then "" else " (memory has no structs at this target: `Sem.hasDicts`)"
+
+/-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
+partial def noPtrTy (f : Func) (t : TyId) : Bool :=
+  match f.types[t]? with
+  | some (.ptr ..) => false
+  | some (.optional c) | some (.errorUnion _ c) => noPtrTy f c
+  | some (.struct _ _ fields) => fields.all fun (_, c) => noPtrTy f c
+  | _ => true
+
+/-- Any value type that memory holds in the fragment. Any other `scalar?` only a register local's cell
+holds. -/
+def memTy (f : Func) (t : TyId) : Bool := memValTy f t || memStruct f t
 
 /-- A `[]const T` parameter of a function without memory, which the translator passes as an
 `Array` that the caller read (`Zig.readSlice`): its index, its `arg` instruction, the item type
@@ -382,9 +497,9 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
     -- The translator's `Zig.index` has no item at the length.
     if f.sentinelTy p then throw "a slice parameter with a sentinel"
     let some item := Sem.pointee? f p | throw "a slice parameter without an item type"
-    let some sc := scalar? f item | throw "a slice parameter whose items are not integers or `bool`"
-    unless memValTy f item && !(f.types[item]? matches some (.ptr ..)) do
-      throw "a slice parameter whose items are not integers or `bool`"
+    let some sc := scalar? f item | throw s!"a slice parameter whose items are not integers, `bool` or structs of these{noDictsNote f}"
+    unless memTy f item && noPtrTy f item do
+      throw s!"a slice parameter whose items are not integers, `bool` or structs of these{noDictsNote f}"
     let some arg := f.body.find? (fun i => match i.op with | .arg j => j == idx | _ => false)
       | throw "a slice parameter without its `arg`"
     let some pa := Sem.ptrAlignOf f p | throw "a slice parameter without an alignment"
@@ -396,8 +511,9 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
 def isEnumTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with | some (.enum ..) => (scalar? f t).isSome | _ => false
 
-/-- An operand the certificate fragment reads: an instruction, an integer, `bool` or `void`, or an
-optional or error-union constant of one (`Sem.constVal`). -/
+/-- An operand the certificate fragment reads: an instruction, an integer, `bool` or `void`, an
+optional or error-union constant of one (`Sem.constVal`), or a constant of a struct type of the
+fragment (`Sem.constAgg`; one with an undefined field has no value). -/
 def simpleVal (f : Func) : Val → Bool
   | .inst _ | .bool _ | .void => true
   | .err t n => Sem.errIn f t n
@@ -407,6 +523,7 @@ def simpleVal (f : Func) : Val → Bool
   | .ptrNull t => f.nullPtr t
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
+  | v@(.agg t _) => isStruct f t && (Sem.constAgg f.noBody v).run.isSome
   | _ => false
 
 partial def allInsts (body : Array Inst) : Array Inst :=
@@ -433,7 +550,7 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
     unless vs.all (simpleVal f) do throw s!"inst {i.id}: an operand outside the fragment"
-  -- The type of a spawn's captured tuple; no other operation of the fragment takes an aggregate.
+  -- The type of a spawn's captured tuple; any other aggregate of the fragment is a struct.
   let captured (t : TyId) : Except String Unit := do
     unless (match f.types[t]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
       throw s!"inst {i.id}: an aggregate outside the fragment"
@@ -444,6 +561,7 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | .inst x => (tyOfInst x).any ok
     | .int t _ => ok t
     | .bool _ => true
+    | .agg t _ => ok t
     | _ => false
   -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or address zero.
   let ptrOf (v : Val) : Option TyId := match v with
@@ -461,11 +579,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     unless (sliceOf v).isSome do throw s!"inst {i.id}: a slice outside the fragment"
   -- 64-bit pointers: the translator's `Ptr.elem` (other widths use `Ptr.elemOf`).
   let ptr64 (_ : TyId) : Bool := ptrBytesOf f.layouts == 8
-  -- A register local's cell holds any value of `scalar?`; memory only a `memValTy`.
+  -- A register local's cell holds any value of `scalar?`; memory only a `memTy`.
   let isReg : Val → Bool
     | .inst x => regs.contains x
     | _ => false
-  let cellTy (p : Val) (t : TyId) : Bool := memValTy f t || (isReg p && (scalar? f t).isSome)
+  let cellTy (p : Val) (t : TyId) : Bool := memTy f t || (isReg p && (scalar? f t).isSome)
   let atomicPtr (u : Sem.AtomicUse) (p : Val) : Except String Unit := do
     let some c := Sem.pointee? f (← ptrVal p) | throw s!"inst {i.id}: an atomic op on no pointer"
     unless memValTy f c do throw s!"inst {i.id}: an atomic op on a type outside the fragment"
@@ -480,11 +598,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     vals [a, b]
   | .load p => do
     let _ ← ptrVal p
-    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment"
+    unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
   | .store p v => do
     let _ ← ptrVal p
     vals [v]
-    unless typed (cellTy p) v do throw s!"inst {i.id}: a store of a type outside the fragment"
+    unless typed (cellTy p) v do throw s!"inst {i.id}: a store of a type outside the fragment{noDictsNote f}"
   | .fieldPtr b idx => do
     let t ← ptrVal b
     unless f.ptrTy i.ty && (f.fieldOffset? t idx).isSome do
@@ -518,11 +636,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   | .ptrElemVal p n => do
     let t ← ptrVal p
     vals [n]
-    unless typed (isIntTy f) n && memValTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment"
+    unless typed (isIntTy f) n && memTy f i.ty && ptr64 t do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
   | .sliceElemVal sl n => do
     let _ ← sliceVal sl
     vals [n]
-    unless typed (isIntTy f) n && memValTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment"
+    unless typed (isIntTy f) n && memTy f i.ty do throw s!"inst {i.id}: an item load outside the fragment{noDictsNote f}"
   | .sliceLen sl => do
     let _ ← sliceVal sl
   | .slicePtr sl => do
@@ -547,6 +665,13 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   | .wrapErrPayload a | .wrapErr a => do
     vals [a]
     unless Sem.isErrorUnion f i.ty do throw s!"inst {i.id}: an error union outside the fragment"
+  -- Structs as values (`Value.aggCons`): a field, and a struct of its fields.
+  | .structFieldVal a _ => do
+    vals [a]
+    unless typed (isStruct f) a do throw s!"inst {i.id}: a field of a value that is no struct of the fragment"
+  | .aggregateInit elems => do
+    vals elems.toList
+    unless isStruct f i.ty do captured i.ty
   -- Names (`Sem.tagNameOf`, `Sem.errorNameOf`), from the program's name blocks.
   | .isNamedEnum a =>
     unless typed (fun t => isEnumTy f t) a do throw s!"inst {i.id}: an enum outside the fragment"
@@ -578,7 +703,6 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     | some _ => vals args.toList
     | none => if worker.isSome then throw s!"inst {i.id}: a call with a function argument" else vals args.toList
   | .call .. => throw s!"inst {i.id}: an indirect call"
-  | .aggregateInit elems => do captured i.ty; vals elems.toList
   | .condBr c _ _ => vals [c]
   | .switchBr v cs _ => do
     match v with
@@ -615,12 +739,33 @@ def spawnsIn (f : Func) : Array String :=
 /-- The functions of the program that `f` runs or spawns: a certificate of `f` needs theirs. -/
 def usesIn (f : Func) : Array String := callsIn f ++ spawnsIn f
 
+/-- The type ids of the values of `f`: its parameters (the items of a slice parameter, which a view
+holds), its result, its instructions and its aggregate constants. -/
+def valueTypes (f : Func) : Array TyId :=
+  f.params ++ f.params.filterMap (fun p => if f.plainSlice p then Sem.pointee? f p else none) ++ #[f.ret] ++
+    (allInsts f.body).flatMap fun i => #[i.ty] ++ (i.op.effects.values ++ i.op.effects.places).filterMap fun
+      | .agg t _ => some t
+      | _ => none
+
+/-- The struct types of `f`'s values. -/
+def structTys (f : Func) : Array TyId := structsIn f (valueTypes f)
+
+/-- The types of the fields of the struct type `t`, below optionals and error unions. -/
+partial def fieldTys (f : Func) (t : TyId) : Array TyId :=
+  let rec payload (c : TyId) : TyId := match f.types[c]? with
+    | some (.optional p) | some (.errorUnion _ p) => payload p
+    | _ => c
+  match f.types[t]? with
+  | some (.struct _ _ fields) => fields.map fun (_, c) => payload c
+  | _ => #[]
+
 /-- The enums of the fragment's functions, by Zig name: each with a function that has it and its type
 there. -/
 def enumsOf (frag : Array Func) : Array (String × Func × TyId) := Id.run do
   let mut out := #[]
   for f in frag do
-    for t in f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty) do
+    let ts := f.params ++ #[f.ret] ++ (allInsts f.body).map (·.ty)
+    for t in ts ++ (structTys f).flatMap (fieldTys f) do
       if let some (.enum n ..) := f.types[t]? then
         if isEnumTy f t && !out.any (·.1 == n) then out := out.push (n, f, t)
   return out
@@ -666,6 +811,186 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       #[s!"attribute [local air_sem] {e}.tagName", ""]
   pure out
 
+/-! ### Structs
+
+A struct type gets its encoding `<X>.enc` and decoding `<X>.dec`, field by field (`structDecls`). A
+function `f` that uses the struct type `t` gets, by the generic laws of `Air2Lean/SemStruct.lean`:
+
+* `<air>_typed<t>` (`Sem.Typed`): an encoding is a value of the type, a value of the type an encoding;
+* `<air>_stored<t>` (`Sem.Stored`): the dictionaries of the type in memory agree.
+
+Its AIR then stays opaque: a step rewrites its fields (`fieldFacts`) and these facts only. -/
+
+/-- The names that the structs' declarations use. -/
+structure StructCtx where
+  ns : String
+  structNames : Array (String × String)
+
+/-- The Lean names of the fields of a struct type, in the generated structure. -/
+def StructCtx.fields (c : StructCtx) (ty : Ty) (fields : Array (String × TyId)) : List String :=
+  let fm := memberLookup ty (c.structNames.map (·.2))
+  fields.toList.map fun (n, _) => fm n
+
+/-- The structure as the right-nested product of its fields and back, as `recordEnc` has them. -/
+def StructCtx.maps (c : StructCtx) (f : Func) (n : String) (ty : Ty) (fields : Array (String × TyId)) :
+    String × String :=
+  let names := c.fields ty fields
+  let k := names.length
+  let proj (i : Nat) := "t" ++ String.join (List.replicate i ".2") ++ (if i + 1 == k then "" else ".1")
+  let tys := fields.toList.map fun (_, t) => s!"({((fieldScalar? f t).map (·.lean)).getD "Unit"})"
+  let x := structName n
+  (s!"(fun v : {x} => ({", ".intercalate (names.map (s!"v.{·}"))}))",
+    s!"(fun t : {if k == 0 then "Unit" else " × ".intercalate tys} => (\{ {", ".intercalate
+      (names.zipIdx.map fun (m, i) => s!"{m} := {proj i}")} } : {x}))")
+
+/-- The proof term of `Typed air (n + k) t _ _` (`n` a variable of the statement, `k ≥ 1` the levels
+left): the law of the type's kind. -/
+partial def typedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
+  let at_ := s!"(f := {air}) (n := n + {k - 1}) (t := {t})"
+  let sub := typedTerm c f air (k - 1)
+  match f.types[t]? with
+  | some (.int s w) => s!"(Typed.int {at_} (s := {bool s}) (w := {w}) rfl)"
+  | some .bool => s!"(Typed.bool {at_} rfl)"
+  | some .void => s!"(Typed.void {at_} rfl)"
+  | some (.ptr size _ _) =>
+    if size == "slice" then s!"(Typed.slice {at_} rfl)" else s!"(Typed.ptr {at_} rfl (by decide))"
+  | some (.enum n _ exhaustive _) =>
+    let e := enumName n
+    s!"(Typed.enum {at_} (bits := {e}.bits) (dec := {e}.ofBits) rfl rfl " ++
+      s!"{if exhaustive then s!"(fun e => {e}.named e)" else "(fun _ => rfl)"} (fun _ h => {e}.inv h))"
+  | some (.errorSet _) => s!"(Typed.err {at_} rfl)"
+  | some (.optional p) => s!"(Typed.opt {at_} rfl rfl {sub p})"
+  | some (.errorUnion _ p) => s!"(Typed.errUnion {at_} rfl rfl {sub p})"
+  | some ty@(.struct n _ fields) =>
+    let (to, of) := c.maps f n ty fields
+    let rec go : List TyId → String
+      | [] => s!"(TypedFields.nil (f := {air}) (n := n + {k - 1}))"
+      | [p] => s!"(TypedFields.last {sub p})"
+      | p :: ps => s!"(TypedFields.cons {sub p} {go ps})"
+    s!"(Typed.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
+      s!"rfl rfl (fun _ => rfl) {go (fields.toList.map (·.2))})"
+  | _ => "?"
+
+/-- The proof term of `Stored air.noBody (n + k) t _ _`, as `typedTerm`, for a `storable` type. -/
+partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : TyId) : String :=
+  let at_ := s!"(f := {air}.noBody) (n := n + {k - 1}) (t := {t})"
+  let sub := storedTerm c f air (k - 1)
+  match f.types[t]? with
+  | some (.int s w) => s!"(Stored.int {at_} (s := {bool s}) (w := {w}) rfl rfl)"
+  | some .bool => s!"(Stored.bool {at_} rfl rfl)"
+  | some .void => s!"(Stored.void {at_} rfl)"
+  | some (.ptr ..) =>
+    if f.plainPtr t then s!"(Stored.ptr {at_} rfl rfl)"
+    else if f.plainSlice t then s!"(Stored.slice {at_} rfl rfl rfl)"
+    else if f.nullPtr t then s!"(Stored.nullPtr {at_} rfl rfl rfl rfl)"
+    else s!"(Stored.nullSlice {at_} rfl rfl rfl rfl rfl)"
+  | some ty@(.enum n _ exhaustive _) =>
+    let e := enumName n
+    let E := s!"{c.ns}.{((c.structNames.find? (·.1 == n)).map (·.2)).getD n}"
+    let hn := helperLookup ty (c.structNames.map (·.2))
+    let head := s!"{at_} (g := (inferInstance : Zig.Enc {e})) (bits := {e}.bits) (dec := {e}.ofBits)"
+    if exhaustive then
+      s!"(Stored.enum {head} (ofInt := {E}.{hn "ofInt?"}) (dflt := default) rfl rfl rfl rfl rfl (fun _ => rfl) " ++
+        s!"(fun _ => bind_congr fun _ => by generalize {E}.{hn "ofInt?"} _ = x; cases x <;> rfl) (fun b => named_tree {E}.{hn "tags"} (by decide) (by decide) b) (fun _ => rfl) (fun _ h => {e}.inv h))"
+    else s!"(Stored.openEnum {head} rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))"
+  | some (.optional p) =>
+    if f.plainPtr p then s!"(Stored.optPtr {at_} rfl rfl)"
+    else if f.plainSlice p then s!"(Stored.optSlice {at_} rfl rfl rfl)"
+    else s!"(Stored.opt {at_} rfl rfl rfl rfl rfl {sub p})"
+  | some ty@(.struct n _ fields) =>
+    let (to, of) := c.maps f n ty fields
+    let rec go : List TyId → String
+      | [] => "?"
+      | [p] => s!"(StoredFields.last {sub p})"
+      | p :: ps => s!"(StoredFields.cons {sub p} {go ps})"
+    let l := (f.layouts[t]?).getD {}
+    s!"(Stored.struct {at_} (toFields := {to}) (ofFields := {of}) (fields := {arr (fun (a, p) => s!"({str a}, {p})") fields}) " ++
+      s!"(l := {printLayout l}) rfl rfl rfl rfl rfl rfl (fun _ => rfl) {go (fields.toList.map (·.2))})"
+  | _ => "?"
+
+/-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
+certificate unfolds both; a structure rebuilt from its own fields is itself by `rfl`. -/
+def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := do
+  let some ty := f.types[t]? | throw "structDecls of an unknown type"
+  let .struct n _ fields := ty | throw "structDecls of a type that is no struct"
+  let some (_, lean) := c.structNames.find? (·.1 == n) | throw s!"the struct {n} without a generated type"
+  let x := structName n
+  let some scs := (fields.mapM fun (_, p) => fieldScalar? f p) | throw s!"the struct {n} with a field without values"
+  let names := c.fields ty fields
+  let enc := (names.zip scs.toList).foldr (fun (m, sc) rest => s!"(.aggCons {sc.enc s!"v.{m}"} {rest})") ".aggNil"
+  let dec := ", ".intercalate <| (names.zip scs.toList).zipIdx.map fun ((m, sc), i) =>
+    s!"{m} := {sc.decT s!"v{String.join (List.replicate i ".rest")}.first"}"
+  pure #[
+    s!"/-- struct `{n}`: the aggregate of its fields' values, and the structure of an aggregate. -/",
+    s!"abbrev {x} : Type := {c.ns}.{lean}",
+    s!"def {x}.enc ({if names.isEmpty then "_" else "v"} : {x}) : Value := {enc}",
+    s!"def {x}.dec ({if names.isEmpty then "_" else "v"} : Value) : {x} := \{ {dec} }",
+    s!"attribute [local air_sem] {x}.enc {x}.dec", ""]
+
+/-- The structs and enums among the type `t` and its fields, by Zig name: a type after those of its
+fields. -/
+partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? with
+  | some (.struct n _ fields) => fields.flatMap (fun (_, c) => namedIn f c) |>.push n
+  | some (.enum n ..) => #[n]
+  | some (.optional c) => namedIn f c
+  | _ => #[]
+
+/-- A pointer operand of `f` that is not a register local's. -/
+def inMemory (f : Func) : Val → Bool :=
+  let regs := (allInsts f.body).filterMap fun i =>
+    if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none
+  fun | .inst x => !regs.contains x | _ => true
+
+/-- The struct types that `f` loads from memory, the items of its slices included. -/
+def readStructs (f : Func) : Array TyId :=
+  let inMem := inMemory f
+  let read := ((allInsts f.body).filterMap fun i => match i.op with
+    | .load p => if inMem p then some i.ty else none
+    | .ptrElemVal .. | .sliceElemVal .. => some i.ty
+    | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
+  read.filter (memStruct f)
+
+/-- How a `simp` call opens the AIR `air` of `f`: by its definition, or by the facts of a function with
+structs (`structFacts`, in the simp set). -/
+def openAir (f : Func) (air : String) : List String := if (structTys f).isEmpty then [air] else []
+
+/-- The generic proofs about encodings and memory for the struct types of `f`. -/
+def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.run do
+  let mut out := #[]
+  let mut names := []
+  let insts := allInsts f.body
+  let inMem := inMemory f
+  let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
+  let read := readStructs f
+  let written := insts.filterMap fun i => match i.op with
+    | .store p v => if inMem p then (match v with
+        | .inst x => tys[x]?
+        | v => v.constTy?) else none
+    | _ => none
+  for t in structTys f do
+    let some (.struct n _ _) := f.types[t]? | continue
+    let x := structName n
+    let d := typeDepth f t
+    let isParam := f.params.contains t
+    let stores := written.contains t && memStruct f t
+    if isParam || stores then
+      out := out.push s!"theorem {air}_typed{t} (n : Nat) : Typed {air} (n + {d}) {t} {x}.enc {x}.dec :=\n  ({typedTerm c f air d t} : _)"
+    if isParam then
+      out := out.push s!"theorem {air}_ok{t} (w : Value) (h : {x}.enc ({x}.dec w) = w) : valOkIn {air} 3 {t} w = true :=\n  ({air}_typed{t} {3 - d}).ok_of h"
+      names := names ++ [s!"{air}_ok{t}"]
+    if read.contains t || stores then
+      out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {x}.enc (inferInstance : Zig.Enc {x}) :=\n  ({storedTerm c f air d t} : _)"
+    let fuel := f.types.size + 1 - d
+    if read.contains t then
+      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {x}.enc v) <$> Zig.load {x} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) (encFor_struct rfl rfl rfl) p al"
+      names := names ++ [s!"{air}_load{t}"]
+    if stores then
+      out := out.push s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : {x}.enc ({x}.dec w) = w) :\n    storeEnc {air} (some {t}) p al w = Zig.store al p ({x}.dec w) :=\n  Stored.storeEnc ({air}_stored{t} {fuel}) (encFor_struct rfl rfl rfl) ({air}_typed{t} {fuel}) p al h"
+      names := names ++ [s!"{air}_store{t}"]
+  -- `↓`: before the simp set unfolds `valOkIn`, `loadEnc` and `storeEnc`.
+  unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
+  return out.push ""
+
 /-- The agreement of the generated `errorNameOf` with the interpreter's `errorNameIn`. The generated
 code finds a name by the error's position in the error table when there is one (`errorTable`). -/
 def errorNameDecls (f : Func) (ns : String) : Array String :=
@@ -686,7 +1011,10 @@ def declaredErrs (f : Func) : Array (Nat × Array String) :=
 /-- The local reason a function is outside the fragment, or its non-panic callees. -/
 def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   for p in f.params do
-    unless (scalar? f p).isSome do throw "a parameter that is not an integer, bool, enum, error, plain pointer or slice"
+    if let some r := structReason f p then throw s!"a parameter of {r}"
+    unless (scalar? f p).isSome do
+      throw "a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these"
+    unless typeDepth f p ≤ 3 do throw "a parameter of a struct nested deeper than `Sem.argsOk` checks"
   if !mem then
     if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
     let views ← viewParams f
@@ -709,8 +1037,9 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
           | some (.call ..) => "a function with a slice parameter that makes an indirect or spawn call (`Sem.roBody`)"
           | some .alloc => "a function with a slice parameter and a local whose address is taken (`Sem.roBody`)"
           | _ => "a function with a slice parameter that reads memory other than through its items (`Sem.roBody`)"
+  if let some r := structReason f f.ret then throw s!"a result of {r}"
   unless (retScalar? f f.ret).isSome do
-    throw "a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one"
+    throw "a return type that is not an integer, bool, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one"
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
@@ -1111,6 +1440,8 @@ structure Sig where
   /-- The names of the hypotheses `e<i>`: an argument of a declared error set is one of its errors.
   The Lean type `Zig.ErrName` does not say so, and the semantics gives another error no meaning. -/
   errNames : List String
+  /-- Their binders, each after a space. -/
+  errBinders : String
 
 /-- The names `errNames` as further arguments of a theorem with `binders`. -/
 def Sig.errArgs (s : Sig) : String := String.join (s.errNames.map (" " ++ ·))
@@ -1120,9 +1451,9 @@ def sig (f : Func) : Sig :=
   let ret := (retScalar? f f.ret).getD blank
   let ps := f.params.mapIdx fun i p => (i, (scalar? f p).getD ret)
   let errs := (declaredErrs f).toList
-  { ret, ps, errNames := errs.map fun (i, _) => s!"e{i}",
-    binders := " ".intercalate (ps.toList.map (fun (i, s) => s!"(p{i} : {s.lean})") ++
-      errs.map fun (i, names) => s!"(e{i} : List.contains {list str names} p{i} = true)"),
+  let errBinders := String.join (errs.map fun (i, names) => s!" (e{i} : List.contains {list str names} p{i} = true)")
+  { ret, ps, errNames := errs.map fun (i, _) => s!"e{i}", errBinders,
+    binders := " ".intercalate (ps.toList.map fun (i, s) => s!"(p{i} : {s.lean})") ++ errBinders,
     encArgs := ", ".intercalate (ps.toList.map fun (i, s) => s.enc s!"p{i}"),
     argNames := " ".intercalate (ps.toList.map fun (i, _) => s!"p{i}") }
 
@@ -1136,7 +1467,7 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
   out := out.push s!"{indent}obtain rfl := argsOk_nil h"
   for (p, i) in f.params.zipIdx do
     let some sc := scalar? f p | continue
-    out := out ++ #[s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := h{i}", s!"{indent}rw [{sc.inv s!"h{i}"}]"]
+    out := out ++ #[s!"{indent}replace h{i} : {sc.ok air s!"v{i}"} := h{i}", s!"{indent}rw [{sc.inv air s!"h{i}"}]"]
   for (i, _) in declaredErrs f do
     out := out.push s!"{indent}have e{i} := valOk_err_contains h{i} rfl"
   out
@@ -1219,6 +1550,11 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
+/-- The options of the `simp` that normalizes a step of `f`. A structure's term repeats in every state
+after it, so a loop body over structures can exceed the default step limit (100000) in one call. -/
+def stepOpt (f : Func) (opt : String := "") : String :=
+  opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
+
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
@@ -1230,20 +1566,20 @@ def closeAlts (f : Func) (set : String) (opt : String := "") : Array String :=
   let bind := "    | (refine bind_congr fun _ => ?_)"
   if hasTry f then
       #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch,
-        s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){opt} only [{set}]))"]
+        s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [{set}]))"]
     else #[bind, branch ++ ")"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
-  #[s!"  simp{opt} only [{set}]"] ++ if hasTry f then
+  #[s!"  simp{stepOpt f opt} only [{set}]"] ++ if hasTry f then
     #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set opt else #[]
 
 /-- `f`'s `--io-model`, which selects the bound concurrent calls (`Sem.boundFn?`). -/
 def ioModelT (f : Func) : String := match f.ioModel with | .std => ".std" | .translated => ".translated"
 
 /-- The fields of `f`'s AIR `air`, each as a rewrite: their names and theorems. -/
-def fieldFacts (f : Func) (air : String) : Except String (List String × Array String) := do
+def airFields (f : Func) (air : String) : Except String (List String × Array String) := do
   return (["name", "body", "types", "layouts", "params", "ioModel"].map (s!"{air}_{·}"), #[
     s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
     s!"theorem {air}_body : {air}.body =\n  {← printBodyOrThrow f.name f.body} := rfl",
@@ -1251,6 +1587,19 @@ def fieldFacts (f : Func) (air : String) : Except String (List String × Array S
     s!"theorem {air}_layouts : {air}.layouts = {arr printLayout f.layouts} := rfl",
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"])
+
+/-- `airFields` where a proof needs them: a function with structs has them for all its proofs
+(`openStruct`). -/
+def fieldFacts (f : Func) (air : String) : Except String (List String × Array String) :=
+  if (structTys f).isEmpty then airFields f air else pure ([], #[])
+
+/-- What every proof about the AIR `air` of a function `f` with structs rewrites by: its fields, its
+dialect and its structs' facts. Nothing for another function. -/
+def openStruct (c : StructCtx) (f : Func) (air : String) : Except String (Array String) := do
+  if (structTys f).isEmpty then return #[]
+  let (names, fields) ← airFields f air
+  return fields ++ #[s!"theorem {air}_dialect : {air}.dialect = {printDialect f.dialect} := rfl",
+    s!"attribute [local air_sem] {" ".intercalate names} {air}_dialect", ""] ++ structFacts c f air
 
 /-- The facts of `f`'s target and types that a step of a concurrent function rewrites with: the byte
 order, the kind of each atomic op's pointee (`Sem.atomicFor?`), the parts of each aggregate
@@ -1337,7 +1686,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let regs := registers f
   let cellScalar := loopCellScalar f tys blank
   -- The frame of a generated state `t`: `st` with every register's cell, written in increasing
-  -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
+  -- id order (`Frame.setCell_swap`'s normal form). The escaping locals' pointers are in the
   -- environment, and a loop does not change the frame's blocks.
   let frameOf := loopFrame sh regs cellScalar
   -- The generated state of a frame and an environment.
@@ -1374,7 +1723,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
          if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨h1, h2⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ rm.simpOpt ++ " only [" ++ set ++ "] at h1 h2 ⊢)") ++
+        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt f rm.simpOpt ++ " only [" ++ set ++ "] at h1 h2 ⊢)") ++
       closeAlts f set rm.simpOpt
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
@@ -1420,7 +1769,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
-      s!"  simp{rm.simpOpt} only [{bodySet}]"] ++
+      s!"  simp{stepOpt f rm.simpOpt} only [{bodySet}]"] ++
       close inner.toList (baseSet ++ viewSet cvs ++ innerSet ++ ["Env.val", "Frame.cell"]) ++ #[""]
     let bodyArgs := s!"{callArg}{va}args env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
@@ -1520,7 +1869,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   let stepSet := ", ".intercalate (baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"])
-  let proof := #[s!"  simp{rm.simpOpt} only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
+  let proof := #[s!"  simp{stepOpt f rm.simpOpt} only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
   pure (out, proof)
 
 /-- One actual executable declaration, with its original AIR and the existing loop capture
@@ -1897,6 +2246,12 @@ def answersAs (le name run : String) : String :=
 def illTyped : Array String :=
   #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
 
+/-- What `simp` proves `Value.noPtr` of an encoded value of `f` with. -/
+def noPtrSet (f : Func) : String :=
+  let encs := (structTys f).toList.filterMap fun (t : TyId) =>
+    match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none
+  ", ".intercalate ("Value.noPtr" :: if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs)
+
 /-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
 structure ViewProof where
   /-- The items of each slice as a view (`Holds`), from the caller's read (`Zig.readSlice`), the
@@ -1912,7 +2267,7 @@ structure ViewProof where
 def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : List Sem.ViewCall) :
     Except String ViewProof := do
   let views := (← viewSig f false).views
-  let sourceSet := ", ".intercalate ([air, "air_sem"] ++ calleeLemmas)
+  let sourceSet := ", ".intercalate (openAir f air ++ ["air_sem"] ++ calleeLemmas)
   let enc (v : ViewParam) := s!"(fun x => {v.sc.enc "x"})"
   let holds (hyp : ViewParam → String) : Array String := views.flatMap fun v => #[
     s!"obtain ⟨v{v.idx}, hs{v.idx}, -⟩ := holds_of_readSlice (f := {air}) (t := {v.item}) (a := {v.ptrAlign})",
@@ -1932,7 +2287,7 @@ def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : 
       "  subst_vars",
       s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
       "  cases ha",
-      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]) ++
+      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [{noPtrSet f}]⟩"]) ++
     #["all_goals cases hk"]
   let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
     s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
@@ -1963,7 +2318,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
   let items := " ".intercalate (views.toList.map fun v => s!"a{v.idx}")
   let viewTerm := s!"(view_{d} {items})"
   let enc (v : ViewParam) := s!"(fun x => {v.sc.enc "x"})"
-  let sourceSet := ", ".intercalate ([air, "air_sem"] ++ calleeLemmas)
+  let sourceSet := ", ".intercalate (openAir f air ++ ["air_sem"] ++ calleeLemmas)
   let callSet := calleeLemmas ++ (if viewCalls then "viewGen" :: typedLemmas else [])
   let (callBinder, oracle) :=
     if viewCalls then ("(m₀ : Zig.Mem)", "(viewGen m₀)") else ("(call : Oracle)", "call")
@@ -1988,7 +2343,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       { mem := false, views, view := viewTerm, viewCalls }
     out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
   else
-    out := out ++ stmt ++ flatStep f (", ".intercalate ([air, "air_sem"] ++ callSet ++ viewLemmas)) ++ #[""]
+    out := out ++ stmt ++ flatStep f (", ".intercalate (openAir f air ++ ["air_sem"] ++ callSet ++ viewLemmas)) ++ #[""]
   let pf ← viewProof f air d calleeLemmas calls
   unless viewCalls do
     out := out ++ #[
@@ -2004,7 +2359,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       s!"  rw [← {d}_view call {vs.viewArgs} m]",
       s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
       s!"    {pf.ro}",
-      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
+      s!"    ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
       pf.argsView.map (indent 2) ++ #[""]
   if viewCalls || answered then
     let typed : Array String := invertArgs f air "" ++
@@ -2018,7 +2373,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       s!"rw [← {d}_view {if viewCalls then "m₀" else "(viewGen m₀)"} {vs.viewArgs} m₀]",
       s!"refine execFunc_viewCalls le program {air} _ call (viewGen m₀) {viewTerm} viewTy_{d} {viewCallList calls}",
       s!"  {pf.ro}",
-      s!"  ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      s!"  ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
       "·"] ++ pf.argsView.map (indent 2) ++ #["· intro c hc vs m hs hm"] ++ (pf.hcalls "m₀ " "hwf ").map (indent 2)
     out := out ++ #[
       s!"/-- `{f.name}` at a caller: when its calls answer as `viewGen`, so does the function. -/",
@@ -2040,16 +2395,31 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   if mem then s!"(fun r => ({s.ret.enc "r.1"}, r.2)) <$> ({head} {args}).run m"
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
-/-- `typed_<d>`: the arguments match the parameters of `f`. -/
-def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String := #[
-  s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-  s!"theorem typed_{d}_ok {vs.params} : typed_{d} [{vs.encArgs}] = true := rfl", ""]
+/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
+for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
+unfolds the encoding). -/
+def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
+  if (structTys f).isEmpty then "rfl"
+  else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).errNames ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
+
+/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a struct type is any value `w<i>`
+that is an encoding (`h<i>`): a call passes an aggregate of values, not `enc` of a structure. -/
+def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
+  let s := sig f
+  let val (i : Nat) := (f.params[i]?).any (isStruct f)
+  let params := if !f.params.any (isStruct f) then vs.params else
+    " ".intercalate (s.ps.toList.map fun (i, sc) =>
+      if val i then s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
+  let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}" else sc.enc s!"p{i}")
+  let hyps := s.ps.toList.filterMap fun (i, _) => if val i then some s!"h{i}" else none
+  #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Func → List String) : Array String :=
   let set := ["table", "List.all_cons", "List.all_nil", "Option.all_some", "Walk.everyBody", "Walk.everyInst",
     "Walk.everyCases", "callsIn", "air_sem"] ++
-    (table.toList.flatMap fun f => [s!"lookup_{stem f}", air f] ++ lemmasOf f).eraseDups
+    (table.toList.flatMap fun f => [s!"lookup_{stem f}"] ++ openAir f (air f) ++ lemmasOf f).eraseDups
   #["/-- The certified functions of `table` call only each other. -/",
     "theorem closed : (table.all fun n => (program.lookup n).all fun f =>",
     "    Walk.everyBody (callsIn table) f.body.toList) = true := by",
@@ -2240,7 +2610,7 @@ private def cliqueCert (group : Array Func) (c : Clique) (k : Nat) (ns : String)
   let stepProof (_ : CompleteDecl) (f : Func) (approx : CompleteDecl → Option (String × String)) :
       Except String (Array String) := do
     let d := stem f
-    let set := ", ".intercalate ([air f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ lemmasOf f ++
+    let set := ", ".intercalate (openAir f (air f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++ lemmasOf f ++
       typed f ++ [s!"approx_{k}", "callGen", "eq_self"])
     let mut lines := #[
       s!"refine {step} (A := {apply s!"approx_{k}" (c.approxArgs approx "StateT.lift stuck" ++ c.fixedNames.toList)}) lookup_{d} {d}_calls (fun m => ?_) ?_",
@@ -2354,7 +2724,7 @@ private def viewCliqueCert (c : Clique) (k : Nat) (ns : String) (gen air stem : 
       (vs.views.map fun v => s!"obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
       (pf.holds fun v => s!"l{v.idx}")
     let view := s!"(view_{d} {" ".intercalate (vs.views.toList.map fun v => s!"a{v.idx}")})"
-    let set := [air f, "air_sem"] ++ lemmasOf f ++ typed f ++ [s!"viewApprox_{k}", "viewGen", "eq_self", "execFuncV",
+    let set := openAir f (air f) ++ ["air_sem"] ++ lemmasOf f ++ typed f ++ [s!"viewApprox_{k}", "viewGen", "eq_self", "execFuncV",
       s!"view_{d}", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
       vs.views.toList.flatMap fun v => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}", s!"r{v.idx}"]
     pure <| lines ++ #[
@@ -2364,7 +2734,7 @@ private def viewCliqueCert (c : Clique) (k : Nat) (ns : String) (gen air stem : 
       "·"] ++ flatStep f (", ".intercalate set) ++ #[
       s!"· refine execFunc_viewCalls_ge program {air f} _ (run program) _ {view} viewTy_{d} {viewCallList (calls f)}",
       s!"    {pf.ro}",
-      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      s!"    ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
       "  ·"] ++ pf.argsView.map (indent 4) ++ #["  · intro c hc vs m hs hm"] ++ (pf.hcalls "" "").map (indent 4)
   for (target, f) in c.members do
     let vs := sigOf f
@@ -2600,7 +2970,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck"
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
-      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := rfl", ""]
+      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f [] ["callGen", s!"typed_{d}_ok"]}", ""]
   out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas
   let related (plain exact : Bool) (run gen : String) : String :=
     if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"
@@ -2682,7 +3052,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
           { mem := isMem f, answers := "callGen" }
         out := out ++ loopLines ++ stmt ++ stepProof ++ #[""]
       else
-        out := out ++ stmt ++ flatStep f (", ".intercalate ([air f, "air_sem", s!"policy_{d}", s!"entry_{d}",
+        out := out ++ stmt ++ flatStep f (", ".intercalate (openAir f (air f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}",
           s!"frame_{d}"] ++ calleeLemmas ++ ["callGen"])) ++ #[""]
       out := out ++ #[
         s!"theorem {d}_fix (args : List Value) :",
@@ -2999,7 +3369,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
-      (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames"),
+      (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
+      (if frag.all (structTys · |>.isEmpty) then "" else "\nimport Air2Lean.SemStruct"),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
@@ -3070,6 +3441,22 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem entry_{d} : program.entryTicked {str f.name} = {bool policy.entry} :=\n  congrArg _root_.Air2Lean.TickPolicy.entry {read}",
       s!"theorem frame_{d} : program.framed {str f.name} = {bool policy.frame} :=\n  congrArg _root_.Air2Lean.TickPolicy.frame {read}\n"]
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
+  let structs : StructCtx := { ns, structNames := parts.structNames }
+  let mut declared : Array String := #[]
+  let mut instances : Array String := #[]
+  for f in frag do
+    -- The dictionaries of a slice's items that the generated module has not.
+    for n in (readStructs f).flatMap (namedIn f) do
+      if let some text := parts.dictionary n then
+        unless instances.contains n do
+          instances := instances.push n
+          lines := lines ++ #[text, ""]
+    for t in structTys f do
+      let some (.struct n _ _) := f.types[t]? | continue
+      unless declared.contains n do
+        declared := declared.push n
+        lines := lines ++ (← structDecls structs f t)
+    lines := lines ++ (← openStruct structs f (airName f))
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
@@ -3135,7 +3522,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     let callBinder := if calls then "" else "(call : Oracle) "
     let calleeLemmas := reductionLemmasOf f
     let simpSet := ", ".intercalate
-      ([airName f, "air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+      (openAir f (airName f) ++ ["air_sem", s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
         calleeLemmas ++ s.errNames ++ (if calls then ["gen"] else []))
     let what := if calls then ", with the generated program answering its calls,"
       else " (under any call oracle)"
@@ -3296,7 +3683,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         for (helper, head, hyp) in available do
           if helper.loop.isSome then
             out := out ++ (← helper.loopClosure head hyp ns (genName helper.source) (airName helper.source) (declOf helper.source.name))
-        let definitions := ["air_sem", "id_map'", airName decl.source, s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
+        let definitions := ["air_sem", "id_map'"] ++ openAir decl.source (airName decl.source) ++ [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
           reductionLemmasOf decl.source ++
           (if decl.loop.isSome || !decl.shape.loops.isEmpty then [s!"enc_{sd}"] else []) ++
           (available.toList.filterMap fun (member, head, _) => if head == s!"b_{member.stem}" then some head else none) ++

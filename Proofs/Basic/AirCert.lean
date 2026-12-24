@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
 set_option linter.unusedSimpArgs false
@@ -8,12 +9,11 @@ namespace Basic.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `basic.absDiff`, `basic.clampAdd`, `basic.classify`, `basic.scale`, `basic.sum`, `basic.tardiness`
+/-! Certified: `basic.absDiff`, `basic.clampAdd`, `basic.classify`, `basic.scale`, `basic.sum`, `basic.tardiness`, `basic.totalWeightedTardiness`, `basic.weightedTardiness`
 
 Outside the certificate fragment:
 
-* `basic.totalWeightedTardiness`: a slice parameter whose items are not integers or `bool`
-* `basic.weightedTardiness`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+(none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -9220,6 +9220,155 @@ theorem entry_tardiness : program.entryTicked "basic.tardiness" = false :=
 theorem frame_tardiness : program.framed "basic.tardiness" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
 
+/-- The decoded canonical AIR of `basic.totalWeightedTardiness` in the original program. -/
+def air_totalWeightedTardiness : _root_.Air2Lean.Func := source_6
+
+theorem lookup_totalWeightedTardiness : program.lookup "basic.totalWeightedTardiness" = some air_totalWeightedTardiness := rfl
+theorem policy_totalWeightedTardiness : program.ticked "basic.totalWeightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem entry_totalWeightedTardiness : program.entryTicked "basic.totalWeightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem frame_totalWeightedTardiness : program.framed "basic.totalWeightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+
+/-- The decoded canonical AIR of `basic.weightedTardiness` in the original program. -/
+def air_weightedTardiness : _root_.Air2Lean.Func := source_7
+
+theorem lookup_weightedTardiness : program.lookup "basic.weightedTardiness" = some air_weightedTardiness := rfl
+theorem policy_weightedTardiness : program.ticked "basic.weightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem entry_weightedTardiness : program.entryTicked "basic.weightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem frame_weightedTardiness : program.framed "basic.weightedTardiness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+
+instance : Zig.Enc Job :=
+  Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
+
+/-- struct `basic.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
+abbrev struct_basic'Job : Type := Basic.Job
+def struct_basic'Job.enc (v : struct_basic'Job) : Value := (.aggCons (Value.int false 32 v.duration) (.aggCons (Value.int false 32 v.due) (.aggCons (Value.int false 8 v.weight) .aggNil)))
+def struct_basic'Job.dec (v : Value) : struct_basic'Job := { duration := (Value.toBV 32 v.first), due := (Value.toBV 32 v.rest.first), weight := (Value.toBV 8 v.rest.rest.first) }
+attribute [local air_sem] struct_basic'Job.enc struct_basic'Job.dec
+
+theorem air_totalWeightedTardiness_name : air_totalWeightedTardiness.name = "basic.totalWeightedTardiness" := rfl
+theorem air_totalWeightedTardiness_body : air_totalWeightedTardiness.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨52, 2, (.line 2)⟩,
+    ⟨1, 3, .alloc⟩,
+    ⟨2, 2, (.store (.inst 1) (.int 4 (0 : Int)))⟩,
+    ⟨53, 2, (.dbg (some "t") (some (.inst 1)))⟩,
+    ⟨54, 2, (.line 3)⟩,
+    ⟨3, 5, .alloc⟩,
+    ⟨4, 2, (.store (.inst 3) (.int 1 (0 : Int)))⟩,
+    ⟨55, 2, (.dbg (some "cost") (some (.inst 3)))⟩,
+    ⟨56, 2, (.line 4)⟩,
+    ⟨5, 6, .alloc⟩,
+    ⟨6, 2, (.store (.inst 5) (.int 7 (0 : Int)))⟩,
+    ⟨57, 2, (.dbg (some "i") (some (.inst 5)))⟩,
+    ⟨7, 2, (.block #[⟨8, 8, (.loop #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ⟨10, 7, (.load (.inst 5))⟩,
+    ⟨59, 2, (.line 5)⟩,
+    ⟨11, 7, (.sliceLen (.inst 0))⟩,
+    ⟨12, 1, (.bitcast false (.inst 10))⟩,
+    ⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 9, (.cmp .lt (.inst 12) (.inst 13))⟩,
+    ⟨15, 8, (.condBr (.inst 14) #[⟨60, 2, (.line 6)⟩,
+    ⟨16, 1, (.load (.inst 3))⟩,
+    ⟨61, 2, (.line 6)⟩,
+    ⟨17, 7, (.load (.inst 5))⟩,
+    ⟨62, 2, (.line 6)⟩,
+    ⟨18, 7, (.sliceLen (.inst 0))⟩,
+    ⟨19, 9, (.cmp .lt (.inst 17) (.inst 18))⟩,
+    ⟨20, 2, (.block #[⟨21, 8, (.condBr (.inst 19) #[⟨22, 8, (.br 20 .void)⟩] #[⟨23, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 17), (.inst 18)])⟩,
+    ⟨24, 8, .unreach⟩])⟩])⟩,
+    ⟨25, 11, (.sliceElemVal (.inst 0) (.inst 17))⟩,
+    ⟨26, 4, (.load (.inst 1))⟩,
+    ⟨63, 2, (.line 6)⟩,
+    ⟨27, 4, (.call (.func "basic.weightedTardiness" false none) #[(.inst 25), (.inst 26)])⟩,
+    ⟨28, 1, (.intCast false (.inst 27))⟩,
+    ⟨64, 2, (.line 6)⟩,
+    ⟨29, 1, (.arith .add .checked (.inst 16) (.inst 28))⟩,
+    ⟨30, 2, (.store (.inst 3) (.inst 29))⟩,
+    ⟨65, 2, (.line 7)⟩,
+    ⟨31, 4, (.load (.inst 1))⟩,
+    ⟨32, 7, (.load (.inst 5))⟩,
+    ⟨66, 2, (.line 7)⟩,
+    ⟨33, 7, (.sliceLen (.inst 0))⟩,
+    ⟨34, 9, (.cmp .lt (.inst 32) (.inst 33))⟩,
+    ⟨35, 2, (.block #[⟨36, 8, (.condBr (.inst 34) #[⟨37, 8, (.br 35 .void)⟩] #[⟨38, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 32), (.inst 33)])⟩,
+    ⟨39, 8, .unreach⟩])⟩])⟩,
+    ⟨40, 11, (.sliceElemVal (.inst 0) (.inst 32))⟩,
+    ⟨67, 2, (.line 7)⟩,
+    ⟨41, 4, (.structFieldVal (.inst 40) 0)⟩,
+    ⟨68, 2, (.line 7)⟩,
+    ⟨42, 4, (.arith .add .checked (.inst 31) (.inst 41))⟩,
+    ⟨43, 2, (.store (.inst 1) (.inst 42))⟩,
+    ⟨69, 2, (.line 8)⟩,
+    ⟨70, 2, (.dbg none none)⟩,
+    ⟨71, 2, (.line 5)⟩,
+    ⟨44, 7, (.load (.inst 5))⟩,
+    ⟨72, 2, (.line 5)⟩,
+    ⟨45, 7, (.arith .add .checked (.inst 44) (.int 7 (1 : Int)))⟩,
+    ⟨46, 2, (.store (.inst 5) (.inst 45))⟩,
+    ⟨47, 8, (.br 9 .void)⟩] #[⟨48, 8, (.br 7 .void)⟩])⟩])⟩,
+    ⟨49, 8, (.repeat 8)⟩])⟩])⟩,
+    ⟨73, 2, (.line 9)⟩,
+    ⟨50, 1, (.load (.inst 3))⟩,
+    ⟨74, 2, (.line 9)⟩,
+    ⟨51, 8, (.ret (.inst 50))⟩] := rfl
+theorem air_totalWeightedTardiness_types : air_totalWeightedTardiness.types = #[(.ptr "slice" true 11), (.int false 64), .void, (.ptr "one" false 4), (.int false 32), (.ptr "one" false 1), (.ptr "one" false 7), (.int false 64), .noreturn, .bool, (.other "fn (usize, usize) noreturn"), (.struct "basic.Job" "auto" #[("duration", 4), ("due", 4), ("weight", 13)]), (.other "fn (basic.Job, u32) u32"), (.int false 8)] := rfl
+theorem air_totalWeightedTardiness_layouts : air_totalWeightedTardiness.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_totalWeightedTardiness_params : air_totalWeightedTardiness.params = #[0] := rfl
+theorem air_totalWeightedTardiness_ioModel : air_totalWeightedTardiness.ioModel = .std := rfl
+theorem air_totalWeightedTardiness_dialect : air_totalWeightedTardiness.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := some false, floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+attribute [local air_sem] air_totalWeightedTardiness_name air_totalWeightedTardiness_body air_totalWeightedTardiness_types air_totalWeightedTardiness_layouts air_totalWeightedTardiness_params air_totalWeightedTardiness_ioModel air_totalWeightedTardiness_dialect
+
+theorem air_totalWeightedTardiness_stored11 (n : Nat) :
+    Stored air_totalWeightedTardiness.noBody (n + 2) 11 struct_basic'Job.enc (inferInstance : Zig.Enc struct_basic'Job) :=
+  ((Stored.struct (f := air_totalWeightedTardiness.noBody) (n := n + 1) (t := 11) (toFields := (fun v : struct_basic'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_basic'Job))) (fields := #[("duration", 4), ("due", 4), ("weight", 13)]) (l := { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_totalWeightedTardiness.noBody) (n := n + 0) (t := 4) (s := false) (w := 32) rfl rfl) (StoredFields.cons (Stored.int (f := air_totalWeightedTardiness.noBody) (n := n + 0) (t := 4) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_totalWeightedTardiness.noBody) (n := n + 0) (t := 13) (s := false) (w := 8) rfl rfl))))) : _)
+theorem air_totalWeightedTardiness_load11 (p : Zig.Ptr) (al : Nat) : loadEnc air_totalWeightedTardiness 11 p al = (fun v => struct_basic'Job.enc v) <$> Zig.load struct_basic'Job al p :=
+  Stored.loadEnc (air_totalWeightedTardiness_stored11 13) (encFor_struct rfl rfl rfl) p al
+attribute [local air_sem ↓] air_totalWeightedTardiness_load11
+
+theorem air_weightedTardiness_name : air_weightedTardiness.name = "basic.weightedTardiness" := rfl
+theorem air_weightedTardiness_body : air_weightedTardiness.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨10, 2, (.line 2)⟩,
+    ⟨2, 1, (.structFieldVal (.inst 0) 0)⟩,
+    ⟨11, 2, (.line 2)⟩,
+    ⟨3, 1, (.arith .add .checked (.inst 1) (.inst 2))⟩,
+    ⟨12, 2, (.dbg (some "end") (some (.inst 3)))⟩,
+    ⟨13, 2, (.line 3)⟩,
+    ⟨4, 1, (.structFieldVal (.inst 0) 1)⟩,
+    ⟨14, 2, (.line 3)⟩,
+    ⟨5, 1, (.call (.func "basic.tardiness" false none) #[(.inst 3), (.inst 4)])⟩,
+    ⟨15, 2, (.line 3)⟩,
+    ⟨6, 4, (.structFieldVal (.inst 0) 2)⟩,
+    ⟨16, 2, (.line 3)⟩,
+    ⟨7, 1, (.intCast false (.inst 6))⟩,
+    ⟨8, 1, (.arith .mul .checked (.inst 5) (.inst 7))⟩,
+    ⟨17, 2, (.line 3)⟩,
+    ⟨9, 5, (.ret (.inst 8))⟩] := rfl
+theorem air_weightedTardiness_types : air_weightedTardiness.types = #[(.struct "basic.Job" "auto" #[("duration", 1), ("due", 1), ("weight", 4)]), (.int false 32), .void, (.other "fn (u32, u32) u32"), (.int false 8), .noreturn] := rfl
+theorem air_weightedTardiness_layouts : air_weightedTardiness.layouts = #[{ size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_weightedTardiness_params : air_weightedTardiness.params = #[0, 1] := rfl
+theorem air_weightedTardiness_ioModel : air_weightedTardiness.ioModel = .std := rfl
+theorem air_weightedTardiness_dialect : air_weightedTardiness.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := some false, floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+attribute [local air_sem] air_weightedTardiness_name air_weightedTardiness_body air_weightedTardiness_types air_weightedTardiness_layouts air_weightedTardiness_params air_weightedTardiness_ioModel air_weightedTardiness_dialect
+
+theorem air_weightedTardiness_typed0 (n : Nat) : Typed air_weightedTardiness (n + 2) 0 struct_basic'Job.enc struct_basic'Job.dec :=
+  ((Typed.struct (f := air_weightedTardiness) (n := n + 1) (t := 0) (toFields := (fun v : struct_basic'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_basic'Job))) (fields := #[("duration", 1), ("due", 1), ("weight", 4)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 4) (s := false) (w := 8) rfl))))) : _)
+theorem air_weightedTardiness_ok0 (w : Value) (h : struct_basic'Job.enc (struct_basic'Job.dec w) = w) : valOkIn air_weightedTardiness 3 0 w = true :=
+  (air_weightedTardiness_typed0 1).ok_of h
+attribute [local air_sem ↓] air_weightedTardiness_ok0
+
+theorem callee_0 : panicOf? "basic.tardiness" = none := rfl
+theorem bound_0 : threadFn? "basic.tardiness" .std = none := (rfl)
+theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
+theorem callee_2 : panicOf? "basic.weightedTardiness" = none := rfl
+theorem bound_2 : threadFn? "basic.weightedTardiness" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -9227,7 +9376,8 @@ def table : Table := [
   "basic.clampAdd",
   "basic.classify",
   "basic.scale",
-  "basic.tardiness"]
+  "basic.tardiness",
+  "basic.weightedTardiness"]
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle
@@ -9241,6 +9391,8 @@ def gen : Oracle
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Basic.scale ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 8))
   | "basic.tardiness", args =>
     StateT.lift ((fun v => (Value.int false 32 v)) <$> Basic.tardiness ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32))
+  | "basic.weightedTardiness", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Basic.weightedTardiness (struct_basic'Job.dec (args.getD 0 .void)) ((args.getD 1 .void).toBV 32))
   | _, _ => StateT.lift stuck
 
 /-- `basic.absDiff`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -9355,9 +9507,32 @@ theorem tardiness_fix (args : List Value)
   rw [tardiness_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+/-- `basic.weightedTardiness`: the AIR semantics of the decoded function, with the generated program answering its calls, equals the generated definition. -/
+theorem weightedTardiness_step (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    (execFunc program gen air_weightedTardiness [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
+  conv => rhs; rw [Basic.weightedTardiness]
+  simp (maxSteps := 2000000) only [air_sem, policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, bound_0, gen]
+
+theorem weightedTardiness_fix (args : List Value)
+    (h : argsOk air_weightedTardiness air_weightedTardiness.params.toList args = true) :
+    execFunc program gen air_weightedTardiness args = gen "basic.weightedTardiness" args := by
+  replace h : argsOk air_weightedTardiness [0, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_weightedTardiness 3 0 v0 = true := h0
+  rw [(air_weightedTardiness_typed0 1).inv _ h0]
+  replace h1 : valOk (.int false 32) v1 = true := h1
+  rw [valOk_int h1]
+  funext m
+  show (execFunc program gen air_weightedTardiness _).run m = (gen _ _).run m
+  rw [weightedTardiness_step (struct_basic'Job.dec v0) (v1.toBV 32)]
+  simp only [gen, air_sem]
+
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_absDiff] at hp; cases hp; exact absDiff_fix args ha), (by intro f args hp ha; rw [lookup_clampAdd] at hp; cases hp; exact clampAdd_fix args ha), (by intro f args hp ha; rw [lookup_classify] at hp; cases hp; exact classify_fix args ha), (by intro f args hp ha; rw [lookup_scale] at hp; cases hp; exact scale_fix args ha), (by intro f args hp ha; rw [lookup_tardiness] at hp; cases hp; exact tardiness_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_absDiff] at hp; cases hp; exact absDiff_fix args ha), (by intro f args hp ha; rw [lookup_clampAdd] at hp; cases hp; exact clampAdd_fix args ha), (by intro f args hp ha; rw [lookup_classify] at hp; cases hp; exact classify_fix args ha), (by intro f args hp ha; rw [lookup_scale] at hp; cases hp; exact scale_fix args ha), (by intro f args hp ha; rw [lookup_tardiness] at hp; cases hp; exact tardiness_fix args ha), (by intro f args hp ha; rw [lookup_weightedTardiness] at hp; cases hp; exact weightedTardiness_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -9424,6 +9599,117 @@ theorem tardiness_complete (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Basic.tardiness p0 p1)
       ((runOn program table "basic.tardiness" [(Value.int false 32 p0), (Value.int false 32 p1)]).run m) :=
   rel_of_eq (tardiness_run p0 p1 m).symm
+
+/-- `basic.weightedTardiness`: every terminating AIR run is the generated definition's. -/
+theorem weightedTardiness_sound (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((runOn program table "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m)
+      ((fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1) := by
+  have h : Lean.Order.PartialOrder.rel ((runOn program table "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m)
+      ((gen "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m) := run_le_gen "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)] m
+  simp only [gen, air_sem] at h
+  exact h
+
+/-- `basic.weightedTardiness`: the generated definition terminates only as the AIR does: it is below `run`. -/
+theorem weightedTardiness_complete (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1)
+      ((runOn program table "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m) := by
+  have h_complete : (fun g => ∀ (a0 : Job) (a1 : BitVec 32) (m : Zig.Mem), True → Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> g a0 a1) ((runOn program table "basic.weightedTardiness" [(struct_basic'Job.enc a0), (Value.int false 32 a1)]).run m)) ((fun (v0 : Job) (v1 : BitVec 32) => Basic.weightedTardiness v0 v1)) := by
+    intro a0 a1 m hfixed
+    conv => lhs; delta Basic.weightedTardiness
+    rw [runOn_of_lookup (by decide) lookup_weightedTardiness]
+    simp (config := { failIfUnchanged := false }) only [air_sem, id_map', policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, bound_0, Env.val, Frame.cell]
+    all_goals repeat (first
+      | exact Lean.Order.PartialOrder.rel_refl
+      | exact tardiness_complete _ _ _
+      | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (tardiness_complete _ _ _))
+         simp only [bind_map_left]
+         first
+         | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
+         | (conv => lhs; rw [← bind_pure_comp]
+            refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
+         intro r _
+         simp (config := { failIfUnchanged := false }) only [air_sem, id_map', policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, bound_0, Env.val, Frame.cell])
+      | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+         intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, bound_0, Env.val, Frame.cell])
+      | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, bound_0, Env.val, Frame.cell, *])
+      | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+      | (apply Lean.Order.MonoBind.bind_mono_right; intro))
+  exact h_complete p0 p1 m (by simp)
+
+/-- `basic.weightedTardiness`: its AIR semantics equals the generated definition. -/
+theorem weightedTardiness_eq (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    (runOn program table "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 :=
+  Lean.Order.PartialOrder.rel_antisymm (weightedTardiness_sound p0 p1 m) (weightedTardiness_complete p0 p1 m)
+
+def typed_weightedTardiness (args : List Value) : Bool := argsOk air_weightedTardiness air_weightedTardiness.params.toList args
+theorem typed_weightedTardiness_ok (w0 : Value) (h0 : (struct_basic'Job.enc (struct_basic'Job.dec w0)) = w0) (p1 : BitVec 32) : typed_weightedTardiness [w0, (Value.int false 32 p1)] = true := by
+  simp only [typed_weightedTardiness, ↓h0, air_sem]
+
+def typed_totalWeightedTardiness (args : List Value) : Bool := argsOk air_totalWeightedTardiness air_totalWeightedTardiness.params.toList args
+theorem typed_totalWeightedTardiness_ok (p0 : Zig.Slice) : typed_totalWeightedTardiness [(Value.slice p0)] = true := by
+  simp only [typed_totalWeightedTardiness, air_sem]
+
+/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
+def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
+  | "basic.weightedTardiness", _ => True
+  | "basic.totalWeightedTardiness", args =>
+    (∀ s, args[0]? = some (Value.slice s) → ∃ a, readAt m₀ (Zig.readSlice (struct_basic'Job) 4 s) = pure a)
+  | _, _ => True
+
+/-- The generated definitions as the answers to a view's calls, from the memory `m₀` of the
+outermost call: each gets the items that `Zig.readSlice` reads there (`readAt`). -/
+def viewGen (m₀ : Zig.Mem) : Oracle
+  | "basic.weightedTardiness", args =>
+    if typed_weightedTardiness args then StateT.lift (do
+      (fun v => (Value.int false 32 v)) <$> Basic.weightedTardiness (struct_basic'Job.dec (args.getD 0 .void)) ((args.getD 1 .void).toBV 32))
+    else StateT.lift stuck
+  | "basic.totalWeightedTardiness", args =>
+    if typed_totalWeightedTardiness args then StateT.lift (do
+      let a0 ← readAt m₀ (Zig.readSlice (struct_basic'Job) 4 ((args.getD 0 .void).toSlice))
+      (fun v => (Value.int false 64 v)) <$> Basic.totalWeightedTardiness a0)
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem viewGen_weightedTardiness (m₀ : Zig.Mem) (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig.Mem) :
+    (viewGen m₀ "basic.weightedTardiness" [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m = (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
+  simp only [viewGen, typed_weightedTardiness_ok, air_sem]
+
+theorem viewGen_totalWeightedTardiness (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (struct_basic'Job)) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (m : Zig.Mem) :
+    (viewGen m₀ "basic.totalWeightedTardiness" [Value.slice p0]).run m = (fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0 := by
+  simp only [viewGen, typed_totalWeightedTardiness_ok, r0, air_sem]
+
+/-- The certified functions of `table` call only each other. -/
+theorem closed : (table.all fun n => (program.lookup n).all fun f =>
+    Walk.everyBody (callsIn table) f.body.toList) = true := by
+  simp only [table, List.all_cons, List.all_nil, Option.all_some, Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, lookup_absDiff, air_absDiff, source_0, lookup_clampAdd, air_clampAdd, source_1, lookup_classify, air_classify, source_2, lookup_scale, air_scale, source_3, lookup_tardiness, air_tardiness, source_5, lookup_weightedTardiness, source_7, callee_0, bound_0]
+
+theorem weightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "basic.weightedTardiness" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "basic.weightedTardiness" args).run m) ((viewGen m₀ "basic.weightedTardiness" args).run m₀) := by
+  intro m₀ args m _
+  by_cases h : typed_weightedTardiness args = true
+  ·
+    replace h : argsOk air_weightedTardiness [0, 1] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOkIn air_weightedTardiness 3 0 v0 = true := h0
+    rw [(air_weightedTardiness_typed0 1).inv _ h0]
+    replace h1 : valOk (.int false 32) v1 = true := h1
+    rw [valOk_int h1]
+    intro _ hm
+    generalize (struct_basic'Job.dec v0) = p0
+    generalize (v1.toBV 32) = p1
+    rw [viewGen_weightedTardiness m₀ p0 p1, ← runOn_eq_run closed (by decide)]
+    exact relLe_answer _ (.of_eq (weightedTardiness_eq p0 p1 m)) (by intro v; first | rfl | (cases v <;> rfl)) hm
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [run_of_lookup lookup_weightedTardiness, execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
 
 /-- The items of `basic.sum`'s slice parameters, by their `arg` instruction. -/
 def view_sum (a0 : Array (BitVec 32)) : InstId → Option (Array Value) :=
@@ -9617,8 +9903,307 @@ theorem sum_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf
     exact ⟨p0, 4, rfl, rfl, v0, by simp [Value.noPtr]⟩
   all_goals cases hk
 
+/-- The items of `basic.totalWeightedTardiness`'s slice parameters, by their `arg` instruction. -/
+def view_totalWeightedTardiness (a0 : Array (struct_basic'Job)) : InstId → Option (Array Value) :=
+  fun k => if k = 0 then some (a0.map (fun x => (struct_basic'Job.enc x))) else none
+
+/-- The item type of each viewed slice. -/
+def viewTy_totalWeightedTardiness : InstId → TyId :=
+  fun k => if k = 0 then 11 else 0
+
+
+/-- The generated exits of `basic.totalWeightedTardiness` as AIR exits. -/
+def enc_totalWeightedTardiness : Basic.totalWeightedTardinessExit → Exit
+  | .ret v => .ret (Value.int false 64 v)
+  | .br20 => .br 20 .void
+  | .br35 => .br 35 .void
+  | .br9 => .br 9 .void
+  | .br7 => .br 7 .void
+  | .rep8 => .rep 8
+
+theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) 
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ (Array.toList #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ⟨10, 7, (.load (.inst 5))⟩,
+    ⟨59, 2, (.line 5)⟩,
+    ⟨11, 7, (.sliceLen (.inst 0))⟩,
+    ⟨12, 1, (.bitcast false (.inst 10))⟩,
+    ⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 9, (.cmp .lt (.inst 12) (.inst 13))⟩,
+    ⟨15, 8, (.condBr (.inst 14) #[⟨60, 2, (.line 6)⟩,
+    ⟨16, 1, (.load (.inst 3))⟩,
+    ⟨61, 2, (.line 6)⟩,
+    ⟨17, 7, (.load (.inst 5))⟩,
+    ⟨62, 2, (.line 6)⟩,
+    ⟨18, 7, (.sliceLen (.inst 0))⟩,
+    ⟨19, 9, (.cmp .lt (.inst 17) (.inst 18))⟩,
+    ⟨20, 2, (.block #[⟨21, 8, (.condBr (.inst 19) #[⟨22, 8, (.br 20 .void)⟩] #[⟨23, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 17), (.inst 18)])⟩,
+    ⟨24, 8, .unreach⟩])⟩])⟩,
+    ⟨25, 11, (.sliceElemVal (.inst 0) (.inst 17))⟩,
+    ⟨26, 4, (.load (.inst 1))⟩,
+    ⟨63, 2, (.line 6)⟩,
+    ⟨27, 4, (.call (.func "basic.weightedTardiness" false none) #[(.inst 25), (.inst 26)])⟩,
+    ⟨28, 1, (.intCast false (.inst 27))⟩,
+    ⟨64, 2, (.line 6)⟩,
+    ⟨29, 1, (.arith .add .checked (.inst 16) (.inst 28))⟩,
+    ⟨30, 2, (.store (.inst 3) (.inst 29))⟩,
+    ⟨65, 2, (.line 7)⟩,
+    ⟨31, 4, (.load (.inst 1))⟩,
+    ⟨32, 7, (.load (.inst 5))⟩,
+    ⟨66, 2, (.line 7)⟩,
+    ⟨33, 7, (.sliceLen (.inst 0))⟩,
+    ⟨34, 9, (.cmp .lt (.inst 32) (.inst 33))⟩,
+    ⟨35, 2, (.block #[⟨36, 8, (.condBr (.inst 34) #[⟨37, 8, (.br 35 .void)⟩] #[⟨38, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 32), (.inst 33)])⟩,
+    ⟨39, 8, .unreach⟩])⟩])⟩,
+    ⟨40, 11, (.sliceElemVal (.inst 0) (.inst 32))⟩,
+    ⟨67, 2, (.line 7)⟩,
+    ⟨41, 4, (.structFieldVal (.inst 40) 0)⟩,
+    ⟨68, 2, (.line 7)⟩,
+    ⟨42, 4, (.arith .add .checked (.inst 31) (.inst 41))⟩,
+    ⟨43, 2, (.store (.inst 1) (.inst 42))⟩,
+    ⟨69, 2, (.line 8)⟩,
+    ⟨70, 2, (.dbg none none)⟩,
+    ⟨71, 2, (.line 5)⟩,
+    ⟨44, 7, (.load (.inst 5))⟩,
+    ⟨72, 2, (.line 5)⟩,
+    ⟨45, 7, (.arith .add .checked (.inst 44) (.int 7 (1 : Int)))⟩,
+    ⟨46, 2, (.store (.inst 5) (.inst 45))⟩,
+    ⟨47, 8, (.br 9 .void)⟩] #[⟨48, 8, (.br 7 .void)⟩])⟩])⟩,
+    ⟨49, 8, (.repeat 8)⟩]) env).run (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))).run m =
+      (fun r => ((enc_totalWeightedTardiness r.1, (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.t))) 3 (some (Value.int false 64 r.2.cost))) 5 (some (Value.int false 64 r.2.i)))), m)) <$> (Basic.totalWeightedTardiness.loop8 a0).run s := by
+  conv => rhs; rw [Basic.totalWeightedTardiness.loop8]
+  simp (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, bound_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, h0, h1, h3, h5, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+theorem totalWeightedTardiness_loop8_comm (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) 
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ 8 #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ⟨10, 7, (.load (.inst 5))⟩,
+    ⟨59, 2, (.line 5)⟩,
+    ⟨11, 7, (.sliceLen (.inst 0))⟩,
+    ⟨12, 1, (.bitcast false (.inst 10))⟩,
+    ⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 9, (.cmp .lt (.inst 12) (.inst 13))⟩,
+    ⟨15, 8, (.condBr (.inst 14) #[⟨60, 2, (.line 6)⟩,
+    ⟨16, 1, (.load (.inst 3))⟩,
+    ⟨61, 2, (.line 6)⟩,
+    ⟨17, 7, (.load (.inst 5))⟩,
+    ⟨62, 2, (.line 6)⟩,
+    ⟨18, 7, (.sliceLen (.inst 0))⟩,
+    ⟨19, 9, (.cmp .lt (.inst 17) (.inst 18))⟩,
+    ⟨20, 2, (.block #[⟨21, 8, (.condBr (.inst 19) #[⟨22, 8, (.br 20 .void)⟩] #[⟨23, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 17), (.inst 18)])⟩,
+    ⟨24, 8, .unreach⟩])⟩])⟩,
+    ⟨25, 11, (.sliceElemVal (.inst 0) (.inst 17))⟩,
+    ⟨26, 4, (.load (.inst 1))⟩,
+    ⟨63, 2, (.line 6)⟩,
+    ⟨27, 4, (.call (.func "basic.weightedTardiness" false none) #[(.inst 25), (.inst 26)])⟩,
+    ⟨28, 1, (.intCast false (.inst 27))⟩,
+    ⟨64, 2, (.line 6)⟩,
+    ⟨29, 1, (.arith .add .checked (.inst 16) (.inst 28))⟩,
+    ⟨30, 2, (.store (.inst 3) (.inst 29))⟩,
+    ⟨65, 2, (.line 7)⟩,
+    ⟨31, 4, (.load (.inst 1))⟩,
+    ⟨32, 7, (.load (.inst 5))⟩,
+    ⟨66, 2, (.line 7)⟩,
+    ⟨33, 7, (.sliceLen (.inst 0))⟩,
+    ⟨34, 9, (.cmp .lt (.inst 32) (.inst 33))⟩,
+    ⟨35, 2, (.block #[⟨36, 8, (.condBr (.inst 34) #[⟨37, 8, (.br 35 .void)⟩] #[⟨38, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 32), (.inst 33)])⟩,
+    ⟨39, 8, .unreach⟩])⟩])⟩,
+    ⟨40, 11, (.sliceElemVal (.inst 0) (.inst 32))⟩,
+    ⟨67, 2, (.line 7)⟩,
+    ⟨41, 4, (.structFieldVal (.inst 40) 0)⟩,
+    ⟨68, 2, (.line 7)⟩,
+    ⟨42, 4, (.arith .add .checked (.inst 31) (.inst 41))⟩,
+    ⟨43, 2, (.store (.inst 1) (.inst 42))⟩,
+    ⟨69, 2, (.line 8)⟩,
+    ⟨70, 2, (.dbg none none)⟩,
+    ⟨71, 2, (.line 5)⟩,
+    ⟨44, 7, (.load (.inst 5))⟩,
+    ⟨72, 2, (.line 5)⟩,
+    ⟨45, 7, (.arith .add .checked (.inst 44) (.int 7 (1 : Int)))⟩,
+    ⟨46, 2, (.store (.inst 5) (.inst 45))⟩,
+    ⟨47, 8, (.br 9 .void)⟩] #[⟨48, 8, (.br 7 .void)⟩])⟩])⟩,
+    ⟨49, 8, (.repeat 8)⟩] env).run (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))).run m =
+      (fun r => (mapRes enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))) r, m)) <$> (Zig.loop (Basic.totalWeightedTardiness.loop8 a0) Basic.totalWeightedTardiness.again8).run s := by
+  unfold execLoop
+  exact loop_comm_pure _ _ (Exit.again 8) Basic.totalWeightedTardiness.again8 enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i))))
+    (fun s m => totalWeightedTardiness_loop8_body m₀ a0 p0 hs0 r0 args env st  h0 h1 h3 h5 s m)
+    (by intro e; cases e <;> rfl) s m
+
+theorem totalWeightedTardiness_loop8_exits (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0)  (s : Basic.totalWeightedTardinessLocals) (r : Basic.totalWeightedTardinessExit × Basic.totalWeightedTardinessLocals)
+    (hr : ((Zig.loop (Basic.totalWeightedTardiness.loop8 a0) Basic.totalWeightedTardiness.again8).run s).run = some (.ok r)) :
+    Exit.again 8 (enc_totalWeightedTardiness r.1) = false ∧ exitOk [7] [] (enc_totalWeightedTardiness r.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 3 (.cell 1)) 3 5 (.cell 3)) 5 6 (.cell 5))
+  exact ok_transfer_pure (F := fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i))))
+    (fun m => totalWeightedTardiness_loop8_comm m₀ a0 p0 hs0 r0 [] env {}  (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (execLoop_ok _ 8 _ env [7] [] (by simp [wfBody, wfInst, wfCases])) r hr
+
+theorem totalWeightedTardiness_loop8 (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ⟨10, 7, (.load (.inst 5))⟩,
+    ⟨59, 2, (.line 5)⟩,
+    ⟨11, 7, (.sliceLen (.inst 0))⟩,
+    ⟨12, 1, (.bitcast false (.inst 10))⟩,
+    ⟨13, 1, (.bitcast false (.inst 11))⟩,
+    ⟨14, 9, (.cmp .lt (.inst 12) (.inst 13))⟩,
+    ⟨15, 8, (.condBr (.inst 14) #[⟨60, 2, (.line 6)⟩,
+    ⟨16, 1, (.load (.inst 3))⟩,
+    ⟨61, 2, (.line 6)⟩,
+    ⟨17, 7, (.load (.inst 5))⟩,
+    ⟨62, 2, (.line 6)⟩,
+    ⟨18, 7, (.sliceLen (.inst 0))⟩,
+    ⟨19, 9, (.cmp .lt (.inst 17) (.inst 18))⟩,
+    ⟨20, 2, (.block #[⟨21, 8, (.condBr (.inst 19) #[⟨22, 8, (.br 20 .void)⟩] #[⟨23, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 17), (.inst 18)])⟩,
+    ⟨24, 8, .unreach⟩])⟩])⟩,
+    ⟨25, 11, (.sliceElemVal (.inst 0) (.inst 17))⟩,
+    ⟨26, 4, (.load (.inst 1))⟩,
+    ⟨63, 2, (.line 6)⟩,
+    ⟨27, 4, (.call (.func "basic.weightedTardiness" false none) #[(.inst 25), (.inst 26)])⟩,
+    ⟨28, 1, (.intCast false (.inst 27))⟩,
+    ⟨64, 2, (.line 6)⟩,
+    ⟨29, 1, (.arith .add .checked (.inst 16) (.inst 28))⟩,
+    ⟨30, 2, (.store (.inst 3) (.inst 29))⟩,
+    ⟨65, 2, (.line 7)⟩,
+    ⟨31, 4, (.load (.inst 1))⟩,
+    ⟨32, 7, (.load (.inst 5))⟩,
+    ⟨66, 2, (.line 7)⟩,
+    ⟨33, 7, (.sliceLen (.inst 0))⟩,
+    ⟨34, 9, (.cmp .lt (.inst 32) (.inst 33))⟩,
+    ⟨35, 2, (.block #[⟨36, 8, (.condBr (.inst 34) #[⟨37, 8, (.br 35 .void)⟩] #[⟨38, 8, (.call (.func "debug.FullPanic((function 'defaultPanic')).outOfBounds" true none) #[(.inst 32), (.inst 33)])⟩,
+    ⟨39, 8, .unreach⟩])⟩])⟩,
+    ⟨40, 11, (.sliceElemVal (.inst 0) (.inst 32))⟩,
+    ⟨67, 2, (.line 7)⟩,
+    ⟨41, 4, (.structFieldVal (.inst 40) 0)⟩,
+    ⟨68, 2, (.line 7)⟩,
+    ⟨42, 4, (.arith .add .checked (.inst 31) (.inst 41))⟩,
+    ⟨43, 2, (.store (.inst 1) (.inst 42))⟩,
+    ⟨69, 2, (.line 8)⟩,
+    ⟨70, 2, (.dbg none none)⟩,
+    ⟨71, 2, (.line 5)⟩,
+    ⟨44, 7, (.load (.inst 5))⟩,
+    ⟨72, 2, (.line 5)⟩,
+    ⟨45, 7, (.arith .add .checked (.inst 44) (.int 7 (1 : Int)))⟩,
+    ⟨46, 2, (.store (.inst 5) (.inst 45))⟩,
+    ⟨47, 8, (.br 9 .void)⟩] #[⟨48, 8, (.br 7 .void)⟩])⟩])⟩,
+    ⟨49, 8, (.repeat 8)⟩])
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 (Value.toSlice (env.val 0))) = pure a0)
+    (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) (hc5 : st.cells 5 = some (Value.int false 64 (Value.toBV 64 (st.cell 5)))) :
+    (execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ 8 B env).run st =
+      StateT.lift (mapRes enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))) <$>
+        (Zig.loop (Basic.totalWeightedTardiness.loop8 a0) Basic.totalWeightedTardiness.again8).run { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) }) := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) }.t))) 3 (some (Value.int false 64 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) }.cost))) 5 (some (Value.int false 64 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) }.i))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3, Frame.setCell_eq _ _ _ hc5]
+  conv => lhs; rw [← e]
+  apply StateT.ext; intro m
+  rw [lift_map_run]
+  exact totalWeightedTardiness_loop8_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args env st  h0 h1 h3 h5 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) } m
+
+/-- `basic.totalWeightedTardiness` run with the items of its slices as a view equals the generated definition. -/
+theorem totalWeightedTardiness_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (struct_basic'Job)) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (m : Zig.Mem) :
+    (execFuncV program (viewGen m₀) (view_totalWeightedTardiness a0) air_totalWeightedTardiness [Value.slice p0]).run m =
+      (fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0 := by
+  conv => rhs; rw [Basic.totalWeightedTardiness]
+  simp (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, bound_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, totalWeightedTardiness_loop8, Env.val, Frame.cell]
+  all_goals repeat (first
+    | rfl
+    | (refine bind_congr_ok _ _ (fun r hr => totalWeightedTardiness_loop8_exits m₀ a0 p0 hs0 r0  _ r hr) ?_
+       rintro ⟨e, s⟩ ⟨h1, h2⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, bound_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+
+/-- `basic.totalWeightedTardiness` at a caller: when its calls answer as `viewGen`, so does the function. -/
+theorem totalWeightedTardiness_call (le : Bool) (call : Oracle)
+    (hcall : ∀ n ∈ (["basic.weightedTardiness"] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ n args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((call n args).run m) ((viewGen m₀ n args).run m₀)) :
+    ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "basic.totalWeightedTardiness" args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((execFunc program call air_totalWeightedTardiness args).run m) ((viewGen m₀ "basic.totalWeightedTardiness" args).run m₀) := by
+  intro m₀ args m hwf
+  by_cases h : typed_totalWeightedTardiness args = true
+  ·
+    replace h : argsOk air_totalWeightedTardiness [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "slice" true 11) v0 = true := h0
+    rw [valOk_slice h0]
+    generalize v0.toSlice = p0
+    intro hr hm
+    simp only [viewReady] at hr
+    obtain ⟨a0, r0⟩ := hr _ rfl
+    obtain ⟨m0, l0⟩ := readAt_ok r0
+    obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_totalWeightedTardiness) (t := 11) (a := 4)
+      (fun x => (struct_basic'Job.enc x)) l0 hwf (fun q al => by simp only [air_sem, source_6, callee_1, callee_2, bound_2])
+      (fun size al h => by
+        simp only [air_sem, source_6, callee_1, callee_2, bound_2, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        decide)
+    rw [viewGen_totalWeightedTardiness m₀ p0 a0 r0]
+    refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
+    rw [← totalWeightedTardiness_view m₀ p0 a0 hs0 r0 m₀]
+    refine execFunc_viewCalls le program air_totalWeightedTardiness _ call (viewGen m₀) (view_totalWeightedTardiness a0) viewTy_totalWeightedTardiness [⟨"basic.weightedTardiness", []⟩]
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_6, callee_1, callee_2, bound_2, view_totalWeightedTardiness, viewTy_totalWeightedTardiness,
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some, List.any_cons, List.any_nil, Option.any_some])
+      ⟨by simp [Value.noPtr, noPtr_ofOpt, struct_basic'Job.enc], ?_⟩ policy_totalWeightedTardiness (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
+    ·
+      intro k items idx t hk ha
+      simp only [view_totalWeightedTardiness] at hk
+      split at hk
+      · cases hk
+        subst_vars
+        rw [show argAt air_totalWeightedTardiness 0 = some (0, 0) from rfl] at ha
+        cases ha
+        exact ⟨p0, 4, rfl, rfl, v0, by simp [Value.noPtr, noPtr_ofOpt, struct_basic'Job.enc]⟩
+      all_goals cases hk
+    · intro c hc vs m hs hm
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl
+      · refine hcall "basic.weightedTardiness" (by decide) m₀ vs m hwf ?_ hm
+        simp only [viewReady]
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+theorem totalWeightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "basic.totalWeightedTardiness" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "basic.totalWeightedTardiness" args).run m) ((viewGen m₀ "basic.totalWeightedTardiness" args).run m₀) := by
+  intro m₀ args m hwf hr hm
+  rw [run_of_lookup lookup_totalWeightedTardiness]
+  refine totalWeightedTardiness_call false (run program) ?_ m₀ args m hwf hr hm
+  intro n hn
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hn
+  rcases hn with rfl
+  · exact weightedTardiness_answer
+
+/-- `basic.totalWeightedTardiness`, called with the items its caller read (`Zig.readSlice`, from `m`): the program
+has the generated definition's values and errors, and its memory is `m` up to read entries of
+the running thread (`UpToReads`). -/
+theorem totalWeightedTardiness_run (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (struct_basic'Job)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (struct_basic'Job) 4 p0).run m).run = some (.ok (a0, m0))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((run program "basic.totalWeightedTardiness" [Value.slice p0]).run m)
+      ((fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0) := by
+  have h := totalWeightedTardiness_answer m [Value.slice p0] m hwf
+    (by simp only [viewReady]; exact (fun s h => by cases h; exact ⟨a0, readAt_of_run r0⟩)) (UpToReads.refl m)
+  rw [viewGen_totalWeightedTardiness m p0 a0 (readAt_of_run r0)] at h
+  exact relR_mono (relLe_false.1 h) fun _ _ h => ⟨h.1, h.2.2⟩
+
 /-- The functions certified through a view of their slices, by fully qualified name. -/
 def views : Table := [
-  "basic.sum"]
+  "basic.sum",
+  "basic.totalWeightedTardiness"]
 
 end Basic.AirCert

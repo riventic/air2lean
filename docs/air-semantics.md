@@ -174,7 +174,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
-| Byte locals, aggregates, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
+| Byte locals, arrays, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -193,7 +194,7 @@ including the final-exit tick:
    if one run of `b₁` from `F s` is `b₂`'s run from `s` with its exit encoded and its state
    mapped by `F`, and `again₁ ∘ enc = again₂`, then `Zig.loop b₁ again₁` from `F s` is
    `Zig.loop b₂ again₂` from `s`, mapped. `F` writes every register's cell from its `Locals`
-   field (`Frame.setCell`, in increasing id order, the normal form of `Frame.setCell_comm`);
+   field (`Frame.setCell`, in increasing id order, the normal form of `Frame.setCell_swap`);
 3. per loop, four lemmas: `f_loop<n>_body` (one iteration, for every environment that binds
    the loop's captured values and register addresses, by the same normalization as `f_step`,
    with the inner loops' lemmas in the simp set), `f_loop<n>_comm` (`loop_comm` of it),
@@ -215,9 +216,9 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 `Sem.copyAlloc`):
 
 * a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
-  information (`regUse` lists the operations that may use it; any other operation counts as
-  taking the address). An operand names the `alloc` if it is a reference to it or a constant with
-  one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
+  information (`regUse` lists the operations whose operands may be checked; any other operation
+  counts as taking the address, so `struct_field_ptr` of the `alloc` does). An operand names the
+  `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
   writes it. These are Clight's non-addressable temporaries;
@@ -292,6 +293,45 @@ trees for every memory (§Concurrent functions). The change that removes the cas
 a frame in one step, before the first use of a local; an optimized function that returns before that may
 reserve nothing. The change is to the meaning that SEM-06 states, so it is a decision about that premise and
 not part of this design ([PR1416](https://github.com/riventic/air2lean/pull/1416) has the two options).
+
+### Structs
+
+A struct value of the interpreter is its fields in order, `Value.ofList [v₀, …]`; the generated
+value is a structure with one projection per field. The certificate generates, per structure type
+`S`, one pair of functions, and no proof of its own:
+
+```lean
+def S.enc (v : S) : Value := .aggCons (enc₀ v.f₀) (.aggCons (enc₁ v.f₁) … .aggNil)
+def S.dec (v : Value) : S := { f₀ := dec₀ v.first, f₁ := dec₁ v.rest.first, … }
+```
+
+where `encᵢ`/`decᵢ` are the pair of the field's type: a scalar's constructor, an enum's tag, an
+optional's `Value.ofOpt`, or another structure's `enc`. Everything else is an instance of a law
+that `Air2Lean/SemStruct.lean` proves once, by the shape of the type:
+
+* `Sem.Typed f n t enc dec`: an encoded value has the AIR type `t` (`valOkIn`), a value of the
+  type is the encoding of its decoding, and it names no register cell. One lemma per value kind;
+  `Typed.struct` puts the fields' facts together, for any number of fields and any nesting.
+* `Sem.Stored f n t enc e`: the interpreter's memory dictionary at `t` (`encOf`) is the generated
+  `Zig.Enc` instance `e` mapped through `enc`: same size, alignment, bytes, padding and provenance.
+  `Stored.struct` relates `Zig.Enc.record` on both sides, part by part, so the offsets and the
+  undefined padding bytes are those of the layout table and not a guess. `Stored.loadEnc` and
+  `Stored.storeEnc` turn a load and a store of the struct into the generated code's.
+
+The certificate states the instances as `S`'s lemmas and rewrites with them; a type that has no
+instance has no certificate. The exclusions, each with the reason in the report:
+
+* a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
+* a field whose kind is not a value of the fragment (a union, an array, a float, a function
+  pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
+  hypothesis per field would have to pass through every call;
+* a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has no
+  dictionaries there (`Sem.hasDicts`); struct values that stay out of memory certify;
+* a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
+  optional field there): the semantics has no run of such a call;
+* a local, or a result written through `ret_ptr`, of which a field is accessed by its address
+  (`best.x` of a `var best`): `struct_field_ptr` counts as taking the address, so the semantics
+  keeps the struct in a block and the generated code in a `Locals` field ([§Locals](#locals)).
 
 ### Floats
 
@@ -1268,11 +1308,11 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 
 | Example | Certified | Theorem |
 |---|---|---|
-| `basic` | `scale`, `clampAdd`, `absDiff`, `tardiness`, `classify`; `sum` (a slice parameter, a loop in `Zig.M`) | `_run`; `sum`: `_view`, `_step` up to reads |
+| `basic` | `scale`, `clampAdd`, `absDiff`, `tardiness`, `classify`, `weightedTardiness` (a struct parameter); `sum` (a slice parameter, a loop in `Zig.M`), `totalWeightedTardiness` (a slice of structs, a loop that passes each on) | `_run`; `sum`: `_view`, `_step` up to reads; `totalWeightedTardiness`: `_view`, `_run` up to reads |
 | `errors` | `parseDigit` (an error-union return), `digitOrZero` (a call, `is_non_err`, both unwraps); `sumDigits` (a slice parameter, a loop, a `try` of `parseDigit`) | `_eq`; `sumDigits`: `_view`, `_run` up to reads |
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
-| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
+| `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
 | `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
@@ -1280,24 +1320,22 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `iogroup` | `debug.assert` | `_run` |
 | `asm`, `floatconv`, `floats`, `variants` | — | — |
 
-43 of the 146 functions of these 14 examples certify. Every other function is listed in its
+46 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
-| an instruction outside the fragment | 9 |
-| a store of a type outside the fragment (all 7: an `atomic.Value` struct) | 7 |
-| a return type outside the fragment (unions, floats, `atomic.Value.init`, …) | 6 |
-| a futex, lock or `Io.Group` call, which `Sem` runs but the certificate has no rule for | 5 |
-| an operand outside the fragment (one an `atomic.Value` struct) | 3 |
+| a parameter that is not an integer, `bool`, enum, error, pointer, slice or struct of these (optionals, floats, vectors, unions, packed structs, …) | 49 |
+| a call that starts or joins a thread or waits on a futex | 15 |
+| an instruction outside the fragment | 11 |
+| a return type outside the fragment (unions, floats, …) | 3 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
-| a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
-| a load of a type outside the fragment | 3 |
+| a slice parameter whose items are not integers, `bool` or structs of these (floats) | 2 |
+| a load of a type outside the fragment | 2 |
 | an escaping local allocated after an instruction with effects ([§Locals](#locals), allocation point) | 2 |
 | an atomic op, a `switch` or a result outside the fragment | 2 each |
-| a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
+| a store of a type outside the fragment; a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in

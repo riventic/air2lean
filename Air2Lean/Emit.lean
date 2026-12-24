@@ -5992,6 +5992,10 @@ structure EmitParts where
   declNames : Array (String × String)
   /-- Each named type's Lean name, by its Zig name. -/
   structNames : Array (String × String) := #[]
+  /-- The `Zig.Enc` instance of a struct or enum that the module declares without one (no function
+  has it in memory), by its Zig name: the caller of a function that takes a slice of them has them in
+  memory (`Zig.readSlice`), so a certificate declares it. -/
+  dictionary : String → Option String := fun _ => none
   /-- The functions emitted in `Zig.MemM` (`memoryFunctions`) and in `Zig.ConcM`
   (`concFunctions`). -/
   memFuncs : Array String := #[]
@@ -6048,7 +6052,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (targets ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
-  let structsStr := (structs.map (emitNamed structNames (encTypeNames funcs memFuncs))).toList
+  let encNames := encTypeNames funcs memFuncs
+  let structsStr := (structs.map (emitNamed structNames encNames)).toList
   let asmStr := asmDefs.toList.map emitAsmDef
   let modelStr := (models.mapIdx fun index model =>
     match modelCalls[model.symbol]? with
@@ -6228,7 +6233,10 @@ def emitProgramParts (program : Program) (prefix_ : String)
         else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
-    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits }
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,
+    dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
+      if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
+      else some (emitEnc structNames s) }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/

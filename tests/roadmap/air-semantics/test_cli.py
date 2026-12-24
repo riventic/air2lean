@@ -37,12 +37,13 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # as excluded.
 CERTIFIED = {
     'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
-    'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness'],
+    'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
+              'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
     'iogroup': ['debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
-    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.delay', 'pointers.dueOf', 'pointers.same', 'pointers.sumTo',
-                 'pointers.swap'],
+    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.same',
+                 'pointers.sumTo', 'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],

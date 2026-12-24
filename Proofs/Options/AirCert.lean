@@ -3898,13 +3898,13 @@ theorem bound_0 : threadFn? "options.find" .std = none := (rfl)
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).unwrapNull" = some .panic := rfl
 
 def typed_find (args : List Value) : Bool := argsOk air_find air_find.params.toList args
-theorem typed_find_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_find [Value.slice p0, (Value.int false 32 p1)] = true := rfl
+theorem typed_find_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_find [(Value.slice p0), (Value.int false 32 p1)] = true := rfl
 
 def typed_findOr (args : List Value) : Bool := argsOk air_findOr air_findOr.params.toList args
-theorem typed_findOr_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_findOr [Value.slice p0, (Value.int false 32 p1)] = true := rfl
+theorem typed_findOr_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_findOr [(Value.slice p0), (Value.int false 32 p1)] = true := rfl
 
 def typed_firstIndexPlusOne (args : List Value) : Bool := argsOk air_firstIndexPlusOne air_firstIndexPlusOne.params.toList args
-theorem typed_firstIndexPlusOne_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_firstIndexPlusOne [Value.slice p0, (Value.int false 32 p1)] = true := rfl
+theorem typed_firstIndexPlusOne_ok (p0 : Zig.Slice) (p1 : BitVec 32) : typed_firstIndexPlusOne [(Value.slice p0), (Value.int false 32 p1)] = true := rfl
 
 /-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
 def viewReady (m₀ : Zig.Mem) : String → List Value → Prop

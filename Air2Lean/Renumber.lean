@@ -1304,6 +1304,9 @@ theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀
     rintro v (rfl | hv)
     · exact h.1
     · exact h.2 v hv
+  case aggregateInit elems =>
+    simp only [regUse, List.all_eq_true] at h
+    exact h
   all_goals simp_all [regUse, topVals]
 
 /-- Only a `load`, a `store`, a cast and a `ret_load` name a slot that may hold an address without

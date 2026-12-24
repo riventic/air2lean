@@ -29,6 +29,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     dispatcher, nor does one whose targets never answer or are over the other policy.
     WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
     program.
+(k) tests/roadmap/struct-values: the functions on struct values certify, the fresh certificate
+    checks, and its mutants (another field, swapped fields, a wrong field value) do not.
 """
 import argparse
 import json
@@ -68,7 +70,8 @@ MUTATIONS = {
     # A pure function with a slice parameter (a view): its loop's sum, and the view's wiring.
     'sum-add-as-sub': ('Basic', '(.arith .add .checked (.inst 15) (.inst 16))', '(.arith .sub .checked (.inst 15) (.inst 16))',
                        'sum_loop7_body', 'all'),
-    'sum-view-key': ('Basic', 'if k = 0 then some', 'if k = 1 then some', 'sum_loop7_body', 'once'),
+    'sum-view-key': ('Basic', 'if k = 0 then some (a0.map (fun x => (Value.int ', 'if k = 1 then some (a0.map (fun x => (Value.int ',
+                     'sum_loop7_body', 'once'),
     # Error unions: the test, and the error a function returns.
     'digitorzero-nonerr-as-err': ('Errors', '(.isNonErr (.inst 2))', '(.isErr (.inst 2))', 'digitOrZero_step', 'def'),
     'parsedigit-wrong-error': ('Errors', '(.errUnionErr 1 "NotDigit")', '(.errUnionErr 1 "Other")', 'parseDigit_step', 'def'),
@@ -110,7 +113,8 @@ BINDING_MUTANTS = {
 # `explicit` renders a short-form mutation text in the embedded term's syntax: every argument of
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
 CTOR_TYPES = {
-    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'store', 'isNonErr', 'isErr', 'isNull', 'isNonNull'),
+    'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'structFieldVal', 'store', 'isNonErr', 'isErr', 'isNull',
+           'isNonNull'),
     'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
     'Val': ('inst', 'bool', 'int', 'errUnionErr'),
@@ -224,6 +228,14 @@ def reject_mutant(name, source, old, new, theorem, scope, tmp):
         block = source[start_def:end_def]
         assert block.count(explicit(old)) == 1, (name, fn, old)
         mutated = source[:start_def] + block.replace(explicit(old), explicit(new)) + source[end_def:]
+        # A function with structs restates its body in `air_<fn>_body` (`rfl`), which the step rewrites by:
+        # mutate that copy too, or the two copies disagree before the step is reached.
+        fact = mutated.find(f'theorem air_{fn}_body ')
+        if scope == 'def' and fact >= 0:
+            end_fact = mutated.index(' := rfl', fact)
+            body = mutated[fact:end_fact]
+            assert body.count(old) == 1, (name, fn, old)
+            mutated = mutated[:fact] + body.replace(old, new) + mutated[end_fact:]
         if scope == 'all':
             # A function with loops restates its AIR in its body and loop lemmas: mutate
             # every copy too, so only the generated code disagrees with the AIR.
@@ -404,6 +416,87 @@ def check_view_calls(binary, tmp):
     print('view calls: certificates of functions that pass their slices on check')
 
 
+# The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
+STRUCT_EXCLUDED = {
+    'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
+    'swapped': 'an instruction outside',
+}
+# Since 0.16.0 the comparison is over copies in locals.
+STRUCT_NEW_EXCLUDED = STRUCT_EXCLUDED | {'greater': 'place differently'}
+# A big-endian target has no dictionary for a struct in memory.
+STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
+    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+# Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
+# padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
+STRUCT_EXPORTS = {
+    'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
+    'air/0.16.0': (STRUCT_NEW_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.17.1': (STRUCT_NEW_EXCLUDED, True),
+}
+
+# Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
+# another field of a struct in memory.
+STRUCT_MUTATIONS = {
+    'struct-wrong-field': ('(.structFieldVal (.inst 0) 1)', '(.structFieldVal (.inst 0) 0)', 'width_step', 'def'),
+    'struct-put-other-field': ('(.fieldPtr (.inst 0) 0)', '(.fieldPtr (.inst 0) 1)', 'put_step', 'def'),
+}
+
+# Mutants of the generated code that the certificate is about: name -> (old, new, the first theorem
+# that must break). A struct made of its values in the wrong order, one made of a wrong value, a
+# struct of another type passed on, and the two fields' offsets exchanged in the memory dictionary.
+STRUCT_GEN_MUTATIONS = {
+    'struct-swapped-fields': ('{ lo := i1, hi := i2 : Range }', '{ lo := i2, hi := i1 : Range }', 'between_step'),
+    'struct-wrong-value': ('hi := (9 : BitVec 32) }', 'hi := (8 : BitVec 32) }', 'origin_step'),
+    'struct-field-of-other': ('let i7 ← pure ((i6).x)', 'let i7 ← pure ((i6).y)', 'reach_step'),
+    'struct-swapped-offsets': (
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ',
+        '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 ',
+        'air_reset_stored2'),
+}
+
+
+def reject_generated(name, gen, cert, old, new, theorem, tmp):
+    """The generated module `gen` with `old` replaced by `new` has no certificate: `cert` fails, first at `theorem`."""
+    source = gen.read_text()
+    assert source.count(old) == 1, (name, old)
+    here = tmp / f'gen-{name}'
+    here.mkdir()
+    mutant = here / gen.name
+    mutant.write_text(source.replace(old, new))
+    compile_module(mutant, here)
+    result = run_certificate(cert, here)
+    output = result.stdout + result.stderr
+    assert result.returncode != 0, f'mutant {name} ({theorem}) still checks'
+    lines = cert.read_text().splitlines()
+    start = next(i for i, l in enumerate(lines) if l.startswith(f'theorem {theorem} '))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i] == '')
+    errors = [int(l.split(':')[1]) for l in output.splitlines() if l.startswith(str(cert)) and ': error' in l]
+    assert errors and start < errors[0] <= end + 1, (theorem, errors, output[:2000])
+    log_kill(SELF, name, SELF)
+    print(f'mutant {name}: {theorem} rejected')
+
+
+def check_struct_values(binary, tmp):
+    for export, (excluded, elaborate) in STRUCT_EXPORTS.items():
+        air = ROOT / 'tests/roadmap/struct-values' / export
+        here = tmp / export.replace('/', '-')
+        here.mkdir()
+        gen, cert, certified = certify(binary, air, here, 'StructValues', 'struct_values.')
+        names = {path.stem.removeprefix('struct_values.') for path in air.glob('*.json')}
+        text = cert.read_text()
+        assert set(certified) == {f'struct_values.{n}' for n in names - set(excluded)}, (export, certified)
+        for name, reason in excluded.items():
+            assert re.search(rf'^\* `struct_values\.{name}`: .*{reason}', text, re.M), (export, name, reason)
+        if elaborate:
+            check_module(gen, cert, here)
+        print(f'struct values {export}: {len(certified)} functions {"check" if elaborate else "have a certificate"}')
+    # The mutants are of the last export's certificate.
+    for name, mutation in STRUCT_MUTATIONS.items():
+        reject_mutant(name, text, *mutation, here)
+    for name, mutation in STRUCT_GEN_MUTATIONS.items():
+        reject_generated(name, gen, cert, *mutation, here)
+
+
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
 # are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
 ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
@@ -531,6 +624,7 @@ def main():
         check_clique_order(args.binary, Path(tmp))
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
+        check_struct_values(args.binary, Path(tmp))
         check_atomic_arms(args.binary, Path(tmp))
         check_spawns(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))

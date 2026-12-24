@@ -13,12 +13,12 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `atomic.Value(u32).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
-* `atomics.mpRelAcq`: inst 4: a store of a type outside the fragment
-* `atomics.mpRelaxed`: inst 4: a store of a type outside the fragment
-* `atomics.sbRelaxed`: inst 2: a store of a type outside the fragment
-* `atomics.stackPush`: inst 3: a store of a type outside the fragment
-* `atomics.twoPlusTwoW`: inst 2: a store of a type outside the fragment
+* `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
+* `atomics.mpRelAcq`: an escaping local allocated after an instruction with effects
+* `atomics.mpRelaxed`: an escaping local allocated after an instruction with effects
+* `atomics.sbRelaxed`: inst 43: an instruction outside the fragment
+* `atomics.stackPush`: an escaping local allocated after an instruction with effects
+* `atomics.twoPlusTwoW`: an escaping local allocated after an instruction with effects
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.

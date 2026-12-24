@@ -20,7 +20,7 @@ Outside the certificate fragment:
 * `slices.factorial`: inst 7: an instruction outside the fragment
 * `slices.fill`: inst 3: an instruction outside the fragment
 * `slices.indexOfScalar`: inst 10: an access through a pointer outside the fragment
-* `slices.lenOr`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `slices.lenOr`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 * `slices.localArr`: inst 2: an operand outside the fragment
 * `slices.reverse`: inst 10: a register local read before it is set
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
@@ -37390,7 +37390,7 @@ theorem sumZ_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
   rel_of_eq (sumZ_run p0 m).symm
 
 def typed_sumSlice (args : List Value) : Bool := argsOk air_sumSlice air_sumSlice.params.toList args
-theorem typed_sumSlice_ok (p0 : Zig.Slice) : typed_sumSlice [Value.slice p0] = true := rfl
+theorem typed_sumSlice_ok (p0 : Zig.Slice) : typed_sumSlice [(Value.slice p0)] = true := rfl
 
 /-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
 def viewReady (m₀ : Zig.Mem) : String → List Value → Prop

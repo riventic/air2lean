@@ -619,6 +619,10 @@ def onWords (name : String) (pt : TyId) (body : Array Inst) (want : Outcome) : C
 def escaping : Func :=
   fn #[] #[⟨0, tPU8, .alloc⟩, ⟨1, tPU8, .bitcast false (.inst 0)⟩, store 2 1 (cU8 7), ret 3 (.inst 1)]
 
+/-- A `u8` local that a `bool` is stored in, `op` beside it (of type `t`), and the local's load. -/
+def beside (op : Op) (t : TyId) : Func :=
+  fn #[tP] #[⟨1, tPU8, .alloc⟩, store 2 1 (.bool true), ⟨3, t, op⟩, load 4 tU8 1, ret 5 (.inst 4)]
+
 def memChecks : List Check := [
   good "mem.block" (blockLocal #[store 3 2 (.inst 0), load 4 tU8 2, ret 5 (.inst 4)]) [u8 7] (u8 7),
   bad "mem.block.undefined" (blockLocal #[load 3 tU8 2, ret 4 (.inst 3)]) [u8 7] .unspecified,
@@ -1045,6 +1049,12 @@ def aggChecks : List Check := [
     [pair 7 9] (pair 7 9),
   stuckOn "mem.agg.cell.type" (fn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.bool true), load 3 tP 1,
     ret 4 (.inst 3)]) [pair 7 9],
+  -- A field read, an aggregate of values and an aggregate constant leave a local in its cell, where
+  -- a `bool` is no `u8`; an aggregate that holds the local's address puts it in a block.
+  stuckOn "mem.cell.field.read" (beside (.structFieldVal (.inst 0) 0) tU8) [pair 7 9],
+  stuckOn "mem.cell.agg.init" (beside (.aggregateInit #[cU8 1, .int tU32 2]) tP) [pair 7 9],
+  stuckOn "mem.cell.agg.const" (beside (.structFieldVal (cPair 7 9) 0) tU8) [pair 7 9],
+  bad "mem.cell.agg.address" (beside (.aggregateInit #[cU8 1, .inst 1]) tP) [pair 7 9] .unspecified,
   -- A value that is not of its instruction's type (`{ u8, u8 }` at `P`) has no bytes.
   stuckOn "mem.agg.store.type" (aggLocal tU8 tPP #[⟨3, tP, .aggregateInit #[.inst 0, .inst 0]⟩,
     store 4 2 (.inst 3), ret 5 (cU8 0)]) [u8 7],

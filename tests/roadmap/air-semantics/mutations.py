@@ -524,7 +524,8 @@ SEM = {
     'clear-aggregate-part': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => true\n',
                                 'copy.class.constant.agg.first copy.class.constant.agg.last reg.class.in.agg.first'),
     'clear-aggregate-use': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => false\n',
-                               'copy.class.beside.agg reg.class.beside.agg reg.agg.elsewhere copy.agg.elsewhere'),
+                               'copy.class.beside.agg reg.class.beside.agg reg.agg.elsewhere copy.agg.elsewhere '
+                               'mem.cell.agg.const'),
     'clear-aggregate-first': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | v :: _ => clearOf a v\n',
                                  'copy.class.constant.agg.last reg.class.in.agg.last'),
     'clear-aggregate-rest': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | _ :: vs => clearOfs a vs\n',
@@ -709,6 +710,13 @@ SEM = {
                                 'ret.load.block ret.load.fields ret.load.pointee'),
     'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
                                  'ret.load.cell.type'),
+    # What takes a local's address (`regUse`, `clearOf`), of the operations on aggregates.
+    'cell-field-read-takes-address': one('  | .structFieldVal x _ => clearOf a x\n', '  | .structFieldVal _ _ => false\n',
+                                         'mem.cell.field.read'),
+    'cell-agg-init-takes-address': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
+                                       '  | .aggregateInit _ => false\n', 'mem.cell.agg.init'),
+    'cell-agg-address-unseen': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
+                                   '  | .aggregateInit _ => true\n', 'mem.cell.agg.address'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
     'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w)\n',
                                          '    | .extended => some (intEncAt f w)\n',

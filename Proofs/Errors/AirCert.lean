@@ -4343,7 +4343,7 @@ def typed_parseDigit (args : List Value) : Bool := argsOk air_parseDigit air_par
 theorem typed_parseDigit_ok (p0 : BitVec 8) : typed_parseDigit [(Value.int false 8 p0)] = true := rfl
 
 def typed_sumDigits (args : List Value) : Bool := argsOk air_sumDigits air_sumDigits.params.toList args
-theorem typed_sumDigits_ok (p0 : Zig.Slice) : typed_sumDigits [Value.slice p0] = true := rfl
+theorem typed_sumDigits_ok (p0 : Zig.Slice) : typed_sumDigits [(Value.slice p0)] = true := rfl
 
 /-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
 def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
