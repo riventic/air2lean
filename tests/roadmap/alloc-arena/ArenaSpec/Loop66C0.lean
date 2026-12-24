@@ -18,7 +18,7 @@ variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.c
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
 include h in
-set_option maxHeartbeats 5050000 in
+set_option maxHeartbeats 4150000 in
 /-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`): a node of just a header
 (`v0 < 2`) goes back, any other is kept. -/
 theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)

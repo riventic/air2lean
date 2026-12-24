@@ -18,7 +18,7 @@ variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.c
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
 include h in
-set_option maxHeartbeats 4850000 in
+set_option maxHeartbeats 3950000 in
 /-- One run of `loop66`'s body for the second list (`limits[1]`, `v1`), as `loop66_c0`. -/
 theorem loop66_c1 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
     (cu cf : Nat) (v0 v1 : BitVec 64) (hv1 : v1.toNat + 24 ≤ 2 ^ 63)

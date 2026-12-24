@@ -16,7 +16,7 @@ namespace AllocArena.ArenaSpecFixed
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux
 
 -- BEGIN case instances source free
-set_option maxHeartbeats 350000 in
+set_option maxHeartbeats 550000 in
 /-- `free`'s run, case by case, with the bounds check. -/
 theorem free_ct : FreeCt fun ctx s k ra => heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra := by
   intro CI γ e ctx s k ra φ bs hlen hpos
@@ -25,7 +25,7 @@ theorem free_ct : FreeCt fun ctx s k ra => heap_ArenaAllocator_free ctx s ⟨Bit
 -- END case instances
 
 -- BEGIN case instances source resize
-set_option maxHeartbeats 2200000 in
+set_option maxHeartbeats 1150000 in
 /-- `resize`'s run, case by case, with the bounds check. -/
 theorem resize_ct :
     ResizeCt fun ctx s k n ra => heap_ArenaAllocator_resize ctx s ⟨BitVec.ofNat 6 k⟩ n ra := by
