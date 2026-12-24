@@ -153,7 +153,7 @@ Steps, one PR each, in this order:
    `alloc` is `.illegal`, O-E); its address reuse after a reset is its child's (the
    `FixedBufferAllocator`'s end index, `mmap`'s placement). Open for M01, not for this step: the
    session client, which waits for a proved arena `alloc` (the stock arena meets `FAllocSpec`'s
-   `alloc` for no child; the patched arena's `alloc` is not proved yet).
+   `alloc` for no child; the patched arena's is proved with `plain` on both sides, `alloc_spec`).
 3. **Client contract over `FAllocSpec`** (prerequisite of L3 and L4). A function that takes a
    `std.mem.Allocator` is proved for every allocator that satisfies `FAllocSpec` (in place of
    ALC-09, "the caller's allocator behaves as the std model"); `FAllocSpec.toLegacy`, which gave

@@ -94,3 +94,36 @@ invariant_mutant "arena-inv-lists-swapped" "aptsE (ctx.add 16) u ⋆ aptsE (ctx.
   "aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f" ArenaSpec.Entries
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-inv-sizes-odd \
   arena-inv-node-align arena-inv-words-swapped arena-inv-lists-swapped
+
+# Wrong `alloc`s of the patched arena: each changes one step of its translation, and the walk of `alloc`'s loop
+# (ArenaSpecFixed.Alloc) must fail:
+#   arena-alloc-tail-not-reserved   the first node's `end_index` stays as it was (`bumps_alloc`);
+#   arena-alloc-grow-not-reserved   so does it after the child grew the first node (`CAllocSpec.resize_head`,
+#                                   `bumps_grow_node`);
+#   arena-alloc-node-not-reserved   the new node's `end_index` leaves the returned bytes free (`node_push_alloc`);
+#   arena-alloc-child-short         the child is asked for 8 bytes, the node's header is stored past them
+#                                   (`CAllocSpec.alloc_cown`, `region_storeBytesAll`);
+#   arena-alloc-free-node-short     a node of the free list is taken without room for the request.
+alloc_mutant() {  # alloc_mutant NAME BEFORE AFTER COUNT
+  mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpecFixed"
+  python3 - "$here/AllocArena/ArenaFixedLinux.lean" "$invariant/$1/AllocArena/ArenaFixedLinux.lean" "$2" "$3" "$4" <<'EOF2'
+import sys
+src, dst, before, after, count = sys.argv[1:]
+text = open(src).read()
+start = text.index("def heap_ArenaAllocator_alloc.loop31")
+assert text.count(before, start) == int(count), f"the mutated text is not {count} times in alloc's loop: {before}"
+open(dst, "w").write(text[:start] + text[start:].replace(before, after))
+EOF2
+  for module in Retain AllocInv AllocFree AllocHead Alloc; do
+    cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
+  done
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.Alloc
+  echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.Alloc fails for it)"
+}
+alloc_mutant arena-alloc-tail-not-reserved "8 i69 i68" "8 i69 0" 1
+alloc_mutant arena-alloc-grow-not-reserved "8 i282 i197 i283" "8 i282 i197 i197" 1
+alloc_mutant arena-alloc-node-not-reserved "8 i835 i836" "8 i835 i825" 1
+alloc_mutant arena-alloc-child-short "i757 mem_Alignment.«8» i760" "(8 : BitVec 64) mem_Alignment.«8» i760" 3
+alloc_mutant arena-alloc-free-node-short "pure (Zig.gt false i505 i506)" "pure false" 1
+python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-alloc-tail-not-reserved \
+  arena-alloc-grow-not-reserved arena-alloc-node-not-reserved arena-alloc-child-short arena-alloc-free-node-short

@@ -199,6 +199,133 @@ theorem search_pass {x q it bp : Option Ptr} {B C : Ptr} {nd : ChildNode} :
     · rw [← List.cons_append, ← List.append_assoc, lastN_snoc, hN]
     · exact sep_mono_right (fun _ h => sep_mono_right (fun _ => listSeg_snoc) (sep_assoc h)) (sep_assoc h)
 
+/-! ## A nonempty list told by its two ends -/
+
+variable (Y CI) in
+/-- **A nonempty list by its ends**: whole nodes from the one at `F` to the one at `L`, whose link word holds `q`. A walk that
+compares its ends, links its last node and gives it to a list needs none of the nodes between. -/
+def Ends (F L : Ptr) (q : Option Ptr) : FAssn :=
+  FAssn.ex fun ns : List ChildNode => ⟪lastN ns = some L⟫ ⋆ listSeg (Y.WholeAt CI) (some F) q ns
+
+/-- The last node, and the nodes before it. -/
+theorem ends_last {F L : Ptr} {q : Option Ptr} {r : Res} : Y.Ends CI F L q r ↔
+    ∃ m z, (Y.WholeAt CI L z q ⋆ listSeg (Y.WholeAt CI) (some F) (some L) m) r := by
+  refine ⟨fun ⟨ns, h⟩ => ?_, fun ⟨m, z, h⟩ => ⟨m ++ [z], sep_lift.mpr ⟨?_, listSeg_snoc (sep_comm h)⟩⟩⟩
+  · obtain ⟨hL, h⟩ := sep_lift.mp h
+    rcases ns.eq_nil_or_concat with rfl | ⟨m, z, rfl⟩
+    · cases hL
+    rw [List.concat_eq_append] at hL h
+    rw [lastN_snoc] at hL
+    rw [listSeg_append] at h
+    obtain ⟨md, h⟩ := h
+    obtain ⟨p, q', hp, h⟩ := listSeg_cons (sep_comm h)
+    subst hp
+    have hN : z.N = p := by obtain ⟨_, _, -, -, h, -⟩ := h; exact wholeAt_N _ h
+    cases hL
+    subst hN
+    obtain ⟨rfl, h'⟩ := sep_lift.mp (of_eq (Q := ⟪q' = q⟫ ⋆ (Y.WholeAt CI z.N z q' ⋆
+      listSeg (Y.WholeAt CI) (some F) (some z.N) m)) (by simp only [listSeg]; ac_rfl) h)
+    exact ⟨m, z, h'⟩
+  · rw [lastN_snoc]
+    obtain ⟨_, _, -, -, h, -⟩ := h
+    rw [wholeAt_N _ h]
+
+/-- The first node. -/
+theorem ends_first {F L : Ptr} {q : Option Ptr} {r : Res} (h : Y.Ends CI F L q r) :
+    ∃ nd nxt R, (Y.WholeAt CI F nd nxt ⋆ R) r := by
+  obtain ⟨ns, h⟩ := h
+  obtain ⟨hL, h⟩ := sep_lift.mp h
+  cases ns with
+  | nil => cases hL
+  | cons nd ns =>
+    obtain ⟨p, nxt, h⟩ := h
+    obtain ⟨hp, h⟩ := sep_lift.mp h
+    cases hp
+    exact ⟨nd, nxt, _, h⟩
+
+/-- The facts of the ends that a walk keeps as one atom. -/
+@[fsym_facts] theorem facts_ends {F L : Ptr} {q : Option Ptr} : Auto.AtomFacts (Y.Ends CI F L q)
+    (((∃ b, F.block = some b) ∧ 0 ≤ F.off) ∧ (∃ b, L.block = some b) ∧ 0 ≤ L.off) := fun r h => by
+  obtain ⟨_, _, _, _, _, -, -, h1, -⟩ := ends_first h
+  obtain ⟨_, _, _, _, -, -, h2, -⟩ := ends_last.mp h
+  exact ⟨(facts_wholeAt _ h1).2, (facts_wholeAt _ h2).2⟩
+
+/-- The first node's block is live from the node on. -/
+@[fsym_provider] theorem _root_.Zig.Live.ends_first [Y.Lawful] {F L : Ptr} {q : Option Ptr} {b : BlockId}
+    (hb : F.block = some b) (hl : 0 < Y.link.toNat) :
+    Live b F.off.toNat (F.off.toNat + Y.link.toNat) (Y.Ends CI F L q) := fun m r rF hh h => by
+  obtain ⟨_, _, R, h⟩ := NodeLayout.ends_first h
+  exact (Live.wholeAt hb hl).of_within (fun _ h => ⟨R, h⟩) m r rF hh h
+
+/-- The last node's block is live from the node on. -/
+@[fsym_provider] theorem _root_.Zig.Live.ends_last [Y.Lawful] {F L : Ptr} {q : Option Ptr} {b : BlockId}
+    (hb : L.block = some b) (hl : 0 < Y.link.toNat) :
+    Live b L.off.toNat (L.off.toNat + Y.link.toNat) (Y.Ends CI F L q) := fun m r rF hh h => by
+  obtain ⟨_, _, h⟩ := NodeLayout.ends_last.mp h
+  exact (Live.wholeAt hb hl).of_within (fun _ h => ⟨_, h⟩) m r rF hh h
+
+/-- **The ends are not at an owned word** (`facts_wholeAt_wpts`). -/
+@[fsym_facts] theorem facts_ends_wpts [Y.Lawful] {F L M : Ptr} {q : Option Ptr} {v : BitVec 64} {b : BlockId}
+    (hb : M.block = some b) (hl : 0 < Y.link.toNat) : Auto.AtomFacts (Y.Ends CI F L q ⋆ wpts M v)
+      ((F.block = some b → F.off ≠ M.off) ∧ (L.block = some b → L.off ≠ M.off)) := fun r h => by
+  have key : ∀ N nd nxt R, ((Y.WholeAt CI N nd nxt ⋆ R) ⋆ wpts M v) r → N.block = some b → N.off ≠ M.off := fun N nd nxt R h => by
+    obtain ⟨_, _, -, -, h, -⟩ := of_eq (Q := (Y.WholeAt CI N nd nxt ⋆ wpts M v) ⋆ R) (by ac_rfl) h
+    exact facts_wholeAt_wpts hb hl _ h
+  obtain ⟨r₁, r₂, hd, e, h1, h2⟩ := h
+  obtain ⟨_, _, _, h3⟩ := ends_first h1
+  obtain ⟨_, _, h4⟩ := ends_last.mp h1
+  exact ⟨key _ _ _ _ ⟨r₁, r₂, hd, e, h3, h2⟩, key _ _ _ _ ⟨r₁, r₂, hd, e, h4, h2⟩⟩
+
+/-- A list's part, linked to the next one. -/
+theorem ends_join {F L G M : Ptr} {q : Option Ptr} {r : Res} (h : (Y.Ends CI F L (some G) ⋆ Y.Ends CI G M q) r) :
+    Y.Ends CI F M q r := by
+  obtain ⟨ns, h⟩ := sep_ex.mp h
+  obtain ⟨-, h⟩ := sep_lift.mp (sep_assoc h)
+  obtain ⟨ms, h⟩ := sep_exR h
+  obtain ⟨hM, h⟩ := sep_lift.mp (of_eq (Q := ⟪lastN ms = some M⟫ ⋆ (listSeg (Y.WholeAt CI) (some F) (some G) ns ⋆
+    listSeg (Y.WholeAt CI) (some G) q ms)) (by ac_rfl) h)
+  refine ⟨ns ++ ms, sep_lift.mpr ⟨?_, by rw [listSeg_append]; exact ⟨some G, h⟩⟩⟩
+  rcases ms.eq_nil_or_concat with rfl | ⟨m, z, rfl⟩
+  · cases hM
+  · rw [List.concat_eq_append] at hM ⊢
+    rw [← List.append_assoc, lastN_snoc]
+    rwa [lastN_snoc] at hM
+
+variable (Y CI) in
+/-- The nodes of a list from `F` up to the node at `B`: none, or a list whose last node, `p`, is linked to `B`. -/
+def Before (F B : Ptr) : Option Ptr → FAssn
+  | none => ⟪F = B⟫
+  | some p => Y.Ends CI F p (some B)
+
+variable (Y CI) in
+/-- The nodes of a list from `x` to its end: none, or a list whose last node is `z`. -/
+def After (x : Option Ptr) : Option Ptr → FAssn
+  | none => ⟪x = none⟫
+  | some z => FAssn.ex fun G => ⟪x = some G⟫ ⋆ Y.Ends CI G z none
+
+/-- A segment to a node by its ends. -/
+theorem seg_before {F B : Ptr} {ns : List ChildNode} {r : Res} (h : listSeg (Y.WholeAt CI) (some F) (some B) ns r) :
+    Y.Before CI F B (lastN ns) r := by
+  cases hL : lastN ns with
+  | none =>
+    obtain rfl : ns = [] := by simpa [lastN] using hL
+    exact ⟨Option.some.inj h.1, h.2⟩
+  | some p => exact ⟨ns, sep_lift.mpr ⟨hL, h⟩⟩
+
+/-- A segment to the list's end by its ends. -/
+theorem seg_after {x : Option Ptr} {ns : List ChildNode} {r : Res} (h : listSeg (Y.WholeAt CI) x none ns r) :
+    Y.After CI x (lastN ns) r := by
+  cases hL : lastN ns with
+  | none =>
+    obtain rfl : ns = [] := by simpa [lastN] using hL
+    exact h
+  | some z =>
+    cases x with
+    | none => cases ns with
+      | nil => cases hL
+      | cons nd ns => obtain ⟨p, _, h⟩ := h; cases (sep_lift.mp h).1
+    | some G => exact ⟨G, sep_lift.mpr ⟨rfl, ns, sep_lift.mpr ⟨hL, h⟩⟩⟩
+
 end NodeLayout
 
 end Zig

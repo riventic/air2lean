@@ -727,8 +727,8 @@ theorem node_push_alloc [hY : Y.Lawful] {c : Nat} {u : Option Ptr} {N : Ptr} {A 
 
 /-- **The child grows the head node in place** (`bumps_grow_node`) while clients hold grants in it: the
 request takes the child's token and the share that the ledger keeps of the node's block, and no bytes.
-The node after it (`nd'`) is at the same address; it is the old one, or it has the new size, its buffer the new bytes. The header's
-words are the caller's: a size word still holds the old size. -/
+The node is told by its parts, which are the old ones on failure and have the new size and buffer on
+success. The header's words are the caller's: its size word still holds the old size. -/
 theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec vt CI.cctx CI.toFAllocInv) {m : Nat}
     (hfit : CI.FitsUpTo m Y.lg) (s : Slice) (n ra : BitVec 64) {nd : ChildNode} {ns : List ChildNode} {ei : Nat}
     {lk : Array Byte} (hs : s.ptr = nd.N) (hl : s.len.toNat = nd.sz) (hf : nd.Facts Y) (hlg : Y.lg < 64)

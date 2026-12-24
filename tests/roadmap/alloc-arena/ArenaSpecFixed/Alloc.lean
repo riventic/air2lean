@@ -11,19 +11,19 @@ open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaFixedLinux NodeLay
 
 section Alloc
 
-attribute [local fsym_atom] listSeg NodeLayout.WholeAt
+attribute [local fsym_atom] listSeg NodeLayout.Ends NodeLayout.Before NodeLayout.After
 
 variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (γ e : Nat) (ctx : Ptr)
-/-- The chosen node in the locals: the list is off the arena's word, with the node at `local360` between `l₁`
-and `l₂`; `ψ` says what is known of it. The node is told by its parts, which `resize` changes one by one. -/
+/-- The chosen node in the locals: the list is off the arena's word, with the node at `local360` after the nodes that end at
+`p` and before those that end at `z`; `ψ` says what is known of it. The node is told by its parts, which `resize` changes one by one. -/
 def Chosen (ψ : ChildNode → Prop) (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
   FAssn.ex fun N : Ptr => FAssn.ex fun A : Nat => FAssn.ex fun Sz : Nat => FAssn.ex fun K : BlockKind =>
-    FAssn.ex fun sz : Nat => FAssn.ex fun q : Frac => FAssn.ex fun l₁ : List ChildNode =>
-      FAssn.ex fun l₂ : List ChildNode => FAssn.ex fun nxt : Option Ptr =>
-        ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63 ∧ s.local361 = NodeLayout.lastN l₁ ∧
-          NodeLayout.lastN (l₁ ++ ⟨N, A, Sz, K, sz, q⟩ :: l₂) = some s.local359 ∧ s.local360 = N ∧ ψ ⟨N, A, Sz, K, sz, q⟩⟫ ⋆
-        (mem CI ctx s.local33 none ⋆ (Found CI s.local358 N ⟨N, A, Sz, K, sz, q⟩ l₁ l₂ nxt ⋆ Rest CI γ e φ s.local33))
+    FAssn.ex fun sz : Nat => FAssn.ex fun q : Frac => FAssn.ex fun p : Option Ptr =>
+      FAssn.ex fun z : Option Ptr => FAssn.ex fun nxt : Option Ptr =>
+        ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63 ∧ s.local361 = p ∧
+          z.or (some N) = some s.local359 ∧ s.local360 = N ∧ ψ ⟨N, A, Sz, K, sz, q⟩⟫ ⋆
+        (mem CI ctx s.local33 none ⋆ (Found CI s.local358 N ⟨N, A, Sz, K, sz, q⟩ p z nxt ⋆ Rest CI γ e φ s.local33))
 
 /-- `alloc`'s place in the chosen node: the first aligned index `a` of its buffer. -/
 def Place (k a : Nat) (nd : ChildNode) : Prop := a < 2 ^ k ∧ (nd.A + nd.N.off.toNat + 24 + a) % 2 ^ k = 0
@@ -115,22 +115,16 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
     refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
     cases s
     refine CTriple.ex fun N => CTriple.ex fun A => CTriple.ex fun Sz => CTriple.ex fun K => CTriple.ex fun sz =>
-      CTriple.ex fun q => CTriple.ex fun l₁ => CTriple.ex fun l₂ => CTriple.ex fun nxt =>
+      CTriple.ex fun q => CTriple.ex fun p => CTriple.ex fun z => CTriple.ex fun nxt =>
         CTriple.lift fun ⟨e1, e2, e3, e4, e5, ⟨e6, e7⟩, e8⟩ => ?_
     dsimp only at e1 e2 e3 e4 e5 e6 e7 e8
-    subst e1 e5 e3
+    subst e1 e5
     simp only [Rest, Found]
-    rcases l₂.eq_nil_or_concat with rfl | ⟨m₂, z, rfl⟩ <;>
-      simp only [List.concat_eq_append, lastN_mid, lastN_nil, lastN_snoc, Option.none_or, Option.some_or, Option.some.injEq] at e4 <;>
-      subst e4 <;> rcases l₁.eq_nil_or_concat with rfl | ⟨m₁, p, rfl⟩ <;> try rcases m₁ with _ | ⟨f, m₁⟩
-    all_goals simp only [List.concat_eq_append, List.nil_append, List.cons_append, listSeg, listSeg_append, lastN_nil,
-      lastN_one, ← List.cons_append, lastN_snoc]
+    rcases p with _ | p <;> subst e3 <;> rcases z with _ | z <;> cases e4 <;> simp only [NodeLayout.Before, NodeLayout.After]
     · fsym [tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_single CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_last CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-    · fsym [push_mid CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_ends CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_ends CI ctx, ends_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
+    · fsym [push_joined CI ctx, ends_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
   refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)

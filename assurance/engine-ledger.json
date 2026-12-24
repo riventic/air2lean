@@ -2686,6 +2686,18 @@
    "request": "(1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "refuted-provider-candidate-first",
+   "title": "a contract is dropped because its first provider candidate leaves a refuted bound",
+   "status": "open",
+   "requester": "P09 (arena `alloc`, claude/p09-arena-alloc2)",
+   "progress": "",
+   "request": "`solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean"
+   ],
+   "deletion_plan": "Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself."
   }
  ],
  "mechanisms": [
