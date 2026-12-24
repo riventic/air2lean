@@ -32,7 +32,8 @@ number of increments done. This file proves the rest:
   (`joins i k`), a task before and after its increment. `main`'s eager increments count with the
   tasks' (`sum`).
 - **Resources**: the protocol's rest frames `MainPart`, both blocks' extents and the immutable
-  `Io.Group` bytes, alongside `io` (0..16 of the `Counter`). Each thread owns its real plain
+  `Io.Group` bytes, alongside `io` (0..16 of the `Counter`). The operations of the group and its tasks
+  record accesses to the group's bytes (`GroupCell`, `inv_records`). Each thread owns its real plain
   fragments in its caller part; a spawn copies them and a join transfers the actual child part.
   The tasks only
   read them (`FLock.Inv.recordX`), and they are read-shared (`ReadShared`).

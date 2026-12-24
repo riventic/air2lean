@@ -2076,9 +2076,57 @@
           "path": "tests/roadmap/cancellation/Schedules.lean",
           "category": "other",
           "anchor": "each \"any-end-clears-awaiter\""
+        },
+        {
+          "name": "add-not-counted",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"add-not-counted\""
+        },
+        {
+          "name": "task-start-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-start-not-recorded\""
+        },
+        {
+          "name": "empty-load-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"empty-load-not-recorded\""
+        },
+        {
+          "name": "take-flag-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"take-flag-not-recorded\""
+        },
+        {
+          "name": "take-state-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"take-state-not-recorded\""
+        },
+        {
+          "name": "task-end-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-end-not-recorded\""
+        },
+        {
+          "name": "task-end-not-seen",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"task-end-not-seen\""
+        },
+        {
+          "name": "clear-not-recorded",
+          "path": "tests/roadmap/cancellation/Schedules.lean",
+          "category": "other",
+          "anchor": "expect \"clear-not-recorded\""
         }
       ],
-      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one."
+      "note": "Runtime.lean (CI) runs two client mutants: awaiting instead of canceling leaves no canceled result, and dropping the cleanup store on error.Canceled gives a result outside Outcome. Schedules.lean (CI) drops each scheduling point of Io.Group.await and cancel, and the free order of the requests: each mutant loses a result of its client over every schedule. It also drops each clause of the group's awaiter (std: at most one): each mutant accepts a program that std stops at an assertion, or rejects a correct one. And it drops each access of the group operations to the group's bytes, and the edge from a task's end to the awaiter: each mutant accepts a data race, or rejects a correct program."
     },
     "C06": {
       "categories": [
