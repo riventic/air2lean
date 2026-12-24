@@ -200,9 +200,29 @@ What each row computes in the model. Each "Equal to IEEE" and "Elsewhere" cell t
 ## Transcendental functions
 
 Zig gives no accuracy guarantee for `@sin` and the other transcendental functions.
-The model declares each one as an `opaque` function per format and per profile key
-(`Zig.Float.libm libmImpl`). A proof cannot compute it, and it learns about it only what a contract
+The model declares each one as an `opaque` function per format, profile key and implementation
+(`Zig.Float.libm libmImpl op s`). A proof cannot compute it, and it learns about it only what a contract
 that it takes as a hypothesis says (below).
+
+**Every call picks its implementation.** One program can compute `@log(x)` in several ways: by a linked
+routine, by another linked routine (`__sincosf_stret` for a `@sin` beside a `@cos`), or in the
+compiler, which folds a call on a known operand with its host's libm
+([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)). So a call is an action
+(`Zig.Float.libmCall`) that reads the next word of the oracle `Mem.arbitrary`, as `@returnAddress()`
+does, and the word picks the implementation `s` (`ZigLean/Float/LibmCall.lean`):
+
+| `s : LibmBy` | Computed by | Profiles that use it (`LibmImpl.Uses`) |
+|---|---|---|
+| `.linked k` | a routine linked into the program; `.linked 0` is the one that the operation names | all |
+| `.compiler k` | the compiler: a folded constant or a rewritten call | `libmImpl.folds` (`Dialect.libmFolds`): all but Debug builds with LLVM and Zig's own x86_64 and wasm backends |
+
+Two calls on one operand can therefore give two results, and one call has one value at all its uses. A
+function with such a call is a memory function, and so are its callers. The rule for `fsym`
+(`FTotalTriple.libmCall`) gives the result as `Float.libm impl op s x` for some `s` that the profile
+uses. `mem0` of the module takes the oracle as an explicit parameter
+([generated-code.md](generated-code.md)); with the empty oracle every call is `.linked 0`, which is
+how the differential test runs.
+
 The translator keys the routine by Zig version, target triple, ABI, CPU, features,
 build mode, backend, libc linkage and link mode. Distinct keys have unrelated functions.
 For instance, on macOS a 0.15.2 executable calls libSystem's routine and a 0.16.0 one
@@ -213,7 +233,7 @@ being compiled. It does not certify the runtime of a program that later links th
 object, including the version of libSystem loaded on macOS.
 See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
 
-Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): in an optimized build LLVM folds a call whose operand it can propagate with the compiler host's libm, so one binary can give two results for one operand, while the opaque is one function of the profile. The same folding gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1), and the once-rounded result where both modes model an `f16` `@mulAdd` through `f32` (up to 0.16.0).
+Open soundness finding ([2026-12-08-libm-fold.md](architecture-audit/2026-12-08-libm-fold.md)): the constant folding above also gives the IEEE result where `--float-semantics compiler-rt` models a compiler_rt helper (`@mulAdd` on x86_64 baseline before 0.17.1), and the once-rounded result where both modes model an `f16` `@mulAdd` through `f32` (up to 0.16.0).
 
 The differential test runs the real functions: `tests/diff/libm/` builds a static library that calls the compiler_rt functions (`sin`, `sinf`, `__sinh`, `__sinx`, `sinq`, …) by their Zig names, and the Lean side calls it through `@[extern]`. A plain `@sin` in that library would be a call to the symbol `sin`, which the linker of the Lean executable can bind to the system libm. On x86_64-linux the harness links no libc, so its `@sin` is compiler_rt's too. compiler_rt computes f80 and f128 transcendental functions in f64.
 
@@ -221,8 +241,8 @@ The differential test runs the real functions: `tests/diff/libm/` builds a stati
 
 `ZigLean/Float/LibmContract.lean` states what a client may assume about a routine, as an open
 contract ([interfaces.md](interfaces.md)): `LibmContract op fmt f`. A proof takes
-`LibmContract .exp .f64 (Float.libm libmImpl .exp)` as a hypothesis and never learns which
-routine it gets. `LibmOp.Accepts x r` relates one operand to one result:
+`LibmMeets libmImpl .exp .f64` as a hypothesis (every implementation that the profile uses has the
+contract) and never learns which one a call gets. `LibmOp.Accepts x r` relates one operand to one result:
 
 | Part | Content |
 |---|---|
@@ -249,7 +269,7 @@ libc, the linker decides for `f32` and `f64`:
 | Linux with musl | musl | musl; `@sin`, `@cos`, `@tan`: compiler_rt | compiler_rt | compiler_rt |
 | macOS, Debug | libSystem | libSystem | compiler_rt | compiler_rt |
 
-The rows with libc were measured on Debug builds, the only ones that premise MTH-08 admits. An optimized
+The rows with libc were measured on Debug builds, the only LLVM builds that premise MTH-08 admits. An optimized
 aarch64-macos build links libSystem's `sinf` and `exp2f` at 0.16.0 and 0.17.1 too (`nm -m`), and `@sin` next
 to `@cos` can call a third routine ([research/F02.md](research/F02.md#more-than-two-implementations)).
 
@@ -270,9 +290,13 @@ records that.
   "platform-libm"`, `"platform_libm": "musl"`). The translator rejects the flag for a program without
   libc, for a version and platform where compiler_rt's routine wins in the table above (0.15.2 with
   musl included, because it mixes the two), for an architecture without native rows (they cover
-  aarch64-macos, aarch64-linux and x86_64-linux), for an optimized LLVM build (folding, below) and
+  aarch64-macos, aarch64-linux and x86_64-linux), for a build whose compiler may compute a call itself (`Dialect.libmFolds`) and
   for a program without transcendental calls. `scripts/premises.py` rejects a theorem that assumes
-  `PlatformLibm` over any other translation.
+  `PlatformLibm` over any other translation. The premise is about every linked routine (`.linked k`),
+  and `LibmMeets.of_linked` turns it into a client's hypothesis, because an admitted build does not
+  fold.
+- The compiler's results (`.compiler k`) have no premise. A client of an optimized build keeps the
+  hypothesis open for them.
 
 `tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its
 own multi-precision reference and a declared bound per operation (one unit; `@tan` three).

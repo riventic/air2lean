@@ -15,11 +15,11 @@ instance : Zig.Enc Event :=
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
-/-- The routine of this profile's transcendental functions (premise MTH-02). -/
-def libmImpl : Zig.LibmImpl := ⟨"[\"0.17.1\",\"aarch64-macos.15.0...27.0-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"max_interleave_factor_4\",\"mpam\",\"neon\",\"no_zcz_fpr64\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr128\",\"zcm_gpr64\",\"zcz_fpr128\",\"zcz_gpr32\",\"zcz_gpr64\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]"⟩
+/-- What computes this profile's transcendental calls (premise MTH-02). -/
+def libmImpl : Zig.LibmImpl := { key := "[\"0.17.1\",\"aarch64-macos.15.0...27.0-none\",\"none\",\"apple_m1\",[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"max_interleave_factor_4\",\"mpam\",\"neon\",\"no_zcz_fpr64\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr128\",\"zcm_gpr64\",\"zcz_fpr128\",\"zcz_gpr32\",\"zcz_gpr64\"],\"ReleaseSafe\",\"stage2_llvm\",true,\"static\"]", folds := true }
 
 structure addDuration__anon_416c8a64dc69Locals where
   deriving Inhabited
@@ -755,12 +755,12 @@ structure f64_sinLocals where
 inductive f64_sinExit where
   | ret (v : BitVec 64)
 
-def f64_sin (p0 : BitVec 64) : Zig.Result (BitVec 64) := do
+def f64_sin (p0 : BitVec 64) : Zig.MemM (BitVec 64) := do
   let e ← ((do
-    let i1 ← Zig.call (f64of p0)
-    let i2 ← pure (Zig.Float.libm libmImpl .sin i1)
+    let i1 ← Zig.callR (f64of p0)
+    let i2 ← Zig.callM (Zig.Float.libmCall libmImpl .sin i1)
     let i3 ← Zig.Float.toBits? i2
-    pure (.ret i3)) : Zig.M f64_sinLocals f64_sinExit).run' (default : f64_sinLocals)
+    pure (.ret i3)) : Zig.MM f64_sinLocals f64_sinExit).run' (default : f64_sinLocals)
   match e with
   | .ret v => pure v
 

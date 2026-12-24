@@ -147,6 +147,13 @@ theorem LibmImpl.uses_pick (impl : LibmImpl) (w : BitVec 64) : impl.Uses (impl.p
   · next h => exact (Bool.and_eq_true _ _ ▸ h).1
   · trivial
 
+/-- Without words (an empty oracle, as in the differential test) every call is the named routine. -/
+theorem LibmImpl.pick_zero (impl : LibmImpl) : impl.pick 0 = .linked 0 := by simp [LibmImpl.pick]
+
+/-- Some word picks the compiler, where it may compute a call. -/
+theorem LibmImpl.pick_one {impl : LibmImpl} (h : impl.folds = true) : impl.pick 1 = .compiler 0 := by
+  simp [LibmImpl.pick, h]
+
 private def Float.libmImpl (_ : LibmImpl) (op : LibmOp) (_ : LibmBy) {fmt : FloatFmt} (x : Float fmt) :
     Float fmt :=
   let raw := x.bits.toNat
