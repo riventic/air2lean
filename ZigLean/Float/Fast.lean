@@ -361,8 +361,8 @@ theorem Fits.mul {a b : FExpr fmt} (h : (FExpr.mul a b).Fits) : a.Fits ∧ b.Fit
 /-- `r` is a result of evaluating `e` with IEEE operations, with at most `n` roundings on the way of
 a leaf into `r`. A product that feeds a sum may be fused into it (LLVM's `contract`), with either
 fused operation of the targets (`Float.fma`, `Float.fmaFused`). It counts as the two operations it
-replaces: `f16` and `f80` have targets that round it twice. `same` makes the sign of every zero free (`nsz`); it also covers an operation
-that changes no value (`x + 0`, `x·1`). -/
+replaces: `f16` and `f80` have targets that round it twice. `same` makes the sign of every zero free
+(`nsz`); it also covers an operation that changes no value (`x + 0`, `x·1`). -/
 inductive Evaluates : FExpr fmt → Nat → Float fmt → Prop where
   | leaf (x : Float fmt) : Evaluates (leaf x) 0 x
   | add {a b n m x y} : Evaluates a n x → Evaluates b m y →
@@ -636,7 +636,8 @@ theorem Evaluates.error {e : FExpr fmt} {n : Nat} {r : Float fmt} (h : Evaluates
     simp only [abs, abs1, real] at h0 h4 hr hov ⊢
     have hX := grow_add hu hη (n := n + m) (m := k) h0 (Rat.le_trans h0 h4.1) c0 (Rat.le_trans c0 c1.1)
     exact fma_step hqa hqb hqc (X := grow fmt.unitRoundoff fmt.underflowError n a.abs a.abs1 *
-        grow fmt.unitRoundoff fmt.underflowError m b.abs b.abs1 + grow fmt.unitRoundoff fmt.underflowError k c.abs c.abs1)
+        grow fmt.unitRoundoff fmt.underflowError m b.abs b.abs1 +
+        grow fmt.unitRoundoff fmt.underflowError k c.abs c.abs1)
       (by grind) (by grind) (Rat.le_trans (by grind) hX) (by grind) (by grind) (by grind) hov _
       (by first | exact .inl rfl | exact .inr rfl)
 
