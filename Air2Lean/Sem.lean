@@ -1434,9 +1434,9 @@ where
 `div_ceil` divide once, rounded (`floatQuot`), then round to an integer; `rem` and `mod` are
 exact, with group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless
 the quotient is exact. A division or remainder that the build computes in several ways has a value
-only where they agree (`floatSeveral`). No operation checks its divisor: a zero divisor gives an infinity or a NaN.
-Each is the meaning of the instruction alone: `@divExact` with safety is a `div_trunc` under a
-check (`exactDivChecked`), which this states as native code runs it. -/
+only where they agree (`floatSeveral`). No operation checks its divisor: a zero divisor gives an
+infinity or a NaN. Each is the meaning of the instruction alone: `@divExact` with safety is a
+`div_trunc` under a check (`exactDivChecked`), which this states as native code runs it. -/
 def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
   match op with
