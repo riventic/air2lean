@@ -5,44 +5,44 @@ Each row lists the premise IDs that a theorem uses. Their meanings are in
 [premises.md](premises.md). `scripts/premises.py explain <theorem>` shows why each
 premise was derived. This index covers the committed generated modules.
 
-10705 theorems in 727 files.
+10744 theorems in 731 files.
 
 | Premise | Theorems | Title |
 |---|---|---|
 | [PRF-01](premises.md#prf-01) | 630 | Legacy 64-bit little-endian reference model |
-| [PRF-02](premises.md#prf-02) | 3602 | Recorded `abi64-le-v1` schema-12 profile |
-| [PRF-03](premises.md#prf-03) | 298 | Gate-time generated module |
-| [PRF-04](premises.md#prf-04) | 5448 | Parameterized pointer width |
+| [PRF-02](premises.md#prf-02) | 3613 | Recorded `abi64-le-v1` schema-12 profile |
+| [PRF-03](premises.md#prf-03) | 315 | Gate-time generated module |
+| [PRF-04](premises.md#prf-04) | 5475 | Parameterized pointer width |
 | [PRF-05](premises.md#prf-05) | 153 | Recorded `abi64-be-v1` big-endian profile |
-| [ALC-01](premises.md#alc-01) | 5731 | Single modelled allocator |
-| [ALC-02](premises.md#alc-02) | 5548 | Allocation failure and request-cap policy |
-| [ALC-03](premises.md#alc-03) | 5686 | Remap fails |
-| [ALC-04](premises.md#alc-04) | 5625 | Byte sentinel allocation |
-| [ALC-05](premises.md#alc-05) | 5625 | Byte realloc |
-| [ALC-08](premises.md#alc-08) | 7869 | Address reuse and provenance recovery |
+| [ALC-01](premises.md#alc-01) | 5758 | Single modelled allocator |
+| [ALC-02](premises.md#alc-02) | 5575 | Allocation failure and request-cap policy |
+| [ALC-03](premises.md#alc-03) | 5713 | Remap fails |
+| [ALC-04](premises.md#alc-04) | 5652 | Byte sentinel allocation |
+| [ALC-05](premises.md#alc-05) | 5652 | Byte realloc |
+| [ALC-08](premises.md#alc-08) | 7906 | Address reuse and provenance recovery |
 | [ALC-09](premises.md#alc-09) | 28 | Caller-supplied `Allocator` behaves as the std model |
-| [ALC-10](premises.md#alc-10) | 4997 | Thread-safe allocator in concurrent code |
-| [IOM-01](premises.md#iom-01) | 159 | Caller-supplied `Io` behaves as the std model |
-| [THR-01](premises.md#thr-01) | 5679 | Interleaving scheduler and partial-correctness meaning |
-| [THR-02](premises.md#thr-02) | 5210 | Thread spawn/join with the `available` policy |
-| [THR-03](premises.md#thr-03) | 5093 | Fallible thread assignment policy |
-| [THR-04](premises.md#thr-04) | 5058 | `Io.Group` tasks are model threads |
-| [THR-05](premises.md#thr-05) | 5593 | Futex model |
-| [THR-07](premises.md#thr-07) | 3471 | Progress hints without fairness |
-| [THR-08](premises.md#thr-08) | 4864 | Protocol (rely-guarantee / CSL) proofs over all schedules |
+| [ALC-10](premises.md#alc-10) | 5025 | Thread-safe allocator in concurrent code |
+| [IOM-01](premises.md#iom-01) | 164 | Caller-supplied `Io` behaves as the std model |
+| [THR-01](premises.md#thr-01) | 5712 | Interleaving scheduler and partial-correctness meaning |
+| [THR-02](premises.md#thr-02) | 5238 | Thread spawn/join with the `available` policy |
+| [THR-03](premises.md#thr-03) | 5121 | Fallible thread assignment policy |
+| [THR-04](premises.md#thr-04) | 5085 | `Io.Group` tasks are model threads |
+| [THR-05](premises.md#thr-05) | 5621 | Futex model |
+| [THR-07](premises.md#thr-07) | 3487 | Progress hints without fairness |
+| [THR-08](premises.md#thr-08) | 4890 | Protocol (rely-guarantee / CSL) proofs over all schedules |
 | [THR-09](premises.md#thr-09) | 12 | Eventually cooperative schedule (progress premise) |
-| [THR-10](premises.md#thr-10) | 5210 | Detached threads and explicit handle transfer |
-| [THR-11](premises.md#thr-11) | 75 | `Io.Future` tasks and cancelation (0.16.0, 0.17.1) |
+| [THR-10](premises.md#thr-10) | 5238 | Detached threads and explicit handle transfer |
+| [THR-11](premises.md#thr-11) | 85 | `Io.Future` tasks and cancelation (0.16.0, 0.17.1) |
 | [THR-12](premises.md#thr-12) | 672 | A gone event setter is not joined while it sets |
-| [ORD-01](premises.md#ord-01) | 8067 | RC11 approximation for atomics |
-| [ORD-02](premises.md#ord-02) | 8067 | No load buffering in compiled code |
-| [ORD-04](premises.md#ord-04) | 5210 | Weak CAS spurious failure |
-| [ORD-05](premises.md#ord-05) | 4207 | Pointer atomics keep provenance and compare identities |
-| [ORD-06](premises.md#ord-06) | 8074 | Memory-model adequacy of the compiled code |
-| [ORD-07](premises.md#ord-07) | 8067 | The SC order is the scheduler's order |
-| [ORD-08](premises.md#ord-08) | 4327 | LLVM `unordered` loads and stores |
+| [ORD-01](premises.md#ord-01) | 8104 | RC11 approximation for atomics |
+| [ORD-02](premises.md#ord-02) | 8104 | No load buffering in compiled code |
+| [ORD-04](premises.md#ord-04) | 5238 | Weak CAS spurious failure |
+| [ORD-05](premises.md#ord-05) | 4233 | Pointer atomics keep provenance and compare identities |
+| [ORD-06](premises.md#ord-06) | 8111 | Memory-model adequacy of the compiled code |
+| [ORD-07](premises.md#ord-07) | 8104 | The SC order is the scheduler's order |
+| [ORD-08](premises.md#ord-08) | 4353 | LLVM `unordered` loads and stores |
 | [TMR-02](premises.md#tmr-02) | 30 | Opt-in awake clock and timed scheduler |
-| [MTH-01](premises.md#mth-01) | 8422 | Executable IEEE-754 float model |
+| [MTH-01](premises.md#mth-01) | 8459 | Executable IEEE-754 float model |
 | [MTH-02](premises.md#mth-02) | 657 | Opaque libm transcendentals |
 | [MTH-03](premises.md#mth-03) | 923 | Version-specific compiler-rt float semantics |
 | [MTH-04](premises.md#mth-04) | 1092 | aarch64 float lowering |
@@ -57,53 +57,53 @@ premise was derived. This index covers the committed generated modules.
 | [ASM-07/aarch64](premises.md#asm-07) | 6 | The instruction model of an architecture matches the CPU and the compiled block |
 | [ASM-07/x86_64](premises.md#asm-07) | 95 | The instruction model of an architecture matches the CPU and the compiled block |
 | [ASM-09](premises.md#asm-09) | 29 | The running CPU has the asm features that the profile lacks |
-| [SEM-01](premises.md#sem-01) | 9484 | Zig value and safety semantics |
-| [SEM-02](premises.md#sem-02) | 8014 | Byte-level block memory model |
-| [SEM-03](premises.md#sem-03) | 9223 | Loops and triples are partial correctness |
-| [SEM-04](premises.md#sem-04) | 4295 | Total-correctness statements |
-| [SEM-05](premises.md#sem-05) | 4439 | Model step and allocation counts are not time or memory measurements |
+| [SEM-01](premises.md#sem-01) | 9523 | Zig value and safety semantics |
+| [SEM-02](premises.md#sem-02) | 8051 | Byte-level block memory model |
+| [SEM-03](premises.md#sem-03) | 9262 | Loops and triples are partial correctness |
+| [SEM-04](premises.md#sem-04) | 4321 | Total-correctness statements |
+| [SEM-05](premises.md#sem-05) | 4465 | Model step and allocation counts are not time or memory measurements |
 | [SEM-06](premises.md#sem-06) | 256 | Canonical AIR fragment semantics |
-| [SEM-07](premises.md#sem-07) | 8014 | Block addresses are the environment's placement |
-| [STK-01](premises.md#stk-01) | 9218 | The native stack holds every call chain |
-| [STK-02](premises.md#stk-02) | 7869 | Stack reserves lie in address space the native run never maps |
-| [EXT-01](premises.md#ext-01) | 3586 | User external model contracts |
+| [SEM-07](premises.md#sem-07) | 8051 | Block addresses are the environment's placement |
+| [STK-01](premises.md#stk-01) | 9257 | The native stack holds every call chain |
+| [STK-02](premises.md#stk-02) | 7906 | Stack reserves lie in address space the native run never maps |
+| [EXT-01](premises.md#ext-01) | 3615 | User external model contracts |
 | [EXT-02](premises.md#ext-02) | 11 | Assumed contracts and project axioms |
 | [EXT-03](premises.md#ext-03) | 19 | Extern functions at their linker identity |
-| [EXT-04](premises.md#ext-04) | 3586 | Registry models in concurrent programs |
-| [EXT-05](premises.md#ext-05) | 5058 | Environment implementations of open interfaces |
-| [EXT-06](premises.md#ext-06) | 7869 | External static storage is not written during the run |
+| [EXT-04](premises.md#ext-04) | 3615 | Registry models in concurrent programs |
+| [EXT-05](premises.md#ext-05) | 5085 | Environment implementations of open interfaces |
+| [EXT-06](premises.md#ext-06) | 7906 | External static storage is not written during the run |
 | [EXT-07](premises.md#ext-07) | 2 | A weak definition is the symbol's definition in the image |
-| [TRU-01](premises.md#tru-01) | 10705 | Lean kernel and standard axioms |
-| [TRU-02](premises.md#tru-02) | 4598 | Zig exporter and air2lean translation |
-| [TRU-03](premises.md#tru-03) | 4598 | Backend lowering and native execution |
+| [TRU-01](premises.md#tru-01) | 10744 | Lean kernel and standard axioms |
+| [TRU-02](premises.md#tru-02) | 4626 | Zig exporter and air2lean translation |
+| [TRU-03](premises.md#tru-03) | 4626 | Backend lowering and native execution |
 | [TRU-04](premises.md#tru-04) | 657 | Reviewed opaque, extern and runtime-redirection policy |
 | [TRU-05](premises.md#tru-05) | 0 | Artifact signing key |
 | [TRU-06](premises.md#tru-06) | 0 | Filesystem publication atomicity |
-| [TRU-07](premises.md#tru-07) | 5429 | LLVM up to Zig 0.16 reads the byte `0x00` or `0x01` as a `bool` |
-| [DEV-01](premises.md#dev-01) | 7869 | Declared device: trace and read oracle |
-| [ENV-01](premises.md#env-01) | 2622 | Selected handle read/write/close contract |
-| [ENV-02](premises.md#env-02) | 2623 | A clock read is an environment operation; monotone clocks never go back |
-| [ENV-03](premises.md#env-03) | 2611 | Linux raw read/write/close/readv/writev are the bound models |
-| [OSF-01](premises.md#osf-01) | 3509 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
-| [OSF-02](premises.md#osf-02) | 3509 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
-| [OSG-01](premises.md#osg-01) | 3460 | Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`) |
-| [OSK-01](premises.md#osk-01) | 3511 | Clock reads |
-| [OSK-02](premises.md#osk-02) | 3399 | Sleep |
-| [OSL-01](premises.md#osl-01) | 5220 | macOS `os_unfair_lock` primitive contract |
-| [OSM-01](premises.md#osm-01) | 4083 | Trusted `posix.mmap`/`munmap`/`mremap` model |
-| [OSM-02](premises.md#osm-02) | 3511 | macOS `malloc`/`free`/`malloc_size` |
-| [OST-01](premises.md#ost-01) | 3511 | Thread creation (`clone`, `pthread_create`) |
-| [OST-02](premises.md#ost-02) | 3460 | Thread exit, join and detach |
-| [OST-03](premises.md#ost-03) | 3511 | Thread ids, process id and CPU count |
-| [OSY-01](premises.md#osy-01) | 3460 | Yield |
+| [TRU-07](premises.md#tru-07) | 5458 | LLVM up to Zig 0.16 reads the byte `0x00` or `0x01` as a `bool` |
+| [DEV-01](premises.md#dev-01) | 7906 | Declared device: trace and read oracle |
+| [ENV-01](premises.md#env-01) | 2651 | Selected handle read/write/close contract |
+| [ENV-02](premises.md#env-02) | 2652 | A clock read is an environment operation; monotone clocks never go back |
+| [ENV-03](premises.md#env-03) | 2640 | Linux raw read/write/close/readv/writev are the bound models |
+| [OSF-01](premises.md#osf-01) | 3525 | Futex wait (`futex_4arg` WAIT, `__ulock_wait2`, `__ulock_wait`) |
+| [OSF-02](premises.md#osf-02) | 3525 | Futex wake (`futex_3arg` WAKE, `__ulock_wake`) |
+| [OSG-01](premises.md#osg-01) | 3476 | Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`) |
+| [OSK-01](premises.md#osk-01) | 3527 | Clock reads |
+| [OSK-02](premises.md#osk-02) | 3415 | Sleep |
+| [OSL-01](premises.md#osl-01) | 5248 | macOS `os_unfair_lock` primitive contract |
+| [OSM-01](premises.md#osm-01) | 4109 | Trusted `posix.mmap`/`munmap`/`mremap` model |
+| [OSM-02](premises.md#osm-02) | 3527 | macOS `malloc`/`free`/`malloc_size` |
+| [OST-01](premises.md#ost-01) | 3527 | Thread creation (`clone`, `pthread_create`) |
+| [OST-02](premises.md#ost-02) | 3476 | Thread exit, join and detach |
+| [OST-03](premises.md#ost-03) | 3527 | Thread ids, process id and CPU count |
+| [OSY-01](premises.md#osy-01) | 3476 | Yield |
 | [SCH-01](premises.md#sch-01) | 2 | Weak fairness of the scheduler |
-| [STD-01](premises.md#std-01) | 5731 | Hand model of the `std.mem.Allocator` wrappers |
-| [STD-02](premises.md#std-02) | 5210 | Hand model of `Thread.spawn` and `Thread.join` |
-| [STD-03](premises.md#std-03) | 5210 | Hand model of `Thread.detach` |
-| [STD-05](premises.md#std-05) | 5593 | Hand model of the std futex interface |
-| [STD-06](premises.md#std-06) | 5220 | Hand model of `Thread.Mutex.DarwinImpl` |
-| [STD-08](premises.md#std-08) | 5058 | Hand model of `Io.Group` |
-| [STD-09](premises.md#std-09) | 75 | Hand model of `Io.async` and `Io.Future` |
+| [STD-01](premises.md#std-01) | 5758 | Hand model of the `std.mem.Allocator` wrappers |
+| [STD-02](premises.md#std-02) | 5238 | Hand model of `Thread.spawn` and `Thread.join` |
+| [STD-03](premises.md#std-03) | 5238 | Hand model of `Thread.detach` |
+| [STD-05](premises.md#std-05) | 5621 | Hand model of the std futex interface |
+| [STD-06](premises.md#std-06) | 5248 | Hand model of `Thread.Mutex.DarwinImpl` |
+| [STD-08](premises.md#std-08) | 5085 | Hand model of `Io.Group` |
+| [STD-09](premises.md#std-09) | 85 | Hand model of `Io.async` and `Io.Future` |
 | [STD-10](premises.md#std-10) | 30 | Hand model of `Io.Clock.now` and `Io.futexWaitTimeout` in the timed emitter |
 
 ## `Proofs/Asm/Effects.lean`
@@ -7171,6 +7171,54 @@ File premises: ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, S
 | `example@L17` | ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01 |
 | `example@L25` | ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, DEV-01 |
 
+## `tests/roadmap/futures/EnvRead/FuturesEnv16.lean`
+
+File premises: PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09
+
+| Theorem | Premises |
+|---|---|
+| `FuturesEnv16.Proofs.errno_err` | PRF-03, ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03 |
+| `FuturesEnv16.Proofs.errno_ok` | PRF-03, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `FuturesEnv16.Proofs.readOne_spec` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.got_le` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.filled_size` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.filled_byte` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.init_byte` | PRF-03, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `FuturesEnv16.Proofs.read_size` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.taskResult_decode` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.undef_read` | PRF-03, ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01 |
+| `FuturesEnv16.Proofs.read_task` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv16.Proofs.awaitRead_main` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv16.Proofs.awaitRead_result` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv16.Proofs.awaitRead_safe` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `example@L385` | PRF-03, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv16.Proofs.answering_contract` | PRF-03, ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03 |
+| `FuturesEnv16.Proofs.returns_answers` | PRF-03, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-05, THR-10, ORD-01, ORD-02, ORD-04, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, STD-02, STD-03, STD-05, STD-06 |
+
+## `tests/roadmap/futures/EnvRead/FuturesEnv17.lean`
+
+File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09
+
+| Theorem | Premises |
+|---|---|
+| `FuturesEnv17.Proofs.errno_err` | PRF-02, ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03 |
+| `FuturesEnv17.Proofs.errno_ok` | PRF-02, SEM-01, SEM-03, STK-01, TRU-01, TRU-02, TRU-03 |
+| `FuturesEnv17.Proofs.readOne_spec` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.got_le` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.filled_size` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.filled_byte` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.init_byte` | ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-07, DEV-01 |
+| `FuturesEnv17.Proofs.read_size` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.taskResult_decode` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.undef_read` | ALC-08, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-06, TRU-01, TRU-07, DEV-01 |
+| `FuturesEnv17.Proofs.read_task` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv17.Proofs.awaitRead_main` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv17.Proofs.awaitRead_result` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `FuturesEnv17.Proofs.awaitRead_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `example@L385` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `FuturesEnv17.Proofs.answering_contract` | ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, DEV-01, ENV-01, ENV-02, ENV-03 |
+| `FuturesEnv17.Proofs.returns_answers` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSL-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+
 ## `tests/roadmap/futures/Futures/Proofs.lean`
 
 File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09
@@ -7274,9 +7322,18 @@ File premises: PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, A
 | `Futures.Strict.fill_task` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
 | `Futures.Strict.awaitOwned_main` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
 | `Futures.Strict.awaitOwned_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+| `Futures.Strict.awaitOwned_result` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
 | `Futures.Strict.pair_task` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
 | `Futures.Strict.awaitPair_main` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
 | `Futures.Strict.awaitPair_safe` | PRF-02, PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, IOM-01, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, THR-11, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-02, TRU-03, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08, STD-09 |
+
+## `tests/roadmap/futures/FuturesEnv17/Gen.lean`
+
+File premises: PRF-02, ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03
+
+| Theorem | Premises |
+|---|---|
+| `FuturesEnv17.air2lean_model_0_evidence` | PRF-02, ALC-08, THR-01, ORD-01, ORD-02, ORD-06, ORD-07, MTH-01, SEM-01, SEM-02, SEM-03, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-06, TRU-01, TRU-02, TRU-03, DEV-01, ENV-01, ENV-02, ENV-03 |
 
 ## `tests/roadmap/global-init/GlobalInit/Proofs.lean`
 
@@ -11830,6 +11887,16 @@ File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, T
 | `SepAuto.DeviceRunCX.not_exact` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `SepAuto.DeviceRunCX.guard_triple` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 | `SepAuto.DeviceRunCX.not_every_memory` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-05, EXT-06, TRU-01, DEV-01, OSL-01, OSM-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+
+## `tests/roadmap/sep-auto/SepAuto/EnvHostThread.lean`
+
+File premises: PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08
+
+| Theorem | Premises |
+|---|---|
+| `SepAuto.EnvHostThread.write_close` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `example@L34` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
+| `SepAuto.EnvHostThread.claim_const` | PRF-04, ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-08, ALC-10, THR-01, THR-02, THR-03, THR-04, THR-05, THR-07, THR-08, THR-10, ORD-01, ORD-02, ORD-04, ORD-05, ORD-06, ORD-07, ORD-08, MTH-01, SEM-01, SEM-02, SEM-03, SEM-04, SEM-05, SEM-07, STK-01, STK-02, EXT-01, EXT-04, EXT-05, EXT-06, TRU-01, TRU-07, DEV-01, ENV-01, ENV-02, ENV-03, OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OSL-01, OSM-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, STD-01, STD-02, STD-03, STD-05, STD-06, STD-08 |
 
 ## `tests/roadmap/sep-auto/SepAuto/Errors.lean`
 
