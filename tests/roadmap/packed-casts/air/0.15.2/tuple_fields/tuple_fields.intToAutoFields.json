@@ -48,7 +48,7 @@
  "src": {
   "file": "tuple_fields.zig",
   "module": "tuple_fields",
-  "decl_line": 76
+  "decl_line": 77
  },
  "params": [
   0

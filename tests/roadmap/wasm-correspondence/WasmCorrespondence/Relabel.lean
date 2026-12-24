@@ -48,7 +48,9 @@ example (a b c : BitVec 64) : Wasm32.f32_fma a b c = f32Word (f32Fma Expected.fm
   exact f32_fma_wasm32 a b c
 
 example (a : BitVec 64) :
-    Wasm32.f64_sin a = (Zig.Float.libm Wasm32.libmImpl .sin (Zig.Float.ofBits a : Float .f64)).toBits? := by
+    Wasm32.f64_sin a = (do
+      let r ← Zig.Float.libmCall Wasm32.libmImpl .sin (Zig.Float.ofBits a : Float .f64)
+      r.toBits?) := by
   fail_if_success exact f64_sin_x64 a
   exact f64_sin_wasm32 a
 
