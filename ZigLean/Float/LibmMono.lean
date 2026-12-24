@@ -15,10 +15,14 @@ It is a contract of its own: neither `LibmContract` nor a `LibmBound` gives it.
   values at `x` and `y` (`LibmOp.Separated`), then `LibmBound 0` orders the results. So under `LibmBound 0`
   the contract says something only about pairs without such a float (`LibmBound.mono_iff`): two operands
   whose exact values are between two neighbouring floats, where a faithful routine may take either.
+* **One routine, not two calls.** The contract orders the results of one `f`. Two calls of a program can use two
+  routines (`LibmImpl.Uses`, premise MTH-02), so `impl.Every op (LibmMono op fmt)` does not order their results.
+  `LibmBound.le_of_separated` does: it holds for two faithful routines. An order of all results of all pairs of
+  routines would say that the routines agree, and native ones do not (docs/floats.md §Monotonicity).
 * `LibmMono.le_of_le`: with `LibmContract`, a monotone exponential or logarithm keeps the order of all
   operands, infinities included.
-* `LibmOp.Rises.sin`, `LibmOp.Rises.cos`, `LibmOp.Falls.cos`, `LibmOp.Rises.tan`: intervals around zero for
-  a client. Elsewhere it certifies the sign itself.
+* `LibmOp.Rises.sin`, `LibmOp.Rises.tan` (`[-3/2, 3/2]`), `LibmOp.Rises.cos` (`[-3, 0]`), `LibmOp.Falls.cos`
+  (`[0, 3]`): intervals for a client. Elsewhere it certifies the sign itself.
 * `LibmMono.exists`: one routine has `LibmContract`, `LibmBound 0` and `LibmMono`, for every operation and
   format, so the three hypotheses are satisfiable together. It gives the greatest float at most the exact
   value; `LibmOp.Under` says "at most the exact value" without real numbers.
@@ -56,13 +60,14 @@ def LibmMono (op : LibmOp) (fmt : FloatFmt) (f : Float fmt → Float fmt) : Prop
 def LibmOp.Separated (fmt : FloatFmt) (op : LibmOp) (p q : Rat) : Prop :=
   ∃ (d : Float fmt) (c : Rat), d.toRat? = some c ∧ op.Above p c ∧ op.Below q c
 
-/-- **A faithful routine orders the results at two operands with a float between the exact values.** -/
-theorem LibmBound.le_of_separated {op : LibmOp} {f : Float fmt → Float fmt} (B : LibmBound 0 op fmt f)
-    {x y : Float fmt} {p q : Rat} (hx : x.toRat? = some p) (hy : y.toRat? = some q)
-    (h : op.Separated fmt p q) : Float.le (f x) (f y) = true := by
+/-- **Faithful routines order the results at two operands with a float between the exact values**, also where the
+two calls use different routines `f` and `g`. -/
+theorem LibmBound.le_of_separated {op : LibmOp} {f g : Float fmt → Float fmt} (B : LibmBound 0 op fmt f)
+    (B' : LibmBound 0 op fmt g) {x y : Float fmt} {p q : Rat} (hx : x.toRat? = some p) (hy : y.toRat? = some q)
+    (h : op.Separated fmt p q) : Float.le (f x) (g y) = true := by
   obtain ⟨d, c, hd, h1, h2⟩ := h
   exact Float.le_trans ((LibmOp.Near.zero_iff.mp (B x) p d c hx hd).2 h1)
-    ((LibmOp.Near.zero_iff.mp (B y) q d c hy hd).1 h2)
+    ((LibmOp.Near.zero_iff.mp (B' y) q d c hy hd).1 h2)
 
 /-- **Under faithful rounding only the pairs without such a float are left to assume.** -/
 theorem LibmBound.mono_iff {op : LibmOp} {f : Float fmt → Float fmt} (B : LibmBound 0 op fmt f) :
@@ -75,10 +80,10 @@ theorem LibmBound.mono_iff {op : LibmOp} {f : Float fmt → Float fmt} (B : Libm
   · intro h x y p q hx hy hpq
     constructor <;> intro hm
     · by_cases hs : op.Separated fmt p q
-      · exact B.le_of_separated hx hy hs
+      · exact B.le_of_separated B hx hy hs
       · exact (h x y p q hx hy hpq).1 hm hs
     · by_cases hs : op.Separated fmt q p
-      · exact B.le_of_separated hy hx hs
+      · exact B.le_of_separated B hy hx hs
       · exact (h x y p q hx hy hpq).2 hm hs
 
 /-! ## Consequences for a client -/
@@ -148,61 +153,66 @@ theorem LibmMono.le_of_le {op : LibmOp} {f : Float fmt → Float fmt} (M : LibmM
       | exp | exp2 => exact trivial
       | log | log2 | log10 => exact Rat.not_lt.mp dom
 
-/-- The box `0` at an operand whose square is at most `2`: the sine has the sign of the operand, and the
-cosine is not negative. -/
-private theorem small_sign {t : Rat} (h : t * t ≤ 2) : CosGe t 0 ∧ (0 ≤ t → SinGe t 0) ∧ (t ≤ 0 → SinLe t 0) := by
-  have hi : TrigIndex t 0 := Rat.le_trans h (by decide +kernel)
-  have e : expTerm t (4 * 0 + 1) = t := by simp only [expTerm, Rat.div_def]; grind
-  refine ⟨⟨0, hi, fun s c hb => ?_⟩, fun h0 => ⟨0, hi, fun s c hb => ?_⟩, fun h0 => ⟨0, hi, fun s c hb => ?_⟩⟩
-  · obtain ⟨u, u0, _, rfl⟩ := hb.cos
-    rw [cosSum, expTerm]; grind
-  · obtain ⟨u, u0, _, rfl⟩ := hb.sin
-    have := Rat.mul_nonneg u0 h0
-    rw [e, sinSum]; grind
-  · obtain ⟨u, u0, _, rfl⟩ := hb.sin
-    have := Rat.mul_nonneg u0 (show 0 ≤ -t by grind)
-    rw [e, sinSum]; grind
+/-- The square of an operand in `[-a, a]`. -/
+private theorem sq_le {a t : Rat} (h1 : -a ≤ t) (h2 : t ≤ a) : ∃ v, t * t = a * a - v ∧ 0 ≤ v :=
+  ⟨a * a - t * t, by grind, by
+    have := Rat.mul_nonneg (show 0 ≤ a - t by grind) (show 0 ≤ a + t by grind); grind⟩
 
-/-- A square is at most the greater square at the ends of an interval. -/
-private theorem sq_between {p q t A : Rat} (hp : p * p ≤ A) (hq : q * q ≤ A) (h1 : p ≤ t) (h2 : t ≤ q) :
-    t * t ≤ A := by
-  rcases Rat.le_total (a := 0) (b := t) with h | h
-  · have := Rat.mul_nonneg h (show 0 ≤ q - t by grind)
-    have := Rat.mul_nonneg (show 0 ≤ q by grind) (show 0 ≤ q - t by grind)
-    grind
-  · have := Rat.mul_nonneg (show 0 ≤ -t by grind) (show 0 ≤ t - p by grind)
-    have := Rat.mul_nonneg (show 0 ≤ -p by grind) (show 0 ≤ t - p by grind)
-    grind
-
-/-- The sine rises on `[-√2, √2]`. -/
-theorem LibmOp.Rises.sin {p q : Rat} (hp : p * p ≤ 2) (hq : q * q ≤ 2) : LibmOp.sin.Rises p q :=
-  fun _ h1 h2 => (small_sign (sq_between hp hq h1 h2)).1
-
-/-- The cosine rises on `[-√2, 0]`. -/
-theorem LibmOp.Rises.cos {p q : Rat} (hp : p * p ≤ 2) (hq : q ≤ 0) : LibmOp.cos.Rises p q := fun t h1 h2 => by
-  have ht : t ≤ 0 := Rat.le_trans h2 hq
-  have h0 : (0 : Rat) * 0 ≤ 2 := by decide +kernel
-  exact (small_sign (sq_between hp h0 h1 ht)).2.2 ht
-
-/-- The cosine falls on `[0, √2]`. -/
-theorem LibmOp.Falls.cos {p q : Rat} (hp : 0 ≤ p) (hq : q * q ≤ 2) : LibmOp.cos.Falls p q := fun t h1 h2 => by
-  have ht : 0 ≤ t := Rat.le_trans hp h1
-  have h0 : (0 : Rat) * 0 ≤ 2 := by decide +kernel
-  exact (small_sign (sq_between h0 hq ht h2)).2.1 ht
-
-/-- The tangent rises on each closed interval inside `(-√2, √2)`. -/
-theorem LibmOp.Rises.tan {p q : Rat} (hp : p * p < 2) (hq : q * q < 2) : LibmOp.tan.Rises p q := by
-  refine .inl fun t h1 h2 => ?_
-  have ht : t * t < 2 := by
-    rcases Rat.le_total (a := p * p) (b := q * q) with h | h
-    · have := sq_between h Rat.le_refl h1 h2; grind
-    · have := sq_between Rat.le_refl h h1 h2; grind
-  refine ⟨1, Rat.le_trans (Rat.le_of_lt ht) (by decide +kernel), fun s c hb => ?_⟩
-  -- the cosine is at least `1 - t² / 2`
+/-- The cosine is positive on `[-3/2, 3/2]`: with `u = t²` it is at least `(720 - 360 u + 30 u² - u³) / 720`, whose
+coefficients in the powers of `9/4 - u` are positive. -/
+private theorem cos_pos {t : Rat} (h1 : -(3 / 2) ≤ t) (h2 : t ≤ 3 / 2) : TrigCert t fun _ c => 0 < c := by
+  obtain ⟨v, hv, hv0⟩ := sq_le h1 h2
+  refine ⟨2, Rat.le_trans (show t * t ≤ 9 / 4 by grind) (by decide +kernel), fun s c hb => ?_⟩
   obtain ⟨u, u0, _, rfl⟩ := hb.cos
-  have e : expTerm t (4 * 1) * 24 = t * t * (t * t) := by simp only [expTerm, Rat.div_def]; grind
-  have hs : cosSum t 1 * 2 = 2 - t * t := by simp only [cosSum, expTerm, Rat.div_def]; grind
-  have := Rat.mul_nonneg u0 (show 0 ≤ expTerm t (4 * 1) by have := Rat.mul_self_nonneg (t * t); grind)
+  have e : expTerm t (4 * 2) * 40320 = t * t * (t * t) * (t * t * (t * t)) := by
+    simp only [expTerm, Rat.div_def]; grind
+  have hs : cosSum t 2 * 720 = 720 - 360 * (t * t) + 30 * (t * t * (t * t)) - t * t * (t * t) * (t * t) := by
+    simp only [cosSum, expTerm, Rat.div_def]; grind
+  have h8 := Rat.mul_nonneg u0 (show 0 ≤ expTerm t (4 * 2) by
+    have := Rat.mul_self_nonneg (t * t * (t * t)); grind)
+  have v2 := Rat.mul_nonneg hv0 hv0
+  have v3 := Rat.mul_nonneg v2 hv0
+  rw [hv] at hs
+  grind
+
+/-- The sine has the sign of the operand on `[-3, 3]`: with `u = t²` it is at least
+`t (5040 - 840 u + 42 u² - u³) / 5040` for `t ≥ 0`, and the coefficients in the powers of `9 - u` are positive. -/
+private theorem sin_sign {t : Rat} (h1 : -3 ≤ t) (h2 : t ≤ 3) : TrigCert t fun s _ => ∃ k, 0 ≤ k ∧ s = t * k := by
+  obtain ⟨v, hv, hv0⟩ := sq_le h1 h2
+  refine ⟨2, Rat.le_trans (show t * t ≤ 9 by grind) (by decide +kernel), fun s c hb => ?_⟩
+  obtain ⟨u, u0, _, rfl⟩ := hb.sin
+  have e : expTerm t (4 * 2 + 1) = t * (t * t * (t * t) * (t * t * (t * t)) / 362880) := by
+    simp only [expTerm, Rat.div_def]; grind
+  have hs : sinSum t 2 =
+      t * ((5040 - 840 * (t * t) + 42 * (t * t * (t * t)) - t * t * (t * t) * (t * t)) / 5040) := by
+    simp only [sinSum, expTerm, Rat.div_def]; grind
+  have h8 := Rat.mul_nonneg u0 (Rat.mul_self_nonneg (t * t * (t * t)))
+  have v2 := Rat.mul_nonneg hv0 hv0
+  have v3 := Rat.mul_nonneg v2 hv0
+  refine ⟨(5040 - 840 * (t * t) + 42 * (t * t * (t * t)) - t * t * (t * t) * (t * t)) / 5040 +
+    u * (t * t * (t * t) * (t * t * (t * t)) / 362880), ?_, by rw [hs, e, Rat.mul_add]; grind⟩
+  rw [hv] at h8 ⊢
+  simp only [Rat.div_def]
+  grind
+
+/-- The sine rises on `[-3/2, 3/2]`. -/
+theorem LibmOp.Rises.sin {p q : Rat} (hp : -(3 / 2) ≤ p) (hq : q ≤ 3 / 2) : LibmOp.sin.Rises p q :=
+  fun _ h1 h2 => (cos_pos (Rat.le_trans hp h1) (Rat.le_trans h2 hq)).imp fun _ _ h => Rat.le_of_lt h
+
+/-- The tangent rises on `[-3/2, 3/2]`. -/
+theorem LibmOp.Rises.tan {p q : Rat} (hp : -(3 / 2) ≤ p) (hq : q ≤ 3 / 2) : LibmOp.tan.Rises p q :=
+  .inl fun _ h1 h2 => cos_pos (Rat.le_trans hp h1) (Rat.le_trans h2 hq)
+
+/-- The cosine rises on `[-3, 0]`. -/
+theorem LibmOp.Rises.cos {p q : Rat} (hp : -3 ≤ p) (hq : q ≤ 0) : LibmOp.cos.Rises p q := fun t h1 h2 => by
+  refine (sin_sign (t := t) (by grind) (by grind)).imp fun s _ ⟨k, hk, h⟩ => ?_
+  have := Rat.mul_nonneg (show 0 ≤ -t by grind) hk
+  grind
+
+/-- The cosine falls on `[0, 3]`. -/
+theorem LibmOp.Falls.cos {p q : Rat} (hp : 0 ≤ p) (hq : q ≤ 3) : LibmOp.cos.Falls p q := fun t h1 h2 => by
+  refine (sin_sign (t := t) (by grind) (by grind)).imp fun s _ ⟨k, hk, h⟩ => ?_
+  have := Rat.mul_nonneg (show 0 ≤ t by grind) hk
   grind
 
 /-! ## At most the exact value -/

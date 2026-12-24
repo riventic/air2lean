@@ -303,8 +303,8 @@ The certificates (`ZigLean/Float/Enclosure.lean`) are rational: `(1 + q/n)^n ≤
 `n > |q|`, and integer powers of 2 and 10. `LibmOp.Ge.consistent` proves that no two contradict
 each other, and `LibmContract.exists` that every contract has an implementation, so the hypothesis is
 satisfiable. The contract bounds no finite result of `@sin`, `@cos` and `@tan` (that is a contract of its own,
-§Error bounds), and it never says that a function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
-function against it, for `f32` and `f64` at every version.
+§Error bounds), and it never says that a function is monotone (§Monotonicity) or that two calls agree.
+`tests/roadmap/libm-contract` proves a stable logistic function against it, for `f32` and `f64` at every version.
 
 **Where a result is finite.** `LibmOp.Accepts.finite`: at every operand whose exact value is certified between
 two finite floats (`LibmOp.FiniteAt`). The library proves that for `@sin` and `@cos` at every finite operand, for
@@ -377,7 +377,7 @@ operand always share a point (`TrigCert.common`), so no two certificates contrad
 
 | Theorem | Content |
 |---|---|
-| `LibmBound.exists` | some routine has `LibmContract op fmt` and `LibmBound 0 op fmt` together, for every operation and format |
+| `LibmBound.exists` | some routine has `LibmContract op fmt` and `LibmBound 0 op fmt` together, for every operation and format (from `LibmMono.exists`) |
 | `LibmOp.Near.error` | the bound as a distance: at most `(k + 1) * 2(u * A + η)` from each certified value, `A` a bound of the magnitudes |
 | `LibmBound.sin_range`, `LibmBound.cos_range` | a faithful sine or cosine is in `[-1, 1]` |
 
@@ -415,6 +415,47 @@ names one.
 `tests/roadmap/libm-contract/LibmClient/Refute.lean` proves the refutations by the kernel from the one recorded
 result, so a false contract stays refutable: `@exp` on `f128` computed in `f64` breaks `LibmContract` and
 every bound up to `2^100`.
+
+### Monotonicity
+
+`LibmMono op fmt f` (`ZigLean/Float/LibmMono.lean`) says that `f` keeps the order of two finite operands `p ≤ q`
+where the exact function is monotone on `[p, q]`: `f` gives results in the same order where it rises
+(`LibmOp.Rises`) and in the reverse order where it falls (`LibmOp.Falls`).
+
+- `@exp` and `@exp2` rise everywhere, the logarithms from 0 on.
+- `@sin` and `@cos` are monotone where the sign of the derivative is certified at each rational of `[p, q]`.
+- `@tan` rises where the cosine is certified to have one sign on all of `[p, q]`. "Not zero at each operand" is not
+  enough: `π/2` is not rational, so that holds across a pole too, where no routine is monotone.
+
+It is a third contract. A routine can have `LibmContract` and `LibmBound 0` without it
+(`LibmClient.faithful_not_mono`): between two neighbouring floats a faithful routine may take either.
+
+| Theorem | Content |
+|---|---|
+| `LibmBound.le_of_separated` | two faithful routines, the same or not, already order the results at two operands if a float is certified between the exact values (`LibmOp.Separated`) |
+| `LibmBound.mono_iff` | so under `LibmBound 0` the contract is the claim about the pairs without such a float |
+| `LibmMono.exists` | some routine has `LibmContract`, `LibmBound 0` and `LibmMono` together, for every operation and format |
+| `LibmMono.le_of_le` | with `LibmContract`, a monotone exponential or logarithm orders the results at all operands, infinities included |
+| `LibmOp.Rises.sin`, `LibmOp.Rises.tan` | both rise on `[-3/2, 3/2]` |
+| `LibmOp.Rises.cos`, `LibmOp.Falls.cos` | the cosine rises on `[-3, 0]` and falls on `[0, 3]` |
+
+The proofs use no real numbers: `ZigLean/Float/TrigMono.lean` compares the limits of the partial sums. `LibmMono.exists`
+takes the greatest float at most the exact value.
+
+**What a client can take from it.** The contract orders the results of one routine. Two calls of a program can use
+two routines (premise MTH-02), so a client that compares two results takes `LibmBound 0` and
+`LibmBound.le_of_separated`, not `LibmMono`. No premise gives `LibmMono`, and none is proposed: a premise about
+each routine would not order two calls, and one about each pair of routines would say, at equal operands, that the
+routines agree. On aarch64-macos libSystem's `sinf` and its joined `__sincosf_stret` do not (§Error bounds).
+
+**What the native routines meet.** `mono.py` runs `mono.zig`, which compares the results at neighbouring floats
+(`mono.json`). For `f16` and `f32` these are all pairs of neighbours on an interval where the operation is
+monotone (above `2^25` two `f32` are more than `π` apart, so there is none), and the order is transitive, so no
+violation means that the routine of the build has the contract. For `f64`, `f80` and `f128` they are windows of consecutive floats at the hardest reductions,
+the turning points, the steps of a routine's table and at random: a sample, which can refute the contract and
+prove none. A row holds for Debug and ReleaseSafe unless it names one.
+
+TABLE
 
 ## Numerical bounds
 
