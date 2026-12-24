@@ -172,7 +172,7 @@ Per instruction family, the emission strategy and its proof obligation:
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | normalization: the semantics allocates at the `alloc`, which is equal when only `arg`, `dbg_stmt` and other `alloc`s come before it ([§Locals](#locals)) | **done** (allocated before any effect, at the top level) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
 | Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
-| Byte locals, aggregates, unions, enums in memory, globals, atomics, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Byte locals, aggregates, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -405,11 +405,11 @@ is the scheduler's part, outside the function's meaning.
   exit theorems hold for both (`execFunc_mono`, `LoopMonad`: what the loop lemmas need of `M`).
 * **Atomic ops** (`evalAtomic`): `atomic_load`, `atomic_store_*`, `atomic_rmw`, `cmpxchg_weak` and
   `cmpxchg_strong` are the sync ops of ZigLean that the generated code calls, at the order, the byte
-  order and the kind of the pointee (`atomicKind?`: an integer, the bits of a `bool`, an enum or a
-  packed struct, a pointer or an optional pointer). `atomicOk` is stuck where `Check.lean` rejects
+  order and the kind of the pointee (`atomicFor?`: an integer, the bits of a `bool`, an enum or a
+  packed struct, a pointer or an optional pointer). It has no answer where `Check.lean` rejects
   because the native op has another meaning (padding bits that a backend compares or does not mask,
-  `.Max` and `.Min` of a packed struct on a self-hosted backend). AIR has no fence: Zig removed
-  `@fence` in 0.14.
+  `.Max` and `.Min` of a packed struct on a self-hosted backend); the op is then stuck. AIR has no
+  fence: Zig removed `@fence` in 0.14.
 * **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
   functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
   `Zig.callMC` calls it.
@@ -417,7 +417,10 @@ is the scheduler's part, outside the function's meaning.
   enc <$> Gen.f args` in `Zig.ConcM`, so the two runs agree for every depth, start memory, schedule
   and answer; `f_run` (no certified call) and `f_sound` (with calls) relate `runConc` to it, as for
   the sequential functions. `Sched.soloRun` and `CTriple` are functions of the tree, so a statement
-  about the generated definition holds for the AIR run.
+  about the generated definition holds for the AIR run. A step states the kind of each atomic op as a
+  fact by `rfl` (`air_f_atomic<n>`), and its `simp` calls keep the proof of every rewrite
+  (`implicitDefEqProofs := false`): without it the kernel's check is exponential in the number of
+  sync ops and state steps of the body.
 * **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
   function every fired rewrite stays on the `trusted-Canon` line.
 
@@ -426,9 +429,11 @@ futex. The translator replaces such a `std` call by a sync op with a spawn targe
 (`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`); the interpreter would take it as a third kind of callee
 next to the program's functions and the panic handlers, with the spawn target `Tgt` from the
 program's spawn table. `BodyMonad.conc` already takes any `ConcM` step, so no arm changes for it.
-A certificate also excludes an atomic op on a `bool`, an enum or a packed struct (the interpreter has
-the arms): its generated op decodes the bits at the Lean type, and the equation needs that decoding to
-be the one at `Value`.
+
+A certificate takes an atomic op on a value kind that the fragment has in memory: an integer, a
+`bool` (`atomicLoadBits_bool` and its siblings relate the dictionary at `Value` to the one at `Bool`)
+and a plain pointer. An enum, a packed struct and an optional pointer are outside there, as for a
+`load` (the interpreter has the arms).
 
 ### Canonicalization (V02)
 
@@ -1086,24 +1091,26 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same` (memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run`; `sumTo`, `addDown`: `_sound` |
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`) | `_run`; `sumSlice`: `_view`, `_step` up to reads |
-| `threads` | `writeFlag` (memory) | `_run` |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW) | `_run` |
+| `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
 | `vectors` | `sMod`, `sRem` | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
-| `asm`, `atomics`, `floatconv`, `floats`, `variants` | — | — |
+| `asm`, `floatconv`, `floats`, `variants` | — | — |
 
-35 of the 146 functions of these 14 examples certify. Every other function is listed in its
+42 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
 | a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
-| a concurrent function (`Zig.ConcM`) | 25 |
+| a call that starts or joins a thread or waits on a futex | 15 |
 | an instruction outside the fragment | 9 |
 | a return type outside the fragment (unions, floats, …) | 6 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
-| an operand, a load, a `switch` or a result outside the fragment | 2 each |
+| a load of a type outside the fragment | 3 |
+| an operand, an atomic op, a `switch` or a result outside the fragment | 2 each |
 | a call of a function outside the fragment, or one certified at the call boundary only; a comparison of non-integers; a register local read before it is set | 4 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1378,7 +1385,8 @@ Ordered by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for `forwardReadOnlyCopies`.
 6. **Completeness for memory callers**: `pointers.sumTo` and `pointers.addDown` have `_sound`
    only.
-7. **Concurrency**: a step relation over `Zig.ConcM` (atomics, threads, futex); then the
-   `Thread.*` and `Io.*` functions that the 25 concurrent exclusions are.
+7. **Concurrency**: the calls that start or join a thread or wait on a futex
+   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions; then the
+   preservation theorems of Canon in `Zig.ConcM`.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.
