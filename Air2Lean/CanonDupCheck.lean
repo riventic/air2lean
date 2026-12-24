@@ -459,6 +459,199 @@ theorem Known.move {c : Ctx} {m : Zig.Mem} {env : Env} {v : Value} (hw : wide = 
     (hk : Known wide x t o a b c m env v) (m' : Zig.Mem) : Known wide x t o a b c m' env v :=
   ⟨hk.1, fun m'' _ => hk.2 m'' (.inl hw)⟩
 
+/-! ### A store to a read-only copy
+
+A store that gives a read-only copy its value (`Env.hold`) rebinds the copy's address. A comparison
+has no value where an operand is the address of a copy without a value, so what is known of a
+comparison (`Known`) stays known after the store. -/
+
+/-- The address of a copy without a value is no value of a packed type. -/
+theorem packedVal_refNew {f : Func} {t : TyId} {d : PackedDict} (h : packedVal? f t = some d) :
+    d.ok .refNew = false := by
+  have hof : ∀ (g : Func) n t d, packedOf g n t = some d → d.ok .refNew = false := by
+    intro g n t d h
+    cases n with
+    | zero => cases h
+    | succ n =>
+      simp only [packedOf] at h
+      repeat' split at h
+      all_goals first
+        | (cases h; rfl)
+        | (obtain ⟨ds, -, rfl⟩ := Option.map_eq_some_iff.mp h; rfl)
+        | cases h
+  unfold packedVal? at h
+  cases hs : packedStruct? f t with
+  | some d' =>
+    rw [hs] at h
+    cases h
+    unfold packedStruct? at hs
+    repeat' split at hs
+    all_goals first
+      | exact hof _ _ _ _ hs
+      | cases hs
+  | none =>
+    rw [hs] at h
+    change packedUnion? f t = some d at h
+    unfold packedUnion? at h
+    repeat' split at h
+    all_goals cases h
+    rfl
+
+/-- Every value of a run of `x` satisfies `P`. -/
+def ValM {α : Type} (P : α → Prop) (x : MemM α) : Prop :=
+  ∀ m m' a, (x.run m).run = some (.ok (a, m')) → P a
+
+theorem ValM.lift {α : Type} {P : α → Prop} {x : Result α} (h : OkR P x) :
+    ValM P (StateT.lift x : MemM α) := by
+  intro m m' a ha
+  rcases result_split x with rfl | ⟨e, rfl⟩ | ⟨w, rfl⟩
+  · cases ha
+  · cases ha
+  · cases ha; exact h _ rfl
+
+theorem ValM.lift_bind {α β : Type} {P : β → Prop} {x : Result α} {k : α → MemM β}
+    (h : ∀ a, x = pure a → ValM P (k a)) : ValM P (StateT.lift x >>= k : MemM β) := by
+  intro m m' a ha
+  rcases result_split x with rfl | ⟨e, rfl⟩ | ⟨w, rfl⟩
+  · cases ha
+  · cases ha
+  · exact h w rfl m m' a ha
+
+theorem ValM.map {α β : Type} {P : β → Prop} (x : MemM α) {g : α → β} (h : ∀ a, P (g a)) :
+    ValM P (do pure (g (← x))) := by
+  intro m m' b hb
+  simp only [StateT.run_bind, ExceptT.run_bind] at hb
+  rcases hx : (x.run m).run with _ | (e | ⟨a, m₁⟩)
+  · rw [hx] at hb; cases hb
+  · rw [hx] at hb; cases hb
+  · rw [hx] at hb; cases hb; exact h a
+
+/-- The value of a comparison is no address of a copy without a value. -/
+theorem evalMem_cmp_ne (f : Func) (env : Env) (id : InstId) (ty : TyId) (o : CmpOp) (a b : Val) :
+    ValM (· ≠ .refNew) (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+  have hlanes : OkR (· ≠ .refNew) (evalLanes f env ⟨id, ty, .cmp o a b⟩) := by
+    simp only [evalLanes, laneOf?]
+    split
+    · refine okR_bind fun _ => okR_bind fun l => okR_pure ?_
+      cases l <;> exact fun h => by cases h
+    · simp only [evalPure]
+      repeat' first
+        | exact okR_stuck
+        | exact okR_pure fun h => by cases h
+        | refine okR_bind fun _ => ?_
+        | split
+  simp only [evalMem]
+  split
+  · refine ValM.lift_bind fun _ _ => ValM.lift_bind fun _ _ => ?_
+    split <;> first
+      | exact ValM.map _ fun _ h => by cases h
+      | exact ValM.lift okR_stuck
+  · refine ValM.lift_bind fun w _ => ?_
+    split
+    · refine ValM.lift_bind fun _ _ => ValM.lift_bind fun _ _ => ?_
+      split <;> exact ValM.map _ fun _ h => by cases h
+    · exact ValM.lift hlanes
+
+/-- A comparison with the address of a read-only copy without a value has no value. -/
+theorem evalMem_cmp_refNew (f : Func) {env : Env} (id : InstId) (ty : TyId) (o : CmpOp) {a b : Val}
+    {p : InstId} {t : TyId} (hp : env p = some (t, .refNew)) (ht : (pointee? f t).isSome = true)
+    (h : a = .inst p ∨ b = .inst p) : ValM (fun _ => False) (evalMem f env ⟨id, ty, .cmp o a b⟩) := by
+  have ho : operand f env (.inst p) = pure .refNew := by simp only [operand, hp]
+  have hty : operandTy env (.inst p) = some t := by simp only [operandTy, hp, Option.map_some]
+  obtain ⟨q, k, c, hc⟩ : ∃ q k c, f.types[t]? = some (.ptr q k c) := by
+    unfold pointee? tyOf at ht
+    cases hq : f.types[t]? with
+    | none => simp [hq] at ht
+    | some u =>
+      cases u
+      case ptr q k c => exact ⟨q, k, c, rfl⟩
+      all_goals simp [hq] at ht
+  have hopt : optPtrTy f t = false := by simp only [optPtrTy, hc]
+  have hcmp : cmpTy? f t = none := by simp only [cmpTy?, tyOf, hc, Option.getD_some]
+  have hvec : vecTy? f t = none := by simp only [vecTy?, tyOf, hc, Option.getD_some]
+  have hpk : packedVal? f t = none := by
+    simp only [packedVal?, packedStruct?, packedUnion?, packedUnionBits?, hc]; rfl
+  have hpo : ptrOperand f env (.inst p) = stuck := by
+    simp only [ptrOperand, hty, ho, pure_bind]
+    split <;> first | rfl | (rename_i h; cases h)
+  have hop : optPtrOperand f env (.inst p) = stuck := by
+    simp only [optPtrOperand, hty, hpo, hc]
+    split <;> rfl
+  have hl : ∀ n, laneOperand f env n (.inst p) = stuck := by
+    intro n; simp only [laneOperand, hty, Option.bind_some, hvec]
+  have hlanes : OkR (fun _ => False) (evalLanes f env ⟨id, ty, .cmp o a b⟩) := by
+    simp only [evalLanes, laneOf?]
+    split
+    · refine okR_bind' (Q := fun _ => False) ?_ fun _ h => h.elim
+      simp only [List.mapM_cons]
+      rcases h with rfl | rfl
+      · rw [hl]; exact okR_stuck
+      · refine okR_bind fun _ => ?_
+        rw [hl]; exact okR_stuck
+    · simp only [evalPure]
+      rcases h with rfl | rfl
+      · simp only [hty, Option.bind_some, hcmp, ho, pure_bind, hpk]
+        exact okR_stuck
+      · simp only [ho, pure_bind]
+        split
+        · refine okR_bind fun _ => okR_bind fun _ => ?_
+          exact okR_stuck
+        · refine okR_bind fun w => ?_
+          split
+          · split <;> exact okR_stuck
+          · exact okR_stuck
+          · split
+            · rename_i d _ hd
+              obtain ⟨u, -, hd⟩ := Option.bind_eq_some_iff.mp hd
+              simp only [packedEq, packedVal_refNew hd, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+              exact okR_stuck
+            · rename_i d _ hd
+              obtain ⟨u, -, hd⟩ := Option.bind_eq_some_iff.mp hd
+              simp only [packedEq, packedVal_refNew hd, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+              exact okR_stuck
+            · exact okR_stuck
+  simp only [evalMem]
+  split
+  · rename_i hoa
+    rcases h with rfl | rfl
+    · simp only [hty, Option.any_some, hopt, Bool.false_eq_true] at hoa
+    · refine ValM.lift_bind fun _ _ => ?_
+      rw [hop]; exact ValM.lift_bind fun _ h => by cases congrArg ExceptT.run h
+  · refine ValM.lift_bind fun w hw => ?_
+    split
+    · rcases h with rfl | rfl
+      · rw [ho] at hw; cases congrArg ExceptT.run hw
+      · refine ValM.lift_bind fun _ _ => ?_
+        rw [hpo]; exact ValM.lift_bind fun _ h => by cases congrArg ExceptT.run h
+    · exact ValM.lift hlanes
+
+/-- What is known of a comparison stays known after a store to a read-only copy. -/
+theorem Known.held {c : Ctx} {m : Zig.Mem} {env env' : Env} {v : Value}
+    (hk : Known wide x t o a b c m env v) (h : Held c.func env env') :
+    Known wide x t o a b c m env' v := by
+  rcases h with rfl | ⟨p, tp, w, hp, htp, rfl⟩
+  · exact hk
+  have hv := hk.2 m (.inr rfl) x
+  have hoff : EnvOff p env (env.hold (.inst p) (some w)) := fun d hd => by
+    simp only [Env.hold, hd, ↓reduceIte]
+  have hf : freeOp p (.cmp o a b) = true := by
+    cases hf : freeOp p (.cmp o a b)
+    · refine (evalMem_cmp_refNew c.func x t o hp htp ?_ m m v hv).elim
+      have hi : ∀ u, freeVal p u = false → u = .inst p := by
+        intro u hu
+        cases u <;> simp_all [freeVal]
+      simp only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_false_iff] at hf
+      exact hf.imp (hi a) (hi b)
+    · rfl
+  refine ⟨?_, fun m' hm id => by rw [← evalMem_off hoff c.func ⟨id, t, .cmp o a b⟩ hf]; exact hk.2 m' hm id⟩
+  rcases hk.1 with hv' | ⟨tx, hx⟩
+  · exact .inl hv'
+  · by_cases hxp : x = p
+    · rw [hxp, hp] at hx
+      cases hx
+      exact absurd rfl (evalMem_cmp_ne c.func env x t o a b m m _ hv)
+    · exact .inr ⟨tx, by rw [← hoff x hxp]; exact hx⟩
+
 /-- **The list after the first comparison**: where `x` is known (`Known`) and, once a check of
 `x` has passed (`seen`), `true`, the list and the list without the repetition (`dupTail`) have
 the same run, on every frame and memory. -/
@@ -534,11 +727,12 @@ theorem execBody_dupTail (c : Ctx) :
                 rw [hpk] at h
                 cases h
             rw [hc, Bool.or_false] at hdt
-            have hrest : ∀ w, execBody c r (env.set jid jty w) = execBody c r₀ (env.set jid jty w) := by
-              intro w
+            have hrest : ∀ env' w, Held c.func env env' →
+                execBody c r (env'.set jid jty w) = execBody c r₀ (env'.set jid jty w) := by
+              intro env' w hh
               apply StateT.ext; intro fr'; apply StateT.ext; intro m'; apply ExceptT.ext
-              exact ih r₀ seen (env.set jid jty w) v m' hdt
-                ((hk.set wide x t o a b hne hfree jty w).move wide x t o a b hw m') hs fr'
+              exact ih r₀ seen (env'.set jid jty w) v m' hdt
+                (((hk.held wide x t o a b hh).set wide x t o a b hne hfree jty w).move wide x t o a b hw m') hs fr'
             have h0 : execBody c r env = execBody c r₀ env := by
               apply StateT.ext; intro fr'; apply StateT.ext; intro m'; apply ExceptT.ext
               exact ih r₀ seen env v m' hdt (hk.move wide x t o a b hw m') hs fr'
@@ -871,7 +1065,7 @@ theorem execFunc_dupTyped (S : InstId → Bool) (T : InstId → Option TyId) (pr
     execFunc prog o f args = execFunc prog o (dupTypedFunc S T f) args :=
   Walk.execFunc_walk_inv (r := .eq) (typedHead f T S) f (Drop.EnvT T)
     (typedAt T) (fun _ _ _ h => by cases h)
-    (fun _ _ v h hI => hI.set (beq_iff_eq.mp h) v) hT
+    (fun _ _ v h hI => hI.set (beq_iff_eq.mp h) v) (fun _ p held hI => hI.hold p held) hT
     (fun c hc l env hI => by
       obtain ⟨b, hb⟩ := hc
       rw [execBody_addHead f T S c ⟨b, hb⟩ l env hI]

@@ -106,11 +106,10 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
     unfold cntInst
     rw [h]
     congr 1
-    unfold boolOp
-    split
-    · split <;> rfl
-    · split <;> rfl
-    · rfl
+    cases op <;> try rfl
+    case bit o a b =>
+      cases o <;> simp only [boolOp] <;> try rfl
+      all_goals generalize tyOf f t = u; cases u <;> rfl
 
 /-- **Renaming `bit_and`/`bit_or` of `bool` type keeps a function's execution** (V02, Canon
 `boolOps`): for every function `f`, every argument list, the full memory and every oracle, `f`
