@@ -103,5 +103,14 @@ results, with and without a stop before the test, for a word that matches and on
   in which the awaiter stays at its stop until the request is there. But the schedule in which the
   awaiter goes on too early stays in the model. If a task ends only when it is canceled, that
   schedule is a `.deadlock` that std does not have. This is conservative.
-- **Allocation.** `alloc` runs in the turn of the operation before it, here and in translated code. See
-  the open question below.
+- **Allocation (open, a second finding).** `Zig.rawAlloc`, `Zig.alloc`, `Os.mmap` and `Os.Malloc.malloc`
+  are plain `MemM` steps, so they run in the turn of the operation before them. The address of a new
+  block depends on the blocks that are live then. Client: a worker sets `x` and then allocates `p`;
+  `main` frees `q` only after it has seen `x`; the worker compares the two addresses. In the model the
+  allocation is in the turn of the store, so `q` is still live, and the addresses differ in every
+  schedule and for every placement. With a stop before the allocation, a placement that proposes the
+  address of `q` gives equal addresses in one schedule. Natively (`page_allocator`, aarch64-macos,
+  Zig 0.17.1) they were equal in 24 of 50000 rounds. The translated `PageAllocator` is not affected: it
+  reads its address hint atomically before `mmap`, and that is a stop. A failure budget
+  (`Mem.oracleDenies`) depends on the order in the same way. The fix belongs to the allocator and OS
+  models, not to this change.
