@@ -269,7 +269,7 @@ theorem Run.out {Q : α → FAssn} {m₀ : Mem} {r₀ rF : Res} {n : Nat} :
     Run (Tgt := Tgt) (n := n) Q m₀ r₀ rF (.leaf none) := by simp only [Run]
 
 /-- A failed run (which can only fail by a stack overflow) is one of every postcondition. -/
-theorem Run.error_iff {Q : α → FAssn} {m₀ : Mem} {r₀ rF : Res} {n : Nat} {e : Err} :
+theorem Run.error_iff {Q : α → FAssn} {m₀ : Mem} {r₀ rF : Res} {n : Nat} {e : Error} :
     Run (Tgt := Tgt) (n := n) Q m₀ r₀ rF (.leaf (some (.error e))) ↔ e = .stackOverflow := by
   simp only [Run]
 
