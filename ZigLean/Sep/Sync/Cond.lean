@@ -88,8 +88,12 @@ theorem Live.of_upd {L : FLock γ} {G : ThreadId → γ} {t : ThreadId} {g' : γ
 
 /-- A step of thread `t` in the condition's code, as the protocol's rest sees it: no change, an
 op at the word `W` (the state or the epoch: a read, or an RMW of the newest write), the futex
-wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. An op and the
-sleep's compare come with the word for `t` alone (`t` is live, so its access does not race;
+wait's sleep at the epoch, the return of a futex wait, or a futex wake at the epoch. A waiter with a
+timeout joins the queue at the epoch in the turn of its own compare (`queue`: that compare is an `op`
+before it, and a wake left over from an earlier wait stays; that the word holds the waiter's saved
+value is a fact of its place, which the invariant after the step has). It can leave its futex wait by
+itself (`expire`): it goes off the queue at the epoch if it is still there, and takes a wake that it
+has. An op and the sleep's compare come with the word for `t` alone (`t` is live, so its access does not race;
 `Word.Ok.single`), and a step keeps the words for every live set (`MStep.word`). -/
 inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
   | same : MStep W t m m
@@ -108,6 +112,11 @@ inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
       MStep W t m { M with waiters := M.waiters.push (t, C.Ep.key m) }
   | woken : MStep W t m { m with current := t, woken := m.woken.erase t }
   | resume : MStep W t m { m with current := t }
+  | queue : m.waiters.any (·.1 == t) = false →
+      MStep W t m { m with current := t, waiters := m.waiters.push (t, C.Ep.key m) }
+  | expire : (∀ w ∈ m.waiters, w.1 = t → w.2 = C.Ep.key m) →
+      MStep W t m { m with
+        current := t, waiters := m.waiters.filter (·.1 != t), woken := m.woken.erase t }
   | wake {m' : Mem} (c : Nat) (cs : List Nat) :
       ((Thread.futexWake (C.Ep.key m) c cs).run { m with current := t }).run =
         some (.ok ((), m')) → MStep W t m m'
@@ -437,6 +446,8 @@ theorem waiters (hs : C.MStep W t m m') {w : ThreadId × FutexKey} (hw : w ∈ m
     · exact .inl hw
     · exact .inr hw
   | wake c cs h => rw [Proto.modify_ok h] at hw; exact .inl (Array.mem_filter.mp hw).1
+  | queue => exact (Array.mem_push.mp hw)
+  | expire => exact .inl (Array.mem_filter.mp hw).1
   | _ => exact .inl hw
 
 /-- A step of the condition's code keeps another thread's pending wake. -/
@@ -451,6 +462,7 @@ theorem woken_ne (hs : C.MStep W t m m') {u : ThreadId} (hu : u ≠ t)
     subst hr
     exact h
   | woken => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
+  | expire => show (m.woken.erase t).contains u = true; rw [FLock.woken_erase hu]; exact h
   | wake c cs h' =>
     rw [Proto.modify_ok h']
     show (m.woken ++ _).contains u = true
@@ -475,7 +487,20 @@ theorem waiters_at (hs : C.MStep W t m m') {p : FutexKey} (hp : p ≠ C.Ep.key m
       List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
       List.append_nil]
     rfl
+  | queue =>
+    apply Array.toList_inj.mp
+    simp only [Array.toList_filter, Array.toList_push, List.filter_append, List.filter_cons,
+      List.filter_nil, beq_eq_false_iff_ne.mpr (Ne.symm hp), Bool.false_eq_true, ↓reduceIte,
+      List.append_nil]
   | wake c cs h => exact FLock.futexWake_waitersAt (m := { m with current := t }) hone h
+  | expire hq =>
+    show (m.waiters.filter (·.1 != t)).filter (·.2 == p) = m.waiters.filter (·.2 == p)
+    rw [Array.filter_filter, ← Array.toList_inj, Array.toList_filter, Array.toList_filter]
+    refine List.filter_congr fun w hw => ?_
+    rw [Bool.and_eq_left_iff_imp]
+    intro h
+    rw [bne_iff_ne]
+    exact fun ht => hp ((beq_iff_eq.mp h).symm.trans (hq w (Array.mem_toList_iff.mp hw) ht))
   | _ => rfl
 
 /-- A word stays valid for its live set `A`; its writes stay, or the step's op at it adds the
@@ -531,6 +556,8 @@ theorem word_rmw {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m'
     exact ⟨hw'', .inl (hh'.trans hM.2)⟩
   | woken => exact hk rfl rfl rfl rfl rfl
   | resume => exact hk rfl rfl rfl rfl rfl
+  | queue _ => exact hk rfl rfl rfl rfl rfl
+  | expire _ => exact hk rfl rfl rfl rfl rfl
   | wake c cs h => rw [Proto.modify_ok h]; exact hk rfl rfl rfl rfl rfl
 
 theorem word {W' : Word 32 4} {A : ThreadId → Prop} (hs : C.MStep W t m m') (hok : W'.Ok m A)
@@ -1616,15 +1643,15 @@ theorem _root_.Zig.FLock.Fits.retEp (hC : L.Fits (C.prim L) P U ok) {i jr : Nat}
 lock's code: its facts for `IoFutexImpl.waitWord_wp` and `wp_wordOsWaitTo` (`hUa`, `hlive`, `hUs`,
 `hUo`). It returns at `afterWait` (`Inv.ret`); its sleep is `Inv.sleep`, with the window
 (`Fits.win`). A sleeper is not in a deadlock with a signal pending or a thread at `sig`
-(`Fits.liveC`); otherwise the client shows it (`hlive`). -/
-theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
+(`Fits.liveC`); otherwise the client shows it (`hlive`), where the wait needs it (`live`). -/
+theorem waitEpFacts (hC : C.Fits L P U ok) {live : Prop} {i jr : Nat} {e : BitVec 32}
     (hg : C.ph g = .reg i jr false e) (hgo : L.ph g = .out) (hheld : L.held g = rnil)
-    (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
+    (hlive : live → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
       P.inv G₁ m₁ → sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
       P.Live t G₁ m₁) :
     (∀ G rX m, U (upd G t g) rX m → L.WInv (L.pl (upd G t g)) m →
       U (upd G t (L.set g .away rnil)) rX m) ∧
-    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) ∧
+    (live → ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) ∧
     (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (C.Ep.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, C.Ep.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
@@ -1649,7 +1676,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
   have hw : (C.ph g).waits := by rw [hg]; rfl
   have ht : ∀ {G₁ : ThreadId → γ}, G₁ t = L.set g .away rnil → C.ph (G₁ t) = .reg i jr false e :=
     fun hg₁ => by rw [hg₁, hga, hg]
-  refine ⟨fun G rX m hU hwL => ?_, fun G₁ m₁ hg₁ hi₁ => ?_,
+  refine ⟨fun G rX m hU hwL => ?_, fun hlv G₁ m₁ hg₁ hi₁ => ?_,
     fun G₁ rY m₁ M hg₁ hU hwL hY hwk hnq hw₀ hct hrecord hf hh _ hbl hU32 => ?_,
     fun G₁ rY m₁ M hg₁ hU hwL hY hnq hf hM => ?_⟩
   · -- `t` goes away
@@ -1670,7 +1697,7 @@ theorem waitEpFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
   · -- no deadlock
     by_cases hp : 0 < sOf (C.lastS m₁) ∨ ∃ v, (C.ph (G₁ v)).sig
     · exact hF.liveC hi₁ hp
-    · exact hlive G₁ m₁ ⟨i, jr, e, ht hg₁⟩ (by rw [hg₁, L.ph_set]) hi₁
+    · exact hlive hlv G₁ m₁ ⟨i, jr, e, ht hg₁⟩ (by rw [hg₁, L.ph_set]) hi₁
         (Nat.eq_zero_of_not_pos fun h => hp (.inl h))
         (fun v => Bool.eq_false_iff.mpr fun h => hp (.inr ⟨v, h⟩))
   · -- `t` sleeps: the epoch held its value
@@ -1804,26 +1831,130 @@ theorem wp_waitEp {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io 
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((O.waitC io C.Ep.ptr e' : CM Tgt σ Unit).run s) Q G m n := by
   have hF := hC.toFits
-  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
+  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC (live := True) hg hgo (hF.heldOut hgo hi) fun _ => hlive
   subst he
   exact (hO hi).wp_waitC (WP.callC (F.waitWord_wp ⟨⟩ (afterWait i jr _) hF (hF.wRest (.inr rfl))
     (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpOs hC hgo _)
-    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
+    (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha (hl trivial) hs hb
     (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) h))
 
-/-- **The waiter's cancelable futex wait at the epoch** with its value `e` (`std.Io`'s `futexWait`
-without a timeout, `IoFutexImpl.CancelWord`), as `wp_waitEp`: it goes on at `afterWait` with `ok`, or
-with `error.Canceled` when a cancelation request of `t` was pending while it was registered. The
-operation `cw` is `F`'s in every memory of the protocol. -/
-theorem wp_waitCancelEp {F : IoFutexImpl Tgt} (hF' : F.CancelWord)
+/-- **On its way to its futex wait a waiter is within the window**, whatever wake it has: a wake left
+over from an earlier futex wait says nothing of this one. `Fits.win` at the memory where `t` took
+such wakes (`MStep.woken`), which has the same epoch writes. -/
+theorem win_out (hC : C.Fits L P U ok) {G₁ : ThreadId → γ} {rY : Res} {i jr : Nat} {e : BitVec 32}
+    (ht : C.ph (G₁ t) = .reg i jr false e) (ho : L.ph (G₁ t) = .out)
+    (hY : ∀ l, C.Ep.In l → rY.heap l = none) (n : Nat) (m₁ : Mem) (hn : m₁.woken.count t = n)
+    (hU : U G₁ (rsum (C.Ep.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
+    (hnq : C.qd m₁ t = false) : (C.Ep.hist m₁).size ≤ i + 4294967296 := by
+  induction n generalizing m₁ with
+  | zero =>
+    exact hC.win G₁ _ m₁ hU t i jr e ht hnq (Bool.eq_false_iff.mpr fun h =>
+      Array.count_eq_zero.mp hn (Array.contains_iff_mem.mp h))
+  | succ n ih =>
+    have hF := hC.toFits
+    have hI : C.Inv L G₁ { m₁ with current := t, woken := m₁.woken.erase t } := by
+      have := (hF.wInv _ _ _ hU).other (t := t) (g' := G₁ t)
+        (m' := { m₁ with current := t, woken := m₁.woken.erase t }) rfl (fun _ => rfl) (fun _ h => h)
+        (fun h => h) rfl rfl rfl rfl rfl (fun w hw _ => .inl hw)
+        (fun u _ hu h => by
+          have hut : u ≠ t := fun h' => by rw [hu h'] at ho; cases ho
+          show (m₁.woken.erase t).contains u = true
+          rw [FLock.woken_erase hut]; exact h)
+        (Nat.le_refl _) (fun _ => VClock.le_refl _)
+      rwa [upd_same] at this
+    have hU' := hF.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := C.ph (G₁ t))
+      (q := L.ph (G₁ t)) (h := L.held (G₁ t)) (.inr rfl)
+      ⟨.inl (CPh.Next.refl _), .inl ⟨rfl, rfl⟩, .woken, .inl rfl, SigStep.refl _ _ _,
+        fun h => by rw [ht] at h; cases h⟩ hU hwL hY (by
+        rw [C.set_self, L.set_self, upd_same]; exact hI)
+    rw [C.set_self, L.set_self, upd_same] at hU'
+    exact ih { m₁ with current := t, woken := m₁.woken.erase t }
+      (by show (m₁.woken.erase t).count t = n; rw [Array.count_erase_self]; omega) hU'
+      (hwL.requeue hwL.fq hwL.wit) hnq
+
+/-- **The waiter's futex wait at the epoch that can end by itself**: the two further facts of
+`IoFutexImpl.CancelWaitAt`. Its sleep in the turn of its own compare is `Inv.sleepTo`, from `out`,
+where a leftover wake is no claim. Its end is `Inv.expire`: it takes the claim of a wake that it takes
+with it, so no other waiter loses one. -/
+theorem waitEpTimedFacts (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
+    (hg : C.ph g = .reg i jr false e) (hgo : L.ph g = .out) (hheld : L.held g = rnil) :
+    (∀ G₁ rY m₁, G₁ t = g → m₁.current = t → U G₁ (rsum (C.Ep.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, C.Ep.In l → rY.heap l = none) →
+      m₁.waiters.any (·.1 == t) = false → C.Ep.Ok m₁ (fun u => C.Live L (G₁ u)) →
+      C.Ep.Holds m₁ e →
+      U (upd G₁ t (L.set g .away rnil)) (rsum (C.Ep.cellsR m₁) rY)
+        { m₁ with waiters := m₁.waiters.push (t, C.Ep.key m₁) }) ∧
+    (∀ G₁ rY m₁, G₁ t = L.set g .away rnil → U G₁ (rsum (C.Ep.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, C.Ep.In l → rY.heap l = none) →
+      U (upd G₁ t (C.set g (afterWait i jr e))) (rsum (C.Ep.cellsR m₁) rY)
+        { m₁ with
+          current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t }) := by
+  have hF := hC.toFits
+  have hga : C.ph (L.set g .away rnil) = C.ph g := hF.ph_l _ _ _
+  refine ⟨fun G₁ rY m₁ hg₁ hc₁ hU hwL hY hnq hw hv => ?_, fun G₁ rY m₁ hg₁ hU hwL hY => ?_⟩
+  · have hI := hF.wInv _ _ _ hU
+    have ht : C.ph (G₁ t) = .reg i jr false e := by rw [hg₁, hg]
+    have ho : L.ph (G₁ t) = .out := by rw [hg₁, hgo]
+    have hqd : C.qd m₁ t = false := qd_false hnq
+    have hI' : C.Inv L (upd G₁ t (L.set g .away rnil)) m₁ :=
+      hI.other (by rw [hga, hg₁]) (fun h => by rw [ht] at h; simp [CPh.busy, CPh.crit, CPh.sig] at h)
+        (fun _ h => by rw [ho] at h; cases h)
+        (fun h => by rw [hg₁] at h; exact (hF.role_l true g .away rnil).mpr h)
+        rfl rfl rfl rfl rfl (fun w hw _ => .inl hw) (fun _ _ _ h => h) (Nat.le_refl _)
+        (fun _ => VClock.le_refl _)
+    have hS := hI.sleepTo hI' ht (by rw [hga, hg]) (hw.holds_last.mp hv) (by rw [ho]; rfl) hqd
+      (L.ph_set _ _ _) (win_out hC ht ho hY _ m₁ rfl hU hwL hqd)
+    have hcur : ({ m₁ with current := t, waiters := m₁.waiters.push (t, C.Ep.key m₁) } : Mem) =
+        { m₁ with waiters := m₁.waiters.push (t, C.Ep.key m₁) } := by rw [← hc₁]
+    have := hF.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := C.ph g) (q := .away) (h := rnil)
+      (.inr rfl) ⟨.inl (by rw [hg₁]; exact CPh.Next.refl _),
+        .inr ⟨.inl ho, .inr ⟨rfl, by rw [hg]; rfl⟩, rfl⟩, .queue hnq, .inl rfl,
+        by rw [hg₁]; exact SigStep.refl _ _ _, fun h => by rw [ht] at h; cases h⟩ hU hwL hY (by
+        rw [hg₁, C.set_self, hcur]; exact hS)
+    rw [hg₁, C.set_self, hcur] at this
+    exact this
+  · have hI := hF.wInv _ _ _ hU
+    have ht : C.ph (G₁ t) = .reg i jr false e := by rw [hg₁, hga, hg]
+    have ha : L.ph (G₁ t) = .away := by rw [hg₁, L.ph_set]
+    have hgq : L.set (C.set (G₁ t) (afterWait i jr e)) .out rnil = C.set g (afterWait i jr e) := by
+      rw [hg₁, hF.set_l, L.set_set]
+      have := L.set_self (C.set g (afterWait i jr e))
+      rwa [hF.lph, hF.lheld, hgo, hheld] at this
+    -- `t` is queued only at the epoch: at the mutex a queued thread is at `wait`
+    have hkey : ∀ w ∈ m₁.waiters, w.1 = t → w.2 = C.Ep.key m₁ := fun w hw hwt =>
+      (hI.qw w hw (by rw [hwt, ht]; rfl)).resolve_right fun hk => by
+        have hp : L.ph (G₁ w.1) = .wait := by
+          rcases hwL.fq w hw with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
+          · exact h
+          · exact absurd hk h
+          · exact absurd hk h
+        rw [hwt, ha] at hp; cases hp
+    have := hF.wStep (G := G₁) (rY := rY) (m := m₁) (t := t) (p := afterWait i jr e) (q := .out)
+      (h := rnil) (.inr rfl)
+      ⟨.inl (by rw [ht]; exact ⟨rfl, Nat.le_refl _⟩),
+        .inr ⟨.inr ⟨ha, by rw [ht]; rfl⟩, .inl rfl, rfl⟩, .expire hkey, .inl rfl,
+        by rw [ht]; trivial, fun h => by rw [ht] at h; cases h⟩ hU hwL hY (by
+        rw [hgq]
+        exact hI.expire ht (C.ph_set _ _) rfl rfl rfl rfl rfl rfl (fun u hu => FLock.woken_erase hu)
+          fun _ => VClock.le_refl _)
+    rw [hgq] at this
+    exact this
+
+/-- **The waiter's cancelable futex wait at the epoch** with its value `e` (`std.Io`'s `futexWait`,
+`IoFutexImpl.CancelWaitAt`), as `wp_waitEp`: it goes on at `afterWait` with `ok`, or with
+`error.Canceled` when a cancelation request of `t` was pending while it was registered. Where the
+wait can end by itself (`expires`: a timeout), `ok` does not say why it ended, and the client owes no
+liveness. The operation `cw` is `w` in every memory of the protocol. -/
+theorem wp_waitCancelEp {F : IoFutexImpl Tgt} {expires : Prop}
+    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hF' : F.CancelWaitAt expires w)
     {cw : ConcM Tgt (Except ErrName Unit)} (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
-    (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = F.waitCancelable ⟨⟩ C.Ep.ptr e n m)
+    (hO : ∀ ⦃G m⦄, P.inv G m → ∀ n, cw n m = w ⟨⟩ C.Ep.ptr e n m)
     (hg : C.ph g = .reg i jr false e)
     (hgo : L.ph g = .out) (hc : m.current = t) (hpre : F.waitPre t (L.part g))
     (hi : P.inv (upd G t g) m)
-    (hlive : ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) → L.ph (G₁ t) = .away →
-      P.inv G₁ m₁ → sOf (C.lastS m₁) = 0 → (∀ v, (C.ph (G₁ v)).sig = false) →
-      P.Live t G₁ m₁)
+    (hlive : ¬ expires → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
+      L.ph (G₁ t) = .away → P.inv G₁ m₁ → sOf (C.lastS m₁) = 0 →
+      (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁)
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t →
       P.inv (upd G₁ t (C.set g (afterWait i jr e))) m' →
@@ -1832,10 +1963,13 @@ theorem wp_waitCancelEp {F : IoFutexImpl Tgt} (hF' : F.CancelWord)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t cw Q G m n := by
   have hF := hC.toFits
-  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
+  have hh := hF.heldOut hgo hi
+  obtain ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo hh hlive
+  obtain ⟨hsl, hend⟩ := waitEpTimedFacts hC hg hgo hh
   have := hF'.wait_wp ⟨⟩ (afterWait i jr e) hF (hF.wRest (.inr rfl))
     (hF.wAp (.inr rfl)) hcost hgo hc hpre hi (waitEpRequest hC hgo _)
     (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg) ha hl hs hb
+    (fun _ => hsl) (fun _ => hend)
     (live_of hg) (live_of ((hF.ph_l _ _ _).trans hg)) (Q := Q) (n := n)
     fun d hd r G₁ m' hc' hi' hr => h d hd r G₁ m' hc' hi' <| hr.imp And.left
       fun ⟨he, g₀, G₀, m₀, hg₀, hi₀, hp⟩ => ⟨he, _, m₀, hi₀, by
@@ -1862,10 +1996,10 @@ theorem wp_osWaitEp (hC : C.Fits L P U ok) {i jr : Nat} {e : BitVec 32}
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWait C.Ep.ptr e false : ConcM Tgt Os.WaitResult) Q G m n :=
   let hF := hC.toFits
-  let ⟨ha, hl, hs, hb⟩ := waitEpFacts hC hg hgo (hF.heldOut hgo hi) hlive
+  let ⟨ha, hl, hs, hb⟩ := waitEpFacts hC (live := True) hg hgo (hF.heldOut hgo hi) fun _ => hlive
   FLock.wp_wordOsWaitTo hF (hF.wRest (.inr rfl)) (hF.wAp (.inr rfl)) (afterWait i jr e) hgo hc hi
     (waitEpOs hC hgo _) (fun G₁ m₁ hg₁ _ hi₁ => hF.retEp hg hgo hg₁ hi₁) (waitEpRead hC hg)
-    ha hl hs hb h (hlv := live_of hg) (hlva := live_of ((hF.ph_l _ _ _).trans hg))
+    ha (hl trivial) hs hb h (hlv := live_of hg) (hlva := live_of ((hF.ph_l _ _ _).trans hg))
 
 /-- **The waiter's acquire reload of the epoch** at `afterWait` (`reg i jr true e`, out of the
 lock's code): it reads a write `i'` its view allows, at or after its saved one (`Inv.ep_floor`),
@@ -2432,5 +2566,66 @@ theorem CondCancelImpl.wait_cancelable_wp (I : CondCancelImpl Tgt ι) {γ : Type
   have he := I.wait_plain_post t (L.part g) r' hplain hr'
   subst r'
   exact ⟨hd, hc', hr, rL, by simpa only [L.setPart_self] using hi'⟩
+
+/-- **A condition with a wait that can time out** (`CondCancelImpl` with one operation more; std's
+`Io.Condition` of 0.17.1). `T` is the type of the timeouts. `Ok to` says that the wait's arithmetic
+with `to` does not overflow, and `Expired to` what the clock's own contract says when the wait
+reports a timeout; both are parameters, so a client's statement names them.
+
+`waitTimeout` is as `waitCancelable` for its caller, with a third outcome. In every outcome the
+mutex is held again and the waiter is out of the condition's code:
+- `ok`: as after `wait`. The caller rechecks its predicate, as after every wait;
+- `error.Canceled`: as for `waitCancelable`;
+- `error.Timeout`: `Expired to`. The waiter took its registration back and owes no signal: one that
+  it may have been woken for went on to another waiter. It may also have absorbed a signal that no
+  other waiter needed, so the caller rechecks its predicate here too: a timeout does not say that
+  nobody signaled.
+
+A caller must not read more into the outcomes: nothing says when, or whether, a timeout comes.
+
+- The wait reads a clock while the caller holds the mutex and while it is registered. The clock's
+  own state (`clock io`) is a piece of the caller's part, next to a rest `rF` with the plain mode;
+  the wait returns that piece, changed. So only the thread that has the clock's state can wait with
+  a timeout, unless that state is empty or shared knowledge.
+- A clock read may stop, and other threads run before the waiter registers. So the caller shows
+  that there is room (`FCond.Inv`: the state's `u16` count) and that its rest allows the entry in
+  every later memory of its invariant in which it stands at its place, not only at the call.
+- The sleep is no deadlock when the timeout can end it, so the client owes the liveness argument
+  only for a timeout that never expires (`¬ Expired to`). -/
+structure CondTimedImpl (Tgt : Type) (ι : Type := Io) {T : Type} (Ok Expired : T → Prop)
+    extends CondCancelImpl Tgt ι where
+  waitTimeout : Ptr → ι → Ptr → T → ConcM Tgt (Except ErrName Unit)
+  /-- What the memory must hold for `waitTimeout` to run with an `Io` value. -/
+  timedEnv : ι → FAssn := fun _ => FAssn.emp
+  timedEnv_persistent : ∀ io, Persistent (timedEnv io) := by intro _; exact Persistent.emp
+  /-- The state of the clock that the wait reads. -/
+  clock : ι → FAssn
+  wait_timeout_wp_resource : ∀ {γ : Type} {L : FLock γ} {C : FCond γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}, C.Fits L P U ok →
+    P.cost = none → ∀ {p q : Ptr}, p = C.S.ptr → q = L.ptr → L.c = c →
+    ∀ (t : ThreadId) (g : γ), C.ph g = .out → L.ph g = .holds → ok g → C.cx g →
+    (C.sx g ∨ ∀ G₁ rX m₁, U G₁ rX m₁ → (C.ph (G₁ t)).isReg = true →
+      FCond.wOf (C.lastS m₁) ≤ 1) →
+    ∀ (io : ι), P.Gives (timedEnv io) → ∀ (to : T), Ok to →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat) (rR rF : Res),
+    clock io rR → rF.Plain → FHeap.Disjoint rR.heap rF.heap → L.part g = rsum rR rF →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap →
+      P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
+      ∀ T, (∀ u, T ≤ u → C.ph (upd G₁ t (L.setPart g (rsum rR' rF)) u) = .out) →
+        C.nreg (upd G₁ t (L.setPart g (rsum rR' rF))) T < 65535) →
+    (∀ G₁ m₁ rR', clock io rR' → FHeap.Disjoint rR'.heap rF.heap →
+      P.inv (upd G₁ t (L.setPart g (rsum rR' rF))) m₁ →
+      ∀ rX, U (upd G₁ t (L.setPart g (rsum rR' rF))) rX m₁ →
+      C.Inv L (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) m₁ →
+      U (upd G₁ t (C.set (L.setPart g (rsum rR' rF)) .en)) rX m₁) →
+    (¬ Expired to → ∀ G₁ m₁, (∃ i jr e, C.ph (G₁ t) = .reg i jr false e) →
+      L.ph (G₁ t) = .away → P.inv G₁ m₁ → FCond.sOf (C.lastS m₁) = 0 →
+      (∀ v, (C.ph (G₁ v)).sig = false) → P.Live t G₁ m₁) →
+    P.inv (upd G t g) m → m.current = t →
+    P.WP t (waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      (r = .ok () ∨ (r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv G₀ m₀ ∧
+        (C.ph (G₀ t)).isReg = true ∧ Pending t m₀) ∨ r = .error "Timeout" ∧ Expired to) ∧
+      ∃ rR' rL, clock io rR' ∧ FHeap.Disjoint rR'.heap rF.heap ∧
+        P.inv (upd G' t (L.set (L.setPart g (rsum rR' rF)) .holds rL)) m') G m d
 
 end Zig

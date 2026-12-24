@@ -198,6 +198,12 @@ theorem Res.Plain.rsum_left {a : Res} (h : a.Plain) (b : Res) : (rsum a b).Plain
   exact ⟨by simp only [Ghost.add_ac, ACell.add_frag]; omega,
     by simp only [Ghost.add_ac, ACell.add_frag]; omega⟩
 
+/-- `Res.Plain.rsum_left` on the right. -/
+theorem Res.Plain.rsum_right {b : Res} (h : b.Plain) (a : Res) : (rsum a b).Plain := by
+  obtain ⟨h1, h2⟩ := h
+  exact ⟨by simp only [Ghost.add_ac, ACell.add_frag]; omega,
+    by simp only [Ghost.add_ac, ACell.add_frag]; omega⟩
+
 theorem partOf_rnil : (fun r => r = rnil) = (emp : FAssn) := by
   funext r; apply propext
   constructor
