@@ -545,7 +545,7 @@ def compiler_rt_compiler_rt_fastMemset (p0 : Option (Zig.Ptr)) (p1 : BitVec 32) 
   let e ← ((do
     let i3 ← pure (p1)
     let i4 ← pure (Zig.trunc 8 i3)
-    let i5 ← pure ((p0).isSome)
+    let i5 ← Zig.callR (Zig.optPtrIsSome p0)
     match ← ((do
       if i5 then (do
         pure .br6)

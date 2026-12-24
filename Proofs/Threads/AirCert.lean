@@ -10433,8 +10433,7 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -10503,8 +10502,7 @@ def source_4 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"c.pthread_t__opaque_1"
-@_root_.Bool.true)
+"c.pthread_t__opaque_1")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -16402,8 +16400,7 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -16472,8 +16469,7 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"c.pthread_t__opaque_1"
-@_root_.Bool.true)
+"c.pthread_t__opaque_1")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -23467,8 +23463,7 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -23537,8 +23532,7 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"c.pthread_t__opaque_1"
-@_root_.Bool.true)
+"c.pthread_t__opaque_1")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -29511,8 +29505,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -29581,8 +29574,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"c.pthread_t__opaque_1"
-@_root_.Bool.true)
+"c.pthread_t__opaque_1")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -37810,8 +37802,7 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -37880,8 +37871,7 @@ def source_10 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"c.pthread_t__opaque_1"
-@_root_.Bool.true)
+"c.pthread_t__opaque_1")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr

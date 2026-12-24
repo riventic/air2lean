@@ -1515,9 +1515,14 @@ where
 def errUnionOperand (f : Func) (env : Env) (v : Val) : Result Value :=
   if isErrorUnion f ((operandTy env v).getD 0) then operand f env v else stuck
 
-/-- `is_non_null` of an optional. -/
-def Value.optIsSome : Value → Result Bool
-  | .optSome _ => pure true
+/-- `is_non_null` of an optional. An optional pointer or slice (`addr`, `ptrOpt`) is null when its
+address is 0, so the test observes the pointer (`Zig.optPtrIsSome`); any other optional has a flag. -/
+def Value.optIsSome (addr : Bool) : Value → Result Bool
+  | .optSome v => match addr, v with
+    | false, _ => pure true
+    | true, .ptr p => Zig.optPtrIsSome (some p)
+    | true, .slice s => Zig.optPtrIsSome (some s.ptr)
+    | true, _ => stuck
   | .optNone => pure false
   | _ => stuck
 
@@ -2031,9 +2036,9 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | none => stuck
   -- Optionals (`?T`, and optionals of plain pointers and slices) and error unions.
   | .isNonNull a => if optTy f ((operandTy env a).getD 0) then do
-      pure (.bool (← (← operand f env a).optIsSome)) else stuck
+      pure (.bool (← (← operand f env a).optIsSome (ptrOpt f ((operandTy env a).getD 0)))) else stuck
   | .isNull a => if optTy f ((operandTy env a).getD 0) then do
-      pure (.bool (!(← (← operand f env a).optIsSome))) else stuck
+      pure (.bool (!(← (← operand f env a).optIsSome (ptrOpt f ((operandTy env a).getD 0))))) else stuck
   | .optPayload a => if optTy f ((operandTy env a).getD 0) then do
       (← operand f env a).optGet else stuck
   | .wrapOptional a => if optTy f i.ty then do pure (.optSome (← operand f env a)) else stuck
@@ -2675,10 +2680,8 @@ def optIsSomeAt (f : Func) (o : TyId) (q : Zig.Ptr) (a : Nat) : MemM Bool :=
       | some e => @Zig.optIsSome Value e q
       | none => StateT.lift stuck
     else if ptrOpt f o then do
-      match ← loadEnc f o q a with
-      | .optNone => pure false
-      | .optSome _ => pure true
-      | _ => StateT.lift stuck
+      let v ← loadEnc f o q a
+      StateT.lift (v.optIsSome true)
     else StateT.lift stuck
 
 /-- `optional_payload_ptr_set`: the flag byte of the optional of type `o` at `q` is set (an
@@ -4800,8 +4803,12 @@ def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Va
 
 /-! Optionals and error unions, by constructor (a symbolic encoded value is rewritten by the
 `_ofOpt`/`_ofExcept` lemmas instead). -/
-theorem Value.optIsSome_some (v : Value) : (Value.optSome v).optIsSome = pure true := rfl
-theorem Value.optIsSome_none : Value.optNone.optIsSome = pure false := rfl
+theorem Value.optIsSome_some (v : Value) : (Value.optSome v).optIsSome false = pure true := rfl
+theorem Value.optIsSome_ptr (p : Zig.Ptr) :
+    (Value.optSome (.ptr p)).optIsSome true = Zig.optPtrIsSome (some p) := rfl
+theorem Value.optIsSome_slice (s : Zig.Slice) :
+    (Value.optSome (.slice s)).optIsSome true = Zig.optPtrIsSome (some s.ptr) := rfl
+theorem Value.optIsSome_none (addr : Bool) : Value.optNone.optIsSome addr = pure false := rfl
 theorem Value.optGet_some (v : Value) : (Value.optSome v).optGet = pure v := rfl
 theorem Value.optGet_none : Value.optNone.optGet = throw .illegal := rfl
 theorem Value.errIsErr_ok (v : Value) : (Value.errOk v).errIsErr = pure false := rfl
@@ -4819,7 +4826,13 @@ theorem ofExcept_error {α : Type} (g : α → Value) (n : Zig.ErrName) :
     Value.ofExcept g (.error n) = .errErr n := rfl
 
 theorem optIsSome_ofOpt {α : Type} (g : α → Value) (o : Option α) :
-    (Value.ofOpt g o).optIsSome = pure o.isSome := by cases o <;> rfl
+    (Value.ofOpt g o).optIsSome false = pure o.isSome := by cases o <;> rfl
+
+theorem optIsSome_ofOptPtr (o : Option Zig.Ptr) :
+    (Value.ofOpt .ptr o).optIsSome true = Zig.optPtrIsSome o := by cases o <;> rfl
+
+theorem optIsSome_ofOptSlice (o : Option Zig.Slice) :
+    (Value.ofOpt .slice o).optIsSome true = Zig.optPtrIsSome (o.map (·.ptr)) := by cases o <;> rfl
 
 theorem optGet_ofOpt {α : Type} (g : α → Value) (o : Option α) :
     (Value.ofOpt g o).optGet = g <$> Zig.optPayload o := by cases o <;> rfl
@@ -4949,10 +4962,10 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Option.map_some Option.map_none Option.bind_some Option.bind_none Option.pure_def
   Option.bind_eq_bind String.reduceBEq String.reduceBNe Nat.reduceBEq Nat.reduceBNe Option.getD_none
   Bool.false_eq_true Bool.true_eq_false natCast_ofNat Int.natCast_zero
-  operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_none Value.optGet_some
+  operand constVal plainOpt optTy ptrOpt isErrorUnion errUnionOperand Value.optIsSome_some Value.optIsSome_ptr Value.optIsSome_slice Value.optIsSome_none Value.optGet_some
   Value.optGet_none Value.errIsErr_ok Value.errIsErr_err Value.errGet_ok Value.errGet_err
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
-  ofExcept_error optIsSome_ofOpt optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr arithFn divFn cmpFn bitFn liftR litBV Exit.again
+  ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr arithFn divFn cmpFn bitFn liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map

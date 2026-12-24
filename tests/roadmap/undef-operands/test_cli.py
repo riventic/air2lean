@@ -157,8 +157,13 @@ def main():
     sink["types"][0] = copy.deepcopy(sink["types"][0])
     sink["types"][0]["fields"] = [dict(name="a", ty=3, offset=0), dict(name="b", ty=3, offset=4)]
     sink["types"].append(dict(k="int", signed=False, bits=32, abi_size=4, abi_align=4))
-    checks += reject(binary, {"undef_operands.localA.json": callee, "undef_operands.sink.json": sink},
-                     "an `undefined` operand")
+    called = {"undef_operands.localA.json": callee, "undef_operands.sink.json": sink}
+    # `sink` leaves its parameter unread, so no value is needed for it; `reader` reads it.
+    assert "sink Zig.undefArg" in accept(binary, called)
+    reader = copy.deepcopy(sink)
+    reader["body"].insert(1, dict(id=2, tag="struct_field_val", ty=3, args=[{"inst": 0}], index=1))
+    checks += 1 + reject(binary, {**called, "undef_operands.sink.json": reader},
+                         "an `undefined` operand, argument 0 that 'undef_operands.sink' may read")
 
     # A `memset` item with an `undefined` part.
     def memset(d):

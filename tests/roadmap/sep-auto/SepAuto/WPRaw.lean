@@ -174,12 +174,37 @@ theorem literal_form {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (G : Thre
       (fun v _ _ _ => v = 3) G m n := by
   fsym [hf]
 
-/-- **The value of a field pointer** (`ptrProject_runFacts`), and the memory as it was. -/
+/-- **The value of a field pointer** (`ptrProject_runFacts`), and the memory as it was: the pointer is
+not `undefined`, as it has a block. -/
 theorem project_value {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
-    (G : ThreadId → γ) (m : Mem) (n : Nat) (p : Ptr) (k : Int) :
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (p : Ptr) (b : BlockId) (hb : p.block = some b) (k : Int) :
     P.WP t (ConcM.liftMem (ptrProject p (·.add k)))
       (fun q _ m' _ => q = p.add k ∧ m' = m) G m n := by
   fsym
+
+/-- … of a pointer given by a definition, whose block the walk computes. -/
+def atBlock : Ptr := ⟨some 2, 0⟩
+
+theorem project_def {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) :
+    P.WP t (ConcM.liftMem (ptrProject atBlock (·.add 8)))
+      (fun q _ m' _ => q = atBlock.add 8 ∧ m' = m) G m n := by
+  fsym
+
+/-- A pointer that may be `undefined`: the memory is as it was, … -/
+theorem project_mem {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (p : Ptr) (k : Int) :
+    P.WP t (ConcM.liftMem (ptrProject p (·.add k))) (fun _ _ m' _ => m' = m) G m n := by
+  fsym
+
+/-- … but its field's address is not known (an `undefined` pointer is its own field pointer). -/
+theorem project_undef {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)
+    (G : ThreadId → γ) (m : Mem) (n : Nat) (p : Ptr) : True := by
+  fail_if_success
+    have : P.WP t (ConcM.liftMem (ptrProject p (·.add 8)))
+        (fun q _ _ _ => q = p.add 8) G m n := by
+      fsym
+  trivial
 
 /-- … and no other one. -/
 theorem project_wrong {Tgt γ : Type} (P : Proto Tgt γ) (hs : P.strict = false) (t : ThreadId)

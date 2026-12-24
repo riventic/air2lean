@@ -105,7 +105,7 @@ def sameOptAndErr (p0 : Zig.ErrName) : Zig.MemM (Bool) := do
     let _i6 ← Zig.callM (storeErr i3 p0)
     match ← ((do
       let i8 ← Zig.callM (payloadPtr i1)
-      let i9 ← pure ((i8).isSome)
+      let i9 ← Zig.callR (Zig.optPtrIsSome i8)
       if i9 then (do
         let i11 ← Zig.optPayload i8
         let i12 ← pure (i11)

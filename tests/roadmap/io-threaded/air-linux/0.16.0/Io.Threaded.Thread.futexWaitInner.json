@@ -1,0 +1,2421 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "Io.Threaded.Thread.futexWaitInner",
+ "module": "std",
+ "src": {
+  "file": "Io/Threaded.zig",
+  "module": "std",
+  "decl_line": 940
+ },
+ "params": [
+  0,
+  1,
+  2,
+  3
+ ],
+ "noalias": [],
+ "ret": 4,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "arg",
+   "ty": 3,
+   "param": 3
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 4,
+   "column": 13
+  },
+  {
+   "id": 6,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 6,
+   "column": 13
+  },
+  {
+   "id": 10,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 16,
+   "column": 43
+  },
+  {
+   "id": 11,
+   "tag": "dbg_inline_block",
+   "ty": 5,
+   "src": {
+    "file": "Target.zig",
+    "module": "std",
+    "decl_line": 1522
+   },
+   "body": [
+    {
+     "id": 12,
+     "tag": "dbg_arg_inline",
+     "ty": 5,
+     "args": [
+      {
+       "ty": 6,
+       "enum": "54"
+      }
+     ],
+     "name": "arch"
+    },
+    {
+     "id": 13,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 16,
+     "tag": "br",
+     "ty": 7,
+     "target": 11,
+     "args": [
+      {
+       "ty": 5,
+       "val": "{}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "dbg_stmt",
+   "ty": 5,
+   "line": 39,
+   "column": 24
+  },
+  {
+   "id": 18,
+   "tag": "block",
+   "ty": 5,
+   "body": [
+    {
+     "id": 19,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 42,
+     "column": 17
+    },
+    {
+     "id": 20,
+     "tag": "alloc",
+     "ty": 8
+    },
+    {
+     "id": 21,
+     "tag": "store_safe",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 20
+      },
+      {
+       "ty": 9,
+       "undef": true
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "tag": "dbg_var_ptr",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 20
+      }
+     ],
+     "name": "ts_buffer"
+    },
+    {
+     "id": 23,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 43,
+     "column": 17
+    },
+    {
+     "id": 24,
+     "tag": "block",
+     "ty": 10,
+     "body": [
+      {
+       "id": 25,
+       "tag": "dbg_stmt",
+       "ty": 5,
+       "line": 43,
+       "column": 50
+      },
+      {
+       "id": 26,
+       "tag": "is_non_null",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 3
+        }
+       ]
+      },
+      {
+       "id": 40,
+       "tag": "cond_br",
+       "ty": 7,
+       "args": [
+        {
+         "inst": 26
+        }
+       ],
+       "then": [
+        {
+         "id": 27,
+         "tag": "optional_payload",
+         "ty": 11,
+         "args": [
+          {
+           "inst": 3
+          }
+         ]
+        },
+        {
+         "id": 28,
+         "tag": "dbg_var_val",
+         "ty": 5,
+         "args": [
+          {
+           "inst": 27
+          }
+         ],
+         "name": "ns"
+        },
+        {
+         "id": 30,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 44,
+         "column": 49
+        },
+        {
+         "id": 31,
+         "tag": "intcast",
+         "ty": 12,
+         "args": [
+          {
+           "inst": 27
+          }
+         ]
+        },
+        {
+         "id": 32,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 44,
+         "column": 49
+        },
+        {
+         "id": 33,
+         "tag": "call",
+         "ty": 9,
+         "callee": {
+          "ty": 13,
+          "func": "Io.Threaded.timestampToPosix",
+          "module": "std",
+          "noreturn": false
+         },
+         "args": [
+          {
+           "inst": 31
+          }
+         ]
+        },
+        {
+         "id": 34,
+         "tag": "store_safe",
+         "ty": 5,
+         "args": [
+          {
+           "inst": 20
+          },
+          {
+           "inst": 33
+          }
+         ]
+        },
+        {
+         "id": 35,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 45,
+         "column": 21
+        },
+        {
+         "id": 36,
+         "tag": "bitcast",
+         "ty": 10,
+         "args": [
+          {
+           "inst": 20
+          }
+         ]
+        },
+        {
+         "id": 38,
+         "tag": "br",
+         "ty": 7,
+         "target": 24,
+         "args": [
+          {
+           "inst": 36
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "id": 39,
+         "tag": "br",
+         "ty": 7,
+         "target": 24,
+         "args": [
+          {
+           "ty": 10,
+           "null": true
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "tag": "dbg_var_val",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 24
+      }
+     ],
+     "name": "ts"
+    },
+    {
+     "id": 42,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 47,
+     "column": 17
+    },
+    {
+     "id": 43,
+     "tag": "alloc",
+     "ty": 14
+    },
+    {
+     "id": 44,
+     "tag": "block",
+     "ty": 5,
+     "body": [
+      {
+       "id": 45,
+       "tag": "dbg_stmt",
+       "ty": 5,
+       "line": 47,
+       "column": 46
+      },
+      {
+       "id": 58,
+       "tag": "cond_br",
+       "ty": 7,
+       "args": [
+        {
+         "inst": 2
+        }
+       ],
+       "then": [
+        {
+         "id": 46,
+         "tag": "struct_field_ptr_index_0",
+         "ty": 15,
+         "args": [
+          {
+           "inst": 43
+          }
+         ]
+        },
+        {
+         "id": 47,
+         "tag": "store_safe",
+         "ty": 5,
+         "args": [
+          {
+           "inst": 46
+          },
+          {
+           "ty": 16,
+           "null": true
+          }
+         ]
+        },
+        {
+         "id": 48,
+         "tag": "br",
+         "ty": 7,
+         "target": 44,
+         "args": [
+          {
+           "ty": 5,
+           "val": "{}"
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "id": 49,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 47,
+         "column": 95
+        },
+        {
+         "id": 50,
+         "tag": "call",
+         "ty": 17,
+         "callee": {
+          "ty": 18,
+          "func": "Io.Threaded.Syscall.start",
+          "module": "std",
+          "noreturn": false
+         },
+         "args": []
+        },
+        {
+         "id": 55,
+         "tag": "try",
+         "ty": 19,
+         "args": [
+          {
+           "inst": 50
+          }
+         ],
+         "body": [
+          {
+           "id": 51,
+           "tag": "unwrap_errunion_err",
+           "ty": 20,
+           "args": [
+            {
+             "inst": 50
+            }
+           ]
+          },
+          {
+           "id": 52,
+           "tag": "dbg_stmt",
+           "ty": 5,
+           "line": 47,
+           "column": 85
+          },
+          {
+           "id": 53,
+           "tag": "wrap_errunion_err",
+           "ty": 4,
+           "args": [
+            {
+             "inst": 51
+            }
+           ]
+          },
+          {
+           "id": 54,
+           "tag": "ret_safe",
+           "ty": 7,
+           "args": [
+            {
+             "inst": 53
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "id": 56,
+         "tag": "store_safe",
+         "ty": 5,
+         "args": [
+          {
+           "inst": 43
+          },
+          {
+           "inst": 55
+          }
+         ]
+        },
+        {
+         "id": 57,
+         "tag": "br",
+         "ty": 7,
+         "target": 44,
+         "args": [
+          {
+           "ty": 5,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 59,
+     "tag": "bitcast",
+     "ty": 21,
+     "args": [
+      {
+       "inst": 43
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "tag": "dbg_var_ptr",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 59
+      }
+     ],
+     "name": "syscall"
+    },
+    {
+     "id": 61,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 48,
+     "column": 44
+    },
+    {
+     "id": 62,
+     "tag": "bitcast",
+     "ty": 22,
+     "args": [
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 63,
+     "tag": "bitcast",
+     "ty": 23,
+     "args": [
+      {
+       "inst": 24
+      }
+     ]
+    },
+    {
+     "id": 64,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 48,
+     "column": 44
+    },
+    {
+     "id": 65,
+     "tag": "call",
+     "ty": 24,
+     "callee": {
+      "ty": 25,
+      "func": "os.linux.futex_4arg",
+      "module": "std",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 62
+      },
+      {
+       "ty": 26,
+       "val": "128"
+      },
+      {
+       "inst": 1
+      },
+      {
+       "inst": 63
+      }
+     ]
+    },
+    {
+     "id": 66,
+     "tag": "dbg_var_val",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 65
+      }
+     ],
+     "name": "rc"
+    },
+    {
+     "id": 67,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 49,
+     "column": 31
+    },
+    {
+     "id": 68,
+     "tag": "load",
+     "ty": 19,
+     "args": [
+      {
+       "inst": 59
+      }
+     ]
+    },
+    {
+     "id": 69,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 49,
+     "column": 31
+    },
+    {
+     "id": 70,
+     "tag": "call",
+     "ty": 5,
+     "callee": {
+      "ty": 27,
+      "func": "Io.Threaded.Syscall.finish",
+      "module": "std",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 68
+      }
+     ]
+    },
+    {
+     "id": 71,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 50,
+     "column": 36
+    },
+    {
+     "id": 72,
+     "tag": "call",
+     "ty": 28,
+     "callee": {
+      "ty": 29,
+      "func": "os.linux.errno",
+      "module": "std",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 65
+      }
+     ]
+    },
+    {
+     "id": 73,
+     "tag": "dbg_stmt",
+     "ty": 5,
+     "line": 50,
+     "column": 25
+    },
+    {
+     "id": 74,
+     "tag": "block",
+     "ty": 5,
+     "body": [
+      {
+       "id": 86,
+       "tag": "switch_br",
+       "ty": 7,
+       "args": [
+        {
+         "inst": 72
+        }
+       ],
+       "cases": [
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "0"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 75,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "4"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 76,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "11"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 77,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "22"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 78,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "110"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 79,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "items": [
+          {
+           "ty": 28,
+           "enum": "14"
+          }
+         ],
+         "ranges": [],
+         "body": [
+          {
+           "id": 80,
+           "tag": "dbg_stmt",
+           "ty": 5,
+           "line": 56,
+           "column": 55
+          },
+          {
+           "id": 81,
+           "tag": "call",
+           "ty": 5,
+           "callee": {
+            "ty": 30,
+            "func": "Io.Threaded.recoverableOsBugDetected",
+            "module": "std",
+            "noreturn": false
+           },
+           "args": []
+          },
+          {
+           "id": 82,
+           "tag": "br",
+           "ty": 7,
+           "target": 74,
+           "args": [
+            {
+             "ty": 5,
+             "val": "{}"
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "else": [
+        {
+         "id": 83,
+         "tag": "dbg_stmt",
+         "ty": 5,
+         "line": 57,
+         "column": 53
+        },
+        {
+         "id": 84,
+         "tag": "call",
+         "ty": 5,
+         "callee": {
+          "ty": 30,
+          "func": "Io.Threaded.recoverableOsBugDetected",
+          "module": "std",
+          "noreturn": false
+         },
+         "args": []
+        },
+        {
+         "id": 85,
+         "tag": "br",
+         "ty": 7,
+         "target": 74,
+         "args": [
+          {
+           "ty": 5,
+           "val": "{}"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 87,
+     "tag": "br",
+     "ty": 7,
+     "target": 18,
+     "args": [
+      {
+       "ty": 5,
+       "val": "{}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 90,
+   "tag": "ret_safe",
+   "ty": 7,
+   "args": [
+    {
+     "ty": 4,
+     "payload": {
+      "ty": 5,
+      "val": "{}"
+     }
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 1,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "optional",
+   "child": 11,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 20,
+   "payload": 5,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Target.Cpu.Arch",
+   "module": "std",
+   "tag": 31,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "aarch64",
+     "value": "0"
+    },
+    {
+     "name": "aarch64_be",
+     "value": "1"
+    },
+    {
+     "name": "alpha",
+     "value": "2"
+    },
+    {
+     "name": "amdgcn",
+     "value": "3"
+    },
+    {
+     "name": "arc",
+     "value": "4"
+    },
+    {
+     "name": "arceb",
+     "value": "5"
+    },
+    {
+     "name": "arm",
+     "value": "6"
+    },
+    {
+     "name": "armeb",
+     "value": "7"
+    },
+    {
+     "name": "avr",
+     "value": "8"
+    },
+    {
+     "name": "bpfeb",
+     "value": "9"
+    },
+    {
+     "name": "bpfel",
+     "value": "10"
+    },
+    {
+     "name": "csky",
+     "value": "11"
+    },
+    {
+     "name": "hexagon",
+     "value": "12"
+    },
+    {
+     "name": "hppa",
+     "value": "13"
+    },
+    {
+     "name": "hppa64",
+     "value": "14"
+    },
+    {
+     "name": "kalimba",
+     "value": "15"
+    },
+    {
+     "name": "kvx",
+     "value": "16"
+    },
+    {
+     "name": "lanai",
+     "value": "17"
+    },
+    {
+     "name": "loongarch32",
+     "value": "18"
+    },
+    {
+     "name": "loongarch64",
+     "value": "19"
+    },
+    {
+     "name": "m68k",
+     "value": "20"
+    },
+    {
+     "name": "microblaze",
+     "value": "21"
+    },
+    {
+     "name": "microblazeel",
+     "value": "22"
+    },
+    {
+     "name": "mips",
+     "value": "23"
+    },
+    {
+     "name": "mipsel",
+     "value": "24"
+    },
+    {
+     "name": "mips64",
+     "value": "25"
+    },
+    {
+     "name": "mips64el",
+     "value": "26"
+    },
+    {
+     "name": "msp430",
+     "value": "27"
+    },
+    {
+     "name": "nvptx",
+     "value": "28"
+    },
+    {
+     "name": "nvptx64",
+     "value": "29"
+    },
+    {
+     "name": "or1k",
+     "value": "30"
+    },
+    {
+     "name": "powerpc",
+     "value": "31"
+    },
+    {
+     "name": "powerpcle",
+     "value": "32"
+    },
+    {
+     "name": "powerpc64",
+     "value": "33"
+    },
+    {
+     "name": "powerpc64le",
+     "value": "34"
+    },
+    {
+     "name": "propeller",
+     "value": "35"
+    },
+    {
+     "name": "riscv32",
+     "value": "36"
+    },
+    {
+     "name": "riscv32be",
+     "value": "37"
+    },
+    {
+     "name": "riscv64",
+     "value": "38"
+    },
+    {
+     "name": "riscv64be",
+     "value": "39"
+    },
+    {
+     "name": "s390x",
+     "value": "40"
+    },
+    {
+     "name": "sh",
+     "value": "41"
+    },
+    {
+     "name": "sheb",
+     "value": "42"
+    },
+    {
+     "name": "sparc",
+     "value": "43"
+    },
+    {
+     "name": "sparc64",
+     "value": "44"
+    },
+    {
+     "name": "spirv32",
+     "value": "45"
+    },
+    {
+     "name": "spirv64",
+     "value": "46"
+    },
+    {
+     "name": "thumb",
+     "value": "47"
+    },
+    {
+     "name": "thumbeb",
+     "value": "48"
+    },
+    {
+     "name": "ve",
+     "value": "49"
+    },
+    {
+     "name": "wasm32",
+     "value": "50"
+    },
+    {
+     "name": "wasm64",
+     "value": "51"
+    },
+    {
+     "name": "x86_16",
+     "value": "52"
+    },
+    {
+     "name": "x86",
+     "value": "53"
+    },
+    {
+     "name": "x86_64",
+     "value": "54"
+    },
+    {
+     "name": "xcore",
+     "value": "55"
+    },
+    {
+     "name": "xtensa",
+     "value": "56"
+    },
+    {
+     "name": "xtensaeb",
+     "value": "57"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 9,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.timespec__struct_12637",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "sec",
+     "ty": 32,
+     "offset": 0
+    },
+    {
+     "name": "nsec",
+     "ty": 32,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 8,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 96,
+   "abi_size": 16,
+   "abi_align": 16
+  },
+  {
+   "k": "other",
+   "name": "fn (i96) os.linux.timespec__struct_12637"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 19,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 16,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 33,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 20,
+   "payload": 19,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn () error{Canceled}!Io.Threaded.Syscall"
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Syscall",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "thread",
+     "ty": 16,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "Canceled"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 19,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 34,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 35,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_12637) usize"
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.FUTEX_OP",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cmd",
+     "ty": 36
+    },
+    {
+     "name": "private",
+     "ty": 2
+    },
+    {
+     "name": "realtime",
+     "ty": 2
+    },
+    {
+     "name": "_reserved",
+     "ty": 37
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (Io.Threaded.Syscall) void"
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.E__enum_4986",
+   "module": "std",
+   "tag": 38,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "SUCCESS",
+     "value": "0"
+    },
+    {
+     "name": "PERM",
+     "value": "1"
+    },
+    {
+     "name": "NOENT",
+     "value": "2"
+    },
+    {
+     "name": "SRCH",
+     "value": "3"
+    },
+    {
+     "name": "INTR",
+     "value": "4"
+    },
+    {
+     "name": "IO",
+     "value": "5"
+    },
+    {
+     "name": "NXIO",
+     "value": "6"
+    },
+    {
+     "name": "2BIG",
+     "value": "7"
+    },
+    {
+     "name": "NOEXEC",
+     "value": "8"
+    },
+    {
+     "name": "BADF",
+     "value": "9"
+    },
+    {
+     "name": "CHILD",
+     "value": "10"
+    },
+    {
+     "name": "AGAIN",
+     "value": "11"
+    },
+    {
+     "name": "NOMEM",
+     "value": "12"
+    },
+    {
+     "name": "ACCES",
+     "value": "13"
+    },
+    {
+     "name": "FAULT",
+     "value": "14"
+    },
+    {
+     "name": "NOTBLK",
+     "value": "15"
+    },
+    {
+     "name": "BUSY",
+     "value": "16"
+    },
+    {
+     "name": "EXIST",
+     "value": "17"
+    },
+    {
+     "name": "XDEV",
+     "value": "18"
+    },
+    {
+     "name": "NODEV",
+     "value": "19"
+    },
+    {
+     "name": "NOTDIR",
+     "value": "20"
+    },
+    {
+     "name": "ISDIR",
+     "value": "21"
+    },
+    {
+     "name": "INVAL",
+     "value": "22"
+    },
+    {
+     "name": "NFILE",
+     "value": "23"
+    },
+    {
+     "name": "MFILE",
+     "value": "24"
+    },
+    {
+     "name": "NOTTY",
+     "value": "25"
+    },
+    {
+     "name": "TXTBSY",
+     "value": "26"
+    },
+    {
+     "name": "FBIG",
+     "value": "27"
+    },
+    {
+     "name": "NOSPC",
+     "value": "28"
+    },
+    {
+     "name": "SPIPE",
+     "value": "29"
+    },
+    {
+     "name": "ROFS",
+     "value": "30"
+    },
+    {
+     "name": "MLINK",
+     "value": "31"
+    },
+    {
+     "name": "PIPE",
+     "value": "32"
+    },
+    {
+     "name": "DOM",
+     "value": "33"
+    },
+    {
+     "name": "RANGE",
+     "value": "34"
+    },
+    {
+     "name": "DEADLK",
+     "value": "35"
+    },
+    {
+     "name": "NAMETOOLONG",
+     "value": "36"
+    },
+    {
+     "name": "NOLCK",
+     "value": "37"
+    },
+    {
+     "name": "NOSYS",
+     "value": "38"
+    },
+    {
+     "name": "NOTEMPTY",
+     "value": "39"
+    },
+    {
+     "name": "LOOP",
+     "value": "40"
+    },
+    {
+     "name": "NOMSG",
+     "value": "42"
+    },
+    {
+     "name": "IDRM",
+     "value": "43"
+    },
+    {
+     "name": "CHRNG",
+     "value": "44"
+    },
+    {
+     "name": "L2NSYNC",
+     "value": "45"
+    },
+    {
+     "name": "L3HLT",
+     "value": "46"
+    },
+    {
+     "name": "L3RST",
+     "value": "47"
+    },
+    {
+     "name": "LNRNG",
+     "value": "48"
+    },
+    {
+     "name": "UNATCH",
+     "value": "49"
+    },
+    {
+     "name": "NOCSI",
+     "value": "50"
+    },
+    {
+     "name": "L2HLT",
+     "value": "51"
+    },
+    {
+     "name": "BADE",
+     "value": "52"
+    },
+    {
+     "name": "BADR",
+     "value": "53"
+    },
+    {
+     "name": "XFULL",
+     "value": "54"
+    },
+    {
+     "name": "NOANO",
+     "value": "55"
+    },
+    {
+     "name": "BADRQC",
+     "value": "56"
+    },
+    {
+     "name": "BADSLT",
+     "value": "57"
+    },
+    {
+     "name": "BFONT",
+     "value": "59"
+    },
+    {
+     "name": "NOSTR",
+     "value": "60"
+    },
+    {
+     "name": "NODATA",
+     "value": "61"
+    },
+    {
+     "name": "TIME",
+     "value": "62"
+    },
+    {
+     "name": "NOSR",
+     "value": "63"
+    },
+    {
+     "name": "NONET",
+     "value": "64"
+    },
+    {
+     "name": "NOPKG",
+     "value": "65"
+    },
+    {
+     "name": "REMOTE",
+     "value": "66"
+    },
+    {
+     "name": "NOLINK",
+     "value": "67"
+    },
+    {
+     "name": "ADV",
+     "value": "68"
+    },
+    {
+     "name": "SRMNT",
+     "value": "69"
+    },
+    {
+     "name": "COMM",
+     "value": "70"
+    },
+    {
+     "name": "PROTO",
+     "value": "71"
+    },
+    {
+     "name": "MULTIHOP",
+     "value": "72"
+    },
+    {
+     "name": "DOTDOT",
+     "value": "73"
+    },
+    {
+     "name": "BADMSG",
+     "value": "74"
+    },
+    {
+     "name": "OVERFLOW",
+     "value": "75"
+    },
+    {
+     "name": "NOTUNIQ",
+     "value": "76"
+    },
+    {
+     "name": "BADFD",
+     "value": "77"
+    },
+    {
+     "name": "REMCHG",
+     "value": "78"
+    },
+    {
+     "name": "LIBACC",
+     "value": "79"
+    },
+    {
+     "name": "LIBBAD",
+     "value": "80"
+    },
+    {
+     "name": "LIBSCN",
+     "value": "81"
+    },
+    {
+     "name": "LIBMAX",
+     "value": "82"
+    },
+    {
+     "name": "LIBEXEC",
+     "value": "83"
+    },
+    {
+     "name": "ILSEQ",
+     "value": "84"
+    },
+    {
+     "name": "RESTART",
+     "value": "85"
+    },
+    {
+     "name": "STRPIPE",
+     "value": "86"
+    },
+    {
+     "name": "USERS",
+     "value": "87"
+    },
+    {
+     "name": "NOTSOCK",
+     "value": "88"
+    },
+    {
+     "name": "DESTADDRREQ",
+     "value": "89"
+    },
+    {
+     "name": "MSGSIZE",
+     "value": "90"
+    },
+    {
+     "name": "PROTOTYPE",
+     "value": "91"
+    },
+    {
+     "name": "NOPROTOOPT",
+     "value": "92"
+    },
+    {
+     "name": "PROTONOSUPPORT",
+     "value": "93"
+    },
+    {
+     "name": "SOCKTNOSUPPORT",
+     "value": "94"
+    },
+    {
+     "name": "OPNOTSUPP",
+     "value": "95"
+    },
+    {
+     "name": "PFNOSUPPORT",
+     "value": "96"
+    },
+    {
+     "name": "AFNOSUPPORT",
+     "value": "97"
+    },
+    {
+     "name": "ADDRINUSE",
+     "value": "98"
+    },
+    {
+     "name": "ADDRNOTAVAIL",
+     "value": "99"
+    },
+    {
+     "name": "NETDOWN",
+     "value": "100"
+    },
+    {
+     "name": "NETUNREACH",
+     "value": "101"
+    },
+    {
+     "name": "NETRESET",
+     "value": "102"
+    },
+    {
+     "name": "CONNABORTED",
+     "value": "103"
+    },
+    {
+     "name": "CONNRESET",
+     "value": "104"
+    },
+    {
+     "name": "NOBUFS",
+     "value": "105"
+    },
+    {
+     "name": "ISCONN",
+     "value": "106"
+    },
+    {
+     "name": "NOTCONN",
+     "value": "107"
+    },
+    {
+     "name": "SHUTDOWN",
+     "value": "108"
+    },
+    {
+     "name": "TOOMANYREFS",
+     "value": "109"
+    },
+    {
+     "name": "TIMEDOUT",
+     "value": "110"
+    },
+    {
+     "name": "CONNREFUSED",
+     "value": "111"
+    },
+    {
+     "name": "HOSTDOWN",
+     "value": "112"
+    },
+    {
+     "name": "HOSTUNREACH",
+     "value": "113"
+    },
+    {
+     "name": "ALREADY",
+     "value": "114"
+    },
+    {
+     "name": "INPROGRESS",
+     "value": "115"
+    },
+    {
+     "name": "STALE",
+     "value": "116"
+    },
+    {
+     "name": "UCLEAN",
+     "value": "117"
+    },
+    {
+     "name": "NOTNAM",
+     "value": "118"
+    },
+    {
+     "name": "NAVAIL",
+     "value": "119"
+    },
+    {
+     "name": "ISNAM",
+     "value": "120"
+    },
+    {
+     "name": "REMOTEIO",
+     "value": "121"
+    },
+    {
+     "name": "DQUOT",
+     "value": "122"
+    },
+    {
+     "name": "NOMEDIUM",
+     "value": "123"
+    },
+    {
+     "name": "MEDIUMTYPE",
+     "value": "124"
+    },
+    {
+     "name": "CANCELED",
+     "value": "125"
+    },
+    {
+     "name": "NOKEY",
+     "value": "126"
+    },
+    {
+     "name": "KEYEXPIRED",
+     "value": "127"
+    },
+    {
+     "name": "KEYREVOKED",
+     "value": "128"
+    },
+    {
+     "name": "KEYREJECTED",
+     "value": "129"
+    },
+    {
+     "name": "OWNERDEAD",
+     "value": "130"
+    },
+    {
+     "name": "NOTRECOVERABLE",
+     "value": "131"
+    },
+    {
+     "name": "RFKILL",
+     "value": "132"
+    },
+    {
+     "name": "HWPOISON",
+     "value": "133"
+    },
+    {
+     "name": "NSRNODATA",
+     "value": "160"
+    },
+    {
+     "name": "NSRFORMERR",
+     "value": "161"
+    },
+    {
+     "name": "NSRSERVFAIL",
+     "value": "162"
+    },
+    {
+     "name": "NSRNOTFOUND",
+     "value": "163"
+    },
+    {
+     "name": "NSRNOTIMP",
+     "value": "164"
+    },
+    {
+     "name": "NSRREFUSED",
+     "value": "165"
+    },
+    {
+     "name": "NSRBADQUERY",
+     "value": "166"
+    },
+    {
+     "name": "NSRBADNAME",
+     "value": "167"
+    },
+    {
+     "name": "NSRBADFAMILY",
+     "value": "168"
+    },
+    {
+     "name": "NSRBADRESP",
+     "value": "169"
+    },
+    {
+     "name": "NSRCONNREFUSED",
+     "value": "170"
+    },
+    {
+     "name": "NSRTIMEOUT",
+     "value": "171"
+    },
+    {
+     "name": "NSROF",
+     "value": "172"
+    },
+    {
+     "name": "NSRFILE",
+     "value": "173"
+    },
+    {
+     "name": "NSRNOMEM",
+     "value": "174"
+    },
+    {
+     "name": "NSRDESTRUCTION",
+     "value": "175"
+    },
+    {
+     "name": "NSRQUERYDOMAINTOOLONG",
+     "value": "176"
+    },
+    {
+     "name": "NSRCNAMELOOP",
+     "value": "177"
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "other",
+   "name": "fn (usize) os.linux.E__enum_4986"
+  },
+  {
+   "k": "other",
+   "name": "fn () void"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 6,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 39,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 9,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "os.linux.FUTEX_COMMAND",
+   "module": "std",
+   "tag": 40,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "WAIT",
+     "value": "0"
+    },
+    {
+     "name": "WAKE",
+     "value": "1"
+    },
+    {
+     "name": "FD",
+     "value": "2"
+    },
+    {
+     "name": "REQUEUE",
+     "value": "3"
+    },
+    {
+     "name": "CMP_REQUEUE",
+     "value": "4"
+    },
+    {
+     "name": "WAKE_OP",
+     "value": "5"
+    },
+    {
+     "name": "LOCK_PI",
+     "value": "6"
+    },
+    {
+     "name": "UNLOCK_PI",
+     "value": "7"
+    },
+    {
+     "name": "TRYLOCK_PI",
+     "value": "8"
+    },
+    {
+     "name": "WAIT_BITSET",
+     "value": "9"
+    },
+    {
+     "name": "WAKE_BITSET",
+     "value": "10"
+    },
+    {
+     "name": "WAIT_REQUEUE_PI",
+     "value": "11"
+    },
+    {
+     "name": "CMP_REQUEUE_PI",
+     "value": "12"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 23,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "next",
+     "ty": 16,
+     "offset": 0
+    },
+    {
+     "name": "id",
+     "ty": 1,
+     "offset": 536
+    },
+    {
+     "name": "handle",
+     "ty": 5,
+     "offset": 540
+    },
+    {
+     "name": "status",
+     "ty": 41,
+     "offset": 8
+    },
+    {
+     "name": "cancel_protection",
+     "ty": 42,
+     "offset": 540
+    },
+    {
+     "name": "futex_waiter",
+     "ty": 43,
+     "offset": 541
+    },
+    {
+     "name": "unpark_flag",
+     "ty": 5,
+     "offset": 541
+    },
+    {
+     "name": "csprng",
+     "ty": 44,
+     "offset": 16
+    }
+   ],
+   "abi_size": 544,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 7,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Io.Threaded.Thread.Status)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 45,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.CancelProtection",
+   "module": "std",
+   "tag": 46,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unblocked",
+     "value": "0"
+    },
+    {
+     "name": "blocked",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "optional",
+   "child": 7,
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Csprng",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "rng",
+     "ty": 47,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread.Status",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cancelation",
+     "ty": 48
+    },
+    {
+     "name": "awaitable",
+     "ty": 49
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Random.ChaCha",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 50,
+     "offset": 8
+    },
+    {
+     "name": "offset",
+     "ty": 24,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.Thread.Status__enum_3219",
+   "module": "std",
+   "tag": 51,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "none",
+     "value": "0"
+    },
+    {
+     "name": "parked",
+     "value": "1"
+    },
+    {
+     "name": "blocked",
+     "value": "3"
+    },
+    {
+     "name": "blocked_alertable",
+     "value": "2"
+    },
+    {
+     "name": "canceling",
+     "value": "6"
+    },
+    {
+     "name": "canceled",
+     "value": "7"
+    },
+    {
+     "name": "blocked_canceling",
+     "value": "5"
+    },
+    {
+     "name": "blocked_alertable_canceling",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.AwaitableId",
+   "module": "std",
+   "tag": 52,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "null",
+     "value": "0"
+    },
+    {
+     "name": "all_ones",
+     "value": "2305843009213693951"
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 512,
+   "child": 53,
+   "sentinel": false,
+   "abi_size": 512,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 61,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ]
+}

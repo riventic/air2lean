@@ -62,6 +62,12 @@ error); the report of a residual goal reads the instruction from it (`AirSite`,
 `ZigLean/Sep/Fsym/AutoReport.lean`). -/
 @[reducible] def Error.site (_locals : Type) (_inst : Nat) (e : Error) : Error := e
 
+/-- The argument of a call for which the program passes `undefined`, to a parameter that no
+function the call can reach reads (`Air2Lean.readParams`; the translator rejects every other
+`undefined` argument). The value stands for nothing: it is irreducible, so no proof step computes
+with it. An `undefined` pointer that a program copies or stores is `Zig.undefPtr`. -/
+@[irreducible] def undefArg {α : Type} [Inhabited α] : α := default
+
 /-- Whether the native program stops at this model error: a safety panic, illegal behaviour (no
 promise about the native run), a CPU trap, a hang, or a stack overflow (a signal; premise
 STK-01). A partial-correctness statement may drop a run that ends in one of them, as it drops a
