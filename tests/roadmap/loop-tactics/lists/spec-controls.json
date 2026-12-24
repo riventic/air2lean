@@ -37,7 +37,9 @@
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
   "new": "up (pts p 8 (v.setWidth 64)) ⋆ up (pts (p.add 8) 8 q) ⋆ X p",
   "in": [
-   "sum_total"
+   "sum_loop_exact",
+   "sum_total",
+   "sum_exact"
   ]
  },
  {
@@ -52,7 +54,9 @@
   "old": "ptsFields p ({ val := v, next := q } : Node) ⋆ X p",
   "new": "up (pts p 8 q) ⋆ up (pts (p.add 8) 8 (v.setWidth 64)) ⋆ X p",
   "in": [
-   "sum_total"
+   "sum_loop_exact",
+   "sum_total",
+   "sum_exact"
   ]
  }
 ]
