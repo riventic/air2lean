@@ -2123,8 +2123,9 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-start/check.sh
 
-      # C14: the cancelable `Io.Condition.wait` has no contract: 0.16.0's loses a wake-up and a
-      # cancelation (kernel-computed runs of the translated std code), 0.17.1's is rejected.
+      # C14: the cancelable `Io.Condition.wait`: 0.17.1's meets its contract over every `Io`, with a
+      # client and mutants of `deregister`; 0.16.0's loses a wake-up and a cancelation
+      # (kernel-computed runs of the translated std code).
       - name: Cancelable condition wait (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-cancel/check.sh
