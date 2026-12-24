@@ -101,6 +101,11 @@ theorem mod_pow_of_le {z x c M : Nat} (hM : M = 2 ^ c) (h : x ≤ c) : z % 2 ^ x
 
 theorem optPtrAddr_some (p : Ptr) : optPtrAddr (some p) = ptrAddr p := rfl
 theorem optPtrAddr_none : optPtrAddr none = pure 0 := rfl
+theorem optPtrUnwrap_some (p : Ptr) : optPtrUnwrap (some p) = pure p := rfl
+/-- A check that a cast makes on the payload of an optional pointer (`@ptrCast(@alignCast(p))` of
+a `?*anyopaque`), for a pointer that is there. -/
+theorem optForM_some {α : Type} {m : Type → Type} [Monad m] (a : α) (f : α → m PUnit) :
+    (some a).forM f = f a := rfl
 
 /- `==` on optional pointers (`optPtrEqAddr`, a `[:null]?*T`'s sentinel check) by the shape of its
 operands: two nulls are equal and a null and a pointer are not, without a step; two pointers
@@ -147,7 +152,7 @@ attribute [fsym_provider] Reaches.apts Reaches.aptsE
 end Seq
 
 attribute [fsym_norm] optPtrAddr_some optPtrAddr_none optPtrEqAddr_none_none optPtrEqAddr_none_some
-  optPtrEqAddr_some_none optPtrEqAddr_some_some
+  optPtrEqAddr_some_none optPtrEqAddr_some_some optPtrUnwrap_some optForM_some
 attribute [fsym_arith] Zig.subWrap Zig.addWrap Zig.mulWrap BitVec.sub_self
 attribute [fsym_norm] Option.isSome_some Option.isSome_none Option.isNone_some Option.isNone_none
   Option.map_some Option.map_none
