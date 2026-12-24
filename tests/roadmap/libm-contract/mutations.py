@@ -102,10 +102,10 @@ MUTANTS = {
                        ["LibmOp.Rises.sin", "LibmOp.Under.rises"]),
     # A logarithm that rises from a negative operand: the result there is a NaN, so no routine has both contracts.
     "mono-log-outside-domain": (MONO, [("| .log10, p, _ => 0 ≤ p", "| .log10, p, _ => 0 ≤ p ∨ p < 0")], ["LibmMono.exists"]),
-    # The cosine nonzero at each point only: an interval across a pole, where no tangent rises.
+    # The cosine nonzero at each point only: an interval across a pole has no common sign, and no tangent rises on it.
     "mono-tan-across-pole": (MONO, [("(∀ t, p ≤ t → t ≤ q → TrigCert t fun _ c => 0 < c) ∨\n      ∀ t, p ≤ t → t ≤ q → TrigCert t fun _ c => c < 0",
                                      "∀ t, p ≤ t → t ≤ q → (TrigCert t fun _ c => 0 < c) ∨ TrigCert t fun _ c => c < 0")],
-                             ["LibmOp.Under.rises"]),
+                             ["LibmOp.Rises.tan_sign"]),
     # Where the function falls, the results in the order of the operands.
     "mono-falls-not-reversed": (MONO, [("∧ (op.Falls p q → Float.le (f y) (f x) = true)", "∧ (op.Falls p q → Float.le (f x) (f y) = true)")],
                                 ["LibmBound.mono_iff", "LibmMono.exists"]),
