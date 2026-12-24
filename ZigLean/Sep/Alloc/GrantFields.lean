@@ -224,29 +224,19 @@ theorem Gets.congr {f g : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t
       exact hg.1
     · simp only [inRanges, ranges, List.any_cons, Bool.or_eq_true]; exact .inr hi
 
-/-- A decode of all fields decodes each. -/
-theorem gets_of_decode {σ : Type} {bs : Array Byte} {N : Nat} {f : Nat → Byte} (hbs : bs = bytesFrom f 0 N) :
-    ∀ {τ : Type} {ps : Enc.Parts τ} {k : τ → Result σ} {v : σ}, LayoutOk N ps.ranges = true →
-      ps.decode bs k = pure v → ∃ t, ps.Gets f t ∧ k t = pure v
-  | _, .last off enc, k, v, hok, h => by
-    obtain ⟨x, hx, hk⟩ := result_bind_eq_pure h
-    refine ⟨x, ?_, hk⟩
-    rw [Gets, ← bytesFrom_extract (layoutOk_cons hok).1, ← hbs]; exact hx
-  | _, .cons off enc ps, k, v, hok, h => by
-    obtain ⟨x, hx, hk⟩ := result_bind_eq_pure h
-    obtain ⟨t, ht, hk⟩ := gets_of_decode hbs (layoutOk_cons hok).2.2 hk
-    refine ⟨(x, t), ⟨?_, ht⟩, hk⟩
-    rw [← bytesFrom_extract (layoutOk_cons hok).1, ← hbs]; exact hx
+/-- The fields' values decoded from the bytes `bs` of the record (a conjunction, one fact for each
+field, which `fsym` reads off the stores that wrote them). -/
+@[reducible] def DecodeFrom (bs : Array Byte) : {τ : Type} → Enc.Parts τ → τ → Prop
+  | _, .last off enc, x => enc.decode (bs.extract off (off + enc.size)) = pure x
+  | _, .cons off enc ps, t =>
+    enc.decode (bs.extract off (off + enc.size)) = pure t.1 ∧ ps.DecodeFrom bs t.2
 
-/-- Fields decoded one by one are read by the record's decode. -/
-theorem Gets.reads {N : Nat} {f : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ},
-    LayoutOk N ps.ranges = true → ps.Gets f t → ps.Reads (bytesFrom f 0 N) t
-  | _, .last off enc, _, hok, h => .last (by
-    show enc.decode (Array.extract _ off (off + enc.size)) = _
-    rw [bytesFrom_extract (layoutOk_cons hok).1]; exact h)
-  | _, .cons off enc ps, _, hok, h => .cons (by
-    show enc.decode (Array.extract _ off (off + enc.size)) = _
-    rw [bytesFrom_extract (layoutOk_cons hok).1]; exact h.1) (Gets.reads (layoutOk_cons hok).2.2 h.2)
+theorem decodeFrom_iff {N : Nat} {f : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ},
+    LayoutOk N ps.ranges = true → (ps.DecodeFrom (bytesFrom f 0 N) t ↔ ps.Gets f t)
+  | _, .last off enc, _, hok => by
+    rw [DecodeFrom, Gets, bytesFrom_extract (layoutOk_cons hok).1]
+  | _, .cons off enc ps, _, hok => by
+    rw [DecodeFrom, Gets, bytesFrom_extract (layoutOk_cons hok).1, decodeFrom_iff (layoutOk_cons hok).2.2]
 
 variable {p : Ptr} {A S N a : Nat} {K : BlockKind}
 
@@ -336,9 +326,6 @@ end Enc.Parts
 /-- What a struct type gives for its grants at alignment `2 ^ k` to be its fields and the rest
 (`FAllocInv.fieldsRest`): facts on the offsets that the translation wrote. -/
 structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : Prop where
-  /-- The struct is the tuple of its fields. -/
-  to_of : ∀ t, r.toFields (r.ofFields t) = t
-  of_to : ∀ v, r.ofFields (r.toFields v) = v
   /-- The fields lie in the struct and do not overlap. -/
   layout : LayoutOk (Enc.size T) r.parts.ranges = true
   /-- Each field is aligned in a grant at alignment `2 ^ k`. -/
@@ -356,9 +343,10 @@ namespace FAllocInv
 
 variable (I : FAllocInv)
 
-/-- A grant (alignment `2 ^ k`, fee `φ`) whose bytes hold the value `v`. -/
-def grantedAs {T : Type} [Enc T] (p : Ptr) (k : Nat) (φ : Frac) (v : T) : FAssn :=
-  FAssn.ex fun bs : Array Byte => ⟪bs.size = Enc.size T ∧ Enc.decode bs = pure v⟫ ⋆ I.granted p k φ bs
+/-- A grant (alignment `2 ^ k`, fee `φ`) whose bytes hold the fields of the struct value `v`. -/
+def grantedAs {T : Type} [Enc T] [r : Enc.IsRecord T] (p : Ptr) (k : Nat) (φ : Frac) (v : T) : FAssn :=
+  FAssn.ex fun bs : Array Byte =>
+    ⟪bs.size = Enc.size T ∧ r.parts.DecodeFrom bs (r.toFields v)⟫ ⋆ I.granted p k φ bs
 
 /-- The rest of the grant of a struct `T` besides its fields (`ptsFields`): the bytes of no field,
 the allocator's token, and the grant's extent share and claim. -/
@@ -381,8 +369,8 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grante
   rw [hsz] at hr
   obtain ⟨_, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id hr
   have hbs : bs = bytesFrom (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesFrom_getElem!]
-  obtain ⟨t, hg, ht⟩ := Enc.Parts.gets_of_decode hbs hT.layout ((r.decode_eq bs).symm.trans hv)
-  obtain rfl : r.ofFields t = v := Except.ok.inj (Option.some.inj ht)
+  rw [hbs] at hv
+  have hg := (Enc.Parts.decodeFrom_iff hT.layout).mp hv
   have h1 := sep_mono_left (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
     Enc.Parts.ptsAt_of_cells (f := (bs[·]!)) (P := inRanges [(0, Enc.size T)]) hK ha hT.layout hT.aligned
       (fun i hi => by
@@ -392,9 +380,8 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grante
         simp [inRanges]; omega) hg
       ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
         rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩) hr
-  refine sep_mono (fun _ h => ?_) (fun s h => ⟨A, S, K, q, sep_mono_left (fun s h => ⟨⟨ha, hK, _,
+  exact sep_mono_right (fun s h => ⟨A, S, K, q, sep_mono_left (fun s h => ⟨⟨ha, hK, _,
     bytesOn_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩) h⟩) (sep_assoc h1)
-  rw [ptsFields, hT.to_of]; exact h
 
 end FAllocInv
 
@@ -420,8 +407,8 @@ theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsR
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi; exact hi.2)).trans ?_
   refine EUpd.ex fun g => (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
   refine EUpd.of_imp fun s h => ?_
-  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨⟨bytesFrom_size, ?_⟩, A, S, K, q, ?_⟩⟩
-  · rw [r.decode_eq, (hg.reads hT.layout).decode_eq, hT.of_to]
+  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨⟨bytesFrom_size, (Enc.Parts.decodeFrom_iff hT.layout).mpr hg⟩,
+    A, S, K, q, ?_⟩⟩
   · rw [bytesFrom_size]
     refine sep_mono_left (fun s h => ⟨⟨ha, hK, ?_⟩, h.2⟩) h
     obtain ⟨-, -, h0, -⟩ := id h.1

@@ -44,7 +44,7 @@ abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)
 
 /-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
 theorem node_fits : Enc.IsRecord.Fits Node 3 :=
-  ⟨fun _ => rfl, fun _ => rfl, by decide, by decide, by decide⟩
+  ⟨by decide, by decide, by decide⟩
 
 /-! ## The allocator -/
 

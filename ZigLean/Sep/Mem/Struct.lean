@@ -458,16 +458,12 @@ class Enc.IsRecord (T : Type) [Enc T] where
   τ : Type
   /-- A value's fields. -/
   toFields : T → τ
-  /-- The value of the fields. -/
-  ofFields : τ → T
   /-- The fields' places. -/
   parts : Enc.Parts τ
-  /-- The type's bytes are read as its fields. -/
-  decode_eq : ∀ bs : Array Byte, (Enc.decode bs : Result T) = parts.decode bs fun t => pure (ofFields t)
 
 @[reducible] instance {σ τ : Type} {size align : Nat} {toFields : σ → τ} {ofFields : τ → σ}
     {parts : Enc.Parts τ} : @Enc.IsRecord σ (Enc.record size align toFields ofFields parts) :=
-  @Enc.IsRecord.mk σ (_) τ toFields ofFields parts fun _ => rfl
+  @Enc.IsRecord.mk σ (_) τ toFields parts
 
 /-- **The fields of the struct `v` at `p`**, each owned: a specification names the struct's type and
 its fields' values, and the translation gives the offsets, so that a retranslation with another
