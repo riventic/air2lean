@@ -6894,49 +6894,91 @@
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "8bc8d389d6bfa80dea741986c76fb6f7707a10702d2fad9af9f562382a2ed291"
+      "block_sha256": "b95dac70ddd254149eb85960ac1cea1c2b4afd4d2c2c2db71a57a7b21a1c0022"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#byteAt0": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#byteAt4": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#byteAt5": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#coerceOptionalOdd": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#coerceTupleErr": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#coerceUnionOdd": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#comptimeByteAt2": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#comptimeMixed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
+    },
+    "tests/roadmap/tuple-memory/expected/wrong.txt#comptimeTuple": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/tuple-memory/check.sh"
+      },
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#errPairFail": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#inStruct": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/tuple-memory/expected/wrong.txt#unionPayload": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/tuple-memory/check.sh"
       },
-      "block_sha256": "4d044f38b832f765a384b4b2b296b9d76ced34411f86f53497c0b5365783f6d2"
+      "block_sha256": "7f49f7f536d0467f41157c07d6e9979f73a0c7efae0ebb725c5712ab9365a633"
     },
     "tests/roadmap/two-locks/mutants/lock_order.zig#lock_order": {
       "killed_by": {
