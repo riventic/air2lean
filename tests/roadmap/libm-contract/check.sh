@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # F02: the contract of a transcendental routine (docs/floats.md §Contract of a transcendental
 # function). The library LibmClient (tests/roadmap/lakefile.toml) proves the stable logistic function
-# of logistic.zig if every `@exp` that the build uses has the contract, over the translations of Zig 0.17.1, 0.16.0,
-# 0.15.2 and 0.14.1 without libc, and LibmClient/Platform.lean for the platform's `@exp` by premise
+# of logistic.zig if every `@exp` that the build uses has the contract, over the translations of Zig
+# 0.17.1, 0.16.0, 0.15.2 and 0.14.1 without libc, and LibmClient/Platform.lean for the platform's `@exp` by premise
 # MTH-08. The retained AIR is the export that exports.lock.json pins, the retained translations are
 # the translator's output, and every proof is the 0.17.1 one renamed. native.py's judgement is
 # tested on recorded wrong results; mutants of the contract and of the calls must break it

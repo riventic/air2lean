@@ -419,8 +419,8 @@ def BuildProfile.platformLibm (p : BuildProfile) : Except String String := do
       functions are compiler_rt's, not the platform's"
   if p.version?.any fun version => (Dialect.ofProfile version p).libmFolds then
     throw s!"{flag}: the compiler of a {p.buildMode} build with {p.backend} may compute a \
-      transcendental call itself with the compiler host's libm, which premise MTH-08 does not cover; only an \
-      LLVM Debug build or a self-hosted backend leaves every call to a linked routine"
+      transcendental call itself with the compiler host's libm, which premise MTH-08 does not cover; \
+      only an LLVM Debug build or a self-hosted backend leaves every call to a linked routine"
   match p.version?, (p.targetTriple.splitOn "-").head!, tripleOs p.targetTriple, p.abi with
   | some .v0_14_1, "aarch64", "macos", _ | some .v0_15_2, "aarch64", "macos", _ => return "libsystem"
   | some .v0_14_1, "aarch64", "linux", "musl" | some .v0_14_1, "x86_64", "linux", "musl" => return "musl"

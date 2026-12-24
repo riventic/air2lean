@@ -7,7 +7,8 @@ import ZigLean.Float.Value
 `@tan`, `@exp`, `@exp2`, `@log`, `@log2`, `@log10` — only that the result is *some* float, so
 the model treats each one as a family of uninterpreted (`opaque`) functions of its argument, one per
 implementation that can compute a call (`LibmBy`), of which every dynamic call uses one
-(`Float.libmCall`, `ZigLean/Float/LibmCall.lean`): a proof can state `isNaN`/`isInf`/`isFinite` closure properties about it (if any hold) but never its value.
+(`Float.libmCall`, `ZigLean/Float/LibmCall.lean`): a proof can state `isNaN`/`isInf`/`isFinite`
+closure properties about it (if any hold) but never its value.
 `Float.libm` carries no defining equation for that reason; `@[implemented_by]` supplies its
 runtime behaviour by linking to `tests/diff/libm/libm.zig` (agent E), a static library built
 from Zig's own compiler_rt, so `#eval`/the differential tests actually compute real
