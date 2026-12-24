@@ -244,8 +244,8 @@ x86_64-linux build host.
   call (`snprintf`), two programs whose translated Zig panics natively where C does not
   (G8, the comparator idiom in `sort_callback` and `libc_stdlib`), and `libc_string`, whose
   `memcpy` is `compiler_rt`'s illegal vector cast (`RT-VECTOR-PTRCAST`).
-* **1 file is open:** `malloc_vec` (G1b: `lib/c/malloc.zig` leaves the subset, reason 3 of
-  §libc boundary).
+* **1 file is open:** `malloc_vec` (G1b: `lib/c/malloc.zig` calls musl's `__errno_location` and
+  `sched_getaffinity`, reason 3 of §libc boundary).
 * Every C program ran cleanly under UBSan; translate-c's Zig agreed with C natively in 32
   files. The 9 others: 6 do not compile (the demotions), `libc_stdlib`/`sort_callback` panic
   in ReleaseSafe on the comparator idiom (G8), and `setjmp_longjmp` returns 1000 where C
@@ -392,7 +392,7 @@ blocked (alone or with other gaps). G1, G3–G6 and G9 of the 0.16.0 baseline ar
 
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
-| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` reaches code outside the subset (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
+| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` calls two musl C functions without a premise (§libc boundary); (d) `qsort`'s comparator is a function pointer, which the C-ABI conversion does not convert (its definition passes the checker); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L; (d) S | libc boundary; Q07, M01–M03, L09 |
 | G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | goto: forward-only Aro patch M, general L (§goto); bitfields M–L (C ABI storage units as packed host integers); variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base); L03, L08, L14 |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
 
@@ -541,18 +541,17 @@ not harness work:
    `@ptrCast`s byte pointers to `@Vector(16, u8)`, which the langref calls illegal behaviour,
    so `libc_string` is rejected by the gate `RT-VECTOR-PTRCAST`
    ([upstream draft](upstream/compiler-rt-memcpy-vector-ptrcast.md)).
-3. **`lib/c/malloc.zig` leaves the subset.** With libc linked, `malloc` is
-   `std.heap.SmpAllocator` behind a size header. The translator rejects, in order of
-   distance: the `undefined` return address it passes to the allocator's functions
-   (`no_ra: usize = undefined`, "an `undefined` operand is outside the subset"; the functions
-   never read it, and the `undefined` context pointer beside it is admitted, `Zig.undefPtr`);
-   `Thread.getCpuCount` through libc's `sched_getaffinity`; and the page mapping: the
-   trusted boundary `posix.mmap`/`munmap`/`mremap` (OSM-01) is qualified for Zig 0.16.0 only
-   ("no reviewed std source for Zig 0.17.1"), and below it std, with libc linked,
-   calls musl's C functions `mmap`, `munmap`, `mremap` (variadic) and `__errno_location`,
-   which no premise covers. No model is written by hand for any of this: `malloc`, `calloc`,
-   `realloc` and `free` stay rejected until that code translates and OSM-01 is qualified for
-   0.17.1.
+3. **`lib/c/malloc.zig` calls two C functions that no premise covers.** With libc linked,
+   `malloc` is `std.heap.SmpAllocator` behind a size header. The `undefined` return address that
+   it passes on (`no_ra: usize = undefined`) is admitted: no function that the calls reach reads
+   it ([generated-code.md](generated-code.md)). The page mapping is cut at
+   `posix.mmap`/`munmap`/`mremap` (OSM-01, qualified for Zig 0.17.1), so the musl functions of
+   the same names below that boundary are not part of the program; the export closure stops
+   there (`OS_BOUNDARY` in `run.py`). Two externs are left: `__errno_location`, through which
+   `malloc` sets `ENOMEM` (`nomem`), and `sched_getaffinity`, from `Thread.getCpuCount`. musl
+   implements both in C. OSK-02 names only macOS's `__error`, and OST-03's model is
+   `os.linux.sched_getaffinity`, so binding either symbol needs a maintainer decision. `malloc`,
+   `calloc`, `realloc` and `free` stay rejected until then.
 
 | symbol | corpus files | status | definition in Zig 0.17.1 (x86_64-linux-musl) | notes |
 |---|---|---|---|---|
