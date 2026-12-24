@@ -451,9 +451,10 @@ routines agree. On aarch64-macos libSystem's `sinf` and its joined `__sincosf_st
 **What the native routines meet.** `mono.py` runs `mono.zig`, which compares the results at neighbouring floats
 (`mono.json`). For `f16` and `f32` these are all pairs of neighbours on an interval where the operation is
 monotone (above `2^25` two `f32` are more than `π` apart, so there is none), and the order is transitive, so no
-violation means that the routine of the build has the contract. For `f64`, `f80` and `f128` they are windows of
-consecutive floats at the hardest reductions, the turning points, the steps of a routine's table and at random: a sample, which can refute the contract and
-prove none. A row holds for Debug and ReleaseSafe unless it names one.
+violation means that the routine of the build has the contract (at an operand in no such pair it asks only for a
+number, which `bounds.json` has). For `f64`, `f80` and `f128` they are windows of consecutive floats at the hardest
+reductions, the turning points, the steps of a routine's table and at random: a sample, which can refute the
+contract and prove none. A row holds for Debug and ReleaseSafe unless it names one.
 
 | Operations with a violation | `f16` | `f32` | `f64` | `f80` | `f128` |
 |---|---|---|---|---|---|
