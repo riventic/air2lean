@@ -58,6 +58,11 @@ theorem trans (h₁ : m.Records W m₁) (h₂ : m₁.Records W m') : m.Records W
     · exact h₁.new e h
     · exact .inr ⟨h, h₁.blocks ▸ hb⟩
 
+/-- The same records beside a new group table. -/
+theorem withGroups (h : m.Records W m') (gs : Array (Ptr × GroupEntry)) (so so' : Array ThreadId) :
+    Mem.Records W { m with scOff := so, groups := gs } { m' with scOff := so', groups := gs } :=
+  ⟨by rw [h.eq], h.size, h.clock, h.old, h.new⟩
+
 /-- The current thread's clock grew by a merge (`acquireClock`). -/
 theorem acquire (m : Mem) (c : VClock) :
     m.Records W { m with clocks := m.clocks.set! m.current (VClock.merge (m.clocks[m.current]!) c) } := by
@@ -177,6 +182,13 @@ theorem congr (h : GroupCell g t ts m) (hc : m'.clocks = m.clocks)
     (hf : m'.footprint = m.footprint) : GroupCell g t ts m' :=
   h.mono (by rw [hc]; exact Nat.le_refl _) (fun u _ => by rw [hc]; exact VClock.le_refl _)
     fun e he _ => .inl ⟨e, hf ▸ he, .refl e⟩
+
+/-- The same tasks in another list. -/
+theorem ofTasks {ts' : List ThreadId} (h : GroupCell g t ts m) (hts : ∀ u, u ∈ ts' ↔ u ∈ ts) :
+    GroupCell g t ts' m :=
+  ⟨h.user, fun u hu => h.tasks u ((hts u).mp hu), fun e he hg => (h.acc e he hg).imp
+    (fun ⟨h1, h2⟩ => ⟨h1, fun h8 => (h2 h8).imp_right fun h u hu => h u ((hts u).mp hu)⟩)
+    fun ⟨h1, h2, u, hu, h3⟩ => ⟨h1, h2, u, (hts u).mpr hu, h3⟩⟩
 
 /-- **A step that has the group's bytes in its frame keeps the cell.** -/
 theorem step {hF : Heap} (h : GroupCell g t ts m) (hs : FStepIn hF m m')

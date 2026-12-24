@@ -3,6 +3,7 @@ import ZigLean.Sep.Thread.ThreadSpawn
 import ZigLean.Sep.Mem.Local
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Sep.Thread.Group
+import ZigLean.Sep.Sync.LockWord
 import ZigLean.Sep.Core.Init
 import ZigLean.Sep.Fsym.AutoWP
 
@@ -340,7 +341,7 @@ theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {x : Ptr} {ax :
       fun l hl => ?_
     obtain ⟨ph', w', hm, B', h0', hB, hma, -⟩ := hi.main
     rw [h0] at h0'; cases h0'
-    have hG : GroupRes B.g rG := grpA_res hB (by cases ph <;> first | cases hp | exact hma)
+    have hG : GroupRes B.g rG := grpA_res hB (by cases ph <;> first | exact hma | cases hp)
     obtain ⟨fc, hfc, -⟩ := hG.bytes l hl
     simp [rest, h0, Gh.lent, hp, FHeap.erase, hfc]
 
@@ -836,8 +837,8 @@ theorem wp_await {σ : Type} {s : σ} {io : Io} {x g : Ptr} {kx kg : BlockId} {a
   obtain ⟨hX₇, hG₇, hd₇, rfl, hx₇, bs, hg₇⟩ := hM
   obtain ⟨hbs, hg₇⟩ := sep_lift.mp hg₇
   have hbusy : ph.busy = false := by rcases hph with rfl | rfl <;> rfl
-  refine hk _ _ _ (ownOf (upd G₃ 0 (.main ph v (rsum hX₇ hG₇) ⟨x, g, kx, kg, ax, ag⟩)) m₇) _ _
-    bs hc₇ ?_
+  refine hk _ _ _ (ownOf (upd G₃ 0 (.main ph v (rsum hX₇ hG₇) ⟨x, g, kx, kg, ax, ag⟩)) m₇)
+    (rest (upd G₃ 0 (.main ph v (rsum hX₇ hG₇) ⟨x, g, kx, kg, ax, ag⟩))) _ bs hc₇ ?_
     (Array.getElem?_eq_some_iff.mp hi₇.t0).1 hbs ⟨hX₇, hG₇, hd₇, rfl, hx₇, hg₇⟩
     (final_joined hph hi₇)
   have hown : ownOf (upd G₃ 0 (.main ph v (rsum hX₇ hG₇) ⟨x, g, kx, kg, ax, ag⟩)) m₇ 0 =
