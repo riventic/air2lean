@@ -134,10 +134,9 @@ instance : Enc Io where
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
 /-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
-group's address (`Thread.groupAdd`, `groupTake`). They record std's accesses to the group's bytes for the
-race check, and write nothing into the group. Its fields
-(`token`, the implementation's record, and `state`) are not translated: `Io.Threaded` writes them,
-the model does not. The only value is `Io.Group.init`. -/
+group's address (`Thread.groupAdd`, `groupTake`). In the group's own bytes it keeps only whether the
+group has tasks (`Thread.groupToken`): its fields (`token`, the implementation's record, and
+`state`) are not translated. The only value is `Io.Group.init`, a group without tasks. -/
 structure IoGroup where
   deriving DecidableEq, Repr, Inhabited
 
@@ -147,7 +146,8 @@ def IoGroup.init : IoGroup := ⟨⟩
 /-- 16 bytes, the size of `std.Io.Group` (a pointer and a `usize`), held as the model handle
 `.ioGroup` (`Byte.handle`): no other type reads them, so no view of a group (a field, a cast, a
 neighbouring field's pointer, an integer address) gives a value where the native bytes are
-`Io.Threaded`'s. -/
+`Io.Threaded`'s. A group with tasks (`ModelHandle.ioGroupBusy`) has no value here: a load of it is
+`.unspecified` (conservative; natively the copy counts tasks that never leave it). -/
 instance : Enc IoGroup where
   size := 16
   align := 8
@@ -213,10 +213,22 @@ the task in the caller and `Group.concurrent` returns `ConcurrencyUnavailable`. 
 gives each task a cancelation request (`Thread.requestCancel`, one task after another), which the
 task's next cancelation point delivers, and then joins the tasks. From the take of the tasks to its
 end, an await or a cancel is the group's only one, and the group gets no new task
-(`Thread.groupTake`, `groupDone`, `groupAdd`). -/
+(`Thread.groupTake`, `groupDone`, `groupAdd`).
+
+The spawn target of a task runs in `ConcM.groupTask g`, as the target of an `Io.async` task writes
+its result: what a thread does besides its function is part of its dispatcher (`ConcM.tlsThread`,
+`Os.Linux.cloneThread`), so the scheduler knows nothing of groups. -/
+
+/-- A task of the group at `g` that runs `body` (`Group.Task.start`, `Io/Threaded.zig`): it reads the
+group's status, and leaves the group's count at its end (`Thread.groupEnter`, `groupLeave`), whether
+or not anybody awaits the group. The join that sees the task's end sees that too. -/
+def ConcM.groupTask (g : Ptr) (body : ConcM Tgt Unit) : ConcM Tgt Unit := do
+  ConcM.liftMem (Thread.groupEnter g)
+  body
+  ConcM.liftMem (Thread.groupLeave g)
 
 /-- One outcome of `Io.Group.async(g, io, function, args)`: the task `t` runs as a new thread of
-the group. -/
+the group. The dispatcher runs `t` in `ConcM.groupTask g`. -/
 def groupAsyncC (g : Ptr) (_ : Io) (t : Tgt) (fallback : ConcM Tgt Unit) : CM Tgt σ Unit := do
   match ← StateT.lift (ConcM.sync (.spawn t)) with
   | .ok tid => callMC (Thread.groupAdd g tid)
