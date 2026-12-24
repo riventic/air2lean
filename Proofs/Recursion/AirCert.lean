@@ -3876,31 +3876,26 @@ theorem fact_complete (p0 : BitVec 32) (m : Zig.Mem) :
       exact adm_app0 _ _
     ·
       intro g_0 hg_0
-      let b_fn_fact : BitVec 32 → Zig.Result (BitVec 32) := fun (a0 : BitVec 32) => if True then g_0 a0 else stuck
-      have hb_fn_fact : ∀ (a0 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> b_fn_fact a0) ((runOn program table "recursion.fact" [(Value.int false 32 a0)]).run m) := by
-        intro a0 m
-        by_cases hfixed : True
-        · simpa only [b_fn_fact, hfixed, if_pos] using hg_0 a0 m hfixed
-        · simp only [b_fn_fact, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_fact]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_fact _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_fact _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, b_fn_fact, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_fact, policy_fact, entry_fact, frame_fact, source_0, callee_0, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
 
@@ -3926,31 +3921,26 @@ theorem gcd_complete (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       exact adm_app0 _ _
     ·
       intro g_0 hg_0
-      let b_fn_gcd : BitVec 32 → BitVec 32 → Zig.Result (BitVec 32) := fun (a0 : BitVec 32) (a1 : BitVec 32) => if True then g_0 a0 a1 else stuck
-      have hb_fn_gcd : ∀ (a0 : BitVec 32) (a1 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> b_fn_gcd a0 a1) ((runOn program table "recursion.gcd" [(Value.int false 32 a0), (Value.int false 32 a1)]).run m) := by
-        intro a0 a1 m
-        by_cases hfixed : True
-        · simpa only [b_fn_gcd, hfixed, if_pos] using hg_0 a0 a1 m hfixed
-        · simp only [b_fn_gcd, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 a1 m hfixed
       rw [runOn_of_lookup (by decide) lookup_gcd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_gcd _ _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_gcd _ _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, b_fn_gcd, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_gcd, policy_gcd, entry_gcd, frame_gcd, source_1, callee_1, callee_2, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 p1 m (by simp)
 
@@ -3960,6 +3950,7 @@ theorem gcd_eq (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
       (fun v => ((Value.int false 32 v), m)) <$> Recursion.gcd p0 p1 :=
   Lean.Order.PartialOrder.rel_antisymm (gcd_sound p0 p1 m) (gcd_complete p0 p1 m)
 
+set_option maxHeartbeats 600000 in
 /-- `recursion.isEven`: the generated definition terminates only as the AIR does: it is below `run`. -/
 theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> Recursion.isEven p0)
@@ -3980,62 +3971,53 @@ theorem isEven_complete (p0 : BitVec 32) (m : Zig.Mem) :
       exact adm_app0 _ _
     ·
       intro g_0 hg_0
-      let b_fn_isOdd : BitVec 32 → Zig.Result (Bool) := fun (a0 : BitVec 32) => if True then g_0 a0 else stuck
-      have hb_fn_isOdd : ∀ (a0 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> b_fn_isOdd a0) ((runOn program table "recursion.isOdd" [(Value.int false 32 a0)]).run m) := by
-        intro a0 m
-        by_cases hfixed : True
-        · simpa only [b_fn_isOdd, hfixed, if_pos] using hg_0 a0 m hfixed
-        · simp only [b_fn_isOdd, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isEven]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_isOdd _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_isOdd _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
     ·
       intro g_0 hg_0
-      let b_fn_isEven : BitVec 32 → Zig.Result (Bool) := fun (a0 : BitVec 32) => if True then g_0 a0 else stuck
-      have hb_fn_isEven : ∀ (a0 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> b_fn_isEven a0) ((runOn program table "recursion.isEven" [(Value.int false 32 a0)]).run m) := by
-        intro a0 m
-        by_cases hfixed : True
-        · simpa only [b_fn_isEven, hfixed, if_pos] using hg_0 a0 m hfixed
-        · simp only [b_fn_isEven, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isOdd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_isEven _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_isEven _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
 
+set_option maxHeartbeats 600000 in
 /-- `recursion.isOdd`: the generated definition terminates only as the AIR does: it is below `run`. -/
 theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> Recursion.isOdd p0)
@@ -4056,59 +4038,49 @@ theorem isOdd_complete (p0 : BitVec 32) (m : Zig.Mem) :
       exact adm_app0 _ _
     ·
       intro g_0 hg_0
-      let b_fn_isOdd : BitVec 32 → Zig.Result (Bool) := fun (a0 : BitVec 32) => if True then g_0 a0 else stuck
-      have hb_fn_isOdd : ∀ (a0 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> b_fn_isOdd a0) ((runOn program table "recursion.isOdd" [(Value.int false 32 a0)]).run m) := by
-        intro a0 m
-        by_cases hfixed : True
-        · simpa only [b_fn_isOdd, hfixed, if_pos] using hg_0 a0 m hfixed
-        · simp only [b_fn_isOdd, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isEven]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_isOdd _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_isOdd _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, b_fn_isOdd, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isEven, policy_isEven, entry_isEven, frame_isEven, source_2, callee_3, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
     ·
       intro g_0 hg_0
-      let b_fn_isEven : BitVec 32 → Zig.Result (Bool) := fun (a0 : BitVec 32) => if True then g_0 a0 else stuck
-      have hb_fn_isEven : ∀ (a0 : BitVec 32) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun v => ((Value.bool v), m)) <$> b_fn_isEven a0) ((runOn program table "recursion.isEven" [(Value.int false 32 a0)]).run m) := by
-        intro a0 m
-        by_cases hfixed : True
-        · simpa only [b_fn_isEven, hfixed, if_pos] using hg_0 a0 m hfixed
-        · simp only [b_fn_isEven, hfixed, if_neg]
-          exact Lean.Order.FlatOrder.rel.bot
       intro a0 m hfixed
       rw [runOn_of_lookup (by decide) lookup_isOdd]
-      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell]
+      simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell]
       all_goals repeat (first
-        | exact Lean.Order.PartialOrder.rel_refl
-        | exact hb_fn_isEven _ _
-        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hb_fn_isEven _ _))
+        | with_reducible exact Lean.Order.PartialOrder.rel_refl
+        | exact hg_0 _ _ (by simp)
+        | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (hg_0 _ _ (by simp)))
            simp only [bind_map_left]
            first
            | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
            | (conv => lhs; rw [← bind_pure_comp]
               refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-           intro r _
-           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
-           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell])
-        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, b_fn_isEven, Env.val, Frame.cell, *])
-        | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+           rintro r _
+           simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell])
+        | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+           intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell])
+        | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_isOdd, policy_isOdd, entry_isOdd, frame_isOdd, source_3, callee_4, Env.val, Frame.cell, *])
+        | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+        | exact Lean.Order.PartialOrder.rel_refl
         | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
 
