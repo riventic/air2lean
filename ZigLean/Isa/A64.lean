@@ -1,3 +1,4 @@
+import ZigLean.Crc
 import ZigLean.Isa.Placement
 import ZigLean.Permutation
 
@@ -6,7 +7,9 @@ import ZigLean.Permutation
 
 The aarch64 instance of the instruction model (`ZigLean/Isa/Core.lean`): the A64 base integer
 instructions over general registers, at both operand sizes (`w` and `x` registers), with shifted
-and extended register operands, immediates and the condition flags.
+and extended register operands, immediates and the condition flags, and the CRC32 instructions
+(FEAT_CRC32), which are over general registers too. That the target's CPU has a feature is the
+translator's check (`Air2Lean/AsmFeatures.lean`), not a condition of the model.
 
 What this file is: a hand-written reading of the Arm Architecture Reference Manual for A-profile
 (DDI 0487, C6.2 and the shared pseudocode functions named below). Its evidence is the
@@ -202,6 +205,9 @@ inductive Op where
   | mulAddLong (signed sub : Bool)
   /-- `smulh`, `umulh`: sources `n`, `m`. -/
   | mulHigh (signed : Bool)
+  /-- `crc32b`, `crc32h`, `crc32w`, `crc32x` and with `castagnoli` `crc32cb`, `crc32ch`, `crc32cw`,
+  `crc32cx`: sources the 32-bit checksum `n` and the data `m`, of width `data`. -/
+  | crc32 (castagnoli : Bool) (data : Width)
   /-- `nop`, `yield`, `sev`, `sevl` and `isb`: no effect on the registers, the flags or memory. -/
   | hint
   deriving DecidableEq, Repr
@@ -323,6 +329,9 @@ def Op.eval (n : Nat) (vs : List (BitVec 64)) (f : Flags) : Op → BitVec n × F
     let long (k : Nat) : BitVec (n + n) :=
       if signed then (arg n vs k).signExtend (n + n) else (arg n vs k).setWidth (n + n)
     (((long 0 * long 1) >>> n).setWidth n, f)
+  | .crc32 castagnoli data =>
+    ((Crc.crc32 (if castagnoli then Crc.castagnoli else Crc.ieee) (arg 32 vs 0)
+      (arg data.bits vs 1)).setWidth n, f)
   | .hint => (0, f)
 
 /-- The widths at which the operation reads its sources. An extended register is read at 32
@@ -338,6 +347,7 @@ def Op.srcWidths (sz : Size) : Op → List Width
   | .bitfield .bfm _ s => [sz.width, lowWidth (s + 1)]
   | .bitfield _ _ s => [lowWidth (s + 1)]
   | .mulAddLong _ _ => [.w32, .w32, .w64]
+  | .crc32 _ data => [.w32, data]
   | .hint => []
   | .movWide .movk _ => [sz.width, .w64]
   | .movWide _ _ => [.w64]
@@ -479,6 +489,7 @@ def Op.encodable (sz : Size) (dst : Option (Loc Reg)) (srcs : List Src) : Op →
     | _ => false
   | .mulAddLong _ _ => sz == .x && srcs.length == 3 && srcs.all Src.isReg
   | .mulHigh _ => sz == .x && srcs.length == 2 && srcs.all Src.isReg
+  | .crc32 .. => sz == .w && srcs.length == 2 && srcs.all Src.isReg
   | .hint => sz == .x && dst.isNone && srcs.isEmpty
 
 def Instr.encodable (i : Instr) : Bool :=
