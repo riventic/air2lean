@@ -1109,7 +1109,7 @@ that names neither: `y` and its check go. The proof carries what the run knows p
 instructions between: `x` is bound to the comparison's value `v` (or `v` is `true`, for
 `x <= x + y` after its `add`, which binds no comparison), and the comparison has the value `v` on
 the memory (`DupCheck.Known`; a still step keeps both); once the check of `x` has passed,
-`v` is `true` (`DupCheck.checkOf_ok`: the `else` body panics). At `y`, the comparison has the
+`v` is `true` (`DupCheck.checkOf_cases`: the `else` body panics). At `y`, the comparison has the
 value `true`, and `TrueCheck.execBody_dropCheck` drops the check. `DupCheck.execFunc_dup` is the
 result in `=`, for every function, every `S` with `Walk.keeps`, argument list, memory and oracle.
 The native binding `CanonCertificate.dupBound` guesses `S` as `zeroLeBound` does and compares
