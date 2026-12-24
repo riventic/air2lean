@@ -565,6 +565,32 @@ class ModelVersionTests(unittest.TestCase):
         self.assert_model(self.checkout, "0.16.0", True)
         self.assert_model(self.checkout, "0.17.1", False)
 
+    def test_build_mode_of_the_native_code(self):
+        """An example that `mode_translations` lists for this host, version and mode needs that mode's
+        own translation; no run may use another unsafe or unlisted mode's translation."""
+        entry = dict(zig_version="0.16.0", target="x86_64-linux", mode="Debug", example="basic", reason="r")
+        registry = self.checkout / "assurance/build-modes.json"
+        registry.parent.mkdir()
+        debug = copy.deepcopy(CURRENT)
+        debug["profile"]["build_mode"] = "Debug"
+        models = {"committed": BODY, "ReleaseSafe": generated(CURRENT), "Debug": generated(debug)}
+        for listed, mode, accepted in (([entry], "Debug", {"Debug"}),
+                                       ([], "Debug", set(models)),
+                                       ([dict(entry, target="aarch64-linux")], "Debug", set(models)),
+                                       ([dict(entry, zig_version="0.17.1")], "Debug", set(models)),
+                                       ([entry], "ReleaseSafe", {"committed", "ReleaseSafe"}),
+                                       ([entry], "ReleaseFast", {"committed", "ReleaseSafe"})):
+            registry.write_text(json.dumps(dict(mode_translations=listed)))
+            for name, data in models.items():
+                with self.subTest(listed=listed, mode=mode, model=name):
+                    self.module.write_bytes(data)
+                    args = "0.16.0", ["basic"], self.checkout, "Linux", "x86_64", mode
+                    if name in accepted:
+                        self.check(*args)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "run-translations.py"):
+                            self.check(*args)
+
 
 if __name__ == "__main__":
     unittest.main()

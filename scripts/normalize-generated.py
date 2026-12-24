@@ -130,7 +130,7 @@ def fresh_linux_profile(doc, expected_version):
     return linux_baseline_profile(profile, expected_version, "stage2_llvm", {"gnu", "musl"})
 
 
-def linux_baseline_profile(profile, expected_version, backend, abis):
+def linux_baseline_profile(profile, expected_version, backend, abis, build_mode="ReleaseSafe"):
     """Check a validated AIR or generated-module profile against the export flags."""
     if profile["schema"] != 12 or profile["zig_version"] != expected_version:
         raise ValueError("fresh AIR requires current schema 12 and matching version")
@@ -139,8 +139,8 @@ def linux_baseline_profile(profile, expected_version, backend, abis):
             os_version.split(".")[0] != "linux" or profile["abi"] not in abis or
             profile["backend"] != backend or profile["cpu"] != "x86_64" or
             set(profile["features"]) != BASELINE_FEATURES or
-            profile["build_mode"] != "ReleaseSafe" or profile["error_tracing"] is not False):
-        raise ValueError("fresh AIR profile differs from Linux/baseline ReleaseSafe flags")
+            profile["build_mode"] != build_mode or profile["error_tracing"] is not False):
+        raise ValueError(f"fresh AIR profile differs from Linux/baseline {build_mode} flags")
     return profile
 
 

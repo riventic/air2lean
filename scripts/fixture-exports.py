@@ -140,7 +140,7 @@ def filter_files(example, version):
 
 def example_filter(example, version):
     """The one implementation of the example filter rule that scripts/check.sh states in shell
-    (scripts/stage2-translations.py calls this)."""
+    (scripts/run-translations.py calls this)."""
     out = [example + '.']
     for path in filter_files(example, version):
         out += [line.strip() for line in path.read_text().splitlines() if line.strip()]

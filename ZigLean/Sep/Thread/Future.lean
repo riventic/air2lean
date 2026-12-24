@@ -302,19 +302,25 @@ theorem Inv.joinedAll_main {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
 def Freed (m : Mem) : Prop := m.heap = Heap.empty
 
 /-- **`main`'s end frees everything**: with no pending future every task is joined and gave its
-part back, so when `main`'s own part is empty no byte is live. -/
-theorem Inv.freed {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
-    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (he : FAssn.emp r) : Freed m := by
+part back, so when `main`'s own part owns no byte (it may hold ghost state, as an environment
+fragment) no byte is live. -/
+theorem Inv.freed_of {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (he : r.owned = Heap.empty) : Freed m := by
   refine hi.own.heap_empty (fun u hu => ?_) (Res.owned_eq_empty rfl)
   by_cases h0 : u = 0
   · subst h0
     simp only [ownOf, joinedB_zero, Bool.false_eq_true, ↓reduceIte, upd_self, Gh.res]
-    exact Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl)
+    exact he
   · obtain ⟨r₀, tk, hm, hp⟩ := hi.main
     rw [upd_self] at hm; cases hm
     have hj := hp.2.1 u (Nat.pos_of_ne_zero h0) hu (fun _ _ h => by cases h)
     simp only [ownOf, hj, ↓reduceIte]
     exact Res.owned_eq_empty rfl
+
+/-- `Inv.freed_of` for an empty part. -/
+theorem Inv.freed {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (he : FAssn.emp r) : Freed m :=
+  hi.freed_of (Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl))
 
 /-- A step that changes no block, atomic location, thread, clock or recorded access (a stop, a
 cancelation request) keeps the invariant. -/
@@ -1479,8 +1485,31 @@ theorem wp_cancel {io : Io} {p slot : Ptr} {c : ThreadId} {tgt : Tgt} {A : Nat} 
       (upd G 0 (.main r tk)) m n :=
   wp_cancel_task hi hc hr hsh hm hsl hal8 hal hlaw (load_task_of_eq hload) hstore hQ
 
-/-- Free the last local block after all futures were joined. Its bytes may include a
-settled future of any result type. The proof uses the extent and the whole byte range. -/
+/-- Free the last local block after all futures were joined, in a frame `F` that owns no byte
+(ghost state, as an environment fragment `envOwn`). Its bytes may include a settled future of any
+result type. The proof uses the extent and the whole byte range. The end holds `F`. -/
+theorem wp_free_last_frame {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} {F : FAssn}
+    {p : Ptr} {A S : Nat} {bs : Array Byte} {b : BlockId} {β : Type} {v : β}
+    {Q : β → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
+    (hi : Inv slotOf Done R (upd G 0 (.main r [])) m) (hc : m.current = 0)
+    (hr : (F ⋆ bext b S .stack ⋆ up (bytesAt p A S .stack bs)) r)
+    (hF : ∀ r, F r → r.owned = Heap.empty)
+    (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
+    (hQ : ∀ m' r', Inv slotOf Done R (upd G 0 (.main r' [])) m' → F r' →
+      joinedAll 0 m' → Freed m' → Q v G m' n) :
+    (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n := by
+  have ho := hi.own
+  have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0 hp (by decide)).1
+    (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
+  refine WP.bind (WP.liftMem_fowned (hf.frameL (R := F)) ho hc
+    (Array.getElem?_eq_some_iff.mp hi.t0).1
+    (by rw [ownOf_main]; exact sep_mono_right (fun _ h => sep_comm h) hr)
+    fun _ m' r' _ _ ho' he _ ht _ _ _ _ _ => WP.pure' ?_)
+  have hi' := Inv.mainStep hi ho' ht
+  have he' := sep_emp.mp he
+  exact hQ m' r' hi' he' hi'.joinedAll_main (hi'.freed_of (hF r' he'))
+
+/-- `wp_free_last_frame` when the block is all that `main` owns. -/
 theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     {p : Ptr} {A S : Nat} {bs : Array Byte} {b : BlockId} {β : Type} {v : β}
     {Q : β → (ThreadId → Gh Tgt) → Mem → Nat → Prop}
@@ -1488,15 +1517,10 @@ theorem wp_free_last {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hr : (bext b S .stack ⋆ up (bytesAt p A S .stack bs)) r)
     (hb : p.block = some b) (h0 : p.off = 0) (hs : bs.size = S) (hp : 0 < S)
     (hQ : ∀ m', joinedAll 0 m' → Freed m' → Q v G m' n) :
-    (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n := by
-  have ho := hi.own
-  have hf := FTTriple.ofSeq (FTotalTriple.free (A := A) (K := .stack) hb hs h0 hp (by decide)).1
-    (ThreadLocal.free_of (Within.refl _).sepL (Within.refl _).sepR hb hs h0)
-  refine WP.bind (WP.liftMem_fowned hf ho hc (Array.getElem?_eq_some_iff.mp hi.t0).1
-    (by rw [ownOf_main]; exact sep_comm hr)
-    fun _ m' r' _ _ ho' he _ ht _ _ _ _ _ => WP.pure' ?_)
-  have hi' := Inv.mainStep hi ho' ht
-  exact hQ m' hi'.joinedAll_main (hi'.freed he)
+    (proto slotOf Cap Done R).WP 0 ((free p : ConcM Tgt Unit) >>= fun _ => pure v) Q G m n :=
+  wp_free_last_frame (F := FAssn.emp) hi hc (sep_comm (sep_emp.mpr hr))
+    (fun _ he => Res.owned_eq_empty he.1 (by rw [he.2.2]; rfl)) hb h0 hs hp
+    fun m' _ _ _ hj hf => hQ m' hj hf
 
 /-- A by-value task whose body is a pure Zig result preserves its record until completion. -/
 theorem task_wp_value_of {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : Nat}

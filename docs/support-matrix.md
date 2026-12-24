@@ -91,7 +91,7 @@ From [ROADMAP.md](../ROADMAP.md): 90 requirements, 73 complete, 11 partial, 2 op
 |---|---|---|---|---|
 | T: Targets and profiles | T01, T04, T05 | T02, T03, T06 | — | — |
 | L: Language and representation | L01, L02, L03, L04, L05, L06, L07, L08, L09, L10, L11, L12, L13, L14 | — | — | — |
-| C: Concurrency | C01, C02, C03, C04, C05, C06, C09, C10, C11, C12 | C07, C08, C14 | — | C13 |
+| C: Concurrency | C01, C02, C03, C04, C05, C06, C08, C09, C10, C11, C12 | C07, C14 | — | C13 |
 | M: Memory and allocation | M02, M03, M04, M05, M06 | M01 | — | — |
 | F: Floats | F01, F04, F05, F06 | F02 | — | F03 |
 | A: Inline assembly | A01, A03 | A02 | — | — |

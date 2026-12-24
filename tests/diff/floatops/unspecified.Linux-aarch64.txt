@@ -16,6 +16,10 @@ op16 4e3559aeb4686d62d10786eaf9d921b734f54c187833aecedb003ba9b828f1a7 3 @min/@ma
 op16 5f5ab91afdd02f37f668d6a56c1b9d705af8e83e23342282d605628aaf2fe206 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op16 7aafdf62299da3fd582db49b6aa52e2732050f1b455940e48fe60261ceae082b 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op16 f9f1aafe22e724a50992776ade84a9547bf5c7ef68954f564de86e2bdbe0f3f0 3 @min/@max of opposite-sign zeros: the sign of the result is open
+op16 53cebcad984eead5f31078af2b77504e4f302d274051a2c78371e1b8002fc4a0 0-1 0.17.1 Debug: @mulAdd through f32 in one function, through f64 in another (docs/aarch64-abi.md)
+op16 dc57a89ff49dfe9c4021e620fb0d649eb3daa0241592b74fdaee7c7a6f0624f6 0-1 0.17.1 Debug: @mulAdd through f32 in one function, through f64 in another (docs/aarch64-abi.md)
+op16 e1a46393ccb31bc816648e6caa2569b42f560bbd359fdfa14822328bc649daae 0-1 0.17.1 Debug: @mulAdd through f32 in one function, through f64 in another (docs/aarch64-abi.md)
+op16 ea8d97f3d6c86eb38fee71a5129f01367cd3e46a67f4f554fec80f80cd299480 0-1 0.17.1 Debug: @mulAdd through f32 in one function, through f64 in another (docs/aarch64-abi.md)
 op32 310cfea49a275d70563d5dff5ab9ac3c83dc007565b74ef4b513dddcf28c9d50 1 @min/@max of a signaling NaN and a number: the NaN or the number (group I)
 op32 86f4251b4ecb577111592b89055683de5598802162465e66b9e0c9797672a0d6 3 @min/@max of opposite-sign zeros: the sign of the result is open
 op32 98989ca03a20a3a37b01e43a984c0bd4925f90238434e576293f631d5b09dd3d 3 @min/@max of opposite-sign zeros: the sign of the result is open

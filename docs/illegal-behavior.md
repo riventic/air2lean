@@ -11,8 +11,10 @@ safety on, the check panics first, so ReleaseSafe outcomes do not change (except
 rows 13 and 14, whose checks come after the op). Without the check
 (`@setRuntimeSafety(false)`, ReleaseFast, ReleaseSmall, or IB that Sema never checks), the
 op's own check gives `.illegal`. The model never returns a value for an input with IB. A
-proof that a function never throws is then also a proof that it has no IB on those inputs
-([build-modes.md](build-modes.md)).
+proof that a function never throws is then also a proof that the translated AIR has no IB on those
+inputs. That AIR is the ReleaseSafe build's: a ReleaseFast or ReleaseSmall build can have other
+type layouts and other comptime branches, so the proof says nothing about it
+([build-modes.md](build-modes.md#why-releasefast-and-releasesmall-are-not-qualified)).
 
 **Checked AIR forms.** Some AIR ops carry Sema's check inside themselves instead of before them:
 `add_safe`, `sub_safe`, `mul_safe`, `intcast_safe` (0.17.1 `int_cast_safe`) and 0.17.1's
@@ -189,9 +191,8 @@ pointer.
   class (`native/*.txt`; [build-modes.md](build-modes.md)). The differential harness (`scripts/diff.sh`) counts every
   `.illegal` row as an `illegal` exclusion in every mode, so it compares none of them:
   `tests/diff/floatops/unspecified.txt` pins `divExact64`: 123 of its 300 inputs are
-  `.illegal`, 23 are the NaN panic. A ReleaseFast or ReleaseSmall build can differ from
-  ReleaseSafe only where the quotient is not a whole number, and each such input is
-  `.illegal`, so float `@divExact` needs no exception to the
-  [build-modes](build-modes.md) transfer premise.
+  `.illegal`, 23 are the NaN panic. On float `@divExact` a ReleaseFast or ReleaseSmall build can
+  differ from ReleaseSafe only where the quotient is not a whole number, and each such input is
+  `.illegal` ([build-modes](build-modes.md)).
 - `tests/roadmap/architecture-audit/trust-chain/check.py unchecked-memcpy --require-fixed`.
 - `tests/roadmap/noalias/check.sh` (row 43).

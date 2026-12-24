@@ -49,7 +49,7 @@ AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # (`FloatTarget`) in its premise, so the dependency closure cannot decide it.
 AARCH64_ONLY = frozenset('Zig.Float.' + n for n in (
     'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'divCeilXf3', 'fmaFused', 'fmaRtFused', 'fmaRt017Fused',
-    'sqrtF80ViaF64'))
+    'fmaF16Either', 'sqrtF80ViaF64'))
 CORRESPONDENCE = 'model'
 NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'
