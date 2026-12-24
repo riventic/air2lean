@@ -72,20 +72,33 @@ theorem order_gt {a b : Nat} (ha : a < timespecLimit) (hb : b < timespecLimit) :
 theorem since_eq (a b : Nat) : time_Instant_since (inst a) (inst b) = Zig.Timer.since a b := by
   simp [zig_run, inst, Zig.Timer.since, Zig.Timer.sinceOf]
 
-/-- The errno `0` is `SUCCESS`. -/
-theorem errno_zero : Zig.enumOf (os_linux_E__enum_1.ofInt? (Zig.val true (0 : BitVec 64))) =
-    pure os_linux_E__enum_1.SUCCESS := rfl
+/-- A pure function with a known result, as a step. -/
+theorem pure_step {P : FAssn} {α : Type} {x : Result α} {v : α} (h : x = pure v) :
+    FTotalTriple P (StateT.lift x : MemM α) (fun r => ⟪r = v⟫ ⋆ P) := by
+  subst h
+  exact (FTotalTriple.ret (Q := fun r => ⟪r = v⟫ ⋆ P) v).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+
+/-- The errno of the result `0` is `SUCCESS`. -/
+theorem errno_zero : posix_errno__anon_c57b4435c781 0 = pure os_linux_E__enum_1.SUCCESS := rfl
 
 section
 variable [Zig.Os.HasEnv] {n : Nat}
+
+/-- **`posix.clock_gettime(BOOTTIME)`**: the next read of the clock. -/
+theorem gettime_ct :
+    CTriple (clockOwn n ⋆ plain) (posix_clock_gettime os_linux_clockid_t.BOOTTIME)
+      (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
+        (clockOwn (n + 1) ⋆ plain)) := by
+  unfold posix_clock_gettime
+  fsym [CTriple.linux_clock_gettime (clk := os_linux_clockid_t.BOOTTIME.toBits) (k := .boot) rfl,
+    pure_step errno_zero]
 
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :
     CTriple (clockOwn n ⋆ plain) time_Instant_now
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n))⟫ ⋆ (clockOwn (n + 1) ⋆ plain)) := by
   unfold time_Instant_now
-  fsym [posix_clock_gettime, errno_zero,
-    CTriple.linux_clock_gettime (clk := os_linux_clockid_t.BOOTTIME.toBits) (k := .boot) rfl]
+  fsym [gettime_ct]
 
 /-- **`Timer.start()`**: both fields are the next read of the clock. -/
 theorem start_ct :

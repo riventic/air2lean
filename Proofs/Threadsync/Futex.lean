@@ -104,8 +104,18 @@ def waitCode : LinuxWaitCode Tgt where
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def futexWait : FutexWaitCode Tgt := .linux waitCode
 
-/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). The errnos past `TIMEDOUT` are
-the translation's (`rest`), found by unification. -/
+/-- `LinuxImpl.wait` with a timeout in normal form. The errnos past `TIMEDOUT` are the translation's
+(`rest`), found by unification. -/
+theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some ns) =
+    LinuxWaitCode.timedOf os_linux_errnoFromSyscall os_linux_E__enum_1.SUCCESS os_linux_E__enum_1.INTR
+      os_linux_E__enum_1.AGAIN os_linux_E__enum_1.TIMEDOUT debug_assert rest p e ns :=
+  ⟨_, fun _ _ _ => by
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    rfl⟩
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
 def timedCode : LinuxTimedCode Tgt where
   toLinuxWaitCode := waitCode
   timedOut := os_linux_E__enum_1.TIMEDOUT
@@ -113,13 +123,7 @@ def timedCode : LinuxTimedCode Tgt where
     show os_linux_errnoFromSyscall _ = _
     unfold os_linux_errnoFromSyscall; rfl
   dassert := debug_assert
-  timed_eq := ⟨_, fun _ _ _ => by
-    show Thread_Futex_LinuxImpl_wait _ _ _ = _
-    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_some, Zig.optPayload,
-      ↓reduceIte]
-    rfl⟩
+  timed_eq := timed_eq
 
 /-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
 def futexTimed : FutexTimedCode Tgt where
