@@ -5717,140 +5717,154 @@
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#bound-above-slack-flipped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#bound-below-slack-flipped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#bound-zero-is-one": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#cos-certificate-shifted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#every-ignores-profile": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#exp-upper-bound-widened": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-call-ignores-oracle": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-folds-one-mode": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-folds-unknown-excluded": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-pick-ignores-folds": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-pick-never-compiler": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libm-rule-named-routine": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#libsystem-tan-bound-two": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#log-domain-includes-zero": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
+    },
+    "tests/roadmap/libm-contract/mutations.py#overflow-never-negative": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
+    },
+    "tests/roadmap/libm-contract/mutations.py#overflow-sides-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/libm-contract/check.sh"
+      },
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#sin-certificate-shifted": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#tan-certificate-one-sign": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#trig-box-empty": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#trig-box-range-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/libm-contract/mutations.py#trig-index-early": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/libm-contract/check.sh"
       },
-      "block_sha256": "c3c3d5fbe048205f3a029599560a67f9e8d819104b1ef14e701dcce496a0759f"
+      "block_sha256": "2b8685d089cc4d2e03412777626b78351c123c081804f9de8411e7f58ab17570"
     },
     "tests/roadmap/local-parent/mutations.py#lost_outer_alias": {
       "block_sha256": "597a1633824e23fa97314b8a3c5fe474d89f76f3d30b878759ed898a4fc72f79",
