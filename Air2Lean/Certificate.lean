@@ -2803,7 +2803,9 @@ private def targetsCert (spawn : CertSpawn) (T : String) (covered : Array CertTa
     s!"instance targets : SpawnTargets {T} := .ofTask {spawnPolicyT spawn}",
     if arms.isEmpty then "  nofun" else "  (fun\n" ++ "\n".intercalate arms.toList ++ ")",
     "  (fun"] ++
-    covered.map (fun t => s!"    | {str t.f.name}, {if t.fields.isEmpty then "_" else "args"} => some {t.term (t.fields.mapIdx fun i sc => sc.dec i)}") ++
+    covered.map (fun t =>
+      let args := if t.fields.isEmpty then "_" else "args"
+      s!"    | {str t.f.name}, {args} => some {t.term (t.fields.mapIdx fun i sc => sc.dec i)}") ++
     #["    | _, _ => none)", "",
     s!"theorem spawn_policy : SpawnTargets.policy {T} = {spawnPolicyT spawn} := rfl", ""]
   for t in covered do
@@ -2825,7 +2827,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
       s!"    runTask genC ({t.term t.vars} : {T}) = {ns}.dispatch {t.term t.vars} := by",
       s!"  show (discard (genC {str t.f.name} {t.args}) : Zig.ConcM {T} Unit) = _",
       s!"  simp only [genC, gen, {ns}.dispatch, Cert.discard_map, air_sem]", ""]
-  let arms := covered.map (fun t => s!"  | {t.term t.vars} => exact rel_of_eq (dispatch_{declOf t.f}{String.join (t.vars.map (" " ++ ·)).toList})") ++
+  let arms := covered.map (fun t =>
+      s!"  | {t.term t.vars} => exact rel_of_eq ({" ".intercalate (s!"dispatch_{declOf t.f}" :: t.vars.toList)})") ++
     others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
@@ -2882,7 +2885,8 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
     let (factNames, facts) := concFacts f (airName f)
     let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
-      "spawn_policy" :: "Option.toList_none" :: "Value.items?_ofList" :: ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
+      ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
+        ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
@@ -3005,7 +3009,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   for (n, r) in out do lines := lines.push s!"* `{n}`: {r}"
   if out.isEmpty then lines := lines.push "(none)"
   if frag.any (concFuncs.contains ·.name) then
-    lines := lines ++ #["", s!"Spawn policy: `{spawnPolicyT parts.spawn}` (`--spawn-policy`). The certificates of the concurrent",
+    lines := lines ++ #["",
+      s!"Spawn policy: `{spawnPolicyT parts.spawn}` (`--spawn-policy`). The certificates of the concurrent",
       "functions are over it, as the generated spawns are."]
   lines := lines ++ #["", "The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate",
     "is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).",

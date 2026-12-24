@@ -172,8 +172,8 @@ theorem ResRel.ite {γ : Type} {c : Prop} [Decidable c]
     (h₁ : c → ResRel P x₁.1 y₁.1) (h₂ : ¬ c → ResRel P x₂.1 y₂.1) :
     ResRel P (if c then x₁ else x₂).1 (if c then y₁ else y₂).1 := by
   by_cases h : c
-  · simpa only [if_pos h] using h₁ h
-  · simpa only [if_neg h] using h₂ h
+  · simpa only [h, ite_true] using h₁ h
+  · simpa only [h, ite_false] using h₂ h
 
 theorem kids_getElem? {kids₁ kids₂ : Array (TS Tgt Unit)} (hs : kids₁.size = kids₂.size)
     (hk : ∀ i (h₁ : i < kids₁.size) (h₂ : i < kids₂.size), TSRel P kids₁[i] kids₂[i]) (i : Nat) :

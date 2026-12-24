@@ -256,15 +256,17 @@ every loop.
 **Allocation point.** So a function that sets one escaping local before it declares the next does not
 certify (`threads.race`, `threads.disjoint`): in AIR the store runs before the second `alloc`, in the
 generated code after it. The two orders are not equal as functions of the memory, so no general lemma
-commutes them. `PlacementCounterexample.lean` checks two cases: a function that returns before its
+commutes them. `PlacementCounterexample.lean` checks three cases. A function that returns before its
 second local has a result in the AIR order and `.stackOverflow` in the generated order, from a memory that
-a run reaches; and a store and an `alloc` that both fail give the error of the one that runs first. An
+a run reaches. A call with a local of its own between the two `alloc`s takes the block id, and so the
+address, that the second local has in the generated order: both orders have a result, and the results
+differ. A store and an `alloc` that both fail give the error of the one that runs first. An
 equation under a hypothesis on the memory would not do for a spawner, whose certificate is an equation of
 trees for every memory (§Concurrent functions). The change that removes the case is in the semantics:
 `execFunc` allocates the frame's blocks at entry and `alloc` gives the block's pointer. Native code reserves
 a frame in one step, before the first use of a local; an optimized function that returns before that may
 reserve nothing. The change is to the meaning that SEM-06 states, so it is a decision about that premise and
-not part of this design.
+not part of this design ([PR1416](https://github.com/riventic/air2lean/pull/1416) has the two options).
 
 ### Floats
 
@@ -1331,6 +1333,12 @@ Names, casts of errors and C and `allowzero` pointers add `slices.colorName`, `s
 `slices.sumMid` and `layout.waiterInit`: 139 of 191 functions at Zig 0.17.1, 140 of 191 at Zig 0.16.0,
 and 164 of the 200 decoded tags have an arm. The corpus has no C or `allowzero` pointer: their evidence
 is `SemArms` (`null.*`) and the certificates of `tests/roadmap/null-pointers`.
+
+The bound concurrent calls add `atomics.mpRelAcq`, `mpRelaxed`, `stackPush`, `twoPlusTwoW` and
+`threads.claimOnce`, `disjoint`, `race`, `xchgRace`: 147 of 191 functions at Zig 0.17.1, 148 of 191 at
+Zig 0.16.0. Each runs as a whole program, its threads by the interpreter too, at the schedule that the
+model's search recorded for the input. The bounded run of `threads` and `atomics` at 0.17.1: 1000 cases,
+700 equal values, 300 pinned races (`threads.race`), no disagreement and no stuck run.
 
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs

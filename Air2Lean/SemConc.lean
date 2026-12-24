@@ -35,8 +35,8 @@ concurrent callees run by this oracle; every other name is `runOn`'s, a run with
 `Zig.callMC` calls it). An atomic op of a function that is not in `conc` is stuck there
 (`Sem.evalStep_memM`), and so is a bound call (`Sem.callValue_memM`). `Tgt`: the program's spawn
 targets (`Emit.lean`). -/
-def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) (name : String) (args : List Value) :
-    ConcM Tgt Value :=
+def runConc (Tgt : Type) [SpawnTargets Tgt] (p : Prog) (names conc : List String) (name : String)
+    (args : List Value) : ConcM Tgt Value :=
   if conc.contains name then
     match p.lookup name with
     | some f => execFunc p (runConc Tgt p names conc) f args
