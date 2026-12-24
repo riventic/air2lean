@@ -78,7 +78,7 @@ the bytes become the value's, followed by the rest. -/
 of a block's bytes (`storeBlock`): it reads that value (`Enc.ReadsBack`). Declared before
 `loadBlock`, so tried after it. -/
 @[fsym] theorem FTotalTriple.loadBlock_readsBack {enc : T → Array Byte} {w : T}
-    (hpb : p.block = some b) (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size)
+    (_hpb : p.block = some b) (hn : 0 < Enc.size T) (hk : Enc.size T ≤ bs.size)
     (ha : (A + p.off.toNat) % al = 0) (h : Enc.ReadsBack enc (inferInstanceAs (Enc T)) w) :
     FTotalTriple (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K) (Zig.load T al p)
       (fun x => ⟪x = w⟫ ⋆ (up (bytesAt p A S K (writeBytes bs 0 (enc w))) ⋆ bext b S K)) := by
