@@ -235,6 +235,7 @@
     "ZigLean.Sep.Core.StackDepth": ["SEM-02", "THR-08", "STK-01", "STK-02"],
     "ZigLean.Sep.Core.MemAuth": ["SEM-02", "SEM-05", "THR-08", "STK-01", "STK-02"],
     "ZigLean.Sep.Core.Tick": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "SEM-05", "ORD-01", "THR-08"],
+    "ZigLean.Sep.Core.Turns": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "SEM-05", "ORD-01", "THR-08"],
     "ZigLean.Sep.Core.Triple": ["SEM-02", "SEM-03"],
     "ZigLean.Sep.Core.Disjoint": ["SEM-02", "SEM-03"],
     "ZigLean.Sep.Core.Ghost": ["SEM-02", "SEM-03"],
