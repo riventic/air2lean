@@ -59,6 +59,24 @@ structure IoCondTimedCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) {T : 
       IoCondCode.coreOf wa setEp dassert M.unlock (outer dl) oagain fin p io q) ∧
     fin done = pure (.ok ()) ∧ ∀ e, fin (cdone e) = pure (.error e)
 
+/-- A generated function that starts with a call: the call, then the rest on the same locals. -/
+theorem run'_callC_bind {Tgt σ α β : Type} (c : ConcM Tgt α) (f : α → CM Tgt σ β) (s : σ) :
+    StateT.run' (do let a ← callC c; f a) s = (do let a ← c; StateT.run' (f a) s) := by
+  simp only [StateT.run'_eq, StateT.run_bind, CNorm.run_callC, bind_assoc, pure_bind, map_bind]
+
+theorem callC_bind {Tgt σ α β : Type} (c : ConcM Tgt α) (f : α → ConcM Tgt β) :
+    (callC (c >>= f) : CM Tgt σ β) = callC c >>= fun a => callC (f a) := by
+  funext s
+  show (callC (c >>= f) : CM Tgt σ β).run s = (callC c >>= fun a => callC (f a)).run s
+  simp only [StateT.run_bind, CNorm.run_callC, bind_assoc, pure_bind]
+
+theorem callC_pure {Tgt σ α : Type} (a : α) : (callC (pure a) : CM Tgt σ α) = pure a := rfl
+
+/-- A generated function that is one call. -/
+theorem run'_callC {Tgt σ α : Type} (c : ConcM Tgt α) (s : σ) :
+    StateT.run' (callC c : CM Tgt σ α) s = c := by
+  simp only [StateT.run'_eq, CNorm.run_callC, map_bind, map_pure, bind_pure]
+
 namespace IoCondTimedCode
 
 open IoCondCode IoCondLoop IoCondDeregCode

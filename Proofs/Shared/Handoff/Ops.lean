@@ -290,6 +290,11 @@ abbrev timed (K : FAssn) : FAssn := K ⋆ fun r => r.Plain
 theorem timed_plain {K : FAssn} {r : Res} (h : timed K r) : r.Plain := by
   obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
 
+/-- `main`'s part after its spawn (`inv_of_box_part`), when it started with the clock's state. -/
+theorem timed_start {K : FAssn} {r : Res} (h : ((fun _ => True) ⋆ (K ⋆ plain)) r) : timed K r := by
+  rw [sep_left_comm_eq] at h
+  exact sep_mono_right (fun _ h => Res.plain_of_sep h) h
+
 /-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
 the mutex again and has the clock's state, with a wake-up, with `error.Canceled` or with
 `error.Timeout`. The contract asks for the room and the entry in every later state, since the clock
@@ -391,6 +396,22 @@ end Sync
 /-! The mutex's holder steps on `v` and `ready` are the library's `FLock.Fits.wp_hold`, which the
 walks apply with the holder's new place: `main`'s loads keep `U` by `U_holdStep`, the producer's
 stores by `U_storeHeld`; `main` reads `v = 7` once the producer stored `ready` (`vOf_ready`). -/
+
+/-- **`main`'s step at `run` on the mutex's resource** (`FLock.Fits.wp_hold`), whatever its part `rM`
+is: `main` stays at `run` with it. -/
+theorem wp_holdRun {α : Type} {x : MemM α} {G G' : ThreadId → Gh} {Pa : FAssn} {Qa : α → FAssn}
+    {m : Mem} {d : Nat} {rM rL : Res} {Q : α → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : (proto Lo prodOf).inv (upd G' 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (htt : FTTriple Pa x Qa)
+    (hpa : ∀ r, (L Lo).R (upd G' 0 (gH rM rL { ph := .run })) r → Pa r)
+    (hR : ∀ a r, Qa a r → (L Lo).R (upd G' 0 (gH rM r { ph := .run })) r)
+    (h : ∀ a m' r, m'.current = 0 → Qa a r →
+      (proto Lo prodOf).inv (upd G' 0 (gH rM r { ph := .run })) m' → Q a G m' d) :
+    (proto Lo prodOf).WP 0 (ConcM.liftMem x) Q G m d :=
+  fitsL.wp_hold (g' := fun r => gH rM r { ph := .run }) hi hc (by rw [upd_self]; rfl) htt hpa
+    (fun a r hq => by rw [upd_upd]; exact hR a r hq) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
+    (fun rX m' r hiL hu _ hs _ hL => by rw [upd_upd] at hL ⊢; exact U_holdStep hiL hu hs hL)
+    fun a m' r hc' _ hq hi' => h a m' r hc' hq (by rwa [upd_upd] at hi')
 
 /-- **The producer's stores of `v` and `ready`**, holding the mutex, keep `U` (the obligation of
 `FLock.Fits.wp_hold` from `x₀` to `x₁`). -/

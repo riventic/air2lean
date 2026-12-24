@@ -74,6 +74,31 @@ theorem Deadline.ne_none (h : Deadline V to dl) (he : Expired V to) : dl ≠ non
   | duration k d => obtain ⟨s, -, rfl⟩ := h; exact nofun
   | deadline k t => obtain rfl : dl = deadline k t := h; exact nofun
 
+/-! The arithmetic of std's `Io.Timestamp` on `i96` within `Fits`. -/
+
+variable {a b : BitVec 96}
+
+theorem Fits.add (h : Fits (a.toInt + b.toInt)) :
+    a.saddOverflow b = false ∧ (a + b).toInt = a.toInt + b.toInt := by
+  obtain ⟨h₁, h₂⟩ := h
+  have ho : a.saddOverflow b = false := by
+    simp only [BitVec.saddOverflow, Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+  exact ⟨ho, BitVec.toInt_add_of_not_saddOverflow (by simp [ho])⟩
+
+theorem Fits.sub (h : Fits (a.toInt - b.toInt)) :
+    a.ssubOverflow b = false ∧ (a - b).toInt = a.toInt - b.toInt := by
+  obtain ⟨h₁, h₂⟩ := h
+  have ho : a.ssubOverflow b = false := by
+    simp only [BitVec.ssubOverflow, Bool.or_eq_false_iff, decide_eq_false_iff_not]; omega
+  exact ⟨ho, BitVec.toInt_sub_of_not_ssubOverflow (by simp [ho])⟩
+
+/-- std's check `now - deadline >= 0`. -/
+theorem Fits.past (h : Fits (a.toInt - b.toInt)) (hg : ge true (a - b) (0 : BitVec 96) = true) :
+    b.toInt ≤ a.toInt := by
+  have h₀ : (0 : Int) ≤ (a - b).toInt := by
+    simpa [ge, le, BitVec.sle] using hg
+  rw [h.sub.2] at h₀; omega
+
 end IoTimeout
 
 /-- The slot `now` of one `Io` value (module doc), for the clocks `K` and the timestamps `T`. -/
