@@ -51,6 +51,23 @@ def summary(version='0.16.0', host='Linux-x86_64', counts=None, examples=None, *
     return data
 
 
+def evaluated(*names, module='Proofs.Sync.RwLockFixture', **changes):
+    """A summary whose one scope, the snapshot client, is qualified by the theorems `names`."""
+    inventory = ACC.INVENTORY()
+    path = ROOT/inventory.module_path(module)
+    declared = inventory.declarations(path.read_text()) if path.is_file() else {}
+    theorems = [{'name': name, 'module': module, 'run': 'committed',
+                 'statement_sha256': inventory.statement_sha256(declared.get(name, {'statement': ''}))}
+                for name in names]
+    scope = {'example': 'sync', 'function': 'rwLockSnapshotPair', 'cases': 20, 'exact_matches': 20,
+             'observed': {'capped': 0, 'bounded': 0}, 'enumeration': {'truncated': 0, 'saw_no_result': 0},
+             'proofs': {'theorems': theorems, 'problems': []}, 'blockers': [], 'qualified': True} | changes
+    return summary('0.17.1', counts={'value_match': 20}, examples=['sync'], selected=['sync'],
+                   proof_applicability='evaluated_per_scope', proof_exclusions=ACC.REPORT.proof_exclusions([scope]),
+                   proof_runs={'sync': {'committed': {'outcome': 'success'}}},
+                   schedule_exploration={'scopes': [scope]})
+
+
 def run(*args):
     out, err = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -203,6 +220,67 @@ class Check(Temp):
 
     def test_check_needs_its_summaries(self):
         self.assertFails('needs the --summary', 'check', '--json', self.put('t.json', self.table))
+
+
+class Qualified(Temp):
+    """A summary that evaluated proof applicability: each scope's verdict follows from its evidence
+    and names theorems of this tree."""
+    CLIENT = 'sync.rwLockSnapshotPair'
+    SPEC, SAFE = (f'Sync.RwLockSnapshotPair.snapshotPair_{n}' for n in ('spec', 'safe'))
+
+    def qualified(self, data, scope=CLIENT):
+        return run('qualified', '--summary', self.put('s.json', data), '--scope', scope)
+
+    def assertRejected(self, needle, data, scope=CLIENT):
+        code, output = self.qualified(data, scope)
+        self.assertEqual(code, 1, output)
+        self.assertIn(needle, output)
+
+    def test_present_theorems_qualify(self):
+        code, output = self.qualified(evaluated(self.SPEC, self.SAFE))
+        self.assertEqual(code, 0, output)
+
+    def test_a_missing_proof_is_rejected(self):
+        # The module of the client's first proof, deleted since.
+        data = evaluated(self.SPEC, module='Proofs.Sync.RwLockSnapshotPair')
+        self.assertRejected('no module Proofs/Sync/RwLockSnapshotPair.lean', data)
+        code, output = run('publish', '--summary', self.put('s.json', data), '--json', self.dir/'t.json')
+        self.assertEqual(code, 1, output)
+        self.assertRejected('no theorem Sync.RwLockSnapshotPair.snapshotPair_gone', evaluated('Sync.RwLockSnapshotPair.snapshotPair_gone'))
+        data = evaluated(self.SPEC)
+        data['schedule_exploration']['scopes'][0]['proofs']['theorems'][0]['case'] = 'Sync.CaseContracts.gone'
+        self.assertRejected('no theorem Sync.CaseContracts.gone', data)
+
+    def test_a_changed_statement_is_rejected(self):
+        data = evaluated(self.SPEC)
+        data['schedule_exploration']['scopes'][0]['proofs']['theorems'][0]['statement_sha256'] = '0'*64
+        self.assertRejected('its statement is not the recorded one', data)
+
+    def test_a_verdict_without_its_evidence_is_rejected(self):
+        problem = {'theorems': [], 'problems': ['x']}
+        for needle, changes in (('no_all_schedules_theorem is missing', {'proofs': dict(problem, problems=[])}),
+                                ('theorem_not_applicable is missing', {'proofs': problem}),
+                                ('non_matching_cases is missing', {'exact_matches': 19}),
+                                ('search_cap is missing', {'observed': {'capped': 1, 'bounded': 0}}),
+                                ('unknown blockers', {'blockers': ['other'], 'qualified': False}),
+                                ('qualified is False', {'qualified': False})):
+            with self.subTest(needle=needle):
+                self.assertRejected(needle, evaluated(self.SPEC, **changes))
+        data = evaluated(self.SPEC)
+        data['proof_runs'] = {}
+        self.assertRejected('theorem_not_applicable is missing', data)
+
+    def test_an_unqualified_scope_is_a_valid_row_and_no_qualification(self):
+        data = evaluated(proofs={'theorems': [], 'problems': []}, blockers=['no_all_schedules_theorem'], qualified=False)
+        code, output = run('publish', '--summary', self.put('s.json', data), '--json', self.dir/'t.json')
+        self.assertEqual(code, 0, output)
+        self.assertEqual(json.loads((self.dir/'t.json').read_text())['rows'][0]['proof_exclusions'], 1)
+        self.assertRejected('is not qualified: no_all_schedules_theorem', data)
+
+    def test_other_summaries_do_not_qualify(self):
+        self.assertRejected('no scope sync.other', evaluated(self.SPEC), 'sync.other')
+        self.assertRejected('proof applicability was not evaluated', summary('0.17.1'))
+        self.assertRejected('proof_exclusions are not', dict(evaluated(self.SPEC), proof_exclusions=[{}]))
 
 
 class Published(unittest.TestCase):

@@ -738,9 +738,11 @@ def open_case_errors(root: Path) -> list[str]:
     return errors
 
 
-def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[str]]:
+def results(root: Path, inv: dict, runs: bool = True,
+            only: tuple[str, str] | None = None) -> tuple[list[dict], list[str]]:
     """Per theorem: its required translations with the current run (or the exclusion).
-    `runs=False` checks the list alone: no run is looked up."""
+    `runs=False` checks the list alone: no run is looked up. `only`: the one (Zig version, target)
+    to check, instead of every translation."""
     errors: list[str] = []
     rows = []
     names = set()
@@ -800,6 +802,9 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
             errors.append(f'{name}: {error}')
             continue
         for tr in required:
+            if only not in (None, (tr['zig'], tr['target'])):
+                excluded.pop((tr['zig'], tr['target']), None)
+                continue
             label = translation_label(tr)
             case = derived_case(thm, tr)
             if (tr['zig'], tr['target']) in excluded:
@@ -829,6 +834,154 @@ def results(root: Path, inv: dict, runs: bool = True) -> tuple[list[dict], list[
                           f'{thm["example"]}')
         rows.append({**thm, 'checks': checks})
     return rows, errors
+
+
+# ----------------------------------------------------------------------------- applicability
+
+# The binder types of an all-schedules statement that are data: the theorem holds for every value.
+DATA_TYPE = re.compile(r'Env|Placement|Mem|Nat|Nat → Nat|Error|Io|BitVec \d+|Except ErrName \(BitVec \d+\)'
+                       r'|(?:Zig\.Os\.)?HasEnv')
+# The hypotheses that every differential run meets: its environment is `⟨.any, .available⟩`
+# (tests/diff/Concurrent.lean `runWith`), and a `.stackOverflow` run is no exact match (STK-01).
+RUN_HYPOTHESIS = re.compile(r'env\.spawn = \.available'
+                            r'|\(Sched\.run env dispatch .*\)\.run = some \(\.ok \(v, m\)\)')
+RUN_CONDITION = 'e ≠ .stackOverflow →'
+
+
+def unmet_hypotheses(statement: str) -> list[str]:
+    """What an all-schedules statement assumes beyond what a differential run is known to meet
+    (`RUN_HYPOTHESIS`, `RUN_CONDITION`): binders of any other type and further premises of its
+    conclusion. A form that is not recognized is listed, never taken as met."""
+    text = ' '.join(statement.split())
+    rest = text.split(' ', 2)[2].strip() if text.count(' ') >= 2 else ''
+    unmet = []
+    while rest and rest[0] in '({[':
+        depth = 0
+        for end, ch in enumerate(rest):
+            depth += (ch in '({[⟨') - (ch in ')}]⟩')
+            if depth == 0:
+                break
+        binder = rest[1:end].strip()
+        kind = binder if rest[0] == '[' else binder.partition(':')[2].strip()
+        if not (DATA_TYPE.fullmatch(kind) or RUN_HYPOTHESIS.fullmatch(kind)):
+            unmet.append(binder)
+        rest = rest[end + 1:].strip()
+    conclusion = rest.removeprefix(':').strip().removeprefix(RUN_CONDITION)
+    if not rest.startswith(':') or re.search(r'→|∀|\blet\b|\bfun\b', conclusion):
+        unmet.append(conclusion.strip())
+    return unmet
+
+
+def exported_programs(statement: str) -> set[str]:
+    """The generated functions whose exported program the statement runs: `Sched.run env dispatch
+    fuel o (f …) (mem0 σ)`, with the translation's own dispatcher and start memory."""
+    found = set()
+    for m in re.finditer(r'Sched\.run\b', statement):
+        args = _sched_args(statement, m.end(), 6)
+        if len(args) == 6 and args[1] == 'dispatch' and re.fullmatch(r'\(mem0 \w+\)', args[5]):
+            found |= {head.group(1)} if (head := re.match(r'\(*(\w+)', args[4])) else set()
+    return found
+
+
+def statement_sha256(decl: dict) -> str:
+    return hashlib.sha256(' '.join(decl['statement'].split()).encode()).hexdigest()
+
+
+def translation_body(path: Path) -> bytes:
+    return sibling('normalize-generated.py').split_generated(path.read_bytes())[1]
+
+
+def applicability(root: Path, example: str, zig: str, target: str, executed: Path) -> dict:
+    """Which listed all-schedules theorems hold for the runs of `executed`, the module a
+    differential run executed as `example`'s translation for (`zig`, `target`), by generated
+    function: {'problems': [...], 'runs': {id: ...}, 'functions': {fn: {'theorems': [...],
+    'problems': [...]}}}. A theorem applies when
+
+    - it is about the function's exported program (`exported_programs`) and assumes nothing that a
+      differential run may not meet (`unmet_hypotheses`);
+    - `executed` is the translation that its module, or its case theorem, is about, body for body;
+    - `results` has no error for it at this translation: the module and the theorem exist, and a
+      recorded build of exactly these files succeeded.
+
+    Anything else is a problem, of the function or, when it cannot be tied to one (a listed module
+    or theorem that does not exist), of the whole example."""
+    golden_cases.cache_clear()
+    report = {'problems': [], 'runs': {}, 'functions': {}}
+    listed = load_list(root)
+    try:
+        inv = load(root)
+    except Error as error:
+        inv = {**listed, 'runs': {}}
+        report['problems'].append(str(error))
+    # A theorem about a retained translation (`gen`) is not about the example's own.
+    mine = [t for t in inv['theorems'] if t.get('example') == example and not t.get('gen')]
+    chosen = [tr for tr in translations(root, example) if (tr['zig'], tr['target']) == (zig, target)]
+    if len(chosen) != 1:
+        report['problems'].append(f'{example} has no committed translation for {zig}/{target}')
+    rows, errors = results(root, {**inv, 'theorems': mine}, only=(zig, target))
+    checks = {(row['name'], row['module']): row['checks'] for row in rows}
+    body, family = translation_body(executed), family_name(example)
+    for thm in mine:
+        name = thm.get('name', '?')
+        if thm.get('scope') != 'all-schedules':
+            continue
+        own = [e for e in errors if e.startswith(f'{name}: ')]
+        errors = [e for e in errors if e not in own]
+        if (name, thm.get('module')) not in checks:
+            report['problems'] += own
+            continue
+        text = (root / module_path(thm['module'])).read_text()
+        decl = declarations(text)[name]
+        own += [f'{name}: assumes `{h}`' for h in unmet_hypotheses(decl['statement'])]
+        if re.search(r'^\s*include\b', text, re.M):
+            own.append(f'{name}: {thm["module"]} has an `include`: its statement may assume more than its text')
+        entry = {'name': name, 'module': thm['module'], 'statement_sha256': statement_sha256(decl)}
+        for check in checks[name, thm['module']]:
+            if 'excluded' in check:
+                own.append(f'{name}: excluded for {translation_label(check)}: {check["excluded"]}')
+                continue
+            case = derived_case(thm, check)
+            gen, space = GI().case_api(example, zig, target) if case else (check['gen'], family)
+            if translation_body(root / gen) != re.sub(rf'\b{family}\b', space, body.decode()).encode():
+                own.append(f'{name}: the executed module is not {gen}')
+            entry.update(translation=gen, translation_sha256=sha256(root / gen), run=check['run'],
+                         **({'case': case['name']} if case else {}))
+            if check['run'] is not None:
+                run = inv['runs'][check['run']]
+                report['runs'][check['run']] = {k: run[k] for k in (
+                    'revision', 'started_utc', 'log_sha256', 'lean_toolchain_sha256', 'outcome')}
+        if 'translation' not in entry and not own:
+            own.append(f'{name}: not checked for {zig}/{target}')
+        for fn in sorted(exported_programs(decl['statement'])):
+            row = report['functions'].setdefault(fn, {'theorems': [], 'problems': []})
+            row['theorems'].append(entry)
+            row['problems'] += own
+    # Errors of the other scopes' theorems do not concern the all-schedules ones.
+    others = tuple(f'{t.get("name", "?")}: ' for t in mine)
+    report['problems'] += [e for e in errors if not e.startswith(others)]
+    return report
+
+
+def named_theorem_problems(root: Path, theorems: list[dict]) -> list[str]:
+    """The entries of a recorded qualification (`applicability`) that this tree does not have: the
+    listed theorem, its module, its case theorem and its statement must be the present ones."""
+    listed = {(t.get('name'), t.get('module')) for t in load_list(root)['theorems']}
+    problems = []
+    for thm in theorems:
+        name, module = thm['name'], thm['module']
+        if (name, module) not in listed:
+            problems.append(f'{name} ({module}) is not in {LIST}')
+        for wanted, where in ((name, module), (thm.get('case'), module + 'Cases')):
+            if wanted is None:
+                continue
+            path = root / module_path(where)
+            decl = declarations(path.read_text()).get(wanted) if path.is_file() else None
+            if decl is None:
+                problems.append(f'no theorem {wanted} in {module_path(where)}' if path.is_file()
+                                else f'{wanted}: no module {module_path(where)}')
+            elif wanted == name and statement_sha256(decl) != thm['statement_sha256']:
+                problems.append(f'{name}: its statement is not the recorded one')
+    return problems
 
 
 def segments(line: str) -> list[str]:

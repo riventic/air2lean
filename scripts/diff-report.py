@@ -445,6 +445,12 @@ def _classify(native, model, nkind, mkind, search, host=False, values_match=None
     return Status.MISMATCH
 
 SEARCH_STATUSES = ('witness','exhausted','bounded','capped')
+# The two states of the summary's `proof_applicability` (`proof_fields`).
+PROOF_UNEVALUATED = 'not_evaluated_by_differential_runner'
+PROOF_EVALUATED = 'evaluated_per_scope'
+# The target of the translation that a host runs (scripts/theorem-inventory.py TARGETS).
+TRANSLATION_TARGET = {'Linux-x86_64':'linux','Linux-aarch64':'linux-aarch64','Linux-arm64':'linux-aarch64',
+                      'Darwin-arm64':'darwin'}
 REDUCTION = {'technique':'none','soundness':'not_proved',
              'note':'every explored schedule is executed; partial-order/symmetry reduction proofs are out of scope (research)'}
 
@@ -500,7 +506,9 @@ class Exploration:
             'prefix_cap_reached':result['prefix_cap_reached'],'exploration_complete':result['exploration_complete'],
             'distinct_outcomes':len(result['outcomes']),'replay_seed_indices':seeds})
 
-    def summary(self):
+    def summary(self, applicability=None):
+        """`applicability`: per example, the theorem inventory's `applicability` of the executed
+        translation (`proof_applicability`); None when nothing evaluated it."""
         scopes=[]
         for key in sorted(self.scopes):
             scope=self.scopes[key];blockers=[]
@@ -509,13 +517,20 @@ class Exploration:
             if scope['observed']['bounded'] or scope['enumeration']['saw_no_result']:blockers.append('bounded_no_result')
             if scope['cases']==0 or scope['exact_matches']!=scope['cases']:blockers.append('non_matching_cases')
             capped=bool(scope['observed']['capped'] or scope['enumeration']['truncated'])
-            scope.update(capped=capped,counts_as_correspondence=not blockers,qualified=False,
-                         blockers=blockers+['proof_applicability_not_evaluated'])
+            correspondence=not blockers
+            if applicability is None:blockers.append('proof_applicability_not_evaluated')
+            else:
+                evaluated=applicability[key[0]];proofs=evaluated['functions'].get(key[1],{'theorems':[],'problems':[]})
+                scope['proofs']={'theorems':proofs['theorems'],'problems':evaluated['problems']+proofs['problems']}
+                if not proofs['theorems']:blockers.append('no_all_schedules_theorem')
+                if scope['proofs']['problems']:blockers.append('theorem_not_applicable')
+            scope.update(capped=capped,counts_as_correspondence=correspondence,qualified=not blockers,blockers=blockers)
             scopes.append(scope)
         sets=lambda d:{k:sorted(v) if isinstance(v,set) else v for k,v in d.items()}
         return {'qualified':False,'reduction':REDUCTION,
                 'observed_matching':sets(self.observed),'bounded_enumeration':sets(self.enumeration),
                 'correspondence_scopes':sum(s['counts_as_correspondence'] for s in scopes),
+                'qualified_scopes':sum(s['qualified'] for s in scopes),
                 'capped_scopes':sum(s['capped'] for s in scopes),'capped_cases':self.capped_cases,
                 'enumeration_receipts':self.receipts,'scopes':scopes}
 
@@ -527,6 +542,52 @@ def load_schedule_cli():
     spec=importlib.util.spec_from_file_location('air2lean_schedules',Path(__file__).with_name('schedules.py'))
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
+
+def sibling(script):
+    spec=importlib.util.spec_from_file_location('air2lean_'+script[:-3].replace('-','_'),Path(__file__).with_name(script))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+def unevaluated(exc):
+    return {'problems':[f'{type(exc).__name__}: {exc}'],'runs':{},'functions':{}}
+
+def proof_applicability(root, examples, version, host):
+    """Per example, which listed theorems hold for the translation this run executed
+    (scripts/theorem-inventory.py `applicability`), or None in a tree without a theorem list.
+
+    In a check tree the executed modules are the tree's and the theorems are its checkout's. An
+    evaluation that cannot be done is a problem of the example, so none of its scopes qualifies."""
+    if not (root/'assurance/theorem-list.json').is_file():return None
+    result={}
+    try:
+        check_tree,inventory=sibling('check-tree.py'),sibling('theorem-inventory.py')
+        marker=root/check_tree.MARKER
+        checkout=Path(json.loads(marker.read_text())['checkout']) if marker.is_file() else root
+        target=TRANSLATION_TARGET[host]
+        for ex in examples:
+            try:result[ex]=inventory.applicability(checkout,ex,version,target,root/check_tree.module_of(ex))
+            except (inventory.Error,OSError,KeyError,ValueError) as exc:
+                result[ex]=unevaluated(exc)
+    except (ImportError,OSError,KeyError,ValueError) as exc:
+        return {ex:unevaluated(exc) for ex in examples}
+    return result
+
+def proof_fields(examples, applicability, scopes):
+    """The summary's account of proof applicability; scripts/accounting.py recomputes it."""
+    if applicability is None:
+        return {'proof_applicability':PROOF_UNEVALUATED,
+                'proof_exclusions':[{'example':ex,'reason':'proof_applicability_not_evaluated'} for ex in examples]}
+    return {'proof_applicability':PROOF_EVALUATED,'selected':list(examples),
+            'proof_runs':{ex:applicability[ex]['runs'] for ex in examples},
+            'proof_exclusions':proof_exclusions(scopes)}
+
+def proof_exclusions(scopes):
+    """Each example with functions that no theorem was found to hold for."""
+    missing={}
+    for scope in scopes:
+        if set(scope['blockers'])&{'no_all_schedules_theorem','theorem_not_applicable'}:
+            missing.setdefault(scope['example'],[]).append(scope['function'])
+    return [{'example':ex,'reason':'no_applicable_theorem','functions':fns} for ex,fns in sorted(missing.items())]
 
 def schedule_receipt(root, path, examples, sources):
     """Validate one schedules.py receipt against the current source/input context.
@@ -545,7 +606,7 @@ def headline(summary):
             f" | enumeration receipts={e['receipts']} runs={e['schedules_explored']} complete={e['complete']}"
             f" truncated={e['truncated']} replay_seeds={e['replay_seeds']} replays={e['replays']}"
             f" fuel={e['fuel']} node_cap={e['node_cap']} prefix_cap={e['prefix_cap']}"
-            f" | correspondence_scopes={x['correspondence_scopes']} capped_scopes={x['capped_scopes']}"
+            f" | correspondence_scopes={x['correspondence_scopes']} qualified_scopes={x['qualified_scopes']} capped_scopes={x['capped_scopes']}"
             f" reduction={x['reduction']['technique']} qualified=false")
 
 def config_rows(path):
@@ -618,7 +679,7 @@ def selection(root, examples, version, host):
     return rows
 
 def source_hashes(root):
-    paths=[root/name for name in ('scripts/diff.sh','scripts/diff-report.py','tests/diff/Diff.lean','tests/diff/Outcome.lean','tests/diff/common.zig','tests/diff/ScheduleSearch.lean','tests/diff/Concurrent.lean','tests/diff/Schedules.lean','scripts/schedules.py','tests/diff/cpuclock/cpuclock.c')]
+    paths=[root/name for name in ('scripts/diff.sh','scripts/diff-report.py','scripts/theorem-inventory.py','tests/diff/Diff.lean','tests/diff/Outcome.lean','tests/diff/common.zig','tests/diff/ScheduleSearch.lean','tests/diff/Concurrent.lean','tests/diff/Schedules.lean','scripts/schedules.py','tests/diff/cpuclock/cpuclock.c')]
     paths+=sorted((root/'ZigLean').rglob('*.lean'))
     paths+=sorted((root/'Proofs').rglob('*.lean'))
     paths+=sorted((root/'tests/diff').rglob('*.zig'))
@@ -762,13 +823,14 @@ def compare_summary(root, examples, version, host, summary, schedule_receipts=()
         print(f'note: {legacy_totals["host"]} host-dependent float results differ from the x86_64-linux model'
               ' (tests/diff/<ex>/host.txt); CI checks them',file=sys.stderr)
     setup_failures=totals[Status.INPUT_FAILURE.value]+totals[Status.NATIVE_HARNESS_FAILURE.value]
+    applicability=proof_applicability(root,examples,version,host)
+    exploration_summary=exploration.summary(applicability)
     result={'schema':SCHEMA,'complete':True,'qualified':False,'profile':{'zig_version':version,'host':host,**({'optimize':build[0],'backend':build[1]} if build else {})},
                          'case_count':case_count,'skipped_examples':len(skipped),'skipped_functions':sum(len(row['functions']) for row in skipped),
                          'exact_matches':sum(totals[s.value] for s in MATCHES),
-                         'proof_applicability':'not_evaluated_by_differential_runner',
-                         'proof_exclusions':[{'example':ex,'reason':'proof_applicability_not_evaluated','sources':sorted(str(p.relative_to(root)) for p in (root/'Proofs'/(ex[0].upper()+ex[1:])).glob('*.lean'))} for ex in examples],
+                         **proof_fields(examples,applicability,exploration_summary['scopes']),
                          'counts':dict(totals),'legacy_counts':dict(legacy_totals),
-                         'schedule_exploration':exploration.summary(),
+                         'schedule_exploration':exploration_summary,
                          'pin_violations':violations,'not_run':not_run_rows,'mutation_eligible':0 if setup_failures else eligible,
                          **({'fresh_input_seed':fresh_seed} if fresh_seed is not None else {}),
                          'setup_failures':setup_failures,'cases_path':str(report_path),'cases_sha256':cases_digest.hexdigest(),'runner_runtime_sources':sources}
