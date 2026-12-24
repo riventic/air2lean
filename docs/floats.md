@@ -247,7 +247,11 @@ libc, the linker decides for `f32` and `f64`:
 | Linux without libc | compiler_rt | compiler_rt | compiler_rt | compiler_rt |
 | Linux with glibc | compiler_rt | compiler_rt | compiler_rt | compiler_rt |
 | Linux with musl | musl | musl; `@sin`, `@cos`, `@tan`: compiler_rt | compiler_rt | compiler_rt |
-| macOS | libSystem | libSystem | compiler_rt | compiler_rt |
+| macOS, Debug | libSystem | libSystem | compiler_rt | compiler_rt |
+
+The rows with libc were measured on Debug builds, the only ones that premise MTH-08 admits. An optimized
+aarch64-macos build links libSystem's `sinf` and `exp2f` at 0.16.0 and 0.17.1 too (`nm -m`), and `@sin` next
+to `@cos` can call a third routine ([research/F02.md](research/F02.md#more-than-two-implementations)).
 
 `tests/roadmap/libm-contract/native.json` records it: a program that runs compiler_rt's routines
 gives bit for bit the results of the program without libc. An object file or library that another
