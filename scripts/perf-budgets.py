@@ -49,6 +49,7 @@ TIMING_SCHEMA = "air2lean-timing/1"
 INTERNAL_PHASES = ("parse", "normalize", "check", "emit")
 LEAN_PHASES = ("elaborate", "proof.cold", "proof.warm")
 EXIT_PENDING = 3
+LEGACY_PROFILE = "legacy-abi64-le"  # Air2Lean/Air/Profile.lean `legacyName`: AIR schemas 1-11
 # Phases a portable (any-platform) gate checks by default: everything that needs no cold Lake build.
 PORTABLE_PHASES = ("translate.cold", "translate.warm", *INTERNAL_PHASES, "elaborate")
 # The calibration workload (pure Lean, no imports) and the phases a normalized gate compares as
@@ -145,7 +146,9 @@ def validate_budgets(data, root=ROOT):
             errors.append(f"{ident}: missing AIR directory in {air}")
         else:
             try:
-                air_set(root, air, workload.get("air_zig_version"))
+                files = air_set(root, air, workload.get("air_zig_version"))
+                errors += [f"{ident}: {error}" for error in
+                           profile_errors(next(iter(files.values())), workload.get("translate_args"))]
             except RuntimeError as error:
                 errors.append(f"{ident}: {error}")
         for key in ("namespace", "prefix", "air_zig_version"):
@@ -455,6 +458,18 @@ def air_identity(path):
         raise RuntimeError(f"AIR {path.name} is not a JSON object")
     return (doc.get("zig_version"), doc.get("schema"),
             json.dumps(doc.get("profile"), sort_keys=True))
+
+
+def profile_errors(path, arguments):
+    """Why the translator would refuse the AIR of `path` under a `--profile` in `arguments`: a
+    selected profile must be the one the AIR records (Air2Lean/Air/Profile.lean `admit`). AIR
+    without a recorded profile (schemas 1-11) is translated only behind the legacy opt-in."""
+    recorded = (load_json(path).get("profile") or {}).get("name", LEGACY_PROFILE)
+    arguments = arguments if isinstance(arguments, list) else []
+    selected = [arguments[i + 1] for i, word in enumerate(arguments[:-1]) if word == "--profile"]
+    if any(name != recorded for name in selected) or (recorded == LEGACY_PROFILE and not selected):
+        return [f"translate_args select profile {selected or 'none'}, but the AIR's profile is {recorded!r}"]
+    return []
 
 
 def air_set(root, directories, expected_version=None):

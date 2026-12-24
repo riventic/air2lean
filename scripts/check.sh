@@ -92,13 +92,18 @@ report_dir=${AIR2LEAN_CHECK_REPORT_DIR:-.lake/check-reports/$zig_version}
 namespace_of() { printf '%s%s' "$(printf '%s' "${1:0:1}" | tr '[:lower:]' '[:upper:]')" "${1:1}"; }
 host_os=$(uname -s | tr '[:upper:]' '[:lower:]')
 host_arch=$(uname -m)
-# Linux AIR is exported for the baseline CPU (x86_64: `x86_64`, aarch64: `generic`) on every host,
-# the CPU of docs/floats.md, TRU-03 and the native harness (scripts/diff.sh): the float lowering
-# depends on the CPU (an `f32` `@mulAdd` is an instruction with `fma`, an `f16` one with
-# `fullfp16`; docs/floats.md §Targets), so a host's native CPU would select another program
-# (docs/architecture-audit/export-host-cpu.md). aarch64-macos keeps the host CPU of its goldens.
-mcpu=''
-if [ "$host_os" = linux ]; then mcpu=-mcpu=baseline; fi
+# AIR is exported for this host's architecture and OS, but for a fixed target: the baseline CPU
+# (x86_64: `x86_64`, aarch64-linux: `generic`, aarch64-macos: `apple_m1`), glibc on Linux, and the
+# compiler's default OS version range. A detected host puts its own CPU, kernel and libc versions
+# into the program: the float lowering depends on the CPU (an `f32` `@mulAdd` is an instruction with
+# `fma`, an `f16` one with `fullfp16`; docs/floats.md §Targets), and the identity of the host's libm
+# (`libmImpl`) names the whole target, so the translation of `floatops` would differ on every host
+# (docs/architecture-audit/export-host-cpu.md).
+case "$host_os" in
+  linux) export_target="$host_arch-linux-gnu" ;;
+  darwin) export_target="${host_arch/arm64/aarch64}-macos" ;;
+  *) echo "error: check.sh has no export target for $host_os-$host_arch" >&2; exit 2 ;;
+esac
 
 if [ "${1:-}" = --example ]; then
   # Steps 1-2 for one example, run by scripts/par.py below. When the checkout's module is not
@@ -133,7 +138,8 @@ if [ "${1:-}" = --example ]; then
   echo "== $ex: dumping AIR ==" >&2
   workflow_run_stage env ZIG_AIR_JSON_DIR="$air_dir" ZIG_AIR_JSON_FILTER="$filter" \
     ${air_export[@]+"${air_export[@]}"} "$zig_air" \
-    build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing $mcpu "examples/$ex/$ex.zig"
+    build-obj -fno-emit-bin -OReleaseSafe -fno-error-tracing -target "$export_target" -mcpu=baseline \
+    "examples/$ex/$ex.zig"
 
   if ! ls "$air_dir"/*.json >/dev/null 2>&1; then
     echo "error: the AIR dump of $ex wrote no files (ZIG_AIR_JSON_FILTER=$filter)" >&2
@@ -223,8 +229,8 @@ if [ "${1:-}" = --example ]; then
   [ -f "$gen_golden" ] || gen_golden="tests/golden/$zig_version/$ex/Gen-$host_os.lean"
   [ -f "$gen_golden" ] || gen_golden="tests/golden/$zig_version/$ex/Gen.lean"
   [ -f "$gen_golden" ] || gen_golden="Proofs/$Ex/Gen.lean"
-  # Generated comparisons skip only the first-line profile record (host-specific: the target
-  # triple names the kernel and libc versions); the committed files are canonical bodies.
+  # Generated comparisons skip only the first-line profile record; the committed files are
+  # canonical bodies.
   if ! python3 scripts/normalize-generated.py compare "$gen_golden" "$generated" "$report"; then
     if [ "${AIR2LEAN_CI:-0}" = 1 ]; then
       diff -u "$gen_golden" "$generated" >&2 || true
