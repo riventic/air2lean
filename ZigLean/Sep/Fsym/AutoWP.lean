@@ -61,7 +61,7 @@ theorem WP.liftMem_fownedT {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' → Qa a r' →
       m'.current = t → m'.threads = m.threads → m'.waiters = m.waiters →
       m'.woken = m.woken → m'.groups = m.groups → m'.clocks.size = m.clocks.size →
-      FStepIn hF m m' → Q a G m' n) :
+      FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fowned ht.1 ho hc htl hp h (.inr ht.2)
 
