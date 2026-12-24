@@ -774,7 +774,7 @@ theorem inv_await {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
     dsimp only; rw [upd_self]
     show m.threads[u]? = some
       { spawner := 0, joined := jn, gated := gt, joiner := if u ≤ 0 + false.toNat then some 0 else none }
-    rw [if_neg (Nat.not_le.mpr hu1)]; exact hr
+    rw [if_neg (show ¬ u ≤ 0 + false.toNat from Nat.not_le.mpr hu1)]; exact hr
   · show (upd G 0 _ u).2 = _
     rw [hX u (by rw [hsz] at hu; unfold ThreadId at *; omega)]; exact hnone u hu
   · have := hjb u

@@ -20,7 +20,7 @@ the detach and the spin hint as its stops (`WP.spawnC_after`, `WP.detachC`,
 (`inv_start`, `inv_spawn`, `inv_post`, `kid_done`). For every schedule and every fuel:
 
 - no run gives an error (`worker_safe`): no data race, no use after free, no invalid handle, no
-  missing join (`checkJoinedByChild 0` passes with the worker detached and possibly running);
+  missing join (the leak check at `main`'s end passes with the worker detached and possibly running);
 - a run that ends returns `7`, and the worker's handle is consumed by the detach
   (`worker_result`).
 
@@ -124,14 +124,13 @@ def proto : Proto Tgt Gh where
 
 /-- `main`'s post: the result, and the worker's handle consumed by the detach. -/
 def QM (v : BitVec 32) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd
+  v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd
 
 /-! ## Facts of the invariant -/
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem joinedAll_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) {t : ThreadId} :
-    joinedAll t m := by
-  intro r hr _
+theorem allConsumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : allConsumed m := by
+  intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
   obtain ⟨h0, ⟨_, -, hsz, -⟩ | ⟨-, hsz, h1, -⟩⟩ := hs
@@ -149,15 +148,10 @@ the walks are `fsym`'s (`dispatch_spec`, `main_spec`). -/
 /-- The start: `main` alone, owning nothing. -/
 def G0 : ThreadId → Gh := fun u => if u = 0 then .pre rnil else .none
 
-/-- Every thread record is consumed, also after a step that keeps them. -/
-theorem joined_of {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
-    (hth : m'.threads = m.threads) {t : ThreadId} : joinedAll t m' :=
-  joinedAll_of_threads (joinedAll_of (Inv.shape hi)) hth
-
-/-- `joined_of` after a stop (only `current` changes). -/
-theorem joined_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {t c : ThreadId} :
-    joinedAll t { m with current := c } :=
-  joinedAll_of (Inv.shape hi)
+/-- Every thread record is consumed, also after a stop (only `current` changes). -/
+theorem consumed_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
+    allConsumed { m with current := c } :=
+  allConsumed_of (Inv.shape hi)
 
 /-- The worker is thread 1 and owns its buffer. -/
 theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {p : Ptr}
@@ -276,14 +270,14 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     obtain ⟨r, hbuf, rfl⟩ := hg
     obtain ⟨rfl, ho, hlt, A, bs, b, hpb, hp0, hA, hbs, hF⟩ := kid_facts hi hu hgu hbuf
     unfold dispatch
-    fsym [work_spec, kid_done hi hgu, joined_of hi, Proto.QKid, Gh.res]
+    fsym [work_spec, kid_done hi hgu, Proto.QKid, Gh.res]
 
 theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
   have ho : FOwned (fun _ => rnil) rnil ({} : Mem) := FOwned.start0 ({} : Mem).place
   have hth : ({} : Mem).threads = #[{ spawner := 0, joined := true }] := rfl
   have he : FAssn.emp rnil := ⟨rfl, rfl, rfl⟩
   unfold mainRun main
-  fsym [inv_start, inv_spawn, inv_post, joined_cur, QM, Buf]
+  fsym [inv_start, inv_spawn, inv_post, consumed_cur, QM, Buf]
 
 /-! ## Over all schedules -/
 
@@ -299,7 +293,7 @@ theorem worker_safe (env : Env) (henv : env.spawn = .available) (fuel : Nat) (o 
 join edge). -/
 theorem worker_result (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
     (h : (Sched.run env dispatch fuel o mainRun {}).run = some (.ok (v, m))) :
-    v = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd := by
+    v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd := by
   obtain ⟨G, d, hv, hj, h1⟩ := run_sound (P := proto) env (Proto.of_available henv) dispatch G0
     (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
     (fun _ _ _ _ _ h => h.2.1) rfl (fun n => main_spec n) h
@@ -313,7 +307,8 @@ example (env : Env) (henv : env.spawn = .available) (fuel : Nat) (o : Nat → Na
 
 example (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
     (h : (Sched.run env dispatch fuel o mainRun {}).run = some (.ok (v, m))) :
-    v = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd :=
-  worker_result env henv h
+    v = 7 ∧ (∀ r ∈ m.threads, r.spawner = 0 → r.joined = true) ∧ m.threads[1]? = some Rd :=
+  have ⟨hv, hj, h1⟩ := worker_result env henv h
+  ⟨hv, fun r hr _ => hj r hr, h1⟩
 
 end Detach.Worker

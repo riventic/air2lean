@@ -1,7 +1,9 @@
 import ZigLean.Conc.RunResult
+import ZigLean.Conc.Base.Lock
 import ZigLean.Conc.Base.WeakCas
 import ZigLean.Conc.Lemmas
 import ZigLean.Mem.Witness
+import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Sep.Thread.WPSteps
 import ZigLean.Sep.Thread.WPSolo
 
@@ -1520,7 +1522,7 @@ theorem pre_inv {m : Mem} (h : Solo m) (b0 : BlkAt m 0 16 4) (b1 : BlkAt m 1 16 
     · intro h; cases h⟩
   casn := fun u x hu hx => by unfold G0 at hx; split at hx <;> cases hx
   n0 := hn0
-  join := ⟨fun h0 => by simp [G0] at h0, fun h0 => by simp [G0] at h0⟩
+  join := ⟨fun h0 => by simp [G0, Gh.recs] at h0, fun h0 => by simp [G0, Gh.recs] at h0⟩
   fp := fun e he => .inl ⟨(h.fp e he).1, fun u hu => by
     have : u = 0 := by rw [h.thr] at hu; simp at hu; omega
     rw [this]; exact (h.fp e he).2.2⟩
@@ -1796,7 +1798,8 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
   have hr : m.threads[1]? = some { spawner := 0, joined := false } :=
     (thr_rec (hi : Inv _ m).thr rfl).2.1
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
-    ⟨_, inv_call hi hcur hr (.inl ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg₁ hi₁ => ?_⟩
+    ⟨.w1, upd_upd G 0 .j1 .w1 ▸ inv_call (G := upd G 0 .j1) hi hcur hr
+      (.inl ⟨upd_self _ _ _, rfl, rfl⟩), fun G₁ m₁ hg₁ hi₁ => ?_⟩
   obtain ⟨hs3, hr1, hr2⟩ := thr_rec (hi₁ : Inv G₁ m₁).thr (by rw [hg₁]; rfl)
   rw [hg₁] at hr1 hr2
   refine ⟨fun _ => ⟨Nat.zero_lt_one, by rw [hs3]; decide, .inl rfl,
@@ -1814,7 +1817,8 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
   have hr : m.threads[2]? = some { spawner := 0, joined := false } :=
     (thr_rec (hi : Inv _ m).thr rfl).2.2
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
-    ⟨_, inv_call hi hcur hr (.inr ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg₁ hi₁ => ?_⟩
+    ⟨.w2, upd_upd G 0 .j2 .w2 ▸ inv_call (G := upd G 0 .j2) hi hcur hr
+      (.inr ⟨upd_self _ _ _, rfl, rfl⟩), fun G₁ m₁ hg₁ hi₁ => ?_⟩
   obtain ⟨hs3, hr1, hr2⟩ := thr_rec (hi₁ : Inv G₁ m₁).thr (by rw [hg₁]; rfl)
   rw [hg₁] at hr1 hr2
   refine ⟨fun _ => ⟨Nat.zero_lt_two, by rw [hs3]; decide, .inr rfl,

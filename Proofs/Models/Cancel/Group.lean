@@ -129,9 +129,10 @@ def TaskOk (s d : BitVec 32) : Bool → Prop
   | false => s = 0 ∧ d.toNat ≤ 3
   | true => Outcome (s, d)
 
-/-- Where `main` is: at its spawn, at its spin hint, at its join. -/
+/-- Where `main` is: at its spawn, at its spin hint, at its join call, waiting for the task (the
+call consumed the handle). -/
 inductive MPh where
-  | spawn | hint | join
+  | spawn | hint | join | wait
   deriving DecidableEq
 
 /-- A thread's ghost value. -/
@@ -160,6 +161,9 @@ def Shape (W : Words) (g : Ptr) (G : ThreadId → Gh) (m : Mem) : MPh → Prop
   | .hint => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
       m.groups = #[(g, 1)] ∧ (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
   | .join => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+      (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
+  | .wait => m.threads.size = 2 ∧
+      m.threads[1]? = some { spawner := 0, joined := false, joiner := some 0 } ∧
       (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
 
 /-- The invariant (module doc). -/
@@ -206,7 +210,7 @@ theorem inv_keep {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m)
     | spawn => exact ⟨by rw [ht]; exact hs.1, by rw [hg]; exact hs.2.1, hs.2.2⟩
     | hint => exact ⟨by rw [ht]; exact hs.1, by rw [ht]; exact hs.2.1, by rw [hg]; exact hs.2.2.1,
         hs.2.2.2⟩
-    | join => exact ⟨by rw [ht]; exact hs.1, by rw [ht]; exact hs.2.1, hs.2.2⟩
+    | join | wait => exact ⟨by rw [ht]; exact hs.1, by rw [ht]; exact hs.2.1, hs.2.2⟩
   · rw [ht]; exact hi.t0
 
 /-! ## The task -/
@@ -217,8 +221,9 @@ theorem task_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r W s d e}
     u = 1 ∧ joinedB m 1 = false ∧ m.threads.size = 2 := by
   obtain ⟨ph, hm, W', g, h0, hs⟩ := hi.main
   have hu0 : u ≠ 0 := fun e => by subst e; rw [h0] at hg; cases hg
-  have hrec : m.threads[1]? = some { spawner := 0, joined := false } → joinedB m 1 = false := by
-    intro hr; simp [joinedB, hr]
+  have hrec : ∀ {o}, m.threads[1]? = some { spawner := 0, joined := false, joiner := o } →
+      joinedB m 1 = false := by
+    intro o hr; simp [joinedB, hr]
   cases ph with
   | spawn =>
     have := hs.2.2.1 u (by unfold ThreadId at *; omega); rw [hg] at this; cases this
@@ -229,7 +234,7 @@ theorem task_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r W s d e}
       · have := hn u h2; rw [hg] at this; cases this
       · unfold ThreadId at *; omega
     exact ⟨hu1, hrec hr, hsz⟩
-  | join =>
+  | join | wait =>
     obtain ⟨hsz, hr, -, hn⟩ := hs
     have hu1 : u = 1 := by
       by_cases h2 : 2 ≤ u
@@ -271,7 +276,7 @@ theorem inv_task_step {G : ThreadId → Gh} {m m' : Mem} {r r' : Res} {W : Words
       rw [hg] at h1; cases h1
       exact ⟨by rw [ht]; exact hsz, by rw [ht]; exact hr, by rw [hgr]; exact hgr0,
         ⟨r', s', d', e', upd_self _ _ _⟩, fun w hw => hnone w hw (hn w hw)⟩
-    | join =>
+    | join | wait =>
       obtain ⟨hsz, hr, ⟨r₁, s₁, d₁, e₁, h1⟩, hn⟩ := hs
       rw [hg] at h1; cases h1
       exact ⟨by rw [ht]; exact hsz, by rw [ht]; exact hr, ⟨r', s', d', e', upd_self _ _ _⟩,
@@ -650,11 +655,39 @@ theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g 
   · rw [upd_ne _ _ (by decide)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
 
+/-- **`main`'s join call**: it consumes the task's handle and waits. -/
+theorem inv_call {G : ThreadId → Gh} {m : Mem} {rG : Res} {W : Words} {g : Ptr} {rec : ThreadRec}
+    (hi : Inv (upd G 0 (.main .join rG W g)) m) (hc : m.current = 0)
+    (hr : m.threads[1]? = some rec) :
+    Inv (upd G 0 (.main .wait rG W g)) (m.claimed 1 rec) := by
+  have hne : ∀ g u, u ≠ 0 → upd G 0 g u = G u := fun g u hu => upd_ne _ _ hu
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
+  rw [upd_self] at h0; cases h0
+  obtain ⟨hsz, h1, hT, hn⟩ := hsh
+  rw [hr] at h1; cases h1
+  refine ⟨?_, fun u r₁ W₁ s₁ d₁ e₁ hu => ?_, ⟨.wait, rG, W, g, upd_self _ _ _, ?_⟩, ?_⟩
+  · have e : ownOf (upd G 0 (.main .wait rG W g)) (m.claimed 1 { spawner := 0, joined := false }) =
+        ownOf (upd G 0 (.main .join rG W g)) m := by
+      funext u
+      unfold ownOf; rw [joinedB_claimed hr]
+      by_cases h0 : u = 0
+      · subst h0; rw [upd_self, upd_self]; rfl
+      · rw [hne _ _ h0, hne _ _ h0]
+    rw [e]; exact hi.own.setThread 1 _
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [hne _ _ h0] at hu; exact hi.task u _ _ _ _ _ (by rw [hne _ _ h0]; exact hu)
+  · refine ⟨claimed_size.trans hsz, by rw [claimed_rec hr, hc], ?_, fun u hu => ?_⟩
+    · rw [hne _ _ (by decide)] at hT ⊢; exact hT
+    · have := hn u hu
+      rwa [hne _ _ (by unfold ThreadId at *; omega)] at this ⊢
+  · rw [claimed_ne (by decide)]; exact hi.t0
+
 /-- The join: the task ended with `Outcome`; `main` takes its words back, next to the group's
 block. -/
 theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr} {Ag : Nat}
     {kg : BlockId} {rT' : Res} {W'' : Words} {s' d' : BitVec 32} (hi : proto.inv G m)
-    (hg : G 0 = .main .join rG W g) (hfin : G 1 = .task rT' W'' s' d' true)
+    (hg : G 0 = .main .wait rG W g) (hfin : G 1 = .task rT' W'' s' d' true)
     (hG : (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) rG)
     (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ rT s d, Outcome (s, d) ∧ m'.current = 0 ∧ m'.threads.size = 2 ∧
@@ -686,10 +719,31 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : 
   rw [hown0, hown1] at ho
   exact ⟨rT, s, d, hout, by rw [hm'], by rw [hm']; simp [hsz], ho, ⟨rG, rT, hdisj, rfl, hG, hTA⟩⟩
 
+/-- **`main`'s join** (a stop): it consumes the handle, waits for the task and takes its words. -/
+theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words}
+    {g : Ptr} {Ag : Nat} {kg : BlockId} (hi : Inv (upd G 0 (.main .join rG W g)) m)
+    (hcur : m.current = 0)
+    (hG : (up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) rG)
+    {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m₁ m' rT s' d, n = k + 1 → proto.inv G₁ m₁ → G₁ 0 = .main .wait rG W g →
+      Outcome (s', d) → m'.current = 0 → m'.threads.size = 2 →
+      FOwned (upd (upd (ownOf G₁ m₁) 1 rnil) 0 (rsum rG rT)) rO m' →
+      ((up (bytesAt g Ag 16 .stack (Array.replicate 16 .undef)) ⋆ bext kg 16 .stack) ⋆
+        W.A s' d) (rsum rG rT) → Q ((), s) G₁ m' k) :
+    proto.WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, _, _, _, h0, hsh⟩ := hi.main
+    rw [upd_self] at h0; cases h0; exact hsh.2.1
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨_, inv_call hi hcur hr, fun G₁ m₁ hg hi₁ => ⟨fun hs => absurd hs not_strict,
+      fun ⟨_, _, _, _, hf⟩ m' hj => ?_⟩⟩
+  obtain ⟨rT, s', d, ho, hc', hsz, hown, hA⟩ := inv_join hi₁ hg hf hG hj
+  exact h k G₁ m₁ m' rT s' d hk hi₁ hg ho hc' hsz hown hA
+
 /-- `main`'s end: its part is empty after the frees, the task gave its part back at the join and
 no other thread owns anything, so no byte is live. -/
 theorem freed {G : ThreadId → Gh} {m₀ m : Mem} {rG r : Res} {W : Words} {g : Ptr}
-    (hi : proto.inv G m₀) (hg : G 0 = .main .join rG W g)
+    (hi : proto.inv G m₀) (hg : G 0 = .main .wait rG W g)
     (ho : FOwned (upd (upd (ownOf G m₀) 1 rnil) 0 r) rO m) (he : FAssn.emp r) : Freed m := by
   have hi : Inv G m₀ := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
@@ -734,7 +788,7 @@ theorem main_spec (F : IoFutexImpl Tgt) (n : Nat) :
   have := FOwned.start0_facts (σ := ({} : Mem).place) (m := ({} : Mem)) rfl
   fsym [cancelClient, StateT.run'_eq (m := ConcM Tgt), word_init, FTriple.allocStackDrop,
     wp_async, groupCancelC,
-    wp_take, WP.liftMem_pure (requestCancel_pure _ _), inv_cancel, inv_keep', inv_join,
+    wp_take, WP.liftMem_pure (requestCancel_pure _ _), inv_cancel, inv_keep', wp_join,
     List.forIn_toArray (m := CM Tgt Unit), List.forIn_cons (m := CM Tgt Unit),
     List.forIn_nil (m := CM Tgt Unit),
     wp_pureOwned (dropCancels_pure _ _), word_load, enc_u32, freed, QM,
