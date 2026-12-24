@@ -105,8 +105,12 @@ structure IoMutexCounterCode (Tgt : Type) (ι : Type := Io) [Enc ι] [LawfulEnc 
   sw : Ptr → Tgt
   workOf : Tgt → Option Ptr
   hsw : ∀ p, workOf (sw p) = some p := by intros; rfl
+  /-- The program's `threadlocal` globals (`tlsInit`): the kid makes and frees its instances. -/
+  tls : List (BlockId × Array Byte × Nat) := []
+  tls_ok : ∀ x ∈ tls, 0 < x.2.2 ∧ 0 < x.2.1.size := by nofun
   dispatch : Tgt → ConcM Tgt Unit
-  dispatch_eq : ∀ tgt p, workOf tgt = some p → dispatch tgt = (fun _ => ()) <$> W.work p := by
+  dispatch_eq : ∀ tgt p, workOf tgt = some p →
+      dispatch tgt = ConcM.withTls tls ((fun _ => ()) <$> W.work p) := by
     intro tgt p h; cases tgt <;> cases h; rfl
   /-- `main`: the `Counter` (24 bytes) with the mutex's start value, then `tailOf`. -/
   Mn : Counted.Main Tgt (ι := ι) 24 16 20 4 sw zM (IoMutexCounterCode.tailOf W.work)
@@ -125,46 +129,78 @@ abbrev P : Proto Tgt Gh := proto (K.lo b io) K.workOf
 
 /-! ## `work` -/
 
+variable (ids : Array (BlockId × BlockId))
+
 /-- `work`'s fact after `k` runs of its loop: thread `t` did `k` increments and is out of the
 lock's code. -/
 def workAt (rp : Res) (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) : Prop :=
-  (K.P b io).inv (upd G t (gOut rp k)) m
+  (K.P b io).inv (upd G t (gOut ids rp k)) m
 
 /-- One run of `work`'s loop: `io`, `lock`, the increment of the counter, `io`, `unlock`. Walked
 by `fsym` in its `WP` mode, with the protocol's steps and the mutex contract's rules. -/
 theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.W.σ) (G : ThreadId → Gh)
-    (m : Mem) (d : Nat) (h : K.W.Inv t (K.workAt b io rp t) s G m d) :
+    (m : Mem) (d : Nat) (h : K.W.Inv t (K.workAt b io ids rp t) s G m d) :
     (K.P b io).WP t ((K.W.body (K.lo b io).st.ptr).run s) (fun r G' m' d' =>
-      if K.W.again r.1 then K.W.Inv t (K.workAt b io rp t) r.2 G' m' d' ∧
+      if K.W.again r.1 then K.W.Inv t (K.workAt b io ids rp t) r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : K.W.σ) => 0) s)
-      else K.W.Post t (K.workAt b io rp t) r G' m' d') G m d := by
-  obtain ⟨hc, k, (hi : (K.P b io).inv (upd G t (gOut rp k)) m), hk, hle⟩ := h
+      else K.W.Post t (K.workAt b io ids rp t) r G' m' d') G m d := by
+  obtain ⟨hc, k, (hi : (K.P b io).inv (upd G t (gOut ids rp k)) m), hk, hle⟩ := h
   rw [K.W.body_eq, Counted.bodyOf]
   fsym [(fits (Lo := K.lo b io) (workOf := K.workOf)).wp_tick_plain,
     WP.liftMem_pure (projI (Lo := K.lo b io) (workOf := K.workOf) _ _) rfl,
     (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_readIoV (K.lo b io).st (T := ι) (v := io)
       (a := 8) K.ι_size.symm (by rw [K.ι_size]; decide) (fun _ _ h => h) (Nat.dvd_refl 8)
       (fun _ _ _ hu => hu.ioPart) (fun _ _ _ hu => hu.io) (fun _ _ _ hu ht _ => U_rec _ hu ht),
-    K.M.lock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _ (gOut rp k) _ _
+    K.M.lock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _ (gOut ids rp k) _ _
       trivial hp io (gives (Lo := K.lo b io)),
     K.M.unlock_wp (fits (Lo := K.lo b io) (workOf := K.workOf)) rfl rfl K.hM.symm _
-      (gHold rp (k + 1) _) _ _ (K.M.unlock_unmetered_pre _ _ hp.unmetered) io
+      (gHold ids rp (k + 1) _) _ _ (K.M.unlock_unmetered_pre _ _ hp.unmetered) io
       (gives (Lo := K.lo b io)),
-    (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold rp k),
-    (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold rp (k + 1)),
+    (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold ids rp k),
+    (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_hold (g' := gHold ids rp (k + 1)),
     U_hold (Lo := K.lo b io), shape_next, sum_le4, sum_next, set_out, set_hold, ph_out, ph_hold,
     K.W.kB_mid, K.W.kB_stop, Counted.stepOf, K.W.cnt_setCnt, K.W.again_rep, K.W.again_stop,
     Counted.Code.Inv, Counted.Code.Post, workAt]
 
 /-- **`work`**: two runs of its loop (`Counted.Code.work_wp`). -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem)
-    (d : Nat) (hi : (K.P b io).inv (upd G t (gOut rp 0)) m) (hc : m.current = t) :
+    (d : Nat) (hi : (K.P b io).inv (upd G t (gOut ids rp 0)) m) (hc : m.current = t) :
     (K.P b io).WP t (K.W.work (K.lo b io).st.ptr) (fun _ G' m' _ => m'.current = t ∧
-      (K.P b io).inv (upd G' t (gOut rp 2)) m') G m d :=
-  K.W.work_wp (K.P b io) t (K.workAt b io rp t) _ (K.loop_body b io rp hp t) G m d hi hc
+      (K.P b io).inv (upd G' t (gOut ids rp 2)) m') G m d :=
+  K.W.work_wp (K.P b io) t (K.workAt b io ids rp t) _ (K.loop_body b io ids rp hp t) G m d hi hc
+
+/-- **The kid with its `threadlocal` instances**: it makes them (`FLock.Fits.wp_tlsEnter`), runs
+`work` with them in its part, and frees them (`wp_tlsExit`). -/
+theorem kid_wp (rp : Res) (hp : plain rp) (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (K.P b io).inv (upd G 1 (gOut #[] rp 0)) m) (hc : m.current = 1) :
+    (K.P b io).WP 1 (ConcM.withTls K.tls ((fun _ => ()) <$> K.W.work (K.lo b io).st.ptr))
+      ((K.P b io).QKid 1) G m d := by
+  have hF := fits (Lo := K.lo b io) (workOf := K.workOf)
+  have htls := K.tls_ok
+  revert htls
+  generalize K.tls = tls
+  intro htls
+  cases tls with
+  | nil =>
+    exact WP.map (WP.mono (fun _ _ _ _ h => qkid (FAssn.Unshared.plain rp hp) h.2)
+      (K.work_wp b io #[] rp (Res.plain_of hp) 1 G m d hi hc))
+  | cons x tls =>
+    refine WP.bind (hF.wp_tlsEnter (R := plain) rfl htls (g := gOut #[] rp 0) (nofun) hp hc hi
+      fun ids m₁ r hr hc₁ hi₁ => WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
+        (K.work_wp b io ids r ?_ 1 G _ d ?_ hc₁))))
+    · obtain ⟨hc₂, hi₂⟩ := h
+      have hids : m₂.tlsOf 1 = ids := by
+        obtain ⟨_, -, hU⟩ := id hi₂
+        exact shape_tls hU.shape (k := 2) (by show (upd G₂ 1 _ 1).2 = _; rw [upd_self]; rfl)
+      exact hF.wp_tlsExit (R := plain) rfl (g := gOut ids r 2) (nofun)
+        (by rw [hids]; exact sep_comm (sep_mono_right (fun _ h => h.dying htls) hr)) hc₂ hi₂
+        fun m₃ r₃ hr₃ _ hi₃ => qkid (rp := r₃) (FAssn.Unshared.plain r₃ hr₃) hi₃
+    · obtain ⟨r₁, r₂, -, rfl, h, -⟩ := hr
+      exact (Res.plain_of h).rsum_left r₂
+    · exact inv_setTls (ids := #[]) (rp := r) hi₁ ids
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
-`dispatch` runs `work`, then the kid's end (`qkid`). -/
+`dispatch` runs `work`, then the kid's end (`kid_wp`). -/
 theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b io).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g)
     (hi : (K.P b io).inv G m) :
@@ -176,11 +212,9 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b io).init tgt g) (u : Threa
     unfold ThreadId at *; omega
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
-  refine WP.map (WP.mono ?_ (K.work_wp b io rp (Res.plain_of hplain) 1 G _ d
-    (by rw [show gOut rp 0 = G 1 from hgu.symm, upd_same]
-        exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
-  rintro _ G' m' _ ⟨-, hi'⟩
-  exact qkid (FAssn.Unshared.plain rp hplain) hi'
+  exact K.kid_wp b io rp hplain G _ d
+    (by rw [show gOut #[] rp 0 = G 1 from hgu.symm, upd_same]
+        exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl
 
 /-! ## `main` -/
 
@@ -190,10 +224,11 @@ the plain mode; the protocol's start at the spawn; `work`; the join of the kid, 
 counter (4) and the free. -/
 theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hE : (Mem.ofGlobals σ₀ gs).Knows (K.M.env io)) {m₀ : Mem}
-    (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
+    (hm₀ : m₀ = Mem.ofGlobalsTls σ₀ gs K.tls) (d : Nat) :
     (K.P gs.length io).WP 0 (K.Mn.main io) QM G0 { m₀ with current := 0 } d := by
-  obtain ⟨rB, hB, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
+  obtain ⟨rB, ids, hB, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globalsTls hfit hE hm₀
   clear hm₀ hE
+  have hts : 0 < m₀.threads.size := by rw [hth]; exact Nat.one_pos
   have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
   have hio : (Enc.encode io).size = 16 := by rw [LawfulEnc.size_encode, K.ι_size]
   obtain ⟨hs, hW, hC, hI⟩ := bs0_facts hio (LawfulEnc.size_encode (0 : BitVec 32))
@@ -201,7 +236,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   fsym [FTriple.allocStack',
     inv_start (Lo := K.lo gs.length io) (workOf := K.workOf) hB (hs := hs) (hW := hW) (hC := hC)
       (hIo := (congrArg (Enc.decode (α := ι)) hI).trans (LawfulEnc.decode_encode io)),
-    inv_spawn (Lo := K.lo gs.length io) (workOf := K.workOf), K.work_wp gs.length io,
+    inv_spawn (Lo := K.lo gs.length io) (workOf := K.workOf), K.work_wp gs.length io #[],
     inv_end (Lo := K.lo gs.length io) (workOf := K.workOf),
     wp_join (Lo := K.lo gs.length io) (workOf := K.workOf),
     WP.liftMem_pure (StructLo.proj (S := (K.lo gs.length io).st) _ _) rfl,
@@ -221,19 +256,20 @@ include henv hfit hE
 /-- **`mutexCounter` gives 4 under every schedule** (every oracle `o`, every `fuel`), from globals
 that hold the mutex's environment. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
-    (h : (Sched.run env K.dispatch fuel o (K.Mn.main io) (Mem.ofGlobals σ₀ gs)).run =
+    (h : (Sched.run env K.dispatch fuel o (K.Mn.main io) (Mem.ofGlobalsTls σ₀ gs K.tls)).run =
       some (.ok (v, m))) : v = .ok 4 := by
   obtain ⟨_, _, hv, -⟩ := (K.P gs.length io).run_sound env (Proto.of_available henv) K.dispatch G0
-    (K.dispatch_wp _ io) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.dispatch_wp _ io) (fun _ _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
     (K.main_wp io hfit hE rfl) h
   exact hv
 
 /-- **No run of `mutexCounter` gives an error**, from such globals: no data race on the counter, no
 deadlock at the futex, no illegal call through the vtable, no panic, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
-    (Sched.run env K.dispatch fuel o (K.Mn.main io) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
+    (Sched.run env K.dispatch fuel o (K.Mn.main io) (Mem.ofGlobalsTls σ₀ gs K.tls)).run ≠
+      some (.error e) :=
   (K.P gs.length io).run_safe env (Proto.of_available henv) K.dispatch G0 rfl
-    (K.dispatch_wp _ io) (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
+    (K.dispatch_wp _ io) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
     (K.main_wp io hfit hE rfl)
 
 end Results

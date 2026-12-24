@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.13.0...15.6-none",
+  "target_triple": "aarch64-macos.15.0...27.0-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
-  "zig_version": "0.16.0",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "apple_m1",
   "features": [
@@ -43,7 +43,6 @@
    "fptoint",
    "fullfp16",
    "fuse_address",
-   "fuse_aes",
    "fuse_arith_logic",
    "fuse_crypto_eor",
    "fuse_csel",
@@ -52,8 +51,10 @@
    "lor",
    "lse",
    "lse2",
+   "max_interleave_factor_4",
    "mpam",
    "neon",
+   "no_zcz_fpr64",
    "nv",
    "pan",
    "pan_rwv",
@@ -80,10 +81,11 @@
    "v8_4a",
    "v8a",
    "vh",
-   "zcm_fpr64",
+   "zcm_fpr128",
    "zcm_gpr64",
-   "zcz",
-   "zcz_gp"
+   "zcz_fpr128",
+   "zcz_gpr32",
+   "zcz_gpr64"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -94,7 +96,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "c.errno__anon_11556",
+ "name": "c.errno__func_318",
  "module": "std",
  "src": {
   "file": "c.zig",
@@ -128,7 +130,7 @@
    "body": [
     {
      "id": 3,
-     "tag": "bitcast",
+     "tag": "bit_cast",
      "ty": 3,
      "args": [
       {
@@ -151,7 +153,7 @@
      ]
     },
     {
-     "id": 12,
+     "id": 14,
      "tag": "cond_br",
      "ty": 5,
      "args": [
@@ -165,7 +167,7 @@
        "tag": "dbg_stmt",
        "ty": 2,
        "line": 2,
-       "column": 45
+       "column": 57
       },
       {
        "id": 6,
@@ -193,12 +195,12 @@
        "tag": "dbg_stmt",
        "ty": 2,
        "line": 2,
-       "column": 26
+       "column": 42
       },
       {
        "id": 9,
-       "tag": "intcast_safe",
-       "ty": 1,
+       "tag": "int_cast_safe",
+       "ty": 8,
        "args": [
         {
          "inst": 7
@@ -207,19 +209,36 @@
       },
       {
        "id": 10,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 2,
+       "column": 26
+      },
+      {
+       "id": 11,
+       "tag": "bit_cast_safe",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 9
+        }
+       ]
+      },
+      {
+       "id": 12,
        "tag": "br",
        "ty": 5,
        "target": 2,
        "args": [
         {
-         "inst": 9
+         "inst": 11
         }
        ]
       }
      ],
      "else": [
       {
-       "id": 11,
+       "id": 13,
        "tag": "br",
        "ty": 5,
        "target": 2,
@@ -235,14 +254,14 @@
    ]
   },
   {
-   "id": 13,
+   "id": 15,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 14,
+   "id": 16,
    "tag": "ret_safe",
    "ty": 5,
    "args": [
@@ -700,6 +719,10 @@
     {
      "name": "QFULL",
      "value": "106"
+    },
+    {
+     "name": "NOTCAPABLE",
+     "value": "107"
     }
    ],
    "abi_size": 2,

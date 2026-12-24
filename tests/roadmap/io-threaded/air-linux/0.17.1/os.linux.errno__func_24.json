@@ -43,7 +43,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "os.linux.errno__func_35",
+ "name": "os.linux.errno__func_24",
  "module": "std",
  "src": {
   "file": "os/linux.zig",
@@ -297,7 +297,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_34",
+   "name": "os.linux.E__enum_22",
    "module": "std",
    "tag": 6,
    "exhaustive": false,
