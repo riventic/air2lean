@@ -1510,6 +1510,8 @@ inductive MulAddLowering where
   | f16ThroughF32
   /-- `f16` only: an `f64` multiplication and an `f64` addition (`F16MulAdd.viaF64MulAdd`). -/
   | f16MulThenAdd
+  /-- `f16` only: `f16ThroughF32` or an `f64` instruction, by function (`F16MulAdd.viaF32OrF64`). -/
+  | f16PerFunction
   deriving BEq
 
 def MulAddLowering.describe : MulAddLowering → String
@@ -1517,6 +1519,7 @@ def MulAddLowering.describe : MulAddLowering → String
   | .routine bits => s!"compiler_rt's f{bits} routine"
   | .f16ThroughF32 => "an f32 multiply-add rounded to f16"
   | .f16MulThenAdd => "an f64 multiplication and addition rounded to f16"
+  | .f16PerFunction => "an f32 or an f64 multiply-add, by function, rounded to f16"
 
 /-- An `F16MulAdd` as a lowering; `instruction64`: its `f64` multiply-add is an instruction. -/
 def MulAddLowering.ofF16 (instruction64 : Bool) : F16MulAdd → MulAddLowering
@@ -1524,6 +1527,7 @@ def MulAddLowering.ofF16 (instruction64 : Bool) : F16MulAdd → MulAddLowering
   | .viaF32 => .f16ThroughF32
   | .viaF64 _ => if instruction64 then .instruction 64 else .routine 64
   | .viaF64MulAdd => .f16MulThenAdd
+  | .viaF32OrF64 => .f16PerFunction
 
 /-- The profile's CPU has a multiply-add instruction on `bits`-bit floats, and its backend
 computes a `@mulAdd` with it: aarch64 `fmadd` (`f16`: with `fullfp16`), x86_64 `vfmadd…` with
@@ -1548,9 +1552,9 @@ def Dialect.mulAddModel (d : Dialect) (bits : Nat) : MulAddLowering :=
 profile's features, backend and target; `none` when it is not known. An `f16` without an `f16`
 instruction: `__fmah` on the self-hosted x86_64 backend; through `f32` up to Zig 0.16.0; from
 0.17.1 the LLVM backend's lowering for the target (`Target.f16MulAdd017`), whose `f64`
-multiply-add is the CPU's instruction if it has one. No other backend's lowering is recorded, at
-any width: `none`. A legacy
-profile names no backend and no target: it is the reference target with the LLVM backend
+multiply-add is the CPU's instruction if it has one, or by function
+(`Dialect.f16MulAddPerFunction`). No other backend's lowering is recorded, at any width: `none`. A
+legacy profile names no backend and no target: it is the reference target with the LLVM backend
 (`docs/profiles.md`), as `Dialect.f16MulAdd` reads it. -/
 def Dialect.mulAddLowering? (d : Dialect) (bits : Nat) : Option MulAddLowering :=
   let recorded (f16 : Option MulAddLowering) : Option MulAddLowering :=
@@ -1561,6 +1565,7 @@ def Dialect.mulAddLowering? (d : Dialect) (bits : Nat) : Option MulAddLowering :
   | .x86_64 => recorded (some .f16ThroughF32)
   | .llvm => recorded <|
     if !d.version.f16MulAddThroughF64 then some .f16ThroughF32
+    else if d.f16MulAddPerFunction then some .f16PerFunction
     else d.target?.map fun t => .ofF16 (d.mulAddInstruction 64) t.f16MulAdd017
   | .legacy => recorded (some (if d.version.f16MulAddThroughF64 then .routine 64 else .f16ThroughF32))
   | .c | .wasm | .unrecorded => none

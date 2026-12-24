@@ -294,6 +294,22 @@
           "anchor": "def test_profile_mode_mismatch"
         },
         {
+          "path": "tests/roadmap/build-modes/test_build_modes.py",
+          "anchor": "def test_run_of_a_changed_translation_needs_its_own"
+        },
+        {
+          "path": "tests/roadmap/build-modes/mode_translations.py",
+          "anchor": "def test_registry_lists_exactly_the_changed_translations"
+        },
+        {
+          "path": "tests/roadmap/profiles/test_golden_pipeline.py",
+          "anchor": "def test_build_mode_of_the_native_code"
+        },
+        {
+          "path": "tests/roadmap/mul-add-lowering/F16Debug.lean",
+          "anchor": "The mutants: on each triple either fixed route"
+        },
+        {
           "path": "tests/roadmap/build-modes/stage2_rules.py",
           "anchor": "def test_rejected_on_stage2_accepted_on_llvm"
         },
@@ -5088,6 +5104,7 @@
         {"name": "float-div-as-mul", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-unfused", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-f16-via-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-muladd-f16-either-as-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "float-neg-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-abs-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-sqrt-legacy-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

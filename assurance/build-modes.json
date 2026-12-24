@@ -20,6 +20,15 @@
     },
     "compatibility_optimize": "ReleaseSafe"
   },
+  "mode_translations": [
+    {
+      "zig_version": "0.17.1",
+      "target": "aarch64-linux",
+      "mode": "Debug",
+      "example": "floatops",
+      "reason": "Dialect.f16MulAddPerFunction: LLVM lowers an f16 @mulAdd through f32 in one function and through f64 in another (docs/aarch64-abi.md)."
+    }
+  ],
   "records": [
     {
       "mode": "ReleaseSafe",

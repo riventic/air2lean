@@ -27,7 +27,7 @@ if [ "${1:-}" = --inside ]; then
   python3 -B scripts/check-tree.py host-goldens "$version" | while IFS='=' read -r module source; do
     cp "$source" "$module"
   done
-  # A stage2_x86_64 run builds the backend's own translations (scripts/stage2-translations.py).
+  # A stage2_x86_64 run builds the backend's own translations (scripts/run-translations.py).
   if [ -d /snapshot/replace ]; then cp -R /snapshot/replace/. /work/; fi
   # Serialize the existing shared tool volume, including its first pinned install.
   exec 7>/cache/local-ci.lock
@@ -92,12 +92,16 @@ cleanup() {
 }
 trap cleanup EXIT
 if [ "$backend" = stage2_x86_64 ]; then
-  # The self-hosted backend's own translations (scripts/stage2-translations.py): its AIR export
+  # The self-hosted backend's own translations (scripts/run-translations.py): its AIR export
   # under the stage2_x86_64 profile, translated, is the translation the run's Lean side builds
   # (copied over the committed module in the container); an example the stage2_x86_64 rules
   # reject, or that the backend cannot compile (examples/asm), is left out and listed in
   # <output-dir>/excluded-examples.json.
-  python3 -B scripts/stage2-translations.py --version "$version" --examples "$examples" --out "$snapshot/stage2"
+  # ReleaseFast and ReleaseSmall use the ReleaseSafe model.
+  model_mode=ReleaseSafe
+  if [ "$optimize" = Debug ]; then model_mode=Debug; fi
+  python3 -B scripts/run-translations.py --version "$version" --backend "$backend" --mode "$model_mode" \
+    --examples "$examples" --out "$snapshot/stage2"
   while IFS='=' read -r module source; do
     mkdir -p "$snapshot/replace/$(dirname "$module")"
     cp "$source" "$snapshot/replace/$module"

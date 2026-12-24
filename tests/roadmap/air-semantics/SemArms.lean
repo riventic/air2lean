@@ -1429,6 +1429,11 @@ def withDialect (dl : Dialect) (f : Func) : Func := { f with dialect := dl }
 
 def aarch64 : Dialect := { Dialect.ofVersion .v0_17_1 with arch := "aarch64", os := "macos" }
 
+/-- An LLVM Debug build for aarch64 without `fullfp16`. -/
+def aarch64Debug : Dialect := { Dialect.ofVersion .v0_17_1 with
+  arch := "aarch64", os := "linux", backend := Target.llvmBackend, buildMode := "Debug",
+  features := #["fp_armv8"] }
+
 /-- `op` on `f64` `(1, 2)`, `(2, 2)` and `(2, 1)`. -/
 def fcmpRow (label : String) (op : CmpOp) (lt eq gt : Bool) : List Check := [
   good s!"float.cmp.{label}.less" (bin tF64 tBool (.cmp op)) [d1, d2] (.bool lt),
@@ -1582,6 +1587,11 @@ def floatChecks : List Check := [
   good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
   good "float.muladd.f16.f32" (withDialect (.ofVersion .v0_16_0) (mulAdd tF16))
     [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
+  -- An aarch64 Debug build of 0.17.1 takes either route: no value where they differ.
+  bad "float.muladd.f16.either" (withDialect aarch64Debug (mulAdd tF16))
+    [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] .unspecified,
+  good "float.muladd.f16.either.agree" (withDialect aarch64Debug (mulAdd tF16))
+    [fv .f16 0x3e00, fv .f16 0x4000, fv .f16 0x3c00] (fv .f16 0x4400),
   -- The sign-bit operations keep a NaN's payload.
   good "float.neg" (un tF64 tF64 .neg) [d1] (d 0xBFF0000000000000),
   good "float.neg.nan" (un tF64 tF64 .neg) [dNaNp] (d 0xFFF8000000000001),

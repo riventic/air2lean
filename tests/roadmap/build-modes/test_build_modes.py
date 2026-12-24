@@ -2,6 +2,7 @@
 """T06 build-mode qualification record regressions, with negative controls. No Zig or Lean."""
 import contextlib
 import copy
+import functools
 import importlib.util
 import io
 import json
@@ -17,10 +18,38 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 
 
-class Stage2Translation(unittest.TestCase):
+class RunTranslation(unittest.TestCase):
+    """scripts/run-translations.py: only the translation of the run's own profile is substituted."""
+
+    def setUp(self):
+        self.rt = runpy.run_path(str(ROOT / 'scripts/run-translations.py'))
+        self.norm = self.rt['load_script']('normalize-generated.py')
+
+    def test_llvm_translation_needs_the_committed_profile_in_the_mode(self):
+        args = ('floatops', '0.17.1', 'llvm', 'Debug', 'aarch64-linux')
+        profile = self.rt['committed_profile']('floatops', '0.17.1', 'aarch64-linux')
+        self.assertEqual((profile['build_mode'], profile['backend']), ('ReleaseSafe', 'stage2_llvm'))
+        body = b'import ZigLean\n'
+        with tempfile.TemporaryDirectory() as tmp:
+            gen = Path(tmp) / 'Gen.lean'
+            for change, ok in (({'build_mode': 'Debug'}, True), ({}, False),
+                               ({'build_mode': 'ReleaseSmall'}, False),
+                               ({'build_mode': 'Debug', 'backend': 'stage2_aarch64'}, False),
+                               ({'build_mode': 'Debug', 'features': profile['features'] + ['fullfp16']}, False)):
+                with self.subTest(change=change):
+                    meta = dict(profile=profile | change, correspondence='model', float_semantics='compiler-rt',
+                                admission='unqualified-build-mode,no-libc')
+                    gen.write_bytes(self.norm.PREFIX + json.dumps(meta).encode() + b'\n' + body)
+                    if ok:
+                        self.assertEqual(self.rt['own_body'](gen, *args), body)
+                    else:
+                        with self.assertRaises(RuntimeError):
+                            self.rt['own_body'](gen, *args)
+
     def test_substitute_only_the_requested_backend_and_profile(self):
-        stage2 = runpy.run_path(str(ROOT / 'scripts/stage2-translations.py'))
-        norm = stage2['load_script']('normalize-generated.py')
+        norm = self.norm
+        own_body = functools.partial(self.rt['own_body'], ex='x', version='0.17.1', backend='stage2_x86_64',
+                                     target='x86_64-linux')
         air = Path(__file__).parent / 'stage2-air/0.17.1'
         profile = norm.profile_for_air(json.loads((air / 'stage2-x86_64-divergences.modF16.json').read_text()))
         body = b'import ZigLean\n'
@@ -28,18 +57,19 @@ class Stage2Translation(unittest.TestCase):
             gen = Path(tmp) / 'Gen.lean'
             gen.write_bytes(body)
             with self.assertRaises(RuntimeError):
-                stage2['stage2_body'](gen, '0.17.1')
+                own_body(gen, mode='ReleaseSafe')
             for change in ({}, {'backend': 'stage2_llvm'}, {'zig_version': '0.16.0'},
                            {'abi': 'musl', 'target_triple': 'x86_64-linux-musl'},
                            {'features': profile['features'] + ['avx2']}, {'build_mode': 'Debug'}):
                 with self.subTest(change=change):
                     meta = dict(profile=profile | change, correspondence='model', float_semantics='ieee')
                     gen.write_bytes(norm.PREFIX + json.dumps(meta).encode() + b'\n' + body)
-                    if change:
-                        with self.assertRaises(RuntimeError):
-                            stage2['stage2_body'](gen, '0.17.1')
-                    else:
-                        self.assertEqual(stage2['stage2_body'](gen, '0.17.1'), body)
+                    for mode in ('ReleaseSafe', 'Debug'):
+                        if (profile | change)['build_mode'] == mode and set(change) <= {'build_mode'}:
+                            self.assertEqual(own_body(gen, mode=mode), body)
+                        else:
+                            with self.assertRaises(RuntimeError):
+                                own_body(gen, mode=mode)
 
 
 spec = importlib.util.spec_from_file_location('build_modes', ROOT / 'scripts/build-modes.py')
@@ -564,6 +594,24 @@ class RunControls(Fixture):
     def test_stage2_only_on_x86_64(self):
         self.edit('Debug', 'stage2_x86_64', lambda r: r.update(target='aarch64-macos'))
         self.assertRejects('only generates x86_64 code')
+
+    def test_run_of_a_changed_translation_needs_its_own(self):
+        entry = {'zig_version': '0.16.0', 'target': 'x86_64-linux', 'mode': 'Debug', 'example': 'floatops',
+                 'reason': 'r'}
+        self.data['mode_translations'].append(entry)
+        self.edit('Debug', 'llvm', lambda r: r.update(own_translations=['floatops']))
+        self.assertEqual(self.errors(), [])
+        self.edit('Debug', 'llvm', lambda r: r.update(own_translations=[]))
+        self.assertRejects('does not compare floatops with the Debug translation')
+
+    def test_mode_translations_are_required_and_safe(self):
+        entry = self.data['mode_translations'][0]
+        for change in ({'mode': 'ReleaseFast'}, {'target': 'wasm32-wasi'}, {'reason': ''}):
+            with self.subTest(change=change):
+                self.data['mode_translations'] = [entry | change]
+                self.assertRejects('must have the fields')
+        del self.data['mode_translations']
+        self.assertRejects('mode_translations: must be a list')
 
     def test_unexplained_skipped_example(self):
         self.edit('Debug', 'stage2_x86_64', lambda r: r.update(excluded_examples=[]))

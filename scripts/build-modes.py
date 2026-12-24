@@ -14,6 +14,8 @@ source-level gate (no Zig or Lean):
   checks may exclude model-throwing inputs, fast-math is absent from the tested sources, and the
   mismatches of every function are triaged with a reproducer and fall under an exception
   (qualified) or a finding (otherwise) the record states;
+* a run of an example whose translation the mode changes (`mode_translations`) compared it with
+  that mode's own translation;
 * no record of a mode without safety checks is `qualified`, or claims the transfer, while a layout
   finding is open (`findings`); the open findings are those of the audit (`LAYOUT_AUDIT`);
 * premise IDs exist in docs/premises.md;
@@ -88,7 +90,7 @@ def premise_ids(root):
     return {m.upper() for m in re.findall(r'<a id="([a-z]{3}-\d{2})"></a>', text)}
 
 
-def check_evidence(root, record, item, errors, where):
+def check_evidence(root, record, item, errors, where, own=()):
     if not isinstance(item, dict) or item.get('kind') not in EVIDENCE:
         errors.append(f'{where}: evidence kind must be one of {", ".join(EVIDENCE)}')
         return
@@ -97,7 +99,7 @@ def check_evidence(root, record, item, errors, where):
         return
     mode, backend = record['mode'], record['backend']
     if item['kind'] == 'run':
-        check_run(root, record, item, text, errors, where)
+        check_run(root, record, item, text, errors, where, own)
         return
     if item['kind'] == 'profile':
         try:
@@ -155,8 +157,28 @@ def by_function(entries):
     return result
 
 
-def check_run(root, record, item, text, errors, where):
-    """One differential run record: consistent with its pair, its counts and the sources."""
+def check_mode_translations(data, errors):
+    """The LLVM translations that a mode changes (scripts/check-tree.py mode-translations). That the
+    list is complete is checked by tests/roadmap/build-modes/mode_translations.py."""
+    entries = data.get('mode_translations')
+    if not isinstance(entries, list):
+        errors.append('mode_translations: must be a list')
+        return []
+    fields = {'zig_version', 'target', 'mode', 'example', 'reason'}
+    for entry in entries:
+        if (not isinstance(entry, dict) or set(entry) != fields
+                or not all(isinstance(v, str) and v for v in entry.values())
+                or entry['target'] not in TARGETS or entry['mode'] != 'Debug'):
+            errors.append(f'mode_translations: {entry!r} must have the fields {", ".join(sorted(fields))}, '
+                          'a known target and mode Debug (ReleaseSafe is the committed translation; the '
+                          'unchecked modes are compared with it)')
+            return []
+    return entries
+
+
+def check_run(root, record, item, text, errors, where, own=()):
+    """One differential run record: consistent with its pair, its counts and the sources. `own` is
+    the registry's `mode_translations`."""
     mode, backend, path = record['mode'], record['backend'], item['path']
     try:
         run = json.loads(text)
@@ -182,6 +204,11 @@ def check_run(root, record, item, text, errors, where):
         errors.append(f'{where}: {path} flags {flags!r} do not select -O{mode} and the {backend} backend')
     if backend == 'stage2_x86_64' and run.get('target') != 'x86_64-linux':
         errors.append(f'{where}: {path} the stage2_x86_64 backend only generates x86_64 code')
+    needed = {e['example'] for e in own if backend == 'llvm' and e['example'] in (run.get('examples') or {})
+              and (e['zig_version'], e['target'], e['mode']) == (run.get('zig_version'), run.get('target'), mode)}
+    if not needed <= set(run.get('own_translations') or []):
+        errors.append(f'{where}: {path} does not compare {", ".join(sorted(needed))} with the {mode} '
+                      'translation (own_translations; mode_translations lists it)')
     counts = run.get('counts')
     if (not isinstance(counts, dict) or not all(isinstance(v, int) and v >= 0 for v in counts.values())
             or not set(counts) <= set(RUN_COUNTS)):
@@ -237,7 +264,7 @@ def check_run(root, record, item, text, errors, where):
             errors.append(f'{where}: {source} uses @setFloatMode; fast-math needs separate treatment')
 
 
-def check_record(root, record, known, errors):
+def check_record(root, record, known, errors, own=()):
     where = f'{record.get("mode")}/{record.get("backend")}'
     if record.get('status') not in STATUSES:
         errors.append(f'{where}: status must be one of {", ".join(STATUSES)}')
@@ -258,7 +285,7 @@ def check_record(root, record, known, errors):
         errors.append(f'{where}: evidence must be a list')
         evidence = []
     for index, item in enumerate(evidence):
-        check_evidence(root, record, item, errors, f'{where}: evidence[{index}]')
+        check_evidence(root, record, item, errors, f'{where}: evidence[{index}]', own)
     kinds = {item.get('kind') for item in evidence if isinstance(item, dict)}
     status, claim = record.get('status'), record.get('claim')
     if claim not in (None, 'none') and not premises:
@@ -458,6 +485,7 @@ def validate(data, root=ROOT):
     if not isinstance(raw, list):
         return ['records: must be a list']
     known = premise_ids(root)
+    own = check_mode_translations(data, errors)
     for record in raw:
         if not isinstance(record, dict):
             errors.append('records: every record must be an object')
@@ -470,7 +498,7 @@ def validate(data, root=ROOT):
             errors.append(f'records: duplicate record {key[0]}/{key[1]}')
             continue
         records[key] = record
-        check_record(root, record, known, errors)
+        check_record(root, record, known, errors, own)
     for mode in MODES:
         for backend in BACKENDS:
             if (mode, backend) not in records:
@@ -554,6 +582,7 @@ def build_run(summary, cases, args, root, triage):
         'examples': dict(sorted(examples.items())),
         'skipped_examples': dict(sorted(skipped.items())),
         'excluded_examples': json.loads(args.excluded_examples.read_text()) if args.excluded_examples else [],
+        'own_translations': sorted(args.own_translations.split()),
         'cases': summary['case_count'],
         'counts': {k: v for k, v in sorted(summary['counts'].items()) if v},
         'exclusions': [{'example': e, 'function': f, 'status': st, 'cases': n}
@@ -590,6 +619,9 @@ def main(argv=None):
     rec.add_argument('--link-flags', default='', help='extra linker flags the run passed')
     rec.add_argument('--excluded-examples', type=Path,
                      help='JSON list of {example, reason, reproducer} for examples left out of the run')
+    rec.add_argument('--own-translations', default='', metavar='"EX ..."',
+                     help="examples compared with the translation of the run's own backend and mode "
+                          '(scripts/run-translations.py), not the committed one')
     args = parser.parse_args(argv)
     try:
         data = json.loads((args.root / REGISTRY).read_text(encoding='utf-8'))
