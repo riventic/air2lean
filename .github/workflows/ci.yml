@@ -1796,6 +1796,8 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/mul-add-lowering/test_cli.py --self-test
           PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/mul-add-lowering/test_cli.py "$PWD/.lake/build/bin/air2lean"
           python3 -B scripts/fixture-exports.py check mul-add-lowering
+          # The `f16` rule against native rows of aarch64-linux Debug and ReleaseSafe builds.
+          lake env lean tests/roadmap/mul-add-lowering/F16Debug.lean
 
       # T06: the stage2_x86_64 rules (`CheckCtx.checkStage2Backend`) on the patched compilers'
       # self-hosted exports of the divergence reproducers: rejected there, accepted on LLVM; a
@@ -1810,6 +1812,8 @@ jobs:
           python3 -B tests/roadmap/build-modes/float_mod.py lean
           lake env lean tests/roadmap/build-modes/FloatMod.lean
           lake env lean tests/roadmap/build-modes/WideMul0141.lean
+          # Which translations the Debug mode changes (`mode_translations`, assurance/build-modes.json).
+          PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/build-modes/mode_translations.py "$PWD/.lake/build/bin/air2lean"
 
       # Zig's shift-count safety check (`shiftRhsTooBig`) maps to `.overflow`: committed
       # patched-compiler AIR for 0.14.1, 0.15.2 and 0.16.0, no compiler needed.
@@ -2155,8 +2159,9 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-start/check.sh
 
-      # C14: the cancelable `Io.Condition.wait` has no contract: 0.16.0's loses a wake-up and a
-      # cancelation (kernel-computed runs of the translated std code), 0.17.1's is rejected.
+      # C14: the cancelable `Io.Condition.wait`: 0.17.1's meets its contract over every `Io`, with a
+      # client and mutants of `deregister`; 0.16.0's loses a wake-up and a cancelation
+      # (kernel-computed runs of the translated std code).
       - name: Cancelable condition wait (C14)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-cancel/check.sh
@@ -2803,17 +2808,16 @@ jobs:
           mode='${{ matrix.part }}'
           mkdir -p "$RUNNER_TEMP/build-modes"
           summary="$RUNNER_TEMP/build-modes/$mode.json"
-          # Inexact float @divExact is a pinned model .illegal (no mismatch to triage since the
-          # soundness batch); `record --verify` requires exactly the committed counts. The record
-          # check runs even when the differential run failed.
-          failed=0
+          # ReleaseFast and ReleaseSmall mismatch on the inputs of the open layout finding BM-1.
+          # `record --verify` decides: it requires exactly the committed record's cases and
+          # mismatching inputs, and accepts a failed diff.sh only when those triaged mismatches
+          # explain it.
+          diff_exit=0
           AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=llvm \
-            AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || failed=1
-          python3 scripts/build-modes.py record --verify --summary "$summary" \
+            AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || diff_exit=$?
+          python3 scripts/build-modes.py record --verify --diff-exit "$diff_exit" --summary "$summary" \
             --zig "$(command -v zig)" --zig-version "${{ matrix.zig }}" --target x86_64-linux \
-            --mode "$mode" --backend llvm --explicit-backend \
-            || failed=1
-          [ "$failed" -eq 0 ]
+            --mode "$mode" --backend llvm --explicit-backend
 
       # The summaries behind the build-mode check, so that a changed example set can be
       # re-recorded (`build-modes.py record --summary ... --zig-sha256 ...`, docs/build-modes.md).
@@ -3790,9 +3794,12 @@ jobs:
           failed=0
           for mode in ReleaseSafe Debug ReleaseFast ReleaseSmall; do
             summary="$RUNNER_TEMP/build-modes/$mode.json"
+            # As in the test job: `record --verify` accepts a failed diff.sh only when the
+            # record's triaged mismatches (BM-1) explain it.
+            diff_exit=0
             AIR2LEAN_DIFF_OPTIMIZE=$mode AIR2LEAN_DIFF_BACKEND=llvm \
-              AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || failed=1
-            python3 scripts/build-modes.py record --verify --summary "$summary" \
+              AIR2LEAN_DIFF_REPORT="$summary" scripts/diff.sh || diff_exit=$?
+            python3 scripts/build-modes.py record --verify --diff-exit "$diff_exit" --summary "$summary" \
               --zig "$(command -v zig)" --zig-version 0.16.0 --target aarch64-linux \
               --mode "$mode" --backend llvm --explicit-backend || failed=1
           done

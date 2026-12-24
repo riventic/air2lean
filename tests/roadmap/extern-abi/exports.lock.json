@@ -1,6 +1,7 @@
 {
   "air_sha256": {
     "air-reject/0.17.1/debug.assert.json": "2dccee2f0e0df74eb365bad3d7f3f16c2c456cfd5fa99a79377967dad86106e3",
+    "air-reject/0.17.1/error-table.air2lean": "d5a7967d6ca15c2ee4aa569960d2b6f8fdc34eddefa5d92ee5b2cdc4e3e06693",
     "air-reject/0.17.1/export-table.air2lean": "061048f6109a60736c4c77f52c73b2ba475b6e02e358f4df8c1b16bfdae9eacf",
     "air-reject/0.17.1/math.isPowerOfTwo__func_695.json": "4a1f1100368cd3bb95ba075d5034ff83743417655e0db69637e38916e2470428",
     "air-reject/0.17.1/math.order__func_768.json": "319acb651ff420a4e13e196924bd30e9597e99a4c6fae0426d254fd95659044b",
@@ -21,6 +22,7 @@
     "air/0.17.1/abi.rfind_case.json": "66e159f78c680f74f5ba032e770e10d5b3ee5e041512d2bb2772b8ce3d65f11a",
     "air/0.17.1/abi.usable_case.json": "c42230b1761bb799018ef48e9e413660cfdb9bc0572ced7059f76230bf886df7",
     "air/0.17.1/debug.assert.json": "2dccee2f0e0df74eb365bad3d7f3f16c2c456cfd5fa99a79377967dad86106e3",
+    "air/0.17.1/error-table.air2lean": "d5a7967d6ca15c2ee4aa569960d2b6f8fdc34eddefa5d92ee5b2cdc4e3e06693",
     "air/0.17.1/export-table.air2lean": "bf0d61530c1ee5d62aa47380be208b419e2c07219b58cbed82cfb63538cd95be",
     "air/0.17.1/math.order__func_745.json": "320d9e805e55019fe9eeca74df5bdb9f8f93e70748a54f3ddbfc89bde296cd7c",
     "air/0.17.1/mem.boundedOrderZ__func_761.json": "89a48e4cd1e8817da48243fa971531ecd91809ae530f006fee255291f37bdd8d",
@@ -35,7 +37,7 @@
     "air/0.17.1/~air2lean-sha256-c4123504f14f3d01fc747fb5dba77c4bd61a8b58006940aba4f92f9a101715d3.json": "a9c5bb939252e66bd0ea309216a052c65b4ffa00ba83d7169fe34a9d0f0dc8ca"
   },
   "compilers": {
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "07ab763b239b2c5d5c3728741482d1976ca712ae98d6beb167b2b7dd94126518",
   "schema": 1,

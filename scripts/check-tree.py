@@ -18,20 +18,33 @@ translation that scripts/check.sh compares on this host for Zig VERSION, when th
 file: `tests/golden/VERSION/<ex>/Gen-<os>-<arch>.lean`, else `Gen-<os>.lean`, else
 `tests/golden/VERSION/<ex>/Gen.lean` (os: `uname -s` in lower case, arch: `uname -m`). A run that
 tests committed translations without exporting AIR (the build-mode runs) thereby tests this
-host's translations, as check.sh does. An explicit `--replace` of the same module wins (a
-stage2_x86_64 run's own translations, scripts/stage2-translations.py).
+host's translations, as check.sh does. An explicit `--replace` of the same module wins (a run's
+own translations, scripts/run-translations.py).
 
 Each run recreates DEST from scratch. DEST must be new or an earlier check tree (it holds a
 `.air2lean-check-tree.json` marker, written first), outside every tracked directory and cache.
 
-  check-tree.py check-models VERSION EXAMPLE...
+  check-tree.py host-goldens VERSION
+
+Prints the `PATH=SOURCE` pairs that `--host-goldens VERSION` replaces on this host, one per line,
+for a tree that is already a private copy (scripts/build-mode-docker.sh's container).
+
+  check-tree.py mode-translations VERSION MODE
+
+Prints the examples whose translation on this host is another one in build mode MODE
+(`mode_translations` in assurance/build-modes.json), space-separated. A MODE run builds their own
+translations (scripts/run-translations.py).
+
+  check-tree.py check-models [--mode MODE] VERSION EXAMPLE...
 
 Fails unless each example's `Proofs/<Ex>/Gen.lean` in this tree (the checkout or a check tree)
 is this host's translation for Zig VERSION, the stock Zig that scripts/diff.sh runs natively
 against it: a fresh translation's first-line profile record names VERSION, and a committed body
 equals the translation check.sh compares for VERSION on this host (the `--host-goldens` file,
 else the checkout's `Proofs/<Ex>/Gen.lean`). A model of another Zig version is never compared
-with this Zig's native code (docs/architecture-audit/soft-float-darwin.md).
+with this Zig's native code (docs/architecture-audit/soft-float-darwin.md). With --mode, the build
+mode of the native code, an example that `mode-translations` lists needs a fresh translation whose
+profile record names MODE, and no fresh translation may name a mode other than MODE and ReleaseSafe.
 """
 import argparse
 import fcntl
@@ -132,6 +145,17 @@ def host_goldens(version, root=ROOT, system=None, machine=None):
     return specs
 
 
+def mode_translations(version, mode, root=ROOT, system=None, machine=None):
+    """The examples whose translation on this host is another one in build mode `mode` than in
+    ReleaseSafe, the mode of the committed translations."""
+    host_os = (system or platform.system()).lower()
+    arch = machine or platform.machine()
+    target = f'{arch.replace("arm64", "aarch64")}-{host_os.replace("darwin", "macos")}'
+    registry = json.loads((Path(root) / 'assurance/build-modes.json').read_text(encoding='utf-8'))
+    return [entry['example'] for entry in registry['mode_translations']
+            if (entry['zig_version'], entry['target'], entry['mode']) == (version, target, mode)]
+
+
 @functools.cache
 def normalize_generated():
     """scripts/normalize-generated.py as a module."""
@@ -147,10 +171,11 @@ def split_generated(data):
     return normalize_generated().split_generated(data)
 
 
-def check_models(version, examples, root=ROOT, system=None, machine=None):
+def check_models(version, examples, root=ROOT, system=None, machine=None, mode=None):
     """Raise ValueError unless each example's module in tree `root` is this host's translation
-    for Zig `version` (see the module docstring)."""
+    for Zig `version` and native build mode `mode` (see the module docstring)."""
     root = Path(root)
+    own = mode_translations(version, mode, root, system, machine) if mode not in (None, 'ReleaseSafe') else []
     marker = root / MARKER
     checkout = Path(json.loads(marker.read_text())['checkout']) if marker.is_file() else root
     for ex in examples:
@@ -161,6 +186,12 @@ def check_models(version, examples, root=ROOT, system=None, machine=None):
             if found != version:
                 raise ValueError(f'{module} is the translation of Zig {found}, the native harness is '
                                  f'built with Zig {version}: set AIR2LEAN_ZIG to a Zig {found}')
+        found = metadata['profile']['build_mode'] if metadata is not None else 'ReleaseSafe'
+        if mode and found not in ([mode] if ex in own else [mode, 'ReleaseSafe']):
+            raise ValueError(f'{module} is a {found} translation, the native harness is built in mode '
+                             f'{mode}: scripts/run-translations.py makes the {mode} translation '
+                             f'(scripts/build-mode-native.sh)')
+        if metadata is not None:
             continue
         expected = host_golden(version, ex, root, system, machine)
         if expected is None:
@@ -233,13 +264,24 @@ def main(argv=None):
     make.add_argument('--replace', action='append', default=[], metavar='PATH=SOURCE')
     make.add_argument('--host-goldens', metavar='VERSION',
                       help="replace each example's module with this host's committed translation")
+    goldens = sub.add_parser('host-goldens')
+    goldens.add_argument('version')
+    modes = sub.add_parser('mode-translations')
+    modes.add_argument('version')
+    modes.add_argument('mode')
     models = sub.add_parser('check-models')
+    models.add_argument('--mode', help='build mode of the native code')
     models.add_argument('version')
     models.add_argument('examples', nargs='+')
     args = parser.parse_args(argv)
     try:
         if args.command == 'check-models':
-            check_models(args.version, args.examples)
+            check_models(args.version, args.examples, mode=args.mode)
+        elif args.command == 'mode-translations':
+            print(' '.join(mode_translations(args.version, args.mode)))
+        elif args.command == 'host-goldens':
+            for spec in host_goldens(args.version):
+                print(spec)
         else:
             # An explicit --replace of a module wins over its host golden (the later spec wins).
             create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace)

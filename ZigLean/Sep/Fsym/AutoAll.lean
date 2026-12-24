@@ -11,8 +11,10 @@ import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Thread.Share
 import ZigLean.Sep.Mem.Try
 import ZigLean.Sep.Mem.TryPayload
+import ZigLean.Sep.Mem.TryWidth
 import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
 import ZigLean.Sep.Alloc.Wrappers
@@ -33,6 +35,7 @@ import ZigLean.Sep.Alloc.ResetLedger
 import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
+import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Bump
@@ -60,11 +63,13 @@ thread-local lifetime and lookup rules (`ThreadTls`), start memory (`Init`),
 the full-state witnesses of claims (`Witness`), the step ticks
 (`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
-(`EnvHost`: `Env.Linux.write`/`read`/`close`), declared device accesses (`Device`), the library sum's arithmetic
+(`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
+claim of their footprint: `EnvHostThread`), declared device accesses (`Device`), the library sum's arithmetic
 (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered ghost
 updates (`Bump`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
-the payload of an error union or optional as a cell of its own (`TryPayload`), the run facts that
+the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
+every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that
 keep every thread on the SC order (`AllOnSc`) and the WP-walk stops for the spin hint
 (`Conc.Progress`) and a detach (`Conc.Detach`).
 

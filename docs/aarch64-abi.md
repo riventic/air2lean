@@ -410,11 +410,38 @@ Recorded natively, on both profiles and all four versions:
 | --- | --- | --- |
 | yes | all | the `f16` instruction (`fmadd h`) |
 | no | 0.14.1, 0.15.2, 0.16.0 | through `f32` (`fcvt s; fmadd s; fcvt h`) |
-| no | 0.17.1 | through `f64` (`fcvt d; fmadd d; fcvt h`): the `f16` result |
+| no | 0.17.1, optimized (the probe's ReleaseSafe) | through `f64` (`fcvt d; fmadd d; fcvt h`): the `f16` result |
+| no | 0.17.1, Debug | through `f32` in one function, through `f64` in another |
 
-So at 0.17.1 no `f16` row depends on the CPU, and before it the four rows differ exactly where
-`fullfp16` does. The translator's rule is `Dialect.f16MulAdd` (`Air2Lean/Air/Dialect.lean`): a
-function of the profile's `fullfp16` feature, its Zig version, its backend and its target row.
+So in ReleaseSafe at 0.17.1 no `f16` row depends on the CPU, and before it the four rows differ
+exactly where `fullfp16` does. The translator's rule is `Dialect.f16MulAdd`
+(`Air2Lean/Air/Dialect.lean`): a function of the profile's `fullfp16` feature, its Zig version, its
+backend, its build mode and its target row.
+
+**Debug at 0.17.1.** LLVM does not optimize a Debug build. On aarch64 it then selects instructions
+with GlobalISel, which widens the `f16` `@mulAdd` to `f32`. A function that GlobalISel cannot select
+goes to SelectionDAG as a whole, which widens to `f64` as in the optimized modes. Of the functions
+probed, those with a `<<|`, a `*|`, a `@Vector(_, bool)`, a `@shuffle`, a float `@reduce`, a `u256`
+division, a `@popCount` of a `u200`, a `u128` `@mulWithOverflow` or a `@Vector(_, i24)`
+multiplication took the `f64` route, and every other one the `f32` route. One native binary shows both
+(`tests/roadmap/mul-add-lowering/f16_debug.zig`, rows in `expected/f16.txt`: `plain` is alone in its
+function, `besideShlSat` follows a `<<|`):
+
+| Operands | `plain` | `besideShlSat` | ReleaseSafe, both |
+| --- | --- | --- | --- |
+| `c290 c47c 0ffe` | `4b5c` | `4b5b` | `4b5b` |
+| `bf80 74e8 154e` | `f89a` | `f899` | `f899` |
+| `ee40 b848 0643` | `6ab0` | `6ab1` | `6ab1` |
+| `3e00 3c01 8001` | `3e02` | `3e01` | `3e01` |
+
+The AIR profile names no function's selector, and the set of constructs above belongs to one LLVM
+version, so neither route is the rule of a Debug build. The model gives the value where both routes
+agree and `.unspecified` elsewhere (`F16MulAdd.viaF32OrF64`, `Zig.Float.fmaF16Either`), which is
+conservative. A build mode that the profile does not name gets the same rule.
+`tests/roadmap/mul-add-lowering/F16Debug.lean` checks the rule against the rows and rejects either
+fixed route on each of the four triples. The `f32` route rounds twice and is not `fusedMultiplyAdd`
+([draft upstream report](upstream/llvm-aarch64-globalisel-f16-fma.md)).
+
 Until this probe the model rounded an `f16` `@mulAdd` through `f32` at 0.17.1 too
 (aarch64-linux-gnu and x86_64-linux: native `4b5b`, model `4b5c` on the first row), and fused
 it on an aarch64-macos profile without `fullfp16`.

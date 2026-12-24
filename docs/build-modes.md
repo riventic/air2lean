@@ -25,8 +25,8 @@ release modes. It passes no backend flag.
 | Mode | `llvm` | `stage2_x86_64` |
 | --- | --- | --- |
 | ReleaseSafe | **qualified**: analyzed-AIR model (PRF-02, SEM-01, TRU-02, TRU-03), plus native runs | **qualified**: tested-input agreement of its own translation (x86_64-linux) |
-| ReleaseFast | **qualified** (no illegal behaviour transfers), exception: float `@divExact` | **qualified** (no illegal behaviour transfers, x86_64-linux) |
-| ReleaseSmall | **qualified** (as ReleaseFast), exception: float `@divExact` | unqualified: no completed run |
+| ReleaseFast | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same |
+| ReleaseSmall | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same |
 | Debug | **qualified**: tested-input agreement | **qualified**: tested-input agreement (x86_64-linux) |
 
 **ReleaseSafe/llvm** is the reference build. Proofs concern its analyzed AIR. A golden
@@ -34,53 +34,55 @@ export, the ABI-probe profiles and the export and harness commands are the evide
 Native behaviour is related to the model only by the bounded differential tests and ABI
 probes (TRU-03).
 
-**ReleaseFast and ReleaseSmall (llvm) premise.** They compile the same source and only
-remove safety checks. They can therefore diverge from ReleaseSafe only on executions that
-have illegal behaviour. If the ReleaseSafe model does not throw on an input, the source has
-no illegal behaviour on that input. This holds only if export, translation and LLVM
-lowering are faithful (TRU-02, TRU-03). This is the premise behind the README sentence on
-ReleaseFast. No output, layout or performance correspondence is claimed beyond the tested
-inputs, and ReleaseFast AIR is never translated by default: the translator admits only the
-qualified profiles (`BuildProfile.qualifiedBuilds`: `ReleaseSafe`/`stage2_llvm`, and
-`ReleaseSafe`/`stage2_x86_64` at the versions with native records, on x86_64-linux-gnu at
-`-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
-table). The premise does not cover code under
-`@setRuntimeSafety(false)` or `@setFloatMode(.optimized)`. It also does not cover other
-CPU features, other error-tracing settings, or comptime branches on
-`@import("builtin").mode`.
-
-**Exception: float `@divExact`.** ReleaseSafe does not check that a float `@divExact` is
-exact. The model returns the truncated quotient without throwing, and so does the
-ReleaseSafe and Debug build. ReleaseFast and ReleaseSmall return the plain quotient. The
-differential runs show 85 such cases (`floatops.divExact64`, every input with a
-non-integral quotient). For a function that uses float `@divExact`, "the model does not
-throw" does not imply "no illegal behaviour", so the transfer claim does not apply to it.
-The reproducer is
-[`float-divexact-inexact.zig`](../tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig).
-The records state this as an exception of the premise. The model now returns `.illegal` for
-an inexact float `@divExact` quotient, so no run records a mismatch for it (the 85 cases are
-`illegal_exclusion`).
-
 **Debug/llvm** keeps the safety checks. It is qualified only as agreement on the tested
-inputs, including safety panics. Debug AIR is never exported.
+inputs, including safety panics. Its model is the ReleaseSafe translation, except where the
+translator has another rule for the Debug build ([below](#the-model-of-a-run)). No Debug translation
+is committed.
 
-**Known exceptions.** The premise needs the model to throw on every illegal behaviour that
-ReleaseSafe does not check. The memory-model audit
-([architecture-audit/memory-model.md](architecture-audit/memory-model.md), MM-7) found one such
-gap, now closed: an inexact float `@divExact` quotient, which the ReleaseSafe check catches only
-when it is NaN, is `.illegal` in the model ([illegal-behavior.md](illegal-behavior.md)), and the
-re-recorded runs of all three targets record it as `illegal_exclusion`, with no mismatch.
-**Open finding (BM-1, 2026-11-25).** The premise also fails on legal executions that use a bare
-union: its hidden safety tag exists only with runtime safety, so its layout and `@sizeOf` differ
-in ReleaseFast and ReleaseSmall, and a no-throw proof can transfer a wrong value or miss an
-out-of-bounds index ([2026-11-25-build-modes-0171.md](architecture-audit/2026-11-25-build-modes-0171.md)).
-The maintainer chose option A (fail closed per type) on 2026-11-25. The classification of every
-mode-dependent layout (BM-4) shows the same for std types that branch on the mode at comptime:
-`std.debug.SafetyLock` makes the hash maps (every version) and `std.ArrayList` (0.17) 8 bytes
-smaller in ReleaseFast and ReleaseSmall, and the safe AIR does not mark them, so the mechanism
-that detects them is a second maintainer decision.
+The translator admits only the qualified profiles (`BuildProfile.qualifiedBuilds`:
+`ReleaseSafe`/`stage2_llvm`, and `ReleaseSafe`/`stage2_x86_64` at the versions with native records,
+on x86_64-linux-gnu at `-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that
+opt-in is recorded in the generated header (`docs/air-json.md` §Schema table).
 
-**Fixed.** Address observation (MM-1, MM-2): every block's address is the environment's
+### Why ReleaseFast and ReleaseSmall are not qualified
+
+**No theorem transfers to a ReleaseFast or ReleaseSmall build.** The records used to claim that a
+proof that a function never throws in the ReleaseSafe model also shows that its unchecked build has no
+illegal behaviour and returns the modelled value. The premise was that these modes compile the same
+source and only remove safety checks, so that they diverge from ReleaseSafe only on executions with
+illegal behaviour. It is false
+([2026-11-25-build-modes-0171.md](architecture-audit/2026-11-25-build-modes-0171.md)):
+
+- **BM-1.** A bare union has a hidden safety tag only with runtime safety. Its `@sizeOf` and the
+  offset of everything after it differ, on legal executions. A no-throw proof can state a value the
+  unchecked build does not return, or miss an out-of-bounds index in it
+  ([reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)).
+- **BM-4.** Every type, constant and function body chosen by a comptime branch on the build mode can
+  differ in the same way. `std.debug.SafetyLock` is 0 bytes without runtime safety, so the hash maps
+  (every version) and `std.ArrayList` (0.17) are 8 bytes smaller
+  ([probe](../tests/roadmap/build-modes/reproducers/safety-layout-probe.zig)).
+
+The ReleaseSafe AIR marks a bare union's tag but contains no trace of a comptime branch, so the
+translator cannot tell which programs are affected, and a claim limited to the unaffected ones could
+not be enforced. The maintainer's decision on BM-4 is therefore that ReleaseFast and ReleaseSmall are
+outside the claims, with no new claims for them ([T04](../assurance/register/T04.md)). To qualify
+them again would need a mechanism that detects a mode-dependent program (the audit's M1 and M2). By
+the same decision none is built.
+
+`scripts/build-modes.py check` enforces this. The registry's `findings` must agree with the audit's
+table, and while a layout finding is open there, no record of ReleaseFast or ReleaseSmall may be
+`qualified` or claim the transfer, on any backend.
+
+The native runs of these modes stay as observations of the differential inputs. They also confirm
+what the model does where ReleaseSafe has no check: an inexact float `@divExact` quotient, on which
+the unchecked builds return another value
+([reproducer](../tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig)), is `.illegal` in
+the model ([illegal-behavior.md](illegal-behavior.md); MM-7 in
+[memory-model.md](architecture-audit/memory-model.md)).
+
+### What a no-throw proof covers in ReleaseSafe
+
+Address observation (MM-1, MM-2): every block's address is the environment's
 placement (`Mem.place`, premise SEM-07), and generated theorems hold for every placement, so a
 no-throw proof covers the native layout, including the address-dependent safety checks
 (`@alignCast`, the alignment check of `@ptrFromInt`). Stack overflow (MM-5): a recursive function
@@ -102,8 +104,7 @@ as Zig builds compiler_rt. These are test oracles, not a claimed program build.
 ## Native runs
 
 `AIR2LEAN_DIFF_OPTIMIZE` and `AIR2LEAN_DIFF_BACKEND` make `scripts/diff.sh` build the
-native harness in another mode or backend (`-fllvm`, `-fno-llvm`). The model side is
-unchanged, so every run compares native behaviour with the ReleaseSafe model. In
+native harness in another mode or backend (`-fllvm`, `-fno-llvm`). In
 ReleaseFast and ReleaseSmall the safety checks are gone: an input on which the model
 throws is illegal behaviour, so it is counted as `ub_excluded` and not compared. Rows for
 which the harness cannot render the result of such a call count the same way, and so do those
@@ -115,50 +116,81 @@ triaged mismatches with a reproducer, and the examples left out. `scripts/build-
 runs the x86_64-linux pairs in the pinned linux/amd64 local-CI image (emulated on an arm64
 host; under Rosetta the harness is linked with `-z norelro`, see [rosetta.md](rosetta.md)).
 
-Zig 0.16.0 (stock), 86410 cases per aarch64-macos and aarch64-linux run (each host's own
-translations, `scripts/check-tree.py create --host-goldens 0.16.0`) and 87614 per x86_64-linux run. The
-x86_64-linux Debug, ReleaseFast and ReleaseSmall LLVM records were re-recorded from the native CI
-run after batches 7-8 added examples (87409 cases), and again after the soundness batch (87413
-cases: four asm fault inputs; inexact float `@divExact`, MM-3 out-of-bounds pointers and the
-`@fieldParentPtr` cases are pinned illegal, so the 85 float `@divExact` mismatches are now
-`illegal_exclusion`), and again after the `lists` allocation-failure oracle added 200 cases
-(87614 per x86_64-linux run, 86410 per aarch64 run). The x86_64-linux LLVM records of all four
-modes were re-recorded from native runs on x86_64 Linux (stock Zig digest equal to the CI
-runner's), the aarch64-linux ones from a native `linux/arm64` container and the aarch64-macos
-ones on the Apple host; CI uploads the summaries (`build-mode-summaries-*`) and verifies the
-records on every run. Which `atomics.mpRelaxed` inputs count as `illegal_exclusion` varies from
-run to run (the harness prefers a schedule that matches the native result over a data race,
+### The model of a run
+
+`scripts/build-mode-native.sh` builds the Lean side of a run in a check tree:
+
+- **ReleaseSafe, ReleaseFast and ReleaseSmall on LLVM**: the committed ReleaseSafe translations of the
+  host.
+- **Debug on LLVM**: the same, except for the examples in `mode_translations` of the registry. For
+  these, a rule of the translator depends on the mode. `scripts/run-translations.py` exports their
+  Debug AIR and translates it under the Debug profile. The record names them in `own_translations`.
+- **stage2_x86_64, every mode**: the backend's own ReleaseSafe translations
+  ([below](#own-translations-of-stage2_x86_64)).
+
+`mode_translations` has one entry: `floatops` at Zig 0.17.1 on aarch64-linux. There LLVM lowers an `f16`
+`@mulAdd` through `f32` in one Debug function and through `f64` in another
+(`Dialect.f16MulAddPerFunction`, [floats.md](floats.md) §Targets,
+[upstream draft](upstream/llvm-aarch64-globalisel-f16-fma.md)). The Debug model is `.unspecified` where
+the two results differ (`Zig.Float.fmaF16Either`), and the ReleaseSafe model is the `f64` result.
+
+The list is checked from three sides:
+
+- `tests/roadmap/build-modes/mode_translations.py` translates the committed AIR under both modes and
+  requires another translation exactly for the listed examples, and none under the stage2_x86_64
+  profile.
+- `scripts/diff.sh` refuses to compare a listed example with a translation of another mode
+  (`check-tree.py check-models --mode`).
+- `build-modes.py check` rejects a record of a listed example that does not name it in
+  `own_translations`.
+
+This covers the rules, not the program: a comptime branch on the mode can give the Debug build other
+code (BM-4). Fresh Debug exports of all examples (four versions, three LLVM targets; stage2_x86_64 at
+0.15.2, 0.16.0 and 0.17.1) translate to the ReleaseSafe text, but for the listed rule and **one
+example: `threadsync` at 0.14.1 and 0.15.2**. The Debug `std.Thread.Mutex` is `DebugImpl`, which also stores the id of the
+locking thread. Its export calls `Thread.getCurrentId`, for which there is no model, so the translator
+rejects it. The Debug runs compare that build with the ReleaseSafe `threadsync`. They show that the
+results agree on the tested inputs, and nothing about `DebugImpl`.
+
+### LLVM runs
+
+Zig 0.16.0 (stock), 88862 cases per aarch64-macos and aarch64-linux run and 90066 per x86_64-linux run,
+which also has `examples/asm` (each host's own translations, `scripts/check-tree.py create
+--host-goldens 0.16.0`). Every LLVM run of this section was recorded on 2026-12-24: on the Apple host, in
+a native `linux/arm64` container and on x86_64 Linux hardware. Inexact float `@divExact`, MM-3 out-of-bounds pointers and
+the `@fieldParentPtr` cases are pinned illegal (`illegal_exclusion`). CI uploads the summaries
+(`build-mode-summaries-*`) and verifies the 0.16.0 records on every run. Which `atomics.mpRelaxed`
+inputs count as `illegal_exclusion` varies from run to run (the harness prefers a schedule that matches the native result over a data race,
 `tests/diff/ScheduleSearch.lean`, and the native result of that deliberate race depends on thread
 timing); `record --verify` does not compare that count.
 
 | Target | Mode | Backend | Mismatches | `ub_excluded` |
 | --- | --- | --- | --- | --- |
 | aarch64-macos | ReleaseSafe, Debug | llvm | 0 | 0 |
-| aarch64-macos | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
+| aarch64-macos | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | aarch64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
-| aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
+| aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
-| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 | 4922 |
+| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 at 0.15.2, 0.16.0 and 0.17.1 (native, 74121–74221 cases each; `layout` rejected, `asm` not compiled) | 0 |
-| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
-| x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
+| x86_64-linux | ReleaseFast, ReleaseSmall | stage2_x86_64 | 0 (native, 74221 cases; without `layout`, so nothing about BM-1) | 4058 |
 
 Each host tests its own translation, whose float rules are that target's (`docs/floats.md`
 §Targets). Only the aarch64-macos runs of Zig 0.15.2 count a `host_difference` (below).
 `examples/asm` is `host_excluded` on both aarch64 hosts.
 
-**Zig 0.15.2 and 0.14.1 runs.** ReleaseSafe and Debug on LLVM, x86_64-linux (neo, native),
+**Zig 0.15.2 and 0.14.1 runs.** ReleaseSafe and Debug on LLVM, x86_64-linux (native),
 aarch64-linux (native `linux/arm64` container) and aarch64-macos (Apple host), each with that
 version's stock compiler and that host's translations:
 
 | Version | Target | Cases per mode | Mismatches | `host_difference` |
 | --- | --- | --- | --- | --- |
-| 0.15.2 | x86_64-linux | 88766 | 0 | 0 |
-| 0.15.2 | aarch64-linux | 87562 | 0 | 0 |
-| 0.15.2 | aarch64-macos | 87562 | 0 | 583 |
-| 0.14.1 | x86_64-linux | 66529 | 0 | 0 |
-| 0.14.1 | aarch64-linux | 66529 | 0 | 0 |
-| 0.14.1 | aarch64-macos | 66529 | 4, **not recorded** | 583 |
+| 0.15.2 | x86_64-linux | 89966 | 0 | 0 |
+| 0.15.2 | aarch64-linux | 88762 | 0 | 0 |
+| 0.15.2 | aarch64-macos | 88762 | 0 | 583 |
+| 0.14.1 | x86_64-linux | 67729 | 0 | 0 |
+| 0.14.1 | aarch64-linux | 67729 | 0 | 0 |
+| 0.14.1 | aarch64-macos | 66529 (earlier corpus) | 4, **not recorded** | 583 |
 
 On aarch64-macos, the Zig 0.14.1 and 0.15.2 binaries import libSystem's libm (`log`, `log2`,
 `log10` are undefined symbols), while the test's oracle for `Zig.Float.libm` is that version's
@@ -172,19 +204,34 @@ alike), where 0.14.1's compiler_rt scales the unshifted bits and libSystem is ri
 run writes no record, so **0.14.1 aarch64-macos is not qualified** in Debug or ReleaseSafe.
 
 **Zig 0.17.1 runs.** `assurance/build-mode-runs/0.17.1--<target>--<mode>--llvm.json` holds the
-ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases), aarch64-linux (native
-`linux/arm64` container; 86410) and aarch64-macos (Apple host; 86410), each against that host's
-0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`): 0 mismatches, 0 `ub_excluded`.
-`examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1). There is
-no ReleaseFast or ReleaseSmall record for 0.17.1: `layout.setNum` (171 cases, all three hosts)
-mismatches there: it is the open finding BM-1 above (the model writes `Num`'s hidden tag byte at
-offset 4, which the unchecked build's 4-byte `Num` does not have;
-[reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). The 0.16.0
-records hid it only because the oracle rendered the 0.16.0 tag byte (one defined bit) as a
-wildcard (BM-3, fixed): with per-bit comparison the 0.16.0 x86_64-linux ReleaseFast and
-ReleaseSmall runs show 155 `layout.setNum` mismatches too, so those committed records no longer
-reproduce until BM-1 is decided. The other
-0.17.1 mismatch, `floatops.op80`
+ReleaseSafe and Debug runs of x86_64-linux (native; 90066 cases), aarch64-linux (native
+`linux/arm64` container; 88862) and aarch64-macos (Apple host; 88862), each against that host's
+0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`; `floatops` in aarch64-linux Debug
+against its own): 0 mismatches, 0 `ub_excluded`.
+`examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1).
+
+**`f16` `@mulAdd` in the 0.17.1 aarch64-linux Debug build.** Four inputs of `floatops.op16`
+(selector 4) differ between the two builds of this host:
+
+| Operands | Debug | ReleaseSafe |
+| --- | --- | --- |
+| `0xc290, 0xc47c, 0x0ffe` | `0x4b5c` | `0x4b5b` |
+| `0xbf80, 0x74e8, 0x154e` | `0xf89a` | `0xf899` |
+| `0xee40, 0xb848, 0x0643` | `0x6ab0` | `0x6ab1` |
+| `0x3e00, 0x3c01, 0x8001` | `0x3e02` | `0x3e01` |
+
+At `-mcpu=baseline` this Debug function computes the operation through `f32` (`fcvt s; fmadd s; fcvt h`,
+rounded twice), the ReleaseSafe build through `f64` (`fcvt d; fmadd d; fcvt h`). The Debug run uses its
+own `floatops` translation, which gives `.unspecified` on these four (pinned per mode in
+`tests/diff/floatops/unspecified.Linux-aarch64.txt`), so they count as `unspecified_exclusion`, not as
+matches: 1838 against 1834 in ReleaseSafe.
+
+There is no ReleaseFast or ReleaseSmall record for 0.17.1. Its earlier runs show BM-1 in 171
+`layout.setNum` cases on all three hosts (the model writes `Num`'s hidden tag byte at offset 4, which
+the unchecked build's 4-byte `Num` does not have;
+[reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). At 0.16.0 the
+same finding is 155 cases. Earlier 0.16.0 records hid it because the oracle rendered the tag byte
+(one defined bit) as a wildcard (BM-3, fixed). The other 0.17.1 mismatch, `floatops.op80`
 `@trunc` of the zero-extension f80 pseudo-denormal `0x00008000000000000000` (2 cases, ReleaseSmall
 on x86_64-linux), is fixed (BM-2): its result depends on the mode and target, so the model gives
 `.unspecified` there (docs/floats.md group I).
@@ -195,7 +242,7 @@ container (Ubuntu 24.04, stock Zig 0.16.0 `aarch64-linux`, the Lean toolchain fr
 instruction emulation (`emulated: false`). The CI job `build-modes-aarch64-linux`
 (`ubuntu-24.04-arm`, hosted hardware) re-runs all four modes against the records and
 checks the case count, examples, mismatches and exclusions; its counts are the container's
-(86410 cases; 4922 `ub_excluded` in ReleaseFast and ReleaseSmall, none otherwise).
+(88862 cases; 4922 `ub_excluded` and 155 mismatches in ReleaseFast and ReleaseSmall, none otherwise).
 
 The aarch64-linux runs include `floatops` and `floatconv`: they test the committed
 aarch64-linux translations (`tests/golden/0.16.0/<ex>/Gen-linux-aarch64.lean`, whose float rules
@@ -225,7 +272,9 @@ kills it after 20 seconds. A killed case is a fatal `native_harness_failure`
 (docs/outcome-accounting.md); none occurs in the recorded runs. With this, the four
 LLVM modes run on the hosted runner in about 16 minutes, Lean build excluded.
 
-**stage2_x86_64.** The self-hosted backend disagreed with the LLVM backend and the model on
+### stage2_x86_64 runs
+
+The self-hosted backend disagreed with the LLVM backend and the model on
 legal inputs in three places
 ([`stage2-x86_64-divergences.zig`](../tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig)).
 Each is now modelled with the backend's own lowering, outside the subset on a `stage2_x86_64`
@@ -306,20 +355,22 @@ exports of the reproducer's `modF16` and `setNib` (0.16.0, 0.17.1; declared in
 that `setNib` is rejected under its profile and accepted when the profile names stage2_llvm, and
 that `modF16` is translated with each backend's `@mod` lowering and rejected under stage2_c.
 
+#### Own translations of stage2_x86_64
+
 A stage2_x86_64 run tests the backend's own translation. `scripts/build-mode-native.sh` (on a
 native x86_64-linux host) and `scripts/build-mode-docker.sh` first run
-`scripts/stage2-translations.py`: each example is exported by the patched compiler with
-`-fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that stage2_x86_64
-profile, and the run's Lean side builds that translation in place of the committed one (a
+`scripts/run-translations.py`: each example is exported by the patched compiler with
+`-OReleaseSafe -fno-llvm -target x86_64-linux-gnu -mcpu=baseline` and translated under that
+stage2_x86_64 profile, and the run's Lean side builds that translation in place of the committed one (a
 check tree, `check-tree.py create --replace`); `own-lowering` lists the examples where it
 differs from the committed one (a float `@mod`, the self-hosted backend's vector layouts). A
 rejected example is left out with its diagnostics in the run record's `excluded_examples`, as is
 `examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode the
 `lzcnt` and `popcnt` inline asm). So the runs compare the stage2 binary with its own model.
 
-The Debug and ReleaseSafe records
-(`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
-`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+The records (`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
+`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`): Debug and ReleaseSafe at
+each version, ReleaseFast and ReleaseSmall at 0.16.0.
 
 **Zig 0.14.1 stage2_x86_64 is not qualified.** The backend miscompiles two constructs at 0.14.1
 (not at 0.15.2), which the translator rejects on that profile (`Dialect.masksPackedStruct`,
@@ -331,16 +382,14 @@ The Debug and ReleaseSafe records
 - `*|` on an integer with padding bits (`mulSat(0xffffff, 2)` on `u24`: model `0xffffff`, binary
   `0x1fffffe`).
 
-The native 0.14.1 Debug and ReleaseSafe runs of the examples (neo, 53088 cases per mode,
+The native 0.14.1 Debug and ReleaseSafe runs of the examples (53088 cases per mode,
 `layout` rejected, `asm` not selected for the version) have no mismatch, but **the examples use
 neither construct, so those runs do not cover them and are no qualification**. Their records are
 not committed here or listed as evidence, and 0.14.1 `stage2_x86_64` AIR still needs
 `--allow-unqualified-build-mode`.
 ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
 `--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
-versions from the records and checks the translator's list against them). No ReleaseFast or
-ReleaseSmall stage2 record is added: the maintainer's decision on BM-4 admits no new
-ReleaseFast/ReleaseSmall records or claims.
+versions from the records and checks the translator's list against them).
 
 ### Fresh inputs
 
@@ -371,6 +420,10 @@ The records exclude these separately:
   the IEEE and compiler-rt models (MTH-01, MTH-03). ReleaseFast does not select it.
   `*_optimized` tags are rejected by the normalizer, and the profile requires
   `float_mode: per-instruction`.
+- **mode-dependent-layout** (BM-1, BM-4): ReleaseFast and ReleaseSmall have other type layouts
+  and other comptime branches, so nothing transfers to them
+  ([above](#why-releasefast-and-releasesmall-are-not-qualified)). The translator rejects their AIR
+  without `--allow-unqualified-build-mode`.
 - **shipping-binary**: a profile whose `export_stage` is not `analyzed-air` is rejected.
 
 ## Check
@@ -390,12 +443,18 @@ present in the translator. Every paragraph in `README.md` or `docs/*.md` that na
 ReleaseFast or ReleaseSmall must link this page.
 
 `check` also validates each run record: its counts add up, only ReleaseFast and ReleaseSmall
-exclude model-throwing inputs, every mismatch is triaged with an existing reproducer and
-falls under an exception (qualified) or finding (unqualified) of the record, every example
-left out is explained, and no tested source uses `@setFloatMode`. A qualified record needs
-a run for each target it lists.
+exclude model-throwing inputs, the mismatches of every function are triaged with an existing
+reproducer and fall under an exception (qualified) or finding (unqualified) of the record, every
+example left out is explained, no tested source uses `@setFloatMode`, and a run of an example in
+`mode_translations` used its own translation. A qualified record needs a run for each target it lists.
+
+`record` writes nothing for a run whose mismatches are not exactly the triaged ones (`--triage FILE`,
+one entry per function with its case count), for an incomplete run or one with exclusion pin
+violations. The record names the mismatching inputs of each function by digest.
 
 In CI, the 0.16.0 full job runs Debug, ReleaseFast and ReleaseSmall on LLVM with
 `scripts/diff.sh` and `build-modes.py record --verify`, which compares the fresh run with
-the committed x86_64-linux record.
+the committed x86_64-linux record: the same cases and the same mismatching inputs. A known mismatch
+(BM-1) stays visible in the log and in the record; any other mismatch, or a missing one, fails the
+job.
 

@@ -318,7 +318,7 @@ types carry with no profile field: `tests/roadmap/pointer-width/c_char.zig`), fl
 bits). Both fail closed outside the probes: a Zig version without an expected file is a profile
 error (`Target.aarch64Probed`), and so are, on aarch64-linux, an ABI other than `gnu`, and on
 both a CPU without `fp_armv8` (soft float; `Target.requiredFeatures`). An `f16` `@mulAdd`
-follows the profile's `fullfp16` feature and Zig version (`Dialect.f16MulAdd`,
+follows the profile's `fullfp16` feature, Zig version and build mode (`Dialect.f16MulAdd`,
 [aarch64-abi.md](aarch64-abi.md#muladd-and-other-cpus)). The declared divergences are outside the
 translation: a noncanonical `f80` operand is `.unspecified` (`softF80Chk`), the pre-0.16.0 `@sqrt`
 is the `f64`-precision helper, and `cmpxchg` and `.Max`/`.Min` on a padded width are rejected

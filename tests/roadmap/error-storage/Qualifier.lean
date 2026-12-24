@@ -103,6 +103,20 @@ def main : IO Unit := do
   rejectExposing {errCx with instTys := #[(0, 7)]} 14 (.bitcast false (.inst 0))
     "recovering a symbolic error pointer"
   IO.println "error-bearing recursive cast negatives passed (6)"
+  -- With the compilation's numbering (`error-table.air2lean`) the same casts are casts of
+  -- storage (L04): only the numbering decides, and one that does not fit the error integer is
+  -- rejected. An integer still gives no error-bearing pointer, and an open `anyerror` pointee
+  -- still has no decided capability.
+  let numbered (cx : CheckCtx) : CheckCtx := {cx with errorTable := some #["Other", "OutOfMemory"]}
+  for ty in [n + 3, n + 6, 19] do
+    discard (get <| checkOp (numbered errCx) 4 ty wrapInst.op)
+    rejectExposing {errCx with errorTable := some (Array.replicate 65536 "E")} ty wrapInst.op
+      "the error numbering has 65536 errors, more than the 65535 codes"
+  rejectExposing {numbered errCx with instTys := #[(0, 7)]} 14 (.bitcast false (.inst 0))
+    "recovering a symbolic error pointer"
+  rejectExposing {numbered errCx with types := errTypes.set! 15 (.errorSet none)} 19 wrapInst.op
+    "unresolved or cyclic symbolic storage provenance"
+  IO.println "numbered error-storage pointer casts passed (3 admitted, 5 rejected)"
   -- Exact observed 0.15 dupe shape: distinct e![]u8 IDs, identical finite domain/payload.
   let duplicateTypes : Array Ty := #[.int false 8, .errorSet (some #["OutOfMemory"]), .errorSet (some #["OutOfMemory"]), .ptr "slice" false 0, .errorUnion 1 3, .errorUnion 2 3]
   let duplicateLayouts : Array Layout := #[{size := some 1, align := some 1}, {size := some 2, align := some 2}, {size := some 2, align := some 2}, {size := some 16, align := some 8, ptrAlign := some 1}, {size := some 24, align := some 8}, {size := some 24, align := some 8}]

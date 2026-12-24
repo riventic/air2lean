@@ -1,6 +1,7 @@
 {
   "air_sha256": {
     "air/0.17.1/debug.assert.json": "2dccee2f0e0df74eb365bad3d7f3f16c2c456cfd5fa99a79377967dad86106e3",
+    "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7",
     "air/0.17.1/export-table.air2lean": "929dff00a799dd8a319f4746e45f1e5da5137ff01a431079bf2c6cee26b269ac",
     "air/0.17.1/math.isPowerOfTwo__func_57.json": "4657a85ead884657571c33b0be293ec6781b0403b0c78bc08adf97e4edd44623",
     "air/0.17.1/math.isPowerOfTwo__func_73.json": "41ef46441fb4f0fd6c647ccbff70b3363b5bd05e77bb29b694960b223b9a9465",
@@ -40,7 +41,7 @@
     "air/0.17.1/~air2lean-sha256-e4ed824ddd2ecf2bf4e138d60ff9e6782f143bfbedc5e3285b0f4613802d8024.json": "ec878a8e867a93613cd985a1856af9776e23a3f46d8423f8cdf679e337b11d01"
   },
   "compilers": {
-    "0.17.1": "91c8b8ab037cba131affb483bf6e84df464e61947888501b281f03bdf05307d6"
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
   },
   "manifest_sha256": "56b7fdc519c5be6c0f9044b40b4d11d45fde86ed9de4f3dbecae633f080d7711",
   "schema": 1,

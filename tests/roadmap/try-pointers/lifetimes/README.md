@@ -16,6 +16,22 @@
 - **`racingAliases`.** One thread writes through the payload pointer while another reads it.
   This is a data race (`.illegal`, under every schedule) and is not run natively.
 
+The concurrent functions are proved on every schedule, for every value, with the fork/join
+protocol `FJ.proto` (`ZigLean/Sep/Sync/ForkJoin.lean`). `concurrentWrites_every` and
+`concurrentReads_{ok,error}_every` give the result of every run that ends and exclude every error
+other than a stack overflow, when spawns are available (`env.spawn`). `concurrent_complete` checks
+one ending schedule of each. The join of the second reader gathers both read shares, so
+`main` owns the union again. The race has no such proof: `racingAliases_rejected` checks that
+the same walk fails on it, because the first spawn took the union out of `main`'s part.
+
+`freeOnError` and `danglingPayload` are also translated with the allocator as an open interface
+(`--allocator-model translated`, `air-heap/`). `HeapUnion.lean` proves them for **every** allocator
+that meets `CAllocSpec`: `create` and `destroy` view the union as its bytes
+(`ZigLean/Sep/Alloc/TryRegion.lean`: a union stored in a region of bytes has its code there, and a
+payload write through one pointer is read through another).
+These casts need the compilation's error numbering (`error-table.air2lean`), and `check.sh`
+requires the translator to reject the same export without it.
+
 `try_payloads.zig` repeats the alias and cleanup functions of `../try_pointers.zig` and
 `../try_aliases.zig` for every payload shape, because those are one-byte only (`u8`):
 
@@ -27,53 +43,51 @@
   `errdefer`, with distinct counters and with one counter for both) and `resetOnError*` (the
   `errdefer` overwrites the whole union), and `payloadBytes32`/`payloadHalves64` (the payload
   at another element type: `*u32` as `*[4]u8`, `*u64` as `*[2]u32`; one element written, another
-  read).
+  read), and `unionPayloadByte`/`unionClearCode`/`unionCodeByte` (the whole union as `*[4]u8`: a
+  payload byte written, the code bytes cleared, a code byte read).
+
+`try_widths.zig` repeats the shapes under `--error-limit 1000` and `100000`, where the error code
+is 10 and 17 bits wide (2 and 4 bytes). `Bits10.lean` and `Bits17.lean` prove them, reads by a
+share and by a thread included, with `ZigLean/Sep/Mem/TryWidth.lean`: the rules of `Try.lean` and
+`TryPayload.lean` for every width from 1 to 32 bits. `Bits17.lean` is `Bits10.lean` with the width
+renamed. `try_widths_main.zig` runs the checks natively.
 
 The rules are the general ones of `ZigLean/Sep/Mem/Try.lean`, `Typed.lean`, `TryPayload.lean` and
 `EncViews.lean`. No rule was added
 for a payload type: each `_owned` theorem of `Payloads.lean` is `fsym` on each shape of the
 union. `payloadBytes32` and `payloadHalves64` have kernel-checked native values besides.
-`mutations.py` holds two mutants of the byte `payloadBytes32` writes (byte 2 instead of
-byte 1; byte 4, a write into the error code), each rejected by those values.
+`mutations.py` holds five mutants of the 0.17.1 translations. `payloadBytes32` writes byte 2
+instead of byte 1, or byte 4, a byte of the error code; `unionClearCode` stores 1 in the first code
+byte (each rejected by the kernel-checked values). The `errdefer` of `freeOnError` does not free
+(`freeOnError_spec`). The second writer of `concurrentWrites` gets the first union
+(`concurrentWrites_every`).
 
 | File | Role |
 |---|---|
-| `air/<version>/`, `air-payloads/<version>/` | Patched-compiler exports of `try_lifetimes.zig` and `try_payloads.zig` for 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (x86_64-linux, baseline, ReleaseSafe), declared in `../exports.json` and pinned by `../exports.lock.json` (`scripts/fixture-exports.py`) |
+| `air/<version>/`, `air-heap/<version>/`, `air-payloads/<version>/`, `air-width/<version>/bits{10,17}/` | Patched-compiler exports of `try_lifetimes.zig` (`air-heap`: the heap functions with the allocator's), `try_payloads.zig` and `try_widths.zig` for 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (x86_64-linux, baseline, ReleaseSafe), declared in `../exports.json` and pinned by `../exports.lock.json` (`scripts/fixture-exports.py`) |
 | `TryLifetimes/<version>/PayloadsGen.lean` | The retained translations of `air-payloads/<version>/`. They are identical apart from the profile header and the namespace |
 | `TryLifetimes/<version>/Payloads.lean` | Written for 0.17.1 and renamed for the older versions, as `Lifetimes.lean`. Total full-state triples (`FTotalTriple`) for every function and payload shape, for both outcomes of the union. Its `main` runs the same functions on concrete memories and compares them with the values that the native tests assert |
 | `TryLifetimes/<version>/Gen.lean` | Their retained translations (`<version>` as a name: `V0_17_1`). They are identical apart from the profile header and the namespace, except that 0.14.1 has one extra `unwrapPayload` read in `danglingPayload` |
-| `TryLifetimes/<version>/Lifetimes.lean` | Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit). Kernel-checked results of `freeOnError` and `readDangling` (the memory ends with every heap block freed). The thread steps by `fsym`: `readPayload` on a read share and `writePayload` on an owned union, the spawn targets `reader` and `writer`, and a result location (`errunion_payload_ptr_set`, then the payload write) by a thread that owns the union. Then 32 scheduler oracles for each concurrent case: the native results, and `.illegal` for the race |
+| `TryLifetimes/<version>/Lifetimes.lean` | Written for 0.17.1; the older versions' modules are that one with the version renamed (`scripts/fixtures.py instance ... --write` after an edit). Kernel-checked results of `freeOnError` and `readDangling` (the memory ends with every heap block freed). The thread steps by `fsym`: `readPayload` on a read share and `writePayload` on an owned union, the spawn targets `reader` and `writer`, and a result location (`errunion_payload_ptr_set`, then the payload write) by a thread that owns the union. The every-schedule theorems of the concurrent functions. Then 32 scheduler oracles for each concurrent case: the native results, and `.illegal` for the race |
+| `TryLifetimes/<version>/HeapGen.lean`, `HeapUnion.lean` | The translation of `air-heap/<version>/` and its proofs over every allocator |
+| `TryLifetimes/<version>/Bits{10,17}Gen.lean`, `Bits{10,17}.lean` | The translations of `air-width/<version>/` and their proofs |
 
 `check.sh --native VERSION` runs the tests of `try_pointers.zig`, `try_aliases.zig` (the alias
 fixture), `try_lifetimes.zig` and `try_payloads.zig` on x86_64-linux-musl, ReleaseSafe and Debug,
-in Docker `linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
+and the checks of `try_widths.zig` under both error limits (ReleaseSafe, LLVM), in Docker
+`linux/amd64`. They pass with stock 0.14.1, 0.15.2, 0.16.0 and 0.17.1.
 
 ## What is not covered
 
-- **A payload at another element type under another `--error-limit`.** `payloadBytes32` and
-  `payloadHalves64` are proved for the default 16-bit error code: `fsym` splits the owned union into
-  the payload's cell and the rest (`errPayload_split`, `errPayload_join`,
-  `ZigLean/Sep/Mem/TryPayload.lean`), which are stated for `errPayloadPtr`, not for
-  `errPayloadPtrW`.
-- **Overlapping, unequal unions.** Two error unions that share some bytes exist only after a
-  pointer cast that exposes the error code as bytes. The translator rejects that cast
-  (`a pointer cast exposing symbolic error storage as numeric or opaque bytes requires finalized
-  error ordinals`), so no such program is modelled.
-- **General rules for the freed union.** `freeOnError` and `readDangling` are checked by kernel
-  evaluation over the hand-written `Zig.Allocator` model. With `--allocator-model translated`
-  (the allocator as an open interface, `tests/roadmap/interfaces`) the translator rejects
-  `mem.Allocator.create(Failure!u8)` and `destroy`, in every version: `create` casts the
-  allocated bytes to `*Failure!u8` and `destroy` casts the union back to bytes, and both casts
-  expose the error code as bytes (the diagnostic above).
-- **Spawn and join.** The concurrent functions are checked by schedules. `fsym` walks the thread
-  bodies and the spawn targets (`reader`, `writer`) on what each thread is given. The
-  composition is not proved. No `CTriple` holds across a spawn or a join
-  (`tests/roadmap/sep-full/SoloSpawnCX.lean`), so it is a statement in the protocol logic
-  (`Proto.WP` with the threads' parts, `docs/sep-threads.md`), and the library has no protocol
-  for a plain fork and join, only for programs with a lock. The join that gathers the two readers'
-  shares into the whole union has its rule (`FOwned.join` with `Mem.OwnsGather.of_by`);
-  `tests/roadmap/sep-full/ShareGather.lean` proves a hand-written program of this shape with its
-  own protocol.
+- **A code byte of an error, read as a number.** With the error numbering the translator admits
+  the union as bytes, and `unionCodeByte` reads a code byte. If the union holds a payload the byte
+  is 0. If it holds an error the model says `.unspecified` where native code reads a byte of the
+  code. Two overlapping, unequal unions made by such a cast have the same limit.
+- **A union in granted bytes of another shape.** The rules of `TryRegion.lean` are for a declared
+  error set and the default 16-bit code. An `anyerror` union, or one under another `--error-limit`,
+  has the rules of an owned union only (`Try.lean`, `TryWidth.lean`).
+- **The self-hosted x86_64 backend under another `--error-limit`.** It writes constant error unions
+  with a 16-bit code whatever the width, so `try_widths.zig` runs natively with LLVM only.
 
 ```sh
 lake build ZigLean Air2Lean air2lean
