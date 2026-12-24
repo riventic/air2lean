@@ -1277,9 +1277,9 @@ if ! want_mutation ae; then
 elif ! has_example iogroup; then
   echo "mutation (ae): skipped (AIR2LEAN_EXAMPLES excludes iogroup)"
 else
-  sed -i.bak 's/^  pure ((m.groups.filter (·.1 == g)).map (·.2))$/  pure ((m.groups.filter (·.1 == g)).map (·.2)).pop/' "$thread_lean"
+  sed -i.bak 's/^  pure tids$/  pure tids.pop/' "$thread_lean"
   rm -f "$thread_lean.bak"
-  grep -q '^  pure ((m.groups.filter (·.1 == g)).map (·.2)).pop$' "$thread_lean" || {
+  grep -q '^  pure tids.pop$' "$thread_lean" || {
     echo "error: mutation (ae): sed did not change groupTake" >&2
     exit 1
   }
