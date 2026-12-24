@@ -211,11 +211,11 @@
       }
     },
     "bc": {
-      "block_sha256": "a9bf57f846198480c80c52ab1e8177c75544d11ba8063c0b3933afb96db44965",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/enc-exactness/check.sh"
-      }
+      },
+      "block_sha256": "e99114e70ff627072691aecc75ac9e9b045f1f1bed6425994602364c5e06e25f"
     },
     "bd": {
       "killed_by": {
@@ -3683,25 +3683,25 @@
       }
     },
     "tests/roadmap/alloc-translated/mutant.sh#page-remap-failure-unmaps-old": {
-      "block_sha256": "4627ab4349dbec8de34eba29c3f1bb36ccaf443c364f63066fe762478c0a548a",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
-      }
+      },
+      "block_sha256": "7352d1c209c6967abe7a71869819362f542f58d4ccc299bfd1a7f07fa07215c7"
     },
     "tests/roadmap/alloc-translated/mutant.sh#page-remap-keeps-old-length": {
-      "block_sha256": "4627ab4349dbec8de34eba29c3f1bb36ccaf443c364f63066fe762478c0a548a",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
-      }
+      },
+      "block_sha256": "7352d1c209c6967abe7a71869819362f542f58d4ccc299bfd1a7f07fa07215c7"
     },
     "tests/roadmap/alloc-translated/mutant.sh#page-shrink-tail-kept-mapped": {
-      "block_sha256": "4627ab4349dbec8de34eba29c3f1bb36ccaf443c364f63066fe762478c0a548a",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-translated/check.sh"
-      }
+      },
+      "block_sha256": "7352d1c209c6967abe7a71869819362f542f58d4ccc299bfd1a7f07fa07215c7"
     },
     "tests/roadmap/allocation-policy/mutant.sh#budget-ignores-mappings": {
       "block_sha256": "8137b09a8d1dc67fbd562e1a2536be59fa2ea11f3439efaba0894b13187da92a",
