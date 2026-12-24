@@ -484,6 +484,9 @@ SEM = {
                             'ins.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.out'),
     'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
                            '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others'),
+    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .retAddr => true\n', 'copy.class.nav'),
+    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .runtimeNavPtr _ => true\n',
+                                'copy.class.retAddr'),
     # A constant that names the local in a part is a use of it, and no other constant is (`clearOf`).
     'clear-union-part': one('  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => clearOf a v\n',
                             '  | .optSome _ v | .errUnionOk _ v => clearOf a v\n  | .unionVal .. => true\n',

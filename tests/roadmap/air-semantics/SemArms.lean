@@ -855,6 +855,9 @@ def copyChecks : List Check :=
   -- Inline assembly that names other instructions only is no use.
   inClass "asm.others" (copyFn #[load 4 tU8 3,
     ⟨5, tU8, .asm "" true #["memory"] #[⟨"=r", "", none⟩, ⟨"=*m", "", some (.inst 0)⟩] #[⟨"r", "", some (.inst 4)⟩]⟩]) true,
+  -- Neither is an operation without an operand; a dispatch counts as one, whatever it names.
+  inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
+  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
   -- Neither class counts a constant as a use, and the local is no block.
   blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])

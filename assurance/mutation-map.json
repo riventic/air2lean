@@ -5274,6 +5274,16 @@
           "category": "other"
         },
         {
+          "name": "copy-nav-is-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-ret-addr-is-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "clear-union-part",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

@@ -3359,7 +3359,8 @@ decreasing_by
 end
 
 /-- `op` uses `b` at most as the pointer of a `load`, or in debug information. The operations that
-`regUse` does not list are listed here, but the dispatches: they count as a use. -/
+`regUse` does not list are listed here, those without an operand included; the dispatches are not:
+they count as a use. -/
 def readUse (b : InstId) : Op → Bool
   | .store x y | .withOverflow _ x y | .shlWithOverflow x y | .shift _ x y | .setUnionTag x y
   | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
@@ -3370,6 +3371,7 @@ def readUse (b : InstId) : Op → Bool
   | .structFieldVal x _ | .atomicLoad x _ => clearOf b x
   | .cmpxchg _ x y z _ _ | .vectorStoreElem x y z => clearOf b x && clearOf b y && clearOf b z
   | .aggregateInit xs => xs.toList.all (clearOf b ·)
+  | .runtimeNavPtr _ | .retAddr => true
   | .asm _ _ _ outs ins => (outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)
   | op => regUse b op
 
