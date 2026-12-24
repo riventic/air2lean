@@ -1596,7 +1596,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let regs := registers f
   let cellScalar := loopCellScalar f tys blank
   -- The frame of a generated state `t`: `st` with every register's cell, written in increasing
-  -- id order (`Frame.setCell_comm`'s normal form). The escaping locals' pointers are in the
+  -- id order (`Frame.setCell_swap`'s normal form). The escaping locals' pointers are in the
   -- environment, and a loop does not change the frame's blocks.
   let frameOf := loopFrame sh regs cellScalar
   -- The generated state of a frame and an environment.
@@ -2128,26 +2128,6 @@ def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
     encArgs := ps ", " (fun v => s!"Value.slice p{v.idx}") fun i sc => sc.enc s!"p{i}"
     genArgs := ps " " (fun v => s!"a{v.idx}") arg }
 
-/-- The signature with each argument of a struct type as a value `w<i>` that is an encoding (`h<i>`): what a
-call passes is an aggregate of values, not `enc` of a structure. With the hypotheses `h<i>`. For the
-lemmas that answer a call; another function's signature stays. -/
-def ViewSig.byValue (vs : ViewSig) (f : Func) : ViewSig × List String :=
-  let isVal (i : Nat) := (f.params[i]?).any (isStruct f)
-  let s := sig f
-  let ps (sep : String) (viewed : Nat → String) (val other : Nat → Scalar → String) : String :=
-    sep.intercalate (s.ps.toList.map fun (i, sc) =>
-      if vs.views.any (·.idx == i) then viewed i else if isVal i then val i sc else other i sc)
-  let binder (i : Nat) (sc : Scalar) := s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})"
-  let own (i : Nat) (sc : Scalar) := s!"(p{i} : {sc.lean})"
-  let items (i : Nat) := String.join ((vs.views.find? (·.idx == i)).toList.map fun v =>
-    s!"(p{i} : Zig.Slice) (a{i} : Array ({v.sc.lean})) {v.read s!"p{i}"}")
-  let hyps := s.ps.toList.filterMap fun (i, _) => if isVal i then some s!"h{i}" else none
-  if hyps.isEmpty then (vs, []) else ({ vs with
-    params := ps " " (fun i => s!"(p{i} : Zig.Slice)") binder own ++ s.errBinders
-    readBinders := ps " " items binder own ++ s.errBinders
-    encArgs := ps ", " (fun i => s!"Value.slice p{i}") (fun i _ => s!"w{i}") fun i sc => sc.enc s!"p{i}"
-    genArgs := ps " " (s!"a{·}") (fun i sc => sc.decT s!"w{i}") fun i _ => s!"p{i}" }, hyps)
-
 /-- A proof of a conjunction of `parts`, and the projection to its part `j` of `n`. -/
 def conjIntro : List String → String
   | [p] => p
@@ -2177,9 +2157,10 @@ def illTyped : Array String :=
   #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
 
 /-- What `simp` proves `Value.noPtr` of an encoded value of `f` with. -/
-def noPtrSet (f : Func) : String := ", ".intercalate ("Value.noPtr" ::
-  if (structTys f).isEmpty then [] else ["noPtr_ofOpt"] ++ (structTys f).toList.filterMap fun (t : TyId) =>
-    match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none)
+def noPtrSet (f : Func) : String :=
+  let encs := (structTys f).toList.filterMap fun (t : TyId) =>
+    match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none
+  ", ".intercalate ("Value.noPtr" :: if encs.isEmpty then [] else ["noPtr_ofOpt"] ++ encs)
 
 /-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
 structure ViewProof where
@@ -2325,17 +2306,24 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
 /-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
-for an argument that is an encoding by a hypothesis of `hyps` (`ViewSig.byValue`; `↓`: before the simp set
+for an argument that is an encoding by a hypothesis of `hyps` (`typedCert`; `↓`: before the simp set
 unfolds the encoding). -/
 def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
   if (structTys f).isEmpty then "rfl"
   else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).errNames ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
-/-- `typed_<d>`: the arguments match the parameters of `f`. -/
+/-- `typed_<d>`: the arguments match the parameters of `f`. An argument of a struct type is any value `w<i>`
+that is an encoding (`h<i>`): a call passes an aggregate of values, not `enc` of a structure. -/
 def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
-  let (vs, hyps) := vs.byValue f
+  let s := sig f
+  let val (i : Nat) := (f.params[i]?).any (isStruct f)
+  let params := if !f.params.any (isStruct f) then vs.params else
+    " ".intercalate (s.ps.toList.map fun (i, sc) =>
+      if val i then s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})" else s!"(p{i} : {sc.lean})") ++ s.errBinders
+  let args := ", ".intercalate (s.ps.toList.map fun (i, sc) => if val i then s!"w{i}" else sc.enc s!"p{i}")
+  let hyps := s.ps.toList.filterMap fun (i, _) => if val i then some s!"h{i}" else none
   #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-    s!"theorem typed_{d}_ok {vs.params} : typed_{d} [{vs.encArgs}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
+    s!"theorem typed_{d}_ok {params} : typed_{d} [{args}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Func → List String) : Array String :=
@@ -2703,11 +2691,10 @@ def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except
     answer := answer ++ #[s!"  | {str f.name}, args =>", s!"    if typed_{d} args then StateT.lift (do"] ++
       (vs.views.map fun v => s!"      let a{v.idx} ← {read v s!"((args.getD {v.idx} .void).toSlice)"}") ++
       #[s!"      (fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args})", "    else StateT.lift stuck"]
-    let (vs, hyps) := vs.byValue f
     lemmas := lemmas ++ #[
       s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders} (m : Zig.Mem) :",
       s!"    (viewGen m₀ {str f.name} [{vs.encArgs}]).run m = (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs} := by",
-      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]", ""]
+      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem"])}]", ""]
   pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas)
 
 /-- The certificates of the view functions `views`, callees first (`viewCert`), and the answers that
@@ -2891,10 +2878,9 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       if vs.views.any (·.idx == i) then s!"a{i}" else sc.dec i)
     answer := answer.push <| s!"  | {str f.name}, args =>\n    if typed_{d} args then (" ++
       body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck"
-    let (vs, hyps) := vs.byValue f
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
-      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f hyps ["callGen", s!"typed_{d}_ok"]}", ""]
+      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f [] ["callGen", s!"typed_{d}_ok"]}", ""]
   out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas
   let related (plain exact : Bool) (run gen : String) : String :=
     if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"

@@ -160,11 +160,17 @@ theorem Frame.setCell_eq (fr : Frame) (id : InstId) (v : Option Value) (h : fr.c
     fr.setCell id v = fr := by
   subst h; cases fr; simp only [setCell, mk.injEq, true_and]; funext j; split <;> simp_all
 
-/-- Writes to different cells commute; a certificate orders them by id. -/
+/-- Writes to different cells commute. -/
 theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h : b < a) :
     (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a v := by
   cases fr; simp only [setCell, mk.injEq, true_and]; funext j
   by_cases hb : j = b <;> by_cases ha : j = a <;> simp_all <;> omega
+
+/-- `setCell_comm` as a certificate rewrites by it, to order the writes by id. Without the `id`, `simp` takes the
+equation for a permutation and applies it only where its order of the terms agrees, which depends on
+the values. -/
+theorem Frame.setCell_swap (fr : Frame) (a b : InstId) (v w : Option Value) (h : b < a) :
+    (fr.setCell a v).setCell b w = id (fr.setCell b w).setCell a v := setCell_comm fr a b v w h
 
 def Env.set (env : Env) (id : InstId) (t : TyId) (v : Value) : Env :=
   fun j => if j = id then some (t, v) else env j
@@ -5394,7 +5400,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
-  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
+  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_swap id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM run_liftC evalStep atomicOp

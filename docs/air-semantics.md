@@ -194,7 +194,7 @@ including the final-exit tick:
    if one run of `b₁` from `F s` is `b₂`'s run from `s` with its exit encoded and its state
    mapped by `F`, and `again₁ ∘ enc = again₂`, then `Zig.loop b₁ again₁` from `F s` is
    `Zig.loop b₂ again₂` from `s`, mapped. `F` writes every register's cell from its `Locals`
-   field (`Frame.setCell`, in increasing id order, the normal form of `Frame.setCell_comm`);
+   field (`Frame.setCell`, in increasing id order, the normal form of `Frame.setCell_swap`);
 3. per loop, four lemmas: `f_loop<n>_body` (one iteration, for every environment that binds
    the loop's captured values and register addresses, by the same normalization as `f_step`,
    with the inner loops' lemmas in the simp set), `f_loop<n>_comm` (`loop_comm` of it),

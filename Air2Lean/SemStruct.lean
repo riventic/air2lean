@@ -502,14 +502,19 @@ theorem sentinelValue?_struct {name layout : String} {fields : Array (String × 
     (h : f.types[t]? = some (.struct name layout fields)) : sentinelValue? f t = none := by
   simp only [sentinelValue?, arraySentinel?, h, Option.join_none]
 
-theorem noCell_ofOpt {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = true) (o : Option α) :
-    (Value.ofOpt g o).noCell = true := by cases o <;> simp [Value.ofOpt, Value.noCell, h]
+/-! A predicate of an optional's or error union's value, as one of its payload: without a hypothesis about
+the payload, whose proof `simp` would have to find under a binder. -/
 
-theorem noCell_ofExcept {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = true) (e : Except Zig.ErrName α) :
-    (Value.ofExcept g e).noCell = true := by cases e <;> simp [Value.ofExcept, Value.noCell, h]
+theorem noCell_ofOpt {α : Type} (g : α → Value) (o : Option α) :
+    (Value.ofOpt g o).noCell = o.all fun a => (g a).noCell := by cases o <;> rfl
 
-theorem noPtr_ofOpt {α : Type} {g : α → Value} (h : ∀ a, (g a).noPtr = true) (o : Option α) :
-    (Value.ofOpt g o).noPtr = true := by cases o <;> simp [Value.ofOpt, Value.noPtr, h]
+theorem noPtr_ofOpt {α : Type} (g : α → Value) (o : Option α) :
+    (Value.ofOpt g o).noPtr = o.all fun a => (g a).noPtr := by cases o <;> rfl
+
+theorem optAll_true {α : Type} (o : Option α) : (o.all fun _ => true) = true := by cases o <;> rfl
+
+theorem noCell_ofExcept {α : Type} (g : α → Value) (e : Except Zig.ErrName α) :
+    (Value.ofExcept g e).noCell = e.toOption.all fun a => (g a).noCell := by cases e <;> rfl
 
 /-- `constAgg` at an array of parts as the certificate writes it. -/
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
@@ -520,7 +525,7 @@ theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
 theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
 
 attribute [air_sem] constAgg constAgg_agg constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept structTy aggCount? initCount?
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 
