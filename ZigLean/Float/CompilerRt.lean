@@ -10,8 +10,9 @@ calls whose result differs from the model's own IEEE-correct operations (`docs/f
 only through `--float-semantics compiler-rt` (`Air2Lean/Main.lean`); the default (`ieee`) mode
 never calls into it.
 
-The implementation helpers are `private`, except those that `Faithful.lean` and `RoutesLemmas.lean` reason about; the public entry points select a target helper,
-apply its shared guards and expose the version-specific variants.
+The implementation helpers are `private`, except those that `Faithful.lean` and `RoutesLemmas.lean`
+reason about; the public entry points select a target helper, apply its shared guards and expose the
+version-specific variants.
 -/
 
 namespace Zig
