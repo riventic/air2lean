@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 264 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 265 rows, 46 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it | alloc-yield lane (2026-12-24, soundness) | - | No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4). |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index | E03 (2026-12-24, branch claude/e03-stored-union) | - | No workaround was built: `writeStreamingAll` has no proof. |
+| [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound | P09 (arena `alloc`, claude/p09-arena-alloc2) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean` | Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself. |
 
 ## Closed rows
 
@@ -3053,3 +3054,16 @@ Progress: The call of the loop is proved for every `Io` (`writeStreaming_spec`, 
 Request: A family of loops that offer the rest of a slice to a call and advance the index by the call's result. Read from Air2Lean/InvGen.lean, the generator lacks: (1) the item pointer of a slice that is a parameter; (2) a contract whose call returns a value (it rejects one) and whose postcondition reads the result; (3) an index that steps by that result (a counter must step by a constant or by a term over the counter); (4) a store of the rest's slice header into a stack slot before the call; (5) a return from the loop on the call's error, with its own exit post; (6) partial correctness without a measure: the contract allows `.ok 0`, so the loop need not end and no termination is claimed. The invariant to find: `index ≤ bytes.length`, and the log is the entry's with the first `index` bytes appended. Also, `loopsOf` prints a panic (`Name.getString!`) on this module and goes on.
 
 Deletion plan: No workaround was built: `writeStreamingAll` has no proof.
+
+<a id="row-refuted-provider-candidate-first"></a>
+### #refuted-provider-candidate-first a contract is dropped because its first provider candidate leaves a refuted bound
+
+Status: **open**. Requester: P09 (arena `alloc`, claude/p09-arena-alloc2).
+
+Progress: 
+
+Request: `solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.
+
+Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`
+
+Deletion plan: Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself.

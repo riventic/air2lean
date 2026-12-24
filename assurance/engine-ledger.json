@@ -2784,6 +2784,18 @@
    "request": "A family of loops that offer the rest of a slice to a call and advance the index by the call's result. Read from Air2Lean/InvGen.lean, the generator lacks: (1) the item pointer of a slice that is a parameter; (2) a contract whose call returns a value (it rejects one) and whose postcondition reads the result; (3) an index that steps by that result (a counter must step by a constant or by a term over the counter); (4) a store of the rest's slice header into a stack slot before the call; (5) a return from the loop on the call's error, with its own exit post; (6) partial correctness without a measure: the contract allows `.ok 0`, so the loop need not end and no termination is claimed. The invariant to find: `index ≤ bytes.length`, and the log is the entry's with the first `index` bytes appended. Also, `loopsOf` prints a panic (`Name.getString!`) on this module and goes on.",
    "workaround_sites": [],
    "deletion_plan": "No workaround was built: `writeStreamingAll` has no proof."
+  },
+  {
+   "id": "refuted-provider-candidate-first",
+   "title": "a contract is dropped because its first provider candidate leaves a refuted bound",
+   "status": "open",
+   "requester": "P09 (arena `alloc`, claude/p09-arena-alloc2)",
+   "progress": "",
+   "request": "`solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean"
+   ],
+   "deletion_plan": "Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself."
   }
  ],
  "mechanisms": [
