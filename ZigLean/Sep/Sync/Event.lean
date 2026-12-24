@@ -2360,18 +2360,25 @@ theorem wp_xchg (hE : L.Fits (E.prim L) P U ok) {signed : Bool}
       exact h k hk G₁ m' o (hop.current.trans hc₁) hs h1
 
 /-- The setter's wake at the word (`std.Io`'s `futexWake`, at least one waiter) at `sw`: it leaves
-(`IoFutexImpl.wakeWord_wp`). The operations `O` are `F`'s in every memory of the protocol. -/
+(`IoFutexImpl.wakeWord_wp`). Its part pays the wake; a gone setter exists by the event's invariant
+(`Inv.swex`) and is not joined (`hjoin`, THR-12). The operations `O` are `F`'s in every memory of the
+protocol. -/
 theorem wp_wake {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io : ι}
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (hE : L.Fits (E.prim L) P U ok)
     {c : BitVec 32} (hc : 1 ≤ c.toNat) (hg : E.ph g = .sw) (hgo : L.ph g = .out ∨ L.ph g = .gone)
+    (hpre : F.wakePre t (L.part g))
+    (hjoin : L.ph g = .gone → ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → joinedB m₁ t = false)
     (hcur : m.current = t) (hi : P.inv (upd G t g) m)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → (E.OneShot → E.IsSet m') →
       P.inv (upd G₁ t (E.set g .sd)) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((O.wakeC io E.W.ptr c : CM Tgt σ Unit).run s) Q G m n :=
-  (hO hi).wp_wakeC (WP.callC (F.wakeWord_wp ⟨⟩ hE (hE.wRest rfl) (hE.wAp rfl) hcost hcur hi
-    fun d hd G₁ _ m₁ _ _ m' hg₁ hU hwL hj hw hL => by
+  (hO hi).wp_wakeC (WP.callC (F.wakeWord_wp ⟨⟩ hE (hE.wRest rfl) (hE.wAp rfl) hcost hc hpre
+    (fun hgn G₁ m₁ hg₁ hi₁ => by
+      obtain ⟨rX, -, hU⟩ := (hE.inv _ _).mp hi₁
+      exact ⟨(hE.wInv _ _ _ hU).swex t (by rw [hg₁]; exact hg), hjoin hgn G₁ m₁ hg₁ hi₁⟩)
+    hcur hi fun d hd G₁ _ m₁ _ _ m' hg₁ hU hwL hj hw hL => by
       obtain ⟨c', hc', hw'⟩ := Thread.futexWake_pos_of_min (m := { m₁ with current := t }) hc hj hw
       obtain ⟨h1, h2, h3⟩ := hE.afterWake hg₁ hg hgo hc' hU hwL hw' hL
       exact h d hd G₁ m' h1 h2 h3)) hc
@@ -2569,7 +2576,7 @@ theorem waitBack (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
 /-- The waiter's kernel compare (`Os.futexWord`) at `w1`, out of the lock's code: it stays at
 `w1` (`waitCompare`, for the read's run). -/
 theorem waitRead (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph g = .out)
-    (hi : P.inv (upd G t g) m) (G₁ : ThreadId → γ) (rY : Res) (m₁ m' : Mem) (hg₁ : G₁ t = g)
+    (hlv : E.Live g) (G₁ : ThreadId → γ) (rY : Res) (m₁ m' : Mem) (hg₁ : G₁ t = g)
     (hc₁ : m₁.current = t) (hU : U G₁ (rsum (E.W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
     (hY : ∀ l, E.W.In l → rY.heap l = none) (hh : E.W.hist m' = E.W.hist m₁)
     (hw' : E.W.Ok m' (fun u => E.Live (G₁ u))) (hw₀ : E.W.Ok m₁ (fun u => E.Live (G₁ u)))
@@ -2578,7 +2585,6 @@ theorem waitRead (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
     (hA : ∀ hF, (∀ x, E.W.o ≤ x → x < E.W.o + 4 → hF (E.W.b, x) = none) → FStepIn hF m₁ m')
     (hS : E.W.Fresh m₁ → E.W.Fresh m' ∧ ∀ u, E.W.ownPos m₁ u ≤ E.W.ownPos m' u)
     (hL : L.Inv G₁ (rsum (E.W.cellsR m') rY) m') : P.inv G₁ m' :=
-  have hlv := hE.liveWaiter hi (.inr hg)
   waitCompare hE hg hgo G₁ rY m₁ m' hg₁ hU hwL hY hh (by
     refine .op (by rw [FEvent.cur_eq hc₁]; exact hw₀.single (hg₁ ▸ hlv)) hct hwL.csize ?_
       (.inl hh)
@@ -2599,15 +2605,24 @@ theorem wp_wait {ι : Type} {O : IoFutexOps Tgt ι} {F : IoFutexImpl Tgt} {io : 
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((O.waitC io E.W.ptr e : CM Tgt σ Unit).run s) Q G m n :=
-  have hlv := hE.liveWaiter hi (.inr hg)
+  -- the facts hold at every part of the thread, where it stands at the same places
+  have hgr : ∀ r, E.ph (L.setPart g r) = .w1 := fun r => (hE.ph_part _ _).trans hg
+  have hgor : ∀ r, L.ph (L.setPart g r) = .out := fun r => (L.ph_setPart _ _).trans hgo
+  have hlv : ∀ r, E.Live (L.setPart g r) := fun r =>
+    hE.live_part.mpr (hE.liveWaiter hi (.inr hg))
+  have hself : ∀ r, (E.prim L).pl.set (L.setPart g r) ((E.prim L).pl.ph g) = L.setPart g r :=
+    fun r => by rw [← hE.ph_part g r, (E.prim L).pl.set_self]
   (hO hi).wp_waitC <| WP.callC (F.waitWord_wp ⟨⟩ ((E.prim L).pl.ph g) hE (hE.wRest rfl) (hE.wAp rfl)
     hcost hgo hc hpre hi
-    (fun G₁ m₁ b o hg₁ => waitOs hE hgo G₁ m₁ b o
-      (by rw [(E.prim L).pl.set_self, or_self] at hg₁; exact hg₁))
-    (fun G₁ m₁ hg₁ _ hi₁ => by rw [(E.prim L).pl.set_self, ← hg₁, upd_same]; exact hi₁)
-    (waitRead hE hg hgo hi) (waitAway hE hg hgo) (waitLive hE hg hlive) (waitSleep hE he hg)
-    (by rw [(E.prim L).pl.set_self]; exact waitBack hE hg hgo (hE.heldOut hgo hi)) hlv
-    (hE.live_l.mpr hlv) (by rw [(E.prim L).pl.set_self]; exact h))
+    (fun r G₁ m₁ b o hg₁ => waitOs hE (hgor r) G₁ m₁ b o
+      (by rw [hself, or_self] at hg₁; exact hg₁))
+    (fun r G₁ m₁ hg₁ _ hi₁ => by rw [hself, ← hg₁, upd_same]; exact hi₁)
+    (fun r => waitRead hE (hgr r) (hgor r) (hlv r)) (fun r => waitAway hE (hgr r) (hgor r))
+    (fun r => waitLive hE (hgr r) (hlive.moved (.part r .refl))) (fun r => waitSleep hE he (hgr r))
+    (fun r => by
+      rw [hself]
+      exact waitBack hE (hgr r) (hgor r) ((L.held_setPart _ _).trans (hE.heldOut hgo hi)))
+    hlv (fun r => hE.live_l.mpr (hlv r)) (by rw [(E.prim L).pl.set_self]; exact h))
 
 /-- **The waiter's untimed OS futex wait** (`Os.futexWait`, OSF-01; std's translated
 `Thread.Futex.wait`) at the word with the value `waiting`, at `w1`, the current thread: it goes on
@@ -2623,7 +2638,7 @@ theorem wp_osWait (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
     P.WP t (Os.futexWait E.W.ptr e false : ConcM Tgt Os.WaitResult) Q G m n :=
   have hlv := hE.liveWaiter hi (.inr hg)
   FLock.wp_wordOsWait hE (hE.wRest rfl) (hE.wAp rfl) hgo hc hi (waitOs hE hgo)
-    (hlv := hlv) (hlva := hE.live_l.mpr hlv) (waitRead hE hg hgo hi) (waitAway hE hg hgo)
+    (hlv := hlv) (hlva := hE.live_l.mpr hlv) (waitRead hE hg hgo hlv) (waitAway hE hg hgo)
     (waitLive hE hg hlive) (waitSleep hE he hg) (waitBack hE hg hgo (hE.heldOut hgo hi)) h
 
 /-- **The setter's OS futex wake** (`Os.futexWake`, OSF-02; std's translated `Thread.Futex.wake`)

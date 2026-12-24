@@ -34,16 +34,6 @@ theorem Os.futexWord_threads {p : Ptr} {m m' : Mem} {v : BitVec 32}
 variable {Tgt γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
   {g : γ}
 
-/-- **What a client knows of the kernel's compare of its word `p`** while thread `t` is at `g`:
-the word is live and writable, an error of the compare is one at which the native program stops
-(no racing atomic access of another size), and the invariant survives the compare. -/
-structure FutexCompare (P : Proto Tgt γ) (t : ThreadId) (g : γ) (p : Ptr) : Prop where
-  word : ∀ G m, G t = g → P.inv G m → m.wordAt p = true
-  err : ∀ G m e, G t = g → P.inv G m → m.current = t →
-    ((Os.futexWord p).run m).run = some (.error e) → e.nativeStops
-  keep : ∀ G m v m', G t = g → P.inv G m → m.current = t →
-    ((Os.futexWord p).run m).run = some (.ok (v, m')) → P.inv G m'
-
 /-- **The untimed OS wait of a thread at `g`** for the protocols of `IoFutexImpl.waitSched_wp`, from
 their premises and `FutexCompare`: it goes on with the thread's ghost value, on either OS. -/
 theorem FutexCompare.wp_osWait {p : Ptr} {e : BitVec 32}

@@ -15,10 +15,15 @@ timeout; a program that does not call it needs no contract of it. `IoTimedSlot` 
 the timeout as an argument.
 
 The slots' contract is `IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`), with no change of its
-statement: `F.Slots S fw fk` says that a call of the function `fw` with the `Io`'s userdata is
-`F.wait`, and one of `fk` is `F.wake`; `F.CancelSlot S fc` that one of `fc` with `.none` for the
-timeout is `F.waitCancelable`; `F.TimedSlot W S fc` that one of `fc` with any timeout is the wait
+statement: `F.Slots S fw fk V` says that a call of the function `fw` with the `Io`'s userdata is
+`F.wait`, and one of `fk` is `F.wake`; `F.CancelSlot S fc V` that one of `fc` with `.none` for the
+timeout is `F.waitCancelable`; `TimedSlot W S fc V` that one of `fc` with any timeout is the wait
 `W` of `F` (`IoFutexImpl.TimedWord`), which a program that passes a timeout asks for.
+
+Each is an equality in every memory that has the persistent knowledge `V` (`emp` for none). A slot
+function may check its userdata before it waits, and then it is the wait only where that pointer is
+valid: `Io.Threaded`'s casts it to `*Threaded` (`tests/roadmap/io-threaded`, `Sched.slot_ne`). `V`
+is part of the environment, next to the slots.
 
 The contract starts after the slot is read. The read itself needs the vtable: `S.Known fw fk` is the
 persistent knowledge (`vtR`) that the two slots hold `fw` and `fk`. A read of a `const` global
@@ -154,40 +159,46 @@ namespace IoFutexImpl
 
 variable {Tgt : Type}
 
-/-- **The functions `fw` and `fk` in the futex slots of `S` meet the contract `F`** (module doc). -/
-structure Slots (F : IoFutexImpl Tgt) (S : IoFutexSlots Tgt) (fw fk : Ptr) : Prop where
-  wait : ∀ p e, S.call fw (S.ud, p, e) = F.wait ⟨⟩ p e
-  wake : ∀ p c, S.call fk (S.ud, p, c) = F.wake ⟨⟩ p c
+/-- **The functions `fw` and `fk` in the futex slots of `S` meet the contract `F`** in every memory
+that knows `V` (module doc). -/
+structure Slots (F : IoFutexImpl Tgt) (S : IoFutexSlots Tgt) (fw fk : Ptr)
+    (V : FAssn := FAssn.emp) : Prop where
+  wait : ∀ m, m.Knows V → ∀ p e n, S.call fw (S.ud, p, e) n m = F.wait ⟨⟩ p e n m
+  wake : ∀ m, m.Knows V → ∀ p c n, S.call fk (S.ud, p, c) n m = F.wake ⟨⟩ p c n m
+  persistent : Persistent V := by exact Persistent.emp
 
 /-- **The function `fc` in the `futexWait` slot of `S` meets the contract `F`**, called with no
-timeout (module doc). -/
-def CancelSlot (F : IoFutexImpl Tgt) (S : IoCancelSlot Tgt) (fc : Ptr) : Prop :=
-  ∀ p e, S.call fc (S.ud, p, e) = F.waitCancelable ⟨⟩ p e
+timeout, in every memory that knows `V` (module doc). -/
+structure CancelSlot (F : IoFutexImpl Tgt) (S : IoCancelSlot Tgt) (fc : Ptr)
+    (V : FAssn := FAssn.emp) : Prop where
+  wait : ∀ m, m.Knows V → ∀ p e n,
+    S.call fc (S.ud, p, e) n m = F.waitCancelable ⟨⟩ p e n m
+  persistent : Persistent V := by exact Persistent.emp
 
 variable {F : IoFutexImpl Tgt} {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ}
-  {m : Mem} {n : Nat}
+  {m : Mem} {n : Nat} {V : FAssn}
 
 /-- **std's cancelable wait over every `Io` whose slot meets the contract** is the contract's: the
 read of the slot, then the slot's function. -/
 theorem CancelSlot.wp_wait {S : IoCancelSlot Tgt} {fc p : Ptr} {e : BitVec 32}
-    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (hF : F.CancelSlot S fc)
-    (hk : m.Knows (S.Slot S.offWait fc)) (h : P.WP t (F.waitCancelable ⟨⟩ p e) Q G m n) :
-    P.WP t (S.wait p e) Q G m n := by
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (hF : F.CancelSlot S fc V)
+    (hv : m.Knows V) (hk : m.Knows (S.Slot S.offWait fc))
+    (h : P.WP t (F.waitCancelable ⟨⟩ p e) Q G m n) : P.WP t (S.wait p e) Q G m n := by
   unfold Proto.WP at h ⊢
   rwa [show S.wait p e n m = F.waitCancelable ⟨⟩ p e n m from by
-    rw [IoCancelSlot.wait, S.read_run hk, hF]]
+    rw [IoCancelSlot.wait, S.read_run hk, hF.wait m hv]]
 
 /-- **std's wait and wake over every `Io` whose slots meet the contract are the contract's**, in
 every memory that knows the slots: the read of the slot, then the slot's function. -/
 theorem Slots.agreesAt {ι : Type} {S : ι → IoFutexSlots Tgt} {io : ι} {fw fk : Ptr}
-    (hF : F.Slots (S io) fw fk) (hk : m.Knows ((S io).Known fw fk)) :
+    (hF : F.Slots (S io) fw fk V) (hv : m.Knows V) (hk : m.Knows ((S io).Known fw fk)) :
     (IoFutexSlots.ops S).AgreesAt F io m := by
   refine ⟨fun p e n => ?_, fun p c n hc => ?_⟩
   · show (((S io).read (S io).offWait : ConcM Tgt Ptr) >>= fun f =>
       (S io).call f ((S io).ud, p, e)) n m = _
-    rw [(S io).read_run hk.left, hF.wait]
+    rw [(S io).read_run hk.left, hF.wait m hv]
   · simp only [IoFutexSlots.ops, hc, Bool.false_eq_true, ↓reduceIte]
-    rw [(S io).read_run hk.right, hF.wake]
+    rw [(S io).read_run hk.right, hF.wake m hv]
 
 /-! ## The environment of code that calls through the slots -/
 
@@ -197,74 +208,82 @@ variable (F) {ι : Type} (S : ι → IoFutexSlots Tgt)
 
 /-- **The slots of `io` hold two functions that meet the contract `F`** (module doc): the
 environment of a lock-family contract over std's wrappers. -/
-def Env (io : ι) : FAssn := fun r => ∃ fw fk, F.Slots (S io) fw fk ∧ (S io).Known fw fk r
+def Env (io : ι) : FAssn :=
+  fun r => ∃ fw fk V, F.Slots (S io) fw fk V ∧ (V ⋆ (S io).Known fw fk) r
 
-theorem env_persistent (io : ι) : Persistent (F.Env S io) := fun r ⟨_, _, _, h⟩ =>
-  ((S io).slot_persistent _ _).sep ((S io).slot_persistent _ _) r h
+theorem env_persistent (io : ι) : Persistent (F.Env S io) := fun r ⟨_, _, _, hF, h⟩ =>
+  (hF.persistent.sep (((S io).slot_persistent _ _).sep ((S io).slot_persistent _ _))) r h
 
 variable {F S} {io : ι}
 
-/-- The slots' functions, once known, are the environment. -/
-theorem Slots.env {fw fk : Ptr} (hF : F.Slots (S io) fw fk) (hk : m.Knows ((S io).Known fw fk)) :
-    m.Knows (F.Env S io) := hk.mono fun _ h => ⟨fw, fk, hF, h⟩
+/-- The slots' functions, once known with what they need, are the environment. -/
+theorem Slots.env {fw fk : Ptr} (hF : F.Slots (S io) fw fk V) (hv : m.Knows V)
+    (hk : m.Knows ((S io).Known fw fk)) : m.Knows (F.Env S io) :=
+  (Mem.Knows.sep hF.persistent hv hk).mono fun _ h => ⟨fw, fk, V, hF, h⟩
 
 /-- In every memory that knows the environment, std's wrappers are the implementation's
 operations. -/
 theorem env_agreesAt (hk : m.Knows (F.Env S io)) : (IoFutexSlots.ops S).AgreesAt F io m := by
-  obtain ⟨r, ⟨fw, fk, hF, h⟩, hr⟩ := hk
-  exact hF.agreesAt ⟨r, h, hr⟩
+  obtain ⟨r, ⟨fw, fk, V, hF, h⟩, hr⟩ := hk
+  have hk : m.Knows (V ⋆ (S io).Known fw fk) := ⟨r, h, hr⟩
+  exact hF.agreesAt hk.left hk.right
 
 variable (F) in
 /-- **The `futexWait` slot of `io` holds a function that meets the contract `F`**, called with no
 timeout: the environment of a cancelable wait's contract over std's wrapper. -/
 def CancelEnv (Sc : ι → IoCancelSlot Tgt) (io : ι) : FAssn :=
-  fun r => ∃ fc, F.CancelSlot (Sc io) fc ∧ (Sc io).Slot (Sc io).offWait fc r
+  fun r => ∃ fc V, F.CancelSlot (Sc io) fc V ∧ (V ⋆ (Sc io).Slot (Sc io).offWait fc) r
 
 theorem cancelEnv_persistent (Sc : ι → IoCancelSlot Tgt) (io : ι) :
-    Persistent (F.CancelEnv Sc io) := fun r ⟨_, _, h⟩ => (Sc io).slot_persistent _ _ r h
+    Persistent (F.CancelEnv Sc io) := fun r ⟨_, _, hF, h⟩ =>
+  (hF.persistent.sep ((Sc io).slot_persistent _ _)) r h
 
 variable {Sc : ι → IoCancelSlot Tgt}
 
-/-- The slot's function, once known, is the environment. -/
-theorem CancelSlot.env {fc : Ptr} (hF : F.CancelSlot (Sc io) fc)
+/-- The slot's function, once known with what it needs, is the environment. -/
+theorem CancelSlot.env {fc : Ptr} (hF : F.CancelSlot (Sc io) fc V) (hv : m.Knows V)
     (hk : m.Knows ((Sc io).Slot (Sc io).offWait fc)) : m.Knows (F.CancelEnv Sc io) :=
-  hk.mono fun _ h => ⟨fc, hF, h⟩
+  (Mem.Knows.sep hF.persistent hv hk).mono fun _ h => ⟨fc, V, hF, h⟩
 
 /-- In a memory that knows the environment, std's wrapper is the implementation's wait. -/
 theorem cancelEnv_wait (hk : m.Knows (F.CancelEnv Sc io)) (p : Ptr) (e : BitVec 32) (n : Nat) :
     (Sc io).wait p e n m = F.waitCancelable ⟨⟩ p e n m := by
-  obtain ⟨r, ⟨fc, hF, h⟩, hr⟩ := hk
-  rw [IoCancelSlot.wait, (Sc io).read_run ⟨r, h, hr⟩, hF]
+  obtain ⟨r, ⟨fc, V, hF, h⟩, hr⟩ := hk
+  have hk : m.Knows (V ⋆ (Sc io).Slot (Sc io).offWait fc) := ⟨r, h, hr⟩
+  rw [IoCancelSlot.wait, (Sc io).read_run hk.right, hF.wait m hk.left]
 
 /-! ### The slot with a timeout -/
 
 variable {T : Type} {expires : T → Prop} (W : F.TimedWord T expires)
 
-/-- **The function `fc` in the `futexWait` slot of `S` meets the contract `W`** for every timeout
-(module doc). -/
-def TimedSlot (S : IoTimedSlot Tgt T) (fc : Ptr) : Prop :=
-  ∀ to p e, S.call fc (S.ud, p, e, to) = W.wait to ⟨⟩ p e
+/-- **The function `fc` in the `futexWait` slot of `S` meets the contract `W`** for every timeout,
+in every memory that knows `V` (module doc). -/
+structure TimedSlot (S : IoTimedSlot Tgt T) (fc : Ptr) (V : FAssn := FAssn.emp) : Prop where
+  wait : ∀ m, m.Knows V → ∀ to p e n, S.call fc (S.ud, p, e, to) n m = W.wait to ⟨⟩ p e n m
+  persistent : Persistent V := by exact Persistent.emp
 
 /-- **The `futexWait` slot of `io` holds a function that meets the contract `W`**: the environment
 of the contract of a wait with a timeout over std's wrapper. -/
 def TimedEnv (St : ι → IoTimedSlot Tgt T) (io : ι) : FAssn :=
-  fun r => ∃ fc, TimedSlot W (St io) fc ∧ (St io).Slot (St io).offWait fc r
+  fun r => ∃ fc V, TimedSlot W (St io) fc V ∧ (V ⋆ (St io).Slot (St io).offWait fc) r
 
 theorem timedEnv_persistent (St : ι → IoTimedSlot Tgt T) (io : ι) :
-    Persistent (TimedEnv W St io) := fun r ⟨_, _, h⟩ => (St io).slot_persistent _ _ r h
+    Persistent (TimedEnv W St io) := fun r ⟨_, _, hF, h⟩ =>
+  (hF.persistent.sep ((St io).slot_persistent _ _)) r h
 
 variable {W} {St : ι → IoTimedSlot Tgt T}
 
-/-- The slot's function, once known, is the environment. -/
-theorem TimedSlot.env {fc : Ptr} (hF : TimedSlot W (St io) fc)
+/-- The slot's function, once known with what it needs, is the environment. -/
+theorem TimedSlot.env {fc : Ptr} (hF : TimedSlot W (St io) fc V) (hv : m.Knows V)
     (hk : m.Knows ((St io).Slot (St io).offWait fc)) : m.Knows (TimedEnv W St io) :=
-  hk.mono fun _ h => ⟨fc, hF, h⟩
+  (Mem.Knows.sep hF.persistent hv hk).mono fun _ h => ⟨fc, V, hF, h⟩
 
 /-- In a memory that knows the environment, std's wrapper is the implementation's wait. -/
 theorem timedEnv_wait (hk : m.Knows (TimedEnv W St io)) (to : T) (p : Ptr) (e : BitVec 32)
     (n : Nat) : (St io).wait to p e n m = W.wait to ⟨⟩ p e n m := by
-  obtain ⟨r, ⟨fc, hF, h⟩, hr⟩ := hk
-  rw [IoTimedSlot.wait, (St io).read_run ⟨r, h, hr⟩, hF]
+  obtain ⟨r, ⟨fc, V, hF, h⟩, hr⟩ := hk
+  have hk : m.Knows (V ⋆ (St io).Slot (St io).offWait fc) := ⟨r, h, hr⟩
+  rw [IoTimedSlot.wait, (St io).read_run hk.right, hF.wait m hk.left]
 
 end Env
 
