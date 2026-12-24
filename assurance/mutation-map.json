@@ -5811,6 +5811,11 @@
           "category": "other"
         },
         {
+          "name": "item-read-volatile",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "item-read-any-use",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"

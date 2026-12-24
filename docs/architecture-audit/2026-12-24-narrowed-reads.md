@@ -32,7 +32,8 @@ can reach (`Raw.localPlaces`):
   use is an escape, also of a tag the predicate does not know.
 * The base is the `alloc`, or a field or item pointer into such an object, and the loaded type is its
   pointee. A cast or pointer arithmetic can point past the object: a `load` of `[8]u8` through a cast of
-  a `*[4]u8` is out of bounds, and the read of its item 0 is not. A bit-pointer is no item address.
+  a `*[4]u8` is out of bounds, and the read of its item 0 is not. A bit-pointer is no item address, and
+  a volatile load is a device effect of every item.
 
 Every other whole-array load stays, and the model reads the whole array.
 
@@ -101,5 +102,6 @@ named in the row or in the linked report.
 ## Tests
 
 `CanonRewrites.lean` has a raw function on each side of every condition (`itemReads.local*`,
-`itemReads.other.*`, `itemReads.escape.*`, `itemReads.cast.base`, `itemReads.bit.pointer`), and
+`itemReads.other.*`, `itemReads.escape.*`, `itemReads.cast.base`, `itemReads.bit.pointer`,
+`itemReads.volatile`), and
 `mutations.py` a mutant that removes each condition (`item-read-*`).

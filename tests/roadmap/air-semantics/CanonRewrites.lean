@@ -51,12 +51,13 @@ def tPVolatile : TyId := 17
 /-- `*align(2) u8`. -/
 def tPU8Aligned : TyId := 18
 /-- `[8]u8` and `*[8]u8`, a bit-pointer to a `[4]u8`, `struct { x: u8, a: [4]u8 }` and a pointer to
-it. -/
+it, and `*volatile [4]u8`. -/
 def tArr8 : TyId := 19
 def tPArr8 : TyId := 20
 def tPArrBits : TyId := 21
 def tStruct : TyId := 22
 def tPStruct : TyId := 23
+def tPArrVolatile : TyId := 24
 
 def types : Array Ty := #[
   .int false 8, .int true 32, .bool, .void, .noreturn, .ptr "one" false tU8, .ptr "one" true tU8,
@@ -64,7 +65,7 @@ def types : Array Ty := #[
   .ptr "one" false tU8, .optional tPU8, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" true tU8,
   .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8, .array 8 tU8 false,
   .ptr "one" false tArr8, .ptr "one" false tArr, .struct "S" "auto" #[("x", tU8), ("a", tArr)],
-  .ptr "one" false tStruct]
+  .ptr "one" false tStruct, .ptr "one" false tArr]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -76,7 +77,8 @@ def layouts : Array Layout := #[
   { ptrLayout with ptrAlign := some 2 }, { ptrLayout with hostSize := 1 },
   { ptrLayout with allowzero := true }, ptrLayout, { ptrLayout with isVolatile := true },
   { ptrLayout with ptrAlign := some 2 }, { size := some 8, align := some 1 }, ptrLayout,
-  { ptrLayout with hostSize := 5 }, { size := some 5, align := some 1, offsets := #[0, 1] }, ptrLayout]
+  { ptrLayout with hostSize := 5 }, { size := some 5, align := some 1, offsets := #[0, 1] }, ptrLayout,
+  { ptrLayout with isVolatile := true }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -247,9 +249,11 @@ def checks : List (String × Bool) := [
   unchanged "itemReads.escape.slice" itemReads (wholeRead #[inst 4 "array_to_slice" tPU8 #[.inst 2]]),
   unchanged "itemReads.escape.atomic" itemReads
     (wholeRead #[{ inst 4 "atomic_load" tU8 #[.inst 2] with order := some "seq_cst" }]),
-  -- A load that can reach past the local, bits of a host integer, and a load of another type.
+  -- A load that can reach past the local, bits of a host integer, a volatile read (a device effect
+  -- of every item), and a load of another type.
   unchanged "itemReads.cast.base" itemReads (wholeRead #[inst 4 "bitcast" tPArr8 #[.inst 2]] 4 tArr8),
   unchanged "itemReads.bit.pointer" itemReads (wholeRead (fieldPlace tPArrBits) 6),
+  unchanged "itemReads.volatile" itemReads (wholeRead (fieldPlace tPArrVolatile) 6),
   unchanged "itemReads.other.type" itemReads (wholeRead (t := tArr8)),
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,

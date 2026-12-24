@@ -1018,15 +1018,17 @@ CANON = {
                                 'u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
     # itemReads: a whole-array load that another thread's write can race with becomes the read of one
     # item (docs/architecture-audit/2026-12-24-narrowed-reads.md). One mutant per condition: any
-    # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer,
-    # any use of the address, an address that is not the pointer operand, and one that is a second
-    # operand too.
+    # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer, a
+    # volatile one, any use of the address, an address that is not the pointer operand, and one that
+    # is a second operand too.
     'item-read-any-pointer': one('      if isLocal && !packed', '      if !packed', 'itemReads.other.pointer'),
     'item-read-other-type': one('(places[b]?).any (some · == x.ty)', '(places[b]?).isSome', 'itemReads.other.type'),
     'item-read-cast-base': one('| some (.inst b) => allocAddressTags.contains i.tag && places.contains b',
                                '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
-    'item-read-bit-pointer': one('(i.ty.bind (f.layouts[·]?)).any (·.hostSize == 0) do continue',
-                                 '(i.ty.bind (f.layouts[·]?)).isSome do continue', 'itemReads.bit.pointer'),
+    'item-read-bit-pointer': one('(fun l => l.hostSize == 0 && !l.isVolatile) do continue',
+                                 '(fun l => !l.isVolatile) do continue', 'itemReads.bit.pointer'),
+    'item-read-volatile': one('(fun l => l.hostSize == 0 && !l.isVolatile) do continue',
+                              '(fun l => l.hostSize == 0) do continue', 'itemReads.volatile'),
     'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
                              'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
                              'itemReads.escape.slice itemReads.escape.atomic'),
