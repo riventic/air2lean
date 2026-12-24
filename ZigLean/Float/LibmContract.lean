@@ -189,32 +189,25 @@ theorem LibmOp.Accepts.finite {op : LibmOp} {x r : Float fmt} (h : op.Accepts x 
     | true => exact absurd hr ((h.overflow q a c hx ha).2 hc)
   | finite s m e => exact ⟨_, by rw [Float.toRat?, hr]⟩
 
-/-- Integer bounds that the format represents. -/
-theorem LibmOp.FiniteAt.of_int {op : LibmOp} {q : Rat} (u v : Int) (hu : u.natAbs ≤ 2 ^ fmt.prec)
-    (hv : v.natAbs ≤ 2 ^ fmt.prec) (h1 : op.Below q u) (h2 : op.Above q v) : op.FiniteAt fmt q :=
-  ⟨⟨_, _, roundRat_intCast_toRat fmt u hu, h1⟩, ⟨_, _, roundRat_intCast_toRat fmt v hv, h2⟩⟩
-
-private theorem two_le_prec (fmt : FloatFmt) : 2 ≤ 2 ^ fmt.prec := by cases fmt <;> decide
-
 /-- A sine is finite at every finite operand. -/
 theorem LibmOp.FiniteAt.sin (q : Rat) : LibmOp.sin.FiniteAt fmt q :=
-  have h := two_le_prec fmt
-  .of_int (-1) 1 (Nat.le_trans (by decide) h) (Nat.le_trans (by decide) h) (SinGe.neg_one q) (SinLe.one q)
+  ⟨⟨_, _, representable_intCast (-1) (by decide), SinGe.neg_one q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), SinLe.one q⟩⟩
 
 /-- A cosine is finite at every finite operand. -/
 theorem LibmOp.FiniteAt.cos (q : Rat) : LibmOp.cos.FiniteAt fmt q :=
-  have h := two_le_prec fmt
-  .of_int (-1) 1 (Nat.le_trans (by decide) h) (Nat.le_trans (by decide) h) (CosGe.neg_one q) (CosLe.one q)
+  ⟨⟨_, _, representable_intCast (-1) (by decide), CosGe.neg_one q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), CosLe.one q⟩⟩
 
 /-- A tangent is finite on `[-1, 1]`, in every format. Elsewhere it needs a certificate at the operand. -/
 theorem LibmOp.FiniteAt.tan {q : Rat} (h1 : -1 ≤ q) (h2 : q ≤ 1) : LibmOp.tan.FiniteAt fmt q :=
-  have h := two_le_prec fmt
-  .of_int (-2) 2 (Nat.le_trans (by decide) h) (Nat.le_trans (by decide) h) (TanGe.neg_two h1 h2) (TanLe.two h1 h2)
+  ⟨⟨_, _, representable_intCast (-2) (by decide), TanGe.neg_two h1 h2⟩,
+    ⟨_, _, representable_intCast 2 (by decide), TanLe.two h1 h2⟩⟩
 
 /-- The exponential of a nonpositive number is finite. -/
 theorem LibmOp.FiniteAt.exp {q : Rat} (hq : q ≤ 0) : LibmOp.exp.FiniteAt fmt q :=
-  have h := two_le_prec fmt
-  .of_int 0 1 (Nat.zero_le _) (Nat.le_trans (by decide) h) (ExpGe.zero q) (ExpLe.one hq)
+  ⟨⟨_, _, representable_intCast 0 (by decide), ExpGe.zero q⟩,
+    ⟨_, _, representable_intCast 1 (by decide), ExpLe.one hq⟩⟩
 
 /-- Every positive float is in `[2^-K, 2^K]` for this `K`. -/
 private def FloatFmt.logRange (fmt : FloatFmt) : Nat := fmt.emax.toNat + fmt.prec
@@ -295,7 +288,8 @@ theorem LibmOp.FiniteAt.log {op : LibmOp} (hop : op = .log ∨ op = .log2 ∨ op
   have h := logRange_spec hx hq
   have hb := log_bounds hop hq h.1 h.2
   have hK : 2 * fmt.logRange ≤ 2 ^ fmt.prec := by cases fmt <;> decide
-  .of_int _ _ (by rw [Int.natAbs_neg]; exact hK) (by rw [Int.natAbs_natCast]; exact hK) hb.1 hb.2
+  ⟨⟨_, _, roundRat_intCast_toRat fmt _ (by rw [Int.natAbs_neg]; exact hK), hb.1⟩,
+    ⟨_, _, roundRat_intCast_toRat fmt _ (by rw [Int.natAbs_natCast]; exact hK), hb.2⟩⟩
 
 /-! ## Consequences for a client -/
 
