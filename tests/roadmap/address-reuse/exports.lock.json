@@ -1,0 +1,43 @@
+{
+  "air_sha256": {
+    "air/0.17.1/debug.assert.json": "08b86ac225764a7b4eb547c64b5fa64a0f7225a9f9adace693c04407ba4b708a",
+    "air/0.17.1/error-table.air2lean": "cb642707ad1f70ed5f9b1957ff11725fa8d9cbb6ba5da4d5197a56fffb53f1a7",
+    "air/0.17.1/heap.PageAllocator.alloc.json": "3a685cd0c7a7b03721b391b061d04f7b6f374d656a87814906387a2893591163",
+    "air/0.17.1/heap.PageAllocator.free.json": "670769c0c43a8dfd3fd2cc51eb23b14cf2773a27222d4367d5a6c5ff05105ef9",
+    "air/0.17.1/heap.PageAllocator.map.json": "0d2de60bc3877515f54c8c2e03f6f9cdf68c6bf1d13174e389537b5950c33c60",
+    "air/0.17.1/heap.PageAllocator.realloc.json": "4d31b65641686636dea3f1fbc8a931ee204f31ad16440be6fbc060fa06cdb4a0",
+    "air/0.17.1/heap.PageAllocator.remap.json": "4a99b20fdb1b58008eecc9e071650c606265c6747dfdcd4a28b52d3c20ed9e57",
+    "air/0.17.1/heap.PageAllocator.resize.json": "73bd3413a72665750bf8160a3f89651c969f7466e59e72fedd06654df9507588",
+    "air/0.17.1/heap.PageAllocator.unmap.json": "c0c8f5e4e9651f3a5f59acc3a04caea089f9e2456232815fa3cd277d22c87cbd",
+    "air/0.17.1/math.isPowerOfTwo__func_72.json": "0604455aecf2ebc6791fff15b9114e6f5c8dae4d2e98bdc26ce9b94be2aceef4",
+    "air/0.17.1/mem.Alignment.fromByteUnits.json": "c5808335959da799ba53b4caab853764b5eb154a8fa3a707708f3980c54938ae",
+    "air/0.17.1/mem.Alignment.toByteUnits.json": "0dfe0b55a5f82de808fb5bdbbb597c2b6349dd3670be1f009144a4196f9052c4",
+    "air/0.17.1/mem.alignBackward__func_69.json": "ef89ab94841c0830559957c05788a04c3da12cf6d7e2ce3157985795d6aaaa55",
+    "air/0.17.1/mem.alignForward__func_87.json": "314ad417467d0d0c1285a1883559d9ba796ed621c563241bdcfdfd653bb0b29b",
+    "air/0.17.1/mem.alignPointerOffset__func_671.json": "cc1c29f09fb7f7435a6f2065eafcb36e8072ebf91292152d4bb554f991a2bf37",
+    "air/0.17.1/mem.alignPointer__func_670.json": "bcbd6f7b40b864959fbc144145902888affe7226f05b5062d00fa12afb294c40",
+    "air/0.17.1/mem.isValidAlign.json": "6a2e9fa3967346dd22930525a115ed7a85afffdbe3ca337f5146dab6c2d5a460",
+    "air/0.17.1/mem.isValidAlignGeneric__func_73.json": "8e3f3d9d988372160801b7229f56b217f71ca7d9ca11f7a10cfc0d3824cbe9b9",
+    "air/0.17.1/release.allocator.json": "cafecda9875ac6f302ad44c8e404010948072099c16aa31683430d44497f1138",
+    "air/0.17.1/release.attempt.json": "53573f539cf623a048376860135c73eeeaf55af4c1b931190dcef1884d9525c7",
+    "air/0.17.1/release.both.json": "1f60287b80b3feac72413a713025c47635e8f24daf6799b82803ca0fcef6bfdb",
+    "air/0.17.1/release.direct.json": "aba5462cf3b04a276e61355a09c0f3d37bbcd83eb75ea44ae329113360d25fa1",
+    "air/0.17.1/release.indirect.json": "76ef4e6b9c049fd9081479113942b2663ab966c10253c6af2eecdc831beee5b1",
+    "air/0.17.1/release.map.json": "81ee9294f3cd1143b897585d3f6a3a7d64b19be01f3133e1720409180c12ea40",
+    "air/0.17.1/release.release_allocator.json": "3ed970d1de21ed90d751fe141328d8865b252209738da05156e037400797e793",
+    "air/0.17.1/release.release_both.json": "d6e81b05bfb63effe047808525ce3bc230748cee6f59828531a30e5a950e401e",
+    "air/0.17.1/release.release_direct.json": "2d308bd4924b41c139c828cb53defbeafa3486400a56cac55b513485669571da",
+    "air/0.17.1/release.release_indirect.json": "6b0e8d3b181915d8bce9cc4ea3fef84ad54fbfc96d8041707a41040ccb629c0c",
+    "air/0.17.1/release.unmap.json": "f113b6ee267cc52c8644976a34ed172be7980ef77cc7dac223b929c3b9547ce4",
+    "air/0.17.1/~air2lean-sha256-6c62242d9dff071a471667f243ee8c3deaf800944a7bcc59bf7a803d59527717.json": "e81eaf67ed847899fd71a5c7bb48b591c1ba85dba7abca97ee3ee081eb20e539"
+  },
+  "compilers": {
+    "0.17.1": "d7f34a27725c743070c0229948fdf0aee32fd25987cf57a3483b3fe2a552a86a"
+  },
+  "manifest_sha256": "3f9e966dbf3efff571a4f676ffe304b1271ef2f1b4c55daa3f8a66dd5e40597d",
+  "schema": 1,
+  "sources_sha256": {
+    "native.zig": "425f4c2b8587cf44d9005a79bf3a1c703ddd8cf79fc03bb6fb024ac00f189b76",
+    "release.zig": "5d0cb38c400a0615a76200ea0c439cadef78efb6a0640745396f6f37297c8c24"
+  }
+}

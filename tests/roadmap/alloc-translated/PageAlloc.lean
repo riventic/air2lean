@@ -1,4 +1,4 @@
-import PageSpec
+import PageConc
 import ZigLean.Sep.Alloc.Wrappers
 
 /-!
@@ -17,9 +17,11 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   `FTTriple.cmpxchgPtr`) and the OS mapping rule (`FTotalTriple.mmap'`, OSM-01); `@intFromPtr`
   of the hint reads its knowledge (the block may be unmapped), `@ptrFromInt` never fails since
   the O4 fix, and the new hint's knowledge comes from owning the mapping. `resize`, `remap` and
-  `free` frame `own` (`PageSpec.lean`).
-* **The call.** `alloc` is a concurrent function (its hint is an atomic). A sequential caller
-  runs it in its own thread, each atomic op's oracle choice `0` (`Sched.soloRun`,
+  `free` frame `own` (`PageConc.lean`).
+* **The call.** The four entries are concurrent functions: `alloc`'s hint is an atomic, and the
+  others have a step on shared state (`PageConc.lean`). `cvt_spec` is the contract for a caller
+  among other threads. A sequential caller
+  runs an entry in its own thread, each atomic op's oracle choice `0` (`Sched.soloRun`,
   `CTriple`, `ZigLean/Sep/Core/Conc.lean`). `alloc_threadFree` and `alloc_run`: the one-thread
   scheduler run is the same tree read sequentially (`Sched.run_eq_seqRun`). The scheduler's run
   itself (`PageObstruction.vt`) is not a `FAllocSpec` entry: it starts thread `0` from any
@@ -35,8 +37,9 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   the arithmetic solver reads through its facts about powers of two (`2 ^ k % P = 0` and
   `z % 2 ^ k % P = z % P` for `P ≤ 2 ^ k`). `alloc_high`, `alloc_top` and `alloc_edge`
   (`PageEdge.lean`) are kernel-checked runs of these paths.
-* **Partial correctness.** `alloc` is a `CTriple`, which is partial correctness, and the atomic
-  rules are partial (`FTriple`); `free`, `resize` and `remap` are total (`PageSpec.lean`).
+* **Partial correctness.** The entries are `CTriple`s, which are partial correctness, and the
+  atomic rules are partial (`FTriple`). `free`, `resize` and `remap` are total in a sequential
+  program, where they are `Zig.MemM` functions (`PageSpec.lean`).
 * **aarch64-macos**: `PageAllocMacos.lean`, the same statements over the same state
   (`PageTok.hown`) at 16 KiB pages.
 -/
@@ -44,6 +47,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
 namespace AllocTranslated.PageAlloc
 
 open Zig Zig.Region AllocTranslated.PageLinux AllocTranslated.PageSpec Zig.FAssn
+  AllocTranslated.PageConc
 
 /-! ## The allocator state: the hint word -/
 
@@ -76,12 +80,21 @@ theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Fr
 
 /-! ## The vtable -/
 
-/-- The translated vtable: `alloc` (a concurrent function: its hint is an atomic) is called in the
-caller's thread (`Sched.soloRun`); `resize`, `remap` and `free` as in `PageSpec.vt`. -/
-def vt : RawVTable :=
-  { PageSpec.vt with
-    alloc := fun c len k ra =>
-      Sched.soloRun 16 (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra) }
+/-- **The translated `PageAllocator` meets the concurrent allocator contract**
+(`CAllocSpec`), for every alignment, from the generated code and OSM-01 only. Every entry stops
+before each step on shared state. -/
+theorem cvt_spec (c : Ptr) : CAllocSpec cvt c ainv :=
+  CAllocSpec.of_ctriples
+    (fun len k ra φ hlen hk hfit => alloc_ct c len k ra φ hlen hk hfit)
+    (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
+      resize_ct (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq)
+    (fun s k n ra φ bs hk hn hfit hlen hpos =>
+      remap_ct (own := own) c s k n ra φ bs hk hn hfit hlen hpos)
+    (fun s k ra φ bs _ hlen hpos => free_ct (own := own) c s k ra φ bs hlen hpos)
+
+/-- The translated vtable, each entry called in the caller's thread (`Sched.soloRun`): the
+reading of a call that no other thread interrupts. -/
+def vt : RawVTable := cvt.solo 16
 
 /-- **`alloc`**, for every alignment. -/
 theorem alloc_spec (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
@@ -89,15 +102,9 @@ theorem alloc_spec (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : 
     FTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost len.toNat k φ) :=
   (alloc_ct c len k ra φ hlen hk hfit).toSolo 16
 
-/-- **The translated `PageAllocator` satisfies `FAllocSpec`** (partial correctness), for every
-alignment `ainv` accepts, from the generated code and OSM-01 only. -/
-theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.partial vt c ainv where
-  alloc len k ra φ hlen hk hfit := alloc_spec c len k ra φ hlen hk hfit
-  resize s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq :=
-    (resize_spec (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).toPartial
-  remap s k n ra φ bs hk hn hfit hs hpos :=
-    (remap_spec (own := own) c s k n ra φ bs hk hn hfit hs hpos).toPartial
-  free s k ra φ bs _ hs hpos := (free_dead_spec (own := own) c s k ra φ bs hs hpos).toPartial
+/-- **The translated `PageAllocator` satisfies `FAllocSpec`** (partial correctness), for
+every alignment `ainv` accepts, from the generated code and OSM-01 only. -/
+theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.partial vt c ainv := (cvt_spec c).solo 16
 
 /-! ## Creation from the initialized hint word -/
 

@@ -57,9 +57,9 @@ the only option of a single thread). The environment is `Sched.soloEnv`; `alloc`
 def vt : RawVTable where
   alloc c len k ra := fun m =>
     Sched.run Sched.soloEnv dispatch 16 (fun _ => 0) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra) m
-  resize c s k n ra := heap_PageAllocator_resize c s ⟨BitVec.ofNat 6 k⟩ n ra
-  remap c s k n ra := heap_PageAllocator_remap c s ⟨BitVec.ofNat 6 k⟩ n ra
-  free c s k ra := heap_PageAllocator_free c s ⟨BitVec.ofNat 6 k⟩ ra
+  resize c s k n ra := Sched.soloRun 16 (heap_PageAllocator_resize c s ⟨BitVec.ofNat 6 k⟩ n ra)
+  remap c s k n ra := Sched.soloRun 16 (heap_PageAllocator_remap c s ⟨BitVec.ofNat 6 k⟩ n ra)
+  free c s k ra := Sched.soloRun 16 (heap_PageAllocator_free c s ⟨BitVec.ofNat 6 k⟩ ra)
 
 /-- The error of a run, if it has one. -/
 def errOf {α : Type} (r : Result (α × Mem)) : Option Error :=

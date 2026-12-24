@@ -335,7 +335,12 @@ FIXTURES = [
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
      ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
       "--allocator-model", "translated"], "exact")
-    for prog in ("page", "fba", "arena") for target in ("linux", "macos")
+    for prog in ("page", "seq", "fba", "arena") for target in ("linux", "macos")
+] + [
+    # tests/roadmap/address-reuse/check.sh: workers that free through a function without a sync op.
+    ("tests/roadmap/address-reuse/AddressReuse/Release.lean", "tests/roadmap/address-reuse/air/0.17.1",
+     ["--namespace", "AddressReuse.Release", "--prefix", "release.", "--allocator-model", "translated"],
+     "exact"),
 ] + [
     # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
     # in a check tree).

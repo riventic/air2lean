@@ -10,9 +10,10 @@ injective map (one map per function) preserves `run` and `runOn` of the program
 
 The lift needs the program's step-tick policies (`Program.tickPolicy`) to be the same. They are
 computed from every body by `memoryFunctions`, `concFunctions` and `callGroups`, which read each
-function only through its local memory, sync and callee facts (`SemRewrite.tickPolicy_map`).
+function only through its local memory, sync, shared-step, task and callee facts
+(`SemRewrite.tickPolicy_map`).
 These facts are proved invariant under every injective renaming here (`usesMemoryLocally_ren`,
-`syncLocally_ren`, `callees_ren`, `calleesOf_ren`). The proof sees a renamed body as the
+`syncLocally_ren`, `sharedLocally_ren`, `tasks_ren`, `callees_ren`, `calleesOf_ren`). The proof sees a renamed body as the
 original one with `renInst` applied to each instruction (`allInsts_renFunc`), whose operation
 has the original effects with every operand and target renamed (`effectsIn_renOp`), and every
 lookup by instruction ID commutes with the renaming because it is injective (`find?_id_ren`).
@@ -291,6 +292,25 @@ theorem renFunc_ioModel (f : Func) : (renFunc ρ f).ioModel = f.ioModel := rfl
 theorem syncLocally_ren (hρ : Inj ρ) (f : Func) : (renFunc ρ f).syncLocally = f.syncLocally := by
   simp only [Func.syncLocally, allInsts_renFunc, Array.any_map, Function.comp_def, renInst_op,
     effectsIn_renOp, renEffects, hasOpenCall_ren hρ, renFunc_ioModel]
+
+theorem tasks_ren (_ : Inj ρ) (f : Func) : (renFunc ρ f).tasks = f.tasks := by
+  simp only [Func.tasks, allInsts_renFunc, Array.filterMap_map]
+  congr 1
+  funext i
+  simp only [Function.comp_def, renInst_op]
+  rcases i with ⟨id, ty, op⟩
+  cases op <;> try rfl
+  case call c args =>
+    cases c
+    case func name nr task => cases task <;> rfl
+    all_goals rfl
+
+theorem operandTy?_ren (hρ : Inj ρ) (f : Func) (v : Val) :
+    (renFunc ρ f).operandTy? (renVal ρ v) = f.operandTy? v := by
+  cases v <;> simp only [renVal, Func.operandTy?] <;> try rfl
+  case inst x =>
+    rw [allInsts_renFunc, find?_id_ren hρ]
+    cases f.allInsts.find? (·.id == x) <;> simp [renInst_ty]
 
 /-! ## Memory
 
@@ -740,17 +760,30 @@ theorem usesMemoryLocally_ren (hρ : Inj ρ) (f : Func) :
   (simp only [Func.usesMemoryLocally, escapingAllocs_ren hρ, isEmpty_map, allInsts_renFunc,
     placeRoots_ren hρ, Array.any_map, Function.comp_def, usesMemoryAt_ren hρ]) <;> rfl
 
+theorem sharedStepAt_ren (hρ : Inj ρ) (f : Func) (i : Inst) :
+    (renFunc ρ f).sharedStepAt (renInst ρ i) = f.sharedStepAt i := by
+  (simp only [Func.sharedStepAt, renInst_op, effectsIn_renOp, renEffects, isDeviceAsm_renOp,
+    Array.any_map, Function.comp_def, operandTy?_ren hρ]) <;> rfl
+
+/-- **Renaming keeps a function's local steps on shared state** (`Func.sharedLocally`). -/
+theorem sharedLocally_ren (hρ : Inj ρ) (f : Func) :
+    (renFunc ρ f).sharedLocally = f.sharedLocally := by
+  simp only [Func.sharedLocally, allInsts_renFunc, Array.any_map, Function.comp_def,
+    sharedStepAt_ren hρ]
+
 end Memory
 
 /-! ## The whole program -/
 
 /-- **The tick policies of a renamed program** are the original ones: every renaming keeps a
-function's local memory, sync and callee facts (proved above). -/
+function's local memory, sync, shared-step, task and callee facts (proved above). -/
 theorem tickPolicy_renumber (p q : Prog) (σ : Func → InstId → InstId) (hσ : ∀ f, Inj (σ f))
     (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f) (hm : q.models = p.models) (name : String) :
     q.tickPolicy name = p.tickPolicy name :=
   tickPolicy_map p q _ hq hm (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
     (fun f => usesMemoryLocally_ren (hσ f) f) (fun f => syncLocally_ren (hσ f) f)
+    (fun f => hasOpenCall_ren (hσ f) f) (fun f => sharedLocally_ren (hσ f) f)
+    (fun f => tasks_ren (hσ f) f)
     (fun f refs => callees_ren (hσ f) f refs) (fun names refs f => calleesOf_ren (hσ f) names refs f) name
 
 /-- **Renaming every function of a program preserves the program** (V02, Canon `renumber`):

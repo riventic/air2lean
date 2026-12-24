@@ -2,7 +2,7 @@
 
 Class: soundness (outcomes missing from the model). Fixed for concurrent functions in
 `ZigLean/Conc/Basic.lean` (`ConcM.shared`), `ZigLean/Conc/Call.lean` (`callSharedC`) and
-`Air2Lean/Emit.lean`. Open for a `MemM` function that a concurrent one calls (see the end).
+`Air2Lean/Emit.lean`, and for the functions they call in `Air2Lean/Memory.lean` (`concFunctions`).
 
 This is the second finding of the
 [audit of the cancelation operations](2026-12-24-cancel-scheduling-points.md). A thread of the model
@@ -102,18 +102,53 @@ stop. What stays out is the run in which another thread frees between that stop 
 and the frame takes the freed address. An `alloca` is never at the address of a freed heap block or
 mapping natively, because the reserve is not unmapped while its thread runs (premise STK-02).
 
+## A function without a sync op
+
+A function was concurrent only if it had a sync op of its own or called a function with one. A
+function that only frees, such as `heap.PageAllocator.free`, was a `MemM` function. A concurrent
+caller ran it in the turn of its operation before, and a spawned one ran as a whole in one turn. So
+the schedules of the table were still missing for these calls.
+
+`tests/roadmap/address-reuse/release.zig` is four such programs in Zig, translated and run under
+every schedule (`AddressReuse/Outcomes.lean`). There is room for one page (two for `both`), and
+`main` maps a page once it has seen the worker's flag: 1 means no room, so it came before the
+worker's `munmap`.
+
+| Client | The worker's free | Before | Now |
+|---|---|---|---|
+| `release_direct` | a call of a function that only unmaps | 0, 2 | 0, 1, 2 |
+| `release_indirect` | the same function through a function pointer | 0, 2 | 0, 1, 2 |
+| `release_allocator` | `std.heap.page_allocator` through its vtable | 0, 2 | 0, 1, 2 |
+| `release_both` | the spawn target itself unmaps twice and has no sync op | 0, 2, 3 | 0, 1, 2, 3 |
+
+**The rule** (`concFunctions`). The concurrent functions are the least set with every function that
+has a sync op, every function with a step on shared state that concurrent code can reach, and every
+caller of a concurrent function. Concurrent code reaches the tasks, and what a task or a concurrent
+function can call. `Func.sharedStepAt` says which steps count: exactly those that the emitter gives a
+stop.
+
+**Function pointers.** An indirect call reaches every function of the pointer's type whose address
+the program takes (`fnRefs`, the table the emitted dispatch tests). An indirect call in the program
+can run nothing else. A call into the environment of an open interface reaches every function whose
+address the program takes, of any type: the environment can hold any of them. A function whose
+address is only returned or stored for a caller outside the program keeps its class. A proof that
+runs it in another thread must not use its `MemM` form (`CVTable.ofRaw`, below).
+
+**Sequential programs** have no sync op and no task, so nothing in them changes.
+
+**Total statements.** `resize`, `remap` and `free` of the page allocator are total (`FTotalTriple`)
+as `MemM` functions, and these theorems hold unchanged for a sequential program
+(`tests/roadmap/alloc-translated/seq.zig`, `PageSpec.lean`). Where concurrent code reaches them they
+are `ConcM` functions with the same pre- and postconditions as `CTriple`s (`PageConc.lean`), which
+are partial: they do not say that the call returns. That is the state of `alloc` too, and the
+framework has no total judgment for a concurrent call (engine ledger `conc-call-total`).
+
+**The page allocator as an environment.** Its vtable is now the four concurrent entries
+(`PageConc.cvt`), moved to the client's spawn-target type with every stop (`CVTable.retarget`).
+`CVTable.ofRaw` runs an entry in one step. It stays for entries without a step on shared state, such
+as the fixed-buffer allocator's.
+
 ## Not covered here
 
-- **A `MemM` function that a concurrent function calls** (open; engine ledger
-  `shared-step-in-memm-function`). A
-  function is concurrent if it has a sync op of its own or calls one that has (`concFunctions`,
-  `Air2Lean/Memory.lean`). A function that only unmaps, such as `heap.PageAllocator.free`, `unmap` or
-  `realloc`, is a `MemM` function, and its call from a concurrent one is one step without a stop. So
-  the schedules of the table are still missing for those calls. The fix is one rule: a function with a
-  step on shared state is concurrent if concurrent code can reach it. Its proofs are total triples over
-  `MemM` today, so that is a change of its own.
-- **`CVTable.ofRaw`** runs an allocator's entry in one step. A client's theorem holds for every
-  environment, so for this one; the vtable of the translated page allocator should be the direct
-  `ConcM` one once the point above is done.
 - **`Zig.Allocator.realloc`** allocates, copies and frees in one step after its stop. It goes with the
   hand-written model.

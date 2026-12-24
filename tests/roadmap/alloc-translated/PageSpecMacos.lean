@@ -1,4 +1,4 @@
-import AllocTranslated.PageMacos
+import AllocTranslated.SeqMacos
 import PageTok
 import ZigLean.Sep.Fsym.AutoClaims
 import ZigLean.Sep.Os.Mmap
@@ -7,7 +7,7 @@ import ZigLean.Sep.Os.Mmap
 # The translated `PageAllocator` on aarch64-macos: `resize`, `remap` and `free` against `FAllocSpec`
 
 The macOS counterpart of `PageSpec.lean` (same token `PageTok.lean`, same statements), for
-`AllocTranslated/PageMacos.lean` (Zig 0.16.0, aarch64-macos, 16 KiB pages). macOS has no
+`AllocTranslated/SeqMacos.lean` (Zig 0.16.0, aarch64-macos, 16 KiB pages). macOS has no
 `mremap` (`posix.MREMAP` is `void`), so `remap` is `resize` with `may_move`: a page-count shrink
 unmaps the cut pages in place, a growth returns `null`/`false`, and every result keeps the grant's
 pointer. Proved from the generated code and OSM-01 only, by the invariant and `fsym`.
@@ -15,7 +15,7 @@ pointer. Proved from the generated code and OSM-01 only, by the invariant and `f
 
 namespace AllocTranslated.PageSpecMacos
 
-open Zig Zig.FAssn AllocTranslated.PageMacos AllocTranslated.PageTok
+open Zig Zig.FAssn AllocTranslated.SeqMacos AllocTranslated.PageTok
 
 abbrev P : Nat := 16384
 
