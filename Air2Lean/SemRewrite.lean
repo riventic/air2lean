@@ -46,8 +46,8 @@ theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = 
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
 
-theorem allocVal_withBody [Monad M] [BodyMonad M Tgt] {i : Inst} (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty)
-    (size align : Nat) :
+theorem allocVal_withBody [Monad M] [BodyMonad M Tgt] {i : Inst}
+    (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) (size align : Nat) :
     (allocVal (f.withBody b) i size align : StateT Frame M Value) = allocVal f i size align := by
   simp only [allocVal, h]
 
@@ -289,8 +289,8 @@ theorem runConc_map (Tgt : Type) (p q : Prog) (names conc : List String) (g : Fu
 bodies run in the relation `r` from the empty frame and environment. The argument check, the entry
 tick, the frame's charge and the frees at the return read nothing of the body. -/
 theorem execFunc_of_body [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
-    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] {r : Rel} (prog : Prog) (o : Oracle M) (f : Func) (b : Array Inst)
-    (args : List Value)
+    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] {r : Rel} (prog : Prog) (o : Oracle M)
+    (f : Func) (b : Array Inst) (args : List Value)
     (hs : RlM r
       ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {})
       ((execBody ⟨prog, f.withBody b, args, o, fun _ => none⟩ b.toList (fun _ => none)).run {})) :

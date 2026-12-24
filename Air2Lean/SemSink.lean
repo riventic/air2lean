@@ -335,7 +335,8 @@ theorem held_store {f : Func} {env : Env} {p v : Val} (hp : operand f env p = pu
 /-- **An instruction runs the rest of its list only in its own binding** (or, debug information,
 in the environment it found), after a store to a read-only copy in the environment with its value:
 two rests that run alike there give the instruction one run. -/
-theorem execInst_congr [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] (c : Ctx M) (id : InstId) (ty : TyId) (op : Op) {r r' : List Inst}
+theorem execInst_congr [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M]
+    (c : Ctx M) (id : InstId) (ty : TyId) (op : Op) {r r' : List Inst}
     {env : Env} (hh : ∀ env' w, Held c.func env env' →
       execBody c r (env'.set id ty w) = execBody c r' (env'.set id ty w))
     (h0 : execBody c r env = execBody c r' env) :
@@ -402,7 +403,8 @@ theorem execBody_panicHead (c : Ctx M) {l : List Inst} (env : Env) (h : panicHea
 
 /-- A safety check's body leaves the frame and the memory alone: it reads its condition and
 branches or panics. -/
-theorem execBody_check [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] (c : Ctx M) {l : List Inst} (env : Env) (h : checkBody l = true) :
+theorem execBody_check [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M]
+    (c : Ctx M) {l : List Inst} (env : Env) (h : checkBody l = true) :
     Still (execBody c l env) := by
   rcases l with _ | ⟨⟨id, ty, op⟩, _ | ⟨j, rest⟩⟩
   · simp [checkBody] at h

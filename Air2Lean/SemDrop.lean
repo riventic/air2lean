@@ -687,8 +687,8 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
-        pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
+      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr, liftMem_bind,
+        liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
         (execBody (dctx c b) post (env.set u tu w)) := fun q w => by

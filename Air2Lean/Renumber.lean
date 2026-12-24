@@ -1710,7 +1710,8 @@ theorem rok_cellRead (t : Ty) (v : Option Value) : OkR (Value.noCell · = true) 
 
 /-- `execInst`'s last arm: every operation without an arm of its own is `evalStep`'s. -/
 theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
-    [Lean.Order.MonoBind M] [BodyMonad M Tgt] {c : Ctx M} {id : InstId} {ty : TyId} {op : Op} {rest : List Inst} {env : Env}
+    [Lean.Order.MonoBind M] [BodyMonad M Tgt] {c : Ctx M} {id : InstId} {ty : TyId} {op : Op}
+    {rest : List Inst} {env : Env}
     (h1 : ∀ index, op ≠ .arg index) (h2 : ∀ b, op ≠ .block b) (h3 : ∀ b, op ≠ .loop b)
     (h4 : ∀ t v, op ≠ .br t v) (h5 : ∀ t, op ≠ .«repeat» t) (h6 : ∀ v, op ≠ .ret v)
     (h7 : op ≠ .unreach) (h8 : op ≠ .trap) (h9 : ∀ v t e, op ≠ .condBr v t e)
@@ -2188,12 +2189,14 @@ theorem sim_throw {α β : Type} {g : β → α} {e : Zig.Error} :
   sim_liftR (x := throw e) g
 
 theorem sim_ite {α β : Type} {g : β → α} {c : Prop} [Decidable c] {x₁ x₂ : StateT Frame M α}
-    {y₁ y₂ : StateT Frame M β} (h₁ : Sim ρ g x₁ y₁) (h₂ : Sim ρ g x₂ y₂) : Sim ρ g (if c then x₁ else x₂) (if c then y₁ else y₂) := by
+    {y₁ y₂ : StateT Frame M β} (h₁ : Sim ρ g x₁ y₁) (h₂ : Sim ρ g x₂ y₂) :
+    Sim ρ g (if c then x₁ else x₂) (if c then y₁ else y₂) := by
   by_cases hc : c
   · simp only [if_pos hc]; exact h₁
   · simp only [if_neg hc]; exact h₂
 
-theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β} (h : Sim ρ g x y) :
+theorem sim_iteration {α β : Type} {g : β → α} (c : Ctx M) {x : StateT Frame M α} {y : StateT Frame M β}
+    (h : Sim ρ g x y) :
     Sim ρ g (iteration c x) (iteration c y) := by
   by_cases ht : c.prog.ticked c.func.name = true
   · simp only [iteration, ht, ↓reduceIte]

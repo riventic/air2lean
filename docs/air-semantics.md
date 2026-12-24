@@ -1520,6 +1520,6 @@ Ordered by the functions they unlock in the committed examples:
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency**: the calls that start or join a thread or wait on a futex
-   ([§Concurrent functions](#concurrent-functions)), reason 15 of the exclusions.
+   ([§Concurrent functions](#concurrent-functions)), the reason of 15 exclusions.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

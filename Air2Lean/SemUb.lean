@@ -20,10 +20,11 @@ A run before the rewrite that is free of illegal behaviour and is not stuck is t
 it. It is the usual refinement of undefined behaviour; `⊑` and `=` both imply it.
 
 The module has the relation at the three levels of `Sem` (`UbR` for `Zig.Result`, `UbM` for the
-body monad, `Zig.MemM` or `Zig.ConcM`, and `Ub` for a body with its frame) and the rules a body simulation needs: reflexivity,
-transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal (`UbM.absorb`), a silent
-step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule (`Ub.loop`), which is not
-an instance of the monotonicity of `Zig.loop` because `.illegal` is not the bottom of the order.
+body monad, `Zig.MemM` or `Zig.ConcM`, and `Ub` for a body with its frame) and the rules a body
+simulation needs: reflexivity, transitivity, `bind`, `if`, the lifts, a step that is stuck or illegal
+(`UbM.absorb`), a silent step that the rewrite drops (`Silent`, `Ub.silent`), and the loop rule
+(`Ub.loop`), which is not an instance of the monotonicity of `Zig.loop` because `.illegal` is not the
+bottom of the order.
 
 A rewrite's theorem is in one of three relations: `=`, `⊑` or `≼`. `Rel` names them, and `RlM`
 and `Rl` are the relation at the body monad and at a body with the rules that all three share, so
@@ -322,10 +323,6 @@ set_option linter.unusedSectionVars false
 section Rules
 variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M]
   [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
-
-theorem mem_lift_pure_bind {α β : Type} (a : α) (k : α → M β) :
-    BodyMonad.mem (StateT.lift (pure a : Result α)) >>= k = k a := by
-  rw [show (StateT.lift (pure a : Result α) : MemM α) = pure a from rfl, LawfulBody.mem_pure, pure_bind]
 
 /-! ### A run from one memory
 
