@@ -217,10 +217,11 @@ theorem ResetsLe.push {h : Array Word.Entry} {x : Word.Entry} {c : VClock} (hz :
 variable {γ : Type} (E : FEvent γ)
 
 /-- The ghost values of the threads with a role (`FPrim.ofWords`). -/
-abbrev role : Role → γ → Prop
-  | .wait => E.wx
-  | .set => E.sx
-  | .reset => E.rx
+abbrev role (i : Role) (g : γ) : Prop :=
+  match i with
+  | .wait => E.wx g
+  | .set => E.sx g
+  | .reset => E.rx g
 
 /-- A thread with a role. -/
 abbrev May (g : γ) : Prop := E.wx g ∨ E.sx g ∨ E.rx g
@@ -2209,7 +2210,7 @@ theorem wp_peekAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok) {or
     (hg : E.ph g = .out) (hgo : L.ph g = .out ∨ L.ph g = .gone) (hr : E.May g)
     (hi : P.inv (upd G t g) m)
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m' b r, m'.current = t →
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' b r, m'.current = t → (b = 0 ∨ b = 1 ∨ b = 2) →
       (Packed.ofBits? (α := α) b).run = some (.ok r) → P.inv (upd G₁ t g) m' →
       E.PeekPost P t g ord b m' → Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
@@ -2219,7 +2220,8 @@ theorem wp_peekAs {α : Type} [Packed α 32] (hE : L.Fits (E.prim L) P U ok) {or
     (hlv := live_out hg hr)
     fun k hk G₁ rY m₁ m' b r j hg₁ hc₁ hU hiL hY hd hj hv hfl hacq hh _ hw₀ hct hrun hA hS _hR hL =>
       let ⟨h1, h2⟩ := peekStop hE hg hgo hr hg₁ hc₁ hU hiL hY hj hv hfl hacq hh hw₀ hct hrun hA hS hL
-      h k hk G₁ m' b r ((hA (fun _ => none) (fun _ _ _ => rfl)).current.trans hc₁) hd h1 h2
+      h k hk G₁ m' b r ((hA (fun _ => none) (fun _ _ _ => rfl)).current.trans hc₁)
+        ((hE.wInv _ _ _ hU).val3 hj hv) hd h1 h2
 
 /-- **`t` (at `g`) may reset the event** in every state of the protocol where it is at `g`: it has
 the role (`rx`), no other thread may access the word (`Resets`), and the newest write happened

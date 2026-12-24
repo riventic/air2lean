@@ -71,6 +71,22 @@ def waitOf [Inhabited σ] (unset waiting : ε) (kP : ε → CM Tgt σ E) (mid : 
       kL p io y) : CM Tgt σ E) default
   fin e
 
+/-- `reset` in normal form: a relaxed store of `unset`. -/
+def resetOf [Inhabited σ] (unset : ε) (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) :
+    ConcM Tgt Unit := do
+  let e ← StateT.run' ((do
+      let _ ← atomicStoreAsC .relaxed 4 p unset
+      pure ret) : CM Tgt σ E) default
+  fin e
+
+/-- `isSet` in normal form: an acquire load and the generated match on the value read (`k`). -/
+def peekOf [Inhabited σ] (k : ε → CM Tgt σ E) (fin : E → ConcM Tgt Bool) (p : Ptr) :
+    ConcM Tgt Bool := do
+  let e ← StateT.run' ((do
+      let v ← atomicLoadAsC ε .acquire 4 p
+      k v) : CM Tgt σ E) default
+  fin e
+
 end IoEventCode
 
 /-- `Io.Event`'s code in a program's generated code, over the futex operations `O` of its `Io`
@@ -137,6 +153,21 @@ structure IoEventCode (Tgt : Type) {ι : Type} (O : IoFutexOps Tgt ι) where
   /-- `waitUncancelable`. -/
   wait : Ptr → ι → ConcM Tgt Unit
   wait_eq : ∀ p io, wait p io = IoEventCode.waitOf unset waiting kP mid kL fin p io
+  /-- `reset`, with its return and the generated match on its exit. A program that never calls it
+  has none in its generated code: its instance takes the normal form (the default), and so for
+  `isSet` (`peek`). -/
+  reset : Ptr → ConcM Tgt Unit := IoEventCode.resetOf (σ := Unit) unset () pure
+  reset_eq : ∃ (σ E : Type) (_ : Inhabited σ) (r : E) (fin : E → ConcM Tgt Unit),
+    (∀ p, reset p = IoEventCode.resetOf (σ := σ) unset r fin p) ∧ fin r = pure () := by
+    exact ⟨Unit, Unit, inferInstance, (), pure, fun _ => rfl, rfl⟩
+  /-- `isSet`, with its return and the generated matches on the value read and on its exit. -/
+  peek : Ptr → ConcM Tgt Bool := IoEventCode.peekOf (σ := Unit)
+    (fun v : ε => pure (Packed.toBits v == (2 : BitVec 32))) pure
+  peek_eq : ∃ (σ E : Type) (_ : Inhabited σ) (r : Bool → E) (k : ε → CM Tgt σ E)
+      (fin : E → ConcM Tgt Bool),
+    (∀ p, peek p = IoEventCode.peekOf k fin p) ∧ k unset = pure (r false) ∧
+      k waiting = pure (r false) ∧ k isSet = pure (r true) ∧ ∀ b, fin (r b) = pure b := by
+    exact ⟨Unit, Bool, inferInstance, id, _, pure, fun _ => rfl, rfl, rfl, rfl, fun _ => rfl⟩
 
 namespace IoEventCode
 
@@ -250,8 +281,8 @@ theorem set_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (hgo : L.ph g = .out ∨ L.ph g = .gone) (hsx : E.sx g) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (hi : P.inv (upd G t g) m) :
-    P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
-      P.inv (upd G' t (E.set g .sd)) m') G m d := by
+    P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      (E.OneShot → E.IsSet m') ∧ P.inv (upd G' t (E.set g .sd)) m') G m d := by
   subst hp
   rw [K.set_eq, setOf]
   fsym [K.wp_xchg (g := g) hE, FEvent.wp_wake hO (g := E.set g .sw) hE,
@@ -267,9 +298,9 @@ theorem set_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (_ : E.GoneUnjoined L P t g) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem)
     (d : Nat) (_ : anyPart t (L.part g)) (hi : P.inv (upd G t g) m) :
-    P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.IsSet m' ∧
-      ∃ r', keepPart t (L.part g) r' ∧ P.inv (upd G' t (L.setPart (E.set g .sd) r')) m')
-      G m d := by
+    P.WP t (K.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      (E.OneShot → E.IsSet m') ∧ ∃ r', keepPart t (L.part g) r' ∧
+        P.inv (upd G' t (L.setPart (E.set g .sd) r')) m') G m d := by
   refine WP.mono ?_ (K.set_wp hE hcost hp t g hgx hgo hsx io hO G m d hi)
   rintro _ G' m' d' ⟨hd, hc, hs, hi'⟩
   exact ⟨hd, hc, hs, L.part g, rfl, by rw [FEvent.setPart_set_self hE]; exact hi'⟩
@@ -312,8 +343,8 @@ theorem wait_wp_unmetered (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
     (hgo : L.ph g = .out) (hwx : E.wx g) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
-    (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
-      VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
+    (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
+      (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
     (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
       P.Live t G₁ m₁)
     (hu : 0 < (L.part g).gh.ac.frag .unmetered) (hpre : F.waitPre t (L.part g))
@@ -337,8 +368,8 @@ theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     (hgo : L.ph g = .out) (hwx : E.wx g) (io : ι)
     (hO : ∀ ⦃G m⦄, P.inv G m → O.AgreesAt F io m) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hone : ∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting)
-    (hhb : ∀ j < (E.W.hist m).size, (E.W.hist m)[j]!.Val (1 : BitVec 32) →
-      VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
+    (hhb : ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
+      (E.W.hist m)[j]!.Val (1 : BitVec 32) → VClock.le (E.W.hist m)[j]!.clock (m.clocks[t]!) = true)
     (hlive : ∀ G₁ m₁, E.ph (G₁ t) = .w1 → L.ph (G₁ t) = .away → P.inv G₁ m₁ → ¬ E.IsSet m₁ →
       P.Live t G₁ m₁)
     (hu : F.tickWaitPre t (L.part g)) (hi : P.inv (upd G t g) m) :
@@ -350,12 +381,58 @@ theorem wait_wp_resource (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
   rintro _ G' m' d' ⟨hd, hc, hs, hy, hi'⟩
   exact ⟨hd, hc, hs, hy, L.part g, rfl, by simpa only [L.setPart_self] using hi'⟩
 
+/-- `Io.Event.reset` by a thread out of the event's code that may reset it now. -/
+theorem reset_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
+    {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hres : E.MayReset P t g)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    P.WP t (K.reset p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.ResetBy t m' ∧
+      P.inv (upd G' t g) m') G m d := by
+  subst hp
+  obtain ⟨_, _, _, r, fin, heq, hfin⟩ := K.reset_eq
+  rw [heq, resetOf]
+  fsym [FEvent.wp_resetAs hE K.bits0 hgx hgo hres, hfin]
+
+/-- `Io.Event.isSet` by a thread out of the event's code that has a role. -/
+theorem peek_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
+    {p : Ptr} (hp : p = E.W.ptr) (t : ThreadId) (g : γ) (hgx : E.ph g = .out)
+    (hgo : L.ph g = .out ∨ L.ph g = .gone) (hr : E.May g)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    P.WP t (K.peek p) (fun b G' m' d' => d' < d ∧ m'.current = t ∧
+      (b = true → E.IsSet m' ∧ E.Synced t m') ∧ (b = false → E.SeenUnset P t g m') ∧
+      P.inv (upd G' t g) m') G m d := by
+  subst hp
+  obtain ⟨σ, E', _, r, k, fin, heq, h0, h1, h2, hfin⟩ := K.peek_eq
+  rw [heq, peekOf]
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map ?_
+  simp only [StateT.run_bind]
+  refine WP.bind (FEvent.wp_peekAs hE K.dec hgx hgo hr hi fun k' hk G₁ m₁ b v hc h3 hd hi₁ hb =>
+    ?_)
+  -- the value read, and the match on it
+  obtain ⟨c, hkv, hcb⟩ : ∃ c, k v = pure (r c) ∧ (c = true ↔ b = 2) := by
+    rcases h3 with rfl | rfl | rfl
+    · obtain rfl := K.of0 hd; exact ⟨_, h0, by decide⟩
+    · obtain rfl := K.of1 hd; exact ⟨_, h1, by decide⟩
+    · obtain rfl := K.of2 hd; exact ⟨_, h2, by decide⟩
+  rw [hkv, StateT.run_pure]
+  refine WP.pure' ?_
+  show P.WP t (fin (r c)) _ _ _ _
+  rw [hfin]
+  exact WP.pure' ⟨by omega, hc, fun h => ⟨(hb.1 (hcb.mp h)).1, (hb.1 (hcb.mp h)).2 rfl⟩,
+    fun h => hb.2 fun e => (by rw [hcb.mpr e] at h; cases h), hi₁⟩
+
 /-- **`Io.Event` is an event** (`EventImpl`), in every program whose code it is, over futex
 operations that are an implementation's in every memory that knows `Ev io`: its environment. -/
 def implOf (F : IoFutexImpl Tgt) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
     (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m) : EventImpl Tgt ι where
   wait := K.wait
   set := K.set
+  reset := K.reset
+  isSet := K.peek
+  reset_wp hE hcost _ hp := K.reset_wp hE hcost hp
+  isSet_wp hE hcost _ hp := K.peek_wp hE hcost hp
   env := Ev
   env_persistent := hEv
   wait_pre := F.tickWaitPre

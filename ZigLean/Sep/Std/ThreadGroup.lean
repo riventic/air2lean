@@ -65,6 +65,42 @@ def waitOf [Inhabited σ] (dassert : Bool → Result Unit) (ewait : Ptr → Io �
       else pure ret) : CM Tgt σ E) default
   fin e
 
+/-- `WaitGroup.reset(p)` in normal form: a relaxed store of 0 to the group's state in the inlined
+atomic's block (its exit `mid`), then the generated match on that exit (`k`). -/
+def resetOf [Inhabited σ] (mid : E) (k : Ptr → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit)
+    (p : Ptr) : ConcM Tgt Unit := do
+  let e ← StateT.run' ((do
+      let y ← (do
+        let _ ← atomicStoreC AtomicOrder.relaxed 8 p (0 : BitVec 64)
+        pure mid : CM Tgt σ E)
+      k p y) : CM Tgt σ E) default
+  fin e
+
+/-- `WaitGroup.reset(p)` after its store: the event's `reset` (`rst`, at `p + 8`). -/
+def resetTailOf (rst : Ptr → ConcM Tgt Unit) (ret : E) (p : Ptr) : CM Tgt σ E := do
+  let pe ← callMC (ptrProject p (·.add 8))
+  let _ ← callC (rst pe)
+  pure ret
+
+/-- `WaitGroup.isDone(p)` in normal form: an acquire load of the group's state in the inlined
+atomic's block (its exit `mid`), then the generated match on that exit (`k`). -/
+def isDoneOf [Inhabited σ] (mid : BitVec 64 → E) (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Bool)
+    (p : Ptr) : ConcM Tgt Bool := do
+  let e ← StateT.run' ((do
+      let y ← (do
+        let v ← atomicLoadC (n := 64) AtomicOrder.acquire 8 p
+        pure (mid v) : CM Tgt σ E)
+      k y) : CM Tgt σ E) default
+  fin e
+
+/-- `WaitGroup.isDone` after its load: the assertion that no thread waits, and whether the count is
+0. -/
+def isDoneTailOf (dassert : Bool → Result Unit) (ret : Bool → E) (v : BitVec 64) :
+    CM Tgt σ E := do
+  let _ ← callRC (dassert ((v &&& (1 : BitVec 64)) == (0 : BitVec 64)))
+  let h ← Zig.divTrunc false v (2 : BitVec 64)
+  pure (ret (h == (0 : BitVec 64)))
+
 end ThreadGroupCode
 
 /-- `Thread.WaitGroup`'s code in a program's generated code (module doc). -/
@@ -85,6 +121,27 @@ structure ThreadGroupCode (Tgt : Type) where
   wait : Ptr → ConcM Tgt Unit
   wait_eq : ∀ p, wait p =
     ThreadGroupCode.waitOf (σ := FW.σ) F.dassert Ev.wait FW.ret FW.fin p
+  /-- `reset` and `isDone`. A program that never calls one has none in its generated code: its
+  instance takes the normal form (the default). -/
+  reset : Ptr → ConcM Tgt Unit :=
+    ThreadGroupCode.resetOf (σ := Unit) () (fun p _ => ThreadGroupCode.resetTailOf Ev.reset () p)
+      pure
+  reset_eq : ∃ (σ E : Type) (_ : Inhabited σ) (mid ret : E) (k : Ptr → E → CM Tgt σ E)
+      (fin : E → ConcM Tgt Unit),
+    (∀ p, reset p = ThreadGroupCode.resetOf mid k fin p) ∧
+      (∀ p, k p mid = ThreadGroupCode.resetTailOf Ev.reset ret p) ∧ fin ret = pure () := by
+    exact ⟨Unit, Unit, inferInstance, (), (), _, pure, fun _ => rfl, fun _ => rfl, rfl⟩
+  isDone : Ptr → ConcM Tgt Bool :=
+    ThreadGroupCode.isDoneOf (σ := Unit) Sum.inl
+      (fun y => ThreadGroupCode.isDoneTailOf F.dassert Sum.inr (y.elim id fun _ => 0))
+      (fun y => pure (y.elim (fun _ => false) id))
+  isDone_eq : ∃ (σ E : Type) (_ : Inhabited σ) (mid : BitVec 64 → E) (ret : Bool → E)
+      (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Bool),
+    (∀ p, isDone p = ThreadGroupCode.isDoneOf mid k fin p) ∧
+      (∀ v, k (mid v) = ThreadGroupCode.isDoneTailOf F.dassert ret v) ∧
+      ∀ b, fin (ret b) = pure b := by
+    exact ⟨Unit, BitVec 64 ⊕ Bool, inferInstance, Sum.inl, Sum.inr, _, _, fun _ => rfl,
+      fun _ => rfl, fun _ => rfl⟩
 
 namespace ThreadGroupCode
 
@@ -128,12 +185,13 @@ theorem finish_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
     P.WP t (X.finish p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ c r', (r' = L.part g ∨ X.Ev.set_post t (L.part g) r') ∧
         (P.inv (upd G' t (L.setPart (gx c false) r')) m' ∨
-          E.IsSet m' ∧ P.inv (upd G' t (L.setPart (E.set (gx c true) .sd) r')) m')) G m d := by
+          (E.OneShot → E.IsSet m') ∧
+            P.inv (upd G' t (L.setPart (E.set (gx c true) .sd) r')) m')) G m d := by
   subst hp
   have hset : ∀ (c : VClock) (io : Io) (G : ThreadId → γ) (m : Mem) (d : Nat),
       P.inv (upd G t (gx c true)) m →
       P.WP t (X.Ev.set (W.S.ptr.add 8) io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-        E.IsSet m' ∧ ∃ r', X.Ev.set_post t (L.part g) r' ∧
+        (E.OneShot → E.IsSet m') ∧ ∃ r', X.Ev.set_post t (L.part g) r' ∧
           P.inv (upd G' t (L.setPart (E.set (gx c true) .sd) r')) m') G m d :=
     fun c io G m d hi => by
       have := X.Ev.set_wp_resource hW.toFits hcost W.ptr_e.symm t (gx c true) (hph c) (hlp c)
@@ -150,7 +208,8 @@ theorem finish_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
 
 /-- `wait`: no thread waited, and with a finish pending the event's wait. -/
 theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = W.S.ptr)
-    (t : ThreadId) (g : γ) (gx : Bool → γ) (hlv : W.Lv g) (hpart : ∀ b, L.part (gx b) = L.part g)
+    (t : ThreadId) (g : γ) (gx : Bool → γ) (hlv : W.Lv g) (hrs : ¬ W.rs g)
+    (hpart : ∀ b, L.part (gx b) = L.part g)
     (hph : E.ph (gx true) = .out) (hlp : L.ph (gx true) = .out) (hwx : E.wx (gx true))
     (hnw : ¬ E.wx (gx false)) (hfc : ∀ c, W.fc (gx false) c → W.fc g c)
     (hwa : ∀ G m, P.inv (upd G t g) m → W.wa (upd G t g) = false)
@@ -180,11 +239,39 @@ theorem wait_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p
     exact ⟨hd, hc, r', by rwa [hpart] at hr, hW.done_set hi' hs hy, hi'⟩
   rw [X.wait_eq, waitOf]
   simp only [div2]
-  fsym [hW.wp_waitAdd hcost hlv hnw hfc hwa hstep, X.F.wp_dassert, WP.liftMem_pure (hW.proj _) rfl,
-    hwait, X.FW.fin_ret]
+  fsym [hW.wp_waitAdd hcost hlv hrs hnw hfc hwa hstep, X.F.wp_dassert,
+    WP.liftMem_pure (hW.proj _) rfl, hwait, X.FW.fin_ret]
   -- a wait with nothing pending keeps its part
   all_goals rw [show ∀ b, L.setPart (gx b) (L.part g) = gx b from fun b => by
     rw [← hpart b, L.setPart_self]]; assumption
+
+/-- `reset`: the store of 0, then the event's `reset`. -/
+theorem reset_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = W.S.ptr)
+    (t : ThreadId) (g gr : γ) (hlv : W.Lv g) (hsole : W.MayClear P t g)
+    (hstep : ∀ G rY m m', G t = g → U G (rsum (W.S.cellsR m) rY) m →
+      W.Clear L t .relaxed G rY m m' → P.inv (upd G t gr) m')
+    (hph : E.ph gr = .out) (hlp : L.ph gr = .out ∨ L.ph gr = .gone) (hres : E.MayReset P t gr)
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    P.WP t (X.reset p) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ E.ResetBy t m' ∧
+      P.inv (upd G' t gr) m') G m d := by
+  subst hp
+  obtain ⟨_, _, _, mid, ret, k, fin, heq, hk, hfin⟩ := X.reset_eq
+  rw [heq, resetOf]
+  fsym [hW.wp_clear hcost rfl hlv hsole hstep, hk, resetTailOf, WP.liftMem_pure (hW.proj _) rfl,
+    X.Ev.reset_wp hW.toFits hcost W.ptr_e.symm t gr hph hlp hres, hfin]
+
+/-- `isDone`: no thread waits as far as the thread can see, and the count that it read. -/
+theorem isDone_wp (hW : W.Fits L P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = W.S.ptr)
+    (t : ThreadId) (g : γ) (gx : Bool → γ) (hlv : W.Lv g) (heven : W.Unwaited P t g)
+    (hstep : ∀ G rY m m' v b, G t = g → U G (rsum (W.S.cellsR m) rY) m →
+      W.Load L t .acquire v G rY m m' → (b = true ↔ v = 0) → P.inv (upd G t (gx b)) m')
+    (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
+    P.WP t (X.isDone p) (fun b G' m' d' => d' < d ∧ m'.current = t ∧
+      P.inv (upd G' t (gx b)) m') G m d := by
+  subst hp
+  obtain ⟨_, _, _, mid, ret, k, fin, heq, hk, hfin⟩ := X.isDone_eq
+  rw [heq, isDoneOf]
+  fsym [hW.wp_poll hcost hlv heven hstep, hk, isDoneTailOf, div2, X.F.wp_dassert, hfin]
 
 /-- **`Thread.WaitGroup` is a wait group** (`WaitGroupImpl`), over any event. The caller part is
 the event's: a `finish` that sets it, a `wait` that waits at it, or unchanged. -/
@@ -206,6 +293,10 @@ def impl : WaitGroupImpl Tgt where
     X.startMany_wp hW hcost hp t g gx n hlv hroom hstep
   finish_wp_resource hW hcost _ hp := X.finish_wp hW hcost hp
   wait_wp_resource hW hcost _ hp := X.wait_wp hW hcost hp
+  reset := X.reset
+  isDone := X.isDone
+  reset_wp hW hcost _ hp := X.reset_wp hW hcost hp
+  isDone_wp hW hcost _ hp := X.isDone_wp hW hcost hp
 
 end ThreadGroupCode
 

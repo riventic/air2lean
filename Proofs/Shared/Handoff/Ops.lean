@@ -291,7 +291,7 @@ theorem wp_set {p : Ptr} (hp : p = Lo.WV.ptr) (io : ι)
     (hi : (proto Lo prodOf).inv (upd G 1 (gO rp { ph := .st })) m) :
     (proto Lo prodOf).WP 1 (ei.set p io) (fun _ G' m' d' => d' < d ∧ m'.current = 1 ∧
       (proto Lo prodOf).inv (upd G' 1 (⟨.gone, rp, rnil⟩, { ph := .fin })) m') G m d :=
-  WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' hs⟩)
+  WP.mono (fun _ _ _ _ ⟨hd, hc, hs, hi'⟩ => ⟨hd, hc, inv_end hi' (hs fun _ h => h)⟩)
     (ei.set_wp fitsE rfl hp 1 (gO rp { ph := .st }) rfl (.inl rfl) (.inl rfl)
       (fun h => by cases h) io hgv G m d hpl.unmetered hi)
 
