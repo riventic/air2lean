@@ -398,6 +398,17 @@ theorem ptrProject_block_run {m : Mem} {b : BlockId} {blk : Block} (hb : m.block
   ptrProject_add_run (inBounds_of hp hb h0 (by omega))
     (inBounds_of hp hb (by simp [Ptr.add]; omega) (by simp [Ptr.add]; omega))
 
+/-- A pointer that has an address is not `undefined`. -/
+theorem Ptr.isUndef_of_ptrAddr {p : Ptr} {m m' : Mem} {a : Int}
+    (h : (ptrAddr p).run m = pure (a, m')) : p.isUndef = false := by
+  cases hu : p.isUndef with
+  | false => rfl
+  | true =>
+    obtain ⟨_ | b, po⟩ := p
+    · have h0 : ¬ 0 ≤ po := by simpa [Ptr.isUndef] using hu
+      rw [ptrAddr_run_addrIn] at h; simp only [addrIn, h0, ↓reduceIte] at h; cases h
+    · cases hu
+
 /-- An offset of an `undefined` pointer is the `undefined` pointer. -/
 theorem ptrProject_undef {m : Mem} {p : Ptr} (project : Ptr → Ptr) (hu : p.isUndef = true) :
     (ptrProject p project).run m = pure (p, m) := by

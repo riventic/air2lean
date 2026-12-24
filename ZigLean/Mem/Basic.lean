@@ -1626,6 +1626,17 @@ def optPtrIsSome : Option Ptr → Result Bool
 /-- `is_null` of an optional pointer `?*T` (`optPtrIsSome`). -/
 def optPtrIsNull (o : Option Ptr) : Result Bool := do pure (!(← optPtrIsSome o))
 
+/-- The null test of an optional pointer that is not `undefined` is the test of the option. -/
+theorem optPtrIsSome_of {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    optPtrIsSome o = pure o.isSome := by
+  cases o with
+  | none => rfl
+  | some p => simp only [Option.any_some] at hu; simp [optPtrIsSome, ptrObserve, hu]
+
+theorem optPtrIsNull_of {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    optPtrIsNull o = pure (!o.isSome) := by
+  simp [optPtrIsNull, optPtrIsSome_of hu]
+
 /-! ## Pointer formation -/
 
 /-- `p` is in bounds of its block in `m`: a byte of it or one past its end. The block may be

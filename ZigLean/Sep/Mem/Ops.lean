@@ -878,6 +878,7 @@ theorem ptrAddr_of (hqb : q.block = some b) (h : AddrOf b A P) :
 theorem checkAlign_of {al : Nat} (hqb : q.block = some b) (h : AddrOf b A P)
     (hal : ((A : Int) + q.off) % al = 0) : FTTotalTriple P (checkAlign al q) (fun _ => P) := by
   unfold checkAlign
+  rw [Ptr.isUndef_of_block hqb, if_neg Bool.false_ne_true]
   refine bind (ptrAddr_of hqb h) fun x => lift fun hx => ?_
   subst hx
   rw [if_neg (by simp [hal])]

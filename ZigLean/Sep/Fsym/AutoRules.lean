@@ -726,6 +726,24 @@ without signed overflow: `safe` only decides the error of an overflow. -/
   obtain ⟨v, rfl⟩ := Option.isSome_iff_exists.mp h
   exact (FTotalTriple.ret (Q := fun r => ⟪some v = some r⟫ ⋆ P) v).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
 
+/-- An operation that depends on the address of a pointer (`ptrObserve`) passes for one that is not
+`undefined`. The side goal follows from the pointer's block or its offset, which the facts of an owned
+atom give (`isUndef_eq_false`). -/
+@[fsym] theorem ptrObserve_step {p : Ptr} (hu : p.isUndef = false) :
+    FTotalTriple P (StateT.lift (ptrObserve p) : MemM Unit) (fun _ => P) := by
+  rw [show ptrObserve p = pure () by simp [ptrObserve, hu]]
+  exact FTotalTriple.ret (Q := fun _ => P) ()
+
+/-- **The null test of an optional pointer** (`?*T`, `?[]T`) that is null or not `undefined`. -/
+@[fsym] theorem optPtrIsSome_step {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    FTotalTriple P (StateT.lift (optPtrIsSome o) : MemM Bool) (fun r => ⟪r = o.isSome⟫ ⋆ P) :=
+  result_step (fun h => ⟨_, optPtrIsSome_of h, rfl⟩) hu
+
+/-- `optPtrIsSome_step` of `== null`. -/
+@[fsym] theorem optPtrIsNull_step {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    FTotalTriple P (StateT.lift (optPtrIsNull o) : MemM Bool) (fun r => ⟪r = !o.isSome⟫ ⋆ P) :=
+  result_step (fun h => ⟨_, optPtrIsNull_of h, rfl⟩) hu
+
 /-- The payload of an error union that holds one (`try`, `catch unreachable`). -/
 @[fsym] theorem unwrapPayload_step {α : Type} (e : Except ErrName α) (h : Zig.isNonErr e = true) :
     FTotalTriple P (StateT.lift (Zig.unwrapPayload e) : MemM α) (fun v => ⟪e = .ok v⟫ ⋆ P) :=

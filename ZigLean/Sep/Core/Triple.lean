@@ -899,20 +899,14 @@ theorem ptrAddr_run {m : Mem} {b : BlockId} {blk : Block} (hb : m.blocks[b]? = s
     pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.bind, ExceptT.bindCont]
 
 /-- Address resolution returns the numeric address without changing memory or refuses an
-unknown block. A known block's address remains usable after it is freed. -/
+unknown block or an `undefined` pointer (`Ptr.addrError`). A known block's address remains usable after it is freed. -/
 theorem ptrAddr_cases (p : Ptr) (m : Mem) :
     (∃ a, (Zig.ptrAddr p).run m = pure (a, m)) ∨
-      (Zig.ptrAddr p).run m = (throw .illegal : Result (Int × Mem)) := by
-  rcases p with ⟨b, off⟩
-  cases b with
-  | none =>
-    by_cases h0 : 0 ≤ off
-    · exact .inl ⟨off, by simp [Zig.ptrAddr, h0]⟩
-    · exact .inr (by simp [Zig.ptrAddr, h0]; rfl)
-  | some b =>
-    cases hb : m.blocks[b]? with
-    | none => exact .inr (by simp [Zig.ptrAddr, hb, zig_unfold])
-    | some blk => exact .inl ⟨(blk.addr : Int) + off, ptrAddr_run hb off⟩
+      (Zig.ptrAddr p).run m = (throw p.addrError : Result (Int × Mem)) := by
+  rw [ptrAddr_run_addrIn]
+  cases addrIn m.blocks p with
+  | none => exact .inr rfl
+  | some a => exact .inl ⟨a, rfl⟩
 
 /-- Actual block-address alignment gives the unchanged-memory address run; a footprint or
 the allocation's alignment field alone does not imply this fact. -/
