@@ -38,7 +38,7 @@ def main : IO Unit := do
     Zig.store 8 r ({ count := 3, handle := a, log := some a } : CHandles.Record)
     let before ← CHandles.hasLog r
     CHandles.put r b
-    pure (before ∧ (← CHandles.get r) = b ∧ !(← CHandles.hasLog r) ∧
+    pure (before ∧ (← CHandles.handleIn r) = b ∧ !(← CHandles.hasLog r) ∧
       (← Zig.load CHandles.Record 8 r).count = 3)
   holds "address" do
     let (_, a, b) ← handles
@@ -49,7 +49,7 @@ def main : IO Unit := do
     pure ((← CHandles.recover a) = x ∧ (← Zig.load (BitVec 64) 8 (← CHandles.recover a)) = 41)
   -- An undefined handle and the model's thread id in a `std.Thread` are no handle's value.
   fails "an undefined handle" .unspecified do
-    CHandles.get (← Zig.alloc .heap 24 8)
+    CHandles.handleIn (← Zig.alloc .heap 24 8)
   fails "the handle in a std.Thread" .unspecified do
     let t ← Zig.alloc .heap 8 8
     Zig.store 8 t (1 : Zig.ThreadId)

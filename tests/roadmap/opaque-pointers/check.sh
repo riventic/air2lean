@@ -7,7 +7,8 @@
 # (air-reject/<version>) exercise the negative paths, as do the changed type tables
 # of negatives.py. The fields of a std model handle
 # (air-fields/<version>, air-io-fields/<version>): rejected as fields of the handle's value,
-# translated and compiled as addresses in memory.
+# translated and compiled as addresses in memory. The opaque types that std declares
+# (air-std/<version>, and the C handles of air-c-{linux,macos}/<version>) run like any other.
 #   check.sh                 the gate above (needs a built translator and `lake`; no compiler)
 #   check.sh --export [V..]  scripts/fixture-exports.py verify: a fresh export with the patched
 #                            compilers of versions V (default all) equals the committed one

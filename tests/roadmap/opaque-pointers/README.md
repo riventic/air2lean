@@ -12,10 +12,8 @@ had, and nothing is specific to one name.
 `c.pthread_t` on Linux and macOS) follow the rules below. A hand-written std model that keeps its
 record behind such a pointer (`Io.Future.any_future`, the native handle of a `std.Thread`) holds
 it as model handle bytes, which a load of the pointer reads as `.unspecified`, never as a value
-([std models](../../../docs/std-models.md#opaque-std-handles)). Until 2026-12-24 the translator
-rejected every use of an opaque type of std instead; that rule was older than the handle bytes
-and did not cover a cast through `*anyopaque`
-([audit](../../../docs/architecture-audit/2026-11-26-std-model-handles.md)).
+([std models](../../../docs/std-models.md#opaque-std-handles),
+[audit](../../../docs/architecture-audit/2026-11-26-std-model-handles.md)).
 
 ## What is in the subset
 
