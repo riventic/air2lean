@@ -26,6 +26,9 @@ same heap. `OSM-01` mappings (`.mapped`) are other blocks and never `free`able.
 * `malloc_size(p)`: `0` for `null`, the block's byte count for a live heap block at offset 0,
   else `.illegal` (macOS returns 0 for a pointer it does not own; the model is stricter).
 
+A call depends on what other threads allocated and freed (`malloc_size` too: the block may be gone),
+so a concurrent function runs each of the three through `ConcM.shared`: a stop, then the step.
+
 Libc's `malloc` is thread-safe: an allocation is one step with no footprint on the allocator's
 own state (OSM-02 states this; audit finding #11 concerns the model's `std.mem.Allocator`, not
 libc).

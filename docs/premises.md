@@ -110,6 +110,22 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
 Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
+### Lists in documents
+
+A document that says what one theorem rests on puts each table between marker comments, and
+`premises.py check` compares it with the source, so the text cannot outlive the proof
+([rwlock-contracts.md](rwlock-contracts.md#what-the-snapshot-clients-proof-rests-on) is the first
+user). Each marker is on a line of its own; the names are full names.
+
+| Opening marker (the closing one is `<!-- /premises -->`, …) | The rows' first cells | The rows' last cells |
+|---|---|---|
+| `<!-- premises: T … -->` | together, exactly the premise IDs of each theorem `T` | free text |
+| `<!-- hypotheses: D … -->` | in code spans, together exactly what the declarations `D` ask for: each binder group and premise of a theorem or of a structure's rule (`S.field`), as the source writes it, or the field names of a structure | code spans, each a declaration, a structure field or a file of the tree |
+| `<!-- places -->` | free text | as for `hypotheses` |
+
+The check reads the source text. A field name does not show that the field's type changed, and a
+declaration that takes hypotheses from section variables is refused.
+
 ## Index
 
 | Category | IDs |
@@ -769,10 +785,11 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-03 — Version-specific compiler-rt float semantics
 
 - Kind: environment.
-- Statement: Selected operations (f128 multiply/divide, `@mulAdd`, f80→f16, version-specific
-  rounding) follow ported compiler-rt functions instead of correctly rounded IEEE results.
-- Derived from: `ZigLean.Float.CompilerRt`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`; header `float_semantics: compiler-rt`.
-- Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt).
+- Statement: The selected operations follow the ported compiler_rt functions. Where LLVM can compute
+  the operation another way (exactly by folding, or by another helper), the model has a value only
+  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`).
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`; header `float_semantics: compiler-rt`.
+- Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>
 ### MTH-04 — aarch64 float lowering
@@ -1176,7 +1193,12 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
   `Zig.MemM`, with `run` the least fixpoint over direct calls. Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
   or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). This is faithful
+  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
+  in the whole body, of an instruction's value; every other use a cast to a const plain pointer
+  (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
+  `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
+  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
   relates the generated definition to this meaning, so `Check.lean` and `Emit.lean` are not

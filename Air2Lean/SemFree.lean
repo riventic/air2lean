@@ -10,8 +10,9 @@ environments that agree off `x` (`execBody_off`), for every context, frame and m
 equality of `Sem.execBody`.
 
 `freeBody` is decidable. Only an instruction reference names `x` (`freeVal`): `Sem.operand`
-evaluates every constant, a composite one included, without the environment. (`Sem.clearOf`,
-the register classification's test, stays conservative for composite constants.)
+evaluates every constant, a composite one included, without the environment. `Sem.clearOf`, the test
+of the classes of locals, also refuses a constant with a reference to `x` in it. The two agree on
+every operand with a value: `clearOf_of_value`.
 -/
 
 namespace Air2Lean.Sem
@@ -25,6 +26,67 @@ reads no binding (`Sem.operand`). -/
 def freeVal (x : InstId) : Val → Bool
   | .inst b => b != x
   | _ => true
+
+mutual
+
+/-- A constant with a value names no instruction, at any depth. -/
+theorem constAgg_clear (a : InstId) (f : Func) :
+    ∀ v : Val, OkR (fun _ => clearOf a v = true) (constAgg f v)
+  | .int .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .enumTag ..
+  | .undef _ | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => fun _ _ => rfl
+  | .inst _ | .sliceConst .. => Renumber.rok_stuck
+  | .optSome _ v | .errUnionOk _ v => by
+    simp only [constAgg]
+    split
+    · exact Renumber.rok_bind fun w hw => Renumber.rok_pure (constAgg_clear a f v w hw)
+    · exact Renumber.rok_stuck
+  | .unionVal _ _ v => by
+    simp only [constAgg]
+    split
+    · split
+      · exact Renumber.rok_bind fun w hw => Renumber.rok_pure (constAgg_clear a f v w hw)
+      · exact Renumber.rok_stuck
+    · exact Renumber.rok_bind fun w hw _ _ => constAgg_clear a f v w hw
+  | .agg _ ⟨elems⟩ => by
+    simp only [constAgg]
+    split
+    · exact Renumber.rok_bind fun ws hws => Renumber.rok_pure (constAggs_clear a f elems ws hws)
+    · exact Renumber.rok_stuck
+termination_by structural v => v
+
+theorem constAggs_clear (a : InstId) (f : Func) :
+    ∀ l : List Val, OkR (fun _ => clearOfs a l = true) (constAggs f l)
+  | [] => fun _ _ => rfl
+  | v :: vs => by
+    simp only [constAggs]
+    refine Renumber.rok_bind fun w hw => Renumber.rok_bind fun ws hws => Renumber.rok_pure ?_
+    simp only [clearOfs, constAgg_clear a f v w hw, constAggs_clear a f vs ws hws, Bool.and_self]
+termination_by structural l => l
+
+end
+
+/-- `clearOf` refuses no constant that has a value: an operand with a value that is no reference to
+`a` is clear of `a`. So the test loses no local of a function that `Sem` runs. -/
+theorem clearOf_of_value {a : InstId} {f : Func} {env : Env} {v : Val} {w : Value}
+    (hv : freeVal a v = true) (hw : (operand f env v).run = some (.ok w)) : clearOf a v = true := by
+  have hc : ∀ u : Val, OkR (fun _ => clearOf a u = true) (constVal f u) := fun u => by
+    cases u <;> first | exact fun _ _ => rfl | exact Renumber.rok_stuck
+  cases v
+  case inst b => exact hv
+  case optSome t u | errUnionOk t u =>
+    simp only [operand] at hw
+    split at hw
+    · obtain ⟨x, hx, _⟩ := Result.bind_ok hw; exact hc u x hx
+    · cases hw
+  case agg t elems => exact constAgg_clear a _ _ w hw
+  case unionVal t k u => exact constAgg_clear a _ _ w hw
+  case sliceConst t p n => cases hw
+  all_goals rfl
+
+/-- What is clear of `a` is no reference to `a`: `Sem` reads it the same without the binding of `a`
+(`operand_off`). -/
+theorem freeVal_of_clearOf {a : InstId} {v : Val} (h : clearOf a v = true) : freeVal a v = true := by
+  cases v <;> first | rfl | exact h
 
 /-- No operand that `op` evaluates names `x` (nested bodies and `switch_br` cases aside). -/
 def freeOp (x : InstId) (op : Op) : Bool := (opVals op).all (freeVal x)
@@ -88,6 +150,15 @@ theorem EnvOff.set {x : InstId} {env env' : Env} (h : EnvOff x env env') (id : I
   · rfl
   · exact h d hd
 
+theorem EnvOff.hold {x : InstId} {env env' : Env} (h : EnvOff x env env') (p : Val)
+    (held : Option Value) : EnvOff x (env.hold p held) (env'.hold p held) := by
+  intro d hd
+  cases held <;> cases p <;> simp only [Env.hold] <;> first
+    | exact h d hd
+    | (split
+       · subst_vars; rw [h _ hd]
+       · exact h d hd)
+
 /-- An environment and the same without the binding of `x`. -/
 theorem EnvOff.unset (x : InstId) (env : Env) (t : TyId) (v : Value) :
     EnvOff x (env.set x t v) env := by
@@ -122,6 +193,10 @@ theorem cellVal_off {v : Val} (hv : freeVal x v = true) : cellVal f env v = cell
   cases v <;> first
     | rfl
     | simp only [cellVal, operand_off h f hv]
+
+theorem refStore_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = true) :
+    refStore f env p v = refStore f env' p v := by
+  simp only [refStore, operand_off h f hv, operandTy_off h hp, operandTy_off h hv]
 
 theorem storeAs_off {v : Val} (hv : freeVal x v = true) (p : Zig.Ptr) (a : Nat) :
     storeAs f env p a v = storeAs f env' p a v := by
@@ -187,7 +262,8 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     try simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     first
       | rfl
-      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, ptrOperand, fieldBaseOperand,
+      | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, ptrOperand,
+        fieldBaseOperand,
           sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?,
           laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
@@ -341,7 +417,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr ha hl
     simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl]
-    exact bind_congr fun p => bind_congr fun _ => ih p _ (h.set _ _ _) (freeBody_cons hf).2
+    exact bind_congr fun v => ih v _ (h.set _ _ _) (freeBody_cons hf).2
   case case16 =>
     intro i rest env hop hr hne env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -363,8 +439,8 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
       simpa only [freeOp, opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using
         freeInst_op hi
     simp only [execInst, operand_off h c.func hpv.1, cellVal_off h c.func hpv.2,
-      evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
-    exact bind_congr fun _ => ih _ (h.set _ _ _) hrest
+      refStore_off h c.func hpv.1 hpv.2, evalMem_off h c.func ⟨id, ty, .store p v⟩ (freeInst_op hi)]
+    exact bind_congr fun held => ih held _ ((h.hold p held).set _ _ _) hrest
   case case19 =>
     intro i rest env name nr sp args hop e he env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop

@@ -222,6 +222,9 @@ FIXTURES = [
     ("tests/roadmap/io-open/IoOpen/IoSlot.lean", "tests/roadmap/io-open/air/0.17.1",
      ["--namespace", "IoOpen.IoSlot", "--prefix", "ioslot.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/io-open/IoOpen/IoFile.lean", "tests/roadmap/io-open/air-file/0.17.1",
+     ["--namespace", "IoOpen.IoFile", "--prefix", "iofile.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/io-open/IoOpen/IoFutex.lean", "tests/roadmap/io-open/air-futex/0.17.1",
      ["--namespace", "IoOpen.IoFutex", "--prefix", "sync.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
@@ -232,6 +235,9 @@ FIXTURES = [
      ["--namespace", "CondCancel", "--prefix", "cond_cancel."], "exact"),
     ("tests/roadmap/cond-cancel/CondCancel/Receive.lean", "tests/roadmap/cond-cancel/air-receive/0.17.1",
      ["--namespace", "CondCancel.Receive", "--prefix", "receive.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/cond-timeout/CondTimeout/Gen.lean", "tests/roadmap/cond-timeout/air/0.17.1",
+     ["--namespace", "CondTimeout", "--prefix", "cond_timeout.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
      ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
@@ -303,12 +309,14 @@ FIXTURES = [
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
      ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
 ] + [
-    # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` (no libc) at every version, and
-    # the platform's, whose contract is premise MTH-08.
+    # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` and `@cos` (no libc) at every version, and
+    # the platform's `@exp`, whose contract is premise MTH-08.
     (f"tests/roadmap/libm-contract/LibmClient/V{v.replace('.', '_')}/{module}/Gen.lean",
      f"tests/roadmap/libm-contract/air/{v}/{export}",
-     ["--namespace", f"LibmClient.V{v.replace('.', '_')}.{module}", "--prefix", "logistic.", *extra], "exact")
+     ["--namespace", f"LibmClient.V{v.replace('.', '_')}.{module}", "--prefix",
+      "hann." if module == "Hann" else "logistic.", *extra], "exact")
     for v, module, export, extra in (
+        *((v, "Hann", "hann-x86_64-linux", []) for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")),
         ("0.14.1", "X64", "x86_64-linux", []), ("0.15.2", "X64", "x86_64-linux", []),
         ("0.16.0", "X64", "x86_64-linux", []), ("0.17.1", "X64", "x86_64-linux", []),
         ("0.14.1", "Musl", "x86_64-linux-musl",
@@ -566,6 +574,16 @@ FIXTURES = [
         ("EnvIovA64v15", "air-iov-a64/0.15.2", "std_iov", "a64-iov15"),
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
+] + [
+    # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
+    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+     ["--namespace", ns, "--prefix", "std_thrfile.", "--io-model", "translated",
+      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
+    for ns, air, reg in (
+        ("EnvThr16", "air-thr/0.16.0", "thr16"),
+        ("EnvThr17", "air-thr/0.17.1", "thr17"),
+        ("EnvThrA64v16", "air-thr-a64/0.16.0", "a64-thr16"),
+        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"))
 ] + [
     # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
     (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",

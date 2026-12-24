@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `std.Io` as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): clients
-# of every `Io` that call through the vtable's `random`, `now` and futex slots, proved from the slots'
+# of every `Io` that call through the vtable's `random`, `now`, file and futex slots, proved from the slots'
 # library contracts, implementations that meet them, and the negatives (a call through a slot
 # without a contract is rejected; a client outside its slot's contract, and an `Io` that breaks
 # the contract, have no proof).
@@ -55,36 +55,45 @@ PY
 # The 0.17.1 round last: its sources stay for the retained comparison and the negatives.
 for version in 0.16.0 0.17.1; do
   translate "$version" air IoSlot ioslot. registry.json
+  translate "$version" air-file IoFile iofile. registry.json
   translate "$version" air-futex IoFutex sync. registry-futex.json
   translate "$version" air-park IoPark iopark. registry-futex.json
-  for module in IoSlotSpec IoFutexSpec IoEventSpec IoCondSpec IoSemSpec IoRwLockSpec IoFutexCx \
+  for module in IoSlotSpec IoFileSpec IoFutexSpec IoEventSpec IoCondSpec IoSemSpec IoRwLockSpec IoFutexCx \
       IoMutexCounter IoPrimRuns IoParkSpec; do
     proofs "$version" "$module"
   done
 done
-for module in IoSlot IoFutex IoPark; do
+for module in IoSlot IoFile IoFutex IoPark; do
   cmp "$work/IoOpenRoot/IoOpen/$module.lean" "$here/IoOpen/$module.lean"
 done
-# The four primitives with a broken waking operation.
+# The four primitives with a broken waking operation, and std's stream wrappers with a wrong read-back.
 python3 -B "$here/mutations.py" run "$work/IoOpenRoot"
-# A client outside its slot's contract: every theorem of IoSlotNeg.lean fails, at its
-# obstruction (the file's doc).
+# A client outside its slot's contract: every theorem of IoSlotNeg.lean and IoFileNeg.lean fails,
+# at its obstruction (the files' docs).
+for module in IoSlotNeg IoFileNeg; do
 status=0
-"${lean_cmd[@]}" -R "$work/IoOpenRoot" "$here/IoOpen/IoSlotNeg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$here/IoOpen/IoSlotNeg.lean" "$work/neg.txt" "$status" <<'PY'
+"${lean_cmd[@]}" -R "$work/IoOpenRoot" "$here/IoOpen/$module.lean" > "$work/neg.txt" 2>&1 || status=$?
+python3 - "$here/IoOpen/$module.lean" "$work/neg.txt" "$status" "$module" <<'PY'
 import re, sys
 source, text, status = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
+module = sys.argv[4]
 def theorem_at(n):
     return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
-errors = {theorem_at(int(m.group(1))) for m in re.finditer(r"IoSlotNeg\.lean:(\d+):\d+: error", text)}
+errors = {theorem_at(int(m.group(1))) for m in re.finditer(module + r"\.lean:(\d+):\d+: error", text)}
 want = {m.group(1) for line in source if (m := re.match(r"theorem (\S+)", line))}
-assert status != "0" and errors == want, f"IoSlotNeg.lean: failing {sorted(errors)}, want {sorted(want)}\n{text}"
-# the other slot: the walk stops at the load of the `random` slot, which no fact reaches
-assert "fsym: no rule for the command\n  ConcM.liftMem (load Ptr 8 (io.vtable.add 728))" in text, text
-# beyond the contracts: the claim is the walk's one open goal
-assert re.search(r"⊢ i\d+\.toNat = 1\n", text), text
-assert re.search(r"⊢ i\d+\.nanoseconds\.toNat = 7\n", text), text
-print(f"io-open: IoSlotNeg: {len(want)} clients outside the slot's contract fail at their obstruction")
+assert status != "0" and errors == want, f"{module}.lean: failing {sorted(errors)}, want {sorted(want)}\n{text}"
+# where each walk stops, and the claims beyond the contracts as its open goals
+obstructions = {
+    "IoSlotNeg": (r"fsym: no rule for the command\n  ConcM\.liftMem \(load Ptr 8 \(io\.vtable\.add 728\)\)",
+                  r"⊢ i\d+\.toNat = 1\n", r"⊢ i\d+\.nanoseconds\.toNat = 7\n"),
+    "IoFileNeg": (r"⊢ l'\.wrote = l\.wrote \+\+ bytes\n",
+                  r"⊢ ∀ \(n : BitVec 64\), Except\.ok \S+ = Except\.ok n →\s+"
+                  r"n\.toNat = \(fileBytes hd D splat\.toNat\)\.length\n",
+                  r"fsym: no rule for the command\n  extCall \(Ext\.call1 i\d+ io\.userdata")}
+for obstruction in obstructions[module]:
+    assert re.search(obstruction, text), (obstruction, text)
+print(f"io-open: {module}: {len(want)} clients outside the slot's contract fail at their obstruction")
 PY
+done
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 echo "io-open: ok"

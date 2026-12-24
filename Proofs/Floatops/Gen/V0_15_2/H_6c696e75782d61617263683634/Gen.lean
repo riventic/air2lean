@@ -150,23 +150,23 @@ def op128 (p0 : BitVec 8) (p1 : Zig.F128) (p2 : Zig.F128) (p3 : Zig.F128) : Zig.
             pure (.br5 i10))
           else (do
             if p0 == (2 : BitVec 8) then (do
-              let i12 ← pure (Zig.Float.mulRt p1 p2)
+              let i12 ← Zig.Float.mulRoutes p1 p2
               pure (.br5 i12))
             else (do
               if p0 == (3 : BitVec 8) then (do
-                let i14 ← pure (Zig.Float.divRt p1 p2)
+                let i14 ← Zig.Float.divRoutes Zig.Float.divRt id p1 p2
                 pure (.br5 i14))
               else (do
                 if p0 == (4 : BitVec 8) then (do
-                  let i16 ← pure (Zig.Float.fmaRtFused p1 p2 p3)
+                  let i16 ← Zig.Float.fmaRoutes Zig.Float.fmaRtChk [] p1 p2 p3
                   pure (.br5 i16))
                 else (do
                   if p0 == (5 : BitVec 8) then (do
-                    let i18 ← pure (Zig.Float.divTruncRt p1 p2)
+                    let i18 ← Zig.Float.divRoutes Zig.Float.divRt Zig.Float.trunc p1 p2
                     pure (.br5 i18))
                   else (do
                     if p0 == (6 : BitVec 8) then (do
-                      let i20 ← pure (Zig.Float.divFloorRt p1 p2)
+                      let i20 ← Zig.Float.divRoutes Zig.Float.divRt Zig.Float.floor p1 p2
                       pure (.br5 i20))
                     else (do
                       if p0 == (7 : BitVec 8) then (do
@@ -287,7 +287,7 @@ def op16 (p0 : BitVec 8) (p1 : Zig.F16) (p2 : Zig.F16) (p3 : Zig.F16) : Zig.MemM
                 pure (.br5 i14))
               else (do
                 if p0 == (4 : BitVec 8) then (do
-                  let i16 ← Zig.Float.fmaRtChk p1 p2 p3
+                  let i16 ← Zig.Float.fmaRoutes Zig.Float.fmaChk [] p1 p2 p3
                   pure (.br5 i16))
                 else (do
                   if p0 == (5 : BitVec 8) then (do

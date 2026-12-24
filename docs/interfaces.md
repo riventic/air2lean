@@ -182,8 +182,14 @@ The proof side belongs to the full-state framework (on main since the arena land
   `random`, with the fill contract of `std.Random`'s `fillFn` (`randomFillPre`/`randomFillPost`,
   stated for every context type: `Option Ptr` here, for the `?*anyopaque` userdata), `now`, with
   the clock contract `clockReadPre`/`clockReadPost` (for every clock, some timestamp; only the
-  implementation's own state changes, and nothing is said of the value), and `futexWait`,
-  `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next section). A call
+  implementation's own state changes, and nothing is said of the value), `operate`, with the
+  streaming write and read contracts `fileWritePre`/`fileWritePost` and
+  `fileReadPre`/`fileReadPost`, `fileClose`, with `fileClosePre`/`fileClosePost`
+  (`ZigLean/Sep/Iface/FileIface.lean`: partial progress, the enumerated errors, a handle that is
+  open or closed; an operation of another kind has no contract, so a client that passes one has no
+  proof; std's `Io.Threaded` meets `fileClose`'s on Linux, `fileClose_slot`,
+  [env-boundaries.md](env-boundaries.md#translated-std-io)), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next
+  section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
   (`checkIoSlotCall`, `Air2Lean/Check.lean`). A slot's function that reaches a call site
@@ -205,11 +211,14 @@ The proof side belongs to the full-state framework (on main since the arena land
   the program meets the contract by its translated code (`Table.contract_of_sel`).
   `tests/roadmap/io-open` proves a die roll for every `Io` (`roll_spec`), a toy implementation
   that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`), and the
-  same for a clock read (`clock_spec`, `toyNow_clock`, `clockToy_spec`). This
+  same for a clock read (`clock_spec`, `toyNow_clock`, `clockToy_spec`) and for a file write
+  followed by `close` (`offer_spec`, `haltedOperate_write`, `haltedClose`, `offerHalted_spec`), and for a file read
+  (`operate_read_spec`, `haltedOperate_read`). This
   holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `clockResolution`
   is rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
-  gives, has no proof (`IoSlotNeg.lean`). A clock that reads only one of the clocks meets no
-  contract (`awakeOnly_no_clock`).
+  gives, has no proof (`IoSlotNeg.lean`, `IoFileNeg.lean`). A clock that reads only one of the
+  clocks meets no contract (`awakeOnly_no_clock`), nor does a `fileClose` that closes one file only
+  (`closeOne_no_close`).
 * **Transitional, per program.** `--io-model std` (the default) keeps the hand rows and is
   byte-identical to the translation before. The switch is per program, not per slot. The hand
   rows share state that a real `Io` keeps in its own (the hand `groupCancel` sets `Mem.cancels`,
@@ -253,8 +262,8 @@ spurious return) are refuted for some implementation.
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
 the slots `futexWaitUncancelable` and `futexWake` meet the contract `F`, and `F.CancelSlot S fc`
-that the function in `futexWait` does when it is called with no timeout. No rule covers another
-timeout, so a client that passes one has no proof. The read of the slot needs the vtable: the
+that the function in `futexWait` does when it is called with no timeout. `IoFutexImpl.TimedSlot`
+says it for every timeout (below). The read of the slot needs the vtable: the
 protocol's memory has the persistent knowledge of the slots (`Mem.Knows`, from a thread's part by
 `FLock.Fits.knows`). In such a memory the wrappers run as the contract's functions
 (`Slots.agreesAt`, `CancelSlot.wp_wait`), so every rule of the contract applies.
@@ -289,12 +298,52 @@ three futex slots meet the contract, `futexWait` with `CancelWord`
 contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
 gives an error, whether or not the receiver's wait is canceled.
 
+**The condition wait with a timeout** (`CondTimedImpl`, `ZigLean/Sep/Sync/Cond.lean`) is an extension
+of `CondCancelImpl`. `waitTimeout` returns with the mutex held and the waiter out of the condition, with
+`ok`, `error.Canceled` or `error.Timeout`. `error.Timeout` says what the clock's contract says
+(`Expired`), and not that nobody signaled: a signal that no other waiter needs goes with the waiter that
+times out. The parts:
+
+* `IoFutexImpl.TimedWord`: the slot `futexWait` with any timeout, at a word next to a lock. The slot's
+  type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
+  owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
+  model's timed wait has it (`osWaitTimed_waitAt`).
+* `clockReadIn` (`ZigLean/Sep/Iface/Dispatch.lean`) and `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`):
+  the slot `now` returns a value of a range `V` and keeps the clock's state `R`, which its caller holds.
+  So only the thread that has that state can wait with a timeout, unless the state is empty or shared
+  knowledge.
+* `IoTimeout.Ok V` and `IoTimeout.Expired V`: std's `i96` arithmetic with the timeout does not overflow
+  on the range, and the clock returned values of the range at or past the deadline. Both stand in a
+  client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
+
+`IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
+The client is `handoff` of `tests/roadmap/cond-timeout`.
+
 **A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
 `WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event
 (`ZigLean/Sep/Sync/Event.lean`, **Rounds**). Its caller shows that no other thread may still access
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
 client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+
+**The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
+of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or
+with `error.Canceled` or `error.Timeout`. Neither error says that the event is not set: a set can
+come between the wait's last look and its return (`late_set_run`). The caller may wait again.
+
+* `Ok to`: std's arithmetic with the timeout does not overflow on the clock's range.
+* `Ends to`: the timeout can end the wait. Each instance states what its code does; std gives the futex a
+  deadline for every timeout but `.none`. For `.none` the client owes the liveness argument. An
+  instance where every wait ends is false (`alone_run` is a deadlock) and not provable
+  (`TimedNeg.lean`, `every_wait_ends`).
+* `Expired to`: what `error.Timeout` says. For 0.17.1 the clock returned a value at or past the
+  deadline. For 0.16.0 it is `True`: that wait gives `error.Timeout` after **every** wake-up that
+  finds the event not set, also with `.none` (`TimedRuns016.lean`, `spurious_run`). A client that takes
+  it as "the deadline passed" is wrong there.
+
+`IoEventTimedCode.implOf` proves it for std's `Io.Event.waitTimeout` of 0.17.1 (a loop to a deadline) and
+0.16.0 (one futex wait), over every `Io` with the futex slots and the clock of the condition's wait
+above. The client is `twiceTimed` of `tests/roadmap/event-reuse`.
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces
@@ -319,9 +368,8 @@ schedule. The other clients still take the hand `Io` as the type of the `Io` val
 (engine-ledger row `io-open-interface`).
 
 In the default model each program's instance is `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`): the hand model
-of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the translated
-`Io.Threaded` does not reach Lean yet (translator gap: the opaque macOS
-`pthread_t`), and once its futex slots prove `IoFutexImpl` the hand
+of the `Io.futex*` rows (premise STD-05) proving the contract. It is transitional: the futex
+slots of `Io.Threaded` translate for Linux and macOS, and once they prove `IoFutexImpl` the hand
 instance, the rows and STD-05 are deleted (engine ledger row `s6-futex-hand-rows`, steps E2 and
 E3).
 

@@ -146,7 +146,7 @@ theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀
 /-- No pointer in a value (an argument of a run with a view). -/
 def Value.noPtr : Value → Bool
   | .ptr _ => false
-  | .optSome v | .errOk v => v.noPtr
+  | .optSome v | .errOk v | .ref _ v => v.noPtr
   | .aggCons v t => v.noPtr && t.noPtr
   | .bytes bs => noFrag bs
   | _ => true
@@ -155,7 +155,7 @@ def Value.noPtr : Value → Bool
 reads a slice only through its view). -/
 def Value.PtrsIn (R : Zig.Ptr → Prop) : Value → Prop
   | .ptr p => R p
-  | .optSome v | .errOk v => v.PtrsIn R
+  | .optSome v | .errOk v | .ref _ v => v.PtrsIn R
   | .aggCons v t => v.PtrsIn R ∧ t.PtrsIn R
   | .bytes bs => BytesIn R bs
   | _ => True
@@ -163,12 +163,12 @@ def Value.PtrsIn (R : Zig.Ptr → Prop) : Value → Prop
 theorem Value.PtrsIn.of_noPtr {R : Zig.Ptr → Prop} : ∀ {v : Value}, v.noPtr = true → v.PtrsIn R
   | .ptr _, h => by simp [Value.noPtr] at h
   | .bytes _, h => BytesIn.of_noFrag h
-  | .optSome v, h | .errOk v, h => Value.PtrsIn.of_noPtr (v := v) h
+  | .optSome v, h | .errOk v, h | .ref _ v, h => Value.PtrsIn.of_noPtr (v := v) h
   | .aggCons v t, h => by
     simp only [Value.noPtr, Bool.and_eq_true] at h
     exact ⟨Value.PtrsIn.of_noPtr h.1, Value.PtrsIn.of_noPtr h.2⟩
   | .int .., _ | .float .., _ | .bool _, _ | .void, _ | .optNone, _ | .aggNil, _ | .slice _, _
-  | .cell _, _ | .errName _, _ | .errErr _, _ => trivial
+  | .cell _, _ | .refNew, _ | .errName _, _ | .errErr _, _ => trivial
 
 /-! ### Pointer fragments in raw unions
 
@@ -653,6 +653,22 @@ theorem rawInit_noPtr (f : Func) (t : TyId) (idx : Nat) (v r : Value) (hv : v.no
   cases b with
   | ptrFrag p i => exact (h p i hb).elim
   | _ => rfl
+
+/-- `Value.noCell` of an aggregate is `noCell` of its parts. -/
+theorem noCell_partWise : PartWise (·.noCell = true) where
+  int _ _ _ := rfl
+  float _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  errName _ := rfl
+  errErr _ := rfl
+  errOk _ h := h
+  nil := rfl
+  cons a b := by simp only [Value.noCell, Bool.and_eq_true]
+  bytes _ _ := rfl
+  init _ _ _ _ _ _ hr := by obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
 
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
@@ -1549,39 +1565,59 @@ theorem memFree_optIsSome {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr →
   · exact memFree_throw _
 
 theorem memFree_ptrAddr {m₀ : Mem} (p : Zig.Ptr) : MemFree m₀ (fun _ => True) (Zig.ptrAddr p) := by
-  refine ⟨match Zig.addrIn m₀.blocks p with | some v => pure v | none => throw .illegal,
+  refine ⟨match Zig.addrIn m₀.blocks p with | some v => pure v | none => throw p.addrError,
     fun _ _ => trivial, fun m hm => ?_⟩
   rw [Zig.ptrAddr_run_addrIn, hm]; cases Zig.addrIn m₀.blocks p <;> rfl
 
 /-- Pointer formation reads the blocks' bounds only (`Zig.Mem.inBounds`). -/
 theorem memFree_ptrProject {m₀ : Mem} (p : Zig.Ptr) (proj : Zig.Ptr → Zig.Ptr) :
-    MemFree m₀ (fun q => q = proj p) (Zig.ptrProject p proj) := by
+    MemFree m₀ (fun q => q = proj p ∨ q = p) (Zig.ptrProject p proj) := by
   refine ⟨if proj p = p ∨ ((proj p).block = p.block ∧ m₀.inBounds p = true ∧
-      m₀.inBounds (proj p) = true) then pure (proj p) else throw .illegal, fun q hq => ?_,
-    fun m hm => ?_⟩
+      m₀.inBounds (proj p) = true) then pure (proj p) else if p.isUndef then pure p
+      else throw .illegal, fun q hq => ?_, fun m hm => ?_⟩
   · split at hq
-    · cases hq; rfl
-    · cases hq
+    · cases hq; exact .inl rfl
+    · split at hq
+      · cases hq; exact .inr rfl
+      · cases hq
   · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm]
     simp only [Zig.ptrProject, StateT.run, hb]
-    split <;> rfl
+    split
+    · rfl
+    · split <;> rfl
 
 /-- A pointer that formation gives from one into a block of `f`'s globals is one too. -/
 theorem memFree_ptrProject_in {m₀ : Mem} {f : Func} {p : Zig.Ptr} (hp : InGlobals f p)
     (proj : Zig.Ptr → Zig.Ptr) (hb : ∀ q, (proj q).block = q.block) :
     MemFree m₀ (fun q => Value.PtrsIn (InGlobals f) (.ptr q)) (Zig.ptrProject p proj) :=
   memFree_mono (memFree_ptrProject p proj) fun q hq b hqb => by
-    subst hq; rw [hb] at hqb; exact hp b hqb
+    rcases hq with rfl | rfl
+    · rw [hb] at hqb; exact hp b hqb
+    · exact hp b hqb
 
 theorem memFree_ptrIsNull {m₀ : Mem} (p : Zig.Ptr) : MemFree m₀ (fun _ => True) (Zig.ptrIsNull p) :=
   memFree_bind (memFree_ptrAddr p) fun _ _ => memFree_pure trivial
 
 theorem memFree_ptrRequireNonNull {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) :
     MemFree m₀ P (Zig.ptrRequireNonNull p) := by
+  unfold Zig.ptrRequireNonNull
+  split
+  · exact memFree_pure hp
   refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
   split
   · exact memFree_throw _
   · exact memFree_pure hp
+
+theorem memFree_ptrToOptional {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) :
+    MemFree m₀ (fun o => ∀ r, o = some r → P r) (Zig.ptrToOptional p) := by
+  have hs : ∀ r, some p = some r → P r := fun r h => by cases h; exact hp
+  unfold Zig.ptrToOptional
+  split
+  · exact memFree_pure hs
+  refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
+  split
+  · exact memFree_pure fun _ h => nomatch h
+  · exact memFree_pure hs
 
 /-- A pointer with its address unchanged (`sameAddr`) is the pointer. -/
 theorem memFree_sameAddr {m₀ : Mem} {P : Zig.Ptr → Prop} {p : Zig.Ptr} (hp : P p) (f : Func)
@@ -1596,7 +1632,10 @@ theorem memFree_projectTo {m₀ : Mem} {f : Func} {p : Zig.Ptr} (hp : InGlobals 
     MemFree m₀ (fun q => Value.PtrsIn (InGlobals f) (.ptr q)) (projectTo f t rt p proj) := by
   unfold projectTo
   split
-  · refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
+  · unfold Zig.ptrProjectNonnull
+    split
+    · exact memFree_pure hp
+    refine memFree_bind (memFree_ptrIsNull p) fun _ _ => ?_
     split
     · exact memFree_throw _
     · exact memFree_ptrProject_in hp proj hb
@@ -1840,10 +1879,7 @@ theorem memFree_optIsSomeAt (o : TyId) (a : Nat) :
       · exact memFree_lift okR_stuck
     · split
       · refine memFree_bind (memFree_loadEnc hg hq _ _) fun w _ => ?_
-        split
-        · exact memFree_pure trivial
-        · exact memFree_pure trivial
-        · exact memFree_lift okR_stuck
+        exact memFree_lift fun _ _ => trivial
       · exact memFree_lift okR_stuck
 
 theorem memFree_optSetSomeAt (o : TyId) {same : MemM Zig.Ptr} (hs : MemFree m₀ (InGlobals f) same) :
@@ -1996,7 +2032,10 @@ theorem memFree_ptrEqAddr {m₀ : Mem} (x y : Zig.Ptr) :
 
 theorem memFree_optPtrEqAddr {m₀ : Mem} (x y : Option Zig.Ptr) :
     MemFree m₀ (fun _ => True) (Zig.optPtrEqAddr x y) := by
-  cases x <;> cases y <;> first | exact memFree_pure trivial | exact memFree_ptrEqAddr _ _
+  cases x <;> cases y <;> first
+    | exact memFree_pure trivial
+    | exact memFree_ptrEqAddr _ _
+    | exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
 
 /-- A cast with a nullable pointer on one side keeps the pointer, or makes it address zero. -/
 theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
@@ -2008,14 +2047,10 @@ theorem memFree_nullConv {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
   · exact memFree_lift okR_stuck
   · exact memFree_bind (memFree_ptrRequireNonNull (hq _ rfl)) fun _ hr => memFree_pure hr
   · exact memFree_lift okR_stuck
-  · refine memFree_bind (P := fun o => ∀ r, o = some r → InGlobals f r)
-      (memFree_bind (memFree_ptrIsNull _) fun _ _ => ?_) fun o ho => ?_
-    · split
-      · exact memFree_pure fun _ h => nomatch h
-      · exact memFree_pure hq
-    · cases o with
-      | none => exact memFree_pure trivial
-      | some r => exact memFree_pure (ho r rfl)
+  · refine memFree_bind (memFree_ptrToOptional (hq _ rfl)) fun o ho => ?_
+    cases o with
+    | none => exact memFree_pure trivial
+    | some r => exact memFree_pure (ho r rfl)
 
 theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     (hq : ∀ p, q = some p → InGlobals f p) (c : NullCast) (a b : Nat) :
@@ -2026,6 +2061,10 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     cases q with
     | none => exact memFree_pure trivial
     | some p =>
+      show MemFree _ _ (Zig.checkAlign b p)
+      unfold Zig.checkAlign
+      split
+      · exact memFree_pure trivial
       refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_
       split
       · exact memFree_throw _
@@ -2306,6 +2345,45 @@ theorem cellVal_ok {f : Func} {V : InstId → Option (Array Value)} {args : List
     cases hm
     exact operand_ptrsIn h v _ ha
 
+theorem refStore_ok {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (p v : Val) :
+    OkR (·.PtrsIn (InGlobals f)) (refStore f env p v) := by
+  intro w hw
+  unfold refStore at hw
+  split at hw
+  · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
+    split at hw
+    · cases hw; exact (operand_ptrsIn h v _ ha :)
+    · cases hw
+  · cases hw
+
+/-- A read-only copy's address that gets its value: it is no viewed slice. -/
+theorem EnvOk.hold {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {VT : InstId → TyId}
+    {args : List Value} {env : Env} (h : EnvOk f V args env) (hargs : ArgsView m₀ f V VT args)
+    {p : Val} (hp : (operand f env p).run = some (.ok .refNew)) {w : Value}
+    (hw : w.PtrsIn (InGlobals f)) : EnvOk f V args (env.hold p (some w)) := by
+  cases p with
+  | inst a =>
+    simp only [operand] at hp
+    cases ha : env a with
+    | none => rw [ha] at hp; cases hp
+    | some q =>
+      obtain ⟨t, u⟩ := q
+      rw [ha] at hp; cases hp
+      refine ⟨fun k t' u hk => ?_, fun k items t' u hV hk => ?_⟩
+      · simp only [Env.hold] at hk
+        split at hk
+        · rw [ha] at hk; cases hk; exact hw
+        · exact h.1 k t' u hk
+      · simp only [Env.hold] at hk
+        split at hk
+        · subst_vars
+          obtain ⟨idx, harg, hidx⟩ := h.2 _ items _ _ hV ha
+          obtain ⟨s, _, hs, _⟩ := hargs.2 _ items idx _ hV harg
+          rw [hidx] at hs; cases hs
+        · exact h.2 k items t' u hV hk
+  | _ => exact h
+
 /-- The slots of a call that fits (`ViewCall.fits`) get the caller's arguments that they name. -/
 theorem ViewCall.fits_args {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
     {env : Env} (henv : EnvOk f V args env) {n : String} {as : Array Val} {c : ViewCall}
@@ -2497,24 +2575,35 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [execInst]
     refine sim_bind (P := fun v => v.PtrsIn (InGlobals f)) ?_ fun v hv =>
       ih v hrest (henv.set _ _ _ hv (roInst_view hri (by simp)))
-    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w _ => ?_
+    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w hw => ?_
     cases w with
     | cell k =>
       exact sim_bind (sim_get (P := FrOk (InGlobals f)) fun _ h => h) fun fr hfr =>
         sim_liftR _ (cellRead_ok hfr _ k)
+    | ref t u =>
+      refine sim_liftR _ fun u' hu => ?_
+      split at hu
+      · cases hu; exact hw
+      · cases hu
     | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case18 =>
     intro i rest env p v hop ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hri := Walk.everyInst_self hro
     simp only [execInst]
-    refine sim_bind (P := fun _ => True) ?_ fun _ _ =>
-      ih hrest (henv.set _ _ _ trivial (roInst_view hri (by simp)))
-    refine sim_bind (sim_liftR _ (operand_ptrsIn henv p)) fun w _ => ?_
+    refine sim_bind (P := fun held => EnvOk f V args (env.hold p held)) ?_ fun _ he =>
+      ih _ hrest (he.set _ _ _ trivial (roInst_view hri (by simp)))
+    refine sim_bind (sim_liftR (P := fun w => (operand f env p).run = some (.ok w)) _
+      fun w hw => hw) fun w hw => ?_
     cases w with
     | cell k =>
-      exact sim_bind (sim_liftR _ (cellVal_ok henv v)) fun cv hcv => sim_modify _ fun _ h => h.setCell k cv hcv
-    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure trivial
+      exact sim_bind (sim_liftR _ (cellVal_ok henv v)) fun cv hcv =>
+        sim_bind (sim_modify _ fun _ h => h.setCell k cv hcv) fun _ _ => sim_pure henv
+    | refNew =>
+      rw [← bind_pure_comp]
+      exact sim_bind (sim_liftR _ (refStore_ok henv p v)) fun r hr =>
+        sim_pure (henv.hold hargs hw hr)
+    | _ => exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ trivial)) fun _ _ => sim_pure henv
   case case19 =>
     intro i rest env name nr sp as hop e he hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3274,11 +3363,89 @@ theorem RelLe.view_step {α : Type} {m₀ : Mem} {x : Result α} {enc : α → V
     | exact h
     | exact ⟨h.1, h.1 ▸ henc _, h.2⟩
 
-/-- The motive of that induction is admissible. -/
-theorem relLe_map_adm {α β γ : Type} (R : β → γ → Prop) (f : α → β) (y : Result γ) :
-    admissible (fun x : Result α => RelLe true R (f <$> x) y) := by
-  apply admissible_flatOrder (b := (none : Option (Except Zig.Error α)))
-  exact .inl ⟨rfl, rfl⟩
+theorem execFuncV_le {o₁ o₂ : Oracle} (h : o₁ ⊑ o₂) (prog : Prog) (view : InstId → Option (Array Value))
+    (f : Func) (args : List Value) : execFuncV prog o₁ view f args ⊑ execFuncV prog o₂ view f args := by
+  have hrun : monotone (fun o : Oracle =>
+      (execBody ⟨prog, f, args, o, view⟩ f.body.toList (fun _ => none)).run {}) :=
+    monotone_stateTRun _ (execBody_mono prog f args view _ _) _
+  have hmono : monotone (fun o : Oracle => execFuncV prog o view f args) := by
+    unfold execFuncV
+    apply monotone_ite _ _ _ _ (monotone_const _)
+    repeat' (first
+      | exact monotone_bind _ _ _ hrun (monotone_const _)
+      | apply monotone_ite
+      | (apply monotone_bind
+         exact monotone_const _
+         apply monotone_of_monotone_apply; intro))
+  exact hmono _ _ h
+
+open Classical in
+/-- `G`, where an answer for a function of `ns` at `m₀` agrees with the program from every memory up to
+reads. Elsewhere it has no behaviour. -/
+noncomputable def viewAgreeing (p : Prog) (ns : List String) (G : Oracle) (m₀ : Mem) : Oracle :=
+  fun n args m => if n ∈ ns → ∀ m', UpToReads m₀ m' →
+      RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((G n args).run m₀) ((run p n args).run m')
+    then (G n args).run m else stuck
+
+theorem viewAgreeing_outer {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {n : String} (hn : n ∉ ns)
+    (args : List Value) : viewAgreeing p ns G m₀ n args = G n args := by
+  funext m; simp only [viewAgreeing, hn, false_implies, ite_true]; rfl
+
+theorem viewAgreeing_inner {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} (hn : n ∈ ns)
+    (args : List Value) (hm : UpToReads m₀ m) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      ((viewAgreeing p ns G m₀ n args).run m₀) ((run p n args).run m) := by
+  show RelLe true _ (viewAgreeing p ns G m₀ n args m₀) _
+  unfold viewAgreeing
+  split
+  · rename_i h; exact h hn m hm
+  · exact .inl ⟨rfl, rfl⟩
+
+/-- **Recursive views, exactly.** The body of a function `f` of `ns`, run with its view, does not leave
+`viewAgreeing` when `G` is the body's value (`hview`, `hG`). The generated definitions are the least
+answers with this property, which a certificate proves by their fixpoint induction for every oracle, so
+they are below `viewAgreeing` and answer as the program (`viewAgreeing_ge`). -/
+theorem viewAgreeing_closed {p : Prog} {ns : List String} {G : Oracle} {m₀ : Mem} {f : Func} {n : String}
+    {args : List Value} {α : Type} {enc : α → Value} {r : Result α}
+    (hf : p.lookup n = some f)
+    {V : InstId → Option (Array Value)} (VT : InstId → TyId) (S : List ViewCall)
+    (hro : roBody f V VT S f.body.toList = true) (hargs : ArgsView m₀ f V VT args)
+    (hpure : p.ticked f.name = false) (hglob : GlobalsRo m₀ f)
+    (hview : (execFuncV p G V f args).run m₀ = (fun v => (enc v, m₀)) <$> r)
+    (hG : (G n args).run m₀ = (fun v => (enc v, m₀)) <$> r)
+    (henc : ∀ v, (enc v).noPtr = true)
+    (houter : ∀ c ∈ S, c.name ∉ ns → ∀ vs m, (∀ p ∈ c.slots, vs[p.1]? = args[p.2]?) → UpToReads m₀ m →
+      RelLe false (fun (p q : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run p c.name vs).run m) ((G c.name vs).run m₀)) :
+    (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ ⊑ (viewAgreeing p ns G m₀ n args).run m₀ := by
+  have hle : viewAgreeing p ns G m₀ ⊑ G := fun n args m => by
+    show viewAgreeing p ns G m₀ n args m ⊑ _
+    unfold viewAgreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+  rcases Result.stuck_or_eq (execFuncV_le hle p V f args m₀) with h | h
+  · rw [show (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = stuck from h]
+    exact FlatOrder.rel.bot
+  · change (execFuncV p (viewAgreeing p ns G m₀) V f args).run m₀ = (execFuncV p G V f args).run m₀ at h
+    rw [h]
+    refine rel_of_eq ((hview.trans hG.symm).trans (ite_eq_left fun _ m hm => ?_).symm)
+    have := execFunc_viewCalls_ge p f args (run p) (viewAgreeing p ns G m₀) V VT S hro hargs hpure hglob
+      (fun c hc vs m hs hm => ?_) hm
+    · rw [h, hview, ← run_of_lookup hf] at this
+      rw [hG]
+      exact this.view_step rfl henc
+    · by_cases hcn : c.name ∈ ns
+      · exact viewAgreeing_inner hcn vs hm
+      · rw [viewAgreeing_outer hcn]
+        exact .inr (relR_symm (relLe_false.1 (houter c hc hcn vs m hs hm)))
+
+/-- The generated definition below `viewAgreeing` answers as the program. -/
+theorem viewAgreeing_ge {p : Prog} {ns : List String} {G : Oracle} {m₀ m : Mem} {n : String} {args : List Value}
+    {y : Result (Value × Mem)} (hn : n ∈ ns) (h : y ⊑ (viewAgreeing p ns G m₀ n args).run m₀) (hm : UpToReads m₀ m) :
+    RelLe true (fun (q p : Value × Mem) => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+      y ((run p n args).run m) := (viewAgreeing_inner hn args hm).of_below h
 
 /-- **Recursion.** Each function of `names` answers as `G`, where it has a behaviour, when it does so
 under every approximation of the program that answers `names` that way (`hstep`: the function's own

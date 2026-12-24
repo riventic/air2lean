@@ -61,6 +61,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
     },
     {
+      "name": "CondTimedImpl",
+      "module": "ZigLean.Sep.Sync.Cond",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: a contract structure over the existing P.WP: CondCancelImpl with std's Io.Condition.waitTimeout (0.17.1); the room and entry premises hold in every later memory of the invariant, because the clock slot is called before the registration and may stop"
+    },
+    {
       "name": "Contract",
       "module": "ZigLean.External",
       "status": "target",
@@ -71,6 +77,12 @@
       "module": "ZigLean.Sep.Sync.Event",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, sync)"
+    },
+    {
+      "name": "EventTimedImpl",
+      "module": "ZigLean.Sep.Sync.EventTimed",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, C14: EventImpl with one more operation, waitTimeout, over the existing Proto.WP; a contract that each implementation proves, no new way to prove a program"
     },
     {
       "name": "EventuallyReturns",
@@ -295,10 +307,16 @@
       "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
     },
     {
-      "name": "IoFutexImpl.CancelWord",
+      "name": "IoFutexImpl.CancelWaitAt",
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
-      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: the futex contract's cancelable wait on a word next to a lock, asked for only by a client of that wait"
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: replaces IoFutexImpl.CancelWord (now an abbreviation of its case without expiry); the cancelable wait at a word next to a lock, a contract structure over the existing P.WP, for a wait that may end by itself or not"
+    },
+    {
+      "name": "IoFutexImpl.TimedWord",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
     },
     {
       "name": "Layout",
@@ -317,6 +335,12 @@
       "module": "Proofs.Sync.Gate.Protocol",
       "status": "target",
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
+    },
+    {
+      "name": "Mem.Records",
+      "module": "ZigLean.Conc.Group",
+      "status": "target",
+      "approved": "coordinator, 2026-12-24, #1429: a relation between two memories (which accesses were recorded), like FStepIn; it takes no program"
     },
     {
       "name": "Mem.SameThreads",

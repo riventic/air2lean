@@ -49,14 +49,19 @@ AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # (`FloatTarget`) in its premise, so the dependency closure cannot decide it.
 AARCH64_ONLY = frozenset('Zig.Float.' + n for n in (
     'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'divCeilXf3', 'fmaFused', 'fmaRtFused', 'fmaRt017Fused',
-    'fmaF16Either', 'sqrtF80ViaF64'))
+    'sqrtF80ViaF64'))
 CORRESPONDENCE = 'model'
 NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'
 OPS_MODULE = 'ZigLean.Float.Ops'
+TARGET_OPS_MODULE = 'ZigLean.Float.TargetOps'
 RT_MODULE = 'ZigLean.Float.CompilerRt'
+# The operations with several native routes, one of them compiler_rt's.
+ROUTES_MODULE = 'ZigLean.Float.Routes'
 CONTRACT_MODULE = 'ZigLean.Float.LibmContract'
 PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
+# The definitions of `Zig.LibmMono`, which name no declaration of the contract module.
+CONTRACT_DEFINITIONS = frozenset(('Zig.LibmMono', 'Zig.LibmOp.Rises', 'Zig.LibmOp.Falls'))
 # Module-family defaults (`module_defaults`) may only name modules under this root.
 DEFAULT_ROOT = 'Air2Lean.'
 # The generated AIR certificates (docs/air-semantics.md): `CERTIFICATE_DIALECT` is the dialect that
@@ -64,7 +69,8 @@ DEFAULT_ROOT = 'Air2Lean.'
 CERTIFICATE_DIALECT = re.compile(r'^\(@_root_\.Air2Lean\.Dialect\.mk\n@_root_\.Air2Lean\.ZigVersion\.v(\d+_\d+_\d+)\n'
                                  r'"(\w+)"\n"(\w+)"$', re.M)
 FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
-MODULE_FLAGS = {OPS_MODULE: OPS, RT_MODULE: RT, CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
+MODULE_FLAGS = {OPS_MODULE: OPS, TARGET_OPS_MODULE: OPS, RT_MODULE: RT, ROUTES_MODULE: RT,
+                CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # Lean-generated companions of a declaration: equation, injectivity, sizeOf, sparse-case
 # and abstracted proof lemmas. They are reported, but their parent states the claim.
@@ -74,7 +80,7 @@ AUXILIARY = re.compile(r'(^|\.)(eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNa
 # Source-level float vocabulary (the light check only; the audit uses the checked graph).
 FLOAT_WORDS = re.compile(r'\bZig\.F(?:16|32|64|80|128)\b|\bF(?:16|32|64|80|128)\b|\bFloat\b|'
                          r'\bFloatFmt\b|\bisNaN\b|\bisInf\b|\bisFinite\b|\btoRat\?')
-RT_WORDS = re.compile(r'\b\w+Rt(?:01\d)?(?:Chk|LegacyChk|Fused)?\b')
+RT_WORDS = re.compile(r'\b\w+Rt(?:01\d)?(?:Chk|LegacyChk|Fused)?\b|\b(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes\b')
 A64_WORDS = re.compile(r'\b(?:' + '|'.join(n.removeprefix('Zig.Float.') for n in sorted(AARCH64_ONLY)) + r')\b')
 DECLARATION = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|nonrec)\s+)*"
                          r"(theorem|lemma|example|instance)\b\s*([^\s:({\[]*)")
@@ -312,7 +318,8 @@ def closure_union(nodes, own, empty):
 
 
 def closure_flags(nodes):
-    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']), 0)
+    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']) | (
+        LIBM if name in CONTRACT_DEFINITIONS else 0), 0)
 
 
 def dependency_flags(node, flags):

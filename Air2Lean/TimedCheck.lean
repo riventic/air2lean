@@ -100,6 +100,8 @@ def preflight (funcs : Array Func) (profiles : Array BuildProfile) : Except Stri
     -- The timed body calls with the values unchanged: no C-ABI conversion (`Func.abiCalls`).
     require f.abiCalls.isEmpty s!"{f.name}: a call with a C-ABI conversion is outside the timed subset"
     for i in f.allInsts do
+      -- The timed body has no form of an `undefined` argument (`Zig.undefArg`).
+      require (f.undefArgs i.op).isEmpty s!"{f.name}: an `undefined` argument is outside the timed subset"
       require (admitted i.op) s!"{f.name}: inst {i.id}: unsupported timed opcode/control flow"
       if let .structFieldVal value field := i.op then
         let some (.struct _ "auto" fields) :=

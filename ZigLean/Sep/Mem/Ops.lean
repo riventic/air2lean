@@ -455,6 +455,24 @@ theorem FTotalTriple.of_runEq {α : Type} {P : FAssn} {c : MemM α} {Q : α → 
   · exact ht.1 m' r rF hh' hp hs'
   · exact ht.2 m' r rF hh' hp hs'
 
+/-! ## A value read back from its bytes -/
+
+/-- The dictionary `d` reads the value `v` back from the bytes `enc v`; `enc` is the `encode` of the
+dictionary that stored it. The law of one value, where `LawfulEnc` is the law of a type: a
+dictionary that names errors reads back only the errors of its set (`Mem/ReadsBack.lean`). -/
+structure Enc.ReadsBack {α : Type} (enc : α → Array Byte) (d : Enc α) (v : α) : Prop where
+  size_encode : (enc v).size = d.size
+  decode_encode : d.decode (enc v) = pure v
+
+/-- The first bytes of a block over which `enc v` was written decode to `v` (`loadBlock`'s premise;
+`fsym` applies it at this shape). -/
+theorem Enc.ReadsBack.decode_written {α : Type} {enc : α → Array Byte} {d : Enc α} {v : α}
+    {bs : Array Byte} (h : Enc.ReadsBack enc d v) (hk : d.size ≤ bs.size) :
+    d.decode ((writeBytes bs 0 (enc v)).extract 0 d.size) = pure v := by
+  have e := extract_writeBytes bs 0 (enc v) (by rw [h.size_encode]; omega)
+  rw [h.size_encode, Nat.zero_add] at e
+  rw [e]; exact h.decode_encode
+
 /-! ## Rules -/
 
 namespace FTotalTriple
@@ -888,6 +906,7 @@ theorem ptrAddr_of (hqb : q.block = some b) (h : AddrOf b A P) :
 theorem checkAlign_of {al : Nat} (hqb : q.block = some b) (h : AddrOf b A P)
     (hal : ((A : Int) + q.off) % al = 0) : FTTotalTriple P (checkAlign al q) (fun _ => P) := by
   unfold checkAlign
+  rw [Ptr.isUndef_of_block hqb, if_neg Bool.false_ne_true]
   refine bind (ptrAddr_of hqb h) fun x => lift fun hx => ?_
   subst hx
   rw [if_neg (by simp [hal])]

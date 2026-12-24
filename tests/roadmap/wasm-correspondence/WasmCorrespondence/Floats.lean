@@ -11,9 +11,12 @@ import ZigLean.Float.LibmContract
   are equal or both NaN (`Allowed.agree`). This is the relation's class `tolerated` with 0 ulp.
 * `f32_fma` depends on how the target does `@mulAdd` (`FmaRule`): the instruction of aarch64 rounds
   once, compiler_rt's `fmaf` (x86_64 without FMA, wasm32) rounds the exact `f64` product and sum
-  first. The rules are different functions (`FmaRule.eval_injective`), so no equality of targets
-  holds; what holds is `FmaRule.tolerated`: the two results are equal, or no `f32` value lies strictly
-  between them. This is the class `tolerated` with 1 ulp.
+  first. Where the target calls `fmaf`, LLVM may instead fold the call, which rounds once
+  (`FmaRule.routes`), and the program does not tell which. So the translation has a value exactly where
+  all routes give the same (`FloatKernels.Meets.f32_fma_value_iff`), and two targets that both have a
+  value have one value (`FloatKernels.Meets.f32_fma_agree`). For all operands and all routes, two
+  results are equal, or no `f32` value lies strictly between them (`FmaRule.routes_tolerated`). This is
+  the class `tolerated` with 1 ulp.
 * `f64_sin` is a call of an uninterpreted function (`Zig.Float.libmCall`, premise MTH-02): one per target
   and implementation that its build may use, picked by a word of the oracle. The contract of all of them
   (`LibmMeets`, `LibmContract .sin` for each) fixes the results at NaN, infinities and zeros and that a finite operand
@@ -95,9 +98,41 @@ theorem fma_rules (x y z : Float .f32) :
       Zig.Float.fmaRt017Fused x y z = Zig.Float.fma x y z :=
   ⟨rfl, rfl, rfl, rfl⟩
 
-/-- `f32_fma` under a rule: the operands are the low 32 bits. -/
+/-- The routine or instruction by which the translation of a target with this rule computes the first
+route of a `@mulAdd` on `f32`. -/
+def FmaRule.call : FmaRule → Float .f32 → Float .f32 → Float .f32 → Result (Float .f32)
+  | .fused => fun x y z => pure (Zig.Float.fmaRtFused x y z)
+  | .routine => Zig.Float.fmaRtChk
+  | .routine017 => Zig.Float.fmaRt017Chk
+
+/-- What a build may compute for a `@mulAdd` on `f32`: with the instruction, the one rounding; with
+`fmaf`, its result in either order of the factors, or the one rounding where LLVM folds the call. -/
+def FmaRule.routes (rule : FmaRule) (x y z : Float .f32) : List (Float .f32) :=
+  match rule with
+  | .fused => [FmaRule.fused.eval x y z]
+  | _ => [rule.eval x y z, rule.eval y x z, FmaRule.fused.eval x y z]
+
+/-- `f32_fma` under a rule: the operands are the low 32 bits. For `fmaf` it is the routine's result,
+one of the routes. -/
 def f32Fma (rule : FmaRule) (a b c : BitVec 64) : Float .f32 :=
   rule.eval (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32))
+
+/-- The routes of `f32_fma` on its operands' low 32 bits. -/
+def f32FmaRoutes (rule : FmaRule) (a b c : BitVec 64) : List (Float .f32) :=
+  rule.routes (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32))
+
+/-- **All routes agree exactly where the rule's own result is the single rounding**, and their value is
+that one. -/
+theorem FmaRule.routes_eq_iff (rule : FmaRule) (x y z r : Float .f32) :
+    (∀ r' ∈ rule.routes x y z, r' = r) ↔
+      rule.eval x y z = FmaRule.fused.eval x y z ∧ FmaRule.fused.eval x y z = r := by
+  have comm : rule.eval y x z = rule.eval x y z ∨ rule = .fused := by
+    cases rule with
+    | fused => exact .inr rfl
+    | routine => exact .inl (fmaRt_f32_comm y x z).1
+    | routine017 => exact .inl (fmaRt_f32_comm y x z).2
+  cases rule <;> simp_all [FmaRule.routes] <;>
+    exact ⟨fun h => ⟨h.1.trans h.2.symm, h.2⟩, fun h => ⟨h.1.trans h.2, h.2⟩⟩
 
 /-- No float of the format lies strictly between `r` and `r'` (as values: the sign of a zero is not
 compared). -/
@@ -140,6 +175,29 @@ theorem FmaRule.tolerated (rule rule' : FmaRule) (x y z : Float .f32) :
       | some c =>
         exact .inr fun d v hd => (rule.faithful hx hy hz).adjacent (rule'.faithful hx hy hz) hd
 
+/-- **The tolerance covers every route of every rule**: whatever way each of two builds computes a
+`@mulAdd` on `f32`, the results are equal or neighbours. -/
+theorem FmaRule.routes_tolerated {rule rule' : FmaRule} {x y z r r' : Float .f32}
+    (h : r ∈ rule.routes x y z) (h' : r' ∈ rule'.routes x y z) : r = r' ∨ Adjacent r r' := by
+  have some_rule {rule : FmaRule} {r} (h : r ∈ rule.routes x y z) : ∃ rule' : FmaRule, r = rule'.eval x y z := by
+    cases rule with
+    | fused => exact ⟨.fused, by simpa [FmaRule.routes] using h⟩
+    | routine =>
+      simp only [FmaRule.routes, List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with h | h | h
+      · exact ⟨.routine, h⟩
+      · exact ⟨.routine, h.trans (fmaRt_f32_comm y x z).1⟩
+      · exact ⟨.fused, h⟩
+    | routine017 =>
+      simp only [FmaRule.routes, List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with h | h | h
+      · exact ⟨.routine017, h⟩
+      · exact ⟨.routine017, h.trans (fmaRt_f32_comm y x z).2⟩
+      · exact ⟨.fused, h⟩
+  obtain ⟨s, rfl⟩ := some_rule h
+  obtain ⟨s', rfl⟩ := some_rule h'
+  exact s.tolerated s' x y z
+
 /-- **Two operand triples tell the rules apart**: the first `routine` from the other two, the second
 `fused` from the other two. They are the `cases` of `f32_fma` in `relation.json`, and the recorded
 builds return these words. -/
@@ -178,7 +236,7 @@ theorem sin_tolerated {f f' : Float .f64 → Float .f64} (C : LibmContract .sin 
       (x.toRat? = some 0 → f x = x ∧ f' x = x) ∧
       ∀ q, x.toRat? = some q → (∃ v, (f x).toRat? = some v) ∧ ∃ v, (f' x).toRat? = some v := by
   refine ⟨fun h => ?_, fun h => ⟨(C x).atZero h, (C' x).atZero h⟩,
-    fun q h => ⟨(C x).finite q h trivial, (C' x).finite q h trivial⟩⟩
+    fun q h => ⟨(C x).finite q h (.sin q), (C' x).finite q h (.sin q)⟩⟩
   cases hc : x.classify with
   | nan =>
     have hn : x.isNaN = true := by simp only [Zig.Float.isNaN, hc]
@@ -204,6 +262,41 @@ structure FloatKernels where
 /-- The bits of an `f32` result in a `u64`; a NaN's are `.unspecified`. -/
 def f32Word (r : Float .f32) : Result (BitVec 64) := (BitVec.setWidth 64) <$> r.toBits?
 
+/-- The contract's `f32_fma` under a rule: the word of the single rounding where the rule's own result
+is the same float, `.unspecified` elsewhere. For `.fused` it is the word for all operands. -/
+def f32FmaWord (rule : FmaRule) (a b c : BitVec 64) : Result (BitVec 64) :=
+  if f32Fma rule a b c = f32Fma .fused a b c then f32Word (f32Fma .fused a b c) else throw .unspecified
+
+/-- With the instruction there is one route: the word for all operands. -/
+theorem f32FmaWord_fused (a b c : BitVec 64) : f32FmaWord .fused a b c = f32Word (f32Fma .fused a b c) :=
+  ite_eq_left rfl
+
+/-- A `@mulAdd` on `f32` as the translation of a target with this rule computes it. -/
+def FmaRule.compute : FmaRule → Float .f32 → Float .f32 → Float .f32 → Result (Float .f32)
+  | .fused => FmaRule.fused.call
+  | rule => Zig.Float.fmaRoutes rule.call []
+
+/-- The contract's word is that of the translation's `@mulAdd` (`fmaRoutes_f32`). -/
+theorem f32FmaWord_eq (rule : FmaRule) (a b c : BitVec 64) :
+    f32FmaWord rule a b c = (rule.compute (Zig.Float.ofBits (a.setWidth 32))
+      (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32)) >>= f32Word) := by
+  cases rule with
+  | fused => exact f32FmaWord_fused a b c
+  | routine =>
+    simp only [FmaRule.compute, FmaRule.call]
+    rw [(fmaRoutes_f32 _ _ _).1]; unfold f32FmaWord f32Fma FmaRule.eval; split <;> rfl
+  | routine017 =>
+    simp only [FmaRule.compute, FmaRule.call]
+    rw [(fmaRoutes_f32 _ _ _).2]; unfold f32FmaWord f32Fma FmaRule.eval; split <;> rfl
+
+/-- **The routine itself has a result for all operands**: what the call of `fmaf` returns (or the
+instruction gives) is the word of the rule's float. It is a statement about the routine, not about a
+compiled `@mulAdd`, which need not call it. -/
+theorem fmaf_routine_word (rule : FmaRule) (a b c : BitVec 64) :
+    (rule.call (Zig.Float.ofBits (a.setWidth 32)) (Zig.Float.ofBits (b.setWidth 32))
+      (Zig.Float.ofBits (c.setWidth 32)) >>= f32Word) = f32Word (f32Fma rule a b c) := by
+  cases rule <;> rfl
+
 /-- One call of `@sin` in the profile `impl`, and the bits of its result; a NaN's are `.unspecified`. -/
 def sinCall (impl : LibmImpl) (a : BitVec 64) : MemM (BitVec 64) := do
   let r ← Zig.Float.libmCall impl .sin (Zig.Float.ofBits a : Float .f64)
@@ -222,7 +315,7 @@ structure FloatKernels.Meets (k : FloatKernels) (p : FloatProfile) : Prop where
   arith : ∀ a b, k.f64_arith a b = (f64Arith a b).toBits?
   sqrt : ∀ a, k.f64_sqrt a = (f64Sqrt a).toBits?
   to_i64 : ∀ a, k.f64_to_i64 a = f64ToI64 a
-  fma : ∀ a b c, k.f32_fma a b c = f32Word (f32Fma p.fma a b c)
+  fma : ∀ a b c, k.f32_fma a b c = f32FmaWord p.fma a b c
   sin : SinMeets p.libm k.f64_sin
 
 /-! ## What two translations share -/
@@ -238,13 +331,55 @@ theorem FloatKernels.Meets.ieee_agree {k k' : FloatKernels} {p p' : FloatProfile
   · funext a; rw [h.sqrt, h'.sqrt]
   · funext a; rw [h.to_i64, h'.to_i64]
 
-/-- **`@mulAdd` on `f32` between two targets**: each result is the word of a float, and the two
-floats are equal or neighbours, whatever the operands. -/
-theorem FloatKernels.Meets.f32_fma_tolerated {k k' : FloatKernels} {p p' : FloatProfile}
-    (h : k.Meets p) (h' : k'.Meets p') (a b c : BitVec 64) :
-    ∃ r r' : Float .f32, k.f32_fma a b c = f32Word r ∧ k'.f32_fma a b c = f32Word r' ∧
-      (r = r' ∨ Adjacent r r') :=
-  ⟨_, _, h.fma a b c, h'.fma a b c, FmaRule.tolerated _ _ _ _ _⟩
+/-- **When a translation has a value of `f32_fma`, and which**: exactly when all routes of its target and
+version agree on the operands, on a float that is not a NaN; the value is that float's word. -/
+theorem FloatKernels.Meets.f32_fma_value_iff {k : FloatKernels} {p : FloatProfile} (h : k.Meets p)
+    (a b c w : BitVec 64) :
+    k.f32_fma a b c = pure w ↔ ∃ r, (∀ r' ∈ f32FmaRoutes p.fma a b c, r' = r) ∧ f32Word r = pure w := by
+  simp only [f32FmaRoutes, FmaRule.routes_eq_iff]
+  rw [h.fma]
+  unfold f32FmaWord
+  split
+  · rename_i e
+    exact ⟨fun hw => ⟨_, ⟨e, rfl⟩, hw⟩, fun ⟨_, ⟨_, hr⟩, hw⟩ => by
+      subst hr; exact hw⟩
+  · rename_i e
+    refine ⟨fun hw => ?_, fun ⟨_, ⟨e', _⟩, _⟩ => absurd e' e⟩
+    cases congrArg ExceptT.run hw
+
+/-- **`@mulAdd` on `f32` between two targets**: where both translations have a value, it is one value.
+What two builds may return where one of them has none is `FmaRule.routes_tolerated`. -/
+theorem FloatKernels.Meets.f32_fma_agree {k k' : FloatKernels} {p p' : FloatProfile}
+    (h : k.Meets p) (h' : k'.Meets p') {a b c w w' : BitVec 64} (hw : k.f32_fma a b c = pure w)
+    (hw' : k'.f32_fma a b c = pure w') : w = w' := by
+  rw [h.fma, f32FmaWord] at hw
+  rw [h'.fma, f32FmaWord] at hw'
+  split at hw
+  · split at hw'
+    · exact Except.ok.inj (Option.some.inj (hw.symm.trans hw'))
+    · cases congrArg ExceptT.run hw'
+  · cases congrArg ExceptT.run hw
+
+/-- **The two operand triples on a translation**: no value where the routine's word
+(`FmaRule.eval_witnesses`) is not the word of the single rounding, `0x3f800001` and `0x00400001`. -/
+theorem FloatKernels.Meets.f32_fma_witnesses {k : FloatKernels} {p : FloatProfile} (h : k.Meets p) :
+    k.f32_fma 0x3f800001 0x3f7fffff 0x28000001 =
+        (if p.fma = .routine then throw .unspecified else pure 0x3f800001) ∧
+      k.f32_fma 0x1a000001 0x19fffffe 0x00400001 =
+        (if p.fma = .fused then pure 0x00400001 else throw .unspecified) := by
+  obtain ⟨h1, h2⟩ := p.fma.eval_witnesses
+  obtain ⟨f1, f2⟩ := FmaRule.fused.eval_witnesses
+  have ne {r r' : Float .f32} {w w' : BitVec 32} (hr : r.toBits? = pure w) (hr' : r'.toBits? = pure w')
+      (hw : w ≠ w') : r ≠ r' := by
+    rintro rfl; exact hw (Except.ok.inj (Option.some.inj (hr.symm.trans hr')))
+  rw [h.fma, h.fma, f32FmaWord, f32FmaWord]
+  cases hp : p.fma <;> rw [hp] at h1 h2 <;> refine ⟨?_, ?_⟩
+  · rw [ite_eq_left rfl, f32Word, f1]; rfl
+  · rw [ite_eq_left rfl, f32Word, f2]; rfl
+  · rw [ite_eq_right (ne h1 f1 (by decide))]; rfl
+  · rw [ite_eq_right (ne h2 f2 (by decide))]; rfl
+  · rw [ite_eq_left (by decide +kernel), f32Word, f1]; rfl
+  · rw [ite_eq_right (ne h2 f2 (by decide))]; rfl
 
 /-- A NaN or infinite operand leaves no tolerance. -/
 theorem FloatKernels.Meets.f32_fma_agree_of_not_finite {k k' : FloatKernels} {p p' : FloatProfile}
@@ -253,32 +388,21 @@ theorem FloatKernels.Meets.f32_fma_agree_of_not_finite {k k' : FloatKernels} {p 
       (Zig.Float.ofBits (b.setWidth 32) : Float .f32).toRat? = none ∨
       (Zig.Float.ofBits (c.setWidth 32) : Float .f32).toRat? = none) :
     k.f32_fma a b c = k'.f32_fma a b c := by
-  rw [h.fma, h'.fma, f32Fma, f32Fma, FmaRule.eval_of_not_finite _ hn, FmaRule.eval_of_not_finite _ hn]
+  have e (rule : FmaRule) : f32Fma rule a b c = f32Fma .fused a b c := FmaRule.eval_of_not_finite _ hn
+  rw [h.fma, h'.fma, f32FmaWord, f32FmaWord, ite_eq_left (e _), ite_eq_left (e _)]
 
-private theorem f32Word_inj {r r' : Float .f32} (h : f32Word r = f32Word r') :
-    r.toBits? = r'.toBits? := by
-  unfold f32Word at h
-  unfold Zig.Float.toBits? at h ⊢
-  by_cases hr : r.isNaN = true <;> by_cases hr' : r'.isNaN = true <;>
-    simp only [hr, hr', ite_true, ite_false, Bool.false_eq_true] at h ⊢
-  · cases congrArg ExceptT.run h
-  · cases congrArg ExceptT.run h
-  · have e : r.bits.setWidth 64 = r'.bits.setWidth 64 := Except.ok.inj (Option.some.inj h)
-    have e' := congrArg BitVec.toNat e
-    have l := r.bits.isLt
-    have l' := r'.bits.isLt
-    simp only [FloatFmt.width] at l l'
-    simp only [BitVec.toNat_setWidth] at e'
-    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at e'
-    rw [BitVec.eq_of_toNat_eq e']
-
-/-- **The tolerance is needed**: two targets compute one `f32_fma` exactly when they do `@mulAdd`
-the same way. -/
+/-- **Two targets have one `f32_fma` exactly when they do `@mulAdd` the same way**: the values and the
+operands without a value are the same. -/
 theorem FloatKernels.Meets.f32_fma_eq_iff {k k' : FloatKernels} {p p' : FloatProfile} (h : k.Meets p)
     (h' : k'.Meets p') : k.f32_fma = k'.f32_fma ↔ p.fma = p'.fma := by
-  refine ⟨fun e => FmaRule.eval_injective fun a b c => f32Word_inj ?_,
-    fun e => funext fun a => funext fun b => funext fun c => by rw [h.fma, h'.fma, e]⟩
-  rw [← h.fma, ← h'.fma, e]
+  refine ⟨fun e => ?_, fun e => funext fun a => funext fun b => funext fun c => by rw [h.fma, h'.fma, e]⟩
+  obtain ⟨h1, h2⟩ := h.f32_fma_witnesses
+  obtain ⟨h1', h2'⟩ := h'.f32_fma_witnesses
+  rw [e] at h1 h2
+  replace h1 := congrArg ExceptT.run (h1.symm.trans h1')
+  replace h2 := congrArg ExceptT.run (h2.symm.trans h2')
+  revert h1 h2
+  cases p.fma <;> cases p'.fma <;> intro h1 h2 <;> first | rfl | (cases h1; done) | (cases h2; done)
 
 /-- One call of `@sin` gives the word of the result of an implementation that the profile uses, whatever
 the oracle's words are. -/

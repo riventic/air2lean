@@ -31,14 +31,23 @@ namespaces=(
   "EnvIovA64v16 air-iov-a64/0.16.0 std_iov a64-iov16"
   "EnvIovA64v17 air-iov-a64/0.17.1 std_iov a64-iov17"
 )
-for row in "${namespaces[@]}"; do
+# The slot `fileClose` of `Io.Threaded` (std_thrfile.zig), with `std.Io` as translated code.
+threaded=(
+  "EnvThr16 air-thr/0.16.0 std_thrfile thr16"
+  "EnvThr17 air-thr/0.17.1 std_thrfile thr17"
+  "EnvThrA64v16 air-thr-a64/0.16.0 std_thrfile a64-thr16"
+  "EnvThrA64v17 air-thr-a64/0.17.1 std_thrfile a64-thr17"
+)
+for row in "${namespaces[@]}" "${threaded[@]}"; do
   read -r ns air src reg <<<"$row"
+  flags=(); [ "$src" != std_thrfile ] || flags=(--io-model translated)
   mkdir -p "$out/$ns"
-  "$translator" "$here/$air" -o "$out/$ns/template.json" --namespace "$ns" --model-registry-template
+  "$translator" "$here/$air" -o "$out/$ns/template.json" --namespace "$ns" \
+    ${flags[@]+"${flags[@]}"} --model-registry-template
   # Require each exported profile to establish ENV-03's no-libc condition.
   python3 -B "$here/fill_registry.py" "$out/$ns/template.json" "$out/$ns/registry.json"
   "$translator" "$here/$air" -o "$out/$ns/Gen.lean" --namespace "$ns" --prefix "$src." \
-    --model-registry "$out/$ns/registry.json"
+    ${flags[@]+"${flags[@]}"} --model-registry "$out/$ns/registry.json"
   if [ "$update" = --update ]; then
     cp "$out/$ns/registry.json" "$here/registry/$reg.json"
     cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
@@ -74,4 +83,4 @@ for v in 16 17; do
   if [ "$update" = --update ]; then cp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"; fi
   cmp "$out/$ns/Gen.lean" "$here/expected/$ns.lean"
 done
-echo "env-boundaries: ${#namespaces[@]} ENV-03 closures plus Io.Writer and Discarding.drain match expected/"
+echo "env-boundaries: $((${#namespaces[@]} + ${#threaded[@]})) ENV-03 closures plus Io.Writer and Discarding.drain match expected/"

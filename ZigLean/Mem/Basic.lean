@@ -28,7 +28,8 @@ namespace Zig
 abbrev BlockId := Nat
 
 /-- A pointer: a block and a byte offset into it. `block = none`: a pointer without a block;
-every access through it throws `.illegal`. -/
+every access through it throws `.illegal`. Its offset is its address, or negative for a pointer
+that has none (`undefPtr`). -/
 structure Ptr where
   block : Option BlockId
   off : Int
@@ -36,6 +37,26 @@ structure Ptr where
 
 /-- The pointer `n` bytes after `p` (`struct_field_ptr`). -/
 @[inline] def Ptr.add (p : Ptr) (n : Int) : Ptr := { p with off := p.off + n }
+
+/-- `p` is an `undefined` pointer (`undefPtr`): it has no block and no address, which a negative
+offset stands for. This predicate is the one place that reads the encoding. An `undefined` pointer is
+* **carried**: a copy, a cast and an offset of it (`ptrProject`) is the same `undefined` pointer, and
+  no step turns it into a pointer with an address or an address into it (`ptrProject_isUndef`);
+* **not observed**: an operation whose result depends on its address or on whether it is null
+  (`ptrAddr`, `optPtrIsSome`, a compare-exchange, a futex key) throws `.unspecified`, not
+  `.illegal`: the native program goes on with some value there (`Error.nativeStops`);
+* **not accessed**: a load or store through it is `.illegal`, as native code may touch any memory. -/
+def Ptr.isUndef (p : Ptr) : Bool := p.block.isNone && decide (p.off < 0)
+
+/-- A pointer into a block is not `undefined`. -/
+@[simp] theorem Ptr.isUndef_some (b : BlockId) (o : Int) : (⟨some b, o⟩ : Ptr).isUndef = false := rfl
+
+theorem Ptr.isUndef_of_block {p : Ptr} {b : BlockId} (h : p.block = some b) : p.isUndef = false := by
+  simp [Ptr.isUndef, h]
+
+/-- An address (`@ptrFromInt`, null) is not `undefined`. -/
+theorem Ptr.isUndef_of_off {p : Ptr} (h : 0 ≤ p.off) : p.isUndef = false := by
+  simp [Ptr.isUndef]; omega
 
 /-- The pointer to item `i` after `p`, for items of `size` bytes (`ptr_add`, `ptr_elem_ptr`). -/
 @[inline] def Ptr.elem (p : Ptr) (size : Nat) (i : BitVec 64) : Ptr := p.add (size * i.toNat)
@@ -236,6 +257,24 @@ structure ThreadRec where
   the end of a block knows which thread has the join edge (`Mem.freeRaces`). -/
   joiner : Option ThreadId := none
   deriving Repr, Inhabited
+
+/-- What an `Io.Group` records (`Mem.groups`): a task, or its awaiter. std keeps both in the group's
+status word (`num_running`, `have_awaiter`, `canceled`; `Group.Status`, `Io/Threaded.zig`). -/
+inductive GroupEntry where
+  /-- The group's task `tid`, until an await or a cancel takes it. -/
+  | task (tid : ThreadId)
+  /-- Thread `tid` awaits or cancels the group, from the take of its tasks until the call ends, also
+  when all of them have ended (`Thread.groupTake`, `Thread.groupDone`). -/
+  | awaiter (tid : ThreadId)
+  deriving DecidableEq, Repr, Inhabited
+
+def GroupEntry.isAwaiter : GroupEntry → Bool
+  | .awaiter _ => true
+  | .task _ => false
+
+def GroupEntry.task? : GroupEntry → Option ThreadId
+  | .task tid => some tid
+  | .awaiter _ => none
 
 /-- One recorded access, kept so a later overlapping access can check it for a race. -/
 structure FootprintEntry where
@@ -547,9 +586,10 @@ structure Mem where
   waiters : Array (ThreadId × FutexKey) := #[]
   /-- The threads that a futex wake woke: their wait goes on at their next turn. -/
   woken : Array ThreadId := #[]
-  /-- The tasks of each `Io.Group` (by its address) that no `await` has joined yet, in the order
-  of their spawn (`ZigLean/Mem/Thread.lean`). -/
-  groups : Array (Ptr × ThreadId) := #[]
+  /-- What each `Io.Group` records, by the group's address: its tasks that no `await` or `cancel` has
+  taken yet, in the order of their spawn, or the thread that awaits or cancels it
+  (`ZigLean/Mem/Thread.lean`). -/
+  groups : Array (Ptr × GroupEntry) := #[]
   /-- The thread-assignment budget of the `fallible` spawn policy (`ZigLean/Conc/Spawn.lean`):
   at most this many assigned child threads that no join has reclaimed. `none` (the default) sets
   no budget. The `available` policy ignores it. -/
@@ -600,7 +640,15 @@ structure Mem where
 /-- Thread `t` is a deferred task (`ThreadRec.gated`) that its group still records: no `await` or
 `cancel` of the group has taken it (`Thread.groupTake`), so it has not started. -/
 def Mem.isGated (m : Mem) (t : ThreadId) : Bool :=
-  (m.threads[t]?.map (·.gated)).getD false && m.groups.any (·.2 == t)
+  (m.threads[t]?.map (·.gated)).getD false && m.groups.any (·.2 == .task t)
+
+/-- A thread awaits or cancels the group at `g` right now (`GroupEntry.awaiter`). -/
+def Mem.groupAwaited (m : Mem) (g : Ptr) : Bool :=
+  m.groups.any fun e => e.1 == g && e.2.isAwaiter
+
+/-- The tasks that the group at `g` records, in the order of their spawn. -/
+def Mem.groupTasks (m : Mem) (g : Ptr) : Array ThreadId :=
+  m.groups.filterMap fun e => if e.1 == g then e.2.task? else none
 
 /-- The state of a function that uses memory. -/
 abbrev MemM (α : Type) := StateT Mem Result α
@@ -625,10 +673,14 @@ as `ret_addr`. -/
 def returnAddress : MemM (BitVec 64) := arbitraryWord
 
 /-- An `undefined` pointer operand (`--allocator-model translated`, e.g. the `ptr` of
-`std.heap.page_allocator`): a pointer without a block at an arbitrary address
-(`arbitraryWord`), so every access through it throws `.illegal`. -/
+`std.heap.page_allocator`): a pointer without a block at a negative offset, which has no address
+(`addrIn`). `Ptr.isUndef` says what an operation does with it. An arbitrary but fixed address (the
+oracle word alone) would claim too much: each use of an LLVM `undef` may see another value, so a
+native `ReleaseSafe` build finds bit 1 of `@intFromPtr(p)` both clear and set
+(`tests/roadmap/undef-operands`). The oracle word keeps two `undefined` pointers from being
+provably the same pointer. -/
 def undefPtr : MemM Ptr := do
-  pure ⟨none, (← arbitraryWord).toNat⟩
+  pure ⟨none, -1 - (← arbitraryWord).toNat⟩
 
 /-- `n` rounded up to a multiple of `a` (`a = 0`: `n`). -/
 def alignUp (n a : Nat) : Nat := if a = 0 then n else (n + a - 1) / a * a
@@ -1328,10 +1380,11 @@ class Enc (α : Type) where
   encode : α → Array Byte
   decode : Array Byte → Result α
 
-/-- The address of `p` over the blocks `blocks` (`ptrAddr`), if its block exists. -/
+/-- The address of `p` over the blocks `blocks` (`ptrAddr`), if it has one: its block exists, or
+it has no block and its offset, the address, is not negative (`undefPtr`). -/
 def addrIn (blocks : Array Block) (p : Ptr) : Option Int :=
   match p.block with
-  | none => some p.off
+  | none => if 0 ≤ p.off then some p.off else none
   | some b => (blocks[b]?).map fun blk => blk.addr + p.off
 
 /-- `bs` with every pointer byte replaced by the byte of its pointer's address
@@ -1507,10 +1560,11 @@ def readSlice (α : Type) [Enc α] (align : Nat) (s : Slice) : MemM (Array α) :
     (Enc.decode (bs.extract (i * Enc.size α) ((i + 1) * Enc.size α)) : Result α)
 
 /-- The address of `p`: the address of its block plus the offset. A pointer without a block has
-the address `p.off`. -/
+the address `p.off`; an `undefined` one has none (`Ptr.isUndef`): `.unspecified`, since native code
+that computes with the address and never branches on it goes on with some value. -/
 def ptrAddr (p : Ptr) : MemM Int := do
   match p.block with
-  | none => pure p.off
+  | none => if 0 ≤ p.off then pure p.off else throw .unspecified
   | some b =>
     match (← get).blocks[b]? with
     | some blk => pure (blk.addr + p.off)
@@ -1530,8 +1584,15 @@ pointer into the block, `Mem.keyAt_of_access`). -/
 def Block.key (blk : Block) (o : Nat) (shared : Bool) : FutexKey :=
   ⟨shared, futexAddr (blk.addr + (o : Int))⟩
 
-/-- `Mem.keyAt` in the state monad: `.illegal` if `p`'s block does not exist. -/
+/-- An operation that depends on the address of `p`: `.unspecified` for an `undefined` pointer
+(`Ptr.isUndef`), before a step that has no error of its own. -/
+def ptrObserve (p : Ptr) : Result Unit :=
+  if p.isUndef then throw .unspecified else pure ()
+
+/-- `Mem.keyAt` in the state monad: `.illegal` if `p`'s block does not exist, `.unspecified` for an
+`undefined` pointer. -/
 def futexKeyOf (p : Ptr) (shared : Bool) : MemM FutexKey := do
+  ptrObserve p
   let some k := (← get).keyAt p shared | throw .illegal
   pure k
 
@@ -1592,11 +1653,33 @@ def ptrEqAddr (p q : Ptr) : MemM Bool := do
   pure (decide ((← ptrAddr p) = (← ptrAddr q)))
 
 /-- `==` on optional pointers `?*T`: `null` is address 0, so two nulls are equal, null and a
-pointer are not, and two pointers compare by address (`ptrEqAddr`). -/
+pointer are not, and two pointers compare by address (`ptrEqAddr`). An `undefined` pointer may or may
+not be null: `.unspecified`. -/
 def optPtrEqAddr : Option Ptr → Option Ptr → MemM Bool
   | none, none => pure true
   | some p, some q => ptrEqAddr p q
-  | _, _ => pure false
+  | some p, none | none, some p => do ptrObserve p; pure false
+
+/-- `is_non_null` of an optional pointer `?*T`, whose null is address 0: an `undefined` pointer may
+or may not be null (`.unspecified`). An `?*allowzero T` has a flag byte instead, so its test does
+not depend on the address (`Option.isSome`). -/
+def optPtrIsSome : Option Ptr → Result Bool
+  | none => pure false
+  | some p => do ptrObserve p; pure true
+
+/-- `is_null` of an optional pointer `?*T` (`optPtrIsSome`). -/
+def optPtrIsNull (o : Option Ptr) : Result Bool := do pure (!(← optPtrIsSome o))
+
+/-- The null test of an optional pointer that is not `undefined` is the test of the option. -/
+theorem optPtrIsSome_of {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    optPtrIsSome o = pure o.isSome := by
+  cases o with
+  | none => rfl
+  | some p => simp only [Option.any_some] at hu; simp [optPtrIsSome, ptrObserve, hu]
+
+theorem optPtrIsNull_of {o : Option Ptr} (hu : o.any Ptr.isUndef = false) :
+    optPtrIsNull o = pure (!o.isSome) := by
+  simp [optPtrIsNull, optPtrIsSome_of hu]
 
 /-! ## Pointer formation -/
 
@@ -1620,10 +1703,13 @@ instruction for a constant offset 0. `@fieldParentPtr` (`ptrtoint`/`sub nuw`/`in
 illegal behaviour unless its operand is that field of a parent; the same rule rejects the
 out-of-allocation part of that, not a wrong field of an in-bounds parent. So the same pointer is always allowed, also without a block (address zero, a
 `@ptrFromInt` address); any other result throws `.illegal` unless both lie in `[0, size]` of
-`p`'s block (`docs/architecture-audit/memory-model.md`, MM-3). The address is not observed. -/
+`p`'s block (`docs/architecture-audit/memory-model.md`, MM-3). The address is not observed. An offset
+of an `undefined` pointer is the `undefined` pointer (`Ptr.isUndef`): native code goes on with some
+pointer, and no access through it is allowed. -/
 def ptrProject (p : Ptr) (project : Ptr → Ptr) : MemM Ptr := fun m =>
   let q := project p
   if q = p ∨ (q.block = p.block ∧ m.inBounds p ∧ m.inBounds q) then pure (q, m)
+  else if p.isUndef then pure (p, m)
   else throw .illegal
 
 /-! ## Globals -/

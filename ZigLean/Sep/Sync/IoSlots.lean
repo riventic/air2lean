@@ -11,12 +11,14 @@ pointer from its slot of the vtable and calls it (`Table.callOr`: the program's 
 slots' type, then the environment, premise EXT-05). `IoFutexSlots` is that shape for one `Io` value
 (`IoVtable`), and `IoFutexSlots.ops` the wait and wake of a program's `Io` values as the operations
 of a code structure (`IoFutexOps`). `IoCancelSlot` is the shape of the cancelable wait with no
-timeout; a program that does not call it needs no contract of it.
+timeout; a program that does not call it needs no contract of it. `IoTimedSlot` is the same slot with
+the timeout as an argument.
 
 The slots' contract is `IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`), with no change of its
 statement: `F.Slots S fw fk` says that a call of the function `fw` with the `Io`'s userdata is
 `F.wait`, and one of `fk` is `F.wake`; `F.CancelSlot S fc` that one of `fc` with `.none` for the
-timeout is `F.waitCancelable`. The contract says nothing of another timeout.
+timeout is `F.waitCancelable`; `F.TimedSlot W S fc` that one of `fc` with any timeout is the wait
+`W` of `F` (`IoFutexImpl.TimedWord`), which a program that passes a timeout asks for.
 
 The contract starts after the slot is read. The read itself needs the vtable: `S.Known fw fk` is the
 persistent knowledge (`vtR`) that the two slots hold `fw` and `fk`. A read of a `const` global
@@ -108,6 +110,14 @@ structure IoFutexSlots (Tgt : Type) extends IoVtable where
   value or the greatest number of waiters). -/
   call : Ptr → Option Ptr × Ptr × BitVec 32 → ConcM Tgt Unit
 
+/-- The slot `futexWait` of one `Io` value, called with a timeout of the type `T` (module doc). -/
+structure IoTimedSlot (Tgt T : Type) extends IoVtable where
+  /-- The offset of `futexWait` in `Io.VTable`. -/
+  offWait : Nat
+  /-- The program's call through a pointer of the slot's type (`userdata`, the word, the expected
+  value, the timeout). -/
+  call : Ptr → Option Ptr × Ptr × BitVec 32 × T → ConcM Tgt (Except ErrName Unit)
+
 /-- The slot `futexWait` of one `Io` value (module doc). -/
 structure IoCancelSlot (Tgt : Type) extends IoVtable where
   /-- The offset of `futexWait` in `Io.VTable`. -/
@@ -135,6 +145,10 @@ end IoFutexSlots
 /-- std's `Io.futexWait`, on the `u32` bits of the expected value. -/
 def IoCancelSlot.wait {Tgt : Type} (S : IoCancelSlot Tgt) (p : Ptr) (e : BitVec 32) :
     ConcM Tgt (Except ErrName Unit) := do S.call (← S.read S.offWait) (S.ud, p, e)
+
+/-- std's `Io.futexWaitTimeout`, on the `u32` bits of the expected value. -/
+def IoTimedSlot.wait {Tgt T : Type} (S : IoTimedSlot Tgt T) (to : T) (p : Ptr) (e : BitVec 32) :
+    ConcM Tgt (Except ErrName Unit) := do S.call (← S.read S.offWait) (S.ud, p, e, to)
 
 namespace IoFutexImpl
 
@@ -222,6 +236,36 @@ theorem cancelEnv_wait (hk : m.Knows (F.CancelEnv Sc io)) (p : Ptr) (e : BitVec 
   obtain ⟨r, ⟨fc, hF, h⟩, hr⟩ := hk
   rw [IoCancelSlot.wait, (Sc io).read_run ⟨r, h, hr⟩, hF]
 
+/-! ### The slot with a timeout -/
+
+variable {T : Type} {expires : T → Prop} (W : F.TimedWord T expires)
+
+/-- **The function `fc` in the `futexWait` slot of `S` meets the contract `W`** for every timeout
+(module doc). -/
+def TimedSlot (S : IoTimedSlot Tgt T) (fc : Ptr) : Prop :=
+  ∀ to p e, S.call fc (S.ud, p, e, to) = W.wait to ⟨⟩ p e
+
+/-- **The `futexWait` slot of `io` holds a function that meets the contract `W`**: the environment
+of the contract of a wait with a timeout over std's wrapper. -/
+def TimedEnv (St : ι → IoTimedSlot Tgt T) (io : ι) : FAssn :=
+  fun r => ∃ fc, TimedSlot W (St io) fc ∧ (St io).Slot (St io).offWait fc r
+
+theorem timedEnv_persistent (St : ι → IoTimedSlot Tgt T) (io : ι) :
+    Persistent (TimedEnv W St io) := fun r ⟨_, _, h⟩ => (St io).slot_persistent _ _ r h
+
+variable {W} {St : ι → IoTimedSlot Tgt T}
+
+/-- The slot's function, once known, is the environment. -/
+theorem TimedSlot.env {fc : Ptr} (hF : TimedSlot W (St io) fc)
+    (hk : m.Knows ((St io).Slot (St io).offWait fc)) : m.Knows (TimedEnv W St io) :=
+  hk.mono fun _ h => ⟨fc, hF, h⟩
+
+/-- In a memory that knows the environment, std's wrapper is the implementation's wait. -/
+theorem timedEnv_wait (hk : m.Knows (TimedEnv W St io)) (to : T) (p : Ptr) (e : BitVec 32)
+    (n : Nat) : (St io).wait to p e n m = W.wait to ⟨⟩ p e n m := by
+  obtain ⟨r, ⟨fc, hF, h⟩, hr⟩ := hk
+  rw [IoTimedSlot.wait, (St io).read_run ⟨r, h, hr⟩, hF]
+
 end Env
 
 end IoFutexImpl
@@ -241,7 +285,7 @@ theorem Enc.record_field {σ τ α : Type} {size align : Nat} {toFields : σ →
       (o, Enc.encode a) :: (ps.parts (toFields v)).drop (i + 1) := by
     rw [← he, List.getElem_cons_drop, List.take_append_drop]
   have h : LayoutOk size (partSizes (ps.parts (toFields v))) = true := by
-    rw [ps.partSizes_parts hl]; exact hok
+    rw [(hl.readsBack _).partSizes_parts]; exact hok
   rw [hL] at h
   rw [Enc.record_encode, hL, ← LawfulEnc.size_encode a, fields_extract h, LawfulEnc.decode_encode]
 

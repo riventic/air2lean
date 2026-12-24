@@ -89,6 +89,18 @@ theorem WP.callMC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) →
     P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n :=
   WP.liftM (x := x) herr h hnone
 
+/-- A `MemM` call with a known successful run that keeps the number of threads. -/
+theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
+    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
+    P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G m n := by
+  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
+  · rw [hx] at he; cases he
+  · rw [hx] at hr
+    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    exact ⟨hsz, h⟩
+
 /-- Forming a derived pointer in bounds (`ptrProject`, MM-3): no stop, no error, the memory
 does not change. -/
 theorem WP.callMC_ptrProject {p : Ptr} {f : Ptr → Ptr} {s : σ}
@@ -97,8 +109,7 @@ theorem WP.callMC_ptrProject {p : Ptr} {f : Ptr → Ptr} {s : σ}
     P.WP t ((Zig.callMC (ptrProject p f) : CM Tgt σ Ptr).run s) Q G m n := by
   refine WP.callMC (fun e he => ?_) (fun a m' hr => ?_) fun hn => ?_
   · rw [hin] at he; cases he
-  · obtain ⟨rfl, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
-    exact ⟨rfl, h⟩
+  · rw [hin] at hr; cases hr; exact ⟨rfl, h⟩
   · rw [hin] at hn; cases hn
 
 /-- A step tick (`Zig.tick`, at the start of each loop-body run and recursive entry): no stop,
@@ -112,19 +123,21 @@ theorem WP.callMC_tick {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem �
   · rw [tick_run] at hn; cases hn
 
 /-- Pointer formation in partial correctness (`P.strict = false`): an error satisfies every
-post, and a result is the projection with the memory unchanged. -/
+post, and a result is the projection with the memory unchanged (`p` is not `undefined`: an offset of
+the `undefined` pointer is that pointer). -/
 theorem WP.callMC_ptrProject_partial {p : Ptr} {f : Ptr → Ptr} {s : σ}
     {Q : Ptr × σ → (ThreadId → γ) → Mem → Nat → Prop} (hs : P.strict = false)
+    (hu : p.isUndef = false)
     (h : Q (f p, s) G m n) (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.callMC (ptrProject p f) : CM Tgt σ Ptr).run s) Q G m n := by
   refine WP.callMC (fun e he => ?_) fun a m' hr => ?_
-  · have he' : (if f p = p ∨ (f p).block = p.block ∧ m.inBounds p = true ∧ m.inBounds (f p) = true
-        then (pure (f p, m) : Result (Ptr × Mem)) else throw .illegal).run = some (.error e) := he
-    split at he'
-    · cases he'
-    · cases he'; exact ErrOk.illegal hs
-  obtain ⟨rfl, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
-  exact ⟨rfl, h⟩
+  · rcases ptrProject_cases p f m with ⟨q, _, hq⟩ | hq
+    · rw [hq] at he; cases he
+    · rw [hq] at he; cases he; exact ErrOk.illegal hs
+  obtain ⟨hq, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) hr
+  rcases hq with rfl | ⟨h1, _⟩
+  · exact ⟨rfl, h⟩
+  · rw [hu] at h1; cases h1
 
 /-- The owner check of a mutex unlock (`Zig.mutexOwnerCheck`, at the start of a translated
 unlock) that passes and changes nothing (`Lock.Inv.ownerCheck`). -/
@@ -211,6 +224,85 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
     P.WP t ((pickC count : CM Tgt σ Nat).run s) Q G m n :=
   WP.pickC_exists (fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
+
+/-- A stop where another thread can run first (`ConcM.yield`). -/
+theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
+  refine WP.sync (fun k hk => ?_) hcost
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.yield` for the lifted stop (`Zig.yieldC`). -/
+theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
+  exact WP.bind (WP.yield (fun k hk => let ⟨g, hi, hc⟩ := h k hk
+    ⟨g, hi, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+
+/-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
+theorem WP.callSharedC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n := by
+  show P.WP t ((ConcM.yield >>= fun _ => ConcM.liftMem x) >>= fun a => pure (a, s)) Q G m n
+  rw [bind_assoc]
+  exact WP.bind (WP.yield h hcost)
+
+/-- The requests of a canceled group (`groupRequestFrom`): a thread whose ghost value `g` and
+invariant survive one request to any of the tasks keeps them over all of them, in any order. -/
+theorem WP.groupRequestFrom {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {all : List ThreadId}
+    (hstep : ∀ G₁ m₁ u m₂, u ∈ all → P.inv (upd G₁ t g) m₁ → m₁.current = t →
+      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t g) m₂)
+    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
+    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    ∀ (k : Nat) (tids : List ThreadId) {G : ThreadId → γ} {m : Mem} {n : Nat},
+      k = tids.length → (∀ u ∈ tids, u ∈ all) → P.inv (upd G t g) m → m.current = t →
+      P.WP t ((Zig.groupRequestFrom k tids : CM Tgt σ Unit).run s) Q G m n
+  | 0, _, _, _, _, _, _, hi, hc => WP.pure' (h _ _ _ hi hc)
+  | k + 1, tids, G, m, n, hk, hall, hi, hc => by
+    simp only [Zig.groupRequestFrom, StateT.run_bind]
+    refine WP.bind (WP.pickC (fun d _ => ⟨g, hi, fun G₁ m₁ hg hi₁ c hcr => ?_⟩) hcost)
+    have hlt : c < tids.length := by
+      rcases hcr with hcr | ⟨h0, -⟩
+      · exact hcr
+      · exact absurd (h0 : tids.length = 0) (by omega)
+    have hu : tids[c]?.toArray = #[tids[c]] := by simp [List.getElem?_eq_getElem hlt]
+    have hi₁' : P.inv (upd G₁ t g) { m₁ with current := t } := by
+      rw [← hg, upd_same]; exact hcur _ _ hi₁
+    refine WP.bind (WP.callMC (fun e he => ?_) fun _ m₂ hr => ?_)
+    · simp [Thread.requestCancel, StateT.run_modify] at he
+    · rw [hu] at hr
+      have hi₂ := hstep _ _ _ _ (hall _ (List.getElem_mem hlt)) hi₁' rfl hr
+      have hc₂ : m₂.current = t := by
+        simp only [Thread.requestCancel, StateT.run_modify] at hr
+        cases hr; rfl
+      have ht₂ : m₂.threads = m₁.threads := by
+        simp only [Thread.requestCancel, StateT.run_modify] at hr
+        cases hr; rfl
+      refine ⟨by rw [ht₂], WP.groupRequestFrom hstep h hcur hcost k _ ?_ (fun u hu =>
+        hall u (List.mem_of_mem_eraseIdx hu)) hi₂ hc₂⟩
+      rw [List.length_eraseIdx_of_lt hlt]; omega
+
+/-- A cancelation request for each of the tasks `tids` (`groupRequestC`): the thread's ghost value
+and invariant survive one request to any of them (`hstep`) and its own turn (`hcur`). -/
+theorem WP.groupRequestC {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {tids : List ThreadId} (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hstep : ∀ G₁ m₁ u m₂, u ∈ tids → P.inv (upd G₁ t g) m₁ → m₁.current = t →
+      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t g) m₂)
+    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
+    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.groupRequestC tids : CM Tgt σ Unit).run s) Q G m n :=
+  WP.groupRequestFrom hstep h hcur hcost _ tids rfl (fun _ hu => hu) hi hc
 
 /-- A call to another concurrent function: its post, with the locals of the caller. -/
 theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -308,7 +400,7 @@ theorem claim_native {m : Mem} {tid : ThreadId} :
 /-- A handle is open for the thread that spawned it. -/
 theorem handleOpen_own {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false) (hn : rec.joiner = none := by exact rfl)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     Thread.handleOpen m tid = true := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
   simp [Thread.handleOpen, hr, hj, hn, hng, hs]
@@ -387,12 +479,13 @@ theorem WP.futexWaitC {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e
 /-- A futex wake (`futexWakeC`) at `p`'s private key, resolved in the memory of the wake
 (`Thread.futexWakePtr`): the thread stops with the ghost value `g`; `Q` holds after the wake. -/
 theorem WP.futexWakeC {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (hu : p.isUndef = false)
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
         some (.ok ((), m')) → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n := by
+  rw [Zig.futexWakeC, futexWakeAt, hu]
   show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) >>= fun a =>
     pure (a, s)) Q G m n
   refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
@@ -2972,72 +3065,6 @@ theorem fork_clocks_one {c : Array VClock} {b : VClock} (h : c.size = 1) (u : Na
     obtain ⟨x, hx⟩ := List.length_eq_one_iff.mp this
     exact ⟨x, Array.toList_inj.mp (by simp [hx])⟩
   rcases (by omega : u = 0 ∨ u = 1) with rfl | rfl <;> rfl
-
-/-- The thread outcome of `Io.Group.async(g, io, f, args)`: a spawn of `tgt`, which the group at
-`g` records, or, when the environment's assignment fails (a proof with `Proto.spawnFails`), the
-task in the caller (`fallback`). -/
-theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      (P.spawnFails = true →
-        P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
-      ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
-        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupAsyncC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨hfail, g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
-  dsimp only
-  refine WP.callMC (fun e he => (MemM.modify_err he).elim) fun a m'' hr => ?_
-  have := modify_ok hr
-  subst this
-  exact ⟨rfl, hk' child m' hf⟩
-
-/-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
-theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
-        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
-    (hsf : P.spawnFails = false := by rfl)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
-  WP.groupAsyncCFail (fun k hk => by
-    obtain ⟨gh, hi, hc⟩ := h k hk
-    exact ⟨gh, hi, fun G₁ m₁ hg hi₁ => ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
-    hcost
-
-/-- A deferred `Io.Group.async` task (`groupDeferC`): a gated spawn of `tgt`, which the group at
-`g` records; in strict mode the task's ghost value satisfies `joins` (it waits at its `gate`). -/
-theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
-      ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ ∀ child m',
-        (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
-        Q ((), s) (upd G₁ child g₀)
-          { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, child) } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupDeferC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨g₀, hg₀, hj₀, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
-  refine WP.callMC (fun e he => (MemM.modify_err he).elim) fun a m'' hr => ?_
-  have := modify_ok hr
-  subst this
-  exact ⟨rfl, hk' child m' hf⟩
 
 /-! ## Errors of atomic ops (audit soundness-2026-10-14 S4)
 

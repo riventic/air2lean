@@ -1,5 +1,6 @@
 import Std.Data.HashSet
 import Air2Lean.Check
+import Air2Lean.Air.FloatRoutes
 import Air2Lean.Program
 import Air2Lean.ProofApi
 import Air2Lean.Device
@@ -257,7 +258,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .io => "Zig.Io"
   | .ioGroup => "Zig.IoGroup"
   | .future r => s!"Zig.Future ({emitTy structNames types types[r]!})"
-  | .opaque name _ | .other name => name
+  | .opaque name | .other name => name
 
 /-- A finite declared name table, with checked capacity and uniqueness. These positions
 are not ABI error ordinals; storage retains the shared symbolic `errFrag` identity. -/
@@ -1533,37 +1534,32 @@ soft-float (`Zig.Float.softF80Chk`, and in `compiler-rt` mode `__divxf3`), and `
 the reference x86_64 rules. -/
 def FCtx.aarch64Floats (fc : FCtx) : Bool := fc.dialect.floatRules == .aarch64
 
-/-- `@mulAdd` on `fmt`-bit floats `a`, `b`, `c` (terms), as a `Result` term (`docs/floats.md`
-§Targets):
+/-- A route of a `@mulAdd` (`Dialect.mulAddRoutes?`) as a function term. -/
+def FCtx.mulAddRouteFn (fc : FCtx) : MulAddRoute → String
+  | .direct rt => s!"Zig.Float.fma{if rt then fc.fmaRtSuffix else ""}Chk"
+  | .viaF64 rt => s!"(Zig.Float.viaF64 Zig.Float.fma{if rt then fc.fmaRtSuffix else ""}Chk)"
+  | .viaF64MulAdd => "(Zig.Float.viaF64 Zig.Float.mulThenAdd)"
 
+/-- `@mulAdd` on `fmt`-bit floats `a`, `b`, `c` (terms), as a `Result` term (`docs/floats.md`
+§Targets, §Routes):
+
+* where the build has several routes (`Dialect.mulAddRoutes?`): `fmaRoutes`, a value only where
+  they agree;
 * aarch64 `f32`/`f64`, and `f16` on a CPU with `fullfp16`: the fused instruction
   (`fmaFused`/`fmaRtFused`, which delegate `f80`/`f128` to compiler_rt as on every target);
-* the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`): the other
-  targets, and an `f16` whose multiply-add is done in `f32` (`F16MulAdd.viaF32`);
-* an `f16` done in `f64` (`F16MulAdd.viaF64`, `viaF64MulAdd`; Zig 0.17.1): the `f64` op of the
-  target on the extended operands (exact), rounded to `f16`;
-* an `f16` done in `f32` or `f64` by function (`F16MulAdd.viaF32OrF64`): `fmaF16Either`.
+* the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`) elsewhere.
 
 Group C's guard (`…Chk`) applies in both modes; on aarch64 the `f80` operands are guarded by
 `softF80Chk` instead. -/
 def FCtx.mulAddExpr (fc : FCtx) (fmt : Nat) (a b c : String) : Rhs :=
-  let aarch64 := fc.aarch64Floats
-  let fused := Rhs.val s!"(Zig.Float.fma{fc.fmaRtSuffix}Fused {a} {b} {c})"
-  let reference := Rhs.act s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {a} {b} {c}"
-  let wide (x : String) := s!"(Zig.Float.conv .f64 {x})"
-  if fmt != 16 then (if aarch64 then fused else reference) else
-  match fc.dialect.f16MulAdd with
-  | .fused => fused
-  | .viaF32 => reference
-  | .viaF64 libcall =>
-    if aarch64 then
-      .val s!"(Zig.Float.conv .f16 (Zig.Float.fma{fc.fmaRtSuffix}Fused {wide a} {wide b} {wide c}))"
-    else
-      let rt := if libcall then fc.fmaRtSuffix else ""
-      .act s!"Zig.Float.conv .f16 <$> Zig.Float.fma{rt}Chk {wide a} {wide b} {wide c}"
-  | .viaF64MulAdd =>
-    .val s!"(Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul {wide a} {wide b}) {wide c}))"
-  | .viaF32OrF64 => .act s!"Zig.Float.fmaF16Either {a} {b} {c}"
+  match fc.dialect.mulAddRoutes? fmt with
+  | some (first, others) =>
+    let list := ", ".intercalate (others.map fc.mulAddRouteFn)
+    .act s!"Zig.Float.fmaRoutes {fc.mulAddRouteFn first} [{list}] {a} {b} {c}"
+  | none =>
+    if (if fmt == 16 then fc.dialect.f16MulAdd == .fused else fc.aarch64Floats) then
+      .val s!"(Zig.Float.fma{fc.fmaRtSuffix}Fused {a} {b} {c})"
+    else .act s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {a} {b} {c}"
 
 /-- Is `v` an `f80` or a vector of `f80`? -/
 def FCtx.isF80Val (fc : FCtx) (v : Val) : Bool :=
@@ -1583,6 +1579,13 @@ def FCtx.softF80Reads (fc : FCtx) (op : Op) : Array Val :=
     | .mulAdd a b c => #[a, b, c]
     | _ => #[]
   vals.filter fc.isF80Val
+
+/-- `op` on `v`, a float or a vector of them, has several native routes (`Dialect.severalRoutes`). -/
+def FCtx.severalRoutes (fc : FCtx) (op : HelperOp) (v : Val) : Bool :=
+  match fc.valTy v with
+  | .float n => fc.dialect.severalRoutes op n
+  | .vector _ c => match fc.tyOfId c with | .float n => fc.dialect.severalRoutes op n | _ => false
+  | _ => false
 
 /-- `divRtSuffix` for a division of `a`: aarch64 `f80` in `compiler-rt` mode is `__divxf3`
 (`Zig.Float.divXf3`, all versions). -/
@@ -1606,6 +1609,15 @@ def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
 
 /-- The lift of a call to a function that uses memory (`Zig.MemM`). -/
 def FCtx.callMName (fc : FCtx) : String := if fc.conc then "Zig.callMC" else "Zig.callM"
+
+/-- The lift of a memory operation on state that other threads change and no race check covers (an
+allocation, a mapping, their frees, a device event). In a concurrent function a stop comes first
+(`Zig.ConcM.shared`). -/
+def FCtx.sharedMName (fc : FCtx) : String := if fc.conc then "Zig.callSharedC" else "Zig.callM"
+
+/-- A device event (L13) as a statement: the device is shared with every thread (`sharedMName`). -/
+def FCtx.deviceStep (fc : FCtx) (term : String) : String :=
+  if fc.conc then s!"{fc.sharedMName} ({term})" else term
 
 /-- `v` is a packed struct or union that can hold undetermined bits (`packedHasMask`: a float or
 packed-union field, or a packed union). Its `==` (and a `switch` on it) compares bits, through
@@ -1631,8 +1643,8 @@ def voidValue : String := "()"
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
-single/many-item pointer operand under `--allocator-model translated`: an arbitrary pointer
-without a block (`Zig.undefPtr`). -/
+single/many-item pointer operand under `--allocator-model translated`: a pointer without an
+address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
 partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     (undefFill : Bool := false) : String :=
   let resolve (v : Val) := fc.resolveVal env v undefFill
@@ -1992,6 +2004,24 @@ def FCtx.callOf (fc : FCtx) (name term : String) (memCallee : Bool) : String :=
 /-- A `Zig.Result` term called from the body. -/
 def FCtx.liftR (fc : FCtx) (e : String) : String :=
   s!"{fc.callRName} ({e})"
+
+/-- The payload of the optional type of `v`, where `null` is address 0: a plain pointer or slice
+(`?*T`, `?[]T`). An optional C or `allowzero` pointer has a flag byte. -/
+def FCtx.addrOpt? (fc : FCtx) (payload : TyId) : Option Ty :=
+  match fc.tyOfId payload with
+  | t@(.ptr ..) => if nullablePtrTy fc.types fc.layouts payload then none else some t
+  | _ => none
+
+/-- `FCtx.addrOpt?` of the type of the operand `v`. -/
+def FCtx.addrOptOf? (fc : FCtx) (v : Val) : Option Ty :=
+  match fc.valTy v with
+  | .optional c => fc.addrOpt? c
+  | _ => none
+
+/-- The operand of `Zig.optPtrIsSome` for the optional `o` with the payload type `t`
+(`FCtx.addrOpt?`): the optional pointer, or the pointer half of an optional slice. -/
+def optAddrTerm (t : Ty) (o : String) : String :=
+  if t matches .ptr "slice" .. then s!"({o}.map (·.ptr))" else o
 
 /-- The value at a place, as a term inside a `do` block. -/
 def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
@@ -2384,10 +2414,13 @@ def FCtx.computeRawInsts (fc : FCtx) (canRet : Bool) : Array InstId :=
         !(placeOperands u.op).contains (.inst i.id) || fc.rawUseOk canRet i.id u)
     then some i.id else none
 
-/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`). -/
+/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
+An `undefined` argument that no callee reads (`Check.lean`'s `undefArgIssues`) is
+`Zig.undefArg`, of whatever type the callee's parameter has. -/
 def FCtx.callArg (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool) (a : Val) :
     String × Nat :=
-  if fc.mem && !memCallee && fc.isSlice a then
+  if a.hasUndefExcept (admitsUndefPtr fc.allocatorModel fc.types) then ("Zig.undefArg", 0)
+  else if fc.mem && !memCallee && fc.isSlice a then
     let item := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId a))
     (s!"(← {fc.callMName} ({fc.storageExpr (fc.itemTyId a) s!"{fc.widthFn "Zig.readSlice" "Zig.readSliceOf"} ({item}) {fc.itemAlign a} {fc.resolveVal env a}"}))",
       1 + fc.undefPtrBinds a)
@@ -2401,7 +2434,8 @@ def FCtx.callArgs (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool
 
 /-- A call of a trusted OS model (`checkOsCall`), lifted into the function's monad: a `MemM`
 model (`Zig.Os.<fn> <target> args…`, a packed `prot`/`flags` argument as its bits) through
-`callMName`, a scheduler op (`OsFn.sync`, a `ConcM` model) through `Zig.callC`. -/
+`sharedMName` for the page mappings and `callMName` for the rest, a scheduler op (`OsFn.sync`, a
+`ConcM` model) through `Zig.callC`. -/
 def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args : Array Val) : String :=
   let rv := fc.resolveVal env
   let arg (i : Nat) : String := rv (args[i]?.getD .void)
@@ -2411,6 +2445,7 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
     | "linux" => "Zig.Os.Target.linux"
     | os => placeholder s!"an OS model for target OS '{os}'"
   let mem (term : String) := s!"{fc.callMName} ({term})"
+  let shared (term : String) := s!"{fc.sharedMName} ({term})"
   -- An `enum(u32)` argument (`clockid_t`) as its bits.
   let enumBits (i : Nat) : String :=
     let a := args[i]?.getD .void
@@ -2422,9 +2457,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   match fn with
   | .mmap =>
     let prot := if fc.dialect.version.mmapProtIsU32 then arg 2 else bits 2
-    mem s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
-  | .munmap => mem s!"Zig.Os.munmap {target} {arg 0}"
-  | .mremap => mem s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
+    shared s!"Zig.Os.mmap {target} {arg 0} {arg 1} {prot} {bits 3} {arg 4} {arg 5}"
+  | .munmap => shared s!"Zig.Os.munmap {target} {arg 0}"
+  | .mremap => shared s!"Zig.Os.mremap {target} {arg 0} {arg 1} {arg 2} {bits 3} {arg 4}"
   | .schedYield => "Zig.callC Zig.Os.Linux.sched_yield"
   | .cSchedYield => "Zig.callC Zig.Os.Darwin.sched_yield"
   | .cErrno => mem "Zig.Os.Darwin.__error"
@@ -2555,6 +2590,10 @@ def FCtx.loadItem (fc : FCtx) (v i : Val) (p idx : String) : String :=
   else
   fc.storageExpr item s!"Zig.load ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId item)}) {fc.itemAlign v} \
     {itemPtr}"
+
+/-- The lift of `loadItem` of `v`: an item of a volatile pointer is a device event (`sharedMName`). -/
+def FCtx.itemMName (fc : FCtx) (v : Val) : String :=
+  if fc.isVolatileVal v then fc.sharedMName else fc.callMName
 
 /-! ## `alloc` → `<Fn>Locals` field prepass -/
 
@@ -3127,13 +3166,15 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
   else if let some fn := osFn? source fc.allocatorModel then
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
   else if let some fn := allocFn? source fc.allocatorModel then
-    call (EmittedCode.literal s!"{fc.callMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
+    call (EmittedCode.literal s!"{fc.sharedMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
   else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
+    -- A `←` in an argument (`Zig.undefPtr`, `Zig.readSlice`) needs a `do` inside the branch.
+    let branch (call : String) (nested : Nat) := if nested == 0 then call else s!"(do {call})"
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
       -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
       -- rejects any other target without AIR): its address is the program's, so the call throws
@@ -3146,12 +3187,12 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       let (argsStr, nested) := fc.callArgs env memCallee args
       let call := fc.callOf name s!"{lean} {argsStr}" memCallee
       { EmittedCode.withRefs
-          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {call} else " #[.function name] with
+          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
         weight := nested }
     let (last, nested) := match fc.openFnTys.idxOf? tn with
       | some i =>
         let (argsStr, nested) := fc.callArgs env true args
-        (s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))", nested)
+        (branch s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))" nested, nested)
       | none => ("throw .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
@@ -3213,7 +3254,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         if fc.isFloatTy child then
           let f := match op with
             | .add => "Zig.Float.add" | .sub => "Zig.Float.sub" | .mul => s!"Zig.Float.mul{fc.rtSuffix}"
-          Rhs.val s!"(Zig.Vec.map2 {f} {rv a} {rv b})"
+          if op == .mul && fc.severalRoutes .mul a then
+            Rhs.act s!"Zig.Vec.map2M Zig.Float.mulRoutes {rv a} {rv b}"
+          else .val s!"(Zig.Vec.map2 {f} {rv a} {rv b})"
         else
           let sgn := if fc.tySigned child then "true" else "false"
           match op, mode with
@@ -3227,7 +3270,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | _ =>
         if fc.isFloat a then
           let f := match op with | .add => "Zig.Float.add" | .sub => "Zig.Float.sub" | .mul => s!"Zig.Float.mul{fc.rtSuffix}"
-          .val s!"({f} {rv a} {rv b})"
+          if op == .mul && fc.severalRoutes .mul a then .act s!"Zig.Float.mulRoutes {rv a} {rv b}"
+          else .val s!"({f} {rv a} {rv b})"
         else
           let sgn := if fc.valSigned a then "true" else "false"
           match op, mode with
@@ -3243,28 +3287,32 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .div op a b =>
     let expr :=
       if fc.isFloat a then
+        -- The quotient (`q`) or its `round`ing `f`, on every route if the division has several.
+        let several := fc.severalRoutes .div a
+        let suffix := fc.floatDivSuffix a
+        let rounded (f round : String) : Rhs :=
+          if several then .act s!"Zig.Float.divRoutes Zig.Float.div{suffix} {round} {rv a} {rv b}"
+          else .val s!"(Zig.Float.{f}{suffix} {rv a} {rv b})"
+        let exact (f : String) : Rhs :=
+          if several then .act s!"Zig.Float.divExactRoutes Zig.Float.{f} Zig.Float.div{suffix} {rv a} {rv b}"
+          else .act s!"Zig.Float.{f} {rv a} {rv b} (Zig.Float.div{suffix} {rv a} {rv b})"
         match op with
         | .divTrunc =>
-          if fc.exactFloatDivs.contains inst.id then
-            -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
-            Rhs.act s!"Zig.Float.divExactTrunc {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
-          else
-            let f := s!"Zig.Float.divTrunc{fc.floatDivSuffix a}"
-            .val s!"({f} {rv a} {rv b})"
-        | .divFloor =>
-          let f := s!"Zig.Float.divFloor{fc.floatDivSuffix a}"
-          .val s!"({f} {rv a} {rv b})"
-        | .divCeil =>
-          let f := s!"Zig.Float.divCeil{fc.floatDivSuffix a}"
-          .val s!"({f} {rv a} {rv b})"
-        | .divExact =>
-          -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
-          .act s!"Zig.Float.divExactChk {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
-        | .rem => .act s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}"
+          -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
+          if fc.exactFloatDivs.contains inst.id then exact "divExactTrunc"
+          else rounded "divTrunc" "Zig.Float.trunc"
+        | .divFloor => rounded "divFloor" "Zig.Float.floor"
+        | .divCeil => rounded "divCeil" "Zig.Float.ceil"
+        -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
+        | .divExact => exact "divExactChk"
+        | .rem =>
+          .act (if fc.severalRoutes .rem a then s!"Zig.Float.remRoutes {rv a} {rv b}"
+            else s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}")
         | .mod =>
           -- `Check` rejects a backend without a modelled lowering (`Dialect.floatModLowering?`).
           let lowering := (fc.dialect.floatModLowering?.getD .select).fnName
-          .act s!"Zig.Float.{lowering}{fc.rtSuffix}Chk {rv a} {rv b}"
+          let suffix := if fc.severalRoutes .rem a then "Routes" else s!"{fc.rtSuffix}Chk"
+          .act s!"Zig.Float.{lowering}{suffix} {rv a} {rv b}"
       else
         let sgn := if fc.valSigned a then "true" else "false"
         let f := match op with
@@ -3276,7 +3324,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .divFloat a b =>
     -- `div_float` (plain `/` on floats): group A's guard, the same divide as `.divExact`.
     let f := s!"Zig.Float.div{fc.floatDivSuffix a}"
-    let (env, l) := bindVal fc env inst.id s!"({f} {rv a} {rv b})"; (env, some l)
+    let expr := if fc.severalRoutes .div a then Rhs.act s!"Zig.Float.divRoutes {f} id {rv a} {rv b}"
+      else .val s!"({f} {rv a} {rv b})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .minMax isMax a b =>
     let expr :=
       if fc.isFloat a then
@@ -3330,7 +3380,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       if fc.isFloatTy child then
         match op with
         | .add => Rhs.val s!"(Zig.Vec.reduce Zig.Float.add {rv a})"
-        | .mul => .val s!"(Zig.Vec.reduce Zig.Float.mul{fc.rtSuffix} {rv a})"
+        | .mul =>
+          if fc.severalRoutes .mul a then .act s!"Zig.Vec.reduceM Zig.Float.mulRoutes {rv a}"
+          else .val s!"(Zig.Vec.reduce Zig.Float.mul{fc.rtSuffix} {rv a})"
         | .min => .act s!"Zig.Vec.reduceM Zig.Float.minChk {rv a}"
         | .max => .act s!"Zig.Vec.reduceM Zig.Float.maxChk {rv a}"
         | .and | .or | .xor =>
@@ -3629,18 +3681,26 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Zig 0.17.1's f80 `@trunc` keeps a pseudo-denormal whose f128 extension is zero.
     let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
-    let f := match op with
-      | .floor => if legacyRt then "Zig.Float.floorRtLegacyChk" else "Zig.Float.floorChk"
-      | .ceil => if legacyRt then "Zig.Float.ceilRtLegacyChk" else "Zig.Float.ceilChk"
-      | .trunc => if trunc017 then "Zig.Float.truncRt017Chk" else "Zig.Float.truncChk"
-      | .round => "Zig.Float.roundChk"
-    let (env, l) := bindAct fc env inst.id s!"{f} {rv a}"; (env, some l)
+    -- The legacy routine, beside the IEEE function where the build may compute that one.
+    let legacy (op : HelperOp) (f : String) : String :=
+      if fc.severalRoutes op a then
+        s!"Zig.Float.agree (Zig.Float.{f}RtLegacyChk {rv a}) [Zig.Float.{f}Chk {rv a}]"
+      else if legacyRt then s!"Zig.Float.{f}RtLegacyChk {rv a}" else s!"Zig.Float.{f}Chk {rv a}"
+    let expr := match op with
+      | .floor => legacy .floor "floor"
+      | .ceil => legacy .ceil "ceil"
+      | .trunc => s!"Zig.Float.{if trunc017 then "truncRt017Chk" else "truncChk"} {rv a}"
+      | .round => s!"Zig.Float.roundChk {rv a}"
+    let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .sqrt a =>
     let f := if fc.zigBefore016 && fc.valTy a == .float 128 then "Zig.Float.sqrtF128ViaF64"
       else if fc.zigBefore016 && fc.aarch64Floats && fc.valTy a == .float 80 then
         "Zig.Float.sqrtF80ViaF64"
       else "Zig.Float.sqrt"
-    let (env, l) := bindVal fc env inst.id s!"({f} {rv a})"; (env, some l)
+    let expr := if fc.severalRoutes .sqrt a then
+        Rhs.act s!"Zig.Float.agree (pure ({f} {rv a})) [pure (Zig.Float.sqrt {rv a})]"
+      else .val s!"({f} {rv a})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .libm op a =>
     let opName := match op with
       | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
@@ -3654,7 +3714,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id (fc.mulAddExpr fmt (rv a) (rv b) (rv c)); (env, some l)
   | .floatConv a =>
     let fmt := fc.floatFmtTerm inst.ty
-    let (env, l) := bindAct fc env inst.id s!"Zig.Float.conv{fc.rtSuffix}Chk {fmt} {rv a}"
+    let f := if fc.tyOfId inst.ty == .float 16 && fc.severalRoutes .conv16 a then "convRoutes"
+      else s!"conv{fc.rtSuffix}Chk"
+    let (env, l) := bindAct fc env inst.id s!"Zig.Float.{f} {fmt} {rv a}"
     (env, some l)
   | .floatFromInt a =>
     let fmt := fc.floatFmtTerm inst.ty
@@ -3667,11 +3729,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id s!"Zig.Float.toInt {sgn} {n} {safeStr} {rv a}"
     (env, some l)
   | .isNull a =>
-    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else .val s!"(({rv a}).isNone)"
+    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
+      match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsNull {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isNone)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .isNonNull a =>
     let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (do pure (!(← Zig.ptrIsNull {rv a})))" (nested := 1)
-      else .val s!"(({rv a}).isSome)"
+      else match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isSome)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .optPayload a =>
     let expr := if fc.isPtr a then s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})" else s!"Zig.optPayload {rv a}"
@@ -3682,16 +3749,20 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
-    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
-        | .noreturn => loaded
+        | .ptr .. => match fc.addrOpt? c with
+          | some t => s!"(do {fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t s!"(← {fc.loadMem p (rv p)})"}"})"
+          | none => flagged c
+        | .noreturn => s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
     let expr := if isNull then s!"(!·) <$> {some'}" else some'
-    let (env, l) := bindAct fc env inst.id expr; (env, some l)
+    let nested := match fc.pointeeOf p with
+      | .optional c => if (fc.addrOpt? c).isSome then 1 else 0
+      | _ => 0
+    let (env, l) := bindAct fc env inst.id expr nested; (env, some l)
   | .optPayloadPtr set p =>
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>
@@ -3828,7 +3899,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         (env, some l)
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
       -- L13 device mode (the checker admits it only with `--device-contract`): an event.
-      let expr := s!"Zig.vload {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr}"
+      let expr := fc.deviceStep s!"Zig.vload {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr}"
       -- An unused read is still one event (`bindLet` names it `_iN`).
       let (env, l) := bindAct fc env inst.id expr; (env, some l)
     else if fc.isMemPtr ptr then
@@ -3857,7 +3928,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
             | none => s!"Zig.Bytes.set s.{field} {off} ({rv v} : {ty})"
       (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"modify (fun s => \{ s with {field} := {new} })"))
     else if fc.isMemPtr ptr && fc.isVolatileVal ptr then
-      (env, some <| .unit inst.id s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
+      (env, some <| .unit inst.id <| fc.deviceStep
+        s!"Zig.vstore {deviceDefName} {fc.pointeeBits ptr} {fc.ptrAlign ptr} {rv ptr} {rv v}")
     else if fc.isMemPtr ptr then
       -- A lane pointer into an element-stride vector stores at its lane's cell (`accessAt`).
       let (ty, (p, align)) := (fc.pointeeTy ptr, fc.accessAt ptr (rv ptr))
@@ -3965,7 +4037,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A pure function has the items (`Array`); a function that uses memory reads them, after
     -- its own bounds check (`FCtx.indexCheck?`: `.illegal` where no Sema check precedes it).
     let expr := if fc.mem then
-        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.callMName} ({·})")
+        (fc.guardIndex s i rv (.act (fc.loadItem s i s!"{rv s}.ptr" (rv i)))).wrap (s!"{fc.itemMName s} ({·})")
       else .act (fc.liftR s!"{fc.widthFn "Zig.index" "Zig.indexOf"} {rv s} {rv i}")
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .ptrAdd sub p n =>
@@ -3987,7 +4059,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id (fc.guardIndex p i rv expr (lift := true)); (env, some l)
   | .ptrElemVal p i =>
     let (env, l) := bindLet fc env inst.id
-      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.callMName} ({·})"))
+      ((fc.guardIndex p i rv (.act (fc.loadItem p i (rv p) (rv i)))).wrap (s!"{fc.itemMName p} ({·})"))
     (env, some l)
   | .arrayElemVal a i =>
     -- A vector's lanes are a `Vector` (`Zig.Vec.lanes`).
@@ -4173,7 +4245,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let ins := "[" ++ ", ".intercalate (inputs.toList.map fun i => s!"({rv i.ref.get!}).toNat") ++ "]"
       let expr := if outputs.isEmpty then s!"Zig.vasmEffect {deviceDefName} {source.quote} {ins}"
         else s!"Zig.vasm {deviceDefName} {source.quote} {ins} {fc.tyBits inst.ty}"
-      let (env, l) := bindAct fc env inst.id expr
+      let (env, l) := bindAct fc env inst.id (fc.deviceStep expr)
       (env, some l)
     else
     -- Same identity as `collectAsmOps` (`asmKey`, `asmOpName`): this must name the very `opaque`

@@ -192,7 +192,8 @@ it (`known_of_region`). `fsym` walks the generated code (`alloc_ct`); the caller
 
 `alloc` is a concurrent function. The vtable entry is its call in the caller's thread, each
 atomic op's oracle choice `0` (`Sched.soloRun`; `CTriple`, `ZigLean/Sep/Core/Conc.lean`).
-`alloc_threadFree` shows it stops only at the two oracle picks, so the one-thread scheduler run
+`alloc_threadFree` shows it stops only at the two oracle picks and before each mapping call
+(`Zig.callSharedC`), which one thread answers itself, so the one-thread scheduler run
 is the same reading (`alloc_run`, `Sched.run_eq_seqRun`). The scheduler's run itself is not an
 `FAllocSpec` entry: it runs as thread `0` from any memory and ends the thread
 (`Sched.State.leaks`), which fails in an `FSeq` memory with another current thread or an

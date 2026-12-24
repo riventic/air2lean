@@ -226,17 +226,16 @@ theorem _root_.Zig.RunFp.ptrProject {F : Array FootprintEntry} {m₀ : Mem} (p :
   simp only [StateT.run]
   have e : ∀ q, (m₀.withFp F).inBounds q = m₀.inBounds q := fun _ => rfl
   rw [e, e]
-  split <;> rfl
+  split
+  · rfl
+  · split <;> rfl
 
 /-- **Pointer formation** (`ptrProject`, MM-3) is local: it reads the blocks only and changes
 nothing, whatever the precondition owns (a pointer known only by its block's address). -/
 theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : ThreadLocal P (Zig.ptrProject p f) :=
   intro fun m _ _ _ _ _ _ => ⟨RunFp.ptrProject p f, fun _ m₀ e => by
-    simp only [Zig.ptrProject, StateT.run] at e
-    split at e
-    · obtain ⟨-, rfl⟩ := Prod.mk.inj (Result.pure_inj e)
-      exact ⟨FStepIn.refl _ _, fun _ _ _ h => h⟩
-    · exact (Proto.MemM.throw_ok (m := m.noFp) e).elim⟩
+    obtain ⟨-, rfl⟩ := ptrProject_ok (m := m.noFp) (p := p) (project := f) e
+    exact ⟨FStepIn.refl _ _, fun _ _ _ h => h⟩⟩
 
 /-- **A pure step, then a local step**: the lift keeps the memory (`bind_keep`). -/
 theorem liftR_bind {β : Type} {g : Result α} {f : α → MemM β} (hf : ∀ v, ThreadLocal P (f v)) :
@@ -274,6 +273,13 @@ struct's encoding is its bits', with no `LawfulEnc`): its bytes are the `n` the 
 theorem store_sized {T : Type} [Enc T] {a n : Nat} {p : Ptr} {w : T}
     (hsz : (Enc.encode w).size = n) (hown : OwnsPtr P p n) : ThreadLocal P (Zig.store a p w) :=
   store (hsz ▸ hown)
+
+/-- **An owned typed store** of a value that a dictionary reads back (`Enc.ReadsBack`; a result
+whose payload names errors has no `LawfulEnc`): its bytes are the type's. -/
+theorem store_readsBack {T : Type} [d : Enc T] {a : Nat} {p : Ptr} {w : T}
+    (h : Enc.ReadsBack d.encode d w) (hown : OwnsPtr P p (Enc.size T)) :
+    ThreadLocal P (Zig.store a p w) :=
+  store (by rw [h.size_encode]; exact hown)
 
 end ThreadLocal
 
@@ -336,7 +342,8 @@ theorem pts_in {T : Type} [Enc T] {v : T} (hq : q.block = p.block) (h0 : p.off �
 end OwnsPtr
 
 attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.store_lawful
-  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
+  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.store_readsBack
+  ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress ThreadLocal.libmCall
   ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw

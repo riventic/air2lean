@@ -76,7 +76,7 @@ theorem wrapper_frame_relation {Tgt γ α : Type} (P : Proto Tgt γ) (hpart : P.
       (fun a _ m' _ => ∃ r' hF, FOwned (upd own t r') rO m' ∧ Qa a r' ∧
         FStepIn hF m m' ∧ ∃ σ, AMap hF m m' σ) G m n := by
   exact WP.liftMem_fowned ht ho hc htl hp
-    (fun _ _ r' hF _ ho' hq _ _ _ _ _ _ hs => ⟨r', hF, ho', hq, hs, hs.atomics⟩)
+    (fun _ _ r' _ _ ho' hq _ _ _ _ _ _ hs => ⟨r', _, ho', hq, hs, hs.atomics⟩)
     (.inl hpart)
 
 /-- **Steps of a concurrent body** (`callMC`, `callRC`: one rule form, `ConcM.liftMem`): a field

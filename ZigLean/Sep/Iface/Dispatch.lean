@@ -802,7 +802,8 @@ theorem FnSpec.randomFill {C : Type} {fill : C × Slice → ConcM Tgt Unit} {ctx
 every type `T` of timestamps: the call returns some timestamp, keeps the implementation's own
 resources `R` (a counter, a cached time) and touches nothing else, so no other thread and no
 protocol of the client sees it. It says nothing of the value: two reads may differ in any way
-(premise ENV-02 is the order of monotone clocks, over `Zig.Env.Ops`; no rule here uses it). -/
+(premise ENV-02 is the order of monotone clocks, over `Zig.Env.Ops`; no rule here uses it), or, in
+`clockReadIn`, only the range of each clock. -/
 
 /-- The precondition of a clock read with the context `ctx` and the implementation's own resources
 `R`, at the call's arguments `a` (the context and the clock). -/
@@ -815,6 +816,19 @@ def clockReadPost {C K T : Type} (R : FAssn) (_ : C × K) (_ : T) : FAssn := R
 theorem FnSpec.clockRead {C K T : Type} {now : C × K → ConcM Tgt T} {ctx : C} {R : FAssn}
     (h : FnSpec (clockReadPre ctx R) (clockReadPost R) now) (k : K) :
     CTriple R (now (ctx, k)) (fun _ => R) :=
+  (h.call (ctx, k)).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
+
+/-- The postcondition of a clock read whose timestamps lie in `V`: `clockReadPost` with the range of
+each clock. A caller that computes with a timestamp (a deadline) needs a range, or its arithmetic
+could overflow; `V` is the caller's parameter, not a premise about clocks: nothing orders two reads.
+Every clock meets it with `V := fun _ _ => True`. -/
+def clockReadIn {C K T : Type} (V : K → T → Prop) (R : FAssn) (a : C × K) (v : T) : FAssn :=
+  ⟪V a.2 v⟫ ⋆ R
+
+/-- The clock step of the contract with a range (an `fsym` rule). -/
+theorem FnSpec.clockReadIn {C K T : Type} {now : C × K → ConcM Tgt T} {ctx : C} {R : FAssn}
+    {V : K → T → Prop} (h : FnSpec (clockReadPre ctx R) (clockReadIn V R) now) (k : K) :
+    CTriple R (now (ctx, k)) (fun v => ⟪V k v⟫ ⋆ R) :=
   (h.call (ctx, k)).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
 
 end Zig

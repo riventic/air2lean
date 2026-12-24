@@ -164,7 +164,7 @@ inductive maxPtrExit where
 def maxPtr (p0 : Option (Zig.Ptr)) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Zig.Ptr)) := do
   let e ← ((do
     match ← ((do
-      let i3 ← pure ((p0).isSome)
+      let i3 ← Zig.callR (Zig.optPtrIsSome p0)
       if i3 then (do
         let i5 ← Zig.optPayload p0
         pure (.br2 i5))
@@ -172,7 +172,7 @@ def maxPtr (p0 : Option (Zig.Ptr)) (p1 : Option (Zig.Ptr)) : Zig.MemM (Option (Z
         pure (.ret p1))) : Zig.MM maxPtrLocals maxPtrExit) with
     | .br2 v2 => (do
       match ← ((do
-        let i9 ← pure ((p1).isSome)
+        let i9 ← Zig.callR (Zig.optPtrIsSome p1)
         if i9 then (do
           let i11 ← Zig.optPayload p1
           pure (.br8 i11))

@@ -515,7 +515,7 @@ private def run (args : List String) : IO UInt32 := do
       let mut err : Option String := none
       for (path, contents) in jsonPaths.zip rewrittenTexts do
         if err.isNone then
-          -- Same stage order as `processRaw` (preflight, normalize, check), timed separately.
+          -- Same stage order as `processRaw` (normalize, check), timed separately.
           let (parsed, parseNs) ← timed fun _ => Raw.parseFile contents a.allocatorModel a.ioModel
           times := { times with parse := times.parse + parseNs }
           match parsed with
@@ -523,8 +523,6 @@ private def run (args : List String) : IO UInt32 := do
           | .ok raw =>
             profiles := profiles.push raw.profile
             let (normalized, normalizeNs) ← timed fun _ => (do
-              if a.registryTemplate || !models.isEmpty then
-                ModelRegistry.preflight raw.types raw.layouts
               if a.canonCertificate then
                 let (offset, before, after) ← normalizeDebugTrace raw
                 let before ← withErrorTable before errorTable

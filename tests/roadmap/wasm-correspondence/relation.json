@@ -268,7 +268,7 @@
     ["0x1a000001", "0x19fffffe", "0x00400001"]
    ],
    "random": 200,
-   "why": "@mulAdd rounds once on aarch64 (an instruction) and twice in compiler_rt's fmaf (baseline x86_64, wasm32): equal results or neighbours (FloatKernels.Meets.f32_fma_tolerated), the same function where the rule is the same (FloatKernels.Meets.f32_fma_eq_iff). `cases` are the triples that tell the rules apart (FmaRule.eval_witnesses). NaN sign and payload are not specified."
+   "why": "@mulAdd rounds once on aarch64 (an instruction) and twice in compiler_rt's fmaf (baseline x86_64, wasm32): equal results or neighbours (FmaRule.routes_tolerated, for every route of a build). A build that folds a call of fmaf rounds once, so there the translation has a value only where both agree (FloatKernels.Meets.f32_fma_value_iff), and then one value on every target (FloatKernels.Meets.f32_fma_agree). The recorded builds do not fold the kernel's call: 0 ulp between x86_64 and wasm32 is an observation of them. `cases` are the triples that tell the rules apart (FmaRule.eval_witnesses). NaN sign and payload are not specified."
   },
   "f64_sin": {
    "class": "tolerated",

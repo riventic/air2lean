@@ -1098,42 +1098,50 @@ theorem qd_push {M : Mem} {t u : ThreadId} :
   rw [show C.Ep.key { M with waiters := M.waiters.push (t, C.Ep.key M) } = C.Ep.key M from rfl]
   simp
 
-/-- **The waiter's sleep at the epoch** (`reg i jr false e`, the futex compare read its saved
-value `e`): it joins the queue. `hwk`: it had no pending wake (`Proto.futexWait_ok`: it sleeps
-only then, `FLock.wp_wordOsWaitTo`'s `hUs`); `hnq`: it was not queued; `haw`: it is inside its futex
-wait (`hUs`: lock place `away`); `hwin`: the window (the protocol's, module doc). -/
-theorem Inv.sleep {G : ThreadId → γ} {M : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
-    (hI : C.Inv L G M) (ht : C.ph (G t) = .reg i jr false e) (hv : (C.lastE M).Val e)
-    (hwk : M.woken.contains t = false) (hnq : C.qd M t = false) (haw : L.ph (G t) = .away)
-    (hwin : (C.Ep.hist M).size ≤ i + 4294967296) :
-    C.Inv L G { M with waiters := M.waiters.push (t, C.Ep.key M) } := by
+/-- **The waiter joins the futex queue at the epoch** (`reg i jr false e` with its saved value `e`
+the epoch's newest), as it goes to `g'` inside its futex wait (`haw`: lock place `away`): with the
+invariant at `g'` before it joins (`hI'`, `Inv.other`). Before, it has no claim: it was not queued
+(`hnq`), and a pending wake does not count for it (`hwk`: it has none, or it is not inside its futex
+wait yet, where a wake is left over from an earlier one); `hwin`: the window (module doc). -/
+theorem Inv.sleepTo {G : ThreadId → γ} {M : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32} {g' : γ}
+    (hI : C.Inv L G M) (hI' : C.Inv L (upd G t g') M) (ht : C.ph (G t) = .reg i jr false e)
+    (hg' : C.ph g' = .reg i jr false e) (hv : (C.lastE M).Val e)
+    (hwk : (L.ph (G t) == .away && M.woken.contains t) = false) (hnq : C.qd M t = false)
+    (haw : L.ph g' = .away) (hwin : (C.Ep.hist M).size ≤ i + 4294967296) :
+    C.Inv L (upd G t g') { M with waiters := M.waiters.push (t, C.Ep.key M) } := by
   have hfresh := hI.fresh_of_val ht hv hwin
   have hk : C.Ep.key { M with waiters := M.waiters.push (t, C.Ep.key M) } = C.Ep.key M := rfl
   have hkL : L.key { M with waiters := M.waiters.push (t, C.Ep.key M) } = L.key M := rfl
-  refine { hI with
+  have hph : ∀ u, C.ph (upd G t g' u) = C.ph (G u) := fun u => by
+    by_cases hu : u = t
+    · subst hu; rw [upd_self, hg', ht]
+    · rw [upd_ne _ _ hu]
+  refine { hI' with
     q := fun w hw hp => ?_, qw := fun w hw hp => ?_, cnt := ?_, qnd := ?_ }
   · rw [hk] at hp
     rcases Array.mem_push.mp hw with hw | rfl
-    · exact hI.q w hw hp
-    · exact ⟨i, jr, e, ht, haw⟩
+    · exact hI'.q w hw hp
+    · exact ⟨i, jr, e, by rw [upd_self]; exact hg', by rw [upd_self]; exact haw⟩
   · rw [hk, hkL]
     rcases Array.mem_push.mp hw with hw | rfl
-    · exact hI.qw w hw hp
+    · exact hI'.qw w hw hp
     · exact .inl rfl
   · obtain ⟨T, hT, hw, hs⟩ := hI.cnt
-    refine ⟨T, hT, hw, Nat.le_trans hs (claims_mono (fun u _ => ?_) rfl ?_)⟩
+    refine ⟨T, fun u hu => by rw [hph]; exact hT u hu,
+      hw.trans (tsum_congr fun u _ => by rw [hph]),
+      Nat.le_trans hs (claims_mono (fun u _ => ?_) (tsum_congr fun u _ => by rw [hph]) ?_)⟩
     · by_cases hu : u = t
       · subst hu
         have : C.cl L G M u = 0 := by
-          have hwk' : u ∉ M.woken := by simpa using hwk
-          unfold cl regCl; rw [ht]; simp [CPh.incN, hnq, hwk', hfresh]
+          unfold cl regCl; rw [ht]; simp only [hwk, hfresh]; simp [CPh.incN]
         omega
       · unfold cl regCl
-        rw [qd_push, show (t == u) = false from beq_false_of_ne (Ne.symm hu), Bool.or_false]
+        rw [qd_push, show (t == u) = false from beq_false_of_ne (Ne.symm hu), Bool.or_false,
+          upd_ne _ _ hu]
         exact Nat.le_refl _
     · unfold nq
       refine tsum_le fun u _ => ?_
-      rw [qd_push]
+      rw [qd_push, hph]
       cases (C.ph (G u)).isReg <;> cases C.qd M u <;> cases (t == u) <;> simp
   · rw [hk]
     have hnot : t ∉ (M.waiters.filter (·.2 == C.Ep.key M)).toList.map (·.1) := by
@@ -1156,6 +1164,19 @@ theorem Inv.sleep {G : ThreadId → γ} {M : Mem} {t : ThreadId} {i jr : Nat} {e
       obtain ⟨hw1, hw2⟩ := Array.mem_filter.mp (Array.mem_toList_iff.mp hw)
       exact hnot' (by rw [← hwa]; have : w.2 = C.Ep.key M := by simpa using hw2
                       rw [← this]; exact hw1)⟩
+
+/-- **The waiter's sleep at the epoch** (`reg i jr false e`, the futex compare read its saved
+value `e`): it joins the queue. `hwk`: it had no pending wake (`Proto.futexWait_ok`: it sleeps
+only then, `FLock.wp_wordOsWaitTo`'s `hUs`); `hnq`: it was not queued; `haw`: it is inside its futex
+wait (`hUs`: lock place `away`); `hwin`: the window (the protocol's, module doc). -/
+theorem Inv.sleep {G : ThreadId → γ} {M : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
+    (hI : C.Inv L G M) (ht : C.ph (G t) = .reg i jr false e) (hv : (C.lastE M).Val e)
+    (hwk : M.woken.contains t = false) (hnq : C.qd M t = false) (haw : L.ph (G t) = .away)
+    (hwin : (C.Ep.hist M).size ≤ i + 4294967296) :
+    C.Inv L G { M with waiters := M.waiters.push (t, C.Ep.key M) } := by
+  have := hI.sleepTo (g' := G t) (by rw [upd_same]; exact hI) ht ht hv
+    (by rw [hwk, Bool.and_false]) hnq haw hwin
+  rwa [upd_same] at this
 
 /-- A place that the count does not see (`out`, `en`, `ld`, `sl`). -/
 def quiet : CPh → Prop
@@ -1384,17 +1405,18 @@ theorem Inv.cnt_frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ
       · subst hu; rw [upd_self, hreg, hqd]; exact Nat.le_refl _
       · rw [hph u hu, hqd]; exact Nat.le_refl _
 
-/-- **A step without a write** (`frame`): both words' writes and the epoch's part of the futex
-queue stay (`hwq`), another thread's new queue entry is at the mutex (`hwt`), the threads and the
+/-- **A step without a write**: both words' writes stay, no thread joins the epoch's part of the
+futex queue (`hwq`), another thread's new queue entry is at the mutex (`hwt`), the threads and the
 clocks only grow, and `t` goes to `g'`. The premises on `g'` are the invariant's fields for `t` at
 its new place: a signaller's place stays (`hsig`); the acquired writes of a waiter's place (`hld`,
 `hreg`: it keeps its registration); queued at the epoch it is about to sleep (`hq`); its own queue
 entries as a waiter (`hqw`); in the critical code it holds the mutex, alone, with room (`hcr`); it exists (`htn`); and
 the count (`hcnt`, from `Inv.cnt_frame` or a step's own count lemma). -/
-theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
+theorem Inv.frameSub {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
     (hS : C.S.hist m' = C.S.hist m) (hE : C.Ep.hist m' = C.Ep.hist m)
     (hk : C.Ep.key m' = C.Ep.key m) (hkL : L.key m' = L.key m)
-    (hwq : m'.waiters.filter (·.2 == C.Ep.key m) = m.waiters.filter (·.2 == C.Ep.key m))
+    (hwq : (m'.waiters.filter (·.2 == C.Ep.key m)).toList.Sublist
+      (m.waiters.filter (·.2 == C.Ep.key m)).toList)
     (hwt : ∀ w ∈ m'.waiters, w.1 ≠ t → w.2 ≠ L.key m → w ∈ m.waiters)
     (hth : m.threads.size ≤ m'.threads.size)
     (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
@@ -1406,7 +1428,7 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
       (C.Ep.hist m)[i]!.Val e ∧ VClock.le (C.Ep.hist m)[i]!.relClock (m'.clocks[t]!) = true ∧
       jr < (C.S.hist m).size ∧ VClock.le (C.S.hist m)[jr]!.clock (m'.clocks[t]!) = true ∧
       ∃ i₀ sn₀ e₀, C.ph (G t) = .reg i₀ jr sn₀ e₀)
-    (hq : C.qd m t = true → ∃ i jr e, C.ph g' = .reg i jr false e ∧ L.ph g' = .away)
+    (hq : C.qd m' t = true → ∃ i jr e, C.ph g' = .reg i jr false e ∧ L.ph g' = .away)
     (hqw : (C.ph g').waits → ∀ w ∈ m'.waiters, w.1 = t → w.2 = C.Ep.key m ∨ w.2 = L.key m)
     (hcr : (C.ph g').crit → L.ph g' = .holds ∧ wOf (C.lastS m) < 65535 ∧
       ∀ u, u ≠ t → (C.ph (G u)).crit = false)
@@ -1426,12 +1448,14 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     · exact hph v hvt
   have hmem : ∀ w ∈ m'.waiters, w.2 = C.Ep.key m → w ∈ m.waiters := fun w hw hp => by
     have : w ∈ m'.waiters.filter (·.2 == C.Ep.key m) := Array.mem_filter.mpr ⟨hw, by simp [hp]⟩
-    rw [hwq] at this; exact (Array.mem_filter.mp this).1
+    exact (Array.mem_filter.mp
+      (Array.mem_toList_iff.mp (hwq.subset (Array.mem_toList_iff.mpr this)))).1
   refine ⟨by rw [hS]; exact hI.spos, by rw [hS]; exact hI.sv, by rw [hS]; exact hI.steps,
     by rw [hE]; exact hI.e32, by rw [hE]; exact hI.ep, fun q h0 hq' hlt => ?_,
     fun v q n sh h => ?_, fun u i e h => ?_, fun u i jr sn e h => ?_, fun w hw hp => ?_,
     fun w hw hp => ?_, hcnt, fun u h => ?_, fun u h => ?_, fun u v hu hv => ?_,
-    fun u h => ?_, fun u h => ?_, fun u h => ?_, by rw [hk, hwq]; exact hI.qnd,
+    fun u h => ?_, fun u h => ?_, fun u h => ?_,
+    by rw [hk]; exact List.Nodup.sublist (hwq.map _) hI.qnd,
     fun u sh h => ?_, fun u sh c h => ?_,
     hI.regw_step (.inl hS) (fun i jr sn e h => .inl (hreg i jr sn e h).2.2.2.2.2) hcnt⟩
   · rw [hS] at hq' hlt ⊢; rw [hE]
@@ -1459,7 +1483,7 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     have hw' := hmem w hw hp
     by_cases hwt' : w.1 = t
     · rw [hwt', upd_self]
-      exact hq (by unfold qd; exact Array.any_eq_true'.mpr ⟨w, hw', by simp [hwt', hp]⟩)
+      exact hq (by unfold qd; exact Array.any_eq_true'.mpr ⟨w, hw, by simp [hwt', hp, hk]⟩)
     · rw [upd_ne _ _ hwt']; exact hI.q w hw' hp
   · rw [hk, hkL]
     by_cases hwt' : w.1 = t
@@ -1499,6 +1523,33 @@ theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (h
     · rw [hph u hut] at h; rw [upd_ne _ _ hut]; exact hI.sx u h
   · rw [hsg' u (CPh.snap_sig h)] at h; exact (hI.snap u sh h).extend (.of_eq hS)
   · rw [hsg' u (by rw [h]; rfl)] at h; exact VClock.le_trans (hI.snapC u sh c h) (hclk u)
+
+/-- **A step without a write that keeps the epoch's part of the futex queue** (`Inv.frameSub`). -/
+theorem Inv.frame {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {g' : γ} (hI : C.Inv L G m)
+    (hS : C.S.hist m' = C.S.hist m) (hE : C.Ep.hist m' = C.Ep.hist m)
+    (hk : C.Ep.key m' = C.Ep.key m) (hkL : L.key m' = L.key m)
+    (hwq : m'.waiters.filter (·.2 == C.Ep.key m) = m.waiters.filter (·.2 == C.Ep.key m))
+    (hwt : ∀ w ∈ m'.waiters, w.1 ≠ t → w.2 ≠ L.key m → w ∈ m.waiters)
+    (hth : m.threads.size ≤ m'.threads.size)
+    (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
+    (hsig : (C.ph g').sig ∨ (C.ph (G t)).sig →
+      C.ph g' = C.ph (G t) ∧ L.ph g' = L.ph (G t) ∧ (C.sx (G t) → C.sx g'))
+    (hld : ∀ i e, C.ph g' = .ld i e → i < (C.Ep.hist m).size ∧ (C.Ep.hist m)[i]!.Val e ∧
+      VClock.le (C.Ep.hist m)[i]!.relClock (m'.clocks[t]!) = true)
+    (hreg : ∀ i jr sn e, C.ph g' = .reg i jr sn e → i < (C.Ep.hist m).size ∧
+      (C.Ep.hist m)[i]!.Val e ∧ VClock.le (C.Ep.hist m)[i]!.relClock (m'.clocks[t]!) = true ∧
+      jr < (C.S.hist m).size ∧ VClock.le (C.S.hist m)[jr]!.clock (m'.clocks[t]!) = true ∧
+      ∃ i₀ sn₀ e₀, C.ph (G t) = .reg i₀ jr sn₀ e₀)
+    (hq : C.qd m t = true → ∃ i jr e, C.ph g' = .reg i jr false e ∧ L.ph g' = .away)
+    (hqw : (C.ph g').waits → ∀ w ∈ m'.waiters, w.1 = t → w.2 = C.Ep.key m ∨ w.2 = L.key m)
+    (hcr : (C.ph g').crit → L.ph g' = .holds ∧ wOf (C.lastS m) < 65535 ∧
+      ∀ u, u ≠ t → (C.ph (G u)).crit = false)
+    (htn : C.ph g' ≠ .out → t < m'.threads.size)
+    (hcnt : ∃ T, (∀ u, T ≤ u → C.ph (upd G t g' u) = .out) ∧
+      wOf (C.lastS m') = C.nreg (upd G t g') T ∧ sOf (C.lastS m') ≤ C.claims L (upd G t g') m' T) :
+    C.Inv L (upd G t g') m' :=
+  hI.frameSub hS hE hk hkL (by rw [hwq]; exact List.Sublist.refl _) hwt hth hclk hsig hld hreg
+    (fun h => hq (by rwa [qd_filter hk hwq] at h)) hqw hcr htn hcnt
 
 /-- **A registered waiter's step without a write** (`reg i jr sn e` to `reg i jr sn' e`): the
 writes, the futex queue and the threads stay, `t` is not queued at the epoch, the clocks only
@@ -1558,6 +1609,96 @@ theorem Inv.ret {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {
     C.Inv L (upd G t g') m' :=
   hI.resn ht hg' hS hE hwt hth hk hkL hnq hclk
     (hI.cnt_ret ht hg' hS hE (fun u => by unfold qd; rw [hwt, hk]) hwk)
+
+/-- **The count when the waiter leaves its futex wait by itself** (a timeout): its claim becomes `1`.
+If it was queued it had none, and one waiter less can take a wake that is owed; if it was woken it had
+the claim of that wake, which it takes with it. So no other waiter loses a wake. -/
+theorem Inv.cnt_expire {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
+    {g' : γ} (hI : C.Inv L G m) (ht : C.ph (G t) = .reg i jr false e)
+    (hg' : C.ph g' = .reg i jr true e) (hS : C.S.hist m' = C.S.hist m)
+    (hE : C.Ep.hist m' = C.Ep.hist m) (hqd : ∀ u, u ≠ t → C.qd m' u = C.qd m u)
+    (hwk : ∀ u, u ≠ t → m'.woken.contains u = m.woken.contains u) :
+    ∃ T, (∀ u, T ≤ u → C.ph (upd G t g' u) = .out) ∧
+      wOf (C.lastS m') = C.nreg (upd G t g') T ∧ sOf (C.lastS m') ≤ C.claims L (upd G t g') m' T := by
+  have hph : ∀ u, u ≠ t → C.ph (upd G t g' u) = C.ph (G u) := fun u hu => by rw [upd_ne _ _ hu]
+  have hlast : C.lastS m' = C.lastS m := by unfold FCond.lastS; rw [hS]
+  obtain ⟨T₀, hT₀, hw₀, hs₀⟩ := hI.cnt
+  obtain ⟨T, hT⟩ : ∃ T, T = Max.max T₀ (t + 1) := ⟨_, rfl⟩
+  have hTT : T₀ ≤ T := hT ▸ Nat.le_max_left _ _
+  have htT : t < T := hT ▸ Nat.le_max_right T₀ (t + 1)
+  refine ⟨T, fun u hu => ?_, ?_, ?_⟩
+  · have e' : u ≠ t := fun h => by subst h; exact absurd htT (Nat.not_lt.mpr hu)
+    rw [hph u e']; exact hT₀ u (Nat.le_trans hTT hu)
+  · rw [hlast, hw₀, ← nreg_ext hT₀ hTT]
+    refine tsum_congr fun u _ => ?_
+    by_cases hu : u = t
+    · subst hu; rw [upd_self, hg', ht]; rfl
+    · rw [hph u hu]
+  · rw [hlast]
+    have hs := hs₀
+    rw [← claims_ext hT₀ hTT] at hs
+    refine Nat.le_trans hs ?_
+    unfold claims nq
+    have hcl := tsum_upd (g := C.cl L G m) (g' := C.cl L (upd G t g') m') htT fun u hu => by
+      unfold cl
+      rw [upd_ne _ _ hu]
+      unfold regCl
+      rw [hqd u hu, hwk u hu, hE]
+    have hnq := tsum_upd (g := fun u => if (C.ph (G u)).isReg && C.qd m u then 1 else 0)
+      (g' := fun u => if (C.ph (upd G t g' u)).isReg && C.qd m' u then 1 else 0) htT fun u hu => by
+        simp only [hph u hu, hqd u hu]
+    have hwkN : tsum T (fun u => (C.ph (upd G t g' u)).wkN) = tsum T fun u => (C.ph (G u)).wkN :=
+      tsum_congr fun u _ => by
+        by_cases hu : u = t
+        · subst hu; rw [upd_self, hg', ht]; rfl
+        · rw [hph u hu]
+    have hone : C.cl L (upd G t g') m' t = 1 := by
+      unfold cl; rw [upd_self, hg']; simp [regCl, CPh.incN]
+    have hold : C.cl L G m t + (if (C.ph (G t)).isReg && C.qd m t then 1 else 0) ≤ 1 := by
+      unfold cl; rw [ht]
+      cases hq : C.qd m t <;> simp only [regCl, CPh.incN, CPh.isReg, hq] <;> simp <;> split <;> omega
+    rw [hwkN]
+    omega
+
+/-- **The waiter leaves its futex wait by itself** (a timeout; `reg i jr false e` to
+`reg i jr true e`): it goes off the futex queue if it is still there, and takes its pending wake if
+it has one. The other waiters' queue entries and wakes stay, as do the writes. -/
+theorem Inv.expire {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {i jr : Nat} {e : BitVec 32}
+    {g' : γ} (hI : C.Inv L G m) (ht : C.ph (G t) = .reg i jr false e)
+    (hg' : C.ph g' = .reg i jr true e) (hS : C.S.hist m' = C.S.hist m)
+    (hE : C.Ep.hist m' = C.Ep.hist m) (hwt : m'.waiters = m.waiters.filter (·.1 != t))
+    (hth : m'.threads = m.threads)
+    (hk : C.Ep.key m' = C.Ep.key m) (hkL : L.key m' = L.key m)
+    (hwk : ∀ u, u ≠ t → m'.woken.contains u = m.woken.contains u)
+    (hclk : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) :
+    C.Inv L (upd G t g') m' := by
+  have hmem : ∀ w, w ∈ m'.waiters ↔ w ∈ m.waiters ∧ w.1 ≠ t := fun w => by
+    rw [hwt, Array.mem_filter]; simp
+  have hqd : ∀ u, u ≠ t → C.qd m' u = C.qd m u := fun u hu => by
+    unfold qd
+    rw [hk, Bool.eq_iff_iff, Array.any_eq_true', Array.any_eq_true']
+    constructor
+    · rintro ⟨w, hw, h⟩; exact ⟨w, ((hmem w).mp hw).1, h⟩
+    · rintro ⟨w, hw, h⟩
+      refine ⟨w, (hmem w).mpr ⟨hw, fun e => hu ?_⟩, h⟩
+      rw [Bool.and_eq_true, beq_iff_eq] at h
+      exact h.1.symm.trans e
+  refine hI.frameSub hS hE hk hkL ?_ (fun w hw _ _ => ((hmem w).mp hw).1)
+    (Nat.le_of_eq (by rw [hth])) hclk (fun h => by rw [hg', ht] at h; rcases h with h | h <;> cases h)
+    (fun _ _ h => by rw [hg'] at h; cases h)
+    (fun _ _ _ _ h => ?_) (fun h => ?_) (fun _ w hw hwt' => absurd hwt' ((hmem w).mp hw).2)
+    (fun h => by rw [hg'] at h; cases h)
+    (fun _ => Nat.lt_of_lt_of_le (hI.ex t (by rw [ht]; exact nofun)) (Nat.le_of_eq (by rw [hth])))
+    (hI.cnt_expire ht hg' hS hE hqd hwk)
+  · rw [hwt, Array.toList_filter, Array.toList_filter, Array.toList_filter]
+    exact List.Sublist.filter _ List.filter_sublist
+  · rw [hg'] at h; cases h
+    obtain ⟨h1, h2, h3, h4, h5⟩ := hI.reg t i jr false e ht
+    exact ⟨h1, h2, VClock.le_trans h3 (hclk t), h4, VClock.le_trans h5 (hclk t), i, false, e, ht⟩
+  · unfold qd at h
+    obtain ⟨w, hw, h'⟩ := Array.any_eq_true'.mp h
+    rw [Bool.and_eq_true, beq_iff_eq] at h'
+    exact absurd h'.1 ((hmem w).mp hw).2
 
 /-- **The waiter's loop-back** (`reg i jr true e` to `reg i jr false e`): it read state write `k`
 (at least every write that happened before it, `hfl`) with `signals = 0`; no write, the futex

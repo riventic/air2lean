@@ -22,7 +22,7 @@ every layout (`Layout`) and every implementation of the sync objects (`MutexImpl
 - **The sync objects** (each rule takes that the protocol gives the object's environment, `gives`):
   `main`'s and the producer's `lock` and `unlock`, `main`'s condition wait (`wp_cwait`, with the
   contract's client premises from `Proofs/Shared/Handoff/Steps.lean`; `wp_cwaitCancel`, the
-  cancelable one), the producer's `signal` and
+  cancelable one; `wp_cwaitTimeout`, the one with a timeout), the producer's `signal` and
   `set`, `main`'s event wait.
 - **`v` and `ready`**: the producer's stores and `main`'s loads, on the mutex's resource: the
   library's `FLock.Fits.wp_hold`, which the walks apply, with `U_holdStep` and `U_storeHeld`.
@@ -116,29 +116,34 @@ theorem sep_box {I W B V Rd P b pl : FAssn} {r : Res}
     ac_rfl
   rw [e] at h; exact h
 
+section Start
+
+variable {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
+  (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+  (hs : bs.size = Lo.size)
+  (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
+  (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
+  (hC : bs.extract Lo.so (Lo.so + 8) = Enc.encode (0 : BitVec 64))
+  (hV' : bs.extract (Lo.so + 8) (Lo.so + 12) = Enc.encode (0 : BitVec 32))
+  (hV : bs.extract Lo.xo (Lo.xo + 4) = Enc.encode (0 : BitVec 32))
+  (hR : bs.extract Lo.ro (Lo.ro + 1) = Lo.eb.enc.encode false)
+  (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
+  (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
+  (hat : m.atomics = #[]) (hq : m.waiters = #[])
+
+include hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq
+
 /-- **Before the spawn**: `main` owns the `Box` after its stores (the bytes `bs`, whose mutex,
-three words, `v` and `ready` are 0 and `false`), with its extent, and the plain mode. The
-protocol's invariant holds with `main`'s part the padding and the plain mode (`Res.Plain`: its
-sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
-theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Backdrop Lo.env rG)
-    (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
-    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r)
-    (hs : bs.size = Lo.size)
-    (hc : Lo.io = Lo.mo ∧ Lo.mo + 4 = Lo.so ∧ Lo.so + 12 = Lo.xo ∧ Lo.xo + 4 = Lo.ro)
-    (hW : bs.extract Lo.mo (Lo.mo + 4) = Enc.encode (0 : BitVec 32))
-    (hC : bs.extract Lo.so (Lo.so + 8) = Enc.encode (0 : BitVec 64))
-    (hV' : bs.extract (Lo.so + 8) (Lo.so + 12) = Enc.encode (0 : BitVec 32))
-    (hV : bs.extract Lo.xo (Lo.xo + 4) = Enc.encode (0 : BitVec 32))
-    (hR : bs.extract Lo.ro (Lo.ro + 1) = Lo.eb.enc.encode false)
-    (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
-    (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
-    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+three words, `v` and `ready` are 0 and `false`), with its extent, and `Q`. The
+protocol's invariant holds with `main`'s part the padding and `Q`. -/
+theorem inv_of_box_part {Q : FAssn}
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ Q) r) :
+    ∃ rM, ((fun _ => True) ⋆ Q) rM ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have hok := Lo.ok
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨_, rW, hdRW, rfl, ⟨rV, rRd, hdVR, rfl, hV₁, hR₁⟩,
     hW₁⟩⟩, ⟨rB, rIO, hdB, rfl, hB₁, hIO⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs hc h) h) hF)
-  refine ⟨rM, Res.plain_of_sep hpM, ?_⟩
+  refine ⟨rM, sep_mono_left (fun _ _ => trivial) hpM, ?_⟩
   rw [hW] at hW₁; rw [hV] at hV₁; rw [hR] at hR₁
   have hsz : (bs.extract Lo.so (Lo.so + 12)).size = 12 := by simp; omega
   have hx : ∀ k, k ≤ 8 → (bs.extract Lo.so (Lo.so + 12)).extract k (k + 4) =
@@ -153,6 +158,18 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Back
     ⟨A, _, hA, hio, fun h => by rw [hIo (hio.symm.trans h)]; exact LawfulEnc.decode_encode _, hIO⟩
     hW₁ hB₁ hV₁ hR₁ hsz (by rw [hc 0 (by omega)]; decide +kernel)
     (by rw [hc 4 (by omega)]; decide +kernel) (by rw [hx 8 (by omega)]; exact hV') hA hth hat hq
+
+/-- **Before the spawn**: `main` owns the `Box` after its stores (the bytes `bs`, whose mutex,
+three words, `v` and `ready` are 0 and `false`), with its extent, and the plain mode. The
+protocol's invariant holds with `main`'s part the padding and the plain mode (`Res.Plain`: its
+sync waits may use stack blocks, `CondImpl.wait_wp`, `EventImpl.wait_wp`). -/
+theorem inv_of_box
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r) :
+    ∃ rM, rM.Plain ∧ (proto Lo prodOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+  obtain ⟨rM, hQ, hi⟩ := inv_of_box_part hG ho hs hc hW hC hV' hV hR hIo hA hth hat hq hF
+  exact ⟨rM, Res.plain_of_sep hQ, hi⟩
+
+end Start
 
 /-! ## The sync objects -/
 
@@ -244,6 +261,64 @@ theorem wp_cwaitCancel (cci : CondCancelImpl Tgt ι) (hLc : Lo.c = cci.c) {p q :
   rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
   split <;> decide
 
+/-- `ready` is what `main`, the holder of the mutex, read: its held resource `rL` has the byte, also
+in a later state of the protocol. -/
+theorem hasR_held {G G' : ThreadId → Gh} {rL : Res} {m m' : Mem} {rM rM' : Res}
+    (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m)
+    (hi' : (proto Lo prodOf).inv (upd G' 0 (gH rM' rL { ph := .run })) m') :
+    (G' 1).2.ph.hasR = (G 1).2.ph.hasR := by
+  have key : ∀ {G : ThreadId → Gh} {m : Mem} {rM : Res},
+      (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m →
+      (up (@pts Bool Lo.eb.enc (Lo.st.ptr.add Lo.ro) 1 (G 1).2.ph.hasR) ⋆ fun _ => True) rL := by
+    rintro G m rM ⟨rX, hL, -⟩
+    have h := hL.res 0 (by rw [upd_self]; rfl)
+    rw [upd_self] at h
+    obtain ⟨r₁, r₂, hd, he, -, h₂⟩ := h
+    simp only [upd0_1] at h₂
+    exact sep_comm (⟨r₁, r₂, hd, he, trivial, h₂⟩ : ((fun _ => True) ⋆ _) rL)
+  exact @pts_agree Bool Lo.eb.enc _ _ _ _ _ _ _ _ (key hi') (key hi)
+
+/-- `main`'s part while it can wait with a timeout: the clock's state `K` next to the plain mode. -/
+abbrev timed (K : FAssn) : FAssn := K ⋆ fun r => r.Plain
+
+theorem timed_plain {K : FAssn} {r : Res} (h : timed K r) : r.Plain := by
+  obtain ⟨_, _, -, rfl, -, h⟩ := h; exact h.rsum_right _
+
+/-- `main`'s part after its spawn (`inv_of_box_part`), when it started with the clock's state. -/
+theorem timed_start {K : FAssn} {r : Res} (h : ((fun _ => True) ⋆ (K ⋆ plain)) r) : timed K r := by
+  rw [sep_left_comm_eq] at h
+  exact sep_mono_right (fun _ h => Res.plain_of_sep h) h
+
+/-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
+the mutex again and has the clock's state, with a wake-up, with `error.Canceled` or with
+`error.Timeout`. The contract asks for the room and the entry in every later state, since the clock
+may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and the producer
+is still before its lock (`cwait_ok`). -/
+theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImpl Tgt ι Ok Expired)
+    (hLc : Lo.c = cti.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
+    (hgv : (proto Lo prodOf).Gives (cti.timedEnv io)) {to : T} (hto : Ok to)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM rL : Res} (hK : timed (cti.clock io) rM)
+    (hi : (proto Lo prodOf).inv (upd G 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (hr : (G 1).2.ph.hasR = false) :
+    (proto Lo prodOf).WP 0 (cti.waitTimeout p io q to) (fun r G' m' d' => d' < d ∧ m'.current = 0 ∧
+      (r = .ok () ∨ r = .error "Canceled" ∨ r = .error "Timeout" ∧ Expired to) ∧
+      ∃ rM' rL', timed (cti.clock io) rM' ∧
+        (proto Lo prodOf).inv (upd G' 0 (gH rM' rL' { ph := .run })) m') G m d := by
+  obtain ⟨rR, rF, hdis, rfl, hK, hpl⟩ := hK
+  have hr' : ∀ {G₁ : ThreadId → Gh} {m₁ : Mem} {rM' : Res},
+      (proto Lo prodOf).inv (upd G₁ 0 (gH rM' rL { ph := .run })) m₁ →
+      (G₁ 1).2.ph.hasR = false := fun h => (hasR_held hi h).trans hr
+  refine WP.mono ?_
+    (cti.wait_timeout_wp_resource fitsC rfl hp hq hLc 0 (gH (rsum rR rF) rL { ph := .run }) rfl rfl
+      ⟨rfl, rfl, nofun, nofun⟩ rfl (.inr fun G₁ rX m₁ hu _ => ?_) io hgv to hto G m d rR rF hK hpl
+      hdis rfl (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).1)
+      (fun G₁ m₁ rR' _ _ hi₁ => (cwait_ok hi₁ (hr' hi₁)).2) (fun _ => cwait_live) hi hc)
+  · rintro r G' m' d' ⟨hd, hc', hr₁, rR', rL', hK', hdis', hi'⟩
+    exact ⟨hd, hc', hr₁.imp_right (Or.imp_left And.left), _, rL',
+      ⟨rR', rF, hdis', rfl, hK', hpl⟩, hi'⟩
+  · rw [wlast hu.cinv fun u hr => hu.wait0 (CPh.isReg_waits hr)]
+    split <;> decide
+
 /-- **The producer's `signal`** at `sg`, with its call snapshot (`inv_snap`): a registered `main`
 is signalled (`signal_sig`); to the event's `set`. -/
 theorem wp_signal {p : Ptr} (hp : p = Lo.WS.ptr) (io : ι)
@@ -315,6 +390,22 @@ end Sync
 /-! The mutex's holder steps on `v` and `ready` are the library's `FLock.Fits.wp_hold`, which the
 walks apply with the holder's new place: `main`'s loads keep `U` by `U_holdStep`, the producer's
 stores by `U_storeHeld`; `main` reads `v = 7` once the producer stored `ready` (`vOf_ready`). -/
+
+/-- **`main`'s step at `run` on the mutex's resource** (`FLock.Fits.wp_hold`), whatever its part `rM`
+is: `main` stays at `run` with it. -/
+theorem wp_holdRun {α : Type} {x : MemM α} {G G' : ThreadId → Gh} {Pa : FAssn} {Qa : α → FAssn}
+    {m : Mem} {d : Nat} {rM rL : Res} {Q : α → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : (proto Lo prodOf).inv (upd G' 0 (gH rM rL { ph := .run })) m) (hc : m.current = 0)
+    (htt : FTTriple Pa x Qa)
+    (hpa : ∀ r, (L Lo).R (upd G' 0 (gH rM rL { ph := .run })) r → Pa r)
+    (hR : ∀ a r, Qa a r → (L Lo).R (upd G' 0 (gH rM r { ph := .run })) r)
+    (h : ∀ a m' r, m'.current = 0 → Qa a r →
+      (proto Lo prodOf).inv (upd G' 0 (gH rM r { ph := .run })) m' → Q a G m' d) :
+    (proto Lo prodOf).WP 0 (ConcM.liftMem x) Q G m d :=
+  fitsL.wp_hold (g' := fun r => gH rM r { ph := .run }) hi hc (by rw [upd_self]; rfl) htt hpa
+    (fun a r hq => by rw [upd_upd]; exact hR a r hq) (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩)
+    (fun rX m' r hiL hu _ hs _ hL => by rw [upd_upd] at hL ⊢; exact U_holdStep hiL hu hs hL)
+    fun a m' r hc' _ hq hi' => h a m' r hc' hq (by rwa [upd_upd] at hi')
 
 /-- **The producer's stores of `v` and `ready`**, holding the mutex, keep `U` (the obligation of
 `FLock.Fits.wp_hold` from `x₀` to `x₁`). -/

@@ -83,10 +83,105 @@ theorem FOwned.disj_rest {own : ThreadId → Res} {rB : Res} {m : Mem} {t : Thre
   obtain ⟨rR, -, -, hh⟩ := ho.part ht
   exact FHeap.disjoint_union_right.mp hh.disj |>.2
 
-/-- **The start of `main`** of a program with the globals `gs` that hold `E`, as the facts a `WP`
-walk of `main` needs (as `FOwned.start0_facts` with no globals): `main` holds the plain mode
-alone, the rest has the globals (`Backdrop E`), one thread, no atomic location, no waiter, and the
-next block follows the globals. -/
+/-- **The memory has the resource `K`**, with no ghost state, next to some frame: what `main` can take
+of the program's globals at the start (`FOwned.start_globals_own`). -/
+def Mem.Has (m : Mem) (K : FAssn) : Prop := ∃ r rF, K r ∧ r.gh = Ghost.unit ∧ Holds m r rF
+
+theorem Mem.Has.mono {m : Mem} {K K' : FAssn} (h : m.Has K) (hK : ∀ r, K r → K' r) : m.Has K' :=
+  h.imp fun _ => .imp fun _ h => ⟨hK _ h.1, h.2⟩
+
+theorem Mem.Has.emp {m : Mem} (hns : m.NoStack) : m.Has FAssn.emp :=
+  ⟨rnil, ⟨m.fheap, Know.none, Ghost.unit⟩, ⟨rfl, rfl, rfl⟩, rfl, fun _ => .inl rfl,
+    SMatch.of_fmatch (by simpa using FMatch.fheap m) fun _ => by
+      rw [Ghost.add_unit]; exact SCell.empty_zero,
+    Know.sub_none _, Know.sub_none _, by simpa [Ghost.add_unit] using GOk.unit hns⟩
+
+/-- What the memory knows, next to a resource that it has. -/
+theorem Mem.Has.sep_known {m : Mem} {E K : FAssn} (hE : Persistent E) (hk : m.Knows E)
+    (h : m.Has K) : m.Has (E ⋆ K) := by
+  obtain ⟨rE, h₁, hk⟩ := hk
+  obtain ⟨r, rF, h₂, hg, hh⟩ := h
+  obtain ⟨he, hge⟩ := hE rE h₁
+  have h' := hh.addKnow hk
+  refine ⟨rsum rE r, rF, ⟨rE, r, fun _ => .inl (by rw [he]; rfl), rfl, h₁, h₂⟩, by simp [hge, hg], ?_⟩
+  have e : rsum rE r = ⟨r.heap, r.know.union rE.know, r.gh⟩ :=
+    Res.eq_of (by simp [he, FHeap.empty_union]) (Know.union_comm ..) (by simp [hge, Ghost.unit_add])
+  rw [e]; exact h'
+
+/-- **A global `var`'s typed value at program start** (`globals_pts`). -/
+theorem Mem.Has.of_global {T : Type} [Enc T] {σ : Placement}
+    {gs : List (Array Byte × Nat × BlockKind)} (hK0 : ∀ g ∈ gs, g.2.2.mappedLo = 0) {j : Nat}
+    {bs : Array Byte} {a : Nat} {K : BlockKind} {v : T} (hj : gs[j]? = some (bs, a, K))
+    (hs : bs.size = Enc.size T) (hv : Enc.decode bs = pure v) (hK : K ≠ .constGlobal) (ha : 0 < a) :
+    (Mem.ofGlobals σ gs).Has (up (pts ⟨some j, 0⟩ a v)) := by
+  obtain ⟨hh, hg⟩ := initRes_holds σ gs hK0
+  obtain ⟨r₁, r₂, hd, he, h₁, -⟩ := globals_pts hj hs hv hK ha hg
+  rw [he] at hh
+  exact ⟨r₁, _, h₁, h₁.2.2, hh.split hd⟩
+
+/-- **The start of `main` with a part of the globals** of a program with the globals `gs` that know
+`E` and have `K` (`Mem.Has`), as the facts a `WP` walk of `main` needs: `main` holds the part `rK` with `K`
+and the plain mode, the rest has the other globals and the knowledge (`Backdrop E`), one thread, no
+atomic location, no waiter, and the next block follows the globals. -/
+theorem FOwned.start_globals_own {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) {E K : FAssn} (hE : (Mem.ofGlobals σ gs).Knows E)
+    (hK : (Mem.ofGlobals σ gs).Has K) {m : Mem} (hm : m = Mem.ofGlobals σ gs) :
+    ∃ rK rX, K rK ∧ Backdrop E rX ∧
+      FOwned (Conc.upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩) rX
+        { m with current := 0 } ∧
+      m.threads = #[{ spawner := 0, joined := true }] ∧ m.atomics = #[] ∧ m.waiters = #[] ∧
+      m.blocks.size = gs.length := by
+  subst hm
+  obtain ⟨rE, hE, hk⟩ := hE
+  obtain ⟨rK, rF, hK, hg, hh⟩ := hK
+  have hs := Mem.init_fseq σ gs hfit
+  have hns := Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1
+  have h1 : (Mem.ofGlobals σ gs).threads.size = 1 := by rw [Mem.ofGlobals_threads]; rfl
+  have hf : (Mem.ofGlobals σ gs).footprint = #[] := Mem.ofGlobals_footprint σ gs
+  have ho := FOwned.start_plain (m := Mem.ofGlobals σ gs) hf
+    (by rw [Mem.ofGlobals_clocks, Mem.ofGlobals_threads]; rfl) hs.2.1 hs.2.2
+    (Mem.MsgCov.of_atomics (Mem.ofGlobals_atomics σ gs)) (by rw [h1]; decide) hns
+  -- the memory as `rK` and the other cells
+  obtain ⟨rX, hX, hF⟩ : ∃ rX, Backdrop E rX ∧ Holds (Mem.ofGlobals σ gs) rK rX := by
+    refine ⟨⟨fun l => if rK.heap l = none then (Mem.ofGlobals σ gs).fheap l else none, rE.know,
+      Ghost.unit⟩, ⟨rfl, rE, hE, fun _ h => h⟩, fun l => ?_, SMatch.of_fmatch ⟨fun l => ?_, fun l fc hl => ?_⟩ fun _ => ?_, hh.know, hk,
+      ?_⟩
+    · by_cases h : rK.heap l = none
+      · exact .inl h
+      · exact .inr (by simp [h])
+    · cases h : rK.heap l with
+      | none => simpa [FHeap.union_apply, h] using (FMatch.fheap (Mem.ofGlobals σ gs)).1 l
+      | some fc =>
+        obtain ⟨c, hc, hn⟩ := hh.heap.cell (l := l) (fc := fc) (by simp [FHeap.union_apply, h])
+        simp [FHeap.union_apply, h, hc, hn]
+    · cases h : rK.heap l with
+      | none =>
+        simp only [FHeap.union_apply, h, Option.none_or, ↓reduceIte] at hl
+        exact (FMatch.fheap (Mem.ofGlobals σ gs)).2 l fc hl
+      | some fc' =>
+        simp only [FHeap.union_apply, h, Option.some_or, Option.some.injEq] at hl
+        subst hl
+        exact hh.heap.tag (l := l) (by simp [FHeap.union_apply, h])
+    · rw [hg, Ghost.add_unit]; exact SCell.empty_zero
+    · rw [hg]; exact GOk.unit hns
+  have hP := hF.addPlain hns fun L => by simp [hg, hX.1]
+  suffices FOwned (Conc.upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩) rX
+      (Mem.ofGlobals σ gs) from ⟨rK, rX, hK, hX, this.current 0,
+    Mem.ofGlobals_threads σ gs, Mem.ofGlobals_atomics σ gs, Mem.ofGlobals_waiters σ gs,
+    Mem.ofGlobals_size σ gs⟩
+  refine ⟨⟨_, ?_, hP⟩, fun u hu => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => by rw [hX.1]; rfl⟩
+  · rw [h1]
+    exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, Conc.upd_self],
+      rfl, rfl, rfl⟩
+  · exact ⟨fun e he => by simp [hf] at he, fun e he => by simp [hf] at he⟩
+  · rw [Conc.upd_ne _ _ (by unfold ThreadId at *; omega)]; exact ⟨rfl, rfl, rfl⟩
+  · by_cases e : u = 0
+    · subst e; rw [Conc.upd_self]; intro v; simp [hg, Ghost.plain]
+    · rw [Conc.upd_ne _ _ e]; exact fun _ => rfl
+
+/-- **The start of `main`** of a program with the globals `gs` that hold `E`
+(`FOwned.start_globals_own` with nothing of the globals in `main`'s part; as `FOwned.start0_facts`
+with no globals): `main` holds the plain mode alone. -/
 theorem FOwned.start_globals {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) {E : FAssn} (hE : (Mem.ofGlobals σ gs).Knows E) {m : Mem}
     (hm : m = Mem.ofGlobals σ gs) : ∃ rX, Backdrop E rX ∧
@@ -95,21 +190,10 @@ theorem FOwned.start_globals {σ : Placement} {gs : List (Array Byte × Nat × B
       plain (Conc.upd (fun _ => rnil) 0 ⟨FHeap.empty, Know.none, Ghost.plain⟩ 0) ∧
       m.threads = #[{ spawner := 0, joined := true }] ∧ m.atomics = #[] ∧ m.waiters = #[] ∧
       m.blocks.size = gs.length := by
-  subst hm
-  obtain ⟨rE, hE, hk⟩ := hE
-  have hs := Mem.init_fseq σ gs hfit
-  have ho := (FOwned.start_plain (m := Mem.ofGlobals σ gs) (Mem.ofGlobals_footprint σ gs)
-    (by rw [Mem.ofGlobals_clocks, Mem.ofGlobals_threads]; rfl) hs.2.1 hs.2.2
-    (Mem.MsgCov.of_atomics (Mem.ofGlobals_atomics σ gs))
-    (by rw [Mem.ofGlobals_threads]; exact Nat.one_pos)
-    (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1)).current 0
-  refine ⟨⟨(Mem.ofGlobals σ gs).fheap, rE.know, Ghost.unit⟩, ⟨rfl, rE, hE, fun _ h => h⟩,
-    ⟨?_, ho.owns, ho.outside, ho.csize, ho.conc, ho.noCur⟩,
-    by rw [Conc.upd_self]; exact plain_intro,
-    Mem.ofGlobals_threads σ gs, Mem.ofGlobals_atomics σ gs, Mem.ofGlobals_waiters σ gs,
-    Mem.ofGlobals_size σ gs⟩
-  obtain ⟨rT, hT, hh⟩ := ho.holds
-  exact ⟨rT, hT, hh.disj, hh.heap, hh.know, hk, hh.ghost⟩
+  obtain ⟨rK, rX, hK, hX, ho, h⟩ := FOwned.start_globals_own hfit hE (K := emp)
+    (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1)) hm
+  obtain rfl : rK = rnil := Res.eq_of hK.1 hK.2.1 hK.2.2
+  exact ⟨rX, hX, by simpa [Ghost.unit_add] using ho, by rw [Conc.upd_self]; exact plain_intro, h⟩
 
 /-! ## The struct -/
 

@@ -846,28 +846,110 @@ def unfairWait (p : Ptr) : MemM Bool := do
       pure true
     else pure false
 
-/-- `Io.Group`: the task `tid` belongs to the group at `g`. -/
-def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := modify fun m =>
-  { m with scOff := m.scOffIf true, groups := m.groups.push (g, tid) }
+/-! ### `Io.Group`
 
-/-- `Io.Group`: the tasks of the group at `g`, in the order of their spawn; they leave the group,
-which releases its deferred tasks (`forkGated`, `Mem.isGated`): they can start now.
+`Io.Threaded` keeps a group in the two words of `Io.Group`, `token` and `state`. It mixes atomic
+and plain accesses, the same in 0.16.0 and 0.17.1 (`Io.zig`, `Io/Threaded.zig`):
 
-Only the thread that spawned every task that the group still records may await or cancel it; else
-`.illegal` (conservative: natively any thread may be the awaiter, one at a time).
+| Who | `token` | `state` |
+|---|---|---|
+| `async`, `concurrent` with a task | `fetchAdd` | |
+| a task, at its start and its end | load, `fetchSub` | the last one: read, write |
+| `await`, `cancel` without a task | load | |
+| `await`, `cancel` with tasks, before they wait | load, `fetchOr` | write |
+| the same, once all tasks have ended | plain write | |
 
-**Gap.** Std asserts that there is no other awaiter (`assert(!pre_await_status.have_awaiter)`,
-`Io/Threaded.zig`). The model does not find every such pair: the first await empties the list, so a
-second await or cancel, by any thread, that comes while the first one still waits finds no task. The
-rule above has nothing to check then, and the call returns `ok`. Counterexample: `two_awaits_missed`
-(`tests/roadmap/detached-threads/Runtime.lean`); finding: `group-second-awaiter` in
-`docs/engine-ledger.md`. -/
-def groupTake (g : Ptr) : MemM (Array ThreadId) := do
+The operations below record these accesses (`accessAs`), so a conflicting one without a
+happens-before edge is the usual data race, and a group that is dead, too small or read-only is the
+usual bad access. An operation that runs its task in the caller, or gets no thread, makes no access. The
+value stays abstract (`Zig.IoGroup`): the model writes nothing into the group.
+
+A task's accesses are recorded by the operations of the other threads. Its load is its first
+step, so `groupAdd` records it. Its `fetchSub` is its last step, which the join of the group sees, so
+`groupDone` records it; no thread can have seen it before. The last task's accesses to `state` are not recorded:
+they lie between the awaiter's write of `state` and its write of `token` in the
+happens-before order, and nobody else can learn of the first without the second. -/
+
+/-- An access of `n` bytes at `p` by thread `t`, which need not be the current one: the usual access
+check, race check and record (`recordAccess`). No bytes change. -/
+def accessAs (t : ThreadId) (p : Ptr) (n align : Nat) (kind : AccessKind) : MemM Unit := do
   let m ← get
-  let tids := (m.groups.filter (·.1 == g)).map (·.2)
-  unless tids.all (fun u => m.threads[u]?.any (·.spawner == m.current)) do throw .illegal
-  set { m with scOff := m.scOffIf true, groups := m.groups.filter (·.1 != g) }
+  let (b, _, o) ← if kind.isWrite then m.accessW p n align else m.access p n align
+  let cur := m.current
+  set { m with current := t }
+  recordAccess b o n kind
+  modify fun m => { m with current := cur }
+
+/-- An access of thread `t` to the `token` of the group at `g`. -/
+def groupToken (t : ThreadId) (g : Ptr) (kind : AccessKind) : MemM Unit := accessAs t g 8 8 kind
+
+/-- The new task `tid` of the group at `g`: the current thread counts it, and the task reads the
+status when it starts. -/
+def groupAddAccess (g : Ptr) (tid : ThreadId) : MemM Unit := do
+  groupToken (← get).current g .atomicWrite
+  groupToken tid g .atomicRead
+
+/-- The start of an await or a cancel of the group at `g`: without a task (`empty`) it only reads the token;
+else it stores its futex word in `state` and sets its flag in the token. -/
+def groupTakeAccess (g : Ptr) (empty : Bool) : MemM Unit := do
+  let t := (← get).current
+  if empty then groupToken t g .atomicRead
+  else
+    groupToken t g .atomicWrite
+    accessAs t (g.add 8) 8 8 .write
+
+/-- The tasks `tids` of the group at `g` have ended, each with its `fetchSub` of the token; the current
+thread has seen that. -/
+def groupLeave (g : Ptr) : List ThreadId → MemM Unit
+  | [] => pure ()
+  | tid :: rest => do
+    groupToken tid g .atomicWrite
+    acquireClock ((← get).clocks[tid]!)
+    groupLeave g rest
+
+/-- The end of an await or a cancel of the group at `g`, which had the tasks `tids`: they have left it,
+and the awaiter clears the token with a plain write. -/
+def groupDoneAccess (g : Ptr) (tids : Array ThreadId) : MemM Unit := do
+  groupLeave g tids.toList
+  if !tids.isEmpty then groupToken (← get).current g .write
+
+/-- `Io.Group`: the task `tid` belongs to the group at `g`.
+
+`.illegal` while a thread awaits or cancels the group. In std a new task is undefined then once all
+other tasks of the group have ended (`Io.Group.await`): the awaiter is about to clear the group's
+count. The memory does not record that a task has ended, so the model rejects the new task also
+while another one still runs, which std allows (conservative). -/
+def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
+  if (← get).groupAwaited g then throw .illegal
+  groupAddAccess g tid
+  let m ← get
+  set { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
+
+/-- The start of an await or a cancel of the group at `g` (`Io.Group`): its tasks, in the order of
+their spawn. They leave the group, which releases its deferred tasks (`forkGated`, `Mem.isGated`):
+they can start now. The current thread is the group's awaiter from here to `groupDone`.
+
+`.illegal` if the group has an awaiter: std sets `have_awaiter` and asserts that it was clear
+(`groupAwait`, `groupCancel`, `Io/Threaded.zig`). A group without tasks gets no awaiter: its token is
+null, and `Io.Group.await` and `cancel` return before they call the implementation. -/
+def groupTake (g : Ptr) : MemM (Array ThreadId) := do
+  if (← get).groupAwaited g then throw .illegal
+  groupTakeAccess g ((← get).groupTasks g).isEmpty
+  let m ← get
+  let tids := m.groupTasks g
+  let awaiter : Array (Ptr × GroupEntry) := if tids.isEmpty then #[] else #[(g, .awaiter m.current)]
+  set { m with
+    scOff := m.scOffIf true, groups := m.groups.filter (fun e : Ptr × GroupEntry => e.1 != g) ++ awaiter }
   pure tids
+
+/-- The end of an await or a cancel of the group at `g`, whose take returned `tids`, after the last
+join (`groupDoneAccess`): the current thread is no longer its awaiter
+(std clears the flags before it returns). Nothing changes if it was not, as in the await of a group
+without tasks: another thread may be the awaiter by now. The thread is off the SC order since its
+`groupTake`. -/
+def groupDone (g : Ptr) (tids : Array ThreadId) : MemM Unit := do
+  groupDoneAccess g tids
+  modify fun m => { m with groups := m.groups.filter (· != (g, .awaiter m.current)) }
 
 /-! ## Cancelation (`Io.Group.cancel`, 0.16.0; `docs/std-models.md` §Cancelation)
 

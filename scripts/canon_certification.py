@@ -25,7 +25,7 @@ GENERIC_ROOTS = {
     # The whole-program lift of a body rewrite, shared by both (`SemRewrite`), and its
     # instance for `renumber` (`RenumberProgram`).
     "Air2Lean.SemRewrite": frozenset(f"Air2Lean.Sem.{name}" for name in (
-        "execFunc_prog", "tickPolicy_map", "run_map", "runOn_map")),
+        "execFunc_of_body", "execFunc_prog", "tickPolicy_map", "run_map", "runOn_map")),
     "Air2Lean.RenumberProgram": frozenset(f"Air2Lean.Renumber.{name}" for name in (
         "tickPolicy_renumber", "run_renumber", "runOn_renumber")),
     # Dropping and folding instructions (`SemDrop`): the equality for debug information, the
@@ -58,6 +58,9 @@ GENERIC_ROOTS = {
     "Air2Lean.SemCheck": frozenset(f"Air2Lean.TrueCheck.{name}" for name in (
         "execBody_dropCheck", "execBody_trueHead", "execFunc_trueCheck", "evalMem_zeroLe",
         "execFunc_zeroLe")),
+    # A read-only copy goes with its loads (`Copies`, `⊑`): the simulation of a body and the rewrite.
+    "Air2Lean.SemCopies": frozenset(f"Air2Lean.Copies.{name}" for name in (
+        "execBody_forward", "execFunc_forward_le")),
     # A comparison that repeats an earlier checked one with only still instructions between, or
     # with an operand that is no pointer past any instruction (it reads no memory), goes with its
     # check (`DupCheck`, `=`); the walk carries the environment's typing for an instruction

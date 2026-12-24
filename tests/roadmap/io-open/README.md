@@ -18,6 +18,20 @@ an open interface, proved against the slot's library contract.
   is the roll over the toy's `Io`. The slots without a contract hold std's failing functions.
   The closure cut leaves them out (`exports.json`, `io_vtable_cut` in
   `scripts/fixture-exports.py`), so they have no AIR.
+* Streaming file I/O (`iofile.zig`, `IoOpen/IoFileSpec.lean`) goes through the slots `operate` and
+  `fileClose`, whose contracts (`ZigLean/Sep/Iface/FileIface.lean`) state partial progress, the
+  enumerated errors, and a handle that is open or closed. For every `Io` whose slots meet them, the
+  spec proves std's `Io.operate` at a write of any header and slices (`operate_write_spec`) and at a
+  read into any buffers (`operate_read_spec`), std's `File.close` (`close_spec`), and the client
+  `offer`, one write and then `close` on every path (`offer_spec`). `Halted`, whose operations are
+  all canceled, meets the three contracts (`haltedOperate_write`, `haltedOperate_read`,
+  `haltedClose`, `offerHalted_spec`). `closeOne` closes one file only and meets no close contract
+  (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail: two claim that a write
+  accepts every byte (one of them through `writeStreaming`), one closes a closed handle. std's
+  wrappers `writeStreaming` and `readStreaming` are proved for every such `Io` (`writeStreaming_spec`,
+  `readStreaming_spec`): they store the slot's result, a tagged union in an error union, in a stack
+  slot and read back the arm and its own error union. `writeStreamingAll` (`save`) translates and has
+  no proof: its loop has no generated invariant (engine-ledger row `write-all-loop-invariant`).
 * The futex slots, whose contract is `IoFutexImpl`. `IoOpen/IoFutexSpec.lean` proves std's own
   `Io.Mutex.lockUncancelable` and `unlock` (the closure of `mutexCounter` of `examples/sync`) for
   every `Io` whose slots meet it (`lock_spec`, `unlock_spec`), and `IoOpen/IoParkSpec.lean` std's
@@ -54,4 +68,4 @@ an open interface, proved against the slot's library contract.
 `check.sh` translates the 0.16.0 and 0.17.1 exports with `registry.json` and `registry-futex.json`
 (which open the slot types of `Io.VTable` for the environment, premise EXT-05). It checks the
 proofs over both translations with only the standard axioms, compares the 0.17.1 translations with
-the retained `IoSlot.lean`, `IoFutex.lean` and `IoPark.lean`, and runs the negatives.
+the retained `IoSlot.lean`, `IoFile.lean`, `IoFutex.lean` and `IoPark.lean`, and runs the negatives.

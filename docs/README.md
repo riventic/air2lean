@@ -204,6 +204,7 @@ Findings, AIR semantics and certificates (V01/V02):
 [sink rewrite](architecture-audit/canon-sink-rewrite.md),
 [true checks](architecture-audit/canon-true-checks.md),
 [a copy read through a stricter cast](architecture-audit/2026-12-24-canon-copy-cast.md),
+[reads that the translator narrows](architecture-audit/2026-12-24-narrowed-reads.md),
 [padded ints in the interpreter](architecture-audit/padded-int-interpreter.md).
 
 Findings, assurance tooling:
@@ -231,6 +232,7 @@ Compiler:
 [`@bitCast` of empty tuples](upstream/bitcast-empty-tuple-array.md),
 [`@bitCast` of a sentinel array](upstream/bitcast-sentinel-array.md),
 [canceled `Io.Condition.wait` loses a wake-up (0.16.0)](upstream/condition-cancel-lost-wakeup.md),
+[compiler_rt `f80` and `f128` `@sin`, `@cos`, `@tan` at large operands](upstream/compiler-rt-extended-trig-reduction.md),
 [compiler_rt `fma` with a power-of-two addend (0.17.1)](upstream/compiler-rt-fma-power-of-two-addend.md),
 [compiler_rt `fmaf` on a subnormal result](upstream/compiler-rt-fmaf-subnormal-double-rounding.md),
 [`f80` atomic store](upstream/f80-atomic-store.md),

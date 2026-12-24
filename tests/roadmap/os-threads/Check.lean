@@ -214,17 +214,24 @@ example (m : Mem) :
     let q ← word 0
     lift (free q)
     Linux.futex_3arg q 1 1) hex64 == ["Zig.Error.illegal"]
--- `access_ok`: an address with bits 63 and 55 set (also a negative offset, as a `usize`) is
+-- `access_ok`: an address with bits 63 and 55 set (also the `usize` of a negative offset in a block) is
 -- EFAULT. `2^63` is a user address under aarch64's tagged-address ABI: refused (conservative).
 #guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 63 + 2 ^ 55⟩ 0x81 1) hex64 == ["-14"]
 #guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 63⟩ 0x81 1) hex64 == ["Zig.Error.illegal"]
-#guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 0x81 1) hex64 == ["-14"]
-#guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 1 1) hex64 == ["-14"]
-#guard outcomes noKids (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none) hex64 == ["-14"]
+#guard outcomes noKids (do
+    let q ← word 0
+    let a ← lift (ptrAddr q)
+    Linux.futex_3arg (q.add (-a - 4)) 0x81 1) hex64 == ["-14"]
+-- An `undefined` pointer has no address (`Ptr.isUndef`).
+#guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 0x81 1) hex64 == ["Zig.Error.unspecified"]
+#guard outcomes noKids (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none) hex64 == ["Zig.Error.unspecified"]
+#guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 64 - 4⟩ 0x81 1) hex64 == ["-14"]
+#guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 64 - 4⟩ 1 1) hex64 == ["-14"]
+#guard outcomes noKids (Linux.futex_4arg ⟨none, 2 ^ 64 - 4⟩ 0x80 0 none) hex64 == ["-14"]
 -- s390x's `access_ok` admits such an address (separate address spaces): refused there.
-#guard outcomes noKids (Linux.futex_3arg ⟨none, -4⟩ 0x81 1 { kernelHigh := false }) hex64 ==
+#guard outcomes noKids (Linux.futex_3arg ⟨none, 2 ^ 64 - 4⟩ 0x81 1 { kernelHigh := false }) hex64 ==
   ["Zig.Error.illegal"]
-#guard outcomes noKids (Linux.futex_4arg ⟨none, -4⟩ 0x80 0 none { kernelHigh := false }) hex64 ==
+#guard outcomes noKids (Linux.futex_4arg ⟨none, 2 ^ 64 - 4⟩ 0x80 0 none { kernelHigh := false }) hex64 ==
   ["Zig.Error.illegal"]
 -- An address above every block of the run: the native result depends on the target's user
 -- address limit, which the model leaves open (conservative refusal, S6).
@@ -574,8 +581,7 @@ def intrKid : Tgt → ConcM Tgt Unit := fun _ => do
     let _ ← word 0
     let slot ← lift (alloc .heap 8 8)
     let t ← spawnKid 0
-    ConcM.sync .yield
-    let _ ← lift (Linux.tgkill env 1000 1001 29)
+    let _ ← ConcM.shared (Linux.tgkill env 1000 1001 29)
     ConcM.join t
     lift (load (BitVec 64) 8 slot)) hex64 == ["-4", "0", "Zig.Error.deadlock"]
 -- A pending interrupt is delivered at the next wait's start: it forces nothing.

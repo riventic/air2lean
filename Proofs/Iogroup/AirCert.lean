@@ -27,12 +27,12 @@ generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
 stays trusted:
 
-* `Io.Mutex.lock` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.lockUncancelable` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.tryLock` trusted-Canon: forwardReadOnlyCopies
-* `Io.Mutex.unlock` trusted-Canon: forwardReadOnlyCopies
+* `Io.Mutex.lock` trusted-Canon: none
+* `Io.Mutex.lockUncancelable` trusted-Canon: none
+* `Io.Mutex.tryLock` trusted-Canon: none
+* `Io.Mutex.unlock` trusted-Canon: none
 * `debug.assert` trusted-Canon: none
-* `iogroup.add` trusted-Canon: forwardReadOnlyCopies
+* `iogroup.add` trusted-Canon: none
 * `iogroup.groupConcurrent` trusted-Canon: none
 * `iogroup.groupCounter` trusted-Canon: none
 -/
@@ -3822,8 +3822,7 @@ def source_0 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -24177,8 +24176,7 @@ def source_1 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -45726,8 +45724,7 @@ def source_3 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -65288,8 +65285,7 @@ def source_5 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -84634,8 +84630,7 @@ def source_6 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr
@@ -104696,8 +104691,7 @@ def source_7 : _root_.Air2Lean.Func :=
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.opaque
-"anyopaque"
-@_root_.Bool.false)
+"anyopaque")
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.ptr

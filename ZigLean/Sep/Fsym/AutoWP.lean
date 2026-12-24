@@ -28,7 +28,8 @@ unfolded in a `WP` walk.
   `WP.liftMem_checkIndex` (a bounds check of an index in range), `WP.liftMem_pure` (a
   step whose run a protocol lemma gives: a field pointer of a shared object, `fsym
   [WP.liftMem_pure h]`).
-- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the spin hint (`WP.spinLoopHint`,
+- **Stops**: `spawn` and `join` (`WP.spawnC`, `WP.joinC`), the stop before an operation on shared
+  state (`WP.yield`, `WP.yieldC`), the spin hint (`WP.spinLoopHint`,
   `WP.spinLoopHintC`, `ZigLean/Conc/Progress.lean`): the thread's ghost value at the stop is fixed
   by the invariant in the context. A detach (`WP.detachC`, `ZigLean/Conc/Detach.lean`) is no
   stop; the handle's record comes from the context's facts.
@@ -60,7 +61,7 @@ theorem WP.liftMem_fownedT {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' → Qa a r' →
       m'.current = t → m'.threads = m.threads → m'.waiters = m.waiters →
       m'.woken = m.woken → m'.groups = m.groups → m'.clocks.size = m.clocks.size →
-      FStepIn hF m m' → Q a G m' n) :
+      FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fowned ht.1 ho hc htl hp h (.inr ht.2)
 
@@ -257,13 +258,25 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
     (h : ((StateT.lift x : MemM α).run m).run = some (.ok (a, m'))) : m'.clocks = m.clocks := by
   rw [(MemM.lift_ok h).2]
 
-/-- A field pointer that formed is the projection, and leaves the memory as it is. -/
+/-- A field pointer that formed is the projection, and leaves the memory as it is. The base is not
+`undefined`: a field pointer of the `undefined` pointer is that pointer. -/
 @[fsym_run] theorem ptrProject_runFacts {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
-    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : q = f p ∧ m' = m := by
-  simp only [ptrProject, StateT.run] at h
-  split at h
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at h; exact ⟨h.1.symm, h.2.symm⟩
-  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at h
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hu : p.isUndef = false) :
+    q = f p ∧ m' = m := by
+  obtain ⟨hq | ⟨h1, -⟩, rfl⟩ := ptrProject_ok (m := m) (p := p) (project := f) h
+  · exact ⟨hq, rfl⟩
+  · rw [hu] at h1; cases h1
+
+/-- `ptrProject_runFacts` of a pointer whose block is a hypothesis. -/
+@[fsym_run] theorem ptrProject_runFacts_block {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr} {b : BlockId}
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) (hb : p.block = some b) :
+    q = f p ∧ m' = m :=
+  ptrProject_runFacts h (Ptr.isUndef_of_block hb)
+
+/-- A pointer that formed leaves the memory as it is, whatever its base. -/
+@[fsym_run] theorem ptrProject_mem {m m' : Mem} {p q : Ptr} {f : Ptr → Ptr}
+    (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m :=
+  (ptrProject_ok (m := m) (p := p) (project := f) h).2
 
 /-- `WP.spawnC` with the new thread's ghost value chosen after the fork: the fork's result is a
 function of the memory, so a ghost value per result is one ghost value for the step (a start
@@ -306,11 +319,8 @@ theorem allocStack_native {size align : Nat} {m : Mem} :
 theorem ptrProject_native {p : Ptr} {f : Ptr → Ptr} {m : Mem} :
     ∀ e, ((ptrProject p f).run m).run = some (.error e) → e.nativeStops := by
   intro e he
-  simp only [ptrProject, StateT.run] at he
-  split at he
-  · simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
-  · simp [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.run] at he
-    rw [← he]; rfl
+  rcases ptrProject_cases p f m with ⟨q, _, h⟩ | h <;> rw [h] at he <;> cases he
+  rfl
 
 /-- A cancelation point's check of a pending request: no error, no state change. -/
 theorem _root_.Zig.Thread.cancelPending_run (m : Mem) : (Thread.cancelPending.run m).run =
@@ -360,7 +370,7 @@ attribute [fsym] WP.liftMem_fownedT
 attribute [fsym] WP.liftMem_fowned
 -- the spawn with the new thread's start value per fork result (`WP.spawnC_after`): a start value
 -- that the parent's split at the fork determines comes from the facts of that fork
-attribute [fsym] WP.spawnC_after WP.joinC
+attribute [fsym] WP.spawnC_after WP.joinC WP.yield WP.yieldC
 -- the atomic loads and stores of every width, order and value type: the oracle's pick is a stop at
 -- the thread's ghost value, then the op is a raw memory step (after the caller's protocol rules)
 attribute [fsym] WP.atomicLoadC WP.atomicLoadAsC WP.atomicStoreC WP.atomicStoreAsC
