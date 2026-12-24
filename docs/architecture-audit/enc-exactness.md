@@ -31,8 +31,9 @@ Debug; 0.14.1, 0.15.2, 0.16.0, 0.17.0).
 | `[]T`, `?[]T` | `Enc Slice`, `Enc (Option Slice)` | exact; null length undefined |
 | `[n]T`, `@Vector(n, T)` | `Enc (Vector α n)`, `Vec.packedEnc` | exact (items' rules; vector lanes bit-packed, padding undefined) |
 | `E`, `?E`, `E!T` (all widths) | `errBytes`, `ErrWidth.lean` | exact (symbolic `errFrag`); numeric views of error storage are rejected by `Check.lean`. A `?E` and an `E!void` in memory at a padded error width on 0.17.1 LLVM: **BUG-3, fixed** (rejected, §BUG-3) |
-| `extern union`, `packed union` | `Raw`, `PackedU` | exact (bytes / defined-bit masks); a field with padding bits on a backend that stores integers extended (0.17 LLVM, self-hosted x86_64): **BUG-4, fixed** (§BUG-4) |
+| `extern union`, `packed union` | `Raw`, `PackedU` | exact (bytes / defined-bit masks); a field with padding bits on a backend that stores integers extended (0.17 LLVM, self-hosted x86_64): **BUG-4, fixed** (§BUG-4). A `packed union` whose backing integer has padding bits was stored with the bytes it was loaded from, so a copy carried the source's padding: **fixed** (stored as its backing integer, [big-endian-packed-padding.md](big-endian-packed-padding.md)) |
 | packed struct | `Packed`, `Packed.encodeOf` | exact (backing integer; 0.17.0 load is a plain `trunc`) |
+| packed struct or union with whole padding bytes, big endian, 0.17 LLVM | `backingEncExt`, `Packed.encodeExt`, `PackedU.decodeExt` | the padding comes first; undefined where the top value bit is not a determined 0, and a load needs the padding that a store writes (over-approximations, [big-endian-packed-padding.md](big-endian-packed-padding.md)) |
 | `std.mem.Allocator`, `std.Io`, `std.Thread` | `Alloc.lean`, `Call.lean`, `Thread.lean` | **BUG-2, fixed**: the model wrote bytes the target does not have (16 zero bytes; the thread number as a `u64`); `model-handle-bytes.md` |
 
 ## BUG-1: integers with padding bits on 0.17.0 and the self-hosted x86_64 backend

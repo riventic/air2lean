@@ -233,6 +233,9 @@ FIXTURES = [
     ("tests/roadmap/cond-cancel/CondCancel/Receive.lean", "tests/roadmap/cond-cancel/air-receive/0.17.1",
      ["--namespace", "CondCancel.Receive", "--prefix", "receive.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+    ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
+     ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -336,8 +339,8 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
-    # tests/roadmap/detached-threads/check.sh: Thread.detach on the Zig 0.16.0 std (STD-03).
-    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.16.0",
+    # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
+    ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",
      ["--namespace", "Detached", "--prefix", "detached."], "exact"),
     # The same check: moved join handles (handles.zig), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Handles/Gen.lean", "tests/roadmap/detached-threads/air-handles/0.17.1",
@@ -359,7 +362,8 @@ FIXTURES = [
     # T05 wasm-correspondence/check.sh: kernels.zig per Zig version and target.
     (f"tests/roadmap/wasm-correspondence/WasmCorrespondence/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/wasm-correspondence/air/{v}/{target}",
-     ["--namespace", f"WasmCorrespondence.V{v.replace('.', '_')}.{ns}", "--prefix", "kernels."], "exact")
+     ["--float-semantics", "compiler-rt", "--namespace", f"WasmCorrespondence.V{v.replace('.', '_')}.{ns}",
+      "--prefix", "kernels."], "exact")
     for v in ("0.16.0", "0.17.1")
     for ns, target in (("X64", "x86_64-linux"), ("A64", "aarch64-macos"), ("Wasm32", "wasm32-freestanding"),
                        ("Wasi", "wasm32-wasi"))
@@ -372,13 +376,15 @@ FIXTURES = [
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
-    # structs with a float field), vector_lanes.zig (vectors in memory), wide_align.zig (the
-    # targets' alignment caps), agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in
-    # memory) per Zig version and target.
+    # structs with a float field), padded_packed.zig (packed types with padding bytes),
+    # vector_lanes.zig (vectors in memory), wide_align.zig (the targets' alignment caps),
+    # agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in memory) per Zig version and
+    # target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
      ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"), ("VectorLanes", "vector_lanes"),
+    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"),
+                     ("PaddedPacked", "padded_packed"), ("VectorLanes", "vector_lanes"),
                      ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
@@ -511,6 +517,14 @@ FIXTURES = [
     for stem, d in (("names", "Names"), ("c_ints", "CInts"))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
+] + [
+    # T02 check.sh: handles.zig (a `std.Thread` handle in memory) per Zig version, for the targets
+    # with threads.
+    (f"tests/roadmap/pointer-width/PointerWidth/Handles/V{v.replace('.', '_')}/{ns}/Gen.lean",
+     f"tests/roadmap/pointer-width/air/{v}/handles/{target}",
+     ["--namespace", f"PointerWidth.Handles.V{v.replace('.', '_')}.{ns}", "--prefix", "handles."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+    for ns, target in (("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: atomics.zig (atomic operations), vectors.zig (vectors in memory),
     # vectors_runtime.zig (runtime-index lane stores) and cptrs.zig (C and allowzero pointers as

@@ -16,9 +16,9 @@ so a proof keeps facts about its values and clocks in the rest of its invariant.
   their ids; before the first atomic op, the block's bytes. The first entry has no clock: a
   thread can always read it or a newer one.
 - **The invariant** (`Word.Ok`): the block is live and aligned, no other atomic location overlaps
-  the word, the location is an RMW chain of messages of the word's size whose newest has the
-  word's bytes, and each access to the word is atomic or happened before every thread of the live
-  set (the threads that may still access it; every thread by default). So an atomic op at the word
+  the word, the location's messages are of the word's size and in rounds of RMWs (`ALoc.Rounds`),
+  the newest has the word's bytes, and each access to the word is atomic or happened before every
+  thread of the live set (the threads that may still access it; every thread by default). So an atomic op at the word
   by a live thread does not race, and an RMW reads the newest message. A smaller live set keeps
   the word (`Ok.anti`).
 - **The writes only grow** (`Word.Prefix`, `Word.Extends`): a step keeps the writes or adds one.
@@ -115,16 +115,36 @@ def Entry.Val {n : Nat} (x : Entry) (v : BitVec n) : Prop := (intOfBytes n x.byt
 def Holds (m : Mem) (v : BitVec n) : Prop :=
   (intOfBytes n (curBytes m W.b W.o nb)).run = some (.ok v)
 
-/-- A **discipline** of a location's writes: what a word's ops keep of its messages (`Word.Ok`). It
-holds of a location that has only the value of plain memory. The two instances are the RMW chain
-(`ALoc.Chain`: the word is changed only by RMWs, of any order) and the all-`seq_cst` location
-(`ALoc.AllSc`: stores too, by threads on the SC order). -/
-class LocDisc (D : ALoc → Prop) : Prop where
-  first : ∀ {l : ALoc} {x : Msg}, l.msgs = #[x] → x.writer = none → D l
+/-- The writes of a location in **rounds**: each message after the first is an RMW of the message
+before it, or starts a round: a write that happened before every thread that may still access the
+word (`B`: the clocks below all of theirs). So an RMW by such a thread reads the newest message:
+the message before a round's start is below its read floor. A location that only RMWs change
+(`ALoc.Chain`) has one round. -/
+def _root_.Zig.ALoc.Rounds (B : VClock → Prop) (l : ALoc) : Prop :=
+  ∀ j (h : j + 1 < l.msgs.size), l.msgs[j + 1].rmwOf = some l.msgs[j].id ∨ B l.msgs[j + 1].clock
 
-instance : LocDisc ALoc.Chain := ⟨fun h _ j hj => by simp [h] at hj⟩
+/-- A **discipline** of a location's writes: what a word's ops keep of its messages (`Word.Ok`),
+given the clocks `B` below every thread that may still access the word. It holds of a location
+that has only the value of plain memory, and it is monotone in `B`. The two instances are the
+rounds of RMWs (`ALoc.Rounds`: RMWs of any order, and a store by a thread that is alone at the
+word) and the all-`seq_cst` location (`ALoc.AllSc`: stores too, by threads on the SC order). -/
+class LocDisc (D : (VClock → Prop) → ALoc → Prop) : Prop where
+  first : ∀ {B : VClock → Prop} {l : ALoc} {x : Msg}, l.msgs = #[x] → x.writer = none → D B l
+  mono : ∀ {B B' : VClock → Prop} {l : ALoc}, (∀ c, B c → B' c) → D B l → D B' l
+  both : ∀ {B B' : VClock → Prop} {l : ALoc}, D B l → D B' l → D (fun c => B c ∧ B' c) l
 
-instance : LocDisc ALoc.AllSc := ⟨fun h hw => ALoc.AllSc.single h hw⟩
+instance : LocDisc ALoc.Rounds where
+  first h _ j hj := by simp [h] at hj
+  mono hB hD j hj := (hD j hj).imp_right (hB _)
+  both h h' j hj := (h j hj).elim .inl fun hb => (h' j hj).imp_right fun hb' => ⟨hb, hb'⟩
+
+/-- The all-`seq_cst` discipline (`ALoc.AllSc`), of any live set. -/
+abbrev _root_.Zig.ALoc.ScOnly (_ : VClock → Prop) (l : ALoc) : Prop := l.AllSc
+
+instance : LocDisc ALoc.ScOnly where
+  first h hw := ALoc.AllSc.single h hw
+  mono _ h := h
+  both h _ := h
 
 /-- The word is shared and atomic only (module doc), for the live set `A`: the threads that may
 still access the word (a protocol chooses it; every thread by default). A plain access to the
@@ -132,13 +152,13 @@ word (a whole read of the struct it is in) happened before every thread of `A`, 
 `A` accesses the word without a race, and a thread that never accesses it again need not be above
 it: the race check of an op at the word by `t` takes `A t` (`Ok.noRace`, `prep_ok`, the `*_noErr`
 lemmas), and so does an op that writes the word (`rmw_native`, `cas_native`). -/
-structure Ok (m : Mem) (A : ThreadId → Prop := fun _ => True) (D : ALoc → Prop := ALoc.Chain) :
-    Prop where
+structure Ok (m : Mem) (A : ThreadId → Prop := fun _ => True)
+    (D : (VClock → Prop) → ALoc → Prop := ALoc.Rounds) : Prop where
   blk : ∃ blk, m.blocks[W.b]? = some blk ∧ blk.live = true ∧ W.o + nb ≤ blk.bytes.size ∧
     (blk.addr + W.o) % nb = 0 ∧ blk.kind ≠ .constGlobal ∧
     blk.kind.mappedLo ≤ W.o
   only : ∀ l ∈ m.atomics, l.block = W.b → l.off < W.o + nb → W.o < l.off + l.len → l.off = W.o
-  loc : ∀ i l, W.Loc m i l → l.len = nb ∧ 0 < l.msgs.size ∧ D l ∧
+  loc : ∀ i l, W.Loc m i l → l.len = nb ∧ 0 < l.msgs.size ∧ D (AllLeOn A m) l ∧
     ALoc.lastBytes l = curBytes m W.b W.o nb ∧
     ∀ j (h : j < l.msgs.size), ∃ v, (intOfBytes n l.msgs[j].bytes).run = some (.ok v)
   wfp : ∀ e ∈ m.footprint, W.Hits e →
@@ -157,7 +177,7 @@ def cellKey (c : Cell) : Byte × Nat × Bool := (c.byte, c.addr, c.kind == .cons
 /-- The shapes (block, offset, length) of the atomic locations. -/
 def keys (m : Mem) : Array (BlockId × Nat × Nat) := m.atomics.map fun l => (l.block, l.off, l.len)
 
-variable {W} {A : ThreadId → Prop} {D : ALoc → Prop}
+variable {W} {A : ThreadId → Prop} {D : (VClock → Prop) → ALoc → Prop}
 
 /-! ## The atomic layout -/
 
@@ -400,20 +420,24 @@ theorem Ok.ticked {m : Mem} (hw : W.Ok m A D) : W.Ok { m with ticks := m.ticks +
 
 /-- **A smaller live set keeps the word**: a thread that will not access the word again leaves
 the set (a `WaitGroup`'s task after its last op at the group's word). -/
-theorem Ok.anti {m : Mem} {B : ThreadId → Prop} (hw : W.Ok m A D) (hB : ∀ u, B u → A u) :
-    W.Ok m B D :=
-  ⟨hw.blk, hw.only, hw.loc, fun e he hh => (hw.wfp e he hh).imp_right (·.anti hB), hw.val,
-    hw.plain⟩
+theorem Ok.anti [LocDisc D] {m : Mem} {B : ThreadId → Prop} (hw : W.Ok m A D)
+    (hB : ∀ u, B u → A u) : W.Ok m B D :=
+  ⟨hw.blk, hw.only, fun i l hl => (hw.loc i l hl).imp_right fun h =>
+      ⟨h.1, LocDisc.mono (fun _ hc => hc.anti hB) h.2.1, h.2.2⟩,
+    fun e he hh => (hw.wfp e he hh).imp_right (·.anti hB), hw.val, hw.plain⟩
 
 /-- A thread of the live set: the word for the live set of that thread alone (its op does not
 race; `Ok.noRace`). -/
-theorem Ok.single {m : Mem} {t : ThreadId} (hw : W.Ok m A D) (ht : A t) : W.Ok m (· = t) D :=
+theorem Ok.single [LocDisc D] {m : Mem} {t : ThreadId} (hw : W.Ok m A D) (ht : A t) : W.Ok m (· = t) D :=
   hw.anti fun u hu => by subst hu; exact ht
 
 /-- Two live sets of the word make their union one. -/
-theorem Ok.union {m : Mem} {B : ThreadId → Prop} (hA : W.Ok m A D) (hB : W.Ok m B D) :
-    W.Ok m (fun u => A u ∨ B u) D := by
-  refine ⟨hA.blk, hA.only, hA.loc, fun e he hh => ?_, hA.val, hA.plain⟩
+theorem Ok.union [LocDisc D] {m : Mem} {B : ThreadId → Prop} (hA : W.Ok m A D)
+    (hB : W.Ok m B D) : W.Ok m (fun u => A u ∨ B u) D := by
+  refine ⟨hA.blk, hA.only, fun i l hl => ?_, fun e he hh => ?_, hA.val, hA.plain⟩
+  · obtain ⟨h1, h2, h3, h4⟩ := hA.loc i l hl
+    exact ⟨h1, h2, LocDisc.mono (fun _ hc u hu hu' => hu'.elim (hc.1 u hu) (hc.2 u hu))
+      (LocDisc.both h3 (hB.loc i l hl).2.2.1), h4⟩
   rcases hA.wfp e he hh with h | h
   · exact .inl h
   rcases hB.wfp e he hh with h' | h'
@@ -421,7 +445,7 @@ theorem Ok.union {m : Mem} {B : ThreadId → Prop} (hA : W.Ok m A D) (hB : W.Ok 
   exact .inr fun u hu hu' => hu'.elim (h u hu) (h' u hu)
 
 /-- The word for every thread is the word for each live set. -/
-theorem Ok.on {m : Mem} (hw : W.Ok m (fun _ => True) D) (A : ThreadId → Prop) : W.Ok m A D :=
+theorem Ok.on [LocDisc D] {m : Mem} (hw : W.Ok m (fun _ => True) D) (A : ThreadId → Prop) : W.Ok m A D :=
   hw.anti fun _ _ => trivial
 
 /-! ## The access, the record and the location of an atomic op -/
@@ -453,8 +477,8 @@ theorem Ok.access {m : Mem} (hw : W.Ok m A D) :
 
 /-- Recording an atomic access preserves validity and history directly. No operation-summary
 type occurs in the statement or proof. -/
-theorem Ok.record_native {m : Mem} {t : ThreadId} {k : AccessKind} (hw : W.Ok m A D)
-    (hc : m.current = t) (ht : t < m.threads.size) (hcs : m.clocks.size = m.threads.size)
+theorem Ok.record_native [LocDisc D] {m : Mem} {t : ThreadId} {k : AccessKind}
+    (hw : W.Ok m A D) (hc : m.current = t) (ht : t < m.threads.size) (hcs : m.clocks.size = m.threads.size)
     (hk : k.isAtomic = true) :
     W.Ok (m.recordAt W.b W.o nb k) A D ∧ W.hist (m.recordAt W.b W.o nb k) = W.hist m := by
   subst hc
@@ -474,7 +498,9 @@ theorem Ok.record_native {m : Mem} {t : ThreadId} {k : AccessKind} (hw : W.Ok m 
         · exact .inl he
         · exact .inr (plainHit_atomic hk)⟩
     · obtain ⟨h1, h2, h3, h4, h5⟩ := hw.loc i l hl
-      exact ⟨h1, h2, h3, by rw [h4, hcur], h5⟩
+      exact ⟨h1, h2, LocDisc.mono
+        (fun _ => allLeOn_mono (m := m) (m' := mr) rfl (fun u _ => hrc u)) h3,
+        by rw [h4, hcur], h5⟩
     simp only [mr, Mem.recordAt, Array.mem_push] at he
     rcases he with he | rfl
     · rcases hw.wfp e he hh with ⟨ha, hs⟩ | ha
@@ -623,7 +649,7 @@ theorem Ok.opts [LocDisc D] {m m₁ : Mem} {li : Nat} {k : AccessKind} (hw : W.O
     (ht : m.current < m.threads.size) (hcs : m.clocks.size = m.threads.size) (hk : k.isAtomic = true)
     (hl : ((Zig.locIdx W.b W.o (intSize n)).run (m.recordAt W.b W.o (intSize n) k)).run =
       some (.ok (li, m₁))) :
-    0 < (m₁.atomics[li]!).msgs.size ∧ D (m₁.atomics[li]!) ∧
+    0 < (m₁.atomics[li]!).msgs.size ∧ D (AllLeOn A m₁) (m₁.atomics[li]!) ∧
       ∀ pos < (m₁.atomics[li]!).msgs.size,
         ∃ w, (intOfBytes n ((m₁.atomics[li]!).msgs[pos]!).bytes).run = some (.ok w) := by
   rw [W.sz_eq] at hl

@@ -543,6 +543,8 @@ structure NamedType where
   intExt : Option String := none
   /-- The source function's profile is big endian (`Dialect.bigEndian`). -/
   bigEndian : Bool := false
+  /-- The source function's `Dialect.packedExt`. -/
+  packedExt : Bool := false
   deriving Inhabited
 
 /-- A packed union's op `name` (`Zig.PackedU.get`, …, `ZigLean/Union.lean`), or for a big-endian
@@ -554,6 +556,20 @@ def packedUOp (bigEndian : Bool) (w : Nat) (name : String) : String :=
 /-- The bit width of a packed union: its widest field (every field's, from Zig 0.16 on). -/
 def packedUnionBits (types : Array Ty) (fields : Array (String × TyId)) : Option Nat :=
   fields.foldlM (init := 0) fun acc (_, t) => Nat.max acc <$> packedBits types t
+
+/-- A backing integer of `w` bits in `size` bytes whose stored image puts padding bytes before the
+value bytes: the profile stores packed types extended at big endian (`Dialect.packedExt`,
+`ext`), and the integer has padding bytes. -/
+def packedPadFirst (ext : Bool) (w size : Nat) : Bool := ext && (w + 7) / 8 < size
+
+/-- The width that the ops of a big-endian packed union of `w` bits and `size` bytes take
+(`packedUOp`): the union's, or the stored integer's where the padding comes first. -/
+def packedUWidth (ext : Bool) (w size : Nat) : Nat := if packedPadFirst ext w size then 8 * size else w
+
+/-- The bytes that a packed value `v` of `w` bits is stored as in `size` bytes, at the byte order
+`order` and the alignment cap `cap` (`ZigLean/PackedRepr.lean`, `ZigLean/PackedExt.lean`). -/
+def packedEncode (ext : Bool) (w size : Nat) (order : String) (cap : Option Nat) : String :=
+  s!"Zig.Packed.{if packedPadFirst ext w size then "encodeExt" else "encodeOf"} {order} v{capArg cap}"
 
 /-- The Lean name of a named Zig type. The tag enum of `union(enum)` has the Zig name
 `@typeInfo(U).@"union".tag_type.?`; its Lean name is `<U>Tag`. -/
@@ -616,7 +632,8 @@ def collectNamed (funcs : Array Func) (prefix_ : String) : Array NamedType := Id
                                    srcTypes := f.types, srcLayouts := f.layouts,
                                    layout := f.layouts[i]?.getD {}, errBits := f.errorSetBits,
                                    intExt := f.dialect.intExtOrder?,
-                                   bigEndian := f.dialect.bigEndian }
+                                   bigEndian := f.dialect.bigEndian,
+                                   packedExt := f.dialect.packedExt }
         match found.findIdx? (·.zigName == name) with
         | none => found := found.push entry
         -- Another function's file can have the layout that this one does not.
@@ -673,8 +690,8 @@ union (`ZigLean/Union.lean`). -/
 def rawUnionNs (layout : String) : String := if layout == "packed" then "Zig.PackedU" else "Zig.Raw"
 
 /-- `union_init` of an `extern` or `packed` union `u` (`size` bytes) with the value `v` of the
-field type `t`. `bigBits`: the union's bit width if it is a packed union of a big-endian profile
-(`packedUOp`). -/
+field type `t`. `bigBits`: the union's `packedUWidth` if it is a packed union of a big-endian
+profile (`packedUOp`). -/
 def rawUnionInit (u layout : String) (size : Nat) (v t : String) (bigBits : Option Nat := none) :
     String :=
   let init := match layout, bigBits with
@@ -700,10 +717,21 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
   let head := [s!"instance : Zig.Enc {n} where", s!"  size := {size}",
                s!"  align := {s.layout.align.getD 1}"]
   match s.ty with
-  | .union _ _ none _ =>
-    -- `extern`, `packed`: the bytes (`ZigLean/Union.lean`).
-    String.intercalate "\n" (head ++
-      ["  encode v := v.bytes.toArray", s!"  decode bs := pure ⟨Zig.Raw.ofArray {size} bs⟩"])
+  | .union _ layout none fields =>
+    -- `extern`, `packed`: the bytes (`ZigLean/Union.lean`). A packed union with padding bits is
+    -- stored as its backing integer: natively a store writes the value bits and its own padding,
+    -- never the padding of the union it was loaded from.
+    let bytes := s!"  decode bs := pure ⟨Zig.Raw.ofArray {size} bs⟩"
+    let (encode, decode) := match layout, packedUnionBits s.srcTypes fields with
+      | "packed", some w =>
+        if w == 8 * size then ("v.bytes.toArray", bytes)
+        else
+          (packedEncode s.packedExt w size order ((s.layout.alignCap).filter (· < Zig.intAlign w)),
+            if packedPadFirst s.packedExt w size then
+              s!"  decode bs := do pure ⟨← Zig.PackedU.decodeExt {order} {w} {size} bs⟩"
+            else bytes)
+      | _, _ => ("v.bytes.toArray", bytes)
+    String.intercalate "\n" (head ++ [s!"  encode v := {encode}", decode])
   | .union _ _ (some tag) fields =>
     -- `Zig.Enc.tagged` (`ZigLean/Mem/Tuple.lean`): the tag and the active field's payload at
     -- `unionOffsets` (M20), the payloads by the union's arms `encArms`, a function of the
@@ -756,11 +784,15 @@ def emitEnc (structNames : Array (String × String)) (s : NamedType) : String :=
     -- float's NaN, a packed union's undefined bits), those bits are undefined bytes
     -- (`Zig.Packed.encodeOf`, `ZigLean/PackedRepr.lean`, at the profile's byte order).
     -- Under the profile's alignment cap (`Layout.alignCap`) the backing integer's size is
-    -- `Zig.intSizeAt` of it.
+    -- `Zig.intSizeAt` of it. Where its padding comes first (`packedPadFirst`), it is
+    -- `Zig.backingEncExt` (`ZigLean/PackedExt.lean`).
     let bits := fields.foldl (fun acc (_, t) => acc + (packedBits s.srcTypes t).getD 0) 0
     let cap := (s.layout.alignCap).filter (· < Zig.intAlign bits)
-    let (encF, decF) := encDecOf (intCapEnc order bits cap)
-    let encode := if fields.any (packedHasMask s.srcTypes ·.2) then s!"Zig.Packed.encodeOf {order} v{capArg cap}"
+    let (encF, decF) := encDecOf <|
+      if packedPadFirst s.packedExt bits size then some s!"Zig.backingEncExt {order} {bits}{capArg cap}"
+      else intCapEnc order bits cap
+    let encode := if fields.any (packedHasMask s.srcTypes ·.2) then
+        packedEncode s.packedExt bits size order cap
       else s!"{encF} (Zig.Packed.toBits v)"
     String.intercalate "\n" (head ++
       [s!"  encode v := {encode}", "  decode bs := do",
@@ -846,7 +878,9 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     let width : Option Nat := packedUnionBits s.srcTypes fields
     -- A packed union of a big-endian profile: its ops at `.big` (`packedUOp`).
     let (get, set) := match layout, width with
-      | "packed", some w => (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
+      | "packed", some w =>
+        let w := packedUWidth s.packedExt w size
+        (packedUOp s.bigEndian w "get", packedUOp s.bigEndian w "set")
       | _, _ => let ns := rawUnionNs layout; (s!"{ns}.get", s!"{ns}.set")
     -- A field write is whole (`set_f`): it does not read the field, so bytes that are no value
     -- of the field's type never become a value. A place inside a field is memory
@@ -860,13 +894,21 @@ def emitNamedType (structNames : Array (String × String)) (s : NamedType) : Str
     -- field of a packed struct, a bit-pointer target, a logical `@bitCast` operand.
     let packedInst := match layout, width with
       | "packed", some w =>
-        let (bitsOf, maskOf, intBytes) := if s.bigEndian
-          then (s!"Zig.PackedU.bitsAt .big {w}", s!"Zig.PackedU.maskAt .big {w}", "Zig.intBytesOf .big")
-          else (s!"Zig.PackedU.bitsOf {w}", s!"Zig.PackedU.maskOf {w}", "Zig.intBytes")
+        -- The union's bytes in little-endian order where its padding comes first
+        -- (`packedPadFirst`): the value bits are the first ones there.
+        let le (bs : String) := s!"(Zig.PackedU.leBytes .big {8 * size} {bs})"
+        let (bitsOf, maskOf, bytes, ofBytes) := if packedPadFirst s.packedExt w size
+          then (s!"Zig.PackedU.bitsOf {w}", s!"Zig.PackedU.maskOf {w}", le "u.bytes.toArray",
+            le s!"(Zig.padTo {size} (Zig.intBytes b))")
+          else if s.bigEndian
+          then (s!"Zig.PackedU.bitsAt .big {w}", s!"Zig.PackedU.maskAt .big {w}", "u.bytes.toArray",
+            "(Zig.intBytesOf .big b)")
+          else (s!"Zig.PackedU.bitsOf {w}", s!"Zig.PackedU.maskOf {w}", "u.bytes.toArray",
+            "(Zig.intBytes b)")
         ["", s!"instance : Zig.Packed {n} {w} where",
-         s!"  toBits u := {bitsOf} u.bytes.toArray",
-         s!"  ofBits b := ⟨Zig.Raw.ofArray {size} ({intBytes} b)⟩",
-         s!"  mask u := {maskOf} u.bytes.toArray"]
+         s!"  toBits u := {bitsOf} {bytes}",
+         s!"  ofBits b := ⟨Zig.Raw.ofArray {size} {ofBytes}⟩",
+         s!"  mask u := {maskOf} {bytes}"]
       | _, _ => []
     String.intercalate "\n"
       ([s!"structure {n} where", s!"  bytes : Vector Zig.Byte {size}",
@@ -1330,10 +1372,12 @@ def FCtx.errBits (fc : FCtx) : Nat := fc.dialect.errorSetBits
 /-- The profile is big endian (`Dialect.bigEndian`): bit-pointer accesses take `.big`. -/
 def FCtx.bigEndian (fc : FCtx) : Bool := fc.dialect.bigEndian
 
-/-- The bit width of the packed union `tid` if the profile is big endian (`rawUnionInit`). -/
+/-- The width of the ops of the packed union `tid` if the profile is big endian (`packedUWidth`,
+`rawUnionInit`). -/
 def FCtx.packedUBigBits (fc : FCtx) (tid : TyId) : Option Nat :=
   if !fc.bigEndian then none else match fc.types[tid]? with
-    | some (.union _ "packed" none fields) => packedUnionBits fc.types fields
+    | some (.union _ "packed" none fields) => (packedUnionBits fc.types fields).map
+        (packedUWidth fc.dialect.packedExt · ((fc.layouts[tid]?.bind (·.size)).getD 0))
     | _ => none
 
 /-- `Dialect.arch`: an asm op off the allowlist is a device event (`Op.isDeviceAsm`). -/
@@ -2071,10 +2115,26 @@ def FCtx.hostSize (fc : FCtx) (ptrTy : TyId) : Nat := (fc.layouts[ptrTy]?.map (�
 def FCtx.atomicFn (fc : FCtx) (name : String) : String :=
   if fc.bigEndian then s!"Zig.{name}Of .big" else s!"Zig.{name}"
 
+/-- The ABI integer that an atomic load or store through `ptr` accesses where the value comes last
+in it: a padded integer at big endian (`atomicCell?`). -/
+def FCtx.atomicCell? (fc : FCtx) (ptr : Val) : Option (Bool × Nat) := do
+  guard fc.bigEndian
+  Air2Lean.atomicCell? fc.types fc.layouts (← (fc.valTyId? ptr).bind (ptrChild fc.types))
+
 /-- The bit-pointer access `name` (`ZigLean/Packed.lean`), or its byte-order form at `.big`
 (`ZigLean/Endian.lean`) for a big-endian profile. -/
 def FCtx.bitsFn (fc : FCtx) (name : String) : String :=
   if fc.bigEndian then s!"Zig.{name}Of .big" else s!"Zig.{name}"
+
+/-- The access `name` (`loadBits`, `storeBits`, `storeUndefBits`) through the bit-pointer type
+`ptrTy`, with its byte order, and the size argument of that access: the host's bytes, or the ABI
+integer's where that is larger (`extHostSize?`: `Zig.loadBitsExt .big {host}`, …,
+`ZigLean/PackedExt.lean`). -/
+def FCtx.hostAccess (fc : FCtx) (ptrTy : TyId) (name : String) : String × Nat :=
+  let host := fc.hostSize ptrTy
+  match extHostSize? fc.dialect fc.layouts ptrTy with
+  | some size => (s!"Zig.{name}Ext .big {host}", size)
+  | none => (fc.bitsFn name, host)
 
 /-- A bit-pointer type's bit offset in its host; 0 for every other type. -/
 def FCtx.bitOffset (fc : FCtx) (ptrTy : TyId) : Nat := (fc.layouts[ptrTy]?.map (·.bitPtrOffset)).getD 0
@@ -2290,8 +2350,8 @@ def FCtx.loadMem (fc : FCtx) (ptr : Val) (p : String) : String :=
   match fc.valTyId? ptr with
   | some t =>
     if fc.hostSize t != 0 then
-      let f := fc.bitsFn (if fc.laneBitPtr t then "loadLane" else "loadBits")
-      s!"{f} ({fc.pointeeTy ptr}) {fc.hostSize t} {fc.ptrAlign ptr} \
+      let (f, size) := fc.hostAccess t (if fc.laneBitPtr t then "loadLane" else "loadBits")
+      s!"{f} ({fc.pointeeTy ptr}) {size} {fc.ptrAlign ptr} \
         {fc.bitOffset t} {p}"
     else
       let (p, align) := fc.accessAt ptr p
@@ -3796,7 +3856,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       if !fc.isReferenced inst.id then
         -- Keep the full access/read record, but do not decode a value with no runtime use.
         -- A bit-pointer reads its complete host, rather than only the field's byte width.
-        let host := ((fc.valTyId? ptr).map fc.hostSize).getD 0
+        let host := ((fc.valTyId? ptr).map fun t => (fc.hostAccess t "loadBits").2).getD 0
         let child := ((fc.valTyId? ptr).bind (ptrChild fc.types)).getD 0
         let size := if host != 0 then host else fc.sizeOf child
         let (p, align) := fc.accessAt ptr (rv ptr)
@@ -3825,14 +3885,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       -- A copy of a value with undefined parts: its bytes (`rawUseOk`).
       if isRaw then (env, some <| .unit inst.id s!"Zig.storeBytes {p} {align} {rv v}") else
       let ptrTy? := fc.valTyId? ptr
-      let host := (ptrTy?.map fc.hostSize).getD 0
+      let hostAccess (name : String) : String × Nat :=
+        (ptrTy?.map (fc.hostAccess · name)).getD (fc.bitsFn name, 0)
+      let host := (hostAccess "storeBits").2
       let bitOff := (ptrTy?.map fc.bitOffset).getD 0
       match v with
       -- `undefined` through a bit-pointer: only the field's bits become undefined.
       | .undef _ =>
         if host != 0 then
           let bits := ((ptrTy?.bind (ptrChild fc.types)).bind (packedBits fc.types)).getD 0
-          (env, some <| .unit inst.id s!"{fc.bitsFn "storeUndefBits"} {bits} {host} {align} {bitOff} {p}")
+          (env, some <| .unit inst.id s!"{(hostAccess "storeUndefBits").1} {bits} {host} {align} {bitOff} {p}")
         else
         -- `undefined`: every byte of the value becomes undefined.
         (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
@@ -3851,8 +3913,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
           | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
         else
         if host != 0 then
-          let f := fc.bitsFn (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
-          (env, some <| .unit inst.id s!"{f} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
+          let f := hostAccess (if ptrTy?.any fc.laneBitPtr then "storeLane" else "storeBits")
+          (env, some <| .unit inst.id s!"{f.1} (α := {ty}) {host} {align} {bitOff} {p} {rv v}")
         else
           -- A constant with a NaN: its bytes, with the NaN constants' exact bits.
           let store := match fc.nanConstBytes? v s!"Zig.Enc.encode ({rv v} : {ty})" with
@@ -3865,19 +3927,26 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   -- An atomic op is a sync op: the oracle picks the message or the place, and another thread can
   -- run first (`ZigLean/Conc/Call.lean`).
   | .atomicLoad ptr order =>
-    let bits := fc.tyBits inst.ty
+    -- A padded integer at big endian: the low bits of its ABI integer.
+    let (bits, low) := match fc.atomicCell? ptr with
+      | some (_, cell) => (cell, s!"Zig.trunc {fc.tyBits inst.ty} <$> ")
+      | none => (fc.tyBits inst.ty, "")
     let o := orderTerm order
     -- `unordered` has its own ops, without the order (`ZigLean/Conc/AtomicWord.lean`).
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicLoadUnorderedEncC ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadUnorderedAsC"} ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {rv ptr}"
-        else s!"{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
+        else s!"{low}{fc.atomicFn "atomicLoadUnorderedC"} (n := {bits}) {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicPtr ptr then s!"Zig.atomicLoadPtrC ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
       else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicLoadAsC"} ({fc.pointeeTy ptr}) {o} {fc.ptrAlign ptr} {rv ptr}"
-      else s!"{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
+      else s!"{low}{fc.atomicFn "atomicLoadC"} (n := {bits}) {o} {fc.ptrAlign ptr} {rv ptr}"
     let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .atomicStore ptr v order =>
-    let args := s!"{fc.ptrAlign ptr} {rv ptr} {rv v}"
+    -- A padded integer at big endian: extended to its ABI integer.
+    let value := match fc.atomicCell? ptr with
+      | some (signed, cell) => s!"(BitVec.{if signed then "signExtend" else "setWidth"} {cell} {rv v})"
+      | none => rv v
+    let args := s!"{fc.ptrAlign ptr} {rv ptr} {value}"
     let expr := if order == .unordered then
         if fc.atomicPtr ptr then s!"Zig.atomicStoreUnorderedEncC (α := {fc.pointeeTy ptr}) {args}"
         else if fc.atomicTyped ptr then s!"{fc.atomicFn "atomicStoreUnorderedAsC"} {args}"

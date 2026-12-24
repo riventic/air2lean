@@ -102,6 +102,10 @@
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
           "anchor": "def check_f80(binary):"
+        },
+        {
+          "path": "tests/roadmap/pointer-width/test_cli.py",
+          "anchor": "def check_threads(binary):"
         }
       ],
       "mutants": [
@@ -132,6 +136,8 @@
         {"name": "wasm32-c-pointer-zero-bytes-not-null", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-optional-null-address-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-c-null-to-optional-some", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
+        {"name": "wasm32-thread-handle-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
+        {"name": "wasm32-thread-handle-stride-8", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "premises-target-condition-unchecked", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "f80-arith-every-target", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-arith-soft-float", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
@@ -171,7 +177,7 @@
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
-          "anchor": "(\"reject.paddedPacked.json\""
+          "anchor": "(\"reject.atomicP24.json\""
         },
         {
           "path": "tests/roadmap/big-endian/test_cli.py",
@@ -205,9 +211,14 @@
         {"name": "f80-struct-field-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "f80-optional-cap-dropped", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "futex-wait-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"}
+        {"name": "futex-mips-generic-errno", "path": "tests/roadmap/big-endian/mutations.py", "category": "other"},
+        {"name": "padded-struct-value-first", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-signed-struct-zero-extended", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-union-copy-keeps-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-union-load-ignores-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "padded-bitptr-host-value-bytes", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig and f80.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig, f80.zig and padded_packed.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs, BigEndian.PaddedPacked.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail."
     },
     "T04": {
       "categories": [
@@ -266,7 +277,9 @@
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_unclassified_export_fails"},
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_trap_against_value_fails"},
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_target_specific_model_is_per_profile"},
-        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_relabeled_native_theorem_fails"}
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_relabeled_native_theorem_fails"},
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_no_claim_is_relabeled_to_another_target"},
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_ulp_bound_is_per_native_target"}
       ],
       "mutants": [
         {"name": "wasm-profile-model-native-width", "path": "tests/roadmap/mutation-map/mutants.py", "category": "profile-selection"},
@@ -276,9 +289,17 @@
         {"name": "int-mix-constant", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "divmod-panics-swapped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "add-checked-wraps", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
-        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
+        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "queue-order-reversed", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "queue-array-not-freed", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "arith-sub-dropped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "sqrt-dropped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "to-i64-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "fma-native-rule", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "profile-selection"},
+        {"name": "fma-one-route", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "profile-selection"},
+        {"name": "sin-cos", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
       ],
-      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast) fails the statement every target shares, built by check.sh."
+      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast), of the event queue (the order reversed, the array kept) or of a float kernel (an operation dropped, the range check dropped, the native @mulAdd rule, fmaf's word for all operands, cos for sin) fails the statement every target shares, built by check.sh."
     },
     "T06": {
       "categories": [
@@ -1984,7 +2005,7 @@
           "anchor": "theorem global_read_races"
         },
         {
-          "path": "tests/roadmap/detached-threads/check.sh",
+          "path": "tests/roadmap/detached-threads/targets.py",
           "anchor": "Thread.detach was admitted"
         }
       ],
@@ -2005,9 +2026,21 @@
           "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
           "anchor": "\"not-released\": ("
+        },
+        {
+          "name": "every-target",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"every-target\": ("
+        },
+        {
+          "name": "unrecorded-libc",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"unrecorded-libc\": ("
         }
       ],
-      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
@@ -2332,10 +2365,54 @@
         {
           "path": "tests/roadmap/progress/Total.lean",
           "anchor": "stuck_not_eventuallyReturns env _ _ _"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Stale.lean",
+          "anchor": "theorem stale_never"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Futex.lean",
+          "anchor": "theorem lone_never"
         }
       ],
-      "mutants": [],
-      "note": "No designated mutant, because there is no C13 implementation to mutate: the row is a design (docs/research/C13.md) and a native probe (docs/research/c13-probe). `WeakFair` on the trace, the wait-token resource, its rules and a client do not exist, and the futex counterexample is an argument, not a checked theorem. The only code is the bounded countdown family of PR90 (ZigLean.Conc.Total), whose negative facts are the tests above (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns); its results hold for every oracle, so no fairness premise or wait token is in use whose removal a mutant could show. Mutants (a dropped fairness premise, a mintable wait token, a waiting iteration without a token) are due with the first implementation slice."
+      "mutants": [
+        {
+          "name": "fairness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "readiness-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "payment-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "persistence-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "someone-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "no-spurious-return",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "newest-load",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        }
+      ],
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The change of `Proto`, the turn and duty tokens, their rules and a client do not exist yet (docs/research/C13.md). Their mutants (a mintable token, a waiting iteration without a due thread) are due with them."
     },
     "C14": {
       "categories": [
@@ -2385,6 +2462,10 @@
         {
           "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveRuns.lean",
           "anchor": "theorem timeout_no_env"
+        },
+        {
+          "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
+          "anchor": "theorem next_early"
         }
       ],
       "mutants": [
@@ -2535,6 +2616,26 @@
           "name": "deregister-takes-signal",
           "path": "tests/roadmap/cond-cancel/mutations.py",
           "category": "invariant-transfer"
+        },
+        {
+          "name": "event-not-reset",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-after-spawn",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-set-before-store",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "event-reset-stores-set",
+          "path": "tests/roadmap/event-reuse/mutations.py",
+          "category": "invariant-transfer"
         }
       ]
     },
@@ -2546,8 +2647,8 @@
           "anchor": "theorem foreign_free_panics"
         },
         {
-          "path": "tests/roadmap/alloc-arena/AllocArena/Core.lean",
-          "anchor": "theorem granted_in_node"
+          "path": "ZigLean/Sep/Inv/NodeBump.lean",
+          "anchor": "theorem node_granted"
         },
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
@@ -3342,6 +3443,21 @@
           "category": "other"
         },
         {
+          "name": "field-source-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "insert-old-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "conditional-flags-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
           "name": "sub-borrow",
           "path": "tests/roadmap/asm-semantics/A64Probe.lean",
           "category": "other"
@@ -3382,6 +3498,41 @@
           "category": "other"
         },
         {
+          "name": "sbfm-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "bfm-clears",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "extr-swapped",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-flags-kept",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "ccmp-unconditional",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smull-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "smulh-unsigned",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
           "name": "premises-architecture-unnamed",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "other"
@@ -3403,6 +3554,26 @@
         },
         {
           "name": "quotient-returned",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "high-half-signed",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "channel-misplaced",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "field-cleared",
+          "path": "tests/roadmap/asm-a64/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "bound-ignored",
           "path": "tests/roadmap/asm-a64/Runner.lean",
           "category": "other"
         }
@@ -4207,9 +4378,13 @@
         {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
         {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"}
+        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "arena-inv-sizes-odd", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh)."
     },
     "I01": {
       "categories": [

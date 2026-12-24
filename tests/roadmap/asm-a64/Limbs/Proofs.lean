@@ -2,15 +2,18 @@ import Limbs.Gen
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# Two aarch64 asm blocks, proved from the instruction model (A02)
+# aarch64 asm blocks, proved from the instruction model (A02)
 
-`Limbs/Gen.lean` is the translation of `limbs.zig` for aarch64-linux. Both blocks are defined
+`Limbs/Gen.lean` is the translation of `limbs.zig` for aarch64-linux. Its blocks are defined
 functions over `ZigLean/Isa/A64.lean`, so what they compute is proved, from the aarch64 half of
 premise ASM-07 and no other fact about an instruction.
 
 * `add256_spec`: the carry chain is the 256-bit sum: `out` holds its four limbs, the result is the
   carry; `a` and `b` are unchanged, and nothing else is written.
 * `rem32_spec`: `udiv` and `msub` give the remainder, and `n` for a zero divisor.
+* `mul128_spec`: `mul` and `umulh` are the two words of the product.
+* `rgb565_spec`: the bit-field moves put the top bits of the channels side by side.
+* `between_spec`: `cmp`, `ccmp` and `cset` are the conjunction of the two signed comparisons.
 -/
 
 open Zig Zig.FAssn Zig.Isa.A64
@@ -84,5 +87,42 @@ theorem rem32_spec (n d : BitVec 32) : rem32 n d = pure (if d = 0 then n else n 
     · rfl
   rw [h]
   simp [rem32, zig_unfold]
+
+/-- `mul128` stores the 128-bit product of `a` and `b` to `out`. -/
+theorem mul128_spec (out : Ptr) (os : List (BitVec 64)) (ho : os.length = 2) (a b : BitVec 64) :
+    FTotalTriple (up (arr out os)) (mul128 out a b)
+      (fun _ => up (arr out [BitVec.ofNat 64 (a.toNat * b.toNat),
+        BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64)])) := by
+  have h : airIsa_3051096560 a b = (BitVec.ofNat 64 (a.toNat * b.toNat),
+      BitVec.ofNat 64 (a.toNat * b.toNat / 2 ^ 64)) := by
+    have hlt : a.toNat * b.toNat < 2 ^ 64 * 2 ^ 64 := Nat.mul_lt_mul'' a.isLt b.isLt
+    simp [zig_unfold]
+    constructor <;> apply BitVec.eq_of_toNat_eq <;>
+      simp [BitVec.toNat_mul, Nat.shiftRight_eq_div_pow]
+    all_goals omega
+  match os with
+  | [o0, o1] => fsym [h]
+
+/-- `rgb565` puts the top five bits of `b`, six of `g` and five of `r` side by side; it never reads the
+bits of a register above its 8-bit operand. -/
+theorem rgb565_spec (r g b : BitVec 8) :
+    rgb565 r g b = pure ((b >>> 3).setWidth 32 ||| (g >>> 2).setWidth 32 <<< 5 |||
+      (r >>> 3).setWidth 32 <<< 11) := by
+  simp [rgb565, zig_unfold]
+  congr 2
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  iterate 32 (rcases i with _ | i; · simp)
+  omega
+
+attribute [-zig_unfold] Zig.Isa.A64.addWithCarry Zig.Isa.A64.Cond.holds in
+/-- `between` is the signed range check. -/
+theorem between_spec (x lo hi : BitVec 64) :
+    between x lo hi = pure (if lo.toInt ≤ x.toInt ∧ x.toInt ≤ hi.toInt then 1 else 0) := by
+  simp [between, zig_unfold, Cond.holds_cmp]
+  by_cases h : lo.toInt ≤ x.toInt
+  · simp [h, Cond.holds_cmp]
+    split <;> split <;> first | rfl | omega
+  · simp [h, Cond.holds]
 
 end Limbs

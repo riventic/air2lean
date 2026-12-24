@@ -3,22 +3,27 @@ import WasmCorrespondence.V0_16_0.X64.Gen
 import WasmCorrespondence.V0_16_0.A64.Gen
 import WasmCorrespondence.V0_16_0.Wasm32.Gen
 import WasmCorrespondence.V0_16_0.Wasi.Gen
+import WasmCorrespondence.V0_16_0.X64.Queue
+import WasmCorrespondence.V0_16_0.A64.Queue
+import WasmCorrespondence.V0_16_0.Wasm32.Queue
+import WasmCorrespondence.V0_16_0.Wasi.Queue
 
 /-!
 # T05: every translation of the kernels meets the one contract
 
 `kernels.zig` translated from its x86_64-linux, aarch64-macos, wasm32-freestanding and
 wasm32-wasi exports by one Zig version (`check.sh`). `meets` proves the contract of
-`Contracts.lean` for all four at once: each field has one proof, run on every target. The
-theorems after it are its instances, each about one target's generated module, which is what a
-claim of `relation.json` cites (a theorem is never relabeled to another target). The file of the
+`Contracts.lean` for all four at once: each field has one proof, run on every target; the event
+queue's is each target's module `Queue`, one text. The theorems after it are its instances, each
+about one target's generated module, which is what a claim of `relation.json` cites (a theorem is
+never relabeled to another target). The float kernels are in `FloatProofs.lean`. The file of the
 0.17.1 translations is written; the file of the 0.16.0 ones is it with that version's names
 (`scripts/fixtures.py instance`).
 -/
 
 namespace WasmCorrespondence.V0_16_0.Proofs
 
-open Zig WasmCorrespondence WasmCorrespondence.V0_16_0
+open Zig Zig.FAssn WasmCorrespondence WasmCorrespondence.V0_16_0
 
 /-- The translated targets. -/
 inductive Target where
@@ -34,18 +39,18 @@ def Target.width : Target → PtrWidth
 
 /-- A target's translation. -/
 def kernels : Target → Kernels
-  | .x64 => ⟨X64.des_time_add32, X64.des_time_add64, X64.des_event_before, X64.usize_bits,
-      X64.pw_byte_count, X64.pw_succ, X64.int_mix, X64.int_divmod, X64.int_add_checked,
-      X64.int_shl_exact⟩
-  | .a64 => ⟨A64.des_time_add32, A64.des_time_add64, A64.des_event_before, A64.usize_bits,
-      A64.pw_byte_count, A64.pw_succ, A64.int_mix, A64.int_divmod, A64.int_add_checked,
-      A64.int_shl_exact⟩
+  | .x64 => ⟨X64.des_time_add32, X64.des_time_add64, X64.des_event_before, X64.des_queue_drain,
+      X64.usize_bits, X64.pw_byte_count, X64.pw_succ, X64.int_mix, X64.int_divmod,
+      X64.int_add_checked, X64.int_shl_exact⟩
+  | .a64 => ⟨A64.des_time_add32, A64.des_time_add64, A64.des_event_before, A64.des_queue_drain,
+      A64.usize_bits, A64.pw_byte_count, A64.pw_succ, A64.int_mix, A64.int_divmod,
+      A64.int_add_checked, A64.int_shl_exact⟩
   | .wasm32 => ⟨Wasm32.des_time_add32, Wasm32.des_time_add64, Wasm32.des_event_before,
-      Wasm32.usize_bits, Wasm32.pw_byte_count, Wasm32.pw_succ, Wasm32.int_mix, Wasm32.int_divmod,
-      Wasm32.int_add_checked, Wasm32.int_shl_exact⟩
-  | .wasi => ⟨Wasi.des_time_add32, Wasi.des_time_add64, Wasi.des_event_before, Wasi.usize_bits,
-      Wasi.pw_byte_count, Wasi.pw_succ, Wasi.int_mix, Wasi.int_divmod, Wasi.int_add_checked,
-      Wasi.int_shl_exact⟩
+      Wasm32.des_queue_drain, Wasm32.usize_bits, Wasm32.pw_byte_count, Wasm32.pw_succ,
+      Wasm32.int_mix, Wasm32.int_divmod, Wasm32.int_add_checked, Wasm32.int_shl_exact⟩
+  | .wasi => ⟨Wasi.des_time_add32, Wasi.des_time_add64, Wasi.des_event_before,
+      Wasi.des_queue_drain, Wasi.usize_bits, Wasi.pw_byte_count, Wasi.pw_succ, Wasi.int_mix,
+      Wasi.int_divmod, Wasi.int_add_checked, Wasi.int_shl_exact⟩
 
 /-! ## The integer kernels, one theorem each for every target -/
 
@@ -97,6 +102,12 @@ theorem int_shl_exact_eq (t : Target) (a b : BitVec 64) :
 
 /-- Every translation meets the contract at its profile's pointer width. -/
 theorem meets (t : Target) : (kernels t).Meets t.width where
+  queue_drain κ _ seed n := by
+    cases t
+    · exact X64.drain κ seed n
+    · exact A64.drain κ seed n
+    · exact Wasm32.drain κ seed n
+    · exact Wasi.drain κ seed n
   time_add32 a b := by
     cases t <;>
       rcases addWithOverflow_max_cases (a.setWidth 32) (b.setWidth 32) 4294967295#32 (by decide)
@@ -151,6 +162,11 @@ theorem meets (t : Target) : (kernels t).Meets t.width where
   int_add_checked := int_add_checked_eq t
   int_shl_exact := int_shl_exact_eq t
 
+/-- **No contract is relabeled**: a target meets the contract of another only when their pointer
+widths agree, so no native contract holds of a wasm32 translation. -/
+theorem meets_iff (t t' : Target) : (kernels t).Meets t'.width ↔ t.width = t'.width :=
+  ⟨fun h => (meets t).width_unique h, fun h => h ▸ meets t⟩
+
 /-! ## Instances: one target's generated module each -/
 
 theorem des_time_add32_x64 (a b : BitVec 64) : X64.des_time_add32 a b = pure (timeAdd 32 a b) :=
@@ -183,6 +199,23 @@ theorem des_event_before_wasm32 (t1 s1 t2 s2 : BitVec 64) :
 theorem des_event_before_wasi (t1 s1 t2 s2 : BitVec 64) :
     Wasi.des_event_before t1 s1 t2 s2 = pure (eventBefore t1 s1 t2 s2) :=
   (meets .wasi).event_before t1 s1 t2 s2
+
+theorem des_queue_drain_x64 (κ : StackPos) [κ.Budgeted] (seed n : BitVec 64) :
+    FTotalTriple (room κ queueRoom ⋆ unmetered) (X64.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room κ queueRoom ⋆ unmetered)) :=
+  (meets .x64).queue_drain κ seed n
+theorem des_queue_drain_a64 (κ : StackPos) [κ.Budgeted] (seed n : BitVec 64) :
+    FTotalTriple (room κ queueRoom ⋆ unmetered) (A64.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room κ queueRoom ⋆ unmetered)) :=
+  (meets .a64).queue_drain κ seed n
+theorem des_queue_drain_wasm32 (κ : StackPos) [κ.Budgeted] (seed n : BitVec 64) :
+    FTotalTriple (room κ queueRoom ⋆ unmetered) (Wasm32.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room κ queueRoom ⋆ unmetered)) :=
+  (meets .wasm32).queue_drain κ seed n
+theorem des_queue_drain_wasi (κ : StackPos) [κ.Budgeted] (seed n : BitVec 64) :
+    FTotalTriple (room κ queueRoom ⋆ unmetered) (Wasi.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room κ queueRoom ⋆ unmetered)) :=
+  (meets .wasi).queue_drain κ seed n
 
 theorem usize_bits_x64 : X64.usize_bits = pure 64 := (meets .x64).usize_bits
 theorem usize_bits_a64 : A64.usize_bits = pure 64 := (meets .a64).usize_bits

@@ -1,4 +1,4 @@
--- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"lime1","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["bulk_memory_opt","call_indirect_overlong","extended_const","multivalue","mutable_globals","nontrapping_fptoint","sign_ext"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":32,"schema":12,"target_triple":"wasm32-wasi.0.1...0.3-musl","zig_version":"0.17.1"}}
+-- air2lean-profile: {"correspondence":"model","float_semantics":"compiler-rt","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"lime1","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["bulk_memory_opt","call_indirect_overlong","extended_const","multivalue","mutable_globals","nontrapping_fptoint","sign_ext"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":32,"schema":12,"target_triple":"wasm32-wasi.0.1...0.3-musl","zig_version":"0.17.1"}}
 import ZigLean
 
 
@@ -706,7 +706,7 @@ def f32_fma (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.Result (Bit
     let i6 ← pure ((Zig.Float.ofBits i5) : Zig.F32)
     let i7 ← pure (Zig.trunc 32 p2)
     let i8 ← pure ((Zig.Float.ofBits i7) : Zig.F32)
-    let i9 ← Zig.Float.fmaChk i4 i6 i8
+    let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8
     let i10 ← Zig.Float.toBits? i9
     let i11 ← Zig.intCast false false 64 i10 (safe := false)
     pure (.ret i11)) : Zig.M f32_fmaLocals f32_fmaExit).run' (default : f32_fmaLocals)
@@ -740,8 +740,8 @@ def f64_arith (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
     let i2 ← Zig.call (f64of p0)
     let i3 ← Zig.call (f64of p1)
-    let i4 ← pure (Zig.Float.mul i2 i3)
-    let i5 ← pure (Zig.Float.div i2 i3)
+    let i4 ← pure (Zig.Float.mulRt i2 i3)
+    let i5 ← pure (Zig.Float.divRt016 i2 i3)
     let i6 ← pure (Zig.Float.add i4 i5)
     let i7 ← pure (Zig.Float.sub i6 i3)
     let i8 ← Zig.Float.toBits? i7

@@ -2042,6 +2042,9 @@ def rawUnionChecks : List Check := [
     ret 3 (.inst 2)]) [.bytes #[.part 3 1], ib [1]] .unspecified,
   good "union.packed.mem.round.trip" (onU unNib unPNib #[load 4 unNib 2, ret 5 (.inst 4)])
     [.bytes #[.part 4 5]] (.bytes #[.part 4 5]),
+  -- A store writes the union's bits, not the padding of the bytes it was loaded from.
+  good "union.packed.mem.copy.padding" (onU unNib unPNib #[load 4 unNib 2, ret 5 (.inst 4)])
+    [ib [0xA5]] (.bytes #[.part 4 5]),
   -- The low bits are the backing integer's: its first byte little-endian, its last big-endian.
   good "union.packed.field.little" (ufn #[unH] #[⟨1, tU8, .structFieldVal (.inst 0) 1⟩, ret 2 (.inst 1)])
     [ib [0x12, 0x34]] (u8 0x12),

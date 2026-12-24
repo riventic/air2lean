@@ -7,8 +7,8 @@ which semantics it concerns: `ieee` (the model's IEEE 754 operation semantics),
 `ieee+compiler-rt@<every supported version>` (a theorem stated for every dialect, so for both
 `--float-semantics` modes, that reaches both) or `abstract-spec` (format, rounding and value
 facts that select no operation semantics).
-Every label also lists the target profiles (`targets`: `x86_64-linux`, `aarch64-macos`,
-`aarch64-linux`) whose float rules it holds for (docs/floats.md §Targets). Labels live in
+Every label also lists the target profiles (`targets`, a subset of `TARGETS`) whose float rules it
+holds for (docs/floats.md §Targets). Labels live in
 `assurance/float-semantics.json`. Every label concerns the Lean model only: a binary, native or
 shipped-compiler correspondence claim is rejected.
 
@@ -41,14 +41,14 @@ VERSIONED = ('compiler-rt', COMBINED)
 # `open`: every routine that meets the contract. The others assume premise MTH-08: of the libm
 # they name, or (`platform`) of every platform's.
 IMPLEMENTATIONS = ('libsystem', 'musl', 'open', 'platform')
-TARGETS = ('aarch64-linux', 'aarch64-macos', 'x86_64-linux')
+TARGETS = ('aarch64-linux', 'aarch64-macos', 'wasm32-freestanding', 'wasm32-wasi', 'x86_64-linux')
 AARCH64 = ('aarch64-linux', 'aarch64-macos')
 # The model functions that only an aarch64 translation calls (docs/floats.md §Targets). A
 # theorem that names one concerns aarch64 rules, so its label must list an aarch64 target. This is a
 # source check: a theorem stated for one target reaches both targets' rules through the target
 # (`FloatTarget`) in its premise, so the dependency closure cannot decide it.
 AARCH64_ONLY = frozenset('Zig.Float.' + n for n in (
-    'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'fmaFused', 'fmaRtFused',
+    'softF80Chk', 'divXf3', 'divTruncXf3', 'divFloorXf3', 'divCeilXf3', 'fmaFused', 'fmaRtFused', 'fmaRt017Fused',
     'sqrtF80ViaF64'))
 CORRESPONDENCE = 'model'
 NOT_CLAIMED = 'not_claimed'
@@ -77,7 +77,7 @@ AUXILIARY = re.compile(r'(^|\.)(eq_\d+|eq_def|inj|injEq|sizeOf_spec|else_eq|ofNa
 # Source-level float vocabulary (the light check only; the audit uses the checked graph).
 FLOAT_WORDS = re.compile(r'\bZig\.F(?:16|32|64|80|128)\b|\bF(?:16|32|64|80|128)\b|\bFloat\b|'
                          r'\bFloatFmt\b|\bisNaN\b|\bisInf\b|\bisFinite\b|\btoRat\?')
-RT_WORDS = re.compile(r'\b\w+Rt(?:016)?(?:Chk|LegacyChk)?\b|\b(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes\b')
+RT_WORDS = re.compile(r'\b\w+Rt(?:01\d)?(?:Chk|LegacyChk|Fused)?\b|\b(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes\b')
 A64_WORDS = re.compile(r'\b(?:' + '|'.join(n.removeprefix('Zig.Float.') for n in sorted(AARCH64_ONLY)) + r')\b')
 DECLARATION = re.compile(r"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|nonrec)\s+)*"
                          r"(theorem|lemma|example|instance)\b\s*([^\s:({\[]*)")

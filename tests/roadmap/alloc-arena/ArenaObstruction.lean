@@ -20,7 +20,7 @@ So an `FAllocSpec` invariant `I` of the arena that holds for an empty arena must
 in its current generation. Owned bytes and duplicable block knowledge cannot say that; the
 ghost epoch ledgers of `ZigLean/Sep/Core/Ghost.lean` can: `ArenaSpec.lean`'s token is a ghost token
 of the current epoch that names the region, which shows that the arena granted it and so has a
-node (`Core.grant_first`).
+node (`MemFacts.bumps_gfrag`).
 
 ## O-E: `free` after a failed `alloc` forms an out-of-bounds pointer
 
@@ -230,10 +230,10 @@ the kernel run of that client needs more than the build's memory cap.)
 part of its epoch token (`Zig.epFee`, kept by the state with each grant's receipt), and
 `reset` takes the whole token: `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
 The theorem below does not refute it: its precondition is not `I.own` alone. Next to the whole
-token the state has no grant (`Core.own_epTok_empty`), and a client that still holds a grant
-cannot hold the whole token (`Core.granted_epTok_false`, kernel-checked): the client here, which
+token the state has no grant (`ResetLedger.own_epTok_empty`), and a client that still holds a grant
+cannot hold the whole token (`ResetLedger.granted_epTok_false`): the client here, which
 calls `reset` with its first grant out, has no precondition for it. It must give the grant back
-first, by `free` or by the ghost `Core.grant_return`, and then no longer owns its bytes.
+first, by `free` or by the ghost `ResetLedger.ret`, and then no longer owns its bytes.
 -/
 
 /-- `alloc` of 8 bytes, `reset(.free_all)`, `alloc` of 8 bytes. -/
@@ -320,7 +320,7 @@ with two separate grants that the run (`reset_client_run`) puts at one byte. Rev
 epoch bump) cannot withdraw a grant's bytes, and no fee changes that: a `reset` must take every
 outstanding grant back (with the fee of `docs/sep-full-state.md` §The fee of a grant, an arena's
 `reset` takes the whole epoch token, which a client with an outstanding grant does not have:
-`AllocArena.Core.granted_epTok_false`; section doc). -/
+`ResetLedger.granted_epTok_false`; section doc). -/
 theorem not_reset_own (I I' : FAllocInv) (h : CAllocSpec vt arena I)
     (h' : CAllocSpec vt arena I') (h8 : I.fits 8 0) (h8' : I'.fits 8 0) (φ₁ φ₂ : Frac)
     (hres : CTriple I.own (heap_ArenaAllocator_reset arena .free_all) (fun _ => I'.own ⋆ I'.fee φ₂)) :

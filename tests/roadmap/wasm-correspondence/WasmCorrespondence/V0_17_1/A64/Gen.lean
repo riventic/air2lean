@@ -1,4 +1,4 @@
--- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","profile":{"abi":"none","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"apple_m1","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["aes","aggressive_fma","alternate_sextload_cvt_f32_pattern","altnzcv","am","arith_bcc_fusion","arith_cbz_fusion","ccdp","ccidx","ccpp","complxnum","contextidr_el2","crc","disable_latency_sched_heuristic","dit","dotprod","el2vmsa","el3","flagm","fp16fml","fp_armv8","fptoint","fullfp16","fuse_address","fuse_arith_logic","fuse_crypto_eor","fuse_csel","fuse_literals","jsconv","lor","lse","lse2","max_interleave_factor_4","mpam","neon","no_zcz_fpr64","nv","pan","pan_rwv","pauth","perfmon","predres","ras","rcpc","rcpc_immo","rdm","sb","sel2","sha2","sha3","specrestrict","ssbs","store_pair_suppress","tlb_rmi","tracev8_4","uaops","v8_1a","v8_2a","v8_3a","v8_4a","v8a","vh","zcm_fpr128","zcm_gpr64","zcz_fpr128","zcz_gpr32","zcz_gpr64"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"aarch64-macos.15.0...27.0-none","zig_version":"0.17.1"}}
+-- air2lean-profile: {"correspondence":"model","float_semantics":"compiler-rt","profile":{"abi":"none","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"apple_m1","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["aes","aggressive_fma","alternate_sextload_cvt_f32_pattern","altnzcv","am","arith_bcc_fusion","arith_cbz_fusion","ccdp","ccidx","ccpp","complxnum","contextidr_el2","crc","disable_latency_sched_heuristic","dit","dotprod","el2vmsa","el3","flagm","fp16fml","fp_armv8","fptoint","fullfp16","fuse_address","fuse_arith_logic","fuse_crypto_eor","fuse_csel","fuse_literals","jsconv","lor","lse","lse2","max_interleave_factor_4","mpam","neon","no_zcz_fpr64","nv","pan","pan_rwv","pauth","perfmon","predres","ras","rcpc","rcpc_immo","rdm","sb","sel2","sha2","sha3","specrestrict","ssbs","store_pair_suppress","tlb_rmi","tracev8_4","uaops","v8_1a","v8_2a","v8_3a","v8_4a","v8a","vh","zcm_fpr128","zcm_gpr64","zcz_fpr128","zcz_gpr32","zcz_gpr64"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"aarch64-macos.15.0...27.0-none","zig_version":"0.17.1"}}
 import ZigLean
 
 
@@ -704,7 +704,7 @@ def f32_fma (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.Result (Bit
     let i6 ← pure ((Zig.Float.ofBits i5) : Zig.F32)
     let i7 ← pure (Zig.trunc 32 p2)
     let i8 ← pure ((Zig.Float.ofBits i7) : Zig.F32)
-    let i9 ← pure (Zig.Float.fmaFused i4 i6 i8)
+    let i9 ← pure (Zig.Float.fmaRt017Fused i4 i6 i8)
     let i10 ← Zig.Float.toBits? i9
     let i11 ← Zig.intCast false false 64 i10 (safe := false)
     pure (.ret i11)) : Zig.M f32_fmaLocals f32_fmaExit).run' (default : f32_fmaLocals)
@@ -738,8 +738,8 @@ def f64_arith (p0 : BitVec 64) (p1 : BitVec 64) : Zig.Result (BitVec 64) := do
   let e ← ((do
     let i2 ← Zig.call (f64of p0)
     let i3 ← Zig.call (f64of p1)
-    let i4 ← pure (Zig.Float.mul i2 i3)
-    let i5 ← pure (Zig.Float.div i2 i3)
+    let i4 ← pure (Zig.Float.mulRt i2 i3)
+    let i5 ← pure (Zig.Float.divRt016 i2 i3)
     let i6 ← pure (Zig.Float.add i4 i5)
     let i7 ← pure (Zig.Float.sub i6 i3)
     let i8 ← Zig.Float.toBits? i7

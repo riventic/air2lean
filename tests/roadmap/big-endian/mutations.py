@@ -13,6 +13,11 @@ cap, a padding encoding):
 * `BigEndian/PackedBits/V0_17_1/S390x/Gen.lean` (`packed_bits.zig`): a packed union read, or its
   bits, at the little-endian order, or a packed struct with a float field encoded at it.
   `BigEndian.PackedBits.V0_17_1.Proofs` (`union_s390x`, `struct_s390x`, `nested_s390x`) fails;
+* `BigEndian/PaddedPacked/V0_17_1/S390x/Gen.lean` (`padded_packed.zig`): a `u24`-backed struct
+  stored value bytes first (Zig 0.16's layout), an `i24`-backed one with zero padding, a union's
+  copy with the padding of its source, a union loaded whatever its padding is, or a bit-pointer's
+  3-byte host read at the value's address. `BigEndian.PaddedPacked.V0_17_1.Proofs`
+  (`structs_s390x`, `copies_s390x`, `fields_s390x`) fails;
 * `BigEndian/VectorLanes/V0_17_1/S390x/Gen.lean` (`vector_lanes.zig`): a lane load or store
   through a lane pointer at the little-endian order, or a lane at its little-endian bit offset
   (lane `i` at `i * w`). `BigEndian.VectorLanes.V0_17_1.Proofs` (`lanes_s390x`) fails;
@@ -55,7 +60,9 @@ AGG = "BigEndian/AggBytes/V0_17_1/S390x/Gen.lean"
 F80 = "BigEndian/F80/V0_17_1/S390x/Gen.lean"
 FUTEX_S390X = "BigEndian/Conc/V0_15_2/S390x/Gen.lean"
 FUTEX_MIPS = "BigEndian/Conc/V0_15_2/Mips64/Gen.lean"
+PADDED = "BigEndian/PaddedPacked/V0_17_1/S390x/Gen.lean"
 PROOFS = {GEN: "BigEndian.V0_17_1.Proofs", PACKED: "BigEndian.PackedBits.V0_17_1.Proofs",
+          PADDED: "BigEndian.PaddedPacked.V0_17_1.Proofs",
           LANES: "BigEndian.VectorLanes.V0_17_1.Proofs", WIDE: "BigEndian.WideAlign.V0_17_1.Proofs",
           AGG: "BigEndian.AggBytes.V0_17_1.Proofs", F80: "BigEndian.F80.V0_17_1.Proofs",
           FUTEX_S390X: "BigEndian.Conc.V0_15_2.S390x.Futex",
@@ -76,6 +83,20 @@ MUTANTS = {
     "packed-float-struct-little-order": (
         PACKED, "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .big v",
         "instance : Zig.Enc S where\n  size := 4\n  align := 4\n  encode v := Zig.Packed.encodeOf .little v"),
+    "padded-struct-value-first": (
+        PADDED, "instance : Zig.Enc P24 where\n  size := 4\n  align := 4\n  encode v := (Zig.backingEncExt .big 24).encode",
+        "instance : Zig.Enc P24 where\n  size := 4\n  align := 4\n  encode v := (Zig.intEncOf .big 24).encode"),
+    "padded-signed-struct-zero-extended": (
+        PADDED, "instance : Zig.Enc I24 where\n  size := 4\n  align := 4\n  encode v := (Zig.backingEncExt .big 24).encode",
+        "instance : Zig.Enc I24 where\n  size := 4\n  align := 4\n  encode v := (Zig.intEncExt .big false 24).encode"),
+    "padded-union-copy-keeps-padding": (
+        PADDED, "  encode v := Zig.Packed.encodeExt .big v\n  decode bs := do pure ⟨",
+        "  encode v := v.bytes.toArray\n  decode bs := do pure ⟨"),
+    "padded-union-load-ignores-padding": (
+        PADDED, "decode bs := do pure ⟨← Zig.PackedU.decodeExt .big 24 4 bs⟩",
+        "decode bs := pure ⟨Zig.Raw.ofArray 4 bs⟩"),
+    "padded-bitptr-host-value-bytes": (
+        PADDED, "Zig.loadBitsExt .big 3 (BitVec 16) 4 4 8 i4", "Zig.loadBitsOf .big (BitVec 16) 3 4 8 i4"),
     "vector-lane-load-little-order": (
         LANES, "Zig.loadLaneOf .big (BitVec 9) 5 2 9 i3", "Zig.loadLaneOf .little (BitVec 9) 5 2 9 i3"),
     "vector-lane-store-little-order": (

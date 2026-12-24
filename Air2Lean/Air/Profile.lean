@@ -400,7 +400,7 @@ def Dialect.ofProfile (version : ZigVersion) (p : BuildProfile) : Dialect :=
     ptrBytes := p.pointerBits / 8
     endian := (Endian.ofString? p.endian).getD .little
     errorSetBits := p.errorSetBits, backend := p.backend, buildMode := p.buildMode
-    features := p.features }
+    features := p.features, linkLibc := p.linkLibc }
 
 /-- The platform's libm that `--assume-platform-libm` is about (premise MTH-08), for a profile whose
 `f32` and `f64` transcendental calls it serves. Rejected:

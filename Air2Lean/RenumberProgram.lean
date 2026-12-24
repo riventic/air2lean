@@ -512,7 +512,8 @@ theorem usesEscapingAllocs_ren (hρ : Inj ρ) (f : Func) :
     case fieldPtr p n =>
       cases p
       case inst x =>
-        simp only [renOp, renFlat, renVal, contains_ren hρ, paddedRawField_ren hρ]
+        simp only [renOp, renFlat, renVal, contains_ren hρ, paddedRawField_ren hρ,
+          show (renFunc ρ f).dialect = f.dialect from rfl, show (renFunc ρ f).layouts = f.layouts from rfl]
         split <;> simp [renVal]
       all_goals simp [renOp, renFlat, renVal]
     case store p v =>

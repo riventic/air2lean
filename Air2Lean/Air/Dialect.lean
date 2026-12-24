@@ -502,6 +502,9 @@ structure Dialect where
   /-- The profile's CPU features (`profile.features`); none for a legacy profile. A rule that
   depends on the CPU reads its feature here (`f16MulAdd`: `fullfp16`). -/
   features : Array String := #[]
+  /-- The profile's `link_libc`; `none` when the export does not record it. It selects std's thread
+  implementation (`usesPthreads`). -/
+  linkLibc : Option Bool := none
   /-- `--float-semantics` (`FloatSemantics`): which float functions the model, and so the AIR
   interpreter (`Air2Lean/Sem.lean` §Floats), states. -/
   floatSemantics : FloatSemantics := .ieee
@@ -511,6 +514,12 @@ namespace Dialect
 
 /-- The dialect of a hand-built function: `version` with the legacy profile's facts. -/
 def ofVersion (version : ZigVersion) : Dialect := { version }
+
+/-- `std.Thread.use_pthreads` on Linux and macOS: libc is linked, which macOS requires
+(`Target.requiresLibC`). An export that does not record `link_libc` counts as one without libc
+(fail closed). -/
+def usesPthreads (d : Dialect) : Bool :=
+  d.os == "macos" || (d.os == "linux" && d.linkLibc == some true)
 
 /-- The profile's code generator (`Backend`). -/
 def backendKind (d : Dialect) : Backend :=
@@ -566,6 +575,12 @@ def orderTerm (d : Dialect) : String := orderTermOf d.bigEndian
 (`IntPadding.extended`), else `none`. -/
 def intExtOrder? (d : Dialect) : Option String :=
   if d.intPadding == .extended then some d.orderTerm else none
+
+/-- A packed struct or packed union is stored as the whole ABI integer of its backing integer
+(`IntPadding.extended`) on a big-endian target, so padding bytes come first: `Zig.Packed.encodeExt`,
+`Zig.loadBitsExt` (`ZigLean/PackedExt.lean`). At little endian the padding comes last, where
+`Zig.Packed.encodeOf` leaves it undefined. -/
+def packedExt (d : Dialect) : Bool := d.bigEndian && d.intPadding == .extended
 
 /-- Whether the backend's loads and stores of a `?E`, and of an `E!T` whose `T` has no runtime
 bits, are undefined at an error width with padding bits (`--error-limit`; `Check.lean`'s

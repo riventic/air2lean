@@ -18,6 +18,7 @@ import ZigLean.PackedLemmas
 import ZigLean.Simp
 import ZigLean.Union
 import ZigLean.PackedRepr
+import ZigLean.PackedExt
 import ZigLean.PackedLayout
 import ZigLean.Vec
 import ZigLean.External

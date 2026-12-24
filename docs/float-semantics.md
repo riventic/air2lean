@@ -16,7 +16,9 @@ A compiler-rt label lists the Zig versions it holds for, e.g.
 `{"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0"], ...}`.
 
 Every label also lists the target profiles whose float rules it holds for (`targets`, a
-sorted subset of `aarch64-linux`, `aarch64-macos` and `x86_64-linux`; `docs/floats.md` §Targets). A theorem
+sorted subset of `aarch64-linux`, `aarch64-macos`, `wasm32-freestanding`, `wasm32-wasi` and
+`x86_64-linux`; `docs/floats.md` §Targets). Only a theorem about a wasm32 translation needs a wasm32
+target; a library theorem's label may leave them out. A theorem
 about a model function used by both targets' translations, or about a translation for each
 target (e.g. `Floatops.Code.op16_spec`, stated for every `FloatTarget`, and the listed
 `op16_spec`, which every floatops case derives word for word), lists both. Each case theorem in
@@ -25,8 +27,8 @@ statement holds for one target's translation only names that target in a premise
 only it: `op80_spec` (`floatopsTarget = .x86_64`, the x87) lists `x86_64-linux`,
 `op80_spec_aarch64` (`floatopsTarget ≠ .x86_64`, soft-float `f80`) lists both aarch64 targets. A theorem that names a
 model function that only an aarch64 translation calls (`Zig.Float.softF80Chk`, `divXf3`,
-`divTruncXf3`, `divFloorXf3`, `fmaFused`, `fmaRtFused`, `sqrtF80ViaF64`) must list an aarch64
-target. This rule is checked on the source only: through its target premise, a theorem
+`divTruncXf3`, `divFloorXf3`, `divCeilXf3`, `fmaFused`, `fmaRtFused`, `fmaRt017Fused`,
+`sqrtF80ViaF64`) must list an aarch64 target. This rule is checked on the source only: through its target premise, a theorem
 stated for one target reaches both targets' rules in its dependency closure.
 Each version must be a version in `zig-patch/versions.toml`. The `op*_spec` theorems of
 `Proofs/Floatops` hold for all three versions; `op128_spec_full` does too, with the `f128`

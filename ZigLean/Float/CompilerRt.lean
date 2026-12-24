@@ -10,7 +10,7 @@ calls whose result differs from the model's own IEEE-correct operations (`docs/f
 only through `--float-semantics compiler-rt` (`Air2Lean/Main.lean`); the default (`ieee`) mode
 never calls into it.
 
-The implementation helpers are `private`; the public entry points select a target helper,
+The implementation helpers are `private`, except those that `Faithful.lean` and `RoutesLemmas.lean` reason about; the public entry points select a target helper,
 apply its shared guards and expose the version-specific variants.
 -/
 
@@ -43,7 +43,7 @@ private def wideMultiply128 (a b : Nat) : Nat × Nat :=
     (s3 >>> 32) + s4 + (s5 <<< 32) + (s6 <<< 64)) % 2 ^ 128
   (hi, lo)
 
-private def mulF128 (a b : Float .f128) : Float .f128 :=
+def mulF128 (a b : Float .f128) : Float .f128 :=
   match a.classify, b.classify with
   | .finite sa ma _, .finite sb mb _ =>
     if ma = 0 || mb = 0 then Float.zero (sa != sb) else Id.run do
@@ -87,19 +87,9 @@ the hardware formats keep correctly-rounded multiplication. -/
 def Float.mulRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then h ▸ mulF128 (h ▸ a) (h ▸ b) else Float.mul a b
 
-/-- `__multf3` with a NaN or an infinity is the IEEE product. -/
-theorem Float.mulRt_of_not_finite {a b : Float .f128} (h : a.isFinite = false) :
-    Float.mulRt a b = Float.mul a b := by
-  simp only [Float.mulRt, dite_true, mulF128]
-  unfold Float.isFinite at h
-  split <;> simp_all
-
-/-- `__multf3` with a zero operand and a finite one: the zero of the product's sign. -/
-theorem Float.mulRt_of_zero {a b : Float .f128} {sa sb : Bool} {ma mb : Nat} {ea eb : Int}
-    (ha : a.classify = .finite sa ma ea) (hb : b.classify = .finite sb mb eb) (h : ma = 0 ∨ mb = 0) :
-    Float.mulRt a b = Float.zero (sa != sb) := by
-  simp only [Float.mulRt, dite_true, mulF128, ha, hb]
-  rcases h with rfl | rfl <;> simp
+/-- Every format but `f128` multiplies with one IEEE rounding. -/
+theorem Float.mulRt_eq_mul {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.mulRt a b = Float.mul a b := dite_eq_right h
 
 /-- `__fmodx` returns the original bits when the signless representations compare smaller.
 For canonical inputs its remaining integer remainder algorithm agrees with `Float.rem`. -/
@@ -218,7 +208,7 @@ tricks: each of these has a round-to-nearest-even (or exact, for `frexp`/`ilogb`
 second, divergent implementation of the same rounding rule. -/
 
 /-- Is `x` a `+0` or `-0`. -/
-private def Float.isZero {fmt : FloatFmt} (x : Float fmt) : Bool :=
+def Float.isZero {fmt : FloatFmt} (x : Float fmt) : Bool :=
   match x.classify with
   | .finite _ 0 _ => true
   | _ => false
@@ -371,7 +361,7 @@ it by `-spread` overflowed to infinity and the result was NaN, e.g. `fmaq(min su
 1.5)`); a zero `r.hi` returns `xy.hi + zs` when `xy.lo` is zero and `scalbn(xy.lo, spread)`
 otherwise (before: the sum of all three); and `add_and_denorm`'s adjustment condition is negated
 (`addAndDenorm`). -/
-private def fmaCore {fmt : FloatFmt} (fixed017 : Bool) (split : Float fmt) (x y z : Float fmt) :
+def fmaCore {fmt : FloatFmt} (fixed017 : Bool) (split : Float fmt) (x y z : Float fmt) :
     Float fmt :=
   if !x.isFinite || !y.isFinite then
     Float.add (Float.mulRt x y) z
@@ -410,7 +400,7 @@ value (its TODO: no double-rounding fix), so the result can differ from one roun
 `fixed017` (0.17.1): when the `f64` sum is inexact and lies exactly on an `f32` midpoint (its low
 29 bits are `0x10000000`), it is first moved one `f64` ulp towards the exact sum, so the final
 rounding to `f32` is the correct one. -/
-private def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
+def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
   let xy := Float.mul (Float.conv .f64 x) (Float.conv .f64 y)
   let z64 := Float.conv .f64 z
   let xyz := Float.add xy z64
@@ -431,7 +421,7 @@ private def fmaf (fixed017 : Bool) (x y z : Float .f32) : Float .f32 :=
 `fmaf`). x86-64 baseline has no FMA instruction, so every format calls compiler_rt: `f32`
 `fmaf`, `f16` `__fmah` (`fmaf` on the `f32` extensions, then rounded to `f16`), `f64` `fma`,
 `f128` `fmaq`, `f80` `__fmax` (`fmaq` on the `f128` extensions, then rounded to `f80`). -/
-private def fmaRtOf (fixed017 : Bool) {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
+def fmaRtOf (fixed017 : Bool) {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
   if h : fmt = .f32 then
     h ▸ fmaf fixed017 (h ▸ a) (h ▸ b) (h ▸ c)
   else if h : fmt = .f16 then
@@ -455,45 +445,6 @@ def Float.fmaRt {fmt : FloatFmt} (a b c : Float fmt) : Float fmt := fmaRtOf fals
 
 /-- `@mulAdd` in `compiler-rt` mode from Zig 0.17.1 (`fmaRtOf true`: 0.17.1's `fma.zig`). -/
 def Float.fmaRt017 {fmt : FloatFmt} (a b c : Float fmt) : Float fmt := fmaRtOf true a b c
-
-/-- `fmaq` with a zero addend: the multiplication helper, plus the zero for an operand that is zero,
-infinite or NaN (`Float.fmaRt_negZero` in `ZigLean/Float/RoutesLemmas.lean`). -/
-theorem Float.fmaRt_zero_addend (a b : Float .f128) (s : Bool)
-    (hz : (Float.conv .f128 (Float.zero s : Float .f128)) = Float.zero s) :
-    let x := Float.conv .f128 a
-    let y := Float.conv .f128 b
-    (Float.fmaRt a b (Float.zero s) = Float.mulRt x y ∨
-        ((∀ sx m e, x.classify = .finite sx m e → m = 0) ∨ ∀ sy m e, y.classify = .finite sy m e → m = 0) ∧
-        Float.fmaRt a b (Float.zero s) = Float.add (Float.mulRt x y) (Float.zero s)) ∧
-      Float.fmaRt017 a b (Float.zero s) = Float.fmaRt a b (Float.zero s) := by
-  have hf : (Float.zero s : Float .f128).isFinite = true := by cases s <;> decide
-  have h0 : (Float.zero s : Float .f128).isZero = true := by cases s <;> decide
-  intro x y
-  simp only [Float.fmaRt, Float.fmaRt017, fmaRtOf, reduceCtorEq, dite_false, dite_true, hz]
-  unfold fmaCore
-  rw [hf, h0]
-  refine ⟨?_, rfl⟩
-  split
-  · rename_i h
-    refine Or.inr ⟨?_, rfl⟩
-    simp only [Float.isFinite, Bool.or_eq_true, Bool.not_eq_true'] at h
-    rcases h with h | h
-    · exact Or.inl fun sx m e hx => by simp [x] at hx; simp [hx] at h
-    · exact Or.inr fun sx m e hx => by simp [y] at hx; simp [hx] at h
-  · split
-    · simp_all
-    · split
-      · rename_i h
-        refine Or.inr ⟨?_, rfl⟩
-        simp only [Bool.or_eq_true] at h
-        rcases h with h | h
-        · refine Or.inl fun sx m e hx => ?_
-          simp only [x] at hx
-          unfold Float.isZero at h; rw [hx] at h; split at h <;> simp_all
-        · refine Or.inr fun sx m e hx => ?_
-          simp only [y] at hx
-          unfold Float.isZero at h; rw [hx] at h; split at h <;> simp_all
-      · exact Or.inl rfl
 
 /-! ## `f128` division (`divtf3.zig`) -/
 
@@ -605,6 +556,10 @@ def Float.divRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then
     h ▸ (divtf3Subnormal (h ▸ a) (h ▸ b)).getD (Float.div (h ▸ a) (h ▸ b))
   else Float.div a b
+
+/-- Every format but `f128` divides with one IEEE rounding. -/
+theorem Float.divRt016_eq_div {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.divRt016 a b = Float.div a b := dite_eq_right h
 
 /-- `@divTrunc` in `compiler-rt` mode on Zig 0.16.0. -/
 def Float.divTruncRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=

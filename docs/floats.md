@@ -220,7 +220,9 @@ earlier one. Three things changed. First, `fma`/`fmaq` return `z` when its expon
 product's by more than the precision, so the NaN of group B is gone: for example,
 `fmaq(min subnormal, 1, 1.5)` is `1.5`. Second, a zero high part of `x·y + z` returns the
 product's low part, scaled. Third, the subnormal adjustment condition of `add_and_denorm` is
-negated. In addition, `fmaf` corrects the double rounding at an `f32` midpoint. The first
+negated. In addition, `fmaf` corrects the double rounding at the `f32` midpoint of a normal result; a
+subnormal result is still rounded twice
+([upstream draft](upstream/compiler-rt-fmaf-subnormal-double-rounding.md)). The first
 change goes one step too far: when `z` is a power of two and the product, of the other sign, is just
 below the bound, the nearest result is the float next to `z`. `fma(1.5, 1.5, -2^55)` is `-2^55`
 instead of `-(2^55 - 4)` (`f128`: `-2^115`), natively and in `Float.fmaRt017`
@@ -385,7 +387,7 @@ helpers in `ZigLean/Float/CompilerRt.lean`:
 
 | Operation | Helper | Bound |
 |---|---|---|
-| `@mulAdd` on `f32` (`fmaf`) | `f64` product, `f64` sum, rounded to `f32` | `fmaRt_error_f32` (`compiler-rt@0.14.1,0.15.2,0.16.0`): three roundings, the `f64` errors relative to `|a·b| ≤ B` and `|a·b + c| ≤ A` |
+| `@mulAdd` on `f32` (`fmaf`) | `f64` product, `f64` sum, rounded to `f32` | `fmaRt_error_f32` (`compiler-rt@0.14.1,0.15.2,0.16.0`): three roundings, the `f64` errors relative to `|a·b| ≤ B` and `|a·b + c| ≤ A`. Without bounds on the operands, and for 0.17.1 too: the result is a faithful rounding (`fmaRt_faithful_f32`, `fmaRt017_faithful_f32`: no float lies strictly between it and the exact `a·b + c`), so it is `Float.fma`'s or its neighbour |
 | `/` on `f128` before 0.16.0 (`__divtf3`, group A) | correctly rounded, a nonzero subnormal quotient flushed to `±0` | `divRt_error_f128` (`compiler-rt@0.14.1,0.15.2`): `div_error`'s bound plus `2^emin` |
 | `@mulAdd` on `f16` (`__fmah`) | `fmaf` on the `f32` extensions, then rounded to `f16` | not stated: it would compose `conv_toRat_of_wider`, `fmaRt_error_f32` and `conv_error` |
 | `@mulAdd` on `f64`, `f80`, `f128` (`fma`, `__fmax`, `fmaq`) | Dekker's algorithm (`fmaCore`) | out of scope: the real helper, and the port, give NaN for some finite inputs (group B: e.g. f64 `fma(0.25, 0.25, 2^1023)`) and can be an ulp off. A bound needs a precondition that excludes these inputs and a proof of the port itself |

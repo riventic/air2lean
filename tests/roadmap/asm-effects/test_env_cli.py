@@ -206,7 +206,9 @@ def check_isa_coverage(binary, retained):
     assert table["string_model"] == "ZigLean/Isa/X86String.lean", table
     assert {f"rep {op}{s}" for op in ("stos", "movs") for s in "bwlq"} == set(table["string_instructions"]), table
     for entry in table["allowlist"]:
-        assert entry["covered"] == (entry["semantics"] == "isa"), entry
+        # A spin hint has no result to define: it stays a scheduling point (THR-07), whether the
+        # model has the instruction (aarch64 `isb`) or not (`pause`).
+        assert entry["semantics"] == "spinHint" or entry["covered"] == (entry["semantics"] == "isa"), entry
         assert ("reason" in entry) != entry["covered"], entry
     by_semantics = {}
     for entry in table["allowlist"]:

@@ -50,8 +50,8 @@ read -ra versions <<<"$(versions_of big_endian | tr '\n' ' ')"
 [ "${#versions[@]}" -gt 0 ] || { echo 'exports.json exports big_endian.zig for no version' >&2; exit 1; }
 pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_64)
 # The fixtures with their own translations, proofs and endian-aware native test: library:source.
-fixtures=(Names:names PackedBits:packed_bits VectorLanes:vector_lanes WideAlign:wide_align
-  AggBytes:agg_bytes F80:f80)
+fixtures=(Names:names PackedBits:packed_bits PaddedPacked:padded_packed VectorLanes:vector_lanes
+  WideAlign:wide_align AggBytes:agg_bytes F80:f80)
 case "${1:---check}" in
   --native)
     [ "$#" -eq 2 ] || { echo 'usage: check.sh --native VERSION' >&2; exit 2; }
@@ -96,9 +96,9 @@ case "${1:---check}" in
         -femit-bin="$work/native-$arch" "$case_dir/native.zig"
       # The endian-aware tests of names.zig (`@tagName`, `@errorName`, a stored name's length
       # bytes), packed_bits.zig (packed unions, packed structs with a float field),
-      # vector_lanes.zig (vectors in memory, lane pointers), wide_align.zig (alignment caps),
-      # agg_bytes.zig (the bytes of an optional, a tagged union and an auto struct) and f80.zig
-      # (`f80` in memory).
+      # padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in memory,
+      # lane pointers), wide_align.zig (alignment caps), agg_bytes.zig (the bytes of an optional, a
+      # tagged union and an auto struct) and f80.zig (`f80` in memory).
       for test in "${tests[@]}"; do
         "$AIR2LEAN_ZIG_NATIVE" test -OReleaseSafe -target "$arch-linux-$abi" --test-no-exec \
           -femit-bin="$work/$test-$arch" "$case_dir/$test.zig"
@@ -175,7 +175,8 @@ for v in "${versions[@]}"; do
   cmp <(sort "$work/gen-$v.diff") <(sort "$case_dir/expected-gen.diff")
 done
 # names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed structs with a
-# float field), vector_lanes.zig (vectors in memory), wide_align.zig (alignment caps),
+# float field), padded_packed.zig (packed types with padding bytes), vector_lanes.zig (vectors in
+# memory), wide_align.zig (alignment caps),
 # agg_bytes.zig (aggregates' bytes) and f80.zig (`f80` in memory), each at the versions
 # exports.json exports it for: the retained translations are the fresh ones, and the version's
 # proofs (BigEndian.<Lib>.<V>.Proofs, built with the library) are the written 0.17.1 ones renamed.

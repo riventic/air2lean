@@ -56,7 +56,7 @@
  "src": {
   "file": "concurrency.zig",
   "module": "concurrency",
-  "decl_line": 153
+  "decl_line": 168
  },
  "params": [
   0,
