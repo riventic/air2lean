@@ -108,14 +108,16 @@ theorem whole_race (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracl
     outcome (execFunc prog o wholeBefore [.ptr ⟨some 0, 0⟩]) racing = some (.error .illegal) ∧
       outcome (execFunc prog o wholeAfter [.ptr ⟨some 0, 0⟩]) racing = some (.ok (.int false 8 7)) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, wholeBefore, wholeAfter, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcome, execFunc, wholeBefore, wholeAfter, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout,
+      tNoret, tU8, tU64, tArr, tPArr] <;>
     decide +kernel
 
 theorem local_undef (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     outcome (execFunc prog o localBefore [.int false 8 9]) (memAt 4096) = some (.error .unspecified) ∧
       outcome (execFunc prog o localAfter [.int false 8 9]) (memAt 4096) = some (.ok (.int false 8 9)) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, localBefore, localAfter, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcome, execFunc, localBefore, localAfter, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout,
+      tVoid, tNoret, tU8, tPU8, tU64, tArr, tPArr] <;>
     decide +kernel
 
 theorem aligned_item (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
@@ -123,7 +125,8 @@ theorem aligned_item (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Ora
       outcome (execFunc prog o alignedAfter [.ptr ⟨some 0, 0⟩]) (memAt 4097) =
         some (.ok (.int false 8 7)) := by
   constructor <;> cases ht : prog.entryTicked "canon.f" <;>
-    simp only [outcome, execFunc, alignedBefore, alignedAfter, fn, argsOk, ht, hf, air_sem, types] <;>
+    simp only [outcome, execFunc, alignedBefore, alignedAfter, fn, argsOk, ht, hf, air_sem, types, layouts, ptrLayout,
+      tNoret, tU8, tU64, tArr, tPU8A4, tPArrA4] <;>
     decide +kernel
 
 /-! ## The rewrite's own inputs -/

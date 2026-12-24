@@ -204,6 +204,7 @@ Findings, AIR semantics and certificates (V01/V02):
 [sink rewrite](architecture-audit/canon-sink-rewrite.md),
 [true checks](architecture-audit/canon-true-checks.md),
 [a copy read through a stricter cast](architecture-audit/2026-12-24-canon-copy-cast.md),
+[reads that the translator narrows](architecture-audit/2026-12-24-narrowed-reads.md),
 [padded ints in the interpreter](architecture-audit/padded-int-interpreter.md).
 
 Findings, assurance tooling:
