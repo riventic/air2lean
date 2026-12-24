@@ -37,11 +37,11 @@ It is in the full-state concurrent separation logic (`docs/sep-threads.md`): a w
 bytes with its block's full extent (`word`), a thread's `MemM` step is a thread triple
 (`FTTriple`) on its part, and the parts are `FOwned`'s. `main` and each case of the task's
 steps are one `fsym` walk; what the protocol does at a step is a lemma about its invariant
-(`wp_async`, `wp_take`, `inv_cancel`, `inv_join`, `wp_pureOwned`, `freed`; the task's
-`wp_wait`, `inv_task`, `inv_task_end`).
+(`wp_async`, `inv_stay`, `wp_take`, `inv_cancel`, `wp_request`, `inv_join`, `wp_pureOwned`,
+`freed`; the task's `wp_wait`, `inv_task`, `inv_task_end`).
 
-**Protocol.** A thread's ghost value (`Gh`) is `main` at a phase (`MPh`: at its spawn, at its
-spin hint, at its join) with the resource it owns, the task's words `W` and the group `g`, or the
+**Protocol.** A thread's ghost value (`Gh`) is `main` at a phase (`MPh`: at its spawn, before
+the take of the group, at its request or join) with the resource it owns, the task's words `W` and the group `g`, or the
 task with the resource it owns, the values of its words and whether it ended. The invariant
 (`Inv`): the parts (`FOwned`, with no rest: every live byte belongs to a part,
 `FOwned.cover`), the task's part holds its two words with values allowed by `TaskOk`, and
