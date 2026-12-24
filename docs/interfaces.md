@@ -211,7 +211,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `tests/roadmap/io-open` proves a die roll for every `Io` (`roll_spec`), a toy implementation
   that meets the fill contract (`toyRandom_fill`) and the roll over it (`rollToy_spec`), and the
   same for a clock read (`clock_spec`, `toyNow_clock`, `clockToy_spec`) and for a file write
-  followed by `close` (`offer_spec`, `haltedOperate_write`, `haltedClose`, `offerHalted_spec`). This
+  followed by `close` (`offer_spec`, `haltedOperate_write`, `haltedClose`, `offerHalted_spec`), and for a file read
+  (`operate_read_spec`, `haltedOperate_read`). This
   holds over the 0.16.0 and 0.17.1 translations. Its negatives: a call through `clockResolution`
   is rejected (`test_cli.py`). A client that knows another slot, or claims more than the contract
   gives, has no proof (`IoSlotNeg.lean`, `IoFileNeg.lean`). A clock that reads only one of the

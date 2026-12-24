@@ -11,10 +11,11 @@ they hold for the program's functions and the environment's (`Table.callOr`, pre
 
 * `operate_write_spec`: a streaming write of any header and any slices: partial progress, or an error
   of the enumerated ones.
+* `operate_read_spec`: a streaming read into any buffers.
 * `close_spec`: `file.close(io)`: an open handle becomes a closed one.
 * `offer_spec`: one write and `close`: the file is closed, and the accepted bytes grew by a prefix
   of the offered ones, exactly the first `n` for the result `n`.
-* `haltedOperate_write`, `haltedClose` and `offerHalted_spec`: an implementation that meets the
+* `haltedOperate_write`, `haltedOperate_read`, `haltedClose` and `offerHalted_spec`: an implementation that meets the
   contracts, and the client over it. `closeOne_no_close`: one that does not.
 -/
 
@@ -67,6 +68,22 @@ theorem operate_write_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (header data
   fsym [FnSpec.fileWrite h]
 
 set_option maxHeartbeats 4000000 in
+/-- **A streaming read through `Io.operate`, for every `Io`** whose `operate` slot holds a function
+that meets the read contract, with any set `Er` of errors. -/
+theorem operate_read_spec (hv : 0 ≤ io.vtable.off) (Er : Array ErrName) (f : Io_File) (data : Slice)
+    (l : FileLog) (D : List BufPart)
+    (h : ∀ f data l D, FnSpec (fileReadPre ops io.userdata R Open f data l D)
+      (fileReadPost ops Er R Open f data l D) (operateTbl.callOr operateEnv fo)) :
+    CTriple (⟪D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆ vtR (io.vtable.add 120) [fo] ⋆ R ⋆ Open f l ⋆
+        buffersAt data.ptr D)
+      (Io_operate io (.file_read_streaming ⟨f, data⟩))
+      (fun r => vtR (io.vtable.add 120) [fo] ⋆ R ⋆ FAssn.ex fun D' : List BufPart =>
+        FAssn.ex fun l' : FileLog =>
+          ⟪D'.map (·.place) = D.map (·.place) ∧ FileGot ops Er l l' (bufferBytes D') r⟫ ⋆
+            Open f l' ⋆ buffersAt data.ptr D') := by
+  fsym [FnSpec.fileRead h]
+
+set_option maxHeartbeats 4000000 in
 /-- **`file.close(io)`, for every `Io`** whose `fileClose` slot holds a function that meets the
 close contract. -/
 theorem close_spec (hv : 0 ≤ io.vtable.off) (f : Io_File) (l : FileLog)
@@ -117,6 +134,18 @@ theorem haltedOperate_write (t : Ptr) (q : FileWrite Io_File) (l : FileLog) (hd 
       fun a => ConcM.liftMem (Halted_operate a.1 a.2) := by
   rintro ⟨u, o⟩
   unfold fileWritePre fileWritePost haltedState
+  fsym
+
+omit [Ext] in
+set_option maxHeartbeats 4000000 in
+/-- **`Halted.operate` meets the read contract**, with any set `Er` of errors. -/
+theorem haltedOperate_read (t : Ptr) (Er : Array ErrName) (f : Io_File) (data : Slice) (l : FileLog)
+    (D : List BufPart) :
+    FnSpec (Tgt := Tgt) (fileReadPre ops (some t) (haltedState t) Open f data l D)
+      (fileReadPost ops Er (haltedState t) Open f data l D)
+      fun a => ConcM.liftMem (Halted_operate a.1 a.2) := by
+  rintro ⟨u, o⟩
+  unfold fileReadPre fileReadPost haltedState
   fsym
 
 omit [Ext] in

@@ -21,11 +21,11 @@ an open interface, proved against the slot's library contract.
 * Streaming file I/O (`iofile.zig`, `IoOpen/IoFileSpec.lean`) goes through the slots `operate` and
   `fileClose`, whose contracts (`ZigLean/Sep/Iface/FileIface.lean`) state partial progress, the
   enumerated errors, and a handle that is open or closed. For every `Io` whose slots meet them, the
-  spec proves std's `Io.operate` at a write of any header and slices (`operate_write_spec`), std's
-  `File.close` (`close_spec`), and the client `offer`, one write and then `close` on every path
-  (`offer_spec`). `Halted`, whose operations are all canceled, meets the write and close contracts
-  (`haltedOperate_write`, `haltedClose`, `offerHalted_spec`). `closeOne` closes one file only and
-  meets no close contract (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail:
+  spec proves std's `Io.operate` at a write of any header and slices (`operate_write_spec`) and at a
+  read into any buffers (`operate_read_spec`), std's `File.close` (`close_spec`), and the
+  client `offer`, one write and then `close` on every path (`offer_spec`). `Halted`, whose operations are all canceled, meets the three contracts
+  (`haltedOperate_write`, `haltedOperate_read`, `haltedClose`, `offerHalted_spec`).
+  `closeOne` closes one file only and meets no close contract (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail:
   one claims that a write accepts every byte, one closes a closed handle.
   std's wrappers `writeStreaming`, `writeStreamingAll` and `readStreaming` (`save`, `fetch`)
   translate and have no proof yet: they store the slot's result in a stack slot and read it back
