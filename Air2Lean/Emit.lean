@@ -3453,6 +3453,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     (env, some l)
   | .bitcast safe a =>
     if fc.isPlace a then (env, none) else
+    if (fc.valTyId? a).any (inMemoryCoercion? fc.types fc.layouts · inst.ty) then
+      let (env, l) := bindLet fc env inst.id (.val s!"({rv a})"); (env, some l)
+    else
     let isErr (t : Ty) : Bool := match t with | .errorSet _ => true | _ => false
     if isErr (fc.valTy a) != isErr (fc.tyOfId inst.ty) then
       -- `@intFromError`/`@errorFromInt` over the compilation's numbering (`errorTable`, L10).

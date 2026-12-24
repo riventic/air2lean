@@ -182,6 +182,16 @@ def sameTyUpToIds {L : Type} [BEq L] (types : Array Ty) (layouts : Array L) (a b
     todo := ((childTys tx).zip (childTys ty)).toList ++ todo
   return todo.isEmpty
 
+/-- Validate immutable declared error names in linear expected time, without repeatedly
+running quadratic list deduplication for each instruction that references a domain. -/
+def validErrorDomainNames (names : Array String) : Bool := Id.run do
+  if names.size > 65535 then return false
+  let mut seen : Std.HashSet String := {}
+  for name in names do
+    if name.isEmpty || seen.contains name then return false
+    seen := seen.insert name
+  return true
+
 /-- `id` holds a pointer, at any depth; unknown types and exhausted fuel count as pointers
 (fail closed). -/
 partial def tyHoldsPtr (types : Array Ty) (id : TyId) (fuel : Nat := 256) : Bool :=
@@ -302,6 +312,8 @@ structure Layout where
   `parseSentinelValue`). Missing in older exports and for a pointer sentinel; an
   `aggregate_init` or `splat` of the array then has no meaning (`arraySentinel?`). -/
   sentinelValue : Option SentinelItem := none
+  /-- A tuple or struct with comptime fields, which `ComptimeFields.erase` dropped. -/
+  comptimeFields : Bool := false
   isVolatile : Bool := false
   allowzero : Bool := false
   /-- A bit-pointer (`&packed_struct.field`): its host integer's size in bytes; else 0. -/
@@ -367,6 +379,50 @@ structure Layout where
   pointer address space, a comptime field. `Check.checkTy` rejects a used type with any. -/
   unmodeled : Array String := #[]
   deriving Repr, Inhabited, BEq
+
+/-- Is every value of type `a` also, unchanged, a value of type `b`? This is Sema's in-memory
+coercion (`coerceInMemoryAllowed`, one rule from 0.14.1 to 0.17.1), restricted to the pairs that the
+model represents by one Lean value: an error set into a set with at least its errors, a pointer
+into one with fewer rights (`*T` into `*const T`, a weaker alignment) to the same pointee, and
+error unions, optionals, arrays and tuples of such pairs. Anything else, such as a pointee that
+itself widens, answers `false`. -/
+partial def coercesInMemory (types : Array Ty) (layouts : Array Layout) (a b : TyId)
+    (fuel : Nat := 256) : Bool :=
+  if fuel == 0 then false
+  else if sameTyUpToIds types layouts a b then true
+  else
+    let rest (x y : TyId) : Bool := coercesInMemory types layouts x y (fuel - 1)
+    match layouts[a]?, layouts[b]? with
+    | some la, some lb =>
+      la.size.isSome && la.align.isSome && { la with ptrAlign := lb.ptrAlign } == lb &&
+      match types[a]?, types[b]? with
+      | some (.errorSet (some xs)), some (.errorSet ys?) =>
+        validErrorDomainNames xs && match ys? with
+          | none => true
+          | some ys => validErrorDomainNames ys && xs.all ys.contains
+      | some (.errorUnion ea pa), some (.errorUnion eb pb) => rest ea eb && rest pa pb
+      | some (.optional x), some (.optional y) => rest x y
+      | some (.array n x false), some (.array m y false) => n == m && rest x y
+      | some (.tuple xs), some (.tuple ys) =>
+        xs.size == ys.size && (xs.zip ys).all fun (x, y) => rest x y
+      | some (.ptr k ca x), some (.ptr k' cb y) =>
+        k == k' && (cb || !ca) && sameTyUpToIds types layouts x y &&
+          match la.ptrAlign, lb.ptrAlign with
+          | some n, some m => m ≤ n
+          | _, _ => false
+      | _, _ => false
+    | _, _ => false
+
+/-- A cast from type `a` to type `b` whose result is its operand by `coercesInMemory`: between two
+error unions, optionals, arrays or tuples (Zig up to 0.16.0 writes it as `bitcast`, 0.17.1 as
+`error_cast` or through memory). Casts of pointers, optional pointers and error sets have rules of
+their own. -/
+def inMemoryCoercion? (types : Array Ty) (layouts : Array Layout) (a b : TyId) : Bool :=
+  let aggregate := match types[a]? with
+    | some (.errorUnion ..) | some (.array ..) | some (.tuple _) => true
+    | some (.optional c) => !(types[c]? matches some (.ptr ..))
+    | _ => false
+  a != b && aggregate && coercesInMemory types layouts a b
 
 /-- The profile's pointer size in bytes, as `normalize` set it in every layout (8 when there is
 no type). -/

@@ -765,6 +765,17 @@ theorem region_storeAll {T : Type} [Enc T] [LawfulEnc T] {al : Nat} (v : T) (hpo
     (by omega) (by omega) (by simpa using hA) hK
   simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all hc] using t
 
+/-- **Raw bytes stored over a whole owned region** of their size (`region_storeAll`, for a store of no value:
+`storeUndef` of a fresh node's header word). -/
+theorem region_storeBytesAll {al : Nat} {bs' : Array Byte} (hn : 0 < bs'.size) (hA : (A + p.off.toNat) % al = 0) :
+    FTotalTriple (FAssn.ex fun bs : Array Byte => ⟪bs.size = bs'.size⟫ ⋆ up (regionIn p A S K a bs))
+      (Zig.storeBytes p al bs') (fun _ => up (regionIn p A S K al bs')) := by
+  refine FTotalTriple.ex fun bs => FTotalTriple.lift fun hs => ?_
+  refine (region_of' (a := a) fun _ hK => ?_).post fun _ _ h => ⟨⟨hA, h.1.2.1, h.1.2.2⟩, h.2⟩
+  have t := storeBytes_bytesAt (q := p) (k := 0) (al := al) (A := A) (S := S) (K := K) (bs := bs) hn
+    (by omega) (by simpa using hA) hK
+  simpa only [Int.natCast_zero, Ptr.add_zero, writeBytes_all hs.symm] using t
+
 end FTotalTriple
 
 /-! ## Words over plain bytes

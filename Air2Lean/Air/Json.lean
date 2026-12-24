@@ -1,3 +1,4 @@
+import Air2Lean.Air.ComptimeFields
 import Air2Lean.Air.StrictJson
 import Air2Lean.Air.Op
 import Air2Lean.Air.Profile
@@ -354,7 +355,7 @@ def parseLayout (j : Json) : Except String Layout := do
            isVolatile := ← bool "volatile",
            allowzero := ← bool "allowzero", hostSize,
            bitOffset := bitOffset.getD 0, vectorIndex, runtimeLane, vectorIndexExported,
-           unmodeled := Schema.unmodeled j }
+           comptimeFields := ← bool ComptimeFields.erasedKey, unmodeled := Schema.unmodeled j }
 
 /-- A hex digit's value, `0`-`9`/`a`-`f`/`A`-`F`. -/
 def hexDigitVal (c : Char) : Option Nat :=
@@ -957,6 +958,7 @@ def parseFuncWith (j : Json) (profile : BuildProfile) (allocatorModel : Allocato
   let (name, schema, zigVersion) ← parseHeader j
   -- Deny by default: every key of a current-schema file is in the schema table.
   if schema ≥ 12 then Schema.validate j |>.mapError fun e => s!"{name}: {e}"
+  let j ← (ComptimeFields.erase j).mapError fun e => s!"{name}: {e}"
   let typesJ ← (← j.getObjVal? "types").getArr?
   let types ← typesJ.mapM (parseTy · allocatorModel ioModel)
   let version? := ZigVersion.ofString? zigVersion

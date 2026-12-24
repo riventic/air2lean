@@ -282,6 +282,8 @@ pub fn main() void {
         hex("tf_intToUnionTuples", tf.intToUnionTuples(@intCast(0x1234 << 64 | cD << 48 | cC)));
         hex("tf_intToUnionTuplesErr", tf.intToUnionTuples(@intCast(cB << 80 | cC)));
         hex("tf_intToUnionTuplesOther", tf.intToUnionTuples(@intCast(0x1234 << 64 | cA << 48 | cC)));
+        hex("tf_comptimeFieldToInt", tf.comptimeFieldToInt(.{ .{ 5, 0x1111 }, .{ 5, 0x2222 } }));
+        hex("tf_intToComptimeField", tf.intToComptimeField(0x2222_1111));
         // `struct_fields.zig`: error storage, optionals, tuples, structs and tagged unions as
         // fields of `auto` struct items, at the compiler's field offsets (`at`). Codes as for
         // `error_items.zig`; the other bytes of an integer holding codes are printed apart. An

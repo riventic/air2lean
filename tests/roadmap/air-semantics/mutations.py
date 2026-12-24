@@ -885,8 +885,8 @@ SEM = {
     'err-cast-unchecked': one('if errSubset f s t || errIn f t n then pure v else throw .illegal',
                               'if errSubset f s t || errIn f t n || true then pure v else throw .illegal',
                               'err.cast.outside err.cast.any.outside'),
-    'err-union-cast-any-errors': one('some (.errorSet (some ys)) => xs == ys\n',
-                                     'some (.errorSet (some ys)) => xs == ys || true\n', 'err.cast.union.other'),
+    'err-union-cast-any-errors': one('== f.layouts[q]?) && errSubset f es et\n',
+                                     '== f.layouts[q]?) && (errSubset f es et || true)\n', 'err.cast.union.other'),
     'err-code-any-width': one('  | some (false, w) => if w == f.errorSetBits then some w else none\n',
                               '  | some (false, w) => some w\n', 'err.code.width'),
     'err-code-len-exclusive': one('.asInt w).toNat ≤ table.size)))', '.asInt w).toNat < table.size)))',
@@ -1000,6 +1000,19 @@ CANON = {
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
+    # forwardReadOnlyCopies: a cast that is no plain view of the copy is forwarded
+    # (docs/architecture-audit/2026-12-24-canon-copy-cast.md).
+    'copy-stricter-align-forwarded': one('| some a, some b => b ≤ a | _, _ => false\n', '| some _, some _ => true | _, _ => false\n',
+                                         'forwardReadOnlyCopies.stricter.align'),
+    'copy-bit-pointer-forwarded': one(' && !l.allowzero && l.hostSize == 0 then l.ptrAlign', ' && !l.allowzero then l.ptrAlign',
+                                      'forwardReadOnlyCopies.bit.pointer'),
+    'copy-allowzero-forwarded': one(' && !l.allowzero && l.hostSize == 0 then l.ptrAlign', ' && l.hostSize == 0 then l.ptrAlign',
+                                    'forwardReadOnlyCopies.allowzero'),
+    'copy-c-pointer-forwarded': one('      if (size == "one" || size == "many") && !l.isVolatile', '      if !l.isVolatile',
+                                    'forwardReadOnlyCopies.c.pointer'),
+    'copy-volatile-forwarded': one(' && !l.isVolatile && !l.allowzero && l.hostSize == 0 then l.ptrAlign',
+                                   ' && !l.allowzero && l.hostSize == 0 then l.ptrAlign',
+                                   'forwardReadOnlyCopies.volatile.alloc'),
     # itemReads: an item of a loaded array is read from memory after a later write.
     'item-read-past-write': one('u.args[0]? == some (.inst x.id) &&\n          next[x.id]? == some u.id then',
                                 'u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),

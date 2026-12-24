@@ -1134,6 +1134,12 @@
           "anchor": "tf_intToTaggedFields: 0x1234"
         },
         {
+          "name": "tf_comptimeFieldToInt",
+          "path": "tests/roadmap/packed-casts/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "tf_comptimeFieldToInt: 0x51111"
+        },
+        {
           "name": "sf_intToErrStructs",
           "path": "tests/roadmap/packed-casts/expected/wrong.txt",
           "category": "layout",
@@ -1222,6 +1228,42 @@
           "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
           "category": "layout",
           "anchor": "errPairFail: 0x9"
+        },
+        {
+          "name": "comptimeTuple",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "comptimeTuple: 0x2244"
+        },
+        {
+          "name": "comptimeMixed",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "comptimeMixed: 0x10"
+        },
+        {
+          "name": "comptimeByteAt2",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "comptimeByteAt2: 0x22"
+        },
+        {
+          "name": "coerceUnionOdd",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "coerceUnionOdd: 0x7d0"
+        },
+        {
+          "name": "coerceOptionalOdd",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "coerceOptionalOdd: 0x2"
+        },
+        {
+          "name": "coerceTupleErr",
+          "path": "tests/roadmap/tuple-memory/expected/wrong.txt",
+          "category": "layout",
+          "anchor": "coerceTupleErr: 0x3"
         },
         {
           "name": "decode-then-default",
@@ -2372,6 +2414,34 @@
         {
           "path": "tests/roadmap/fair-progress/FairProgress/Futex.lean",
           "anchor": "theorem lone_never"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem no_turn_from_nothing"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem no_turn_in_plain_mode"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem atMost_needs_no_authority"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem atMost_needs_hasAuth"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem atMost_needs_unread"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem auth_iff_needs_unread"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
+          "anchor": "theorem room_needed"
         }
       ],
       "mutants": [
@@ -2409,9 +2479,44 @@
           "name": "newest-load",
           "path": "tests/roadmap/fair-progress/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "turn-held",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "plain-mode-credit",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "no-authority-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "authority-key-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unread-key-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "unread-authority-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "room-restored",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The change of `Proto`, the turn and duty tokens, their rules and a client do not exist yet (docs/research/C13.md). Their mutants (a mintable token, a waiting iteration without a due thread) are due with them."
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. The change of `Proto`, the rules of the sync operations and a client do not exist yet (docs/research/C13.md). Their mutant (a waiting iteration without a due thread) is due with them."
     },
     "C14": {
       "categories": [
@@ -5684,6 +5789,31 @@
         },
         {
           "name": "copy-read-before-store-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-stricter-align-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-bit-pointer-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-allowzero-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-c-pointer-forwarded",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "copy-volatile-forwarded",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
         },
