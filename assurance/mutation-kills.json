@@ -4341,6 +4341,27 @@
       },
       "block_sha256": "b08c9ca94756254b6476b79e3cb5ac6b599cf4d5c198d36d9720abd7f1f0c88f"
     },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-epoch-kept": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-signals-not-clamped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
+    "tests/roadmap/cond-cancel/mutations.py#deregister-takes-signal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-cancel/check.sh"
+      },
+      "block_sha256": "61421d13e2a39a2fcb080f0db17ece433c32212eb05325f5e6589aece08a87bd"
+    },
     "tests/roadmap/cond-start/mutations.py#condition-start-any-waiter": {
       "killed_by": {
         "kind": "check",

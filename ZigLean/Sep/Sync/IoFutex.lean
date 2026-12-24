@@ -28,6 +28,9 @@ The cancelable wait may return `error.Canceled`; it does so only when a cancelat
 the thread was pending (`Pending`, abstract, at a state of the protocol's invariant), so a client
 that is never canceled may rule it out from its invariant, and every other client handles it.
 
+The cancelable wait at a word next to a lock (the epoch of a condition whose wait may be canceled)
+is a part of its own, `IoFutexImpl.CancelWord`: only a client that has such a wait asks for it.
+
 A wait's caller part pays the implementation's own stack (`waitPre`, admitted by every Plain part,
 as `MutexImpl.lock_pre`), and the part comes back exactly.
 
@@ -193,6 +196,58 @@ structure IoFutexImpl (Tgt : Type) where
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ Pending t m₀) →
       Q r G₁ m' d) →
     P.WP t (waitCancelable io p e) Q G m n
+
+/-- **The cancelable wait at a word next to a lock** (module doc): `waitWord_wp`'s protocols, with
+the client's facts of that wait, whose invariant also survives the delivery of a cancelation
+request to `t` (`hreq`, which covers `waitWord_wp`'s interrupt). The thread goes on at `g` with the
+primitive's place `p`: with `ok`, as after `waitWord_wp`, or with `error.Canceled`, then only when a
+request of `t` was pending at a state of the protocol's invariant. An error can come without a
+stop, so the depth need not get smaller. -/
+structure IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop where
+  wait_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
+    L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
+    L.ph g = .out → m.current = t → F.waitPre t (L.part g) → P.inv (upd G t g) m →
+    (∀ G₁ m₁ (b : Bool) (o : OsState) (cs : Array ThreadId),
+      (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+      o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o, cancels := cs }) →
+    (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
+      P.inv (upd G₁ t (K.pl.set g p)) m₁) →
+    (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
+      W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      W.Run m₁ m' →
+      (∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
+        FStepIn hF m₁ m') →
+      (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
+      L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
+    (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
+      U (upd G₁ t (L.set g .away rnil)) rX m₁) →
+    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
+    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
+      m₁.waiters.any (·.1 == t) = false →
+      W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
+      M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
+      U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
+    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
+      (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
+      (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
+        (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
+          M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
+          W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
+      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
+    A g → A (L.set g .away rnil) →
+    (∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      (r = .ok () ∧ d < n ∨ r = .error "Canceled" ∧ ∃ g₀ G₀ m₀, (g₀ = g ∨ g₀ = K.pl.set g p) ∧
+        P.inv (upd G₀ t g₀) m₀ ∧ F.Pending t m₀) →
+      Q r G₁ m' d) →
+    P.WP t (F.waitCancelable io W.ptr e) Q G m n
 
 namespace IoFutexImpl
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `std.Io` as an open interface (docs/interfaces.md, "std.Io"; --io-model translated): clients
-# of every `Io` that call through the vtable's `random` and futex slots, proved from the slots'
+# of every `Io` that call through the vtable's `random`, `now` and futex slots, proved from the slots'
 # library contracts, implementations that meet them, and the negatives (a call through a slot
 # without a contract is rejected; a client outside its slot's contract, and an `Io` that breaks
 # the contract, have no proof).
@@ -81,8 +81,9 @@ want = {m.group(1) for line in source if (m := re.match(r"theorem (\S+)", line))
 assert status != "0" and errors == want, f"IoSlotNeg.lean: failing {sorted(errors)}, want {sorted(want)}\n{text}"
 # the other slot: the walk stops at the load of the `random` slot, which no fact reaches
 assert "fsym: no rule for the command\n  ConcM.liftMem (load Ptr 8 (io.vtable.add 728))" in text, text
-# beyond the contract: the claim is the walk's one open goal
+# beyond the contracts: the claim is the walk's one open goal
 assert re.search(r"⊢ i\d+\.toNat = 1\n", text), text
+assert re.search(r"⊢ i\d+\.nanoseconds\.toNat = 7\n", text), text
 print(f"io-open: IoSlotNeg: {len(want)} clients outside the slot's contract fail at their obstruction")
 PY
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"

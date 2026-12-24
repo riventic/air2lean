@@ -12,6 +12,8 @@ where the change is (`check.sh` runs this file and checks each failure's message
 * `roll_beyond_contract`: the postcondition claims more than the fill contract gives (the roll
   is 1, as if the slot's function filled a byte that is 0 mod 6): the walk ends with that claim
   as an open goal.
+* `clock_value`: the postcondition claims the value of a clock read, of which the clock contract
+  says nothing.
 -/
 
 namespace IoOpen.IoSlotNeg
@@ -35,5 +37,12 @@ theorem roll_beyond_contract (io : IoSlot.Io) (f : Ptr) (R : FAssn) (hv : 0 ≤ 
     CTriple (vtR (io.vtable.add 728) [f] ⋆ R ⋆ plain) (roll io)
       (fun v => ⟪v.toNat = 1⟫ ⋆ vtR (io.vtable.add 728) [f] ⋆ R ⋆ plain) := by
   fsym [FnSpec.randomFill h]
+
+set_option maxHeartbeats 2000000 in
+theorem clock_value (io : IoSlot.Io) (f : Ptr) (R : FAssn) (hv : 0 ≤ io.vtable.off)
+    (h : FnSpec (clockReadPre io.userdata R) (clockReadPost R) (clockTbl.callOr clockEnv f)) :
+    CTriple (vtR (io.vtable.add 704) [f] ⋆ R) (clock io)
+      (fun v => ⟪v.toNat = 7⟫ ⋆ vtR (io.vtable.add 704) [f] ⋆ R) := by
+  fsym [FnSpec.clockRead h]
 
 end IoOpen.IoSlotNeg

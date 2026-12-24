@@ -1065,7 +1065,8 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where
     intro t G rX m G' rX' m' hs hu
     have hlv := FCond.prim_step_unjoined hs
     rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
-      ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, hat, hi, hc, hs, hcW, -, -, hL, rfl⟩⟩
+      ⟨p, q, h, ⟨hn | ⟨⟨⟩, -⟩, hq, hs, hEp, hsg, -⟩, -, rfl⟩ |
+      ⟨r, hat, hi, hc, hs, hcW, -, -, hL, rfl⟩⟩
     · exact cstep G rY m m' t p q h W hW hn hq hu hY hs hEp hsg hI fun h => (hlv h).2
     · exact U_own_native hW hu hi hY hs.cells hcW hL rfl rfl (hu.jc_fstep hs.cells
         (by rw [hc]; exact (hi.ht (by rcases hat with h | h <;> rw [h] <;> decide)).2)) }

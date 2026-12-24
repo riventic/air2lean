@@ -268,19 +268,19 @@ theorem pending_of (hc : m.current = t)
   simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at h
   exact h
 
-/-- The hand model's late cancelation check (`lateCancelC`) at a state of the invariant: it
-returns `ok`, or `error.Canceled` with the request pending there. -/
+/-- The hand model's late cancelation check (`lateCancelC`) at a state of the invariant, which
+survives a stop of `t` (`hcur`) and the delivery of its request (`hreq`): it returns `ok`, or
+`error.Canceled` with the request pending there. -/
 theorem wp_handLateCancel (hc : m.current = t) (hi : P.inv (upd G t g) m)
-    (hkeep : ∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂)
+    (hcur : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
+    (hreq : ∀ G₁ m₁ cs, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
+      P.inv G₁ { m₁.leaveSc true with cancels := cs })
     {Q : Except ErrName Unit × Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
       (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ handPending t m₀) →
       Q (r, ()) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((lateCancelC : CM Tgt Unit _).run ()) Q G m n := by
-  have hk' : ∀ G₁ m₁, P.inv (upd G₁ t g) m₁ → ∀ so c,
-      P.inv (upd G₁ t g) { m₁ with scOff := so, cancels := c } := fun G₁ m₁ hi₁ so c =>
-    hkeep _ m₁ _ (upd_self _ _ _) hi₁ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩
   unfold lateCancelC
   simp only [StateT.run_bind]
   refine WP.bind (wp_callMC_run (x := Thread.cancelPending) rfl rfl ?_)
@@ -291,12 +291,13 @@ theorem wp_handLateCancel (hc : m.current = t) (hi : P.inv (upd G t g) m)
     simp only [StateT.run_bind]
     refine WP.bind (WP.pickC fun k hk => ⟨g, hi, fun G₂ m₂ hg₂ hi₂ c _ => ?_⟩)
     have hi₂' : P.inv (upd G₂ t g) { m₂ with current := t } := by
-      rw [← hg₂, upd_same]; exact hkeep _ _ _ hg₂ hi₂ (schedOnly_current _ _)
+      rw [← hg₂, upd_same]; exact hcur _ _ hg₂ hi₂
     dsimp only
     split
     · simp only [StateT.run_bind]
       refine WP.bind (wp_callMC_run (x := Thread.takeCancel) rfl rfl ?_)
-      exact WP.pure' (h k (by omega) _ G₂ _ rfl (hk' _ _ hi₂' _ _) (.inr ⟨rfl, G, m, hi, hpd⟩))
+      exact WP.pure' (h k (by omega) _ G₂ _ rfl (hreq _ _ _ (upd_self _ _ _) rfl hi₂')
+        (.inr ⟨rfl, G, m, hi, hpd⟩))
     · exact WP.pure' (h k (by omega) _ G₂ _ rfl hi₂' (.inl rfl))
   · exact WP.pure' (h n (Nat.le_refl _) _ G m hc hi (.inl rfl))
 
@@ -334,7 +335,10 @@ theorem wp_handWaitCancelableSched {io : Io} {p : Ptr} {e : BitVec 32} (hns : P.
       stepSched hns hkeep hbytes hread
         (K := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
         (fun G₂ m' hg₂ hc' hi' => wp_handLateCancel hc' (by rw [← hg₂, upd_same]; exact hi')
-          hkeep (fun d hd => h d (by omega)) hcost) hg₁ hi₁⟩)
+          (fun _ _ hg₁ hi₁ => hkeep _ _ _ hg₁ hi₁ (schedOnly_current _ _))
+          (fun _ _ _ hg₁ _ hi₁ =>
+            hkeep _ _ _ hg₁ hi₁ ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩⟩)
+          (fun d hd => h d (by omega)) hcost) hg₁ hi₁⟩)
 
 /-- **The hand model is an `IoFutexImpl`** (STD-05; transitional, module doc). -/
 def hand : IoFutexImpl Tgt where
@@ -354,6 +358,41 @@ def hand : IoFutexImpl Tgt where
     wp_handWaitSched hns hi hkeep hbytes hread h hcost
   waitCancelableSched_wp _ hcost hns hc hi hkeep _ hbytes hread h :=
     wp_handWaitCancelableSched hns hc hi hkeep hbytes hread h hcost
+
+/-- **The hand model's cancelable wait at a word next to a lock** (`CancelWord`): a request pending
+at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
+(`Fits.wordWaitStepTo`), then the late check at `p`. -/
+theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
+  wait_wp {γ L K P U ok A W e t G m n g Q} io p hP hW hap hcost hg hc _ hi hreq hret _ hUa hlive
+      hUs hUo _ hlva h := by
+    show P.WP t ((·.1) <$> (futexWaitCancelableC io W.ptr e : CM Tgt Unit _).run ()) Q G m n
+    refine WP.map ?_
+    unfold futexWaitCancelableC
+    simp only [StateT.run_bind]
+    refine WP.bind (wp_callMC_run (x := Thread.cancelPending) rfl rfl ?_)
+    dsimp only
+    split
+    · rename_i hpend
+      simp only [StateT.run_bind]
+      refine WP.bind (wp_callMC_run (x := Thread.takeCancel) rfl rfl ?_)
+      have hi' := hret _ _ (upd_self G t g) (by exact hc)
+        (hreq _ m true m.os (m.cancels.erase m.current) (.inl (upd_self _ _ _)) hc hi rfl)
+      rw [upd_upd] at hi'
+      exact WP.pure' (h n (Nat.le_refl _) _ G _ hc hi'
+        (.inr ⟨rfl, g, G, m, .inl rfl, hi, pending_of hc hpend⟩))
+    · simp only [StateT.run_bind]
+      have hgp : L.ph (K.pl.set g p) = .out := (hP.lph _ _).trans hg
+      refine WP.bind (WP.futexWaitC fun k hk =>
+        ⟨L.set g .away rnil, hP.goAway hg hi (hUa G · m), fun G₁ m₁ hg₁ hi₁ =>
+          hP.wordWaitStepTo hW hap p hg (hP.heldOut hg hi) hlive hUs hUo
+            (K' := fun _ G' m' => P.WP t ((lateCancelC : CM Tgt Unit _).run ()) _ G' m' k)
+            (fun G₂ m' hc' hi' => wp_handLateCancel hc' hi'
+              (fun _ _ hg₁ hi₁ => hP.inv_cur t hi₁ (by rw [hg₁, hgp]; decide))
+              (fun _ m₁ cs hg₁ hc₁ hi₁ => hreq _ m₁ true m₁.os cs (.inr hg₁) hc₁ hi₁ rfl)
+              (fun d hd r G₁ m'' hc'' hi'' hr => h d (by omega) r G₁ m'' hc'' hi''
+                (hr.imp (⟨·, by omega⟩) fun ⟨e, G₀, m₀, h₀, hp⟩ =>
+                  ⟨e, _, G₀, m₀, .inr rfl, h₀, hp⟩)) hcost)
+            hg₁ hi₁ hlva⟩)
 
 /-- The emitted `Zig.futexWaitC` is the hand instance's wait. -/
 @[simp] theorem futexWaitC_hand {σ α : Type} {w : Nat} [Packed α w] (io : Io) (p : Ptr) (e : α) :
