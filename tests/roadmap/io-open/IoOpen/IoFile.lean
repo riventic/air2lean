@@ -1236,7 +1236,7 @@ inductive Halted_operateExit where
 
 def Halted_operate (p0 : Option (Zig.Ptr)) (p1 : Io_Operation) : Zig.MemM (Except Zig.ErrName (Io_Operation_Result__union_1)) := do
   let e ← ((do
-    let i2 ← pure ((p0).isSome)
+    let i2 ← Zig.callR (Zig.optPtrIsSome p0)
     match ← ((do
       if i2 then (do
         pure .br3)
