@@ -664,13 +664,15 @@ def unsharedAllocs (f : RawFunc) : Std.HashSet InstId := Id.run do
 (`unsharedAllocs`), each with its pointee type: the `alloc`, and the field and item pointers of such
 an object. A `load` of the pointee type through one is in bounds, aligned and in no data race. A
 cast or pointer arithmetic can point past the object, a bit-pointer names bits of a host integer,
-and a volatile read is a device effect of every item, so none of them is here. -/
+and a volatile read is a device effect of every item (`plainPtrOf`), so none of them is here. -/
 def localPlaces (f : RawFunc) : Std.HashMap InstId TyId := Id.run do
   let unshared := unsharedAllocs f
   let mut places : Std.HashMap InstId TyId := {}
   for i in flatten f.body do
-    let some (.ptr _ _ child) := i.ty.bind (f.types[·]?) | continue
-    unless (i.ty.bind (f.layouts[·]?)).any (fun l => l.hostSize == 0 && !l.isVolatile) do continue
+    let t := i.ty.bind (f.types[·]?)
+    let l := i.ty.bind (f.layouts[·]?)
+    let some (.ptr _ _ child) := t | continue
+    unless plainPtrOf t l do continue
     let inObject := match (i.args[0]? : Option Val) with
       | some (.inst b) => allocAddressTags.contains i.tag && places.contains b
       | _ => false
