@@ -901,7 +901,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2571",
+   "name": "os.linux.timespec__struct_2582",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -998,7 +998,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_2571) usize"
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_2582) usize"
   },
   {
    "k": "struct",
@@ -1098,7 +1098,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1785",
+   "name": "os.linux.E__enum_1796",
    "module": "std",
    "tag": 31,
    "exhaustive": false,
@@ -1641,7 +1641,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1785"
+   "name": "fn (usize) os.linux.E__enum_1796"
   },
   {
    "k": "other",

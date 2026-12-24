@@ -480,7 +480,7 @@ instance : Zig.Packed Nib 4 where
 instance : Zig.Enc Nib where
   size := 1
   align := 1
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
 
 structure Nest where

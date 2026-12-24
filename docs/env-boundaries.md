@@ -258,7 +258,8 @@ stated contract:
   behavior is modelled. No Python/native boundary contract used by a production client is
   shipped yet.
 - **Browser host imports.** No WASM host import, JavaScript glue, browser clock, or
-  WASI/browser I/O behavior is modelled. No WASM correspondence is claimed (T05).
+  WASI/browser I/O behavior is modelled. T05 ([research/T05.md](research/T05.md)) relates kernels
+  without I/O only.
 - **The operating system.** Beyond ENV-03's five Linux primitives, no correspondence is
   claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor

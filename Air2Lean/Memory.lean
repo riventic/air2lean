@@ -1,6 +1,7 @@
 import Std.Data.HashMap
 import Air2Lean.Air.Effects
 import Air2Lean.AsmIsa
+import ZigLean.Endian
 import ZigLean.Float.Value
 
 /-!
@@ -109,6 +110,18 @@ def paddedRawField (f : Func) (insts : Array Inst) (b : InstId) (ty : TyId) : Bo
         | _ => false
       | _ => false
     | _ => false
+
+/-- The size in bytes of the ABI integer through which a big-endian load or store of the
+bit-pointer type `ptrTy` accesses its host, if that integer is larger than the host
+(`Dialect.packedExt`): a 3-byte host is a `u24`, loaded as its `u32` (`Zig.loadBitsExt`). `none` for
+every other pointer. A lane pointer (`Layout.packedLanes`) accesses its vector, not a host. -/
+def extHostSize? (dialect : Dialect) (layouts : Array Layout) (ptrTy : TyId) : Option Nat :=
+  match layouts[ptrTy]? with
+  | some l =>
+    let size := Zig.intSizeAt dialect.intAlignCap (8 * l.hostSize)
+    if dialect.packedExt && l.hostSize != 0 && !l.packedLanes && size != l.hostSize then some size
+    else none
+  | none => none
 
 /-- Typed provenance for a local projection. Slice fields cannot be undone by
 `field_parent_ptr`; a struct step remembers its actual container and pointer type. -/
@@ -288,7 +301,9 @@ emitter's `unbound inst` placeholder). So does a place inside a field of an `ext
 union (`rawFieldPtrs`): a write there changes only the bytes (or bits) it covers, which memory
 holds and a `Locals` union field, decoded and written whole, does not
 (docs/architecture-audit/2026-12-17-union-field-write-default.md). So does a local such union
-with a pointer to a field with padding bits, where the dialect stores them (`paddedRawField`). -/
+with a pointer to a field with padding bits, where the dialect stores them (`paddedRawField`), and a
+local packed value with a bit-pointer whose host is loaded with padding (`extHostSize?`): the load
+has a value only if the padding is zero, which memory holds and a `Locals` field does not. -/
 def usesEscapingAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
   let roots := placeRoots insts
@@ -299,7 +314,8 @@ def usesEscapingAllocs (f : Func) : Array InstId :=
   insts.foldl (init := #[]) fun acc i =>
     let operands := valueOperands i.op ++ atomicPlaces i.op ++ match i.op with
       | .store p v => if v.hasNestedUndef || (v matches .undef _) && bitPtr p then #[p] else #[]
-      | .fieldPtr p@(.inst b) _ => if raw.contains b || paddedRawField f insts b i.ty then #[p] else #[]
+      | .fieldPtr p@(.inst b) _ =>
+        if raw.contains b || paddedRawField f insts b i.ty || (extHostSize? f.dialect f.layouts i.ty).isSome then #[p] else #[]
       | .bitcast _ v@(.inst id) =>
         match insts.find? (·.id == id) with
         | some source => if samePointee f.types source.ty i.ty then #[] else #[v]

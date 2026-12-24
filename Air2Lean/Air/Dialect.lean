@@ -567,6 +567,12 @@ def orderTerm (d : Dialect) : String := orderTermOf d.bigEndian
 def intExtOrder? (d : Dialect) : Option String :=
   if d.intPadding == .extended then some d.orderTerm else none
 
+/-- A packed struct or packed union is stored as the whole ABI integer of its backing integer
+(`IntPadding.extended`) on a big-endian target, so padding bytes come first: `Zig.Packed.encodeExt`,
+`Zig.loadBitsExt` (`ZigLean/PackedExt.lean`). At little endian the padding comes last, where
+`Zig.Packed.encodeOf` leaves it undefined. -/
+def packedExt (d : Dialect) : Bool := d.bigEndian && d.intPadding == .extended
+
 /-- Whether the backend's loads and stores of a `?E`, and of an `E!T` whose `T` has no runtime
 bits, are undefined at an error width with padding bits (`--error-limit`; `Check.lean`'s
 `checkErrIntStorage`). Zig 0.17's LLVM backend lowers both to the error integer itself

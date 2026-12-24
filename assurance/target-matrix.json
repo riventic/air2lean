@@ -108,7 +108,7 @@
     {"profile": "legacy-abi64-le", "reason": "schema 1-11 inputs carry no target; their target is reported as unverified, so no platform is claimed"}
   ],
   "not_declared": [
-    {"target": "wasm32-wasi", "depends_on": ["T02", "T05"], "reason": "32-bit pointer parameterization and native/WASM correspondence are not implemented; WASM execution joins this matrix only once compatibility.json declares it"}
+    {"target": "wasm32-wasi", "depends_on": ["T02", "T05"], "reason": "the 32-bit pointer width is not complete (T02), and T05's contracts and records cover the kernels of one fixture; WASM execution joins this matrix only once compatibility.json declares it"}
   ],
   "abi_profiles": [
     {

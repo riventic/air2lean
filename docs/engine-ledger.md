@@ -1506,7 +1506,7 @@ Request: **`tryUpd` solved an update's side goals before it compared `Q₀` with
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 
-Historical note: DONE on codex/arena-engine (Auto.lean `closePre`); regression `tests/roadmap/sep-auto/SepAuto/Updates.lean` (`upd_view`)
+Historical note: DONE on codex/arena-engine (Auto.lean `closePre`); regression `tests/roadmap/sep-auto/SepAuto/Updates.lean` (`upd_view`). P09 (arena over the node family): the plan of the return's postcondition out of `Q₀` and the frame had the same gap (two header words left as `apts`, a grow of the last grant); both halves now plan through `closeViewed`; regression `upd_view_post`
 
 Request: **An update's precondition was planned without views of its own**: `tryUpd` gave up where the planner did not find an atom of the update's precondition, and only a stuck return viewed the state, by the atoms that every plan of the return had missed. So where another update's plan (or a branch of an `if`) had missed a region of the same block, the `apts` that an atomic op left was viewed as the bytes of a region (`apts_view`), and the update that names the word as a `wpts` (the arena's node headers, any tag constraint) no longer applied (the arena's `resize` over `wpts` headers). Fixed: `closePre` plans the precondition, views the state's atoms as the atom that plan missed last (`viewAtoms`, the wanted cache scoped to the plan: `apts_wpts_view`) and plans again.
 

@@ -28,32 +28,36 @@ pub fn errorUnionByte(x: u32, i: usize) u8 {
     return b[i];
 }
 
-/// A big-endian atomic op on a representation that is neither at most one byte nor a whole
-/// number of bytes (`ZigLean/Conc/Endian.lean` conjugates by a byte swap).
+/// An RMW on an integer of more than one byte that does not fill its ABI integer: natively an op on
+/// that integer, whose carry reaches the padding (a load and a store are modelled, `paddedCells`
+/// of `concurrency.zig`).
 pub fn atomicU12(p: *u12) u12 {
-    return @atomicLoad(u12, p, .seq_cst);
+    return @atomicRmw(u12, p, .Add, 1, .seq_cst);
+}
+
+/// The same at a whole number of bytes.
+pub fn atomicU24(p: *u24) u24 {
+    return @atomicRmw(u24, p, .Add, 1, .seq_cst);
+}
+
+const P24 = packed struct(u24) { a: u8, b: u16 };
+
+/// A load of a packed struct with padding bytes: the op accesses the `u32` cell, whose last three
+/// bytes hold the value (`00 11 22 33` loads `0x112233` on s390x at every version).
+pub fn atomicP24(p: *P24) P24 {
+    return @atomicLoad(P24, p, .seq_cst);
 }
 
 pub fn f80Add(a: f80, b: f80) f80 {
     return a + b;
 }
 
-/// A packed struct whose backing integer has a padding byte (`u24` in 4 bytes): Zig 0.17 stores it
-/// as the zero-extended `u32`, so at big endian the padding byte comes first, where the model's
-/// packed encoding puts the value bytes (docs/architecture-audit/big-endian-packed-padding.md).
-/// Up to 0.16 the value bytes come first: translated (`test_cli.py` checks both).
-pub const P24 = packed struct(u24) { a: u8, b: u16 };
-pub fn paddedPacked(x: u24) u8 {
-    var s: P24 = @bitCast(x);
-    const b: *const [4]u8 = @ptrCast(&s);
-    return b[0];
-}
-
 comptime {
     _ = &atomicU12;
+    _ = &atomicU24;
+    _ = &atomicP24;
     _ = &vecByte;
     _ = &vecFromBytes;
     _ = &errorUnionByte;
     _ = &f80Add;
-    _ = &paddedPacked;
 }

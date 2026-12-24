@@ -593,15 +593,17 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let f80Array := if packedLanes then dialect.llvmF80ArrayLanes else some false
   let laneArray := fun c : TyId =>
     if raw.types[c]? matches some (.float 80) then f80Array else some false
-  -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's backing
-  -- integer's), a float's, a vector's; and an `f80`'s words in memory (`Layout.floatWords`).
+  -- The target's alignment caps (`Layout.alignCap`): an integer's (a packed struct's or packed
+  -- union's backing integer's), a float's, a vector's; and an `f80`'s words in memory
+  -- (`Layout.floatWords`).
   let intCap := dialect.intAlignCap
   let f80Words := dialect.f80Words
   let vecCap := dialect.vecAlignCap
   let layouts := raw.layouts.mapIdx fun i l =>
     let l := { l with ptrBytes := dialect.ptrBytes }
     match raw.types[i]? with
-    | some (.int ..) | some (.struct _ "packed" _) => { l with alignCap := intCap }
+    | some (.int ..) | some (.struct _ "packed" _) | some (.union _ "packed" none _) =>
+      { l with alignCap := intCap }
     | some (.float bits) =>
       let l := { l with alignCap := dialect.floatAlignCap bits }
       if bits == 80 then { l with floatWords := f80Words } else l

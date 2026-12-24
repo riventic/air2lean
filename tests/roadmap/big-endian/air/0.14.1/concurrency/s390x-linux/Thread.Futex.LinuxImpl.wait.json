@@ -891,7 +891,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_2404",
+   "name": "os.linux.timespec__struct_2415",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -995,11 +995,11 @@
   },
   {
    "k": "other",
-   "name": "fn (*const i32, u32, i32, ?*const os.linux.timespec__struct_2404) usize"
+   "name": "fn (*const i32, u32, i32, ?*const os.linux.timespec__struct_2415) usize"
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1642",
+   "name": "os.linux.E__enum_1653",
    "module": "std",
    "tag": 27,
    "exhaustive": false,
@@ -1610,7 +1610,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_1642"
+   "name": "fn (usize) os.linux.E__enum_1653"
   },
   {
    "k": "other",

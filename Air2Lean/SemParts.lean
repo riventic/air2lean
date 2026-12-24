@@ -57,6 +57,12 @@ theorem noFrag_reverse {a : Array Zig.Byte} (ha : noFrag a = true) : noFrag a.re
   intro x hx
   exact ha x (Array.mem_reverse.1 hx)
 
+theorem noFrag_arrange (o : Zig.ByteOrder) {a : Array Zig.Byte} (ha : noFrag a = true) :
+    noFrag (o.arrange a) = true := by
+  cases o
+  · exact ha
+  · exact noFrag_reverse ha
+
 /-- `Zig.Raw.ofArray` takes bytes of `bs`, and undefined ones after its end. -/
 theorem noFrag_ofArray {bs : Array Zig.Byte} (h : noFrag bs = true) (n : Nat) :
     noFrag (Zig.Raw.ofArray n bs).toArray = true := by
@@ -154,6 +160,14 @@ theorem rawField?_ext {f : Func} {t : TyId} {idx size : Nat} {e : Zig.Enc Value}
     | (cases h; done)
     | (obtain ⟨_, _, h⟩ := h; cases h; done)
     | (obtain ⟨_, he, h⟩ := h; cases h; exact ⟨he, ‹_›⟩)
+
+/-- A decode of an `extern` or `packed` union gives its bytes. -/
+theorem untaggedEnc?_decode {f : Func} {t : TyId} {size align : Nat} {e : Zig.Enc Value}
+    (h : untaggedEnc? f t size align = some e) :
+    e.decode = fun bs => pure (.bytes (Zig.Raw.ofArray size bs).toArray) := by
+  unfold untaggedEnc? at h
+  repeat' split at h
+  all_goals first | (cases h; done) | (cases h; rfl)
 
 /-- A `packed` union's field is read and written through a packable type's dictionary. -/
 theorem rawField?_pkd {f : Func} {t : TyId} {idx size : Nat} {o : Zig.ByteOrder} {w : Nat}
@@ -792,9 +806,11 @@ theorem ofBits_packedUnion {f : Func} {t : TyId} {d : PackedDict} (hd : packedUn
     ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
   unfold packedUnion? at hd
   split at hd
-  · cases hd
-    intro b
-    exact h.bytes _ (noFrag_ofArray (noFrag_intBytesOf _ b) _)
+  · split at hd
+    · cases hd
+    · cases hd
+      intro b
+      exact h.bytes _ (noFrag_ofArray (noFrag_intBytesOf _ b) _)
   · cases hd
 
 /-- Every value that the dictionary of a packed struct or union makes of bits has `P`. -/
@@ -1165,10 +1181,11 @@ theorem decodes_encOf {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null)
           obtain ⟨e', he'', rfl⟩ := Option.map_eq_some_iff.1 he'
           exact ih _ _ he''
       · cases he
-    -- An `extern` or `packed` union: its bytes (`rawEnc`).
+    -- An `extern` or `packed` union: its bytes (`untaggedEnc?`).
     · split at he
-      · obtain ⟨⟨size, align⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+      · obtain ⟨⟨size, align⟩, _, he⟩ := Option.bind_eq_some_iff.1 he
         intro bs v hbs hv
+        rw [untaggedEnc?_decode he] at hv
         cases hv
         exact hb size bs hbs
       · cases he

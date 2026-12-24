@@ -116,7 +116,7 @@ precondition. -/
 theorem entail_def (w : W) : EUpd w.L (apts w.q 0#64 ⋆ apts w.p w.v) := by
   fsym_entail
 
-/-! ## An update's precondition through views (ledger #update-plan-views)
+/-! ## An update's halves through views (ledger #update-plan-views)
 
 An invariant holds a word as a `wpts` (any tag constraint: the arena's node headers); an atomic op
 leaves an `apts`. The plan of an update's precondition views the state's atom as the one that
@@ -141,6 +141,13 @@ first one's plan, which views the word as the bytes of a region and fails, leave
 was: each update's plan views only what that plan misses. -/
 theorem upd_view (p : Ptr) (x : BitVec 64) :
     FTotalTriple (apts p x) (pure ()) (fun _ => PubW p) := by
+  fsym [pubR_upd p, pubW_upd p]
+
+/-- The other half: the word at `q`, which the update leaves alone, is an `apts` in the state and a `wpts` in
+the return's postcondition. The plan of the postcondition views it as what that plan did not find
+(`closeViewed`), not as the bytes that the first update's plan missed. -/
+theorem upd_view_post (p q : Ptr) (x y : BitVec 64) :
+    FTotalTriple (apts p x ⋆ apts q y) (pure ()) (fun _ => PubW p ⋆ wpts q y) := by
   fsym [pubR_upd p, pubW_upd p]
 
 /- An update proof can have an assigned proposition metavariable as its raw type.
