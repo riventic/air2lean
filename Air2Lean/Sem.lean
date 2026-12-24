@@ -3250,11 +3250,12 @@ the ids and placement proposals of later blocks (`docs/air-semantics.md` §Local
 on the decoded AIR alone and conservative: an operation not listed in `regUse` counts as taking
 the address, so the `alloc` stays a block. -/
 
-/-- `v` does not name the instruction `a`. A composite constant counts as possibly naming it. -/
+/-- `v` does not name the instruction `a`. An aggregate constant has a value of its own (`constAgg`
+reads no environment); another composite constant counts as possibly naming it. -/
 def clearOf (a : InstId) : Val → Bool
   | .inst b => b != a
   | .int .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err .. | .errUnionErr .. => true
-  | .float .. => true
+  | .float .. | .agg .. => true
   | .optSome _ v | .errUnionOk _ v => clearOf a v
   | _ => false
 
@@ -3277,6 +3278,9 @@ def regUse (a : InstId) : Op → Bool
   | .intFromFloat _ x => clearOf a x
   | .splat x | .reduce _ x | .arrayToVector x => clearOf a x
   | .tagName x | .errorName x | .errorsLenLe x => clearOf a x
+  -- A field of a struct value and a struct of values, not of an address (`fieldPtr` is that).
+  | .structFieldVal x _ => clearOf a x
+  | .aggregateInit elems => elems.toList.all (clearOf a ·)
   | .select p x y => clearOf a p && clearOf a x && clearOf a y
   | .shuffle x y mask => clearOf a x && y.all (clearOf a) && (mask.toList.flatMap laneVals).all (clearOf a)
   | .call c args => clearOf a c && args.toList.all (clearOf a ·)

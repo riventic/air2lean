@@ -11,7 +11,7 @@ equality of `Sem.execBody`.
 
 `freeBody` is decidable. Only an instruction reference names `x` (`freeVal`): `Sem.operand`
 evaluates every constant, a composite one included, without the environment. (`Sem.clearOf`,
-the register classification's test, stays conservative for composite constants.)
+the register classification's test, stays conservative for composite constants other than aggregates.)
 -/
 
 namespace Air2Lean.Sem
