@@ -5,7 +5,8 @@
 //! payload, `opt_items.zig`), an `auto` struct or a tagged union (the compiler's layout,
 //! `auto_items.zig`). Covered: an error set, `anyerror`, `?E`, `E!u8` and `?(E!u8)` as tuple
 //! fields, `?u8`, an `auto` struct and a tagged union as tuple fields, a tuple field of a tuple,
-//! an optional tuple and an error union of a tuple, each holding an error. A struct or union field
+//! an optional tuple and an error union of a tuple, each holding an error. A comptime field has no
+//! storage: the item is its runtime fields. A struct or union field
 //! below a tuple stays outside (`reject_items.zig`). The codes differ between compilations:
 //! `native.zig` builds its inputs from its own codes and maps results back (`ix`, `ixs`), as
 //! `ModelTupleFields.lean` does with the exported numbering. Zig 0.16.0 and 0.17.1 reject these
@@ -109,6 +110,15 @@ pub fn intToUnionTuples(x: u96) u32 {
     const t = a[1] catch |e| return 0x10000 + @as(u32, ix(e));
     return ix(t[0]) | @as(u32, t[1]) << 8;
 }
+/// `struct { comptime u8 = 5, u16 }`: two bytes, the `u16`.
+pub fn comptimeFieldToInt(a: [2]struct { comptime u8 = 5, u16 }) u32 {
+    return @bitCast(a);
+}
+/// Item 1's runtime field and the comptime one.
+pub fn intToComptimeField(x: u32) u32 {
+    const a: [2]struct { comptime u8 = 5, u16 } = @bitCast(x);
+    return a[1][1] | @as(u32, a[1][0]) << 16;
+}
 comptime {
     _ = &other;
     _ = &errFieldsToInt;
@@ -126,4 +136,6 @@ comptime {
     _ = &intToNested;
     _ = &intToOptTuples;
     _ = &intToUnionTuples;
+    _ = &comptimeFieldToInt;
+    _ = &intToComptimeField;
 }

@@ -133,7 +133,7 @@ arithmetic solver. A head with a law is an atom (never unfolded). Regression:
 
 `@[fsym_plan]` also registers a **sum law** `X … (a + b) … = X … a … ⋆ X … b …` (either way
 round; the count is a natural number): the library's are `credits_add` and `spent_add`
-(`Tick.lean`). For a determined atom `X n` of `Q` that the state does not hold as stated, the
+(`Tick.lean`) and `turns_add` (`Turns.lean`). For a determined atom `X n` of `Q` that the state does not hold as stated, the
 planner joins the state's atoms of `X` with the same other arguments that no atom of `Q` takes
 (`X c`, the law backwards) and splits `X n` off (the law forwards, `X c ⟶ X n ⋆ X r`). The rest
 `r` is `c` without the addends of `n` when they are among those of `c`, numerals counted as one

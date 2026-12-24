@@ -157,45 +157,90 @@ theorem frag_le {k : κ} {n N : Nat} {G : ACell κ ν}
   have := (h k).2.2.1 N (by simp <;> omega)
   simp at this; omega
 
-/-- **The adequacy step of a frame-authority key**: a valid cell without fragments or authority
-at `k` stays valid with `N` counted fragments and `●N` added. No judgment can do this: the frame
-is fixed. -/
-theorem Valid.addAuth {c : ACell κ ν} {k : κ} (N : Nat) (h : c.Valid) (hf : c.frag k = 0)
-    (ha : ∀ n, c.auth k n = 0) : ((fragAt k N).add ((authAt k N).add c)).Valid := by
+/-- **Counted fragments can be added** where every authority of their key has room for them, so
+always where the key has none. -/
+theorem Valid.addFrag {c : ACell κ ν} (h : c.Valid) (k : κ) (n : Nat)
+    (hr : ∀ L, 0 < c.auth k L → n + c.frag k ≤ L) : ((fragAt k n).add c).Valid := by
+  intro k'
+  by_cases e : k' = k
+  · subst e
+    obtain ⟨h1, h2, -, h4, h5⟩ := h k'
+    exact ⟨by simpa using h1, by simpa using h2, by simpa using hr, by simpa using h4,
+      by simpa using h5⟩
+  · exact (h k').congr (by simp [e]) (by simp) (by simp)
+
+/-- `c` with the one authority `●N` at key `k`, in place of the authorities of `k` it has. -/
+def setAuth (c : ACell κ ν) (k : κ) (N : Nat) : ACell κ ν :=
+  { c with auth := fun k' n => if k' = k then (if n = N then 1 else 0) else c.auth k' n }
+
+@[simp] theorem setAuth_frag (c : ACell κ ν) (k k' : κ) (N : Nat) :
+    (c.setAuth k N).frag k' = c.frag k' := rfl
+@[simp] theorem setAuth_ex (c : ACell κ ν) (k k' : κ) (N : Nat) (v : ν) :
+    (c.setAuth k N).ex k' v = c.ex k' v := rfl
+@[simp] theorem setAuth_auth (c : ACell κ ν) (k k' : κ) (N n : Nat) :
+    (c.setAuth k N).auth k' n = if k' = k then (if n = N then 1 else 0) else c.auth k' n := rfl
+
+/-- **Any authority that covers the fragments out is valid**: next to a part `a` without an
+authority of `k`, the rest `b` takes `●N` for every `N` that is at least the fragments of both. -/
+theorem Valid.setAuth {a b : ACell κ ν} (h : (a.add b).Valid) {k : κ} {N : Nat}
+    (ha : ∀ n, a.auth k n = 0) (hN : a.frag k + b.frag k ≤ N) : (a.add (b.setAuth k N)).Valid := by
   intro k'
   by_cases e : k' = k
   · subst e
     obtain ⟨-, -, -, h4, h5⟩ := h k'
-    refine ⟨fun n => ?_, fun n n' hn hn' => ?_, fun n hn => ?_, fun v => ?_, fun v v' => ?_⟩
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha]; split <;> omega
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha] at hn hn'
-      split at hn <;> split at hn' <;> simp_all
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha] at hn
-      split at hn
-      · simp_all
+    have hA : ∀ n, (a.add (b.setAuth k' N)).auth k' n = if n = N then 1 else 0 := fun n => by
+      simp [ha n]
+    refine ⟨fun n => ?_, fun n n' hn hn' => ?_, fun n hn => ?_, h4, h5⟩
+    · rw [hA]; split <;> omega
+    · rw [hA] at hn hn'; split at hn <;> split at hn' <;> first | omega | (subst_vars; rfl)
+    · rw [hA] at hn; split at hn
+      · subst_vars; exact hN
       · omega
-    · simpa using h4 v
-    · simpa using h5 v v'
-  · exact (h k').congr (by simp [e]) (by simp) (by simp [e])
+  · exact (h k').congr (by simp) (by simp) (by simp [e])
 
-/-- `Valid.addAuth` with fewer fragments than the authority's value. -/
+/-- **What a part has next to `●N`** (`Valid.setAuth` backwards): it holds no authority of `k`, its
+fragments and the rest's are at most `N`, and it is valid next to the rest `b` as `b` was, if
+every authority that `b` has at `k` is at least `N`. -/
+theorem Valid.of_setAuth {a b : ACell κ ν} {k : κ} {N : Nat} (h : (a.add (b.setAuth k N)).Valid)
+    (h1 : ∀ n, b.auth k n ≤ 1) (h2 : ∀ n n', 0 < b.auth k n → 0 < b.auth k n' → n = n')
+    (h3 : ∀ n, 0 < b.auth k n → N ≤ n) :
+    (a.add b).Valid ∧ (∀ n, a.auth k n = 0) ∧ a.frag k + b.frag k ≤ N := by
+  have ha : ∀ n, a.auth k n = 0 := fun n => by
+    obtain ⟨g1, g2, -⟩ := h k
+    by_cases e : n = N
+    · have := g1 n; simp [e] at this ⊢; omega
+    · refine Nat.eq_zero_of_not_pos fun hp => e (g2 n N ?_ ?_) <;> simp <;> omega
+  have hle : a.frag k + b.frag k ≤ N := by
+    simpa using (h k).2.2.1 N (by simp)
+  refine ⟨fun k' => ?_, ha, hle⟩
+  by_cases e : k' = k
+  · subst e
+    obtain ⟨-, -, -, h4, h5⟩ := h k'
+    have hA : ∀ n, (a.add b).auth k' n = b.auth k' n := fun n => by simp [ha n]
+    refine ⟨fun n => by rw [hA]; exact h1 n, fun n n' hn hn' => ?_, fun n hn => ?_, h4, h5⟩
+    · rw [hA] at hn hn'; exact h2 n n' hn hn'
+    · rw [hA] at hn; exact Nat.le_trans hle (h3 n hn)
+  · exact (h k').congr (by simp) (by simp) (by simp [e])
+
+/-- **The adequacy step of a frame-authority key**: a valid cell without fragments or authority
+at `k` stays valid with `N` counted fragments and `●L` added, for `N ≤ L`. No judgment can do this:
+the frame is fixed. -/
 theorem Valid.addAuthLe {c : ACell κ ν} {k : κ} {N L : Nat} (hNL : N ≤ L) (h : c.Valid)
     (hf : c.frag k = 0) (ha : ∀ n, c.auth k n = 0) : ((fragAt k N).add ((authAt k L).add c)).Valid := by
-  intro k'
-  by_cases e : k' = k
-  · subst e
-    obtain ⟨-, -, -, h4, h5⟩ := h k'
-    refine ⟨fun n => ?_, fun n n' hn hn' => ?_, fun n hn => ?_, fun v => ?_, fun v v' => ?_⟩
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha]; split <;> omega
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha] at hn hn'
-      split at hn <;> split at hn' <;> simp_all
-    · simp only [add_auth, fragAt_auth, authAt_auth, ha] at hn
-      split at hn
-      · rename_i hc; obtain ⟨-, rfl⟩ := hc; simp [hf]; omega
-      · omega
-    · simpa using h4 v
-    · simpa using h5 v v'
-  · exact (h k').congr (by simp [e]) (by simp) (by simp [e])
+  have e : (authAt k L).add c = unit.add (c.setAuth k L) := by
+    ext k' n
+    · simp
+    · simp
+    · by_cases hk : k' = k <;> simp [hk, ha]
+  rw [e]
+  refine (Valid.setAuth (by simpa using h) (fun _ => rfl) (by simp [hf])).addFrag k N fun n hn => ?_
+  simp only [unit_add, setAuth_auth, setAuth_frag, ↓reduceIte] at hn ⊢
+  split at hn <;> omega
+
+/-- `Valid.addAuthLe` with every fragment out. -/
+theorem Valid.addAuth {c : ACell κ ν} {k : κ} (N : Nat) (h : c.Valid) (hf : c.frag k = 0)
+    (ha : ∀ n, c.auth k n = 0) : ((fragAt k N).add ((authAt k N).add c)).Valid :=
+  h.addAuthLe (Nat.le_refl N) hf ha
 
 /-! ## Exclusive fragments -/
 

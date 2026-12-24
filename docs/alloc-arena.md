@@ -311,10 +311,15 @@ free list) is not attempted.
     shares sum to the shares that came with the nodes (several nodes may share a block, e.g. a
     `FixedBufferAllocator`'s buffer).
   * **The ends of `alloc`** (updates of the family, not yet used by a proof of the arena's code):
-    `bumps_alloc` (a grant from the first node's tail; the `FixedBufferAllocator`'s `alloc` uses it)
-    and `bumps_push` (a node from the child or the free list becomes the first node; the old one's
-    tail leaks). The in-place growth of the first node (O-G) has no update: the arena's `alloc`, its
-    only user, is not proved.
+    `bumps_alloc` (a grant from the first node's tail; the `FixedBufferAllocator`'s `alloc` uses it),
+    `bumps_push` (a node from the child or the free list becomes the first node; the old one's tail
+    leaks; `node_push_alloc` is this step with the grant that `alloc` returns from the new node),
+    and `bumps_grow_node` (O-G: the child grows the first node's block while clients hold grants in
+    it). For the last one the state opens into the share it keeps of the node's block, which the
+    child's `resize` takes with the node's token, and the rest (`bumps_lent`; the share is at most
+    the node's, `BumpFacts.share`). `CAllocSpec.resize_head` is that call as one rule, for every
+    child and every node layout: on success the first node has the new size, its new bytes are in
+    the tail and the ledger has their claim.
   * Axioms: `propext`, `Classical.choice`, `Quot.sound`.
 * **O-E is a stated limit of the stock arena**: the invariant keeps `end_index` within the first
   node's buffer (`BumpFacts.head`), which a failed `alloc` breaks; the stock arena has no
@@ -374,26 +379,24 @@ correction). No arena, FBA or page statement mentioned `vtR`. `vtR` changed type
 
 Not proved yet, in order:
 
-* The update for the **in-place growth of the first node** (O-G), which the patched arena's `alloc`
-  needs: the library family has no `bumps_grow_node` (the child grows the node's block; the size
-  word, the token and the share take the new size, the new bytes join the tail, the claim on them
-  joins the invariant's). The earlier proof, over the hand-written invariant, is `grow_node_upd` in
-  `AllocArena/Core.lean` at 3ea3118dd.
-* The patched arena's `alloc` (after O-G's resolution, [sep-full-state.md](sep-full-state.md)
-  §Block extents): fixpoint induction over the `alloc` group with the library rules
-  above (`stealFreeList`: `FTriple.atomicXchgPtrW`; `pushFreeList`: `FTriple.cmpxchgWeakPtrW`;
-  `endResize`'s assert: `FTriple.atomicLoadUnorderedAsW`). A new node's header comes from the child as a plain region (`up`, any atomic layout); the
-  atomic rules apply to it once its tag constraints are dropped (`FTriple.untag`, `wpts_of_up`;
-  atomic tags are constraints, [sep-full-state.md](sep-full-state.md) §Atomic tags are
-  constraints), sequentially and, since MM-21, in a thread (`FTTriple.atomicLoadW`, …;
-  `HeaderMixCX.lean`), so a new node's header is the basis of `reset`'s retaining modes below,
-  and the RMW rules
-  exist (`FTriple.atomicRmwW`, `atomicRmwAsW`, `atomicStoreAsW`); the child's `FAllocSpec` through the closed vtable dispatch of the generated code (the
-  call site tests the loaded function pointer against every allocator function of the program;
-  with the child's vtable as persistent knowledge, `vtR`, it selects the child's entry),
-  `Upd.issue` under a fresh id for each grant, `defer pushFreeList`. The child's specification
-  enters as `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`
-  (`Iface/Dispatch.lean`), for the child `CI : ChildAlloc` that the invariant names.
+* **The patched arena's `alloc`**, over the updates above, walked by `fsym`. No induction over the
+  recursive `alloc` group is needed: as in `reset`, the child's entries are reached through
+  `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`, whatever allocator the
+  vtable selects. What the walk needs, in order:
+  * The request bound. The arena asks its child for up to
+    `(2 ^ 63 + 2 ^ k + len + 42) * 3 / 2` bytes (the old first node is at most `2 ^ 63` bytes), and
+    no child in the repository accepts every `usize`: the page allocator has
+    `CI.FitsUpTo n 3` for `n + 8 + P ≤ 2 ^ 64`. So the contract takes the child's bound for this
+    size, and the arena's own `fits` (now `True`) has to say so.
+  * Contracts of the pure helpers `nodeSizeFor` and `alignedIndex`, so that the walk has a word with
+    a size fact in place of the nested sum. Without them a trial walk of `loop31` over an empty arena
+    reaches `tryPushNode` and runs out of 4,000,000 heartbeats in the side conditions of its loads.
+  * `loop31`'s invariant: no new node yet (`cur_new_node = none`). In one thread no
+    compare-exchange fails, so the body never runs twice.
+  * The search of the free list (`loop375`) and the unlinking of the best node: a segment of
+    `NodeLayout.Chain` between two nodes, with its split at a node.
+  * The new node's header is stored over plain bytes (`region_storePacked_wpts`, `region_store_wpts`;
+    its `undefined` words `region_storeBytesAll`).
 * `reset` (stock and patched): `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
   **Ghost part done** (`node_releaseC`, from `bumps_release`): from `own e ⋆ epTok γ e 1` to the
   ledger at epoch `e + 1` with no grant and that epoch's whole token, the child with the reservoir,
