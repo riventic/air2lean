@@ -113,10 +113,10 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
-  | waitOnce (a : Zig.Ptr)
   | nudge (a : Zig.Ptr)
   | waitReady (a : Zig.Ptr)
-  | waitOrQuit (a : Zig.Ptr)
+  | waitOnce_task (group : Zig.Ptr) (a : Zig.Ptr)
+  | waitOrQuit_task (group : Zig.Ptr) (a : Zig.Ptr)
 
 structure Io_Condition_signalLocals where
   prev_state : Io_Condition_State
@@ -718,7 +718,7 @@ def cancelThenWait (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)
     let i10 ← pure (← get).g
     let _i11 ← Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
     let i12 ← pure (i1)
-    let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOnce i12)
+    let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOnce_task i10 i12)
     match i13 with
     | .error _ => (do
       let i15 ← Zig.callRC (Zig.unwrapErr i13)
@@ -864,7 +864,7 @@ def cancelWhileSignaled (p0 : Zig.Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVe
     let i10 ← pure (← get).g
     let _i11 ← Zig.store (α := Zig.IoGroup) 8 i10 Zig.IoGroup.init
     let i12 ← pure (i1)
-    let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOrQuit i12)
+    let i13 ← Zig.groupConcurrentC i10 p0 (Tgt.waitOrQuit_task i10 i12)
     match i13 with
     | .error _ => (do
       let i15 ← Zig.callRC (Zig.unwrapErr i13)
@@ -884,10 +884,10 @@ attribute [zig_run] cancelWhileSignaled
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
-  | .waitOnce a => discard (waitOnce a)
   | .nudge a => discard (nudge a)
   | .waitReady a => discard (waitReady a)
-  | .waitOrQuit a => discard (waitOrQuit a)
+  | .waitOnce_task group a => Zig.ConcM.groupTask group (discard (waitOnce a))
+  | .waitOrQuit_task group a => Zig.ConcM.groupTask group (discard (waitOrQuit a))
 
 attribute [zig_run] dispatch
 

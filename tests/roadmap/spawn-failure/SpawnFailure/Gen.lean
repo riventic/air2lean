@@ -20,6 +20,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 /-- The spawn targets of the program; fields are captured by value. -/
 inductive Tgt where
   | writeWorker (a : (Zig.Ptr) × (BitVec 32))
+  | writeWorker_task (group : Zig.Ptr) (a : (Zig.Ptr) × (BitVec 32))
 
 /-- The child protocol obligation for the complete captured tuple. Pointer
 identities are copied; a proof must explicitly justify ownership transfer or sharing. -/
@@ -31,6 +32,7 @@ a pointer or slice copies only its identity, so a spawn proof must hand over or 
 region (`Zig.FCapture.grant`). An `other` field's obligation cannot be discharged. -/
 def Tgt.captures : Tgt → List Zig.Conc.Capture
   | .writeWorker (capture0, _) => [.ptr capture0, .value]
+  | .writeWorker_task _ (capture0, _) => [.ptr capture0, .value]
 
 structure writeWorkerLocals where
   deriving Inhabited
@@ -65,7 +67,7 @@ def groupAsync (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrNam
     let i4 ← pure (← get).group
     let _i5 ← Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
-    let _i7 ← Zig.groupAsyncWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6) ((fun a => (do let (capture0, capture1) := a; discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)) : Zig.ConcM Tgt Unit)) i6)
+    let _i7 ← Zig.groupAsyncWithPolicyC .fallible i4 p0 (Tgt.writeWorker_task i4 i6) ((fun a => (do let (capture0, capture1) := a; discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)) : Zig.ConcM Tgt Unit)) i6)
     let i8 ← Zig.groupAwaitC i4 p0
     match i8 with
     | .error _ => (do
@@ -102,7 +104,7 @@ def groupConcurrent (p0 : Zig.Io) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
     let i4 ← pure (← get).group
     let _i5 ← Zig.store (α := Zig.IoGroup) 8 i4 Zig.IoGroup.init
     let i6 ← pure (i2, p1)
-    let i7 ← Zig.groupConcurrentWithPolicyC .fallible i4 p0 (Tgt.writeWorker i6)
+    let i7 ← Zig.groupConcurrentWithPolicyC .fallible i4 p0 (Tgt.writeWorker_task i4 i6)
     match i7 with
     | .error _ => (do
       let i9 ← Zig.callRC (Zig.unwrapErr i7)
@@ -222,6 +224,9 @@ def dispatch : Tgt → Zig.ConcM Tgt Unit
   | .writeWorker a =>
     let (capture0, capture1) := a
     discard (Zig.ConcM.liftMem (writeWorker capture0 capture1))
+  | .writeWorker_task group a =>
+    let (capture0, capture1) := a
+    Zig.ConcM.groupTask group (discard (Zig.ConcM.liftMem (writeWorker capture0 capture1)))
 
 attribute [zig_run] dispatch
 
