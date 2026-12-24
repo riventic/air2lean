@@ -5,7 +5,7 @@
     python3 -B scripts/fixtures.py with-runtime COMMAND [ARG...]
     python3 -B scripts/fixtures.py audit MODULE... [--declaration NAME]... [--output FILE]
     python3 -B scripts/fixtures.py audit --library LIB [MODULE...] [--declaration NAME]...
-    python3 -B scripts/fixtures.py mutant NAME --src DIR --fails MODULE [--expect TEXT]... [--messages FILE]
+    python3 -B scripts/fixtures.py mutant NAME --src DIR --fails MODULE [--expect TEXT]... [--messages FILE] [--reuse]
     python3 -B scripts/fixtures.py workspace NAME --src DIR [MODULE...]
     python3 -B scripts/fixtures.py axioms [--workspace NAME] MODULE...
     python3 -B scripts/fixtures.py instance PRIMARY --subst OLD=NEW... [--rename OLD=NEW...] [--write]
@@ -46,7 +46,13 @@ Every Lean file of a converted fixture is elaborated by Lake, in one mode:
   text must occur in the output. A failed import, a missing module or a killed process is not a
   rejection of the mutant. `--messages FILE`: also writes Lake's output with each message's
   location as Lean prints it (`PATH:LINE:COL: error: ...`), for a check that requires the error
-  in a named theorem.
+  in a named theorem. `--reuse` (used by `interfaces` only): Lake keeps the rejection of MODULE as
+  the output of a target of its own (scripts/rejection/lakefile.lean) with MODULE's trace, so
+  MODULE is elaborated again exactly when one of its inputs changes. Only the elaboration is
+  reused: the requirements above and the caller's read the recorded messages on every run. A
+  module without a recordable rejection is judged by `lake build MODULE` as without `--reuse`,
+  and so is every module when kills are recorded (AIR2LEAN_MUTATION_KILL_LOG): kill evidence
+  comes from an elaboration of that run.
 - `workspace`: a positive check of a fixture's sources with some modules replaced (another Zig
   version's translation under the module names of the first), built as `mutant` builds a mutant
   (`tests/roadmap/.lake/workspaces/NAME`): `lake build MODULE...` (default: every module of DIR)
@@ -344,10 +350,17 @@ name = "Mutant"
 srcDir = "src"
 globs = {globs}
 """
+REJECTION = """
+[[require]]
+name = "rejection"
+path = "rejection"
+"""
+REJECTION_LAKEFILE = Path(__file__).with_name("rejection") / "lakefile.lean"
 
 
-def make_workspace(kind: str, name: str, src: Path) -> tuple[Path, list[str]]:
-    """The sources SRC as a workspace of their own (`tests/roadmap/.lake/KIND/NAME`), and their modules."""
+def make_workspace(kind: str, name: str, src: Path, rejections: bool = False) -> tuple[Path, list[str]]:
+    """The sources SRC as a workspace of their own (`tests/roadmap/.lake/KIND/NAME`), and their modules;
+    REJECTIONS: with the facet `rejection`, copied so that Lake writes nothing beside the tracked file."""
     if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
         raise SystemExit(f"fixtures: invalid workspace name {name!r}")
     workspace = PACKAGE / ".lake" / kind / name
@@ -365,7 +378,12 @@ def make_workspace(kind: str, name: str, src: Path) -> tuple[Path, list[str]]:
         elif ".".join((*path.parent.relative_to(lib).parts, path.name.split(".")[0])) not in modules:
             path.unlink()
     (workspace / "lakefile.toml").write_text(MANIFEST.format(
-        name=NAME, root=json.dumps(str(ROOT)), globs=json.dumps(modules)))
+        name=NAME, root=json.dumps(str(ROOT)), globs=json.dumps(modules)) + (REJECTION if rejections else ""))
+    if rejections:
+        (workspace / "rejection").mkdir(exist_ok=True)
+        shutil.copy(REJECTION_LAKEFILE, workspace / "rejection")
+    # Lake's record of the requirements, which may be those of an earlier manifest: Lake writes it again.
+    (workspace / "lake-manifest.json").unlink(missing_ok=True)
     check_names(workspace)
     return workspace, modules
 
@@ -389,19 +407,35 @@ def lean_messages(output: str) -> str:
     return re.sub(r"^(error|warning|info): (\S[^:\n]*:\d+:\d+): ", r"\2: \1: ", output, flags=re.M)
 
 
-def mutant(name: str, src: Path, fails: list[str], expect: list[str], messages: Path | None = None) -> int:
-    workspace, modules = make_workspace("mutants", name, src)
+def rejection(workspace: Path, module: str) -> tuple[str, bool] | None:
+    """Lean's messages rejecting MODULE, and whether Lake reused them (scripts/rejection/lakefile.lean);
+    None without a recorded rejection of its present inputs."""
+    done = lake(workspace, ["build", f"{module}:rejection"], capture=True)
+    if done.returncode:
+        return None
+    out = (workspace / ".lake/build/ir" / (module.replace(".", "/") + ".rejection")).read_text(encoding="utf-8")
+    return out, f"Built {NAME}/{module}:rejection" not in done.stdout
+
+
+def mutant(name: str, src: Path, fails: list[str], expect: list[str], messages: Path | None = None,
+           reuse: bool = False) -> int:
+    reuse = reuse and not os.environ.get("AIR2LEAN_MUTATION_KILL_LOG")
+    workspace, modules = make_workspace("mutants", name, src, reuse)
     problems, outputs = [], []
     for module in fails:
         if module not in modules:
             raise SystemExit(f"fixtures mutant: {module} is not among {modules}")
-        done = lake(workspace, ["build", module], capture=True)
-        out = done.stdout
-        outputs.append(out)
         source = "src/" + module.replace(".", "/") + ".lean"
-        failed = re.search(r"^Some required targets logged failures:\n((?:- .*\n?)*)", out, re.M)
-        failed = {line[2:].strip() for line in failed.group(1).splitlines()} if failed else set()
-        if done.returncode == 0:
+        recorded = rejection(workspace, module) if reuse else None
+        if recorded:
+            (out, reused), returncode, failed = recorded, 1, {module}
+        else:
+            done = lake(workspace, ["build", module], capture=True)
+            out, reused, returncode = done.stdout, False, done.returncode
+            failed = re.search(r"^Some required targets logged failures:\n((?:- .*\n?)*)", out, re.M)
+            failed = {line[2:].strip() for line in failed.group(1).splitlines()} if failed else set()
+        outputs.append(out)
+        if returncode == 0:
             problems.append(f"{module} still builds")
         elif failed != {module}:
             problems.append(f"{module}: failed targets {sorted(failed)}, not {module} alone (an import or the build failed)")
@@ -411,7 +445,7 @@ def mutant(name: str, src: Path, fails: list[str], expect: list[str], messages: 
         if problems:
             sys.stdout.write(out[-6000:])
             break
-        print(f"fixtures mutant {name}: {module} rejected")
+        print(f"fixtures mutant {name}: {module} rejected" + (" (recorded, same inputs)" if reused else ""))
     if messages:
         messages.write_text(lean_messages("".join(outputs)), encoding="utf-8")
     if problems:
@@ -621,6 +655,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("--fails", action="append", required=True)
     p.add_argument("--expect", action="append", default=[])
     p.add_argument("--messages", type=Path)
+    p.add_argument("--reuse", action="store_true")
     p = sub.add_parser("workspace")
     p.add_argument("name")
     p.add_argument("modules", nargs="*")
@@ -674,7 +709,7 @@ def main(argv: list[str]) -> int:
             print(f"fixtures {a.command}: FAILED\n  {error}", file=sys.stderr)
             return 1
     if a.command == "mutant":
-        return mutant(a.name, a.src, a.fails, a.expect, a.messages)
+        return mutant(a.name, a.src, a.fails, a.expect, a.messages, a.reuse)
     if a.command == "workspace":
         return build_workspace(a.name, a.src, a.modules)
     if a.command == "instance":
