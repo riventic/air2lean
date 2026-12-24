@@ -12081,7 +12081,7 @@ theorem copyJob_step (call : Oracle) (p0 : Zig.Ptr) (p1 : Zig.Ptr) (m : Zig.Mem)
     (execFunc program call air_copyJob [(Value.ptr p0), (Value.ptr p1)]).run m =
       (fun r => (Value.void, r.2)) <$> (Pointers.copyJob p0 p1).run m := by
   conv => rhs; rw [Pointers.copyJob]
-  simp only [air_sem, policy_copyJob, entry_copyJob, frame_copyJob, source_3]
+  simp (maxSteps := 2000000) only [air_sem, policy_copyJob, entry_copyJob, frame_copyJob, source_3]
 
 theorem copyJob_fix (args : List Value)
     (h : argsOk air_copyJob air_copyJob.params.toList args = true) :

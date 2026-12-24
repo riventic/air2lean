@@ -9460,7 +9460,7 @@ theorem weightedTardiness_step (p0 : struct_basic'Job) (p1 : BitVec 32) (m : Zig
     (execFunc program gen air_weightedTardiness [(struct_basic'Job.enc p0), (Value.int false 32 p1)]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Basic.weightedTardiness p0 p1 := by
   conv => rhs; rw [Basic.weightedTardiness]
-  simp only [air_sem, policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, gen]
+  simp (maxSteps := 2000000) only [air_sem, policy_weightedTardiness, entry_weightedTardiness, frame_weightedTardiness, source_7, callee_0, gen]
 
 theorem weightedTardiness_fix (args : List Value)
     (h : argsOk air_weightedTardiness air_weightedTardiness.params.toList args = true) :
@@ -9919,7 +9919,7 @@ theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_b
     ⟨49, 8, (.repeat 8)⟩]) env).run (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))).run m =
       (fun r => ((enc_totalWeightedTardiness r.1, (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.t))) 3 (some (Value.int false 64 r.2.cost))) 5 (some (Value.int false 64 r.2.i)))), m)) <$> (Basic.totalWeightedTardiness.loop8 a0).run s := by
   conv => rhs; rw [Basic.totalWeightedTardiness.loop8]
-  simp only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, h0, h1, h3, h5, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, h0, h1, h3, h5, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -10055,12 +10055,12 @@ theorem totalWeightedTardiness_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Arra
     (execFuncV program (viewGen m₀) (view_totalWeightedTardiness a0) air_totalWeightedTardiness [Value.slice p0]).run m =
       (fun v => ((Value.int false 64 v), m)) <$> Basic.totalWeightedTardiness a0 := by
   conv => rhs; rw [Basic.totalWeightedTardiness]
-  simp only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, totalWeightedTardiness_loop8, Env.val, Frame.cell]
+  simp (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, totalWeightedTardiness_loop8, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => totalWeightedTardiness_loop8_exits m₀ a0 p0 hs0 r0  _ r hr) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (maxSteps := 2000000) only [air_sem, enc_totalWeightedTardiness, policy_totalWeightedTardiness, entry_totalWeightedTardiness, frame_totalWeightedTardiness, source_6, callee_1, callee_2, viewGen, typed_weightedTardiness_ok, execFuncV, view_totalWeightedTardiness, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 

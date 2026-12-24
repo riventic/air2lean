@@ -1487,6 +1487,11 @@ def loopState (sh : CertShape) (regs : Array InstId) (cellScalar : InstId → Sc
   if fs.isEmpty then s!"(default : {localsTy})"
   else "{ (default : " ++ localsTy ++ ") with " ++ ", ".intercalate fs.toList ++ " }"
 
+/-- The options of the `simp` that normalizes a step of `f`. A structure's term repeats in every state
+after it, so a loop body over structures can exceed the default step limit (100000) in one call. -/
+def stepOpt (f : Func) (opt : String := "") : String :=
+  opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
+
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
@@ -1498,13 +1503,13 @@ def closeAlts (f : Func) (set : String) (opt : String := "") : Array String :=
   let bind := "    | (refine bind_congr fun _ => ?_)"
   if hasTry f then
       #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch,
-        s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){opt} only [{set}]))"]
+        s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [{set}]))"]
     else #[bind, branch ++ ")"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
 of a `try`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
-  #[s!"  simp{opt} only [{set}]"] ++ if hasTry f then
+  #[s!"  simp{stepOpt f opt} only [{set}]"] ++ if hasTry f then
     #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set opt else #[]
 
 /-- The fields of `f`'s AIR `air`, each as a rewrite: their names and theorems. -/
@@ -1633,7 +1638,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
          if rm.conc.isSome then s!"    | (refine bind_congr_returns ({exits}) ?_\n"
          else s!"    | (refine bind_congr_ok _ _ (fun r hr => {exits} {if rm.mem then "_ " else ""}r hr) ?_\n") ++
         s!"       rintro {pat} ⟨h1, h2⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ rm.simpOpt ++ " only [" ++ set ++ "] at h1 h2 ⊢)") ++
+        "       cases e <;> simp (config := { failIfUnchanged := false })" ++ stepOpt f rm.simpOpt ++ " only [" ++ set ++ "] at h1 h2 ⊢)") ++
       closeAlts f set rm.simpOpt
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
@@ -1679,7 +1684,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
        if rm.conc.isSome then s!"    {run} =" else s!"    ({run}).run m ="),
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
-      s!"  simp{rm.simpOpt} only [{bodySet}]"] ++
+      s!"  simp{stepOpt f rm.simpOpt} only [{bodySet}]"] ++
       close inner.toList (baseSet ++ viewSet cvs ++ innerSet ++ ["Env.val", "Frame.cell"]) ++ #[""]
     let bodyArgs := s!"{callArg}{va}args env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
@@ -1779,7 +1784,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
   let stepSet := ", ".intercalate (baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
     ["Env.val", "Frame.cell"])
-  let proof := #[s!"  simp{rm.simpOpt} only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
+  let proof := #[s!"  simp{stepOpt f rm.simpOpt} only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
   pure (out, proof)
 
 /-- One actual executable declaration, with its original AIR and the existing loop capture
