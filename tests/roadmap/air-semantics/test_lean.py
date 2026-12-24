@@ -17,7 +17,7 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     recursion without changing the complete original program's recursive cost classification.
 (g) tests/roadmap/view-calls: functions that pass their slice parameters on to certified
     functions (recursive, with two slices, with a `try`) and recursive functions with loops certify,
-    the fresh certificate checks, and it does not over a mutated generated module.
+    their fresh certificates check, and not over a mutated generated module.
 (h) tests/roadmap/null-pointers: the functions on C and `allowzero` pointers certify, the fresh
     certificate checks, and its mutants do not.
 """
@@ -167,11 +167,15 @@ def check_certificate(cert, tmp):
     return check
 
 
-def check_module(gen, cert, tmp):
-    """Compile the generated module `gen` into `tmp`, then kernel-check the certificate `cert`."""
+def compile_module(gen, tmp):
     olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
                            cwd=ROOT, capture_output=True, text=True, timeout=1800)
     assert olean.returncode == 0, olean.stdout + olean.stderr
+
+
+def check_module(gen, cert, tmp):
+    """Compile the generated module `gen` into `tmp`, then kernel-check the certificate `cert`."""
+    compile_module(gen, tmp)
     check_certificate(cert, tmp)
 
 
@@ -367,6 +371,16 @@ VIEW_CALLERS = ['countAll', 'countDown', 'countEither', 'countHalves', 'countHal
                 'cycleFirst', 'cycleSecond', 'cycleThird', 'digitStored', 'digitsDown', 'halve', 'loopDown',
                 'nestedDown', 'roundFirst', 'roundSecond', 'runsDown']
 
+# The fixture in parts, each with its callees: a certificate also quotes and classifies its whole
+# program, and one of all functions needs 9 GB.
+VIEW_PARTS = [
+    ['alternate', 'countAll', 'countDown', 'countEither', 'countFrom', 'countHalves', 'countHalvesRest', 'countNext',
+     'countStored', 'countTwo', 'cycleFirst', 'cycleSecond', 'cycleThird', 'evenFrom', 'halve', 'oddFrom'],
+    ['digit', 'digitStored', 'digitSum', 'digitsDown', 'equal', 'firstDigit', 'startsWith'],
+    # The recursive functions with loops.
+    ['branches', 'chainsFrom', 'digit', 'digitRuns', 'loopDown', 'nestedDown', 'roundFirst', 'roundSecond', 'runsDown'],
+]
+
 # Mutants of the generated module, in the loop of a recursive function: name -> (function, text,
 # mutated text, the theorems that must fail). The loop's equation and the bound of the least
 # solution (`_least`) each reject it.
@@ -378,11 +392,25 @@ GEN_MUTATIONS = {
 }
 
 
+VIEW_AIR = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
+
+
+def certify_part(binary, names, tmp, namespace):
+    """The generated module and the certificate of the functions `names` of the fixture."""
+    air = tmp / f'{namespace}-air'
+    air.mkdir()
+    for name in names:
+        shutil.copy(VIEW_AIR / f'view_calls.{name}.json', air)
+    gen, cert, certified = certify(binary, air, tmp, namespace, 'view_calls.')
+    assert certified == [f'view_calls.{name}' for name in names], certified
+    return gen, cert
+
+
 def check_view_calls(binary, tmp):
-    air = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
-    gen, cert, certified = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
+    _, cert, certified = certify(binary, VIEW_AIR, tmp, 'ViewCalls', 'view_calls.')
     text = cert.read_text()
-    assert certified == sorted(path.stem for path in air.glob('*.json')), certified
+    assert certified == sorted(path.stem for path in VIEW_AIR.glob('*.json')), certified
+    assert certified == sorted({f'view_calls.{name}' for part in VIEW_PARTS for name in part}), certified
     for name in VIEW_CALLS:
         assert f'theorem {name}_run ' in text and f'theorem {name}_view ' in text, name
     for name in VIEW_CALLERS:
@@ -392,26 +420,21 @@ def check_view_calls(binary, tmp):
     assert 'theorem branches_eq ' in text
     # `equal` passes its two slices on in both orders: two calls of one callee.
     assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
-    check_module(gen, cert, tmp)
+    for i, part in enumerate(VIEW_PARTS):
+        check_module(*certify_part(binary, part, tmp, f'ViewPart{i}'), tmp)
     print('view calls: certificates of functions that pass their slices on check')
-    for name, (fn, old, new, lemmas) in GEN_MUTATIONS.items():
-        reject_generated(binary, air, name, fn, old, new, lemmas, tmp)
+    for i, (name, mutation) in enumerate(GEN_MUTATIONS.items()):
+        reject_generated(binary, name, *mutation, tmp, f'GenMutant{i}')
 
 
-def reject_generated(binary, air, name, fn, old, new, lemmas, tmp):
-    """The certificate of `fn` alone fails at each of `lemmas` over the module with `old` as `new`."""
-    source, tmp = tmp / f'{name}-air', tmp / name
-    source.mkdir()
-    tmp.mkdir()
-    shutil.copy(air / f'view_calls.{fn}.json', source)
-    gen, cert, _ = certify(binary, source, tmp, 'GenMutant', 'view_calls.')
-    check_module(gen, cert, tmp)
+def reject_generated(binary, name, fn, old, new, lemmas, tmp, namespace):
+    """The certificate of `fn` alone fails at each of `lemmas` over the module with `old` as `new`. Over
+    the unchanged module `check_view_calls` checks the same theorems."""
+    gen, cert = certify_part(binary, [fn], tmp, namespace)
     text = gen.read_text()
     assert text.count(old) == 1, (name, old, text)
     gen.write_text(text.replace(old, new))
-    olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
-                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
-    assert olean.returncode == 0, olean.stdout + olean.stderr
+    compile_module(gen, tmp)
     result = run_certificate(cert, tmp)
     output = result.stdout + result.stderr
     assert result.returncode != 0, f'generated mutant {name} still checks'

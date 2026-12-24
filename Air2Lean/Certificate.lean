@@ -1041,11 +1041,11 @@ structure RunMode where
   /-- The oracle that answers the calls of a function without a view. -/
   answers : String := "gen"
 
-/-- The slice `s` has the `items` in `m₀`, as `viewGen` reads them; `read` is the hypothesis `r<i>` that
-they are `a<i>`. -/
+/-- The slice `s` has the `items` in `m₀`, as `viewGen` reads them. -/
 def ViewParam.reads (v : ViewParam) (s items : String) : String :=
   s!"readAt m₀ (Zig.readSlice ({v.sc.lean}) {v.align} {s}) = pure {items}"
 
+/-- The hypothesis `r<i>` that the slice `s` has the items `a<i>`. -/
 def ViewParam.read (v : ViewParam) (s : String) : String :=
   s!"(r{v.idx} : {v.reads s s!"a{v.idx}"})"
 
