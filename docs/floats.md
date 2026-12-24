@@ -302,8 +302,8 @@ contract) and never learns which one a call gets. `LibmOp.Accepts x r` relates o
 The certificates (`ZigLean/Float/Enclosure.lean`) are rational: `(1 + q/n)^n ≤ e^q ≤ (1 − q/n)^(−n)` for
 `n > |q|`, and integer powers of 2 and 10. `LibmOp.Ge.consistent` proves that no two contradict
 each other, and `LibmContract.exists` that every contract has an implementation, so the hypothesis is
-satisfiable. The contract has no error bound for `@sin`, `@cos` and `@tan`, and it never says that a
-function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
+satisfiable. The contract has no error bound for `@sin`, `@cos` and `@tan` (that is a contract of its own,
+§Error bounds), and it never says that a function is monotone or that two calls agree. `tests/roadmap/libm-contract` proves a stable logistic
 function against it, for `f32` and `f64` at every version.
 
 **Which routine a program calls.** compiler_rt exports the names of all eight operations in every
@@ -353,6 +353,61 @@ records that.
 
 `tests/roadmap/libm-contract/native.py` checks the rows of `native.zig` against the contract with its
 own multi-precision reference and a declared bound per operation (one unit; `@tan` three).
+
+### Error bounds
+
+Faithful rounding fails for some native tangents, so the error is a contract with a strength:
+`LibmBound k op fmt f` (`ZigLean/Float/LibmBound.lean`), for any of the eight operations. A float that a
+certificate puts at least `k` units (`FloatFmt.slack`; one unit is `2^(1-p) * |c|` plus the
+least subnormal: one to two units in the last place of a normal value) past the exact value is not passed by
+the result. `k = 0` is faithful rounding, which `LibmContract` already has for the exponentials and
+logarithms (`LibmContract.bound`), and a greater `k` is weaker (`LibmBound.mono`).
+
+The certificates of `sin`, `cos` and `tan` (`ZigLean/Float/TrigEnclosure.lean`) are rational too: `(sin q, cos q)`
+lies in the box between two successive Taylor sums from the term on at which they alternate with
+decreasing size. A certificate is a box with the claimed property at each of its points. Two boxes at one
+operand always share a point (`TrigCert.common`), so no two certificates contradict each other.
+
+| Theorem | Content |
+|---|---|
+| `LibmBound.exists` | some routine has `LibmContract op fmt` and `LibmBound 0 op fmt` together, for every operation and format |
+| `LibmOp.Near.error` | the bound as a distance: at most `(k + 1) * 2(u * A + η)` from each certified value, `A` a bound of the magnitudes |
+| `LibmBound.sin_range`, `LibmBound.cos_range` | a faithful sine or cosine is in `[-1, 1]` |
+
+A client takes `libmImpl.Every .sin (LibmBound 0 .sin .f64)` as a hypothesis beside `LibmMeets`. No premise gives it:
+MTH-08 states no error of these three functions.
+
+**What the native routines meet.** `bounds.py` runs `bounds.zig` and gives the least `k` that no row refutes
+(`bounds.json`). `f16` and `f32` are run at every operand. `f64`, `f80` and `f128` are run at a sample with the
+operands nearest to a multiple of `π/2` and huge ones, which can refute a bound and prove none. `–`
+means that no `k` up to 8 holds: do not assume a bound there. A row holds for Debug and ReleaseSafe unless it
+names one.
+
+| Bounds of `@sin` `@cos` `@tan` | `f16` | `f32` | `f64` | `f80` | `f128` |
+|---|---|---|---|---|---|
+| 0.17.1, 0.16.0: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux with musl, x86_64-linux without libc (ReleaseSafe); 0.15.2, 0.14.1: aarch64-linux with gnu, aarch64-linux without libc (ReleaseSafe), x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 | 0 0 0 | 0 0 0 | – – – | – – – |
+| 0.15.2, 0.14.1: aarch64-linux with musl | 0 0 0 | 0 0 0 | 0 0 0 | – – – | 1 1 – |
+| 0.15.2, 0.14.1: aarch64-macos | 0 0 0 | 0 0 0 | 0 0 2 | – – – | – – – |
+| 0.15.2, 0.14.1: x86_64-linux with musl | 0 0 0 | 0 0 0 | 0 0 0 | 0 0 – | – – – |
+
+- **Joined routine.** LLVM can compute a `@sin` beside a `@cos` by one call (`__sincosf_stret`,
+  `__sincos_stret` on macOS). The rows run both forms. The joined results differ from the separate
+  ones in optimized aarch64-macos builds of every version, and meet the same bounds.
+- **libSystem's `f64` `tan`** (macOS at 0.14.1 and 0.15.2) is up to 3.15 units in the last place off:
+  `LibmBound 2`, not 1 (`LibmClient.tan_f64_libSystem`).
+- **`f80` and `f128`.** 0.14.1 and 0.15.2 compute in `f64`: a NaN past its range, and inside it a result with 53
+  correct bits (`LibmClient.sin_f128_via_f64`). 0.16.0 and 0.17.1 have code for the format, but reduce large operands in `f64`
+  ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
+  `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
+  aarch64-linux.
+- **`f16` `@tan` breaks `LibmContract`**, not the bound: `tan(177.5)` is about -66350, past the greatest `f16`,
+  and every version returns `-inf`, which `LibmContract.finite` excludes
+  (`LibmClient.tan_f16_overflow`). No premise claims the contract for `f16`.
+- Not run: wasm32, Windows, and an optimized build with other CPU features than the baseline.
+
+`tests/roadmap/libm-contract/LibmClient/Refute.lean` proves the refutations by the kernel from the one recorded
+result, so a false contract stays refutable: `@exp` on `f128` computed in `f64` breaks `LibmContract` and
+every bound up to `2^100`.
 
 ## Numerical bounds
 

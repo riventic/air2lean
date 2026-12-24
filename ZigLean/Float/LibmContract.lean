@@ -20,8 +20,9 @@ open contract (`docs/interfaces.md`, `docs/floats.md` §Contract of a transcende
 `LibmOp.Accepts x r` relates one operand to one result: special values, domain, classification,
 and faithful rounding (`ge`, `le`): the result does not pass a float that a certificate of
 `ZigLean/Float/Enclosure.lean` puts on one side of the exact value. A result with an error below
-one unit in the last place is faithful; the converse holds away from the format's limits. There
-is no certificate for `sin`, `cos` and `tan` yet, so their contract bounds no error.
+one unit in the last place is faithful; the converse holds away from the format's limits. It
+bounds no error of `sin`, `cos` and `tan`: that is a contract of its own (`LibmBound`,
+`ZigLean/Float/LibmBound.lean`), which premise MTH-08 does not give.
 The contract never says that two calls agree or that a function is monotone.
 
 `LibmContract.exists` shows that every contract has an implementation, so an assumption of one is
@@ -39,8 +40,9 @@ def LibmOp.DomainError : LibmOp → Rat → Prop
   | .log, q | .log2, q | .log10, q => q < 0
   | _, _ => False
 
-/-- Operands whose result is finite in every format. The exponentials can overflow (`le` bounds
-their results from above where the exact value is small enough); a logarithm has its pole at zero. -/
+/-- Operands whose result the contract makes finite, in every format. The exponentials can overflow (`le`
+bounds their results from above where the exact value is small enough); a logarithm has its pole at zero.
+No native `f16` `@tan` has this contract: `tan 177.5` is beyond the format and the result `-inf`. -/
 def LibmOp.FiniteAt : LibmOp → Rat → Prop
   | .sin, _ | .cos, _ | .tan, _ => True
   | .exp, _ | .exp2, _ => False
@@ -110,23 +112,40 @@ acceptable. -/
 def LibmContract (op : LibmOp) (fmt : FloatFmt) (f : Float fmt → Float fmt) : Prop :=
   ∀ x, op.Accepts x (f x)
 
-/-- **What a client assumes**: every implementation that the calls of `op` use in the profile `impl`
-has the contract. It does not say that two of them agree. -/
-def LibmMeets (impl : LibmImpl) (op : LibmOp) (fmt : FloatFmt) : Prop :=
-  ∀ s, impl.Uses s → LibmContract op fmt (Float.libm impl op s)
+/-- Every implementation that the calls of `op` use in the profile `impl` has the property `C`. It
+does not say that two of them agree. -/
+def LibmImpl.Every (impl : LibmImpl) (op : LibmOp) (C : (Float fmt → Float fmt) → Prop) : Prop :=
+  ∀ s, impl.Uses s → C (Float.libm impl op s)
 
 /-- The linked routines and the compiler's own results together are everything a build uses. -/
-theorem LibmMeets.of {impl : LibmImpl} {op : LibmOp}
-    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k)))
-    (hc : ∀ k, LibmContract op fmt (Float.libm impl op (.compiler k))) : LibmMeets impl op fmt
+theorem LibmImpl.Every.of {impl : LibmImpl} {op : LibmOp} {C : (Float fmt → Float fmt) → Prop}
+    (hl : ∀ k, C (Float.libm impl op (.linked k)))
+    (hc : ∀ k, C (Float.libm impl op (.compiler k))) : impl.Every op C
   | .linked k, _ => hl k
   | .compiler k, _ => hc k
 
 /-- A build whose compiler computes no call itself uses the linked routines only. -/
-theorem LibmMeets.of_linked {impl : LibmImpl} {op : LibmOp} (h : impl.folds = false)
-    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k))) : LibmMeets impl op fmt
+theorem LibmImpl.Every.of_linked {impl : LibmImpl} {op : LibmOp}
+    {C : (Float fmt → Float fmt) → Prop} (h : impl.folds = false)
+    (hl : ∀ k, C (Float.libm impl op (.linked k))) : impl.Every op C
   | .linked k, _ => hl k
   | .compiler _, hu => absurd (h.symm.trans hu) (by decide)
+
+/-- **What a client assumes**: every implementation that the calls of `op` use in the profile `impl`
+has the contract. It does not say that two of them agree. -/
+def LibmMeets (impl : LibmImpl) (op : LibmOp) (fmt : FloatFmt) : Prop :=
+  impl.Every op (LibmContract op fmt)
+
+/-- `LibmImpl.Every.of` for the contract. -/
+theorem LibmMeets.of {impl : LibmImpl} {op : LibmOp}
+    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k)))
+    (hc : ∀ k, LibmContract op fmt (Float.libm impl op (.compiler k))) : LibmMeets impl op fmt :=
+  LibmImpl.Every.of hl hc
+
+/-- `LibmImpl.Every.of_linked` for the contract. -/
+theorem LibmMeets.of_linked {impl : LibmImpl} {op : LibmOp} (h : impl.folds = false)
+    (hl : ∀ k, LibmContract op fmt (Float.libm impl op (.linked k))) : LibmMeets impl op fmt :=
+  LibmImpl.Every.of_linked h hl
 
 /-! ## Consequences for a client -/
 
@@ -191,7 +210,7 @@ private theorem Float.exists_greatest (g : Rat → Rat) (P : Rat → Prop)
     hmax y.bits.toNat y.bits.isLt (g d) (by simp [hval, hd]) ⟨_, d, by rw [hval, hd], hPd, rfl⟩⟩
 
 /-- Consistent bounds have a float between them. -/
-private theorem Float.exists_between {L U : Rat → Prop} (h : ∀ a b, L a → U b → a ≤ b) :
+theorem Float.exists_between {L U : Rat → Prop} (h : ∀ a b, L a → U b → a ≤ b) :
     ∃ (r : Float fmt) (v : Rat), r.toRat? = some v ∧
       (∀ (b : Float fmt) c, b.toRat? = some c → L c → Float.le b r = true) ∧
       (∀ (b : Float fmt) c, b.toRat? = some c → U c → Float.le r b = true) := by
