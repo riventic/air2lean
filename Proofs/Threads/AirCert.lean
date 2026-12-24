@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemConc
 import Proofs.Threads.Gen
 
 set_option linter.unusedSimpArgs false
@@ -8,20 +9,19 @@ namespace Threads.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `threads.writeFlag`
+/-! Certified: `threads.swapFlag`, `threads.writeFlag`
 
 Outside the certificate fragment:
 
 * `atomic.Value(threads.Phase).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
 * `atomic.Value(u32).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
-* `threads.bump`: a concurrent function (`Zig.ConcM`)
-* `threads.claim`: a concurrent function (`Zig.ConcM`)
-* `threads.claimOnce`: a concurrent function (`Zig.ConcM`)
-* `threads.disjoint`: a concurrent function (`Zig.ConcM`)
-* `threads.parallelCounter`: a concurrent function (`Zig.ConcM`)
-* `threads.race`: a concurrent function (`Zig.ConcM`)
-* `threads.swapFlag`: a concurrent function (`Zig.ConcM`)
-* `threads.xchgRace`: a concurrent function (`Zig.ConcM`)
+* `threads.bump`: inst 1: a local that the translator and the semantics place differently
+* `threads.claim`: inst 6: an operand outside the fragment
+* `threads.claimOnce`: calls `Thread.spawn__anon_2fe511292441`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
+* `threads.disjoint`: calls `Thread.spawn__anon_38b097f79758`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
+* `threads.parallelCounter`: calls `Thread.spawn__anon_0e83ec0d980d`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
+* `threads.race`: calls `Thread.spawn__anon_38b097f79758`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
+* `threads.xchgRace`: calls `Thread.spawn__anon_5f7c1be7b058`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -32,15 +32,15 @@ stays trusted:
 
 * `atomic.Value(threads.Phase).init` trusted-Canon: none
 * `atomic.Value(u32).init` trusted-Canon: none
-* `threads.bump` trusted-Canon: forwardReadOnlyCopies
-* `threads.claim` trusted-Canon: forwardReadOnlyCopies
-* `threads.claimOnce` trusted-Canon: forwardReadOnlyCopies
-* `threads.disjoint` trusted-Canon: forwardReadOnlyCopies
-* `threads.parallelCounter` trusted-Canon: forwardReadOnlyCopies, itemReads
-* `threads.race` trusted-Canon: forwardReadOnlyCopies
-* `threads.swapFlag` trusted-Canon: forwardReadOnlyCopies
+* `threads.bump` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.claim` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.claimOnce` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.disjoint` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.parallelCounter` trusted-Canon: forwardReadOnlyCopies, itemReads, renumber
+* `threads.race` trusted-Canon: forwardReadOnlyCopies, renumber
+* `threads.swapFlag` trusted-Canon: forwardReadOnlyCopies, renumber
 * `threads.writeFlag` trusted-Canon: forwardReadOnlyCopies
-* `threads.xchgRace` trusted-Canon: forwardReadOnlyCopies
+* `threads.xchgRace` trusted-Canon: forwardReadOnlyCopies, renumber
 -/
 
 def source_0 : _root_.Air2Lean.Func :=
@@ -40873,6 +40873,17 @@ theorem policies : program.tickPolicies =
       ("threads.xchgRace", { loop := true, entry := false, frame := false })] := by
   decide +kernel
 
+/-- The decoded canonical AIR of `threads.swapFlag` in the original program. -/
+def air_swapFlag : _root_.Air2Lean.Func := source_8
+
+theorem lookup_swapFlag : program.lookup "threads.swapFlag" = some air_swapFlag := rfl
+theorem policy_swapFlag : program.ticked "threads.swapFlag" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem entry_swapFlag : program.entryTicked "threads.swapFlag" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem frame_swapFlag : program.framed "threads.swapFlag" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+
 /-- The decoded canonical AIR of `threads.writeFlag` in the original program. -/
 def air_writeFlag : _root_.Air2Lean.Func := source_9
 
@@ -40936,5 +40947,52 @@ theorem writeFlag_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => (Value.void, r.2)) <$> (Threads.writeFlag p0).run m)
       ((runOn program table "threads.writeFlag" [(Value.ptr p0)]).run m) :=
   rel_of_eq (writeFlag_run p0 m).symm
+
+/-- The certified concurrent functions, by fully qualified name. -/
+def concTable : Table := [
+  "threads.swapFlag"]
+
+/-- The generated definitions as a call oracle of the concurrent functions; a function without a
+sync op runs with no stop. -/
+def genC : Oracle (Zig.ConcM Threads.Tgt)
+  | "threads.swapFlag", args =>
+    (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr)
+  | name, args => Zig.ConcM.liftMem (gen name args)
+
+/-- `threads.swapFlag`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
+theorem swapFlag_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
+    execFunc program call air_swapFlag [(Value.ptr p0)] =
+      (fun _ => Value.void) <$> Threads.swapFlag p0 := by
+  conv => rhs; rw [Threads.swapFlag]
+  simp only [air_swapFlag, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, source_8]
+
+theorem swapFlag_fix (args : List Value)
+    (h : argsOk air_swapFlag air_swapFlag.params.toList args = true) :
+    execFunc program genC air_swapFlag args = genC "threads.swapFlag" args := by
+  replace h : argsOk air_swapFlag [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.ptr "one" false 11) v0 = true := h0
+  rw [valOk_ptr (hs := by decide) h0]
+  rw [swapFlag_step genC v0.toPtr]
+  simp only [genC, air_sem]
+
+/-- The generated program satisfies every certified concurrent function's AIR equation. -/
+theorem genC_fixpoint : FixpointC program genC concTable :=
+  ⟨(by intro f args hp ha; rw [lookup_swapFlag] at hp; cases hp; exact swapFlag_fix args ha), trivial⟩
+
+/-- Every tree of the AIR semantics of the certified names is below the generated program's: each
+result, panic and stop at a sync op that it has is the generated definition's. -/
+theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Threads.Tgt program table concTable) genC := by
+  refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
+  unfold genC
+  split <;> first | rfl | exact absurd (by decide) h
+
+/-- `threads.swapFlag` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem swapFlag_run (p0 : Zig.Ptr) :
+    runConc Threads.Tgt program table concTable "threads.swapFlag" [(Value.ptr p0)] =
+      (fun _ => Value.void) <$> Threads.swapFlag p0 := by
+  rw [runConc_of_lookup (by decide) lookup_swapFlag]
+  exact swapFlag_step _ p0
 
 end Threads.AirCert

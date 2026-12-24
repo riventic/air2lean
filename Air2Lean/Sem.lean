@@ -3283,6 +3283,10 @@ def regUse (a : InstId) : Op → Bool
   | .call c args => clearOf a c && args.toList.all (clearOf a ·)
   | .switchBr v cs _ => clearOf a v && cs.toList.all fun sc =>
       sc.items.toList.all (clearOf a ·) && sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h
+  -- An atomic op through the address itself needs a block.
+  | .atomicLoad p _ => clearOf a p
+  | .atomicStore p x _ | .atomicRmw _ _ p x => clearOf a p && clearOf a x
+  | .cmpxchg _ p x y _ _ => clearOf a p && clearOf a x && clearOf a y
   | _ => false
 
 mutual

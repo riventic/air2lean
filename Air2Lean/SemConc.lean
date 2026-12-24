@@ -352,7 +352,13 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
       if c then ConcM.liftMem (StateT.lift x) else ConcM.liftMem (StateT.lift y) := by
   split <;> rfl
 
-attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
+/-- The frees of a frame's blocks, as `free_nil` and `free_cons`. -/
+theorem freeC_nil (f : Zig.Ptr → ConcM Tgt PUnit) : List.forM [] f = pure () := rfl
+
+theorem freeC_cons (f : Zig.Ptr → ConcM Tgt PUnit) (p : Zig.Ptr) (ps : List Zig.Ptr) :
+    List.forM (p :: ps) f = f p >>= fun _ => List.forM ps f := rfl
+
+attribute [air_sem] freeC_nil freeC_cons liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
   Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
