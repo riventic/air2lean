@@ -42,6 +42,42 @@ instance : Zig.Enc Buf :=
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
+structure bumpFieldLocals where
+  deriving Inhabited
+
+inductive bumpFieldExit where
+  | ret
+
+def bumpField (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let i2 ← Zig.load (BitVec 16) 2 i1
+    let i3 ← pure (Zig.addWrap i2 (1 : BitVec 16))
+    let _i4 ← Zig.store (α := BitVec 16) 2 i1 i3
+    pure .ret) : Zig.MM bumpFieldLocals bumpFieldExit).run' (default : bumpFieldLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] bumpField
+
+structure bumpItemLocals where
+  deriving Inhabited
+
+inductive bumpItemExit where
+  | ret
+
+def bumpItem (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callM (Zig.ptrProject p0 (·.add 2))
+    let i2 ← Zig.load (BitVec 16) 2 i1
+    let i3 ← pure (Zig.addWrap i2 (5 : BitVec 16))
+    let _i4 ← Zig.store (α := BitVec 16) 2 i1 i3
+    pure .ret) : Zig.MM bumpItemLocals bumpItemExit).run' (default : bumpItemLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] bumpItem
+
 structure checkLocals where
   deriving Inhabited
 
@@ -405,12 +441,10 @@ def comptimeFieldPtr (p0 : BitVec 16) : Zig.MemM (BitVec 16) := do
   let e ← ((do
     let _i1 ← Zig.store (α := BitVec 8) 1 (⟨some 4, 0⟩ : Zig.Ptr) (1 : BitVec 8)
     let _i2 ← Zig.store (α := BitVec 16) 2 (⟨some 4, 2⟩ : Zig.Ptr) p0
-    let i3 ← Zig.load (BitVec 16) 2 (⟨some 4, 2⟩ : Zig.Ptr)
-    let i4 ← pure (Zig.addWrap i3 (5 : BitVec 16))
-    let _i5 ← Zig.store (α := BitVec 16) 2 (⟨some 4, 2⟩ : Zig.Ptr) i4
-    let i6 ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.load (BitVec 8 × BitVec 16) 2 (⟨some 4, 0⟩ : Zig.Ptr))
-    let i7 ← pure ((i6).2)
-    pure (.ret i7)) : Zig.MM comptimeFieldPtrLocals comptimeFieldPtrExit).run' (default : comptimeFieldPtrLocals)
+    let _i3 ← Zig.callM (bumpItem (⟨some 4, 0⟩ : Zig.Ptr))
+    let i4 ← (letI : Zig.Enc (BitVec 8 × BitVec 16) := Zig.Enc.tupleCons 0 (inferInstance : Zig.Enc (BitVec 8)) (Zig.Enc.tupleLast 4 2 2 (inferInstance : Zig.Enc (BitVec 16))); Zig.load (BitVec 8 × BitVec 16) 2 (⟨some 4, 0⟩ : Zig.Ptr))
+    let i5 ← pure ((i4).2)
+    pure (.ret i5)) : Zig.MM comptimeFieldPtrLocals comptimeFieldPtrExit).run' (default : comptimeFieldPtrLocals)
   match e with
   | .ret v => pure v
 
@@ -474,6 +508,21 @@ def comptimeOptional (p0 : BitVec 8) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := 
 
 attribute [zig_run] comptimeOptional
 
+structure parentLocals where
+  deriving Inhabited
+
+inductive parentExit where
+  | ret (v : Zig.Ptr)
+
+def parent (p0 : Zig.Ptr) : Zig.MemM (Zig.Ptr) := do
+  let e ← ((do
+    let i1 ← (do let q ← pure p0; Zig.callM (Zig.checkParent 4 2 q >>= fun _ => pure q))
+    pure (.ret i1)) : Zig.MM parentLocals parentExit).run' (default : parentLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] parent
+
 structure comptimeParentLocals where
   deriving Inhabited
 
@@ -484,12 +533,15 @@ def comptimeParent (p0 : BitVec 8) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let _i2 ← Zig.store (α := BitVec 8) 1 (⟨some 7, 2⟩ : Zig.Ptr) p0
     let _i3 ← Zig.store (α := BitVec 16) 2 (⟨some 7, 0⟩ : Zig.Ptr) p1
-    let i4 ← Zig.load (BitVec 8) 1 (⟨some 7, 2⟩ : Zig.Ptr)
-    let i5 ← Zig.load (BitVec 16) 2 (⟨some 7, 0⟩ : Zig.Ptr)
-    let i6 ← Zig.intCast false false 16 i4 (safe := false)
-    let i7 ← Zig.add false i6 i5
-    let i8 ← Zig.intCast false false 32 i7 (safe := false)
-    pure (.ret i8)) : Zig.MM comptimeParentLocals comptimeParentExit).run' (default : comptimeParentLocals)
+    let i4 ← Zig.callM (parent (⟨some 7, 0⟩ : Zig.Ptr))
+    let i5 ← Zig.callM (Zig.ptrProject i4 (·.add 2))
+    let i6 ← Zig.load (BitVec 8) 1 i5
+    let i7 ← pure i4
+    let i8 ← Zig.load (BitVec 16) 2 i7
+    let i9 ← Zig.intCast false false 16 i6 (safe := false)
+    let i10 ← Zig.add false i9 i8
+    let i11 ← Zig.intCast false false 32 i10 (safe := false)
+    pure (.ret i11)) : Zig.MM comptimeParentLocals comptimeParentExit).run' (default : comptimeParentLocals)
   match e with
   | .ret v => pure v
 
@@ -505,17 +557,15 @@ def comptimeStruct (p0 : BitVec 8) (p1 : BitVec 16) : Zig.MemM (BitVec 32) := do
   let e ← ((do
     let _i2 ← Zig.store (α := BitVec 8) 1 (⟨some 7, 2⟩ : Zig.Ptr) p0
     let _i3 ← Zig.store (α := BitVec 16) 2 (⟨some 7, 0⟩ : Zig.Ptr) p1
-    let i4 ← Zig.load (BitVec 16) 2 (⟨some 7, 0⟩ : Zig.Ptr)
-    let i5 ← pure (Zig.addWrap i4 (1 : BitVec 16))
-    let _i6 ← Zig.store (α := BitVec 16) 2 (⟨some 7, 0⟩ : Zig.Ptr) i5
-    let i7 ← Zig.load (Cfg) 2 (⟨some 7, 0⟩ : Zig.Ptr)
-    let i8 ← pure ((i7).a)
-    let i9 ← Zig.intCast false false 32 i8 (safe := false)
-    let i10 ← Zig.add false i9 (7 : BitVec 32)
-    let i11 ← pure ((i7).b)
-    let i12 ← Zig.intCast false false 32 i11 (safe := false)
-    let i13 ← Zig.add false i10 i12
-    pure (.ret i13)) : Zig.MM comptimeStructLocals comptimeStructExit).run' (default : comptimeStructLocals)
+    let _i4 ← Zig.callM (bumpField (⟨some 7, 0⟩ : Zig.Ptr))
+    let i5 ← Zig.load (Cfg) 2 (⟨some 7, 0⟩ : Zig.Ptr)
+    let i6 ← pure ((i5).a)
+    let i7 ← Zig.intCast false false 32 i6 (safe := false)
+    let i8 ← Zig.add false i7 (7 : BitVec 32)
+    let i9 ← pure ((i5).b)
+    let i10 ← Zig.intCast false false 32 i9 (safe := false)
+    let i11 ← Zig.add false i8 i10
+    pure (.ret i11)) : Zig.MM comptimeStructLocals comptimeStructExit).run' (default : comptimeStructLocals)
   match e with
   | .ret v => pure v
 

@@ -31,27 +31,39 @@ pub fn comptimeByteAt(a: u8, b: u16, i: usize) u8 {
     return bytes[i];
 }
 
+/// The pointers are parameters: Sema folds a field pointer into a global.
+noinline fn bumpItem(t: *C) void {
+    const p = &t[2];
+    p.* +%= 5;
+}
+
 /// The runtime field after the comptime one, by field pointer.
 pub fn comptimeFieldPtr(b: u16) u16 {
     gc = .{ 1, 5, b };
-    const p = &gc[2];
-    p.* +%= 5;
+    bumpItem(&gc);
     return gc[2];
+}
+
+noinline fn bumpField(s: *Cfg) void {
+    const p = &s.b;
+    p.* +%= 1;
 }
 
 pub fn comptimeStruct(a: u8, b: u16) u32 {
     gcfg = .{ .a = a, .b = b };
-    const p = &gcfg.b;
-    p.* +%= 1;
+    bumpField(&gcfg);
     const v = gcfg;
     return v.a + v.k + v.b;
+}
+
+noinline fn parent(p: *u16) *Cfg {
+    return @fieldParentPtr("b", p);
 }
 
 /// `@fieldParentPtr` over the runtime field after the comptime one.
 pub fn comptimeParent(a: u8, b: u16) u32 {
     gcfg = .{ .a = a, .b = b };
-    const p: *u16 = &gcfg.b;
-    const s: *Cfg = @fieldParentPtr("b", p);
+    const s = parent(&gcfg.b);
     return s.a + s.b;
 }
 

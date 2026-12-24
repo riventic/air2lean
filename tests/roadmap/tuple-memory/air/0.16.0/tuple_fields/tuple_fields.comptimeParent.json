@@ -48,7 +48,7 @@
  "src": {
   "file": "tuple_fields.zig",
   "module": "tuple_fields",
-  "decl_line": 51
+  "decl_line": 64
  },
  "params": [
   0,
@@ -115,12 +115,18 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 3,
-   "column": 26
+   "column": 21
   },
   {
    "id": 6,
-   "tag": "dbg_var_val",
-   "ty": 3,
+   "tag": "call",
+   "ty": 6,
+   "callee": {
+    "ty": 7,
+    "func": "tuple_fields.parent",
+    "module": "root",
+    "noreturn": false
+   },
    "args": [
     {
      "ty": 5,
@@ -129,127 +135,175 @@
       "off": 0
      }
     }
-   ],
-   "name": "p"
+   ]
   },
   {
    "id": 7,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 4,
-   "column": 5
+   "tag": "alloc",
+   "ty": 8
   },
   {
    "id": 8,
+   "tag": "store_safe",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 7
+    },
+    {
+     "inst": 6
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "bitcast",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 7
+    }
+   ]
+  },
+  {
+   "id": 10,
    "tag": "dbg_var_val",
    "ty": 3,
    "args": [
     {
-     "ty": 6,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
+     "inst": 6
     }
    ],
    "name": "s"
   },
   {
-   "id": 9,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 13
-  },
-  {
-   "id": 10,
-   "tag": "load",
-   "ty": 0,
-   "args": [
-    {
-     "ty": 4,
-     "ptr": {
-      "global": 0,
-      "off": 2
-     }
-    }
-   ]
-  },
-  {
    "id": 11,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 5,
-   "column": 19
+   "line": 4,
+   "column": 13
   },
   {
    "id": 12,
    "tag": "load",
-   "ty": 1,
+   "ty": 6,
    "args": [
     {
-     "ty": 5,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
+     "inst": 9
     }
    ]
   },
   {
    "id": 13,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 16
-  },
-  {
-   "id": 14,
-   "tag": "intcast",
-   "ty": 1,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 4,
    "args": [
-    {
-     "inst": 10
-    }
-   ]
-  },
-  {
-   "id": 15,
-   "tag": "add_safe",
-   "ty": 1,
-   "args": [
-    {
-     "inst": 14
-    },
     {
      "inst": 12
     }
    ]
   },
   {
-   "id": 16,
+   "id": 14,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 13
+    }
+   ]
+  },
+  {
+   "id": 15,
    "tag": "dbg_stmt",
    "ty": 3,
-   "line": 5,
-   "column": 5
+   "line": 4,
+   "column": 19
+  },
+  {
+   "id": 16,
+   "tag": "load",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 9
+    }
+   ]
   },
   {
    "id": 17,
-   "tag": "intcast",
-   "ty": 2,
+   "tag": "struct_field_ptr_index_2",
+   "ty": 5,
    "args": [
     {
-     "inst": 15
+     "inst": 16
     }
    ]
   },
   {
    "id": 18,
-   "tag": "ret_safe",
-   "ty": 7,
+   "tag": "load",
+   "ty": 1,
    "args": [
     {
      "inst": 17
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 4,
+   "column": 16
+  },
+  {
+   "id": 20,
+   "tag": "intcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 14
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "tag": "add_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 20
+    },
+    {
+     "inst": 18
+    }
+   ]
+  },
+  {
+   "id": 22,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 23,
+   "tag": "intcast",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 21
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "tag": "ret_safe",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 23
     }
    ]
   }
@@ -258,12 +312,12 @@
   {
    "name": "tuple_fields.gcfg",
    "module": "root",
-   "ty": 8,
+   "ty": 11,
    "const": false,
    "threadlocal": false,
    "extern": false,
    "init": {
-    "ty": 8,
+    "ty": 11,
     "elems": [
      {
       "ty": 0,
@@ -340,8 +394,40 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 8,
+   "child": 11,
    "ptr_align": 2,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "noinline fn (*u16) *tuple_fields.Cfg"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 6,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 6,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",

@@ -102,8 +102,8 @@ def main():
     tuple3(doc)["abi_align"] = 8
     reject(binary, doc, "its alignment 8 is not its largest field alignment 4")
 
-    # `&gc[2]` readdressed to field 1, the comptime one.
-    base = fields_export("0.17.1", "comptimeFieldPtr")
+    # `&t[2]` readdressed to field 1, the comptime one.
+    base = fields_export("0.17.1", "bumpItem")
     accept(binary, base)
     doc = copy.deepcopy(base)
     edited = field_pointers(doc["body"], 2, 1)
