@@ -1,11 +1,9 @@
 //! L07, rejected: array items that Zig 0.14.1 and 0.15.2 accept in a `@bitCast` because Sema
 //! checks only the outer types there (Zig 0.16.0 and 0.17.1: compile errors, `compile-errors/`),
-//! and that the model does not reinterpret:
-//!   * an optional pointer (pointer bytes carry provenance), also in a struct field. Other
-//!     optionals are memory reinterpretations (`opt_items.zig`), and so is error storage
-//!     (`error_items.zig`), also in a tuple's or `auto` struct's field or a tagged union's
-//!     payload (`tuple_fields.zig`, `struct_fields.zig`, `union_payloads.zig`);
-//!   * a tuple with a comptime field (no runtime storage, rejected where the AIR file is read).
+//! and that the model does not reinterpret: an optional pointer (pointer bytes carry provenance),
+//! also in a struct field. Other optionals are memory reinterpretations (`opt_items.zig`), and so is
+//! error storage (`error_items.zig`), also in a tuple's or `auto` struct's field or a tagged union's
+//! payload (`tuple_fields.zig`, `struct_fields.zig`, `union_payloads.zig`).
 //! Each function is translated alone and must be rejected with its diagnostic (`check.sh`,
 //! `reject/expected.txt`).
 
@@ -23,13 +21,7 @@ pub fn structOptPtrToInt(a: [2]struct { p: ?*u8, x: u64 }) u256 {
     return @bitCast(a);
 }
 
-/// A tuple item with a comptime field, which has no runtime storage.
-pub fn comptimeFieldToInt(a: [2]struct { comptime u8 = 5, u16 }) u32 {
-    return @bitCast(a);
-}
-
 comptime {
-    _ = &comptimeFieldToInt;
     _ = &optPtrsToInt;
     _ = &intToOptPtrs;
     _ = &structOptPtrToInt;

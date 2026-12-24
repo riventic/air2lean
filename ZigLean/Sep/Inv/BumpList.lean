@@ -27,6 +27,7 @@ a child allocator pushes a node per grant of its child.
 | `bumps_free_other` | any grant goes back, its bytes become junk |
 | `bumps_shrink_last`, `bumps_grow_last` | the last grant changes its length, the index moves with it |
 | `bumps_shrink_other` | any grant gives back its end, which becomes junk |
+| `bumps_grow_node` | the head's region grows in place, over the share that the state keeps of its block (`bumps_lent`) |
 | `bumps_push` | a region whole joins the list as its head, the old head's tail becomes junk |
 | `bumps_release` | the whole epoch token: no grant is out, every region is whole again, with its claim and its share, at the next epoch |
 | `ledger_new`, `bumps_nil`, `bumps_first` | a new ledger, with no region or with its first one |
@@ -152,6 +153,7 @@ structure BumpFacts (L : BumpLayout V) (vs : List V) (ei : Nat) (w : BumpV) : Pr
   lab : ∀ v ∈ vs, ∀ x c, w.jh ((L.buf v).blk, x) = some c → c.addr = (L.buf v).A ∧ c.kind.norm = (L.buf v).K.norm
   acct : ∀ b, sumOn b (w.kept L vs) + grantsOn b w.M w.mN = sumOn b (vs.map L.lent)
   reach : ∀ v ∈ vs.tail, ∃ q, ((L.buf v).blk, q, (L.buf v).fin) ∈ w.pool
+  share : ∀ v ∈ vs.head?, w.q.val ≤ (L.q v).val
 
 /-- The head's resources over the variables, without the ledger. -/
 def BumpV.headParts (L : BumpLayout V) (t : STag) (γ e ei : Nat) (w : BumpV) : List V → FAssn
@@ -222,7 +224,8 @@ theorem BumpFacts.step {w w' : BumpV} {i ej : Nat} {x : Option GRegion} (h : Bum
     (htl : ∀ y, (L.buf v).ptr.off.toNat + ei ≤ y → y < (L.buf v).ptr.off.toNat + ej →
       w'.jh ((L.buf v).blk, y) ≠ none ∨ GrantHas (L.buf v).blk y x)
     (hacct : ∀ b, sumOn b (w'.kept L (v :: vs)) + grantOn b x = sumOn b (w.kept L (v :: vs)) + grantOn b (w.M i))
-    (hpool : ∀ y ∈ w.pool, y ∈ w'.pool) : BumpFacts L (v :: vs) ej w' where
+    (hpool : ∀ y ∈ w.pool, y ∈ w'.pool) (hq : w'.q.val ≤ w.q.val := by exact Rat.le_refl) :
+    BumpFacts L (v :: vs) ej w' where
   ok := h.ok
   agree := h.agree
   head u hu := by cases hu; exact ⟨hle, ht⟩
@@ -265,6 +268,7 @@ theorem BumpFacts.step {w w' : BumpV} {i ej : Nat} {x : Option GRegion} (h : Bum
     have := hacct b
     rw [hM]; grind
   reach u hu := let ⟨q, hq⟩ := h.reach u hu; ⟨q, hpool _ hq⟩
+  share u hu := Rat.le_trans hq (h.share u hu)
 
 /-- The facts of an allocator with no region and no grant. -/
 theorem empty_facts (jh : Heap) : BumpFacts L [] ei ⟨#[], Frac.one, [], 0, GMap.empty, jh⟩ where
@@ -277,6 +281,7 @@ theorem empty_facts (jh : Heap) : BumpFacts L [] ei ⟨#[], Frac.one, [], 0, GMa
   lab _ h := by cases h
   acct b := by simp only [BumpV.kept, sumOn, grantsOn, esum, List.map_nil]; grind
   reach _ h := by cases h
+  share _ h := by cases h
 
 /-- **The grant that a token names lies in the regions.** -/
 theorem bumps_grant {i : Nat} {g : GRegion} : MemFacts (bumps L t vs γ e ei ⋆ gfrag γ e i g) (L.Has vs g) := by
@@ -394,7 +399,10 @@ theorem bumps_alloc {p : Ptr} {ej a : Nat} {φ : Frac} (hb : p.block = (L.buf v)
     (fun b => by
       have : (w.q.half.val + w.q.half.val : Rat) = w.q.val := congrArg Frac.val (Frac.half_add_half w.q)
       simp only [w', BumpV.kept, sumOn, hw.fresh _ (Nat.le_refl _), grantOn, g, hb.trans hv.1.blk, Option.some.injEq]
-      split <;> grind) (fun _ h => h)
+      split <;> grind) (fun _ h => h) (by
+      have : (w.q.half.val + w.q.half.val : Rat) = w.q.val := congrArg Frac.val (Frac.half_add_half w.q)
+      have := w.q.half.nonneg
+      simp only [w']; grind)
   exact EUpd.of_imp fun _ h => bumps_intro hw' (sep_mono_right (fun _ x =>
       ⟨bs, w.q.half, w.mN, sep_lift.mpr ⟨by omega, by rw [hbs]; exact x⟩⟩) h)
 
@@ -706,6 +714,132 @@ theorem bumps_grow_last {i A n len : Nat} {p : Ptr} {q q' φ : Frac} {K : BlockK
     (up (regionIn (p.add (len : Int)) (L.buf v).A (L.buf v).S K 1 tl) ⋆ pclaim p (p.off.toNat + len) (p.off.toNat + n) (some (γ, e))))
     (fun _ x => ⟨tl, sep_lift.mpr ⟨by simp only [tl, Array.size_extract]; omega, x⟩⟩) h)
 
+/-! ## The head's region grows in place
+
+The owner of the regions may ask its world to enlarge the head's region while grants of it are out:
+the request takes the share that the allocator keeps of the region's block, and no bytes. So the state
+opens into that share and the rest (`bumps_lent`), and closes over the larger region (`bumps_grow_node`). -/
+
+/-- The state with the regions `v :: vs` without the share `q` of the head's block that it keeps. -/
+def bumpsLent (L : BumpLayout V) (t : STag) (v : V) (vs : List V) (γ e ei : Nat) (q : Frac) : FAssn :=
+  FAssn.ex fun w : BumpV => ⟪BumpFacts L (v :: vs) ei w ∧ w.q = q⟫ ⋆ ((gauthP γ e w.M t ⋆ LedgerRcpts γ e w.M) ⋆
+    (up (regionIn ((L.buf v).ptr.add (ei : Int)) (L.buf v).A (L.buf v).S (L.buf v).K 1 w.tail) ⋆ (JunkAt w.jh ⋆
+      (pclaim (L.buf v).ptr ((L.buf v).ptr.off.toNat + ei) (L.buf v).fin (some (γ, e)) ⋆ restOf L t v vs γ e w.pool))))
+
+/-- **The head's kept share** next to the rest of the state: at most the share that came with the region. -/
+theorem bumps_lent : bumps L t (v :: vs) γ e ei = FAssn.ex fun q => ⟪q.val ≤ (L.q v).val⟫ ⋆
+    (pshare (L.buf v).ptr q (L.buf v).fin t ⋆ bumpsLent L t v vs γ e ei q) := by
+  funext r
+  refine propext ⟨fun ⟨w, h⟩ => ?_, fun ⟨q, h⟩ => ?_⟩
+  · obtain ⟨hw, h⟩ := sep_lift.mp h
+    refine ⟨w.q, sep_lift.mpr ⟨hw.share v rfl, ?_⟩⟩
+    exact sep_mono_right (fun _ x => ⟨w, sep_lift.mpr ⟨⟨hw, rfl⟩, x⟩⟩)
+      (of_eq (by simp only [parts_cons]; ac_rfl) h)
+  · obtain ⟨w, h⟩ := sep_exR (sep_lift.mp h).2
+    obtain ⟨⟨hw, rfl⟩, h⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) h)
+    exact ⟨w, sep_lift.mpr ⟨hw, of_eq (by simp only [parts_cons]; ac_rfl) h⟩⟩
+
+/-- **The head's region has grown** from the node `v`'s to the node `v'`'s: the same start and labels (a
+kind of the same normal form), the new bytes join the tail, their claim is lent as the ledger's
+(`EUpd.plendC`), and the kept share is at the region's new end. The grants stay as they are. -/
+theorem bumps_grow_node {v' : V} {q : Frac} (hp : (L.buf v').ptr = (L.buf v).ptr) (hA : (L.buf v').A = (L.buf v).A)
+    (hK : (L.buf v').K.norm = (L.buf v).K.norm) (hc : (L.buf v).cap ≤ (L.buf v').cap) (hq : L.q v' = L.q v)
+    (hv : (L.buf v').Ok) :
+    EUpd (bumpsLent L t v vs γ e ei q ⋆ (pshare (L.buf v).ptr q (L.buf v').fin t ⋆
+        FAssn.ex fun bs : Array Byte => ⟪bs.size = (L.buf v').cap - (L.buf v).cap⟫ ⋆
+          (up (regionIn ((L.buf v).ptr.add ((L.buf v).cap : Int)) (L.buf v).A (L.buf v').S (L.buf v').K 1 bs) ⋆
+            pclaim (L.buf v).ptr (L.buf v).fin (L.buf v').fin t)))
+      (bumps L t (v' :: vs) γ e ei) := by
+  refine EUpd.ex fun w => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun ⟨hw, hqw⟩ => ?_)
+  subst hqw
+  rw [← sep_assoc_eq]
+  refine EUpd.trans (EUpd.of_imp fun _ h => sep_ex.mp (sep_comm h)) (EUpd.exAll fun bs =>
+    EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun hbs => ?_))
+  have h0 := (hw.ok v (List.mem_cons_self ..)).1.off
+  obtain ⟨hle, hsz⟩ := hw.head v rfl
+  have hblk : (L.buf v').blk = (L.buf v).blk := by unfold BumpBuf.blk; rw [hp]
+  have hf : (L.buf v).fin ≤ (L.buf v').fin := by unfold BumpBuf.fin; rw [hp]; omega
+  have hef : (L.buf v).ptr.off.toNat + ei ≤ (L.buf v).fin := by unfold BumpBuf.fin; omega
+  let F := JunkAt w.jh ⋆ (pclaim (L.buf v).ptr ((L.buf v).ptr.off.toNat + ei) (L.buf v).fin (some (γ, e)) ⋆
+    (restOf L t v vs γ e w.pool ⋆ (pshare (L.buf v).ptr w.q (L.buf v').fin t ⋆ LedgerRcpts γ e w.M)))
+  let NB := up (regionIn ((L.buf v).ptr.add ((L.buf v).cap : Int)) (L.buf v).A (L.buf v').S (L.buf v').K 1 bs)
+  refine EUpd.trans (EUpd.of_ac (Q := (gauthP γ e w.M t ⋆ pclaim (L.buf v).ptr (L.buf v).fin (L.buf v').fin t) ⋆
+      (up (regionIn ((L.buf v).ptr.add (ei : Int)) (L.buf v).A (L.buf v).S (L.buf v).K 1 w.tail) ⋆ (NB ⋆ F)))
+    (by simp only [F, NB]; ac_rfl)) ?_
+  refine EUpd.trans (EUpd.frame EUpd.plendC) (EUpd.trans (EUpd.frameL (relabel (S' := (L.buf v').S) hK))
+    (EUpd.of_imp fun _ h => ?_))
+  -- the new bytes join the tail
+  have ew : (L.buf v).ptr.add ((L.buf v).cap : Int) = ((L.buf v).ptr.add (ei : Int)).add (w.tail.size : Int) :=
+    ptr_eq rfl (by simp only [Ptr.add]; omega)
+  have h := sep_mono_left (Q := up (regionIn ((L.buf v).ptr.add (ei : Int)) (L.buf v).A (L.buf v').S (L.buf v').K 1 (w.tail ++ bs)))
+    (fun _ x => up_regionIn_join ew x)
+    (of_eq (Q := (up (regionIn ((L.buf v).ptr.add (ei : Int)) (L.buf v).A (L.buf v').S (L.buf v').K 1 w.tail) ⋆ NB) ⋆
+      ((gauthP γ e w.M t ⋆ (pclaim (L.buf v).ptr (L.buf v).fin (L.buf v').fin (some (γ, e)) ⋆
+        pcrcpt (L.buf v).ptr (L.buf v).fin (L.buf v').fin γ e)) ⋆ F)) (by ac_rfl) h)
+  let w' : BumpV := ⟨w.tail ++ bs, w.q, w.pool, w.mN, w.M, w.jh⟩
+  have hav : ∀ b x, w.Avail L (v :: vs) ei b x → w'.Avail L (v' :: vs) ei b x := fun b x h => by
+    rcases h with h | h | ⟨u, hu, hb, h1, h2⟩
+    · exact .inl h
+    · exact .inr (.inl h)
+    · cases hu; exact .inr (.inr ⟨v', rfl, hp ▸ hb, by rw [hp]; exact h1, Nat.lt_of_lt_of_le h2 hf⟩)
+  -- the grown list's nodes are the old list's, with the same start and labels
+  have back : ∀ u ∈ v' :: vs, ∃ u0 ∈ v :: vs, (L.buf u).ptr = (L.buf u0).ptr ∧ (L.buf u).A = (L.buf u0).A ∧
+      (L.buf u).K.norm = (L.buf u0).K.norm := fun u hu => by
+    rcases List.mem_cons.mp hu with rfl | hu
+    · exact ⟨v, List.mem_cons_self .., hp, hA, hK⟩
+    · exact ⟨u, List.mem_cons_of_mem _ hu, rfl, rfl, rfl⟩
+  have fwd : ∀ u ∈ v :: vs, ∃ u' ∈ v' :: vs, (L.buf u').ptr = (L.buf u).ptr ∧ (L.buf u').A = (L.buf u).A ∧
+      (L.buf u').K.norm = (L.buf u).K.norm ∧ (L.buf u).fin ≤ (L.buf u').fin := fun u hu => by
+    rcases List.mem_cons.mp hu with rfl | hu
+    · exact ⟨v', List.mem_cons_self .., hp, hA, hK, hf⟩
+    · exact ⟨u, List.mem_cons_of_mem _ hu, rfl, rfl, rfl, Nat.le_refl _⟩
+  have hw' : BumpFacts L (v' :: vs) ei w' := {
+    ok := fun u hu => by
+      rcases List.mem_cons.mp hu with rfl | hu
+      · exact ⟨hv, hq ▸ (hw.ok v (List.mem_cons_self ..)).2⟩
+      · exact hw.ok u (List.mem_cons_of_mem _ hu)
+    agree := fun u hu u' hu' hb => by
+      obtain ⟨u0, h1, e1, e2, e3⟩ := back u hu
+      obtain ⟨u1, h2, e4, e5, e6⟩ := back u' hu'
+      rw [e1, e4] at hb
+      rw [e2, e3, e5, e6]; exact hw.agree u0 h1 u1 h2 hb
+    head := fun u hu => by
+      cases hu; exact ⟨Nat.le_trans hle hc, by simp only [w', Array.size_append]; omega⟩
+    fresh := hw.fresh
+    grants := fun i g hg => by
+      obtain ⟨p, n, q, A, K, φ⟩ := g
+      obtain ⟨⟨u, hu, hb, h1, h2, h3⟩, u', hu', hb', h4⟩ := hw.grants i _ hg
+      obtain ⟨x, hx, e1, e2, e3, -⟩ := fwd u hu
+      obtain ⟨y, hy, e4, -, -, e5⟩ := fwd u' hu'
+      exact ⟨⟨x, hx, by rw [e1]; exact hb, by rw [e2]; exact h1, by rw [e3]; exact h2, by rw [e1]; exact h3⟩,
+        y, hy, by rw [e4]; exact hb', Nat.le_trans h4 e5⟩
+    cov := fun u hu x h1 h2 => by
+      rcases List.mem_cons.mp hu with rfl | hu
+      · rw [hblk]; rw [hp] at h1
+        by_cases hx : x < (L.buf v).fin
+        · exact hav _ _ (hw.cov v (List.mem_cons_self ..) x h1 hx)
+        · exact .inr (.inr ⟨u, rfl, by rw [hp]; exact (hw.ok v (List.mem_cons_self ..)).1.blk, by rw [hp]; omega, h2⟩)
+      · exact hav _ _ (hw.cov u (List.mem_cons_of_mem _ hu) x h1 h2)
+    lab := fun u hu x c hx => by
+      obtain ⟨u0, h1, e1, e2, e3⟩ := back u hu
+      have eb : (L.buf u).blk = (L.buf u0).blk := by unfold BumpBuf.blk; rw [e1]
+      rw [eb] at hx; rw [e2, e3]; exact hw.lab u0 h1 x c hx
+    acct := fun b => by
+      have := hw.acct b
+      simp only [w', BumpV.kept, sumOn, List.map_cons, BumpLayout.lent, hblk, hq] at this ⊢
+      exact this
+    reach := hw.reach
+    share := fun u hu => by cases hu; rw [hq]; exact hw.share v rfl }
+  refine ⟨w', sep_lift.mpr ⟨hw', of_eq ?_ h⟩⟩
+  have hcl : pclaim (L.buf v).ptr ((L.buf v).ptr.off.toNat + ei) (L.buf v').fin (some (γ, e)) =
+      (pclaim (L.buf v).ptr ((L.buf v).ptr.off.toNat + ei) (L.buf v).fin (some (γ, e)) ⋆
+        pclaim (L.buf v).ptr (L.buf v).fin (L.buf v').fin (some (γ, e))) := (pclaim_split hef hf).symm
+  have hrc : pcrcpt (L.buf v).ptr (L.buf v).ptr.off.toNat (L.buf v').fin γ e =
+      (pcrcpt (L.buf v).ptr (L.buf v).ptr.off.toNat (L.buf v).fin γ e ⋆
+        pcrcpt (L.buf v).ptr (L.buf v).fin (L.buf v').fin γ e) := (pcrcpt_split (by omega) hf).symm
+  simp only [parts_cons, restOf, hp, hA, hblk, hcl, hrc, F, w']
+  ac_rfl
+
 /-! ## Regions join the list, and the whole list goes back -/
 
 /-- A region whole: its bytes, its claim in the world `t` and the share that came with it. -/
@@ -818,7 +952,8 @@ private theorem push_core {w : BumpV} (hw : BumpFacts L vs ei w) (hv : (L.buf v)
       | cons u' vs =>
         rcases List.mem_cons.mp hu with rfl | hu
         · exact ⟨_, List.mem_cons_self ..⟩
-        · obtain ⟨q, hq⟩ := hw.reach u hu; exact ⟨q, List.mem_cons_of_mem _ hq⟩ }
+        · obtain ⟨q, hq⟩ := hw.reach u hu; exact ⟨q, List.mem_cons_of_mem _ hq⟩
+    share := fun u hu => by cases hu; exact Rat.le_refl }
   have e0 : (L.buf v).ptr.add ((0 : Nat) : Int) = (L.buf v).ptr := by simp [Ptr.add]
   exact ⟨w', sep_lift.mpr ⟨hw', of_eq (by simp only [parts_cons, restOf, F, w', e0, Nat.add_zero]; ac_rfl) h⟩⟩
 
