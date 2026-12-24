@@ -216,9 +216,11 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 
 * a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
   information (`regUse` lists the operations that may use it; any other operation counts as
-  taking the address). It is a cell of the frame (`Frame.cells`, `none` while undefined): a
-  `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store` writes it.
-  These are Clight's non-addressable temporaries;
+  taking the address). An operand names the `alloc` if it is a reference to it or a constant with
+  one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
+  a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
+  undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
+  writes it. These are Clight's non-addressable temporaries;
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
@@ -230,7 +232,7 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   keeps it (`Sem.castPtr`), and a `load` at the type `t` is `v`. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
   `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a field or
-  item pointer, a block's result) leaves the `alloc` a block;
+  item pointer, a block's result, an operand of inline assembly) leaves the `alloc` a block;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
   `ret`.
 
@@ -958,11 +960,9 @@ the environment after the rewrite holds, at the copied instruction, the value th
 before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
-output natively (TRU-02), as for the other rewrites. Of the 4,520 tracked functions on which the
-rewrite fires it binds 2,934. The others stay `trusted-Canon`: 732 read a field or a slice field of
-the copy, 45 fold an item pointer with its `load`, and in 795 (and 14 with inline assembly) another
-instruction has an operand that `Sem.clearOf` counts as a possible use of every copy: a constant
-of a kind that it does not list, as an enum tag, a pointer or an aggregate (fail closed).
+output natively (TRU-02), as for the other rewrites. Of the 4,523 tracked functions on which the
+rewrite fires it binds 3,713. The others stay `trusted-Canon`: 735 read a field or a slice field of
+the copy, and 75 fold an item pointer with its `load`.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
 equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a

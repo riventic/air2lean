@@ -746,6 +746,31 @@ def blocks (name : String) (f : Func) (args : List Value) (v : Value) (n : Nat) 
 def inClass (name : String) (f : Func) (want : Bool) : Check :=
   ⟨s!"copy.class.{name}", pure (.bool (copyAlloc f 1 tPU8)), .val (.bool want)⟩
 
+/-- A constant of every kind that names no instruction. -/
+def constants : List (String × Val) := [
+  ("int", cU8 7), ("float", .float tU32 0), ("bool", .bool true), ("void", .void), ("undef", .undef tU8),
+  ("func", .func "arms.pair" false none), ("null", .optNull tOpt), ("some", .optSome tOpt (cU8 7)),
+  ("err", .err tSet "A"), ("union.err", .errUnionErr tEU "A"), ("union.ok", .errUnionOk tEU (cU8 7)),
+  ("enum", .enumTag tU8 1), ("tagged", .unionVal tP 0 (cU8 7)), ("agg", .agg tP #[cU8 7, cU8 9]),
+  ("agg.empty", .agg tP #[]), ("global", .ptrConst tPU8 0 0), ("ptr.null", .ptrNull tPU8),
+  ("ptr.other", .ptrOther tPU8 "nav"), ("ptr.int", .ptrInt tPU8 4096),
+  ("slice", .sliceConst tMany (.ptrConst tPU8 0 0) (cIdx 1))]
+
+/-- A constant of every composite kind with `p` in each of its parts. -/
+def partsOf (p : Val) : List (String × Val) := [
+  ("some", .optSome tOpt p), ("union.ok", .errUnionOk tEU p), ("tagged", .unionVal tP 0 p),
+  ("agg.first", .agg tP #[p, cU8 9]), ("agg.last", .agg tP #[cU8 9, p]),
+  ("agg.deep", .agg tP #[cU8 9, .agg tP #[cU8 9, .unionVal tP 0 p]]),
+  ("slice.ptr", .sliceConst tMany p (cIdx 1)), ("slice.len", .sliceConst tMany (.ptrConst tPU8 0 0) p)]
+
+/-- Whether `regAlloc` admits the local 1 of `f`. -/
+def inRegs (name : String) (f : Func) (want : Bool) : Check :=
+  ⟨s!"reg.class.{name}", pure (.bool (regAlloc f 1)), .val (.bool want)⟩
+
+/-- A local 1 that only a store and a load use, then `rest`. -/
+def localFn (rest : Array Inst) : Func :=
+  fn #[tU8] (#[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), load 3 tU8 1] ++ rest)
+
 /-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
 def usesOf (p : Val) : List (String × Op) := [
   ("arith", .arith .add .wrap p p), ("overflow", .withOverflow .add (cU8 1) p),
@@ -786,7 +811,7 @@ def usesOf (p : Val) : List (String × Op) := [
   ("dispatch", .switchDispatch 4 p), ("try", .«try» p #[]), ("try.body", .«try» (cU8 0) #[ret 5 p]),
   ("tryPtr", .tryPtr p #[]), ("tryPtr.body", .tryPtr (cU8 0) #[ret 5 p]), ("return", .ret p),
   ("asm.in", .asm "" false #[] #[] #[⟨"r", "", some p⟩]), ("asm.out", .asm "" false #[] #[⟨"=r", "", some p⟩] #[]),
-  ("constant", .wrapErr (.optSome tCU8 p))]
+  ("constant", .wrapErr (.optSome tCU8 p))] ++ (partsOf p).map fun (n, v) => (s!"constant.{n}", .aggregateInit #[v])
 
 /-- `const p = &x.*; x.* = 9;` then `rest`, for a pointer `x` to a byte 7: 2 is the copy. -/
 def copyOfPlace (rest : Array Inst) : Check → Check := fun ck =>
@@ -826,7 +851,24 @@ def copyChecks : List Check :=
     ⟨3, tCU8, .bitcast false (.inst 1)⟩]) 1 tPU8x2)), .val (.bool true)⟩,
   ⟨"copy.class.volatile", pure (.bool (copyAlloc (cfn #[tU8] #[⟨1, tPVU8, .alloc⟩, store 2 1 (.inst 0)])
     1 tPVU8)), .val (.bool false)⟩,
-  inClass "cast.address" (copyFn #[⟨4, tU64, .bitcast false (.inst 1)⟩]) false] ++
+  inClass "cast.address" (copyFn #[⟨4, tU64, .bitcast false (.inst 1)⟩]) false,
+  -- Inline assembly that names other instructions only is no use.
+  inClass "asm.others" (copyFn #[load 4 tU8 3,
+    ⟨5, tU8, .asm "" true #["memory"] #[⟨"=r", "", none⟩, ⟨"=*m", "", some (.inst 0)⟩] #[⟨"r", "", some (.inst 4)⟩]⟩]) true,
+  -- Neither is an operation without an operand; a dispatch counts as one, whatever it names.
+  inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
+  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
+  inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
+  -- Neither class counts a constant as a use, and the local is no block.
+  blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])
+    [u8 7] (u8 7) 0,
+  blocks "copy.agg.elsewhere" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCU8, .bitcast false (.inst 1)⟩,
+    ⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), load 6 tU8 3, ret 7 (.inst 6)]) [u8 7] (u8 7) 0] ++
+  constants.flatMap (fun (n, v) =>
+    let use : Inst := ⟨9, tU8, .call (.func "arms.pair" false none) #[v]⟩
+    [inClass s!"beside.{n}" (copyFn #[use]) true, inRegs s!"beside.{n}" (localFn #[use]) true]) ++
+  (partsOf (.inst 1)).map (fun (n, v) =>
+    inRegs s!"in.{n}" (localFn #[⟨9, tU8, .call (.func "arms.pair" false none) #[v]⟩]) false) ++
   (usesOf (.inst 3)).map (fun (n, op) => inClass n (copyFn #[⟨4, tU8, op⟩]) false) ++
   (usesOf (.inst 1)).filterMap (fun (n, op) =>
     if n == "cast" then none else some (inClass s!"{n}.itself" (copyFn #[⟨4, tU8, op⟩]) false)) ++

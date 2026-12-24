@@ -104,6 +104,13 @@ def read_use(arm, kind):
     return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
 
 
+def clear_not(arm, kind):
+    """The constants ARM count as naming every local (`clearOf`)."""
+    line = '  | .float .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => true\n'
+    return one(line, line.replace(f' | {arm}', '') + f'  | {arm} => false\n',
+               f'copy.class.beside.{kind} reg.class.beside.{kind}')
+
+
 # The payload branch of `try` and `try_ptr`, and one that runs the error body.
 TRY_PAYLOAD = '    | .errOk x => execBody c rest (env.set i.id i.ty x)\n'
 TRY_ERROR = '    | .errOk _ => execBody c errBody.toList env\n'
@@ -493,7 +500,38 @@ SEM = {
     'copy-use-field-pointer': read_use('.fieldPtr ..', 'fieldPtr'),
     'copy-use-wrap': read_use('.wrapOptional _', 'wrapOptional'),
     'copy-use-branch-value': read_use('.br ..', 'block.result copy.class.loop.result'),
-    'copy-use-asm': read_use('.asm ..', 'asm.in copy.class.asm.out'),
+    'copy-use-asm-in': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
+                           'outs.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.in'),
+    'copy-use-asm-out': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
+                            'ins.toList.all fun o => o.ref.all (clearOf b)', 'copy.class.asm.out'),
+    'copy-asm-is-use': one('(outs.toList ++ ins.toList).all fun o => o.ref.all (clearOf b)',
+                           '(outs.toList ++ ins.toList).all fun o => o.ref.isNone', 'copy.class.asm.others'),
+    'copy-nav-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .retAddr => true\n', 'copy.class.nav'),
+    'copy-ret-addr-is-use': one('  | .runtimeNavPtr _ | .retAddr => true\n', '  | .runtimeNavPtr _ => true\n',
+                                'copy.class.retAddr'),
+    # A constant that names the local in a part is a use of it, and no other constant is (`clearOf`).
+    'clear-union-part': one('  | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => clearOf a v\n',
+                            '  | .optSome _ v | .errUnionOk _ v => clearOf a v\n  | .unionVal .. => true\n',
+                            'copy.class.constant.tagged copy.class.constant.agg.deep reg.class.in.tagged'),
+    'clear-aggregate-part': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => true\n',
+                                'copy.class.constant.agg.first copy.class.constant.agg.last reg.class.in.agg.first'),
+    'clear-aggregate-use': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => false\n',
+                               'copy.class.beside.agg reg.class.beside.agg reg.agg.elsewhere copy.agg.elsewhere'),
+    'clear-aggregate-first': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | v :: _ => clearOf a v\n',
+                                 'copy.class.constant.agg.last reg.class.in.agg.last'),
+    'clear-aggregate-rest': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | _ :: vs => clearOfs a vs\n',
+                                'copy.class.constant.agg.first reg.class.in.agg.first'),
+    'clear-slice-pointer': one('  | .sliceConst _ p n => clearOf a p && clearOf a n\n',
+                               '  | .sliceConst _ _ n => clearOf a n\n',
+                               'copy.class.constant.slice.ptr reg.class.in.slice.ptr'),
+    'clear-slice-length': one('  | .sliceConst _ p n => clearOf a p && clearOf a n\n',
+                              '  | .sliceConst _ p _ => clearOf a p\n',
+                              'copy.class.constant.slice.len reg.class.in.slice.len'),
+    'clear-not-enum': clear_not('.enumTag ..', 'enum'),
+    'clear-not-global': clear_not('.ptrConst ..', 'global'),
+    'clear-not-ptr-null': clear_not('.ptrNull _', 'ptr.null'),
+    'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
+    'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
     'copy-use-ret-load': one('  | .retLoad x | .countBits _ x', '  | .retLoad _ => true\n  | .countBits _ x',
                              'copy.class.retLoad'),
     'copy-use-stored': one('  | .store x y | .withOverflow _ x y',
