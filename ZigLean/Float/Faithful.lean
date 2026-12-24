@@ -498,6 +498,24 @@ private theorem midpoint_move {x : Float .f64} {w : Rat} (hx : x.toRat? = some w
   cases sd <;> cases decide (2 ^ 63 ≤ u) <;> simp only [Bool.false_eq_true, ↓reduceIte] <;>
     constructor <;> intro h <;> omega
 
+/-- `Float.fmaRt017` on `f32`: the `f64` sum rounded to `f32`, or, when the sum's low 29 bits are
+`2 ^ 28` (an `f32` midpoint), possibly the sum moved by one `f64` ulp first. -/
+theorem Float.fmaRt017_f32 (x y z : Float .f32) {s : Float .f64}
+    (hs : Float.add (Float.mul (Float.conv .f64 x) (Float.conv .f64 y)) (Float.conv .f64 z) = s) :
+    Float.fmaRt017 x y z = Float.conv .f32 s ∨
+      (s.bits.toNat % 2 ^ 29 = 2 ^ 28 ∧ ∃ u', (u' = s.bits.toNat + 1 ∨ u' = s.bits.toNat - 1) ∧
+        Float.fmaRt017 x y z = Float.conv .f32 (⟨.ofNat _ u'⟩ : Float .f64)) := by
+  show fmaf true x y z = _ ∨ _ ∧ ∃ u', _ ∧ fmaf true x y z = _
+  unfold fmaf
+  simp only [hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  split
+  · exact .inl rfl
+  · rename_i hc
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hc
+    have hb : ∀ (c : Bool) (n : Nat), (if c then n + 1 else n - 1) = n + 1 ∨ (if c then n + 1 else n - 1) = n - 1 :=
+      fun c n => by cases c <;> simp
+    exact .inr ⟨hc.1.1, _, hb _ _, rfl⟩
+
 /-- **compiler_rt's `fmaf` from Zig 0.17.1** corrects the sum at an `f32` midpoint, and is
 faithful. -/
 theorem fmaRt017_faithful_f32 {x y z : Float .f32} {a b c : Rat} (hx : x.toRat? = some a)

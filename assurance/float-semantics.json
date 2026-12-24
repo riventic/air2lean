@@ -5181,7 +5181,7 @@
     },
     "ZigLean.Float.CompilerRt::Zig.Float.divRt016_eq_div": {"semantics": "compiler-rt", "zig_versions": ["0.16.0", "0.17.1"], "targets": ["aarch64-linux", "aarch64-macos", "wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.CompilerRt::Zig.Float.mulRt_eq_mul": {"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "targets": ["aarch64-linux", "aarch64-macos", "wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
-    "ZigLean.Float.CompilerRt::Zig.Float.fmaRt017_f32": {"semantics": "compiler-rt", "zig_versions": ["0.17.1"], "targets": ["wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Faithful::Zig.Float.fmaRt017_f32": {"semantics": "compiler-rt", "zig_versions": ["0.17.1"], "targets": ["wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Faithful::Zig.fmaRt_faithful_f32": {"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0"], "targets": ["wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Faithful::Zig.fmaRt017_faithful_f32": {"semantics": "compiler-rt", "zig_versions": ["0.17.1"], "targets": ["wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Faithful::Zig.fmaRt_f32_of_not_finite": {"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "targets": ["wasm32-freestanding", "wasm32-wasi", "x86_64-linux"], "correspondence": "model"},
