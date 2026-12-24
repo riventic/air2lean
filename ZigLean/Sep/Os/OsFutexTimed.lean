@@ -122,6 +122,7 @@ theorem SPart.readTimespec {P : BlockId → FAssn} {q : Ptr} {d : BitVec 64} :
     return some (sec.toNat * 1000000000 + nsec.toNat)) _
   fsym [FTotalTriple.loadBlock (T := BitVec 64) (v := d.udiv 1000000000#64) hq,
     FTotalTriple.loadBytesAt (T := BitVec 64) (v := d.umod 1000000000#64)]
+  rfl
 
 /-! ## The rows -/
 

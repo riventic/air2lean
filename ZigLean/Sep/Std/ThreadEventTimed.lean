@@ -1,0 +1,155 @@
+import ZigLean.Sep.Std.ThreadEvent
+import ZigLean.Sep.Std.ThreadDeadline
+import ZigLean.Sep.Sync.EventTimed
+import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Fsym.AutoWP
+
+/-!
+# `Thread.ResetEvent.timedWait` (`EventTimedImpl`), once for every program
+
+`ResetEvent.timedWait(ns)` of Zig 0.14.1 and 0.15.2 is `FutexImpl.wait` with a timeout: `isSet`, then
+`waitUntilSet` with a `Deadline` (`ZigLean/Sep/Std/ThreadDeadline.lean`) in the waiter's stack block. Each
+pass of its loop waits with what is left of the timeout and reads the word; `error.Timeout` leaves the
+loop only from a pass whose read found the event not set.
+
+`ThreadEventTimedCode` is that code next to `ThreadEventCode`. `ThreadEventTimedCode.implOf` is the
+contract `EventTimedImpl`, for a waiter that holds the state of the clock (`Os.clockIn`) next to a rest
+with the plain mode.
+
+**What `error.Timeout` says here**: nothing about the clock (the OS may end a timed wait at any time,
+premise OSF-01) and nothing about the event (a set may come after the last read), so `Expired` is `True`.
+The waiter is out of the event's code. **The hypothesis** `Os.ElapsedFits V k` is a premise of the
+contract: without it `Timer.read` can panic (`ZigLean/Sep/Std/ThreadTimer.lean`).
+-/
+
+namespace Zig
+
+open FAssn Conc Conc.Proto Os
+
+namespace FEvent
+
+variable {Tgt γ σ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {G : ThreadId → γ}
+  {m : Mem} {n : Nat} {g : γ} {s : σ}
+
+/-- **The waiter's OS futex wait with a timeout** (`Os.futexWait` with `timed`, OSF-01) at the word with
+the value `waiting`, at `w1`, the current thread: it goes on at `w1` with any result, `timedOut` too. The
+sleep can end by itself, so the client owes no liveness. -/
+theorem wp_osWaitTimed (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
+    (hg : E.ph g = .w1) (hgo : L.ph g = .out) (hc : m.current = t) (hi : P.inv (upd G t g) m)
+    {Q : Os.WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q r G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (Os.futexWait E.W.ptr e true : ConcM Tgt Os.WaitResult) Q G m n := by
+  have hs : (E.prim L).pl.set g ((E.prim L).pl.ph g) = g := (E.prim L).pl.set_self g
+  exact hE.wp_wordOsWaitTimed (hE.wRest rfl) (hE.wAp rfl) ((E.prim L).pl.ph g) hgo hc hi
+    (fun G₁ m₁ b o hg₁ => waitOs hE hgo G₁ m₁ b o (by rwa [hs, or_self] at hg₁))
+    (fun G₁ m₁ hg₁ _ hi₁ => by rw [hs, ← hg₁, upd_same]; exact hi₁)
+    (waitRead hE hg hgo hi) (waitSleepTimed hE he hg hgo)
+    (by rw [hs]; exact waitEndTimed hE hg hgo (hE.heldOut hgo hi)) (by rw [hs]; exact h) hcost
+    (hE.liveWaiter hi (.inr hg))
+
+/-- **A load at the word by the waiter at `w1` that decides nothing** (`Thread.Futex.timedWait` with no
+time left): it stays at `w1`, whatever it read. -/
+theorem wp_loadStay (hE : L.Fits (E.prim L) P U ok) {ord : AtomicOrder} (hg : E.ph g = .w1)
+    (hgo : L.ph g = .out) (hi : P.inv (upd G t g) m)
+    {Q : BitVec 32 × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ v G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q (v, s) G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((atomicLoadC (n := 32) ord 4 E.W.ptr : CM Tgt σ (BitVec 32)).run s) Q G m n :=
+  FLock.wp_wordLoad hE (hE.wRest rfl) (hE.wAp rfl) hi (hlv := hE.liveWaiter hi (.inr hg))
+    fun k hk G₁ rY m₁ m' b _ hg₁ hc₁ hU hiL hY _ _ _ _ hh hw' hw₀ hct ⟨_, hr⟩ hA hS _ hL =>
+      h k (by omega) b G₁ m' ((hA (fun _ => none) (fun _ _ _ => rfl)).current.trans hc₁) (by
+        have := waitRead hE hg hgo hi G₁ rY m₁ m' hg₁ hc₁ hU hiL.w hY hh hw' hw₀ hct (.load hr) hA hS hL
+        rw [← hg₁, upd_same]; exact this)
+
+end FEvent
+
+/-- `ResetEvent.timedWait` in normal form: `FutexImpl.wait` with the timeout. -/
+def ThreadEventCode.twaitOf {Tgt σ E : Type} [Inhabited σ]
+    (fwait : Ptr → Option (BitVec 64) → ConcM Tgt (Except ErrName Unit))
+    (ret : Except ErrName Unit → E) (fin : E → ConcM Tgt (Except ErrName Unit)) (p : Ptr)
+    (ns : BitVec 64) : ConcM Tgt (Except ErrName Unit) := do
+  let e ← StateT.run' ((do
+      let r ← callC (fwait p (some ns))
+      pure (ret r)) : CM Tgt σ E) default
+  fin e
+
+/-- `Thread.ResetEvent` with `timedWait` in a program's generated code (module doc). -/
+structure ThreadEventTimedCode (Tgt : Type) (env : Env) extends ThreadEventCode Tgt,
+    ThreadDeadlineCode Tgt env where
+  /-- `ResetEvent.timedWait`. -/
+  twait : Ptr → BitVec 64 → ConcM Tgt (Except ErrName Unit)
+  twait_eq : ∃ (σ E : Type) (_ : Inhabited σ) (r : Except ErrName Unit → E)
+      (fin : E → ConcM Tgt (Except ErrName Unit)),
+    (∀ p ns, twait p ns = ThreadEventCode.twaitOf (σ := σ) fwait r fin p ns) ∧ ∀ v, fin (r v) = pure v
+
+namespace ThreadEventTimedCode
+
+open ThreadEventCode ThreadDeadline
+
+variable {Tgt : Type} {env : Env} (X : ThreadEventTimedCode Tgt env) {V : Clock → Int → Prop}
+
+section
+variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
+  {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {t : ThreadId} {g : γ} {rF : Res}
+  {ns : BitVec 64} {s : Nat} {q : Ptr}
+
+/-- The state of the clock of the code's timer. -/
+abbrev Clk (V : Clock → Int → Prop) : FAssn := clockIn env V X.TM.clock
+
+/-- The waiter's part `r` while it waits: the deadline block `q` with a timer that started at `s`, the
+clock's state, and the rest `rF`. -/
+def Dl (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (s : Nat) (q : Ptr) (r : Res) : Prop :=
+  ∃ p, Reading V X.TM.clock p ∧ s ≤ p ∧
+    TPart (X.Clk V) rF q (bytes ns (Timer.bytes s p)) r
+
+theorem clk_plain {K : FAssn} (hF : rF.Plain) {r : Res} (h : (K ⋆ (· = rF)) r) : r.Plain := by
+  obtain ⟨r₁, r₂, -, rfl, -, rfl⟩ := h
+  exact hF.rsum_right _
+
+theorem Dl.plain (hF : rF.Plain) {r : Res} (h : X.Dl V rF ns s q r) : r.Plain :=
+  let ⟨_, _, _, h⟩ := h
+  SPart.plain (fun _ _ => clk_plain hF) h
+
+/-- `Deadline.init(ns)` by the waiter, next to its block. -/
+theorem init_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
+    CTriple (TPart (X.Clk V) rF q bs) (X.dinit (some ns)) (fun b r => ∃ s,
+      Reading V X.TM.clock s ∧ b = bytes ns (Timer.bytes s s) ∧ TPart (X.Clk V) rF q bs r) := by
+  obtain ⟨k, hk, hkok⟩ := X.dinit_some
+  rw [hk]
+  refine (X.TM.start_part hv hF).bind fun x => ?_
+  refine CTriple.pre (P := FAssn.ex fun t => FAssn.ex fun s => ⟪x = .ok t ∧ Reading V X.TM.clock s ∧
+    Enc.encode t = Timer.bytes s s⟫ ⋆ TPart (X.Clk V) rF q bs) ?_
+    fun r ⟨t, s, h1, h2, h3, h4⟩ => ⟨t, s, sep_lift.mpr ⟨⟨h1, h2, h3⟩, h4⟩⟩
+  refine CTriple.ex fun t => CTriple.ex fun s => CTriple.lift fun ⟨hx, hs, ht⟩ => ?_
+  subst hx
+  rw [hkok, ht, bytes_eq (by simp) (Timer.bytes_size _ _)]
+  exact .ret' _ fun r h => ⟨s, hs, rfl, h⟩
+
+/-- `Thread.Futex.timedWait(word, waiting, ns)` by a waiter at `w1` whose part `r` admits the `timespec`
+block: it goes on at `w1` with `error.Timeout` or nothing. -/
+theorem futexTimedWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
+    (hgo : L.ph g = .out) {r : Res} (hpre : stackPre 24 t r) {G : ThreadId → γ} {m : Mem} {n : Nat}
+    (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
+    {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, k < n → ∀ x G₁ m', x = .ok () ∨ x = .error "Timeout" → m'.current = t →
+      P.inv (upd G₁ t (gD L E g .w1 r)) m' → Q x G₁ m' k) :
+    P.WP t (X.TF.timedWait E.W.ptr 1 ns) Q G m n := by
+  have hgo' : ∀ r', L.ph (gD L E g .w1 r') = .out := fun _ => by rw [gD_lph hE]; exact hgo
+  refine X.TF.timedWait_wp hE hcost (g₁ := gD L E g .w1 r) (g₂ := gD L E g .w1 r)
+    (by rw [hgo']; decide) (by rw [hgo']; decide) hpre (fun hi => hE.wordWordAt (hE.wRest rfl) hi)
+    (fun {G m n r Q} hc hi h => ?_) (fun {σ s G m n r Q} hc hi h => ?_) hc (by rwa [gD_setPart])
+    (fun k hk x G₁ m' hx hc' hi' => h k hk x G₁ m' hx hc' (by rwa [gD_setPart] at hi'))
+  · rw [gD_setPart] at hi
+    exact FEvent.wp_osWaitTimed hE rfl (gD_ph hE) (hgo' _) hc hi
+      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
+  · rw [gD_setPart] at hi
+    exact FEvent.wp_loadStay hE (gD_ph hE) (hgo' _) hi
+      (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
+
+end
+
+end ThreadEventTimedCode
+
+end Zig

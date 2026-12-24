@@ -217,15 +217,15 @@ structure TimerCode (Tgt : Type) (env : Env) where
   read : Ptr → ConcM Tgt (BitVec 64)
   /-- **`Timer.start()`**: a timer that started at a reading `s` of the clock. -/
   start_ct : ∀ V, env.Valid → CTriple (clockIn env V clock ⋆ plain) start
-    (fun r => ex fun s => ⟪Reading V clock s ∧ ∃ t, r = .ok t ∧ Enc.encode t = Timer.bytes s s⟫ ⋆
-      (clockIn env V clock ⋆ plain))
+    (fun r => (ex fun s => ⟪Reading V clock s ∧ ∃ t, r = .ok t ∧ Enc.encode t = Timer.bytes s s⟫ ⋆
+      clockIn env V clock) ⋆ plain)
   /-- **`Timer.read(tp)`** on a timer in a stack block: the nanoseconds from `started` to a reading `v`
   that is not below `previous`, which becomes `previous`. -/
   read_ct : ∀ V, env.Valid → ElapsedFits V clock → ∀ {tp : Ptr} {A S s p : Nat},
     (A + tp.off.toNat) % 8 = 0 → Reading V clock s → Reading V clock p → s ≤ p →
-    CTriple (clockIn env V clock ⋆ (up (bytesAt tp A S .stack (Timer.bytes s p)) ⋆ plain)) (read tp)
-      (fun x => ex fun v => ⟪Reading V clock v ∧ p ≤ v ∧ x = BitVec.ofNat 64 (v - s)⟫ ⋆
-        (clockIn env V clock ⋆ (up (bytesAt tp A S .stack (Timer.bytes s v)) ⋆ plain)))
+    CTriple ((clockIn env V clock ⋆ up (bytesAt tp A S .stack (Timer.bytes s p))) ⋆ plain) (read tp)
+      (fun x => (ex fun v => ⟪Reading V clock v ∧ p ≤ v ∧ x = BitVec.ofNat 64 (v - s)⟫ ⋆
+        (clockIn env V clock ⋆ up (bytesAt tp A S .stack (Timer.bytes s v)))) ⋆ plain)
 
 attribute [instance] TimerCode.enc
 
