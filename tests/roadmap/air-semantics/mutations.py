@@ -53,6 +53,8 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
+# The program semantics of the concurrent functions: its simp set holds the equations of the atomic arms.
+CONC = 'Air2Lean/SemConc.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
@@ -61,7 +63,7 @@ GROUPS = {
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC]))
 TREES = ROOT / '.lake/check-tree'
 
 
@@ -963,6 +965,85 @@ SEM = {
     'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
                                  '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
                                  'global.undefined'),
+    # Atomic operations (`evalAtomic`): the orders, the operations, the kinds of pointee, the byte
+    # order, the operands.
+    'atomic-acquire-relaxed': one('  | .acquire => some .acquire\n', '  | .acquire => some .relaxed\n',
+                                  'atomic.order.pass atomic.order.rmw atomic.order.cas.failure'),
+    'atomic-release-relaxed': one('  | .release => some .release\n', '  | .release => some .relaxed\n',
+                                  'atomic.order.pass atomic.order.rmw atomic.order.cas.success',
+                                  ('Atomics', ['mpWriter_step'])),
+    'atomic-acqrel-relaxed': one('  | .acqRel => some .acqRel\n', '  | .acqRel => some .relaxed\n',
+                                 'atomic.order.rmw.both'),
+    'atomic-monotonic-stronger': one('  | .monotonic => some .relaxed\n', '  | .monotonic => some .acqRel\n',
+                                     'atomic.order.store.relaxed atomic.order.load.relaxed '
+                                     'atomic.order.cas.failure.relaxed', ('Atomics', ['mpWriterRelaxed_step'])),
+    'atomic-seqcst-acqrel': one('  | .seqCst => some .seqCst\n', '  | .seqCst => some .acqRel\n',
+                                'atomic.order.sc'),
+    'atomic-unordered-relaxed': one('  | .unordered => none\n', '  | .unordered => some .relaxed\n',
+                                    'atomic.rmw.unordered'),
+    'atomic-write-order-unchecked': one('  | .release | .acqRel => true\n', '  | .release | .acqRel => false\n',
+                                        'atomic.load.release atomic.cas.fail.release'),
+    'atomic-read-order-unchecked': one('  | .acquire | .acqRel => true\n', '  | .acquire | .acqRel => false\n',
+                                       'atomic.store.acquire'),
+    'atomic-rmw-xchg-as-add': table('xchg', '.xchg', '.add', 'atomic.rmw.xchg'),
+    'atomic-rmw-add-as-xor': table('add', '.add', '.xor', 'atomic.rmw.add'),
+    'atomic-rmw-sub-as-add': table('sub', '.sub', '.add', 'atomic.rmw.sub'),
+    'atomic-rmw-and-as-or': table('and', '.and', '.or', 'atomic.rmw.and'),
+    'atomic-rmw-nand-as-and': table('nand', '.nand', '.and', 'atomic.rmw.nand'),
+    'atomic-rmw-or-as-xor': table('or', '.or', '.xor', 'atomic.rmw.or'),
+    'atomic-rmw-xor-as-or': table('xor', '.xor', '.or', 'atomic.rmw.xor'),
+    'atomic-rmw-max-as-min': table('max', '.max', '.min', 'atomic.rmw.max'),
+    'atomic-rmw-min-as-max': table('min', '.min', '.max', 'atomic.rmw.min'),
+    'atomic-rmw-unsigned': one('Zig.atomicRmwCOf o (rmwOf op) s r a q x', 'Zig.atomicRmwCOf o (rmwOf op) false r a q x',
+                               'atomic.rmw.max.signed atomic.rmw.min.signed'),
+    'atomic-bool-arith': one('some (.bits boolPacked 1 false)', 'some (.bits boolPacked 1 true)', 'atomic.or.bool'),
+    'atomic-enum-arith': one('.map (.bits d · false)', '.map (.bits d · true)', 'atomic.add.enum'),
+    'atomic-packed-no-arith': one('.map (.bits d · true)', '.map (.bits d · false)', 'atomic.add.packed'),
+    'atomic-ptr-32bit': one('| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.plainPtr t then some (.ptr false)',
+                            '| some (.ptr ..) => if f.plainPtr t then some (.ptr false)', 'atomic.ptr.32bit'),
+    'atomic-ptr-nullable': one('| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.plainPtr t then some (.ptr false)',
+                               '| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.ptrTy t then some (.ptr false)',
+                               'atomic.cptr'),
+    'atomic-padded-load-unmasked': one('    | .load => f.dialect.masksPadding\n', '    | .load => true\n',
+                                       'atomic.padded.load.stage2'),
+    'atomic-padded-cas-admitted': one('    | .rmw .max | .rmw .min | .cmpxchg => false\n',
+                                      '    | .rmw .max | .rmw .min | .cmpxchg => true\n',
+                                      'atomic.padded.max atomic.padded.cas'),
+    'atomic-padded-rmw-unmasked': one('f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)',
+                                      '(w ≤ 8 || !f.dialect.bigEndian)', 'atomic.padded.rmw.stage2'),
+    'atomic-padded-rmw-big': one('f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)',
+                                 'f.dialect.masksPadding', 'atomic.rmw.padded.big'),
+    'atomic-packed-max-any-backend': one('    | .rmw .max | .rmw .min => arith && f.dialect.llvmLowered\n',
+                                         '    | .rmw .max | .rmw .min => arith\n', 'atomic.max.packed.stage2'),
+    'atomic-cell-value-bits': one('  | .big => if w ≤ 8 then w else cell\n', '  | .big => w\n', 'atomic.load.padded.big'),
+    'atomic-store-zero-extended': one('(if s then x.signExtend (cellBits o w cell) else x.setWidth (cellBits o w cell))',
+                                      '(x.setWidth (cellBits o w cell))', 'atomic.store.padded.big.signed'),
+    'atomic-load-little': one('  | some r => Zig.atomicLoadCOf o r a p\n', '  | some r => Zig.atomicLoadCOf .little r a p\n',
+                              'atomic.load.big'),
+    'atomic-store-little': one('  | some r => Zig.atomicStoreCOf o r a p x\n',
+                               '  | some r => Zig.atomicStoreCOf .little r a p x\n', 'atomic.store.big'),
+    'atomic-load-bits-little': one('Zig.atomicLoadAsCOf .big Value', 'Zig.atomicLoadAsCOf .little Value',
+                                   'atomic.load.packed.big'),
+    'atomic-store-bits-little': one('Zig.atomicStoreAsCOf .big', 'Zig.atomicStoreAsCOf .little',
+                                    'atomic.store.packed.big'),
+    'atomic-rmw-bits-little': one('Zig.atomicRmwAsCOf .big', 'Zig.atomicRmwAsCOf .little', 'atomic.add.packed.big'),
+    'atomic-cas-bits-little': one('Zig.cmpxchgAsCOf .big', 'Zig.cmpxchgAsCOf .little', 'atomic.cas.packed.big'),
+    'atomic-cas-weak-as-strong': one(
+        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if false then Zig.cmpxchgWeakCOf o s l a p x y else',
+        'atomic.cas.weak.spurious'),
+    'atomic-cas-strong-as-weak': one(
+        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if true then Zig.cmpxchgWeakCOf o s l a p x y else',
+        'atomic.cas.strong.spurious'),
+    'atomic-cas-orders-swapped': one('← cmpxchgInt o weak s l a q x y', '← cmpxchgInt o weak l s a q x y',
+                                     'atomic.order.cas.success atomic.order.cas.failure'),
+    'atomic-cas-operands-swapped': one('← cmpxchgInt o weak s l a q x y', '← cmpxchgInt o weak s l a q y x',
+                                       'atomic.cas.hit atomic.cas.hit.cell'),
+    'atomic-cas-ptr-strong': one('if weak then Zig.cmpxchgWeakPtrC s l a p x y else',
+                                 'if false then Zig.cmpxchgWeakPtrC s l a p x y else', 'atomic.ptr.cas.spurious',
+                                 ('Atomics', ['push_loop'])),
+    'atomic-optptr-as-ptr': one('pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))',
+                                'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
+                                'atomic.optptr.load atomic.optptr.load.null'),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -1153,7 +1234,8 @@ def kill(tree, work, name):
             if mutant.get('view_proof'):
                 view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
                 (tree / VIEW).write_text(view, encoding='utf-8')
-            build(tree, name, VIEW)
+            for module in (VIEW, CONC):
+                build(tree, name, module)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)
             killers += f'; {cert} ({", ".join(theorems)})'

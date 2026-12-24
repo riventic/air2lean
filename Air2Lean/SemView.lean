@@ -2224,7 +2224,7 @@ theorem sim_stuck {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P
   unfold RelR; rw [hx, hy]; trivial
 
 theorem liftMem_lift_bind {α β : Type} (x : Result α) (g : α → MemM β) :
-    liftMem (StateT.lift x >>= g) = liftR x >>= fun a => liftMem (g a) := by
+    (liftMem (StateT.lift x >>= g) : SM β) = liftR x >>= fun a => liftMem (g a) := by
   simp only [liftMem_memM, liftR_memM]
   apply StateT.ext; intro fr
   simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]

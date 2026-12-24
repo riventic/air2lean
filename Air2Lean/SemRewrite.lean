@@ -63,7 +63,7 @@ theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i =
   cases op <;> rfl
 
 theorem retLoadVal_withBody (env : Env) (id : InstId) (p : Val) :
-    retLoadVal (f.withBody b) env id p = retLoadVal f env id p := rfl
+    (retLoadVal (f.withBody b) env id p : SM Value) = retLoadVal f env id p := rfl
 
 theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
     valOkIn (f.withBody b) n t v = valOkIn f n t v := by

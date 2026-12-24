@@ -22,7 +22,8 @@ one renamed, from one lemma per named instruction test of `Memory.lean`.
 
 namespace Air2Lean.Renumber
 
-open Zig Air2Lean.Sem
+open Zig hiding Env
+open Air2Lean.Sem
 
 variable {ρ : InstId → InstId}
 

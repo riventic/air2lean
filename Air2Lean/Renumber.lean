@@ -27,7 +27,8 @@ definitional semantics (SEM-06), not a new judgment or proof rule.
 
 namespace Air2Lean.Renumber
 
-open Zig Air2Lean.Sem
+open Zig hiding Env
+open Air2Lean.Sem
 
 /-! ## The renaming -/
 
@@ -1008,7 +1009,7 @@ theorem rok_mapM {f : Func} {env : Env} :
     exact ⟨h v (by simp) a ha, rok_mapM l (fun w hw => h w (by simp [hw])) as has⟩
 
 theorem ok_liftMem {α : Type} {P : α → Prop} {x : MemM α} (h : ∀ m, OkR (P ∘ Prod.fst) (x.run m)) :
-    Ok P (liftMem x) := by
+    Ok P (liftMem x : SM α) := by
   intro s m r hr
   simp only [liftMem_memM, StateT.run_lift, StateT.run_bind, StateT.run_pure] at hr
   obtain ⟨p, hp, hk⟩ := Result.bind_ok hr

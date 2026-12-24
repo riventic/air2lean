@@ -224,7 +224,7 @@ theorem execBody_erase (c : Ctx) : ∀ l env,
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
       regAlloc_erase, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalMem_withBody,
+      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_memM, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
   case case28 =>

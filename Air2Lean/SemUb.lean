@@ -66,11 +66,11 @@ theorem lift_pure_bind {α β : Type} (a : α) (K : α → MemM β) :
     (StateT.lift (pure a : Result α) : MemM α) >>= K = K a := rfl
 
 theorem liftMem_bind {α β : Type} (x : MemM α) (k : α → MemM β) :
-    liftMem (x >>= k) = liftMem x >>= fun a => liftMem (k a) := by
+    (liftMem (x >>= k) : SM β) = liftMem x >>= fun a => liftMem (k a) := by
   apply StateT.ext; intro fr
   simp only [liftMem_memM, StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
 
-theorem liftMem_pure {α : Type} (a : α) : liftMem (pure a : MemM α) = pure a := by
+theorem liftMem_pure {α : Type} (a : α) : (liftMem (pure a : MemM α) : SM α) = pure a := by
   apply StateT.ext; intro fr
   simp only [liftMem_memM, StateT.run_lift, StateT.run_pure, pure_bind]
 

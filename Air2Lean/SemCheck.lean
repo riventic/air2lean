@@ -35,7 +35,8 @@ These are compiler-correctness statements about `Sem`, not program judgments or 
 
 namespace Air2Lean.TrueCheck
 
-open Zig Sem Lean.Order
+open Zig hiding Env
+open Sem Lean.Order
 
 /-! ## A check of a true condition -/
 

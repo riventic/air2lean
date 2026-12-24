@@ -697,7 +697,7 @@ private def run (args : List String) : IO UInt32 := do
                 -- The bindings of the Canon rewrites (`CanonCertificate.bound`) are theorems about the
                 -- run over memory (`Sem.execFunc` at `Zig.MemM`): in a concurrent function every
                 -- fired rewrite stays trusted.
-                let canonFired := canonFired.map fun (name, trusted, ubRefined) =>
+                let fired := canonFired.map fun (name, trusted, ubRefined) =>
                   if program.concurrent name then
                     (name, ((canonTrace.find? (·.1 == name)).map (·.2)).getD trusted, #[])
                   else (name, trusted, ubRefined)
@@ -710,7 +710,7 @@ private def run (args : List String) : IO UInt32 := do
                     try certificateMetadata genModule modules catch error =>
                       throw (IO.userError (certificateFailure s!"compiler metadata: {error}"))
                   else pure (Lean.Json.mkObj [("fixpoint_groups", .arr #[])])
-                match Certificate.emit program a.ns parts genModule metadata canonFired with
+                match Certificate.emit program a.ns parts genModule metadata fired with
                 | .ok cert => pure (some (path, cert))
                 | .error error => throw (IO.userError (certificateFailure error))
               | _ => pure none

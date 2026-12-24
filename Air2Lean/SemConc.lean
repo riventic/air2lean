@@ -281,7 +281,7 @@ instance : LoopMonad (ConcM Tgt) where
 theorem bind_congr_returns {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
     {k₁ k₂ : α → ConcM Tgt β} (h : ∀ a, Q a → k₁ a = k₂ a) : x >>= k₁ = x >>= k₂ := by
   funext n m
-  exact AllLeaves.bind_congr (fun a k ha => by rw [h a.1 ha]) (x n m) (hx n m)
+  exact AllLeaves.bind_congr (fun a k ha => congrFun (congrFun (h a.1 ha) k) a.2) (x n m) (hx n m)
 
 /-- What every result of a loop of the semantics satisfies, the generated loop it commutes with
 satisfies for its encoded results. -/
@@ -329,7 +329,7 @@ theorem evalStep_plain {M : Type → Type} [Monad M] [BodyMonad M Tgt] (f : Func
 
 theorem liftMem_map (f : α → β) (x : MemM α) :
     (ConcM.liftMem (f <$> x) : ConcM Tgt β) = f <$> ConcM.liftMem x := by
-  rw [map_eq_pure_bind, map_eq_pure_bind, Zig.liftMem_bind]; rfl
+  rw [map_eq_pure_bind, map_eq_pure_bind, Zig.Auto.liftMem_bind]; rfl
 
 /-- A pure call's encoded result, in a concurrent body. -/
 theorem liftMem_lift_map (f : α → β) (x : Result α) :
@@ -337,12 +337,12 @@ theorem liftMem_lift_map (f : α → β) (x : Result α) :
   rw [← liftMem_map]
   congr 1
   apply StateT.ext; intro m
-  simp only [StateT.run_lift, StateT.run_map, map_eq_pure_bind, bind_assoc, pure_bind]
+  simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
 
 theorem liftMem_lift_bind (x : Result α) (f : α → Result β) :
     (ConcM.liftMem (StateT.lift (x >>= f)) : ConcM Tgt β) =
       ConcM.liftMem (StateT.lift x) >>= fun a => ConcM.liftMem (StateT.lift (f a)) := by
-  rw [← Zig.liftMem_bind]
+  rw [← Zig.Auto.liftMem_bind]
   congr 1
   apply StateT.ext; intro m
   simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
@@ -353,7 +353,7 @@ theorem liftMem_lift_ite {c : Prop} [Decidable c] (x y : Result α) :
   split <;> rfl
 
 attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
-  Zig.liftMem_bind Zig.liftMem_ite Zig.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
+  Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
   Zig.CNorm.liftMem_lift_throw Zig.CNorm.run_callC Zig.CNorm.run_callMC Zig.CNorm.run_callRC
   Zig.CNorm.run_pickC Zig.CNorm.run_throw Zig.CNorm.throw_bind Zig.CNorm.pick_assoc
   -- The atomic arms, down to the picks and memory steps that the generated ops unfold to too.

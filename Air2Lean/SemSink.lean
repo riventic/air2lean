@@ -377,7 +377,8 @@ end Air2Lean.Sem
 
 namespace Air2Lean.Walk
 
-open Zig Sem
+open Zig hiding Env
+open Sem
 
 /-! ## A rewrite of one instruction list, in every body -/
 
@@ -961,7 +962,8 @@ end Air2Lean.Walk
 
 namespace Air2Lean.Sink
 
-open Zig Sem
+open Zig hiding Env
+open Sem
 
 /-! ## Moving a pointer formation later -/
 

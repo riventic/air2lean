@@ -45,7 +45,8 @@ These are compiler-correctness statements about `Sem`, not program judgments or 
 
 namespace Air2Lean.Drop
 
-open Zig Air2Lean.Sem Lean.Order
+open Zig hiding Env
+open Air2Lean.Sem Lean.Order
 
 /-! ## The rewrite -/
 
@@ -617,7 +618,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       (execBody (dctx c b) (⟨u, tu, foldOp slice (.elemPtr p idx)⟩ :: post) env) := by
   cases ht : operandTy env p with
   | none =>
-    simp only [execInst, elemPtr_untyped c.func x tx idx ht]
+    simp only [execInst, evalStep_memM, elemPtr_untyped c.func x tx idx ht]
     exact Ub.of_le (stuck_le _ _)
   | some t =>
     obtain ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩ := foldOk_elim hT hfold ht
@@ -626,7 +627,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
+      simp only [execInst, evalStep_memM, execBody, evalMem_elemPtr, liftMem_bind, liftMem_pure, bind_assoc,
         pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -642,7 +643,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
-        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, dctx, evalMem_withBody]
+        simp only [foldOp, Bool.false_eq_true, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
     | true =>
@@ -653,7 +654,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
             execBody (dctx c b) post (env.set u tu w) := by
         cases p <;>
-          simp only [foldOp, ↓reduceIte, execBody, execInst, dctx, hview, evalMem_withBody]
+          simp only [foldOp, ↓reduceIte, execBody, execInst, evalStep_memM, dctx, hview, evalMem_withBody]
       rw [ha']
       exact Ub.bind_pair hstep hK
 

@@ -63,8 +63,8 @@ the scheduler (`ZigLean/Conc`). The generated code runs over the same `Zig.MemM`
 semantics and the code share one memory model and their primitive operations (`Zig.add`,
 `Zig.load`, `Zig.ptrProject`, …); the semantics fixes the meaning of the *program structure*
 (SSA dataflow, operand typing, signedness, control flow, frames, calls) over them. A
-concurrent function needs a step relation over ZigLean's scheduler instead (`Zig.ConcM`,
-[§Next fragments](#next-fragments)); it stays outside until then.
+concurrent function runs in `Zig.ConcM`, by the same interpreter
+([§Concurrent functions](#concurrent-functions)).
 
 Fail closed: an operation, type or shape outside the fragment is `stuck`, never a guess. An
 emission certificate cannot identify that result with a defined generated computation.
@@ -390,6 +390,45 @@ alignment (`viewCallsOf`), and a caller in `Zig.MemM`: it reads the items itself
 AIR's callee reads some of them, so the caller goes on from memories that differ in read entries. That
 needs a congruence of a whole `Zig.MemM` run up to read entries, which the view (whose runs stay at `m₀`)
 does not give.
+
+### Concurrent functions
+
+The generated definition of a function that uses atomics or threads is in `Zig.ConcM`: a run is a
+tree that stops at each sync op with the memory it has, and goes on from the memory and the answer
+that the scheduler gives it (`ZigLean/Conc/Basic.lean`). What the other threads do between two stops
+is the scheduler's part, outside the function's meaning.
+
+* **One interpreter.** `Sem.execFunc` is generic over the monad `M` of the body
+  (`Sem.BodyMonad`): `mem` runs a step over memory, `conc` a step that can stop. At `Zig.MemM` it is
+  the sequential interpreter (`evalStep_memM`: there is no atomic op, so one is stuck); at
+  `Zig.ConcM` a memory step is `ConcM.liftMem`, as in the generated code. The monotonicity, loop and
+  exit theorems hold for both (`execFunc_mono`, `LoopMonad`: what the loop lemmas need of `M`).
+* **Atomic ops** (`evalAtomic`): `atomic_load`, `atomic_store_*`, `atomic_rmw`, `cmpxchg_weak` and
+  `cmpxchg_strong` are the sync ops of ZigLean that the generated code calls, at the order, the byte
+  order and the kind of the pointee (`atomicKind?`: an integer, the bits of a `bool`, an enum or a
+  packed struct, a pointer or an optional pointer). `atomicOk` is stuck where `Check.lean` rejects
+  because the native op has another meaning (padding bits that a backend compares or does not mask,
+  `.Max` and `.Min` of a packed struct on a self-hosted backend). AIR has no fence: Zig removed
+  `@fence` in 0.14.
+* **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
+  functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
+  `Zig.callMC` calls it.
+* **Certificates** are equations of trees: `f_step` states `execFunc program call air_f args =
+  enc <$> Gen.f args` in `Zig.ConcM`, so the two runs agree for every depth, start memory, schedule
+  and answer; `f_run` (no certified call) and `f_sound` (with calls) relate `runConc` to it, as for
+  the sequential functions. `Sched.soloRun` and `CTriple` are functions of the tree, so a statement
+  about the generated definition holds for the AIR run.
+* **Canon.** The preservation theorems of the rewrites are about runs over memory. In a concurrent
+  function every fired rewrite stays on the `trusted-Canon` line.
+
+Outside, with the reason in the certificate: a call that starts or joins a thread or waits on a
+futex. The translator replaces such a `std` call by a sync op with a spawn target or a key
+(`Zig.spawnC`, `Zig.joinC`, `Zig.futexWaitC`); the interpreter would take it as a third kind of callee
+next to the program's functions and the panic handlers, with the spawn target `Tgt` from the
+program's spawn table. `BodyMonad.conc` already takes any `ConcM` step, so no arm changes for it.
+A certificate also excludes an atomic op on a `bool`, an enum or a packed struct (the interpreter has
+the arms): its generated op decodes the bits at the Lean type, and the equation needs that decoding to
+be the one at `Value`.
 
 ### Canonicalization (V02)
 

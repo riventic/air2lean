@@ -2592,16 +2592,22 @@ def tPI12 : TyId := at' 5
 def tOptU7 : TyId := at' 6
 def atPI8 : TyId := at' 7
 def tOptU32 : TyId := at' 8
+def tH : TyId := at' 9
+def tPH : TyId := at' 10
+def tOptH : TyId := at' 11
 
-/-- `*K` (`K = packed struct { a: u8 }`), `?K`, `?bool`, `??*u8`, `i12`, `*i12`, `?u7`, `*i8` and `?u32`. -/
+/-- `*K` (`K = packed struct { a: u8 }`), `?K`, `?bool`, `??*u8`, `i12`, `*i12`, `?u7`, `*i8`, `?u32`,
+`H = packed struct { a: u8, b: u8 }`, `*H` and `?H`. -/
 def atTypes : Array Ty := #[
   .ptr "one" false tK, .optional tK, .optional tBool, .optional tOptP, .int true 12,
-  .ptr "one" false tI12, .optional tU7, .ptr "one" false tI8, .optional tU32]
+  .ptr "one" false tI12, .optional tU7, .ptr "one" false tI8, .optional tU32,
+  .struct "H" "packed" #[("a", tU8), ("b", tU8)], .ptr "one" false tH, .optional tH]
 
 def atLayouts : Array Layout := #[
   ptrLayout 1, { size := some 2, align := some 1 }, { size := some 2, align := some 1 },
   { size := some 16, align := some 8 }, { size := some 2, align := some 2 }, ptrLayout 2,
-  { size := some 2, align := some 1 }, ptrLayout 1, { size := some 8, align := some 4 }]
+  { size := some 2, align := some 1 }, ptrLayout 1, { size := some 8, align := some 4 },
+  { size := some 2, align := some 2 }, ptrLayout 2, { size := some 4, align := some 2 }]
 
 def afn (params : Array TyId) (body : Array Inst) (d : Dialect := llvm .v0_17_1) : Func :=
   { fn params body with types := types ++ atTypes, layouts := layouts ++ atLayouts, dialect := d }
@@ -2632,6 +2638,9 @@ def aStore (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicStore (.inst 0)
 def aRmw (op : RmwOp) (v : Val) (o : AtomicOrder := .seqCst) : Op := .atomicRmw op o (.inst 0) v
 def aCas (weak : Bool) (x y : Val) (s : AtomicOrder := .seqCst) (l : AtomicOrder := .seqCst) : Op :=
   .cmpxchg weak (.inst 0) x y s l
+
+/-- `H{ .a = 3, .b = 4 }`. -/
+def hh : Val := .agg tH #[cU8 3, cU8 4]
 
 /-- An `atomic_rmw` on a byte `a` with the operand `b`: the old value is the result, `want` is in
 the cell. -/
@@ -2723,8 +2732,21 @@ def atomicChecks : List Check := [
   onCell "atomic.xchg.enum" tPL [2] (byteAfter tL (aRmw .xchg (.enumTag tL 1)) 0) (.val (u8 1)),
   onCell "atomic.add.enum" tPL [0] (valueOf tL (aRmw .add (.enumTag tL 1))) .stuck,
   onCell "atomic.load.packed" tPK [7] (valueOf tK (aLoad)) (.val (.ofList [u8 7])),
-  onCell "atomic.load.packed.big" tPK [7] (valueOf tK (aLoad)) (.val (.ofList [u8 7])) 0 beD,
   onCell "atomic.load.packed.unordered" tPK [7] (valueOf tK (aLoad .unordered)) (.val (.ofList [u8 7])),
+  onCell "atomic.store.packed" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 3)),
+  onCell "atomic.store.packed.unordered" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0) (.val (u8 3)),
+  -- The first field is the low byte: the second one in memory at a big-endian target.
+  onCell "atomic.load.packed.big" tPH [1, 2] (valueOf tH (aLoad)) (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.load.packed.unordered.big" tPH [1, 2] (valueOf tH (aLoad .unordered))
+    (.val (.ofList [u8 2, u8 1])) 0 beD,
+  onCell "atomic.store.packed.big" tPH [0, 0] (byteAfter tVoid (aStore hh) 0) (.val (u8 4)) 0 beD,
+  onCell "atomic.store.packed.unordered.big" tPH [0, 0] (byteAfter tVoid (aStore hh .unordered) 0)
+    (.val (u8 4)) 0 beD,
+  onCell "atomic.add.packed.big" tPH [1, 2] (byteAfter tH (aRmw .add hh) 0) (.val (u8 5)) 0 beD,
+  onCell "atomic.cas.packed.big" tPH [4, 3] (byteAfter tOptH (aCas false hh (.agg tH #[cU8 9, cU8 8])) 0)
+    (.val (u8 8)) 0 beD,
+  onCell "atomic.cas.weak.packed.big" tPH [4, 3] (valueOf tOptH (aCas true hh hh))
+    (.val (.optSome (.ofList [u8 3, u8 4]))) 1 beD,
   onCell "atomic.add.packed" tPK [7] (byteAfter tK (aRmw .add (.agg tK #[cU8 3])) 0) (.val (u8 10)),
   -- `.Max` on a packed struct is that of its bits without a sign; not on the self-hosted backend.
   onCell "atomic.max.packed" tPK [200] (byteAfter tK (aRmw .max (.agg tK #[cU8 3])) 0) (.val (u8 200)),
@@ -2814,6 +2836,25 @@ def atomicChecks : List Check := [
   rmwRow "max.signed" .max atPI8 tI8 (-56) 3 (i8 (-56)) 3 ++
   rmwRow "min.signed" .min atPI8 tI8 (-56) 3 (i8 (-56)) 200
 
+/-- The value as `atomics.zig` prints it. -/
+def nativeText : Value → Option String
+  | .int s _ x => some (if s then toString x.toInt else toString x.toNat)
+  | .bool b => some (if b then "1" else "0")
+  | .optNone => some "null"
+  | .optSome v => (nativeText v).map ("some " ++ ·)
+  | .aggCons v .aggNil => nativeText v
+  | _ => none
+
+/-- The atomic checks that a native run on one thread shows, with their values
+(test_native_atomics.py): not the ones at a big-endian target, of the order of two threads, or of a
+choice that native code does not make on demand. -/
+def nativeRows : List String :=
+  atomicChecks.filterMap fun c =>
+    if [".big", ".spurious", ".order."].any fun s => (c.name.splitOn s).length > 1 then none else
+    match c.want with
+    | .val v => (nativeText v).map (s!"{c.name} {·}")
+    | _ => none
+
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
@@ -2838,7 +2879,10 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
 
 end SemArms
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  if args == ["--native"] then
+    SemArms.nativeRows.forM (IO.println ·)
+    return
   let results := SemArms.checks.map fun check =>
     (check.name, decide (SemArms.outcome check.run = check.want))
   let results := results ++ [("panic.tables.agree", SemArms.panicTablesAgree)]

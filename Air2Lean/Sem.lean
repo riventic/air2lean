@@ -4021,6 +4021,9 @@ def opVals : Op → List Val
   | .aggregateInit elems => elems.toList
   | .memset a b | .memcpy _ a b | .slice a b => [a, b]
   | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a => [a]
+  | .atomicLoad p _ => [p]
+  | .atomicStore p v _ | .atomicRmw _ _ p v => [p, v]
+  | .cmpxchg _ p x y _ _ => [p, x, y]
   | _ => []
 
 /-- An operand's AIR type by the type of each instruction (`operandTy` without an environment). -/
@@ -4126,6 +4129,12 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     operand p (fun t => f.ptrTy t && (pointee? f t).any (fun u => (errUnionAt? f u).isSome) &&
         (!res || f.ptrTy i.ty))
       "error unions in memory of a payload without a memory encoding (stage 4)"
+  -- An atomic op on the pointer `p` (`atomicAt?`), with an order that Sema gives it.
+  let atomic (u : AtomicUse) (p : Val) (order : Bool) : List String :=
+    operand p (fun t => (pointee? f t).any fun u' => (atomicKind? f u').any (atomicOk f u))
+      ("atomic ops on a value that is no integer, `bool`, enum, packed struct or pointer, or whose native op " ++
+        "the backend does not give the model's meaning (`Check.lean`'s atomic rules)") ++
+    if order then [] else ["an atomic op with an order that Sema rejects"]
   let names (rs : List String) : List String :=
     if f.plainSlice i.ty && f.dialect.ptrBytes == 8 then rs
     else ["names at a target without 64-bit pointers (not staged)"]
@@ -4221,6 +4230,11 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     (match ((valTy tyOf p).bind (pointee? f)).map (Sem.tyOf f) with
       | some (.union _ _ (some tt) _) => mem (some tt)
       | _ => [])
+  -- Atomic ops (stage 6).
+  | .atomicLoad p ord => atomic .load p !writeOrder ord
+  | .atomicStore p _ ord => atomic .store p !readOrder ord
+  | .atomicRmw op ord p _ => atomic (.rmw op) p (orderOf? ord).isSome
+  | .cmpxchg _ p _ _ succ fail => atomic .cmpxchg p ((orderOf? succ).isSome && (orderOf? fail).isSome && !writeOrder fail)
   | .arrayElemVal a _ => operand a (arrayTy f) "an item of a value that is no array (stage 4)"
   | .aggregateInit _ => if valued i.ty && (initCount? f i.ty).isNone
       then ["an aggregate of a type that is no struct, tuple or array, or of an array whose sentinel " ++
@@ -4745,6 +4759,7 @@ open Lean.Order
 
 variable [Monad M] [LawfulMonad M] [∀ α, CCPO (M α)] [MonoBind M] [BodyMonad M Tgt] [LoopMonad M]
 
+include Tgt in
 /-- One-way loop commutation: a mapped body approximation gives the same approximation
 of whole loops. This direction supports completeness of generated helper approximants;
 it preserves the entire memory component rather than projecting away effects. -/
@@ -4772,13 +4787,14 @@ theorem loop_comm_le {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : StateT σ₁ M ε�
       intro r
       split
       · exact hl _
-      · exact PartialOrder.rel_refl
+      · simp only [StateT.run_pure, map_pure]; exact PartialOrder.rel_refl
     · apply PartialOrder.rel_trans (MonoBind.bind_mono_left (hb s))
       apply MonoBind.bind_mono_right
       intro r
       by_cases h : a₁ r.1 = true <;>
         simp only [h, ite_true, ite_false, StateT.run_pure] <;> exact PartialOrder.rel_refl
 
+include Tgt in
 /-- Loop commutation: if one run of body `b₁` from a mapped state is the mapped run of `b₂`,
 and the exit encoding commutes with the repeat test, then the loops commute too. Proved by
 fixpoint induction in both directions. -/
@@ -4802,7 +4818,7 @@ theorem loop_comm {σ₁ σ₂ ε₁ ε₂ : Type} (b₁ : StateT σ₁ M ε₁)
       intro r
       split
       · exact hl _
-      · exact PartialOrder.rel_refl
+      · simp only [StateT.run_pure, map_pure]; exact PartialOrder.rel_refl
   · exact loop_comm_le b₁ b₂ a₁ a₂ enc F (fun s => rel_of_eq (hb s).symm) ha s
 
 /-- One-way loop commutation for a pure generated body. The reference run keeps the full
