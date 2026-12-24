@@ -64,7 +64,8 @@ theorem Keeps.mstep (hk : B.Keeps G m rL rH rX) (hs : C.MStep W t m m')
   have hk₁ := (Keeps.cur hk t).2
   cases hs with
   | same => exact ⟨rfl, hk⟩
-  | op hw hc hop _ _ => exact Keeps.wordRun (m := { m with current := t }) hk₁ hw hc hop hWo
+  | op hw hc hop hcs _ =>
+    exact Keeps.wordRun (m := { m with current := t }) hk₁ hw (.self hc hcs) hc hop hWo
   | @sleep M hw hc hM _ _ =>
     subst hM
     exact Keeps.sleepAt hk hw hc hEo hkey fun hn => ht ⟨_, Array.mem_push_self, hn⟩
@@ -117,7 +118,7 @@ are in the rest, so the resource has none of their bytes and the rest beside the
 theorem FPrim.ofWords_sub_rsum {γ Ph Rl : Type} {L : FLock γ} {pl : FPlace γ Ph} {out : Ph}
     {calm : Ph → Prop} {role : Rl → γ → Prop} {Ws : Word 32 4 → Prop}
     {Lv : Word 32 4 → γ → Prop} {Inv : (ThreadId → γ) → Mem → Prop}
-    {Move : Word 32 4 → ThreadId → γ → Ph → LPh → Res → Mem → Mem → Prop} {ownAt : LPh → Prop}
+    {Move : Word 32 4 → ThreadId → (ThreadId → γ) → Ph → LPh → Res → Mem → Mem → Prop} {ownAt : LPh → Prop}
     {G : ThreadId → γ} {rX r : Res} {m : Mem}
     (hsub : (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt).Sub G rX m)
     (hd : FHeap.Disjoint r.heap rX.heap) :

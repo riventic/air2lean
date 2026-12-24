@@ -98,6 +98,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.absDiff"
 (@_root_.List.toArray
@@ -1030,6 +1033,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.clampAdd"
 (@_root_.List.toArray
@@ -1542,6 +1548,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.classify"
 (@_root_.List.toArray
@@ -2213,6 +2222,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.scale"
 (@_root_.List.toArray
@@ -2820,6 +2832,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.sum"
 (@_root_.List.toArray
@@ -4434,6 +4449,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.tardiness"
 (@_root_.List.toArray
@@ -5158,6 +5176,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.totalWeightedTardiness"
 (@_root_.List.toArray
@@ -8096,6 +8117,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "x87"
 (@_root_.List.nil
 @_root_.String))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.false)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "basic.weightedTardiness"
 (@_root_.List.toArray

@@ -34,9 +34,10 @@ import sys
 import tempfile
 import time
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3] / "scripts")]
 from shrink import get_path as _get, nodes as _nodes, with_path as _set  # noqa: E402
 import softfloat  # noqa: E402
+from start_memory import start_memory  # noqa: E402
 
 INPUTS = [(0, 0), (1, 2), (4294967295, 7), (305419896, 2863311530)]
 # The ext profile also reaches illegal behaviour, so it runs more inputs (zero and small divisors
@@ -6300,6 +6301,9 @@ def lean_checks(gen_text, namespace, expected):
     # thread has the same outcome under every schedule oracle: it runs under two. One that spawns
     # (it has a `dispatch`) runs under `MODEL_SCHEDULES`, and `verify` sees every distinct outcome.
     conc = monad == "ConcM Tgt"
+    start = start_memory(gen_text)
+    if (memory or conc) and not start:
+        raise ValueError("translated file has no start memory (mem0)")
     threads = re.search(r"^def dispatch (?:\[Zig\.Os\.HasEnv\] )?: Tgt", gen_text, re.M)
     lines = ["", f"namespace {namespace}.FuzzCheck"]
     if environment:
@@ -6319,7 +6323,7 @@ def lean_checks(gen_text, namespace, expected):
         lines += [f"private def sched (o : Nat → Nat) (m : Zig.ConcM {namespace}.Tgt (BitVec 32)) : "
                   "Zig.Result (BitVec 32) :=",
                   f"  (Zig.Sched.run ⟨.any, .available⟩ {f'{namespace}.dispatch' if threads else '(fun t => nomatch t)'}"
-                  f" 100000 o m ({namespace}.mem0 .fresh)).map (·.1)"]
+                  f" 100000 o m ({namespace}.{start})).map (·.1)"]
         if threads:
             # Schedule `k` holds each pseudo-random choice for 1, 2, 5 or 16 steps: long runs of one
             # thread as well as fine interleavings. A constant oracle could spin for ever.
@@ -6337,7 +6341,7 @@ def lean_checks(gen_text, namespace, expected):
             lines += [f'#eval IO.println s!"FUZZ {k} {{outcome (sched (fun _ => 0) {call})}}"',
                       f'#eval IO.println s!"FUZZALT {k} {{outcome (sched (fun n => n * 7 + 3) {call})}}"']
             continue
-        run = f"({call}.run' ({namespace}.mem0 .fresh))" if memory else call
+        run = f"({call}.run' ({namespace}.{start}))" if memory else call
         lines.append(f'#eval IO.println s!"FUZZ {k} {{outcome {run}}}"' if ext
                      else f"#guard successful {run} == some {value}#32")
     lines.append(f"end {namespace}.FuzzCheck")

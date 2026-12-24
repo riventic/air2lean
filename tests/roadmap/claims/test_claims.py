@@ -137,6 +137,9 @@ EXPECTED = {
     'ClaimStart.start_total.nonvacuous': ('unclassified', None),
     'ClaimStart.start_total.reachable': ('unclassified', None),
     'ClaimStart.start_unreached.nonvacuous': ('unclassified', None),
+    'ClaimStartOracle.start_total': ('guaranteed-return', 'total_correctness'),
+    'ClaimStartOracle.start_total.nonvacuous': ('unclassified', None),
+    'ClaimStartOracle.start_total.reachable': ('unclassified', None),
 }
 # Bounds of the bounded spoof, once registered as a head (`spoof_registry`).
 BOUNDS = {'ClaimFixture.spoof_within': {'unit': 'scheduler_turns', 'value': 2, 'expr': '2'},
@@ -684,6 +687,9 @@ class AssessTests(unittest.TestCase):
         goal = self.goal('ClaimStart.start_unreached', 'total_correctness', 'ClaimStart.ret')
         self.assertEqual(goal['status'], 'rejected')
         self.assertIn('reachability witness absent', goal['reason'])
+        # `mem0` with the oracle's words: the companion binds them with the placement.
+        self.assertEqual(
+            statements['ClaimStartOracle.start_total']['statement']['witnesses']['reachability']['status'], 'verified')
 
     def test_bounded_return(self):
         goal = self.spoof_goal('ClaimFixture.spoof_within', 'total_correctness')

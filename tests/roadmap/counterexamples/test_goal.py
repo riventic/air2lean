@@ -301,6 +301,11 @@ class Kinds(unittest.TestCase):
         self.assertIn('some given', text); self.assertNotIn('K.f p0', text)            # the function is not called
         called = EVAL.driver('K', self.sig, rows)
         self.assertIn('(((K.f p0 p1 p2 p3).run (K.mem0 .fresh)).run).map (·.map (·.1))', called)
+        # A program that reads the oracle of arbitrary words takes them in `mem0`.
+        gen = KINDS_GEN.replace('(σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []',
+                                '(σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ [] with arbitrary }')
+        words = EVAL.signature(gen, 'f', kinds_air([3, 5, 10, 6], 13))
+        self.assertIn('.run (K.mem0 .fresh (Array.ofFn fun k', EVAL.driver('K', words, rows))
 
     def test_shrinking_reaches_a_locally_minimal_violation(self):
         def search(types, row, violates, **kw):

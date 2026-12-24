@@ -838,6 +838,10 @@ backend):
   closed premises (a spawn of one target or another; regressions `SepAuto.WP`
   `rule_complete_first`, `rule_partial_last`), and a caller's rule keeps its priority over the
   library's.
+* **Order of views.** A step whose rules miss atoms views the state's atoms as those atoms: first as
+  the ones that name a value (a typed cell), then as raw bytes (`regionIn`, `bytesAt`), whichever rule
+  asked first. So a new rule over regions does not change how a typed cell is walked (regression
+  `SepAuto.ByteViews` `width_payload_bytes`).
 * **One form for memory steps.** A memory step of generated code (`(callMC x).run s`,
   `(liftM x).run s`, `callRC`, `liftR`) is `ConcM.liftMem x >>= fun a => pure (a, s)` in the
   normal form, consecutive steps one `ConcM.liftMem`. A rule for a memory step (the library's, a

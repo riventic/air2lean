@@ -999,7 +999,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     (hlq : (((L Lo).ph (G t) = .out ∨ ((L Lo).ph (G t) = .away ∧ (E Lo).ph (G t) = .w1)) ∧
       (q = .out ∨ (q = .away ∧ p = .w1))) ∨ ((L Lo).ph (G t) = .gone ∧ q = .gone))
     (hu : U Lo G (rsum ((E Lo).W.cellsR m) rY) m) (hY : ∀ l, (E Lo).W.In l → rY.heap l = none)
-    (hs : (E Lo).MStep t m m')
+    (hs : (E Lo).MStep ((E Lo).Resets t G) t m m')
     (hI : (E Lo).Inv (L Lo) (upd G t ((L Lo).set ((E Lo).set (G t) p) q rnil)) m') :
     U Lo (upd G t ((L Lo).set ((E Lo).set (G t) p) q rnil)) (rsum ((E Lo).W.cellsR m') rY) m' := by
   -- what the step does to the memory (`FEvent.MStep.*`)
@@ -1017,7 +1017,7 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
   have hkL : (L Lo).key m' = (L Lo).key m :=
     let ⟨_, hb₀, _⟩ := hu.blk; (L Lo).key_of_addrs hs.addrs hb₀
   have hwd := fun W' (hW' : Three Lo W') (h : W'.Ok m) =>
-    hs.word h ((threeW (Lo := Lo)).word (V := Lo.WV) (.inr (.inr rfl)) hW')
+    hs.word h (fun h => h.1.elim) ((threeW (Lo := Lo)).word (V := Lo.WV) (.inr (.inr rfl)) hW')
   have hok3 := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).1
   have hhist := fun W' (hW' : Three Lo W') (h : W'.Ok m) => (hwd W' hW' h).2
   have hG : ∀ u, u ≠ t → upd G t ((L Lo).set ((E Lo).set (G t) p) q rnil) u = G u :=
@@ -1162,7 +1162,8 @@ theorem estep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     have hpos := FEvent.hist_pos hu.wv
     rcases hhist _ (.inr (.inr rfl)) hu.wv with e | ⟨-, x, e⟩
     · show ((Lo.WV.hist m')[(Lo.WV.hist m').size - 1]!).Val _; rw [e]; exact hset
-    · refine hI.isSet_of (j := (Lo.WV.hist m).size - 1) ?_ ?_
+    · refine hI.isSet_of (j := (Lo.WV.hist m).size - 1) ?_
+        ((hI.round fun _ h => h).mono (Nat.zero_le _)) ?_
       · show _ < (Lo.WV.hist m').size; rw [e, Array.size_push]; omega
       · show ((Lo.WV.hist m')[(Lo.WV.hist m).size - 1]!).Val _
         rw [e, Word.get_push_lt (by omega)]; exact hset

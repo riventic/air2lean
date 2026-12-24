@@ -568,8 +568,8 @@ example : ((graphModelRows.findRev? (·.symbol == "same")).map (·.kind) ==
 private def sameStdModel (a b : StdModel) : Bool :=
   a.symbol == b.symbol && a.kind == b.kind && a.dependencies == b.dependencies &&
     a.allocatorModel == b.allocatorModel && a.premise == b.premise &&
-    a.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256)) ==
-      b.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256))
+    a.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256, r.targets)) ==
+      b.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256, r.targets))
 
 /-- Every catalog row retains its complete data through canonical and anonymous lookup in
 both allocator modes; the rejected family participates alongside allocator, thread and OS rows. -/

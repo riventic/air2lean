@@ -175,7 +175,7 @@ theorem Ok.rmw_newest {m : Mem} {op : RmwOp} {signed : Bool} {ord : AtomicOrder}
   have hcc : m.current < m.clocks.size := by rw [hcs]; exact ht
   obtain ⟨hold, hw', hU, _, _⟩ := hw.rmw_native rfl ht hA hcs h
   obtain rfl := Entry.val_inj hold (hw.holds_last.mp hv)
-  exact ⟨m', h, hw', hU, atomicRmw_fstep hw hcc (fun _ _ _ => rfl) h⟩
+  exact ⟨m', h, hw', hU, atomicRmw_fstep hw ⟨ht, hA⟩ hcc (fun _ _ _ => rfl) h⟩
 
 /-- **A weak `cmpxchg` of the newest write**: the first choice of a weak `cmpxchg` at a valid
 word that expects the value the word holds succeeds (the first choices are the strong ones,
@@ -189,7 +189,7 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
     (cmpxchgWeakAt_run_ne_none 0 succ fail nb W.ptr exp new m)
     (hw.weakCas_noErr_native ht hA hcs (first_choice _))
   have hcc : m.current < m.clocks.size := by rw [hcs]; exact ht
-  have hs := cmpxchgWeak_fstep (hF := fun _ => none) hw hcc (fun _ _ _ => rfl) h
+  have hs := cmpxchgWeak_fstep (hF := fun _ => none) hw ⟨ht, hA⟩ hcc (fun _ _ _ => rfl) h
   have hr : r = none := by
     obtain ⟨b, blk, o, li, m₁, pos, spurious, old, hacc, _, hp, hpos, hold, hcase⟩ :=
       cmpxchgWeakAt_ok h
@@ -231,13 +231,13 @@ theorem Ok.weakCas_newest {m : Mem} {succ fail : AtomicOrder} {exp new : BitVec 
 
 /-- **An actual op at a word keeps every word apart from it**: its validity and its writes. -/
 theorem Ok.apart_run {n' nb' : Nat} {V : Word n' nb'} {m m' : Mem} {B : ThreadId → Prop}
-    (hw : W.Ok m A) (hv : V.Ok m B)
+    (hw : W.Ok m A) (hA : Acts A m) (hv : V.Ok m B)
     (hc : m.current < m.clocks.size) (hap : W.b ≠ V.b ∨ W.o + nb ≤ V.o ∨ V.o + nb' ≤ W.o)
     (hop : W.Run m m')
     (h4 : 4 ≤ nb := by decide) :
     V.Ok m' B ∧ V.hist m' = V.hist m :=
-  preserve_apart hv (fun _ hoff => actualRun_fstep hw hc hoff hop h4)
-    (fun l hl => (actualRun_rest hw hc hop).heap l hl) hap
+  preserve_apart hv (fun _ hoff => actualRun_fstep hw hA hc hoff hop h4)
+    (fun l hl => (actualRun_rest hw hA hc hop).heap l hl) hap
 
 /-- A word with the same writes holds the same value. -/
 theorem Ok.holds_of_hist {m m' : Mem} {v : BitVec n} {B : ThreadId → Prop} (hw : W.Ok m A)

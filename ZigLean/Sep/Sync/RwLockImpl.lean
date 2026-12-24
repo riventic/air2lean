@@ -2612,26 +2612,28 @@ theorem not_gone {g : γ} (h : M.ph g = .out ∨ M.ph g = .holds) : M.ph g ≠ .
 /-- The facts of an RMW by `t` at the word that every op lemma takes: its rest step and its new
 accesses, before `t`'s new clock (`Word.atomicRmw_rest`, `Word.atomicRmw_fpNew`). -/
 theorem rmwFacts {A : ThreadId → Prop} {m₁ m' : Mem} {c : Nat} {op : RmwOp} {signed : Bool}
-    {ord : AtomicOrder} {v old : BitVec 64} (hw : W.st.Ok m₁ A) (hc₁ : m₁.current = t)
-    (hct : t < m₁.clocks.size)
+    {ord : AtomicOrder} {v old : BitVec 64} (hw : W.st.Ok m₁ A) (hAt : A t)
+    (hc₁ : m₁.current = t) (hct : t < m₁.clocks.size) (hcs : m₁.clocks.size = m₁.threads.size)
     (hr : ((atomicRmwAt c op signed ord 8 W.st.ptr v).run m₁).run = some (.ok (old, m'))) :
     RestStep W.st.In m₁ m' ∧
       ∀ e ∈ m'.footprint, e ∈ m₁.footprint ∨ VClock.le e.clock (m'.clocks[t]!) = true := by
   have hct' : m₁.current < m₁.clocks.size := by rw [hc₁]; exact hct
-  exact ⟨Word.atomicRmw_rest hw hct' hr, fun e he =>
-    (Word.atomicRmw_fpNew hw hct' hr he).imp_right fun h => by rw [hc₁] at h; exact h.2⟩
+  exact ⟨Word.atomicRmw_rest hw ⟨hcs ▸ hct', hc₁ ▸ hAt⟩ hct' hr, fun e he =>
+    (Word.atomicRmw_fpNew hw ⟨hcs ▸ hct', hc₁ ▸ hAt⟩ hct' hr he).imp_right
+      fun h => by rw [hc₁] at h; exact h.2⟩
 
 /-- `rmwFacts` for a weak CAS by `t` at the word (`Word.cmpxchgWeak_rest`,
 `Word.cmpxchgWeak_fpNew`). -/
 theorem casFacts {A : ThreadId → Prop} {m₁ m' : Mem} {c : Nat} {succ fail : AtomicOrder}
-    {exp new : BitVec 64} {r : Option (BitVec 64)} (hw : W.st.Ok m₁ A) (hc₁ : m₁.current = t)
-    (hct : t < m₁.clocks.size)
+    {exp new : BitVec 64} {r : Option (BitVec 64)} (hw : W.st.Ok m₁ A) (hAt : A t)
+    (hc₁ : m₁.current = t) (hct : t < m₁.clocks.size) (hcs : m₁.clocks.size = m₁.threads.size)
     (hr : ((cmpxchgWeakAt c succ fail 8 W.st.ptr exp new).run m₁).run = some (.ok (r, m'))) :
     RestStep W.st.In m₁ m' ∧
       ∀ e ∈ m'.footprint, e ∈ m₁.footprint ∨ VClock.le e.clock (m'.clocks[t]!) = true := by
   have hct' : m₁.current < m₁.clocks.size := by rw [hc₁]; exact hct
-  exact ⟨Word.cmpxchgWeak_rest hw hct' hr, fun e he =>
-    (Word.cmpxchgWeak_fpNew hw hct' hr he).imp_right fun h => by rw [hc₁] at h; exact h.2⟩
+  exact ⟨Word.cmpxchgWeak_rest hw ⟨hcs ▸ hct', hc₁ ▸ hAt⟩ hct' hr, fun e he =>
+    (Word.cmpxchgWeak_fpNew hw ⟨hcs ▸ hct', hc₁ ▸ hAt⟩ hct' hr he).imp_right
+      fun h => by rw [hc₁] at h; exact h.2⟩
 
 /-- **The writer's `and ~1`** (`unlock`, `wr → out`): the writing bit is cleared and the resource
 `r` with `R` leaves `t`'s part (`r₀` stays) for the rest (`FLock.Inv.giveRest`; `Inv.giveW`). Its
@@ -2651,7 +2653,7 @@ theorem wp_giveW (hW : W.Fits P UM US okM okS) {r₀ r : Res} {ord : AtomicOrder
   refine FLock.wp_wordRmw hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU hiL hY hv _ hh _ hw' hw₀ hct hrun hA _ _ hL => ?_
   obtain ⟨c, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hgt : M.ph (G₁ t) ≠ .gone := by rw [hg₁]; exact hmg
   have ht := (hiL.ht hgt).1
   obtain ⟨hown, hdp⟩ := hiL.partApart hgt
@@ -2694,7 +2696,7 @@ theorem wp_addW (hW : W.Fits P UM US okM okS) {ord : AtomicOrder} {v : BitVec 64
   refine FLock.wp_wordRmw hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU hiL hY hv _ hh _ hw' hw₀ hct hrun hA _ _ hL => ?_
   obtain ⟨c, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hgt : M.ph (G₁ t) ≠ .gone := by rw [hg₁]; exact hmg
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   refine h k hk G₁ m' old (hop.current.trans hc₁)
@@ -2728,7 +2730,7 @@ theorem wp_decW (hW : W.Fits P UM US okM okS) {ord : AtomicOrder} {v : BitVec 64
   refine FLock.wp_wordRmw hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU hiL hY hv _ hh hac hw' hw₀ hct hrun hA _ _ hL => ?_
   obtain ⟨c, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hgt : M.ph (G₁ t) ≠ .gone := by rw [hg₁]; exact hmg
   have ht := (hiL.ht hgt).1
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
@@ -2914,7 +2916,7 @@ theorem wp_casR (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp new
   refine FLock.wp_wordWeakCas hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' hg₁ hc₁ hU hiL hY hw' hw₀ hct hrun hA _ hL => ?_
   obtain ⟨c, r, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := casFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := casFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   have hc' : m'.current = t := hop.current.trans hc₁
   have hI₁ : W.Inv G₁ (rsum (W.st.cellsR m₁) rY) m₁ := hW.m.sub _ _ _ hU
@@ -2955,7 +2957,7 @@ theorem wp_addR (hW : W.Fits P UM US okM okS) {ord : AtomicOrder} {v : BitVec 64
   refine FLock.wp_wordRmw hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU hiL hY hv _ hh hac hw' hw₀ hct hrun hA _ _ hL => ?_
   obtain ⟨c, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   have hc' : m'.current = t := hop.current.trans hc₁
   have hI₁ : W.Inv G₁ (rsum (W.st.cellsR m₁) rY) m₁ := hW.m.sub _ _ _ hU
@@ -2997,7 +2999,7 @@ theorem wp_subR (hW : W.Fits P UM US okM okS) {r₀ : Res} {q : Frac} {H : FHeap
   refine FLock.wp_wordRmw hW.m hW.inRest hW.m.apart hi (hlv := hmg)
     fun k hk G₁ rY m₁ m' old hg₁ hc₁ hU hiL hY hv _ hh hac hw' hw₀ hct hrun hA _ _ hL => ?_
   obtain ⟨c, hr⟩ := hrun
-  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ hc₁ hct hr
+  obtain ⟨hrest, hfp⟩ := rmwFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   have hc' : m'.current = t := hop.current.trans hc₁
   have hgt : M.ph (G₁ t) ≠ .gone := by rw [hg₁]; exact hmg

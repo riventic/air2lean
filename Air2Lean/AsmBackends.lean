@@ -448,9 +448,10 @@ to 0.17.1 give the same result).
   `stage2_llvm` of every version, every spelling and operand kind gives the model's result and
   flags on every input. The self-hosted aarch64 backend is not probed: no row. -/
 def asmBackendTable : List AsmBackendRow := [
-  { arch := .aarch64, backend := "stage2_llvm", mode := .has, stems := asmIsaA64Mnemonics,
+  { arch := .aarch64, backend := "stage2_llvm", mode := .has,
+    stems := asmIsaA64Mnemonics,
     widths := [.w32, .w64], suffix := [false],
-    each := [.reg, .pin, .lit, .clob, .imm, .zero, .modifier] },
+    each := [.reg, .pin, .lit, .clob, .imm, .zero, .modifier, .sys] },
   { backend := "stage2_llvm", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_llvm", mode := .has,

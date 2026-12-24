@@ -26,13 +26,13 @@ instance pageEnv : Lists.Open.Ext where
 
 def allocator : Lists.Open.mem_Allocator := ⟨Ptr.null, ⟨some 1, 0⟩⟩
 
-theorem start_admissible : (PageLinux.mem0 .fresh).FSeq := by
-  apply Mem.init_fseq
-  decide +kernel
+theorem start_admissible (σ : Placement) (arbitrary : Array (BitVec 64)) :
+    (PageLinux.mem0 σ arbitrary).FSeq :=
+  (Mem.init_fseq σ PageLinux.globals0 (by decide +kernel)).withOracle arbitrary
 
 theorem push_succeeds :
     (match ((Sched.soloRun 100 (Lists.Open.push allocator none 7)).run
-        (PageLinux.mem0 .fresh)).run with
+        (PageLinux.mem0 .fresh #[])).run with
       | some (.ok (.ok _, _)) => true
       | _ => false) = true := by
   decide +kernel

@@ -145,9 +145,13 @@ def F128Rt.sqrt80 : F128Rt → Zig.F80 → Zig.F80
 `@divTrunc` and `@divFloor` are `Float.div` then `trunc`/`floor`: on `f16`..`f64` that is the
 model of every Zig version and target, on `f80` of x86_64 (aarch64: `opSpec80A64`). The
 targets differ only in `@mulAdd` (`FloatTarget.fmaRt`), which also depends on the `fma.zig` of
-the Zig version (`FmaRt`). -/
+the Zig version (`FmaRt`).
+
+The functions are memory functions, because a transcendental call (`sel` 18 to 25) reads a word of the
+oracle that picks its routine (`Zig.Float.libmCall`). An equation with `opSpec` says that both sides
+make the same calls, never that two calls agree. -/
 def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt) (sel : BitVec 8)
-    (a b c : Zig.Float fmt) : Zig.Result (Zig.Float fmt) :=
+    (a b c : Zig.Float fmt) : Zig.MemM (Zig.Float fmt) :=
   match sel.toNat with
   | 0 => pure (Zig.Float.add a b)
   | 1 => pure (Zig.Float.sub a b)
@@ -167,15 +171,15 @@ def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt
   | 15 => pure (Zig.Float.neg a)
   | 16 => Zig.Float.minChk a b
   | 17 => Zig.Float.maxChk a b
-  -- The profile's own transcendental functions (`L`, the translation's `libmImpl`; MTH-02).
-  | 18 => pure (Zig.Float.libm L .sin a)
-  | 19 => pure (Zig.Float.libm L .cos a)
-  | 20 => pure (Zig.Float.libm L .tan a)
-  | 21 => pure (Zig.Float.libm L .exp a)
-  | 22 => pure (Zig.Float.libm L .exp2 a)
-  | 23 => pure (Zig.Float.libm L .log a)
-  | 24 => pure (Zig.Float.libm L .log2 a)
-  | 25 => pure (Zig.Float.libm L .log10 a)
+  -- The profile's own transcendental calls (`L`, the translation's `libmImpl`; MTH-02).
+  | 18 => Zig.Float.libmCall L .sin a
+  | 19 => Zig.Float.libmCall L .cos a
+  | 20 => Zig.Float.libmCall L .tan a
+  | 21 => Zig.Float.libmCall L .exp a
+  | 22 => Zig.Float.libmCall L .exp2 a
+  | 23 => Zig.Float.libmCall L .log a
+  | 24 => Zig.Float.libmCall L .log2 a
+  | 25 => Zig.Float.libmCall L .log10 a
   | _ => pure a
 
 theorem opSpec_other {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt)
@@ -201,19 +205,19 @@ def f80Reads (sel : BitVec 8) (a b c : Zig.F80) : List Zig.F80 :=
   | 14 | 15 => []
   | n => if n < 26 then [a] else []
 
-/-- aarch64 `f80` (soft float, `docs/floats.md` §Targets): `opSpec` under
+/-- aarch64 `f80` (soft float, `docs/floats.md` §Targets): `opSpec` after
 `Zig.Float.softF80Chk` of the operands the selector reads, except that `/`, `@divTrunc` and
 `@divFloor` use `__divxf3` (`Zig.Float.divXf3`) and, before 0.16.0, `@sqrt` rounds through
 `f64` (`F128Rt.sqrt80`). -/
 def opSpec80A64 (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8) (a b c : Zig.F80) :
-    Zig.Result Zig.F80 :=
-  Zig.Float.softF80Chk (f80Reads sel a b c) <|
-    match sel.toNat with
-    | 3 => pure (Zig.Float.divXf3 a b)
-    | 5 => pure (Zig.Float.divTruncXf3 a b)
-    | 6 => pure (Zig.Float.divFloorXf3 a b)
-    | 9 => pure (rt.sqrt80 a)
-    | _ => opSpec .aarch64 L fr sel a b c
+    Zig.MemM Zig.F80 := do
+  Zig.Float.softF80Chk (f80Reads sel a b c) (pure ())
+  match sel.toNat with
+  | 3 => pure (Zig.Float.divXf3 a b)
+  | 5 => pure (Zig.Float.divTruncXf3 a b)
+  | 6 => pure (Zig.Float.divFloorXf3 a b)
+  | 9 => pure (rt.sqrt80 a)
+  | _ => opSpec .aarch64 L fr sel a b c
 
 theorem opSpec80A64_other (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) {sel : BitVec 8}
     (h : 26 ≤ sel.toNat) (a b c : Zig.F80) : opSpec80A64 L rt fr sel a b c = pure a := by
@@ -224,6 +228,18 @@ theorem opSpec80A64_other (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) {sel : B
   unfold opSpec80A64
   simp only [hr, Zig.Float.softF80Chk, List.any_nil, Bool.false_eq_true, ite_false]
   split <;> first | omega | exact opSpec_other _ _ _ h a b c
+
+/-- The check before an op is the check around it (`opSpec80A64` checks first, because a transcendental
+call is no `Zig.Result`; the translator wraps every other op). -/
+theorem softF80Chk_bind (xs : List Zig.F80) (r : Zig.Result Zig.F80) :
+    (do Zig.Float.softF80Chk xs (pure ()); r : Zig.MemM Zig.F80) = Zig.Float.softF80Chk xs r := by
+  unfold Zig.Float.softF80Chk
+  split <;> rfl
+
+theorem softF80Chk_bind_pure (xs : List Zig.F80) (x : Zig.F80) :
+    (do Zig.Float.softF80Chk xs (pure ()); pure x : Zig.MemM Zig.F80) =
+      Zig.Float.softF80Chk xs (pure x) :=
+  softF80Chk_bind xs (pure x)
 
 /-- `softF80Chk` excludes a pseudo-denormal, so the legacy floor/ceil wrappers agree with the
 current ones under it. -/
@@ -255,7 +271,7 @@ theorem softF80Chk_truncRt017 (a : Zig.F80) :
 /-- The `f128` op that `sel` picks for a target and profile: `opSpec`, except the division
 family and `@sqrt` (`sel` 3, 5, 6, 9), which use the profile's helpers. -/
 def opSpec128 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8)
-    (a b c : Zig.F128) : Zig.Result Zig.F128 :=
+    (a b c : Zig.F128) : Zig.MemM Zig.F128 :=
   match sel.toNat with
   | 3 => pure (rt.div a b)
   | 5 => pure (Zig.Float.trunc (rt.div a b))
@@ -308,18 +324,18 @@ def divExactSpec (a b : Zig.F64) : Zig.Result Zig.F64 :=
 
 /-- A selector of 26 or more returns `a` unchanged. -/
 def Others {fmt : Zig.FloatFmt}
-    (op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)) :
+    (op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.MemM (Zig.Float fmt)) :
     Prop :=
   ∀ sel : BitVec 8, 26 ≤ sel.toNat → ∀ a b c, op sel a b c = pure a
 
 /-- Each of the 26 selectors computes `spec`. -/
 def Sels {fmt : Zig.FloatFmt}
-    (spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)) :
+    (spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.MemM (Zig.Float fmt)) :
     Prop :=
   ∀ n, n < 26 → ∀ a b c, op (BitVec.ofNat 8 n) a b c = spec (BitVec.ofNat 8 n) a b c
 
 theorem eq_of_sels {fmt : Zig.FloatFmt}
-    {spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)}
+    {spec op : BitVec 8 → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.MemM (Zig.Float fmt)}
     (hspec : Others spec) (ho : Others op) (hs : Sels spec op) (sel : BitVec 8)
     (a b c : Zig.Float fmt) : op sel a b c = spec sel a b c := by
   by_cases h : 26 ≤ sel.toNat
@@ -330,7 +346,7 @@ theorem eq_of_sels {fmt : Zig.FloatFmt}
 /-- `op80`'s selectors on the translation's target: the x87 (`opSpec`, for a numerator that is
 not pseudo-denormal) on x86_64, soft float (`opSpec80A64`) on aarch64. -/
 def Sels80 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
-    (op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.Result Zig.F80) : Prop :=
+    (op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.MemM Zig.F80) : Prop :=
   (t = .x86_64 → ∀ n, n < 26 → ∀ a b c, a.isPseudoDenormalF80 = false →
     op80 (BitVec.ofNat 8 n) a b c = opSpec .x86_64 L fr (BitVec.ofNat 8 n) a b c) ∧
   (t ≠ .x86_64 → Sels (opSpec80A64 L rt fr) op80)
@@ -338,11 +354,11 @@ def Sels80 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
 /-- The code of the bench in one translation, on target `t` with libm `L` and the compiler-rt
 helpers `rt`, `fr` of its Zig version: the equations of its seven functions. -/
 structure Code (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
-    (op16 : BitVec 8 → Zig.F16 → Zig.F16 → Zig.F16 → Zig.Result Zig.F16)
-    (op32 : BitVec 8 → Zig.F32 → Zig.F32 → Zig.F32 → Zig.Result Zig.F32)
-    (op64 : BitVec 8 → Zig.F64 → Zig.F64 → Zig.F64 → Zig.Result Zig.F64)
-    (op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.Result Zig.F80)
-    (op128 : BitVec 8 → Zig.F128 → Zig.F128 → Zig.F128 → Zig.Result Zig.F128)
+    (op16 : BitVec 8 → Zig.F16 → Zig.F16 → Zig.F16 → Zig.MemM Zig.F16)
+    (op32 : BitVec 8 → Zig.F32 → Zig.F32 → Zig.F32 → Zig.MemM Zig.F32)
+    (op64 : BitVec 8 → Zig.F64 → Zig.F64 → Zig.F64 → Zig.MemM Zig.F64)
+    (op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.MemM Zig.F80)
+    (op128 : BitVec 8 → Zig.F128 → Zig.F128 → Zig.F128 → Zig.MemM Zig.F128)
     (cmp64 : Zig.F64 → Zig.F64 → Zig.Result (BitVec 8))
     (divExact64 : Zig.F64 → Zig.F64 → Zig.Result Zig.F64) : Prop where
   others16 : Others op16
@@ -361,11 +377,11 @@ structure Code (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt)
 namespace Code
 
 variable {t : FloatTarget} {L : Zig.LibmImpl} {rt : F128Rt} {fr : FmaRt}
-  {op16 : BitVec 8 → Zig.F16 → Zig.F16 → Zig.F16 → Zig.Result Zig.F16}
-  {op32 : BitVec 8 → Zig.F32 → Zig.F32 → Zig.F32 → Zig.Result Zig.F32}
-  {op64 : BitVec 8 → Zig.F64 → Zig.F64 → Zig.F64 → Zig.Result Zig.F64}
-  {op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.Result Zig.F80}
-  {op128 : BitVec 8 → Zig.F128 → Zig.F128 → Zig.F128 → Zig.Result Zig.F128}
+  {op16 : BitVec 8 → Zig.F16 → Zig.F16 → Zig.F16 → Zig.MemM Zig.F16}
+  {op32 : BitVec 8 → Zig.F32 → Zig.F32 → Zig.F32 → Zig.MemM Zig.F32}
+  {op64 : BitVec 8 → Zig.F64 → Zig.F64 → Zig.F64 → Zig.MemM Zig.F64}
+  {op80 : BitVec 8 → Zig.F80 → Zig.F80 → Zig.F80 → Zig.MemM Zig.F80}
+  {op128 : BitVec 8 → Zig.F128 → Zig.F128 → Zig.F128 → Zig.MemM Zig.F128}
   {cmp64 : Zig.F64 → Zig.F64 → Zig.Result (BitVec 8)}
   {divExact64 : Zig.F64 → Zig.F64 → Zig.Result Zig.F64}
   (hc : Code t L rt fr op16 op32 op64 op80 op128 cmp64 divExact64)
