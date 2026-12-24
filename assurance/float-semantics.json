@@ -8277,6 +8277,7 @@
     "LibmClient.Refute::LibmClient.exp2_f32_subnormal": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.exp2_f128_musl": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.exp_f80_musl": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.sqrDown_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.expGe_of_squares": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.expLe_of_squares": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Refute::LibmClient.x_subnormal": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
