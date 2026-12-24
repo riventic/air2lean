@@ -26,7 +26,7 @@ release modes. It passes no backend flag.
 | --- | --- | --- |
 | ReleaseSafe | **qualified**: analyzed-AIR model (PRF-02, SEM-01, TRU-02, TRU-03), plus native runs | **qualified**: tested-input agreement of its own translation (x86_64-linux) |
 | ReleaseFast | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same |
-| ReleaseSmall | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same, and no completed run |
+| ReleaseSmall | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same |
 | Debug | **qualified**: tested-input agreement | **qualified**: tested-input agreement (x86_64-linux) |
 
 **ReleaseSafe/llvm** is the reference build. Proofs concern its analyzed AIR. A golden
@@ -154,11 +154,10 @@ results agree on the tested inputs, and nothing about `DebugImpl`.
 
 ### LLVM runs
 
-Zig 0.16.0 (stock), 88862 cases per aarch64-macos and aarch64-linux run (each host's own
-translations, `scripts/check-tree.py create --host-goldens 0.16.0`), recorded on 2026-12-24 on the
-Apple host and in a native `linux/arm64` container. **The x86_64-linux LLVM records of every version
-are stale**: they are native runs with fewer inputs (87614 cases at 0.16.0, where the present corpus has
-90066), so `record --verify` fails on them. Inexact float `@divExact`, MM-3 out-of-bounds pointers and
+Zig 0.16.0 (stock), 88862 cases per aarch64-macos and aarch64-linux run and 90066 per x86_64-linux run,
+which also has `examples/asm` (each host's own translations, `scripts/check-tree.py create
+--host-goldens 0.16.0`). Every LLVM run of this section was recorded on 2026-12-24: on the Apple host, in
+a native `linux/arm64` container and on x86_64 Linux hardware. Inexact float `@divExact`, MM-3 out-of-bounds pointers and
 the `@fieldParentPtr` cases are pinned illegal (`illegal_exclusion`). CI uploads the summaries
 (`build-mode-summaries-*`) and verifies the 0.16.0 records on every run. Which `atomics.mpRelaxed`
 inputs count as `illegal_exclusion` varies from run to run (the harness prefers a schedule that matches the native result over a data race,
@@ -171,26 +170,25 @@ timing); `record --verify` does not compare that count.
 | aarch64-macos | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | aarch64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
 | aarch64-linux | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
-| x86_64-linux | ReleaseSafe, Debug | llvm | 0 (stale) | 0 |
-| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 0 (stale, before BM-3; CI shows the 155) | 4922 |
+| x86_64-linux | ReleaseSafe, Debug | llvm | 0 | 0 |
+| x86_64-linux | ReleaseFast, ReleaseSmall | llvm | 155 (`layout.setNum`, BM-1) | 4922 |
 | x86_64-linux | ReleaseSafe, Debug | stage2_x86_64 | 0 at 0.15.2, 0.16.0 and 0.17.1 (native, 74121–74221 cases each; `layout` rejected, `asm` not compiled) | 0 |
-| x86_64-linux | ReleaseFast | stage2_x86_64 | 0 (stale: 0.16.0, emulated, 34343 cases; `floatops` rejected then) | 4035 |
-| x86_64-linux | ReleaseSmall | stage2_x86_64 | no run | |
+| x86_64-linux | ReleaseFast, ReleaseSmall | stage2_x86_64 | 0 (native, 74221 cases; without `layout`, so nothing about BM-1) | 4058 |
 
 Each host tests its own translation, whose float rules are that target's (`docs/floats.md`
 §Targets). Only the aarch64-macos runs of Zig 0.15.2 count a `host_difference` (below).
 `examples/asm` is `host_excluded` on both aarch64 hosts.
 
-**Zig 0.15.2 and 0.14.1 runs.** ReleaseSafe and Debug on LLVM, x86_64-linux (neo, native),
+**Zig 0.15.2 and 0.14.1 runs.** ReleaseSafe and Debug on LLVM, x86_64-linux (native),
 aarch64-linux (native `linux/arm64` container) and aarch64-macos (Apple host), each with that
 version's stock compiler and that host's translations:
 
 | Version | Target | Cases per mode | Mismatches | `host_difference` |
 | --- | --- | --- | --- | --- |
-| 0.15.2 | x86_64-linux | 88766 (stale) | 0 | 0 |
+| 0.15.2 | x86_64-linux | 89966 | 0 | 0 |
 | 0.15.2 | aarch64-linux | 88762 | 0 | 0 |
 | 0.15.2 | aarch64-macos | 88762 | 0 | 583 |
-| 0.14.1 | x86_64-linux | 66529 (stale) | 0 | 0 |
+| 0.14.1 | x86_64-linux | 67729 | 0 | 0 |
 | 0.14.1 | aarch64-linux | 67729 | 0 | 0 |
 | 0.14.1 | aarch64-macos | 66529 (earlier corpus) | 4, **not recorded** | 583 |
 
@@ -206,10 +204,10 @@ alike), where 0.14.1's compiler_rt scales the unshifted bits and libSystem is ri
 run writes no record, so **0.14.1 aarch64-macos is not qualified** in Debug or ReleaseSafe.
 
 **Zig 0.17.1 runs.** `assurance/build-mode-runs/0.17.1--<target>--<mode>--llvm.json` holds the
-ReleaseSafe and Debug runs of x86_64-linux (arc, native; 87614 cases, stale), aarch64-linux (native
-`linux/arm64` container; ReleaseSafe 88862, Debug 86410 and stale) and aarch64-macos (Apple host;
-88862), each against that host's 0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`):
-0 mismatches, 0 `ub_excluded` in every committed record.
+ReleaseSafe and Debug runs of x86_64-linux (native; 90066 cases), aarch64-linux (native
+`linux/arm64` container; 88862) and aarch64-macos (Apple host; 88862), each against that host's
+0.17.1 translations (`check-tree.py create --host-goldens 0.17.1`; `floatops` in aarch64-linux Debug
+against its own): 0 mismatches, 0 `ub_excluded`.
 `examples/threadsync` is `version_excluded` (its `zig-versions` does not list 0.17.1).
 
 **`f16` `@mulAdd` in the 0.17.1 aarch64-linux Debug build.** Four inputs of `floatops.op16`
@@ -232,9 +230,8 @@ There is no ReleaseFast or ReleaseSmall record for 0.17.1. Its earlier runs show
 `layout.setNum` cases on all three hosts (the model writes `Num`'s hidden tag byte at offset 4, which
 the unchecked build's 4-byte `Num` does not have;
 [reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)). At 0.16.0 the
-same finding is 155 cases. The older 0.16.0 records hid it because the oracle rendered the tag byte
-(one defined bit) as a wildcard (BM-3, fixed); the committed x86_64-linux ones are still of that kind
-and do not reproduce. The other 0.17.1 mismatch, `floatops.op80`
+same finding is 155 cases. Earlier 0.16.0 records hid it because the oracle rendered the tag byte
+(one defined bit) as a wildcard (BM-3, fixed). The other 0.17.1 mismatch, `floatops.op80`
 `@trunc` of the zero-extension f80 pseudo-denormal `0x00008000000000000000` (2 cases, ReleaseSmall
 on x86_64-linux), is fixed (BM-2): its result depends on the mode and target, so the model gives
 `.unspecified` there (docs/floats.md group I).
@@ -371,9 +368,9 @@ rejected example is left out with its diagnostics in the run record's `excluded_
 `examples/asm`, which the backend cannot compile at `-mcpu=baseline` (it cannot encode the
 `lzcnt` and `popcnt` inline asm). So the runs compare the stage2 binary with its own model.
 
-The Debug and ReleaseSafe records
-(`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
-`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`), one per Zig version.
+The records (`assurance/build-mode-runs/<version>--x86_64-linux--<mode>--stage2_x86_64.json`) come from
+`scripts/build-mode-native.sh` on x86_64 Linux hardware (`emulated: false`): Debug and ReleaseSafe at
+each version, ReleaseFast and ReleaseSmall at 0.16.0.
 
 **Zig 0.14.1 stage2_x86_64 is not qualified.** The backend miscompiles two constructs at 0.14.1
 (not at 0.15.2), which the translator rejects on that profile (`Dialect.masksPackedStruct`,
@@ -385,7 +382,7 @@ The Debug and ReleaseSafe records
 - `*|` on an integer with padding bits (`mulSat(0xffffff, 2)` on `u24`: model `0xffffff`, binary
   `0x1fffffe`).
 
-The native 0.14.1 Debug and ReleaseSafe runs of the examples (neo, 53088 cases per mode,
+The native 0.14.1 Debug and ReleaseSafe runs of the examples (53088 cases per mode,
 `layout` rejected, `asm` not selected for the version) have no mismatch, but **the examples use
 neither construct, so those runs do not cover them and are no qualification**. Their records are
 not committed here or listed as evidence, and 0.14.1 `stage2_x86_64` AIR still needs

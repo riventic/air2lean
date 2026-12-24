@@ -171,14 +171,15 @@ class CommittedRecord(unittest.TestCase):
 
     def test_stage2_records_test_their_own_translation(self):
         # T06: each run excludes exactly the examples the stage2_x86_64 rules reject (and asm,
-        # which the backend cannot compile); ReleaseSmall has no run. The Debug and ReleaseSafe runs,
-        # which qualify their records, are native. All include floatops (its stage2 `@mod` lowering).
-        for mode in ('Debug', 'ReleaseSafe', 'ReleaseFast'):
+        # which the backend cannot compile). All are native and include floatops (its stage2 `@mod`
+        # lowering).
+        for mode in bm.MODES:
             stage2 = record(REGISTRY, mode, 'stage2_x86_64')
             self.assertEqual(stage2['targets'], ['x86_64-linux'])
+            self.assertTrue(stage2['evidence'])
             for evidence in stage2['evidence']:
                 run = json.loads((ROOT / evidence['path']).read_text())
-                self.assertEqual(run['emulated'], mode == 'ReleaseFast')
+                self.assertFalse(run['emulated'])
                 reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
                 self.assertEqual(reasons, {'asm': 'compile error', 'layout': 'rejected by the translator'})
                 self.assertIn('floatops', run['examples'])
@@ -214,7 +215,7 @@ class NegativeControls(Fixture):
 
     def test_qualifying_without_evidence_or_claim(self):
         small = record(self.data, 'ReleaseSmall', 'stage2_x86_64')
-        small['status'] = 'qualified'
+        small.update(status='qualified', evidence=[], targets=[])
         self.assertRejects('ReleaseSmall/stage2_x86_64: a qualified record must state its claim')
         self.assertRejects('ReleaseSmall/stage2_x86_64: a qualified record must cite profile evidence')
 

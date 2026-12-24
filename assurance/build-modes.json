@@ -131,7 +131,7 @@
       "backend": "llvm",
       "status": "unqualified",
       "claim": "none",
-      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseFast build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseFast build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and in the current runs (aarch64-macos, aarch64-linux) the only mismatches are the 155 layout.setNum cases of BM-1; the committed x86_64-linux record is older and compared fewer bits (BM-3), so it shows none. No ReleaseFast AIR is translated without --allow-unqualified-build-mode.",
+      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseFast build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseFast build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and on every target the only mismatches are the 155 layout.setNum cases of BM-1. No ReleaseFast AIR is translated without --allow-unqualified-build-mode.",
       "premise": "None. The transfer premise (ReleaseFast only removes safety checks, so it diverges from the ReleaseSafe model only on executions with illegal behaviour) is false: the layout of a bare union (BM-1) and of every type or function chosen by a comptime branch on the mode, such as std.debug.SafetyLock in the hash maps and the 0.17 std.ArrayList (BM-4), differs on legal executions.",
       "premises": [],
       "findings": [
@@ -176,7 +176,7 @@
       "backend": "llvm",
       "status": "unqualified",
       "claim": "none",
-      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseSmall build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseSmall build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and in the current runs (aarch64-macos, aarch64-linux) the only mismatches are the 155 layout.setNum cases of BM-1; the committed x86_64-linux record is older and compared fewer bits (BM-3), so it shows none. No ReleaseSmall AIR is translated without --allow-unqualified-build-mode.",
+      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseSmall build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseSmall build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and on every target the only mismatches are the 155 layout.setNum cases of BM-1. No ReleaseSmall AIR is translated without --allow-unqualified-build-mode.",
       "premise": "None. The transfer premise (ReleaseSmall only removes safety checks, so it diverges from the ReleaseSafe model only on executions with illegal behaviour) is false: the layout of a bare union (BM-1) and of every type or function chosen by a comptime branch on the mode, such as std.debug.SafetyLock in the hash maps and the 0.17 std.ArrayList (BM-4), differs on legal executions.",
       "premises": [],
       "findings": [
@@ -213,8 +213,8 @@
       "backend": "llvm",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "Debug keeps every safety check. Its native behaviour on the differential inputs (values, returned errors and safety panics) equals the ReleaseSafe model, except the libm transcendentals on aarch64-macos at Zig 0.15.2: the binary links libSystem, the model states no value for them (MTH-02), and 583 inputs differ from the test's compiler_rt oracle by at most 2 ulp or in a NaN payload or zero sign (counted as host_difference, not as a match). Zig 0.14.1 has no aarch64-macos record: 4 inputs mismatch there (docs/build-modes.md). OPEN: at Zig 0.17.1 on aarch64-linux the agreement does not hold for f16 @mulAdd: Debug rounds through f32, the model (like ReleaseSafe) through f64, and 4 later floatops.op16 inputs mismatch; the committed record of that run predates them (docs/build-modes.md). No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
-      "premise": "The Debug build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and LLVM lowering (TRU-03) are faithful. Evidence is the 0-mismatch differential runs only.",
+      "scope": "Debug keeps every safety check. Its native behaviour on the differential inputs (values, returned errors and safety panics) equals the ReleaseSafe model, except the libm transcendentals on aarch64-macos at Zig 0.15.2: the binary links libSystem, the model states no value for them (MTH-02), and 583 inputs differ from the test's compiler_rt oracle by at most 2 ulp or in a NaN payload or zero sign (counted as host_difference, not as a match). Zig 0.14.1 has no aarch64-macos record: 4 inputs mismatch there (docs/build-modes.md). The model of a run is the ReleaseSafe translation, except for the examples in mode_translations, whose Debug AIR is exported and translated under the Debug profile (own_translations in the run): floatops at Zig 0.17.1 on aarch64-linux, where an f16 @mulAdd rounds through f32 in one Debug function and through f64 in another. The Debug model has no value where the two differ, so the 4 such inputs are unspecified_exclusion, not matches. The Debug std.Thread.Mutex of 0.14.1 and 0.15.2 has another implementation (DebugImpl) than the modelled one: for threadsync the runs show only that the results agree. No Debug translation is committed, and no claim goes beyond the tested inputs.",
+      "premise": "The Debug build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model, or like the Debug one for an example in mode_translations (PRF-02, SEM-01), provided export and translation (TRU-02) and LLVM lowering (TRU-03) are faithful. Evidence is the 0-mismatch differential runs only.",
       "premises": [
         "PRF-02",
         "SEM-01",
@@ -282,7 +282,7 @@
       "backend": "stage2_x86_64",
       "status": "qualified",
       "claim": "tested-input-agreement",
-      "scope": "Debug keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own translation: scripts/run-translations.py exports every example with the patched compiler for the stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. No Debug AIR is exported or translated, and no claim goes beyond the tested inputs.",
+      "scope": "Debug keeps every safety check. Native runs on x86_64-linux hardware (emulated: false) of the differential examples with -fno-llvm -mcpu=baseline, one record per Zig version. Each run tests the backend's own ReleaseSafe translation: scripts/run-translations.py exports every example with the patched compiler for the ReleaseSafe stage2_x86_64 profile, and the run builds that translation (it differs from the LLVM one where the backend lowers differently, e.g. strided vector lanes and float @mod, Dialect.floatModLowering?). layout is rejected on that profile (CheckCtx.checkStage2Backend: a signed packed-union field narrower than a register, docs/upstream/x86_64-stage2-packed-union-signed-field.md) and examples/asm does not compile, so they are excluded_examples with their reasons. 74121 (0.15.2) or 74221 cases per version, no mismatch. No rule of the translator for this backend depends on the mode (tests/roadmap/build-modes/mode_translations.py). The Debug std.Thread.Mutex of 0.15.2 has another implementation (DebugImpl) than the modelled one: for threadsync the run shows only that the results agree. No claim goes beyond the tested inputs.",
       "premise": "The Debug -fno-llvm build of the same source behaves, on the tested inputs, like the ReleaseSafe analyzed-AIR model (PRF-02, SEM-01), provided export and translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful, and the program is outside the stage2_x86_64 rejections. Evidence is the 0-mismatch differential run only.",
       "premises": [
         "PRF-02",
@@ -352,7 +352,7 @@
       "backend": "stage2_x86_64",
       "status": "unqualified",
       "claim": "none",
-      "scope": "No claim: ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The run compares the ReleaseFast -fno-llvm -mcpu=baseline build with the backend's own ReleaseSafe translation (scripts/stage2-translations.py) on the committed inputs as an observation, in the linux/amd64 local-CI container (Rosetta; emulated: true). layout, the example with a bare union, is rejected on this profile (CheckCtx.checkStage2Backend) and examples/asm does not compile, so both are excluded_examples: the absence of mismatches says nothing about BM-1.",
+      "scope": "No claim: ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The run compares the ReleaseFast -fno-llvm -mcpu=baseline build with the backend's own ReleaseSafe translation (scripts/run-translations.py) on the committed inputs as an observation, on x86_64-linux hardware (emulated: false): no mismatch in 74221 cases, 4058 of them ub_excluded. layout, the example with a bare union, is rejected on this profile (CheckCtx.checkStage2Backend) and examples/asm does not compile, so both are excluded_examples: the absence of mismatches says nothing about BM-1.",
       "premise": "None: BM-1 and BM-4 refute the transfer premise on every backend (see ReleaseFast/llvm).",
       "premises": [],
       "missing": "The mechanism that ReleaseFast/llvm names, which detects a program whose layout or code depends on the build mode.",
@@ -366,7 +366,7 @@
         "x86_64-linux"
       ],
       "commands": [
-        "bash scripts/build-mode-docker.sh 0.16.0 ReleaseFast stage2_x86_64 /abs/out-dir"
+        "python3 scripts/build-guard.py --timeout 10800 -- bash scripts/build-mode-native.sh 0.16.0 stage2_x86_64 /abs/out-dir ReleaseFast"
       ],
       "findings": [
         "BM-1",
@@ -378,17 +378,25 @@
       "backend": "stage2_x86_64",
       "status": "unqualified",
       "claim": "none",
-      "scope": "No claim. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md).",
+      "scope": "No claim: ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The run compares the ReleaseSmall -fno-llvm -mcpu=baseline build with the backend's own ReleaseSafe translation (scripts/run-translations.py) on the committed inputs as an observation, on x86_64-linux hardware (emulated: false): no mismatch in 74221 cases, 4058 of them ub_excluded. layout, the example with a bare union, is rejected on this profile (CheckCtx.checkStage2Backend) and examples/asm does not compile, so both are excluded_examples: the absence of mismatches says nothing about BM-1.",
       "premise": "None: BM-1 and BM-4 refute the transfer premise on every backend (see ReleaseSmall/llvm).",
       "premises": [],
-      "evidence": [],
+      "evidence": [
+        {
+          "kind": "run",
+          "path": "assurance/build-mode-runs/0.16.0--x86_64-linux--ReleaseSmall--stage2_x86_64.json"
+        }
+      ],
+      "targets": [
+        "x86_64-linux"
+      ],
       "findings": [
         "BM-1",
         "BM-4"
       ],
-      "missing": "No completed run: the ReleaseSmall -fno-llvm harness binaries die with SIGBUS at start under the emulated (Rosetta) x86_64 container, which cannot be told from a backend defect. A native x86_64-linux host is needed.",
+      "missing": "The mechanism that ReleaseSmall/llvm names, which detects a program whose layout or code depends on the build mode.",
       "commands": [
-        "bash scripts/build-mode-docker.sh 0.16.0 ReleaseSmall stage2_x86_64 /abs/out-dir"
+        "python3 scripts/build-guard.py --timeout 10800 -- bash scripts/build-mode-native.sh 0.16.0 stage2_x86_64 /abs/out-dir ReleaseSmall"
       ]
     }
   ],
