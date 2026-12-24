@@ -4222,6 +4222,90 @@
       },
       "block_sha256": "518362d9513db933d6168370108bb1f17e295efb9711db07850920b80100d893"
     },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-divtf3-016-rounds-after-shift": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-divtf3-016-shift-unwrapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fma-017-addend-bound": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fma-017-far-addend": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fma-denorm-condition": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fmaf-017-as-legacy": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fmaf-rounds-once": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-fmodx-no-early-return": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-legacy-round-pseudo-denormal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-mulf3-correctly-rounded": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-sqrtq-via-f64-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
+    "tests/roadmap/compiler-rt-floats/mutations.py#rt-truncxfhf2-correctly-rounded": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/compiler-rt-floats/check.sh"
+      },
+      "block_sha256": "929ee764f3f620a2d08d28280c41a71f20375a9d8f1565d2ed7b1434d91ebd7b"
+    },
     "tests/roadmap/cond-broadcast/mutations.py#broadcast-dropped": {
       "killed_by": {
         "kind": "check",

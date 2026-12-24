@@ -2689,7 +2689,14 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   -- slice read in a function that uses memory.
   | .sliceElemVal .. => pure line
   -- An address only: the access through the field pointer is checked at its `load`/`store`.
-  | .sliceFieldPtr .. => pure line
+  | .sliceFieldPtr len p =>
+    unless cx.pointee? p matches some (.ptr "slice" ..) do
+      cx.fail line "`ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` operand is not a pointer to a slice"
+    let field := (ptrChild cx.types ty).bind (cx.types[·]?)
+    unless (if len then field == some (.int false (8 * ptrBytesOf cx.layouts))
+        else field matches some (.ptr "many" ..)) do
+      cx.fail line "`ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` result is not a pointer to the slice's field"
+    pure line
   | .memset p _ =>
     cx.itemAccess line p
     unless cx.hasLength p do
@@ -4642,12 +4649,12 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
     unless t < f.types.size do throw s!"{f.name}: signature has unknown type id {t}"
   let insts := index.insts
   let mut ids : Std.HashSet InstId := {}
-  -- Debug instructions bind no value: the emitter has no name for a reference to one.
-  let mut debugIds : Std.HashSet InstId := {}
+  -- An instruction without a result (`Op.hasResult`) has no name in the generated code.
+  let mut noResultIds : Std.HashSet InstId := {}
   for i in insts do
     if ids.contains i.id then throw s!"{f.name}: duplicate instruction id {i.id}"
     ids := ids.insert i.id
-    if i.op.effects.cls == .debug then debugIds := debugIds.insert i.id
+    unless i.op.hasResult do noResultIds := noResultIds.insert i.id
     unless i.ty < f.types.size do throw s!"{f.name}: inst {i.id}: unknown type id {i.ty}"
   let value (root : Val) (checkForm : Bool := true) : Except String Unit := do
     if let some t := root.constTy? then
@@ -4663,8 +4670,8 @@ private def checkFunctionStructure (f : Func) (index : OperandTypes) : Except St
       match v with
       | .inst id =>
         unless ids.contains id do throw s!"{f.name}: unknown instruction ref {id}"
-        if debugIds.contains id then
-          throw s!"{f.name}: instruction ref {id} names a debug instruction, which has no value"
+        if noResultIds.contains id then
+          throw s!"{f.name}: instruction ref {id} names an instruction that has no result"
       | .ptrConst _ g _ =>
         unless g < f.globals.size do throw s!"{f.name}: pointer has unknown global id {g}"
       | .agg _ vs => todo := (vs.toList.map fun v => (v, depth + 1)) ++ todo

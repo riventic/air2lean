@@ -606,6 +606,11 @@ MUTANTS = {
         '                old = cell[0]\n                value = self.expr(s[3], env)\n',
         '                value = self.expr(s[3], env)\n                old = cell[0]\n',
         FUZZ, 'zig_gen', ('ZigGenerator.test_evaluator_semantics',)),
+    # Q01: from 0.17 a padded packed-union member read as the other sign may be poison.
+    'fuzz-eval-union-padding-ignored': (
+        'tests/roadmap/fuzz/zig_gen.py', '        self.extended_padding = zig not in EXACT_PADDING\n',
+        '        self.extended_padding = False\n',
+        FUZZ, 'zig_gen', ('MemProfile.test_extern_and_packed_unions_alias_their_bits',)),
     # P07: a callee's change must invalidate its callers (the call-graph fold).
     'fingerprint-callers-not-invalidated': (
         'scripts/semantic-fingerprints.py', '            callees=[[c, result[c]["fingerprint"]] for c in outside]))\n',

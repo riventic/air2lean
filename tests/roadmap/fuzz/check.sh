@@ -174,8 +174,12 @@ case "${1:-}" in
     python3 "$here/air_fuzz.py" replay "$2"
     extra=()
     if [ -n "${4:-}" ]; then extra=(--save "$4" --report "$4/report.json"); mkdir -p "$4"; fi
-    # ZIG_VERSION: that version's seeds and committed AIR only (default: the mixed corpus).
-    if [ -n "${5:-}" ]; then extra+=(--zig-version "$5"); fi
+    # ZIG_VERSION: that version's seeds and committed AIR only (default: the mixed corpus), after
+    # the type sweep over its tags.
+    if [ -n "${5:-}" ]; then
+      python3 "$here/air_fuzz.py" sweep "$2" --zig-version "$5" ${4:+--save "$4"}
+      extra+=(--zig-version "$5")
+    fi
     python3 "$here/air_fuzz.py" run "$2" --seeds "${3:-200}" ${extra[@]+"${extra[@]}"}
     ;;
   --reproduces)
