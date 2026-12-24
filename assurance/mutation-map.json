@@ -3149,6 +3149,22 @@
         {
           "path": "tests/roadmap/build-modes/test_build_modes.py",
           "anchor": "def test_fast_math_in_tested_sources"
+        },
+        {
+          "path": "tests/roadmap/architecture-audit/f03-envelope/Counterexamples.lean",
+          "anchor": "theorem fmaShape_strict_not_provable"
+        },
+        {
+          "path": "tests/roadmap/sep-auto/SepAuto/FastFloat.lean",
+          "anchor": "fun r => ⟪r = e.eval⟫"
+        },
+        {
+          "path": "tests/roadmap/sep-auto/SepAuto/FastFloat.lean",
+          "anchor": "(fun r => ⟪r.1 = r.2⟫) := by fsym"
+        },
+        {
+          "path": "tests/roadmap/sep-auto/SepAuto/FastFloat.lean",
+          "anchor": "(.leaf _x) (.leaf _y)"
         }
       ],
       "mutants": [
@@ -3163,7 +3179,7 @@
           "category": "other"
         }
       ],
-      "note": "The semantics of the `*_optimized` operations is not implemented (docs/research/F03.md), so it has no mutants. What exists is the fail-closed side: the normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode. The two mutants remove the last two checks. Mutants of the semantics (a per-operation relation, a NaN operand that is not `.illegal`, a dropped `observe`) are due with the implementation; tests/roadmap/fast-math/check.py (the native strict/fast records) runs in no CI job and has no mutants."
+      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; the two mutants remove the last two checks. The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step; tests/roadmap/fast-math/check.py (the native strict/fast records) runs in no CI job and has no mutants."
     },
     "F04": {
       "categories": [],

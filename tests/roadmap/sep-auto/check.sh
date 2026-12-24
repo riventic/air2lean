@@ -53,6 +53,9 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and flagged float operations (FastFloat: a dot product under every permitted transformation, its
+# error bound, a comparison the envelopes decide; the strict value of a flagged result, equal uses and
+# an operand that may be NaN rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is
