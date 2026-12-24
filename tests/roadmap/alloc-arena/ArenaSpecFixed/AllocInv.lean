@@ -134,19 +134,21 @@ def Inv31 (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
 def Mid (φ : Frac) (s : heap_ArenaAllocator_allocLocals) : FAssn :=
   FAssn.ex fun f : Option Ptr => ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63⟫ ⋆ At CI γ e ctx φ s.local33 f
 
-/-- What a part of the body leaves: `alloc`'s result, or the state for the next part. -/
-def Part (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
+/-- What a part of the body leaves: `alloc`'s result, or the state for the next part, which starts at the exit `nx`
+(`none` at the end of the body). -/
+def Part (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) :
+    heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.ret v, _) => (inv CI γ e ctx).allocPost len k φ v ⋆ plain
-  | (.br35, s) | (.br151, s) | (.br350, s) => Mid CI γ e ctx φ s
-  | _ => ⟪False⟫
+  | (x, s) => ⟪nx = some x⟫ ⋆ Mid CI γ e ctx φ s
 
 /-- `Part`, where a returned block is told by the node that `alloc` has just pushed. -/
-def PartP (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
+def PartP (nx : Option heap_ArenaAllocator_allocExit) (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.ret (some p), _) => Pushed CI γ e ctx len k φ p
-  | r => Part CI γ e ctx len k φ r
+  | r => Part CI γ e ctx nx len k φ r
 
-theorem partP_part {len k : Nat} {φ : Frac} (r : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals) :
-    EUpd (PartP CI γ e ctx len k φ r) (Part CI γ e ctx len k φ r) := by
+theorem partP_part {nx : Option heap_ArenaAllocator_allocExit} {len k : Nat} {φ : Frac}
+    (r : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals) :
+    EUpd (PartP CI γ e ctx nx len k φ r) (Part CI γ e ctx nx len k φ r) := by
   obtain ⟨x, s⟩ := r
   cases x <;> try exact EUpd.of_imp fun _ h => h
   rename_i v

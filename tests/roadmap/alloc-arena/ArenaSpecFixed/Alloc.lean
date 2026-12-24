@@ -1,4 +1,5 @@
 import ArenaSpecFixed.AllocFree
+import ArenaSpecFixed.AllocHead
 
 /-!
 # `ArenaSpecFixed`: `alloc`'s walk
@@ -31,7 +32,7 @@ def Place (k a : Nat) (nd : ChildNode) : Prop := a < 2 ^ k ∧ (nd.A + nd.N.off.
 def Stolen (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.br351 v, s) => ⟪s.cur_new_node = none ∧ s.local34.toNat + 24 ≤ 2 ^ 63⟫ ⋆ (FAssn.ex fun cf : Nat =>
       mem CI ctx s.local33 none ⋆ (node.ChainC CI (some v) cf ⋆ Rest CI γ e φ s.local33))
-  | r => Part CI γ e ctx len k φ r
+  | r => Part CI γ e ctx (some .br350) len k φ r
 
 /-- What the search leaves: the chosen node. -/
 def Searched (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
@@ -48,12 +49,7 @@ def Placed (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_Are
 def Roomy (len k : Nat) (φ : Frac) : heap_ArenaAllocator_allocExit × heap_ArenaAllocator_allocLocals → FAssn
   | (.br513, s) => Chosen CI γ e ctx (fun nd => Place k s.local464.toNat nd ∧
       24 + s.local464.toNat + len ≤ nd.sz) φ s
-  | r => Part CI γ e ctx len k φ r
-
-/-- An exit that the next part passes on. -/
-theorem pass {σ ε : Type} {x : ε} {s : σ} {Q S : ε × σ → FAssn} (hq : ∀ r, Q (x, s) r → S (x, s) r) :
-    CTriple (Q (x, s)) ((pure x : CM Tgt σ ε).run s) S :=
-  CTriple.pre (CTriple.ret (x, s)) hq
+  | r => Part CI γ e ctx (some .br350) len k φ r
 
 /-- The list of whole nodes as a segment, for the search. -/
 theorem chainC_seg {x : Option Ptr} {c : Nat} {r : Res} (h : node.ChainC CI x c r) :
@@ -70,20 +66,29 @@ include h hl hk hc hfit in
 set_option maxHeartbeats 4000000 in
 theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
     CTriple (Tgt := Tgt) (Inv31 CI γ e ctx φ s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
-      (Part CI γ e ctx len.toNat k φ) := by
+      (Part CI γ e ctx none len.toNat k φ) := by
   have hd := child_decode CI
   have h2 : 2 ^ k ≤ 2 ^ 63 := Nat.pow_le_pow_right (by decide) (by omega)
   rw [heap_ArenaAllocator_alloc.loop31.eq_def]
   refine cut (fun r => ⟪r.2 = s⟫ ⋆ Inv31 CI γ e ctx φ s) (by fsym) fun r => CTriple.lift fun hr => ?_
   rw [hr]
-  refine cut (Part CI γ e ctx len.toNat k φ) ?_ fun ⟨x, s⟩ => by cases x <;> exact pass fun _ h => h
-  refine cut (Part CI γ e ctx len.toNat k φ) ?first fun ⟨x, s⟩ => ?_
-  case first => sorry
-  cases x <;> try exact pass fun _ h => h
-  refine cut (Part CI γ e ctx len.toNat k φ) ?grow fun ⟨x, s⟩ => ?_
-  case grow => sorry
-  cases x <;> try exact pass fun _ h => h
-  refine cut (Part CI γ e ctx len.toNat k φ) ?free fun ⟨x, s⟩ => ?_
+  refine cut (Part CI γ e ctx none len.toNat k φ) ?_ fun ⟨x, s⟩ => by
+    cases x <;> first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
+  refine cut (Part CI γ e ctx (some .br35) len.toNat k φ) ?first fun ⟨x, s⟩ => ?_
+  case first =>
+    refine CTriple.eupd_post (CTriple.pre (P := MidF CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
+    cases s
+    fsym [alignedIndex_spec]
+  cases x <;> try first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
+  refine CTriple.lift fun _ => ?_
+  refine cut (Part CI γ e ctx (some .br151) len.toNat k φ) ?grow fun ⟨x, s⟩ => ?_
+  case grow =>
+    refine CTriple.eupd_post (CTriple.pre (P := MidO CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
+    cases s
+    fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.resize_head (Y := node) h hfit]
+  cases x <;> try first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
+  refine CTriple.lift fun _ => ?_
+  refine cut (Part CI γ e ctx (some .br350) len.toNat k φ) ?free fun ⟨x, s⟩ => ?_
   case free =>
     refine cut (Stolen CI γ e ctx len.toNat k φ) ?steal fun ⟨x, s⟩ => ?_
     case steal => fsym
@@ -126,7 +131,8 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
     · fsym [push_last CI ctx, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_ends CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
     · fsym [push_mid CI ctx, wholeAt_storeNext CI, tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
-  cases x <;> try exact pass fun _ h => h
+  cases x <;> try first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
+  refine CTriple.lift fun _ => ?_
   refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
   cases s
   fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_upTo h hfit, tryPush_ct CI γ e ctx,

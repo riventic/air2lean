@@ -118,4 +118,21 @@ theorem Live.apts {p : Ptr} {v : BitVec 64} {b : BlockId} (hpb : p.block = some 
 
 attribute [fsym_provider] Live.wpts Live.wptsE Live.apts Live.aptsE
 
+/-! ## Read-modify-write values -/
+
+@[simp, fsym_arith] theorem RmwOp.apply_add {n : Nat} {s : Bool} (a b : BitVec n) : RmwOp.add.apply s a b = a + b := rfl
+@[simp, fsym_arith] theorem RmwOp.apply_sub {n : Nat} {s : Bool} (a b : BitVec n) : RmwOp.sub.apply s a b = a - b := rfl
+
+/-- **A strong `cmpxchg` whose expected value the solver proves equal to the word's** (`FTTriple.cmpxchgHit` asks for
+the same term): a word that an RMW has changed, compared with the sum that the code computes for itself. -/
+@[fsym] theorem FTTriple.cmpxchgHit_of {p : Ptr} {v exp new : BitVec 64} {succ fail : AtomicOrder} (h : v.toNat = exp.toNat) :
+    FTTriple (apts p v) (cmpxchgAt 0 succ fail 8 p exp new) (fun r => ⟪r = none⟫ ⋆ apts p new) := by
+  obtain rfl := BitVec.eq_of_toNat_eq h
+  exact FTTriple.cmpxchgHit p v new succ fail
+
+@[fsym] theorem FTTriple.cmpxchgHitW_of {p : Ptr} {v exp new : BitVec 64} {succ fail : AtomicOrder} (h : v.toNat = exp.toNat) :
+    FTTriple (wpts p v) (cmpxchgAt 0 succ fail 8 p exp new) (fun r => ⟪r = none⟫ ⋆ apts p new) := by
+  obtain rfl := BitVec.eq_of_toNat_eq h
+  exact FTTriple.cmpxchgHitW p v new succ fail
+
 end Zig

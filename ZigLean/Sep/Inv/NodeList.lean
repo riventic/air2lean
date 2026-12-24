@@ -92,6 +92,8 @@ def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
 @[simp, fsym_arith] theorem lastN_snoc (ns : List ChildNode) (nd : ChildNode) : lastN (ns ++ [nd]) = some nd.N := by
   simp [lastN]
 
+@[simp, fsym_arith] theorem lastN_one (nd : ChildNode) : lastN [nd] = some nd.N := rfl
+
 /-- The last node of a list told as the nodes before and after one of its nodes: a change of that node that keeps
 its pointer keeps the last node. -/
 @[simp, fsym_arith] theorem lastN_mid (xs ys : List ChildNode) (nd : ChildNode) :
@@ -133,6 +135,42 @@ theorem wholeAt_N {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : Auto.AtomFacts
   subst hN
   obtain ⟨_, _, h⟩ := h
   exact (Live.of_ownsList (hY.words hb) hl).of_within (fun _ h => ⟨_, sep_assoc h⟩) m r rF hh (sep_lift.mp h).2
+
+/-- A whole node owns its header's bytes. -/
+private theorem wholeAt_owns [hY : Y.Lawful] {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} {b : BlockId}
+    (hb : N.block = some b) : OwnsList (locRange b N.off.toNat Y.link.toNat) (Y.WholeAt CI N nd nxt) := fun r h => by
+  have hN := wholeAt_N r h
+  subst hN
+  obtain ⟨_, _, h⟩ := h
+  obtain ⟨r₁, r₂, hd, rfl, h1, -⟩ := sep_assoc (sep_lift.mp h).2
+  obtain ⟨hn, ho⟩ := hY.words hb r₁ h1
+  refine ⟨hn, fun l hl => ?_⟩
+  rcases hd l with e | e
+  · exact (ho l hl e).elim
+  · simpa [e] using ho l hl
+
+/-- Two owners of bytes from one pointer are not separate. -/
+private theorem apart_of_owns {X Z : FAssn} {N M : Ptr} {n m : Nat} (hn : 0 < n) (hm : 0 < m)
+    (hX : ∀ {b}, N.block = some b → OwnsList (locRange b N.off.toNat n) X)
+    (hZ : ∀ {b}, M.block = some b → OwnsList (locRange b M.off.toNat m) Z) (hN : ∀ r, X r → ∃ b, N.block = some b) :
+    Auto.AtomFacts (X ⋆ Z) (¬ (N.block = M.block ∧ N.off = M.off)) := fun r h ⟨e1, e2⟩ => by
+  obtain ⟨b, hb⟩ := h.elim fun r₁ ⟨_, _, _, h1, _⟩ => hN r₁ h1
+  have := ((hX hb).sep (hZ (e1 ▸ hb)) r h).1
+  rw [List.nodup_append] at this
+  exact this.2.2 (b, N.off.toNat) (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) (b, N.off.toNat)
+    (mem_locRange.mpr ⟨rfl, by omega, by omega⟩) rfl
+
+/-- **Two whole nodes are at different places.** -/
+@[fsym_facts] theorem facts_wholeAt_wholeAt [hY : Y.Lawful] {N M : Ptr} {nd nd' : ChildNode} {nxt nxt' : Option Ptr}
+    (hl : 0 < Y.link.toNat) :
+    Auto.AtomFacts (Y.WholeAt CI N nd nxt ⋆ Y.WholeAt CI M nd' nxt') (¬ (N.block = M.block ∧ N.off = M.off)) :=
+  apart_of_owns hl hl wholeAt_owns wholeAt_owns fun _ h => (facts_wholeAt _ h).2.1
+
+/-- **A whole node is not at an owned word**, for example at the header of the node that the walk has open. -/
+@[fsym_facts] theorem facts_wholeAt_wpts [hY : Y.Lawful] {N M : Ptr} {nd : ChildNode} {nxt : Option Ptr} {v : BitVec 64}
+    (hl : 0 < Y.link.toNat) :
+    Auto.AtomFacts (Y.WholeAt CI N nd nxt ⋆ wpts M v) (¬ (N.block = M.block ∧ N.off = M.off)) :=
+  apart_of_owns hl (by decide : 0 < 8) wholeAt_owns OwnsList.wpts fun _ h => (facts_wholeAt _ h).2.1
 
 /-- **An opened node is whole again.** -/
 theorem wholeAt_close {N : Ptr} {nd : ChildNode} {nxt : Option Ptr} : EUpd (Y.NodeAt CI N nd nxt) (Y.WholeAt CI N nd nxt) :=
