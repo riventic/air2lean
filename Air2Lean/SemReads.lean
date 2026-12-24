@@ -771,16 +771,16 @@ instance {n : Nat} : DecodesUb (BitVec n) :=
 
 instance : DecodesUb Bool := ⟨fun bs => by
   change ExceptT.run (match (bs[0]? : Option Byte) with
-    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-    | _ => throw .unspecified) ≠ _
+    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw Error.illegal
+    | _ => throw Error.unspecified : Result Bool) ≠ none
   split
   · split
     · nofun
     · split <;> nofun
   · nofun, fun bs e h => by
   change ExceptT.run (match (bs[0]? : Option Byte) with
-    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw .illegal
-    | _ => throw .unspecified) = _ at h
+    | some (.int x) => if x = 0 then pure false else if x = 1 then pure true else throw Error.illegal
+    | _ => throw Error.unspecified : Result Bool) = some (.error e) at h
   split at h
   · split at h
     · cases h
@@ -791,13 +791,15 @@ instance : DecodesUb Bool := ⟨fun bs => by
 theorem loadBytes_defined (p : Ptr) (n al : Nat) (k : AccessKind) (m : Mem) :
     ((Zig.loadBytes p n al k).run m).run ≠ none := by
   simp only [Zig.loadBytes, StateT.run_bind, StateT.run_get, pure_bind]
-  refine Result.bind_run_ne_none (Result.bind_run_ne_none (Mem.access_run_ne_none ..) fun _ => nofun)
-    fun ⟨⟨b, blk, o⟩, m₁⟩ => Result.bind_run_ne_none ?_ fun _ => nofun
+  refine Result.bind_run_ne_none
+    (Result.bind_run_ne_none (Mem.access_run_ne_none m p n al) fun _ => Result.pure_run_ne_none _) fun ⟨⟨b, blk, o⟩, m₁⟩ => Result.bind_run_ne_none ?_ fun _ => Result.pure_run_ne_none _
   dsimp only
   unfold Zig.recordAccessIn
   split
-  · split <;> nofun
-  · exact recordAccess_run_ne_none ..
+  · split
+    · exact Result.throw_run_ne_none _
+    · exact Result.pure_run_ne_none _
+  · exact recordAccess_run_ne_none _ _ _ _ _
 
 theorem loadBytes_errs {p : Ptr} {n al : Nat} {k : AccessKind} {m : Mem} {e : Error}
     (h : ((Zig.loadBytes p n al k).run m).run = some (.error e)) : ReadErr e := by
@@ -831,12 +833,12 @@ theorem mapM_lift_errs {β γ : Type} {P : Error → Prop} (g : β → Result γ
     (hg : ∀ b e, (g b).run = some (.error e) → P e) (xs : Array β) {m : Mem} {e : Error}
     (h : ((xs.mapM fun b => (StateT.lift (g b) : MemM γ)).run m).run = some (.error e)) : P e := by
   rw [Array.mapM_eq_foldlM, ← Array.foldlM_toList] at h
-  generalize (#[] : Array γ) = acc at h
-  induction xs.toList generalizing acc m with
+  generalize (#[] : Array γ) = acc, xs.toList = l at h
+  induction l generalizing acc m with
   | nil => cases h
   | cons b bs ih =>
     rw [List.foldlM_cons] at h
-    simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind] at h
+    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind] at h
     rcases Result.bind_error h with h | ⟨_, _, h⟩
     · exact hg _ _ h
     · exact ih _ h
@@ -858,12 +860,12 @@ theorem readSlice_errs {α : Type} [Enc α] [DecodesUb α] {al : Nat} {s : Slice
 theorem mapM_lift_defined {β γ : Type} (g : β → Result γ) (hg : ∀ b, (g b).run ≠ none) (xs : Array β)
     (m : Mem) : ((xs.mapM fun b => (StateT.lift (g b) : MemM γ)).run m).run ≠ none := by
   rw [Array.mapM_eq_foldlM, ← Array.foldlM_toList]
-  generalize (#[] : Array γ) = acc
-  induction xs.toList generalizing acc m with
-  | nil => nofun
+  generalize (#[] : Array γ) = acc, xs.toList = l
+  induction l generalizing acc m with
+  | nil => exact Result.pure_run_ne_none _
   | cons b bs ih =>
     rw [List.foldlM_cons]
-    simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
+    simp only [map_eq_pure_bind, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc, pure_bind]
     exact Result.bind_run_ne_none (hg b) fun _ => ih _ _
 
 theorem readSlice_defined {α : Type} [Enc α] [DecodesUb α] (al : Nat) (s : Slice) (m : Mem) :
@@ -875,7 +877,7 @@ theorem readSlice_defined {α : Type} [Enc α] [DecodesUb α] (al : Nat) (s : Sl
     split
     · exact mapM_lift_defined _ (fun _ => DecodesUb.defined _) _ _
     · simp only [StateT.run_bind]
-      exact Result.bind_run_ne_none (loadBytes_defined ..) fun _ =>
+      exact Result.bind_run_ne_none (loadBytes_defined _ _ _ _ _) fun _ =>
         mapM_lift_defined _ (fun _ => DecodesUb.defined _) _ _
 
 /-- A slice read leaves a memory up to reads. -/
@@ -897,7 +899,7 @@ theorem upToReads_of_readSlice {α : Type} [Enc α] {al : Nat} {s : Slice} {m m�
 theorem Near.readSlice {α : Type} [Enc α] {al : Nat} {s : Slice} {m m₁ : Mem} {a : Array α} (hm : m.ReadsWf)
     (h : ((Zig.readSlice α al s).run m).run = some (.ok (a, m₁))) : Near m m₁ := by
   refine .of_upToReads (upToReads_of_readSlice h) hm ?_
-  have := (ReadCongr.readSlice al s).run m m (.refl hm)
+  have := (ReadCongr.readSlice (α := α) al s).run m m (.refl hm)
   unfold RelR at this
   rw [h] at this
   exact this.2.left
@@ -911,10 +913,13 @@ theorem readsWf_ofGlobals (σ : Placement) (gs : List (Array Byte × Nat × Bloc
     induction gs with
     | nil => exact fun _ h => h
     | cons g gs ih => exact fun m h => ih _ ⟨h.running, h.entries, h.threads, h.own⟩
-  refine hf gs _ ⟨by decide, fun e he => absurd he (by simp), fun t => ?_, fun e he => absurd he (by simp)⟩
-  dsimp only
-  by_cases ht : t = 0
-  · subst ht; exact Nat.le_refl _
-  · simp [getElem!_def, ht, VClock.get]
+  refine hf gs _ ⟨Nat.zero_lt_one, fun e he => absurd he (by simp), fun t => ?_, fun e he => absurd he (by simp)⟩
+  have : (#[#[]] : Array VClock)[t]! = #[] := by
+    rcases t with _ | t
+    · rfl
+    · simp [getElem!_def]; rfl
+  show VClock.get (#[#[]] : Array VClock)[t]! 0 ≤ _
+  rw [this]
+  exact Nat.zero_le _
 
 end Air2Lean.Sem
