@@ -2,7 +2,7 @@
 # C14: a waiter that leaves std's cancelable `Io.Condition.wait` (README.md).
 #   check.sh   0.17.1: receive.zig translates under `--io-model translated`, std's condition is a
 #              `CondCancelImpl` and the client is proved from the contract (CondCancel/Receive*.lean),
-#              the claims beyond the contract fail (ReceiveNeg.lean), and so does each mutant of
+#              a claim beyond the contract fails (ReceiveNeg.lean), and so does each mutant of
 #              `deregister`, in the proof and in a run (mutations.py). The default mode rejects the
 #              wait.
 #              0.16.0: the deadlocking runs of its translation (CondCancel/Gen.lean, retained;
@@ -71,18 +71,16 @@ gen Receive air-receive/0.17.1 --namespace CondCancel.Receive --prefix receive. 
   --io-model translated
 for module in ReceiveSpec ReceiveClient ReceiveRuns; do proofs "$module"; done
 
-# Every theorem of ReceiveNeg.lean fails, at its obstruction (the file's doc).
+# The claim beyond the contract fails, in the case of a canceled wait (the file's doc).
 status=0
 "${lean_cmd[@]}" -R "$root" "$here/CondCancel/ReceiveNeg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$here/CondCancel/ReceiveNeg.lean" "$work/neg.txt" "$status" <<'PY'
+python3 - "$work/neg.txt" "$status" <<'PY'
 import re, sys
-source, text, status = open(sys.argv[1]).read().splitlines(), open(sys.argv[2]).read(), sys.argv[3]
-def theorem_at(n):
-    return next(m.group(1) for line in reversed(source[:n]) if (m := re.match(r"theorem (\S+)", line)))
-errors = {theorem_at(int(m.group(1))) for m in re.finditer(r"ReceiveNeg\.lean:(\d+):\d+: error", text)}
-want = {m.group(1) for line in source if (m := re.match(r"theorem (\S+)", line))}
-assert status != "0" and errors == want, f"ReceiveNeg.lean: failing {sorted(errors)}, want {sorted(want)}\n{text}"
-print(f"cond-cancel: ReceiveNeg: {len(want)} claims beyond the contract fail")
+text, status = open(sys.argv[1]).read(), sys.argv[2]
+errors = re.findall(r"^\S*ReceiveNeg\.lean:\d+:\d+: error.*", text, re.M)
+assert status != "0" and len(errors) == 1 and "unsolved goals" in errors[0], text
+assert text.count("⊢") == 1 and "⊢ False" in text and 'Except.error "Canceled"' in text, text
+print("cond-cancel: ReceiveNeg: a wait that is never canceled is not provable")
 PY
 python3 -B "$here/mutations.py" run "$root"
 echo 'cond-cancel: ok'
