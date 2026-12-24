@@ -1,9 +1,11 @@
 import ZigLean.Mem
 import ZigLean.Endian
 import ZigLean.PackedRepr
-import ZigLean.Float.Ops
+import ZigLean.Float.TargetOps
 import ZigLean.Float.CompilerRt
+import ZigLean.Float.Routes
 import Air2Lean.Air.Op
+import Air2Lean.Air.FloatRoutes
 import Air2Lean.SemAttr
 import Air2Lean.Program
 
@@ -85,6 +87,13 @@ inductive Value where
   /-- The address of a register local (`regAlloc`): only `load` and `store` take it, which read
   and write the local's cell in the frame. Every other operation on it is stuck. -/
   | cell (id : InstId)
+  /-- The address of a read-only copy (`copyAlloc`) that holds no value yet: only the `store` of its
+  value takes it. Every other operation on it is stuck. -/
+  | refNew
+  /-- The address of a read-only copy (`copyAlloc`) that holds the value `v` of the type `t`: a cast
+  to a pointer keeps it, and a `load` of the type `t` reads `v`. Every other operation on it is
+  stuck. -/
+  | ref (t : TyId) (v : Value)
   /-- A slice `[]T`: its item pointer and length (`Zig.Slice`). -/
   | slice (s : Zig.Slice)
   /-- An optional `?T` of a payload that is not a pointer: `null`, or the payload. -/
@@ -166,6 +175,16 @@ theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h :
 
 def Env.set (env : Env) (id : InstId) (t : TyId) (v : Value) : Env :=
   fun j => if j = id then some (t, v) else env j
+
+/-- `env` after a `store` through `p`: if the store gave a read-only copy its value, `p` names the
+address of the copy that holds it (`w`, of `refStore`). -/
+def Env.hold (env : Env) (p : Val) : Option Value → Env
+  | none => env
+  | some w => match p with
+    | .inst a => fun j => if j = a then (env a).map fun q => (q.1, w) else env j
+    | _ => env
+
+@[simp] theorem Env.hold_none (env : Env) (p : Val) : env.hold p none = env := rfl
 
 /-- How a body ends: `br` to a block (with its value), `repeat` of a loop, or `ret`. -/
 inductive Exit where
@@ -640,10 +659,11 @@ def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
     | _, _ => none
   | _ => none
 
-/-- `v` holds no address of a register local (`Value.cell`), at any depth. Only `load` and `store`
-take such an address (`regUse`), so it is never part of another value. -/
+/-- `v` holds no address of a register local (`Value.cell`) or of a read-only copy (`Value.ref`), at
+any depth. Only `load` and `store` take such an address, and a cast that of a copy (`regUse`,
+`copyAlloc`), so it is never part of another value. -/
 def Value.noCell : Value → Bool
-  | .cell _ => false
+  | .cell _ | .refNew | .ref .. => false
   | .optSome v | .errOk v => v.noCell
   | .aggCons v t => v.noCell && t.noCell
   | _ => true
@@ -699,7 +719,7 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.errorUnion s _), .errErr name => errIn f s name
     | some (.errorSet _), .errName name => errIn f t name
     -- A packed struct: a value of its dictionary (`PackedDict.ok`), at any nesting, as
-    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `cellFree`.
+    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `Renumber`'s oracle contract.
     | some (.struct _ layout fields), w =>
       if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell
       else w.hasCount fields.size &&
@@ -1401,12 +1421,21 @@ def floatBin (f : Func) (env : Env) (fmt : FloatFmt) (a b : Val)
   let y ← vb.asFloat fmt
   pure (.float fmt (← softF80 f [va, vb] (k x y)))
 
+/-- The build computes `op` on a float of format `fmt` in several ways, so the model has a value
+only where they agree (`Dialect.severalRoutes`, `ZigLean/Float/Routes.lean`; the emitter's
+`FCtx.severalRoutes`). -/
+def floatSeveral (f : Func) (op : HelperOp) (fmt : FloatFmt) : Bool :=
+  f.dialect.severalRoutes op fmt.width
+
 /-- `+`, `-`, `*`; at `compiler-rt` the multiply is `Float.mulRt` (soft `f128`). -/
-def floatArith (f : Func) (op : ArithOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Zig.Float fmt :=
+def floatArith (f : Func) (op : ArithOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
+    Result (Zig.Float fmt) :=
   match op with
-  | .add => Zig.Float.add a b
-  | .sub => Zig.Float.sub a b
-  | .mul => if floatRt f then Zig.Float.mulRt a b else Zig.Float.mul a b
+  | .add => pure (Zig.Float.add a b)
+  | .sub => pure (Zig.Float.sub a b)
+  | .mul =>
+    if floatSeveral f .mul fmt then Zig.Float.mulRoutes a b
+    else pure (if floatRt f then Zig.Float.mulRt a b else Zig.Float.mul a b)
 
 def floatCmp (op : CmpOp) {fmt : FloatFmt} (a b : Zig.Float fmt) : Bool :=
   match op with
@@ -1425,8 +1454,14 @@ def floatRoundFn (f : Func) (op : FloatRoundOp) {fmt : FloatFmt} (x : Zig.Float 
     Result (Zig.Float fmt) :=
   let rt (v : ZigVersion.CompilerRt) := floatRt f && fmt == .f80 && f.dialect.version.compilerRt == v
   match op with
-  | .floor => if rt .legacy then Zig.Float.floorRtLegacyChk x else Zig.Float.floorChk x
-  | .ceil => if rt .legacy then Zig.Float.ceilRtLegacyChk x else Zig.Float.ceilChk x
+  | .floor =>
+    if floatSeveral f .floor fmt then
+      Zig.Float.agree (Zig.Float.floorRtLegacyChk x) [Zig.Float.floorChk x]
+    else if rt .legacy then Zig.Float.floorRtLegacyChk x else Zig.Float.floorChk x
+  | .ceil =>
+    if floatSeveral f .ceil fmt then
+      Zig.Float.agree (Zig.Float.ceilRtLegacyChk x) [Zig.Float.ceilChk x]
+    else if rt .legacy then Zig.Float.ceilRtLegacyChk x else Zig.Float.ceilChk x
   | .trunc => if rt .v017 then Zig.Float.truncRt017Chk x else Zig.Float.truncChk x
   | .round => Zig.Float.roundChk x
 
@@ -1448,68 +1483,90 @@ where
 /-- The division family on floats (`docs/floats.md` §Semantics): `div_trunc`, `div_floor` and
 `div_ceil` divide once, rounded (`floatQuot`), then round to an integer; `rem` and `mod` are
 exact, with group C's guard; `div_exact` (`@divExact` without safety) is illegal behaviour unless
-the quotient is exact. No operation checks its divisor: a zero divisor gives an infinity or a NaN.
-Each is the meaning of the instruction alone: `@divExact` with safety is a `div_trunc` under a
-check (`exactDivChecked`), which this states as native code runs it. -/
+the quotient is exact. A division or remainder that the build computes in several ways has a value
+only where they agree (`floatSeveral`). No operation checks its divisor: a zero divisor gives an
+infinity or a NaN. Each is the meaning of the instruction alone: `@divExact` with safety is a
+`div_trunc` under a check (`exactDivChecked`), which this states as native code runs it. -/
 def floatDivFn (f : Func) (op : DivOp) {fmt : FloatFmt} (a b : Zig.Float fmt) :
     Result (Zig.Float fmt) :=
   match op with
-  | .divTrunc => pure (Zig.Float.trunc (floatQuot f a b))
-  | .divFloor => pure (Zig.Float.floor (floatQuot f a b))
-  | .divCeil => pure (Zig.Float.ceil (floatQuot f a b))
-  | .divExact => Zig.Float.divExactChk a b (floatQuot f a b)
-  | .rem => if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
-  | .mod => if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
+  | .divTrunc => rounded Zig.Float.trunc
+  | .divFloor => rounded Zig.Float.floor
+  | .divCeil => rounded Zig.Float.ceil
+  | .divExact =>
+    if floatSeveral f .div fmt then Zig.Float.divExactRoutes Zig.Float.divExactChk (floatQuot f) a b
+    else Zig.Float.divExactChk a b (floatQuot f a b)
+  | .rem =>
+    if floatSeveral f .rem fmt then Zig.Float.remRoutes a b
+    else if floatRt f then Zig.Float.remRtChk a b else Zig.Float.remChk a b
+  | .mod =>
+    if floatSeveral f .rem fmt then Zig.Float.modRoutes a b
+    else if floatRt f then Zig.Float.modRtChk a b else Zig.Float.modChk a b
+where
+  /-- The quotient, rounded to an integer by `round`. -/
+  rounded (round : Zig.Float fmt → Zig.Float fmt) : Result (Zig.Float fmt) :=
+    if floatSeveral f .div fmt then Zig.Float.divRoutes (floatQuot f) round a b
+    else pure (round (floatQuot f a b))
+
+/-- `/`: the rounded quotient (`floatQuot`), or its value on every route. -/
+def floatDivide (f : Func) {fmt : FloatFmt} (a b : Zig.Float fmt) : Result (Zig.Float fmt) :=
+  if floatSeveral f .div fmt then Zig.Float.divRoutes (floatQuot f) id a b
+  else pure (floatQuot f a b)
 
 /-- `@sqrt`: correctly rounded, except before Zig 0.16.0 (`CompilerRt.legacy`) `f128`, and `f80`
 on aarch64, which compiler_rt rounds through `f64` (`docs/floats.md` §Per-version differences). -/
-def floatSqrt (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt
+def floatSqrt (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Result (Zig.Float fmt)
   | .f128, x =>
-    if f.dialect.version.compilerRt == .legacy then Zig.Float.sqrtF128ViaF64 x else Zig.Float.sqrt x
+    if f.dialect.version.compilerRt == .legacy then legacy .f128 (Zig.Float.sqrtF128ViaF64 x) x
+    else pure (Zig.Float.sqrt x)
   | .f80, x =>
     if f.dialect.version.compilerRt == .legacy && f.dialect.floatRules == .aarch64 then
-      Zig.Float.sqrtF80ViaF64 x
-    else Zig.Float.sqrt x
-  | _, x => Zig.Float.sqrt x
+      legacy .f80 (Zig.Float.sqrtF80ViaF64 x) x
+    else pure (Zig.Float.sqrt x)
+  | _, x => pure (Zig.Float.sqrt x)
+where
+  /-- The legacy routine's root `r`, beside the correctly rounded one where the build may compute
+  that. -/
+  legacy (fmt : FloatFmt) (r x : Zig.Float fmt) : Result (Zig.Float fmt) :=
+    if floatSeveral f .sqrt fmt then Zig.Float.agree (pure r) [pure (Zig.Float.sqrt x)] else pure r
 
-/-- `@mulAdd` at the target's rule (`FCtx.mulAddExpr`, `docs/floats.md` §Targets): aarch64's fused
-instruction for `f32`/`f64` (`fmaFused`, which leaves `f80`/`f128` to compiler_rt), the reference
-rule (`fmaChk`) elsewhere; an `f16` by `Dialect.f16MulAdd`: the fused `f16` instruction, through
-`f32` (`fmaChk`'s `f16` case), the `f64` operation on the extended operands rounded to `f16`
-(the target's `f64` multiply-add, or a multiply and an add), or through `f32` or `f64` by function
-(`fmaF16Either`). At `compiler-rt` the fused and the reference rule are compiler_rt's (`fmaFusedOf`,
-`fmaChkOf`), except for an `f16` done in `f64` by the target's own instruction
-(`F16MulAdd.viaF64 false`). -/
-def floatMulAdd (f : Func) : {fmt : FloatFmt} → Zig.Float fmt → Zig.Float fmt → Zig.Float fmt →
-    Result (Zig.Float fmt)
-  | .f16, a, b, c =>
-    let wide (x : Zig.Float .f16) := Zig.Float.conv .f64 x
-    match f.dialect.f16MulAdd with
-    | .fused => pure (fmaFusedOf a b c)
-    | .viaF32 => fmaChkOf (floatRt f) a b c
-    | .viaF64 libcall =>
-      if f.dialect.floatRules == .aarch64 then
-        pure (Zig.Float.conv .f16 (fmaFusedOf (wide a) (wide b) (wide c)))
-      else Zig.Float.conv .f16 <$> fmaChkOf (floatRt f && libcall) (wide a) (wide b) (wide c)
-    | .viaF64MulAdd =>
-      pure (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul (wide a) (wide b)) (wide c)))
-    | .viaF32OrF64 => Zig.Float.fmaF16Either a b c
-  | _, a, b, c =>
-    if f.dialect.floatRules == .aarch64 then pure (fmaFusedOf a b c)
-    else fmaChkOf (floatRt f) a b c
+/-- `@floatCast`; at `compiler-rt` compiler_rt's `f80` to `f16` conversion (`convRtChk`). -/
+def floatConv (f : Func) (fmt₂ : FloatFmt) {fmt : FloatFmt} (x : Zig.Float fmt) :
+    Result (Zig.Float fmt₂) :=
+  if fmt₂ == .f16 && floatSeveral f .conv16 fmt then Zig.Float.convRoutes fmt₂ x
+  else if floatRt f then Zig.Float.convRtChk fmt₂ x else Zig.Float.convChk fmt₂ x
+
+/-- `@mulAdd` (`FCtx.mulAddExpr`, `docs/floats.md` §Targets): where the build has several routes
+(`Dialect.mulAddRoutes?`) the value on which they agree; else the fused instruction (aarch64
+`f32`/`f64`, an `f16` with `fullfp16`; `fmaFused` leaves aarch64's `f80`/`f128` to compiler_rt), or
+the reference rule `fmaChk`. At `compiler-rt` both are compiler_rt's for the formats it computes. -/
+def floatMulAdd (f : Func) {fmt : FloatFmt} (a b c : Zig.Float fmt) : Result (Zig.Float fmt) :=
+  match f.dialect.mulAddRoutes? fmt.width with
+  | some (first, others) => Zig.Float.fmaRoutes (route first) (others.map route) a b c
+  | none =>
+    if (if fmt == .f16 then f.dialect.f16MulAdd == .fused else f.dialect.floatRules == .aarch64) then
+      pure (fused a b c)
+    else chk (floatRt f) a b c
 where
   /-- The fused instruction (`fmaFused`); at `compiler-rt` with compiler_rt's `f80`/`f128`
   routine, 0.17.1's from it (the emitter's `FCtx.fmaRtSuffix`). -/
-  fmaFusedOf {fmt : FloatFmt} (a b c : Zig.Float fmt) : Zig.Float fmt :=
+  fused {fmt : FloatFmt} (a b c : Zig.Float fmt) : Zig.Float fmt :=
     if !floatRt f then Zig.Float.fmaFused a b c
     else if f.dialect.version.compilerRt == .v017 then Zig.Float.fmaRt017Fused a b c
     else Zig.Float.fmaRtFused a b c
   /-- The reference rule (`fmaChk`); with `rt` compiler_rt's routine, 0.17.1's from it. -/
-  fmaChkOf (rt : Bool) {fmt : FloatFmt} (a b c : Zig.Float fmt) :
-      Result (Zig.Float fmt) :=
+  chk (rt : Bool) {fmt : FloatFmt} (a b c : Zig.Float fmt) : Result (Zig.Float fmt) :=
     if !rt then Zig.Float.fmaChk a b c
     else if f.dialect.version.compilerRt == .v017 then Zig.Float.fmaRt017Chk a b c
     else Zig.Float.fmaRtChk a b c
+  /-- A route (the emitter's `FCtx.mulAddRouteFn`). The `f64` routes are an `f16`'s only
+  (`Dialect.mulAddRoutes?`). -/
+  route {fmt : FloatFmt} (r : MulAddRoute) (a b c : Zig.Float fmt) : Result (Zig.Float fmt) :=
+    match r, fmt, a, b, c with
+    | .direct rt, _, a, b, c => chk rt a b c
+    | .viaF64 rt, .f16, a, b, c => Zig.Float.viaF64 (chk rt) a b c
+    | .viaF64MulAdd, .f16, a, b, c => Zig.Float.viaF64 Zig.Float.mulThenAdd a b c
+    | _, _, _, _, _ => stuck
 
 /-- An operand of an error-union type. -/
 def errUnionOperand (f : Func) (env : Env) (v : Val) : Result Value :=
@@ -1919,7 +1976,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
   | .arith op mode a b => match floatTy? f i.ty with
     -- A float operation has no overflow mode: it rounds.
-    | some fmt => floatBin f env fmt a b fun x y => pure (floatArith f op x y)
+    | some fmt => floatBin f env fmt a b (floatArith f op)
     | none => intBin f env i.ty a b fun s _ x y => arithFn op mode s x y
   | .div op a b => match floatTy? f i.ty with
     | some fmt => floatBin f env fmt a b (floatDivFn f op)
@@ -1931,7 +1988,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | none => intBin f env i.ty a b fun s _ x y =>
       pure (if isMax then Zig.max s x y else Zig.min s x y)
   | .divFloat a b => match floatTy? f i.ty with
-    | some fmt => floatBin f env fmt a b fun x y => pure (floatQuot f x y)
+    | some fmt => floatBin f env fmt a b (floatDivide f)
     | none => stuck
   | .mulAdd a b c => match floatTy? f i.ty with
     | some fmt => do
@@ -1951,7 +2008,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt => do pure (.float fmt (Zig.Float.abs (← (← operand f env a).asFloat fmt)))
     | none => stuck
   | .sqrt a => match floatTy? f i.ty with
-    | some fmt => floatUn f env fmt a fun x => pure (floatSqrt f x)
+    | some fmt => floatUn f env fmt a (floatSqrt f)
     | none => stuck
   | .floatRound op a => match floatTy? f i.ty with
     | some fmt => floatUn f env fmt a (floatRoundFn f op)
@@ -1961,7 +2018,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt₂ => do
       match ← operand f env a with
       | v@(.float _ x) => pure (.float fmt₂ (← softF80 f [v]
-          (if floatRt f then Zig.Float.convRtChk fmt₂ x else Zig.Float.convChk fmt₂ x)))
+          (floatConv f fmt₂ x)))
       | _ => stuck
     | none => stuck
   -- `@floatFromInt`: rounded to nearest, by the integer's signedness.
@@ -2279,7 +2336,7 @@ def bitAccess? (f : Func) (t : TyId) : Option (Nat × Nat × PackedDict) :=
 theorem bitAccess?_plain {f : Func} {t : TyId} (hp : f.plainPtr t = true) : bitAccess? f t = none := by
   have h : bitPtr? f t = none := by
     unfold bitPtr?
-    unfold Func.plainPtr at hp
+    unfold Func.plainPtr plainPtrOf at hp
     split at hp <;> simp_all
   simp only [bitAccess?, h]
 
@@ -2937,6 +2994,15 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
   | some (some (size, align)) => Zig.checkParent size align r
   | none => StateT.lift stuck
 
+/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
+stays the address of that copy. -/
+def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value := do
+  match ← StateT.lift (operand f env a) with
+  | .ref t v => pure (.ref t v)
+  | _ => do
+    let (q, al) ← StateT.lift (ptrOperand f env a)
+    alignTo al b q
+
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalLanes`), `load`, `store`, `struct_field_ptr`, the
 pointer `bitcast`s (pointer casts, `@intFromPtr`, `@ptrFromInt`), pointer comparisons, bulk
@@ -3042,9 +3108,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         | none, some w => do
           let n ← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)
           if f.nullPtr i.ty then nullPtrOfAddr b n.toNat else ptrOfAddr b n.toNat
-        | _, _ => do
-          let (q, al) ← StateT.lift (ptrOperand f env a)
-          alignTo al b q
+        | _, _ => castPtr f env a b
     else
       -- `@intFromPtr` of a pointer.
       match operandTy env a with
@@ -3279,6 +3343,129 @@ def cellRead (t : Ty) : Option Value → Result Value
 /-- The `alloc` `a` of `f` is a register local. -/
 def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
 
+/-! ### Read-only copies
+
+Sema lowers `&v` of a constant value `v` to a copy: `alloc`, one `store` of `v`, and casts to const
+pointers, which `load`s read. Such a copy's address is unobservable too, and it is no memory block
+either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
+use that is not listed leaves the `alloc` a block. -/
+
+mutual
+
+/-- The number of instructions of the body, nested bodies included, for which `P` holds. -/
+def cntBody (P : Inst → Bool) : List Inst → Nat
+  | [] => 0
+  | i :: rest => cntInst P i + cntBody P rest
+termination_by l => (sizeOf l, 0)
+
+def cntInst (P : Inst → Bool) (i : Inst) : Nat :=
+  (if P i then 1 else 0) + match _h : i.op with
+    | .block b | .loop b | .«try» _ b | .tryPtr _ b => cntBody P b.toList
+    | .condBr _ t e => cntBody P t.toList + cntBody P e.toList
+    | .switchBr _ cs e | .loopSwitchBr _ cs e => cntCases P cs.toList + cntBody P e.toList
+    | _ => 0
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals
+    obtain ⟨id, ty, op⟩ := i
+    simp only at _h
+    subst _h
+    simp_wf
+    try simp only [sizeOf_toList]
+    omega
+
+def cntCases (P : Inst → Bool) : List SwitchCase → Nat
+  | [] => 0
+  | sc :: more => cntBody P sc.body.toList + cntCases P more
+termination_by l => (sizeOf l, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- `op` uses `b` at most as the pointer of a `load`, or in debug information. The operations that
+`regUse` does not list are listed here, but `asm` and the dispatches: they count as a use. -/
+def readUse (b : InstId) : Op → Bool
+  | .store x y | .withOverflow _ x y | .shlWithOverflow x y | .shift _ x y | .setUnionTag x y
+  | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
+  | .atomicRmw _ _ x y => clearOf b x && clearOf b y
+  | .retLoad x | .countBits _ x | .permuteBits _ x | .libm _ x | .isNullPtr _ x | .optPayloadPtr _ x
+  | .tryPtr x _ | .isErrPtr _ x | .errPayloadPtr _ x | .errCodePtr x | .isNamedEnum x | .unionTag x
+  | .unionInit _ x | .fieldParentPtr x _ | .arrayToSlice x | .sliceFieldPtr _ x
+  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x
+  | .cmpxchg _ x y z _ _ | .vectorStoreElem x y z => clearOf b x && clearOf b y && clearOf b z
+  | .aggregateInit xs => xs.toList.all (clearOf b ·)
+  | op => regUse b op
+
+/-- `op` gives the copy `a` its value: a `store` to it of an instruction's value. -/
+def copyStore (a : InstId) : Op → Bool
+  | .store (.inst b) (.inst y) => b == a && y != a
+  | _ => false
+
+/-- `op` casts the copy `a`. -/
+def copyCast (a : InstId) : Op → Bool
+  | .bitcast _ (.inst b) => b == a
+  | _ => false
+
+/-- The type `t` of a cast of the copy `a` whose `alloc` has the type `pt`: a const plain pointer
+(so neither `volatile` nor a bit-pointer) to the same pointee, of at most the `alloc`'s alignment: a
+cast to a stricter one is illegal at a misaligned address (`alignTo`), which a value does not have. -/
+def copyPtr (f : Func) (pt t : TyId) : Bool :=
+  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with
+    | some a, some b => decide (b ≤ a)
+    | _, _ => false) && match tyOf f t, pointee? f pt with
+    | .ptr _ true c, some d => c == d
+    | _, _ => false
+
+/-- `op` uses the copy `a` at most in debug information. -/
+def otherUse (a : InstId) : Op → Bool
+  | .load p => clearOf a p
+  | op => readUse a op
+
+/-- `i` is no use of the copy `a` of the type `pt`, or one that a read-only copy may have: the store
+of its value, a cast to a const pointer, or debug information. -/
+def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
+  copyStore a i.op || (copyCast a i.op && copyPtr f pt i.ty) || otherUse a i.op
+
+/-- The tests that `copyAlloc` counts, each a definition of its own: `simp` unfolds it on an
+instruction only, so a certificate evaluates `copyAlloc` one instruction at a time. -/
+def givesCopy (a : InstId) (i : Inst) : Bool := copyStore a i.op
+
+def notRead (b : InstId) (i : Inst) : Bool := !readUse b i.op
+
+def notCopy (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool := !copyUse f a pt i
+
+def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
+  copyCast a i.op && cntBody (notRead i.id) f.body.toList != 0
+
+/-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
+body gives it its value, that of an instruction; every other use casts it to a const pointer of the
+same pointee and no stricter alignment; and such a cast is only the pointer of a `load`. -/
+def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
+  let l := f.body.toList
+  f.plainPtr pt &&
+  cntBody (givesCopy a) l == 1 && cntBody (notCopy f a pt) l == 0 && cntBody (castUsed f a) l == 0
+
+/-- What an `alloc` that is no register local binds: a read-only copy's address, which allocates
+nothing, or a new stack block. -/
+def allocVal (f : Func) (i : Inst) (size align : Nat) : SM Value :=
+  if copyAlloc f i.id i.ty then pure .refNew
+  else do
+    let p ← liftMem (Zig.allocStack size align)
+    modify fun fr => { fr with blocks := p :: fr.blocks }
+    pure (.ptr p)
+
+/-- The address of the read-only copy `p` after the store of `v`: `v`'s value, of the pointee type
+of `p`. -/
+def refStore (f : Func) (env : Env) (p v : Val) : Result Value := do
+  match (operandTy env p).bind (pointee? f), operandTy env v with
+  | some t, some t' =>
+    let w ← operand f env v
+    if t == t' && valOk (tyOf f t) w then pure (.ref t w) else stuck
+  | _, _ => stuck
+
 /-- The type that a `ret_load` through a pointer of the type `pt` loads: the pointee, when it has
 bits and the export gives its size. No instruction type names it. A result without bits has
 none: a backend returns it without a load (LLVM: `ret void`), so an undefined local or an
@@ -3380,22 +3567,23 @@ def execInst (c : Ctx) (i : Inst) (rest : List Inst) (env : Env) : SM Exit :=
       -- The block's alignment is the pointer type's `align(N)` (MM-1).
       match (pointee? c.func i.ty).bind (layoutOf c.func), ptrAlignOf c.func i.ty with
       | some (size, _), some align => do
-        let p ← liftMem (Zig.allocStack size align)
-        modify fun fr => { fr with blocks := p :: fr.blocks }
-        execBody c rest (env.set i.id i.ty (.ptr p))
+        let v ← allocVal c.func i size align
+        execBody c rest (env.set i.id i.ty v)
       | _, _ => liftR stuck
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
       | .cell k => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k))
+      | .ref t v => liftR (if t = i.ty then pure v else stuck)
       | _ => liftMem (evalMem c.func env i))
     execBody c rest (env.set i.id i.ty v)
   | .store p v => do
-    (do
+    let held ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k => modify (·.setCell k (← liftR (cellVal c.func env v)))
-      | _ => do let _ ← liftMem (evalMem c.func env i))
-    execBody c rest (env.set i.id i.ty .void)
+      | .cell k => do modify (·.setCell k (← liftR (cellVal c.func env v))); pure none
+      | .refNew => some <$> liftR (refStore c.func env p v)
+      | _ => do let _ ← liftMem (evalMem c.func env i); pure none)
+    execBody c rest ((env.hold p held).set i.id i.ty .void)
   | .call (.func name _ _) args => do
     match panicOf? name with
     | some e => liftR (throw e)
@@ -4866,6 +5054,13 @@ theorem checkSentinelIndex_le {n : Nat} {len i : BitVec n} (h : i.toNat ≤ len.
 
 /-! ## Normalization lemmas for certificates -/
 
+/-- A result is stuck, an error or a value. -/
+theorem result_split {α : Type} (x : Result α) : x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
+  rcases hx : x.run with _ | (e | a)
+  · exact .inl (ExceptT.ext hx)
+  · exact .inr (.inl ⟨e, ExceptT.ext hx⟩)
+  · exact .inr (.inr ⟨a, ExceptT.ext hx⟩)
+
 namespace Cert
 
 theorem throw_bind {α β : Type} (e : Zig.Error) (f : α → Result β) :
@@ -4952,8 +5147,47 @@ theorem checkAddr_one (n : Nat) : Zig.checkAddr 1 false n = pure () := by
 
 theorem ptrOfOptional_some (p : Zig.Ptr) : Zig.ptrOfOptional (some p) = p := rfl
 
+/-! `execInst` binds what a `store` did (`Env.hold`) and then runs the rest of the body under that
+binder. `simp` normalizes such a rest once with the bound value unknown and again when it is known,
+so a body with `n` stores costs `2 ^ n`. `execInst_store` states the same step with the rest under no
+such binder. An `if` before the rest (`alloc`: `regAlloc`, `copyAlloc`) has the same cost when both
+branches are normalized before the condition is decided, so `reduceIte` runs first (`↓`). -/
+
+/-- The environment after the store of `v` through `p`, as a function of the one before. -/
+def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
+  match (operand f env p).run with
+  | some (.ok .refNew) => match (refStore f env p v).run with
+    | some (.ok w) => env.hold p (some w)
+    | _ => env
+  | _ => env
+
+theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
+
+theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst) (env : Env) :
+    execInst c ⟨id, ty, .store p v⟩ rest env = (do
+      (do
+        match ← liftR (operand c.func env p) with
+        | .cell k => modify (·.setCell k (← liftR (cellVal c.func env v)))
+        | .refNew => do let _ ← liftR (refStore c.func env p v)
+        | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
+      execBody c rest ((env.held c.func p v).set id ty .void)) := by
+  have lift_pure : ∀ {α β : Type} (a : α) (k : α → SM β), (liftR (pure a) >>= k) = k a := fun _ _ => rfl
+  simp only [execInst, bind_assoc]
+  unfold Env.held
+  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
+  · rw [h]; rfl
+  · rw [h]; rfl
+  · rw [h, lift_pure, lift_pure]
+    cases x
+    case refNew =>
+      simp only [run_pure_result, bind_assoc, map_eq_pure_bind, pure_bind]
+      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩ <;> rw [h] <;> rfl
+    all_goals simp only [run_pure_result, bind_assoc, pure_bind, Env.hold_none]
+
+attribute [air_sem ↓] execInst_store reduceIte
+attribute [air_sem] Env.held run_pure_result
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf
@@ -4977,6 +5211,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
+  allocVal copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

@@ -29,8 +29,8 @@ stays trusted:
 * `pointers.addTo` trusted-Canon: none
 * `pointers.bumpOpt` trusted-Canon: none
 * `pointers.copyJob` trusted-Canon: none
-* `pointers.delay` trusted-Canon: forwardReadOnlyCopies
-* `pointers.dueOf` trusted-Canon: forwardReadOnlyCopies
+* `pointers.delay` trusted-Canon: none
+* `pointers.dueOf` trusted-Canon: none
 * `pointers.maxPtr` trusted-Canon: none
 * `pointers.same` trusted-Canon: none
 * `pointers.setOpt` trusted-Canon: none

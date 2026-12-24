@@ -62,4 +62,4 @@ SelectionDAG does. The vector form has the same problem: GlobalISel uses `fmla .
 ## Effect on air2lean
 
 The model has no value for an `f16` `@mulAdd` in such a Debug build where the two routes differ
-(`Dialect.f16MulAddPerFunction`, `Zig.Float.fmaF16Either`).
+(`Dialect.f16MulAddPerFunction`, `Zig.Float.fmaRoutes`).

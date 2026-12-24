@@ -178,6 +178,13 @@ theorem nullPtrOfAddr (al n : Nat) : ReadCongr (Sem.nullPtrOfAddr al n) :=
 theorem alignTo (a b : Nat) (q : Ptr) : ReadCongr (Sem.alignTo a b q) :=
   .ite ((checkAlign ..).bind fun _ => .pure _) (.pure _)
 
+theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.castPtr f env a b) := by
+  unfold Sem.castPtr
+  refine (lift _).bind fun _ => ?_
+  split
+  · exact .pure _
+  · exact (lift _).bind fun _ => alignTo ..
+
 theorem nullConv (c : NullCast) (q : Option Ptr) : ReadCongr (Sem.nullConv c q) := by
   unfold Sem.nullConv
   split
@@ -250,6 +257,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact nullPtrOfAddr ..
       | with_reducible exact ptrOfAddr ..
       | with_reducible exact alignTo ..
+      | with_reducible exact castPtr ..
       | with_reducible exact addrOf ..
       | with_reducible exact itemBase ..
       | with_reducible exact checkCount ..
@@ -377,6 +385,10 @@ theorem agreesS_bind {x y : SM α} {f g : α → SM β} (h : AgreesS E l r x y)
   simp only [StateT.run_bind]
   exact (h fr).bind fun p => hf p.1 p.2
 
+theorem agreesS_map {x y : SM α} (g : α → β) (h : AgreesS E l r x y) : AgreesS E l r (g <$> x) (g <$> y) := by
+  simp only [map_eq_pure_bind]
+  exact agreesS_bind h fun _ => agreesS_pure _
+
 theorem agreesS_liftMem {x y : MemM α} (h : Agrees E l r x y) : AgreesS E l r (liftMem x) (liftMem y) := by
   intro fr
   simp only [liftMem, StateT.run_lift]
@@ -457,6 +469,15 @@ theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
     · exact agreesS_pure _
     · exact agreesS_liftR _
 
+/-- What an `alloc` binds. -/
+theorem agreesS_allocVal (f : Func) (i : Inst) (size al : Nat) :
+    AgreesS E l r (allocVal f i size al) (allocVal f i size al) := by
+  unfold allocVal
+  split
+  · exact agreesS_pure _
+  · exact agreesS_bind (agreesS_liftMem (ReadCongr.alloc ..).agrees) fun _ =>
+      agreesS_bind (agreesS_modify _) fun _ => agreesS_pure _
+
 /-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
 body do. -/
 theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -503,7 +524,8 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_modify _
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
-      | with_reducible exact agreesS_liftMem (ReadCongr.alloc ..).agrees
+      | with_reducible exact agreesS_allocVal ..
+      | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_liftMem (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)

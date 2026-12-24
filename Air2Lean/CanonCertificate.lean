@@ -3,6 +3,7 @@ import Air2Lean.CanonDupCheck
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
+import Air2Lean.SemCopies
 import Air2Lean.SemDrop
 import Air2Lean.SemSink
 import Air2Lean.Memory
@@ -181,6 +182,15 @@ def dupBound (pre post : Func) : Bool :=
     dropWalkBound (DupCheck.typedHead pre T) pre post) ||
   dropWalkBound DupCheck.dupHead pre post
 
+/-- Native binding evidence for `Copies.execFunc_forward_le` under TRU-02: `post` is the complete
+`pre` with the read-only copies whose `alloc` it lacks forwarded (`Copies.fwdFunc`), and the walk
+meets its obligation (`Copies.fwdOk`). The theorem forwards only an `alloc` that `Sem` gives no block
+(`Sem.copyAlloc`), read by whole `load`s: a rewrite that also folds a pointer projection, or an item
+pointer with its `load`, fails the comparison. The set of copies is only a guess. -/
+def copyBound (pre post : Func) : Bool :=
+  let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
+  Copies.fwdOk gone.contains pre && sameFunction (Copies.fwdFunc gone.contains pre) post
+
 /-- Native binding evidence for `BoolOps.execFunc_boolOps` under TRU-02: `post` is the complete
 `pre` with every `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps.boolFunc`).
 The theorem is an equality without obligation; a `bool` vector's rename is not its, so it fails
@@ -209,7 +219,8 @@ output `post` are natively bound (TRU-02) to a generic theorem, whichever rewrit
   (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
   typing excludes: `zeroLeBound` (`TrueCheck.execFunc_zeroLe`; stuck for an `x` that is no
-  integer of the constant's width);
+  integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck for a copy
+  stored or loaded at another type than its own);
 * `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
   (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
 
@@ -217,7 +228,7 @@ Not here: `dropBound .le` and a `≼` drop of a stuck step, whose function befor
 every such step that it runs (the relation says nothing about such a run). -/
 def boundRel (pre post : Func) : Option Sem.Rel :=
   if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
-  else if zeroLeBound pre post then some .le
+  else if zeroLeBound pre post || copyBound pre post then some .le
   else if ubDropBound pre post || sinkBound pre post then some .ub
   else none
 

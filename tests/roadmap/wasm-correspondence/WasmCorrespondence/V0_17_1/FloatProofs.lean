@@ -56,11 +56,20 @@ private theorem to_i64 (t : Target) (a : BitVec 64) : (kernels t).f64_to_i64 a =
     generalize Zig.Float.toInt _ _ _ _ = w <;> rcases w with _ | _ | _ <;> rfl
 
 private theorem fma (t : Target) (a b c : BitVec 64) :
-    (kernels t).f32_fma a b c = f32Word (f32Fma (profile t).fma a b c) := by
-  cases t <;>
-    simp only [kernels, profile, Expected.fmaRoutine, zig_run, zig_unfold, f32Word, f32Fma, FmaRule.eval,
-      fma_rules, trunc, intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)] <;>
-    generalize Zig.Float.toBits? _ = w <;> rcases w with _ | _ | _ <;> rfl
+    (kernels t).f32_fma a b c = f32FmaWord (profile t).fma a b c := by
+  cases t
+  case a64 =>
+    refine Eq.trans ?_ (f32FmaWord_fused a b c).symm
+    simp only [kernels, zig_run, zig_unfold, f32Word, f32Fma, FmaRule.eval, fma_rules, trunc,
+      intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)]
+    generalize Zig.Float.toBits? _ = w
+    rcases w with _ | _ | _ <;> rfl
+  all_goals
+    rw [f32FmaWord_eq]
+    change ((kernels _).f32_fma a b c).run = _
+    simp [kernels, profile, Expected.fmaRoutine, zig_run, FmaRule.compute, FmaRule.call, trunc,
+      intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide), StateT.run'_eq]
+    rfl
 
 private theorem sin (t : Target) (a : BitVec 64) :
     (kernels t).f64_sin a = sinCall (profile t).libm a := by
@@ -96,13 +105,13 @@ theorem f64_to_i64_wasm32 (a : BitVec 64) : Wasm32.f64_to_i64 a = f64ToI64 a :=
 theorem f64_to_i64_wasi (a : BitVec 64) : Wasi.f64_to_i64 a = f64ToI64 a := (meets .wasi).to_i64 a
 
 theorem f32_fma_x64 (a b c : BitVec 64) :
-    X64.f32_fma a b c = f32Word (f32Fma Expected.fmaRoutine a b c) := (meets .x64).fma a b c
+    X64.f32_fma a b c = f32FmaWord Expected.fmaRoutine a b c := (meets .x64).fma a b c
 theorem f32_fma_a64 (a b c : BitVec 64) : A64.f32_fma a b c = f32Word (f32Fma .fused a b c) :=
-  (meets .a64).fma a b c
+  ((meets .a64).fma a b c).trans (f32FmaWord_fused a b c)
 theorem f32_fma_wasm32 (a b c : BitVec 64) :
-    Wasm32.f32_fma a b c = f32Word (f32Fma Expected.fmaRoutine a b c) := (meets .wasm32).fma a b c
+    Wasm32.f32_fma a b c = f32FmaWord Expected.fmaRoutine a b c := (meets .wasm32).fma a b c
 theorem f32_fma_wasi (a b c : BitVec 64) :
-    Wasi.f32_fma a b c = f32Word (f32Fma Expected.fmaRoutine a b c) := (meets .wasi).fma a b c
+    Wasi.f32_fma a b c = f32FmaWord Expected.fmaRoutine a b c := (meets .wasi).fma a b c
 
 theorem f64_sin_x64 (a : BitVec 64) :
     X64.f64_sin a = sinCall X64.libmImpl a :=
@@ -117,8 +126,8 @@ theorem f64_sin_wasi (a : BitVec 64) :
     Wasi.f64_sin a = sinCall Wasi.libmImpl a :=
   (meets .wasi).sin a
 
-/-- wasm32 computes `f32_fma` as x86_64 does, and not as aarch64 does: there only the tolerance
-`FloatKernels.Meets.f32_fma_tolerated` relates them. -/
+/-- wasm32's `f32_fma` has the values that x86_64's has, and aarch64's has more: it rounds once, so it
+has a value for all operands whose result is not a NaN. -/
 theorem f32_fma_targets :
     X64.f32_fma = Wasm32.f32_fma ∧ Wasi.f32_fma = Wasm32.f32_fma ∧ A64.f32_fma ≠ Wasm32.f32_fma :=
   ⟨((meets .x64).f32_fma_eq_iff (meets .wasm32)).mpr rfl,

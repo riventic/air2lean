@@ -9,7 +9,8 @@ import ZigLean.Sep.Sync.IoSlots
 `event_reuse.zig` under `--io-model translated`. The program's `Io.Mutex` is a `MutexImpl` and its
 `Io.Event` an `EventImpl` (`wait`, `set`, `reset`, `isSet`) for **every `Io` whose two futex slots
 meet the contract** `IoFutexImpl`. The two instances supply the generated names only. The file is
-checked over the translations of 0.17.1 (`Gen.lean`) and of 0.16.0 (`check.sh`).
+checked over the translations of 0.17.1 (`Gen.lean`) and of 0.16.0 (`check.sh`). The event's wait with a
+timeout differs between the two: `Timed.lean` and `Timed016.lean`.
 -/
 
 namespace EventReuse.Spec
@@ -23,7 +24,7 @@ def slots (v : EventReuse.Io) : IoFutexSlots Tgt where
   toIoVtable := ⟨v.userdata, v.vtable⟩
   offWait := 104
   offWake := 112
-  call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2)
+  call f a := extCall (Ext.call1 f a.1 a.2.1 a.2.2)
 
 /-- std's translated `Io.futexWaitUncancelable` is the slot's wait. -/
 theorem waits_eq (v : EventReuse.Io) (p : Ptr) :

@@ -57,18 +57,18 @@ theorem sep_box {PW PE PV E pl : FAssn} {r : Res}
   rw [e] at h; exact h
 
 /-- **Before the first spawn**: `main` owns the `Box` after its store (the mutex unlocked, the event
-unset, the value 0) with its extent, and the plain mode. It gives the event with the extent to the
-protocol's rest and the value with the mutex's word to the lock. -/
-theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+unset, the value 0) with its extent, and `Q`. It gives the event with the extent to the protocol's rest
+and the value with the mutex's word to the lock, and keeps `Q`. -/
+theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
-    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ Q) r)
     (hs : bs.size = 12)
     (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
     (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
     (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
     (hA : A % 4 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rM, rM.Plain ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+    ∃ rM, Q rM ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   -- the block: every byte of the `Box` is `main`'s
@@ -96,7 +96,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨rN, rW, hdNW, rfl, hN₁, hW₁⟩⟩,
       ⟨rB, rE, hdB, rfl, hB₁, hE₁⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs h) h) hF)
-  refine ⟨rM, Res.plain_of hpM, ?_⟩
+  refine ⟨rM, hpM, ?_⟩
   have hFresh : EV.Fresh m := by
     intro i l hl
     have hloc := hl.2
@@ -182,6 +182,20 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     all_goals
       exfalso
       rw [hX0] at h; cases h
+
+/-- `inv_of_box_part` for a `main` that starts with the plain mode alone. -/
+theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+    (hEv : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
+    (hF : ((up (bytesAt sPtr A 12 .stack bs) ⋆ bext StructSite.b 12 .stack) ⋆ plain) r)
+    (hs : bs.size = 12)
+    (hM : bs.extract 0 4 = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract 4 8 = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract 8 12 = Enc.encode (0 : BitVec 32))
+    (hA : A % 4 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
+    (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
+    ∃ rM, rM.Plain ∧ (proto taskOf).inv (upd G0 0 (gO rM { ph := .pre })) m :=
+  let ⟨rM, hp, hi⟩ := inv_of_box_part hEv ho hF hs hM hE hN hA hth hat hq
+  ⟨rM, Res.plain_of hp, hi⟩
 
 /-! ## Field pointers and the threads -/
 

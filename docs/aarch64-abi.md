@@ -436,7 +436,7 @@ function, `besideShlSat` follows a `<<|`):
 
 The AIR profile names no function's selector, and the set of constructs above belongs to one LLVM
 version, so neither route is the rule of a Debug build. The model gives the value where both routes
-agree and `.unspecified` elsewhere (`F16MulAdd.viaF32OrF64`, `Zig.Float.fmaF16Either`), which is
+agree and `.unspecified` elsewhere (`F16MulAdd.viaF32OrF64`, `Zig.Float.fmaRoutes`), which is
 conservative. A build mode that the profile does not name gets the same rule.
 `tests/roadmap/mul-add-lowering/F16Debug.lean` checks the rule against the rows and rejects either
 fixed route on each of the four triples. The `f32` route rounds twice and is not `fusedMultiplyAdd`

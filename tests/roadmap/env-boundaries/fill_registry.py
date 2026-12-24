@@ -12,7 +12,8 @@ sys.dont_write_bytecode = True
 
 # symbol: (implementation, contract, evidence, safety errors, footprint)
 BINDINGS = {
-    "os.linux.close": ("close", "closeContract", "closeEvidence", ["illegal"], None),
+    "os.linux.close": ("close", "closeContract", "closeEvidence", ["illegal"],
+                       {"reads": [], "writes": []}),
     "os.linux.write": ("write", "writeContract", "writeEvidence", ["illegal", "unspecified"],
                        {"reads": [1], "writes": []}),
     "os.linux.read": ("read", "readContract", "readEvidence", ["illegal"],

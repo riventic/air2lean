@@ -245,6 +245,24 @@ structure ThreadRec where
   released : Bool := false
   deriving Repr, Inhabited
 
+/-- What an `Io.Group` records (`Mem.groups`): a task, or its awaiter. std keeps both in the group's
+status word (`num_running`, `have_awaiter`, `canceled`; `Group.Status`, `Io/Threaded.zig`). -/
+inductive GroupEntry where
+  /-- The group's task `tid`, until an await or a cancel takes it. -/
+  | task (tid : ThreadId)
+  /-- Thread `tid` awaits or cancels the group, from the take of its tasks until the call ends, also
+  when all of them have ended (`Thread.groupTake`, `Thread.groupDone`). -/
+  | awaiter (tid : ThreadId)
+  deriving DecidableEq, Repr, Inhabited
+
+def GroupEntry.isAwaiter : GroupEntry → Bool
+  | .awaiter _ => true
+  | .task _ => false
+
+def GroupEntry.task? : GroupEntry → Option ThreadId
+  | .task tid => some tid
+  | .awaiter _ => none
+
 /-- One recorded access, kept so a later overlapping access can check it for a race. -/
 structure FootprintEntry where
   tid : ThreadId
@@ -551,9 +569,10 @@ structure Mem where
   waiters : Array (ThreadId × FutexKey) := #[]
   /-- The threads that a futex wake woke: their wait goes on at their next turn. -/
   woken : Array ThreadId := #[]
-  /-- The tasks of each `Io.Group` (by its address) that no `await` has joined yet, in the order
-  of their spawn (`ZigLean/Mem/Thread.lean`). -/
-  groups : Array (Ptr × ThreadId) := #[]
+  /-- What each `Io.Group` records, by the group's address: its tasks that no `await` or `cancel` has
+  taken yet, in the order of their spawn, or the thread that awaits or cancels it
+  (`ZigLean/Mem/Thread.lean`). -/
+  groups : Array (Ptr × GroupEntry) := #[]
   /-- The thread-assignment budget of the `fallible` spawn policy (`ZigLean/Conc/Spawn.lean`):
   at most this many assigned child threads that no join has reclaimed. `none` (the default) sets
   no budget. The `available` policy ignores it. -/
@@ -604,7 +623,15 @@ structure Mem where
 /-- Thread `t` is a deferred task (`ThreadRec.gated`) that its group still records: no `await` or
 `cancel` of the group has taken it (`Thread.groupTake`), so it has not started. -/
 def Mem.isGated (m : Mem) (t : ThreadId) : Bool :=
-  (m.threads[t]?.map (·.gated)).getD false && m.groups.any (·.2 == t)
+  (m.threads[t]?.map (·.gated)).getD false && m.groups.any (·.2 == .task t)
+
+/-- A thread awaits or cancels the group at `g` right now (`GroupEntry.awaiter`). -/
+def Mem.groupAwaited (m : Mem) (g : Ptr) : Bool :=
+  m.groups.any fun e => e.1 == g && e.2.isAwaiter
+
+/-- The tasks that the group at `g` records, in the order of their spawn. -/
+def Mem.groupTasks (m : Mem) (g : Ptr) : Array ThreadId :=
+  m.groups.filterMap fun e => if e.1 == g then e.2.task? else none
 
 /-- The state of a function that uses memory. -/
 abbrev MemM (α : Type) := StateT Mem Result α

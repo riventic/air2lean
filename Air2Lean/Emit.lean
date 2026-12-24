@@ -1,5 +1,6 @@
 import Std.Data.HashSet
 import Air2Lean.Check
+import Air2Lean.Air.FloatRoutes
 import Air2Lean.Program
 import Air2Lean.ProofApi
 import Air2Lean.Device
@@ -1533,37 +1534,32 @@ soft-float (`Zig.Float.softF80Chk`, and in `compiler-rt` mode `__divxf3`), and `
 the reference x86_64 rules. -/
 def FCtx.aarch64Floats (fc : FCtx) : Bool := fc.dialect.floatRules == .aarch64
 
-/-- `@mulAdd` on `fmt`-bit floats `a`, `b`, `c` (terms), as a `Result` term (`docs/floats.md`
-§Targets):
+/-- A route of a `@mulAdd` (`Dialect.mulAddRoutes?`) as a function term. -/
+def FCtx.mulAddRouteFn (fc : FCtx) : MulAddRoute → String
+  | .direct rt => s!"Zig.Float.fma{if rt then fc.fmaRtSuffix else ""}Chk"
+  | .viaF64 rt => s!"(Zig.Float.viaF64 Zig.Float.fma{if rt then fc.fmaRtSuffix else ""}Chk)"
+  | .viaF64MulAdd => "(Zig.Float.viaF64 Zig.Float.mulThenAdd)"
 
+/-- `@mulAdd` on `fmt`-bit floats `a`, `b`, `c` (terms), as a `Result` term (`docs/floats.md`
+§Targets, §Routes):
+
+* where the build has several routes (`Dialect.mulAddRoutes?`): `fmaRoutes`, a value only where
+  they agree;
 * aarch64 `f32`/`f64`, and `f16` on a CPU with `fullfp16`: the fused instruction
   (`fmaFused`/`fmaRtFused`, which delegate `f80`/`f128` to compiler_rt as on every target);
-* the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`): the other
-  targets, and an `f16` whose multiply-add is done in `f32` (`F16MulAdd.viaF32`);
-* an `f16` done in `f64` (`F16MulAdd.viaF64`, `viaF64MulAdd`; Zig 0.17.1): the `f64` op of the
-  target on the extended operands (exact), rounded to `f16`;
-* an `f16` done in `f32` or `f64` by function (`F16MulAdd.viaF32OrF64`): `fmaF16Either`.
+* the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`) elsewhere.
 
 Group C's guard (`…Chk`) applies in both modes; on aarch64 the `f80` operands are guarded by
 `softF80Chk` instead. -/
 def FCtx.mulAddExpr (fc : FCtx) (fmt : Nat) (a b c : String) : Rhs :=
-  let aarch64 := fc.aarch64Floats
-  let fused := Rhs.val s!"(Zig.Float.fma{fc.fmaRtSuffix}Fused {a} {b} {c})"
-  let reference := Rhs.act s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {a} {b} {c}"
-  let wide (x : String) := s!"(Zig.Float.conv .f64 {x})"
-  if fmt != 16 then (if aarch64 then fused else reference) else
-  match fc.dialect.f16MulAdd with
-  | .fused => fused
-  | .viaF32 => reference
-  | .viaF64 libcall =>
-    if aarch64 then
-      .val s!"(Zig.Float.conv .f16 (Zig.Float.fma{fc.fmaRtSuffix}Fused {wide a} {wide b} {wide c}))"
-    else
-      let rt := if libcall then fc.fmaRtSuffix else ""
-      .act s!"Zig.Float.conv .f16 <$> Zig.Float.fma{rt}Chk {wide a} {wide b} {wide c}"
-  | .viaF64MulAdd =>
-    .val s!"(Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul {wide a} {wide b}) {wide c}))"
-  | .viaF32OrF64 => .act s!"Zig.Float.fmaF16Either {a} {b} {c}"
+  match fc.dialect.mulAddRoutes? fmt with
+  | some (first, others) =>
+    let list := ", ".intercalate (others.map fc.mulAddRouteFn)
+    .act s!"Zig.Float.fmaRoutes {fc.mulAddRouteFn first} [{list}] {a} {b} {c}"
+  | none =>
+    if (if fmt == 16 then fc.dialect.f16MulAdd == .fused else fc.aarch64Floats) then
+      .val s!"(Zig.Float.fma{fc.fmaRtSuffix}Fused {a} {b} {c})"
+    else .act s!"Zig.Float.fma{fc.fmaRtSuffix}Chk {a} {b} {c}"
 
 /-- Is `v` an `f80` or a vector of `f80`? -/
 def FCtx.isF80Val (fc : FCtx) (v : Val) : Bool :=
@@ -1583,6 +1579,13 @@ def FCtx.softF80Reads (fc : FCtx) (op : Op) : Array Val :=
     | .mulAdd a b c => #[a, b, c]
     | _ => #[]
   vals.filter fc.isF80Val
+
+/-- `op` on `v`, a float or a vector of them, has several native routes (`Dialect.severalRoutes`). -/
+def FCtx.severalRoutes (fc : FCtx) (op : HelperOp) (v : Val) : Bool :=
+  match fc.valTy v with
+  | .float n => fc.dialect.severalRoutes op n
+  | .vector _ c => match fc.tyOfId c with | .float n => fc.dialect.severalRoutes op n | _ => false
+  | _ => false
 
 /-- `divRtSuffix` for a division of `a`: aarch64 `f80` in `compiler-rt` mode is `__divxf3`
 (`Zig.Float.divXf3`, all versions). -/
@@ -3236,7 +3239,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         if fc.isFloatTy child then
           let f := match op with
             | .add => "Zig.Float.add" | .sub => "Zig.Float.sub" | .mul => s!"Zig.Float.mul{fc.rtSuffix}"
-          Rhs.val s!"(Zig.Vec.map2 {f} {rv a} {rv b})"
+          if op == .mul && fc.severalRoutes .mul a then
+            Rhs.act s!"Zig.Vec.map2M Zig.Float.mulRoutes {rv a} {rv b}"
+          else .val s!"(Zig.Vec.map2 {f} {rv a} {rv b})"
         else
           let sgn := if fc.tySigned child then "true" else "false"
           match op, mode with
@@ -3250,7 +3255,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | _ =>
         if fc.isFloat a then
           let f := match op with | .add => "Zig.Float.add" | .sub => "Zig.Float.sub" | .mul => s!"Zig.Float.mul{fc.rtSuffix}"
-          .val s!"({f} {rv a} {rv b})"
+          if op == .mul && fc.severalRoutes .mul a then .act s!"Zig.Float.mulRoutes {rv a} {rv b}"
+          else .val s!"({f} {rv a} {rv b})"
         else
           let sgn := if fc.valSigned a then "true" else "false"
           match op, mode with
@@ -3266,28 +3272,32 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .div op a b =>
     let expr :=
       if fc.isFloat a then
+        -- The quotient (`q`) or its `round`ing `f`, on every route if the division has several.
+        let several := fc.severalRoutes .div a
+        let suffix := fc.floatDivSuffix a
+        let rounded (f round : String) : Rhs :=
+          if several then .act s!"Zig.Float.divRoutes Zig.Float.div{suffix} {round} {rv a} {rv b}"
+          else .val s!"(Zig.Float.{f}{suffix} {rv a} {rv b})"
+        let exact (f : String) : Rhs :=
+          if several then .act s!"Zig.Float.divExactRoutes Zig.Float.{f} Zig.Float.div{suffix} {rv a} {rv b}"
+          else .act s!"Zig.Float.{f} {rv a} {rv b} (Zig.Float.div{suffix} {rv a} {rv b})"
         match op with
         | .divTrunc =>
-          if fc.exactFloatDivs.contains inst.id then
-            -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
-            Rhs.act s!"Zig.Float.divExactTrunc {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
-          else
-            let f := s!"Zig.Float.divTrunc{fc.floatDivSuffix a}"
-            .val s!"({f} {rv a} {rv b})"
-        | .divFloor =>
-          let f := s!"Zig.Float.divFloor{fc.floatDivSuffix a}"
-          .val s!"({f} {rv a} {rv b})"
-        | .divCeil =>
-          let f := s!"Zig.Float.divCeil{fc.floatDivSuffix a}"
-          .val s!"({f} {rv a} {rv b})"
-        | .divExact =>
-          -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
-          .act s!"Zig.Float.divExactChk {rv a} {rv b} (Zig.Float.div{fc.floatDivSuffix a} {rv a} {rv b})"
-        | .rem => .act s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}"
+          -- `@divExact` with safety: an inexact non-NaN quotient is `.illegal`.
+          if fc.exactFloatDivs.contains inst.id then exact "divExactTrunc"
+          else rounded "divTrunc" "Zig.Float.trunc"
+        | .divFloor => rounded "divFloor" "Zig.Float.floor"
+        | .divCeil => rounded "divCeil" "Zig.Float.ceil"
+        -- `div_exact` (no safety): every inexact quotient, NaN included, is `.illegal`.
+        | .divExact => exact "divExactChk"
+        | .rem =>
+          .act (if fc.severalRoutes .rem a then s!"Zig.Float.remRoutes {rv a} {rv b}"
+            else s!"Zig.Float.rem{fc.rtSuffix}Chk {rv a} {rv b}")
         | .mod =>
           -- `Check` rejects a backend without a modelled lowering (`Dialect.floatModLowering?`).
           let lowering := (fc.dialect.floatModLowering?.getD .select).fnName
-          .act s!"Zig.Float.{lowering}{fc.rtSuffix}Chk {rv a} {rv b}"
+          let suffix := if fc.severalRoutes .rem a then "Routes" else s!"{fc.rtSuffix}Chk"
+          .act s!"Zig.Float.{lowering}{suffix} {rv a} {rv b}"
       else
         let sgn := if fc.valSigned a then "true" else "false"
         let f := match op with
@@ -3299,7 +3309,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .divFloat a b =>
     -- `div_float` (plain `/` on floats): group A's guard, the same divide as `.divExact`.
     let f := s!"Zig.Float.div{fc.floatDivSuffix a}"
-    let (env, l) := bindVal fc env inst.id s!"({f} {rv a} {rv b})"; (env, some l)
+    let expr := if fc.severalRoutes .div a then Rhs.act s!"Zig.Float.divRoutes {f} id {rv a} {rv b}"
+      else .val s!"({f} {rv a} {rv b})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .minMax isMax a b =>
     let expr :=
       if fc.isFloat a then
@@ -3353,7 +3365,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       if fc.isFloatTy child then
         match op with
         | .add => Rhs.val s!"(Zig.Vec.reduce Zig.Float.add {rv a})"
-        | .mul => .val s!"(Zig.Vec.reduce Zig.Float.mul{fc.rtSuffix} {rv a})"
+        | .mul =>
+          if fc.severalRoutes .mul a then .act s!"Zig.Vec.reduceM Zig.Float.mulRoutes {rv a}"
+          else .val s!"(Zig.Vec.reduce Zig.Float.mul{fc.rtSuffix} {rv a})"
         | .min => .act s!"Zig.Vec.reduceM Zig.Float.minChk {rv a}"
         | .max => .act s!"Zig.Vec.reduceM Zig.Float.maxChk {rv a}"
         | .and | .or | .xor =>
@@ -3652,18 +3666,26 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Zig 0.17.1's f80 `@trunc` keeps a pseudo-denormal whose f128 extension is zero.
     let trunc017 := fc.dialect.version.compilerRt == .v017 && fc.dialect.floatSemantics == .compilerRt &&
       fc.tyOfId inst.ty == .float 80
-    let f := match op with
-      | .floor => if legacyRt then "Zig.Float.floorRtLegacyChk" else "Zig.Float.floorChk"
-      | .ceil => if legacyRt then "Zig.Float.ceilRtLegacyChk" else "Zig.Float.ceilChk"
-      | .trunc => if trunc017 then "Zig.Float.truncRt017Chk" else "Zig.Float.truncChk"
-      | .round => "Zig.Float.roundChk"
-    let (env, l) := bindAct fc env inst.id s!"{f} {rv a}"; (env, some l)
+    -- The legacy routine, beside the IEEE function where the build may compute that one.
+    let legacy (op : HelperOp) (f : String) : String :=
+      if fc.severalRoutes op a then
+        s!"Zig.Float.agree (Zig.Float.{f}RtLegacyChk {rv a}) [Zig.Float.{f}Chk {rv a}]"
+      else if legacyRt then s!"Zig.Float.{f}RtLegacyChk {rv a}" else s!"Zig.Float.{f}Chk {rv a}"
+    let expr := match op with
+      | .floor => legacy .floor "floor"
+      | .ceil => legacy .ceil "ceil"
+      | .trunc => s!"Zig.Float.{if trunc017 then "truncRt017Chk" else "truncChk"} {rv a}"
+      | .round => s!"Zig.Float.roundChk {rv a}"
+    let (env, l) := bindAct fc env inst.id expr; (env, some l)
   | .sqrt a =>
     let f := if fc.zigBefore016 && fc.valTy a == .float 128 then "Zig.Float.sqrtF128ViaF64"
       else if fc.zigBefore016 && fc.aarch64Floats && fc.valTy a == .float 80 then
         "Zig.Float.sqrtF80ViaF64"
       else "Zig.Float.sqrt"
-    let (env, l) := bindVal fc env inst.id s!"({f} {rv a})"; (env, some l)
+    let expr := if fc.severalRoutes .sqrt a then
+        Rhs.act s!"Zig.Float.agree (pure ({f} {rv a})) [pure (Zig.Float.sqrt {rv a})]"
+      else .val s!"({f} {rv a})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .libm op a =>
     let opName := match op with
       | .sin => ".sin" | .cos => ".cos" | .tan => ".tan" | .exp => ".exp"
@@ -3677,7 +3699,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindLet fc env inst.id (fc.mulAddExpr fmt (rv a) (rv b) (rv c)); (env, some l)
   | .floatConv a =>
     let fmt := fc.floatFmtTerm inst.ty
-    let (env, l) := bindAct fc env inst.id s!"Zig.Float.conv{fc.rtSuffix}Chk {fmt} {rv a}"
+    let f := if fc.tyOfId inst.ty == .float 16 && fc.severalRoutes .conv16 a then "convRoutes"
+      else s!"conv{fc.rtSuffix}Chk"
+    let (env, l) := bindAct fc env inst.id s!"Zig.Float.{f} {fmt} {rv a}"
     (env, some l)
   | .floatFromInt a =>
     let fmt := fc.floatFmtTerm inst.ty

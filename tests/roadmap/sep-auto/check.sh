@@ -14,7 +14,7 @@
 # fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
 # of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
 # parts own (Parts) and thread steps by the sequential rules with the locality of their command
-# (Threads; EnvHostThread: host requests with the claim of their buffer) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a stored value at another element type (ByteViews: sub-words of integers, array items,
 # floats, both byte orders, the payload of an error union or optional as a cell of its own;
@@ -53,8 +53,14 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and flagged float operations (FastFloat: a dot product under every permitted transformation, its
+# error bound, a comparison the envelopes decide; the strict value of a flagged result, equal uses and
+# an operand that may be NaN rejected).
+# and stored values whose encoding is lawful for some values only (StoredUnion: error unions of a
+# struct or a tagged union that hold an error of a declared set, every error width, optionals; an
+# error outside the set, another arm's read and another value rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure (now: the row stored-union-payload).
+# failure (none now).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library

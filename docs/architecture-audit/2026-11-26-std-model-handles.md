@@ -143,7 +143,7 @@ writes into an object the program owns. The model does not make those writes, or
 ones:
 
 - `Io.Group.async`/`concurrent`/`await`/`cancel` (STD-08; 0.16.0, 0.17.1): the model keeps the
-  group's tasks in `Mem.groups`, keyed by the group's address (`Thread.groupAdd`, `groupTake`;
+  group's tasks and awaiter in `Mem.groups`, keyed by the group's address (`Thread.groupAdd`, `groupTake`;
   `ZigLean/Conc/Call.lean`). It never writes the group. Natively `Io.Threaded` stores its record
   in `token: std.atomic.Value(?*anyopaque)` and uses `state: usize`.
 - `Thread.Mutex.DarwinImpl.lock`/`unlock`/`tryLock` (STD-06; 0.14.1, 0.15.2, macOS): the model's

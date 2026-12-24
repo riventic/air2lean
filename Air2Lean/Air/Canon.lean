@@ -417,13 +417,11 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
       users := users.insert u ((users.getD u #[]).push i)
   let isConstPtr (ty : Option TyId) : Bool :=
     match ty.bind (f.types[·]?) with | some (.ptr _ c _) => c | _ => false
-  -- The alignment of a plain pointer type, by the rule of `Func.plainPtr`.
+  -- The alignment of a plain pointer type (`plainPtrOf`, the test of the AIR semantics).
   let plainAlign? (ty : Option TyId) : Option Nat :=
-    match ty.bind (f.types[·]?), ty.bind (f.layouts[·]?) with
-    | some (.ptr size _ _), some l =>
-      if (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0 then l.ptrAlign
-      else none
-    | _, _ => none
+    let t := ty.bind (f.types[·]?)
+    let l := ty.bind (f.layouts[·]?)
+    if plainPtrOf t l then l.bind (·.ptrAlign) else none
   -- A cast of the plain pointer type `s` to `t` that reads the same place with no further
   -- condition: at a stricter alignment a misaligned address is illegal, which a value has not.
   let plainView (s t : Option TyId) : Bool :=

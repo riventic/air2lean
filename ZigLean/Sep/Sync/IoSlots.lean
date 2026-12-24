@@ -285,7 +285,7 @@ theorem Enc.record_field {σ τ α : Type} {size align : Nat} {toFields : σ →
       (o, Enc.encode a) :: (ps.parts (toFields v)).drop (i + 1) := by
     rw [← he, List.getElem_cons_drop, List.take_append_drop]
   have h : LayoutOk size (partSizes (ps.parts (toFields v))) = true := by
-    rw [ps.partSizes_parts hl]; exact hok
+    rw [(hl.readsBack _).partSizes_parts]; exact hok
   rw [hL] at h
   rw [Enc.record_encode, hL, ← LawfulEnc.size_encode a, fields_extract h, LawfulEnc.decode_encode]
 

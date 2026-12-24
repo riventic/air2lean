@@ -212,9 +212,13 @@ version.
 
 In a proof, `fsym` walks the stores and loads of such values with the rules of
 `ZigLean/Sep/Mem/ReadsBack.lean`: `Enc.ReadsBack enc d v` says that the dictionary `d` reads `v` from
-the bytes that `enc` wrote, and its pure lemmas cover error sets, optional errors, error unions with a
-lawful payload, and tuples of them. An array of errors and an optional payload other than an error have
-no such lemma yet, so a walk through their stack slot stops at the load.
+the bytes that `enc` wrote, and its pure lemmas cover error sets, optional errors, error unions of every
+error width, optionals, tuples and structs, and tagged unions (`Enc.ReadsBack.tagged`, `Mem/Tagged.lean`)
+by their active field, nested in any way. A payload needs no `LawfulEnc`: std's `Io.File.writeStreaming`
+keeps an `Io.Cancelable!Io.Operation.Result` in a stack slot, whose payload is a tagged union of error
+unions. Two shapes have no lemma, so a walk through their stack slot stops at the load: an array of
+errors, and an optional whose payload is a struct or a tagged union (the payload's rules read it out of
+the optional's bytes by `PrefixDecode`, which generated structs and unions do not have).
 
 ## Round trips: stated condition
 

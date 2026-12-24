@@ -1,5 +1,5 @@
 import ZigLean
-import ZigLean.Float.RoundTrip
+import ZigLean.Float.RoutesLemmas
 import ZigLean.Witness
 
 /-!
@@ -85,29 +85,67 @@ inductive FmaRt where
   | v017
   deriving DecidableEq, Repr
 
-/-- `@mulAdd` in `compiler-rt` mode on a target, with the translation's `fma.zig`: x86_64 calls
-compiler_rt for every format (group B, `Zig.Float.fmaRtChk`/`fmaRt017Chk`); aarch64 has a fused
+/-! Where the build has several routes to a result (`docs/floats.md` §Routes), the op is the
+`…Routes` function: the value on which every route agrees, else `.unspecified`. Which ops those are
+is the translator's table (`Air2Lean.Dialect.severalRoutes`, `mulAddRoutes?`). -/
+
+/-- `@mulAdd` in `compiler-rt` mode on a target, with the translation's `fma.zig`. x86_64 calls
+compiler_rt for every format (group B); the `f128` call is the only route. aarch64 has a fused
 instruction for `f16`/`f32`/`f64` and calls compiler_rt for `f80`/`f128`
-(`Zig.Float.fmaRtFused`/`fmaRt017Fused`). Without `fullfp16` (and on x86_64) an `f16` `@mulAdd`
-is done in a wider format and rounded back: up to 0.16.0 in `f32` (`Float.fmaRt`'s `f16` rule),
-from 0.17.1 in `f64` on the extended operands (the translator's `F16MulAdd.viaF64`). The version
-of the `fma.zig` stands for that of the compiler. -/
+(`Zig.Float.fmaRtFused`/`fmaRt017Fused`); on aarch64-linux `f128` is `long double`, which has
+routes. Without `fullfp16` (and on x86_64) an `f16` `@mulAdd` is done in a wider format and
+rounded back: up to 0.16.0 in `f32`, from 0.17.1 in `f64` on the extended operands (the translator's
+`F16MulAdd.viaF64`). The version of the `fma.zig` stands for that of the compiler. -/
 def FloatTarget.fmaRt {fmt : Zig.FloatFmt} : FloatTarget → FmaRt →
     Zig.Float fmt → Zig.Float fmt → Zig.Float fmt → Zig.Result (Zig.Float fmt)
-  | .x86_64, .legacy, a, b, c => Zig.Float.fmaRtChk a b c
+  | .x86_64, .legacy, a, b, c => match fmt with
+    | .f128 => Zig.Float.fmaRtChk a b c
+    | .f16 => Zig.Float.fmaRoutes Zig.Float.fmaRtChk [Zig.Float.fmaChk] a b c
+    | _ => Zig.Float.fmaRoutes Zig.Float.fmaRtChk [] a b c
   | .x86_64, .v017, a, b, c => match fmt with
-    | .f16 => Zig.Float.conv .f16 <$> Zig.Float.fmaRt017Chk (Zig.Float.conv .f64 a)
-        (Zig.Float.conv .f64 b) (Zig.Float.conv .f64 c)
-    | _ => Zig.Float.fmaRt017Chk a b c
+    | .f128 => Zig.Float.fmaRt017Chk a b c
+    | .f16 => Zig.Float.fmaRoutes (Zig.Float.viaF64 Zig.Float.fmaRt017Chk)
+        [Zig.Float.viaF64 Zig.Float.fmaChk] a b c
+    | _ => Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] a b c
   | .aarch64, .legacy, a, b, c => pure (Zig.Float.fmaRtFused a b c)
   | .aarch64, .v017, a, b, c => pure (Zig.Float.fmaRt017Fused a b c)
   | .aarch64Generic, .legacy, a, b, c => match fmt with
-    | .f16 => Zig.Float.fmaRtChk a b c
+    | .f16 => Zig.Float.fmaRoutes Zig.Float.fmaChk [] a b c
+    | .f128 => Zig.Float.fmaRoutes Zig.Float.fmaRtChk [] a b c
     | _ => pure (Zig.Float.fmaRtFused a b c)
   | .aarch64Generic, .v017, a, b, c => match fmt with
-    | .f16 => pure (Zig.Float.conv .f16 (Zig.Float.fmaRt017Fused (Zig.Float.conv .f64 a)
-        (Zig.Float.conv .f64 b) (Zig.Float.conv .f64 c)))
+    | .f16 => Zig.Float.fmaRoutes (Zig.Float.viaF64 Zig.Float.fmaChk) [] a b c
+    | .f128 => Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] a b c
     | _ => pure (Zig.Float.fmaRt017Fused a b c)
+
+/-- `f128` `*` and `/` have several routes: where Zig emits LLVM's operation, on aarch64-linux
+(`f128` is its `long double`) and from 0.17.1 on x86_64-linux. -/
+def FloatTarget.routes128 : FloatTarget → FmaRt → Bool
+  | .aarch64Generic, _ | .x86_64, .v017 => true
+  | .x86_64, .legacy | .aarch64, _ => false
+
+/-- `*`: compiler_rt's helper on `f128`, IEEE elsewhere (`Zig.Float.mulRt`). -/
+def FloatTarget.mul {fmt : Zig.FloatFmt} (t : FloatTarget) (fr : FmaRt) (a b : Zig.Float fmt) :
+    Zig.Result (Zig.Float fmt) :=
+  match fmt with
+  | .f128 => if t.routes128 fr then Zig.Float.mulRoutes a b else pure (Zig.Float.mulRt a b)
+  | _ => pure (Zig.Float.mulRt a b)
+
+/-- `@rem`: on x86_64 `f80` LLVM's `fmodl`, which has several routes. -/
+def FloatTarget.rem {fmt : Zig.FloatFmt} : FloatTarget → Zig.Float fmt → Zig.Float fmt →
+    Zig.Result (Zig.Float fmt)
+  | .x86_64, a, b => match fmt with
+    | .f80 => Zig.Float.remRoutes a b
+    | _ => Zig.Float.remRtChk a b
+  | .aarch64, a, b | .aarch64Generic, a, b => Zig.Float.remRtChk a b
+
+/-- `@mod`, on the remainder of `FloatTarget.rem`. -/
+def FloatTarget.mod {fmt : Zig.FloatFmt} : FloatTarget → Zig.Float fmt → Zig.Float fmt →
+    Zig.Result (Zig.Float fmt)
+  | .x86_64, a, b => match fmt with
+    | .f80 => Zig.Float.modRoutes a b
+    | _ => Zig.Float.modRtChk a b
+  | .aarch64, a, b | .aarch64Generic, a, b => Zig.Float.modRtChk a b
 
 /-- The compiler-rt helper profile of a translation (`docs/floats.md` §Per-version
 differences): `legacy` is Zig 0.14.1 and 0.15.2, `v016` is Zig 0.16.0 and later. -/
@@ -133,6 +171,12 @@ def F128Rt.sqrt : F128Rt → Zig.F128 → Zig.F128
   | .legacy => Zig.Float.sqrtF128ViaF64
   | .v016 => Zig.Float.sqrt
 
+/-- `f128` `/` on a target, and with `round` the `@div…` built on it: the profile's helper, or
+where the division has several routes the value on which they agree. -/
+def FloatTarget.div128 (t : FloatTarget) (rt : F128Rt) (fr : FmaRt) (round : Zig.F128 → Zig.F128)
+    (a b : Zig.F128) : Zig.Result Zig.F128 :=
+  if t.routes128 fr then Zig.Float.divRoutes rt.div round a b else pure (round (rt.div a b))
+
 /-- aarch64 `f80` `@sqrt` of a profile: `legacy`'s soft-float `__sqrtx` rounds through `f64`
 (`Zig.Float.sqrtF80ViaF64`); `v016`'s is correctly rounded. -/
 def F128Rt.sqrt80 : F128Rt → Zig.F80 → Zig.F80
@@ -144,8 +188,9 @@ def F128Rt.sqrt80 : F128Rt → Zig.F80 → Zig.F80
 /-- The op that `sel` picks on a target, in the model (`docs/floats.md` §Semantics). `/`,
 `@divTrunc` and `@divFloor` are `Float.div` then `trunc`/`floor`: on `f16`..`f64` that is the
 model of every Zig version and target, on `f80` of x86_64 (aarch64: `opSpec80A64`). The
-targets differ only in `@mulAdd` (`FloatTarget.fmaRt`), which also depends on the `fma.zig` of
-the Zig version (`FmaRt`).
+targets differ in `@mulAdd` (`FloatTarget.fmaRt`), which also depends on the `fma.zig` of the Zig
+version (`FmaRt`), and in the ops with several routes: `f128` `*` (`FloatTarget.mul`) and `f80`
+`@rem` and `@mod`.
 
 The functions are memory functions, because a transcendental call (`sel` 18 to 25) reads a word of the
 oracle that picks its routine (`Zig.Float.libmCall`). An equation with `opSpec` says that both sides
@@ -155,13 +200,13 @@ def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt
   match sel.toNat with
   | 0 => pure (Zig.Float.add a b)
   | 1 => pure (Zig.Float.sub a b)
-  | 2 => pure (Zig.Float.mulRt a b)
+  | 2 => t.mul fr a b
   | 3 => pure (Zig.Float.div a b)
   | 4 => t.fmaRt fr a b c
   | 5 => pure (Zig.Float.trunc (Zig.Float.div a b))
   | 6 => pure (Zig.Float.floor (Zig.Float.div a b))
-  | 7 => Zig.Float.remRtChk a b
-  | 8 => Zig.Float.modRtChk a b
+  | 7 => t.rem a b
+  | 8 => t.mod a b
   | 9 => pure (Zig.Float.sqrt a)
   | 10 => Zig.Float.floorChk a
   | 11 => Zig.Float.ceilChk a
@@ -273,9 +318,9 @@ family and `@sqrt` (`sel` 3, 5, 6, 9), which use the profile's helpers. -/
 def opSpec128 (t : FloatTarget) (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) (sel : BitVec 8)
     (a b c : Zig.F128) : Zig.MemM Zig.F128 :=
   match sel.toNat with
-  | 3 => pure (rt.div a b)
-  | 5 => pure (Zig.Float.trunc (rt.div a b))
-  | 6 => pure (Zig.Float.floor (rt.div a b))
+  | 3 => t.div128 rt fr id a b
+  | 5 => t.div128 rt fr Zig.Float.trunc a b
+  | 6 => t.div128 rt fr Zig.Float.floor a b
   | 9 => pure (rt.sqrt a)
   | _ => opSpec t L fr sel a b c
 
@@ -436,12 +481,21 @@ theorem op128_eq_opSpec_of_special (sel : BitVec 8) (a b c : Zig.F128)
     cases rt
     · exact Zig.Float.divRt_eq_div_of_special h'
     · exact Zig.Float.divRt016_eq_div_of_special h'
+  have hround (round : Zig.F128 → Zig.F128)
+      (hr : ∀ x y, Zig.Float.Allowed x y → Zig.Float.Allowed (round x) (round y)) :
+      t.div128 rt fr round a b = pure (round (Zig.Float.div a b)) := by
+    unfold FloatTarget.div128
+    split
+    · exact Zig.Float.divRoutes_of_special hdiv hr (h.imp_right And.left)
+    · rw [hdiv]
   rw [hc.op128_spec_full]
   rcases sel_cases128 sel with hs | rfl | rfl | rfl | rfl
   · exact opSpec128_of_ne _ _ _ _ hs a b c
-  · show pure _ = pure _; rw [hdiv]
-  · show pure _ = pure _; rw [hdiv]
-  · show pure _ = pure _; rw [hdiv]
+  · exact congrArg (liftM (n := Zig.MemM)) (hround id fun _ _ => id)
+  · exact congrArg (liftM (n := Zig.MemM))
+      (hround Zig.Float.trunc fun _ _ hxy => by rw [Zig.Float.trunc_congr hxy.classify_eq]; exact .refl _)
+  · exact congrArg (liftM (n := Zig.MemM))
+      (hround Zig.Float.floor fun _ _ hxy => by rw [Zig.Float.floor_congr hxy.classify_eq]; exact .refl _)
   · have ha := h.resolve_right (fun hb => hb.2 rfl)
     show pure _ = pure _
     cases rt
