@@ -632,6 +632,111 @@ theorem kept_chain {sz : Nat} : ∀ {x : Option Ptr} {r : Res}, Y.Kept CI sz x r
     exact ⟨[⟨N, A, S, K, sz, q⟩], sep_lift.mpr ⟨by simp, 0, none, buf, sep_lift.mpr ⟨⟨rfl, ⟨h0, hal, h1, hu, hsm⟩, hb⟩, of_eq (by
       simp only [NodeLayout.Chain, Zig.sep_emp_eq]) h⟩⟩⟩
 
+/-- **The child grows the head node in place** (`bumps_grow_node`) while clients hold grants in it: the
+request takes the child's token and the share that the ledger keeps of the node's block, and no bytes.
+The node after it (`nd'`) is the old one, or it has the new size, its buffer the new bytes. The header's
+words are the caller's: a size word still holds the old size. -/
+theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec vt CI.cctx CI.toFAllocInv) {m : Nat}
+    (hfit : CI.FitsUpTo m Y.lg) (s : Slice) (n ra : BitVec 64) {nd : ChildNode} {ns : List ChildNode} {ei : Nat}
+    {lk : Array Byte} (hs : s.ptr = nd.N) (hl : s.len.toNat = nd.sz) (hf : nd.Facts Y) (hlg : Y.lg < 64)
+    (h0 : 0 < nd.sz) (hn : nd.sz < n.toNat) (hm : n.toNat ≤ m) (hu : n.toNat % Y.unit = 0) :
+    CTriple (CI.own ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
+        (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd :: ns) γ e ei)))
+      (vt.resize CI.cctx s Y.lg n ra)
+      (fun b => FAssn.ex fun nd' : ChildNode => ⟪nd'.N = nd.N ∧ nd'.Facts Y ∧ nd'.sz = if b then n.toNat else nd.sz⟫ ⋆
+        (CI.own ⋆ (CI.ntok nd'.N nd'.sz Y.lg nd'.A nd'.S nd'.K nd'.q ⋆
+          (up (regionIn (nd'.N.add Y.link) nd'.A nd'.S nd'.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei)))) := by
+  obtain ⟨p, len⟩ := s
+  dsimp only at hs hl
+  subst hs
+  have hh := hf.hdr
+  have ho := hf.off0
+  obtain ⟨e1, e2, -⟩ := hf.ends (CI := CI)
+  have es : ∀ q k, pshare (nd.N.add Y.hdr) q k CI.tag = pshare nd.N q k CI.tag := fun q k => by
+    simp only [pshare, Ptr.add]
+  let LK := fun S K => up (regionIn (nd.N.add Y.link) nd.A S K 8 lk)
+  refine CTriple.pre (P := FAssn.ex fun φ : Frac => FAssn.ex fun q : Frac => ⟪0 < φ.val ∧ q.val ≤ nd.q.val⟫ ⋆
+      ((CI.own ⋆ (CI.held nd.N len.toNat Y.lg nd.A nd.S nd.K nd.q q φ ⋆
+        CI.relBytes nd.N nd.A nd.S nd.K n.toNat len.toNat #[])) ⋆
+        (LK nd.S nd.K ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q)))
+    (CTriple.ex fun φ => CTriple.ex fun q => CTriple.lift fun ⟨hφ, hq⟩ => CTriple.eupd_post
+      (CTriple.frame (h.resize ⟨nd.N, len⟩ Y.lg n ra nd.A nd.S nd.K nd.q q φ #[] hlg (by omega) (hfit.fits hm)
+        (by dsimp only; omega) hq (fun hh => absurd hh (by dsimp only; omega)))) fun b => ?_) fun r hr => ?_
+  · cases b with
+    | false =>
+      refine EUpd.of_imp fun _ x => ⟨nd, sep_lift.mpr ⟨⟨rfl, hf, rfl⟩, ?_⟩⟩
+      rw [bumps_lent]
+      have x := of_eq (Q := (CI.tok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q φ) ⋆ ((pshare (nd.N.add Y.hdr) q
+          ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q) ⋆ (CI.own ⋆ LK nd.S nd.K))) (by
+        simp only [FAllocInv.rresizePost, FAllocInv.held, FAllocInv.relBytes, hl, e2, es,
+          if_neg (Nat.not_lt.mpr (Nat.le_of_lt hn)), Zig.sep_emp_eq]; ac_rfl) x
+      have x := sep_mono (Q := CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩)
+        (fun _ => sep_mono_left (Q := FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆ (pshare (nd.N.add Y.hdr) q
+          ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))
+          fun _ y => ⟨q, sep_lift.mpr ⟨hq, y⟩⟩) x
+      exact of_eq (by simp only [LK]; ac_rfl) x
+    | true =>
+      refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => FAssn.ex fun t : Array Byte =>
+        ⟪K'.norm = nd.K.norm ∧ t.size = n.toNat - nd.sz⟫ ⋆ (up (regionIn (nd.N.add nd.sz) nd.A S' K' 1 t) ⋆
+          (pclaim nd.N (nd.N.off.toNat + nd.sz) (nd.N.off.toNat + n.toNat) CI.tag ⋆ (CI.own ⋆
+            (CI.held nd.N n.toNat Y.lg nd.A S' K' nd.q q φ ⋆ (LK nd.S nd.K ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q)))))) fun _ x => ?_) ?_
+      · obtain ⟨S', x⟩ := sep_exR (of_eq (Q := (CI.own ⋆ (LK nd.S nd.K ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q)) ⋆
+          FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => ⟪K'.norm = nd.K.norm⟫ ⋆
+            (CI.held nd.N n.toNat Y.lg nd.A S' K' nd.q q φ ⋆ CI.newBytes nd.N nd.A S' K' len.toNat n.toNat))
+          (by simp only [FAllocInv.rresizePost]; ac_rfl) x)
+        obtain ⟨K', x⟩ := sep_exR x
+        obtain ⟨hK, x⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) x)
+        simp only [FAllocInv.newBytes, hl, if_pos hn] at x
+        obtain ⟨t, x⟩ := sep_exR (of_eq (Q := ((CI.own ⋆ (LK nd.S nd.K ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q)) ⋆
+          CI.held nd.N n.toNat Y.lg nd.A S' K' nd.q q φ) ⋆ FAssn.ex fun t : Array Byte => ⟪t.size = n.toNat - nd.sz⟫ ⋆
+            (up (regionIn (nd.N.add nd.sz) nd.A S' K' 1 t) ⋆
+              pclaim nd.N (nd.N.off.toNat + nd.sz) (nd.N.off.toNat + n.toNat) CI.tag)) (by ac_rfl) x)
+        obtain ⟨ht, x⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) x)
+        exact ⟨S', K', t, sep_lift.mpr ⟨⟨hK, ht⟩, of_eq (by ac_rfl) x⟩⟩
+      refine EUpd.exAll fun S' => EUpd.exAll fun K' => EUpd.exAll fun t => EUpd.lift fun ⟨hK, ht⟩ => ?_
+      refine EUpd.withFact (φ := (∃ b, nd.N.block = some b) ∧ K' ≠ .constGlobal ∧ nd.A + (nd.N.off.toNat + n.toNat) ≤ 2 ^ 63)
+        (fun m r rF hh hp hsq => ?_) fun ⟨⟨b, hb⟩, hKc, hA⟩ => ?_
+      · have hbd := (MemFacts.regionIn_bound (by omega)).sepL m r rF hh hp hsq
+        obtain ⟨_, _, -, -, ⟨⟨-, hc, b, hb, -⟩, -⟩, -⟩ := hp
+        refine ⟨⟨b, hb⟩, hc, ?_⟩
+        simp only [Ptr.add] at hbd; omega
+      let nd' : ChildNode := ⟨nd.N, nd.A, S', K', n.toNat, nd.q⟩
+      have hf' : nd'.Facts Y := ⟨ho, hf.al, by simp only [nd']; omega, hu, by simp only [nd']; omega⟩
+      obtain ⟨-, e2', -⟩ := hf'.ends (CI := CI)
+      have ep : (nd.N.add Y.hdr).add ((nd.sz - Y.hdr : Nat) : Int) = nd.N.add nd.sz := by
+        simp only [Ptr.add, Ptr.mk.injEq, true_and]; omega
+      have hv : ((Y.lay CI).buf nd').Ok := ⟨by simp only [BumpBuf.blk, nd', Ptr.add, hb, Option.getD_some],
+        by simp only [nd', Ptr.add]; omega, by rw [e2']; simp only [nd']; omega, hKc⟩
+      refine EUpd.trans (EUpd.of_imp fun _ x => ?_) (EUpd.trans (EUpd.frame (bumps_grow_node (L := Y.lay CI) (v := nd)
+        (v' := nd') (vs := ns) (γ := γ) (e := e) (ei := ei) (q := q) rfl rfl hK (by simp only [nd']; omega) rfl hv))
+        (EUpd.trans (EUpd.frameL (EUpd.frame (EUpd.relabel (S' := S') hK))) (EUpd.of_imp fun _ x => ?_)))
+      · exact CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ CI.own
+      · have x := sep_mono_left (Q := FAssn.ex fun bs : Array Byte => ⟪bs.size = (n.toNat - Y.hdr) - (nd.sz - Y.hdr)⟫ ⋆
+            (up (regionIn (nd.N.add nd.sz) nd.A S' K' 1 bs) ⋆
+              pclaim nd.N (nd.N.off.toNat + nd.sz) (nd.N.off.toNat + n.toNat) CI.tag))
+          (fun _ y => ⟨t, sep_lift.mpr ⟨by omega, y⟩⟩) (sep_assoc' x)
+        refine of_eq ?_ x
+        simp only [e2, e2', ep, es, FAllocInv.held, LK, nd']
+        rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl]
+        ac_rfl
+      · refine ⟨nd', sep_lift.mpr ⟨⟨rfl, hf', rfl⟩, ?_⟩⟩
+        have x := sep_mono_left (Q := CI.ntok nd.N n.toNat Y.lg nd.A S' K' nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩)
+          (of_eq (Q := CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ (CI.own ⋆ (LK S' K' ⋆
+            bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei))) (by simp only [LK]; ac_rfl) x)
+        exact of_eq (by simp only [LK, nd']; ac_rfl) x
+  · rw [bumps_lent] at hr
+    obtain ⟨φ, hr⟩ := sep_exR (of_eq (Q := (CI.own ⋆ (LK nd.S nd.K ⋆ FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆
+      (pshare (nd.N.add Y.hdr) q ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))) ⋆
+        CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q) (by simp only [LK]; ac_rfl) hr)
+    obtain ⟨hφ, hr⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) hr)
+    obtain ⟨q, hr⟩ := sep_exR (of_eq (Q := (CI.own ⋆ (LK nd.S nd.K ⋆ CI.tok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q φ)) ⋆
+      FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆ (pshare (nd.N.add Y.hdr) q ((Y.lay CI).buf nd).fin CI.tag ⋆
+        bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q)) (by ac_rfl) hr)
+    obtain ⟨hq, hr⟩ := sep_lift.mp (of_eq (sep_left_comm_eq _ _ _) hr)
+    refine ⟨φ, q, sep_lift.mpr ⟨⟨hφ, hq⟩, of_eq ?_ hr⟩⟩
+    simp only [FAllocInv.held, FAllocInv.relBytes, hl, e2, es, if_neg (Nat.not_lt.mpr (Nat.le_of_lt hn)), Zig.sep_emp_eq]
+    ac_rfl
+
 end Lemmas
 
 /-! ## The allocator invariant -/
