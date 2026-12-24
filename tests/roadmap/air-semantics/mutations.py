@@ -113,6 +113,10 @@ MOVE_OR_COPY = ('if move then do Zig.checkCopyLen n (sn.getD n); Zig.memmove siz
 # name -> edits of Sem.lean (each anchor occurs once), the SemArms checks that must fail, and for
 # some the committed certificate theorems that must fail too. The names are the designated
 # mutants of assurance/mutation-map.json (V01).
+# The null tests of an optional operand (`is_non_null`, `is_null`).
+IS_SOME = 'pure (.bool (← (← operand f env a).optIsSome (ptrOpt f ((operandTy env a).getD 0)))) else stuck'
+IS_NULL = 'pure (.bool (!(← (← operand f env a).optIsSome (ptrOpt f ((operandTy env a).getD 0))))) else stuck'
+
 SEM = {
     # Integer arithmetic: each arm of `arithFn` (operation x overflow mode) and `intBin`.
     'arith-add-checked-wraps': arith('add', 'checked', 'pure (Zig.addWrap a b)', 'arith.add.checked.overflow',
@@ -343,12 +347,13 @@ SEM = {
     'float-rt-muladd-ieee': one('    if !rt then Zig.Float.fmaChk a b c', '    if true then Zig.Float.fmaChk a b c',
                                 'float.rt.muladd.f128'),
     # Optionals and error unions.
-    'opt-nonnull-negated': one('pure (.bool (← (← operand f env a).optIsSome)) else stuck',
-                               'pure (.bool (!(← (← operand f env a).optIsSome))) else stuck',
+    'opt-nonnull-negated': one(IS_SOME, IS_NULL,
                                'opt.nonnull.some opt.nonnull.none'),
-    'opt-null-not-negated': one('pure (.bool (!(← (← operand f env a).optIsSome))) else stuck',
-                                'pure (.bool (← (← operand f env a).optIsSome)) else stuck',
+    'opt-null-not-negated': one(IS_NULL, IS_SOME,
                                 'opt.null.some opt.null.none'),
+    'opt-null-undef-observed': one('    | true, .ptr p => Zig.optPtrIsSome (some p)\n',
+                                   '    | true, .ptr _ => pure true\n',
+                                   'opt.ptr.undef.null opt.ptr.undef.nonnull'),
     'opt-payload-identity': one('      (← operand f env a).optGet else stuck',
                                 '      pure (← operand f env a) else stuck', 'opt.payload'),
     'opt-wrap-untyped': guarded('wrapOptional', 'optTy f i.ty', 'opt.wrap.type'),
@@ -759,8 +764,8 @@ SEM = {
     'opt-cast-null-to-slice': one(
         '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl\n',
         '    (ptrOpt f t || f.plainSlice t) && b ≤ al && sl == tl\n', 'slice.cast.of.opt'),
-    'opt-ptr-null-inverted': one('      | .optNone => pure false\n      | .optSome _ => pure true\n',
-                                 '      | .optNone => pure true\n      | .optSome _ => pure false\n',
+    'opt-ptr-null-inverted': one('      StateT.lift (v.optIsSome true)\n',
+                                 '      StateT.lift ((!·) <$> v.optIsSome true)\n',
                                  'mem.optptr.isnull mem.optptr.isnull.some mem.optslice.isnull.some'),
     'opt-set-some-unflagged': one('    | some e => @Zig.optSetSome Value e q\n', '    | some _ => pure q\n',
                                   'mem.opt.payload.set'),
