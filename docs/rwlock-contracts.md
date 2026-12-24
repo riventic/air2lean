@@ -1,90 +1,129 @@
-# Restricted RwLock contract client and reusable sync contracts
+# Reader/writer lock clients and reusable sync contracts
 
 `Proofs/Sync/RwLockFixture.lean` proves the two RwLock clients over the full-state contract
 `RwLockImpl` ([Reusable synchronization contracts](#reusable-synchronization-contracts)):
 `rwLockRead_spec` (successful results 2, 12 or 22) and `rwLockRead_safe` (no scheduler error for
 every fuel and oracle), and `snapshotPair_spec` (0, 11 or 22) and `snapshotPair_safe` for
 `rwLockSnapshotPair`. These are partial correctness and strict safety statements, not fairness or
-termination. They are the statements of the legacy proofs (`Proofs/Sync/RwLock.lean`,
-`RwLockContract.lean`, `RwLockSnapshotPair.lean`, over the legacy thread protocol), which are
-deleted (`docs/legacy-retirement.md`, the chain's deletion). The paragraphs below up to
-"Reusable synchronization contracts" are the record of the snapshot client's first landing
-(PR104); where they name the adapter `RwLockContract.lean`, `ProtectedFacts`, `NPts` or `U.parts`,
-they describe that deleted proof, not the fixture. C14 remains partial (its register entry
-has the scope): what `RwLockImpl` covers of arbitrary readers and resources (the event contract is
-`EventImpl`, for one waiter at a time; the wait-group contract is `WaitGroupImpl`, for one wait).
+termination. `rwLockSnapshotPair` spawns the writer, holds one shared acquisition across two loads
+of the counter, releases, joins the writer, frees the `Shared` and returns the two values as
+decimal digits.
 
-The legacy adapter `RwLockContract.lean` retained reader 0, writer 1, the fixed Zig 0.16 `std.Io`
-layout, count at most 2, concrete `Sync.Tgt`, and the full semaphore/protocol premises; it did not
-generalize the protected heap or prove multiple readers/writers.
+They are the statements of the first proofs ([PR104](https://github.com/riventic/air2lean/pull/104),
+over the legacy thread protocol with one fixed reader and one fixed writer), which are deleted
+([legacy-retirement.md](legacy-retirement.md)). C14's scope is in its register entry.
 
-`rwLockSnapshotPair` is a restricted source client. It reuses the existing writer,
-holds one shared acquisition across two loads, releases, joins, and returns their decimal
-pair. Expected successful results are 0, 11 or 22. No C14 AIR/Gen/golden fixture was
-handwritten. The accepted Weak CAS prefix supplies its existing generated fixtures and
-primitive proofs unchanged. ROOT has now exported and translated the new source client.
-The checked-in Gen candidate is an unchanged copy of that actual output, including its
-profile header; all preexisting generated bodies and dispatch targets are byte-identical
-to the accepted prefix. The snapshot result lemma is arithmetic. The local fragment has an
-owned two-load WP contract, derived from the existing protected-load proof, plus a generic
-local separation frame theorem. The joined-phase adapter derives all-child-joined from
-the existing protocol shape and proves that freeing the live stack allocation preserves
-that obligation. It intentionally does not retain the live-block invariant after free.
-The client module's WP and all-fuel/all-oracle result/strict-safety theorems have passed
-local kernel checking against the actual generated body. Their scope is the restricted
-protocol above. The retained targeted Linux Zig 0.16.0 Sync pipeline passed fresh
-AIR/golden and translation checks, 20 snapshot native/model matches (100 Sync matches
-total), and the complete `Proofs` umbrella, with no fail matches, exclusions, caps or
-mismatches. This is bounded evidence on the earlier feature prefix; the current
-Outcome/public composition and final CI remain pending. Compiler optimization may
-change the load shape; the proof must use
-the actual export rather than assume that two source reads survive as two AIR loads.
+## What the snapshot client's proof rests on
 
-The checked client proof retains the following boundaries; broader extensions remain partial:
+Every hypothesis and every premise of the present proof, who discharges it, and where.
+`scripts/premises.py check` (preflight) compares the marked tables with the source: a hypothesis or
+premise ID that a table lacks, one that the declaration no longer has, and a name in a last cell
+that is no longer in the tree each fail ([premises.md](premises.md#lists-in-documents)).
 
-- Acquisition yields the counter resource and clock transfer through the complete invariant.
-  Both observations remain under the same hold; release transfers the resource back through
-  the state word or semaphore. Pure snapshot facts cannot justify resource transfer.
-- A disjoint caller frame/sentinel needs an explicit frame invariant and preservation proof.
-  The present adapter does not establish a new sentinel heap assertion.
-- Join the writer before stack reclamation; shared unlock or a successful snapshot alone is
-  not a lifetime/quiescence witness. Preserve the original allocation and release-clock facts.
-- Keep sole-waiter, permit/no-overflow, wake-witness and fixed-thread premises. No broadcast,
-  timeout, cancellation, reuse-generation or arbitrary reader pool behavior follows.
+### The four boundaries of the first proof
 
-The ordinary `Proofs.Sync.Proofs` umbrella imports the kit and client. The adapter and
-client WP/result/strict-safety theorems have passed ROOT's kernel check. The direct counter
-race negative also passes the kernel. The finite looped client/sentinel/missing-join
-fixtures execute as ordinary runtime assertions after the existing proof build, since
-`Zig.loop`'s `partial_fixpoint` is opaque to definitional kernel reduction. These runtime
-assertions have passed locally: they strictly require complete success or the intended
-lifetime error. Model negatives are not exported source artifacts.
-The existing native/Lean differential Sync roster now includes the new client and 20
-empty-argument inputs; its Linux AIR golden is ROOT's exact unmodified new function dump.
+The first proof published four premises. In the present proof none of them is a hypothesis of the
+client theorem.
 
-Completed local checks and remaining validation:
+<!-- places -->
+| Kind | What the present proof has | Where |
+|---|---|---|
+| Resource | A fact of the proof. The lock protects the counter `n` (`R`). The writer takes all of it and gives it back; a reader gets a share, and both loads read that one share, so they give the same value. The client chooses `R` and shows that it shares no byte with the lock. The contract moves it. | `RwRead.R`, `RwRead.R_off`, `RwRead.wp_loadShare`, `RwLockImpl.lockShared_wp`, `RwLockImpl.unlockShared_wp` |
+| Clock | No longer needed from the client. The lock's invariant says that every access to the free resource is ordered before the newest message of the state word, by its release clock, or was a read by a present reader. The implementation proves this at each of its atomic steps. The client's proof names no clock. | `FRw.Owns`, `FRw.Inv.rest`, `Sync.ioRwLock` |
+| Lifetime | No longer a premise. The protocol's invariant pins the `Shared`: its block is live, has 64 bytes and is a stack block until `main` frees it. | `FRw.Base.inv_blk`, `RwRead.inv_start` |
+| Join before free | A fact of the proof, and it is needed. `main` frees only at its place `done`, which it reaches by the join, and there every other thread is a child that `main` joined. The free then races with no access, so no clock fact is used. A shared unlock or a returned snapshot does not give this. The finite run of the same client without the join ends in `.illegal`. | `RwRead.Thr.allJoined`, `RwRead.freeable_done`, `RwRead.joined_free`, `tests/roadmap/rwlock-contracts/Runtime.lean` |
+<!-- /places -->
 
-1. ROOT export/translation, the original proof module, the restricted adapter, new
-   WP/result/safety theorems and umbrella have passed locally. All original generated
-   bodies and dispatch targets remain byte-identical on that retained feature prefix.
-   The targeted Linux Zig 0.16.0 Sync golden/native/model pipeline passed as recorded
-   above; the current composed-source gate and final CI remain pending.
-2. Both scheduler theorems cover every fuel/oracle. The finite compiled client witness
-   additionally completes with an allowed 0/11/22 value, joined tasks and a freed Shared
-   allocation. Additional schedule witnesses do not replace these theorems.
-3. The compiled production-client caller preserves sentinel 73 and reclaims both allocations.
-   This is a finite witness; a general all-oracle caller-frame invariant remains separate.
-   The direct counter read without the acquire/join clock edge is kernel-rejected by the
-   actual footprint checker with `.illegal`.
-4. Split the reads with an unlock/relock and exhibit a valid writer interleaving yielding
-   unequal observations; this demonstrates why same-snapshot equality requires one hold.
-5. The modeled missing-join client, using the actual writer and lock calls, is rejected
-   by the scheduler lifetime guard with `.illegal`. A successful snapshot/unlock is not
-   substituted for the proof's joined-phase reclamation premise.
+### Hypotheses of the client theorems
 
-An arbitrary protected-resource kit requires refactoring `U.parts`, `Car`, `Res`, `wp_n`
-and the shared/exclusive transition lemmas, currently fixed to `NPts` at block 0 + 56.
-That larger extraction is a separate remaining scope.
+`snapshotPair_spec` and `snapshotPair_safe`, for the default translation and for the Zig 0.17.1
+Linux one. A user of the theorems owes only `henv`.
+
+<!-- hypotheses: Sync.RwLockSnapshotPair.snapshotPair_spec Sync.RwLockSnapshotPair.snapshotPair_safe Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_spec Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_safe -->
+| Hypothesis | What it is | Who discharges it | Where |
+|---|---|---|---|
+| `env : Env`, `io : Io`, `σ : Placement`, `fuel : Nat`, `o : Nat → Nat`, `v : Except ErrName (BitVec 32)`, `m : Mem`, `e : Error` | Any environment, `Io` value, block placement, fuel, schedule and outcome. | Nobody: the theorems hold for all of them. | `Sync.RwLockSnapshotPair.snapshotPair_spec` |
+| `henv : env.spawn = .available` | `Thread.spawn` succeeds (THR-02). | The user of the theorem, who states the environment. | `Proto.of_available` |
+| `h : (Sched.run env dispatch fuel o (rwLockSnapshotPair io) (mem0 σ)).run = some (.ok (v, m))` | The run from the start memory returned `v` (partial correctness, SEM-03). | The run that the user asks about. | `Proto.run_sound` |
+| `e ≠ .stackOverflow` | The safety theorem excludes every other error (STK-01). | The user, for the error in question. | `Proto.run_safe` |
+<!-- /hypotheses -->
+
+The theorems are `RwReadCode.pair_spec` and `RwReadCode.pair_safe` at the translation's code
+structure `Sync.RwRead.code`. The general form has two more hypotheses, about the start memory:
+its globals fit (`hfit`) and it holds what the lock's code reads (`hE`, the lock's `env`). The
+fixture discharges both: the program has no globals (`by decide`), and `Sync.ioRwLock` asks for
+nothing (`FAssn.emp`).
+
+### Hypotheses of the contract's rules
+
+The four rules of `RwLockImpl`, which the client calls through `RwRead.wp_lock`,
+`RwRead.wp_unlockN`, `RwRead.wp_lockShared` and `RwRead.wp_unlockShared`. The client discharges
+all of them, for every implementation of the contract with the contended value 2. The contract's
+implementation is discharged by `Sync.ioRwLock`, proved from the translated `Io.RwLock`.
+
+<!-- hypotheses: Zig.RwLockImpl.lock_wp Zig.RwLockImpl.unlock_wp Zig.RwLockImpl.lockShared_wp Zig.RwLockImpl.unlockShared_wp -->
+| Hypothesis | What it is | How the client discharges it | Where |
+|---|---|---|---|
+| `γ X Y : Type`, `M L : FLock γ`, `C : FCond γ`, `S : FSem γ Y L C`, `W : FRw γ X Y M L C S`, `P : Proto Tgt γ`, `UM US : (ThreadId → γ) → Res → Mem → Prop`, `okM okS : γ → Prop` | The client's protocol and the lock's parts in it: the outer mutex, the semaphore with its mutex and condition, and the state word. | It chooses them: the lock at byte 16 of the `Shared`, over the library's product ghost state. | `RwRead.proto`, `RwRead.W`, `RwRead.E` |
+| `W.Fits P UM US okM okS` | The protocol has the lock. | By the library, from two facts of the program (next table). | `RwRead.fits` |
+| `P.cost = none` | The protocol counts no turns: no progress claim. | By definition. | `RwRead.proto` |
+| `M.c = c`, `L.c = c` | The two mutexes use the implementation's contended value. | Both are 2; the translation's code structure proves it by `rfl`. | `RwReadCode.hLk`, `Sync.RwRead.code` |
+| `p : Ptr`, `p = W.p` | The call is at this lock. | The address is byte 16 of the `Shared`. | `RwRead.pW` |
+| `t : ThreadId`, `g : γ`, `io : ι`, `G : ThreadId → γ`, `m : Mem`, `d : Nat`, `r₀ r : Res`, `r₀ : Res`, `q : Frac`, `H : FHeap` | The calling thread, its ghost value and resources, and any state. | Nothing to discharge. | `RwRead.gO`, `RwRead.gW`, `RwRead.gR` |
+| `W.Out g` | Before `lock` and `lockShared` the caller is out of the lock's code and holds nothing of it: no recursive acquisition. | By the shape of the caller's ghost value. | `RwRead.gO` |
+| `W.ph g = .wr`, `M.ph g = .holds` | Before `unlock` the caller is the writer. | As above. | `RwRead.gW` |
+| `W.ph g = .rd q H`, `M.ph g = .out`, `M.held g = rnil` | Before `unlockShared` the caller is a reader with the share `q` of `H`. | As above. | `RwRead.gR` |
+| `L.ph g = .out`, `L.held g = rnil`, `C.ph g = .out`, `S.ph g = .out` | A holder is out of the semaphore's code. | As above. | `RwRead.gW`, `RwRead.gR` |
+| `okM g`, `okS g` | The caller may run the code of the two mutexes. | `okM` is always true; `okS` holds out of the semaphore's code. | `RwProd.okS` |
+| `(M.part g).Plain`, `r₀.Plain`, `0 < r₀.gh.ac.frag .unmetered` | The caller's own part keeps the fragments that say no stack budget and no allocation meter runs. | Each thread keeps a copy of `plain`, from the start and from the spawn. | `RwRead.inv_start`, `RwRead.inv_spawn` |
+| `∀ G m, P.inv G m → W.ph (G t) = .out → W.nwi G m + 1 < RwState.countBound`, `∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound` | Room for one more pending writer or reader: the counts have 31 bits, and std does not check them. Permanent, [ledger row](engine-ledger.md#row-rwlock-reader-admission-room). | The program has at most two threads. | `RwRead.Thr.size_le`, `FRw.nwi_le`, `FRw.nrd_le` |
+| `M.part g = rsum r₀ r`, `FHeap.Disjoint r₀.heap r.heap`, `∀ G, W.R (W.xs (upd G t g)) r` | Resource: `unlock` gets the whole protected resource back, true at the writer's new place. | After its store the writer has `n` at one increment more. | `RwRead.wp_unlockN`, `RwRead.R_upd1` |
+| `M.part g = rsum r₀ (shareRes H q)` | Resource: `unlockShared` gets the same share back. | The loads leave the share as it is. | `RwRead.wp_loadShare` |
+| `P.Gives (env io)` | The memory holds what the implementation's code reads. | The invariant keeps the lock's environment. | `RwRead.gives` |
+| `P.inv (upd G t g) m`, `m.current = t` | The protocol's invariant holds at the call, and the caller runs. | At the start for `main`; then each step keeps it. | `RwRead.inv_start`, `RwRead.inv_spawn` |
+<!-- /hypotheses -->
+
+`W.Fits` is the structure `FRw.Fits`. `RwProd.fits` proves it for every program that keeps its own
+facts beside the lock (`FRw.Base`), from two facts of this program: the counter has no byte of the
+condition's words, and the bytes of `io` are not bytes that the lock's code changes.
+
+<!-- hypotheses: Zig.FRw.Fits -->
+| Obligation | What it is | Where |
+|---|---|---|
+| `m`, `s` | The protocol has the outer mutex and the semaphore, each at the places where its code runs. | `FRw.Base.fits`, `RwRead.R_off`, `RwRead.io_off` |
+| `okM_set`, `okS_set`, `okS_m`, `okS_part`, `okM_l` | A thread's place in one part does not change whether it may run another part's code. | `RwProd.fits` |
+| `mnap`, `munnap`, `laway`, `lunaway`, `maway`, `munaway` | The program's facts stay true while a thread waits in, or runs, the other lock's code. | `RwProd.fits` |
+| `utake`, `upost` | The program's facts stay true when the last reader posts the resource and the writer takes it. | `RwProd.fits` |
+| `wtw` | Only the pending writer waits at the semaphore. | `RwProd.fits` |
+| `wlive` | A writer asleep at the semaphore is not in a deadlock. | `RwProd.fits` |
+<!-- /hypotheses -->
+
+### Premises
+
+The premise IDs that `scripts/premises.py` derives for the four theorems above. The proof
+discharges none of them: a premise says what the model is or what is trusted, and its entry in
+[premises.md](premises.md) has the statement and its evidence. The derivation is conservative. It
+includes what the imported library modules reach, so the last rows list premises about operations
+that this program does not run.
+
+<!-- premises: Sync.RwLockSnapshotPair.snapshotPair_spec Sync.RwLockSnapshotPair.snapshotPair_safe Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_spec Sync.CaseContracts.V0_17_1.H_6c696e7578.RwLockSnapshotPair.snapshotPair_safe -->
+| Premises | What they say here | Who answers for them |
+|---|---|---|
+| SEM-01, SEM-03, SEM-04, SEM-05, THR-01, THR-08 | What the statements mean: Zig's safety errors, partial correctness, every schedule of the model's scheduler. | Nobody: they are meanings. |
+| PRF-02, PRF-04, TRU-07 | The exported program: its target, Zig version and options, the 64-bit pointer width, and how LLVM up to Zig 0.16 reads a `bool`. | The profile line of the generated module. The user compares it with the build. |
+| THR-02, STD-02 | `Thread.spawn` succeeds, and spawn and join are the scheduler's operations. | The user, by `henv`; the hand model is trusted. |
+| IOM-01, THR-05, STD-05 | The caller's `Io` behaves as the model, and a futex wait and wake are the model's. | The user, for the `Io` passed; the hand model is trusted. |
+| ORD-01, ORD-02, ORD-04, ORD-06, ORD-07 | The memory model of the lock's atomics, its weak compare and exchange, its `seq_cst` operations, and the compiled code's agreement with it. | Trusted for the qualified targets. |
+| SEM-02, SEM-07, ALC-08 | Memory is blocks of bytes, at any addresses the environment picks. | The model; the theorems hold for every placement `σ`. |
+| STK-01 | The native stack holds the call chain. | The user, for the native run. |
+| TRU-01, TRU-02, TRU-03, TRU-04 | Lean's kernel and axioms, the exporter and translator, the compiler backend, and the reviewed opaque list. | Trusted. |
+| ALC-01, ALC-02, ALC-03, ALC-04, ALC-05, ALC-10, STD-01, OSM-01, OSM-02, STK-02 | Allocators and stack budgets: the program calls no allocator and sets no stack budget. | Not met by this program. |
+| THR-03, THR-04, THR-07, THR-10, THR-12, STD-03, STD-06, STD-08, OSL-01 | Failing spawns, task groups, progress hints, detached threads, events and the macOS lock: none is used. | Not met by this program. |
+| OSF-01, OSF-02, OSG-01, OSK-01, OSK-02, OST-01, OST-02, OST-03, OSY-01, ENV-01, ENV-02, ENV-03 | Direct system calls, clocks and files: the program makes none. The model's futex and threads stand for the system calls under them (STD-02, STD-05). | Not met by this program. |
+| ORD-05, ORD-08, MTH-01, MTH-02, EXT-01, EXT-04, EXT-05, EXT-06, DEV-01 | Pointer atomics, `unordered` accesses, floats, external calls and devices: none is used. | Not met by this program. |
+<!-- /premises -->
+
+No premise was added for this proof.
 
 ## Reusable synchronization contracts
 

@@ -1219,6 +1219,178 @@ def register_errors(root: Path, premises: dict) -> list[str]:
     return errors
 
 
+# ----------------------------------------------------------------------------- lists in documents
+
+# A document says what a theorem rests on in tables between marker comments:
+#   <!-- premises: T … -->    the premise IDs of each theorem T, in the rows' first cells;
+#   <!-- hypotheses: D … -->  what the declarations D ask for together (`hypotheses`), in the code
+#                             spans of the rows' first cells;
+#   <!-- places -->           no list to compare.
+# In the last two, the code spans of a row's last cell name declarations or files of this tree. The
+# check fails on an item that a table lacks, on one the source does not have, and on a name that is
+# gone.
+LIST_RE = re.compile(r"^<!-- (premises|hypotheses|places)(?:: ([^\n]+?))? -->\n(.*?)^<!-- /\1 -->$", re.M | re.S)
+LIST_MARK_RE = re.compile(r"^\s*<!-- /?(?:premises|hypotheses|places)\b", re.M)
+CODE_RE = re.compile(r"`([^`]+)`")
+FIELD_RE = re.compile(r"^  (" + IDENT + r"(?: +" + IDENT + r")*)(?= *[:(\[{⦃])", re.M)
+BRACKETS = dict(zip("([{⦃", ")]}⦄"))
+
+
+def leading_group(text: str) -> tuple[str, str] | None:
+    """The bracket group `text` starts with and the text after it."""
+    if text[:1] not in BRACKETS:
+        return None
+    depth = 0
+    for i, c in enumerate(text):
+        depth += c in "([{⟨⦃"
+        depth -= c in ")]}⟩⦄"
+        if depth == 0:
+            return text[1:i], text[i + 1:].lstrip()
+    return None
+
+
+def telescope(text: str) -> list[str]:
+    """Every binder group and every premise of `(x : A) … : ∀ (y : B), P → … → C`, in order."""
+    items = []
+
+    def groups(rest: str) -> str:
+        while found := leading_group(rest):
+            items.append(found[0])
+            rest = found[1]
+        return rest
+
+    rest = groups(" ".join(text.split()))
+    if not rest.startswith(":"):
+        raise ValueError(f"no type after the binders: {rest[:60]!r}")
+    rest = rest[1:].lstrip()
+    while True:
+        if rest.startswith("∀"):
+            rest = groups(rest[1:].lstrip())
+            comma = top_level(rest, ",")
+            if comma < 0:
+                raise ValueError(f"no `,` after the binders of a `∀`: {rest[:60]!r}")
+            if comma:
+                items.append(rest[:comma])
+            rest = rest[comma + 1:].lstrip()
+            continue
+        arrow = top_level(rest, "→")
+        if arrow < 0:
+            return [" ".join(item.split()) for item in items]
+        premise = rest[:arrow].strip()
+        found = leading_group(premise)
+        items.append(found[0] if found and not found[1] else premise)
+        rest = rest[arrow + 1:].lstrip()
+
+
+def structure_fields(decl: Decl) -> dict[str, str]:
+    """Field name -> its text after the name."""
+    body = decl.text[max(top_level(decl.text, " where"), 0):]
+    found = list(FIELD_RE.finditer(body))
+    ends = [m.start() for m in found[1:]] + [len(body)]
+    return {name: statement_of(body[m.end():end]) for m, end in zip(found, ends) for name in m.group(1).split()}
+
+
+def hypotheses(repo: Repository, name: str) -> list[str]:
+    """What a declaration asks for: the binders and premises of a theorem or of a structure's
+    rule `S.field`, or the field names of a structure `S`."""
+    decls = repo.table.get(name, [])
+    if len(decls) == 1 and decls[0].kind == "structure":
+        return list(structure_fields(decls[0]))
+    if len(decls) == 1 and decls[0].kind in {"theorem", "lemma"}:
+        decl = decls[0]
+        text = NAME_RE.sub("", COMMAND_RE.sub("", decl.statement.lstrip(), count=1), count=1)
+    else:
+        parent, _, rule = name.rpartition(".")
+        owners = [d for d in repo.table.get(parent, []) if d.kind == "structure"]
+        if decls or len(owners) != 1 or rule not in (fields := structure_fields(owners[0])):
+            raise ValueError("names no theorem, structure or field of a structure")
+        decl, text = owners[0], fields[rule]
+    # A `variable` of the section may be a hypothesis that the statement's text does not show.
+    ambient = set(decl.binders) - {n for n, _ in binders(decl.text)}
+    if ambient:
+        raise ValueError(f"has section variables ({', '.join(sorted(ambient))}); "
+                         "list a declaration that states its own hypotheses")
+    return telescope(text)
+
+
+def table_rows(body: str) -> list[list[str]]:
+    """The cells of each row below the header of the Markdown tables in `body`."""
+    rows = []
+    for table in re.findall(r"(?:^\|.*\n?)+", body, re.M):
+        lines = [[cell.replace("\\|", "|").strip() for cell in re.split(r"(?<!\\)\|", line.strip())[1:-1]]
+                 for line in table.splitlines()]
+        rows += lines[2:]
+    return rows
+
+
+def list_errors(repo: Repository, entries: list[dict], kind: str, names: list[str], cells: list[str]) -> list[str]:
+    """What the first cells of a `premises` or `hypotheses` table lack or have too much."""
+    errors, expected = [], []
+    if not names:
+        errors.append("names no declaration")
+    if kind == "premises":
+        listed = [pid for cell in cells for pid in ID_RE.findall(cell)]
+        for name in names:
+            found = [set(entry["premises"]) for entry in entries if entry["theorem"] == name]
+            if len(found) == 1:
+                expected.append((name, found[0]))
+            else:
+                errors.append(f"{name} names no single indexed theorem")
+    else:
+        listed = [" ".join(item.split()) for cell in cells for item in CODE_RE.findall(cell)]
+        together: set[str] = set()
+        for name in names:
+            try:
+                together.update(hypotheses(repo, name))
+            except ValueError as error:
+                errors.append(f"{name} {error}")
+        expected.append((", ".join(names), together))
+    errors += [f"lists {item} twice" for item in sorted({i for i in listed if listed.count(i) > 1})]
+    for name, items in expected:
+        errors += [f"{name} has {item}, which the list lacks" for item in sorted(items - set(listed))]
+        errors += [f"lists {item}, which {name} does not have" for item in sorted(set(listed) - items)]
+    return errors
+
+
+def names_place(repo: Repository, span: str) -> bool:
+    """`span` is a file of the tree, or a declaration or structure field, by its full name or its
+    last components."""
+    def declared(name: str) -> list[Decl]:
+        return [d for full, decls in repo.table.items() if full == name or full.endswith("." + name) for d in decls]
+
+    owner, _, item = span.rpartition(".")
+    return ((repo.root / span).is_file() or bool(declared(span))
+            or bool(owner) and any(d.kind == "structure" and item in structure_fields(d) for d in declared(owner)))
+
+
+def document_errors(repo: Repository, entries: list[dict]) -> list[str]:
+    """The marked tables in docs/ that do not say what the source says."""
+    errors = []
+    for path in sorted((repo.root / "docs").rglob("*.md")):
+        text = path.read_text()
+        rel = path.relative_to(repo.root).as_posix()
+        lists = list(LIST_RE.finditer(text))
+        if len(LIST_MARK_RE.findall(text)) != 2 * len(lists):
+            errors.append(f"{rel}: a premises, hypotheses or places marker without its pair")
+        for found in lists:
+            kind, names, body = found.groups()
+            where = f"{rel}:{text.count(chr(10), 0, found.start()) + 1}: {kind}"
+            rows = table_rows(body)
+            if not rows or any(len(row) < 2 for row in rows):
+                errors.append(f"{where}: no table with a first and a last cell in each row")
+                continue
+            if kind != "places":
+                errors += [f"{where}: {e}" for e in list_errors(repo, entries, kind, (names or "").split(),
+                                                                [row[0] for row in rows])]
+            for row in rows:
+                spans = CODE_RE.findall(row[-1])
+                if not spans and kind != "premises":
+                    errors.append(f"{where}: the row of {row[0]} names no place in its last cell")
+                errors += [f"{where}: {span} names no declaration or file of this tree"
+                           for span in spans if kind != "premises" and not names_place(repo, span)]
+    return errors
+
+
 def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = None) -> tuple[list[str], list[dict]]:
     config = load_config(root / CONFIG)
     premises, reports, errors = load_catalog(root / config["catalog"])
@@ -1252,6 +1424,7 @@ def check(root: Path = ROOT, write: bool = False, *, repo: Repository | None = N
                 errors.append(f"{entry['file']}: {entry['theorem']} uses undefined premise {pid}")
     if not entries:
         errors.append("no theorems found; nothing was indexed")
+    errors += document_errors(repo, entries)
     rendered = render_index(entries, premises)
     index = root / config["index"]
     if write:

@@ -923,6 +923,118 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("ASM-02: statement token airAsm_17", out.getvalue())
 
 
+class DocumentListTests(unittest.TestCase):
+    """The marked tables in docs/ say what the source says (`document_errors`)."""
+
+    RULES = """\
+        import ZigLean.Basic
+        namespace Zig
+        structure Lock (T : Type) where
+          run : Nat → Nat
+          cost : Nat := 0
+          /-- A rule. -/
+          run_wp : ∀ {a b : Nat}, a = b → ∀ (t : T), (∀ x, x < a → x = 0) →
+            run a = b
+        end Zig
+        """
+    DOC = """\
+        <!-- premises: wrap_spec -->
+        | Premises | Meaning |
+        |---|---|
+        | PRF-01, ASM-01, ASM-02 | a |
+        | SEM-01, TRU-01, TRU-02 | b |
+        <!-- /premises -->
+
+        <!-- hypotheses: wrap_spec -->
+        | Hypothesis | Where |
+        |---|---|
+        | `h : ∀ x, airAsm_17 x = x`, `x : Nat` | `Asm.wrap`, `Proofs/Asm/Gen.lean` |
+        <!-- /hypotheses -->
+
+        <!-- hypotheses: Zig.Lock.run_wp -->
+        | Hypothesis | Where |
+        |---|---|
+        | `a b : Nat`, `a = b`, `t : T` | `Lock.run_wp` |
+        | `∀ x, x < a → x = 0` | `Zig.add` |
+        <!-- /hypotheses -->
+
+        <!-- hypotheses: Zig.Lock -->
+        | Field | Where |
+        |---|---|
+        | `run`, `cost`, `run_wp` | `Zig.Lock` |
+        <!-- /hypotheses -->
+
+        <!-- places -->
+        | Kind | Where |
+        |---|---|
+        | clock | `plain_spec` |
+        <!-- /places -->
+        """
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.fixture = Fixture(Path(self.temp.name))
+        self.fixture.files["ZigLean/Lock.lean"] = self.RULES
+        self.fixture.config["runtime_modules"]["ZigLean.Lock"] = ["SEM-01"]
+        self.fixture.files["docs/lock.md"] = self.DOC
+
+    def errors(self, old="", new=""):
+        self.assertIn(old, self.DOC)
+        self.fixture.files["docs/lock.md"] = self.DOC.replace(old, new, 1) if old else self.DOC
+        return self.fixture.check(write=True)[0]
+
+    def test_a_list_in_step_with_the_source_passes(self):
+        self.assertEqual(self.errors(), [])
+
+    def test_a_missing_or_extra_premise_fails(self):
+        self.assertEqual(self.errors("ASM-01, ", ""),
+                         ["docs/lock.md:1: premises: wrap_spec has ASM-01, which the list lacks"])
+        self.assertEqual(self.errors("TRU-02 |", "TRU-02, THR-01 |"),
+                         ["docs/lock.md:1: premises: lists THR-01, which wrap_spec does not have"])
+        self.assertEqual(self.errors("TRU-02 |", "TRU-02, SEM-01 |"),
+                         ["docs/lock.md:1: premises: lists SEM-01 twice"])
+
+    def test_a_missing_or_changed_hypothesis_fails(self):
+        self.assertEqual(self.errors(", `x : Nat`", ""),
+                         ["docs/lock.md:8: hypotheses: wrap_spec has x : Nat, which the list lacks"])
+        self.assertEqual(self.errors("`a = b`, ", "`a < b`, "),
+                         ["docs/lock.md:14: hypotheses: Zig.Lock.run_wp has a = b, which the list lacks",
+                          "docs/lock.md:14: hypotheses: lists a < b, which Zig.Lock.run_wp does not have"])
+        self.assertEqual(self.errors("`cost`, ", ""),
+                         ["docs/lock.md:21: hypotheses: Zig.Lock has cost, which the list lacks"])
+
+    def test_a_new_hypothesis_of_the_source_fails(self):
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = self.fixture.files["Proofs/Asm/Proofs.lean"].replace(
+            "(x : Nat) : wrap x", "(x : Nat) (hx : x < 9) : wrap x")
+        self.assertEqual(self.errors(),
+                         ["docs/lock.md:8: hypotheses: wrap_spec has hx : x < 9, which the list lacks"])
+
+    def test_a_name_that_is_gone_fails(self):
+        self.assertEqual(self.errors("`plain_spec`", "`Proofs/Asm/Gone.lean`"),
+                         ["docs/lock.md:27: places: Proofs/Asm/Gone.lean names no declaration or file of this tree"])
+        self.assertEqual(self.errors("`Lock.run_wp`", "`Lock.gone_wp`"),
+                         ["docs/lock.md:14: hypotheses: Lock.gone_wp names no declaration or file of this tree"])
+        self.assertEqual(self.errors("`plain_spec`", "the proof"),
+                         ["docs/lock.md:27: places: the row of clock names no place in its last cell"])
+        self.assertIn("docs/lock.md:1: premises: gone_spec names no single indexed theorem",
+                      self.errors("premises: wrap_spec", "premises: gone_spec"))
+        self.assertIn("docs/lock.md:14: hypotheses: Zig.Lock.gone names no theorem, structure or field of a structure",
+                      self.errors("Zig.Lock.run_wp -->", "Zig.Lock.gone -->"))
+
+    def test_an_unpaired_marker_or_an_empty_table_fails(self):
+        self.assertEqual(self.errors("<!-- /places -->\n", ""),
+                         ["docs/lock.md: a premises, hypotheses or places marker without its pair"])
+        self.assertIn("docs/lock.md:27: places: no table with a first and a last cell in each row",
+                      self.errors("        | clock | `plain_spec` |\n", ""))
+        self.assertIn("docs/lock.md:1: premises: names no declaration", self.errors("premises: wrap_spec", "premises"))
+
+    def test_section_variables_are_refused(self):
+        self.fixture.files["Proofs/Asm/Proofs.lean"] = self.fixture.files["Proofs/Asm/Proofs.lean"].replace(
+            "theorem wrap_spec", "variable (y : Nat)\n                theorem wrap_spec")
+        self.assertTrue(any("wrap_spec has section variables (y)" in e for e in self.errors()))
+
+
 class CompiledTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
