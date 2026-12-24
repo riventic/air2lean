@@ -574,7 +574,6 @@ def intrKid : Tgt → ConcM Tgt Unit := fun _ => do
     let _ ← word 0
     let slot ← lift (alloc .heap 8 8)
     let t ← spawnKid 0
-    ConcM.sync .yield
     let _ ← ConcM.shared (Linux.tgkill env 1000 1001 29)
     ConcM.sync (.join t)
     lift (load (BitVec 64) 8 slot)) hex64 == ["-4", "0", "Zig.Error.deadlock"]
