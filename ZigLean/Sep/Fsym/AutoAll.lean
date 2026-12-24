@@ -39,6 +39,7 @@ import ZigLean.Sep.Os.OsFutex
 import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
+import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
 import ZigLean.Sep.Inv.Bump
@@ -68,7 +69,7 @@ the full-state witnesses of claims (`Witness`), the step ticks
 (`Tick`), the reset ledger's opaque atoms (`ResetLedger`), the OS futex rows (`OsFutex`:
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
-claim of their footprint: `EnvHostThread`), declared device accesses (`Device`), the library sum's arithmetic
+claim of their footprint: `EnvHostThread`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the library sum's arithmetic
 (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered ghost
 updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
