@@ -1388,7 +1388,7 @@ theorem main_spec (d : Nat) : proto.WP 0 publishRead QM G0 { mem0 with current :
     (thr_rec hi₇.thr (.inl hg₃)).trans (by rw [hg₃]; rfl)
   refine WP.bind (WP.joinC hr₇ (handleOpen_own hr₇ hc₇.symm rfl) (by rw [hc₇]; decide)
     fun k₂ hk₂ => ⟨_, hi₇.call hg₃ hc₇ hr₇, fun G₄ m₈ hg₄ hi₈ =>
-    ⟨fun _ => ⟨by decide, by rw [(thr_of hi₈.thr (.inr (.inl hg₄))).1]; decide, rfl,
+    ⟨fun _ => ⟨Nat.zero_lt_one, by rw [(thr_of hi₈.thr (.inr (.inl hg₄))).1]; decide, rfl,
       joinValid_main hi₈.thr.1 rfl
         ((thr_rec hi₈.thr (.inr (.inl hg₄))).trans (by rw [hg₄]; rfl))⟩, fun hfin m₉ hj => ?_⟩⟩)
   obtain ⟨hc₉, hi₉⟩ := inv_join hi₈ hg₄ hfin hj

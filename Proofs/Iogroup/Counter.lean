@@ -1116,11 +1116,10 @@ theorem take_run {m : Mem} {k : Nat} (hk : k ≤ 3) (hg : m.groups = grp k)
   have h : ((grp k).filter (·.1 == gPtr)).map (·.2) = ⟨List.range' 1 k⟩ ∧
       (grp k).filter (·.1 != gPtr) = #[] := by
     rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
-  have hr := groupTake_run (m := m) (g := gPtr) (by rw [hg]; exact h.1) fun u hu => by
-    have hu : u ∈ List.range' 1 k := by simpa using hu
-    rw [List.mem_range'_1] at hu
+  have hr := groupTake_run (m := m) (g := gPtr) (tids := ⟨List.range' 1 k⟩) (by rw [hg]; exact h.1) fun u hu => by
+    replace hu := List.mem_range'_1.mp (Array.mem_toList_iff.mpr hu)
     exact hs u hu.1 (by unfold ThreadId at *; omega)
-  rwa [hg, h.2] at hr
+  rw [hr, hg, h.2]
 
 /-- After the `k` joins: `main` takes the counter back (`FLock.Inv.take`), which holds 3 (`k`
 tasks and `3 - k` of its own increments); every thread is joined, and the tasks' read shares of
@@ -1583,8 +1582,8 @@ theorem groupCounter_reclaim (env : Env) {σ : Placement} {fuel : Nat} {o : Nat 
     (fun _ _ _ _ _ hq => hq.2.1) rfl (main_spec σ io) h
   exact hq
 
-nonvacuity_witness take_run := ⟨{ groups := grp 3, threads := Array.replicate 4 { spawner := 0 } }, 3,
-  Nat.le_refl 3, rfl, fun u _ h3 => ⟨{ spawner := 0 }, by
-    rw [Array.getElem?_replicate, if_pos (by unfold ThreadId at *; omega)], rfl⟩, trivial⟩
+nonvacuity_witness take_run := ⟨{ groups := grp 3, threads := Array.replicate 4 { spawner := 0, joined := false } }, 3,
+  Nat.le_refl 3, rfl, fun u _ h3 => ⟨{ spawner := 0, joined := false }, by
+    rw [Array.getElem?_replicate, if_pos (Nat.lt_succ_of_le h3)], rfl⟩, trivial⟩
 
 end Iogroup.GroupCounter

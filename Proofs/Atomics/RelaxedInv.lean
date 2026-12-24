@@ -538,9 +538,9 @@ theorem read_race {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hc : m.current
   obtain ⟨e, he, ht, hb, ho, hl, hk⟩ := hi.wrote (.inr hfin)
   obtain ⟨hw1, hw0⟩ := hi.wr e he ht
   have hsolo : m.solo = false := by
-    rcases hi.thr with ⟨-, -, ⟨h1, -⟩ | ⟨-, ⟨r, hr, -, hj⟩, -⟩⟩
+    rcases hi.thr with ⟨-, -, ⟨h1, -⟩ | ⟨-, hr, -⟩⟩
     · omega
-    · exact solo_false_of hr hj.1
+    · exact solo_false_of hr rfl
   refine race_of he hb (by rw [ho, hl]; decide) (by rw [ho]; decide) (by decide) (by rw [hl]; decide)
     ?_ (err := .illegal)
     (by rw [hk]; rfl) hsolo
