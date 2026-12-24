@@ -15,9 +15,11 @@ namespace AllocFba.FBA
 
 open Zig Zig.Witness Zig.FAssn Gen
 
-/-- The struct: `end_index = 0` and the buffer, global 1. -/
-def struct0 : Array Byte :=
-  Enc.encode ({ end_index := 0, buffer := ⟨⟨some 1, 0⟩, 16⟩ } : heap_FixedBufferAllocator)
+/-- The struct's value: `end_index = 0` and the buffer, global 1. -/
+abbrev startStruct : heap_FixedBufferAllocator := { end_index := 0, buffer := ⟨⟨some 1, 0⟩, 16⟩ }
+
+/-- The struct's bytes. -/
+def struct0 : Array Byte := Enc.encode startStruct
 
 theorem struct0_size : struct0.size = 24 := by decide +kernel
 
@@ -31,9 +33,6 @@ abbrev startBuf (A : Nat) : BumpBuf := ⟨⟨some 1, 0⟩, 16, A, 16, .global⟩
 /-- What the globals' start resources hold besides the creation precondition. -/
 def startRest : FAssn :=
   bauth 1 16 .global Frac.one.half ⋆ (bext 0 24 .global ⋆ bclaim 0 0 24)
-
-/-- The struct's value. -/
-abbrev startStruct : heap_FixedBufferAllocator := { end_index := 0, buffer := ⟨⟨some 1, 0⟩, 16⟩ }
 
 attribute [local fsym_facts] MemFacts.bytesAt_bound MemFacts.regionIn_bound in
 /-- The start resources of the struct (at the address `A0`) and its buffer (at `A1`) are the

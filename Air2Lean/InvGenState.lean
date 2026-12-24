@@ -113,12 +113,22 @@ def bumpChecks (ns S f : Name) : MetaM (Array (String × String)) := do
   return out
 
 /-- The allocator states of `module` (`creatorsOf`), each with its family's definitions if `fsym`
-closes every walk of `bumpChecks` over them, else the reason. Each walk has its own heartbeat
-budget. -/
+closes every walk of `bumpChecks` over them, else the reason. A struct has one invariant, its first
+creator's: another creator's allocator has other entries (std's `threadSafeAllocator`), which these
+walks do not see. Each walk has its own heartbeat budget. -/
 def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) := do
-  let mut out := #[]
+  let mut out : Array StateOut := #[]
   for f in ← creatorsOf module ns pointees do
-    let some h ← headerOf ns module pointees f 0 | continue
+    let h ← try
+        let some h ← headerOf ns module pointees f 0 | throwError "`{relName ns f}` takes no header struct"
+        pure h
+      catch ex =>
+        out := out.push { struct := f, creator := f, result := .error (← ex.toMessageData.toString) }
+        continue
+    if let some other := out.find? fun s => s.struct == h.struct && s.result.isOk then
+      let why := s!"its invariant is that of `{relName ns other.creator}`, whose entries differ"
+      out := out.push { struct := h.struct, creator := f, result := .error why }
+      continue
     let result ← withCurrHeartbeats <| tryCatchRuntimeEx
       (do
         let text ← bumpText ns h.struct h

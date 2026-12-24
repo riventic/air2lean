@@ -6181,9 +6181,9 @@ def makeEmpty (st : St) (q : Array Expr) (n : Expr) : TacticM (Option (St × Exp
       let some ha ← proveArith (← mkEq (← mkAppM ``HMod.hMod #[← mkAppM ``HAdd.hAdd #[r[1]!,
         ← offNat q[0]!], q[4]!]) (mkNatLit 0)) | throwError "align"
       let h ← mkAppOptM ``up_region_empty #[r[0]!, r[1]!, r[2]!, r[3]!, r[4]!, q[4]!, r[5]!, q[0]!, b, hb, h0, ha]
-      let none ← mkAppOptM ``Array.empty #[(← inferType q[5]!).appArg!]
-      let x ← mkRegion q[0]! r[1]! r[2]! r[3]! q[4]! none
-      unless ← isDefEq q[5]! none do throwError "bytes"
+      let empty ← mkAppOptM ``Array.empty #[(← inferType q[5]!).appArg!]
+      let x ← mkRegion q[0]! r[1]! r[2]! r[3]! q[4]! empty
+      unless ← isDefEq q[5]! empty do throwError "bytes"
       return some (← st.step #[i] #[x, st.ats[i]!] h, x)
     catch ex =>
       trace[fsym] "empty region: {ex.toMessageData}"
@@ -8474,17 +8474,18 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
           return (m, ← closeEntail m.mvarId!)
         let s1 ← saveState
         let (m, left) ← plan Q₀R
-        -- (the definitions of `Q₀` unfolded, as the state's are (`normPre`) and the
-        -- postcondition's (`instQ`): `allocPost`, `epFee`, a user's; ledger #65)
-        let rU ← unfoldLeavesEx Q₀R
         let isOpen (m : MVarId) : TacticM Bool := isUpd (.mvar m)
-        if rU.expr == Q₀R || !(← left.anyM isOpen) then pure (m, left) else
-          let s2 ← saveState
-          s1.restore
-          let (m', left') ← plan rU.expr
-          if ← left'.anyM isOpen then s2.restore; pure (m, left) else
-            let e ← mkExpectedTypeHint (← rU.getProof' Q₀R) (← mkEq Q₀R rU.expr)
-            pure (← mkAppM ``EUpd.trans #[← mkAppM ``atom_eq #[e], m'], left')
+        if !(← left.anyM isOpen) then pure (m, left) else
+          -- (the definitions of `Q₀` unfolded, as the state's are (`normPre`) and the
+          -- postcondition's (`instQ`): `allocPost`, `epFee`, a user's; ledger #65)
+          let rU ← unfoldLeavesEx Q₀R
+          if rU.expr == Q₀R then pure (m, left) else
+            let s2 ← saveState
+            s1.restore
+            let (m', left') ← plan rU.expr
+            if ← left'.anyM isOpen then s2.restore; pure (m, left) else
+              let e ← mkExpectedTypeHint (← rU.getProof' Q₀R) (← mkEq Q₀R rU.expr)
+              pure (← mkAppM ``EUpd.trans #[← mkAppM ``atom_eq #[e], m'], left')
     -- (the planner leaves an update goal, possibly per case of a split, where it fails)
     if ← left2.anyM fun m => return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2 then
       trace[fsym] "update {u}: postcondition not reached"

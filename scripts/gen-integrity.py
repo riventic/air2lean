@@ -672,7 +672,8 @@ def invgen_errors(targets=None, contracts=None):
             # each loop names the function that runs it (an allocator state: the one that makes it)
             # and that function's semantic fingerprint
             if not all(isinstance(e.get("function"), str) and e["function"] and
-                       re.fullmatch(r"[0-9a-f]{64}", str(e.get("fingerprint"))) for e in record["loops"] + record.get("states", [])):
+                       re.fullmatch(r"[0-9a-f]{64}", str(e.get("fingerprint")))
+                       for e in record["loops"] + record.get("states", [])):
                 raise ValueError("a loop or allocator state without its function's semantic fingerprint")
             if not {"Air2Lean.InvGen", "Air2Lean.InvGenMain"} <= {m for m, _ in generator["modules"]}:
                 raise ValueError("a revision that is not the generator's (no Air2Lean.InvGen, Air2Lean.InvGenMain)")

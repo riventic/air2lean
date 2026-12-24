@@ -104,6 +104,10 @@ for v in 0.16.0 0.15.2 0.14.1; do
     if [ -e "$f" ]; then replace+=(--replace "$here/AllocFba/$(basename "$f")=$f"); fi
   done
   python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
+  # The invariant is generated again from this version's translation (its record keeps the
+  # retained case's AIR fingerprint), and the unchanged proofs are checked over it.
+  (cd "$tree" && AIR2LEAN_TRANSLATOR=$translator \
+    python3 -B scripts/invgen.py write "$here/AllocFba/Inv.lean")
   # These roots import or are all the audited modules. Literal targets let the shared
   # build select AllocFba without building unrelated fixture libraries.
   (cd "$tree" && python3 -B scripts/fixtures.py build AllocFba.CreationDomain AllocFba.Eval AllocFba.Start \

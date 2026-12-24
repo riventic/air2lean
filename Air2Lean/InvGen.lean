@@ -2893,9 +2893,9 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
                    imports := c.imports })
     fun ex => return .error (← ex.toMessageData.toString)
 
-/-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct, the function that makes an
-allocator of it, and the family with its text and the library module that states it, or why there
-is none. -/
+/-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
+struct is not found), the function that makes an allocator of it, and the family with its text and
+the library module that states it, or why there is none. -/
 structure StateOut where
   struct : Name
   creator : Name
