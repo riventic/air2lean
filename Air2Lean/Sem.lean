@@ -1,7 +1,7 @@
 import ZigLean.Mem
 import ZigLean.Endian
 import ZigLean.PackedRepr
-import ZigLean.Float.Ops
+import ZigLean.Float.TargetOps
 import ZigLean.Float.CompilerRt
 import ZigLean.Float.Routes
 import Air2Lean.Air.Op

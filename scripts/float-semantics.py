@@ -54,6 +54,7 @@ CORRESPONDENCE = 'model'
 NOT_CLAIMED = 'not_claimed'
 FLOAT_MODULE = 'ZigLean.Float'
 OPS_MODULE = 'ZigLean.Float.Ops'
+TARGET_OPS_MODULE = 'ZigLean.Float.TargetOps'
 RT_MODULE = 'ZigLean.Float.CompilerRt'
 # The operations with several native routes, one of them compiler_rt's.
 ROUTES_MODULE = 'ZigLean.Float.Routes'
@@ -66,7 +67,7 @@ DEFAULT_ROOT = 'Air2Lean.'
 CERTIFICATE_DIALECT = re.compile(r'^\(@_root_\.Air2Lean\.Dialect\.mk\n@_root_\.Air2Lean\.ZigVersion\.v(\d+_\d+_\d+)\n'
                                  r'"(\w+)"\n"(\w+)"$', re.M)
 FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
-MODULE_FLAGS = {OPS_MODULE: OPS, RT_MODULE: RT, ROUTES_MODULE: RT,
+MODULE_FLAGS = {OPS_MODULE: OPS, TARGET_OPS_MODULE: OPS, RT_MODULE: RT, ROUTES_MODULE: RT,
                 CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # Lean-generated companions of a declaration: equation, injectivity, sizeOf, sparse-case

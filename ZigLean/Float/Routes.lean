@@ -12,7 +12,7 @@ it folds known operands exactly, moves a constant operand to the right, turns a 
 of two into the multiplication by its reciprocal, a multiplication by two into an addition (which
 is exact), a `@mulAdd` with the addend `-0.0` into a multiplication (`Float.fmaRt_negZero`) and one
 with a factor of one into an addition (exact), and a chain of conversions into one conversion.
-`@mulAdd` itself is in `Ops.lean` (`Float.fmaRoutes`): it has several routes in `ieee` mode too.
+`@mulAdd` itself is in `TargetOps.lean` (`Float.fmaRoutes`): it has several routes in `ieee` mode too.
 -/
 
 namespace Zig

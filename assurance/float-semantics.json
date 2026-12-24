@@ -5533,7 +5533,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Error::Zig.divRt_error_f128": {
+    "ZigLean.Float.ErrorRt::Zig.divRt_error_f128": {
       "semantics": "compiler-rt",
       "targets": [
         "aarch64-linux",
@@ -5609,7 +5609,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Error::Zig.fmaRt_error_f32": {
+    "ZigLean.Float.ErrorRt::Zig.fmaRt_error_f32": {
       "semantics": "compiler-rt",
       "targets": [
         "aarch64-linux",
