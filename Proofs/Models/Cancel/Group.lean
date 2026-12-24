@@ -226,19 +226,19 @@ theorem task_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {W : Words}
     intro hr; simp [joinedB, hr]
   cases ph with
   | spawn =>
-    have := hs.2.2.1 u (by unfold ThreadId at *; omega); rw [hg] at this; cases this
+    rw [hs.2.2.1 u (by unfold ThreadId at *; omega)] at hg; cases hg
   | hint =>
     obtain ⟨hsz, hr, -, -, hn⟩ := hs
     have hu1 : u = 1 := by
       by_cases h2 : 2 ≤ u
-      · have := hn u h2; rw [hg] at this; cases this
+      · rw [hn u h2] at hg; cases hg
       · unfold ThreadId at *; omega
     exact ⟨hu1, hrec hr, hsz⟩
   | join =>
     obtain ⟨hsz, hr, -, hn⟩ := hs
     have hu1 : u = 1 := by
       by_cases h2 : 2 ≤ u
-      · have := hn u h2; rw [hg] at this; cases this
+      · rw [hn u h2] at hg; cases hg
       · unfold ThreadId at *; omega
     exact ⟨hu1, hrec hr, hsz⟩
 
@@ -449,11 +449,12 @@ theorem steps_spec (F : IoFutexImpl Tgt) (hrdy : ReadyTask F) (k : Nat) :
     obtain rfl : i = 3 := by omega
     have hg : Gh.IsTask W (.task r W 0 (BitVec.ofNat 32 3) false) := rfl
     obtain ⟨-, ⟨hW, hA, -⟩, hsz⟩ := task_part hg hi
-    have ho := task_own hg hi
+    have ho : FOwned (upd _ 1 r) rO m := task_own hg hi
     fsym [steps, word_store, inv_task_end, Proto.QKid, not_strict, Words.Ok, Words.A, Outcome]
   | succ k ih =>
     intro i G m n r W hik hc hi
-    obtain ⟨-, ⟨hW, -, -⟩, -⟩ := task_part (W := W) rfl hi
+    have hg : Gh.IsTask W (.task r W 0 (BitVec.ofNat 32 i) false) := rfl
+    obtain ⟨-, ⟨hW, -, -⟩, -⟩ := task_part hg hi
     fsym [steps, wp_wait F hrdy, word_store, inv_task_end, inv_task, ih, Proto.QKid, not_strict,
       Words.Ok, Words.A, Outcome]
 
@@ -599,8 +600,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {
   · simp only [Array.getElem?_push, hsz]; exact hi.t0
 
 /-- `Io.Group.async` of the task (`WP.groupAsyncC`): `main` gives the task the two words and the
-plain mode (`rW`, `inv_start`, `inv_spawn`) and keeps the group's stack block (`rG`). The command fixes which
-word is `status` and which is `done`. -/
+plain mode (`rW`, `inv_start`, `inv_spawn`) and keeps the group's stack block (`rG`). The command
+fixes which word is `status` and which is `done`. -/
 theorem wp_async {F : IoFutexImpl Tgt} {m : Mem} {n : Nat} {r : Res} {st dn g : Ptr}
     {As Ad Ag : Nat} {ks kd kg : BlockId} {io : Io} {Q : Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rO m)
@@ -685,7 +686,7 @@ theorem inv_join {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : 
       rw [hown1]
       exact FAssn.Unshared.sep (P := Words.A _ _ _)
         (.sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _)))
-        (.of_share fun _ h => funext (plain_ghost h).2.2.2) rT' hTA l))
+        (.of_share fun _ h => funext fun l => ((plain_ghost h).2.2.2 l).eq) rT' hTA l))
   obtain ⟨rec, -, -, hm'⟩ := Proto.join_eq hj
   rw [hown0, hown1] at ho
   exact ⟨rT', s', d', hout, by rw [hm'], by rw [hm']; simp [hsz], ho,
@@ -703,7 +704,7 @@ theorem freed {G : ThreadId → Gh} {m₀ m : Mem} {rG r : Res} {W : Words} {g :
   refine ho.heap_empty (fun u _ => ?_) (Res.owned_eq_empty rfl)
   by_cases h0 : u = 0
   · subst h0; rw [upd_self]
-    exact Res.owned_eq_empty (plain_ghost he).1 (funext (plain_ghost he).2.2.2)
+    exact Res.owned_eq_empty (plain_ghost he).1 (funext fun l => ((plain_ghost he).2.2.2 l).eq)
   · rw [upd_ne _ _ h0]
     by_cases h1 : u = 1
     · subst h1; rw [upd_self]; exact Res.owned_eq_empty rfl
