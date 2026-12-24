@@ -671,9 +671,9 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
         simp only [FAllocInv.rresizePost, FAllocInv.held, FAllocInv.relBytes, hl, e2, es,
           if_neg (Nat.not_lt.mpr (Nat.le_of_lt hn)), Zig.sep_emp_eq]; ac_rfl) x
       have x := sep_mono_left (Q := CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩) x
-      have x := sep_mono_right (fun _ => sep_mono_left (Q := FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆
-        (pshare (nd.N.add Y.hdr) q ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))
-          fun _ y => ⟨q, sep_lift.mpr ⟨hq, y⟩⟩) x
+      have x := sep_mono_left (Q := FAssn.ex fun q => ⟪q.val ≤ nd.q.val⟫ ⋆ (pshare (nd.N.add Y.hdr) q
+          ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q))
+        (fun _ y => ⟨q, sep_lift.mpr ⟨hq, y⟩⟩) (of_eq (sep_left_comm_eq _ _ _) x)
       exact of_eq (by simp only [LK]; ac_rfl) x
     | true =>
       refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun S' : Nat => FAssn.ex fun K' : BlockKind => FAssn.ex fun t : Array Byte =>
