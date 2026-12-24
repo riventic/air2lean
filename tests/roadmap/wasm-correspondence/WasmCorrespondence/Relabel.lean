@@ -42,7 +42,7 @@ example (a b : BitVec 64) : Wasm32.f64_arith a b = (f64Arith a b).toBits? := by
   fail_if_success exact f64_arith_x64 a b
   exact f64_arith_wasm32 a b
 
-example (a b c : BitVec 64) : Wasm32.f32_fma a b c = f32Word (f32Fma Expected.fmaRoutine a b c) := by
+example (a b c : BitVec 64) : Wasm32.f32_fma a b c = f32FmaWord Expected.fmaRoutine a b c := by
   fail_if_success exact f32_fma_x64 a b c
   fail_if_success exact f32_fma_a64 a b c
   exact f32_fma_wasm32 a b c

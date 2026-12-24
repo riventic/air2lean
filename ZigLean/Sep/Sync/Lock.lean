@@ -805,9 +805,9 @@ theorem Inv.lstay {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t : ThreadId}
   hi.lstep hs hw (by funext u; unfold FLock.own; rw [LockWord.joinedB_congr hs.threads])
     Iff.rfl (fun _ h => h) (fun _ h => h) hi.pdisj hi.idle hi.res
 
-/-- The same memory, but the groups' tasks (`Group.async`, `Group.await`) and who is on the SC order. -/
+/-- The same memory, but the groups (`Group.async`, `Group.await`) and who is on the SC order. -/
 theorem Inv.groups {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m)
-    (gs : Array (Ptr × ThreadId)) {so : Array ThreadId} :
+    (gs : Array (Ptr × GroupEntry)) {so : Array ThreadId} :
     L.Inv G rX { m with scOff := so, groups := gs } := by
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
   exact ⟨hi.w.groups gs, ⟨rL, ho.keep rfl rfl rfl rfl rfl, hLoff, hLX, hF, hnF⟩, hi.xoff, hi.pdisj,

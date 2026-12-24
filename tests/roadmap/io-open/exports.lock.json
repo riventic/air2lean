@@ -147,7 +147,7 @@
   "schema": 1,
   "sources_sha256": {
     "../../../examples/sync/sync.zig": "b6cdcd8705fcaeb40aa73ebfa9d93ef1603ec69bdb86f6bc31bf19c62b238acd",
-    "iofile.zig": "45c69bf1b1fb61ad7f23c164c5d889dbf5094aff652b928170bd7cc6a9feb19d",
+    "iofile.zig": "b4bea5c80cc4b60d5571e96bc2e352a980a5ad1e14088a5935a8006fac8311a4",
     "iopark.zig": "e10d7eeb58e343d0872ef1bbaa6cd2d3df826d0e846f40f35532361d3b19873c",
     "ioslot.zig": "6ab9de0feb9a400386b0ebbf11551b42b6702b0a357221f8ae8010689d54abaf"
   }

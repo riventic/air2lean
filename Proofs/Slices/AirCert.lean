@@ -34,27 +34,27 @@ generic theorem (`CanonCertificate.bound`, whose theorems docs/air-semantics.md
 §Canonicalization lists); that binding is per function, and the program-level renaming
 stays trusted:
 
-* `slices.at` trusted-Canon: forwardReadOnlyCopies
+* `slices.at` trusted-Canon: none
 * `slices.bump` trusted-Canon: none
-* `slices.bumpAt` trusted-Canon: forwardReadOnlyCopies
+* `slices.bumpAt` trusted-Canon: none
 * `slices.clear` trusted-Canon: none
 * `slices.colorName` trusted-Canon: none
 * `slices.copy` trusted-Canon: none
-* `slices.copyWithin` trusted-Canon: forwardReadOnlyCopies
+* `slices.copyWithin` trusted-Canon: none
 * `slices.factorial` trusted-Canon: none
 * `slices.failName` trusted-Canon: none
 * `slices.fill` trusted-Canon: none
 * `slices.indexOfScalar` trusted-Canon: none
 * `slices.lenOr` trusted-Canon: forwardReadOnlyCopies
 * `slices.localArr` trusted-Canon: none
-* `slices.prevItem` trusted-Canon: forwardReadOnlyCopies
+* `slices.prevItem` trusted-Canon: none
 * `slices.reverse` trusted-Canon: forwardReadOnlyCopies
-* `slices.second` trusted-Canon: forwardReadOnlyCopies
+* `slices.second` trusted-Canon: none
 * `slices.sentinelArr` trusted-Canon: none
-* `slices.subZ` trusted-Canon: forwardReadOnlyCopies
+* `slices.subZ` trusted-Canon: none
 * `slices.sumMid` trusted-Canon: forwardReadOnlyCopies
 * `slices.sumSlice` trusted-Canon: none
-* `slices.sumZ` trusted-Canon: forwardReadOnlyCopies
+* `slices.sumZ` trusted-Canon: none
 * `slices.total` trusted-Canon: none
 
 The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that

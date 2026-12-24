@@ -23,6 +23,8 @@ well-typed Lean:
 * `to-i64-unchecked`: `f64_to_i64` has no range check: illegal behaviour instead of a panic;
 * `fma-native-rule`: `f32_fma` rounds once, as the aarch64 instruction does (the native rule is not
   the wasm32 one);
+* `fma-one-route`: `f32_fma` has the result of compiler_rt's `fmaf` for all operands, also where a build
+  that folds the call returns another word;
 * `sin-cos`: `f64_sin` calls the target's `cos`.
 
 check.sh builds each copy with `scripts/fixtures.py mutant NAME --src OUT/NAME --fails MODULE`:
@@ -78,8 +80,10 @@ MUTANTS = {
     "arith-sub-dropped": (FLOATS, "let i7 ← pure (Zig.Float.sub i6 i3)", "let i7 ← pure i6"),
     "sqrt-dropped": (FLOATS, "let i2 ← pure (Zig.Float.sqrt i1)", "let i2 ← pure i1"),
     "to-i64-unchecked": (FLOATS, "Zig.Float.toInt true 64 true i1", "Zig.Float.toInt true 64 false i1"),
-    "fma-native-rule": (FLOATS, "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8",
+    "fma-native-rule": (FLOATS, "let i9 ← Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] i4 i6 i8",
                         "let i9 ← pure (Zig.Float.fmaRt017Fused i4 i6 i8)"),
+    "fma-one-route": (FLOATS, "let i9 ← Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] i4 i6 i8",
+                      "let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8"),
     "sin-cos": (FLOATS, "Zig.Float.libmCall libmImpl .sin i1", "Zig.Float.libmCall libmImpl .cos i1"),
 }
 

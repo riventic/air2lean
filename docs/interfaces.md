@@ -187,7 +187,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `fileReadPre`/`fileReadPost`, `fileClose`, with `fileClosePre`/`fileClosePost`
   (`ZigLean/Sep/Iface/FileIface.lean`: partial progress, the enumerated errors, a handle that is
   open or closed; an operation of another kind has no contract, so a client that passes one has no
-  proof), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next
+  proof; std's `Io.Threaded` meets `fileClose`'s on Linux, `fileClose_slot`,
+  [env-boundaries.md](env-boundaries.md#translated-std-io)), and `futexWait`, `futexWaitUncancelable` and `futexWake`, with `IoFutexImpl` (next
   section). A call
   through any other slot fails closed at its call site with `no contract for std.Io.<slot>`,
   whether or not the slot's type is open, in the translation and in the diagnostics
@@ -338,6 +339,25 @@ The client is `handoff` of `tests/roadmap/cond-timeout`.
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
 client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+
+**The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
+of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or
+with `error.Canceled` or `error.Timeout`. Neither error says that the event is not set: a set can
+come between the wait's last look and its return (`late_set_run`). The caller may wait again.
+
+* `Ok to`: std's arithmetic with the timeout does not overflow on the clock's range.
+* `Ends to`: the timeout can end the wait. Each instance states what its code does; std gives the futex a
+  deadline for every timeout but `.none`. For `.none` the client owes the liveness argument. An
+  instance where every wait ends is false (`alone_run` is a deadlock) and not provable
+  (`TimedNeg.lean`, `every_wait_ends`).
+* `Expired to`: what `error.Timeout` says. For 0.17.1 the clock returned a value at or past the
+  deadline. For 0.16.0 it is `True`: that wait gives `error.Timeout` after **every** wake-up that
+  finds the event not set, also with `.none` (`TimedRuns016.lean`, `spurious_run`). A client that takes
+  it as "the deadline passed" is wrong there.
+
+`IoEventTimedCode.implOf` proves it for std's `Io.Event.waitTimeout` of 0.17.1 (a loop to a deadline) and
+0.16.0 (one futex wait), over every `Io` with the futex slots and the clock of the condition's wait
+above. The client is `twiceTimed` of `tests/roadmap/event-reuse`.
 
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces

@@ -1150,10 +1150,10 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_cli.py "$PWD/.lake/build/bin/air2lean"
           lake build $(ls Proofs/*/AirCert.lean | sed 's#/#.#g; s#\.lean$##') air2lean
           python3 -I -B tests/roadmap/air-semantics/test_lean.py "$PWD/.lake/build/bin/air2lean"
-          # The drop, sink, true-check and tag theorems' kernel-checked boundaries and the controls
+          # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopyCast; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1866,6 +1866,15 @@ jobs:
           set -euo pipefail
           lake build ZigLean
           bash tests/roadmap/compiler-rt-floats/check.sh
+      # A float operation has a value only where every native route gives the same one (F02,
+      # docs/floats.md §Routes): the table of the operations with one route is the retained record of
+      # the generated code and fails closed; the folding counterexamples stay fixed; mutants. No compiler.
+      - name: Float routes and mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean Air2Lean
+          bash tests/roadmap/float-routes/check.sh
       # Illegal behaviour (docs/illegal-behavior.md): each op's own check gives `.illegal` on the
       # retained 0.16.0 fixtures, emitter mutants that drop a check are killed, translator
       # probes, and the trust-chain audit's unchecked-memcpy case stays fixed.
@@ -2956,6 +2965,13 @@ jobs:
           lake env lean --run tests/roadmap/cancellation/Runtime.lean
           python3 -B scripts/mutation_kill_log.py --check tests/roadmap/cancellation/Runtime.lean \
             tests/roadmap/cancellation/Runtime.lean cancel-is-await canceled-status-dropped
+          # C05: the exact outcome sets of the group cancelation clients, over every schedule.
+          lake env lean --run tests/roadmap/cancellation/Schedules.lean
+          python3 -B scripts/mutation_kill_log.py --check tests/roadmap/cancellation/Schedules.lean \
+            tests/roadmap/cancellation/Schedules.lean await-take-no-stop await-test-no-stop \
+            cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order \
+            awaiter-not-recorded take-ignores-awaiter add-ignores-awaiter empty-group-awaited \
+            awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter
 
       # Qualify the complete Zig 0.16.0 Linux translation selected above. The explicit
       # assembly/libm policy is reviewed for this profile and the pinned Lean release.

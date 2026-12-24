@@ -10,7 +10,7 @@ with a literal that states Zig's meaning of that instruction on that input. The 
 written out, never computed through `ZigLean`, so a check does not follow a changed arm. The
 families: integer arithmetic in each overflow mode, division and remainder, bit and boolean
 operations, comparisons of integers, booleans and pointers, casts, optionals and error unions,
-constants, memory (blocks, register locals, fields, items of pointers and slices), control flow
+constants, memory (blocks, register locals, read-only copies, fields, items of pointers and slices), control flow
 and calls (the oracle, the panic handlers, the argument check, the frame's end), globals (the
 memory at program start of a one-function program, `withGlobals`), and names, slices with a sentinel
 and casts of errors.
@@ -707,6 +707,179 @@ def memChecks : List Check := [
   good "mem.frame.two" (fn #[] #[⟨0, tPU8, .alloc⟩, ⟨1, tPU8, .bitcast false (.inst 0)⟩,
     ⟨2, tPU8, .alloc⟩, ⟨3, tPU8, .bitcast false (.inst 2)⟩, store 4 1 (cU8 7), store 5 3 (cU8 9),
     load 6 tU8 1, ret 7 (.inst 6)]) [] (u8 7)]
+
+/-! ## Read-only copies -/
+
+/-- The types of the copy functions, after `types`: `*const u8`, `*const volatile u8`, `**const u8`,
+`*const i8`, `*const P`, `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`,
+`*volatile u8` and `*align(2) u8`. -/
+def cp (k : Nat) : TyId := types.size + k
+def tCU8 : TyId := cp 0
+def tVU8 : TyId := cp 1
+def tPCU8 : TyId := cp 2
+def tCI8 : TyId := cp 3
+def tCP' : TyId := cp 4
+def tCU8x2 : TyId := cp 5
+def tBitU8 : TyId := cp 6
+def tPVU8 : TyId := cp 7
+def tPU8x2 : TyId := cp 8
+
+def cfn (params : Array TyId) (body : Array Inst) : Func :=
+  { fn params body with
+    types := types ++ #[.ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tCU8,
+      .ptr "one" true tI8, .ptr "one" true tP, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tU8,
+      .ptr "one" false tU8],
+    layouts := layouts ++ #[ptrLayout 1, { ptrLayout 1 with isVolatile := true }, ptrLayout 8,
+      ptrLayout 1, ptrLayout 4, ptrLayout 2, { ptrLayout 1 with hostSize := 1 },
+      { ptrLayout 1 with isVolatile := true }, ptrLayout 2] }
+
+/-- `const p = &x`: the copy 1 of the parameter 0, and its cast 3 to a const pointer. -/
+def copyFn (rest : Array Inst) : Func :=
+  cfn #[tU8] (#[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCU8, .bitcast false (.inst 1)⟩] ++ rest)
+
+/-- The value of `f` and the number of blocks it made: a copy that is a value makes none. -/
+def blocks (name : String) (f : Func) (args : List Value) (v : Value) (n : Nat) : Check :=
+  ⟨name, do let v ← exec f args; pure (.ofList [v, u64 (← get).blocks.size]),
+    .val (.ofList [v, u64 n])⟩
+
+/-- Whether `copyAlloc` admits the copy 1 of `f`. -/
+def inClass (name : String) (f : Func) (want : Bool) : Check :=
+  ⟨s!"copy.class.{name}", pure (.bool (copyAlloc f 1 tPU8)), .val (.bool want)⟩
+
+/-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
+def usesOf (p : Val) : List (String × Op) := [
+  ("arith", .arith .add .wrap p p), ("overflow", .withOverflow .add (cU8 1) p),
+  ("shl.overflow", .shlWithOverflow (cU8 1) p), ("div", .div .divExact (cU8 1) p),
+  ("divFloat", .divFloat (cU8 1) p), ("minMax", .minMax true (cU8 1) p), ("bit", .bit .and (cU8 1) p),
+  ("shift", .shift .shl (cU8 1) p), ("not", .not p), ("compare", .cmp .eq (cU8 1) p),
+  ("boolAnd", .boolAnd (.bool true) p), ("boolOr", .boolOr (.bool true) p),
+  ("intCast", .intCast false p), ("trunc", .trunc p), ("cast", .bitcast false p),
+  ("splat", .splat p), ("select", .select (.bool true) (cU8 1) p), ("shuffle", .shuffle (cU8 1) (some p) #[]),
+  ("shuffle.mask", .shuffle (cU8 1) none #[.value p]), ("vectorStore", .vectorStoreElem (cU8 1) (cU8 1) p),
+  ("isNull", .isNull p), ("isNonNull", .isNonNull p), ("optPayload", .optPayload p),
+  ("wrapOptional", .wrapOptional p), ("isNullPtr", .isNullPtr true p),
+  ("optPayloadPtr", .optPayloadPtr false p), ("isErrPtr", .isErrPtr true p),
+  ("errPayloadPtr", .errPayloadPtr false p), ("errCodePtr", .errCodePtr p), ("isErr", .isErr p),
+  ("isNonErr", .isNonErr p), ("errPayload", .errPayload p), ("errCode", .errCode p),
+  ("wrapErrPayload", .wrapErrPayload p), ("wrapErr", .wrapErr p), ("unionTag", .unionTag p),
+  ("unionInit", .unionInit 0 p), ("structFieldVal", .structFieldVal p 0),
+  ("arrayElemVal", .arrayElemVal p (cIdx 0)), ("fieldPtr", .fieldPtr p 0),
+  ("fieldParentPtr", .fieldParentPtr p 0), ("setUnionTag", .setUnionTag p (cU8 0)), ("retLoad", .retLoad p),
+  ("store.of", .store (.inst 0) p), ("store.through", .store p (.inst 0)),
+  ("store.const", .store p (cU8 9)), ("atomicLoad", .atomicLoad p .seqCst),
+  ("atomicStore", .atomicStore p (cU8 9) .seqCst), ("atomicStore.of", .atomicStore (cU8 9) p .seqCst),
+  ("atomicRmw", .atomicRmw .add .seqCst p (cU8 1)),
+  ("cmpxchg", .cmpxchg false p (cU8 1) (cU8 2) .seqCst .seqCst), ("ptrAdd", .ptrAdd false p (cIdx 0)),
+  ("elemPtr", .elemPtr p (cIdx 0)), ("ptrElemVal", .ptrElemVal p (cIdx 0)), ("slice", .slice p (cIdx 1)),
+  ("sliceLen", .sliceLen p), ("slicePtr", .slicePtr p), ("sliceElemVal", .sliceElemVal p (cIdx 0)),
+  ("arrayToSlice", .arrayToSlice p), ("sliceFieldPtr", .sliceFieldPtr true p), ("memset", .memset p (cU8 0)),
+  ("memcpy.to", .memcpy false p (cU8 0)), ("memcpy.from", .memcpy false (cU8 0) p), ("tagName", .tagName p),
+  ("errorName", .errorName p), ("aggregate", .aggregateInit #[cU8 0, p]),
+  ("callee", .call p #[]), ("pass", .call (.func "arms.pair" false none) #[.inst 0, p]),
+  ("block.result", .block #[⟨5, tNoret, .br 4 p⟩]), ("loop.result", .loop #[⟨5, tNoret, .br 4 p⟩]),
+  ("condBr", .condBr p #[] #[]), ("condBr.then", .condBr (.bool true) #[ret 5 p] #[]),
+  ("condBr.else", .condBr (.bool true) #[] #[ret 5 p]), ("switch", .switchBr p #[] #[]),
+  ("switch.item", .switchBr (cU8 0) #[⟨#[p], #[], #[]⟩] #[]),
+  ("switch.range", .switchBr (cU8 0) #[⟨#[], #[(cU8 0, p)], #[]⟩] #[]),
+  ("switch.case", .switchBr (cU8 0) #[⟨#[], #[], #[ret 5 p]⟩] #[]),
+  ("switch.else", .switchBr (cU8 0) #[] #[ret 5 p]), ("loopSwitch", .loopSwitchBr p #[] #[]),
+  ("dispatch", .switchDispatch 4 p), ("try", .«try» p #[]), ("try.body", .«try» (cU8 0) #[ret 5 p]),
+  ("tryPtr", .tryPtr p #[]), ("tryPtr.body", .tryPtr (cU8 0) #[ret 5 p]), ("return", .ret p),
+  ("asm.in", .asm "" false #[] #[] #[⟨"r", "", some p⟩]), ("asm.out", .asm "" false #[] #[⟨"=r", "", some p⟩] #[]),
+  ("constant", .wrapErr (.optSome tCU8 p))]
+
+/-- `const p = &x.*; x.* = 9;` then `rest`, for a pointer `x` to a byte 7: 2 is the copy. -/
+def copyOfPlace (rest : Array Inst) : Check → Check := fun ck =>
+  { ck with run := do
+      let p ← Zig.allocStack 1 1
+      Zig.store 1 p (7 : BitVec 8)
+      exec (cfn #[tPU8] (#[load 1 tU8 0, ⟨2, tPU8, .alloc⟩, store 3 2 (.inst 1),
+        ⟨4, tCU8, .bitcast false (.inst 2)⟩, store 5 0 (cU8 9)] ++ rest)) [.ptr p] }
+
+def copyChecks : List Check :=
+  [blocks "copy.value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
+  blocks "copy.twice" (copyFn #[load 4 tU8 3, ⟨5, tCU8, .bitcast false (.inst 1)⟩, load 6 tU8 5,
+    ⟨7, tU8, .arith .add .wrap (.inst 4) (.inst 6)⟩, ret 8 (.inst 7)]) [u8 7] (u8 14) 0,
+  blocks "copy.debug" (copyFn #[⟨4, tVoid, .dbg (some "p") (some (.inst 3))⟩, load 5 tU8 3,
+    ret 6 (.inst 5)]) [u8 7] (u8 7) 0,
+  -- A struct with padding: the same value from the copy and from a block.
+  blocks "copy.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]] (.ofList [u8 7, u32 9]) 0,
+  blocks "copy.block.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, tPP, .bitcast false (.inst 1)⟩, load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]]
+    (.ofList [u8 7, u32 9]) 1,
+  -- The class: a use of the copy or of a cast that is not listed there leaves the copy a block.
+  inClass "value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) true,
+  inClass "unread" (copyFn #[]) true,
+  inClass "load.itself" (copyFn #[load 4 tU8 1]) false,
+  inClass "second.store" (copyFn #[store 4 1 (.inst 0)]) false,
+  inClass "no.store" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, ⟨3, tCU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "store.constant" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 7),
+    ⟨3, tCU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "store.itself" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 1)]) false,
+  inClass "cast.mutable" (copyFn #[⟨4, tPU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.volatile" (copyFn #[⟨4, tVU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.pointee" (copyFn #[⟨4, tCI8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.bits" (copyFn #[⟨4, tBitU8, .bitcast false (.inst 1)⟩]) false,
+  inClass "cast.align" (copyFn #[⟨4, tCU8x2, .bitcast false (.inst 1)⟩]) false,
+  ⟨"copy.class.align.laxer", pure (.bool (copyAlloc (cfn #[tU8] #[⟨1, tPU8x2, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, tCU8, .bitcast false (.inst 1)⟩]) 1 tPU8x2)), .val (.bool true)⟩,
+  ⟨"copy.class.volatile", pure (.bool (copyAlloc (cfn #[tU8] #[⟨1, tPVU8, .alloc⟩, store 2 1 (.inst 0)])
+    1 tPVU8)), .val (.bool false)⟩,
+  inClass "cast.address" (copyFn #[⟨4, tU64, .bitcast false (.inst 1)⟩]) false] ++
+  (usesOf (.inst 3)).map (fun (n, op) => inClass n (copyFn #[⟨4, tU8, op⟩]) false) ++
+  (usesOf (.inst 1)).filterMap (fun (n, op) =>
+    if n == "cast" then none else some (inClass s!"{n}.itself" (copyFn #[⟨4, tU8, op⟩]) false)) ++
+  -- Outside the class the copy has its meaning as a block.
+  [blocks "copy.block.mutable" (copyFn #[⟨4, tPU8, .bitcast false (.inst 1)⟩, store 5 4 (cU8 9), load 6 tU8 3,
+    ret 7 (.inst 6)]) [u8 7] (u8 9) 1,
+  -- A cast to a stricter alignment is illegal at a misaligned address, whether it is read or not.
+  ⟨"copy.block.align", do
+    modify fun m => { m with place := { propose := fun _ => some 65537 } }
+    exec (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCU8x2, .bitcast false (.inst 1)⟩,
+      load 4 tU8 3, ret 5 (.inst 4)]) [u8 7], .err .illegal⟩,
+  blocks "copy.block.second.store" (copyFn #[⟨4, tU8, .arith .add .wrap (.inst 0) (cU8 1)⟩,
+    store 5 1 (.inst 4), load 6 tU8 3, ret 7 (.inst 6)]) [u8 7] (u8 8) 1,
+  blocks "copy.block.through" (copyFn #[store 4 3 (cU8 9), load 5 tU8 3, ret 6 (.inst 5)]) [u8 7] (u8 9) 1,
+  blocks "copy.block.compare" (copyFn #[⟨4, tBool, .cmp .eq (.inst 3) (.inst 3)⟩, ret 5 (.inst 4)]) [u8 7]
+    (.bool true) 1,
+  blocks "copy.block.address" (copyFn #[⟨4, tU64, .bitcast false (.inst 3)⟩,
+    ⟨5, tBool, .cmp .eq (.inst 4) (cIdx 0)⟩, ret 6 (.inst 5)]) [u8 7] (.bool false) 1,
+  blocks "copy.block.stored" (copyFn #[⟨4, tPCU8, .alloc⟩, store 5 4 (.inst 3), load 6 tCU8 4, load 7 tU8 6,
+    ret 8 (.inst 7)]) [u8 7] (u8 7) 1,
+  blocks "copy.block.result" (copyFn #[⟨4, tCU8, .block #[⟨5, tNoret, .br 4 (.inst 3)⟩]⟩, load 6 tU8 4,
+    ret 7 (.inst 6)]) [u8 7] (u8 7) 1,
+  blocks "copy.block.item" (copyFn #[⟨4, tCU8, .elemPtr (.inst 3) (cIdx 0)⟩, load 5 tU8 4,
+    ret 6 (.inst 5)]) [u8 7] (u8 7) 1,
+  blocks "copy.block.return" (copyFn #[ret 4 (.inst 3)]) [u8 7] (.ptr ⟨some 0, 0⟩) 1,
+  stuckOn "copy.atomic" (copyFn #[⟨4, tU8, .atomicLoad (.inst 3) .seqCst⟩, ret 5 (.inst 4)]) [u8 7],
+  stuckOn "copy.volatile" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, tVU8, .bitcast false (.inst 1)⟩, load 4 tU8 3, ret 5 (.inst 4)]) [u8 7],
+  -- The value is of the pointee type, read at that type, and only after its store.
+  stuckOn "copy.load.type" (copyFn #[load 4 tI8 3, ret 5 (.inst 4)]) [u8 7],
+  stuckOn "copy.store.type" (cfn #[tI8] #[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0),
+    ⟨3, tCU8, .bitcast false (.inst 1)⟩, load 4 tU8 3, ret 5 (.inst 4)]) [i8 7],
+  stuckOn "copy.read.before" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩, ⟨3, tCU8, .bitcast false (.inst 1)⟩, load 4 tU8 3,
+    store 2 1 (.inst 0), ret 5 (.inst 4)]) [u8 7],
+  -- A store in a nested body gives the copy no value after that body.
+  stuckOn "copy.nested.store" (cfn #[tU8] #[⟨1, tPU8, .alloc⟩,
+    ⟨2, tVoid, .block #[store 3 1 (.inst 0), ⟨4, tNoret, .br 2 .void⟩]⟩,
+    ⟨5, tCU8, .bitcast false (.inst 1)⟩, load 6 tU8 5, ret 7 (.inst 6)]) [u8 7],
+  -- The copy holds the value from the time of its store, not what its place holds later.
+  copyOfPlace #[load 6 tU8 4, ret 7 (.inst 6)] ⟨"copy.place", pure .void, .val (u8 7)⟩,
+  copyOfPlace #[load 6 tU8 0, ret 7 (.inst 6)] ⟨"copy.place.after", pure .void, .val (u8 9)⟩,
+  -- In a loop, that of its own iteration: `y = x.*; const p = &y; x.* = y + 1; if (p.* == 8) return x.*`.
+  -- `if (x.* != y + 1) return 0` before it ends the loop where a store is lost (the mutant `store-dropped`).
+  ⟨"copy.loop", do
+    let p ← Zig.allocStack 1 1
+    Zig.store 1 p (7 : BitVec 8)
+    exec (cfn #[tPU8] #[⟨1, tNoret, .loop #[load 2 tU8 0, ⟨3, tPU8, .alloc⟩, store 4 3 (.inst 2),
+      ⟨5, tCU8, .bitcast false (.inst 3)⟩, ⟨6, tU8, .arith .add .wrap (.inst 2) (cU8 1)⟩, store 7 0 (.inst 6),
+      load 14 tU8 0, ⟨15, tBool, .cmp .eq (.inst 14) (.inst 6)⟩,
+      ⟨16, tNoret, .condBr (.inst 15) #[load 8 tU8 5, ⟨9, tBool, .cmp .eq (.inst 8) (cU8 8)⟩,
+          ⟨10, tNoret, .condBr (.inst 9) #[load 11 tU8 0, ret 12 (.inst 11)] #[⟨13, tNoret, .«repeat» 1⟩]⟩]
+        #[ret 17 (cU8 0)]⟩]⟩])
+      [.ptr p], .val (u8 9)⟩]
 
 /-! ## Aggregates: structs, tuples and arrays as values, and their bytes -/
 
@@ -1517,13 +1690,29 @@ def floatDivChecks : List Check := [
   bad "float.div.trunc.f80.unnormal.aarch64" (withDialect aarch64 (fdiv .divTrunc tF80))
     [fv .f80 0x3FFF0000000000000000, fv .f80 0x3FFF8000000000000000] .unspecified]
 
-/-- The dialect of Zig `v` translated with `--float-semantics compiler-rt`. -/
-def rtAt (v : ZigVersion) : Dialect := { Dialect.ofVersion v with floatSemantics := .compilerRt }
+/-- Zig `v` on x86_64-linux by the LLVM backend, or by `backend`. -/
+def x86At (v : ZigVersion) (backend : String := Target.llvmBackend) : Dialect :=
+  { Dialect.ofVersion v with arch := "x86_64", os := "linux", backend }
+
+/-- `x86At` with `--float-semantics compiler-rt`. -/
+def rtAt (v : ZigVersion) (backend : String := Target.llvmBackend) : Dialect :=
+  { x86At v backend with floatSemantics := .compilerRt }
+
+/-- `rtAt` by the self-hosted backend, which calls every helper itself. -/
+def rtSelf (v : ZigVersion) : Dialect := rtAt v "stage2_x86_64"
 
 def f128MinNormal := fv .f128 0x00010000000000000000000000000000
 def f128Two := fv .f128 0x40000000000000000000000000000000
 /-- An `f80` pseudo-denormal (exponent 0, integer bit set): the model's value `2⁻¹⁶³⁸²`. -/
 def f80Pseudo := fv .f80 0x00008000000000000000
+/-- The normal number with the same value: `__fmodx` compares the encodings and returns the dividend. -/
+def f80Smallest := fv .f80 0x00018000000000000000
+/-- `2⁻¹⁵` in `f80` and in `f128`. -/
+def f80Tiny := fv .f80 0x3FF08000000000000000
+def f128Tiny := fv .f128 0x3FF00000000000000000000000000000
+/-- `1 + 2⁻³²` and `2⁻²⁰⁰`. -/
+def f80X := fv .f80 0x3FFF8000000080000000
+def f80Z := fv .f80 0x3F378000000000000000
 /-- `(2 - 2⁻¹¹²)·2³⁰` and `(2 - 2⁻¹¹²)·2³¹` as `f128`. -/
 def f128X30 := fv .f128 0x401dffffffffffffffffffffffffffff
 def f128X31 := fv .f128 0x401effffffffffffffffffffffffffff
@@ -1551,18 +1740,72 @@ def floatRtChecks : List Check := [
   -- Before 0.16.0 `@floor` extends an `f80` to `f128`, which drops a pseudo-denormal's integer bit.
   good "float.floor.f80.pseudo" (withDialect (.ofVersion .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
     [fv .f80 0x80008000000000000000] (fv .f80 0xBFFF8000000000000000),
-  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+  good "float.rt.floor.f80.pseudo.legacy" (withDialect (rtSelf .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
     [fv .f80 0x80008000000000000000] (fv .f80 0x80000000000000000000),
   -- compiler_rt's soft `f128` multiply (`mulf3`) and `fmaq` round `x²` of
   -- `x = (2 - 2⁻¹¹²)·2³⁰` one unit lower than IEEE (`tests/review/Floats.lean`).
   good "float.mul.f128" (bin tF128 tF128 (.arith .mul .checked)) [f128X30, f128X30]
     (fv .f128 0x403cfffffffffffffffffffffffffffe),
-  good "float.rt.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+  good "float.rt.mul.f128" (withDialect (rtAt .v0_16_0) (bin tF128 tF128 (.arith .mul .checked)))
     [f128X31, f128X31] (fv .f128 0x403efffffffffffffffffffffffffffd),
   good "float.muladd.f128" (withDialect (.ofVersion .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
     (fv .f128 0x403cfffffffffffffffffffffffffffe),
   good "float.rt.muladd.f128" (withDialect (rtAt .v0_16_0) (mulAdd tF128)) [f128X30, f128X30, fv .f128 0]
     (fv .f128 0x403cfffffffffffffffffffffffffffd)]
+
+/-- An operation that the build computes in several ways (`Dialect.severalRoutes`, docs/floats.md
+§Routes): no value where they differ, each beside the build with one route or operands on which
+they agree. -/
+def floatRouteChecks : List Check := [
+  -- `f128` `*` and `/`: LLVM lowers them on x86_64 from 0.17.1, on aarch64-linux at every version.
+  bad "float.routes.mul.f128" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] .unspecified,
+  good "float.routes.mul.f128.agree" (withDialect (rtAt .v0_17_1) (bin tF128 tF128 (.arith .mul .checked)))
+    [f128Two, f128Two] (fv .f128 0x40010000000000000000000000000000),
+  bad "float.routes.div.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (bin tF128 tF128 .divFloat))
+    [f128MinNormal, f128Two] .unspecified,
+  -- The quotients differ, and truncate to one value.
+  good "float.routes.div.trunc.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (fdiv .divTrunc tF128))
+    [f128MinNormal, f128Two] (fv .f128 0),
+  bad "float.routes.div.exact.f128" (withDialect { rtAt .v0_15_2 with arch := "aarch64" } (fdiv .divExact tF128))
+    [f128MinNormal, f128Two] .unspecified,
+  -- A backend without a row: every operation has the routes.
+  bad "float.routes.unrecorded" (withDialect (rtAt .v0_16_0 "stage2_c") (bin tF128 tF128 (.arith .mul .checked)))
+    [f128X31, f128X31] .unspecified,
+  -- `f80` on x86_64: `@rem` and `@mod` of a pseudo-denormal, the legacy `@floor`, `@floatCast`.
+  bad "float.routes.rem.f80" (withDialect (rtAt .v0_16_0) (fdiv .rem tF80)) [f80Pseudo, f80Smallest] .unspecified,
+  bad "float.routes.mod.f80" (withDialect (rtAt .v0_16_0) (fdiv .mod tF80)) [f80Pseudo, f80Smallest] .unspecified,
+  good "float.routes.rem.f80.self" (withDialect (rtSelf .v0_16_0) (fdiv .rem tF80)) [f80Pseudo, f80Smallest] f80Pseudo,
+  bad "float.routes.floor.f80" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .floor)))
+    [fv .f80 0x80008000000000000000] .unspecified,
+  bad "float.routes.ceil.f80" (withDialect (rtAt .v0_15_2) (un tF80 tF80 (.floatRound .ceil)))
+    [f80Pseudo] .unspecified,
+  bad "float.routes.conv.f80" (withDialect (rtAt .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] .unspecified,
+  good "float.routes.conv.f80.self" (withDialect (rtSelf .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] (fv .f16 0),
+  good "float.routes.conv.f80.ieee" (withDialect (x86At .v0_16_0) (un tF80 tF16 .floatConv)) [f80Tiny] (fv .f16 0x200),
+  -- 0.17.1 merges the conversions of an `f80` to `f128` and on to `f16`.
+  bad "float.routes.conv.f128" (withDialect (rtAt .v0_17_1) (un tF128 tF16 .floatConv)) [f128Tiny] .unspecified,
+  good "float.routes.conv.f128.016" (withDialect (rtAt .v0_16_0) (un tF128 tF16 .floatConv)) [f128Tiny] (fv .f16 0x200),
+  -- `@sqrt` before 0.16.0 through `f64`: a legacy profile's build may round correctly.
+  bad "float.routes.sqrt.f128" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt)) [f128Two] .unspecified,
+  -- `@mulAdd`: the helper's NaN for a far larger addend, which Debug's `x * 1 + c` does not give.
+  bad "float.routes.muladd.f64" (withDialect (rtAt .v0_16_0) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] .unspecified,
+  good "float.routes.muladd.f64.self" (withDialect (rtSelf .v0_16_0) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] dNaN,
+  good "float.routes.muladd.f64.017" (withDialect (rtAt .v0_17_1) (mulAdd tF64))
+    [d 0x3FB0000000000000, d1, d 0x7FE0000000000000] (d 0x7FE0000000000000),
+  -- `f80` rounds through `f128` in `ieee` mode too: `(1 + 2⁻³²)² + 2⁻²⁰⁰`.
+  bad "float.routes.muladd.f80" (withDialect (x86At .v0_17_1) (mulAdd tF80)) [f80X, f80X, f80Z] .unspecified,
+  good "float.routes.muladd.f80.self" (withDialect (x86At .v0_17_1 "stage2_x86_64") (mulAdd tF80)) [f80X, f80X, f80Z]
+    (fv .f80 0x3FFF8000000100000000),
+  -- `f16` through `f32` up to 0.16.0; the self-hosted backend's `__fmah` alone has that value.
+  bad "float.routes.muladd.f16" (withDialect (x86At .v0_16_0) (mulAdd tF16))
+    [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] .unspecified,
+  -- wasm32's `f64` multiplication and addition.
+  good "float.routes.muladd.f16.mul.add" (withDialect
+      { Dialect.ofVersion .v0_17_1 with arch := "wasm32", os := "wasi", backend := Target.llvmBackend }
+      (mulAdd tF16)) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687)]
 
 def floatChecks : List Check := [
   -- Arithmetic rounds to nearest, ties to even; the overflow mode plays no part.
@@ -1585,7 +1828,7 @@ def floatChecks : List Check := [
     (d 0x3C30000000000000),
   -- `f16`: through `f64` from Zig 0.17.1 (the legacy profile: x86_64's routine), through `f32` before.
   good "float.muladd.f16.f64" (mulAdd tF16) [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4687),
-  good "float.muladd.f16.f32" (withDialect (.ofVersion .v0_16_0) (mulAdd tF16))
+  good "float.muladd.f16.f32" (withDialect (x86At .v0_16_0 "stage2_x86_64") (mulAdd tF16))
     [fv .f16 0x3fac, fv .f16 0x42cf, fv .f16 0x8281] (fv .f16 0x4688),
   -- An aarch64 Debug build of 0.17.1 takes either route: no value where they differ.
   bad "float.muladd.f16.either" (withDialect aarch64Debug (mulAdd tF16))
@@ -1601,7 +1844,7 @@ def floatChecks : List Check := [
   -- `f128` `@sqrt(2)`: correctly rounded from Zig 0.16.0, through `f64` before.
   good "float.sqrt.f128" (un tF128 tF128 .sqrt) [fv .f128 0x40000000000000000000000000000000]
     (fv .f128 0x3fff6a09e667f3bcc908b2fb1366ea95),
-  good "float.sqrt.f128.legacy" (withDialect (.ofVersion .v0_15_2) (un tF128 tF128 .sqrt))
+  good "float.sqrt.f128.legacy" (withDialect (x86At .v0_15_2) (un tF128 tF128 .sqrt))
     [fv .f128 0x40000000000000000000000000000000] (fv .f128 0x3fff6a09e667f3bcd000000000000000),
   good "float.floor" (un tF64 tF64 (.floatRound .floor)) [dHalf3] d1,
   good "float.ceil" (un tF64 tF64 (.floatRound .ceil)) [dHalf3] d2,
@@ -1653,7 +1896,7 @@ def floatChecks : List Check := [
   good "float.f80.unnormal.aarch64.neg" (withDialect aarch64 (un tF80 tF80 .neg))
     [fv .f80 0x3FFF0000000000000000] (fv .f80 0xBFFF0000000000000000),
   stuckOn "float.libm" (un tF64 tF64 (.libm .sin)) [d1]] ++
-  floatDivChecks ++ floatRtChecks ++
+  floatDivChecks ++ floatRtChecks ++ floatRouteChecks ++
   fcmpRow "lt" .lt true false false ++ fcmpRow "le" .le true true false ++
   fcmpRow "gt" .gt false false true ++ fcmpRow "ge" .ge false true true ++
   fcmpRow "eq" .eq false true false ++ fcmpRow "ne" .ne true false true
@@ -1909,7 +2152,21 @@ def puWrite (rest : Array Inst) : Func :=
 def onPtrIs (name : String) (f : Func) (want : Zig.Ptr → Value) : Check :=
   ⟨name, withBytes fun p => do pure (.bool (decide ((← exec f [.ptr p]) = want p))), .val (.bool true)⟩
 
+/-- `const p = &u` for the `extern` union `u` whose field `b` is the parameter: its other bytes are
+undefined. The pointer 4 is `*const E`, or `*E` (the copy is a block). -/
+def copyOfUnion (block : Bool) (rest : Array Inst) : Func :=
+  let f := ufn #[tU8] (#[⟨1, unE, .unionInit 1 (.inst 0)⟩, ⟨2, unPE, .alloc⟩, store 3 2 (.inst 1),
+    ⟨4, if block then unPE else un0 29, .bitcast false (.inst 2)⟩] ++ rest)
+  { f with types := f.types.push (.ptr "one" true unE), layouts := f.layouts.push (ptrLayout 4) }
+
 def rawUnionChecks : List Check := [
+  -- A read-only copy keeps the undefined bytes of its value, as a block does.
+  blocks "copy.union.undef" (copyOfUnion false #[load 5 unE 4, ret 6 (.inst 5)]) [u8 7]
+    (.bytes #[.int 7, .undef, .undef, .undef]) 0,
+  blocks "copy.block.union.undef" (copyOfUnion true #[load 5 unE 4, ret 6 (.inst 5)]) [u8 7]
+    (.bytes #[.int 7, .undef, .undef, .undef]) 1,
+  bad "copy.union.undef.field" (copyOfUnion false #[load 5 unE 4, ⟨6, tU32, .structFieldVal (.inst 5) 0⟩,
+    ret 7 (.inst 6)]) [u8 7] .unspecified,
   -- `extern`: `union_init` writes the field's bytes, the rest undefined.
   good "union.extern.init" (ufn #[tU32] #[⟨1, unE, .unionInit 0 (.inst 0)⟩, ret 2 (.inst 1)]) [u32 7]
     (ib [7, 0, 0, 0]),
@@ -2570,7 +2827,7 @@ def nullChecks : List Check := [
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
+  memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ nameChecks ++ nullChecks
 

@@ -245,7 +245,15 @@ def closeContract : External.Contract (BitVec 32) (BitVec 64) where
   failure := fun fd before error => error = .illegal ∧ NotOpen fd before
   divergence := fun _ _ => False
 
-theorem closeEvidence : closeContract.Holds .total [.illegal] .tracked close := by
+/-- `close` accesses no memory: the empty footprint, which lets a concurrent program call it
+(EXT-04). -/
+def closeFootprint : External.Footprint (BitVec 32) where
+  reads := fun _ => []
+  writes := fun _ => []
+
+theorem closeEvidence :
+    closeContract.Holds .total [.illegal] .tracked close ∧ closeContract.Respects closeFootprint := by
+  refine ⟨?_, fun _ _ _ h => h.elim, fun _ _ _ _ h b _ => by rw [h.1]⟩
   intro fd before _
   show match close fd before with | _ => _
   rcases openHandle_cases fd before with ⟨e, hf⟩ | ⟨h, e, hopen⟩

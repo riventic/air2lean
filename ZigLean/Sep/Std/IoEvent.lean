@@ -58,10 +58,10 @@ def bodyOf (waiting : ε) (kB : ε → CM Tgt σ E) (p : Ptr) (io : ι) : CM Tgt
 /-- `waitUncancelable` in normal form: `cmpxchg(unset → waiting)`; if it fails, the generated
 match on the value read (`kP`: the return for `is_set`, the loop's entry for `waiting`); then the
 generated match on that exit (`kL`: the loop at the loop's entry) and on the function's exit
-(`fin`). -/
-def waitOf [Inhabited σ] (unset waiting : ε) (kP : ε → CM Tgt σ E) (mid : E)
-    (kL : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
-    ConcM Tgt Unit := do
+(`fin`). `waitTimeout` starts in the same way (`IoEventTimedCode`), so the result is any `α`. -/
+def waitOf [Inhabited σ] {α : Type} (unset waiting : ε) (kP : ε → CM Tgt σ E) (mid : E)
+    (kL : Ptr → ι → E → CM Tgt σ E) (fin : E → ConcM Tgt α) (p : Ptr) (io : ι) :
+    ConcM Tgt α := do
   let e ← StateT.run' ((do
       let x ← cmpxchgAsC .acquire .acquire 4 p unset waiting
       let y ← (if x.isSome then do

@@ -1,5 +1,6 @@
 import ZigLean.Float.Between
 import ZigLean.Float.CompilerRt
+import ZigLean.Float.RoutesLemmas
 
 /-!
 # Faithful rounding
@@ -15,6 +16,8 @@ bound on the operands.
   `f128`: the aarch64 instruction), and compiler_rt's `fmaf` on `f32` before and from Zig 0.17.1,
   which rounds the sum twice.
 * `fmaRt_f32_of_not_finite`: on a NaN or infinite operand all three give one result.
+* `fmaRoutes_f32`: a `@mulAdd` on `f32` that a build may compute by either (`Float.fmaRoutes`) has a
+  value exactly where `fmaf` gives the result of the single rounding.
 -/
 
 namespace Zig
@@ -695,5 +698,71 @@ theorem fmaRt_f32_of_not_finite {x y z : Float .f32}
     rcases Float.fmaRt017_f32 x y z hs with h2 | ⟨h2, -⟩
     · rw [h2]; cases s <;> decide
     · exact absurd h2 (by cases s <;> decide)
+
+/-! ## The routes of `@mulAdd` on `f32` -/
+
+/-- A faithful result is a number. -/
+theorem Float.Faithful.not_isNaN {q : Rat} {r : Float fmt} (h : Float.Faithful q r) : r.isNaN = false := by
+  have h0 : (Float.zero false : Float fmt).toRat? = some 0 := by
+    unfold Float.toRat?; rw [classify_zero]; simp [finiteToRat_zero]
+  have key : Float.le (Float.zero false) r = true ∨ Float.le r (Float.zero false) = true :=
+    (Rat.le_total (a := 0) (b := q)).imp (h.ge _ 0 h0) (h.le _ 0 h0)
+  unfold Float.isNaN
+  split
+  · rename_i hr
+    simp [Float.le, Float.lt, Float.eq, hr, classify_zero] at key
+  · rfl
+
+theorem Float.mul_comm (a b : Float fmt) : Float.mul a b = Float.mul b a := by
+  have hs (s t : Bool) : (s != t) = (t != s) := by cases s <;> cases t <;> rfl
+  unfold Float.mul
+  cases a.classify <;> cases b.classify <;> simp only [hs, Rat.mul_comm]
+
+/-- compiler_rt's `fmaf` does not see the order of the factors. -/
+theorem fmaRt_f32_comm (x y z : Float .f32) :
+    Float.fmaRt x y z = Float.fmaRt y x z ∧ Float.fmaRt017 x y z = Float.fmaRt017 y x z := by
+  have h (fixed017 : Bool) : fmaf fixed017 x y z = fmaf fixed017 y x z := by
+    unfold fmaf; rw [Float.mul_comm]
+  exact ⟨h false, h true⟩
+
+/-- `f32` has no intermediate format: `Float.fma` is the single rounding. -/
+theorem fmaExact_f32 (x y z : Float .f32) : Float.fmaExact x y z = Float.fma x y z := by
+  unfold Float.fmaExact
+  split
+  · rename_i hx hy hz; unfold Float.fma; rw [hx, hy, hz]; rfl
+  · rfl
+
+/-- **`@mulAdd` on `f32` where the build calls `fmaf` or folds** (`Float.fmaRoutes`): the value of the
+single rounding where `fmaf` gives it too, and no value elsewhere. -/
+theorem fmaRoutes_f32 (x y z : Float .f32) :
+    Float.fmaRoutes Float.fmaRtChk [] x y z =
+        (if Float.fmaRt x y z = Float.fma x y z then pure (Float.fma x y z) else throw .unspecified) ∧
+      Float.fmaRoutes Float.fmaRt017Chk [] x y z =
+        (if Float.fmaRt017 x y z = Float.fma x y z then pure (Float.fma x y z) else throw .unspecified) := by
+  have agree {v w : Float .f32} (hn : v ≠ w → v.isNaN = false) :
+      Float.agree (pure v) [pure v, pure w] = if v = w then pure w else throw .unspecified := by
+    split
+    · rename_i e; subst e
+      exact Float.agree_eq rfl fun r hr => ⟨v, by simpa using hr, .refl v⟩
+    · rename_i e
+      change (if _ then pure v else throw Error.unspecified) = _
+      rw [ite_eq_right]
+      simp [Ne.symm e, hn e]
+  have finite : (∃ a b c, x.toRat? = some a ∧ y.toRat? = some b ∧ z.toRat? = some c) ∨
+      (x.toRat? = none ∨ y.toRat? = none ∨ z.toRat? = none) := by
+    cases x.toRat? <;> cases y.toRat? <;> cases z.toRat? <;> simp
+  constructor
+  · refine Eq.trans ?_ (agree (v := Float.fmaRt x y z) fun hne => ?_)
+    · show Float.agree (pure (Float.fmaRt x y z)) [pure (Float.fmaRt y x z), pure (Float.fmaExact x y z)] = _
+      rw [← (fmaRt_f32_comm x y z).1, fmaExact_f32]
+    · rcases finite with ⟨a, b, c, hx, hy, hz⟩ | h
+      · exact (fmaRt_faithful_f32 hx hy hz).not_isNaN
+      · exact absurd (fmaRt_f32_of_not_finite h).1 hne
+  · refine Eq.trans ?_ (agree (v := Float.fmaRt017 x y z) fun hne => ?_)
+    · show Float.agree (pure (Float.fmaRt017 x y z)) [pure (Float.fmaRt017 y x z), pure (Float.fmaExact x y z)] = _
+      rw [← (fmaRt_f32_comm x y z).2, fmaExact_f32]
+    · rcases finite with ⟨a, b, c, hx, hy, hz⟩ | h
+      · exact (fmaRt017_faithful_f32 hx hy hz).not_isNaN
+      · exact absurd (fmaRt_f32_of_not_finite h).2 hne
 
 end Zig

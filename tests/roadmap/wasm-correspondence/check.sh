@@ -35,7 +35,8 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-wasm-correspondence.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-modules=(WasmCorrespondence.Queue WasmCorrespondence.Floats WasmCorrespondence.Contracts)
+modules=(WasmCorrespondence.Queue WasmCorrespondence.Floats WasmCorrespondence.Contracts
+  WasmCorrespondence.FmaWitnesses)
 for v in "${versions[@]}"; do
   V="V${v//./_}"
   for pair in "${pairs[@]}"; do
@@ -71,7 +72,12 @@ python3 -B scripts/fixtures.py audit "${modules[@]}" \
   --declaration WasmCorrespondence.Allowed.agree \
   --declaration WasmCorrespondence.FmaRule.eval_witnesses \
   --declaration WasmCorrespondence.FloatKernels.Meets.ieee_agree \
-  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_tolerated \
+  --declaration WasmCorrespondence.FmaRule.routes_tolerated \
+  --declaration WasmCorrespondence.fmaf_routine_word \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_value_iff \
+  --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_agree \
+  --declaration WasmCorrespondence.FmaWitnesses.v0_16_0 \
+  --declaration WasmCorrespondence.FmaWitnesses.v0_17_1 \
   --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_agree_of_not_finite \
   --declaration WasmCorrespondence.FloatKernels.Meets.f32_fma_eq_iff \
   --declaration WasmCorrespondence.SinMeets.tolerated \

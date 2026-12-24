@@ -26,11 +26,12 @@ an open interface, proved against the slot's library contract.
   `offer`, one write and then `close` on every path (`offer_spec`). `Halted`, whose operations are
   all canceled, meets the three contracts (`haltedOperate_write`, `haltedOperate_read`,
   `haltedClose`, `offerHalted_spec`). `closeOne` closes one file only and meets no close contract
-  (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail: one claims that a write
-  accepts every byte, one closes a closed handle. std's wrappers `writeStreaming`,
-  `writeStreamingAll` and `readStreaming` (`save`, `fetch`) translate and have no proof yet: they
-  store the slot's result in a stack slot and read it back through `finiteTryPayloadPtr`, for which
-  `fsym` has no rule when the payload names errors (engine-ledger row `stored-union-payload`).
+  (`closeOne_no_close`). The clients of `IoOpen/IoFileNeg.lean` must fail: two claim that a write
+  accepts every byte (one of them through `writeStreaming`), one closes a closed handle. std's
+  wrappers `writeStreaming` and `readStreaming` are proved for every such `Io` (`writeStreaming_spec`,
+  `readStreaming_spec`): they store the slot's result, a tagged union in an error union, in a stack
+  slot and read back the arm and its own error union. `writeStreamingAll` (`save`) translates and has
+  no proof: its loop has no generated invariant (engine-ledger row `write-all-loop-invariant`).
 * The futex slots, whose contract is `IoFutexImpl`. `IoOpen/IoFutexSpec.lean` proves std's own
   `Io.Mutex.lockUncancelable` and `unlock` (the closure of `mutexCounter` of `examples/sync`) for
   every `Io` whose slots meet it (`lock_spec`, `unlock_spec`), and `IoOpen/IoParkSpec.lean` std's
