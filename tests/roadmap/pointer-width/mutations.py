@@ -83,6 +83,17 @@ MUTANTS = {
         ("(Zig.Enc.Parts.last 20 (inferInstance : Zig.Enc (BitVec 32)))",
          "(Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 32)))"),
     ], ["layout_sizes", "mixed_w32", "setMixedUs_w32"]),
+    # handles.zig (`PointerWidth/Handles/V0_17_1/Proofs.lean`): a `std.Thread` handle with the 64-bit
+    # layout in the wasm32 struct (the word after it moves to offset 8), and an array of handles
+    # read at the 64-bit stride.
+    "wasm32-thread-handle-eight-bytes": ("Handles/V0_17_1/Wasi", [
+        ("Zig.Enc.record 8 4 (fun (v : Job)", "Zig.Enc.record 12 4 (fun (v : Job)"),
+        ("(Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.ThreadId)) (Zig.Enc.Parts.last 4 ",
+         "(Zig.Enc.Parts.cons 0 (Zig.threadEnc .w64) (Zig.Enc.Parts.last 8 "),
+    ], ["sizes_wasi", "put_wasi"]),
+    "wasm32-thread-handle-stride-8": ("Handles/V0_17_1/Wasi", [
+        ("Zig.load (Zig.ThreadId) 4 (p0.elemOf 4 p1)", "Zig.load (Zig.ThreadId) 4 (p0.elemOf 8 p1)"),
+    ], ["swap_wasi"]),
     # The Zig 0.14.1 exports (the instantiated proofs of `PointerWidth/V0_14_1`,
     # `CInts/V0_14_1`, `Names/V0_14_1`): the `usize` increment wraps; `c_long` is incremented as
     # unsigned; 0.14.1's `@errorName` (from the compilation's error table) is one byte too long.

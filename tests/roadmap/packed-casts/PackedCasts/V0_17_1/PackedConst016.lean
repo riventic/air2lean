@@ -51,7 +51,7 @@ instance : Zig.Packed US 12 where
 instance : Zig.Enc US where
   size := 2
   align := 2
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 2 bs⟩
 
 structure UF where
@@ -126,7 +126,7 @@ instance : Zig.Packed U3 3 where
 instance : Zig.Enc U3 where
   size := 1
   align := 1
-  encode v := v.bytes.toArray
+  encode v := Zig.Packed.encodeOf .little v
   decode bs := pure ⟨Zig.Raw.ofArray 1 bs⟩
 
 structure U where

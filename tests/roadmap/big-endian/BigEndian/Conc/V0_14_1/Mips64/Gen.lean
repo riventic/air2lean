@@ -726,6 +726,37 @@ def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.E
 
 attribute [zig_run] heapWord
 
+structure paddedCellsLocals where
+  deriving Inhabited
+
+inductive paddedCellsExit where
+  | ret (v : BitVec 32)
+
+def paddedCells (p0 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    let _i1 ← Zig.store (α := BitVec 32) 4 (⟨some 0, 0⟩ : Zig.Ptr) p0
+    let i2 ← Zig.trunc 24 <$> Zig.atomicLoadCOf .big (n := 32) Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr)
+    let i3 ← pure (Zig.addWrap i2 (66051 : BitVec 24))
+    let _i4 ← Zig.atomicStoreCOf .big Zig.AtomicOrder.seqCst 4 (⟨some 0, 0⟩ : Zig.Ptr) (BitVec.setWidth 32 i3)
+    let i5 ← pure (p0)
+    let i6 ← pure (Zig.trunc 12 i5)
+    let _i7 ← Zig.atomicStoreUnorderedCOf .big 2 (⟨some 2, 0⟩ : Zig.Ptr) (BitVec.signExtend 16 i6)
+    let i8 ← Zig.load (BitVec 8) 1 (⟨some 0, 1⟩ : Zig.Ptr)
+    let i9 ← Zig.intCast false false 32 i8 (safe := false)
+    let i10 ← pure (Zig.shl i9 (24 : BitVec 5))
+    let i11 ← Zig.load (BitVec 8) 1 (⟨some 2, 0⟩ : Zig.Ptr)
+    let i12 ← Zig.intCast false false 32 i11 (safe := false)
+    let i13 ← pure (Zig.shl i12 (16 : BitVec 5))
+    let i14 ← pure (i10 ||| i13)
+    let i15 ← pure (i2 &&& (65535 : BitVec 24))
+    let i16 ← Zig.intCast false false 32 i15 (safe := false)
+    let i17 ← pure (i14 ||| i16)
+    pure (.ret i17)) : Zig.CM Tgt paddedCellsLocals paddedCellsExit).run' (default : paddedCellsLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] paddedCells
+
 structure rmwCarryByte0Locals where
   deriving Inhabited
 
@@ -1025,14 +1056,14 @@ def unorderedWidths (p0 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
     let i3 ← pure (Zig.trunc 16 p0)
     let _i4 ← Zig.atomicStoreUnorderedCOf .big 2 (⟨some 2, 0⟩ : Zig.Ptr) i3
     let i5 ← pure (Zig.trunc 24 p0)
-    let _i6 ← Zig.atomicStoreUnorderedCOf .big 4 (⟨some 10, 0⟩ : Zig.Ptr) i5
+    let _i6 ← Zig.atomicStoreUnorderedCOf .big 4 (⟨some 10, 0⟩ : Zig.Ptr) (BitVec.setWidth 32 i5)
     let _i7 ← Zig.atomicStoreUnorderedCOf .big 8 (⟨some 1, 0⟩ : Zig.Ptr) p0
     let i8 ← Zig.atomicLoadUnorderedCOf .big (n := 8) 1 (⟨some 9, 0⟩ : Zig.Ptr)
     let i9 ← Zig.atomicLoadUnorderedCOf .big (n := 16) 2 (⟨some 2, 0⟩ : Zig.Ptr)
     let i10 ← Zig.intCast false false 64 i9 (safe := false)
     let i11 ← Zig.intCast false false 64 i8 (safe := false)
     let i12 ← pure (Zig.addWrap i11 i10)
-    let i13 ← Zig.atomicLoadUnorderedCOf .big (n := 24) 4 (⟨some 10, 0⟩ : Zig.Ptr)
+    let i13 ← Zig.trunc 24 <$> Zig.atomicLoadUnorderedCOf .big (n := 32) 4 (⟨some 10, 0⟩ : Zig.Ptr)
     let i14 ← Zig.intCast false false 64 i13 (safe := false)
     let i15 ← pure (Zig.addWrap i12 i14)
     let i16 ← Zig.atomicLoadUnorderedCOf .big (n := 64) 8 (⟨some 1, 0⟩ : Zig.Ptr)

@@ -56,7 +56,7 @@
  "src": {
   "file": "reject.zig",
   "module": "reject",
-  "decl_line": 33
+  "decl_line": 34
  },
  "params": [
   0
@@ -79,39 +79,34 @@
   },
   {
    "id": 2,
-   "tag": "ptr_cast",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 0
-    }
-   ]
-  },
-  {
-   "id": 3,
-   "tag": "atomic_load",
+   "tag": "atomic_rmw",
    "ty": 1,
    "args": [
     {
-     "inst": 2
+     "inst": 0
+    },
+    {
+     "ty": 1,
+     "val": "1"
     }
    ],
+   "op": "Add",
    "order": "seq_cst"
   },
   {
-   "id": 4,
+   "id": 3,
    "tag": "dbg_stmt",
    "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 5,
+   "id": 4,
    "tag": "ret_safe",
-   "ty": 4,
+   "ty": 3,
    "args": [
     {
-     "inst": 3
+     "inst": 2
     }
    ]
   }
@@ -142,20 +137,6 @@
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 1,
-   "ptr_align": 2,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
   },
   {
    "k": "noreturn"

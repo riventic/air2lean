@@ -1,6 +1,8 @@
 import ZigLean.Mem.WidthLemmas
 import ZigLean.Bit
 import ZigLean.Permutation
+import ZigLean.Sep.Fsym.AutoAll
+import WasmCorrespondence.Queue
 
 /-!
 # T05: the contracts of the DES, integer and pointer-width kernels, stated once for every target
@@ -9,25 +11,28 @@ import ZigLean.Permutation
 wasm32-freestanding and wasm32-wasi. A `Kernels` value is one such translation, and
 `Kernels.Meets k w` is the contract of a translation `k` for a profile of pointer width `w`.
 It is stated here once, without naming a target, and what follows from it is proved once
-(`Kernels.Meets.exact_agree`, `Kernels.Meets.usize_bits_eq_iff`, the `timeAdd` and `eventBefore`
-facts). `V0_17_1/Proofs.lean` proves that each translation meets it at its profile's width; the
-statements about one target's generated module are instances.
+(`Kernels.Meets.exact_agree`, `Kernels.Meets.des_queue_drain_agree`,
+`Kernels.Meets.usize_bits_eq_iff`, the `timeAdd` and `eventBefore` facts). `V0_17_1/Proofs.lean`
+proves that each translation meets it at its profile's width; the statements about one target's
+generated module are instances. The float kernels have a contract of their own (`Floats.lean`).
 
 The classes are those of `relation.json` (docs/research/T05.md): the contract of an **exact**
 kernel does not mention `w`, so two translations that meet the contract are equal on it whatever
-their targets; the contract of a **target-specific** kernel (`usize_bits`) is a function of `w`.
+their targets (the event queue, which uses memory: both runs return one value); the contract of a
+**target-specific** kernel (`usize_bits`) is a function of `w`.
 -/
 
 namespace WasmCorrespondence
 
-open Zig
+open Zig Zig.FAssn
 
-/-- The translations of the kernels of `kernels.zig` for one target profile. Every export maps
-`u64` words to a `u64` word. -/
+/-- The translations of the kernels of `kernels.zig` for one target profile, the float kernels
+apart (`FloatKernels`). Every export maps `u64` words to a `u64` word. -/
 structure Kernels where
   des_time_add32 : BitVec 64 → BitVec 64 → Result (BitVec 64)
   des_time_add64 : BitVec 64 → BitVec 64 → Result (BitVec 64)
   des_event_before : BitVec 64 → BitVec 64 → BitVec 64 → BitVec 64 → Result (BitVec 64)
+  des_queue_drain : BitVec 64 → BitVec 64 → MemM (BitVec 64)
   usize_bits : Result (BitVec 64)
   pw_byte_count : BitVec 64 → Result (BitVec 64)
   pw_succ : BitVec 64 → Result (BitVec 64)
@@ -85,13 +90,22 @@ equal, so the result is `0`; at 64 or more the `u6` cast is the `integerOverflow
 def shlExact (b : BitVec 64) : Result (BitVec 64) :=
   if 64 ≤ b.toNat then throw .overflow else pure 0
 
+/-- The stack room of `des_queue_drain`: its array of 32 events (`Event` is 16 bytes on every
+target). -/
+def queueRoom : Nat := stackCharge 512 8
+
 /-- The contract of a translation for a profile of pointer width `w`. Only `pw_byte_count`,
-`pw_succ` and `usize_bits` mention `w`; every other kernel's contract is one function for every
+`pw_succ` and `usize_bits` mention `w`; every other kernel's contract is one statement for every
 target. -/
 structure Kernels.Meets (k : Kernels) (w : PtrWidth) : Prop where
   time_add32 : ∀ a b, k.des_time_add32 a b = pure (timeAdd 32 a b)
   time_add64 : ∀ a b, k.des_time_add64 a b = pure (timeAdd 64 a b)
   event_before : ∀ t1 s1 t2 s2, k.des_event_before t1 s1 t2 s2 = pure (eventBefore t1 s1 t2 s2)
+  /-- From room for its array under any stack budget, the call returns, with the hash of the events
+  in the event order, and gives the room back. -/
+  queue_drain : ∀ (κ : StackPos) [κ.Budgeted] seed n,
+    FTotalTriple (room κ queueRoom ⋆ unmetered) (k.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room κ queueRoom ⋆ unmetered))
   usize_bits : k.usize_bits = pure (BitVec.ofNat 64 w.bits)
   pw_byte_count : ∀ n, k.pw_byte_count n = pure (byteCountAt w n)
   pw_succ : ∀ n, k.pw_succ n = succAt w n
@@ -174,6 +188,36 @@ theorem Kernels.Meets.exact_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meet
   · funext a b; rw [h.int_add_checked, h'.int_add_checked]
   · funext a b; rw [h.int_shl_exact, h'.int_shl_exact]
 
+/-- **The queue drain from program start**, on any target: under a placement `σ` that gives the main
+thread a stack budget `S` for the array, the run returns the hash of the events in the event order.
+No premise about the run. -/
+theorem Kernels.Meets.des_queue_drain_run {k : Kernels} {w : PtrWidth} (h : k.Meets w) (σ : Placement)
+    (S : Nat) (hS : queueRoom ≤ S) (hr : ((Mem.ofGlobals σ []).reserveAt? 0 S).isSome)
+    (seed n : BitVec 64) :
+    ∃ m, (k.des_queue_drain seed n).run ((Mem.ofGlobals σ []).withStack S) =
+      pure (queueDrain seed n, m) := by
+  have ht : FTotalTriple (globals [] ⋆ stackStart S) (k.des_queue_drain seed n)
+      (fun r => ⟪r = queueDrain seed n⟫ ⋆ (room (.budget 0 S 0) queueRoom ⋆ unmetered)) := by
+    refine (h.queue_drain (.budget 0 S 0) seed n).pre fun r hr => ?_
+    rw [room_pos (κ := .budget 0 S 0) (k := queueRoom) (by decide) (show 0 + queueRoom ≤ S by omega)]
+    exact sep_assoc' (sep_emp.mp (sep_comm hr))
+  obtain ⟨v, m, r, hrun, -, hq, -⟩ :=
+    FTotalTriple.run_init_stack σ [] (by simp [Mem.GlobalsFit]) (by simp) S hr ht
+  obtain rfl := (sep_lift.mp hq).1
+  exact ⟨m, hrun⟩
+
+/-- **Two targets drain the queue alike**: whatever their placements and stack budgets, both runs
+return, with one result. The memories are each target's own. -/
+theorem Kernels.Meets.des_queue_drain_agree {k k' : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k'.Meets w') {σ σ' : Placement} {S S' : Nat} (hS : queueRoom ≤ S) (hS' : queueRoom ≤ S')
+    (hr : ((Mem.ofGlobals σ []).reserveAt? 0 S).isSome)
+    (hr' : ((Mem.ofGlobals σ' []).reserveAt? 0 S').isSome) (seed n : BitVec 64) :
+    ∃ v m m', (k.des_queue_drain seed n).run ((Mem.ofGlobals σ []).withStack S) = pure (v, m) ∧
+      (k'.des_queue_drain seed n).run ((Mem.ofGlobals σ' []).withStack S') = pure (v, m') :=
+  have ⟨m, e⟩ := h.des_queue_drain_run σ S hS hr seed n
+  have ⟨m', e'⟩ := h'.des_queue_drain_run σ' S' hS' hr' seed n
+  ⟨_, m, m', e, e'⟩
+
 private theorem pure_eq_pure (x y : BitVec 64) : (pure x : Result (BitVec 64)) = pure y ↔ x = y :=
   ⟨fun e => Except.ok.inj (Option.some.inj e), fun e => e ▸ rfl⟩
 
@@ -182,6 +226,13 @@ theorem Kernels.Meets.usize_bits_eq_iff {k k' : Kernels} {w w' : PtrWidth} (h : 
     (h' : k'.Meets w') : k.usize_bits = k'.usize_bits ↔ w = w' := by
   rw [h.usize_bits, h'.usize_bits]
   cases w <;> cases w' <;> simp only [pure_eq_pure] <;> decide
+
+/-- **A contract is not relabeled**: a translation meets the contract of one pointer width only, so
+no 64-bit target's contract holds of a wasm32 translation, and no wasm32 one of a 64-bit
+translation. -/
+theorem Kernels.Meets.width_unique {k : Kernels} {w w' : PtrWidth} (h : k.Meets w)
+    (h' : k.Meets w') : w = w' :=
+  (h.usize_bits_eq_iff h').mp rfl
 
 /-! ## The pointer-width kernels
 

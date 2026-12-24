@@ -142,7 +142,7 @@ Steps, one PR each, in this order:
 2. **Translated `ArenaAllocator` and L2** (done). The arena is translated with its child
    allocator ([alloc-arena.md](alloc-arena.md)); `free`, `resize`, `remap`, `deinit` and `reset`
    are proved against `FAllocSpec` and the reset contract, and M01's theorems are stated over it
-   (`Core.granted_in_node`, `reset_free_all_frame`; natively `foreign_free_panics`). The model's
+   (`node_granted`, `reset_free_all_frame`; natively `foreign_free_panics`). The model's
    proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before
    ([alloc-spec.md](alloc-spec.md), "Retired claims"), so no theorem rested on L2: `ZigLean/Mem/Owned.lean`
    (`AllocRef`, the arena operations), `OwnedPolicy`, `OwnedAlloc`, `AllocId`, `BlockKind.owned`,

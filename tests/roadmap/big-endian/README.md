@@ -35,6 +35,9 @@ on the older versions. The CLI test checks the alignment cap on all four version
 | `packed_bits.zig`, `air/<version>/packed_bits/<target>/` | Packed unions (16-bit and `u12`, with an integer, float and packed struct field) and packed structs with a float field or a packed union field: their bytes in memory, stored whole and through bit-pointers, and field reads; its test is endian-aware |
 | `BigEndian/PackedBits/<version>/<target>/Gen.lean` | Their retained translations |
 | `BigEndian/PackedBits/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the bytes and field values the native test expects, and the model's undefined bytes (a NaN field's, a `u12` union's padding). Written for 0.17.1, each older version's file is that one renamed |
+| `padded_packed.zig`, `air/<version>/padded_packed/<target>/` | Packed structs and unions whose backing integer has padding bytes (`u24`, `i24`, a float field): their bytes in memory, stored from bytes, through bit-pointers and copied by value; its test is endian- and version-aware (from Zig 0.17 the padding comes first at big endian) |
+| `BigEndian/PaddedPacked/<version>/<target>/Gen.lean` | Their retained translations |
+| `BigEndian/PaddedPacked/<version>/Proofs.lean`, `Expected.lean` | Kernel-evaluated facts on each target (`structs_`, `float_`, `fields_`, `unions_`, `copies_`). `Proofs` is written for 0.17.1 and renamed for the older versions; `Expected` has each version's byte images |
 | `vector_lanes.zig`, `air/<version>/vector_lanes/<target>/` | Vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes stored whole and read or written through lane pointers, and an undefined vector filled lane by lane in both orders; its test is endian-aware |
 | `BigEndian/VectorLanes/<version>/<target>/Gen.lean` | Their retained translations |
 | `BigEndian/VectorLanes/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the lanes the native test expects, the big-endian memory images the native lane probe printed, and the lane-by-lane fills that the model's defined-low-prefix bytes leave `.unspecified` (lane 0 first at big endian, the last lane first at little endian). Written for 0.17.1, each older version's file is that one renamed |
@@ -80,8 +83,10 @@ integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic o
 - an RMW applies the op to the swapped old value and writes the swapped result
   (`atomicRmwFnAt`).
 
-The checker admits big-endian atomics on representations of at most 8 bits or of a whole number
-of bytes. A `u12` atomic fails closed (`reject.zig`'s `atomicU12`). Pointer atomics keep their
+The checker admits big-endian atomics on representations of at most 8 bits or that fill their ABI
+integer. A load or store of another integer is the op on its ABI integer (`paddedCells`: a `u24`
+in a `u32` cell, an `i12` in a `u16` cell); its RMW, and an atomic op on a `packed struct(u24)`,
+fail closed (`reject.zig`'s `atomicU12`, `atomicU24`, `atomicP24`). Pointer atomics keep their
 symbolic bytes. The std allocator and thread models read no integer from memory, so they are
 admitted on big-endian profiles. Of the OS rows, the Linux futex rows take the target's ABI
 (`Zig.Os.Linux.Abi`, premises OSF-01/OSF-02): the kernel compares the word by value, read in the

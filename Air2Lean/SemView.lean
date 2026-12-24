@@ -504,6 +504,20 @@ theorem encIn_raw (size align : Nat) : EncIn R (rawEnc size align) := by
     | exact BytesIn.of_noFrag (noFrag_replicate_undef _)
     | exact BytesIn.ofArray hv _
 
+theorem encIn_untagged {f : Func} {t : TyId} {size align : Nat} {e : Zig.Enc Value}
+    (h : untaggedEnc? f t size align = some e) : EncIn R e := by
+  unfold untaggedEnc? at h
+  repeat' split at h
+  all_goals first
+    | (cases h; done)
+    | (cases h; exact encIn_raw _ _)
+    | (cases h
+       intro v _
+       cases v
+       all_goals first
+         | exact BytesIn.of_noFrag (noFrag_replicate_undef _)
+         | exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_arrange _ (noFrag_maskedBytes _ _))) _)
+
 /-- Every memory dictionary of `encOf` of a type without a slice is `EncIn R`. -/
 theorem encIn_encOf (f : Func) :
     ∀ n t e, encOf f n t = some e → sliceFree f n t = true → EncIn R e := by
@@ -589,8 +603,8 @@ theorem encIn_encOf (f : Func) :
           exact ih _ _ he'' (hsf.2 (nm, ft) (Array.fst_mem_of_mem_zipIdx (Array.mem_toList_iff.1 hm)))
       · cases he
     · split at he
-      · obtain ⟨⟨size, align⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
-        exact encIn_raw size align
+      · obtain ⟨⟨size, align⟩, _, he⟩ := Option.bind_eq_some_iff.1 he
+        exact encIn_untagged he
       · cases he
     · unfold errSetEncOf at he
       split at he

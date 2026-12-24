@@ -121,6 +121,21 @@ pub fn unorderedWidths(x: u64) u64 {
     return @as(u64, b[0]) << 56 ^ sum;
 }
 
+/// Atomics on integers with padding bits access their ABI integer: a load takes the low 24 bits of
+/// the word, and a store of a `u24` or an `i12` writes the value zero- or sign-extended (byte 1 of
+/// the `u32` cell and byte 0 of the `u16` cell on top; no padding byte is read at little endian).
+pub fn paddedCells(x: u32) u32 {
+    const c: *u24 = @ptrCast(&w32);
+    const s: *i12 = @ptrCast(&w16);
+    w32 = x;
+    const loaded = @atomicLoad(u24, c, .seq_cst);
+    @atomicStore(u24, c, loaded +% 0x010203, .seq_cst);
+    @atomicStore(i12, s, @truncate(@as(i32, @bitCast(x))), .unordered);
+    const b: *const [4]u8 = @ptrCast(&w32);
+    const h: *const [2]u8 = @ptrCast(&w16);
+    return @as(u32, b[1]) << 24 | @as(u32, h[0]) << 16 | (loaded & 0xFFFF);
+}
+
 /// Bytes written plainly, then an `unordered` load of the signed word.
 pub fn unorderedSigned(b0: u8, b1: u8, b2: u8, b3: u8) i32 {
     const b: *[4]u8 = @ptrCast(&wi);
@@ -175,6 +190,7 @@ pub fn unorderedJoin(x: u32) !u32 {
 
 comptime {
     _ = &unorderedWidths;
+    _ = &paddedCells;
     _ = &unorderedSigned;
     _ = &unorderedBool;
     _ = &unorderedEnum;

@@ -109,7 +109,7 @@ class RegistryTests(unittest.TestCase):
             ({'semantics': 'ieee', 'correspondence': 'model'}, 'sorted unique targets'),
             (dict(IEEE, targets=[]), 'sorted unique targets'),
             (dict(IEEE, targets=['x86_64-linux', 'aarch64-macos']), 'sorted unique targets'),
-            (dict(IEEE, targets=['wasm32-wasi']), 'sorted unique targets'),
+            (dict(IEEE, targets=['wasm32']), 'sorted unique targets'),
             (dict(RT, zig_versions=[]), 'sorted unique Zig versions'),
             (dict(RT, zig_versions=['0.16.0', '0.15.2']), 'sorted unique Zig versions'),
             (dict(RT, zig_versions=['0.13.0']), 'unsupported Zig version'),
@@ -440,7 +440,7 @@ class GraphTests(unittest.TestCase):
                 self.assertEqual(self.classes(report), [('spec', 'float-semantics-mismatch')])
 
     def test_labels_record_targets(self):
-        for targets in (['aarch64-macos'], ['x86_64-linux'], ALL_TARGETS):
+        for targets in (['aarch64-macos'], ['x86_64-linux'], ALL_TARGETS, ['wasm32-freestanding', 'wasm32-wasi']):
             with self.subTest(targets=targets):
                 report = self.report(self.raw([('div_spec', ['Zig.Float.divXf3'])]),
                                      self.labels(div_spec=dict(RT, targets=targets)))
