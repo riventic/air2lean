@@ -9,9 +9,9 @@ primitive, then main wakes it with the primitive's other operation and joins it.
 
 * `event_completes`, `cond_completes`, `sem_completes`, `rwlock_completes`: std's code wakes the
   sleeper. `mutations.py` breaks the waking operation of each primitive, and its run then deadlocks.
-* `lost_deadlocks`: over a futex wake that wakes nobody (`lostExt`) every run deadlocks. No
+* `lost_deadlocks`: over a futex wake that wakes nobody (`lostExt`) these runs deadlock. No
   implementation of the futex contract has that wake (`IoFutexCx.lost_no_slots`).
-* `no_vtable_illegal`: without the vtable in memory every run is illegal. The contracts'
+* `no_vtable_illegal`: without the vtable in memory these runs are illegal. The contracts'
   environment `F.Env slots` needs it (`IoFutexCx.env_block`).
 -/
 
