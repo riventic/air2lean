@@ -653,7 +653,7 @@ theorem libmFolds_eq_false_iff (d : Dialect) : d.libmFolds = false ↔
     d.backend = "stage2_llvm" ∧ d.buildMode = "Debug" ∨ d.backend = "stage2_x86_64" ∨
       d.backend = "stage2_wasm" := by
   unfold libmFolds backendKind
-  split <;> simp_all
+  split <;> rename_i h <;> split at h <;> simp_all
 
 /-- The lowering of an `f16` `@mulAdd` differs between the functions of one program: Zig 0.17.1 on
 an aarch64 CPU without `fullfp16`, in a build that LLVM does not optimize (Debug). There LLVM selects

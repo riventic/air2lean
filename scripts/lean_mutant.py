@@ -16,7 +16,7 @@ import sys
 
 sys.dont_write_bytecode = True
 ERROR = re.compile(r"^(?P<file>[^\s:][^:]*):(?P<line>\d+):\d+: error", re.M)
-DECL = re.compile(r"^(?:private |protected |partial |noncomputable )*(?:theorem|lemma|def|instance|abbrev)\s+([^\s:({\[]+)")
+DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:private|protected |partial |noncomputable )*(?:theorem|lemma|def|instance|abbrev)\s+([^\s:({\[]+)")
 
 
 def edit(text, edits, name):

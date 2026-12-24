@@ -3002,6 +3002,36 @@
           "name": "log-domain-includes-zero",
           "path": "tests/roadmap/libm-contract/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "libm-pick-never-compiler",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-pick-ignores-folds",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-call-ignores-oracle",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-rule-named-routine",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "libm-folds-unknown-excluded",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "profile-selection"
+        },
+        {
+          "name": "libm-folds-one-mode",
+          "path": "tests/roadmap/libm-contract/mutations.py",
+          "category": "profile-selection"
         }
       ]
     },

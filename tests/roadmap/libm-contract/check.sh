@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # F02: the contract of a transcendental routine (docs/floats.md §Contract of a transcendental
 # function). The library LibmClient (tests/roadmap/lakefile.toml) proves the stable logistic function
-# of logistic.zig for every `@exp` with the contract, over the translations of Zig 0.17.1, 0.16.0,
+# of logistic.zig if every `@exp` that the build uses has the contract, over the translations of Zig 0.17.1, 0.16.0,
 # 0.15.2 and 0.14.1 without libc, and LibmClient/Platform.lean for the platform's `@exp` by premise
 # MTH-08. The retained AIR is the export that exports.lock.json pins, the retained translations are
 # the translator's output, and every proof is the 0.17.1 one renamed. native.py's judgement is
-# tested on recorded wrong results; mutants of the contract must break it (mutations.py).
+# tested on recorded wrong results; mutants of the contract and of the calls must break it
+# (mutations.py), and the folding counterexample (architecture-audit/libm-fold) stays a run.
 # Run it under scripts/build-guard.py. Needs a built translator; runs no patched compiler. With
 # AIR2LEAN_NATIVE_ZIG (a stock Zig with records for this host), also compares native.json.
 set -euo pipefail
@@ -40,6 +41,8 @@ python3 -B scripts/fixtures.py audit --library LibmClient \
   --declaration LibmClient.V0_17_1.X64.logistic64_total \
   --declaration LibmClient.V0_14_1.Musl.logistic64_platform \
   --declaration LibmClient.V0_15_2.Macos.logistic64_platform
+# Two calls on one operand can differ, and the native result of the folding finding is a run.
+bash tests/roadmap/architecture-audit/libm-fold/check.sh --require-fixed libm-congruence
 python3 -B "$here/mutations.py" "$work"
 [ -z "${AIR2LEAN_NATIVE_ZIG:-}" ] || python3 -B "$here/native.py" run "$AIR2LEAN_NATIVE_ZIG"
 echo 'libm-contract: ok'
