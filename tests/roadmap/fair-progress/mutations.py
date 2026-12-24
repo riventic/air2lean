@@ -39,6 +39,20 @@ MUTANTS = {
     # The loop's loads read the newest message.
     "newest-load": ("Stale", [("def ld : MemM (BitVec 32) := atomicLoadAt 1", "def ld : MemM (BitVec 32) := atomicLoadAt 0")],
         {"f_old", "ld_step"}),
+    # A turn that was held, and the credits that the plain mode does make.
+    "turn-held": ("Turns", [("¬ EUpd emp (turns 1)", "¬ EUpd (turns 1) (turns 1)")], {"no_turn_from_nothing"}),
+    "plain-mode-credit": ("Turns", [("¬ EUpd plain (turns 1 ⋆ plain)", "¬ EUpd plain (credits 1 ⋆ plain)")],
+        {"no_turn_in_plain_mode"}),
+    # Each condition of `EUpd.atMost`, `MemAuth.auth_iff` and `Holds.addFrag` put back: the statement
+    # refuted is then a theorem (`atMost_full`, `MemAuth.auth_iff`, `addTurn_full`).
+    "no-authority-restored": ("Turns", [("¬ AtMostWith .turn FragsOnly", "¬ AtMostWith .turn Res.AtMost")],
+        {"atMost_needs_no_authority"}),
+    "authority-key-restored": ("Turns", [("¬ AtMostWith (.duty 0) Res.AtMost", "¬ AtMostWith .turn Res.AtMost")],
+        {"atMost_needs_hasAuth"}),
+    "unread-key-restored": ("Turns", [("¬ AtMostWith .cred Res.AtMost", "¬ AtMostWith .turn Res.AtMost")],
+        {"atMost_needs_unread"}),
+    "unread-authority-restored": ("Turns", [("¬ AuthIff .cred", "¬ AuthIff .turn")], {"auth_iff_needs_unread"}),
+    "room-restored": ("Turns", [("¬ AddTurn Anything", "¬ AddTurn Room")], {"room_needed"}),
 }
 
 
