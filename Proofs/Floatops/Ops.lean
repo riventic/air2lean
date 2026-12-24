@@ -157,20 +157,20 @@ def opSpec {fmt : Zig.FloatFmt} (t : FloatTarget) (L : Zig.LibmImpl) (fr : FmaRt
   | 1 => pure (Zig.Float.sub a b)
   | 2 => pure (Zig.Float.mulRt a b)
   | 3 => pure (Zig.Float.div a b)
-  | 4 => StateT.lift (t.fmaRt fr a b c)
+  | 4 => t.fmaRt fr a b c
   | 5 => pure (Zig.Float.trunc (Zig.Float.div a b))
   | 6 => pure (Zig.Float.floor (Zig.Float.div a b))
-  | 7 => StateT.lift (Zig.Float.remRtChk a b)
-  | 8 => StateT.lift (Zig.Float.modRtChk a b)
+  | 7 => Zig.Float.remRtChk a b
+  | 8 => Zig.Float.modRtChk a b
   | 9 => pure (Zig.Float.sqrt a)
-  | 10 => StateT.lift (Zig.Float.floorChk a)
-  | 11 => StateT.lift (Zig.Float.ceilChk a)
-  | 12 => StateT.lift (Zig.Float.truncChk a)
-  | 13 => StateT.lift (Zig.Float.roundChk a)
+  | 10 => Zig.Float.floorChk a
+  | 11 => Zig.Float.ceilChk a
+  | 12 => Zig.Float.truncChk a
+  | 13 => Zig.Float.roundChk a
   | 14 => pure (Zig.Float.abs a)
   | 15 => pure (Zig.Float.neg a)
-  | 16 => StateT.lift (Zig.Float.minChk a b)
-  | 17 => StateT.lift (Zig.Float.maxChk a b)
+  | 16 => Zig.Float.minChk a b
+  | 17 => Zig.Float.maxChk a b
   -- The profile's own transcendental calls (`L`, the translation's `libmImpl`; MTH-02).
   | 18 => Zig.Float.libmCall L .sin a
   | 19 => Zig.Float.libmCall L .cos a
@@ -228,6 +228,18 @@ theorem opSpec80A64_other (L : Zig.LibmImpl) (rt : F128Rt) (fr : FmaRt) {sel : B
   unfold opSpec80A64
   simp only [hr, Zig.Float.softF80Chk, List.any_nil, Bool.false_eq_true, ite_false]
   split <;> first | omega | exact opSpec_other _ _ _ h a b c
+
+/-- The check before an op is the check around it (`opSpec80A64` checks first, because a transcendental
+call is no `Zig.Result`; the translator wraps every other op). -/
+theorem softF80Chk_bind (xs : List Zig.F80) (r : Zig.Result Zig.F80) :
+    (do Zig.Float.softF80Chk xs (pure ()); r : Zig.MemM Zig.F80) = Zig.Float.softF80Chk xs r := by
+  unfold Zig.Float.softF80Chk
+  split <;> rfl
+
+theorem softF80Chk_bind_pure (xs : List Zig.F80) (x : Zig.F80) :
+    (do Zig.Float.softF80Chk xs (pure ()); pure x : Zig.MemM Zig.F80) =
+      Zig.Float.softF80Chk xs (pure x) :=
+  softF80Chk_bind xs (pure x)
 
 /-- `softF80Chk` excludes a pseudo-denormal, so the legacy floor/ceil wrappers agree with the
 current ones under it. -/
