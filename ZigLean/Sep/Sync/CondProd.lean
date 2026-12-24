@@ -270,7 +270,8 @@ theorem U_semStep (hp : L.Pair B) {U₀ : (ThreadId → γ) → Res → Mem → 
           · exact absurd h' hn
           obtain ⟨i, jr, e, hreg, -⟩ := hCI'.q _ hw' (hms.key hEp).symm
           rw [upd_self, cph_l, C.ph_set] at hreg
-          have hw : (C.ph (G t)).waits = true := hnext.waits (by rw [hreg]; rfl)
+          have hw : (C.ph (G t)).waits = true :=
+            hnext.elim (·.waits (by rw [hreg]; rfl)) (·.2.waits)
           exact (hsleep G _ m t hu hw).imp id fun ⟨h1, h2⟩ => ⟨h1, C.Ep.ptr, h2, hEp.keyAt⟩
       have hg := And.intro ((hl (C.set (G t) p) q h).1.trans (hc (G t) p).1)
         (And.intro ((hl (C.set (G t) p) q h).2.1.trans (hc (G t) p).2.1)

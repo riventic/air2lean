@@ -33,17 +33,19 @@ write in its wait loop) keeps its saved write while the others go on, so that co
 for a long-running client (register C14, ledger `cond-window-multi-waiter`). A waiter that stays
 queued under an unfair wake, and its wake when it comes, are not asked (above).
 
-**Scope: the uncancelable wait.** `CondImpl.wait` is `waitUncancelable` (0.16.0, 0.17.1) and
-`Thread.Condition.wait` (0.15.2). The cancelable `Io.Condition.wait` (and `waitTimeout` in
-0.17.1) leaves on cancel with a waiter's `waiters -= 1` (in 0.17.1 `deregister`, with an
-`epoch += 1`), which this primitive does not admit: a client calling them has no contract and is rejected (register C14).
+**The two waits.** `CondImpl.wait` is `waitUncancelable` (0.16.0, 0.17.1) and
+`Thread.Condition.wait` (0.15.2). The cancelable `Io.Condition.wait` of 0.17.1 leaves on cancel by
+`deregister`, `(w, s) → (w - 1, min s (w - 1))`, with a wake for another waiter if a signal stays
+behind (section "The canceled waiter"). Only the threads at `FCond.cx` may; a protocol without a
+cancelable wait has none. The cancelable wait of 0.16.0 leaves with `waiters -= 1` alone and can
+leave `signals > waiters`, which this primitive does not admit: it has no contract (register C14).
 
-**The client's part.** Roles: `FCond.sx` are the ghost values that may signal (`Inv.sx`). A
-thread in the condition's critical code (`en`, `ld`) holds the mutex (`Inv.crit`); one in its
+**The client's part.** Roles: `FCond.sx` are the ghost values that may signal (`Inv.sx`),
+`FCond.cx` those whose wait may be canceled. A thread in the condition's critical code (`en`, `ld`) holds the mutex (`Inv.crit`); one in its
 signal code (`sl`, `inc`, `wk`) is outside or holding the mutex (`Inv.lp`); both run no lock
 code, so a client's `Fits` `ok` excludes them (`CPh.busy`, `Fits.ok_calm`) and a lock step keeps
 the invariant (`Inv.lstep`). A step of the condition's code keeps the client's rest `U` given
-the code's transition (`CPh.Next`; the entry `out → en` is the client's `hent` of
+the code's transition (`CPh.Next`, at `cx` also `CPh.Leave`; the entry `out → en` is the client's `hent` of
 `CondImpl.wait_wp`) and the epoch's writes (they change only at a signaller's `epoch += 1`, its
 step `inc → wk`: `FCond.prim`, `Fits.wStep`), and the waiter's load and registration and a
 signaller's entry and post are the code's (`SigStep`).
@@ -119,7 +121,8 @@ inductive MStep (W : Word 32 4) (t : ThreadId) (m : Mem) : Mem → Prop
   at the entry (`Fits.enterSl`);
 - a signaller's post `sl → inc q n h`, and a canceled waiter's deregistration that owes a wake
   `reg i jr sn e → inc q n h` (`CPh.Leave`), is the step that pushes the state write `q`, `t`'s own
-  RMW (`Fits.afterPost`, `Fits.afterLeave`).
+  RMW (`Fits.afterPost`, `Fits.afterLeave`); the deregistration's write still has a signal, so
+  another waiter is registered.
 
 The other transitions are not constrained here. Without the post's case a signaller could take
 `sl → inc q` again at an old post `q` by a ghost-only step and raise the epoch without bound, past
@@ -134,8 +137,10 @@ def SigStep (t : ThreadId) : CPh → CPh → Mem → Mem → Prop
   | .ld _ _, .reg _ jr _ _, m, m' =>
       jr = (C.S.hist m).size ∧ ∃ x, C.S.hist m' = (C.S.hist m).push x
   | .out, .sl h c, m, _ => h = C.S.hist m ∧ c = m.clocks[t]!
-  | .sl _ _, .inc q _ _, m, m' | .reg _ _ _ _, .inc q _ _, m, m' =>
+  | .sl _ _, .inc q _ _, m, m' =>
       q = (C.S.hist m).size ∧ ∃ x, C.S.hist m' = (C.S.hist m).push x
+  | .reg _ _ _ _, .inc q _ _, m, m' =>
+      q = (C.S.hist m).size ∧ ∃ x, C.S.hist m' = (C.S.hist m).push x ∧ 0 < sOf x
   | _, _, _, _ => True
 
 /-- **The condition as a primitive next to its mutex `L`** (`FPrim.ofWords`; a protocol keeps it:
@@ -1945,7 +1950,8 @@ theorem _root_.Zig.FLock.Fits.afterLeave (hC : L.Fits (C.prim L) P U ok)
   · exact hC.backC (.inl rfl) hg₁ (live_of hg) (by rw [hg]; exact True.intro)
       (by rw [hg]; exact True.intro) hU hwL hY hms (.inl hE) hL (key _ (.inl ⟨rfl, ho⟩))
   · exact hC.back (.inl rfl) hg₁ ⟨.inr ⟨hcx, by rw [hg]; rfl⟩, .inl ⟨rfl, rfl⟩, hms, .inl hE,
-      by rw [hg]; exact ⟨rfl, _, hh⟩, live_of hg⟩ hU hwL hY hL (key _ (.inr ⟨rfl, ho⟩))
+      by rw [hg]; exact ⟨rfl, _, hh, by rw [hs]; unfold Owes at ho; omega⟩, live_of hg⟩
+      hU hwL hY hL (key _ (.inr ⟨rfl, ho⟩))
 
 /-- The canceled waiter's weak `cmpxchg((w, s) → (w - 1, min s (w - 1)))` with a decode
 (`cmpxchgWeakAsC`, `Io.Condition.deregister`) at `reg i jr true e`, out of the lock's code: on

@@ -154,10 +154,14 @@ def Leave : CPh → CPh → Prop
 theorem Leave.to_inc {a b : CPh} (h : Leave a b) : ∃ q sh, a.isReg = true ∧ b = .inc q 1 sh := by
   cases a <;> cases b <;> simp_all [Leave, isReg]
 
-theorem isReg_eq{p : CPh} (h : p.isReg = true) : ∃ i jr sn e, p = .reg i jr sn e := by
+theorem isReg_eq {p : CPh} (h : p.isReg = true) : ∃ i jr sn e, p = .reg i jr sn e := by
   cases p with
   | reg i jr sn e => exact ⟨i, jr, sn, e, rfl⟩
   | _ => simp [isReg] at h
+
+theorem Leave.waits {a b : CPh} (h : Leave a b) : a.waits = true := by
+  obtain ⟨_, _, ha, -⟩ := h.to_inc
+  cases a <;> simp_all [isReg, CPh.waits]
 
 theorem Next.refl (a : CPh) : Next a a := by
   cases a <;> simp [Next]
