@@ -54,9 +54,6 @@ theorem LimNonneg.const {k : Rat} (h : LimNonneg fun _ => k) : 0 ≤ k := by
 theorem LimNonneg.congr (h : LimNonneg u) (he : ∀ n, u n = v n) : LimNonneg v :=
   (funext he : u = v) ▸ h
 
-theorem LimNonneg.of_nonneg (h : ∀ n, 0 ≤ u n) : LimNonneg u :=
-  fun δ hδ => ⟨0, fun n _ => by have := h n; grind⟩
-
 theorem LimNonneg.add (hu : LimNonneg u) (hv : LimNonneg v) : LimNonneg fun n => u n + v n := by
   intro δ hδ
   obtain ⟨M, hM⟩ := hu (δ / 2) (by grind)
@@ -81,7 +78,7 @@ theorem LimBounded.const (k : Rat) : LimBounded fun _ => k :=
 theorem LimBounded.congr (h : LimBounded u) (he : ∀ n, u n = v n) : LimBounded v :=
   (funext he : u = v) ▸ h
 
-theorem LimBounded.add(hu : LimBounded u) (hv : LimBounded v) : LimBounded fun n => u n + v n := by
+theorem LimBounded.add (hu : LimBounded u) (hv : LimBounded v) : LimBounded fun n => u n + v n := by
   obtain ⟨A, hA, M, hM⟩ := hu
   obtain ⟨B, hB, N, hN⟩ := hv
   exact ⟨A + B, by grind, M + N, fun n hn => by

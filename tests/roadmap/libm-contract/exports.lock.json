@@ -34,8 +34,9 @@
   "manifest_sha256": "4e46071096a30265739caeaf6a80b3510a360ca3ab2a330f04e3c4a3714e0d91",
   "schema": 1,
   "sources_sha256": {
-    "bounds.zig": "2a336b30d8f95a803f3aee695969a362196c1643f30f65a268f6b46a043fe4a3",
+    "bounds.zig": "5df85c8f3bf8b141d9a894d8f9734becaf0c8daad60210b903b17cb7e69ec429",
     "logistic.zig": "de2ad0652e15ba8252351741e716f4fa5aeacdccc187d077421dc206738f5609",
+    "mono.zig": "db91891c34f24b603942743b3ae40c3983f9ce3f3e29cec800491a05ddb5abb0",
     "native.zig": "79ce7d73a24cea694cf3799e5de17099c2a121f9933c554b6300177f7d4d4c25"
   }
 }
