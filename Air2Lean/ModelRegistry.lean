@@ -471,6 +471,9 @@ def checkDependencies (models : Array ModelBinding) : Except String Unit := do
           throw s!"model '{m.symbol}': semantic dependency '{d}' is outside the subset: {reason}"
         unless m.profile.version?.any std.qualifies do
           throw s!"model '{m.symbol}': semantic dependency '{d}' is not qualified for Zig {m.profile.zigVersion}"
+        if let some why := m.profile.version?.bind (std.targetGap? · (BuildProfile.tripleOs m.profile.targetTriple)
+            m.profile.linkLibc) then
+          throw s!"model '{m.symbol}': semantic dependency '{d}' is not qualified for this target: {why}"
       | none =>
         unless identifier d do
           throw s!"model '{m.symbol}': semantic dependency '{d}' is not a binding, built-in std model or Lean identifier"

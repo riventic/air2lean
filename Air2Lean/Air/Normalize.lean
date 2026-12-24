@@ -627,6 +627,7 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            identities := raw.identities, externs := raw.externs, exportDecl := raw.exportDecl,
            noalias := raw.noalias, uncheckedIb := raw.uncheckedIb,
            allocatorModel := raw.allocatorModel, ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
+           linkLibc := raw.profile.linkLibc,
            libmKey := raw.profile.libmKey }
 
 /-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in

@@ -8,7 +8,7 @@ import ZigLean.Sep.Fsym.AutoWP
 /-!
 # A detached worker that owns a global, on the translated code (C07)
 
-`detachGlobal v` (the retained 0.16.0 translation of `detached.detachGlobal`,
+`detachGlobal v` (the retained 0.17.1 translation of `detached.detachGlobal`,
 `tests/roadmap/detached-threads/detached.zig`) spawns `writeSlot(v)`, detaches it and returns
 `7`; the worker stores `v` in the global `slot`. For every placement, every schedule and every
 fuel, in an environment where a spawn succeeds:

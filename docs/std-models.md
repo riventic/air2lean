@@ -227,14 +227,16 @@ std file that defines the symbol and that file's SHA-256 at review (`StdReview`)
 that is not listed is rejected (`<symbol> qualified Zig <versions>; no reviewed std source for
 Zig <version>`), so a new Zig release (0.17 changes `Allocator.create` and grows `Io`) never
 inherits a model silently. Qualifying a version means reading that version's definition
-against the model and adding its hash; `tests/roadmap/models/test_std_sources.py` recomputes
+against the model and adding its hash; a review that covers only some targets says so
+(`StdReview.targets`), and the others are rejected with its reason; `tests/roadmap/models/test_std_sources.py` recomputes
 every hash from the std sources that are present.
 
 | Rows | std file | Zig versions |
 |---|---|---|
 | `mem.Allocator.create`, `destroy`, `alloc`, `alignedAlloc`, `free`, `dupe`, `remap` | `mem/Allocator.zig` | 0.14.1, 0.15.2, 0.16.0 |
 | `mem.Allocator.allocSentinel`, `realloc` | `mem/Allocator.zig` | 0.16.0 |
-| `Thread.spawn`, `join` | `Thread.zig` | 0.14.1, 0.15.2, 0.16.0 |
+| `Thread.spawn`, `join` | `Thread.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
+| `Thread.detach` | `Thread.zig` | 0.16.0, 0.17.1; 0.14.1, 0.15.2 only where std uses pthreads |
 | OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | OS rows `os.linux.futex_4arg` (0.15.2 on), `os.linux.futex_wait` (0.14.1); libc `__ulock_wait2`, `__ulock_wait` | `os/linux.zig`; `c/darwin.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Io.futexWait`, `futexWaitUncancelable`, `futexWake`, `Io.Group.async`, `concurrent`, `await`, `cancel` | `Io.zig` | 0.16.0 |
@@ -353,14 +355,14 @@ row).
 
 ## Thread model
 
-`std.Thread.spawn`/`.join` are modelled, like the allocator. A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`) is a concurrent function: it returns `Zig.ConcM Tgt α` (`ZigLean/Conc/`, `docs/generated-code.md` §Atomics and threads). Its run is a tree: it ends with a result, or it stops at a sync op and goes on from the scheduler's response. The scheduler (`Zig.Sched.run env dispatch fuel o main m0`, `ZigLean/Conc/Sched.lean`) runs all threads; they take turns only at sync ops. The environment `env : Zig.Env` is an explicit argument of every run and every concurrent theorem, with no default: `env.spawn` says whether thread assignment can fail (`available`, or `fallible`: `Thread.spawn` returns a declared error, `Group.concurrent` returns `ConcurrencyUnavailable`, and `Group.async` runs the task in the caller, within the per-caller budget `Mem.spawnLimit`), and `env.io` says which `Io` runs `Group.async` (`threaded cpus`: `Io.Threaded` with `async_limit = cpus - 1`; `any`: any implementation). A proof states the environments it covers (`Proto.spawnFails`, `run_sound`'s hypothesis). Plain code between two sync ops runs without a stop: a data race there is `.illegal`, so its order cannot change a result. Audited `std.atomic.spinLoopHint` instructions and the `sched_yield` under the translated `Thread.yield` (OSY-01) are scheduler opportunities with no fairness or progress guarantee (`docs/progress-hints.md`). `Thread.detach` (0.16.0) is modelled (below, §Detached threads and handle ownership). `Io.futexWaitTimeout` is outside the subset and rejected at translation time (`Air2Lean/StdModels.lean`'s `stdModels`), with the reason in the error message.
+`std.Thread.spawn`/`.join` are modelled, like the allocator. A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`) is a concurrent function: it returns `Zig.ConcM Tgt α` (`ZigLean/Conc/`, `docs/generated-code.md` §Atomics and threads). Its run is a tree: it ends with a result, or it stops at a sync op and goes on from the scheduler's response. The scheduler (`Zig.Sched.run env dispatch fuel o main m0`, `ZigLean/Conc/Sched.lean`) runs all threads; they take turns only at sync ops. The environment `env : Zig.Env` is an explicit argument of every run and every concurrent theorem, with no default: `env.spawn` says whether thread assignment can fail (`available`, or `fallible`: `Thread.spawn` returns a declared error, `Group.concurrent` returns `ConcurrencyUnavailable`, and `Group.async` runs the task in the caller, within the per-caller budget `Mem.spawnLimit`), and `env.io` says which `Io` runs `Group.async` (`threaded cpus`: `Io.Threaded` with `async_limit = cpus - 1`; `any`: any implementation). A proof states the environments it covers (`Proto.spawnFails`, `run_sound`'s hypothesis). Plain code between two sync ops runs without a stop: a data race there is `.illegal`, so its order cannot change a result. Audited `std.atomic.spinLoopHint` instructions and the `sched_yield` under the translated `Thread.yield` (OSY-01) are scheduler opportunities with no fairness or progress guarantee (`docs/progress-hints.md`). `Thread.detach` is modelled (below, §Detached threads and handle ownership). `Io.futexWaitTimeout` is outside the subset and rejected at translation time (`Air2Lean/StdModels.lean`'s `stdModels`), with the reason in the error message.
 
 | Rule | |
 |---|---|
 | Schedule | At each turn the oracle `o` picks one of the threads that can go on (`o i` modulo the number of options, so every `o` is a schedule). A partial-correctness spec constrains each completed result for every `o` and every `fuel`; a safety proof additionally excludes errors. Neither establishes termination or fairness. Out of fuel is `none`, as a loop that does not end. |
 | `spawn(config, f, args)` | A sync op: a new thread with the target `Tgt.f args` (the program's spawn-target type, `docs/generated-code.md`), forked from the caller. It starts at its first turn with `dispatch`. In an `available` environment assignment succeeds; a `fallible` environment returns any declared spawn error (`Env.spawn`). The opt-in translation `--spawn-policy fallible` adds an explicit oracle over the declared spawn errors, honours the per-caller thread budget `Mem.spawnLimit`, and accepts only audited stack requests with a null allocator ([scope](spawn-failure.md)). `args` (the `.{...}` tuple) may have zero or multiple fields; every field is copied into the target in source order. The number and types must match the worker runtime parameters (`Check.lean`). |
 | `join(handle)` | A sync op that can go on only when the thread has ended. Requires `handle` to be joined by its owner (the thread that spawned it, or the thread it was explicitly transferred to), and not already consumed (joined or detached); anything else throws `.illegal`. A thread that ends with a handle it owns and did not join or detach throws `.illegal` (`checkJoinedByChild`); the main thread's end ends the run. |
-| `detach(handle)` | 0.16.0. No stop (`Zig.detachC`). The owner gives up the handle: the thread runs on, and no join of it is owed or allowed; a later join or detach throws `.illegal`. No happens-before edge. |
+| `detach(handle)` | Every version; on 0.15.2 and 0.14.1 only macOS and Linux with libc (STD-03). No stop (`Zig.detachC`). The owner gives up the handle: the thread runs on, and no join of it is owed or allowed; a later join or detach throws `.illegal`. No happens-before edge. |
 | Atomic op | A `pick` of the oracle (another thread can run first; the choice below), then the op in `MemM`. |
 | RC11 approximation | An atomic location (`Zig.ALoc`) keeps its writes (`Zig.Msg`) in modification order; the block's bytes are the last one's. A read reads any message that is not older than one that happened before it (its clock is `≤` the reader's) or that the thread read or wrote before (`Mem.seen`); option 0 is the newest. A write goes to any place after those messages, not between an RMW and the message it read; option 0 is the end. An RMW, and a successful `cmpxchg`, reads a message with no RMW after it yet and goes right after it. A plain write to an atomic location becomes a message at the next atomic op. The limits below describe additional outcomes the approximation admits. |
 | Happens-before | A vector clock per thread (`Zig.VClock`). `spawn` bumps the parent's clock and gives the child a copy; `join` merges the joined thread's clock into the caller's. An acquire read (`acquire`, `acq_rel`, `seq_cst`) adopts the message's release clock (`Msg.relClock`): the writer's clock for a release write, joined along the RMWs after it (the release sequence), empty for a relaxed write. Two accesses are concurrent when neither clock is `≤` the other. |
@@ -411,12 +413,12 @@ The checker compares types across the caller and worker's separate AIR type tabl
 
 **Known limit**: a spin-wait on a flag that another thread sets goes on for every turn of the scheduler in which the other thread does not run: the search reaches a schedule that sets the flag, but a spin-wait without an atomic op in its loop never stops, and `Zig.loop` returns `none` for it.
 
-### Join right of a thread handle (C07, proposal)
+### Join right of a thread handle (C07)
 
-Status: **proposed, not implemented**. It changes the statements of THR-02, THR-10 and STD-03, which
-is a maintainer decision. The text above and `docs/premises.md` describe the model as it is today.
-The rule and its adequacy proof are checked in a prototype on a copy of `ZigLean.Conc.Lemmas` and
-its imports; the last table says which parts are not.
+Status: **approved** ([PR 1382](https://github.com/riventic/air2lean/pull/1382)). Step 4 of the
+migration (STD-03) is implemented. Steps 1–3 are not: until they land, the text above and THR-02 and
+THR-10 in `docs/premises.md` describe the model. Their rule and its adequacy proof are checked in a
+prototype on a copy of `ZigLean.Conc.Lemmas` and its imports; the last table says which parts are not.
 
 **Problem.** Natively any holder of a `std.Thread` may join or detach it, once. The model gives that
 right to one named thread (`ThreadRec.spawner`), so a translated join of a moved handle is
@@ -467,9 +469,10 @@ def joinC (tid : ThreadId) : CM Tgt σ Unit := do
   (counterexample `spawner_exemption_misses`). Today's code is right, because only the owner joins.
 - *Lost handles.* A handle may outlive its spawner, so the check moves from each thread's end
   (`checkJoinedByChild`) to `main`'s end: `.illegal` if a handle is unconsumed and no detached
-  thread still runs (one that runs may hold the right). Lost precision: a leak by another thread is
-  not reported when `main` does not end or a detached thread still runs. That is a leak, not
-  undefined behaviour.
+  thread still runs (one that runs may hold the right). Two kinds of leak are not reported: any leak
+  in a run in which `main` does not end, and any leak in a run in which a detached thread still runs
+  when `main` ends. A leak is not undefined behaviour. A program without a detached thread keeps
+  today's report whenever `main` ends, also for a leak by a child thread (step 1 adds that test).
 - `ThreadRec.spawner` stays as history, for the spawn budget (`Mem.spawnLimit`) only.
 
 C11 (7.26.5) and POSIX state the same rule: any thread may join, a thread is joined or detached at
@@ -481,7 +484,7 @@ unconsumed handle, reported at `main`'s end.
 
 **Accesses after `main`'s end.** Today no detached thread runs after `main` returns, so this native
 bug is missed: a detached thread waits for a flag that `main` sets as its last step, then reads a
-local of `main`. Proposed: when `main` has ended and detached threads still run, each turn's oracle
+local of `main`. C07 does not close before this gap does. When `main` has ended and detached threads still run, each turn's oracle
 choice is "the process exits" or a turn of one of them. The result stays `main`'s value and memory;
 an error of the tail is the run's error; no fuel or no thread that can go on counts as the exit. A
 run without a running detached thread gets no new choice. In the logic `main` then owes, at its end,
@@ -555,11 +558,14 @@ as well; a second await stays `.illegal`.
 | Linux, no libc (`LinuxThreadImpl.freeAndExit`) | `set_tid_address(null)`, signals masked, `munmap`, `exit`: qualified | `munmap`, `exit` with `CHILD_CLEARTID` still set: the kernel then writes 0 into the unmapped block, which another thread may have mapped again. **Rejected** |
 | macOS, or Linux with libc (`PosixThreadImpl`) | `pthread_detach`: qualified | `pthread_detach`: qualified |
 
-The upstream comment in 0.16.0 describes the same corruption. The gate is the `Thread.detach` row of
-`stdModels` for all four versions, plus a target check (`targetOs`, `profile.link_libc`) with its own
-diagnostic. This is read from the source; no native run shows the corruption.
+The upstream comment in 0.16.0 describes the same corruption, and a native run shows it
+([audit note](architecture-audit/2026-12-24-detach-clear-tid.md)). The gate is implemented: a review
+of a `stdModels` row names the targets it covers (`StdReview.targets`), and the `Thread.detach` row
+covers only the pthread targets on 0.15.2 and 0.14.1 (`usesPthreads`: macOS, or Linux with
+`profile.link_libc = true`). Every other target is rejected with its own diagnostic, and so is an
+export that does not record `link_libc`.
 
-**Proposed premise texts.**
+**Premise texts** (STD-03 is in force, the others come with steps 1 and 3).
 
 - *THR-02.* "`Thread.spawn` is a sync op that always succeeds in an `available` environment (…as
   today…). It copies the argument tuple and gives the child a copy of the parent clock. A handle is
@@ -567,7 +573,9 @@ diagnostic. This is read from the source; no native run shows the corruption.
   consumes it at once, then waits for the thread's end and merges its clock. A second consumption,
   a self-join, a circle of joins and a consumption that the spawn did not happen before are
   `.illegal`. When `main` ends, an unconsumed handle is `.illegal` unless a detached thread still
-  runs. The child protocol obligation (`spawnInit`) is explicit."
+  runs. So a leaked handle is not reported in exactly two cases: `main` does not end in the run, or a
+  detached thread still runs when `main` ends. The child protocol obligation (`spawnInit`) is
+  explicit."
 - *THR-10, "Detached threads and process exit".* "`Thread.detach` consumes the handle (THR-02)
   without a happens-before edge; the thread runs on. After `main`'s end detached threads may take any
   number of turns before the process exits; an error in such a turn is an error of the run. The
@@ -590,7 +598,8 @@ diagnostic. This is read from the source; no native run shows the corruption.
    `transferHandle` leaves `assurance/premises.json`.
 2. The token and `wp_join_right` in `Sep/Sync/{ForkJoin,ScWords}` and the lock families.
 3. The run after `main`'s end, with the second half of THR-10.
-4. STD-03 for the other versions, with fixtures and native runs. It does not depend on 1–3.
+4. **Done.** STD-03 for the other versions, with fixtures and native runs
+   (`tests/roadmap/detached-threads`). It does not depend on 1–3.
 
 **Rejected.**
 
@@ -617,7 +626,7 @@ diagnostic. This is read from the source; no native run shows the corruption.
 | Double join, join after detach, detach after join, two concurrent joins, join against detach, lost handle, free without an edge | `.illegal` on every schedule of a small program, by enumeration (the enumeration is complete by construction, not by a theorem) |
 | Relaxed hand-over, circle of joins | `.illegal` on the one and two schedules checked in the kernel; the interpreter ran all of them |
 | Ledger token: issue, claim, exclusive | proved against the current `ZigLean.Sep.Core.Ghost`, not yet connected to a protocol |
-| `wp_join_right`, join levels, the run after `main`'s end, every module above `Conc.Lemmas`, STD-03 on other versions | **not prototyped** |
+| `wp_join_right`, join levels, the run after `main`'s end, every module above `Conc.Lemmas` | **not prototyped** |
 
 ## Spurious wakeups and cancelation
 
@@ -694,7 +703,7 @@ model per PR. A hand model is never added.
 |---|---|---|---|---|---|
 | STD-05 | `Io.futexWait`, `Io.futexWaitUncancelable`, `Io.futexWake` (0.16.0, 0.17.1; `Thread.Futex.wake` and `wait` are translated since slices D2 and D3) | `Zig.futexWaitC`, `futexWaitCancelableC`, `futexWakeC` (`ZigLean/Conc/Call.lean`) | `Proofs/Sync`, `Proofs/Iogroup`, `Proofs/Models/Cancel`, `tests/roadmap/cancellation` | `Thread.Futex` (direct calls) is translated over `os.linux.futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake` (OSF-01/02). `Io.futex*` are vtable calls: the wrappers are translated, a client is to be proved against the futex slots of a generic `Io` contract (planned; today the model futex's rules, [thread-specs.md](thread-specs.md)), and `Io.Threaded`'s `futexWait`/`futexWake` (`Thread.futexWaitInner`, the `Syscall` cancelation bracket) prove it over OSF-01/02 and OSG-01. | `Io` as the plain `{userdata, vtable}` struct (`Ty.io` removed), [thread-io-translation.md](thread-io-translation.md) B1, B5, B8; the futex slots stated as `CTriple` rules. |
 | STD-02 | `Thread.spawn`, `Thread.join` (all) | `Zig.spawnC`, `spawnWithPolicyC`, `joinC`; `Ty.thread` = `Zig.ThreadId` | every concurrent example and proof: `Proofs/{Atomics,Cancel,Detach,Handoff,Iogroup,MutexCounter,Sync,Threads,Threadsync}`, `examples/{atomics,sync,threads,threadsync}`, `tests/roadmap/{spawn-failure,thread-tuples,thread-locals,callbacks,futures,rwlock-contracts,pointer-atomics,try-pointers,lang-long-tail,big-endian}` | Translate `Thread.spawn`/`join` (`LinuxThreadImpl`: `posix.mmap` stack, `os.linux.clone`, the `child_tid` futex join, `munmap`; `PosixThreadImpl`: `pthread_create`/`pthread_join` and the `c_allocator` args box) over OST-01/02, OSF-01/02, OSM-01, OSM-02. Clients are proved against a generic thread contract (spawn runs `f(args)` on a new thread with the spawn edge; join gets the end edge), which the translated code proves once per target. | B1, B2 (cut at `os.linux.clone`), B4 (`pthread_t`), B6 (tuples in memory), B7 (nested function constants), B10; the spawn-target dispatcher for a translated `clone` entry. |
-| STD-03 | `Thread.detach` (0.16.0) | `Zig.detachC` (`ZigLean/Conc/Detach.lean`) | `Proofs/Models/Detach`, `tests/roadmap/detached-threads` | With STD-02: the translated `detach` (completion `swap`, then `join` or nothing; `pthread_detach`), and the detached thread's exit (`freeAndExit`: `munmap` of its own stack, `exit`) as an OST-02 row. The detach clause joins the generic thread contract. | STD-02; the Linux `freeAndExit`/`set_tid_address` rows ([os-threads.md](os-threads.md) §Not yet modelled). |
+| STD-03 | `Thread.detach` | `Zig.detachC` (`ZigLean/Conc/Detach.lean`) | `Proofs/Models/Detach`, `tests/roadmap/detached-threads` | With STD-02: the translated `detach` (completion `swap`, then `join` or nothing; `pthread_detach`), and the detached thread's exit (`freeAndExit`: `munmap` of its own stack, `exit`) as an OST-02 row. The detach clause joins the generic thread contract. | STD-02; the Linux `freeAndExit`/`set_tid_address` rows ([os-threads.md](os-threads.md) §Not yet modelled). |
 | STD-08 | `Io.Group.async`, `Io.Group.concurrent`, `Io.Group.await`, `Io.Group.cancel` (0.16.0, 0.17.1) | `Zig.groupAsyncWithPolicyC`, `groupAsyncC`, `groupDeferC`, `groupConcurrentC`, `groupConcurrentWithPolicyC`, `groupAwaitC`, `groupCancelC`; `Ty.io` = `Zig.Io` | `Proofs/Iogroup`, `Proofs/Models/Cancel`, `examples/iogroup`, `tests/roadmap/{cancellation,shared-reclamation,spawn-failure,thread-tuples}` | The `Io.Group` wrappers are translated (vtable calls); clients are proved against the group slots of the generic `Io` contract (eager, threaded or deferred task; await joins every task; cancel requests and joins), and `Io.Threaded` (pool, `Group.Status`, the cancelation state machine) proves it over STD-02's translated threads, OSF-01/02 and OSG-01. Every `Io` implementation of a program proves the contract; an outside one is an explicit premise (IOM-01 is then deleted). | STD-02, STD-05; B6–B9 (pointer punning, opaque userdata with error storage), weak pointer `cmpxchg`, RMW on packed `usize`; the cancelation proof. |
 | STD-09 | `Io.async`, `Io.Future.await`, `Io.Future.cancel` (methods of `Io.Future(T)`), `Io.checkCancel` (0.16.0, 0.17.1) | `Zig.asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`, `checkCancelC`, `Future.complete`; `Ty.future` (`ZigLean/Conc/Future.lean`) | `tests/roadmap/futures` | As STD-08, for the `async`/`await`/`cancel`/`checkCancel` slots: `Future.Status` and the packed thread pointer of `Io.Threaded`, `checkCancel` over the thread-local `Thread.current`. | STD-08; B11 (`Io.AnyFuture`). |
 | STD-10 | `Io.Clock.now`, `Io.futexWaitTimeout` in the opt-in timed emitter (0.16.0; `Air2Lean/TimedCheck.lean`) | `Zig.TimedBody.observeClock`, `waitTimeout`; the time-type mirrors of `ZigLean/Time.lean`, `ZigLean/Conc/Timed*.lean` | `tests/roadmap/{deadline-futex,deadline-cases}` | With STD-05: `Io.Threaded`'s `now` over `clock_gettime` (OSK-01) and the timed futex wait (OSF-01); then delete the timed emitter's selection and mirrors. | STD-05; OSK-01 binding. |
@@ -788,7 +797,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `posix.mmap`, `.munmap`, `.mremap` (OSM-01, `--allocator-model translated`) | qualified | Same signatures, error sets (`MMapError`, `MRemapError`) and errno mapping. The libc path reads errno with `@fromBackingInt(@intCast(system._errno().*))` (was `@enumFromInt`), and `munmap`'s unexpected-errno panic prints `@backingInt(e)` (was `@intFromEnum`): the same values. Below the boundary, `PROT`, `MREMAP` and `MAP` have the same bits on x86_64/aarch64 Linux and macOS (`os/linux.zig` only adds architectures; `c.zig` spells a padding field `@Int`), and `os.linux.mmap` passes `fd` as `@as(u32, @bitCast(fd))` (was sign-extended): the kernel reads 32 bits of it and ignores it for an anonymous mapping. Evidence: the translated `PageAllocator` (`tests/roadmap/alloc-translated`). |
 | `Thread.Futex.*`, `Thread.Mutex.DarwinImpl.*`, `Thread.spinLoopHint` | not qualified | Not in 0.16.0's or 0.17.1's std. |
 | `Io.futexWaitTimeout` | rejected | A rejection holds in every version. |
-| `Thread.detach` | not qualified | Qualified for 0.16.0 only (STD-03). Its body and the Linux/macOS `Impl.detach` are unchanged in 0.17.1 (and in 0.14.1, 0.15.2); widening STD-03 is a maintainer decision (PR #999). |
+| `Thread.detach` | qualified | Its body, the Linux and macOS `Impl.detach` and the detached thread's exit are unchanged from 0.16.0 (STD-03). |
 
 The table above was first written against 0.17.0's std. The 0.17.1 hashes were recorded after a second comparison of 0.17.0 with 0.17.1 (stock tarballs; the compiler side is in [zig-0.17-delta.md §0.17.0 → 0.17.1](zig-0.17-delta.md#0170--0171)). `mem/Allocator.zig`, `Thread.zig` and `c/darwin.zig` are byte-identical. `posix.zig` is covered by the `posix.mmap` row. The other three files differ only in declarations that no row names and that no committed AIR export reaches:
 

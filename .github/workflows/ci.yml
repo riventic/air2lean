@@ -2134,10 +2134,10 @@ jobs:
           lake build ZigLean.Sep.Thread.ThreadTls ZigLean.Sep.Thread.ThreadFacts
           bash tests/roadmap/thread-locals/check.sh
 
-      # C07: detached threads. The retained 0.16.0 export translates unchanged and the other
-      # versions are rejected; `detachGlobal` over every schedule; kernel witnesses on the
-      # translated code (a detached reader of a dead frame, a join after a detach, a race with a
-      # detached writer), the hand-written witnesses and the detach mutants.
+      # C07: detached threads. The exports of every version and target translate alike, except
+      # Linux without libc on 0.15.2 and 0.14.1 (rejected); `detachGlobal` over every schedule;
+      # kernel witnesses on the translated code (a detached reader of a dead frame, a join after
+      # a detach, a race with a detached writer), the hand-written witnesses and the detach mutants.
       - name: Detached threads (C07)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: |

@@ -123,7 +123,6 @@ class ClassTests(unittest.TestCase):
                  'init': {'ty': U32, 'val': '0'}}
         body = [{'id': 7, 'tag': 'add', 'ty': U32, 'args': [{'inst': 0}, {'inst': 0}]}, indirect, not_fn,
                 call(1, 'Io.futexWaitTimeout'), call(2, 'process.exit', True), call(3, 'mem.Allocator.allocSentinel__anon_4'),
-                call(4, 'Thread.detach'),
                 {'id': 8, 'tag': 'load', 'ty': U32, 'args': [{'ty': FN_PTR, 'ptr': {'global': 0, 'off': 0}}]},
                 {'id': 9, 'tag': 'load', 'ty': U32, 'args': [{'ty': FN_PTR, 'ptr': {'global': 1, 'off': 0}}]}]
         result = run([air('proj.root', body, [tls, local], '0.15.2')], ['proj.root'], '0.15.2')
@@ -131,7 +130,6 @@ class ClassTests(unittest.TestCase):
         self.assertEqual(kinds, [('non_function_pointer_callee', None, 6),
             ('rejected_std_model', 'Io.futexWaitTimeout', None),
             ('runtime_function_pointer', 'fn (u32) u32', 5),
-            ('std_model_not_qualified', 'Thread.detach', None),
             ('std_model_not_qualified', 'mem.Allocator.allocSentinel__anon_4', None),
             ('threadlocal_global', 'proj.tls', None),
             ('unmodelled_noreturn_callee', 'process.exit', 2)])
@@ -175,7 +173,7 @@ class ClassTests(unittest.TestCase):
         self.assertEqual(models['Thread.spawn'][1], ('0.14.1', '0.15.2', '0.16.0', '0.17.1'))
         self.assertEqual(models['mem.Allocator.create'][1], ('0.14.1', '0.15.2', '0.16.0', '0.17.1'))
         self.assertEqual(closure.instance_base('Io.Future(error{Canceled}!u32).cancel'), 'Io.Future.cancel')
-        self.assertEqual(models['Thread.detach'][:2], ('modelled', ('0.16.0',)))
+        self.assertEqual(models['Thread.detach'][:2], ('modelled', ('0.14.1', '0.15.2', '0.16.0', '0.17.1')))
         self.assertEqual(models['Io.futexWaitTimeout'][0], 'rejected')
         self.assertEqual(models['Io.concurrent'][0], 'rejected')
         self.assertIn('is not a qualified async API', models['Io.concurrent'][2])

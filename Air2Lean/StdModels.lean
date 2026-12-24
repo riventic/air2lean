@@ -111,13 +111,29 @@ inductive StdModelKind where
   | rejected (reason : String)
   deriving BEq, Repr
 
+/-- The targets a reviewed std source was compared with the model for, among those the model
+supports. -/
+inductive ReviewTargets where
+  | every
+  /-- Only the targets where std selects `Thread.PosixThreadImpl` (`usesPthreads`); `why` says what
+  the other implementation does that the model does not. -/
+  | pthreads (why : String)
+  deriving BEq, Repr
+
 /-- One reviewed std source of a model row: the Zig version, the std file (relative to
-`lib/std`) and its SHA-256 at review time. -/
+`lib/std`), its SHA-256 at review time and the targets the review covers. -/
 structure StdReview where
   zigVersion : ZigVersion
   file : String
   sha256 : String
+  targets : ReviewTargets := .every
   deriving Repr
+
+/-- `std.Thread.use_pthreads` on Linux and macOS: libc is linked, which macOS requires
+(`Target.requiresLibC`). `linkLibc` is the profile's; an export that does not record it counts as
+one without libc (fail closed). -/
+def usesPthreads (targetOs : String) (linkLibc : Option Bool) : Bool :=
+  targetOs == "macos" || (targetOs == "linux" && linkLibc == some true)
 
 structure StdModel where
   /-- The qualified std name; an instance `<symbol>__anon_<n>` selects the same model. -/
@@ -145,6 +161,14 @@ def StdModel.zigVersions (m : StdModel) : Array ZigVersion := m.reviewed.map (·
 /-- Fail closed: a version without a reviewed std source is not qualified. -/
 def StdModel.qualifies (m : StdModel) (zigVersion : ZigVersion) : Bool :=
   m.zigVersions.contains zigVersion
+
+/-- Why the review of a qualified version does not cover the target, if it does not. -/
+def StdModel.targetGap? (m : StdModel) (zigVersion : ZigVersion) (targetOs : String)
+    (linkLibc : Option Bool) : Option String := do
+  let review ← m.reviewed.find? (·.zigVersion == zigVersion)
+  match review.targets with
+  | .every => none
+  | .pthreads why => if usesPthreads targetOs linkLibc then none else some why
 
 /-- Reviewed std file hashes (`sha256` of `lib/std/<file>` in the release tarball). Each row
 below cites the files whose definition of its symbol was compared with the model. -/
@@ -237,6 +261,19 @@ than the std file exists in). -/
 private def only (versions : List ZigVersion) (reviewed : Array StdReview) : Array StdReview :=
   reviewed.filter (versions.contains ·.zigVersion)
 
+/-- `reviewed` with the versions in `versions` covering only the targets that use pthreads. -/
+private def pthreadsOnly (versions : List ZigVersion) (why : String) (reviewed : Array StdReview) :
+    Array StdReview :=
+  reviewed.map fun r => if versions.contains r.zigVersion then { r with targets := .pthreads why } else r
+
+/-- Zig 0.14.1 and 0.15.2 on Linux without libc: `LinuxThreadImpl.ThreadCompletion.freeAndExit`
+unmaps the detached thread's block and exits without `set_tid_address(null)`, which 0.16.0 added. -/
+private def detachClearTid : String :=
+  "a detached thread of std's LinuxThreadImpl unmaps its own block and exits with CHILD_CLEARTID \
+  set, so the kernel writes 0 into memory that another mapping may use by then \
+  (docs/architecture-audit/2026-12-24-detach-clear-tid.md); link libc (profile.link_libc = true) \
+  or use Zig 0.16.0 or later"
+
 /-- The reason of an async API outside the qualified future subset (`docs/futures.md`). -/
 private def asyncReason (symbol reason : String) : String :=
   s!"{symbol} is not a qualified async API: {reason} (docs/futures.md)"
@@ -256,7 +293,7 @@ def stdModels : Array StdModel := #[
   allocModel "mem.Allocator.realloc" "STD-01" .realloc #["realloc"] (allocatorZig [.v0_16_0]),
   threadModel "Thread.spawn" "STD-02" .spawn #["spawnC", "spawnWithPolicyC"] threadZig,
   threadModel "Thread.join" "STD-02" .join #["joinC"] threadZig,
-  threadModel "Thread.detach" "STD-03" .detach #["detachC"] (only [.v0_16_0] threadZig),
+  threadModel "Thread.detach" "STD-03" .detach #["detachC"] (pthreadsOnly [.v0_14_1, .v0_15_2] detachClearTid threadZig),
   threadModel "Io.futexWait" "STD-05" .futexWait #["futexWaitCancelableC"] ioZig,
   threadModel "Io.futexWaitUncancelable" "STD-05" .futexWaitU #["futexWaitC"] ioZig,
   threadModel "Io.futexWake" "STD-05" .futexWake #["futexWakeC"] ioZig,
