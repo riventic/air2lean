@@ -1577,6 +1577,10 @@ by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
 def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
   if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
+/-- The value of an instruction of type `void` that binds no name: a `void` block, an asm without
+a result output. The environment maps the instruction to this term. -/
+def voidValue : String := "()"
+
 /-- The term of the operand `v`. An `undefined` operand is outside the subset
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
@@ -4189,6 +4193,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         | _ => bindT
       let regionWrites := writes.zipIdx.map fun (rg, k) =>
         Line.unit inst.id s!"{fc.callMName} (Zig.Asm.writeRegion {operand rg.base} ({regionLen rg}) {proj (outputs.size + k)})"
+      let env := if outputs.any (·.ref.isNone) then env else env.push (inst.id, voidValue)
       let (env, lines) := outputs.toList.zipIdx.foldl
         (init := (env, pre ++ regionReads ++ [first] ++ regionWrites))
         fun (env, ls) (o, k) =>
@@ -4341,14 +4346,14 @@ def EmittedCode.node (code : String) (own : Nat) (children : Array (EmittedCode 
 /-- The parameters `(name, type)` of the definition split off from `insts`: the values it reads
 from before it (`freeVarIds`), under the names the caller's code `env` gives them, ordered as
 loop captures (`loopCaptures`: parameters by index, then by id). A function parameter bound
-inside it (`arg`) is the function's own parameter. -/
+inside it (`arg`) is the function's own parameter, and a `void` value (`voidValue`) needs none. -/
 def FCtx.partCaptures (fc : FCtx) (env : Array (InstId × String)) (insts : Array Inst) :
     Array (String × String) :=
   let args := (insts.foldl flattenInst #[]).filterMap fun i => match i.op with
     | .arg idx => some ((0, idx), s!"p{idx}", fc.instLeanTy i.id)
     | _ => none
   let free := (fc.freeVarIds insts).filterMap fun id =>
-    (env.find? (·.1 == id)).map fun (_, name) =>
+    (env.find? fun (i, name) => i == id && name != voidValue).map fun (_, name) =>
       ((match fc.argIndexOf id with | some idx => (0, idx) | none => (1, id)), name, fc.instLeanTy id)
   let caps := (args ++ free).qsort fun a b => a.1.1 < b.1.1 || (a.1.1 == b.1.1 && a.1.2 < b.1.2)
   (caps.foldl (fun acc (_, name, ty) =>
@@ -4483,7 +4488,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         else
           -- `_v<id>` if nothing reads the block's result (Lean's unused-variable linter).
           let (restEnv, pat) := match fc.targetTy inst.id with
-            | .void => (env, s!".br{inst.id}")
+            | .void => (env.push (inst.id, voidValue), s!".br{inst.id}")
             | _ =>
               let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
               (env.push (inst.id, vname), s!".br{inst.id} {vname}")

@@ -1508,9 +1508,13 @@ class _Panic(Exception):
 
 
 class _Illegal(_Panic):
-    """Illegal behaviour that no native safety check reports reliably (`LEGACY_CHECKS`): the
-    native outcome of the input is unconstrained, the model's is `.illegal`. `kind` names the
-    check that later versions make."""
+    """Illegal behaviour that no native safety check reports reliably: the native outcome of the
+    input is unconstrained, the model's is `Zig.Error.<error>`. `kind` names the check that later
+    versions make (`LEGACY_CHECKS`) or the poison value (`EXACT_PADDING`)."""
+
+    def __init__(self, kind, error="illegal"):
+        super().__init__(kind)
+        self.error = error
 
 
 # The Zig versions that check three operations as Zig 0.14.1 does (its src/Sema.zig and the LLVM
@@ -1524,6 +1528,11 @@ class _Illegal(_Panic):
 #   is a poison value the optimizer may let through: native code panics, panics elsewhere or crashes.
 #   The model says `.illegal` (`int_from_float`, docs/floats.md).
 LEGACY_CHECKS = ("0.14.1",)
+# From 0.17 LLVM code stores an integer with padding bits sign- or zero-extended by its type and
+# loads it as `trunc nsw`/`trunc nuw`. A `packed union` member read after a write of the member of
+# the other sign is then poison when the top bit is set; the model says `.unspecified`
+# (docs/architecture-audit/enc-exactness.md, BUG-4). The versions before it:
+EXACT_PADDING = ("0.14.1", "0.15.2", "0.16.0")
 # Before 0.16 the arena delegates to the standard singly linked list. The
 # list became non-generic and moved out of linked_list.zig in 0.15.
 ARENA_FILTERS = {
@@ -1543,6 +1552,7 @@ class Machine:
         # `zig`: the Zig version whose safety checks the evaluation follows (`LEGACY_CHECKS`);
         # `None` is the newest.
         self.legacy = zig in LEGACY_CHECKS
+        self.extended_padding = zig not in EXACT_PADDING
         self.var_types = _var_types(program)
         self.shape = shape_of(program)
         self.funcs = {f["name"]: f for f in program["funcs"]}
@@ -2047,8 +2057,8 @@ def evaluate(program, zig=None):
     newest); globals reset on each entry.
 
     core/wide: the values. ext: an outcome per input, `{"ok": value}` or `{"panic": kind}` (the
-    safety check that fires first) or `{"illegal": kind}` (unchecked illegal behaviour, `_Illegal`),
-    with `"nan": true` when a float operation produced a NaN. conc: `"also"` lists the other checks
+    safety check that fires first) or `{"illegal": kind, "model": error}` (unchecked illegal
+    behaviour, `_Illegal`), with `"nan": true` when a float operation produced a NaN. conc: `"also"` lists the other checks
     that may fire first under another schedule (several threads panic)."""
     ext = is_ext(program)
     results = []
@@ -2063,7 +2073,8 @@ def evaluate(program, zig=None):
         except _Panic as panic:
             if not ext:
                 raise
-            outcome = {"illegal" if isinstance(panic, _Illegal) else "panic": panic.kind}
+            outcome = {"illegal": panic.kind, "model": panic.error} if isinstance(panic, _Illegal) \
+                else {"panic": panic.kind}
             if panic.also:
                 outcome["also"] = panic.also
         if machine.nan_seen:
@@ -4763,7 +4774,8 @@ class _BitsView:
 
 class MemMachine(LangMachine):
     """A union value is `[tag, payload cell]` (`[None]` for `n`), so a payload or field pointer is
-    the payload cell; an `extern` or `packed` union is its storage bits (`_BitsView`)."""
+    the payload cell; an `extern` or `packed` union is its storage bits (`_BitsView`), a `packed`
+    one with the member written last, whose type gave the padding bits."""
 
     def place_cell(self, p, env):
         cell = self.cell(env, p[1])
@@ -4786,8 +4798,15 @@ class MemMachine(LangMachine):
         ty = XU_MEMBERS[member][0]
         return _BitsView(self.cell(env, name), bits(ty) * k, ty)
 
-    def pu_view(self, env, name, field):  # both fields cover every bit
-        return _BitsView(self.cell(env, name), 0, pu_type(self.shape, field))
+    def pu_read(self, env, name, field):  # both fields cover every bit
+        value, written = self.cell(env, name)
+        n = self.shape["pu"]
+        if self.extended_padding and field != written and n not in (8, 16, 32) and value >> (n - 1):
+            raise _Illegal("packedUnionPadding", "unspecified")
+        return wrap(pu_type(self.shape, field), value)
+
+    def pu_written(self, field, e, env):
+        return [self.expr(e, env) & ((1 << self.shape["pu"]) - 1), field]
 
     def stmt(self, s, env, defers):
         tag = s[0]
@@ -4838,9 +4857,9 @@ class MemMachine(LangMachine):
         elif tag == "xptr":
             env[-1][s[1]] = [self.xu_view(env, *s[2:])]
         elif tag == "let_pu":
-            env[-1][s[1]] = [self.expr(s[3], env) & ((1 << self.shape["pu"]) - 1)]
+            env[-1][s[1]] = self.pu_written(s[2], s[3], env)
         else:  # set_pu
-            self.pu_view(env, s[1], s[2])[0] = self.expr(s[3], env)
+            self.cell(env, s[1])[:] = self.pu_written(s[2], s[3], env)
 
     def lang_expr(self, e, env):
         tag = e[0]
@@ -4853,7 +4872,7 @@ class MemMachine(LangMachine):
         if tag == "xread":
             return self.xu_view(env, *e[1:])[0]
         if tag == "pread":
-            return self.pu_view(env, e[1], e[2])[0]
+            return self.pu_read(env, e[1], e[2])
         return super().lang_expr(e, env)
 
 
@@ -6421,16 +6440,17 @@ def mem_control_program():
         ["if", ["cmp", "==", var("p0"), lit("u32", 0)], [["fset_u", ["ua", "ma3", 0], "a", "=", var("p1")]], []],
         ["let_xu", "xu5", var("p1")],
         ["set_xu", "xu5", "b", 1, "=", ["conv", "trunc", "u32", "u8", var("p0")]],
-        ["let_pu", "pn6", "y", lit("i5", -2)],
+        # A width without padding bits, so that every version gives the read a value.
+        ["let_pu", "pn6", "y", lit("i8", -2)],
     ]
     ret = ["ufield", ["us", "ms1"], "a"]
     for term in (["ufield", ["ua", "ma3", 1], "a"], ["xread", "xu5", "w", 0],
-                 ["conv", "widen", "u5", "u32", ["pread", "pn6", "x"]]):
+                 ["conv", "widen", "u8", "u32", ["pread", "pn6", "x"]]):
         ret = ["bin", "^", ret, term]
     types = {"ints": ["i7", "u9"], "floats": ["f32"], "elem": "u32", "len": 3, "fields": {"x": "i7", "y": "u9"},
              "opt": "u9", "packed": {"a": "u5", "c": "i9"}, "vec": {"len": 2, "elem": "u32"}, "tuple": ["u32", "i7"],
              "mat": {"rows": 1, "cols": 1}, "bunion": {"a": "u32", "b": "i7"}, "sarr": 1,
-             "mu": {"a": "u32", "b": "i7"}, "pu": 5}
+             "mu": {"a": "u32", "b": "i7"}, "pu": 8}
     program = {"seed": 0, "globals": [], "profile": "mem", "types": types,
                "funcs": [{"name": "work", "params": [["p0", "u32"], ["p1", "u32"]], "err": False, "body": body, "ret": ret}]}
     error = typecheck_error(program)
@@ -6516,7 +6536,8 @@ def verify(expected, text, side):
     native: `ok <value>` or `panic <member>`, exactly. lean: `ok <value>` or `fail Zig.Error.<ctor>`
     with the constructor the policy table gives the member. An input whose evaluation made a NaN may
     also be `.unspecified` in the model (a stored NaN's bits are undefined there, docs/floats.md).
-    Unchecked illegal behaviour (`{"illegal": ...}`): any native outcome, `.illegal` in the model.
+    Unchecked illegal behaviour (`{"illegal": ..., "model": error}`): any native outcome, that error
+    in the model.
 
     The native side is one or more runs of the harness (`harness`): each begins with `FUZZSTART
     <input>`, and one that ended early gets a `FUZZEXIT <status>` line. Such a run crashed at the
@@ -6576,7 +6597,7 @@ def verify(expected, text, side):
                 if k not in got:
                     errors.append(f"error: native input {k}: no outcome line or crash")
                 continue
-            want = ["fail Zig.Error.illegal"]
+            want = [f"fail Zig.Error.{outcome['model']}"]
         elif "ok" in outcome:
             want = [f"ok {outcome['ok']}"]
         else:

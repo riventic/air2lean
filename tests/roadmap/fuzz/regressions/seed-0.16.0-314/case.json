@@ -1,0 +1,14 @@
+{
+ "seed": 314,
+ "original_failure": "emit:placeholder",
+ "expected_exit": 1,
+ "fixed_by": "Check.lean rejects operand references to instructions without a result (Op.hasResult)",
+ "generator": {
+  "seed": 314,
+  "origin": "tests/roadmap/big-endian/air/0.16.0/vector_lanes/x86_64-linux/vector_lanes.arrayLane.json",
+  "steps": [
+   "doc0: tag ['body', 12] -> store"
+  ]
+ },
+ "zig_version": "0.16.0"
+}

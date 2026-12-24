@@ -778,8 +778,6 @@ jobs:
         run: |
           python3 -B tests/roadmap/premises/test_premises.py
           python3 -B scripts/premises.py check
-          # F2/S1/H1: one theorem universe, kernel replay records and report freshness (no Lean).
-          python3 -B tests/roadmap/theorem-universe/test_universe.py -v
 
       # T05: the native/wasm32 correspondence relation over the committed observation records
       # (no compiler; the 0.16.0 records are re-observed in the native part).
@@ -1049,6 +1047,12 @@ jobs:
       - name: Build runtime library + translator
         if: ${{ !env.AIR2LEAN_REUSED }}
         run: lake build
+
+      # F2/S1/H1: one theorem universe, kernel replay records and report freshness. No Lean build,
+      # but the module names are Lake's own (`lake query`), so it runs after elan is installed.
+      - name: Theorem universe
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
+        run: python3 -B tests/roadmap/theorem-universe/test_universe.py -v
 
       # Every tracked generated module must be the current translator's output for its
       # committed AIR (docs/generated-code.md).
@@ -1839,6 +1843,16 @@ jobs:
           set -euo pipefail
           lake build ZigLean
           bash tests/roadmap/sc-order/check.sh
+
+      # compiler_rt's software float routines (Q02, docs/floats.md): the model on the retained
+      # native x86_64-linux baseline rows of every Zig version, kernel-checked, and mutants
+      # of the ports in ZigLean/Float. No compiler.
+      - name: compiler_rt float rows and mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean
+          bash tests/roadmap/compiler-rt-floats/check.sh
       # Illegal behaviour (docs/illegal-behavior.md): each op's own check gives `.illegal` on the
       # retained 0.16.0 fixtures, emitter mutants that drop a check are killed, translator
       # probes, and the trust-chain audit's unchecked-memcpy case stays fixed.
@@ -1867,8 +1881,10 @@ jobs:
       - name: Translated allocators
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         env:
-          # The stock 0.16.0 compiler: also compares the native run with expected-linux.txt.
+          # The stock 0.16.0 compiler: also compares the native run with expected-linux.txt, and
+          # one under qemu-user, whose `mremap` always moves, with expected-linux-moves.txt.
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
+          AIR2LEAN_X86_64_EMU: qemu-x86_64-static
         run: bash tests/roadmap/alloc-translated/check.sh
       # Allocator milestone 2: the lock-free ArenaAllocator translated with its child allocators,
       # one-thread results equal to the native run, obstructions O-A/O-E kernel-checked (O-E for every
@@ -1951,6 +1967,22 @@ jobs:
           AIR2LEAN_ZIG_NATIVE="${{ github.workspace }}/host-zig/zig" tests/roadmap/zig017/divceil/check.sh
           # array_to_vector: every lane kind and sentinel arrays, translation and native differential.
           AIR2LEAN_ZIG_NATIVE="${{ github.workspace }}/host-zig/zig" tests/roadmap/zig017/tovec/check.sh
+
+      # Q01 on the newest version, whose stored padding bits the `mem` reference treats differently:
+      # every seeded model bug is caught, four `mem` seeds, and the committed reproducers.
+      - name: Generated Zig differential fuzzing (0.17.1 controls)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        env:
+          AIR2LEAN_ZIG_VERSION: ${{ matrix.zig }}
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
+        run: |
+          set -euo pipefail
+          tests/roadmap/fuzz/check.sh --control "$RUNNER_TEMP/zig-fuzz"
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 0 3 mem
+          # A program that reads a poison member of a packed union on every input.
+          tests/roadmap/fuzz/check.sh --heavy "$RUNNER_TEMP/zig-fuzz" 287 1 mem
+          tests/roadmap/fuzz/check.sh --regressions "$RUNNER_TEMP/zig-fuzz/regressions"
 
       # P04/P06: the ring buffer and the shifting array of queue.zig (0.17.1) prove the queue
       # contract (QueueImpl) with their step counts, its clients are proved from the contract
@@ -2506,7 +2538,7 @@ jobs:
             [ "${#files[@]}" -eq 4 ]
             lake env lean --run tests/roadmap/aarch64-abi/Lowering.lean "$triple" "${files[@]}"
           done
-          python3 tests/roadmap/aarch64-abi/test_lowering.py -v Check.test_designated_mutants_are_killed
+          python3 tests/roadmap/aarch64-abi/test_lowering.py -v
 
       - name: aarch64 ABI profile proofs (T04, 0.16.0)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
