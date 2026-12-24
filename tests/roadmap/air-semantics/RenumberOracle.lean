@@ -152,6 +152,41 @@ theorem same_oracle_not_preserved (records : Array Identity.Record) (m : Zig.Mem
   rw [before_run, after_run] at h'
   cases h'
 
+/-! ## The address of a read-only copy
+
+`Renumber.Oracle.CellFree` is one contract for both addresses without memory. An oracle that makes
+the address of a read-only copy (`Value.ref`) breaks it, and a caller would read a value that no
+memory holds. No function of a program does so: it returns no such address, for every body, and it
+is stuck when it gets one. -/
+
+/-- An oracle whose every call returns the address of a copy that holds `true`. -/
+def forge : Oracle := fun _ _ => pure (.ref 0 (.bool true))
+
+/-- The caller loads `true` through the forged pointer, on every memory. -/
+theorem forged_run (records : Array Identity.Record) (m : Zig.Mem) (p : Zig.Ptr) :
+    ((execFunc (program records) forge (caller 0 records) [.ptr p]).run m).run =
+      some (.ok (.bool true, m)) := by
+  simp only [caller, forge, air_sem, entry_unticked, frame_unframed, Nat.reduceAdd, identity_not_panic] <;> rfl
+
+theorem forge_not_cellFree : ¬ Renumber.Oracle.CellFree forge := fun h => by
+  have := h "canon.identity" [] rfl {} (.ref 0 (.bool true), {}) rfl
+  cases this
+
+/-- No call of a program's own semantics returns the address of a copy. -/
+theorem run_not_ref (p : Prog) (name : String) (vs : List Value) (hvs : vs.all Value.noCell = true)
+    (m m' : Zig.Mem) (t : TyId) (v : Value) :
+    ((run p name vs).run m).run ≠ some (.ok (.ref t v, m')) := fun h => by
+  have := Renumber.run_cellFree p name vs hvs m _ h
+  cases this
+
+/-- No function of a program runs on the address of a copy: the argument check refuses it. -/
+theorem ref_argument_stuck (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (t : TyId)
+    (v : Value) (h : Value.ref t v ∈ args) : execFunc prog o f args = StateT.lift stuck := by
+  have hno : argsOk f f.params.toList args ≠ true := fun ha => by
+    have := List.all_eq_true.mp (Renumber.noCell_of_argsOk f _ _ ha) _ h
+    cases this
+  simp only [execFunc, hno, ↓reduceIte, Bool.false_eq_true]
+
 def source : String := r#"{
   "schema": 11, "zig_version": "0.17.1", "name": "canon.caller", "params": [1], "ret": 0,
   "types": [

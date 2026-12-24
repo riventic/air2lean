@@ -2,16 +2,17 @@
 # LLVM constant folding of float helper calls (docs/architecture-audit/2026-12-08-libm-fold.md), one
 # line per counterexample:
 #
-#   libm-congruence   LibmFold.lean, a regression: the native result is a run of the model. `fixed`
-#                     while the file elaborates; if it does not, the check is broken (exit 2).
-#   compiler-rt-fma   FmaFold.lean, open: the model excludes the native result. `vulnerable` while the
-#                     file elaborates; a fix makes it fail to elaborate.
+#   libm-congruence   LibmFold.lean: a transcendental function (counterexample 1)
+#   compiler-rt-fma   FmaFold.lean: a compiler_rt helper and an `f16` `@mulAdd` (2 and 3)
+#
+# Each file is a regression: `fixed` while it elaborates. If it does not, the finding is open again
+# or the check is broken: `vulnerable`, with Lean's output.
 #
 #   tests/roadmap/architecture-audit/libm-fold/check.sh [--require-fixed [NAME...]]
 #
 # With --require-fixed, exit 1 if a named case (default: every case) is vulnerable. The native side:
-# tests/roadmap/transcendental-probe/{libm_fold,fma_fold}.zig (their headers). Needs a built ZigLean;
-# run it through scripts/build-guard.py.
+# tests/roadmap/transcendental-probe/{libm_fold,fma_fold}.zig (their headers). Needs a built ZigLean
+# and ZigLean.Float.RoutesLemmas; run it through scripts/build-guard.py.
 set -uo pipefail
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 repo_root=$(cd -- "$here/../../../.." && pwd)
@@ -28,17 +29,21 @@ if [ "$#" -gt 0 ]; then
     esac
   done
 fi
-if ! out=$(lake env lean "$here/LibmFold.lean" 2>&1); then
-  printf '%s\n' "$out" >&2
-  echo 'libm-fold: LibmFold.lean does not elaborate; build ZigLean, or the regression is broken' >&2
+if ! echo 'import ZigLean' | lake env lean --stdin >&2; then
+  echo 'libm-fold: ZigLean does not load; build it' >&2
   exit 2
 fi
-echo 'libm-congruence: fixed -- LibmFold.lean elaborates (the native result is a run of the model)'
-# ZigLean loads here, so a failure below is a change of the model.
-if lake env lean "$here/FmaFold.lean" >/dev/null 2>&1; then
-  echo 'compiler-rt-fma: vulnerable -- FmaFold.lean elaborates'
-  case " ${required[*]:-} " in *' compiler-rt-fma '*) exit 1 ;; esac
-else
-  echo 'compiler-rt-fma: fixed -- FmaFold.lean no longer elaborates'
-fi
-exit 0
+status=0
+regression() {  # NAME FILE WHY
+  local out
+  if out=$(lake env lean "$here/$2" 2>&1); then
+    echo "$1: fixed -- $2 elaborates ($3)"
+  else
+    printf '%s\n' "$out" >&2
+    echo "$1: vulnerable -- $2 does not elaborate"
+    case " ${required[*]:-} " in *" $1 "*) status=1 ;; esac
+  fi
+}
+regression libm-congruence LibmFold.lean 'the native result is a run of the model'
+regression compiler-rt-fma FmaFold.lean 'the model has a value only where every route gives it'
+exit "$status"

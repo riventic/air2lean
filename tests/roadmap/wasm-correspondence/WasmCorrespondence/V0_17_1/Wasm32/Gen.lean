@@ -706,7 +706,7 @@ def f32_fma (p0 : BitVec 64) (p1 : BitVec 64) (p2 : BitVec 64) : Zig.Result (Bit
     let i6 ← pure ((Zig.Float.ofBits i5) : Zig.F32)
     let i7 ← pure (Zig.trunc 32 p2)
     let i8 ← pure ((Zig.Float.ofBits i7) : Zig.F32)
-    let i9 ← Zig.Float.fmaRt017Chk i4 i6 i8
+    let i9 ← Zig.Float.fmaRoutes Zig.Float.fmaRt017Chk [] i4 i6 i8
     let i10 ← Zig.Float.toBits? i9
     let i11 ← Zig.intCast false false 64 i10 (safe := false)
     pure (.ret i11)) : Zig.M f32_fmaLocals f32_fmaExit).run' (default : f32_fmaLocals)

@@ -14,6 +14,9 @@ rewrite it is.
   `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
   stuck) and a runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the
   vector's length: no plain pointer, so its formation is stuck inside the count).
+* bound in `⊑`: on neither line. A read-only copy read by whole `load`s (`forwardReadOnlyCopies`).
+  One of the address of a local that the forwarding turns from a block into a register local is
+  bound in nothing (`Copies.fwdOk`): on `trusted-Canon`.
 
 The killing check of the `cert` mutants of `mutations.py` (Q02). `lean --run` prints one
 `check ok <name>` or `check FAILED <name>` line per check and fails when any check failed.
@@ -25,10 +28,11 @@ open Air2Lean Air2Lean.Raw
 
 /-- 0 `void`, 1 `noreturn`, 2 `u8`, 3 `*u8`, 4 `usize`, 5 `bool`, 6 `@Vector(4, bool)`,
 7 `*@Vector(4, bool)`, 8 its lane pointer as exported, 9 `[4]u8`, 10 `*[4]u8`, 11 the lane
-pointer without `host_size`. -/
+pointer without `host_size`, 12 `*const u8`, 13 `**u8`, 14 `*const *u8`. -/
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .vector 4 5,
-  .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9, .ptr "one" false 5]
+  .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9, .ptr "one" false 5,
+  .ptr "one" true 2, .ptr "one" false 3, .ptr "one" true 3]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -36,7 +40,8 @@ def layouts : Array Layout := #[
   { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, ptrLayout,
   { size := some 8, align := some 8 }, { size := some 1, align := some 1 },
   { size := some 1, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true, hostSize := 4 },
-  { size := some 4, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true }]
+  { size := some 4, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true },
+  ptrLayout, { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -65,6 +70,18 @@ def lanePtr (lane : TyId) : RawFunc :=
   fn #[7, 4] 0 #[arg 0 7 0, arg 1 4 1, inst 2 "ptr_elem_ptr" lane #[.inst 0, .inst 1],
     inst 3 "ret" 1 #[.void]]
 
+/-- `const p = &x; return p.*;` for the parameter `x`. -/
+def copy : RawFunc :=
+  fn #[2] 2 #[arg 0 2 0, inst 1 "alloc" 3, inst 2 "store" 0 #[.inst 1, .inst 0],
+    inst 3 "bitcast" 12 #[.inst 1], inst 4 "load" 2 #[.inst 3], inst 5 "ret" 1 #[.inst 4]]
+
+/-- `var x = 7; const q = &x; const p = &q; return p.*.*;`: `x` is a block before the rewrite, as its
+address is stored, and a register local after it. -/
+def copyOfAddress : RawFunc :=
+  fn #[] 2 #[inst 0 "alloc" 3, inst 1 "store" 0 #[.inst 0, .int 2 7], inst 2 "alloc" 13,
+    inst 3 "store" 0 #[.inst 2, .inst 0], inst 4 "bitcast" 14 #[.inst 2], inst 5 "load" 3 #[.inst 4],
+    inst 6 "load" 2 #[.inst 5], inst 7 "ret" 1 #[.inst 6]]
+
 /-- The rewrites that fired on `raw` (`renumber` aside) and its two report lines. -/
 def lines (raw : RawFunc) : Option (List String × List String × List String) :=
   match normalizeTraced raw (track := true) with
@@ -78,6 +95,9 @@ def checks : List (String × Bool) := [
   ("lines.itemReads.ub", lines item == some (["itemReads"], [], ["itemReads"])),
   ("lines.lanePtr.plain.ub",
     lines (lanePtr 11) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
+  ("lines.copy.bound", lines copy == some (["forwardReadOnlyCopies"], [], [])),
+  ("lines.copy.class.trusted",
+    lines copyOfAddress == some (["forwardReadOnlyCopies"], ["forwardReadOnlyCopies"], [])),
   ("lines.placeholder.trusted",
     lines placeholder == some (["dropDeadAllocPlaceholders"], ["dropDeadAllocPlaceholders"], [])),
   ("lines.lanePtr.bits.trusted",

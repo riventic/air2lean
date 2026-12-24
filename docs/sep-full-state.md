@@ -1620,6 +1620,16 @@ environment fragment, `FOwned.env` reads the component from a thread's part at t
 `wp_free_last_frame` (`ZigLean/Sep/Thread/Future.lean`) lets the fragment outlive the last freed
 block. The first client is `tests/roadmap/futures/futures_env.zig` ([futures.md](futures.md)).
 
+`ZigLean/Sep/Os/EnvFiles.lean` shares the host between its open files. `hostFiles errs γ` holds the
+host, whatever it is, with ENV-01's contract, and the authority of a ghost ledger `γ`;
+`openFile γ fd l` and `closedFile γ fd l` are the ledger's tokens: the descriptor `fd` is open (or was
+closed), and `l` is what the host's event log records for it. `hostOwn_files` makes them from a
+`hostOwn H` and its open descriptors. `close` has one rule (`FTotalTriple.close_hostFiles`, local to
+the thread that holds both, `ThreadLocal.close_hostFiles`): it takes the file's token and leaves every
+other one. These are the `R`, `Open` and `Closed` of the contracts of `Io`'s file slots
+(`ZigLean/Sep/Iface/FileIface.lean`). No premise frames a request's results by handle, so the limit
+below holds for `hostFiles` too; a token can stay with its thread while `hostFiles` is in a lock.
+
 **Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's

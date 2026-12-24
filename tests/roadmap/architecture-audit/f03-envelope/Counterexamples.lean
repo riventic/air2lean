@@ -1,13 +1,13 @@
-import ZigLean.Float.Error
+import ZigLean.Float.FastOps
 
 /-!
-# F03 design audit: two kernel-checked counterexamples
+# F03 design audit: kernel-checked counterexamples and their answers
 
-`docs/architecture-audit/2026-12-08-f03-envelope.md`. Both concern the approved design of
-`docs/research/F03.md` (§Recommendation), which is not implemented on main; nothing here is a
-model fact of the translator. Untrusted by design, like every file under
-`tests/roadmap/architecture-audit/`. The full build elaborates this file (scripts/lean-deps.py);
-it must keep checking while the questions are open.
+`docs/architecture-audit/2026-12-08-f03-envelope.md`. E1 and E2 concern the design first approved
+in `docs/research/F03.md`; the sections "answered" show that the model in `ZigLean/Float/Fast.lean`
+and `ZigLean/Float/FastOps.lean` does not have the defect. E3 is a condition on the translator, which
+rejects every `*_optimized` tag today. Untrusted by design, like every file under
+`tests/roadmap/architecture-audit/`. The full build elaborates this file (scripts/lean-deps.py).
 
 * **E1 (the envelope's underflow term).** The design requires the strict IEEE result to be a
   `Permitted` result, with `|r - real e| ≤ gamma(size e) * abs e` "plus the underflow term".
@@ -22,6 +22,11 @@ it must keep checking while the questions are open.
   function can state the strict value. For the probe's `fma_shape` (`a * b + c`,
   `tests/roadmap/fast-math/probe.zig`) that value is `+0`; every ReleaseSafe/ReleaseFast record
   of `tests/roadmap/fast-math/records` has `0xbc90000000000000` (`-2^-54`) natively.
+* **E3 (a region does not end at a store or a return).** The compiler forwards a stored value to its
+  load and inlines calls, so a flagged value that comes back as a leaf still belongs to its region.
+  A sum of eight ones, stored, loaded and added to `2^53`: adding the ones to `2^53` one by one gives
+  `2^53` natively, which no pick of the stored value explains (`split_region`), although it is permitted
+  for the whole region (`whole_region`).
 -/
 
 namespace Zig.F03Audit
@@ -53,6 +58,30 @@ theorem strict_outside_envelope :
         2 * u / (1 - 2 * u) * (2 : Rat) ^ (-80 : Int) + 2 * FloatFmt.underflowError .f64) := by
   decide +kernel
 
+/-! ### E1 answered -/
+
+def underflowing : FExpr .f64 := .mul (.mul (.leaf x) (.leaf x)) (.leaf z)
+
+theorem underflowing_fits : underflowing.Fits := by decide +kernel
+
+/-- The strict result `0` is inside the envelope: its underflow term is scaled by `z`. -/
+theorem strict_permitted : underflowing.Permitted (Float.mul (Float.mul x x) z) :=
+  FExpr.permitted_eval underflowing_fits
+
+/-- So is the exact result of the reassociation. -/
+theorem reassociated_permitted : underflowing.Permitted (Float.mul x (Float.mul x z)) :=
+  (FExpr.Rearranged.mulAssoc (.leaf x) (.leaf x) (.leaf z)).permitted underflowing_fits
+    (.mul (.leaf x) (.mul (.leaf x) (.leaf z)))
+
+/-- `abs e` does not bound the partial results of every association, so it cannot decide overflow:
+for `a = b = 2^1000`, `c = 2^-1000` it is `2^1000` for `(a·c)·b`, whose product `a·b` overflows. The
+model's guard is about `abs1` and rejects the expression. -/
+theorem abs_misses_overflow :
+    let c := f64 (23 * 2 ^ 52)  -- 2^-1000
+    let e : FExpr .f64 := .mul (.mul (.leaf z) (.leaf c)) (.leaf z)
+    e.abs = (2 : Rat) ^ (1000 : Int) ∧ (Float.mul z z).isInf = true ∧ ¬ e.Fits := by
+  decide +kernel
+
 /-! ## E2 -/
 
 /-- A wrapper as the design states it: the strict operation, `@[irreducible]`. -/
@@ -66,5 +95,97 @@ def c : Float .f64 := f64 0xbff0000000000000  -- -1
 /-- The model of `fma_shape` through the irreducible wrappers is `+0`; natively it is `-2^-54`. -/
 theorem fma_shape_through_wrappers : fastAdd (fastMul a b) c = f64 0 := by
   unfold fastAdd fastMul; decide +kernel
+
+/-! ### E2 answered -/
+
+/-- `fma_shape` in the model: `a * b + c`, both operations flagged, returned. -/
+def fmaShape (a b c : Float .f64) : MemM (Float .f64) := do
+  let i3 ← (StateT.lift (Float.fastMul (.leaf a) (.leaf b)) : MemM (FExpr .f64))
+  let i4 ← (StateT.lift (Float.fastAdd i3 (.leaf c)) : MemM (FExpr .f64))
+  Float.fastObserve i4
+
+/-- `-2^-54`, the native result. -/
+def native : Float .f64 := f64 0xbc90000000000000
+
+theorem fmaShape_run (m : Mem) : (fmaShape a b c).run m =
+    (Float.fastObserve (.add (.mul (.leaf a) (.leaf b)) (.leaf c))).run m := by
+  have h1 : Float.fastMul (.leaf a) (.leaf b) = pure (.mul (.leaf a) (.leaf b)) :=
+    Float.fastFit_ok (by decide +kernel)
+  have h2 : Float.fastAdd (.mul (.leaf a) (.leaf b)) (.leaf c) =
+      pure (.add (.mul (.leaf a) (.leaf b)) (.leaf c)) := Float.fastFit_ok (by decide +kernel)
+  have lift_bind : ∀ (e : FExpr .f64) (f : FExpr .f64 → MemM (Float .f64)),
+      ((StateT.lift (pure e : Result _) : MemM (FExpr .f64)) >>= f) = f e := fun _ _ => rfl
+  unfold fmaShape
+  rw [h1, lift_bind, h2, lift_bind]
+
+/-- The strict oracle runs the model to the strict result … -/
+theorem fmaShape_strict (m : Mem) (h : m.arbitrary = #[]) :
+    (fmaShape a b c).run m = pure (f64 0, { m with arbitraryNext := m.arbitraryNext + 2 }) := by
+  have he : (FExpr.add (.mul (.leaf a) (.leaf b)) (.leaf c)).eval = f64 0 := by decide +kernel
+  rw [fmaShape_run, Float.fastObserve_strict _ m h, he]
+
+/-- … the native result is a run too, from every memory for some words … -/
+theorem fmaShape_native (m : Mem) : ∃ ws, (fmaShape a b c).run { m with arbitrary := ws } =
+    pure (native, { m with arbitrary := ws, arbitraryNext := m.arbitraryNext + 2 }) := by
+  obtain ⟨ws, h⟩ := Float.fastObserve_complete (r := native)
+    (e := .add (.mul (.leaf a) (.leaf b)) (.leaf c)) (by decide +kernel) m
+  exact ⟨ws, (fmaShape_run _).trans h⟩
+
+/-- … so the strict value is **not** a theorem about the model: the statement for every oracle is
+refuted by the native result, whatever tactic would prove it. -/
+theorem fmaShape_strict_not_provable :
+    ¬ ∀ (m : Mem) r m', (fmaShape a b c).run m = pure (r, m') → r = f64 0 := by
+  intro h
+  obtain ⟨ws, hr⟩ := fmaShape_native {}
+  exact absurd (h _ _ _ hr) (by decide +kernel)
+
+/-! ## E3 -/
+
+def one : Float .f64 := f64 0x3ff0000000000000
+def big : Float .f64 := f64 (1076 * 2 ^ 52)  -- 2^53
+
+/-- The sum of `n + 1` ones, added to `start` one by one. -/
+def ones (start : FExpr .f64) : Nat → FExpr .f64
+  | 0 => start
+  | n + 1 => .add (ones start n) (.leaf one)
+
+/-- One region: `1 + … + 1 + 2^53` (eight ones) may be computed as `((2^53 + 1) + 1) + …`, whose every
+step rounds back to `2^53`. -/
+theorem whole_region : (FExpr.add (ones (.leaf one) 7) (.leaf big)).Permitted big ∧
+    (ones (.leaf big) 8).eval = big := by
+  decide +kernel
+
+theorem ones_real : (ones (.leaf one) 7).real = 8 ∧ (ones (.leaf one) 7).err ≤ 1 := by decide +kernel
+
+/-- The region cut at a store or a return: no permitted value `r` of the ones, added to `2^53` as a
+leaf, permits `2^53`. -/
+theorem split_region (r : Float .f64) (h : (ones (.leaf one) 7).Permitted r) :
+    ¬ (FExpr.add (.leaf r) (.leaf big)).Permitted big := by
+  obtain ⟨q, hq, h1, h2⟩ := h
+  rintro ⟨q', hq', -, h4⟩
+  obtain ⟨hr, he⟩ := ones_real
+  have hbig : big.toRat? = some ((2 : Rat) ^ 53) := by decide +kernel
+  rw [hbig] at hq'
+  cases hq'
+  have hu : FloatFmt.f64.unitRoundoff * (2 : Rat) ^ 53 = 1 := by decide +kernel
+  have hu' : FloatFmt.f64.unitRoundoff ≤ 1 / 100 := by decide +kernel
+  have hη : FloatFmt.f64.underflowError * (2 : Rat) ^ 53 ≤ 1 / 100 := by decide +kernel
+  have hη' : FloatFmt.f64.underflowError ≤ 1 / 100 := by decide +kernel
+  have h0 := FloatFmt.unitRoundoff_pos .f64
+  have h0' := FloatFmt.underflowError_pos .f64
+  have h53 : Rat.abs ((2 : Rat) ^ 53) = (2 : Rat) ^ 53 ∧ ¬ (2 : Rat) ^ 53 ≤ 1 := by decide +kernel
+  have hqa : q.abs = q := Rat.abs_of_nonneg (by grind)
+  rw [FExpr.err_eq] at h4
+  simp only [FExpr.real, FExpr.abs, FExpr.abs1, FExpr.size, FExpr.leafVal, FExpr.weight, hq, hbig,
+    Option.getD_some, h53.1, h53.2, hqa, show ¬ q ≤ 1 by grind, ite_false] at h4
+  -- `q ≤ u·(q + 2^53) + (1 + u)·η·(q + 2^53)` with `7 ≤ q ≤ 9`.
+  generalize FloatFmt.f64.unitRoundoff = u at *
+  generalize FloatFmt.f64.underflowError = η at *
+  generalize (2 : Rat) ^ 53 = B at *
+  have k1 := Rat.mul_le_mul_of_nonneg_right hu' (show 0 ≤ q by grind)
+  have k2 := Rat.mul_le_mul_of_nonneg_right hη' (show 0 ≤ q by grind)
+  have k3 : 0 ≤ η * (q + B) := Rat.mul_nonneg (by grind) (by grind)
+  have k4 := Rat.mul_le_mul_of_nonneg_right hu' k3
+  grind
 
 end Zig.F03Audit

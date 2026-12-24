@@ -304,22 +304,25 @@ def without_let(text, pattern):
 # The key of the profile's transcendental functions starts with the profile's version
 # (`BuildProfile.libmKey`, premise MTH-02: the version's compiler_rt routine).
 OLD_LIBM, NEW_LIBM = (r'def libmImpl : Zig.LibmImpl := { key := "[\"' + v + r'\",' for v in ("0.16.0", "0.17.1"))
-F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
+F16_FMA_VIA_F64 = re.compile(r"\(Zig\.Float\.viaF64 (Zig\.Float\.fma(?:Rt017)?Chk)\)")
 
 
 def without_f16_fma_via_f64(text):
     """`text` with 0.17.1's x86_64 `f16` `@mulAdd` (`Dialect.f16MulAdd` `.viaF64`, PR #900: the
     `f64` op on the widened operands, rounded to `f16`) spelled as before 0.17.1, the `f16` op."""
-    while m := F16_FMA_VIA_F64.search(text):
-        operands, i = [], m.end()
-        for k in range(3):
-            end = balanced(text, i)
-            term = text[i:end]
-            assert term.startswith("(Zig.Float.conv .f64 ") and term.endswith(")"), term
-            operands.append(term[len("(Zig.Float.conv .f64 "):-1])
-            i = end + (k < 2)
-        text = text[:m.start()] + f"Zig.Float.{m.group(1)} " + " ".join(operands) + text[i:]
-    return text
+    return F16_FMA_VIA_F64.sub(r"\1", text)
+
+
+F128_MUL = re.compile(r"Zig\.Float\.mulRoutes (\w+ \w+)")
+F128_DIV = re.compile(r"Zig\.Float\.divRoutes Zig\.Float\.divRt016 (id|Zig\.Float\.trunc|Zig\.Float\.floor) (\w+ \w+)")
+
+
+def without_f128_routes(text):
+    """`text` with 0.17.1's x86_64 `f128` `*` and `/`, which LLVM lowers there in several ways
+    (`Dialect.severalRoutes`, docs/floats.md §Routes), spelled as before 0.17.1, the helper alone."""
+    name = {"id": "div", "Zig.Float.trunc": "divTrunc", "Zig.Float.floor": "divFloor"}
+    text = F128_MUL.sub(r"pure (Zig.Float.mulRt \1)", text)
+    return F128_DIV.sub(lambda m: f"pure (Zig.Float.{name[m[1]]}Rt016 {m[2]})", text)
 
 
 def selectable(example, version):
@@ -372,7 +375,8 @@ def upgrades(binary):
             # padding bits extended (`Dialect.intPadding`, docs/architecture-audit/enc-exactness.md)
             # compiler-rt f80 `@trunc` (docs/floats.md group I, `Zig.Float.truncRt017Chk`),
             # compiler-rt `@mulAdd` through 0.17.1's `fma.zig` (`Zig.Float.fmaRt017*` for `fmaRt*`),
-            # an x86_64 `f16` `@mulAdd` done in `f64` (`without_f16_fma_via_f64`)
+            # an x86_64 `f16` `@mulAdd` done in `f64` (`without_f16_fma_via_f64`), an x86_64 `f128`
+            # `*` or `/` in compiler-rt mode with several routes (`without_f128_routes`)
             # and a `bool` stored as an `i1` before 0.17.1 (`without_loose_bools`).
             # Anything else is a spelling bug.
             assert "Zig.intEncExt" not in old_body and "Zig.boolEncLoose" not in new_body, example
@@ -382,6 +386,8 @@ def upgrades(binary):
             if "--float-semantics" in extra:
                 assert old_body.count("Zig.Float.truncChk") >= new_body.count("Zig.Float.truncRt017Chk"), example
                 new_body = new_body.replace("Zig.Float.truncRt017Chk", "Zig.Float.truncChk")
+                assert "Zig.Float.mulRoutes" not in old_body and "Zig.Float.divRoutes" not in old_body, example
+                new_body = without_f128_routes(new_body)
                 assert old_body.count("Zig.Float.fmaRt") == new_body.count("Zig.Float.fmaRt017"), example
                 new_body = new_body.replace("Zig.Float.fmaRt017", "Zig.Float.fmaRt")
             assert new_body == old_body, f"{example}: 0.17.1 spelling changed the translation"

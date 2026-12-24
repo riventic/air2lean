@@ -4,7 +4,10 @@
 #              EventReuse/Gen.lean, the client is proved from the contracts for every `Io`
 #              (Spec.lean, Client.lean), two runs complete (Runs.lean), a claim beyond the contract
 #              fails (Neg.lean), and so does each mutant, in the proof and in a run (mutations.py).
-#              0.16.0: the same Lean files hold over its translation.
+#              The same for the wait with a timeout (Timed.lean, TimedClient.lean, TimedRuns.lean,
+#              TimedNeg.lean).
+#              0.16.0: the same Lean files hold over its translation, with Timed016.lean and
+#              TimedRuns016.lean for the wait with a timeout, whose code differs.
 #              0.15.2, 0.14.1: std's `Thread.WaitGroup` in the translation of group.zig, with `reset`
 #              and `isDone`, meets the contract (GroupSpec.lean), and a run completes (GroupRuns.lean).
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
@@ -36,14 +39,15 @@ build() {
   "${lean_cmd[@]}" -R "$root" -o "$root/EventReuse/$1.olean" "$root/EventReuse/$1.lean"
 }
 # proofs MODULE...: each module elaborates, with only the standard axioms in every theorem and
-# definition (an instance of a contract is a definition).
+# definition of its namespace (an instance of a contract is a definition).
 proofs() {
-  local module names
+  local module names space
   for module in "$@"; do
+    space=$(sed -n '/^namespace /{s///p;q;}' "$here/EventReuse/$module.lean")
     names=$(grep -oE '^(@\[reducible\] |noncomputable )?(theorem|def) [^ :({[]+' \
       "$here/EventReuse/$module.lean" | sed 's/.* //')
     { cat "$here/EventReuse/$module.lean"; echo
-      for name in $names; do echo "#print axioms EventReuse.$module.$name"; done
+      for name in $names; do echo "#print axioms $space.$name"; done
     } >"$root/EventReuse/$module.lean"
     build "$module" > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
     python3 - "$work/$module.txt" "$(wc -w <<< "$names")" <<'PY'
@@ -58,6 +62,18 @@ PY
   done
 }
 
+# audit MODULE...: the audit (axioms, sorry, kernel replay) of modules that import one that this
+# script makes, so they are no modules of the fixture's library. The root gives them another package
+# than the modules of $root that they import.
+audit() {
+  local module
+  for module in "$@"; do
+    python3 -B scripts/theorem_universe.py gate "$here/EventReuse/$module.lean" \
+      --root "$here/EventReuse" --lean-path "$root" \
+      --output-dir "$work/universe/$version/$module" --replay-cache "$work/replay.json"
+  done
+}
+
 for v in 0.17.1 0.16.0; do
   use "$v"
   "$translator" "$here/air/$v" -o "$root/EventReuse/Gen.lean" --namespace EventReuse \
@@ -65,22 +81,37 @@ for v in 0.17.1 0.16.0; do
     --model-registry tests/roadmap/io-open/registry-futex.json --io-model translated
   cp "$here"/EventReuse/{Protocol,Steps,Ops}.lean "$root/EventReuse/"
   for module in Gen Protocol Steps Ops; do build "$module"; done
-  proofs Spec Client Runs
+  proofs Spec Client
+  if [ "$v" = 0.17.1 ]; then
+    proofs Timed TimedClient Runs TimedRuns
+  else
+    # Timed016 names its Spec by the version, because the fixture's library is over 0.17.1.
+    echo 'import EventReuse.Spec' > "$root/EventReuse/Spec016.lean"
+    echo 'import EventReuse.Timed016' > "$root/EventReuse/Timed.lean"
+    build Spec016; proofs Timed016; build Timed
+    proofs TimedClient Runs TimedRuns016
+    audit Timed016 TimedRuns016
+  fi
 done
 use 0.17.1
 cmp "$root/EventReuse/Gen.lean" "$here/EventReuse/Gen.lean"
 
-# The claim beyond the contract fails (the file's doc).
-status=0
-"${lean_cmd[@]}" -R "$root" "$here/EventReuse/Neg.lean" > "$work/neg.txt" 2>&1 || status=$?
-python3 - "$work/neg.txt" "$status" <<'PY'
+# neg MODULE GOAL...: each claim beyond the contract fails with its own open goal (the file's doc).
+neg() {
+  local module=$1 status=0; shift
+  "${lean_cmd[@]}" -R "$root" "$here/EventReuse/$module.lean" > "$work/neg.txt" 2>&1 || status=$?
+  python3 - "$work/neg.txt" "$status" "$module" "$@" <<'PY'
 import re, sys
-text, status = open(sys.argv[1]).read(), sys.argv[2]
-errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
-assert status != "0" and len(errors) == 1 and "unsolved goals" in errors[0], text
-assert text.count("⊢") == 1 and "⊢ False" in text, text
-print("event-reuse: Neg: a first wait that sees the second round is not provable")
+text, status, module, goals = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3], sys.argv[4:]
+errors = re.findall(rf"^\S*{module}\.lean:\d+:\d+: error.*", text, re.M)
+found = [" ".join(g.split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
+assert status != "0" and len(errors) == len(goals) and all("unsolved goals" in e for e in errors), text
+assert found == goals, text
+print(f"event-reuse: {module}: no claim beyond the contract is provable ({len(goals)})")
 PY
+}
+neg Neg False
+neg TimedNeg "¬(G' 1).snd.Pst" 'Except.error "Timeout" = Except.error "Canceled"' 'FEvent.SleepLive L✝ E✝ P✝ t g'
 python3 -B "$here/mutations.py" run "$root"
 
 # The futex and event instances of Proofs/Threadsync, over this translation.
@@ -104,15 +135,10 @@ LEAN
     instances Futex; echo 'end Futex'; instances DeadlineInit; instances Event
     echo 'end EventReuse.GroupSpec'
   } > "$root/EventReuse/GroupBase.lean"
+  # GroupBase is made here, so the build of the fixture's own files above does not see its imports.
+  python3 -B scripts/lean-deps.py --build "$root/EventReuse/GroupBase.lean"
   build Group; build GroupBase
   proofs GroupSpec GroupRuns
-  # GroupBase is made here, so these two are no modules of the fixture's library: their audit
-  # (axioms, sorry, kernel replay) runs here, under a root that gives them another package than
-  # the modules of $root that they import.
-  for module in GroupSpec GroupRuns; do
-    python3 -B scripts/theorem_universe.py gate "$here/EventReuse/$module.lean" \
-      --root "$here/EventReuse" \
-      --lean-path "$root" --output-dir "$work/universe/$v/$module" --replay-cache "$work/replay.json"
-  done
+  audit GroupSpec GroupRuns
 done
 echo 'event-reuse: ok'

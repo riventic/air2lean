@@ -39,6 +39,11 @@ def extCall (r : ConcM Tgt α) : ConcM Tgt α := r
 first. -/
 def pickC (count : Mem → Nat) : CM Tgt σ Nat := StateT.lift (ConcM.sync (Tgt := Tgt) (.pick count))
 
+/-- A scheduling point (`SyncOp.yield`): another thread can run first. An operation that reads or
+writes state that other threads share needs one before it
+(`docs/architecture-audit/2026-12-24-cancel-scheduling-points.md`). -/
+def yieldC : CM Tgt σ Unit := StateT.lift (ConcM.sync (Tgt := Tgt) .yield)
+
 /-! ### Atomic ops: the oracle picks the message or the place (`ZigLean/Mem/Thread.lean`) -/
 
 def atomicLoadC {n : Nat} (ord : AtomicOrder) (align : Nat) (p : Ptr) : CM Tgt σ (BitVec n) := do
@@ -124,10 +129,10 @@ instance : Enc Io where
   decode bs := do
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
-/-- `std.Io.Group`: the model keeps a group's tasks in `Mem.groups`, keyed by the group's
-address (`Thread.groupAdd`), and writes nothing into the group. Its fields (`token`, the
-implementation's record, and `state`) are not translated: `Io.Threaded` writes them, the model
-does not. The only value is `Io.Group.init`. -/
+/-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
+group's address (`Thread.groupAdd`, `groupTake`), and writes nothing into the group. Its fields
+(`token`, the implementation's record, and `state`) are not translated: `Io.Threaded` writes them,
+the model does not. The only value is `Io.Group.init`. -/
 structure IoGroup where
   deriving DecidableEq, Repr, Inhabited
 
@@ -170,7 +175,10 @@ def lateCancelC : CM Tgt σ (Except ErrName Unit) := do
 A request that is pending at the call is delivered at once (`Syscall.start` returns
 `error.Canceled`, `Io/Threaded.zig:1347-1364`). Else the wait is `futexWaitC` (it may return
 spuriously); a request that arrived while it waited (`requestCancel` wakes the task) is delivered
-or stays pending, the oracle's choice: std signals the blocked syscall, but a wake can win. -/
+or stays pending, the oracle's choice: std signals the blocked syscall, but a wake can win. The
+first test needs no scheduling point of its own: a request that arrives between the thread's last
+stop and the test is one that arrives at the wait's stop, where the wait may return at once and
+`lateCancelC` delivers it. -/
 def futexWaitCancelableC {α : Type} {n : Nat} [Packed α n] (io : Io) (p : Ptr) (expected : α) :
     CM Tgt σ (Except ErrName Unit) := do
   if ← callMC Thread.cancelPending then
@@ -197,8 +205,10 @@ thread: std runs the task in the caller or defers it until `await`, so the gener
 thread), the caller (eager) and `groupDeferC` (deferred), which the run's environment picks
 (`Env`). When the environment's assignment fails (`SpawnPolicy.fallible`), `Group.async` runs
 the task in the caller and `Group.concurrent` returns `ConcurrencyUnavailable`. `Group.cancel`
-gives each task a cancelation request (`Thread.requestCancel`), which the task's next
-cancelation point delivers, and then joins the tasks. -/
+gives each task a cancelation request (`Thread.requestCancel`, one task after another), which the
+task's next cancelation point delivers, and then joins the tasks. From the take of the tasks to its
+end, an await or a cancel is the group's only one, and the group gets no new task
+(`Thread.groupTake`, `groupDone`, `groupAdd`). -/
 
 /-- One outcome of `Io.Group.async(g, io, function, args)`: the task `t` runs as a new thread of
 the group. -/
@@ -223,11 +233,30 @@ def groupConcurrentC (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ (Except ErrName Un
     pure (.ok ())
   | .error _ => pure (.error "ConcurrencyUnavailable")
 
+/-- Cancelation requests for `n` of the tasks `tids`, one after another: the oracle picks the next
+task (`pickC`, so each request follows a scheduling point). std walks its list of worker threads and
+changes each worker's status with its own atomic op (`cancelThreads`, `Io/Threaded.zig`), and any
+worker may run any task: a task can act on its request before another task has one, in any order. -/
+def groupRequestFrom : Nat → List ThreadId → CM Tgt σ Unit
+  | 0, _ => pure ()
+  | n + 1, tids => do
+    let c ← pickC (fun _ => tids.length)
+    callMC (Thread.requestCancel tids[c]?.toArray)
+    groupRequestFrom n (tids.eraseIdx c)
+
+/-- A cancelation request for each of the tasks `tids`, in any order (`groupRequestFrom`). -/
+def groupRequestC (tids : List ThreadId) : CM Tgt σ Unit := groupRequestFrom tids.length tids
+
 /-- The joins of `Group.await` by an `Io` task (a nested group). Before each join, a pending
 request of the awaiter is delivered or left pending (the oracle's choice: std delivers it while a
 task still runs and returns `ok` when the group has already finished); a delivered request makes
-the awaiter cancel the rest of the group, wait for it and return `error.Canceled` (`groupAwait`,
-`Io/Threaded.zig:2291-2338`). After the last join the same choice is made. -/
+the awaiter cancel the rest of the group (`groupRequestC`), wait for it and return `error.Canceled`
+(`groupAwait`, `Io/Threaded.zig`). After the last join the same choice is made.
+
+Each test of the request runs right after a scheduling point: `groupAwaitC`'s, then the join
+before it. std blocks and takes a request that arrives at any time until the group has finished; no
+other thread sees that it blocks, so that run is the one where the awaiter stays at the point
+until the request is there. -/
 def groupAwaitTaskC : List ThreadId → CM Tgt σ (Except ErrName Unit)
   | [] => lateCancelC
   | tid :: rest => do
@@ -237,7 +266,7 @@ def groupAwaitTaskC : List ThreadId → CM Tgt σ (Except ErrName Unit)
       else pure false
     if deliver then
       callMC Thread.takeCancel
-      callMC (Thread.requestCancel (tid :: rest).toArray)
+      groupRequestC (tid :: rest)
       for u in tid :: rest do joinC u
       callMC (Thread.dropCancels (tid :: rest).toArray)
       pure (.error "Canceled")
@@ -246,23 +275,35 @@ def groupAwaitTaskC : List ThreadId → CM Tgt σ (Except ErrName Unit)
       groupAwaitTaskC rest
 
 /-- `Io.Group.await`: joins each task of the group, in the order of their spawn. `main` is not
-an `Io` task and is never canceled; an awaiting task can be (`groupAwaitTaskC`). -/
+an `Io` task and is never canceled; an awaiting task can be (`groupAwaitTaskC`). The take reads
+the group's shared status (an atomic op in std), so a scheduling point comes first. A task needs a
+second one: a deferred task that the take releases can run before the request is tested. Every end
+of the await, also a canceled one, comes after the last join and ends the awaiter
+(`Thread.groupDone`). -/
 def groupAwaitC (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) := do
+  yieldC
   let tids ← callMC (Thread.groupTake g)
-  if ← callMC Thread.isTask then
-    groupAwaitTaskC tids.toList
-  else
-    for tid in tids do joinC tid
-    pure (.ok ())
+  let r ← if ← callMC Thread.isTask then do
+      yieldC
+      groupAwaitTaskC tids.toList
+    else do
+      for tid in tids do joinC tid
+      pure (.ok ())
+  callMC (Thread.groupDone g)
+  pure r
 
-/-- `Io.Group.cancel`: a cancelation request for each task of the group, then a join of each
-(the canceler's wait is uncancelable). A task that ended before its request never observes it;
-the requests end with the joined tasks. -/
+/-- `Io.Group.cancel`: a cancelation request for each task of the group (`groupRequestC`), then a
+join of each (the canceler's wait is uncancelable). The take and each request follow a
+scheduling point: a task can pass its cancelation points before its request arrives. A task
+that ended before its request never observes it; the requests end with the joined tasks, and then
+the awaiter does (`Thread.groupDone`). -/
 def groupCancelC (g : Ptr) (_ : Io) : CM Tgt σ Unit := do
+  yieldC
   let tids ← callMC (Thread.groupTake g)
-  callMC (Thread.requestCancel tids)
+  groupRequestC tids.toList
   for tid in tids do joinC tid
   callMC (Thread.dropCancels tids)
+  callMC (Thread.groupDone g)
 
 /-! ### `std.Thread` (0.14.1, 0.15.2; `docs/std-models.md` §Thread model) -/
 

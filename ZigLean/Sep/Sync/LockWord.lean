@@ -581,8 +581,8 @@ theorem WInv.same {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (c : Thread
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩
 
-/-- The same memory, but the groups' tasks and who is on the SC order. -/
-theorem WInv.groups {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (gs : Array (Ptr × ThreadId))
+/-- The same memory, but the groups and who is on the SC order. -/
+theorem WInv.groups {P : ThreadId → LPh} {m : Mem} (hi : L.WInv P m) (gs : Array (Ptr × GroupEntry))
     {so : Array ThreadId} : L.WInv P { m with scOff := so, groups := gs } :=
   ⟨hi.csize, hi.live, hi.blk, hi.word, hi.one, ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, hi.wfp,
     hi.rel, hi.fq, hi.wit, hi.owner⟩

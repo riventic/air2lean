@@ -110,7 +110,7 @@ theorem transfer_run_ok {owner : ThreadId}
 /-- The run of a valid detach. -/
 theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     ((Thread.detach tid).run m).run =
       some (.ok ((), { m with threads := m.threads.set! tid { rec with joined := true, released := true } })) := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
@@ -121,7 +121,7 @@ theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
 /-- The run of a valid transfer. -/
 theorem transfer_run {owner : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false) (hne : owner ≠ tid)
-    (hlt : owner < m.threads.size) (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hlt : owner < m.threads.size) (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     ((Thread.transferHandle tid owner).run m).run =
       some (.ok ((), { m with threads := m.threads.set! tid { rec with spawner := owner } })) := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
@@ -397,24 +397,12 @@ theorem not_bytesAt_granted {own : ThreadId → Zig.Res} {rO : Zig.Res} {t c : T
 
 variable {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {n : Nat}
 
-/-- A `MemM` call with a known successful run that keeps the number of threads. -/
-theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
-    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
-    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
-    P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n := by
-  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
-  · rw [hx] at he; cases he
-  · rw [hx] at hr
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    exact ⟨hsz, h⟩
-
 /-- `detachC` of a handle that the current thread owns and has not consumed: no stop, no error;
 the record is consumed. A stop of `fsym`'s `WP` walk: the record from the context's facts. -/
 @[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     P.WP t ((detachC tid : CM Tgt σ Unit).run s) Q G m n :=
   WP.callMC_ok (detach_run hr hs hj hg) (by simp [Array.set!_eq_setIfInBounds]) h
 
@@ -425,7 +413,7 @@ theorem WP.transferHandleC {owner : ThreadId} {rec : ThreadRec} {s : σ}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (hne : owner ≠ tid) (hlt : owner < m.threads.size)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with spawner := owner } } n)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     P.WP t ((transferHandleC tid owner : CM Tgt σ Unit).run s) Q G m n :=
   WP.callMC_ok (transfer_run hr hs hj hne hlt hg) (by simp [Array.set!_eq_setIfInBounds]) h
 

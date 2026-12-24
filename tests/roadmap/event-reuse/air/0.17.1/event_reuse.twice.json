@@ -48,7 +48,7 @@
  "src": {
   "file": "event_reuse.zig",
   "module": "event_reuse",
-  "decl_line": 30
+  "decl_line": 40
  },
  "params": [
   0

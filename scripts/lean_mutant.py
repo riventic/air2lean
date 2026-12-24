@@ -74,6 +74,32 @@ def build_gen(name, target, gen, text, work):
         raise SystemExit(f"{name}: the mutated translation does not build (an invalid mutant)")
 
 
+def negated_run(source, name, target, prefix=""):
+    """Write to TARGET a copy of the module SOURCE of kernel-computed runs whose one theorem is the
+    negation of the run NAME, and return its path: over a mutant that changes the run it elaborates.
+    (A check that the run fails would say less, and a failed kernel evaluation takes several times the
+    memory.) PREFIX is what the statement starts with that stays outside the negation (a `letI`)."""
+    blocks = Path(source).read_text(encoding="utf-8").split("\n\n")
+    theorem = re.compile(r"^theorem (\w+)", re.M)
+    text = "\n\n".join(b for b in blocks if set(theorem.findall(b)) <= {name})
+    head = re.search(rf"^theorem {re.escape(name)}\s*:\s*{re.escape(prefix)}\s*", text, re.M)
+    if not head:
+        raise SystemExit(f"{name}: no such run in {source}")
+    start, end = head.end(), text.index(" := by\n", head.end())
+    copy = Path(target) / Path(source).name
+    copy.write_text(f"{text[:start]}¬ ({text[start:end]}){text[end:]}", encoding="utf-8")
+    return copy
+
+
+def other_outcome(name, source, broken, target, prefix=""):
+    """Fail unless the run BROKEN of SOURCE has another outcome over the mutant NAME built in TARGET."""
+    rc, out = run([negated_run(source, broken, target, prefix)], target)
+    if rc != 0:
+        sys.stderr.write(out[-4000:])
+        raise SystemExit(f"{name}: SURVIVED: no proof that {broken} has another outcome")
+    print(f"{name}: {broken} has another outcome")
+
+
 def error_decls(output, source):
     """(declarations of SOURCE that contain an error, errors reported in another file)."""
     source = Path(source)

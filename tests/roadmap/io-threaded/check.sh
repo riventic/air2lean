@@ -26,7 +26,7 @@ for version in 0.16.0 0.17.1; do
       --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
     "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/Slots.olean" "$root/IoThreaded/Slots.lean" \
       > "$work/Slots.txt" 2>&1 || { cat "$work/Slots.txt" >&2; exit 1; }
-    for module in "${target##*:}" Cancel; do
+    for module in "${target##*:}" Cancel Sched; do
       # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
       python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
         --root "$here/IoThreaded" --lean-path "$root" \

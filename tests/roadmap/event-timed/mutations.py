@@ -2,10 +2,10 @@
 """C14 mutants of std's `Thread.ResetEvent.timedWait` and `std.time.Timer` (check.sh).
 
 `run ROOT` changes the retained 0.15.2 translation (`EventTimed/Gen.lean`) per mutant and elaborates
-two modules over it. Both must fail, with an error in the named declaration (scripts/lean_mutant.py):
-`Base.lean`, where the mutated function does not meet its part of the contract, and one kernel-computed
-run of `Runs.lean`, which then ends in another result. ROOT holds the sources and the built modules of
-the 0.15.2 translation (`ROOT/EventTimed`).
+two modules over it (scripts/lean_mutant.py). `Base.lean` must fail with an error in the named
+declaration: the mutated function does not meet its part of the contract. And the named run of
+`Runs.lean` has another outcome: the kernel proves the negation of its theorem. ROOT holds the sources
+and the built modules of the 0.15.2 translation (`ROOT/EventTimed`).
 `--self-test` checks every anchor.
 """
 from pathlib import Path
@@ -14,14 +14,15 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_mutant import build_gen, edit, reject, run, shadow  # noqa: E402
+from lean_mutant import build_gen, edit, other_outcome, reject, run, shadow  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
 RECHECK = "        let i51 ← pure (i50 != (1 : BitVec 32))\n"
 NOTHING_LEFT = ("        | .br6 => (do\n"
                 '          pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))\n')
 SINCE = "time_Instant_since i1 i3"
-# name -> (edits, the declaration of Base.lean that must fail, the run that must fail)
+# name -> (edits, the declaration of Base.lean that must fail, the run that must
+# have another outcome)
 MUTANTS = {
     # `waitUntilSet` returns `error.Timeout` although its last read found the event set.
     "event-timeout-without-recheck": (
@@ -42,7 +43,7 @@ GEN = Path("EventTimed/Gen.lean")
 def mutants():
     text = (HERE / GEN).read_text(encoding="utf-8")
     for name, (edits, proof, broken) in MUTANTS.items():
-        yield name, edit(text, edits, name), (("Base", proof), ("Runs", broken))
+        yield name, edit(text, edits, name), proof, broken
 
 
 def main(argv):
@@ -50,13 +51,13 @@ def main(argv):
         print(f"event-timed mutant self-test: {len(list(mutants()))}")
     elif len(argv) == 3 and argv[1] == "run":
         lib = Path(argv[2])
-        for name, text, checks in mutants():
+        for name, text, proof, broken in mutants():
             target = lib.parent / name
             shadow(lib, GEN, target)
             build_gen(name, target, GEN, text, target)
-            for module, declaration in checks:
-                source = lib / "EventTimed" / f"{module}.lean"
-                reject(name, *run([source], target), source, [declaration])
+            source = lib / "EventTimed/Base.lean"
+            reject(name, *run([source], target), source, [proof])
+            other_outcome(name, HERE / "EventTimed/Runs.lean", broken, target)
             killed(SELF, name, CHECK)
     else:
         raise SystemExit("usage: mutations.py --self-test | run ROOT")
