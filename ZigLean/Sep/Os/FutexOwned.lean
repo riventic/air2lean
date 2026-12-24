@@ -1,5 +1,6 @@
 import ZigLean.Sep.Atomic.Atomic
 import ZigLean.Sep.Os.OsFutex
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # The kernel's compare of a futex word that the thread owns
@@ -7,9 +8,11 @@ import ZigLean.Sep.Os.OsFutex
 A thread may wait on a word whose plain bytes are its own (`up (bytesAt …)`): no other thread
 stores to it, so the wait ends by a wake, an interrupt or a mismatch. The kernel's compare
 (`Os.futexWord`) is an atomic load. At owned bytes it does not throw, reads the bytes' value and
-gives the bytes back as they were: `FTTriple.atomicLoad_up` for an atomic load of any width,
-`FTTriple.futexWord` for the compare. The load puts an atomic location over the bytes, which plain
-owned bytes do not mention (`up`: any atomic layout; `Holds.untag_of`).
+gives the bytes back: `FTTriple.atomicLoad_own` for an atomic load of any width,
+`FTTriple.futexWord_own` for the compare. The load puts an atomic location over the bytes, so the
+resource comes back without its tag constraints (`Res.untag`, `Holds.untag_of`); one that has none
+(`r.untag = r`) comes back exactly. `FOwned.futexWord` is the compare at a part of a protocol whose
+parts own the memory.
 -/
 
 namespace Zig
@@ -42,18 +45,36 @@ theorem Holds.untag_of {m m' : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockI
     rw [if_neg hc] at this
     exact TagSat.mono this (hu.heap.whole.2 (x, y) fc hl)
 
+/-- The bytes of `up` say nothing of tags. -/
+theorem up_untag {P : Assn} {r : Res} (h : up P r) : up P r.untag := by
+  obtain ⟨h1, h2, h3⟩ := h
+  refine ⟨?_, h2, h3⟩
+  rwa [show r.untag.heap.erase = r.heap.erase by
+    funext l; simp only [FHeap.erase, Res.untag]; cases r.heap l <;> rfl]
+
+/-- A summand of a resource without tag constraints has none. -/
+theorem Res.untag_left {a b : Res} (h : (rsum a b).untag = rsum a b) : a.untag = a := by
+  refine congrArg (fun x : FHeap => (⟨x, a.know, a.gh⟩ : Res)) (funext fun l => ?_)
+  have := congrFun (congrArg Res.heap h) l
+  simp only [Res.untag, FHeap.union_apply] at this
+  show (a.heap l).map _ = a.heap l
+  cases e : a.heap l with
+  | none => rfl
+  | some fc => rw [e] at this; simpa using this
+
 section Load
 
 variable {n : Nat} {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {v : BitVec n}
+  {r₀ : Res}
 
 /-- **An atomic load at plain owned bytes** (choice 0), of any width and order: it does not throw,
 reads the bytes' value and leaves the bytes. -/
-theorem FTTriple.atomicLoad_up (ord : AtomicOrder) {al : Nat} (hn : intSize n = bs.size)
+theorem FTTriple.atomicLoad_own (ord : AtomicOrder) {al : Nat} (hn : intSize n = bs.size)
     (h0 : 0 < bs.size) (hal : (A + p.off.toNat) % al = 0) (hK : K ≠ .constGlobal)
-    (hv : intOfBytes n bs = pure v) :
-    FTTriple (up (bytesAt p A S K bs)) (Zig.atomicLoadAt (n := n) 0 ord al p)
-      (fun w => ⟪w = v⟫ ⋆ up (bytesAt p A S K bs)) := by
-  intro m r rF hh hp hcs ho
+    (hv : intOfBytes n bs = pure v) (hp : up (bytesAt p A S K bs) r₀) :
+    FTTriple (· = r₀) (Zig.atomicLoadAt (n := n) 0 ord al p)
+      (fun w => ⟪w = v⟫ ⋆ (· = r₀.untag)) := by
+  rintro m r rF hh rfl hcs ho
   obtain ⟨hc, hwf, hld⟩ := hcs
   have hu := hh.untag
   have hab := abytesAt_untag hp
@@ -128,27 +149,39 @@ theorem FTTriple.atomicLoad_up (ord : AtomicOrder) {al : Nat} (hn : intSize n = 
       (word_inBlock hu hab rfl hpb (m.recordAt b p.off.toNat bs.size .atomicRead) rfl h0)
       (by rw [hn] at hl; exact hl)
     have hst := hs0.trans (hs1.trans (FStepIn.loadM ((hs0.trans hs1).cur hc) _ _ hnot))
-    refine ⟨r.untag, hh', sep_lift.mpr ⟨hwv, ⟨hp.1, hp.2.1, hp.2.2⟩⟩,
+    exact ⟨r.untag, hh', sep_lift.mpr ⟨hwv, rfl⟩,
       ⟨hst.cur hc, by rw [hshapes]; exact hwf₁, LDMono.of_blocks hblocks hld⟩,
       owns_step hh ho hst (Mem.NoRevive.of_blocks hblocks).revivesOwned hh', hst.reads⟩
 
 end Load
 
+section Word
+
+variable {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {v : BitVec 32}
+  (hs : bs.size = 4) (hal : (A + p.off.toNat) % 4 = 0) (hK : K ≠ .constGlobal)
+
+include hs hal
+
+/-- The access of a word at owned bytes. -/
+theorem Holds.access_word {m : Mem} {r rF : Res} (hh : Holds m r rF)
+    (hp : up (bytesAt p A S K bs) r) : ∃ b blk, m.access p 4 4 = pure (b, blk, p.off.toNat) ∧
+      blk.kind.norm = K.norm ∧ curBytes m b p.off.toNat 4 = bs := by
+  obtain ⟨b, blk, h, hb, hk, hx⟩ := hh.bytesAt_access hp (k := 0) (n := 4) (al := 4) (by decide)
+    (by omega) (by simpa using hal)
+  refine ⟨b, blk, by simpa [Ptr.add] using h, hk, ?_⟩
+  simp only [curBytes, hb, Option.map_some, Option.getD_some]
+  simpa [← hs] using hx
+
+include hK
+
 /-- **The kernel's compare at plain owned bytes** that hold a `u32`: it does not throw, reads the
 value and leaves the bytes. -/
-theorem FTTriple.futexWord {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte}
-    {v : BitVec 32} (hs : bs.size = 4) (hal : (A + p.off.toNat) % 4 = 0) (hK : K ≠ .constGlobal)
-    (hv : intOfBytes 32 bs = pure v) :
-    FTTriple (up (bytesAt p A S K bs)) (Os.futexWord p)
-      (fun w => ⟪w = v⟫ ⋆ up (bytesAt p A S K bs)) := by
-  have hl := FTTriple.atomicLoad_up (S := S) .relaxed (hs.symm ▸ rfl) (by omega) hal hK hv
-  intro m r rF hh hp hcs ho
-  have hacc : ∀ {M : Mem} {r' : Res}, Holds M r' rF → up (bytesAt p A S K bs) r' →
-      ∃ b blk, M.access p 4 4 = pure (b, blk, p.off.toNat) := fun hh' hp' => by
-    obtain ⟨b, blk, h, -⟩ := hh'.bytesAt_access hp' (k := 0) (n := 4) (al := 4) (by decide)
-      (by omega) (by simpa using hal)
-    exact ⟨b, blk, by simpa [Ptr.add] using h⟩
-  have hx := hl m r rF hh hp hcs ho
+theorem FTTriple.futexWord_own {r₀ : Res} (hv : intOfBytes 32 bs = pure v)
+    (hp : up (bytesAt p A S K bs) r₀) :
+    FTTriple (· = r₀) (Os.futexWord p) (fun w => ⟪w = v⟫ ⋆ (· = r₀.untag)) := by
+  have hl := FTTriple.atomicLoad_own (S := S) .relaxed (hs.symm ▸ rfl) (by omega) hal hK hv hp
+  intro m r rF hh hr hcs ho
+  have hx := hl m r rF hh hr hcs ho
   match hrun : ((Os.futexWord p).run m).run with
   | none => trivial
   | some (.error e) =>
@@ -157,23 +190,51 @@ theorem FTTriple.futexWord {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byt
     · rw [h] at hx; exact hx
     · rw [hr] at hx
       obtain ⟨r', hh', hq, -⟩ := hx
-      obtain ⟨b, blk, ha⟩ := hacc hh' (sep_lift.mp hq).2
+      obtain rfl := (sep_lift.mp hq).2
+      obtain ⟨b, blk, ha, -⟩ := hh'.access_word hs hal (up_untag hp)
       simp [zig_unfold, ExceptT.run, ha] at h
   | some (.ok (w, m')) =>
     obtain ⟨M, b, blk, o, hr, ha, rfl⟩ := Os.futexWord_ok hrun
     rw [hr] at hx
     obtain ⟨r', hh', hq, hcM, hoM, hst⟩ := hx
-    obtain ⟨hwv, hq⟩ := sep_lift.mp hq
-    obtain ⟨b', blk', h'⟩ := hacc hh' hq
+    obtain rfl := (sep_lift.mp hq).2
+    obtain ⟨b', blk', h', -⟩ := hh'.access_word hs hal (up_untag hp)
     obtain ⟨rfl, rfl, rfl⟩ := access_inj (h'.symm.trans ha)
     have hpb := (access_eq ha).1
-    have hoff : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 4 → rF.owned (b', x) = none :=
-      fun x h1 h2 => frame_off hh'.untag (abytesAt_untag hq) hs hpb x h1 h2
-    have hhK : Holds (M.kernelCompare b' p.off.toNat) r' rF :=
-      Holds.congrMem (m := M) rfl rfl hh' (MemAuth.Keep.of_aux rfl ⟨rfl, rfl, rfl, rfl⟩ rfl)
-    have hsk : FStepIn rF.owned M (M.kernelCompare b' p.off.toNat) :=
-      FStepIn.kernelCompare hoff
-    exact ⟨r', hhK, sep_lift.mpr ⟨hwv, hq⟩, ⟨hcM.1, hcM.2.1, LDMono.of_blocks rfl hcM.2.2⟩,
+    have hoff : ∀ x, p.off.toNat ≤ x → x < p.off.toNat + 4 → rF.owned (_, x) = none :=
+      fun x h1 h2 => frame_off hh'.untag (abytesAt_untag (up_untag hp)) hs hpb x h1 h2
+    have hhK := Holds.congrMem (m := M) (m' := M.kernelCompare _ p.off.toNat) rfl rfl hh'
+      (MemAuth.Keep.of_aux rfl ⟨rfl, rfl, rfl, rfl⟩ rfl)
+    have hsk := FStepIn.kernelCompare (m := M) hoff
+    exact ⟨_, hhK, hq, ⟨hcM.1, hcM.2.1, LDMono.of_blocks rfl hcM.2.2⟩,
       owns_step hh' hoM hsk (Mem.NoRevive.of_blocks rfl).revivesOwned hhK, hst.trans hsk.reads⟩
+
+/-- **The kernel's compare at a word of the thread's part** `c`, next to anything in it, in a
+protocol whose parts own the memory (`FOwned`): it ends in no error but the model's stack limit
+(premise STK-01), and the parts stay. The word has no tag constraint (`c.untag = c`). -/
+theorem FOwned.futexWord {own : ThreadId → Res} {rO c x : Res} {R : FAssn} {m : Mem} {t : ThreadId}
+    (hv : intOfBytes 32 bs = pure v) (ho : FOwned own rO m) (hc : m.current = t)
+    (ht : t < m.threads.size) (hown : own t = rsum c x) (hd : FHeap.Disjoint c.heap x.heap)
+    (hp : (up (bytesAt p A S K bs) ⋆ R) c) (hu : c.untag = c) :
+    match ((Os.futexWord p).run m).run with
+    | none => True
+    | some (.error e) => e = .stackOverflow
+    | some (.ok (_, m')) => FOwned own rO m' ∧ ∃ hF, FStepIn hF m m' := by
+  obtain ⟨r₁, r₂, hd₁, rfl, hp₁, -⟩ := hp
+  have hu₁ := Res.untag_left hu
+  have hf := ((FTTriple.futexWord_own hs hal hK hv hp₁).frame (R := (· = rsum r₂ x)))
+  have hd₂ := FHeap.disjoint_union_left.mp hd
+  have h := ho.run hf hc ht (show _ from ⟨r₁, rsum r₂ x,
+    FHeap.disjoint_union_right.mpr ⟨hd₁, hd₂.1⟩, by rw [hown]; exact rsum_assoc, rfl, rfl⟩)
+  split at h
+  · trivial
+  · exact h
+  · obtain ⟨r', hF, ho', ⟨_, _, -, rfl, hq, rfl⟩, hs⟩ := h
+    obtain rfl := (sep_lift.mp hq).2
+    rw [hu₁] at ho'
+    refine ⟨?_, hF, hs⟩
+    rwa [show rsum r₁ (rsum r₂ x) = own t by rw [hown]; exact rsum_assoc.symm, upd_same] at ho'
+
+end Word
 
 end Zig
