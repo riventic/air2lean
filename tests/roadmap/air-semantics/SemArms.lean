@@ -2431,10 +2431,11 @@ def nameChecks : List Check := [
   good "err.cast.narrow" (un tSetABC tSet (.bitcast false)) [.errName "B"] (.errName "B"),
   bad "err.cast.outside" (un tSetABC tSet (.bitcast false)) [.errName "C"] .illegal,
   bad "err.cast.any.outside" (un tAny tSet (.bitcast false)) [.errName "Other"] .illegal,
-  -- An error union under a second id; one with other errors has no cast.
+  -- An error union under a second id or into one with more errors; dropping an error has no cast.
   good "err.cast.union" (un tEU tEU2 (.bitcast false)) [.errOk (u8 7)] (.errOk (u8 7)),
   good "err.cast.union.err" (un tEU tEU2 (.bitcast false)) [.errErr "A"] (.errErr "A"),
-  stuckOn "err.cast.union.other" (un tEU tEUABC (.bitcast false)) [.errErr "A"],
+  good "err.cast.union.widen" (un tEU tEUABC (.bitcast false)) [.errErr "A"] (.errErr "A"),
+  stuckOn "err.cast.union.other" (un tEUABC tEU (.bitcast false)) [.errErr "A"],
   -- `@intFromError` and `@errorFromInt` on the numbering, which starts at 1.
   good "err.code.number" (numbered (un tSet tU16 (.bitcast false))) [.errName "B"] (.int false 16 2),
   bad "err.code.unnumbered" (numbered (un tAny tU16 (.bitcast false))) [.errName "Other"] .unspecified,

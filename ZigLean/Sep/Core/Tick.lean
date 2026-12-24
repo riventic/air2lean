@@ -76,7 +76,7 @@ theorem Holds.tick_unmetered {m : Mem} {r rF : Res} (hh : Holds m r rF)
   have hV : (r.gh.add rF.gh).ac.Valid := hg.1.1.2.2.2
   have hu' : 0 < (r.gh.add rF.gh).ac.frag .unmetered := by simp only [Ghost.add_ac, ACell.add_frag]; omega
   have hna := hM.tick.plain hu'
-  have ho := hM.onlyCred
+  have ho := hM.onlyAuth
   generalize hcg : (r.gh.add rF.gh).ac = c at hM hV hu' hna ho
   have e : ((r.gh.add Ghost.spent1).add rF.gh).ac = (ACell.fragAt .spent 1).add c := by
     rw [← hcg]; ext <;> simp <;> omega
@@ -85,13 +85,7 @@ theorem Holds.tick_unmetered {m : Mem} {r rF : Res} (hh : Holds m r rF)
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
-  · rw [e]; intro k
-    by_cases hk : k = .spent
-    · subst hk
-      obtain ⟨h1, h2, -, h4, h5⟩ := hV .spent
-      exact ⟨by simpa using h1, by simpa using h2, fun n hn => by simp [ho .spent n (by decide)] at hn,
-        by simpa using h4, by simpa using h5⟩
-    · exact (hV k).congr (by simp [hk]) (by simp) (by simp)
+  · rw [e]; exact hV.addFrag .spent 1 fun L hL => by simp [ho .spent L rfl] at hL
   · rw [e]
     obtain ⟨hs, ⟨-, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
@@ -107,7 +101,7 @@ theorem Holds.tick_credit {m : Mem} {r₀ rF : Res} (hh : Holds m ⟨r₀.heap, 
   obtain ⟨hd, hm, hk, hkF, hg⟩ := hh
   have hM := hg.2.2.2
   have hV := hg.1.1.2.2.2
-  have ho := hM.onlyCred
+  have ho := hM.onlyAuth
   generalize hcg : (r₀.gh.add rF.gh).ac = c
   have e0 : ((⟨r₀.heap, r₀.know, r₀.gh.add (Ghost.cred 1)⟩ : Res).gh.add rF.gh).ac =
       (ACell.fragAt .cred 1).add c := by
@@ -122,20 +116,9 @@ theorem Holds.tick_credit {m : Mem} {r₀ rF : Res} (hh : Holds m ⟨r₀.heap, 
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
-  · rw [e]; intro k
-    by_cases hks : k = .spent
-    · subst hks
-      obtain ⟨h1, h2, -, h4, h5⟩ := hV .spent
-      exact ⟨by simpa using h1, by simpa using h2,
-        fun n hn => by simp [show c.auth .spent n = 0 by simpa using ho .spent n (by decide)] at hn,
-        by simpa using h4, by simpa using h5⟩
-    · by_cases hkc : k = .cred
-      · subst hkc
-        obtain ⟨h1, h2, h3, h4, h5⟩ := hV .cred
-        exact ⟨by simpa using h1, by simpa using h2,
-          fun n hn => by have := h3 n (by simpa using hn); simp at this ⊢; omega,
-          by simpa using h4, by simpa using h5⟩
-      · exact (hV k).congr (by simp [hks, hkc]) (by simp) (by simp)
+  · rw [e]
+    exact hV.of_add_right.addFrag .spent 1 fun L hL => by
+      have := ho .spent L rfl; simp at this; omega
   · rw [e]
     obtain ⟨hs, ⟨t1, t2, t3⟩, hn, -, hcur, hdev⟩ := hM
     refine ⟨(hs.congr (fun k v => by simp)).ticked, ⟨fun L hL => ?_, ?_, fun hp L => ?_⟩,
@@ -153,31 +136,24 @@ attribute [fsym_atom] plain
 @[simp] theorem Ghost.spent1_ac : Ghost.spent1.ac = ACell.fragAt .spent 1 := rfl
 
 /-- Receipts split and join. -/
-theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := by
-  funext r; apply propext; constructor
-  · rintro ⟨h, k, g⟩
-    exact ⟨⟨FHeap.empty, Know.none, Ghost.ofAC (ACell.fragAt .spent a)⟩,
-      ⟨FHeap.empty, Know.none, Ghost.ofAC (ACell.fragAt .spent b)⟩, FHeap.disjoint_empty _,
-      by rw [res_eta r, h, k, g, Ghost.ofAC_add, ACell.fragAt_add]; simp [Know.union_none],
-      ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩
-  · rintro ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, ⟨h2, k2, g2⟩⟩
-    exact ⟨by simp [h1, h2], by simp [k1, k2, Know.union_none],
-      by simp [g1, g2, Ghost.ofAC_add, ACell.fragAt_add]⟩
+theorem spent_add (a b : Nat) : spent (a + b) = (spent a ⋆ spent b) := fragOwn_add .spent a b
 
-theorem spent_zero : spent 0 = emp := by funext r; simp [spent, emp]
+theorem spent_zero : spent 0 = emp := fragOwn_zero .spent
 
 /-! **Credits and receipts are counted** (sum laws, `docs/proof-automation.md` §Sum laws): `fsym`
 splits the credits of a step or a call off the credits held, and joins the receipts. -/
 attribute [fsym_plan] credits_add spent_add
 
+/-- **Counted fragments can be dropped**, for every key. -/
+theorem EUpd.fragOwn_drop {k : AKey} {n : Nat} {R : FAssn} : EUpd (fragOwn k n ⋆ R) R :=
+  EUpd.trans (EUpd.of_imp fun _ h => sep_comm h) (EUpd.drop fun _ h => fragOwn_ghost h)
+
 /-- **Receipts and credits that are not used are dropped.** -/
 @[fsym_drop] theorem EUpd.spent_drop {n : Nat} {R : FAssn} : EUpd (spent n ⋆ R) R :=
-  EUpd.trans (EUpd.of_imp fun _ h => sep_comm h)
-    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩)
+  EUpd.fragOwn_drop (k := .spent)
 
 @[fsym_drop] theorem EUpd.credits_drop {n : Nat} {R : FAssn} : EUpd (credits n ⋆ R) R :=
-  EUpd.trans (EUpd.of_imp fun _ h => sep_comm h)
-    (EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩)
+  EUpd.fragOwn_drop (k := .cred)
 
 /-- **The plain mode splits off a resource that holds its fragments** (`Res.Plain`,
 `Holds.splitPlain`): a precondition whose resources hold the plain mode (an exact thread part, a

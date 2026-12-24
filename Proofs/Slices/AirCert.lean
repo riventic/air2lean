@@ -1,5 +1,5 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.SemView
+import Air2Lean.SemCallers
 import Air2Lean.SemNames
 import Proofs.Slices.Gen
 
@@ -9,7 +9,7 @@ namespace Slices.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.prevItem`, `slices.second`, `slices.sumSlice`, `slices.sumZ`
+/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.prevItem`, `slices.second`, `slices.sumSlice`, `slices.sumZ`, `slices.total`
 
 Outside the certificate fragment:
 
@@ -26,7 +26,6 @@ Outside the certificate fragment:
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
 * `slices.subZ`: inst 20: a slicing (the translator checks its bounds, which no AIR operation does)
 * `slices.sumMid`: inst 19: a slicing (the translator checks its bounds, which no AIR operation does)
-* `slices.total`: calls `slices.sumSlice`, whose slice parameter is certified at the call boundary only
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -36918,6 +36917,17 @@ theorem entry_sumZ : program.entryTicked "slices.sumZ" = false :=
 theorem frame_sumZ : program.framed "slices.sumZ" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
 
+/-- The decoded canonical AIR of `slices.total` in the original program. -/
+def air_total : _root_.Air2Lean.Func := source_21
+
+theorem lookup_total : program.lookup "slices.total" = some air_total := rfl
+theorem policy_total : program.ticked "slices.total" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
+theorem entry_total : program.entryTicked "slices.total" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
+theorem frame_total : program.framed "slices.total" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 21 (by decide))
+
 /-- The enum `slices.Color`: its tag, and the value with a tag. -/
 abbrev enum_slices'Color : Type := Slices.Color
 def enum_slices'Color.bits (v : enum_slices'Color) : BitVec 2 := Slices.Color.toBits v
@@ -36943,6 +36953,7 @@ attribute [local air_sem] errorName
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
+theorem callee_2 : panicOf? "slices.sumSlice" = none := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -37376,6 +37387,29 @@ theorem sumZ_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
       ((runOn program table "slices.sumZ" [(Value.ptr p0)]).run m) :=
   rel_of_eq (sumZ_run p0 m).symm
 
+def typed_sumSlice (args : List Value) : Bool := argsOk air_sumSlice air_sumSlice.params.toList args
+theorem typed_sumSlice_ok (p0 : Zig.Slice) : typed_sumSlice [Value.slice p0] = true := rfl
+
+/-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
+def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
+  | "slices.sumSlice", args =>
+    (∀ s, args[0]? = some (Value.slice s) → ∃ a, readAt m₀ (Zig.readSlice (BitVec 32) 4 s) = pure a)
+  | _, _ => True
+
+/-- The generated definitions as the answers to a view's calls, from the memory `m₀` of the
+outermost call: each gets the items that `Zig.readSlice` reads there (`readAt`). -/
+def viewGen (m₀ : Zig.Mem) : Oracle
+  | "slices.sumSlice", args =>
+    if typed_sumSlice args then StateT.lift (do
+      let a0 ← readAt m₀ (Zig.readSlice (BitVec 32) 4 ((args.getD 0 .void).toSlice))
+      (fun v => (Value.int false 32 v)) <$> Slices.sumSlice a0)
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem viewGen_sumSlice (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (r0 : readAt m₀ (Zig.readSlice (BitVec 32) 4 p0) = pure a0) (m : Zig.Mem) :
+    (viewGen m₀ "slices.sumSlice" [Value.slice p0]).run m = (fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0 := by
+  simp only [viewGen, typed_sumSlice_ok, r0, air_sem]
+
 /-- The items of `slices.sumSlice`'s slice parameters, by their `arg` instruction. -/
 def view_sumSlice (a0 : Array (BitVec 32)) : InstId → Option (Array Value) :=
   fun k => if k = 0 then some (a0.map (fun x => (Value.int false 32 x))) else none
@@ -37563,8 +37597,173 @@ theorem sumSlice_step (call : Oracle) (p0 : Zig.Slice) (m : Zig.Mem) (hwf : m.Cl
     exact ⟨p0, 4, rfl, rfl, v0, by simp [Value.noPtr]⟩
   all_goals cases hk
 
+/-- `slices.sumSlice` at a caller: when its calls answer as `viewGen`, so does the function. -/
+theorem sumSlice_call (le : Bool) (call : Oracle)
+    (_hcall : ∀ n ∈ ([] : List String), ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ n args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((call n args).run m) ((viewGen m₀ n args).run m₀)) :
+    ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "slices.sumSlice" args → UpToReads m₀ m →
+      RelLe le (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((execFunc program call air_sumSlice args).run m) ((viewGen m₀ "slices.sumSlice" args).run m₀) := by
+  intro m₀ args m hwf
+  by_cases h : typed_sumSlice args = true
+  ·
+    replace h : argsOk air_sumSlice [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "slice" true 1) v0 = true := h0
+    rw [valOk_slice h0]
+    generalize v0.toSlice = p0
+    intro hr hm
+    simp only [viewReady] at hr
+    obtain ⟨a0, r0⟩ := hr _ rfl
+    obtain ⟨m0, l0⟩ := readAt_ok r0
+    obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_sumSlice) (t := 1) (a := 4)
+      (fun x => (Value.int false 32 x)) l0 hwf (fun q al => by simp only [air_sumSlice, air_sem, source_19])
+      (fun size al h => by
+        simp only [air_sumSlice, air_sem, source_19, Option.some.injEq, Prod.mk.injEq] at h
+        obtain ⟨rfl, rfl⟩ := h
+        decide)
+    rw [viewGen_sumSlice m₀ p0 a0 r0]
+    refine RelLe.answer ?_ (by intro v; first | rfl | (cases v <;> rfl))
+    rw [← sumSlice_view (viewGen m₀) p0 a0 hs0 m₀]
+    refine execFunc_viewCalls le program air_sumSlice _ call (viewGen m₀) (view_sumSlice a0) viewTy_sumSlice []
+      (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sumSlice, air_sem, source_19, view_sumSlice, viewTy_sumSlice,
+          List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+      ⟨by simp [Value.noPtr], ?_⟩ policy_sumSlice (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm
+    ·
+      intro k items idx t hk ha
+      simp only [view_sumSlice] at hk
+      split at hk
+      · cases hk
+        subst_vars
+        rw [show argAt air_sumSlice 0 = some (0, 0) from rfl] at ha
+        cases ha
+        exact ⟨p0, 4, rfl, rfl, v0, by simp [Value.noPtr]⟩
+      all_goals cases hk
+    · intro c hc vs m hs hm
+      cases hc
+  · intro _ _
+    simp only [viewGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · exact .inr relR_stuck
+
+theorem sumSlice_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m : Zig.Mem), m₀.ClockWf →
+      viewReady m₀ "slices.sumSlice" args → UpToReads m₀ m →
+      RelLe false (fun p q => p.1 = q.1 ∧ p.1.noPtr = true ∧ UpToReads m₀ p.2 ∧ q.2 = m₀)
+        ((run program "slices.sumSlice" args).run m) ((viewGen m₀ "slices.sumSlice" args).run m₀) := by
+  intro m₀ args m hwf hr hm
+  rw [run_of_lookup lookup_sumSlice]
+  refine sumSlice_call false (run program) ?_ m₀ args m hwf hr hm
+  intro n hn; cases hn
+
 /-- The functions certified through a view of their slices, by fully qualified name. -/
 def views : Table := [
   "slices.sumSlice"]
+
+def typed_total (args : List Value) : Bool := argsOk air_total air_total.params.toList args
+theorem typed_total_ok (p0 : Zig.Ptr) : typed_total [(Value.ptr p0)] = true := rfl
+
+/-- The generated definitions as the answers to the calls of a caller in `Zig.MemM`. A slice argument
+of a view function is read (`Zig.readSlice`), as the generated caller reads it. -/
+def callGen : Oracle
+  | "slices.sumSlice", args =>
+    if typed_sumSlice args then (do
+      let a0 ← Zig.readSlice (BitVec 32) 4 ((args.getD 0 .void).toSlice)
+      StateT.lift ((fun v => (Value.int false 32 v)) <$> Slices.sumSlice a0))
+    else StateT.lift stuck
+  | "slices.total", args =>
+    if typed_total args then ((fun v => (Value.int false 32 v)) <$> Slices.total ((args.getD 0 .void).toPtr))
+    else StateT.lift stuck
+  | _, _ => StateT.lift stuck
+
+theorem callGen_sumSlice (p0 : Zig.Slice) :
+    callGen "slices.sumSlice" [Value.slice p0] = (do
+      let a0 ← Zig.readSlice (BitVec 32) 4 p0
+      StateT.lift ((fun v => (Value.int false 32 v)) <$> Slices.sumSlice a0)) := rfl
+
+theorem callGen_total (p0 : Zig.Ptr) :
+    callGen "slices.total" [(Value.ptr p0)] = ((fun v => (Value.int false 32 v)) <$> Slices.total p0) := rfl
+
+/-- `slices.sumSlice` answers its callers as `callGen`. -/
+theorem sumSlice_callee : ∀ args, Agrees ReadErr false false (run program "slices.sumSlice" args) (callGen "slices.sumSlice" args) := by
+  intro args
+  by_cases h : typed_sumSlice args = true
+  ·
+    replace h : argsOk air_sumSlice [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "slice" true 1) v0 = true := h0
+    rw [valOk_slice h0]
+    generalize v0.toSlice = p0
+    intro m m' hn
+    rw [callGen_sumSlice p0]
+    refine RelN.readSlice hn fun a0 m' hn r0 => ?_
+    have ha := sumSlice_answer m [Value.slice p0] m hn.left.entries
+      (by simp only [viewReady]; exact (fun s h => by cases h; exact ⟨a0, r0⟩)) (UpToReads.refl m)
+    rw [viewGen_sumSlice m p0 a0 r0] at ha
+    rw [lift_map_run]
+    exact RelN.answer (run_congr ..) hn ha
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    exact agrees_illTyped lookup_sumSlice h
+
+/-- `slices.total`: the AIR semantics of the decoded function, with `callGen` answering its calls,
+equals the generated definition. -/
+theorem total_step (p0 : Zig.Ptr) (m : Zig.Mem) :
+    (execFunc program callGen air_total [(Value.ptr p0)]).run m =
+      (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m := by
+  conv => rhs; rw [Slices.total]
+  simp only [air_total, air_sem, policy_total, entry_total, frame_total, source_21, callee_2, typed_sumSlice_ok, callGen]
+
+theorem total_fix (args : List Value) :
+    execFunc program callGen air_total args = callGen "slices.total" args := by
+  by_cases h : typed_total args = true
+  ·
+    replace h : argsOk air_total [0] args = true := h
+    obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+    obtain rfl := argsOk_nil h
+    replace h0 : valOk (.ptr "one" true 6) v0 = true := h0
+    rw [valOk_ptr (hs := by decide) h0]
+    funext m
+    show (execFunc program callGen air_total _).run m = (callGen _ _).run m
+    rw [total_step v0.toPtr, callGen_total]
+    simp only [air_sem]
+  · simp only [callGen, h, Bool.false_eq_true, ite_false]
+    rw [execFunc]
+    split
+    · exact absurd ‹_› h
+    · rfl
+
+theorem total_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_2]
+
+/-- `slices.total` answers its callers as `callGen`. -/
+theorem total_callee : ∀ args, Agrees ReadErr false false (run program "slices.total" args) (callGen "slices.total" args) :=
+  agrees_run lookup_total total_calls total_fix (by
+    intro c hc
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+    rcases hc with rfl
+    · exact sumSlice_callee
+  )
+
+/-- `slices.total`, a caller of a function with a slice parameter: the program
+has the generated definition's value or error, and a memory that is the generated one's up to reads of
+the running thread (`Sem.Near`); or the generated run ends in the error of a read (`Sem.ReadErr`):
+it reads every item of the slice, the program only those that it needs. -/
+theorem total_run (p0 : Zig.Ptr) (m : Zig.Mem) (hwf : m.ReadsWf) :
+    RelN ReadErr false false ((run program "slices.total" [(Value.ptr p0)]).run m)
+      ((fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m) := by
+  have h := total_callee [(Value.ptr p0)] m m (.refl hwf)
+  rw [callGen_total p0] at h
+  simp only [air_sem] at h
+  exact h
+
+/-- The functions in `Zig.MemM` that are certified with their calls, by fully qualified name. -/
+def callers : Table := [
+  "slices.total"]
 
 end Slices.AirCert
