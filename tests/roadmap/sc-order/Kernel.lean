@@ -39,7 +39,7 @@ def ops : Env.Ops Env.Hist where
 def device : Device := { name := "uart", regs := [⟨"data", 0x1000, 32, .readWrite⟩], asms := ["dsb"] }
 def data : Ptr := ⟨none, 0x1000⟩
 
-def start : Mem := { Mem.ofGlobals .fresh (List.replicate 5 (Array.replicate 8 (.int 0), 8, .global)) with
+def start : Mem := { Mem.ofGlobals .fresh (List.replicate 5 (Array.replicate 16 (.int 0), 8, .global)) with
   host := { ops }
   dev := { oracle := fun _ _ _ => some 0, asmOracle := fun _ _ _ _ => some 0 } }
 

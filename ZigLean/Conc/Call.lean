@@ -130,7 +130,8 @@ instance : Enc Io where
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
 /-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
-group's address (`Thread.groupAdd`, `groupTake`), and writes nothing into the group. Its fields
+group's address (`Thread.groupAdd`, `groupTake`). They record std's accesses to the group's bytes for the
+race check, and write nothing into the group. Its fields
 (`token`, the implementation's record, and `state`) are not translated: `Io.Threaded` writes them,
 the model does not. The only value is `Io.Group.init`. -/
 structure IoGroup where
@@ -289,7 +290,7 @@ def groupAwaitC (g : Ptr) (_ : Io) : CM Tgt σ (Except ErrName Unit) := do
     else do
       for tid in tids do joinC tid
       pure (.ok ())
-  callMC (Thread.groupDone g)
+  callMC (Thread.groupDone g tids)
   pure r
 
 /-- `Io.Group.cancel`: a cancelation request for each task of the group (`groupRequestC`), then a
@@ -303,7 +304,7 @@ def groupCancelC (g : Ptr) (_ : Io) : CM Tgt σ Unit := do
   groupRequestC tids.toList
   for tid in tids do joinC tid
   callMC (Thread.dropCancels tids)
-  callMC (Thread.groupDone g)
+  callMC (Thread.groupDone g tids)
 
 /-! ### `std.Thread` (0.14.1, 0.15.2; `docs/std-models.md` §Thread model) -/
 
