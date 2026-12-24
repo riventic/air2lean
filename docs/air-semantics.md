@@ -956,9 +956,10 @@ before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
 output natively (TRU-02), as for the other rewrites. Of the 4,520 tracked functions on which the
-rewrite fires it binds 2,934. The others stay `trusted-Canon`: they read a field or a slice field of
-the copy, fold an item pointer with its `load`, or store a composite constant elsewhere, which
-`Sem.clearOf` counts as a possible use of every copy (`Sem.copyAlloc`, fail closed).
+rewrite fires it binds 2,934. The others stay `trusted-Canon`: 732 read a field or a slice field of
+the copy, 45 fold an item pointer with its `load`, and in 795 (and 14 with inline assembly) another
+instruction has an operand that `Sem.clearOf` counts as a possible use of every copy: a constant
+of a kind that it does not list, as an enum tag, a pointer or an aggregate (fail closed).
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
 equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a

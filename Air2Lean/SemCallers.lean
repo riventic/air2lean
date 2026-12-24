@@ -389,6 +389,10 @@ theorem agreesS_bind {x y : SM α} {f g : α → SM β} (h : AgreesS E l r x y)
   simp only [StateT.run_bind]
   exact (h fr).bind fun p => hf p.1 p.2
 
+theorem agreesS_map {x y : SM α} (g : α → β) (h : AgreesS E l r x y) : AgreesS E l r (g <$> x) (g <$> y) := by
+  simp only [map_eq_pure_bind]
+  exact agreesS_bind h fun _ => agreesS_pure _
+
 theorem agreesS_liftMem {x y : MemM α} (h : Agrees E l r x y) : AgreesS E l r (liftMem x) (liftMem y) := by
   intro fr
   simp only [liftMem, StateT.run_lift]
@@ -525,6 +529,7 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
       | with_reducible exact agreesS_allocVal ..
+      | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_liftMem (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)
