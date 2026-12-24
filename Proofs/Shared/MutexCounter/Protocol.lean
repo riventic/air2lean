@@ -73,7 +73,7 @@ inductive Ph where
   | pre
   /-- A thread in `work`: it did `k` increments. -/
   | work (k : Nat)
-  /-- `main` at its join. -/
+  /-- `main` waits at its join: it consumed the kid's handle. -/
   | joins
   /-- The kid has ended. -/
   | fin
@@ -83,6 +83,11 @@ def Ph.count : Ph → Nat
   | .work k => k
   | .joins | .fin => 2
   | _ => 0
+
+/-- The kid's joiner while `main` is there: `main` from its join call on. -/
+def Ph.joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
 
 abbrev Gh := FLG × Ph
 
@@ -103,7 +108,8 @@ and did not join yet. -/
 def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ X 0 = .pre ∧ ∀ u, 1 ≤ u → X u = .none) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ 
+    m.threads[1]? = some { spawner := 0, joined := false, joiner := (X 0).joiner } ∧
     (X 0 = .joins ∨ ∃ k ≤ 2, X 0 = .work k) ∧ (X 1 = .fin ∨ ∃ k ≤ 2, X 1 = .work k) ∧
     ∀ u, 2 ≤ u → X u = .none))
 
@@ -128,7 +134,7 @@ def proto (workOf : Tgt → Option Ptr) : Proto Tgt Gh where
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 4 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 4 ∧ allConsumed m
 
 variable {Lo} {workOf : Tgt → Option Ptr}
 
@@ -235,26 +241,29 @@ theorem shape_work {X : ThreadId → Ph} {m : Mem} {t k : Nat} (h : Shape X m) (
 
 /-- A thread in `work` goes to `work k'` (`k' ≤ 2`), or to its end. -/
 theorem shape_upd {X : ThreadId → Ph} {m : Mem} {t k k' : Nat} (h : Shape X m)
-    (hx : X t = .work k) (hk : k' ≤ 2) (p : Ph) (hp : p = .work k' ∨ (t = 0 ∧ p = .joins) ∨
-      (t = 1 ∧ p = .fin)) : Shape (upd X t p) m := by
+    (hx : X t = .work k) (hk : k' ≤ 2) (p : Ph) (hp : p = .work k' ∨ (t = 1 ∧ p = .fin)) : Shape (upd X t p) m := by
   obtain ⟨htl, -, -⟩ := shape_work h hx
   obtain ⟨h00, ⟨-, h0, h1⟩ | ⟨hs, hr, h0, h1, h2⟩⟩ := h
   · rcases (by omega : t = 0 ∨ t = 1) with rfl | rfl
     · rw [h0] at hx; cases hx
     · rw [h1 1 (Nat.le_refl _)] at hx; cases hx
-  refine ⟨h00, .inr ⟨hs, hr, ?_, ?_, fun u hu => ?_⟩⟩
+  refine ⟨h00, .inr ⟨hs, ?_, ?_, ?_, fun u hu => ?_⟩⟩
+  · by_cases ht : t = 0
+    · subst ht; rw [upd_self, hr, hx]
+      rcases hp with rfl | ⟨h, -⟩
+      · rfl
+      · cases h
+    · rw [upd_ne _ _ (Ne.symm ht)]; exact hr
   · by_cases ht : t = 0
     · subst ht; rw [upd_self]
-      rcases hp with rfl | ⟨-, rfl⟩ | ⟨h, -⟩
+      rcases hp with rfl | ⟨h, -⟩
       · exact .inr ⟨k', hk, rfl⟩
-      · exact .inl rfl
       · cases h
     · rw [upd_ne _ _ (Ne.symm ht)]; exact h0
   · by_cases ht : t = 1
     · subst ht; rw [upd_self]
-      rcases hp with rfl | ⟨h, -⟩ | ⟨-, rfl⟩
+      rcases hp with rfl | ⟨-, rfl⟩
       · exact .inr ⟨k', hk, rfl⟩
-      · cases h
       · exact .inl rfl
     · rw [upd_ne _ _ (Ne.symm ht)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h2 u hu
@@ -514,7 +523,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩,
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩, fun u hu => ?_⟩⟩, ?_, hu.rest⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · dsimp only
     rw [hX, ite_eq_right (by unfold ThreadId at *; omega),
       ite_eq_right (by unfold ThreadId at *; omega)]
@@ -549,11 +558,26 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
     rw [upd_comm G _ _ (by decide : (0 : ThreadId) ≠ 1), upd_upd]
   rwa [he] at hi'
 
-/-- **A thread at the end of `work`**: `main` to its join, the kid to its end (`gone`). -/
-theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Res}
+/-- **`main`'s join call** at the end of `work`: it consumes the kid's handle (`Shape`). -/
+theorem Shape.claim {X : ThreadId → Ph} {m : Mem} {rec : ThreadRec} (h : Shape X m)
+    (hx : X 0 = .work 2) (hc : m.current = 0) (hr : m.threads[1]? = some rec) :
+    Shape (upd X 0 .joins) (m.claimed 1 rec) := by
+  obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs, hr1, -, h1, h2⟩⟩ := h
+  · rw [h0] at hx; cases hx
+  refine ⟨by rw [claimed_ne (by decide)]; exact h00, .inr ⟨by simp [hs], ?_, .inl (upd_self ..), ?_,
+    fun u hu => ?_⟩⟩
+  · rw [claimed_rec hr, hc, upd_self]; rw [hr1] at hr; cases hr; rfl
+  · rw [upd_ne _ _ (by decide)]; exact h1
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h2 u hu
+
+/-- **A thread at the end of `work`**: `main` consumes the kid's handle and waits, the kid goes to its
+end (`gone`). -/
+theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp : Res}
     (hi : (proto Lo workOf).inv (upd G t (gOut rp 2)) m)
-    (hp : (t = 0 ∧ g = gJoin rp) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, .fin))) :
-    (proto Lo workOf).inv (upd G t g) m := by
+    (hp : (t = 0 ∧ g = gJoin rp) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, .fin)))
+    (hm : (t = 0 ∧ m.current = 0 ∧ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec) ∨
+      (t = 1 ∧ m' = m)) :
+    (proto Lo workOf).inv (upd G t g) m' := by
   obtain ⟨rX, hiL, hU⟩ := hi
   have hx : (fun u => (upd G t (gOut rp 2) u).2) t = .work 2 := by
     show (upd G t (gOut rp 2) t).2 = _; rw [upd_self]; rfl
@@ -574,45 +598,53 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
       have hR' : R Lo (fun u => (upd G t (gOut rp 2) u).2) r := hR
       show R Lo _ r; unfold R at hR' ⊢; rw [hsum]; exact hR')
   rw [upd_upd] at hl
-  refine ⟨rX, hl, ?_, hU.io, hU.rest⟩
-  · rw [upd_snd]
-    have := shape_upd hU.shape hx (Nat.le_refl 2) g.2 (by
-      rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact .inr (.inl ⟨rfl, rfl⟩)
-      · exact .inr (.inr ⟨rfl, rfl⟩))
-    rw [upd_snd, upd_upd] at this; exact this
+  rcases hm with ⟨rfl, hc, rec, hr, rfl⟩ | ⟨rfl, rfl⟩
+  · obtain ⟨-, rfl⟩ | ⟨h, -⟩ := hp
+    · have := hU.shape.claim hx hc hr
+      rw [upd_snd, upd_upd] at this
+      exact ⟨rX, hl.claim hr, by rw [upd_snd]; exact this, hU.io.claim, hU.rest⟩
+    · cases h
+  · obtain ⟨h, -⟩ | ⟨-, rfl⟩ := hp
+    · cases h
+    · have := shape_upd hU.shape hx (Nat.le_refl 2) .fin (.inr ⟨rfl, rfl⟩)
+      rw [upd_snd, upd_upd] at this
+      exact ⟨rX, hl, by rw [upd_snd]; exact this, hU.io, hU.rest⟩
 
 /-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
 read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
     (hi : (proto Lo workOf).inv (upd G 1 (gOut rp 2)) m) : (proto Lo workOf).QKid 1 () G m d := by
-  have hi' := inv_end hi (.inr ⟨rfl, rfl⟩)
-  refine ⟨_, hi', ⟨rfl, rfl, hrp⟩, fun _ => ?_⟩
-  obtain ⟨rX, -, hu⟩ := hi'
-  exact joinedAll_of_main (spawners hu.shape) (by decide)
+  exact ⟨_, inv_end hi (.inr ⟨rfl, rfl⟩) (.inr ⟨rfl, rfl⟩), rfl, rfl, hrp⟩
 
 /-! ## `main`'s join and free -/
 
-/-- **`main`'s join of the kid** at `joins`: then it takes the counter (4) and the mutex's word back
+/-- **`main`'s join of the kid** at the end of its `work`: it consumes the handle and waits; then it takes the counter (4) and the mutex's word back
 (`FLock.Inv.take`); every thread is joined, the `Counter` is block 0 and every clock is below
 `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
-    (hi : (proto Lo workOf).inv (upd G 0 (gJoin rp)) m)
+    (hi : (proto Lo workOf).inv (upd G 0 (gOut rp 2)) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
       ((fun r => r = own 0) ⋆ (up (pts (Lo.st.ptr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
         fun r => r = (L Lo).wordR m')) r →
-      Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 →
+      Lo.st.BlkOk m' → m'.ClocksLe → allConsumed m' → m'.threads.size = 2 →
       (∃ w, (L Lo).U32 m' (BitVec.ofNat 32 w)) → Q ((), s) G₁ m' k) :
     (proto Lo workOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, -, hu⟩ := hi
+    have hx : (fun u => (upd G 0 (gOut rp 2) u).2) 0 = .work 2 := by dsimp only; rw [upd_self]; rfl
+    obtain ⟨-, ⟨-, h, -⟩ | ⟨-, h, -⟩⟩ := hu.shape
+    · rw [h] at hx; cases hx
+    · rw [h, hx]; rfl
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨gJoin rp, inv_end hi (.inl ⟨rfl, rfl⟩) (.inl ⟨rfl, hcur, _, hr, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs2, hr1, -⟩⟩ := hu.shape
   · exfalso; change (G₁ 0).2 = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    by simp [Thread.joinValid, Mem.isGated, hr1]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := 0 }) hr1 rfl rfl, fun m' hj => ?_⟩⟩
+    joinValid_of hr1 (by show Ph.joiner (G₁ 0).2 = _; rw [hg]; rfl) rfl rfl
+      (joinCycle_of_free fun r h => .inl (by rw [h00] at h; cases h; rfl))⟩, fun hfin m' hj => ?_⟩
   have hcs : m₁.clocks.size = 2 := by rw [hL.w.csize, hs2]
   have hcl := Mem.ClocksLe.join2 hj hcs
   obtain ⟨rec, -, -, hm'⟩ := join_eq hj
@@ -654,13 +686,13 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     unfold R at hR'; rw [h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (hu.blk hL') hcl
-    (fun r hr hsp => ?_) hs2' (by
+    (fun r hr => ?_) hs2' (by
       obtain ⟨w, -, hw, hz⟩ := hL'.w.word
       exact ⟨0, (L Lo).word_zero.mp (by rwa [hz.mpr hF] at hw)⟩)
   simp only [hth] at hr
   obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
   simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
+  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi']
   split
   · rfl
   · obtain rfl : i = 0 := by omega
