@@ -64,11 +64,14 @@ pub fn leave(p: *u32, v: u32) !void {
 }
 
 comptime {
-    _ = &idleTwice;
     _ = &putIn;
     _ = &both;
     _ = &publishIn;
     _ = &relay;
-    // Before 0.16.0 a detached thread of std's LinuxThreadImpl is rejected (`Air2Lean/StdModels.lean`, `detachClearTid`).
-    if (@import("builtin").zig_version.minor >= 16) _ = &leave;
+    // Before 0.16.0 the translator rejects a detached thread of std's LinuxThreadImpl (`Air2Lean/StdModels.lean`,
+    // `detachClearTid`) and the constant `.{}` as the export of those versions prints it.
+    if (@import("builtin").zig_version.minor >= 16) {
+        _ = &idleTwice;
+        _ = &leave;
+    }
 }

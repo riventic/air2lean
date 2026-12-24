@@ -237,7 +237,7 @@
      "ty": 7,
      "callee": {
       "ty": 8,
-      "func": "Thread.spawn__func_670",
+      "func": "Thread.spawn__func_671",
       "module": "std",
       "instance_key": "7305ce3512a1137ebd38a961be8803a416b37f43e78ba397794afd3d10890876",
       "noreturn": false,

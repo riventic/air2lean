@@ -67,7 +67,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "func": "Thread.spawn__anon_1032",
+    "func": "Thread.spawn__anon_26248",
     "module": "std",
     "instance_key": "f3aa96625c0605c5c2cc55b58764255da9213b09ebce816f3be9e11c79131dc7",
     "noreturn": false,
@@ -245,7 +245,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "func": "Thread.spawn__anon_1032",
+    "func": "Thread.spawn__anon_26248",
     "module": "std",
     "instance_key": "f3aa96625c0605c5c2cc55b58764255da9213b09ebce816f3be9e11c79131dc7",
     "noreturn": false,

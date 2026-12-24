@@ -165,9 +165,10 @@ def lean(path):
                           text=True, timeout=1800)
 
 
-def run_certificate(cert, tmp):
-    return subprocess.run(['lake', 'env', 'sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH" exec lean "$2"', 'sh',
-                           str(tmp), str(cert)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+def run_certificate(cert, tmp, *flags):
+    """`lean` on `cert`, which may import the modules compiled into `tmp`."""
+    return subprocess.run(['lake', 'env', 'sh', '-c', 'LEAN_PATH="$1:$LEAN_PATH"; shift; exec lean "$@"', 'sh',
+                           str(tmp), *flags, str(cert)], cwd=ROOT, capture_output=True, text=True, timeout=1800)
 
 
 def check_certificate(cert, tmp):
@@ -182,9 +183,8 @@ def check_module(gen, cert, tmp):
     check_certificate(cert, tmp)
 
 
-def compile_module(gen, tmp):
-    olean = subprocess.run(['lake', 'env', 'lean', f'--root={tmp}', '-o', str(gen.with_suffix('.olean')), str(gen)],
-                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+def compile_module(module, tmp):
+    olean = run_certificate(module, tmp, f'--root={tmp}', '-o', str(module.with_suffix('.olean')))
     assert olean.returncode == 0, olean.stdout + olean.stderr
 
 
