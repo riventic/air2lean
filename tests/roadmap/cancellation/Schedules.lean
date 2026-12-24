@@ -1,5 +1,5 @@
 import ZigLean.Conc.Future
-import ZigLean.Conc.Sched
+import ZigLean.Conc.Outcomes
 
 /-!
 # Scheduling points of the cancelation operations: exhaustive outcome sets
@@ -270,38 +270,9 @@ def waitCanceled (stop : Bool) (w : BitVec 32) (s : Points) : M (BitVec 32) := d
 
 /-! ## Every schedule -/
 
-/-- The next prefix of choices in depth-first order; `none` after the last one. -/
-def next (pre opts : Array Nat) : Option (Array Nat) := Id.run do
-  let mut i := opts.size
-  while i > 0 do
-    i := i - 1
-    let c := pre.getD i 0
-    if c + 1 < opts[i]! then
-      return some (((Array.range i).map fun j => pre.getD j 0).push (c + 1))
-  return none
-
-def render : Sched.Out (BitVec 32) → String
-  | none => "no result"
-  | some (.error e) => reprStr e
-  | some (.ok (v, _)) => toString v.toNat
-
 /-- The sorted set of results of `client` under every schedule, and the number of schedules. -/
-def outcomes (s : Points) (client : Points → M (BitVec 32)) : IO (List String × Nat) := do
-  let main := (client s).run' ()
-  let mut pre := #[]
-  let mut seen : List String := []
-  let mut runs := 0
-  repeat
-    let p := pre
-    let (r, opts) := Sched.runTrace ⟨.any, .available⟩ (dispatch s) 200 (fun i => p.getD i 0) main {}
-    runs := runs + 1
-    let v := render r
-    unless seen.contains v do seen := v :: seen
-    match next pre opts with
-    | some q => pre := q
-    | none => return (seen.mergeSort, runs)
-    if runs > 3000000 then throw (IO.userError "the search did not end")
-  return (seen, runs)
+def outcomes (s : Points) (client : Points → M (BitVec 32)) : IO (List String × Nat) :=
+  Sched.outcomes ⟨.any, .available⟩ (dispatch s) (toString ·.toNat) ((client s).run' ())
 
 def expect (name : String) (s : Points) (client : Points → M (BitVec 32)) (want : List String) :
     IO Unit := do
