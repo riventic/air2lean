@@ -271,6 +271,24 @@ def f32FmaWord (rule : FmaRule) (a b c : BitVec 64) : Result (BitVec 64) :=
 theorem f32FmaWord_fused (a b c : BitVec 64) : f32FmaWord .fused a b c = f32Word (f32Fma .fused a b c) :=
   ite_eq_left rfl
 
+/-- A `@mulAdd` on `f32` as the translation of a target with this rule computes it. -/
+def FmaRule.compute : FmaRule → Float .f32 → Float .f32 → Float .f32 → Result (Float .f32)
+  | .fused => FmaRule.fused.call
+  | rule => Zig.Float.fmaRoutes rule.call []
+
+/-- The contract's word is that of the translation's `@mulAdd` (`fmaRoutes_f32`). -/
+theorem f32FmaWord_eq (rule : FmaRule) (a b c : BitVec 64) :
+    f32FmaWord rule a b c = (rule.compute (Zig.Float.ofBits (a.setWidth 32))
+      (Zig.Float.ofBits (b.setWidth 32)) (Zig.Float.ofBits (c.setWidth 32)) >>= f32Word) := by
+  cases rule with
+  | fused => exact f32FmaWord_fused a b c
+  | routine =>
+    simp only [FmaRule.compute, FmaRule.call]
+    rw [(fmaRoutes_f32 _ _ _).1]; unfold f32FmaWord f32Fma FmaRule.eval; split <;> rfl
+  | routine017 =>
+    simp only [FmaRule.compute, FmaRule.call]
+    rw [(fmaRoutes_f32 _ _ _).2]; unfold f32FmaWord f32Fma FmaRule.eval; split <;> rfl
+
 /-- **The routine itself has a result for all operands**: what the call of `fmaf` returns (or the
 instruction gives) is the word of the rule's float. It is a statement about the routine, not about a
 compiled `@mulAdd`, which need not call it. -/

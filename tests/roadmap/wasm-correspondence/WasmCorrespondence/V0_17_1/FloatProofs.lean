@@ -57,11 +57,19 @@ private theorem to_i64 (t : Target) (a : BitVec 64) : (kernels t).f64_to_i64 a =
 
 private theorem fma (t : Target) (a b c : BitVec 64) :
     (kernels t).f32_fma a b c = f32FmaWord (profile t).fma a b c := by
-  cases t <;>
-    simp only [kernels, profile, Expected.fmaRoutine, zig_run, zig_unfold, f32FmaWord, f32Word, f32Fma,
-      FmaRule.eval, fmaRoutes_f32, fma_rules, trunc, intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)] <;>
-    split <;> try rfl
-  all_goals generalize Zig.Float.toBits? _ = w; rcases w with _ | _ | _ <;> rfl
+  cases t
+  case a64 =>
+    refine Eq.trans ?_ (f32FmaWord_fused a b c).symm
+    simp only [kernels, zig_run, zig_unfold, f32Word, f32Fma, FmaRule.eval, fma_rules, trunc,
+      intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide)]
+    generalize Zig.Float.toBits? _ = w
+    rcases w with _ | _ | _ <;> rfl
+  all_goals
+    rw [f32FmaWord_eq]
+    change ((kernels _).f32_fma a b c).run = _
+    simp [kernels, profile, Expected.fmaRoutine, zig_run, FmaRule.compute, FmaRule.call, trunc,
+      intCast_unsigned_widen (n := FloatFmt.f32.width) _ 64 (by decide), StateT.run'_eq]
+    rfl
 
 private theorem sin (t : Target) (a : BitVec 64) :
     (kernels t).f64_sin a = sinCall (profile t).libm a := by
