@@ -115,8 +115,11 @@ theorem SPart.readTimespec {P : BlockId → FAssn} {q : Ptr} {d : BitVec 64} :
   have h2 := timespecBytes_nsec (d.udiv 1000000000#64) (d.umod 1000000000#64)
   rw [← timespecOf] at h1 h2
   have hv := timespec_valid d
-  unfold Os.readTimespec
-  simp only [intEncOf_little]
+  change FTTriple _ (do
+    let sec ← Zig.load (BitVec 64) 8 q
+    let nsec ← Zig.load (BitVec 64) 8 (q.add 8)
+    if sec.toInt < 0 ∨ nsec.toInt < 0 ∨ 1000000000 ≤ nsec.toInt then return none
+    return some (sec.toNat * 1000000000 + nsec.toNat)) _
   fsym [FTotalTriple.loadBlock (T := BitVec 64) (v := d.udiv 1000000000#64) hq,
     FTotalTriple.loadBytesAt (T := BitVec 64) (v := d.umod 1000000000#64)]
 
