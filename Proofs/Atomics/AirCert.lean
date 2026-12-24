@@ -34,14 +34,14 @@ stays trusted:
 * `atomic.Value(u32).init` trusted-Canon: none
 * `atomics.mpRelAcq` trusted-Canon: forwardReadOnlyCopies
 * `atomics.mpRelaxed` trusted-Canon: forwardReadOnlyCopies
-* `atomics.mpWriter` trusted-Canon: forwardReadOnlyCopies
-* `atomics.mpWriterRelaxed` trusted-Canon: forwardReadOnlyCopies
-* `atomics.push` trusted-Canon: forwardReadOnlyCopies
-* `atomics.sb` trusted-Canon: forwardReadOnlyCopies
+* `atomics.mpWriter` trusted-Canon: none
+* `atomics.mpWriterRelaxed` trusted-Canon: none
+* `atomics.push` trusted-Canon: none
+* `atomics.sb` trusted-Canon: none
 * `atomics.sbRelaxed` trusted-Canon: forwardReadOnlyCopies
 * `atomics.stackPush` trusted-Canon: forwardReadOnlyCopies
 * `atomics.twoPlusTwoW` trusted-Canon: forwardReadOnlyCopies
-* `atomics.ww` trusted-Canon: forwardReadOnlyCopies
+* `atomics.ww` trusted-Canon: none
 
 The rewrites below are bound only up to `≼` (`CanonCertificate.boundRel`). A run that
 is neither stuck nor illegal before the rewrite has the same outcome after it. A claim

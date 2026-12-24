@@ -32,7 +32,7 @@ stays trusted:
 * `Io.Mutex.tryLock` trusted-Canon: forwardReadOnlyCopies
 * `Io.Mutex.unlock` trusted-Canon: forwardReadOnlyCopies
 * `debug.assert` trusted-Canon: none
-* `iogroup.add` trusted-Canon: forwardReadOnlyCopies
+* `iogroup.add` trusted-Canon: none
 * `iogroup.groupConcurrent` trusted-Canon: none
 * `iogroup.groupCounter` trusted-Canon: none
 -/

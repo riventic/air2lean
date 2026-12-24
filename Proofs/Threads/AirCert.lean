@@ -32,14 +32,14 @@ stays trusted:
 
 * `atomic.Value(threads.Phase).init` trusted-Canon: none
 * `atomic.Value(u32).init` trusted-Canon: none
-* `threads.bump` trusted-Canon: forwardReadOnlyCopies
+* `threads.bump` trusted-Canon: none
 * `threads.claim` trusted-Canon: forwardReadOnlyCopies
 * `threads.claimOnce` trusted-Canon: forwardReadOnlyCopies
 * `threads.disjoint` trusted-Canon: forwardReadOnlyCopies
 * `threads.parallelCounter` trusted-Canon: forwardReadOnlyCopies, itemReads
 * `threads.race` trusted-Canon: forwardReadOnlyCopies
-* `threads.swapFlag` trusted-Canon: forwardReadOnlyCopies
-* `threads.writeFlag` trusted-Canon: forwardReadOnlyCopies
+* `threads.swapFlag` trusted-Canon: none
+* `threads.writeFlag` trusted-Canon: none
 * `threads.xchgRace` trusted-Canon: forwardReadOnlyCopies
 -/
 
