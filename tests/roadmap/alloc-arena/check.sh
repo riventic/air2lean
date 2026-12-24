@@ -62,17 +62,14 @@ python3 -B scripts/fixtures.py build AllocArena
 # against FAllocSpec over the ghost-epoch invariant, `reset_free_all_spec` and
 # `reset_retain_capacity_spec`, `reset_retain_with_limit_spec` (`reset`'s retaining modes: the
 # next epoch with no grant and the capacity each list keeps); each module's walks by `fsym` over
-# its own code with the shared
-# invariant (the creation by `allocator`, `free`, `resize`, `remap`, `countListCapacity`, `deinit`, `reset` in each mode, which
-# discharge the contracts; the stock arena on both
-# targets and the patched one, whose `free` and `resize` add a bounds check; the walks of the
-# other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the
-# library's results that they use (`node_releaseC`: `reset`'s ghost part with the lists' capacities;
-# `node_keep`: the kept nodes are the arena at the next epoch; `bumps_restart`: no node is kept;
-# `chain_cap_le`: a list's capacity is at most 2^63), the M01 statements
-# (`node_granted`: a slice the arena takes back lies in one of its nodes;
-# `reset_free_all_frame`: `reset(.free_all)` keeps every other resource), and `loop78_ct`
-# (`reset`'s retaining modes give back every node of a list but the last).
+# its own code with the shared invariant (the creation by `allocator`, `free`, `resize`, `remap`,
+# `countListCapacity`, `deinit`, `reset` in each mode, which discharge the contracts; the stock
+# arena on both targets and the patched one, whose `free` and `resize` add a bounds check; the walks
+# of the other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the M01
+# statement `reset_free_all_frame` (`reset(.free_all)` keeps every other resource); and `loop78_ct`
+# (`reset`'s retaining modes give back every node of a list but the last). The node family's
+# theorems (`Zig.node_granted`, M01; `node_releaseC`, `node_keep`, `chain_cap_le`) are the
+# library's, audited with it.
 theorems=()
 for name in foreign_free_panics oob_free_illegal aligned_index_overflows memTop_unbounded \
     node_buf_low aligned_index_ok not_fallocSpec_arena not_reset_own; do
@@ -82,9 +79,6 @@ for name in fresh_node no_apts no_header_apts_triple header_wpts; do
   theorems+=(--declaration "Zig.HeaderTagCX.$name")
 done
 theorems+=(--declaration Zig.HeaderMixCX.size_load_reads --declaration Zig.HeaderMixCX.size_load_rule)
-for name in node_releaseC node_keep bumps_restart chain_cap_le node_granted nodeInv_create; do
-  theorems+=(--declaration "Zig.$name")
-done
 # The specification, once for every translation (AllocArena/Code.lean: `Code`'s theorems), and
 # each translation's walks, which discharge its contracts.
 for name in free_spec resize_spec remap_spec reset_free_all_spec reset_free_all_frame \
