@@ -114,6 +114,8 @@ start = text.index("def heap_ArenaAllocator_alloc.loop31")
 assert text.count(before, start) == int(count), f"the mutated text is not {count} times in alloc's loop: {before}"
 open(dst, "w").write(text[:start] + text[start:].replace(before, after))
 EOF2
+  cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" \
+    "$here/AllocArena/Code.lean" "$invariant/$1/AllocArena/"
   for module in Retain AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
