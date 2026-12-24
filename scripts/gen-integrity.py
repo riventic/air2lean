@@ -570,6 +570,16 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
 ] + [
+    # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
+    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+     ["--namespace", ns, "--prefix", "std_thrfile.", "--io-model", "translated",
+      "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
+    for ns, air, reg in (
+        ("EnvThr16", "air-thr/0.16.0", "thr16"),
+        ("EnvThr17", "air-thr/0.17.1", "thr17"),
+        ("EnvThrA64v16", "air-thr-a64/0.16.0", "a64-thr16"),
+        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"))
+] + [
     # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
     (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
      ["--namespace", f"EnvWriter{v}", "--prefix", "std_writer.",
