@@ -5156,7 +5156,7 @@ theorem execInst_alloc (c : Ctx) (id : InstId) (ty : TyId) (rest : List Inst) (e
   · simp only [Bool.false_eq_true, if_false]
     split
     · cases copyAlloc c.func id ty <;>
-        simp only [Bool.false_eq_true, if_false, if_true, bind_assoc, pure_bind]
+        simp only [Bool.false_eq_true, ite_false, ite_true, bind_assoc, pure_bind]
     · rfl
   · rfl
 
