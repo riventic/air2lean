@@ -268,6 +268,11 @@ theorem Run.ok_iff {Q : α → FAssn} {m₀ m' : Mem} {r₀ rF : Res} {v : α} {
 theorem Run.out {Q : α → FAssn} {m₀ : Mem} {r₀ rF : Res} {n : Nat} :
     Run (Tgt := Tgt) (n := n) Q m₀ r₀ rF (.leaf none) := by simp only [Run]
 
+/-- A failed run (which can only fail by a stack overflow) is one of every postcondition. -/
+theorem Run.error_iff {Q : α → FAssn} {m₀ : Mem} {r₀ rF : Res} {n : Nat} {e : Err} :
+    Run (Tgt := Tgt) (n := n) Q m₀ r₀ rF (.leaf (some (.error e))) ↔ e = .stackOverflow := by
+  simp only [Run]
+
 theorem Run.sync_iff {Q : α → FAssn} {m₀ m₁ : Mem} {r₀ rF : Res} {n : Nat} {op : SyncOp Tgt}
     {k : op.Resp → Mem → CoN Tgt (α × Mem) n} :
     Run Q m₀ r₀ rF (.sync op m₁ k) ↔ SyncOp.Solo op = true ∧ ∃ r', Holds m₁ r' rF ∧ m₁.FConc ∧
@@ -777,8 +782,8 @@ end CNorm
 `CTriple P x Q` is by definition `∀ …, Run Q m r rF (x n m)`, and `Run` recurses on the run's tree.
 Lean's elaborator normalizes the type of a term it applies (`whnf`), which would go through the
 `∀`s and evaluate the program `x` at a symbolic memory to find that tree: work and nesting that grow
-with the generated code. The rules above and `Run.ok_iff`, `Run.sync_iff`, `Run.out` are all
-that the proofs need, so the definition is sealed. -/
+with the generated code. The rules above and `Run.ok_iff`, `Run.error_iff`, `Run.sync_iff` and
+`Run.out` are all that the proofs need, so the definition is sealed. -/
 
 attribute [irreducible] CTriple.Run
 
