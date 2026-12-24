@@ -29,6 +29,7 @@ value; it need not be the separate happens-before witness when several writes ha
 |---|---|
 | `wp_wordLoad`, `wp_wordLoadAs` | atomic load (bits, or decoded) |
 | `wp_wordRmw`, `wp_wordRmwAs` | atomic RMW (bits, or decoded) |
+| `wp_wordStore`, `wp_wordStoreAs` | atomic store (bits, or decoded) by the only thread that may access the word |
 | `wp_wordCas`, `wp_wordCasAs` | strong `cmpxchg` (bits, or decoded) |
 | `wp_wordWeakCas`, `wp_wordWeakCasAs` | weak `cmpxchg` (bits, or decoded) |
 | `wp_wordOsWake` | OS futex wake at the word (`Os.futexWake`, OSF-02) |
@@ -210,12 +211,12 @@ theorem wp_wordRmw (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.
   refine WP.callMC (fun e he => (hw.rmw_noErr_native ht hAt hcs hcr e he).elim) fun old m' hr => ?_
   obtain ⟨hv, hw', hH, hh, hacq⟩ := hw.rmw_native rfl ht hAt hcs hr
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.atomicRmw_rest hw hc₁ hr
+  have hrest := Word.atomicRmw_rest hw ⟨ht, hAt⟩ hc₁ hr
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
-    fun hF hoff => Word.atomicRmw_fstep hw hc₁ hoff hr
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old hg₁ rfl hU hiL hY hv hH hh hacq hw' hw hc₁ ⟨c, hr⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw hf hr; ⟨hs.1, hs.2.1⟩)
-    (fun hf => Word.atomicRmw_write_seen hw hf hr)
+    fun hF hoff => Word.atomicRmw_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old hg₁ rfl hU hiL hY hv hH hh hacq hw' hw hc₁ ⟨c, hr⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩)
+    (fun hf => Word.atomicRmw_write_seen hw ⟨ht, hAt⟩ hf hr)
     (hiL.wordStep hY hw hrest hA hap)⟩
 
 /-- An RMW at the word with a decode (`atomicRmwAsC`), by thread `t` (`g`). -/
@@ -259,13 +260,83 @@ theorem wp_wordRmwAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W
   obtain ⟨old, hb, hd⟩ := atomicRmwAs_ok hr
   obtain ⟨hv, hw', hH, hh, hacq⟩ := hw.rmw_native rfl ht hAt hcs hb
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.atomicRmw_rest hw hc₁ hb
+  have hrest := Word.atomicRmw_rest hw ⟨ht, hAt⟩ hc₁ hb
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
-    fun hF hoff => Word.atomicRmw_fstep hw hc₁ hoff hb
-  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old r hg₁ rfl hU hiL hY hd hv hH hh hacq hw' hw hc₁ ⟨c, hb⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw hf hb; ⟨hs.1, hs.2.1⟩)
-    (fun hf => Word.atomicRmw_write_seen hw hf hb)
+    fun hF hoff => Word.atomicRmw_fstep hw ⟨ht, hAt⟩ hc₁ hoff hb
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' old r hg₁ rfl hU hiL hY hd hv hH hh hacq hw' hw hc₁ ⟨c, hb⟩ hA (fun hf => let hs := Word.atomicRmw_seen hw ⟨ht, hAt⟩ hf hb; ⟨hs.1, hs.2.1⟩)
+    (fun hf => Word.atomicRmw_write_seen hw ⟨ht, hAt⟩ hf hb)
     (hiL.wordStep hY hw hrest hA hap)⟩
+
+/-- What an atomic store at the word by thread `t`, that starts a round, gives (`wp_wordStore`,
+`wp_wordStoreAs`): `Q` for each memory after it. -/
+abbrev StorePost (L : FLock γ) (W : Word bits bytes) (A : γ → Prop)
+    (U : (ThreadId → γ) → Res → Mem → Prop) (t : ThreadId) (g : γ) (ord : AtomicOrder)
+    (v : BitVec bits) (n : Nat) (Q : (ThreadId → γ) → Mem → Nat → Prop) : Prop :=
+  ∀ k, n = k + 1 → ∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t →
+    U G₁ (rsum (W.cellsR m₁) rY) m₁ → L.Inv G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ l, W.In l → rY.heap l = none) → W.Holds m' v →
+    W.hist m' = (W.hist m₁).push (Word.storeEnt m' t ord v) →
+    W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
+    W.Last m₁ →
+    (∃ c x, ((atomicStoreAt c ord bytes W.ptr v).run m₁).run = some (.ok (x, m'))) →
+    (∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) → FStepIn hF m₁ m') →
+    (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
+    L.Inv G₁ (rsum (W.cellsR m') rY) m' → Q G₁ m' k
+
+/-- The atomic store at a place the oracle picked, at a stop of the protocol: `t` is the only
+thread that may access the word and the newest write happened before it (`hsole`). -/
+theorem wp_wordStoreAt (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
+    {ord : AtomicOrder} {v : BitVec bits}
+    (hsole : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (∀ u, A (G₁ u) → u = t) ∧ W.Last { m₁ with current := t })
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : StorePost L W A U t g ord v n fun G₁ m' k => Q ((), s) G₁ m' k)
+    (hcost : P.cost = none) (hlv : A g) {k : Nat} (hk : n = k + 1) {G₁ : ThreadId → γ} {m₁ : Mem} (hg₁ : G₁ t = g)
+    (hi₁ : P.inv G₁ m₁) (ht : t < m₁.threads.size) {c : Nat}
+    (hcr : c < storeCount bits ord bytes W.ptr { m₁ with current := t } ∨
+      storeCount bits ord bytes W.ptr { m₁ with current := t } = 0 ∧ c = 0) :
+    P.WP t ((Zig.callMC (atomicStoreAt c ord bytes W.ptr v) : CM Tgt σ Unit).run s) Q G₁
+      { m₁ with current := t } k := by
+  obtain ⟨rY, hiL, hU, hY, hw, hcs⟩ := hP.stopW hW hi₁ ht
+  have hAt : A (G₁ t) := hg₁ ▸ hlv
+  obtain ⟨hs, hl⟩ := hsole G₁ m₁ hg₁ hi₁
+  refine WP.callMC (fun e he => (hw.store_noErr_native ht hAt hcs hcr e he).elim) fun x m' hr => ?_
+  obtain ⟨hH, hw', hh⟩ := hw.store_native rfl ht hAt hcs hs hl hr
+  have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
+  have hrest := Word.atomicStoreD_rest hw hc₁ (hw.storeEnd hl) hr
+  have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
+      FStepIn hF { m₁ with current := t } m' :=
+    fun hF hoff => Word.atomicStoreD_fstep hw hc₁ (hw.storeEnd hl) hoff hr
+  exact ⟨by rw [hrest.threads], h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hH hh hw' hw hc₁ hl ⟨c, x, hr⟩
+    hA (fun hf => Word.atomicStoreD_seen hw hc₁ hf (hw.storeEnd hl) hr)
+    (hiL.wordStep hY hw hrest hA hap)⟩
+
+/-- **An atomic store at the word** (`atomicStoreC`) by thread `t` (`g`), the only one that may
+access it, after its newest write happened before `t` (`hsole`, at every state of the protocol
+where `t` is at `g`): it starts a round (`ALoc.Rounds`), and its write is the newest. -/
+theorem wp_wordStore (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.toLockWord)
+    {ord : AtomicOrder} {v : BitVec bits} (hi : P.inv (upd G t g) m)
+    (hsole : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (∀ u, A (G₁ u) → u = t) ∧ W.Last { m₁ with current := t })
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : StorePost L W A U t g ord v n fun G₁ m' k => Q ((), s) G₁ m' k)
+    (hcost : P.cost = none := by first | rfl | assumption) (hlv : A g := by trivial) :
+    P.WP t ((atomicStoreC ord bytes W.ptr v : CM Tgt σ Unit).run s) Q G m n :=
+  WP.atomicStoreC fun _ hk => ⟨g, hi, fun _ _ hg₁ hi₁ ht _ hcr =>
+    wp_wordStoreAt hP hW hap hsole h hcost hlv hk hg₁ hi₁ ht hcr⟩
+
+/-- `wp_wordStore` for a store of a packed value (`atomicStoreAsC`). -/
+theorem wp_wordStoreAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W.InRest U A)
+    (hap : W.ApartL L.toLockWord) {ord : AtomicOrder} {v : α} (hi : P.inv (upd G t g) m)
+    (hsole : ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (∀ u, A (G₁ u) → u = t) ∧ W.Last { m₁ with current := t })
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : StorePost L W A U t g ord (Packed.toBits v) n fun G₁ m' k => Q ((), s) G₁ m' k)
+    (hcost : P.cost = none := by first | rfl | assumption) (hlv : A g := by trivial) :
+    P.WP t ((atomicStoreAsC ord bytes W.ptr v : CM Tgt σ Unit).run s) Q G m n :=
+  WP.atomicStoreAsC fun _ hk => ⟨g, hi, fun _ _ hg₁ hi₁ ht _ hcr =>
+    wp_wordStoreAt hP hW hap hsole h hcost hlv hk hg₁ hi₁ ht hcr⟩
 
 /-- A strong `cmpxchg` at the word with a decode (`cmpxchgAsC`), by thread `t` (`g`): on success
 an RMW of the newest write, which holds `exp`; on failure a read of write `j`. -/
@@ -316,25 +387,25 @@ theorem wp_wordCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W
   rcases cmpxchgAs_ok hr with ⟨rfl, ho⟩ | ⟨b, v, rfl, ho, hd⟩
   · obtain ⟨hw', ⟨-, hv, hH, hh, hacq⟩ | ⟨j, old, he, -⟩⟩ := hw.cas_native rfl ht hAt hcs ho
     · have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-      have hrest := Word.cmpxchg_rest hw hc₁ ho
+      have hrest := Word.cmpxchg_rest hw ⟨ht, hAt⟩ hc₁ ho
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
-        fun hF hoff => Word.cmpxchg_fstep hw hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw hf ho; ⟨hs.1, hs.2.1⟩)
+        fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).1 hv hH hh hacq
-        (fun hf => Word.cmpxchg_write_seen hw hf ho)⟩
+        (fun hf => Word.cmpxchg_write_seen hw ⟨ht, hAt⟩ hf ho)⟩
     · cases he
   · obtain ⟨hw', ⟨he, -⟩ | ⟨j, old, he, hne, hj, hv, hfl, hacq, hh⟩⟩ := hw.cas_native rfl ht hAt hcs ho
     · cases he
     · cases he
       have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-      have hrest := Word.cmpxchg_rest hw hc₁ ho
+      have hrest := Word.cmpxchg_rest hw ⟨ht, hAt⟩ hc₁ ho
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
-        fun hF hoff => Word.cmpxchg_fstep hw hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw hf ho; ⟨hs.1, hs.2.1⟩)
+        fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).2 j b v hne hd hj hv hfl hacq hh
-        (fun hf => (Word.cmpxchg_read_seen hw hf ho).2.2)⟩
+        (fun hf => (Word.cmpxchg_read_seen hw ⟨ht, hAt⟩ hf ho).2.2)⟩
 
 /-- A strong `cmpxchg` at the word (`cmpxchgC`), by thread `t` (`g`): on success an
 RMW of the newest write, which holds `exp`; on failure a read of write `j`, whose value is not
@@ -376,15 +447,15 @@ theorem wp_wordCas (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.ApartL L.
     fun r m' hr => ?_
   obtain ⟨hw', hcase⟩ := hw.cas_native rfl ht hAt hcs hr
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.cmpxchg_rest hw hc₁ hr
+  have hrest := Word.cmpxchg_rest hw ⟨ht, hAt⟩ hc₁ hr
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
-    fun hF hoff => Word.cmpxchg_fstep hw hc₁ hoff hr
-  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
+    fun hF hoff => Word.cmpxchg_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
+  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchg_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
   refine ⟨by rw [hrest.threads], ?_⟩
   rcases hcase with ⟨rfl, hv, hH, hh, hacq⟩ | ⟨j, b, rfl, hne, hj, hv, hfl, hacq, hh⟩
-  · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchg_write_seen hw hf hr)
-  · exact hk.2 j b hne hj hv hfl hacq hh (fun hf => (Word.cmpxchg_read_seen hw hf hr).2.2)
+  · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchg_write_seen hw ⟨ht, hAt⟩ hf hr)
+  · exact hk.2 j b hne hj hv hfl hacq hh (fun hf => (Word.cmpxchg_read_seen hw ⟨ht, hAt⟩ hf hr).2.2)
 
 /-- A weak `cmpxchg` at the word (`cmpxchgWeakC`), by thread `t` (`g`): on success an
 RMW of the newest write, which holds `exp`; on failure (spurious ones too) a read of write `j`. -/
@@ -425,15 +496,15 @@ theorem wp_wordWeakCas (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apart
     fun r m' hr => ?_
   obtain ⟨hw', hcase⟩ := hw.weakCas_native rfl ht hAt hcs hr
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.cmpxchgWeak_rest hw hc₁ hr
+  have hrest := Word.cmpxchgWeak_rest hw ⟨ht, hAt⟩ hc₁ hr
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m' :=
-    fun hF hoff => Word.cmpxchgWeak_fstep hw hc₁ hoff hr
-  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
+    fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff hr
+  have hk := h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, r, hr⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf hr; ⟨hs.1, hs.2.1⟩) (hiL.wordStep hY hw hrest hA hap)
   refine ⟨by rw [hrest.threads], ?_⟩
   rcases hcase with ⟨rfl, hv, hH, hh, hacq⟩ | ⟨j, b, rfl, hj, hv, hfl, hacq, hh⟩
-  · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchgWeak_write_seen hw hf hr)
-  · exact hk.2 j b hj hv hfl hacq hh (fun hf => (Word.cmpxchgWeak_read_seen hw hf hr).2.2)
+  · exact hk.1 hv hH hh hacq (fun hf => Word.cmpxchgWeak_write_seen hw ⟨ht, hAt⟩ hf hr)
+  · exact hk.2 j b hj hv hfl hacq hh (fun hf => (Word.cmpxchgWeak_read_seen hw ⟨ht, hAt⟩ hf hr).2.2)
 
 /-- A weak `cmpxchg` at the word with a decode (`cmpxchgWeakAsC`), by thread `t` (`g`). -/
 theorem wp_wordWeakCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW : W.InRest U A)
@@ -483,25 +554,25 @@ theorem wp_wordWeakCasAs {α : Type} [Packed α bits] (hP : L.Fits K P U ok) (hW
   rcases cmpxchgWeakAs_ok hr with ⟨rfl, ho⟩ | ⟨b, v, rfl, ho, hd⟩
   · obtain ⟨hw', ⟨-, hv, hH, hh, hacq⟩ | ⟨j, old, he, -⟩⟩ := hw.weakCas_native rfl ht hAt hcs ho
     · have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-      have hrest := Word.cmpxchgWeak_rest hw hc₁ ho
+      have hrest := Word.cmpxchgWeak_rest hw ⟨ht, hAt⟩ hc₁ ho
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
-        fun hF hoff => Word.cmpxchgWeak_fstep hw hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw hf ho; ⟨hs.1, hs.2.1⟩)
+        fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, none, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).1 hv hH hh hacq
-        (fun hf => Word.cmpxchgWeak_write_seen hw hf ho)⟩
+        (fun hf => Word.cmpxchgWeak_write_seen hw ⟨ht, hAt⟩ hf ho)⟩
     · cases he
   · obtain ⟨hw', ⟨he, -⟩ | ⟨j, old, he, hj, hv, hfl, hacq, hh⟩⟩ := hw.weakCas_native rfl ht hAt hcs ho
     · cases he
     · cases he
       have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-      have hrest := Word.cmpxchgWeak_rest hw hc₁ ho
+      have hrest := Word.cmpxchgWeak_rest hw ⟨ht, hAt⟩ hc₁ ho
       have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + bytes → hF (W.b, x) = none) →
           FStepIn hF { m₁ with current := t } m' :=
-        fun hF hoff => Word.cmpxchgWeak_fstep hw hc₁ hoff ho
-      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw hf ho; ⟨hs.1, hs.2.1⟩)
+        fun hF hoff => Word.cmpxchgWeak_fstep hw ⟨ht, hAt⟩ hc₁ hoff ho
+      exact ⟨by rw [hrest.threads], (h k hk G₁ rY _ m' hg₁ rfl hU hiL hY hw' hw hc₁ ⟨c, some b, ho⟩ hA (fun hf => let hs := Word.cmpxchgWeak_seen hw ⟨ht, hAt⟩ hf ho; ⟨hs.1, hs.2.1⟩)
         (hiL.wordStep hY hw hrest hA hap)).2 j b v hd hj hv hfl hacq hh
-        (fun hf => (Word.cmpxchgWeak_read_seen hw hf ho).2.2)⟩
+        (fun hf => (Word.cmpxchgWeak_read_seen hw ⟨ht, hAt⟩ hf ho).2.2)⟩
 
 end Atomic
 
@@ -689,10 +760,10 @@ theorem wp_wordOsWaitTo (hP : L.Fits K P U ok) (hW : W.InRest U A) (hap : W.Apar
     rw [hm₂]; exact hwM.kernelCompare.2.trans hh
   have hw' : W.Ok m₂ (fun u => A (G₁ u)) := by rw [hm₂]; exact hwM.kernelCompare.1
   have hc₁ : t < m₁.clocks.size := by rw [hcs]; exact ht
-  have hrest := Word.actualRun_rest hw hc₁ hrun
+  have hrest := Word.actualRun_rest hw ⟨ht, hAt⟩ hc₁ hrun
   have hA : ∀ hF, (∀ x, W.o ≤ x → x < W.o + 4 → hF (W.b, x) = none) →
       FStepIn hF { m₁ with current := t } m₂ :=
-    fun hF hoff => Word.actualRun_fstep hw hc₁ hoff hrun
+    fun hF hoff => Word.actualRun_fstep hw ⟨ht, hAt⟩ hc₁ hoff hrun
   have hc₂ : m₂.current = t :=
     (hA (fun _ => none) (fun _ _ _ => rfl)).current
   have hi₂ : P.inv (upd G₁ t g) m₂ := by
