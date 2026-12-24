@@ -65,16 +65,9 @@ names the count. -/
   cases e
   exact ⟨.of_same (fun _ h => h) (hsc := fun u hu => Mem.onSc_scOffIf rfl u hu), fun _ _ _ hl hn => absurd hn hl⟩
 
-/-- **A stop without a choice** (`yield`): the thread keeps its resources. -/
-@[fsym] theorem CTriple.yield {Tgt : Type} :
-    CTriple emp (ConcM.sync .yield : ConcM Tgt Unit) (fun _ => emp) := by
-  have h : CTriple emp ((ConcM.sync .yield : ConcM Tgt Unit) >>= pure) (fun _ => emp) :=
-    CTriple.sync_bind (op := .yield) rfl fun _ => .ret (Q := fun _ => emp) _
-  rwa [bind_pure] at h
-
 /-- A clock read into a `timespec` as the steps that `fsym` walks. -/
 theorem Os.clockRead_eq {Tgt : Type} (env : Os.Env) (k : Clock) (tp : Ptr) :
-    (Os.clockRead env k tp : ConcM Tgt Unit) = (ConcM.sync .yield : ConcM Tgt Unit) >>= fun _ =>
+    (Os.clockRead env k tp : ConcM Tgt Unit) = (ConcM.yield : ConcM Tgt Unit) >>= fun _ =>
       ConcM.liftMem (Os.readClock env k >>= fun v => store 8 tp (secOf v) >>= fun _ =>
         store 8 (tp.add 8) (nsecOf v)) := by
   unfold Os.clockRead Os.writeTimespec secOf nsecOf
