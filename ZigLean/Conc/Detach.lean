@@ -397,18 +397,6 @@ theorem not_bytesAt_granted {own : ThreadId → Zig.Res} {rO : Zig.Res} {t c : T
 
 variable {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {n : Nat}
 
-/-- A `MemM` call with a known successful run that keeps the number of threads. -/
-theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
-    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
-    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
-    P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n := by
-  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
-  · rw [hx] at he; cases he
-  · rw [hx] at hr
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    exact ⟨hsz, h⟩
-
 /-- `detachC` of a handle that the current thread owns and has not consumed: no stop, no error;
 the record is consumed. A stop of `fsym`'s `WP` walk: the record from the context's facts. -/
 @[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}

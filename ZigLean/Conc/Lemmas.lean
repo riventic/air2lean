@@ -89,6 +89,18 @@ theorem WP.callMC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) →
     P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n :=
   WP.liftM (x := x) herr h hnone
 
+/-- A `MemM` call with a known successful run that keeps the number of threads. -/
+theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
+    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
+    P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n := by
+  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
+  · rw [hx] at he; cases he
+  · rw [hx] at hr
+    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    exact ⟨hsz, h⟩
+
 /-- Forming a derived pointer in bounds (`ptrProject`, MM-3): no stop, no error, the memory
 does not change. -/
 theorem WP.callMC_ptrProject {p : Ptr} {f : Ptr → Ptr} {s : σ}
@@ -3006,11 +3018,8 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
   obtain ⟨hfail, g₀, hg₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
   refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
   dsimp only
-  have hrun := Thread.groupAdd_run child (Thread.fork_awaited hf ▸ hna)
-  refine WP.callMC (fun e he => by rw [hrun] at he; cases he) fun a m'' hr => ?_
-  rw [hrun] at hr
-  cases hr
-  exact ⟨rfl, hk' child m' hf⟩
+  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
+    (hk' child m' hf)
 
 /-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
 theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
@@ -3048,11 +3057,8 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, hg₀, hj₀, hna, hk'⟩ := hc G₁ m₁ hg hi₁
   refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
-  have hrun := Thread.groupAdd_run child (Thread.fork_awaited hf ▸ hna)
-  refine WP.callMC (fun e he => by rw [hrun] at he; cases he) fun a m'' hr => ?_
-  rw [hrun] at hr
-  cases hr
-  exact ⟨rfl, hk' child m' hf⟩
+  exact WP.callMC_ok (Thread.groupAdd_run child ((Thread.fork_awaited hf).trans hna)) rfl
+    (hk' child m' hf)
 
 /-! ## Errors of atomic ops (audit soundness-2026-10-14 S4)
 

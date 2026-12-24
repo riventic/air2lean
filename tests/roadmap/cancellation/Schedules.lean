@@ -597,7 +597,7 @@ def awaiters : IO Unit := do
 /-- Each mutant drops one clause of the awaiter. The named client then has other results than in
 `awaiters`, so that check rejects the mutant. -/
 def awaiterMutants : IO Unit := do
-  pairs "awaiter-not-recorded" { clauses := { recorded := false } } twoAwaiters ["1"]
+  pairs "awaiter-not-recorded" noAwaiter twoAwaiters ["1"]
   pairs "take-ignores-awaiter" { clauses := { takeChecks := false } } twoAwaiters ["1"]
   each "add-ignores-awaiter" { clauses := { addChecks := false } } addWhileAwaited
     ["0", "1", "3", illegal]

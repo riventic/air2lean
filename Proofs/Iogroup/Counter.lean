@@ -1051,13 +1051,9 @@ theorem joins_spec {σ : Type} {s : σ} {k : Nat} :
     exact joins_spec n (i + 1) (by omega) hc' hi' h
 
 /-- `Group.await`'s end keeps `main`'s phase. -/
-theorem inv_done {G : ThreadId → Gh} {m m' : Mem} {rM : Res} {k : Nat}
-    (hi : proto.inv (upd G 0 (gJoins rM k k)) m)
-    (hr : ((Thread.groupDone gPtr).run m).run = some (.ok ((), m'))) :
-    m'.current = m.current ∧ m'.threads = m.threads ∧ proto.inv (upd G 0 (gJoins rM k k)) m' := by
-  rw [Thread.groupDone_run] at hr
-  cases hr
-  refine ⟨rfl, rfl, ?_⟩
+theorem inv_done {G : ThreadId → Gh} {m : Mem} {rM : Res} {k : Nat}
+    (hi : proto.inv (upd G 0 (gJoins rM k k)) m) : proto.inv (upd G 0 (gJoins rM k k))
+      { m with groups := m.groups.filter (· != (gPtr, .awaiter m.current)) } := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨h00, hrec, hnone, hph⟩ := hU.shape
   refine ⟨rX, hiL.groups _ (so := m.scOff), ⟨⟨h00, hrec, hnone, ?_⟩, hU.io, hU.rest, hU.jle⟩⟩
@@ -1457,11 +1453,7 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
   generalize hm₇ : ({ m₇' with current := 0 } : Mem) = m₇ at hi₇ ⊢
   have hc₇ : m₇.current = 0 := by rw [← hm₇]
   have hrun := take_run hk3 (groups_spawn hi₇) hc₇
-  refine WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₈ hr => ?_)
-  rw [hrun] at hr
-  simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-  obtain ⟨rfl, rfl⟩ := hr
-  refine ⟨rfl, ?_⟩
+  refine WP.bind (WP.callMC_ok hrun rfl ?_)
   -- `main` is not an `Io` task: no cancelation
   refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
   rw [isTask_run] at hr
@@ -1478,11 +1470,12 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun rJoined G₄ m₁₀ d₄ hc₁₀ hi₁₀ => ?_)
   simp only [StateT.run_pure, pure_bind]
   -- `main` is no longer the group's awaiter
-  refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
-    fun _ m₁₁ hr => ?_)
-  obtain ⟨hc, hth, hi₁₁⟩ := inv_done hi₁₀ hr
-  have hc₁₁ := hc.trans hc₁₀
-  refine ⟨by rw [hth], WP.pure' ?_⟩
+  refine WP.bind (WP.callMC_ok (Thread.groupDone_run _ _) rfl (WP.pure' ?_))
+  have hi₁₁ := inv_done hi₁₀
+  have hc₁₁ : ({ m₁₀ with
+    groups := m₁₀.groups.filter (· != (gPtr, .awaiter m₁₀.current)) } : Mem).current = 0 := hc₁₀
+  generalize ({ m₁₀ with
+    groups := m₁₀.groups.filter (· != (gPtr, .awaiter m₁₀.current)) } : Mem) = m₁₁ at hi₁₁ hc₁₁ ⊢
   simp only [StateT.run_bind]
   -- the counter holds 3
   obtain ⟨own, rX, r, ho, hp, hsz, hja, hbk, hb1, hio, hall⟩ := inv_final hi₁₁

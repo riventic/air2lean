@@ -537,11 +537,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     subst w
     obtain ⟨hsz, hgr, hn⟩ := hsh
     have hrun := take_none hgr
-    refine WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₁ hr => ?_)
-    rw [hrun] at hr
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    refine ⟨rfl, ?_⟩
+    refine WP.bind (WP.callMC_ok hrun rfl ?_)
     -- `main` is not an `Io` task: no cancelation point (C05).
     refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
     rw [isTask_run] at hr
@@ -553,19 +549,12 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
     simp only [StateT.run_bind]
     rw [← Array.forIn_toList]
     simp only [List.forIn_nil, StateT.run_pure, pure_bind]
-    refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
-      fun _ m₉ hr => ?_)
-    rw [Thread.groupDone_run] at hr; cases hr
-    exact ⟨rfl, WP.pure' ⟨rfl, hc, .solo, h, .inl rfl, inv_groups hi ⟨.solo, v, h, B, upd_self _ _ _,
-      hB, hma, hsz, by simp, hn⟩⟩⟩
+    exact WP.bind (WP.callMC_ok (Thread.groupDone_run _ _) rfl (WP.pure' ⟨rfl, hc, .solo, h, .inl rfl,
+      inv_groups hi ⟨.solo, v, h, B, upd_self _ _ _, hB, hma, hsz, by simp, hn⟩⟩))
   · -- Assignment: take thread 1 from the group and join it.
     obtain ⟨hsz, r1, hgr, hk1, hn⟩ := hsh
     have hrun := take_one hc hgr
-    refine WP.bind (WP.callMC (fun e he => by rw [hrun] at he; cases he) fun tids m₁ hr => ?_)
-    rw [hrun] at hr
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    refine ⟨rfl, ?_⟩
+    refine WP.bind (WP.callMC_ok hrun rfl ?_)
     -- `main` is not an `Io` task: no cancelation point (C05).
     refine WP.bind (WP.callMC (fun e he => by rw [isTask_run] at he; cases he) fun b m₈ hr => ?_)
     rw [isTask_run] at hr
@@ -641,13 +630,11 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
       rw [hm₂]
     simp only [StateT.run_pure, pure_bind]
     -- the end of the await: the group has no awaiter
-    refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
-      fun _ m₃ hr => ?_)
-    rw [Thread.groupDone_run, hgr₂, hgr₁, hc₂,
-      show #[(B.g, GroupEntry.awaiter 0)].filter (· != (B.g, .awaiter 0)) = #[] by simp] at hr
-    cases hr
-    refine ⟨rfl, WP.pure' ⟨rfl, hc₂, .joined, rsum h hk, .inr rfl, ⟨rO₁, ?_⟩,
-      fun u h₀ x ax w₀ d hu => ?_, ⟨.joined, v, rsum h hk, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩⟩
+    have hrun := Thread.groupDone_run B.g m₂
+    rw [hgr₂, hgr₁, hc₂,
+      show #[(B.g, GroupEntry.awaiter 0)].filter (· != (B.g, .awaiter 0)) = #[] by simp] at hrun
+    refine WP.bind (WP.callMC_ok hrun rfl (WP.pure' ⟨rfl, hc₂, .joined, rsum h hk, .inr rfl, ⟨rO₁, ?_⟩,
+      fun u h₀ x ax w₀ d hu => ?_, ⟨.joined, v, rsum h hk, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩))
     · have e : ownOf (upd G₁ 0 (.main .joined v (rsum h hk) B)) { m₂ with groups := #[] } =
           upd (upd (ownOf G₁ m₁) 1 rnil) 0 (rsum h hk) := by
         funext u
