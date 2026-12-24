@@ -48,7 +48,8 @@ spec.loader.exec_module(bm)
 
 REGISTRY = json.loads((ROOT / bm.REGISTRY).read_text())
 # Files the committed registry reads; a fixture tree copies only these.
-FILES = {'docs/premises.md', 'compatibility.json', 'README.md', 'docs/build-modes.md'}
+FILES = {'docs/premises.md', 'compatibility.json', 'README.md', 'docs/build-modes.md', bm.LAYOUT_AUDIT}
+FILES.update(path for finding in REGISTRY['findings'] for path in finding['reproducers'])
 for record in REGISTRY['records']:
     FILES.update(item['path'] for item in record['evidence'])
     for item in record['evidence']:
@@ -94,7 +95,7 @@ class CommittedRecord(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(bm.main(['check']), 0)
-        self.assertIn('8 records, 7 qualified', out.getvalue())
+        self.assertIn('8 records, 4 qualified', out.getvalue())
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(bm.main(['commands']), 0)
@@ -102,8 +103,13 @@ class CommittedRecord(unittest.TestCase):
 
     def test_qualified_pairs(self):
         qualified = [(r['mode'], r['backend']) for r in REGISTRY['records'] if r['status'] == 'qualified']
-        self.assertEqual(sorted(qualified), sorted([(m, 'llvm') for m in bm.MODES] + [
-            (m, 'stage2_x86_64') for m in ('Debug', 'ReleaseSafe', 'ReleaseFast')]))
+        self.assertEqual(sorted(qualified), sorted((m, b) for m in ('Debug', 'ReleaseSafe') for b in bm.BACKENDS))
+
+    def test_unchecked_modes_claim_nothing(self):
+        for mode in bm.UNCHECKED:
+            for backend in bm.BACKENDS:
+                r = record(REGISTRY, mode, backend)
+                self.assertEqual((r['status'], r['claim'], r['findings']), ('unqualified', 'none', ['BM-1', 'BM-4']))
 
     def test_every_pair_with_a_run_cites_each_target(self):
         for r in REGISTRY['records']:
@@ -117,33 +123,35 @@ class CommittedRecord(unittest.TestCase):
             run = json.loads((ROOT / bm.RUN_DIR / f'0.16.0--aarch64-linux--{mode}--llvm.json').read_text())
             self.assertEqual((run['target'], run['emulated'], run['host']), ('aarch64-linux', False, 'Linux-aarch64'))
             # The run tests this host's own float translations (Gen-linux-aarch64.lean): no example
-            # is left out and no mismatch is triaged.
-            self.assertEqual(run['counts'].get('mismatch', 0), 0)
+            # is left out.
             self.assertEqual(run['excluded_examples'], [])
             self.assertIn('floatops', run['examples'])
 
+    def test_every_run_mismatches_only_on_bm1(self):
+        # BM-1's counterexample 3 is recorded, not hidden, wherever an unchecked LLVM build runs
+        # `layout.setNum`; no other run has a mismatch.
+        for r in REGISTRY['records']:
+            for evidence in (e for e in r['evidence'] if e['kind'] == 'run'):
+                run = json.loads((ROOT / evidence['path']).read_text())
+                want = ({('layout', 'setNum'): 155} if r['mode'] in bm.UNCHECKED and 'layout' in run['examples']
+                        else {})
+                with self.subTest(run=evidence['path']):
+                    self.assertEqual(bm.by_function(run.get('mismatches', [])), want)
+                    self.assertEqual({e['classification'] for e in run['triage']}, {'BM-1'} if want else set())
+
     def test_stage2_records_test_their_own_translation(self):
         # T06: each run excludes exactly the examples the stage2_x86_64 rules reject (and asm,
-        # which the backend cannot compile), with no mismatch; ReleaseSmall has no run. The Debug
-        # and ReleaseSafe runs are native and include floatops (its stage2 `@mod` lowering).
+        # which the backend cannot compile); ReleaseSmall has no run. The Debug and ReleaseSafe runs,
+        # which qualify their records, are native. All include floatops (its stage2 `@mod` lowering).
         for mode in ('Debug', 'ReleaseSafe', 'ReleaseFast'):
             stage2 = record(REGISTRY, mode, 'stage2_x86_64')
-            self.assertEqual((stage2['status'], stage2['targets']), ('qualified', ['x86_64-linux']))
-            native = mode != 'ReleaseFast'
-            rejected = {'layout'} if native else {'floatops', 'layout'}
+            self.assertEqual(stage2['targets'], ['x86_64-linux'])
             for evidence in stage2['evidence']:
                 run = json.loads((ROOT / evidence['path']).read_text())
-                self.assertEqual(run['counts'].get('mismatch', 0), 0)
-                self.assertEqual(run['emulated'], not native)
+                self.assertEqual(run['emulated'], mode == 'ReleaseFast')
                 reasons = {e['example']: e['reason'] for e in run['excluded_examples']}
-                self.assertEqual(reasons, {'asm': 'compile error'} | dict.fromkeys(rejected, 'rejected by the translator'))
-                self.assertEqual('floatops' in run['examples'], native)
-        self.assertEqual(record(REGISTRY, 'ReleaseSmall', 'stage2_x86_64')['status'], 'unqualified')
-
-    def test_release_fast_claim_states_premise(self):
-        fast = record(REGISTRY, 'ReleaseFast', 'llvm')
-        self.assertEqual(fast['claim'], 'no-illegal-behaviour-transfer')
-        self.assertIn('TRU-03', fast['premises'])
+                self.assertEqual(reasons, {'asm': 'compile error', 'layout': 'rejected by the translator'})
+                self.assertIn('floatops', run['examples'])
 
 
 class NegativeControls(Fixture):
@@ -226,8 +234,8 @@ class NegativeControls(Fixture):
         self.assertRejects('unknown premise TRU-99')
 
     def test_claim_without_premises(self):
-        record(self.data, 'ReleaseFast', 'llvm')['premises'] = []
-        self.assertRejects("claim 'no-illegal-behaviour-transfer' must cite the premises")
+        record(self.data, 'ReleaseSafe', 'llvm')['premises'] = []
+        self.assertRejects("claim 'analyzed-air-model' must cite the premises")
 
     def test_unqualified_claim_needs_commands(self):
         stage2 = record(self.data, 'ReleaseSmall', 'stage2_x86_64')
@@ -245,6 +253,11 @@ class NegativeControls(Fixture):
         self.assertRejects('changed semantics must be excluded')
         self.data['changed_semantics'] = self.data['changed_semantics'][1:]
         self.assertRejects("missing 'fast-math' treatment")
+
+    def test_mode_dependent_layout_must_be_excluded(self):
+        self.data['changed_semantics'] = [e for e in self.data['changed_semantics']
+                                          if e['id'] != 'mode-dependent-layout']
+        self.assertRejects("missing 'mode-dependent-layout' treatment")
 
     def test_fast_math_guard_removed(self):
         path = self.root / 'Air2Lean/Air/Normalize.lean'
@@ -279,6 +292,164 @@ class NegativeControls(Fixture):
         (self.root / 'docs/extra.md').write_text(
             'ReleaseSmall is unqualified ([build-modes.md](build-modes.md)).\n')
         self.assertEqual(self.errors(), [])
+
+
+class LayoutFindings(Fixture):
+    """An open layout finding (BM-1, BM-4) keeps the modes without safety checks unqualified."""
+
+    OPEN = 'cannot be qualified while the layout finding'
+
+    def qualify(self, mode, backend, claim):
+        """The record as it was before the findings applied: qualified by its runs."""
+        record(self.data, mode, backend).update(
+            status='qualified', claim=claim, premises=['PRF-02', 'SEM-01', 'TRU-02', 'TRU-03'])
+
+    def close(self, *idents):
+        """Close findings in the audit's table."""
+        path = self.root / bm.LAYOUT_AUDIT
+        lines = path.read_text().split('\n')
+        for i, line in enumerate(lines):
+            if any(line.startswith(f'| {ident} |') for ident in idents):
+                lines[i] = line.replace('**open**', '**fixed**')
+        path.write_text('\n'.join(lines))
+
+    def test_unchecked_mode_cannot_be_qualified(self):
+        for mode in bm.UNCHECKED:
+            for backend in bm.BACKENDS:
+                for claim in (bm.TRANSFER, 'tested-input-agreement'):
+                    with self.subTest(mode=mode, backend=backend, claim=claim):
+                        self.data = copy.deepcopy(REGISTRY)
+                        self.qualify(mode, backend, claim)
+                        for ident in ('BM-1', 'BM-4'):
+                            self.assertRejects(f'{mode}/{backend}: {self.OPEN} {ident} is open')
+
+    def test_unqualified_record_cannot_claim_the_transfer(self):
+        record(self.data, 'ReleaseFast', 'llvm').update(claim=bm.TRANSFER, premises=['TRU-03'])
+        self.assertRejects('ReleaseFast/llvm: cannot claim no-illegal-behaviour-transfer while')
+
+    def test_finding_must_be_listed(self):
+        record(self.data, 'ReleaseSmall', 'llvm')['findings'] = ['BM-1', 'BM-9']
+        self.assertRejects('ReleaseSmall/llvm: must list the open layout finding BM-4')
+        self.assertRejects("ReleaseSmall/llvm: unknown finding 'BM-9'")
+
+    def test_registry_cannot_drop_or_close_an_open_finding(self):
+        self.qualify('ReleaseFast', 'llvm', bm.TRANSFER)
+        self.data['findings'][1]['status'] = 'fixed'
+        self.assertRejects(f'findings.BM-4: {bm.LAYOUT_AUDIT} states it as open')
+        self.assertRejects(f'ReleaseFast/llvm: {self.OPEN} BM-4 is open')
+        del self.data['findings']
+        self.assertRejects('findings: must be a list')
+        self.assertRejects(f'findings.BM-1: {bm.LAYOUT_AUDIT} states it as open')
+        self.assertRejects(f'ReleaseFast/llvm: {self.OPEN} BM-1 is open')
+
+    def test_audit_table_cannot_disappear(self):
+        path = self.root / bm.LAYOUT_AUDIT
+        path.write_text(path.read_text().replace('**SOUNDNESS**', 'SOUNDNESS'))
+        self.assertRejects('has no SOUNDNESS row')
+
+    def test_one_open_finding_is_enough(self):
+        self.close('BM-1')
+        self.data['findings'][0]['status'] = 'fixed'
+        self.assertEqual(self.errors(), [])
+        self.qualify('ReleaseFast', 'stage2_x86_64', bm.TRANSFER)
+        errors = self.errors()
+        self.assertEqual([e for e in errors if self.OPEN in e],
+                         [f'ReleaseFast/stage2_x86_64: {self.OPEN} BM-4 is open'])
+
+    def test_fixed_findings_no_longer_block(self):
+        # The gate is the finding, not the mode: with both fixed, the record is judged by its runs.
+        self.close('BM-1', 'BM-4')
+        for finding in self.data['findings']:
+            finding['status'] = 'fixed'
+        self.qualify('ReleaseFast', 'stage2_x86_64', bm.TRANSFER)
+        self.assertEqual(self.errors(), [])
+
+    def test_finding_needs_its_reproducer(self):
+        (self.root / 'tests/roadmap/build-modes/reproducers/safety-layout-probe.zig').unlink()
+        self.assertRejects('findings.BM-4: missing file')
+
+
+class RecordRun(unittest.TestCase):
+    """`build-modes.py record` on synthetic differential summaries."""
+
+    TRIAGE = {'example': 'layout', 'function': 'setNum', 'cases': 2, 'modes': ['ReleaseFast'],
+              'classification': 'BM-1', 'reproducer': 'r.zig', 'note': 'tag byte'}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / 'assurance').mkdir()
+        (self.root / bm.REGISTRY).write_text('{}')
+        for rel in bm.FLOAT_MODE_SOURCES:
+            (self.root / rel).mkdir(parents=True)
+        self.triage = self.root / 'triage.json'
+        self.triage.write_text(json.dumps([self.TRIAGE]))
+
+    def record(self, *extra, mismatches=(('setNum', 'a'), ('setNum', 'b')), diff_exit=1, mode='ReleaseFast', **summary):
+        rows = [{'example': 'layout', 'function': f, 'status': 'mismatch', 'input_sha256': sha}
+                for f, sha in mismatches]
+        rows.append({'example': 'layout', 'function': 'area', 'status': 'value_match', 'input_sha256': 'c'})
+        path = self.root / 'summary.json'
+        path.write_text(json.dumps({
+            'complete': True, 'setup_failures': 0, 'case_count': len(rows), 'pin_violations': [], 'not_run': [],
+            'counts': {'mismatch': len(mismatches), 'value_match': 1}, 'runner_runtime_sources': {},
+            'profile': {'optimize': mode, 'backend': 'llvm', 'host': 'Linux-x86_64'}} | summary))
+        Path(f'{path}.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in rows))
+        self.err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(self.err):
+            return bm.main(['--root', str(self.root), 'record', '--summary', str(path), '--zig-sha256', '0',
+                            '--zig-version', '0.16.0', '--target', 'x86_64-linux', '--mode', mode,
+                            '--backend', 'llvm', '--diff-exit', str(diff_exit), *extra])
+
+    def written(self, mode='ReleaseFast'):
+        path = self.root / bm.RUN_DIR / f'0.16.0--x86_64-linux--{mode}--llvm.json'
+        return json.loads(path.read_text()) if path.is_file() else None
+
+    def with_triage(self, **kwargs):
+        return self.record('--triage', str(self.triage), **kwargs)
+
+    def test_triaged_mismatches_are_recorded_and_verified(self):
+        self.assertEqual(self.with_triage(), 0, self.err_text())
+        run = self.written()
+        self.assertEqual(bm.by_function(run['mismatches']), {('layout', 'setNum'): 2})
+        self.assertNotIn('modes', run['triage'][0])
+        self.assertEqual(self.record('--verify'), 0, self.err_text())
+
+    def err_text(self):
+        return self.err.getvalue()
+
+    def test_untriaged_mismatch_writes_nothing(self):
+        for mismatches in ((('setNum', 'a'),), (('setNum', 'a'), ('area', 'b')),
+                           (('setNum', 'a'), ('setNum', 'b'), ('area', 'd'))):
+            with self.subTest(mismatches=mismatches):
+                self.assertEqual(self.with_triage(mismatches=mismatches), 1)
+                self.assertIn('mismatches without a matching triage entry', self.err_text())
+                self.assertIsNone(self.written())
+        self.assertEqual(self.record(), 1)
+        self.assertIsNone(self.written())
+
+    def test_triage_applies_to_its_modes_only(self):
+        self.assertEqual(self.with_triage(mode='Debug'), 1)
+        self.assertIsNone(self.written('Debug'))
+        self.assertEqual(self.with_triage(mode='Debug', mismatches=(), diff_exit=0), 0, self.err_text())
+        self.assertEqual(self.written('Debug')['triage'], [])
+
+    def test_verify_rejects_another_mismatch(self):
+        self.assertEqual(self.with_triage(), 0, self.err_text())
+        for mismatches in ((('setNum', 'a'), ('setNum', 'other')), (('setNum', 'a'), ('area', 'b')), ()):
+            with self.subTest(mismatches=mismatches):
+                self.assertEqual(self.record('--verify', mismatches=mismatches, diff_exit=int(bool(mismatches))), 1)
+        # The committed record is the only triage of a verification.
+        self.assertEqual(self.record('--verify', '--triage', str(self.triage)), 1)
+
+    def test_other_failures_are_never_recorded(self):
+        for problem in ({'pin_violations': [{}]}, {'not_run': [{}]}, {'complete': False}, {'setup_failures': 1}):
+            with self.subTest(problem=problem):
+                self.assertEqual(self.with_triage(**problem), 1)
+                self.assertIsNone(self.written())
+        self.assertEqual(self.with_triage(mode='Debug', mismatches=(), diff_exit=1), 1)
+        self.assertIn('scripts/diff.sh exited 1', self.err_text())
 
 
 dspec = importlib.util.spec_from_file_location('diff_report', ROOT / 'scripts/diff-report.py')
@@ -345,23 +516,29 @@ class RunControls(Fixture):
             run['counts']['value_match'] -= 1
             run['counts']['mismatch'] = 1
         self.edit('Debug', 'llvm', change)
+        self.assertRejects('mismatches must list every mismatching case by function')
+        self.edit('Debug', 'llvm', lambda r: r.update(
+            mismatches=[{'example': 'layout', 'function': 'setNum', 'cases': 1}]))
         self.assertRejects('mismatches that the triage entries do not cover')
+
+    def test_triage_names_the_mismatching_function(self):
+        # The same total under another function's name hides a mismatch.
+        self.edit('ReleaseFast', 'llvm', lambda r: r['triage'][0].update(function='numInt'))
+        self.assertRejects('155 mismatches that the triage entries do not cover function by function')
 
     def test_triage_needs_reproducer_and_stated_exception(self):
         (self.root / 'tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig').unlink()
         self.assertRejects('needs a note and an existing reproducer file')
-        # A mismatch triaged as unchecked illegal behaviour (the float @divExact class, now a
-        # model .illegal) needs the record to state that exception.
-        (self.root / 'tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig').write_text('//\n')
+        # A finding of the unchecked modes excuses no mismatch of a qualified record.
         def triaged(run):
             run['counts']['value_match'] -= 1
-            run['counts']['mismatch'] = run['counts'].get('mismatch', 0) + 1
-            run['triage'].append({'cases': 1, 'classification': 'illegal-behaviour-not-detected-by-releasesafe',
-                                  'example': 'floatops', 'function': 'divExact64', 'note': 'inexact quotient',
-                                  'reproducer': 'tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig'})
-        self.edit('ReleaseFast', 'llvm', triaged)
-        record(self.data, 'ReleaseFast', 'llvm')['exceptions'] = []
-        self.assertRejects('is not a stated exception of the record')
+            run['counts']['mismatch'] = 1
+            entry = {'cases': 1, 'example': 'layout', 'function': 'setNum'}
+            run['mismatches'] = [entry]
+            run['triage'] = [entry | {'classification': 'BM-1', 'note': 'tag byte',
+                                      'reproducer': 'tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig'}]
+        self.edit('ReleaseSafe', 'llvm', triaged)
+        self.assertRejects("triage class 'BM-1' is not a stated exception of the record")
 
     def test_qualified_record_needs_every_target(self):
         record(self.data, 'ReleaseSafe', 'llvm')['evidence'] = [

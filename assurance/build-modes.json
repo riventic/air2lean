@@ -120,16 +120,16 @@
     {
       "mode": "ReleaseFast",
       "backend": "llvm",
-      "status": "qualified",
-      "claim": "no-illegal-behaviour-transfer",
-      "scope": "Only the claim in README.md: a proof that a function never throws on given inputs implies its ReleaseFast build has no illegal behaviour on those inputs and returns the modelled value. No output, layout or performance correspondence is claimed beyond the tested inputs, and no ReleaseFast AIR is translated. Exception: float @divExact with a non-integral quotient (see premise).",
-      "premise": "ReleaseFast compiles the same source as the ReleaseSafe reference build and only removes safety checks, so it may diverge from the ReleaseSafe model only on executions with illegal behaviour. If the model does not throw on an input, the source has no illegal behaviour on that input, provided Sema/export/translation (TRU-02) and LLVM lowering (TRU-03) are faithful. The differential runs support this on every input on which the model does not throw, except float @divExact with a non-integral quotient: that is illegal behaviour that ReleaseSafe does not detect, so the model does not throw and the ReleaseFast result differs (triaged with a reproducer). The premise also excludes code under @setRuntimeSafety(false), @setFloatMode(.optimized), different CPU features or error tracing, and any differing comptime branch on @import(\"builtin\").mode.",
-      "premises": [
-        "PRF-02",
-        "SEM-01",
-        "TRU-02",
-        "TRU-03"
+      "status": "unqualified",
+      "claim": "none",
+      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseFast build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseFast build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and the only mismatches are the 155 layout.setNum cases of BM-1. No ReleaseFast AIR is translated without --allow-unqualified-build-mode.",
+      "premise": "None. The transfer premise (ReleaseFast only removes safety checks, so it diverges from the ReleaseSafe model only on executions with illegal behaviour) is false: the layout of a bare union (BM-1) and of every type or function chosen by a comptime branch on the mode, such as std.debug.SafetyLock in the hash maps and the 0.17 std.ArrayList (BM-4), differs on legal executions.",
+      "premises": [],
+      "findings": [
+        "BM-1",
+        "BM-4"
       ],
+      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). The audit recommends option M2, the exporter recording reads of the mode; it is a pending maintainer decision.",
       "evidence": [
         {
           "kind": "profile",
@@ -160,24 +160,21 @@
       "commands": [
         "python3 scripts/build-guard.py --timeout 10800 -- env AIR2LEAN_ZIG=/abs/stock/zig-0.16.0 AIR2LEAN_DIFF_OPTIMIZE=ReleaseFast AIR2LEAN_DIFF_BACKEND=llvm AIR2LEAN_DIFF_REPORT=tests/diff/out/report-ReleaseFast.json bash scripts/diff.sh",
         "bash scripts/build-mode-docker.sh 0.16.0 ReleaseFast llvm /abs/out-dir"
-      ],
-      "exceptions": [
-        "illegal-behaviour-not-detected-by-releasesafe"
       ]
     },
     {
       "mode": "ReleaseSmall",
       "backend": "llvm",
-      "status": "qualified",
-      "claim": "no-illegal-behaviour-transfer",
-      "scope": "Only the claim in README.md: a proof that a function never throws on given inputs implies its ReleaseSmall build has no illegal behaviour on those inputs and returns the modelled value. No output, layout or performance correspondence is claimed beyond the tested inputs, and no ReleaseSmall AIR is translated. Exception: float @divExact with a non-integral quotient (see premise).",
-      "premise": "ReleaseSmall compiles the same source as the ReleaseSafe reference build and only removes safety checks, so it may diverge from the ReleaseSafe model only on executions with illegal behaviour. If the model does not throw on an input, the source has no illegal behaviour on that input, provided Sema/export/translation (TRU-02) and LLVM lowering (TRU-03) are faithful. The differential runs support this on every input on which the model does not throw, except float @divExact with a non-integral quotient: that is illegal behaviour that ReleaseSafe does not detect, so the model does not throw and the ReleaseSmall result differs (triaged with a reproducer). The premise also excludes code under @setRuntimeSafety(false), @setFloatMode(.optimized), different CPU features or error tracing, and any differing comptime branch on @import(\"builtin\").mode.",
-      "premises": [
-        "PRF-02",
-        "SEM-01",
-        "TRU-02",
-        "TRU-03"
+      "status": "unqualified",
+      "claim": "none",
+      "scope": "No claim: no theorem about the ReleaseSafe model transfers to a ReleaseSmall build. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The native runs compare the ReleaseSmall build with the ReleaseSafe model on the committed inputs as an observation: an input on which the model throws is ub_excluded, and the only mismatches are the 155 layout.setNum cases of BM-1. No ReleaseSmall AIR is translated without --allow-unqualified-build-mode.",
+      "premise": "None. The transfer premise (ReleaseSmall only removes safety checks, so it diverges from the ReleaseSafe model only on executions with illegal behaviour) is false: the layout of a bare union (BM-1) and of every type or function chosen by a comptime branch on the mode, such as std.debug.SafetyLock in the hash maps and the 0.17 std.ArrayList (BM-4), differs on legal executions.",
+      "premises": [],
+      "findings": [
+        "BM-1",
+        "BM-4"
       ],
+      "missing": "A mechanism that detects every program whose layout or code depends on the build mode, so that a transfer claim can be refused for it. The ReleaseSafe AIR shows only the safety tag of a bare union, not a comptime branch on the mode (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-4). The audit recommends option M2, the exporter recording reads of the mode; it is a pending maintainer decision.",
       "evidence": [
         {
           "kind": "run",
@@ -200,9 +197,6 @@
       "commands": [
         "python3 scripts/build-guard.py --timeout 10800 -- env AIR2LEAN_ZIG=/abs/stock/zig-0.16.0 AIR2LEAN_DIFF_OPTIMIZE=ReleaseSmall AIR2LEAN_DIFF_BACKEND=llvm AIR2LEAN_DIFF_REPORT=tests/diff/out/report-ReleaseSmall.json bash scripts/diff.sh",
         "bash scripts/build-mode-docker.sh 0.16.0 ReleaseSmall llvm /abs/out-dir"
-      ],
-      "exceptions": [
-        "illegal-behaviour-not-detected-by-releasesafe"
       ]
     },
     {
@@ -347,16 +341,12 @@
     {
       "mode": "ReleaseFast",
       "backend": "stage2_x86_64",
-      "status": "qualified",
-      "claim": "no-illegal-behaviour-transfer",
-      "scope": "Only the README claim, for the self-hosted backend: a proof that a function never throws on given inputs implies its ReleaseFast -fno-llvm build has no illegal behaviour on those inputs and returns the modelled value. Native x86_64-linux runs of the differential examples with -fno-llvm -mcpu=baseline, recorded in the linux/amd64 local-CI container (Rosetta; emulated: true). Each run tests the backend's own translation: scripts/stage2-translations.py exports every example with the patched compiler for the stage2_x86_64 profile and requires its translation to equal the committed one the run builds; floatops and layout are rejected on that profile (CheckCtx.checkStage2Backend: float @mod, signed packed-union fields narrower than a register) and examples/asm does not compile, so they are excluded_examples. 34343 cases, no mismatch. stage2_x86_64 AIR is still translated only with --allow-unqualified-build-mode (the translation default is ReleaseSafe/stage2_llvm). 4035 model-throwing inputs are ub_excluded.",
-      "premise": "ReleaseFast compiles the same source as the ReleaseSafe reference build and only removes safety checks, so it may diverge from the ReleaseSafe model only on executions with illegal behaviour, provided Sema/export/translation (TRU-02) and the self-hosted x86_64 lowering (TRU-03) are faithful. The run supports this on every tested input on which the model does not throw. Float @divExact is not exercised (floatops is rejected on this profile). The premise excludes code under @setRuntimeSafety(false), @setFloatMode(.optimized), different CPU features or error tracing, and any differing comptime branch on @import(\"builtin\").mode.",
-      "premises": [
-        "PRF-02",
-        "SEM-01",
-        "TRU-02",
-        "TRU-03"
-      ],
+      "status": "unqualified",
+      "claim": "none",
+      "scope": "No claim: ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md). The run compares the ReleaseFast -fno-llvm -mcpu=baseline build with the backend's own ReleaseSafe translation (scripts/stage2-translations.py) on the committed inputs as an observation, in the linux/amd64 local-CI container (Rosetta; emulated: true). layout, the example with a bare union, is rejected on this profile (CheckCtx.checkStage2Backend) and examples/asm does not compile, so both are excluded_examples: the absence of mismatches says nothing about BM-1.",
+      "premise": "None: BM-1 and BM-4 refute the transfer premise on every backend (see ReleaseFast/llvm).",
+      "premises": [],
+      "missing": "The mechanism that ReleaseFast/llvm names, which detects a program whose layout or code depends on the build mode.",
       "evidence": [
         {
           "kind": "run",
@@ -369,21 +359,49 @@
       "commands": [
         "bash scripts/build-mode-docker.sh 0.16.0 ReleaseFast stage2_x86_64 /abs/out-dir"
       ],
-      "findings": []
+      "findings": [
+        "BM-1",
+        "BM-4"
+      ]
     },
     {
       "mode": "ReleaseSmall",
       "backend": "stage2_x86_64",
       "status": "unqualified",
       "claim": "none",
-      "scope": "No claim.",
-      "premise": "None stated.",
+      "scope": "No claim. ReleaseFast and ReleaseSmall are outside the claims by maintainer decision on BM-4 (assurance/register/T04.md).",
+      "premise": "None: BM-1 and BM-4 refute the transfer premise on every backend (see ReleaseSmall/llvm).",
       "premises": [],
       "evidence": [],
-      "findings": [],
+      "findings": [
+        "BM-1",
+        "BM-4"
+      ],
       "missing": "No completed run: the ReleaseSmall -fno-llvm harness binaries die with SIGBUS at start under the emulated (Rosetta) x86_64 container, which cannot be told from a backend defect. A native x86_64-linux host is needed.",
       "commands": [
         "bash scripts/build-mode-docker.sh 0.16.0 ReleaseSmall stage2_x86_64 /abs/out-dir"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "BM-1",
+      "kind": "layout",
+      "status": "open",
+      "statement": "A bare union has a hidden safety tag only with runtime safety, so its size, the offsets of what follows it and every value computed from them differ in ReleaseFast and ReleaseSmall on legal executions.",
+      "reproducers": [
+        "tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig"
+      ]
+    },
+    {
+      "id": "BM-4",
+      "kind": "layout",
+      "status": "open",
+      "statement": "A type, constant or function body chosen by a comptime branch on the build mode differs in ReleaseFast and ReleaseSmall, and the ReleaseSafe AIR does not show that a branch existed: std.debug.SafetyLock and everything that contains it (the hash maps at every version, std.ArrayList at 0.17), std.heap.DebugAllocator, StackFallbackAllocator and any user type.",
+      "reproducers": [
+        "tests/roadmap/build-modes/reproducers/safety-layout-probe.zig",
+        "tests/roadmap/build-modes/reproducers/safety-layout-reify-type.zig",
+        "tests/roadmap/build-modes/reproducers/safety-layout-reify-union.zig"
       ]
     }
   ],
@@ -400,6 +418,17 @@
         {
           "path": "Air2Lean/Air/Profile.lean",
           "text": "profile.float_mode: expected 'per-instruction'; optimized AIR remains unsupported"
+        }
+      ]
+    },
+    {
+      "id": "mode-dependent-layout",
+      "status": "excluded",
+      "reason": "Without runtime safety a bare union loses its hidden safety tag (BM-1), and every type, constant or function body chosen by a comptime branch on the build mode can differ, std.debug.SafetyLock, the hash maps and the 0.17 std.ArrayList included (BM-4). The model has the ReleaseSafe layout and branch, and the safe AIR does not show which programs are affected, so no result transfers to ReleaseFast or ReleaseSmall for any program (findings above). AIR of those modes is translated only with --allow-unqualified-build-mode.",
+      "guards": [
+        {
+          "path": "Air2Lean/Air/Profile.lean",
+          "text": "build mode {p.buildMode} with backend {p.backend} is not qualified"
         }
       ]
     },

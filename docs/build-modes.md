@@ -25,8 +25,8 @@ release modes. It passes no backend flag.
 | Mode | `llvm` | `stage2_x86_64` |
 | --- | --- | --- |
 | ReleaseSafe | **qualified**: analyzed-AIR model (PRF-02, SEM-01, TRU-02, TRU-03), plus native runs | **qualified**: tested-input agreement of its own translation (x86_64-linux) |
-| ReleaseFast | **qualified** (no illegal behaviour transfers), exception: float `@divExact` | **qualified** (no illegal behaviour transfers, x86_64-linux) |
-| ReleaseSmall | **qualified** (as ReleaseFast), exception: float `@divExact` | unqualified: no completed run |
+| ReleaseFast | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same |
+| ReleaseSmall | **unqualified**, no claim: open findings BM-1, BM-4 | **unqualified**, no claim: the same, and no completed run |
 | Debug | **qualified**: tested-input agreement | **qualified**: tested-input agreement (x86_64-linux) |
 
 **ReleaseSafe/llvm** is the reference build. Proofs concern its analyzed AIR. A golden
@@ -34,53 +34,53 @@ export, the ABI-probe profiles and the export and harness commands are the evide
 Native behaviour is related to the model only by the bounded differential tests and ABI
 probes (TRU-03).
 
-**ReleaseFast and ReleaseSmall (llvm) premise.** They compile the same source and only
-remove safety checks. They can therefore diverge from ReleaseSafe only on executions that
-have illegal behaviour. If the ReleaseSafe model does not throw on an input, the source has
-no illegal behaviour on that input. This holds only if export, translation and LLVM
-lowering are faithful (TRU-02, TRU-03). This is the premise behind the README sentence on
-ReleaseFast. No output, layout or performance correspondence is claimed beyond the tested
-inputs, and ReleaseFast AIR is never translated by default: the translator admits only the
-qualified profiles (`BuildProfile.qualifiedBuilds`: `ReleaseSafe`/`stage2_llvm`, and
-`ReleaseSafe`/`stage2_x86_64` at the versions with native records, on x86_64-linux-gnu at
-`-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that opt-in is recorded in the generated header (`docs/air-json.md` §Schema
-table). The premise does not cover code under
-`@setRuntimeSafety(false)` or `@setFloatMode(.optimized)`. It also does not cover other
-CPU features, other error-tracing settings, or comptime branches on
-`@import("builtin").mode`.
-
-**Exception: float `@divExact`.** ReleaseSafe does not check that a float `@divExact` is
-exact. The model returns the truncated quotient without throwing, and so does the
-ReleaseSafe and Debug build. ReleaseFast and ReleaseSmall return the plain quotient. The
-differential runs show 85 such cases (`floatops.divExact64`, every input with a
-non-integral quotient). For a function that uses float `@divExact`, "the model does not
-throw" does not imply "no illegal behaviour", so the transfer claim does not apply to it.
-The reproducer is
-[`float-divexact-inexact.zig`](../tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig).
-The records state this as an exception of the premise. The model now returns `.illegal` for
-an inexact float `@divExact` quotient, so no run records a mismatch for it (the 85 cases are
-`illegal_exclusion`).
-
 **Debug/llvm** keeps the safety checks. It is qualified only as agreement on the tested
 inputs, including safety panics. Debug AIR is never exported.
 
-**Known exceptions.** The premise needs the model to throw on every illegal behaviour that
-ReleaseSafe does not check. The memory-model audit
-([architecture-audit/memory-model.md](architecture-audit/memory-model.md), MM-7) found one such
-gap, now closed: an inexact float `@divExact` quotient, which the ReleaseSafe check catches only
-when it is NaN, is `.illegal` in the model ([illegal-behavior.md](illegal-behavior.md)), and the
-re-recorded runs of all three targets record it as `illegal_exclusion`, with no mismatch.
-**Open finding (BM-1, 2026-11-25).** The premise also fails on legal executions that use a bare
-union: its hidden safety tag exists only with runtime safety, so its layout and `@sizeOf` differ
-in ReleaseFast and ReleaseSmall, and a no-throw proof can transfer a wrong value or miss an
-out-of-bounds index ([2026-11-25-build-modes-0171.md](architecture-audit/2026-11-25-build-modes-0171.md)).
-The maintainer chose option A (fail closed per type) on 2026-11-25. The classification of every
-mode-dependent layout (BM-4) shows the same for std types that branch on the mode at comptime:
-`std.debug.SafetyLock` makes the hash maps (every version) and `std.ArrayList` (0.17) 8 bytes
-smaller in ReleaseFast and ReleaseSmall, and the safe AIR does not mark them, so the mechanism
-that detects them is a second maintainer decision.
+The translator admits only the qualified profiles (`BuildProfile.qualifiedBuilds`:
+`ReleaseSafe`/`stage2_llvm`, and `ReleaseSafe`/`stage2_x86_64` at the versions with native records,
+on x86_64-linux-gnu at `-mcpu=baseline`) unless `--allow-unqualified-build-mode` is given, and that
+opt-in is recorded in the generated header (`docs/air-json.md` §Schema table).
 
-**Fixed.** Address observation (MM-1, MM-2): every block's address is the environment's
+### Why ReleaseFast and ReleaseSmall are not qualified
+
+**No theorem transfers to a ReleaseFast or ReleaseSmall build.** The records used to claim that a
+proof that a function never throws in the ReleaseSafe model also shows that its unchecked build has no
+illegal behaviour and returns the modelled value. The premise was that these modes compile the same
+source and only remove safety checks, so that they diverge from ReleaseSafe only on executions with
+illegal behaviour. It is false
+([2026-11-25-build-modes-0171.md](architecture-audit/2026-11-25-build-modes-0171.md)):
+
+- **BM-1.** A bare union has a hidden safety tag only with runtime safety. Its `@sizeOf` and the
+  offset of everything after it differ, on legal executions. A no-throw proof can state a value the
+  unchecked build does not return, or miss an out-of-bounds index in it
+  ([reproducer](../tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig)).
+- **BM-4.** Every type, constant and function body chosen by a comptime branch on the build mode can
+  differ in the same way. `std.debug.SafetyLock` is 0 bytes without runtime safety, so the hash maps
+  (every version) and `std.ArrayList` (0.17) are 8 bytes smaller
+  ([probe](../tests/roadmap/build-modes/reproducers/safety-layout-probe.zig)).
+
+The ReleaseSafe AIR marks a bare union's tag but contains no trace of a comptime branch, so the
+translator cannot tell which programs are affected, and a claim limited to the unaffected ones could
+not be enforced. The maintainer's decision on BM-4 is therefore that ReleaseFast and ReleaseSmall are
+outside the claims, with no new records or claims for them ([T04](../assurance/register/T04.md)). To
+qualify them again needs a mechanism that detects a mode-dependent program (the audit's M1 and M2;
+it recommends M2, the exporter recording reads of the mode). That is a pending maintainer decision.
+
+`scripts/build-modes.py check` enforces this. The registry's `findings` must agree with the audit's
+table, and while a layout finding is open there, no record of ReleaseFast or ReleaseSmall may be
+`qualified` or claim the transfer, on any backend.
+
+The native runs of these modes stay as observations of the differential inputs. They also confirm
+what the model does where ReleaseSafe has no check: an inexact float `@divExact` quotient, on which
+the unchecked builds return another value
+([reproducer](../tests/roadmap/build-modes/reproducers/float-divexact-inexact.zig)), is `.illegal` in
+the model ([illegal-behavior.md](illegal-behavior.md); MM-7 in
+[memory-model.md](architecture-audit/memory-model.md)).
+
+### What a no-throw proof covers in ReleaseSafe
+
+Address observation (MM-1, MM-2): every block's address is the environment's
 placement (`Mem.place`, premise SEM-07), and generated theorems hold for every placement, so a
 no-throw proof covers the native layout, including the address-dependent safety checks
 (`@alignCast`, the alignment check of `@ptrFromInt`). Stack overflow (MM-5): a recursive function
@@ -338,9 +338,7 @@ not committed here or listed as evidence, and 0.14.1 `stage2_x86_64` AIR still n
 `--allow-unqualified-build-mode`.
 ReleaseSafe stage2_x86_64 AIR of a version with both records is translated without
 `--allow-unqualified-build-mode` (`BuildProfile.qualifiedBuilds`; `stage2_rules.py` derives the
-versions from the records and checks the translator's list against them). No ReleaseFast or
-ReleaseSmall stage2 record is added: the maintainer's decision on BM-4 admits no new
-ReleaseFast/ReleaseSmall records or claims.
+versions from the records and checks the translator's list against them).
 
 ### Fresh inputs
 
@@ -371,6 +369,10 @@ The records exclude these separately:
   the IEEE and compiler-rt models (MTH-01, MTH-03). ReleaseFast does not select it.
   `*_optimized` tags are rejected by the normalizer, and the profile requires
   `float_mode: per-instruction`.
+- **mode-dependent-layout** (BM-1, BM-4): ReleaseFast and ReleaseSmall have other type layouts
+  and other comptime branches, so nothing transfers to them
+  ([above](#why-releasefast-and-releasesmall-are-not-qualified)). The translator rejects their AIR
+  without `--allow-unqualified-build-mode`.
 - **shipping-binary**: a profile whose `export_stage` is not `analyzed-air` is rejected.
 
 ## Check
@@ -390,12 +392,18 @@ present in the translator. Every paragraph in `README.md` or `docs/*.md` that na
 ReleaseFast or ReleaseSmall must link this page.
 
 `check` also validates each run record: its counts add up, only ReleaseFast and ReleaseSmall
-exclude model-throwing inputs, every mismatch is triaged with an existing reproducer and
-falls under an exception (qualified) or finding (unqualified) of the record, every example
-left out is explained, and no tested source uses `@setFloatMode`. A qualified record needs
+exclude model-throwing inputs, the mismatches of every function are triaged with an existing
+reproducer and fall under an exception (qualified) or finding (unqualified) of the record, every
+example left out is explained, and no tested source uses `@setFloatMode`. A qualified record needs
 a run for each target it lists.
+
+`record` writes nothing for a run whose mismatches are not exactly the triaged ones (`--triage FILE`,
+one entry per function with its case count), for an incomplete run or one with exclusion pin
+violations. The record names the mismatching inputs of each function by digest.
 
 In CI, the 0.16.0 full job runs Debug, ReleaseFast and ReleaseSmall on LLVM with
 `scripts/diff.sh` and `build-modes.py record --verify`, which compares the fresh run with
-the committed x86_64-linux record.
+the committed x86_64-linux record: the same cases and the same mismatching inputs. A known mismatch
+(BM-1) stays visible in the log and in the record; any other mismatch, or a missing one, fails the
+job.
 
