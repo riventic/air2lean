@@ -15698,6 +15698,7 @@
     "Zig.DevEvent",
     "Zig.FootprintEntry",
     "Zig.FutexKey",
+    "Zig.GroupEntry",
     "Zig.NaScope",
     "Zig.Ptr",
     "Zig.StackState",
