@@ -39,7 +39,11 @@ def ops : Env.Ops Env.Hist where
 def device : Device := { name := "uart", regs := [⟨"data", 0x1000, 32, .readWrite⟩], asms := ["dsb"] }
 def data : Ptr := ⟨none, 0x1000⟩
 
-def start : Mem := { Mem.ofGlobals .fresh (List.replicate 5 (Array.replicate 16 (.int 0), 8, .global)) with
+/-- The group's block holds `Io.Group.init`, the others zeros. -/
+def bytes (b : Nat) : Array Byte :=
+  if some b == group.block then (Enc.encode IoGroup.init).toArray else Array.replicate 16 (.int 0)
+
+def start : Mem := { Mem.ofGlobals .fresh ((List.range 5).map fun b => (bytes b, 8, .global)) with
   host := { ops }
   dev := { oracle := fun _ _ _ => some 0, asmOracle := fun _ _ _ _ => some 0 } }
 

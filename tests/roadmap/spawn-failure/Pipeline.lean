@@ -98,6 +98,12 @@ private def fallbackChecks : IO Unit := do
     | none => false
   require (targets.size == 1 && firstUse)
     "async filtering changed first-use capture description"
+  -- A group's task has a dispatcher case of its own, shared by all group sites of the worker.
+  let tasks := groupTargets mixed
+  let firstTask := match tasks[0]? with
+    | some target => target.2.1.name == "concurrentSpawn"
+    | none => false
+  require (tasks.size == 1 && firstTask) "a group site has no dispatcher case, or two"
   let descriptions : Array (String × String × Array (String × Option (String × Nat)) × Nat) :=
     #[("worker", "worker", #[("BitVec 32", none), ("BitVec 32", none)], 0),
     ("unused", "unused", #[], 0)]
@@ -107,7 +113,7 @@ private def fallbackChecks : IO Unit := do
     "late/repeated async lost or duplicated the original capture fallback"
   let onlyConcurrent := #[{ concurrent with name := "concurrentOnly" }, task]
   require (checkProgram onlyConcurrent |>.toOption.isSome) "concurrent-only program is not checked"
-  require ((spawnTargets onlyConcurrent).size == 1 &&
+  require ((spawnTargets onlyConcurrent).isEmpty && (groupTargets onlyConcurrent).size == 1 &&
     (emitSpawnFallbacks onlyConcurrent descriptions).isEmpty)
     "concurrent-only target rendered an unused fallback"
   let output := emit mixed "Mixed" "" #[] .fallible
@@ -115,6 +121,7 @@ private def fallbackChecks : IO Unit := do
     hasText output "Zig.groupConcurrentWithPolicyC .fallible" &&
     hasText output "Zig.groupAsyncWithPolicyC .fallible" &&
     hasText output "worker capture0 capture1") "mixed-site emission lost a call path"
+  require (hasText output "Zig.ConcM.groupTask group") "a group's task does not leave the group"
   let base := mkFCtx task #[] #[("worker", "worker")] #[] #[]
   let bare := { base with spawnSemantics := .fallible, spawnFallbacks := #[("worker", "FIRST"), ("worker", "SECOND"), ("late", "LAST")] }
   let prepared := bare.prepareSpawnFallbacks
