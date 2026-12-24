@@ -6379,6 +6379,21 @@
           "category": "forwarding"
         },
         {
+          "name": "copy-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "item-read-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-ptr-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "item-read-past-write",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
