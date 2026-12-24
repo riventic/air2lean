@@ -462,9 +462,9 @@ def main(argv=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
     targets = [known[p] for p in dict.fromkeys(args.paths)] or TARGETS
-    # Generator processes peak near 1.6 GiB on the dev Mac. Leave headroom for
+    # The largest generator (AllocArena) peaks at 2333 MiB on x86_64-linux. Leave headroom for
     # the overlay and Lake. The outer build guard still enforces the total RSS.
-    workers = par.workers(mem_mib=2048, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
+    workers = par.workers(mem_mib=2560, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
     print(f'invgen: {len(targets)} targets, up to {workers} generators', flush=True)
     for path, fresh in generated(targets, workers):
         committed = ROOT / path
