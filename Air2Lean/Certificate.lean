@@ -423,6 +423,11 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
     Except String Unit := do
   let vals (vs : List Val) : Except String Unit :=
     unless vs.all (simpleVal f) do throw s!"inst {i.id}: an operand outside the fragment"
+  -- The captured tuple of a spawn; no other operation of the fragment takes an aggregate.
+  let captured (t : TyId) (vs : Array Val) : Except String Unit := do
+    vals vs.toList
+    unless (match f.types[t]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
+      throw s!"inst {i.id}: an aggregate outside the fragment"
   let intRes : Except String Unit :=
     unless isIntTy f i.ty do throw s!"inst {i.id}: a non-integer result"
   -- An operand whose type satisfies `ok`: an instruction, an integer or a `bool` constant.
@@ -554,15 +559,15 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
   | .br _ v | .ret v => vals [v]
   | .call (.func n _ worker) args =>
     match Sem.boundFn? f n with
-    | some .spawn => vals (args.toList.drop 1)  -- its configuration is not read (`Sem.evalBound`)
+    | some .spawn => do  -- its configuration is not read (`Sem.evalBound`)
+      for v in args.toList.drop 1 do
+        match v with
+        | .agg t vs => captured t vs
+        | v => vals [v]
     | some _ => vals args.toList
     | none => if worker.isSome then throw s!"inst {i.id}: a call with a function argument" else vals args.toList
   | .call .. => throw s!"inst {i.id}: an indirect call"
-  | .aggregateInit elems => do
-    -- The captured tuple of a spawn; no other operation of the fragment takes an aggregate.
-    vals elems.toList
-    unless (match f.types[i.ty]? with | some (.tuple ts) => ts.all fun t => (scalar? f t).isSome | _ => false) do
-      throw s!"inst {i.id}: an aggregate outside the fragment"
+  | .aggregateInit elems => captured i.ty elems
   | .condBr c _ _ => vals [c]
   | .switchBr v cs _ => do
     match v with
@@ -1234,9 +1239,10 @@ def fieldFacts (f : Func) (air : String) : Except String (List String × Array S
     s!"theorem {air}_params : {air}.params = {arr toString f.params} := rfl",
     s!"theorem {air}_ioModel : {air}.ioModel = {ioModelT f} := rfl"])
 
-/-- The target facts of `f`'s atomic ops: the byte order, and the kind of each op's pointee
-(`Sem.atomicFor?`). -/
-def atomicFacts (f : Func) (air : String) : List String × Array String := Id.run do
+/-- The facts of `f`'s target and types that a step of a concurrent function rewrites with: the byte
+order, the kind of each atomic op's pointee (`Sem.atomicFor?`), and the parts of each aggregate
+(`Sem.initCount?`, `Sem.sentinelValue?`). -/
+def concFacts (f : Func) (air : String) : List String × Array String := Id.run do
   let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
   let mut uses : Array (Sem.AtomicUse × String × TyId) := #[]
   for i in allInsts f.body do
@@ -1261,6 +1267,13 @@ def atomicFacts (f : Func) (air : String) : List String × Array String := Id.ru
     let some k := Sem.atomicFor? f u c | continue
     names := names ++ [s!"{air}_atomic{n}"]
     out := out.push s!"theorem {air}_atomic{n} : atomicFor? {air} {su} {c} = some ({kind k}) := rfl"
+  let aggs := (allInsts f.body).filterMap fun i => match i.op with
+    | .aggregateInit es => some (i.ty, es.size)
+    | _ => none
+  for (t, n) in aggs.toList.eraseDups do
+    names := names ++ [s!"{air}_init{t}", s!"{air}_sentinel{t}"]
+    out := out ++ #[s!"theorem {air}_init{t} : initCount? {air} {t} = some {n} := rfl",
+      s!"theorem {air}_sentinel{t} : sentinelValue? {air} {t} = none := rfl"]
   return (names, out)
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
@@ -2845,9 +2858,9 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     let callees := callsIn f
     let calls := callees.any fun n => names.contains n || frag.any (·.name == n)
     let oracle := if calls then "genC" else "call"
-    -- The AIR stays opaque: a step rewrites its fields and the facts of its atomic ops only.
-    let (atomicNames, atomics) := atomicFacts f (airName f)
-    let atomicNames := atomicNames ++ if (spawnsIn f).isEmpty then [] else
+    -- The AIR stays opaque: a step rewrites its fields and the facts of `concFacts` only.
+    let (factNames, facts) := concFacts f (airName f)
+    let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
       "spawn_policy" :: ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := #[
@@ -2859,13 +2872,13 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
         #[s!"  simp only [List.contains_cons, List.contains_nil, Bool.or_false] at{s.errArgs}"])
     let (loops, proof) ← if (allInsts f.body).any (·.op matches .loop _) then
         loopCert f ((shapes.find? (·.1 == f.name)).map (·.2) |>.getD default) ns (genName f) (airName f) d calls
-          (atomicNames ++ lemmasOf f) { mem := true, conc := some T }
+          (factNames ++ lemmasOf f) { mem := true, conc := some T }
       else do
         let (fieldNames, fields) ← fieldFacts f (airName f)
         pure (fields.push "", flatStep f (", ".intercalate (fieldNames ++ ["air_sem", s!"policy_{d}",
-          s!"entry_{d}", s!"frame_{d}"] ++ atomicNames ++ lemmasOf f ++ s.errNames ++
+          s!"entry_{d}", s!"frame_{d}"] ++ factNames ++ lemmasOf f ++ s.errNames ++
           (if calls then ["genC", "gen"] else []))) explicitProofs)
-    out := out ++ atomics ++ loops ++ stmt ++ proof ++ #["",
+    out := out ++ facts ++ loops ++ stmt ++ proof ++ #["",
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++

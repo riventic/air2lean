@@ -1,6 +1,7 @@
 //! Spawns of every shape of the AIR interpreter's fragment (`Sem.SpawnTargets`), one function each: no
-//! captured value, several, a worker with a sync op, a worker that spawns itself, a detached thread. Their
-//! certificates are equations of trees and of dispatchers (docs/air-semantics.md §Concurrent functions).
+//! captured value, several, two threads at once, a worker with a sync op, a worker that spawns itself, a
+//! detached thread. Their certificates are equations of trees and of dispatchers
+//! (docs/air-semantics.md §Concurrent functions).
 const Thread = @import("std").Thread;
 
 fn idle() void {}
@@ -22,11 +23,19 @@ pub fn idleTwice() !void {
 }
 
 /// Three captured values of three types.
-pub fn putIn(v: u32, on: bool) !u32 {
-    var x: u32 = 1;
-    const h = try Thread.spawn(.{}, put, .{ &x, v, on });
+pub fn putIn(p: *u32, v: u32, on: bool) !u32 {
+    const h = try Thread.spawn(.{}, put, .{ p, v, on });
     h.join();
-    return x;
+    return p.*;
+}
+
+/// Two threads that run at the same time.
+pub fn both(p: *u32, v: u32) !void {
+    const args = .{ p, v };
+    const a = try Thread.spawn(.{}, publish, args);
+    const b = try Thread.spawn(.{}, publish, args);
+    a.join();
+    b.join();
 }
 
 /// A worker with a sync op, and an error handled here.
@@ -45,14 +54,15 @@ pub fn relay(n: *u32) void {
 }
 
 /// The thread runs on without a handle.
-pub fn leave(p: *u32) !void {
-    const h = try Thread.spawn(.{}, publish, .{ p, 5 });
+pub fn leave(p: *u32, v: u32) !void {
+    const h = try Thread.spawn(.{}, publish, .{ p, v });
     h.detach();
 }
 
 comptime {
     _ = &idleTwice;
     _ = &putIn;
+    _ = &both;
     _ = &publishIn;
     _ = &relay;
     // Before 0.16.0 a detached thread of std's LinuxThreadImpl is rejected (`Air2Lean/StdModels.lean`, `detachClearTid`).

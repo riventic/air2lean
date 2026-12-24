@@ -48,14 +48,15 @@
  "src": {
   "file": "spawn_arms.zig",
   "module": "spawn_arms",
-  "decl_line": 25
+  "decl_line": 26
  },
  "params": [
   0,
-  1
+  1,
+  2
  ],
  "noalias": [],
- "ret": 2,
+ "ret": 3,
  "body": [
   {
    "id": 0,
@@ -71,78 +72,47 @@
   },
   {
    "id": 2,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 2,
-   "column": 5
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
   },
   {
    "id": 3,
-   "tag": "alloc",
-   "ty": 4
-  },
-  {
-   "id": 4,
-   "tag": "store_safe",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 3
-    },
-    {
-     "ty": 0,
-     "val": "1"
-    }
-   ]
-  },
-  {
-   "id": 5,
-   "tag": "dbg_var_ptr",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 3
-    }
-   ],
-   "name": "x"
-  },
-  {
-   "id": 6,
    "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 3,
+   "ty": 4,
+   "line": 2,
    "column": 31
   },
   {
-   "id": 8,
+   "id": 5,
    "tag": "aggregate_init",
    "ty": 5,
    "args": [
-    {
-     "inst": 3
-    },
     {
      "inst": 0
     },
     {
      "inst": 1
+    },
+    {
+     "inst": 2
     }
    ]
   },
   {
-   "id": 10,
+   "id": 7,
    "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 3,
+   "ty": 4,
+   "line": 2,
    "column": 31
   },
   {
-   "id": 11,
+   "id": 8,
    "tag": "call",
    "ty": 6,
    "callee": {
     "ty": 7,
-    "func": "Thread.spawn__func_676",
+    "func": "Thread.spawn__func_673",
     "module": "std",
     "instance_key": "b085a382efd0c195e402c83a6863e530aeb91df954dd9e5c1671ab6879a2ffad",
     "noreturn": false,
@@ -164,24 +134,51 @@
      ]
     },
     {
-     "inst": 8
+     "inst": 5
     }
    ]
   },
   {
-   "id": 17,
+   "id": 14,
    "tag": "try",
    "ty": 11,
    "args": [
     {
-     "inst": 11
+     "inst": 8
     }
    ],
    "body": [
     {
-     "id": 12,
+     "id": 9,
      "tag": "unwrap_errunion_err",
      "ty": 12,
+     "args": [
+      {
+       "inst": 8
+      }
+     ]
+    },
+    {
+     "id": 10,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 2,
+     "column": 15
+    },
+    {
+     "id": 11,
+     "tag": "error_cast",
+     "ty": 13,
+     "args": [
+      {
+       "inst": 9
+      }
+     ]
+    },
+    {
+     "id": 12,
+     "tag": "wrap_errunion_err",
+     "ty": 3,
      "args": [
       {
        "inst": 11
@@ -190,110 +187,83 @@
     },
     {
      "id": 13,
-     "tag": "dbg_stmt",
-     "ty": 3,
-     "line": 3,
-     "column": 15
-    },
-    {
-     "id": 14,
-     "tag": "error_cast",
-     "ty": 13,
+     "tag": "ret_safe",
+     "ty": 14,
      "args": [
       {
        "inst": 12
       }
      ]
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "tag": "alloc",
+   "ty": 15
+  },
+  {
+   "id": 16,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 15
     },
     {
-     "id": 15,
-     "tag": "wrap_errunion_err",
-     "ty": 2,
-     "args": [
-      {
-       "inst": 14
-      }
-     ]
-    },
+     "inst": 14
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "ptr_cast",
+   "ty": 16,
+   "args": [
     {
-     "id": 16,
-     "tag": "ret_safe",
-     "ty": 14,
-     "args": [
-      {
-       "inst": 15
-      }
-     ]
+     "inst": 15
     }
    ]
   },
   {
    "id": 18,
-   "tag": "alloc",
-   "ty": 15
-  },
-  {
-   "id": 19,
-   "tag": "store_safe",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 18
-    },
-    {
-     "inst": 17
-    }
-   ]
-  },
-  {
-   "id": 20,
-   "tag": "ptr_cast",
-   "ty": 16,
-   "args": [
-    {
-     "inst": 18
-    }
-   ]
-  },
-  {
-   "id": 21,
    "tag": "dbg_var_val",
-   "ty": 3,
+   "ty": 4,
    "args": [
     {
-     "inst": 17
+     "inst": 14
     }
    ],
    "name": "h"
   },
   {
-   "id": 22,
+   "id": 19,
    "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 4,
+   "ty": 4,
+   "line": 3,
    "column": 11
   },
   {
-   "id": 23,
+   "id": 20,
    "tag": "load",
    "ty": 11,
    "args": [
     {
-     "inst": 20
+     "inst": 17
     }
    ]
   },
   {
-   "id": 24,
+   "id": 21,
    "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 4,
+   "ty": 4,
+   "line": 3,
    "column": 11
   },
   {
-   "id": 25,
+   "id": 22,
    "tag": "call",
-   "ty": 3,
+   "ty": 4,
    "callee": {
     "ty": 17,
     "func": "Thread.join",
@@ -302,56 +272,70 @@
    },
    "args": [
     {
-     "inst": 23
+     "inst": 20
     }
    ]
+  },
+  {
+   "id": 23,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 5
+  },
+  {
+   "id": 24,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 25,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 5
   },
   {
    "id": 26,
-   "tag": "dbg_stmt",
+   "tag": "wrap_errunion_payload",
    "ty": 3,
-   "line": 5,
-   "column": 5
+   "args": [
+    {
+     "inst": 24
+    }
+   ]
   },
   {
    "id": 27,
-   "tag": "load",
-   "ty": 0,
-   "args": [
-    {
-     "inst": 3
-    }
-   ]
-  },
-  {
-   "id": 28,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 5
-  },
-  {
-   "id": 29,
-   "tag": "wrap_errunion_payload",
-   "ty": 2,
-   "args": [
-    {
-     "inst": 27
-    }
-   ]
-  },
-  {
-   "id": 30,
    "tag": "ret_safe",
    "ty": 14,
    "args": [
     {
-     "inst": 29
+     "inst": 26
     }
    ]
   }
  ],
  "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 1,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
   {
    "k": "int",
    "signed": false,
@@ -367,7 +351,7 @@
   {
    "k": "error_union",
    "error": 13,
-   "payload": 0,
+   "payload": 1,
    "abi_size": 8,
    "abi_align": 4
   },
@@ -377,32 +361,18 @@
    "abi_align": 1
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 0,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "tuple",
    "fields": [
     {
-     "ty": 4,
+     "ty": 0,
      "offset": 0
     },
     {
-     "ty": 0,
+     "ty": 1,
      "offset": 8
     },
     {
-     "ty": 1,
+     "ty": 2,
      "offset": 12
     }
    ],

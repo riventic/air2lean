@@ -2939,14 +2939,14 @@ def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : 
   ⟨id, t, .call (.func name false worker) args⟩
 
 /-- The captured arguments: `p`, 7 and `io`. -/
-def capture : Val := .agg tCap #[.inst 0, cU32 7, .inst 2]
+def capture (x : Val := cU32 7) : Inst := ⟨9, tCap, .aggregateInit #[.inst 0, x, .inst 2]⟩
 
 /-- `%10 = Thread.spawn(config, c.child, .{ p, 7, io })`, `%11` its handle. The configuration is not
 read: it is undefined here. -/
-def spawn1 (cap : Val := capture) (worker : Option String := some "c.child") : Inst :=
-  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, cap] worker
-def spawnI (cap : Val := capture) (worker : Option String := some "c.child") : Array Inst :=
-  #[spawn1 cap worker, ⟨11, tTh, .errPayload (.inst 10)⟩]
+def spawn1 (cap : Inst := capture) (worker : Option String := some "c.child") : Array Inst := #[cap,
+  bcall 10 tEUTh "Thread.spawn__anon_1" #[.undef tU8, .inst 9] worker]
+def spawnI (cap : Inst := capture) (worker : Option String := some "c.child") : Array Inst :=
+  spawn1 cap worker ++ #[⟨11, tTh, .errPayload (.inst 10)⟩]
 def joinI (id : InstId) : Inst := bcall id tVoid "Thread.join" #[.inst 11]
 /-- `return p.*` -/
 def retCell : Array Inst := #[load 90 tU32 0, ret 91 (.inst 90)]
@@ -2960,7 +2960,8 @@ def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
   ⟨31, tNoret, .condBr (.inst 30) (#[store 32 0 (.inst 1)] ++ childRet) childRet⟩]
 
 def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
-def groupTask (t : TyId) (name : String) : Inst := bcall 10 t name #[.inst 1, .inst 2, capture] (some "c.child")
+def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array Inst :=
+  #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
 def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
@@ -2975,12 +2976,12 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[bcall 12 tEUV "Io.checkCancel" #[.inst 2]] ++ retCell },
   -- The policy of the program: an assignment that can fail.
   { name := "bound.spawn.available", main := spawnI ++ retIsErr 10, child := childRet, want := [.val (.bool false)] },
-  { name := "bound.spawn.fallible", main := #[spawn1] ++ retIsErr 10, child := childRet, policy := .fallible,
+  { name := "bound.spawn.fallible", main := spawn1 ++ retIsErr 10, child := childRet, policy := .fallible,
     want := [.val (.bool false), .val (.bool true)] },
   -- No target: no worker, a function that is none of the targets, captured values of another type.
   { name := "bound.spawn.worker.none", main := spawnI (worker := none) ++ ok3, child := childRet, want := [.stuck] },
   { name := "bound.spawn.worker.other", main := spawnI (worker := some "c.other") ++ ok3, child := childRet, want := [.stuck] },
-  { name := "bound.spawn.capture.type", main := spawnI (.agg tCap #[.inst 0, cU8 7, .inst 2]) ++ ok3, child := childRet,
+  { name := "bound.spawn.capture.type", main := spawnI (capture (cU8 7)) ++ ok3, child := childRet,
     want := [.stuck] },
   -- A stuck or panicking child has no better outcome than that.
   { name := "bound.spawn.child.panic", main := spawnI ++ #[joinI 12] ++ ok3, child := #[⟨10, tNoret, .trap⟩],
@@ -3020,35 +3021,35 @@ def boundChecks : List Whole := [
   { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
-    main := #[groupTask tVoid "Io.Group.async__anon_5", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupAsync.eager", child := childStore ++ childRet, want := [.val (u32 0), .val (u32 7)],
-    main := #[groupTask tVoid "Io.Group.async__anon_5"] ++ retCell },
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
   { name := "bound.groupAsync.thread", child := childStore ++ childRet, want := [.val (u32 0)], env := .threaded 8,
-    main := #[groupTask tVoid "Io.Group.async__anon_5"] ++ retCell },
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ retCell },
   { name := "bound.groupAsync.worker", child := childRet, want := [.stuck],
-    main := #[bcall 10 tVoid "Io.Group.async__anon_5" #[.inst 1, .inst 2, capture] (some "c.other")] ++ ok3 },
+    main := groupTask tVoid "Io.Group.async__anon_5" "c.other" ++ ok3 },
   { name := "bound.groupConcurrent", child := childStore ++ childRet, want := [.val (u32 7)],
-    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
-  { name := "bound.groupConcurrent.available", main := #[groupTask tEUV "Io.Group.concurrent__anon_6"] ++ retIsErr 10,
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.available", main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ retIsErr 10,
     child := childRet, want := [.val (.bool false)] },
-  { name := "bound.groupConcurrent.fallible", main := #[groupTask tEUV "Io.Group.concurrent__anon_6"] ++ retIsErr 10,
+  { name := "bound.groupConcurrent.fallible", main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ retIsErr 10,
     child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel`, or ended before it.
   { name := "bound.groupCancel", want := [.val (u32 0), .val (u32 7)],
     child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
-    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tVoid "Io.Group.cancel"] ++ retCell },
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tVoid "Io.Group.cancel"] ++ retCell },
   { name := "bound.groupAwait.no.cancel", want := [.val (u32 0)],
     child := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ childIfErr 10,
-    main := #[groupTask tEUV "Io.Group.concurrent__anon_6", groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.checkCancel.main", main := #[bcall 10 tEUV "Io.checkCancel" #[.inst 2]] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- Under `--io-model translated` the futex rows are not bound: an ordinary call.
   { name := "bound.translated", io := .translated, want := [.val (u8 9)],
     main := #[waitI 10 tU8 "Io.futexWaitUncancelable__anon_3" (cU32 0), ret 11 (.inst 10)] },
   -- `Io.async` has no arm; a call with another number of arguments neither.
-  { name := "bound.future", main := #[bcall 10 tU8 "Io.async__anon_7" #[.inst 2, capture] (some "c.child"), ret 11 (.inst 10)],
+  { name := "bound.future", main := #[capture, bcall 10 tU8 "Io.async__anon_7" #[.inst 2, .inst 9] (some "c.child"), ret 11 (.inst 10)],
     child := childRet, want := [.stuck] },
   { name := "bound.join.args", main := spawnI ++ #[bcall 12 tVoid "Thread.join" #[]] ++ ok3, child := childRet,
     want := [.stuck] }]

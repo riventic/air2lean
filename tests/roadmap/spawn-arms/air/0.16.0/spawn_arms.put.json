@@ -48,7 +48,7 @@
  "src": {
   "file": "spawn_arms.zig",
   "module": "spawn_arms",
-  "decl_line": 8
+  "decl_line": 9
  },
  "params": [
   0,

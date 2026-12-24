@@ -48,7 +48,7 @@
  "src": {
   "file": "spawn_arms.zig",
   "module": "spawn_arms",
-  "decl_line": 17
+  "decl_line": 18
  },
  "params": [],
  "noalias": [],
@@ -67,7 +67,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "func": "Thread.spawn__anon_1687",
+    "func": "Thread.spawn__anon_1693",
     "module": "std",
     "instance_key": "f3aa96625c0605c5c2cc55b58764255da9213b09ebce816f3be9e11c79131dc7",
     "noreturn": false,
@@ -245,7 +245,7 @@
    "ty": 2,
    "callee": {
     "ty": 3,
-    "func": "Thread.spawn__anon_1687",
+    "func": "Thread.spawn__anon_1693",
     "module": "std",
     "instance_key": "f3aa96625c0605c5c2cc55b58764255da9213b09ebce816f3be9e11c79131dc7",
     "noreturn": false,
@@ -757,7 +757,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_996)",
+   "name": "atomic.Value(Thread.Completion__enum_1002)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -824,7 +824,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_996",
+   "name": "Thread.Completion__enum_1002",
    "module": "std",
    "tag": 36,
    "exhaustive": true,
