@@ -55,16 +55,6 @@ def isMatchingConstraint (outputs : Nat) (c : String) : Bool :=
   | some k => k < outputs
   | none => false
 
-/-- Validate immutable declared error names in linear expected time, without repeatedly
-running quadratic list deduplication for each instruction that references a domain. -/
-def validErrorDomainNames (names : Array String) : Bool := Id.run do
-  if names.size > 65535 then return false
-  let mut seen : Std.HashSet String := {}
-  for name in names do
-    if name.isEmpty || seen.contains name then return false
-    seen := seen.insert name
-  return true
-
 /-- A value's storage can contain symbolic error fragments. Pointer pointees are checked
 separately: the representation of the pointer itself does not encode its child's bytes. -/
 partial def hasErrorStorage (types : Array Ty) (id : TyId) (seen : Array TyId := #[]) : Bool :=
@@ -296,8 +286,9 @@ def errCodeLayout (layouts : Array Layout) (id : TyId) (errBits : Nat) : Bool :=
 its fields stay in declaration order, each at its predecessor's end rounded up to its type's ABI
 alignment, the size is the last end rounded up to the tuple's alignment, and the alignment is the
 largest field alignment. A zero-bit field takes no storage; its exported offset names no byte (0
-from Zig 0.16), so it is not compared. (A comptime field, which a zero-bit tuple field is before
-Zig 0.16, is outside the subset: `Schema.unmodeledAttrs`, rejected by `checkTy`.) A tuple whose
+from Zig 0.16), so it is not compared. (A comptime
+field, which a zero-bit tuple field is before Zig 0.16, is no field here: `ComptimeFields.erase`.)
+A tuple whose
 size is not a multiple of its alignment (a zero-bit field's alignment counts for the alignment but
 not for the size: `struct { u8, [0]u64 }` has size 1 and alignment 8,
 `docs/upstream/tuple-size-alignment.md`) is rejected: its array items would not be aligned. -/
@@ -2352,29 +2343,13 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         cx.fail line "a cast between a slice (a pointer and a length) and a type that is not a \
           slice is outside the subset: Zig has no such cast (`@ptrCast` of a slice casts its \
           `.ptr`), and the two sides are different values in the model"
+      -- Sema's in-memory coercion of an aggregate, optional or error union (`return f();` into a
+      -- larger error set): the value itself.
+      if inMemoryCoercion? cx.types cx.layouts aty ty then return line
       let bothErrors := isError (cx.types[aty]?) && isError (cx.types[ty]?)
-      -- Duplicate finite error-union IDs preserve the same symbolic decoder only
-      -- when ordered declared names, payload identity and all representation metadata agree.
-      let sameFiniteErrorUnion := ((do
-        let .errorUnion aset apayload ← cx.types[aty]? | none
-        let .errorUnion bset bpayload ← cx.types[ty]? | none
-        let .errorSet (some anames) ← cx.types[aset]? | none
-        let .errorSet (some bnames) ← cx.types[bset]? | none
-        let a ← cx.layouts[aty]?
-        let b ← cx.layouts[ty]?
-        let ae ← cx.layouts[aset]?
-        let be ← cx.layouts[bset]?
-        let _ ← cx.types[apayload]?
-        let payload ← cx.layouts[apayload]?
-        -- Distinct IDs of one payload type (same entry and layout) decode identically.
-        let samePayload := apayload == bpayload ||
-          (cx.types[apayload]? == cx.types[bpayload]? && cx.layouts[apayload]? == cx.layouts[bpayload]?)
-        return samePayload && anames == bnames && validErrorDomainNames anames &&
-          a.size.isSome && a.align.isSome && ae.size.isSome && ae.align.isSome &&
-          payload.size.isSome && payload.align.isSome && a == b && ae == be : Option Bool)).getD false
       -- A Zig ≤0.16 representation cast decides its error storage itself (`reprBitSize`: the
       -- compilation's codes in the items on 0.14.1/0.15.2, rejected otherwise).
-      if aty != ty && !bothErrors && !sameFiniteErrorUnion &&
+      if aty != ty && !bothErrors &&
           (hasErrorStorage cx.types aty || hasErrorStorage cx.types ty) &&
           !cx.bitCast.any (reprCastApplies · cx.types aty ty) then
         cx.fail line "an opaque bitcast involving optional, aggregate or error-union error storage is outside the finite symbolic error-storage fragment"

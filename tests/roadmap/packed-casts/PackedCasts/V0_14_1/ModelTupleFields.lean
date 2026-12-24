@@ -84,6 +84,13 @@ theorem intToUnionTuples_other :
       some (.error .unspecified) := by
   decide +kernel
 
+/-- A comptime field has no storage: the item is its `u16`. -/
+theorem comptimeFieldToInt_ok : (comptimeFieldToInt #v[0x1111, 0x2222]).run =
+    some (.ok 0x22221111) := by
+  decide +kernel
+theorem intToComptimeField_ok : (intToComptimeField 0x22221111).run = some (.ok 0x52222) := by
+  decide +kernel
+
 def main : IO Unit := do
   let cA := code "A"
   let cB := code "B"
@@ -124,5 +131,7 @@ def main : IO Unit := do
   line "tf_intToUnionTuples" (intToUnionTuples (bits 96 (0x1234 * 2 ^ 64 + cD * 2 ^ 48 + cC)))
   line "tf_intToUnionTuplesErr" (intToUnionTuples (bits 96 (cB * 2 ^ 80 + cC)))
   line "tf_intToUnionTuplesOther" (intToUnionTuples (bits 96 (0x1234 * 2 ^ 64 + cA * 2 ^ 48 + cC)))
+  line "tf_comptimeFieldToInt" (comptimeFieldToInt #v[0x1111, 0x2222])
+  line "tf_intToComptimeField" (intToComptimeField 0x22221111)
 
 end PackedCasts.V0_14_1.ModelTupleFields

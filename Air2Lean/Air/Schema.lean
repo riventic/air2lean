@@ -77,12 +77,10 @@ def moduleRequired : Bool := true
 private def moduleKey : Key :=
   { name := "module", shape := .str, required := moduleRequired }
 
-/-- A semantic attribute of a type entry, or of one of its fields, that the translator does not
-model. Only `accepted` passes; another value is recorded in `Layout.unmodeled`. Absent counts as
-`accepted` (only legacy schemas can omit a required attribute, see the module comment). -/
+/-- A semantic attribute of a type entry that the translator does not model. Only `accepted`
+passes; another value is recorded in `Layout.unmodeled`. Absent counts as `accepted` (only legacy
+schemas can omit a required attribute, see the module comment). -/
 structure Unmodeled where
-  /-- `true`: the key is on each element of the entry's `fields`. -/
-  inField : Bool
   key : String
   accepted : Json
   what : String
@@ -129,10 +127,8 @@ def fieldKeys : String → List Key
 /-- Semantic attributes that the translator does not model, per type kind. -/
 def unmodeledAttrs (kind : String) : List Unmodeled :=
   match kind with
-  | "ptr" => [⟨false, "address_space", Json.str "generic",
+  | "ptr" => [⟨"address_space", Json.str "generic",
       "a pointer outside the generic address space"⟩]
-  | "struct" | "tuple" => [⟨true, "comptime", Json.bool false,
-      "a comptime field (no runtime storage)"⟩]
   | _ => []
 
 /-- The value forms of a `Ref` and the keys each form has besides the form key itself. -/
@@ -392,18 +388,12 @@ def validate (j : Json) : Except String Unit := do
 diagnostics. Applies to every schema: absent attributes are accepted. -/
 def unmodeled (j : Json) : Array String := Id.run do
   let k := (j.getObjValD "k").getStr?.toOption.getD ""
-  let fields := (j.getObjValD "fields").getArr?.toOption.getD #[]
   let mut out := #[]
   for attr in unmodeledAttrs k do
-    let holders := if attr.inField then fields else #[j]
-    for h in holders do
-      if let some v := child? h attr.key then
-        unless v == attr.accepted do
-          let field := match child? h "name" with
-            | some (.str n) => s!" (field '{n}')"
-            | _ => ""
-          out := out.push s!"{attr.what}{field}: '{attr.key}' is {v.compress}, the translator \
-            models only {attr.accepted.compress}"
+    if let some v := child? j attr.key then
+      unless v == attr.accepted do
+        out := out.push s!"{attr.what}: '{attr.key}' is {v.compress}, the translator \
+          models only {attr.accepted.compress}"
   return out
 
 end Air2Lean.Schema

@@ -143,6 +143,8 @@ tf_intToOptTuplesNull: 0x300
 tf_intToUnionTuples: 0x123404
 tf_intToUnionTuplesErr: 0x10002
 tf_intToUnionTuplesOther: unspecified
+tf_comptimeFieldToInt: 0x22221111
+tf_intToComptimeField: 0x52222
 sf_errStructsToInt: 0x201
 sf_errStructsToIntBytes: 0x4433000022110000
 sf_intToErrStructs: 0x4421
