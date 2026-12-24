@@ -319,6 +319,12 @@
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
     },
     {
+      "name": "LoopMonad",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: states every result of an AIR interpreter run in either body monad (MemM or ConcM), as OkR; no way to prove a program meets a specification"
+    },
+    {
       "name": "Mem.SameThreads",
       "module": "ZigLean.Sep.Base.Block",
       "status": "target",
@@ -359,6 +365,12 @@
       "module": "ZigLean.Sep.Sync.ScWords",
       "status": "target",
       "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
+    },
+    {
+      "name": "Ok",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: states every result of an AIR interpreter run in either body monad (MemM or ConcM), as OkR; no way to prove a program meets a specification"
     },
     {
       "name": "OkR",
