@@ -410,7 +410,9 @@ with other read entries and another number of accesses in the running thread's c
   primitives of `Zig.MemM` do not have it, because they observe the reads themselves: `Zig.naEnter` and
   `Zig.naMark` (the scopes of `noalias` parameters count footprint entries) and `Zig.Thread.forkWith` (a
   child starts with its parent's clock). The interpreter runs none of them. A new arm of `Sem.evalMem`
-  needs its own lemma, or `ReadCongr.evalMem` does not build.
+  needs its own lemma, or `ReadCongr.evalMem` does not build. All of this is about runs in `Zig.MemM`
+  (`Sem.run`): an atomic op is no arm of `evalMem` but of `evalAtomic`, which only a body in `Zig.ConcM`
+  runs ([§Concurrent functions](#concurrent-functions)).
 * **The hypothesis** `Mem.ReadsWf m` on the start memory: the running thread has a clock, no recorded access
   and no other thread has observed an access of it that it has not made yet, and its next access has
   observed its earlier ones. A memory at program start has it (`readsWf_ofGlobals`) and a run keeps it
@@ -437,7 +439,8 @@ of the whole run, memory included, by its callees' equalities (`run_eq`), and fo
 A clique with a loop, and a caller of a function with soundness only, ends in `f_sound`: it says nothing where
 the program has no behaviour.
 
-Outside stay a caller without memory, a caller where it or a callee has a parameter of a declared error set
+Outside stay a caller without memory, a concurrent caller (`Near` relates memories, not the trees of sync
+ops, and another thread can observe the reads), a caller where it or a callee has a parameter of a declared error set
 (the calls are answered only at arguments of the parameters' types, which the Lean type of an error does not
 say), and a callee of slices that returns a pointer.
 
@@ -462,7 +465,8 @@ is the scheduler's part, outside the function's meaning.
   fence: Zig removed `@fence` in 0.14.
 * **Program.** `runConc p names conc` (`Air2Lean/SemConc.lean`) is the least fixpoint for the
   functions `conc` in `ConcM`; a call of another function is its run over memory, with no stop, as
-  `Zig.callMC` calls it.
+  `Zig.callMC` calls it. Such a callee stays in `table`, with `f_sound` if it has calls of its own, since
+  the oracle `genC` answers by `gen` and not by `callGen`.
 * **Certificates** are equations of trees: `f_step` states `execFunc program call air_f args =
   enc <$> Gen.f args` in `Zig.ConcM`, so the two runs agree for every depth, start memory, schedule
   and answer; `f_run` (no certified call) and `f_sound` (with calls) relate `runConc` to it, as for

@@ -259,6 +259,9 @@ def source_0 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomic.Value(u32).init"
 (@_root_.List.toArray
@@ -1194,6 +1197,9 @@ def source_1 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.mpRelAcq"
 (@_root_.List.toArray
@@ -6606,6 +6612,9 @@ def source_2 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.mpRelaxed"
 (@_root_.List.toArray
@@ -12018,6 +12027,9 @@ def source_3 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.mpWriter"
 (@_root_.List.toArray
@@ -14085,6 +14097,9 @@ def source_4 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.mpWriterRelaxed"
 (@_root_.List.toArray
@@ -16152,6 +16167,9 @@ def source_5 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.push"
 (@_root_.List.toArray
@@ -20448,6 +20466,9 @@ def source_6 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.sb"
 (@_root_.List.toArray
@@ -23151,6 +23172,9 @@ def source_7 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.sbRelaxed"
 (@_root_.List.toArray
@@ -28686,6 +28710,9 @@ def source_8 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.stackPush"
 (@_root_.List.toArray
@@ -36112,6 +36139,9 @@ def source_9 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.twoPlusTwoW"
 (@_root_.List.toArray
@@ -42119,6 +42149,9 @@ def source_10 : _root_.Air2Lean.Func :=
 "zcz_gp"
 (@_root_.List.nil
 @_root_.String)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+(@_root_.Option.some
+@_root_.Bool
+@_root_.Bool.true)
 @_root_.Air2Lean.FloatSemantics.ieee)
 "atomics.ww"
 (@_root_.List.toArray
