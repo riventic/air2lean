@@ -2700,6 +2700,17 @@
   },
 
   {
+   "id": "undef-ptr-null-test",
+   "title": "A null test of an optional pointer that holds an `undefined` pointer answers \"not null\"",
+   "status": "open",
+   "requester": "X01 lane (2026-12-24, PR #1385)",
+   "progress": "Found in the final review of PR #1385; older than that PR. The default allocator mode rejects the program (the callee reads the argument), and `?*T = undefined` itself is rejected in both modes.",
+   "request": "Soundness gap, `--allocator-model translated` only. `?*T` is `Option Zig.Ptr`, so wrapping a `*T` gives `some p`, and `is_null`, `is_non_null` and `==`/`!=` with `null` (`optPtrEqAddr`) answer from the constructor, also when `p` is `Zig.undefPtr`, which has no address. Counterexample: `noinline fn isSet(p: *u32) bool { const o: ?*u32 = p; return o != null; }`, called as `isSet(undefined)`. The model returns true for every oracle; natively (aarch64-macos, Zig 0.16.0 and 0.17.1) it is false in Debug and true in ReleaseSafe. Fix: these tests are `.illegal` when the pointer has no address (`addrIn` is `none`), as `ptrIsNull` of a C pointer already is. The generated null tests of optional pointers then become memory actions, and their `fsym` rules need the premise that the pointer has an address, which the arena and page allocator proofs have to supply: the same premise as `undef-ptr-cmpxchg`, so do both together.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+
+  {
    "id": "osm-01-errno-mremap",
    "title": "OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`",
    "status": "open",

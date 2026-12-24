@@ -64,12 +64,13 @@ original rejection.
   `.{ .ptr = undefined, .vtable = … }`) is `Zig.undefPtr`: a pointer without a block and
   without an address (its offset is negative, from the same oracle). It can be passed on, copied
   and stored; an access through it and an observation of its address (`@intFromPtr`, a
-  comparison, a null or alignment check) are `.illegal`. That is conservative for code that
+  comparison, a null check of a `[*c]T`, an alignment check) are `.illegal`. That is conservative for code that
   only computes with the address. One arbitrary address would be unsound: each use of an
   `undefined` pointer may see another one. A direct `undefined` operand of an atomic is
   rejected. A pointer compare-exchange whose expected value is an `undefined` pointer that
   came through a parameter or memory is still compared by identity (ledger
-  `undef-ptr-cmpxchg`). Other `undefined` operands: [generated-code.md](generated-code.md).
+  `undef-ptr-cmpxchg`), and a null test of a `?*T` that holds an `undefined` pointer answers "not
+  null" (ledger `undef-ptr-null-test`); both are open soundness gaps. Other `undefined` operands: [generated-code.md](generated-code.md).
 - **Pointer-valued atomics** (`PageAllocator`'s address hint) are the thread model's pointer
   atomics, the same in both modes (`ZigLean/Mem/AtomicPtr.lean`, C09): messages keep the
   pointer's bytes and provenance, and a compare-exchange compares identities (`.unspecified`

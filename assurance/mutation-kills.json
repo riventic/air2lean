@@ -6908,21 +6908,21 @@
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7"
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vcs/Extract.lean#overflow-bound-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7"
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vcs/Extract.lean#provenance-premise-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/vcs/Extract.lean"
       },
-      "block_sha256": "20cb7200ea8b22694f8fc4f20c4858e6c92617d140ec46edb94f6f138f03d9a7"
+      "block_sha256": "c684c07dea9a2934c0b98d0d17d6a056da95a35c3c729febd119d5b9c1397186"
     },
     "tests/roadmap/vector-layouts/strided_mutants.py#avx512_item_stride": {
       "killed_by": {

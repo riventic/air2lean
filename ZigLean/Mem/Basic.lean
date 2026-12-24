@@ -615,7 +615,10 @@ comparison, `@intFromPtr`, an alignment or null check) throws `.illegal`. It can
 on, copied and stored. An arbitrary but fixed address (the oracle word alone) would claim too
 much: each use of an LLVM `undef` may see another value, so a native `ReleaseSafe` build finds
 bit 1 of `@intFromPtr(p)` both clear and set (`tests/roadmap/undef-operands`). The oracle word
-keeps two `undefined` pointers from being provably the same pointer. -/
+keeps two `undefined` pointers from being provably the same pointer. Not covered: a null test of a
+`?*T` that holds it answers "not null" (`Option.isSome`), and a pointer compare-exchange compares
+identities; natively both may differ between uses (ledger `undef-ptr-null-test`,
+`undef-ptr-cmpxchg`). -/
 def undefPtr : MemM Ptr := do
   pure ⟨none, -1 - (← arbitraryWord).toNat⟩
 

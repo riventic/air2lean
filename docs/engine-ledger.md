@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 259 rows, 44 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 260 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -67,6 +67,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity | X01 lane (2026-12-24, branch claude/x01-malloc) | - | - |
+| [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" | X01 lane (2026-12-24, PR #1385) | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 
 ## Closed rows
@@ -2982,6 +2983,15 @@ Status: **open**. Requester: X01 lane (2026-12-24, branch claude/x01-malloc).
 Progress: A direct `undefined` operand of an atomic access is rejected (`checkUndefOperands`). An `undefined` pointer that reaches the operand through a parameter or memory (`--allocator-model translated`) is not.
 
 Request: Soundness gap, `--allocator-model translated` only. The model's pointer compare-exchange (`ptrValEq`, ZigLean/Mem/AtomicPtr.lean) succeeds when the stored and the expected pointer are the same `Zig.undefPtr`. Natively each use of an `undefined` pointer may see another address: store `p` (`undefined`, passed as a parameter), then `cmpxchgStrong` with expected value `p`; Zig 0.16.0 and 0.17.1 succeed in Debug and fail in ReleaseSafe (aarch64-macos), while the model always succeeds. Fix: a compare-exchange whose stored or expected pointer has no address (`addrIn` is `none`) is `.illegal`, as `ptrEq` already is. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` then need the premise that both pointers have an address, which the arena and page allocator proofs have to supply.
+
+<a id="row-undef-ptr-null-test"></a>
+### #undef-ptr-null-test A null test of an optional pointer that holds an `undefined` pointer answers "not null"
+
+Status: **open**. Requester: X01 lane (2026-12-24, PR #1385).
+
+Progress: Found in the final review of PR #1385; older than that PR. The default allocator mode rejects the program (the callee reads the argument), and `?*T = undefined` itself is rejected in both modes.
+
+Request: Soundness gap, `--allocator-model translated` only. `?*T` is `Option Zig.Ptr`, so wrapping a `*T` gives `some p`, and `is_null`, `is_non_null` and `==`/`!=` with `null` (`optPtrEqAddr`) answer from the constructor, also when `p` is `Zig.undefPtr`, which has no address. Counterexample: `noinline fn isSet(p: *u32) bool { const o: ?*u32 = p; return o != null; }`, called as `isSet(undefined)`. The model returns true for every oracle; natively (aarch64-macos, Zig 0.16.0 and 0.17.1) it is false in Debug and true in ReleaseSafe. Fix: these tests are `.illegal` when the pointer has no address (`addrIn` is `none`), as `ptrIsNull` of a C pointer already is. The generated null tests of optional pointers then become memory actions, and their `fsym` rules need the premise that the pointer has an address, which the arena and page allocator proofs have to supply: the same premise as `undef-ptr-cmpxchg`, so do both together.
 
 <a id="row-osm-01-errno-mremap"></a>
 ### #osm-01-errno-mremap OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`
