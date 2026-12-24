@@ -621,6 +621,11 @@ ASM-05) or a memory-region contract (`Zig.Asm.readRegion`/`writeRegion`, ASM-06)
 def Op.isMemAsm (arch : String) (op : Op) : Bool :=
   (op.asmAllowEntry? arch).any fun e => e.semantics == .envRead || !e.regions.isEmpty
 
+/-- An allowlisted asm op that reads the environment (`Zig.Asm.envWord`, ASM-05). Declared to the
+translator it is a device event (`Op.isDeclaredAsm`). -/
+def Op.isEnvReadAsm (arch : String) (op : Op) : Bool :=
+  (op.asmAllowEntry? arch).any (·.semantics == .envRead)
+
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
 depends on `--allocator-model` (`modelledStdFn`). -/
 def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
@@ -901,10 +906,11 @@ def Func.operandTy? (f : Func) (v : Val) : Option TyId :=
 /-- The instruction `i` of `f` is a step on state that other threads change and no race check
 covers: an allocator call or a page mapping (`Effects.shared`), or a device event, which is an
 access through a volatile pointer or a declared `asm`. The emitter puts a stop before each one in a
-concurrent function (`FCtx.sharedMName`). -/
+concurrent function (`FCtx.sharedMName`). An environment read counts whether it is declared or not:
+the declaration is an option of the emission, and the class of a function must not depend on it. -/
 def Func.sharedStepAt (f : Func) (i : Inst) : Bool :=
   let e := i.op.effectsIn f.allocatorModel f.ioModel
-  e.shared || i.op.isDeviceAsm f.dialect.arch ||
+  e.shared || i.op.isDeviceAsm f.dialect.arch || i.op.isEnvReadAsm f.dialect.arch ||
   e.access.any fun (v, _) => (f.operandTy? v).any (volatilePtrTy f.types f.layouts)
 
 /-- `f` has a step on shared state itself (`Func.sharedStepAt`). -/

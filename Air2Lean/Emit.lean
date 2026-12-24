@@ -3004,7 +3004,7 @@ def collectAsmOps (funcs : Array Func) : Array AsmDef := Id.run do
   for f in funcs do
     for i in f.allInsts do
       if i.op.isSpinHint || i.op.isDeviceAsm f.dialect.arch then continue
-      if (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) then continue
+      if i.op.isEnvReadAsm f.dialect.arch then continue
       if let .asm source _ clobbers outputs inputs := i.op then
         let inputWidths := inputs.map fun o => asmValBits f o.ref.get!
         let tyOf (v : Val) : Option TyId := match v with
@@ -5421,7 +5421,7 @@ def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : 
     f.readsUndefPtr i.op ||
     match i.op with
     | .retAddr | .libm .. => true
-    | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
+    | .asm .. => i.op.isEnvReadAsm f.dialect.arch &&
         !i.op.isDeclaredAsm device
     | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
 

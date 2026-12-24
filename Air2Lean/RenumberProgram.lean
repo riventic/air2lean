@@ -13,9 +13,9 @@ computed from every body by `memoryFunctions`, `concFunctions` and `callGroups`,
 function only through its local memory, sync, shared-step, task and callee facts
 (`SemRewrite.tickPolicy_map`).
 These facts are proved invariant under every injective renaming here (`usesMemoryLocally_ren`,
-`syncLocally_ren`, `sharedLocally_ren`, `tasks_ren`, `callees_ren`, `calleesOf_ren`). The proof sees a renamed body as the
-original one with `renInst` applied to each instruction (`allInsts_renFunc`), whose operation
-has the original effects with every operand and target renamed (`effectsIn_renOp`), and every
+`syncLocally_ren`, `sharedLocally_ren`, `tasks_ren`, `callees_ren`, `calleesOf_ren`). The proof
+sees a renamed body as the original one with `renInst` applied to each instruction
+(`allInsts_renFunc`), whose operation has the original effects with every operand and target renamed (`effectsIn_renOp`), and every
 lookup by instruction ID commutes with the renaming because it is injective (`find?_id_ren`).
 Each memory analysis (`placeRoots`, `deadUndefStores`, `escapingAllocs`, ...) is the original
 one renamed, from one lemma per named instruction test of `Memory.lean`.
@@ -384,6 +384,10 @@ theorem isDeviceAsm_renOp (arch : String) (op : Op) :
 
 theorem isMemAsm_renOp (arch : String) (op : Op) : (renOp ρ op).isMemAsm arch = op.isMemAsm arch := by
   simp only [Op.isMemAsm, asmAllowEntry?_renOp]
+
+theorem isEnvReadAsm_renOp (arch : String) (op : Op) :
+    (renOp ρ op).isEnvReadAsm arch = op.isEnvReadAsm arch := by
+  simp only [Op.isEnvReadAsm, asmAllowEntry?_renOp]
 
 theorem contains_ren (hρ : Inj ρ) (xs : Array InstId) (x : InstId) :
     (xs.map ρ).contains (ρ x) = xs.contains x := by
@@ -763,7 +767,7 @@ theorem usesMemoryLocally_ren (hρ : Inj ρ) (f : Func) :
 theorem sharedStepAt_ren (hρ : Inj ρ) (f : Func) (i : Inst) :
     (renFunc ρ f).sharedStepAt (renInst ρ i) = f.sharedStepAt i := by
   (simp only [Func.sharedStepAt, renInst_op, effectsIn_renOp, renEffects, isDeviceAsm_renOp,
-    Array.any_map, Function.comp_def, operandTy?_ren hρ]) <;> rfl
+    isEnvReadAsm_renOp, Array.any_map, Function.comp_def, operandTy?_ren hρ]) <;> rfl
 
 /-- **Renaming keeps a function's local steps on shared state** (`Func.sharedLocally`). -/
 theorem sharedLocally_ren (hρ : Inj ρ) (f : Func) :

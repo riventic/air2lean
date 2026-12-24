@@ -10,7 +10,8 @@ import ZigLean.Conc.Retarget
 `std.atomic.spinLoopHint()` and `std.Thread.yield() catch {}` while the flag is 0.
 
 The translated module has no spawn target, so its `Tgt` is empty. `ConcM.retarget` maps the run
-of a function into the client's spawn-target type. The client below runs the translated loop in a spawned worker:
+of a function into the client's spawn-target type. The client below runs the translated loop in a
+spawned worker:
 
 - `main` (thread 0) spawns the worker, writes 42 to `data` (a plain write), and stores 1 to
   `flag` with `.release`; then it joins the worker.

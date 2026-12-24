@@ -124,8 +124,9 @@ worker's `munmap`.
 **The rule** (`concFunctions`). The concurrent functions are the least set with every function that
 has a sync op, every function with a step on shared state that concurrent code can reach, and every
 caller of a concurrent function. Concurrent code reaches the tasks, and what a task or a concurrent
-function can call. `Func.sharedStepAt` says which steps count: exactly those that the emitter gives a
-stop.
+function can call. `Func.sharedStepAt` says which steps count: all those that the emitter gives a
+stop. An `asm` that reads the environment (`rdtsc`) counts too, declared as a device event or not,
+because the declaration is an option of the emission.
 
 **Function pointers.** An indirect call reaches every function of the pointer's type whose address
 the program takes (`fnRefs`, the table the emitted dispatch tests). An indirect call in the program
