@@ -9,8 +9,7 @@ import ZigLean.Sep.Sync.RwLockImpl
 uses them: only the names differ (each program's `Gen` defines its own exits and locals) and the
 outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`.
 `IoRwLockCode Tgt ι` is that code (`ι` the type of the program's `Io` values) passed as
-parameters, built like `IoMutexCode`
-(`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's `Gen` with their unfolding
+parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's `Gen` with their unfolding
 equations over the code's normal form (`bind_assoc`, `pure_bind`), the generated matches on the
 code's own exits as continuations of which the proof uses only their values at the exits it takes,
 the outer mutex `M : MutexImpl` and the semaphore `S : SemImpl` the code calls. The blocking
@@ -78,7 +77,7 @@ def lockOf (M : MutexImpl Tgt ι) (S : SemImpl Tgt ι) (mid : E) (kW : E → CM 
   fin e
 
 /-- `unlock` in normal form: `and ~1`, then the outer mutex's unlock. -/
-def unlockOf (M : MutexImpl Tgt ι)(ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
+def unlockOf (M : MutexImpl Tgt ι) (ret : E) (fin : E → ConcM Tgt Unit) (p : Ptr) (io : ι) :
     ConcM Tgt Unit := do
   let e ← StateT.run' ((do
       let _ ← atomicRmwC .and false .seqCst 8 p (18446744073709551614 : BitVec 64)
@@ -109,7 +108,7 @@ def bodyOf (getSt : σ → BitVec 64) (addR : BitVec 64 → Result (BitVec 64))
   kB y
 
 /-- `lockSharedUncancelable`'s slow path in normal form: `+2^32` under the outer mutex. -/
-def slowOf (M : MutexImpl Tgt ι)(ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
+def slowOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
   let pm ← callMC (ptrProject p (·.add 32))
   let _ ← callC (M.lock pm io)
   let _ ← atomicRmwC .add false .seqCst 8 p (4294967296 : BitVec 64)
