@@ -15,6 +15,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ARGS = ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"]
+ORACLE_START = "def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem :="
+PLAIN_START = "def mem0 (σ : Zig.Placement) : Zig.Mem :="
 TSC = HERE.parent / "volatile-effects" / "tsc.json"
 
 
@@ -74,6 +76,12 @@ def main(binary):
     for token in ("Zig.Asm.envWord 64", "Zig.Asm.readRegion", "Zig.Asm.writeRegion", "Zig.Asm.movePtr"):
         assert token in retained, token
         checks += 1
+    # F02: the start memory of a program that reads the oracle names its words, without a default;
+    # a program without such a read has no parameter.
+    assert ORACLE_START in retained and "arbitrary : Array (BitVec 64) :=" not in retained, retained
+    result, text = run(binary, {k: docs[k] for k in ("asm_env.loadm.json", "asm_env.copy.json")})
+    assert result.returncode == 0 and PLAIN_START in text and "arbitrary" not in text, result.stderr
+    checks += 2
     # A pointer operand whose block no allowlisted region names.
     checks += reject(binary, docs, "asm_env.fill.json",
                      lambda i, _: i.update(source="rep stosw"), "nor an allowlist entry declares its memory regions")
@@ -122,6 +130,7 @@ def main(binary):
                        ("--device-contract", str(TSC)))
     assert result.returncode == 0, result.stderr
     assert "Zig.vasm air2lean_device" in text and "Zig.Asm.envWord" not in text, text
+    assert PLAIN_START in text, text
     checks += 1
     checks += check_cpu_features(binary, docs)
     checks += check_isa_coverage(binary, retained)
