@@ -139,7 +139,7 @@ def racyKid : Tgt → ConcM Tgt Unit := fun _ => lift (store 4 p0 (1 : BitVec 32
     let p ← word 0
     let t ← spawnKid 0
     let r ← Linux.futex_4arg p 0x80 7 none
-    ConcM.sync (.join t)
+    ConcM.join t
     pure r) hex64).contains "Zig.Error.illegal"
 -- macOS: woken/mismatch return -EFAULT or the oracle's non-negative `--ull_nwaiters` (2^31 + 1
 -- options, so only the first 50 schedules), a spurious return -EINTR, a timeout -ETIMEDOUT.
@@ -333,7 +333,7 @@ def wakeMain : ConcM Tgt (BitVec 64) := do
   let t ← spawnKid 0
   seqStore p0 1
   let _ ← Linux.futex_3arg p0 0x81 1
-  ConcM.sync (.join t)
+  ConcM.join t
   lift (load (BitVec 64) 8 slot)
 #guard outcomes wakeKid wakeMain hex64 == ["-11", "-4", "0"]
 
@@ -576,7 +576,7 @@ def intrKid : Tgt → ConcM Tgt Unit := fun _ => do
     let t ← spawnKid 0
     ConcM.sync .yield
     let _ ← lift (Linux.tgkill env 1000 1001 29)
-    ConcM.sync (.join t)
+    ConcM.join t
     lift (load (BitVec 64) 8 slot)) hex64 == ["-4", "0", "Zig.Error.deadlock"]
 -- A pending interrupt is delivered at the next wait's start: it forces nothing.
 #guard ((takeInterrupt).run { os := { interrupts := #[0] } }).run.map (·.map fun (b, m) => (b, m.os.interrupts)) ==
@@ -662,7 +662,7 @@ def freeKid : Tgt → ConcM Tgt Unit := fun _ => lift (Darwin.free (some ⟨some
     let p ← lift (mallocOk 8)
     let t ← spawnKid 0
     lift (store 1 p (1 : BitVec 8))
-    ConcM.sync (.join t)) toString).all (· ∈ ["Zig.Error.illegal", "none"])
+    ConcM.join t) toString).all (· ∈ ["Zig.Error.illegal", "none"])
 
 end OsThreadsCheck
 

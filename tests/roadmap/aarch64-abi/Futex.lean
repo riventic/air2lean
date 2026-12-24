@@ -185,7 +185,7 @@ def pairRun (shared timed : Bool) (val : BitVec 32) : List String :=
     let t ← spawnKid
     let r ← futex_3arg p0 (op FUTEX_WAKE shared) val
     let r ← if r = 0 then futex_3arg p0 (op FUTEX_WAKE shared) val else pure r
-    ConcM.sync (.join t)
+    ConcM.join t
     let c ← lift (load (BitVec 64) 8 slot)
     pure s!"{code r}/{code c}"
 
@@ -232,7 +232,7 @@ def eintrRun (shared timed : Bool) : List String :=
     let env := Os.Env.example
     for _ in [0, 1] do
       let _ ← lift (tgkill env env.pid (env.tid t) SIG_IO)
-    ConcM.sync (.join t)
+    ConcM.join t
     code <$> lift (load (BitVec 64) 8 slot)
 
 /-- The first call of the `file` cases that the model has no row for: the `mmap` of one page of
@@ -300,7 +300,7 @@ def pairRun (old timed all : Bool) : List String :=
     let t ← spawnKid
     let r ← __ulock_wake (op all) (some p0) 0
     let r ← if r = negErrno32 E.NOENT then __ulock_wake (op all) (some p0) 0 else pure r
-    ConcM.sync (.join t)
+    ConcM.join t
     let c ← lift (load (BitVec 32) 4 slot)
     pure s!"{commas (if r = negErrno32 E.NOENT then [] else [r.toInt])}/{code c}"
 
@@ -328,7 +328,7 @@ def eintrRun (old timed : Bool) : List String :=
     let t ← spawnKid
     for _ in [0, 1] do
       let _ ← lift (pthread_kill t SIG_IO)
-    ConcM.sync (.join t)
+    ConcM.join t
     code <$> lift (load (BitVec 32) 4 slot)
 
 end Darwin
@@ -385,8 +385,8 @@ def run : List String :=
     lift (store 8 counter (0 : BitVec 64))
     let a ← spawnKid
     let b ← spawnKid
-    ConcM.sync (.join a)
-    ConcM.sync (.join b)
+    ConcM.join a
+    ConcM.join b
     return toString (← lift (load (BitVec 64) 8 counter)).toNat
 
 #guard run == ["2", bound]
@@ -423,7 +423,7 @@ def contended (between : ConcM Tgt (Option String)) (after : Ptr → ConcM Tgt S
     let t ← spawnKid
     if let some v ← between then return v
     unlock p
-    ConcM.sync (.join t)
+    ConcM.join t
     after p
 
 def trylockFree : List String := outcomes noKids do toString <$> tryLock (← word 0)
@@ -437,7 +437,7 @@ def trylockOther : List String :=
     let _ ← lift (alloc .stack 4 4)
     lock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return toString ((← lift (load (BitVec 32) 4 slot)) == 1)
 
 def wordFree : List String := outcomes noKids do let p ← word 0; lock p; unlock p; wordOf p
@@ -453,14 +453,14 @@ def control : List String :=
     let p ← word 0
     lock p; unlock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return "exit0"
 def unlockUnowned : List String :=
   outcomes (fun _ => unlock p0) do
     let p ← word 0
     lock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return "exit0"
 def unlockFree : List String := outcomes noKids do unlock (← word 0); return "exit0"
 def lockRecursive : List String := outcomes noKids do let p ← word 0; lock p; lock p; return "exit0"

@@ -736,6 +736,12 @@ theorem Facts.join {m' : Mem} {t u : ThreadId} {g : γ} (hf : L.Facts G m rL) (h
   · rw [e, upd_self, hgh]; exact FHeap.disjoint_empty _
   · rw [upd_ne _ _ e]; exact hf.pdisj w
 
+/-- **The facts over a join call** (`Inv.claim` without the parts). -/
+theorem Facts.claim {u : ThreadId} {rec : ThreadRec} (hf : L.Facts G m rL)
+    (hr : m.threads[u]? = some rec) : L.Facts G (m.claimed u rec) rL :=
+  have ⟨hw, hown⟩ := hf.w.claim hr
+  { hf with w := hw, free := fun hF => let ⟨h1, h2⟩ := hf.free hF; ⟨h1, hown _ _ h2.1, hown _ _ h2.2⟩ }
+
 /-- **The side of a lock that protects nothing owns only the lock's word** (`R = emp`): its free
 resource and its holders' resources are empty. -/
 theorem Keeps.side_owned {B : FLock γ} {rH : Res} (hR : ∀ G, B.R G = emp)

@@ -20,7 +20,7 @@ private def observedBeforeJoin : ConcM Unit Nat := do
   spinLoopHint
   spinLoopHint
   let observed ← ConcM.liftMem (do pure (← get).allocs)
-  let _ ← ConcM.sync (.join tid)
+  let _ ← ConcM.join tid
   pure observed
 
 -- Kernel-checkable safety contracts for the source model operations, for any protocol that does

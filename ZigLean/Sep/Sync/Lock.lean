@@ -1705,13 +1705,15 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
         scOff := so,
         current := t,
         clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-        threads := m.threads.push { spawner := t, joined := false, gated := gt } } = joinedB m :=
+        threads := m.threads.push { spawner := t, joined := false, gated := gt },
+        born := m.born.push (VClock.bump (m.clocks[t]!) t) } = joinedB m :=
       fun _ => hjb
     have e : ∀ so, L.own (upd (upd G m.threads.size g₀) t g₁) { m with
         scOff := so,
         current := t,
         clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-        threads := m.threads.push { spawner := t, joined := false, gated := gt } } =
+        threads := m.threads.push { spawner := t, joined := false, gated := gt },
+        born := m.born.push (VClock.bump (m.clocks[t]!) t) } =
         upd (upd (L.own G m) t (L.part g₁)) m.threads.size (L.part g₀) := by
       intro so; funext u
       unfold FLock.own
@@ -1741,6 +1743,17 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
     have hut : u ≠ t := fun e => by rw [e, hout] at hu; cases hu
     rw [show upd (upd G m.threads.size g₀) t g₁ u = G u by simp [upd, hc', hut]]
     exact hRk _ (hi.res u hu)
+
+/-- **A join call** (`Thread.claim`) keeps the lock's invariant at the same ghost values. -/
+theorem Inv.claim {G : ThreadId → γ} {rX : Res} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (hi : L.Inv G rX m) (hr : m.threads[u]? = some rec) : L.Inv G rX (m.claimed u rec) := by
+  obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
+  obtain ⟨hw, hown⟩ := hi.w.claim hr
+  have e : L.own G (m.claimed u rec) = L.own G m := by
+    funext v; unfold FLock.own; rw [joinedB_claimed hr]
+  exact ⟨hw, ⟨rL, by rw [e]; exact ho.setThread u _, hLoff, hLX,
+    fun hf => let ⟨h1, h2⟩ := hF hf; ⟨h1, hown _ _ h2.1, hown _ _ h2.2⟩, hnF⟩, hi.xoff, hi.pdisj,
+    hi.idle, hi.res⟩
 
 /-- A join of `u` by `t`, both out of the lock's code: `t` takes `u`'s part and owns the bytes that
 the two parts gather (`hgat`, as in `FOwned.join`). -/

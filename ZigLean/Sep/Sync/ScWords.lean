@@ -429,6 +429,30 @@ theorem Inv.stop (hi : S.Inv G m) (t : ThreadId) : S.Inv G { m with current := t
       fun _ => VClock.le_refl _).1,
     fun i => (hi.on i).of_eq rfl rfl rfl, hi.joined, hi.rel⟩
 
+/-- **A join call** (`Thread.claim`): only `u`'s record gets a joiner, so the parts and the words stay;
+the client's relation follows at the new states (`hR`). -/
+theorem Inv.claim {x' : X} (hi : S.Inv (upd G t (r, x)) m) {u : ThreadId} {rec : ThreadRec}
+    (hr : m.threads[u]? = some rec)
+    (hR : ∀ Y V, Y t = x → S.R Y V m.threads →
+      S.R (upd Y t x') V (m.threads.set! u { rec with joiner := some m.current })) :
+    S.Inv (upd G t (r, x')) (m.claimed u rec) := by
+  have hsz : (m.claimed u rec).threads.size = m.threads.size := by simp [Mem.claimed]
+  obtain ⟨rY, hY, hoff, ho, hh⟩ := hi.parts
+  obtain ⟨V, hV, hRV⟩ := hi.rel
+  have e : own (upd G t (r, x')) (m.claimed u rec) = own (upd G t (r, x)) m := by
+    rw [own_state (x := x)]; funext v; unfold own; rw [hsz, joinedB_claimed hr]
+  refine ⟨⟨rY, hY, hoff, ?_, ?_⟩, fun i => ((hi.ok i).fields_size (m' := m.claimed u rec) rfl rfl rfl hsz
+      fun _ => VClock.le_refl _).1, fun i => (hi.on i).of_eq rfl rfl rfl, fun v r' hv hv0 hj => ?_, V, hV, ?_⟩
+  · rw [e]; exact ho.setThread u _
+  · rw [e]; exact hh
+  · by_cases huv : u = v
+    · subst huv
+      rw [claimed_rec hr] at hv; cases hv
+      exact hi.joined u rec hr hv0 hj
+    · exact hi.joined v r' (claimed_ne (Ne.symm huv) ▸ hv) hv0 hj
+  · have := hR _ V (by simp only [upd_self]) hRV
+    rwa [upd_snd, upd_upd, ← upd_snd G t (r, x')] at this
+
 /-- Thread `t`, which runs, is at an op of word `i`. -/
 theorem Inv.scAt (hi : S.Inv G m) (hc : m.current = t) (ht : t < m.threads.size) (i : ι) :
     (S.W i).ScAt m t :=
@@ -925,31 +949,43 @@ theorem Of.spawn (hP : S.Of P) {c : ThreadId} {Pa A B : FAssn} (x₀ x₁ : X) (
   · rw [upd_snd, upd_snd, hth, hc]
     exact hR _ V (by simp only [hg]) hRV
 
-/-- **A join of `u` by `t`**, which runs: `R` gives that `u` is a child of `t` that nobody joined
-(`hrec`) and holds again after the join, at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose
-ghost value is final, with the read shares that the two parts gather (`FOwned.gather_of_held`). `h`
-also has `R` as it was before the join. -/
+/-- **A join of `u` by `t`**, which runs: `R` gives that `u` is a child of `t` whose handle nobody
+consumed (`hrec`). While `t` waits it is at the state `xw`, where `R` holds of the consumed handle
+(`hw`), gives `u`'s record (`hrecw`) and excludes a circle of joins (`hcyc`). After the join `R` holds
+at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose ghost value is final, with the read shares that
+the two parts gather (`FOwned.gather_of_held`). `h` also has `R` as it was before the end of the
+join. -/
 theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
-    (x' : X) (hl : S.live x) (hut : u ≠ t) (hu0 : u ≠ 0) (hrk : P.rank t < P.rank u)
-    (hj : P.joins (r, x)) (hi : P.inv (upd G t (r, x)) m)
+    (xw x' : X) (hl : S.live x) (hlw : S.live xw) (hut : u ≠ t) (hu0 : u ≠ 0)
+    (hrk : ∀ G m, P.rank G m t < P.rank G m u)
+    (hj : P.joins (r, xw)) (hi : P.inv (upd G t (r, x)) m) (hcur : m.current = t)
     (hrec : ∀ Y V T, S.R Y V T → Y t = x → T[u]? = some { spawner := t, joined := false })
-    (hR : ∀ Y V T g, P.fin g → Y u = g.2 → Y t = x → S.R Y V T →
-      S.R (upd Y t x') V (T.set! u { spawner := t, joined := true }))
+    (hw : ∀ Y V T, S.R Y V T → Y t = x →
+      S.R (upd Y t xw) V (T.set! u { spawner := t, joined := false, joiner := some t }))
+    (hrecw : ∀ Y V T, S.R Y V T → Y t = xw →
+      T[u]? = some { spawner := t, joined := false, joiner := some t })
+    (hcyc : ∀ Y V (m : Mem), S.R Y V m.threads → Y t = xw → Thread.joinCycle m t = false)
+    (hR : ∀ Y V T g, P.fin g → Y u = g.2 → Y t = xw → S.R Y V T →
+      S.R (upd Y t x') V (T.set! u { spawner := t, joined := true, joiner := some t }))
     {Q : Unit × σ → (ThreadId → Res × X) → Mem → Nat → Prop}
     (h : ∀ k G₁ m', n = k + 1 → P.fin (G₁ u) →
-      ((G₁ t).2 = x ∧ ∃ V T, S.R (fun v => (G₁ v).2) V T) → FHeap.Disjoint r.heap (G₁ u).1.heap →
+      ((G₁ t).2 = xw ∧ ∃ V T, S.R (fun v => (G₁ v).2) V T) → FHeap.Disjoint r.heap (G₁ u).1.heap →
       m'.current = t → P.inv (upd G₁ t (rsum r (G₁ u).1, x')) m' → Q ((), s) G₁ m' k) :
     P.WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC (fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩) hP.cost
+  have hi0 := (hP.inv _ _).mp hi
+  obtain ⟨V₀, -, hRV₀⟩ := hi0.rel
+  have hr₀ := hrec _ _ _ hRV₀ (by simp only [upd_self])
+  refine WP.joinC hr₀ (handleOpen_own hr₀ hcur.symm rfl) (by rw [hcur]; exact hut)
+    (fun k hk => ⟨(r, xw), (hP.inv _ _).mpr (hi0.claim hr₀ fun Y V hy hRy => by
+      rw [hcur]; exact hw Y V _ hRy hy), fun G₁ m₁ hg hi₁ => ?_⟩) hP.cost
   have hi := ((hP.inv _ _).mp hi₁).stop t
   obtain ⟨V, hV, hRV⟩ := hi.rel
-  have hxt : (fun v => (G₁ v).2) t = x := by simp only [hg]
+  have hxt : (fun v => (G₁ v).2) t = xw := by simp only [hg]
   have hr : ({ m₁ with current := t } : Mem).threads[u]? =
-    some { spawner := t, joined := false } := hrec _ _ _ hRV hxt
-  refine ⟨fun _ => ⟨hrk, (Array.getElem?_eq_some_iff.mp hr).1, hj,
-    by simp [Thread.joinValid, Mem.isGated, hr]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := t }) hr rfl rfl, fun m' hjn => ?_⟩⟩
-  have ht := hi.live (u := t) (by rw [hg]; exact hl)
+    some { spawner := t, joined := false, joiner := some t } := hrecw _ _ _ hRV hxt
+  refine ⟨fun _ => ⟨hrk _ _, (Array.getElem?_eq_some_iff.mp hr).1, hj,
+    joinValid_of hr rfl rfl rfl (hcyc _ _ m₁ hRV hxt)⟩, fun hfin m' hjn => ?_⟩
+  have ht := hi.live (u := t) (by rw [hg]; exact hlw)
   have hlu : u < m₁.threads.size ∧ joinedB m₁ u = false :=
     ⟨(Array.getElem?_eq_some_iff.mp hr).1, by
       have hr' : m₁.threads[u]? = _ := hr

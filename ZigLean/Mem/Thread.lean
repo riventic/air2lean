@@ -6,7 +6,8 @@ import ZigLean.Packed
 
 The `MemM` part of the thread model (`docs/std-models.md` §Thread model): the AIR atomic ops
 (`atomic_load`, `atomic_store_*`, `atomic_rmw`, `cmpxchg_weak`/`cmpxchg_strong`), and the
-bookkeeping of a spawn and a join (`Thread.fork`, `Thread.join`, `checkJoinedByChild`). The
+bookkeeping of a spawn, a join and a detach (`Thread.fork`, `Thread.claim`, `Thread.join`,
+`Thread.detach`). The
 scheduler (`ZigLean/Conc/Sched.lean`) calls the bookkeeping at a sync op; a concurrent function
 calls an atomic op after a `pick` (`ZigLean/Conc/Call.lean`).
 
@@ -607,18 +608,9 @@ def cmpxchgWeakAs {α : Type} {n : Nat} [Packed α n] (c : Nat) (succ fail : Ato
 
 namespace Thread
 
-/-- `.illegal`: thread `t` finished without consuming (joining or detaching) every handle that
-it owns: every thread that `t` itself spawned, or whose handle was transferred to it.
-`spawn` checks it for each spawned thread; for the main thread (`t = 0`), the caller of the
-top-level function checks it when the main thread ends (`ZigLean/Conc/Sched.lean`, `docs/std-models.md`
-§Thread model). -/
-def checkJoinedByChild (t : ThreadId) : MemM Unit := do
-  let m ← get
-  if m.threads.any (fun r => r.spawner == t && !r.joined) then throw .illegal
-
 /-- The bookkeeping of a spawn: a new thread, spawned by the current one, whose clock is the
-spawner's clock after a bump (the fork edge of the happens-before order). The current thread
-does not change. `gated`: the record of a deferred task (`forkGated`). The child is on the SC order
+spawner's clock after a bump (the fork edge of the happens-before order; `Mem.born` keeps it for the
+consumer of the handle). The current thread does not change. `gated`: the record of a deferred task (`forkGated`). The child is on the SC order
 if the parent is; a deferred task is not, as its start waits for the group's `groupTake`, an edge
 that the C11 model does not have (ORD-07). -/
 def forkWith (gated : Bool) : MemM ThreadId := do
@@ -629,6 +621,7 @@ def forkWith (gated : Bool) : MemM ThreadId := do
   set { m with
     clocks := (m.clocks.set! parent parentClock).push parentClock
     threads := m.threads.push { spawner := parent, joined := false, gated }
+    born := m.born.push parentClock
     scOff := if !gated && m.onSc parent then m.scOff else m.scOff.push child }
   pure child
 
@@ -640,24 +633,62 @@ task): `fork`, with a gated record. Once its group records it, it waits until th
 `groupTake` (`Mem.isGated`). -/
 def forkGated : MemM ThreadId := forkWith true
 
-/-- A join handle exists, was spawned by the caller, has not already been joined and is not a
-deferred task that its group has not released (`Mem.isGated`). The scheduler uses the same
-validation to reject invalid handles before waiting. -/
-def joinValid (m : Mem) (caller tid : ThreadId) : Bool :=
+/-- A thread is neither joined nor detached (nor exited, `Os.markExited`): its handle is open, or a
+join of it is not done. `main`'s end checks it (`Sched.State.leaks`). -/
+def _root_.Zig.Mem.unjoined (m : Mem) : Bool := m.threads.any fun r => !r.joined
+
+/-- The current thread may consume the handle of `tid` (C07), by a join or a detach: the thread
+exists, nobody joined, detached or started to join it, it is not a deferred task that its group still
+records (`Mem.isGated`), and the spawn happened before (`Mem.born`). The spawner's own later steps are
+after the spawn in program order, so its clock always covers `born`; the first disjunct only saves a
+proof that fact (`Conc.Detach.handleOpen_iff`). -/
+def handleOpen (m : Mem) (tid : ThreadId) : Bool :=
   match m.threads[tid]? with
-  | some rec => rec.spawner == caller && !rec.joined && !m.isGated tid
+  | some rec =>
+    !rec.joined && rec.joiner.isNone && !m.isGated tid &&
+      (rec.spawner == m.current || m.born[tid]?.any (VClock.le · (m.clocks[m.current]!)))
   | none => false
 
-/-- `std.Thread.join`: the thread running this join must own the handle `tid` (its spawner, or
-the thread it was transferred to, `transferHandle`), and the handle must not be consumed yet — a
-handle joined by anyone else, joined twice or joined after `detach` throws `.illegal`. Merges the
-joined thread's clock into the caller's (the join edge of the happens-before order) and bumps
-the caller's own clock. -/
+/-- `std.Thread.join`, at the call (C07): the current thread consumes the handle. No stop: a second
+join or a detach, by any thread and at any later time, finds the handle consumed and throws
+`.illegal`, also while this thread still waits. A thread that joins itself throws `.illegal`
+(`EDEADLK`). -/
+def claim (tid : ThreadId) : MemM Unit := do
+  let m ← get
+  let some rec := m.threads[tid]?
+    | throw .illegal
+  if !handleOpen m tid || tid == m.current then throw .illegal
+  set { m with threads := m.threads.set! tid { rec with joiner := some m.current } }
+
+/-- The thread that `t` waits to join: it consumed that handle and the join is not done. -/
+def joinTarget (ts : Array ThreadRec) (t : ThreadId) : Option ThreadId :=
+  ts.findIdx? fun r => r.joiner == some t && !r.joined
+
+/-- Up to `n` joins from the thread `x` lead to `t`. -/
+def joinReaches (ts : Array ThreadRec) (t : ThreadId) : Nat → Option ThreadId → Bool
+  | n + 1, some x => x == t || joinReaches ts t n (joinTarget ts x)
+  | _, _ => false
+
+/-- `t` waits, over any number of joins, for itself. -/
+def joinCycle (m : Mem) (t : ThreadId) : Bool :=
+  joinReaches m.threads t m.threads.size (joinTarget m.threads t)
+
+/-- `caller` may wait for `tid`: its `join` call consumed the handle (`claim`), the join is not
+done, and the joins do not wait for each other in a circle. The scheduler uses the same check, so
+an invalid join is reported at once. -/
+def joinValid (m : Mem) (caller tid : ThreadId) : Bool :=
+  match m.threads[tid]? with
+  | some rec => rec.joiner == some caller && !rec.joined && !m.isGated tid && !joinCycle m caller
+  | none => false
+
+/-- The end of a `join` that `claim` started: thread `tid` ended. Merges the joined thread's clock
+into the caller's (the join edge of the happens-before order) and bumps the caller's own clock. A
+join that `claim` did not start throws `.illegal` (`joinValid`). -/
 def join (tid : ThreadId) : MemM Unit := do
   let m ← get
   let some rec := m.threads[tid]?
     | throw .illegal
-  if rec.spawner != m.current || rec.joined || m.isGated tid then throw .illegal
+  if !joinValid m m.current tid then throw .illegal
   let callerClock := VClock.bump (m.clocks[m.current]!) m.current
   let merged := VClock.merge callerClock (m.clocks[tid]!)
   set { m with
@@ -665,40 +696,19 @@ def join (tid : ThreadId) : MemM Unit := do
     clocks := m.clocks.set! m.current merged
     threads := m.threads.set! tid { rec with joined := true } }
 
-/-- `std.Thread.detach` (C07): the owner of the handle `tid` releases its obligation to join
-it. The thread goes on running independently of its parent; the parent may end, and its stack
-frame die, while the thread runs (`ZigLean/Conc/Detach.lean`). The handle is consumed: the record
-is marked `joined` (so `checkJoinedByChild` no longer asks for a join) and `released` (no join
-edge, so `Mem.freeRaces` does not exempt the thread's accesses), and a later `join` or
-`detach` of it throws `.illegal`, as `std` makes it undefined behavior ("Once called, this
-consumes the Thread object"). No happens-before edge: the clocks do not change. A detach by a
-thread that does not own the handle, or of a consumed, unknown or gated (`Mem.isGated`) handle,
-throws `.illegal` (`joinValid`). -/
+/-- `std.Thread.detach` (C07): the current thread consumes the handle `tid` (`handleOpen`: any thread
+that the spawn happened before, also `tid` itself). The thread goes on running independently; its
+creator may end, and its creator's stack frame die, while it runs (`ZigLean/Conc/Detach.lean`). The
+record is marked `joined` (consumed) and `released` (no join edge, so `Mem.freeRaces` does not exempt
+the thread's accesses), and a later `join` or `detach` of it throws `.illegal`, as `std` makes it
+undefined behavior ("Once called, this consumes the Thread object"). No happens-before edge: the
+clocks do not change. -/
 def detach (tid : ThreadId) : MemM Unit := do
   let m ← get
   let some rec := m.threads[tid]?
     | throw .illegal
-  if rec.spawner != m.current || rec.joined || m.isGated tid then throw .illegal
+  if !handleOpen m tid then throw .illegal
   set { m with threads := m.threads.set! tid { rec with joined := true, released := true } }
-
-/-- An explicit transfer of the join handle `tid` to the thread `owner` (C07): a model step that
-a proof or a hand-written client inserts where a handle is passed to another thread (a spawn
-argument or a store). `std.Thread` has no such call; the translator does not emit it, so a
-translated thread that joins a handle it did not spawn is `.illegal` (conservative). The caller
-must own the unconsumed handle; `owner` must be an existing thread other than `tid` itself.
-Afterwards exactly `owner` may join or detach `tid`, and `owner` must do so before it ends
-(`checkJoinedByChild owner`); the caller lost the right. No happens-before edge. Known limit:
-the model does not know whether `owner` has already ended; a transfer to a thread that ended
-leaves the handle with an owner that never consumes it, and no end check reports that (the
-handle's thread is then neither joined nor waited for; no memory access is affected). -/
-def transferHandle (tid owner : ThreadId) : MemM Unit := do
-  let m ← get
-  let some rec := m.threads[tid]?
-    | throw .illegal
-  if rec.spawner != m.current || rec.joined || m.isGated tid || owner == tid ||
-      m.threads.size ≤ owner then
-    throw .illegal
-  set { m with threads := m.threads.set! tid { rec with spawner := owner } }
 
 /-- The 32-bit value of the bytes `bs` is `0` (`false` if they hold no value). -/
 def _root_.Zig.word0 (bs : Array Byte) : Bool :=

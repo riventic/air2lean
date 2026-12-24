@@ -9,9 +9,9 @@ Lemmas that every concurrent client proof needs, once, generic in the spawn shap
 size and the encoding width (CLAUDE.md "Build generic, prove individual items"). A client's own
 invariant supplies the premises (who spawned which thread, which block holds which object).
 
-- **Threads**: a thread that spawned no thread has joined all its threads (`joinedAll_of_spawners`,
-  `joinedAll_of_main`, the end of a spawned thread in `Proto.QKid`); a clock below `main`'s, while
-  `main` is the only thread, is below every thread's (`allLe_of_one`).
+- **Threads**: every handle is consumed, by the records' indices (`allConsumed_of_recs`, `main`'s end
+  in strict mode); a clock below `main`'s, while `main` is the only thread, is below every thread's
+  (`allLe_of_one`).
 - **Blocks**: `Mem.BlkOk m b S a K` (block `b` live with `S` bytes of kind `K` at an address that is
   a multiple of `a`); its cells are live (`BlkOk.heap`), and a memory with the same cell at one of
   its bytes has the same block (`BlkOk.keep`). In the full-state logic a thread that holds the
@@ -30,25 +30,14 @@ open FAssn Conc Proto
 
 /-! ## Threads -/
 
-/-- A fresh ungated record admits a join by its spawner, even if another thread
-currently owns the turn. -/
-theorem join_ready {m : Mem} {t u : ThreadId}
-    (hr : m.threads[u]? = some { spawner := t, joined := false }) :
-    u < m.threads.size ∧ Thread.joinValid m t u = true ∧
-      ∃ m', ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')) := by
-  refine ⟨(Array.getElem?_eq_some_iff.mp hr).1, ?_, ?_⟩
-  · simp [Thread.joinValid, hr, Mem.isGated]
-  · exact Proto.join_run (rec := { spawner := t, joined := false }) hr rfl rfl
-
-/-- A thread that spawned no thread has joined all its threads. -/
-theorem joinedAll_of_spawners {m : Mem} {u : ThreadId} (h : ∀ r ∈ m.threads, r.spawner ≠ u) :
-    joinedAll u m :=
-  fun r hr hs => absurd hs (h r hr)
-
-/-- `main` spawned every thread: every other thread has joined all its threads. -/
-theorem joinedAll_of_main {m : Mem} {u : ThreadId} (h : ∀ r ∈ m.threads, r.spawner = 0)
-    (hu : 0 < u) : joinedAll u m :=
-  joinedAll_of_spawners fun r hr e => by rw [h r hr] at e; exact Nat.ne_of_lt hu e
+/-- **`main`'s end**: every handle is consumed when every other thread's record is joined (or
+detached); `main`'s own always is. -/
+theorem allConsumed_of_recs {m : Mem}
+    (h : ∀ i, i < m.threads.size → ∃ r : ThreadRec, m.threads[i]? = some r ∧ r.joined = true) :
+    allConsumed m := fun r hr => by
+  obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
+  obtain ⟨r, hr, hj⟩ := h i hi
+  rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]; exact hj
 
 /-- `main` spawned every thread, by the records' indices. -/
 theorem spawners_of_getElem {m : Mem}

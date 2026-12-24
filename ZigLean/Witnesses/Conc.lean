@@ -39,7 +39,7 @@ nonvacuity_witness Proto.futexWait_run_woken :=
 
 nonvacuity_witness Proto.intOfBytes_rmw := ⟨32, inferInstance, 0, trivial⟩
 
-nonvacuity_witness Proto.checkJoined_of := ⟨0, {}, by simp [Proto.joinedAll], trivial⟩
+nonvacuity_witness Proto.allConsumed_of_threads := ⟨{}, {}, by simp [Proto.allConsumed], rfl, trivial⟩
 
 nonvacuity_witness Proto.weakCasPrep_of :=
   ⟨.relaxed, .relaxed, 32, 4, _, p0, 0, mem1 (Enc.encode (0 : BitVec 32)), _, _, by with_unfolding_all rfl, trivial⟩

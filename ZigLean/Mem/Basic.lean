@@ -205,10 +205,20 @@ atomic accesses never race: the scheduler orders them (`ZigLean/Conc/Sched.lean`
 def racePair (a b : AccessKind) : Option Error :=
   if (a.isWrite || b.isWrite) && !(a.isAtomic && b.isAtomic) then some .illegal else none
 
-/-- Who owns the join handle of thread `id`: the thread that spawned it, until an explicit
-`Thread.transferHandle` (C07) moves it; and whether the handle was consumed, by `Thread.join` or
-by `Thread.detach` (a detached thread may still run). Index 0 (main) is unused: nothing ever
-joins it. `tls`: the thread's own instance of each `threadlocal` global, as
+/-- One thread: who spawned it (`spawner`: history, for the spawn budget and program order), and
+what became of its join handle (C07). The handle is a value that any thread may hold, so the record
+names no owner; it says who consumed it. The states, which are the only ones that the thread
+operations reach (`Conc.Detach.HandlesOk`, `ZigLean/Conc/Detach.lean`):
+
+| `joined` | `joiner` | `released` | the handle |
+|---|---|---|---|
+| `false` | `none` | `false` | open: a thread that the spawn happened before may join or detach it |
+| `false` | `some j` | `false` | consumed by the join call of `j`, which waits for the end |
+| `true` | `some j` | `false` | joined by `j`, which has the join edge |
+| `true` | `none` | `true` | detached (it may still run), or a Linux `clone` thread that exited |
+
+Index 0 (main) is `joined` with no joiner: it has no handle. `tls`: the thread's own instance of each
+`threadlocal` global, as
 `(key, instance block)` (`ZigLean/Mem/Tls.lean`); empty for a program without `threadlocal`
 globals and for a thread that has not started. `gated`: a deferred `Io.Group` task
 (`Thread.forkGated`); it does not start while its group still records it (`Mem.isGated`,
@@ -218,10 +228,13 @@ structure ThreadRec where
   joined : Bool
   tls : Array (BlockId × BlockId) := #[]
   gated : Bool := false
-  /-- The join obligation ended without a happens-before edge to the owner: `pthread_detach`, or
+  /-- The join obligation ended without a happens-before edge to any thread: `pthread_detach`, or
   a Linux `clone` thread's exit (`Os.markExited`). `Mem.freeRaces` then does not exempt the
   thread's accesses. -/
   released : Bool := false
+  /-- The thread whose `join` call consumed the handle (`Thread.claim`). It stays after the join, so
+  the end of a block knows which thread has the join edge (`Mem.freeRaces`). -/
+  joiner : Option ThreadId := none
   deriving Repr, Inhabited
 
 /-- One recorded access, kept so a later overlapping access can check it for a race. -/
@@ -516,6 +529,10 @@ structure Mem where
   clocks : Array VClock := #[#[]]
   /-- `threads[t]`: bookkeeping for thread `t`, `t > 0` (`ZigLean/Mem/Thread.lean`). -/
   threads : Array ThreadRec := #[{ spawner := 0, joined := true }]
+  /-- `born[t]`: the spawner's clock at the spawn of thread `t` (C07). Same size as `threads`. A
+  thread that consumes the handle of `t` must have a clock above it (`Thread.handleOpen`): std's
+  `join` and `detach` read what the spawner wrote before the thread started. -/
+  born : Array VClock := #[#[]]
   /-- Every access recorded so far, across every thread. -/
   footprint : Array FootprintEntry := #[]
   /-- The atomic locations (RC11, `ZigLean/Mem/Thread.lean`). -/
@@ -1220,16 +1237,16 @@ def alloc (kind : BlockKind) (size align : Nat) : MemM Ptr := do
 
 /-- The end of block `b`'s life (`n` bytes; a frame exit, `rawFree`) races with an earlier access
 `e` to its bytes by another thread unless `e` happened before it: by `e`'s clock, by the clock of
-`e`'s thread now (which is above each access of that thread), or because `e`'s thread is a child
-of the current thread that it joined (the join is after each access of the child; a detached or
-exited child, `ThreadRec.released`, gives no such edge). The end of a
+`e`'s thread now (which is above each access of that thread), or because the current thread joined
+`e`'s thread (`ThreadRec.joiner`: the join is after each access of that thread, whoever spawned it;
+a join by another thread, a detach or an exit, `ThreadRec.released`, gives no such edge). The end of a
 block is a write of all its bytes for the race check (C11: the bytes are reused). A zero-length
 access touches no byte, so it races with no end. -/
 def Mem.freeRaces (m : Mem) (b : BlockId) (n : Nat) : Bool :=
   let c := VClock.bump (m.clocks[m.current]!) m.current
   m.footprint.any fun e => e.block == b && 0 < e.len && e.off < n && e.tid != m.current &&
     !VClock.le e.clock c && !VClock.le (m.clocks[e.tid]!) c &&
-    !(m.threads[e.tid]?.any fun r => r.spawner == m.current && r.joined && !r.released)
+    !(m.threads[e.tid]?.any fun r => r.joiner == some m.current && r.joined && !r.released)
 
 /-- The memory after `free` of block `b` (`blk`): the block is dead, and its addresses are in
 `Mem.dirtyFree` if the current thread is off the SC order. -/

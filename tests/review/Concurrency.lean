@@ -27,7 +27,7 @@ private def select (pick diverge : Bool) : ConcM Unit Nat := do
 
 private def childMain : ConcM Unit Nat := do
   let tid ← spawnT ()
-  let _ ← ConcM.sync (.join tid)
+  let _ ← ConcM.join tid
   pure 7
 
 /-- The schedule search used by the differential harness, bounded to these small trees. -/
@@ -93,7 +93,7 @@ private def catchTests : IO Unit := do
   check "nested catches" (run 10 nested) (some (.ok 7))
   let joined : ConcM Unit Nat := tryCatch
     (do let tid ← spawnT ()
-        let _ ← ConcM.sync (.join tid)
+        let _ ← ConcM.join tid
         throw .panic)
     (fun _ => pure 7)
   check "catch after successful spawn and join" (run 20 joined) (some (.ok 7))
@@ -115,7 +115,7 @@ private def catchTests : IO Unit := do
           ConcM.liftMem (modify fun m => { m with allocs := 99 })
           throw .panic)
       (fun _ => ConcM.liftMem (do pure (← get).allocs))
-    let _ ← ConcM.sync (.join tid)
+    let _ ← ConcM.join tid
     pure v
   let dispatch : Unit → ConcM Unit Unit := fun _ =>
     ConcM.liftMem (modify fun m => { m with allocs := 42 })
@@ -125,7 +125,7 @@ private def catchTests : IO Unit := do
   -- Scheduler-origin failures occur before the successful sync continuation;
   -- the structural catch handles thread errors but cannot intercept these.
   check "scheduler invalid join is fatal"
-    (run 10 (tryCatch (do let _ ← ConcM.sync (.join 99); pure 0) (fun _ => pure 7)))
+    (run 10 (tryCatch (do let _ ← ConcM.join 99; pure 0) (fun _ => pure 7)))
     (some (.error .illegal))
   check "scheduler invalid wait is fatal"
     (run 10 (tryCatch (do let _ ← ConcM.sync (.wait ⟨none, 0⟩ 0 false); pure 0) (fun _ => pure 7)))
@@ -135,24 +135,24 @@ private def joinTests : IO Unit := do
   let run := fun (x : ConcM Unit Unit) =>
     value (Sched.runTrace ⟨.any, .available⟩ (fun _ => pure ()) 20 (fun _ => 0) x {}).1
   for tid in [0, 99] do
-    check "invalid join" (run (ConcM.sync (.join tid))) (some (.error .illegal))
+    check "invalid join" (run (ConcM.join tid)) (some (.error .illegal))
   let repeated : ConcM Unit Unit := do
     let tid ← spawnT ()
-    let _ ← ConcM.sync (.join tid)
-    ConcM.sync (.join tid)
+    let _ ← ConcM.join tid
+    ConcM.join tid
   check "repeated join" (run repeated) (some (.error .illegal))
   let wrongOwner : ConcM Nat Unit := do
     let _ ← spawnT 2
     let _ ← spawnT 0
-    ConcM.sync (.join 1)
+    ConcM.join 1
   let dispatch : Nat → ConcM Nat Unit := fun tid =>
-    if tid = 0 then pure () else ConcM.sync (.join tid)
+    if tid = 0 then pure () else ConcM.join tid
   check "wrong owner of live child"
     (value (Sched.runTrace ⟨.any, .available⟩ dispatch 20 (fun _ => 0) wrongOwner {}).1)
     (some (.error .illegal))
   let valid : ConcM Unit Unit := do
     let tid ← spawnT ()
-    ConcM.sync (.join tid)
+    ConcM.join tid
   let (r, trace) := Sched.runTrace ⟨.any, .available⟩ (fun _ => do let _ ← ConcM.sync .yield; pure ())
     20 (fun _ => 0) valid {}
   check "valid live child join" (value r) (some (.ok ()))
@@ -192,9 +192,9 @@ private def futexReadTests : IO Unit := do
     let p ← ConcM.liftMem (alloc .heap 4 4)
     ConcM.liftMem (store 4 p (0#32))
     let tid ← spawnT p
-    if joinFirst then ConcM.sync (.join tid)
+    if joinFirst then ConcM.join tid
     let _ ← ConcM.sync (.wait p 5 false)
-    unless joinFirst do ConcM.sync (.join tid)
+    unless joinFirst do ConcM.join tid
     pure 7
   let run := fun (o : Nat) (joinFirst : Bool) =>
     value (Sched.runTrace ⟨.any, .available⟩ dispatch 40 (fun _ => o) (prog joinFirst) {}).1
@@ -250,7 +250,7 @@ private def unfairTests : IO Unit := do
     let tid ← spawnT (foreign, p)
     let _ ← ConcM.sync .yield
     unless foreign do unlock p
-    ConcM.sync (.join tid)
+    ConcM.join tid
     if foreign then unlock p
     pure 7
   let run := fun (o : Nat → Nat) (foreign : Bool) =>

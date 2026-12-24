@@ -41,14 +41,14 @@ inductive Tgt where
 def dispatch : Tgt → ConcM Tgt Unit
   | .reader p => do let _ ← ConcM.liftMem (load (BitVec 32) 4 p); pure ()
   | .idle => pure ()
-  | .joiner h => do let _ ← ConcM.sync (Tgt := Tgt) (.join h); pure ()
+  | .joiner h => do let _ ← ConcM.join (Tgt := Tgt) h; pure ()
   | .holder => pure ()
 
 def spawn (t : Tgt) : ConcM Tgt ThreadId := do
   match ← ConcM.sync (.spawn t) with
   | .ok c => pure c
   | .error _ => throw .unspecified
-def join (h : ThreadId) : ConcM Tgt Unit := do let _ ← ConcM.sync (Tgt := Tgt) (.join h); pure ()
+def join (h : ThreadId) : ConcM Tgt Unit := do let _ ← ConcM.join (Tgt := Tgt) h; pure ()
 def yield : ConcM Tgt Unit := ConcM.sync (Tgt := Tgt) .yield
 def mem {α : Type} (x : MemM α) : ConcM Tgt α := ConcM.liftMem x
 

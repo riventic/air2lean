@@ -8,8 +8,8 @@ import ZigLean.SimpAttr
 
 `Zig.CM Tgt σ α`: the body monad of a concurrent function, its locals over `ConcM`. The lifts
 of calls to the other function kinds (`callMC`, `callRC`), the sync ops that `Emit.lean` writes
-(each atomic op: a `pick` of the oracle, then the op in `MemM`; `spawnC`, `joinC`; `detachC`
-and `transferHandleC`, which do not stop), and the lemmas
+(each atomic op: a `pick` of the oracle, then the op in `MemM`; `spawnC`, `joinC`; `detachC`,
+which does not stop), and the lemmas
 that `partial_fixpoint` needs to see through them (as `ZigLean/Mem/Basic.lean` has for `MM`).
 -/
 
@@ -96,16 +96,18 @@ fail (`Env.spawn`, `docs/std-models.md` §Thread model). -/
 def spawnC (t : Tgt) : CM Tgt σ (Except ErrName ThreadId) :=
   StateT.lift (ConcM.sync (.spawn t))
 
-/-- `Thread.join`: waits until thread `tid` ends. -/
-def joinC (tid : ThreadId) : CM Tgt σ Unit := StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.join tid)))
+/-- `std.Thread.join` (C07): the join call consumes the handle at once (`Thread.claim`, no stop), then
+the thread waits until thread `tid` ends (`SyncOp.join`, which takes the join edge). -/
+def ConcM.join {Tgt : Type} (tid : ThreadId) : ConcM Tgt Unit := do
+  ConcM.liftMem (Thread.claim tid)
+  ConcM.sync (.join tid)
 
-/-- `Thread.detach` (C07): no stop; the owner releases the handle and the thread runs on
+/-- `Thread.join` (`ConcM.join`): consumes the handle and waits until thread `tid` ends. -/
+def joinC (tid : ThreadId) : CM Tgt σ Unit := StateT.lift (ConcM.join tid)
+
+/-- `Thread.detach` (C07): no stop; the current thread consumes the handle and the thread runs on
 independently (`Thread.detach`). -/
 def detachC (tid : ThreadId) : CM Tgt σ Unit := callMC (Thread.detach tid)
-
-/-- An explicit handle transfer (C07, `Thread.transferHandle`): no stop. Not emitted by the
-translator; a hand-written client or proof inserts it where a handle passes to another thread. -/
-def transferHandleC (tid owner : ThreadId) : CM Tgt σ Unit := callMC (Thread.transferHandle tid owner)
 
 /-! ### Futex (`std.Io`, 0.16.0; `docs/std-models.md` §Thread model) -/
 
