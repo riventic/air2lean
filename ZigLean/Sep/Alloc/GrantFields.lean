@@ -32,7 +32,7 @@ open FAssn
 
 /-- `h` owns the bytes `f i` at the offsets `i` from `p` with `P i`, in a block with address `A`,
 size `S` and kind `K` (`bytesAt` for bytes that are not consecutive). -/
-def cellsAt (p : Ptr) (A S : Nat) (K : BlockKind) (f : Nat → Byte) (P : Nat → Bool) : Assn := fun h =>
+def bytesOn (p : Ptr) (A S : Nat) (K : BlockKind) (f : Nat → Byte) (P : Nat → Bool) : Assn := fun h =>
   ∃ b, p.block = some b ∧ 0 ≤ p.off ∧ ∀ l : Loc, h l =
     if l.1 = b ∧ p.off.toNat ≤ l.2 ∧ P (l.2 - p.off.toNat) = true
     then some ⟨f (l.2 - p.off.toNat), A, S, K⟩ else none
@@ -42,33 +42,33 @@ def inRanges (rs : List (Nat × Nat)) (i : Nat) : Bool :=
   rs.any fun r => decide (r.1 ≤ i) && decide (i < r.1 + r.2)
 
 /-- The `n` bytes of `f` from `o`. -/
-def bytesOf (f : Nat → Byte) (o n : Nat) : Array Byte := Array.ofFn (n := n) fun i => f (o + i)
+def bytesFrom (f : Nat → Byte) (o n : Nat) : Array Byte := Array.ofFn (n := n) fun i => f (o + i)
 
-@[simp] theorem bytesOf_size {f : Nat → Byte} {o n : Nat} : (bytesOf f o n).size = n :=
+@[simp] theorem bytesFrom_size {f : Nat → Byte} {o n : Nat} : (bytesFrom f o n).size = n :=
   Array.size_ofFn
 
-theorem bytesOf_congr {f g : Nat → Byte} {o n : Nat} (h : ∀ i, o ≤ i → i < o + n → f i = g i) :
-    bytesOf f o n = bytesOf g o n := by
-  unfold bytesOf
+theorem bytesFrom_congr {f g : Nat → Byte} {o n : Nat} (h : ∀ i, o ≤ i → i < o + n → f i = g i) :
+    bytesFrom f o n = bytesFrom g o n := by
+  unfold bytesFrom
   exact congrArg Array.ofFn (funext fun i => h _ (by omega) (by omega))
 
-theorem bytesOf_extract {f : Nat → Byte} {N o n : Nat} (h : o + n ≤ N) :
-    (bytesOf f 0 N).extract o (o + n) = bytesOf f o n := by
+theorem bytesFrom_extract {f : Nat → Byte} {N o n : Nat} (h : o + n ≤ N) :
+    (bytesFrom f 0 N).extract o (o + n) = bytesFrom f o n := by
   apply Array.ext
   · simp; omega
-  · intro i h1 h2; simp [bytesOf]
+  · intro i h1 h2; simp [bytesFrom]
 
-theorem bytesOf_getElem! (bs : Array Byte) : bytesOf (bs[·]!) 0 bs.size = bs := by
+theorem bytesFrom_getElem! (bs : Array Byte) : bytesFrom (bs[·]!) 0 bs.size = bs := by
   apply Array.ext
   · simp
-  · intro i h1 h2; simp [bytesOf]
+  · intro i h1 h2; simp [bytesFrom]
 
 section Cells
 
 variable {p : Ptr} {A S : Nat} {K : BlockKind} {f g : Nat → Byte} {P Q R : Nat → Bool} {h : Heap}
 
-theorem cellsAt_congr (hf : ∀ i, P i = true → f i = g i) (hP : ∀ i, P i = Q i)
-    (hc : cellsAt p A S K f P h) : cellsAt p A S K g Q h := by
+theorem bytesOn_congr (hf : ∀ i, P i = true → f i = g i) (hP : ∀ i, P i = Q i)
+    (hc : bytesOn p A S K f P h) : bytesOn p A S K g Q h := by
   obtain rfl : P = Q := funext hP
   obtain ⟨b, hb, h0, hl⟩ := hc
   refine ⟨b, hb, h0, fun l => ?_⟩
@@ -78,23 +78,23 @@ theorem cellsAt_congr (hf : ∀ i, P i = true → f i = g i) (hP : ∀ i, P i = 
   · rfl
 
 /-- Consecutive cells are owned bytes, `o` bytes after `p`. -/
-theorem bytesAt_iff_cellsAt {o n : Nat} (h0 : 0 ≤ p.off) :
-    bytesAt (p.add o) A S K (bytesOf f o n) h ↔ cellsAt p A S K f (inRanges [(o, n)]) h := by
+theorem bytesAt_iff_bytesOn {o n : Nat} (h0 : 0 ≤ p.off) :
+    bytesAt (p.add o) A S K (bytesFrom f o n) h ↔ bytesOn p A S K f (inRanges [(o, n)]) h := by
   have ho : (p.add o).off.toNat = p.off.toNat + o := by simp [Ptr.add]; omega
   have hl (b : BlockId) (l : Loc) :
-      (if l.1 = b ∧ (p.add o).off.toNat ≤ l.2 ∧ l.2 < (p.add o).off.toNat + (bytesOf f o n).size
-        then some (⟨(bytesOf f o n)[l.2 - (p.add o).off.toNat]!, A, S, K⟩ : Cell) else none) =
+      (if l.1 = b ∧ (p.add o).off.toNat ≤ l.2 ∧ l.2 < (p.add o).off.toNat + (bytesFrom f o n).size
+        then some (⟨(bytesFrom f o n)[l.2 - (p.add o).off.toNat]!, A, S, K⟩ : Cell) else none) =
       if l.1 = b ∧ p.off.toNat ≤ l.2 ∧ inRanges [(o, n)] (l.2 - p.off.toNat) = true
         then some ⟨f (l.2 - p.off.toNat), A, S, K⟩ else none := by
     rw [ho]
-    simp only [bytesOf_size, inRanges, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true,
+    simp only [bytesFrom_size, inRanges, List.any_cons, List.any_nil, Bool.or_false, Bool.and_eq_true,
       decide_eq_true_eq]
     by_cases hc : l.1 = b ∧ p.off.toNat + o ≤ l.2 ∧ l.2 < p.off.toNat + o + n
     · rw [ite_eq_left hc, ite_eq_left ⟨hc.1, by omega, by omega, by omega⟩]
       have hi : l.2 - (p.off.toNat + o) < n := by omega
       congr 2
       rw [getElem!_pos _ _ (by simpa using hi)]
-      simp only [bytesOf, Array.getElem_ofFn]
+      simp only [bytesFrom, Array.getElem_ofFn]
       congr 1; omega
     · rw [ite_eq_right hc, ite_eq_right fun hd => hc ⟨hd.1, by omega, by omega⟩]
   constructor
@@ -103,8 +103,8 @@ theorem bytesAt_iff_cellsAt {o n : Nat} (h0 : 0 ≤ p.off) :
   · rintro ⟨b, hb, -, hh⟩
     exact ⟨b, hb, by simp [Ptr.add]; omega, fun l => (hh l).trans (hl b l).symm⟩
 
-theorem cellsAt_split (hP : ∀ i, P i = (Q i || R i)) (hd : ∀ i, Q i = true → R i = false)
-    (hc : cellsAt p A S K f P h) : (cellsAt p A S K f Q ∗ cellsAt p A S K f R) h := by
+theorem bytesOn_split (hP : ∀ i, P i = (Q i || R i)) (hd : ∀ i, Q i = true → R i = false)
+    (hc : bytesOn p A S K f P h) : (bytesOn p A S K f Q ∗ bytesOn p A S K f R) h := by
   obtain ⟨b, hb, h0, hl⟩ := hc
   refine ⟨fun l => if l.1 = b ∧ p.off.toNat ≤ l.2 ∧ Q (l.2 - p.off.toNat) = true
       then some ⟨f (l.2 - p.off.toNat), A, S, K⟩ else none,
@@ -122,8 +122,8 @@ theorem cellsAt_split (hP : ∀ i, P i = (Q i || R i)) (hd : ∀ i, Q i = true �
     · have h2 (x : Prop) : ¬ (l.1 = b ∧ p.off.toNat ≤ l.2 ∧ x) := fun h => h1 ⟨h.1, h.2.1⟩
       rw [ite_eq_right (h2 _), ite_eq_right (h2 _), ite_eq_right (h2 _)]; rfl
 
-theorem cellsAt_join (hP : ∀ i, P i = (Q i || R i))
-    (hc : (cellsAt p A S K f Q ∗ cellsAt p A S K f R) h) : cellsAt p A S K f P h := by
+theorem bytesOn_join (hP : ∀ i, P i = (Q i || R i))
+    (hc : (bytesOn p A S K f Q ∗ bytesOn p A S K f R) h) : bytesOn p A S K f P h := by
   obtain ⟨h₁, h₂, -, rfl, ⟨b, hb, h0, hl⟩, ⟨b', hb', -, hl'⟩⟩ := hc
   rw [hb] at hb'; cases hb'
   refine ⟨b, hb, h0, fun l => ?_⟩
@@ -135,9 +135,9 @@ theorem cellsAt_join (hP : ∀ i, P i = (Q i || R i))
   · have h2 (x : Prop) : ¬ (l.1 = b ∧ p.off.toNat ≤ l.2 ∧ x) := fun h => h1 ⟨h.1, h.2.1⟩
     rw [ite_eq_right (h2 _), ite_eq_right (h2 _), ite_eq_right (h2 _)]; rfl
 
-/-- A cell of `cellsAt` is owned, with its labels (`Owns.region`). -/
-theorem Owns.cellsAt {b : BlockId} (hb : p.block = some b) {i : Nat} (hi : P i = true) :
-    Owns b (p.off.toNat + i) A K (up (Zig.cellsAt p A S K f P)) := by
+/-- A cell of `bytesOn` is owned, with its labels (`Owns.region`). -/
+theorem Owns.bytesOn {b : BlockId} (hb : p.block = some b) {i : Nat} (hi : P i = true) :
+    Owns b (p.off.toNat + i) A K (up (Zig.bytesOn p A S K f P)) := by
   rintro r ⟨⟨b', hb', -, hl⟩, -⟩
   rw [hb] at hb'; cases hb'
   have := hl (b, p.off.toNat + i)
@@ -152,45 +152,45 @@ theorem Owns.cellsAt {b : BlockId} (hb : p.block = some b) {i : Nat} (hi : P i =
 
 /-- **A typed value joins cells of its block**: its labels are the block's, read off the memory
 from one of the cells, and are relabelled (`EUpd.relabel`). -/
-theorem EUpd.pts_cellsAt_join {T : Type} [Enc T] {o a : Nat} {v : T}
+theorem EUpd.pts_bytesOn_join {T : Type} [Enc T] {o a : Nat} {v : T}
     (hne : ∃ i, P i = true) (hd : ∀ i, P i = true → inRanges [(o, Enc.size T)] i = false)
     (hQ : ∀ i, Q i = (inRanges [(o, Enc.size T)] i || P i)) :
-    EUpd (up (pts (p.add o) a v) ⋆ up (cellsAt p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
-      ⟪(∀ i, P i = true → g i = f i) ∧ Enc.decode (bytesOf g o (Enc.size T)) = pure v⟫ ⋆
-        up (cellsAt p A S K g Q)) := by
+    EUpd (up (pts (p.add o) a v) ⋆ up (bytesOn p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
+      ⟪(∀ i, P i = true → g i = f i) ∧ Enc.decode (bytesFrom g o (Enc.size T)) = pure v⟫ ⋆
+        up (bytesOn p A S K g Q)) := by
   intro m r rF hh hr hs
   obtain ⟨r₁, r₂, hd', rfl, ⟨⟨A', S', K', bs, ha, hsz, hv, hbs, hK'⟩, hk⟩, h2⟩ := hr
   obtain ⟨b, hb, h0, -⟩ := id h2.1
   -- the value's bytes and the cells' own, as one function
   let g : Nat → Byte := fun i => if inRanges [(o, Enc.size T)] i then bs[i - o]! else f i
-  have hgb : bytesOf g o (Enc.size T) = bs := by
-    refine (bytesOf_congr (g := fun i => bs[i - o]!) fun i h1 h2 => ?_).trans ?_
+  have hgb : bytesFrom g o (Enc.size T) = bs := by
+    refine (bytesFrom_congr (g := fun i => bs[i - o]!) fun i h1 h2 => ?_).trans ?_
     · exact ite_eq_left (by simp [inRanges, h1, h2])
     · apply Array.ext
       · simp [hsz]
-      · intro i h1 h2; simp [bytesOf, h2]
+      · intro i h1 h2; simp [bytesFrom, h2]
   have hgf : ∀ i, P i = true → g i = f i := fun i hi => ite_eq_right (by rw [hd i hi]; decide)
   have hpb : (p.add o).block = some b := hb
-  suffices h : ∃ r₁', Holds m r₁' rF ∧ (up (bytesAt (p.add o) A S K bs) ⋆ up (cellsAt p A S K f P)) r₁' by
+  suffices h : ∃ r₁', Holds m r₁' rF ∧ (up (bytesAt (p.add o) A S K bs) ⋆ up (bytesOn p A S K f P)) r₁' by
     obtain ⟨r', hh', hr'⟩ := h
     refine ⟨r', hh', g, sep_lift.mpr ⟨⟨hgf, by rw [hgb]; exact hv⟩, ?_⟩⟩
     obtain ⟨hj, hk'⟩ := sep_up hr'
-    refine ⟨cellsAt_join hQ ?_, hk'⟩
+    refine ⟨bytesOn_join hQ ?_, hk'⟩
     obtain ⟨h₁, h₂, hd, e, hb1, hc2⟩ := hj
-    exact ⟨h₁, h₂, hd, e, (bytesAt_iff_cellsAt h0).mp (by rwa [hgb]),
-      cellsAt_congr (fun i hi => (hgf i hi).symm) (fun _ => rfl) hc2⟩
+    exact ⟨h₁, h₂, hd, e, (bytesAt_iff_bytesOn h0).mp (by rwa [hgb]),
+      bytesOn_congr (fun i hi => (hgf i hi).symm) (fun _ => rfl) hc2⟩
   by_cases hz : bs.size = 0
   · refine ⟨_, hh, r₁, r₂, hd', rfl, ⟨?_, hk⟩, h2⟩
     obtain ⟨b', hb', h0', hl⟩ := hbs
     refine ⟨b', hb', h0', fun l => ?_⟩
     rw [hl, ite_eq_right (by omega), ite_eq_right (by omega)]
   · obtain ⟨i, hi⟩ := hne
-    have hr : (up (regionIn (p.add o) A' S' K' a bs) ⋆ up (cellsAt p A S K f P)) _ :=
+    have hr : (up (regionIn (p.add o) A' S' K' a bs) ⋆ up (bytesOn p A S K f P)) _ :=
       ⟨r₁, r₂, hd', rfl, ⟨⟨ha, hK', hbs⟩, hk⟩, h2⟩
     obtain ⟨b1, e1, -, -, -, a1, k1⟩ :=
       (Owns.within (Owns.region (i := 0) hpb (by omega)) (Within.sepL (Within.refl _))).block hh hr
     obtain ⟨b2, e2, -, -, -, a2, k2⟩ :=
-      (Owns.within (Owns.cellsAt hb hi) (Within.sepR (Within.refl _))).block hh hr
+      (Owns.within (Owns.bytesOn hb hi) (Within.sepR (Within.refl _))).block hh hr
     rw [e1] at e2; cases e2
     obtain rfl : A' = A := a1.symm.trans a2
     obtain ⟨r', hh', hr'⟩ :=
@@ -205,8 +205,8 @@ namespace Enc.Parts
 
 /-- The fields' values decoded from the bytes `f`. -/
 def Gets (f : Nat → Byte) : {τ : Type} → Enc.Parts τ → τ → Prop
-  | _, .last off enc, x => enc.decode (bytesOf f off enc.size) = pure x
-  | _, .cons off enc ps, t => enc.decode (bytesOf f off enc.size) = pure t.1 ∧ ps.Gets f t.2
+  | _, .last off enc, x => enc.decode (bytesFrom f off enc.size) = pure x
+  | _, .cons off enc ps, t => enc.decode (bytesFrom f off enc.size) = pure t.1 ∧ ps.Gets f t.2
 
 /-- Each field's offset and alignment divide into a block aligned to `a`. -/
 def Aligned (a : Nat) : {τ : Type} → Enc.Parts τ → Bool
@@ -216,37 +216,37 @@ def Aligned (a : Nat) : {τ : Type} → Enc.Parts τ → Bool
 theorem Gets.congr {f g : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ},
     (∀ i, inRanges ps.ranges i = true → g i = f i) → ps.Gets f t → ps.Gets g t
   | _, .last off enc, _, h, hg => by
-    rw [Gets, bytesOf_congr (g := f) fun i h1 h2 => h i (by simp [inRanges, ranges, h1, h2])]
+    rw [Gets, bytesFrom_congr (g := f) fun i h1 h2 => h i (by simp [inRanges, ranges, h1, h2])]
     exact hg
   | _, .cons off enc ps, _, h, hg => by
     refine ⟨?_, Gets.congr (fun i hi => h i ?_) hg.2⟩
-    · rw [bytesOf_congr (g := f) fun i h1 h2 => h i (by simp [inRanges, ranges, h1, h2])]
+    · rw [bytesFrom_congr (g := f) fun i h1 h2 => h i (by simp [inRanges, ranges, h1, h2])]
       exact hg.1
     · simp only [inRanges, ranges, List.any_cons, Bool.or_eq_true]; exact .inr hi
 
 /-- A decode of all fields decodes each. -/
-theorem gets_of_decode {σ : Type} {bs : Array Byte} {N : Nat} {f : Nat → Byte} (hbs : bs = bytesOf f 0 N) :
+theorem gets_of_decode {σ : Type} {bs : Array Byte} {N : Nat} {f : Nat → Byte} (hbs : bs = bytesFrom f 0 N) :
     ∀ {τ : Type} {ps : Enc.Parts τ} {k : τ → Result σ} {v : σ}, LayoutOk N ps.ranges = true →
       ps.decode bs k = pure v → ∃ t, ps.Gets f t ∧ k t = pure v
   | _, .last off enc, k, v, hok, h => by
     obtain ⟨x, hx, hk⟩ := result_bind_eq_pure h
     refine ⟨x, ?_, hk⟩
-    rw [Gets, ← bytesOf_extract (layoutOk_cons hok).1, ← hbs]; exact hx
+    rw [Gets, ← bytesFrom_extract (layoutOk_cons hok).1, ← hbs]; exact hx
   | _, .cons off enc ps, k, v, hok, h => by
     obtain ⟨x, hx, hk⟩ := result_bind_eq_pure h
     obtain ⟨t, ht, hk⟩ := gets_of_decode hbs (layoutOk_cons hok).2.2 hk
     refine ⟨(x, t), ⟨?_, ht⟩, hk⟩
-    rw [← bytesOf_extract (layoutOk_cons hok).1, ← hbs]; exact hx
+    rw [← bytesFrom_extract (layoutOk_cons hok).1, ← hbs]; exact hx
 
 /-- Fields decoded one by one are read by the record's decode. -/
 theorem Gets.reads {N : Nat} {f : Nat → Byte} : ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ},
-    LayoutOk N ps.ranges = true → ps.Gets f t → ps.Reads (bytesOf f 0 N) t
+    LayoutOk N ps.ranges = true → ps.Gets f t → ps.Reads (bytesFrom f 0 N) t
   | _, .last off enc, _, hok, h => .last (by
     show enc.decode (Array.extract _ off (off + enc.size)) = _
-    rw [bytesOf_extract (layoutOk_cons hok).1]; exact h)
+    rw [bytesFrom_extract (layoutOk_cons hok).1]; exact h)
   | _, .cons off enc ps, _, hok, h => .cons (by
     show enc.decode (Array.extract _ off (off + enc.size)) = _
-    rw [bytesOf_extract (layoutOk_cons hok).1]; exact h.1) (Gets.reads (layoutOk_cons hok).2.2 h.2)
+    rw [bytesFrom_extract (layoutOk_cons hok).1]; exact h.1) (Gets.reads (layoutOk_cons hok).2.2 h.2)
 
 variable {p : Ptr} {A S N a : Nat} {K : BlockKind}
 
@@ -267,13 +267,13 @@ theorem inRanges_cons (x : Nat × Nat) (rs : List (Nat × Nat)) (i : Nat) :
 theorem pts_of_cells {f : Nat → Byte} {P : Nat → Bool} {α : Type} {enc : Enc α} {off : Nat} {x : α}
     (hK : K ≠ .constGlobal) (ha : (A + p.off.toNat) % a = 0) (hal : enc.align ∣ a) (ho : enc.align ∣ off)
     (hP : ∀ i, inRanges [(off, enc.size)] i = true → P i = true)
-    (hx : enc.decode (bytesOf f off enc.size) = pure x) {r : Res} (h : up (cellsAt p A S K f P) r) :
+    (hx : enc.decode (bytesFrom f off enc.size) = pure x) {r : Res} (h : up (bytesOn p A S K f P) r) :
     (up (@pts _ enc (p.add off) enc.align x) ⋆
-      up (cellsAt p A S K f fun i => P i && !inRanges [(off, enc.size)] i)) r := by
+      up (bytesOn p A S K f fun i => P i && !inRanges [(off, enc.size)] i)) r := by
   obtain ⟨-, -, h0, -⟩ := id h.1
-  refine sep_mono_left (fun r' h' => ⟨?_, h'.2⟩) (up_sep ⟨cellsAt_split
+  refine sep_mono_left (fun r' h' => ⟨?_, h'.2⟩) (up_sep ⟨bytesOn_split
     (Q := inRanges [(off, enc.size)]) (fun i => ?_) (fun i hi => by simp [hi]) h.1, h.2⟩)
-  · refine ⟨A, S, K, _, ?_, bytesOf_size, hx, (bytesAt_iff_cellsAt h0).mpr h'.1, hK⟩
+  · refine ⟨A, S, K, _, ?_, bytesFrom_size, hx, (bytesAt_iff_bytesOn h0).mpr h'.1, hK⟩
     rw [show (p.add off).off.toNat = p.off.toNat + off by simp [Ptr.add]; omega, ← Nat.add_assoc]
     exact Nat.mod_eq_zero_of_dvd
       (Nat.dvd_add (Nat.dvd_trans hal (Nat.dvd_of_mod_eq_zero ha)) ho)
@@ -284,8 +284,8 @@ theorem pts_of_cells {f : Nat → Byte} {P : Nat → Bool} {α : Type} {enc : En
 theorem ptsAt_of_cells {f : Nat → Byte} (hK : K ≠ .constGlobal) (ha : (A + p.off.toNat) % a = 0) :
     ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ} {P : Nat → Bool}, LayoutOk N ps.ranges = true →
       ps.Aligned a = true → (∀ i, inRanges ps.ranges i = true → P i = true) → ps.Gets f t →
-      ∀ {r : Res}, up (cellsAt p A S K f P) r →
-        (ps.ptsAt p t ⋆ up (cellsAt p A S K f fun i => P i && !inRanges ps.ranges i)) r
+      ∀ {r : Res}, up (bytesOn p A S K f P) r →
+        (ps.ptsAt p t ⋆ up (bytesOn p A S K f fun i => P i && !inRanges ps.ranges i)) r
   | _, .last off enc, t, P, _, hal, hP, hg, r, h => by
     simp only [Aligned, Bool.and_eq_true, decide_eq_true_eq] at hal
     exact pts_of_cells hK ha hal.1 hal.2 hP hg h
@@ -297,19 +297,19 @@ theorem ptsAt_of_cells {f : Nat → Byte} (hK : K ≠ .constGlobal) (ha : (A + p
       (fun i hi => by
         rw [hP i (by rw [ranges, inRanges_cons, hi, Bool.or_true]), disjoint_ranges hok i hi]; rfl)
       hg.2 h) h1
-    refine sep_mono_right (fun r h => ⟨cellsAt_congr (fun _ _ => rfl) (fun i => ?_) h.1, h.2⟩)
+    refine sep_mono_right (fun r h => ⟨bytesOn_congr (fun _ _ => rfl) (fun i => ?_) h.1, h.2⟩)
       (sep_assoc' h2)
     rw [ranges, inRanges_cons (off, _) ps.ranges, Bool.not_or, Bool.and_assoc]
 
-/-- **The fields back into the cells of a record** (`EUpd.pts_cellsAt_join`, field by field). -/
+/-- **The fields back into the cells of a record** (`EUpd.pts_bytesOn_join`, field by field). -/
 theorem cells_of_ptsAt (hK : K ≠ .constGlobal) :
     ∀ {τ : Type} {ps : Enc.Parts τ} {t : τ} {f : Nat → Byte} {P : Nat → Bool},
       LayoutOk N ps.ranges = true → (∃ i, P i = true) →
       (∀ i, P i = true → inRanges ps.ranges i = false) →
-      EUpd (ps.ptsAt p t ⋆ up (cellsAt p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
-        ⟪ps.Gets g t⟫ ⋆ up (cellsAt p A S K g fun i => inRanges ps.ranges i || P i))
+      EUpd (ps.ptsAt p t ⋆ up (bytesOn p A S K f P)) (FAssn.ex fun g : Nat → Byte =>
+        ⟪ps.Gets g t⟫ ⋆ up (bytesOn p A S K g fun i => inRanges ps.ranges i || P i))
   | _, .last off enc, t, f, P, _, hne, hd =>
-    (@EUpd.pts_cellsAt_join _ _ _ _ _ _ _ _ enc _ _ _ hne hd fun _ => rfl).trans
+    (@EUpd.pts_bytesOn_join _ _ _ _ _ _ _ _ enc _ _ _ hne hd fun _ => rfl).trans
       (EUpd.exAll fun g => EUpd.lift fun hg => EUpd.of_imp fun _ h => ⟨g, sep_lift.mpr ⟨hg.2, h⟩⟩)
   | _, .cons off enc ps, t, f, P, hok, hne, hd => by
     have hd' (i : Nat) (hi : P i = true) := hd i hi
@@ -318,7 +318,7 @@ theorem cells_of_ptsAt (hK : K ≠ .constGlobal) :
       (layoutOk_cons hok).2.2 hne fun i hi => (hd' i hi).2)).trans ?_)
     refine (EUpd.of_imp fun _ h => sep_ex.mpr (sep_ex.mp (sep_comm h))).trans (EUpd.ex fun g => ?_)
     refine (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
-    refine (EUpd.of_imp fun _ h => sep_comm h).trans ((@EUpd.pts_cellsAt_join _ _ _ _ _ _
+    refine (EUpd.of_imp fun _ h => sep_comm h).trans ((@EUpd.pts_bytesOn_join _ _ _ _ _ _
       (fun i => inRanges (ranges (.cons off enc ps)) i || P i) _ enc _ _ _ ?_ ?_ ?_).trans ?_)
     · obtain ⟨i, hi⟩ := hne; exact ⟨i, by rw [hi, Bool.or_true]⟩
     · intro i hi
@@ -350,7 +350,7 @@ structure Enc.IsRecord.Fits (T : Type) [Enc T] [r : Enc.IsRecord T] (k : Nat) : 
 of their block: `p`'s address is a multiple of `a`. -/
 def gapsIn (T : Type) [Enc T] [r : Enc.IsRecord T] (p : Ptr) (A S : Nat) (K : BlockKind) (a : Nat) : Assn :=
   fun h => (A + p.off.toNat) % a = 0 ∧ K ≠ .constGlobal ∧ ∃ f : Nat → Byte,
-    cellsAt p A S K f (fun i => decide (i < Enc.size T) && !inRanges r.parts.ranges i) h
+    bytesOn p A S K f (fun i => decide (i < Enc.size T) && !inRanges r.parts.ranges i) h
 
 namespace FAllocInv
 
@@ -369,7 +369,7 @@ def fieldsRest (T : Type) [Enc T] [Enc.IsRecord T] (k : Nat) (φ : Frac) (p : Pt
         pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag))
 
 -- the rest of a grant is handed on whole
-attribute [fsym_atom] fieldsRest grantedAs
+attribute [fsym_atom] fieldsRest
 
 variable {I} {T : Type} [Enc T] [r : Enc.IsRecord T] {p : Ptr} {k : Nat} {φ : Frac} {v : T}
 
@@ -380,7 +380,7 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grante
   obtain ⟨⟨hsz, hv⟩, A, S, K, q, hr⟩ := sep_lift.mp h
   rw [hsz] at hr
   obtain ⟨_, _, -, -, ⟨⟨ha, hK, hb⟩, -⟩, -⟩ := id hr
-  have hbs : bs = bytesOf (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesOf_getElem!]
+  have hbs : bs = bytesFrom (bs[·]!) 0 (Enc.size T) := by rw [← hsz, bytesFrom_getElem!]
   obtain ⟨t, hg, ht⟩ := Enc.Parts.gets_of_decode hbs hT.layout ((r.decode_eq bs).symm.trans hv)
   obtain rfl : r.ofFields t = v := Except.ok.inj (Option.some.inj ht)
   have h1 := sep_mono_left (fun s (h : up (regionIn p A S K (2 ^ k) bs) s) =>
@@ -390,10 +390,10 @@ theorem fields_of_grantedAs (hT : Enc.IsRecord.Fits T k) {s : Res} (h : I.grante
         have := layoutOk_fit hT.layout hy
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hi
         simp [inRanges]; omega) hg
-      ⟨(bytesAt_iff_cellsAt (Region.bytesAt_pos_off hb)).mp (by
+      ⟨(bytesAt_iff_bytesOn (Region.bytesAt_pos_off hb)).mp (by
         rw [← hbs, show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]; exact h.1.2.2), h.2⟩) hr
   refine sep_mono (fun _ h => ?_) (fun s h => ⟨A, S, K, q, sep_mono_left (fun s h => ⟨⟨ha, hK, _,
-    cellsAt_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩) h⟩) (sep_assoc h1)
+    bytesOn_congr (fun _ _ => rfl) (fun i => by simp [inRanges]) h.1⟩, h.2⟩) h⟩) (sep_assoc h1)
   rw [ptsFields, hT.to_of]; exact h
 
 end FAllocInv
@@ -405,7 +405,7 @@ theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsR
     EUpd (ptsFields p v ⋆ I.fieldsRest T k φ p) (I.grantedAs p k φ v) := by
   refine (EUpd.of_imp (P' := FAssn.ex fun A => FAssn.ex fun S => FAssn.ex fun K => FAssn.ex fun q =>
     FAssn.ex fun f : Nat → Byte => ⟪(A + p.off.toNat) % 2 ^ k = 0 ∧ K ≠ .constGlobal⟫ ⋆
-      ((r.parts.ptsAt p (r.toFields v) ⋆ up (cellsAt p A S K f fun i =>
+      ((r.parts.ptsAt p (r.toFields v) ⋆ up (bytesOn p A S K f fun i =>
         decide (i < Enc.size T) && !inRanges r.parts.ranges i)) ⋆
         (I.tok p (Enc.size T) k A S K q φ ⋆ (pshare p q (p.off.toNat + Enc.size T) I.tag ⋆
           pclaim p p.off.toNat (p.off.toNat + Enc.size T) I.tag))) ) fun s h => ?_).trans ?_
@@ -420,13 +420,13 @@ theorem EUpd.grantedAs_of_fields {I : FAllocInv} {T : Type} [Enc T] [r : Enc.IsR
       simp only [Bool.and_eq_true, Bool.not_eq_true'] at hi; exact hi.2)).trans ?_
   refine EUpd.ex fun g => (EUpd.of_imp fun _ h => sep_assoc h).trans (EUpd.lift fun hg => ?_)
   refine EUpd.of_imp fun s h => ?_
-  refine ⟨bytesOf g 0 (Enc.size T), sep_lift.mpr ⟨⟨bytesOf_size, ?_⟩, A, S, K, q, ?_⟩⟩
+  refine ⟨bytesFrom g 0 (Enc.size T), sep_lift.mpr ⟨⟨bytesFrom_size, ?_⟩, A, S, K, q, ?_⟩⟩
   · rw [r.decode_eq, (hg.reads hT.layout).decode_eq, hT.of_to]
-  · rw [bytesOf_size]
+  · rw [bytesFrom_size]
     refine sep_mono_left (fun s h => ⟨⟨ha, hK, ?_⟩, h.2⟩) h
     obtain ⟨-, -, h0, -⟩ := id h.1
     rw [← show p.add ((0 : Nat) : Int) = p from Ptr.add_zero p]
-    refine (bytesAt_iff_cellsAt h0).mpr (cellsAt_congr (fun _ _ => rfl) (fun i => ?_) h.1)
+    refine (bytesAt_iff_bytesOn h0).mpr (bytesOn_congr (fun _ _ => rfl) (fun i => ?_) h.1)
     cases hi : inRanges r.parts.ranges i with
     | false => simp [inRanges]
     | true =>

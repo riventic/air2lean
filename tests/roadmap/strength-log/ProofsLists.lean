@@ -148,8 +148,8 @@ theorem offsetRest_of {r : Res} (h : nodeRest I φ p r) : offsetRest I φ p r :=
   obtain ⟨A, S, K, q, h⟩ := h
   obtain ⟨r₁, r₂, hd, rfl, ⟨⟨ha, hK, f, hc⟩, hk⟩, h2⟩ := h
   obtain ⟨-, -, h0, -⟩ := id hc
-  refine ⟨A, S, K, q, bytesOf f 12 4, sep_lift.mpr ⟨bytesOf_size, r₁, r₂, hd, rfl, ⟨⟨?_, hK,
-    (bytesAt_iff_cellsAt h0).mpr (cellsAt_congr (fun _ _ => rfl) gap_eq hc)⟩, hk⟩, h2⟩⟩
+  refine ⟨A, S, K, q, bytesFrom f 12 4, sep_lift.mpr ⟨bytesFrom_size, r₁, r₂, hd, rfl, ⟨⟨?_, hK,
+    (bytesAt_iff_bytesOn h0).mpr (bytesOn_congr (fun _ _ => rfl) gap_eq hc)⟩, hk⟩, h2⟩⟩
   have : (p.add 12).off.toNat = p.off.toNat + 12 := by simp [Ptr.add]; omega
   rw [this]
   have : (A + p.off.toNat) % 8 = 0 := ha
@@ -180,9 +180,9 @@ theorem node_of_offsets (v : BitVec 32) (q : Option Ptr) :
     exact ⟨trivial, (sep_lift.mp (sep_assoc hl.1)).1.1, trivial⟩
   refine ⟨_, hh, r₁, _, hd, rfl, ⟨⟨A₁, S₁, K₁, bs, ha, hs, hv, hbs, hK₁⟩, hk₁⟩, r₃, _, hd', rfl, h3,
     A₁, S, K, q', r₅, r₆, hd'', rfl, ⟨⟨ha, hK, fun i => pad[i - 12]!, ?_⟩, hk⟩, h6⟩
-  refine cellsAt_congr (fun _ _ => rfl) (fun i => (gap_eq i).symm) ((bytesAt_iff_cellsAt h0).mp ?_)
-  rwa [show bytesOf (fun i => pad[i - 12]!) 12 4 = pad from
-    Array.ext (by simp [hpad]) fun i h1 h2 => by simp [bytesOf, h2]]
+  refine bytesOn_congr (fun _ _ => rfl) (fun i => (gap_eq i).symm) ((bytesAt_iff_bytesOn h0).mp ?_)
+  rwa [show bytesFrom (fun i => pad[i - 12]!) 12 4 = pad from
+    Array.ext (by simp [hpad]) fun i h1 h2 => by simp [bytesFrom, h2]]
 
 variable [Ext] (ctx vtp : Ptr) (fns : VTableFns) (e : AllocEnv Tgt)
 

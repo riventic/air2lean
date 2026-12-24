@@ -484,7 +484,7 @@ partial def cellsOf (a : Expr) : MetaM (Array (Expr × Nat × Nat × Expr × Exp
   let (q, o?) ← if q.isAppOfArity `Zig.Ptr.add 2 then pure (q.getArg! 0, ← lit? (q.getArg! 1))
     else pure (q, some 0)
   let (some o, some al) := (o?, ← lit? (x.getArg! 3)) | return #[]
-  return #[(q, o, al, x.getArg! 0, ← whnfCore (x.getArg! 4))]
+  return #[(q, o, al, x.getArg! 0, ← whnf (x.getArg! 4))]
 
 /-- The width `n` of `BitVec n`. -/
 def bitVecWidth? (ty : Expr) : Option Nat :=
