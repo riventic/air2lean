@@ -349,8 +349,8 @@ nonvacuity_witness start_total := ⟨0, FAdmit.init .fresh [] (by decide) (by si
 
 reachability_witness start_total :=
   ⟨.fresh, #[1], 0, _, _,
-    Holds.congrMem (m := Mem.ofGlobals .fresh []) rfl rfl (initRes_holds .fresh [] (by simp)).1,
-    (initRes_holds .fresh [] (by simp)).2, ⟨(Mem.init_fseq .fresh [] (by decide)).1, by decide, by decide⟩, trivial⟩
+    (initRes_holds .fresh [] (by simp)).1.withOracle #[1], (initRes_holds .fresh [] (by simp)).2,
+    ⟨((Mem.init_fseq .fresh [] (by decide)).withOracle #[1]).1, by decide, by decide⟩, trivial⟩
 
 end ClaimStartOracle
 
