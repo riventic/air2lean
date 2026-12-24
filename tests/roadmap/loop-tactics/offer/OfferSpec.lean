@@ -41,6 +41,13 @@ variable {v v₁ v₂ : BitVec 32} {xs : List (BitVec 32)} {i n j : BitVec 64}
 
 end Fed
 
+/-- All of the items are added: `v'` is `v` plus their sum. -/
+structure FedAll (v v' : BitVec 32) (xs : List (BitVec 32)) : Prop where
+  sum : v' = xs.foldl (· + ·) v
+
+@[fsym] theorem FedAll.ok {v v' : BitVec 32} {xs : List (BitVec 32)} {n : BitVec 64} (h : Fed v v' xs n)
+    (hn : n.toNat = xs.length) : FedAll v v' xs := ⟨by simpa [hn] using h.sum⟩
+
 /-- What `spend` leaves of the quota `l` for the bytes `xs`: `n` bytes less, or nothing, when the bytes
 do not fit. -/
 inductive Spent (l l' : BitVec 64) (xs : List UInt8) : Except ErrName (BitVec 64) → Prop
@@ -52,6 +59,8 @@ namespace Spent
 variable {l l₁ l₂ : BitVec 64} {xs : List UInt8} {i n j : BitVec 64} {e : ErrName}
 
 attribute [fsym] ok
+
+@[fsym] theorem start (h : j.toNat = 0) : Spent l l xs (.ok j) := .ok (by omega) (by omega)
 
 @[fsym] theorem stops (h : l.toNat = 0) : Spent l l xs (.error e) := .error h (by omega)
 
@@ -70,6 +79,20 @@ attribute [fsym] ok
   exact .error h₀ (by omega)
 
 end Spent
+
+/-- What the loops over `spend` leave of the quota: a unit less per byte, or nothing when the bytes do
+not fit. -/
+structure SpentAll (l l' : BitVec 64) (xs : List UInt8) (r : Bool) : Prop where
+  all : r = true → l.toNat = l'.toNat + xs.length
+  short : r = false → l'.toNat = 0 ∧ l.toNat ≤ xs.length
+
+@[fsym] theorem SpentAll.ok {l l' : BitVec 64} {xs : List UInt8} {n : BitVec 64}
+    (h : Spent l l' xs (.ok n)) (hn : n.toNat = xs.length) : SpentAll l l' xs true := by
+  cases h; exact ⟨fun _ => by omega, nofun⟩
+
+@[fsym] theorem SpentAll.failed {l l' : BitVec 64} {xs : List UInt8} {e : ErrName}
+    (h : Spent l l' xs (.error e)) : SpentAll l l' xs false := by
+  cases h; exact ⟨nofun, fun _ => ⟨‹_›, ‹_›⟩⟩
 
 /-- `feed` takes a prefix of the items. Its callers do not learn how long it is. -/
 theorem feed_spec (p : Ptr) (s : Slice) (v : BitVec 32) (xs : List (BitVec 32))

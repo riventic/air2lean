@@ -8351,7 +8351,9 @@ def viewKnowledge (ats : Array Expr) (x Y h : Expr)
 `noteWanted`): an atom `x` of the head of a view lemma `EUpd X Y` whose `Y` has an atom of the
 wanted head, in the wanted atom's block; `Y`'s atoms of that head unify with the wanted one where
 they can (a fold's alignment; else the type's, `defaultAligns`), the lemma's hypotheses are side
-goals that must all be proved. A struct is a view of its fields' atoms and they of it (ledger
+goals that must all be proved. A view with an atom that unifies with the wanted one goes before a
+view that only has its head (a slice as a whole array before its two parts at some index,
+`offered_arr`, `offered_arr_split`). A struct is a view of its fields' atoms and they of it (ledger
 #79): a wanted struct atom is joined from its pieces' atoms (`joinView?`), and a struct atom of
 the wanted atom's block is split into its pieces for a wanted atom of another type
 (`splitFor`). A typed atom that is no struct's has the registered views (`errPayload_split`: the
@@ -8408,7 +8410,9 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
           st ← st.step #[i] #[Y] h
           viewed := viewed.push Y
         i := i + 1; continue
+      -- the first view with an atom that is the wanted one; else the first with an atom of its head
       let mut y? : Option (Expr × Expr) := none
+      let mut byHead? : Option (Expr × Expr × Tactic.SavedState) := none
       for n in lemmas do
         let s' ← saveState
         try
@@ -8418,18 +8422,29 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
           unless headKey X == headKey x && (Y.find? (headKey · == k)).isSome do
             throwError "another view"
           unless ← withReducibleAndInstances (isDefEq X x) do throwError "another atom"
+          let mut exact := false
           for y in atoms Y do
             if headKey y == k then
               let s2 ← saveState
-              unless ← isDefEq y w do s2.restore
+              if ← isDefEq y w then exact := true else s2.restore
+          unless exact || byHead?.isNone do throwError "another atom of the wanted head"
           defaultAligns Y
           let h ← closeView lem args
-          trace[fsym] "view {n}: {x}"
-          y? := some (← instantiateMVars Y, h)
-          break
+          let r := (← instantiateMVars Y, h)
+          if exact then
+            trace[fsym] "view {n}: {x}"
+            y? := some r
+            break
+          trace[fsym] "view {n} (by the head): {x}"
+          byHead? := some (r.1, r.2, ← saveState)
+          s'.restore
         catch ex =>
           trace[fsym] "view {n} of {x}: {ex.toMessageData}"
           s'.restore
+      if y?.isNone then
+        if let some (Y, h, s2) := byHead? then
+          s2.restore
+          y? := some (Y, h)
       let some (Y, h) := y? | i := i + 1; continue
       -- (requested knowledge that cannot be derived keeps the view without it, like the
       -- planner's other failed probes; `viewKnowledge` itself only extends `Y`)

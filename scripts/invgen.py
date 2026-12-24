@@ -57,6 +57,8 @@ FIRST = [
      'Counted.Gen', 'Counted'),
     ('tests/roadmap/loop-tactics/search/Search/Inv.lean', 'tests/roadmap/loop-tactics/search',
      'Search.Gen', 'Search'),
+    ('tests/roadmap/loop-tactics/offer/Offer/Inv.lean', 'tests/roadmap/loop-tactics/offer',
+     'Offer.Gen', 'Offer'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -66,14 +68,20 @@ FIRST = [
      'AllocFba.Gen'),
     ('tests/roadmap/alloc-arena/AllocArena/Inv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
+    ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
+     'IoOpen.IoFile'),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
-# specification module that states them (a module of the repository's own Lake package) and the
-# rules. The file then holds the loops that call by one of them; the module's other loops are in
+# specification module that states them (of the fixture root, or of the repository's own Lake
+# package: `spec_root`) and the rules. The file then holds the loops that call by one of them; the module's other loops are in
 # its target without contracts.
 FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.destroy_fields']),
+    'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
+        'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
+    'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
+        'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
 }
 
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
@@ -89,6 +97,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/counted': ('tests/roadmap/loop-tactics/counted/variants',
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
 }
 
@@ -199,10 +208,18 @@ def source(root, module):
     return (Path(root) / f"{module.replace('.', '/')}.lean").as_posix()
 
 
-def spec_source(spec):
-    """The source of the specification module `spec` (`--spec`): a module of the repository's
-    Lake package, also for a variant, which is checked against the one hand-written file."""
-    return source('.', spec)
+def spec_root(root, spec):
+    """The root of the specification module `spec` (`--spec`) of a target of the fixture at `root`:
+    the fixture's (for a variant that of the first translation, which has the one hand-written
+    file) if it has the module, else the repository's Lake package."""
+    first = next((base for base, (directory, names) in VARIANTS.items()
+                  if root in [f'{directory}/{name}' for name in names]), root)
+    return first if (ROOT / source(first, spec)).is_file() else '.'
+
+
+def spec_source(root, spec):
+    """The source of the specification module `spec` of a target of the fixture at `root`."""
+    return source(spec_root(root, spec), spec)
 
 
 @functools.cache
@@ -315,7 +332,8 @@ def prepare(root, module, namespace, work, spec, contracts):
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them
     # (the specification module of a retranslation) are compiled here; the rest is Lake's.
-    overlay = lean_overlay.Overlay([] if root == '.' else [root], work / 'olean')
+    roots = dict.fromkeys([root] + ([spec_root(root, spec)] if spec else []))
+    overlay = lean_overlay.Overlay([r for r in roots if r != '.'], work / 'olean')
     modules = [module] + ([spec] if spec else [])
     try:
         for name in modules:
@@ -328,7 +346,7 @@ def prepare(root, module, namespace, work, spec, contracts):
     out = work / 'Inv.lean'
     options = []
     if spec:
-        options += ['--spec', spec, spec_source(spec)]
+        options += ['--spec', spec, spec_source(root, spec)]
         for contract in contracts:
             options += ['--contract', contract]
     overlay.link()
