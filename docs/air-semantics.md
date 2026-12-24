@@ -1220,14 +1220,17 @@ certificate with the first reason found:
 | Reason | Functions |
 |---|---|
 | a parameter that is not an integer, `bool`, enum, error, pointer or slice (structs, optionals, floats, vectors, …) | 50 |
-| a call that starts or joins a thread or waits on a futex | 15 |
 | an instruction outside the fragment | 9 |
-| a return type outside the fragment (unions, floats, …) | 6 |
+| a store of a type outside the fragment (all 7: an `atomic.Value` struct) | 7 |
+| a return type outside the fragment (unions, floats, `atomic.Value.init`, …) | 6 |
+| a futex, lock or `Io.Group` call, which `Sem` runs but the certificate has no rule for | 5 |
+| an operand outside the fragment (one an `atomic.Value` struct) | 3 |
 | an access through a pointer outside the fragment | 3 |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers or `bool` (structs, floats) | 3 |
 | a load of a type outside the fragment | 3 |
-| an operand, an atomic op, a `switch` or a result outside the fragment | 2 each |
+| an escaping local allocated after an instruction with effects ([§Locals](#locals), allocation point) | 2 |
+| an atomic op, a `switch` or a result outside the fragment | 2 each |
 | a call of a function outside the fragment; a comparison of non-integers; a register local read before it is set | 3 |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1502,9 +1505,9 @@ Ordered by the functions they unlock in the committed examples:
 6. **Completeness of recursion with a loop** for functions in `Zig.MemM` and functions of slices: the loop
    lemmas are over the generated definitions, not over their approximations (`clique?`).
 7. **Concurrency** ([§Concurrent functions](#concurrent-functions)): the frame's blocks at entry
-   ([§Locals](#locals), allocation point; `threads.race` and `threads.disjoint`); register locals of a
-   struct type with writes to their fields, which `atomic.Value(T).init` needs (8 functions of `atomics` and `threads`);
-   certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
+   ([§Locals](#locals), allocation point; `threads.race` and `threads.disjoint`); struct values, which
+   `atomic.Value(T).init` returns (8 functions of `atomics` and `threads` store one); certificate rules
+   for the bound calls of `std.Io` (5 functions of `iogroup`); then the preservation
    theorems of Canon in `Zig.ConcM`.
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

@@ -11983,7 +11983,9 @@ theorem frame_swap : program.framed "pointers.swap" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
 
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
+theorem bound_0 : threadFn? "pointers.addDown" .std = none := rfl
 theorem callee_1 : panicOf? "pointers.addTo" = none := rfl
+theorem bound_1 : threadFn? "pointers.addTo" .std = none := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -12254,7 +12256,7 @@ theorem addDown_step (p0 : Zig.Ptr) (p1 : BitVec 32) (m : Zig.Mem) :
     (execFunc program callGen air_addDown [(Value.ptr p0), (Value.int false 32 p1)]).run m =
       (fun r => (Value.void, r.2)) <$> (Pointers.addDown p0 p1).run m := by
   conv => rhs; rw [Pointers.addDown]
-  simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, callGen]
+  simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, bound_0, typed_addDown_ok, callGen]
 
 theorem addDown_fix (args : List Value) :
     execFunc program callGen air_addDown args = callGen "pointers.addDown" args := by
@@ -12279,7 +12281,7 @@ theorem addDown_fix (args : List Value) :
     · rfl
 
 theorem addDown_calls : Walk.everyBody (callsIn (["pointers.addDown"] : List String)) air_addDown.body.toList = true := by
-  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0]
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_addDown, source_0, callee_0, bound_0]
 
 theorem callees_0 : ∀ n ∈ (["pointers.addDown"] : List String), ∀ args,
     Lean.Order.PartialOrder.rel (run program n args) (callGen n args) := by
@@ -12315,7 +12317,7 @@ theorem addDown_complete (p0 : Zig.Ptr) (p1 : BitVec 32) :
       intro g_0 hg_0 p1
       refine le_run_step (A := approx_0 g_0 fixed0) lookup_addDown addDown_calls (fun m => ?_) ?_
       ·
-        simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, typed_addDown_ok, approx_0, callGen, eq_self]
+        simp only [air_addDown, air_sem, policy_addDown, entry_addDown, frame_addDown, source_0, callee_0, bound_0, typed_addDown_ok, approx_0, callGen, eq_self]
       · intro c hc
         simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
         rcases hc with rfl
@@ -12405,6 +12407,7 @@ theorem air_sumTo_body : air_sumTo.body =
 theorem air_sumTo_types : air_sumTo.types = #[(.int false 32), (.int false 64), .void, (.ptr "one" false 1), (.ptr "one" false 0), .noreturn, .bool, (.other "fn (*u64, u32) void")] := rfl
 theorem air_sumTo_layouts : air_sumTo.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sumTo_params : air_sumTo.params = #[0] := rfl
+theorem air_sumTo_ioModel : air_sumTo.ioModel = .std := rfl
 
 /-- The generated exits of `pointers.sumTo` as AIR exits. -/
 def enc_sumTo : Pointers.sumToExit → Exit
@@ -12433,7 +12436,7 @@ theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitV
     ⟨18, 5, (.repeat 6)⟩]) env).run (Frame.setCell st 3 (some (Value.int false 32 s.i)))).run m =
       ((fun r => (enc_sumTo r.1, (Frame.setCell st 3 (some (Value.int false 32 r.2.i))))) <$> (Pointers.sumTo.loop6 x0 x1).run s).run m := by
   conv => rhs; rw [Pointers.sumTo.loop6]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -12506,12 +12509,12 @@ theorem sumTo_step (p0 : BitVec 32) (m : Zig.Mem) :
     (execFunc program callGen air_sumTo [(Value.int false 32 p0)]).run m =
       (fun r => ((Value.int false 64 r.1), r.2)) <$> (Pointers.sumTo p0).run m := by
   conv => rhs; rw [Pointers.sumTo]
-  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
+  simp only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, sumTo_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumTo_loop6_exits _ _ _ _ r hr) ?_
        rintro ⟨⟨e, s⟩, m⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, typed_addTo_ok, callGen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumTo_name, air_sumTo_body, air_sumTo_types, air_sumTo_layouts, air_sumTo_params, air_sumTo_ioModel, air_sem, enc_sumTo, policy_sumTo, entry_sumTo, frame_sumTo, source_10, callee_1, bound_1, typed_addTo_ok, callGen, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -12535,7 +12538,7 @@ theorem sumTo_fix (args : List Value) :
     · rfl
 
 theorem sumTo_calls : Walk.everyBody (callsIn (["pointers.addTo"] : List String)) air_sumTo.body.toList = true := by
-  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumTo, source_10, callee_1]
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_sumTo, source_10, callee_1, bound_1]
 
 /-- `pointers.sumTo` answers its callers as `callGen`. -/
 theorem sumTo_callee : ∀ args, (run program "pointers.sumTo" args) = (callGen "pointers.sumTo" args) :=

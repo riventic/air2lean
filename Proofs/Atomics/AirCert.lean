@@ -1,6 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
-import Air2Lean.SemConc
+import Air2Lean.SemSched
 import Proofs.Atomics.Gen
 
 set_option linter.unusedSimpArgs false
@@ -14,11 +14,14 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `atomic.Value(u32).init`: a return type that is not an integer, bool, enum, error, plain pointer, slice or void, or an optional or error union of one
-* `atomics.mpRelAcq`: calls `Thread.spawn__anon_ae7cf9c7699f`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
-* `atomics.mpRelaxed`: calls `Thread.spawn__anon_4c903273ea32`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
-* `atomics.sbRelaxed`: calls `Thread.spawn__anon_f596b82cf015`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
-* `atomics.stackPush`: calls `Thread.spawn__anon_26267c27c875`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
-* `atomics.twoPlusTwoW`: calls `Thread.spawn__anon_99d3205b4060`: a spawn, join or futex call has no arm in `Sem` (V01, stage 6)
+* `atomics.mpRelAcq`: inst 4: a store of a type outside the fragment
+* `atomics.mpRelaxed`: inst 4: a store of a type outside the fragment
+* `atomics.sbRelaxed`: inst 2: a store of a type outside the fragment
+* `atomics.stackPush`: inst 3: a store of a type outside the fragment
+* `atomics.twoPlusTwoW`: inst 2: a store of a type outside the fragment
+
+Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
+functions are over it, as the generated spawns are.
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -44204,6 +44207,45 @@ theorem frame_ww : program.framed "atomics.ww" = false :=
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 
+/-- The spawn targets as functions of the program on their captured arguments, and the spawn policy.
+A target without a task is no certified function: its child is stuck. -/
+instance targets : SpawnTargets Atomics.Tgt := .ofTask .available
+  (fun
+    | (.mpWriter c0) => some ("atomics.mpWriter", [(Value.ptr c0)])
+    | (.mpWriterRelaxed c0) => some ("atomics.mpWriterRelaxed", [(Value.ptr c0)])
+    | (.sb c0) => some ("atomics.sb", [(Value.ptr c0)])
+    | (.push c0) => some ("atomics.push", [(Value.ptr c0)])
+    | (.ww c0) => some ("atomics.ww", [(Value.ptr c0)]))
+  (fun
+    | "atomics.mpWriter", args => some (.mpWriter ((args.getD 0 .void).toPtr))
+    | "atomics.mpWriterRelaxed", args => some (.mpWriterRelaxed ((args.getD 0 .void).toPtr))
+    | "atomics.sb", args => some (.sb ((args.getD 0 .void).toPtr))
+    | "atomics.push", args => some (.push ((args.getD 0 .void).toPtr))
+    | "atomics.ww", args => some (.ww ((args.getD 0 .void).toPtr))
+    | _, _ => none)
+
+theorem spawn_policy : SpawnTargets.policy Atomics.Tgt = .available := rfl
+
+theorem target_mpWriter (c0 : Zig.Ptr) :
+    SpawnTargets.target? "atomics.mpWriter" [(Value.ptr c0)] = some ((.mpWriter c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+
+theorem target_mpWriterRelaxed (c0 : Zig.Ptr) :
+    SpawnTargets.target? "atomics.mpWriterRelaxed" [(Value.ptr c0)] = some ((.mpWriterRelaxed c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+
+theorem target_sb (c0 : Zig.Ptr) :
+    SpawnTargets.target? "atomics.sb" [(Value.ptr c0)] = some ((.sb c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+
+theorem target_push (c0 : Zig.Ptr) :
+    SpawnTargets.target? "atomics.push" [(Value.ptr c0)] = some ((.push c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+
+theorem target_ww (c0 : Zig.Ptr) :
+    SpawnTargets.target? "atomics.ww" [(Value.ptr c0)] = some ((.ww c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+
 /-- No certified function without a sync op. -/
 def table : Table := []
 def gen : Oracle := fun _ _ => StateT.lift stuck
@@ -44258,13 +44300,14 @@ theorem air_mpWriter_body : air_mpWriter.body =
 theorem air_mpWriter_types : air_mpWriter.types = #[(.ptr "one" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 6), (.int false 32), (.ptr "one" false 8), (.ptr "one" false 13), (.enum "builtin.AtomicOrder" 14 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 8), .noreturn, (.struct "atomics.MpCtx" "auto" #[("data", 5), ("flag", 8)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 6)]), (.int false 3)] := rfl
 theorem air_mpWriter_layouts : air_mpWriter.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_mpWriter_params : air_mpWriter.params = #[0] := rfl
+theorem air_mpWriter_ioModel : air_mpWriter.ioModel = .std := rfl
 
 /-- `atomics.mpWriter`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem mpWriter_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriter [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriter p0 := by
   conv => rhs; rw [Atomics.mpWriter]
-  simp (implicitDefEqProofs := false) only [air_mpWriter_name, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_endian, air_mpWriter_atomic0, source_3]
+  simp (implicitDefEqProofs := false) only [air_mpWriter_name, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_mpWriter_ioModel, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_endian, air_mpWriter_atomic0, source_3]
 
 theorem mpWriter_fix (args : List Value)
     (h : argsOk air_mpWriter air_mpWriter.params.toList args = true) :
@@ -44302,13 +44345,14 @@ theorem air_mpWriterRelaxed_body : air_mpWriterRelaxed.body =
 theorem air_mpWriterRelaxed_types : air_mpWriterRelaxed.types = #[(.ptr "one" false 12), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 6), (.int false 32), (.ptr "one" false 8), (.ptr "one" false 13), (.enum "builtin.AtomicOrder" 14 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 8), .noreturn, (.struct "atomics.MpCtx" "auto" #[("data", 5), ("flag", 8)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 6)]), (.int false 3)] := rfl
 theorem air_mpWriterRelaxed_layouts : air_mpWriterRelaxed.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_mpWriterRelaxed_params : air_mpWriterRelaxed.params = #[0] := rfl
+theorem air_mpWriterRelaxed_ioModel : air_mpWriterRelaxed.ioModel = .std := rfl
 
 /-- `atomics.mpWriterRelaxed`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem mpWriterRelaxed_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriterRelaxed [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriterRelaxed p0 := by
   conv => rhs; rw [Atomics.mpWriterRelaxed]
-  simp (implicitDefEqProofs := false) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_endian, air_mpWriterRelaxed_atomic0, source_4]
+  simp (implicitDefEqProofs := false) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_mpWriterRelaxed_ioModel, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_endian, air_mpWriterRelaxed_atomic0, source_4]
 
 theorem mpWriterRelaxed_fix (args : List Value)
     (h : argsOk air_mpWriterRelaxed air_mpWriterRelaxed.params.toList args = true) :
@@ -44396,6 +44440,7 @@ theorem air_push_body : air_push.body =
 theorem air_push_types : air_push.types = #[(.ptr "one" false 22), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 9), (.ptr "one" false 6), (.ptr "one" false 23), (.ptr "one" false 24), (.ptr "one" true 24), (.int false 32), (.enum "builtin.AtomicOrder" 25 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" false 8), (.ptr "one" true 8), (.ptr "one" true 9), .noreturn, (.ptr "one" false 26), (.int false 64), .bool, (.other "fn (usize, usize) noreturn"), (.optional 9), (.ptr "one" false 7), (.ptr "one" true 7), (.struct "atomics.PushCtx" "auto" #[("s", 6), ("node", 9)]), (.struct "atomics.Stack" "auto" #[("head", 24), ("next", 26)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 9)]), (.int false 3), (.array 3 9 false)] := rfl
 theorem air_push_layouts : air_push.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 4), offsets := #[0, 4], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 12), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_push_params : air_push.params = #[0] := rfl
+theorem air_push_ioModel : air_push.ioModel = .std := rfl
 
 /-- The generated exits of `atomics.push` as AIR exits. -/
 def enc_push : Atomics.pushExit → Exit
@@ -44457,7 +44502,7 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr fun _ => ?_)
@@ -44588,12 +44633,12 @@ theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
   all_goals repeat (first
     | rfl
     | (refine bind_congr_returns (push_loop12_exits _ _) ?_
        rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
 
@@ -44647,13 +44692,14 @@ theorem air_sb_body : air_sb.body =
 theorem air_sb_types : air_sb.types = #[(.ptr "one" false 16), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 17), (.int false 32), (.enum "builtin.AtomicOrder" 18 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 5), (.ptr "one" false 6), .noreturn, (.ptr "one" false 9), (.ptr "one" true 17), (.ptr "one" false 12), (.ptr "one" true 12), (.ptr "one" true 6), (.struct "atomics.SbCtx" "auto" #[("mine", 5), ("other", 5), ("out", 9)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 6)]), (.int false 3)] := rfl
 theorem air_sb_layouts : air_sb.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[0, 8, 16], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sb_params : air_sb.params = #[0] := rfl
+theorem air_sb_ioModel : air_sb.ioModel = .std := rfl
 
 /-- `atomics.sb`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem sb_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_sb [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.sb p0 := by
   conv => rhs; rw [Atomics.sb]
-  simp (implicitDefEqProofs := false) only [air_sb_name, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sem, policy_sb, entry_sb, frame_sb, air_sb_endian, air_sb_atomic0, air_sb_atomic1, source_6]
+  simp (implicitDefEqProofs := false) only [air_sb_name, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sb_ioModel, air_sem, policy_sb, entry_sb, frame_sb, air_sb_endian, air_sb_atomic0, air_sb_atomic1, source_6]
 
 theorem sb_fix (args : List Value)
     (h : argsOk air_sb air_sb.params.toList args = true) :
@@ -44699,13 +44745,14 @@ theorem air_ww_body : air_ww.body =
 theorem air_ww_types : air_ww.types = #[(.ptr "one" false 11), .void, (.ptr "one" false 0), (.ptr "one" true 0), (.ptr "one" false 5), (.ptr "one" false 12), (.int false 32), (.enum "builtin.AtomicOrder" 13 true #[("unordered", (0 : Int)), ("monotonic", (1 : Int)), ("acquire", (2 : Int)), ("release", (3 : Int)), ("acq_rel", (4 : Int)), ("seq_cst", (5 : Int))]), (.ptr "one" true 5), (.ptr "one" false 6), .noreturn, (.struct "atomics.WwCtx" "auto" #[("a", 5), ("b", 5)]), (.struct "atomic.Value(u32)" "extern" #[("raw", 6)]), (.int false 3)] := rfl
 theorem air_ww_layouts : air_ww.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_ww_params : air_ww.params = #[0] := rfl
+theorem air_ww_ioModel : air_ww.ioModel = .std := rfl
 
 /-- `atomics.ww`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem ww_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_ww [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.ww p0 := by
   conv => rhs; rw [Atomics.ww]
-  simp (implicitDefEqProofs := false) only [air_ww_name, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_sem, policy_ww, entry_ww, frame_ww, air_ww_endian, air_ww_atomic0, source_10]
+  simp (implicitDefEqProofs := false) only [air_ww_name, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_ww_ioModel, air_sem, policy_ww, entry_ww, frame_ww, air_ww_endian, air_ww_atomic0, source_10]
 
 theorem ww_fix (args : List Value)
     (h : argsOk air_ww air_ww.params.toList args = true) :
@@ -44728,6 +44775,58 @@ theorem runConc_le_gen : Lean.Order.PartialOrder.rel (runConc Atomics.Tgt progra
   refine runConc_le_of_table run_le_gen genC_fixpoint fun name args h => ?_
   unfold genC
   split <;> first | rfl | exact absurd (by decide) h
+
+/-- A thread spawned for `atomics.mpWriter` runs it on the captured arguments: the generated dispatcher runs
+the same definition. -/
+theorem dispatch_mpWriter (c0 : Zig.Ptr) :
+    runTask genC ((.mpWriter c0) : Atomics.Tgt) = Atomics.dispatch (.mpWriter c0) := by
+  show (discard (genC "atomics.mpWriter" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
+  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+
+/-- A thread spawned for `atomics.mpWriterRelaxed` runs it on the captured arguments: the generated dispatcher runs
+the same definition. -/
+theorem dispatch_mpWriterRelaxed (c0 : Zig.Ptr) :
+    runTask genC ((.mpWriterRelaxed c0) : Atomics.Tgt) = Atomics.dispatch (.mpWriterRelaxed c0) := by
+  show (discard (genC "atomics.mpWriterRelaxed" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
+  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+
+/-- A thread spawned for `atomics.sb` runs it on the captured arguments: the generated dispatcher runs
+the same definition. -/
+theorem dispatch_sb (c0 : Zig.Ptr) :
+    runTask genC ((.sb c0) : Atomics.Tgt) = Atomics.dispatch (.sb c0) := by
+  show (discard (genC "atomics.sb" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
+  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+
+/-- A thread spawned for `atomics.push` runs it on the captured arguments: the generated dispatcher runs
+the same definition. -/
+theorem dispatch_push (c0 : Zig.Ptr) :
+    runTask genC ((.push c0) : Atomics.Tgt) = Atomics.dispatch (.push c0) := by
+  show (discard (genC "atomics.push" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
+  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+
+/-- A thread spawned for `atomics.ww` runs it on the captured arguments: the generated dispatcher runs
+the same definition. -/
+theorem dispatch_ww (c0 : Zig.Ptr) :
+    runTask genC ((.ww c0) : Atomics.Tgt) = Atomics.dispatch (.ww c0) := by
+  show (discard (genC "atomics.ww" [(Value.ptr c0)]) : Zig.ConcM Atomics.Tgt Unit) = _
+  simp only [genC, gen, Atomics.dispatch, Cert.discard_map, air_sem]
+
+theorem dispatch_le (t : Atomics.Tgt) : Lean.Order.PartialOrder.rel (runTask genC t) (Atomics.dispatch t) := by
+  match t with
+  | (.mpWriter c0) => exact rel_of_eq (dispatch_mpWriter c0)
+  | (.mpWriterRelaxed c0) => exact rel_of_eq (dispatch_mpWriterRelaxed c0)
+  | (.sb c0) => exact rel_of_eq (dispatch_sb c0)
+  | (.push c0) => exact rel_of_eq (dispatch_push c0)
+  | (.ww c0) => exact rel_of_eq (dispatch_ww c0)
+
+/-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a
+result, with every child run by the semantics too, has that result in the generated program. -/
+theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)
+    (args : List Value) {r : Except Zig.Error (Value × Zig.Mem)}
+    (h : (Zig.Sched.run env (Sem.dispatch program table concTable) fuel o
+      (runConc Atomics.Tgt program table concTable name args) m₀).run = some r) :
+    (Zig.Sched.run env Atomics.dispatch fuel o (genC name args) m₀).run = some r :=
+  program_le runConc_le_gen dispatch_le env fuel o m₀ name args h
 
 /-- `atomics.mpWriter` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem mpWriter_run (p0 : Zig.Ptr) :
