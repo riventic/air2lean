@@ -442,7 +442,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_1589",
+   "name": "os.linux.timespec__struct_1599",
    "module": "std",
    "layout": "extern",
    "fields": [

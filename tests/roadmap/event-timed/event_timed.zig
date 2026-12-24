@@ -24,6 +24,13 @@ pub fn once(ns: u64) !u32 {
     return r;
 }
 
+/// The wait without a timeout, which the event's contract has too: the event is set.
+pub fn untimed() void {
+    var s: Box = .{};
+    s.e.set();
+    s.e.wait();
+}
+
 /// The nanoseconds between two reads of the clock, modulo 2^32.
 pub fn measure() !u32 {
     var t = try std.time.Timer.start();
@@ -32,5 +39,6 @@ pub fn measure() !u32 {
 
 comptime {
     _ = &once;
+    _ = &untimed;
     _ = &measure;
 }

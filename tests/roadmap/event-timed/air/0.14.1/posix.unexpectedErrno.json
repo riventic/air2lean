@@ -84,7 +84,7 @@
  "types": [
   {
    "k": "enum",
-   "name": "os.linux.E__enum_1816",
+   "name": "os.linux.E__enum_1826",
    "module": "std",
    "tag": 4,
    "exhaustive": false,

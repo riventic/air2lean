@@ -1333,6 +1333,37 @@ def Thread_ResetEvent_timedWait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : BitVec 64) 
 
 attribute [zig_run] Thread_ResetEvent_timedWait
 
+structure Thread_ResetEvent_waitLocals where
+  deriving Inhabited
+
+inductive Thread_ResetEvent_waitExit where
+  | ret
+  | br4
+
+def Thread_ResetEvent_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let i2 ← Zig.callC (Thread_ResetEvent_FutexImpl_wait i1 none)
+    let i3 ← pure (Zig.isNonErr i2)
+    match ← ((do
+      if i3 then (do
+        pure .br4)
+      else (do
+        let i7 ← Zig.callRC (Zig.unwrapErr i2)
+        if i7 == "Timeout" then (do
+          let _i11 ← pure (i7)
+          throw (.site Thread_ResetEvent_waitLocals 12 .panic))
+        else (do
+          throw (.site Thread_ResetEvent_waitLocals 9 .panic)))) : Zig.CM Tgt Thread_ResetEvent_waitLocals Thread_ResetEvent_waitExit) with
+    | .br4 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt Thread_ResetEvent_waitLocals Thread_ResetEvent_waitExit).run' (default : Thread_ResetEvent_waitLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] Thread_ResetEvent_wait
+
 structure measureLocals where
   t : Zig.Ptr
   deriving Inhabited
@@ -1439,6 +1470,29 @@ def once [Zig.Os.HasEnv] (p0 : BitVec 64) : Zig.ConcM Tgt (Except Zig.ErrName (B
   | _ => throw .panic
 
 attribute [zig_run] once
+
+structure untimedLocals where
+  s : Zig.Ptr
+  deriving Inhabited
+
+inductive untimedExit where
+  | ret
+
+def untimed [Zig.Os.HasEnv]  : Zig.ConcM Tgt (Unit) := do
+  let s0 ← Zig.allocStack 4 4
+  let e ← ((do
+    let i0 ← pure (← get).s
+    let _i1 ← Zig.store (α := Box) 4 i0 ({ e := ({ impl := ({ state := ({ raw := (0 : BitVec 32) } : atomic_Value_u32) } : Thread_ResetEvent_FutexImpl) } : Thread_ResetEvent) } : Box)
+    let i2 ← pure i0
+    let _i3 ← Zig.callC (Thread_ResetEvent_set i2)
+    let i4 ← pure i0
+    let _i5 ← Zig.callC (Thread_ResetEvent_wait i4)
+    pure .ret) : Zig.CM Tgt untimedLocals untimedExit).run' { (default : untimedLocals) with s := s0 }
+  Zig.free s0
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] untimed
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit

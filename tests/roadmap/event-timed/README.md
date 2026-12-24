@@ -1,7 +1,7 @@
 # C14: `Thread.ResetEvent.timedWait` and `std.time.Timer`
 
-`event_timed.zig` waits for an event with a timeout while a task sets it (`once`), and reads a
-`std.time.Timer` (`measure`). Zig 0.15.2 (`EventTimed/Gen.lean`, retained) and 0.14.1, x86_64-linux.
+`event_timed.zig` waits for an event with a timeout while a task sets it (`once`), waits for it without
+one (`untimed`; the contract has both waits), and reads a `std.time.Timer` (`measure`). Zig 0.15.2 (`EventTimed/Gen.lean`, retained) and 0.14.1, x86_64-linux.
 
 The generic part is in the library: `ZigLean/Sep/Std/ThreadFutexTimed.lean` (`Thread.Futex.timedWait`
 down to the OS wait, premise OSF-01), `ThreadTimer.lean` (`Timer.start` and `Timer.read` down to

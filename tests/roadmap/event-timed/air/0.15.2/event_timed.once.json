@@ -149,7 +149,7 @@
    "ty": 10,
    "callee": {
     "ty": 11,
-    "func": "Thread.spawn__anon_1454",
+    "func": "Thread.spawn__anon_1458",
     "module": "std",
     "instance_key": "03587ed00512d7b8534b74b1f331db04622067fc7b47377c75333b4ea7777979",
     "noreturn": false,
@@ -1186,7 +1186,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_454)",
+   "name": "atomic.Value(Thread.Completion__enum_458)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1253,7 +1253,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_454",
+   "name": "Thread.Completion__enum_458",
    "module": "std",
    "tag": 51,
    "exhaustive": true,
