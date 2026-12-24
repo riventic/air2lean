@@ -155,6 +155,80 @@ pub fn loopDown(x: *u32, n: u32) void {
     loopDown(x, n - 1);
 }
 
+/// Recursive in a loop, without memory and slices.
+pub fn branches(n: u32) u32 {
+    var sum: u32 = 1;
+    var i: u32 = 0;
+    while (i < n) : (i += 1) sum +|= branches(i);
+    return sum;
+}
+
+/// Recursive in the inner one of two nested loops, with a loop without a call after them.
+pub fn nestedDown(x: *u32, n: u32) void {
+    if (n == 0) return;
+    var i: u32 = 0;
+    var j: u32 = 0;
+    while (i < n) : (i += 1) {
+        j = 0;
+        while (j < i) : (j += 1) {
+            x.* +%= j;
+            nestedDown(x, j);
+        }
+    }
+    while (i > 1) : (i -= 1) x.* ^= i;
+}
+
+/// Mutually recursive in memory: one calls the other in a loop, the other has a loop of its own.
+pub fn roundFirst(x: *u32, n: u32) void {
+    var i: u32 = 0;
+    while (i < n) : (i += 1) roundSecond(i, x);
+}
+pub fn roundSecond(n: u32, x: *u32) void {
+    var i: u32 = 0;
+    while (i < n) : (i += 1) x.* +%= n;
+    roundFirst(x, n);
+}
+
+/// Recursive in a loop over the slice, with a `continue`.
+pub fn chainsFrom(xs: []const u32, i: usize) u32 {
+    var n: u32 = 0;
+    var k = i;
+    while (k < xs.len) : (k += 1) {
+        if (xs[k] == 0) continue;
+        n +|= chainsFrom(xs, k + 1) +| 1;
+    }
+    return n;
+}
+
+/// Recursive in a loop with the slices swapped, with another callee, errors of both, a nested loop
+/// that returns, and a loop that reads neither slice.
+pub fn digitRuns(xs: []const u8, ys: []const u8, i: usize) error{NotDigit}!u8 {
+    var sum: u8 = 0;
+    var j = i;
+    var k: usize = 0;
+    while (j < xs.len) : (j += 1) {
+        const d = try digit(xs[j]);
+        k = 0;
+        while (k < ys.len) : (k += 1) {
+            if (ys[k] == d) return sum;
+        }
+        sum +|= try digitRuns(ys, xs, j + 1);
+    }
+    while (sum > 100) : (sum -= 7) {}
+    return sum;
+}
+
+/// Recursive in a loop in memory, with a slice's function that is itself recursive in a loop.
+pub fn runsDown(xs: []const u8, ys: []const u8, x: *u8) error{NotDigit}!u8 {
+    var sum: u8 = 0;
+    while (x.* > 0) {
+        x.* -= 1;
+        sum +|= try digitRuns(xs, ys, x.*);
+        sum +|= try runsDown(xs, ys, x);
+    }
+    return sum;
+}
+
 comptime {
     _ = &firstDigit;
     _ = &evenFrom;
@@ -172,4 +246,10 @@ comptime {
     _ = &cycleFirst;
     _ = &digitsDown;
     _ = &loopDown;
+    _ = &branches;
+    _ = &nestedDown;
+    _ = &roundFirst;
+    _ = &chainsFrom;
+    _ = &digitRuns;
+    _ = &runsDown;
 }
