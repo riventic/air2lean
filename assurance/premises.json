@@ -232,6 +232,8 @@
     "ZigLean.Float.LibmCall": ["MTH-02"],
     "ZigLean.Float.LibmContract": ["MTH-01"],
     "ZigLean.Float.LibmBound": ["MTH-01"],
+    "ZigLean.Float.LibmMono": ["MTH-01"],
+    "ZigLean.Float.TrigMono": ["MTH-01"],
     "ZigLean.Float.PlatformLibm": ["MTH-08"],
     "ZigLean.Float.CompilerRt": ["MTH-03"],
     "ZigLean.Float.Routes": ["MTH-03"],

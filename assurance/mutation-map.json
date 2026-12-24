@@ -3455,6 +3455,10 @@
         {
           "path": "tests/roadmap/libm-contract/test_bounds.py",
           "anchor": "def test_the_bound_counts_the_units_passed"
+        },
+        {
+          "path": "tests/roadmap/libm-contract/test_mono.py",
+          "anchor": "def test_an_interval_across_a_turning_point_or_a_pole_refutes_nothing"
         }
       ],
       "mutants": [
@@ -3531,6 +3535,16 @@
         {"name": "bound-zero-is-one", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "every-ignores-profile", "path": "tests/roadmap/libm-contract/mutations.py", "category": "profile-selection"},
         {"name": "libsystem-tan-bound-two", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "libm-mono-across-turn", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "libm-mono-falls-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "mono-sin-falls", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-log-outside-domain", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-tan-across-pole", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-falls-not-reversed", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "mono-separated-outside", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "cos-f128-row-monotone", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-cos-not-faithful", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
+        {"name": "hann-error-too-small", "path": "tests/roadmap/libm-contract/mutations.py", "category": "other"},
         {"name": "routes-default-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-unrecorded-build-one", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},
         {"name": "routes-any-version", "path": "tests/roadmap/float-routes/mutations.py", "category": "profile-selection"},

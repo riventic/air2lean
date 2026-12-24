@@ -14,7 +14,7 @@ const std = @import("std");
 const Op = enum { sin, cos, tan, @"sin+", @"cos+" };
 const threads = 16;
 
-noinline fn both(comptime F: type, x: F) [2]F {
+pub noinline fn both(comptime F: type, x: F) [2]F {
     return .{ @sin(x), @cos(x) };
 }
 
@@ -28,7 +28,7 @@ fn apply(comptime F: type, comptime op: Op, x: F) F {
     };
 }
 
-fn Encoding(comptime F: type) type {
+pub fn Encoding(comptime F: type) type {
     return switch (F) {
         f16 => u16,
         f32 => u32,
