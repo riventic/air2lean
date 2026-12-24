@@ -19,6 +19,9 @@ same time, a parameter. A run's `outcome` has the writes of the condition's stat
 * `kept_run`: two waiters and one signal. The one that times out leaves the signal to the other:
   `(2, 1)` becomes `(1, 1)`, and both receivers end.
 * `woken_run`: the waiter is woken before its deadline.
+* `leftover_run`: a timed futex wait that starts with a wake left over from an earlier wait. It queues
+  all the same, and at its next turn it returns as woken, an ordinary early return. It takes only its
+  own wake: another thread's wake and another thread's queue entry stay.
 * `clock_overflow`: with a clock at the greatest `i96`, a timeout of 1 ns overflows in std's
   `Io.Timestamp.addDuration`. So the contract of a wait with a timeout needs a range of the clock.
 -/
@@ -171,6 +174,21 @@ theorem woken_run : letI := extAt 5
 theorem handoff_expired : letI := extAt 5
     Witness.okVal (run dispatch (handoff io false (at_ 5)) []) = some 7 := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
+/-- A memory where thread 0 has a wake left over, thread 1 a wake of its own, and thread 2 is asleep
+at the condition's epoch. -/
+def leftover : Mem :=
+  let m := Mem.ofGlobals .fresh gs
+  { m with woken := #[0, 1], waiters := #[(2, m.wordKey 1 8)] }
+
+/-- **A wake left over from an earlier wait** ends a timed futex wait early (`FCond.MStep.queue`, then
+`FCond.MStep.expire`), and is nobody else's: the wake of thread 1 and the sleep of thread 2 stay. -/
+theorem leftover_run : letI := extAt 5
+    ((Sched.run ⟨.any, .available⟩ dispatch 10 (fun _ => 0) (Os.futexWait (box 8) 0 true)
+      leftover).run.map fun r => r.map fun (x, m) =>
+        (x, m.woken, m.waiters == leftover.waiters)).bind Except.toOption =
+      some (.woken, #[1], true) := by
   decide +kernel
 
 /-- **A clock without a range breaks the wait**: `now + 1` overflows `i96`. -/
