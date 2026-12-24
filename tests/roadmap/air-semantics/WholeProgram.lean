@@ -28,39 +28,51 @@ def Pair : Tgt → Prop
 theorem publish_targets (p : Zig.Ptr) (v : BitVec 32) :
     LeOnM Pair (SpawnAvailable0171.publish p v) (SpawnAvailable0171.publish p v) := by
   unfold SpawnAvailable0171.publish
-  repeat first
-    | exact .pure _
-    | exact .get
-    | exact .callMC _
-    | exact .callRC _
-    | exact .joinC _
-    | exact .spawnC (P := Pair) trivial
-    | exact .liftMem _
-    | refine .bind ?_ fun _ => ?_
-    | split
+  refine .bind (LeOnS.run' ?_ _) fun e => ?_
+  · repeat first
+      | exact .pure _
+      | exact .spawnC (P := Pair) trivial
+      | exact .joinC _
+      | exact .callRC _
+      | exact LeOnS.liftM _
+      | exact LeOnS.liftR _
+      | exact LeOnS.pickMC _ _
+      | refine .bind ?_ fun _ => ?_
+      | split
+  · split <;> first | exact .pure _ | exact LeOnM.throw _
 
 /-- `raise` spawns nothing. -/
 theorem raise_targets (p : Zig.Ptr) (v : BitVec 32) :
     LeOnM Pair (SpawnAvailable0171.raise p v) (SpawnAvailable0171.raise p v) := by
   unfold SpawnAvailable0171.raise
-  repeat first
-    | exact .pure _
-    | exact .liftMem _
-    | refine .bind ?_ fun _ => ?_
+  refine .bind (LeOnS.run' ?_ _) fun e => ?_
+  · repeat first
+      | exact .pure _
+      | exact .spawnC (P := Pair) trivial
+      | exact .joinC _
+      | exact .callRC _
+      | exact LeOnS.liftM _
+      | exact LeOnS.liftR _
+      | exact LeOnS.pickMC _ _
+      | refine .bind ?_ fun _ => ?_
+      | split
+  · split <;> first | exact .pure _ | exact LeOnM.throw _
 
 theorem both_targets (p : Zig.Ptr) (v : BitVec 32) :
     LeOnM Pair (SpawnAvailable0171.both p v) (SpawnAvailable0171.both p v) := by
   unfold SpawnAvailable0171.both
-  repeat first
-    | exact .pure _
-    | exact .get
-    | exact .callMC _
-    | exact .callRC _
-    | exact .joinC _
-    | exact .spawnC (P := Pair) trivial
-    | exact .liftMem _
-    | refine .bind ?_ fun _ => ?_
-    | split
+  refine .bind (LeOnS.run' ?_ _) fun e => ?_
+  · repeat first
+      | exact .pure _
+      | exact .spawnC (P := Pair) trivial
+      | exact .joinC _
+      | exact .callRC _
+      | exact LeOnS.liftM _
+      | exact LeOnS.liftR _
+      | exact LeOnS.pickMC _ _
+      | refine .bind ?_ fun _ => ?_
+      | split
+  · split <;> first | exact .pure _ | exact LeOnM.throw _
 
 theorem dispatch_pair_eq : ∀ t, Pair t → dispatch program table concTable t = SpawnAvailable0171.dispatch t
   | .publish (p, v), _ => by
@@ -94,16 +106,19 @@ def Relay : Tgt → Prop
 theorem relay_targets (p : Zig.Ptr) :
     LeOnM Relay (SpawnAvailable0171.relay p) (SpawnAvailable0171.relay p) := by
   unfold SpawnAvailable0171.relay
-  repeat first
-    | exact .pure _
-    | exact .get
-    | exact .callMC _
-    | exact .callRC _
-    | exact .joinC _
-    | exact .spawnC (P := Relay) trivial
-    | exact .liftMem _
-    | refine .bind ?_ fun _ => ?_
-    | split
+  refine .bind (.liftMem _) fun _ => ?_
+  refine .bind (LeOnS.run' ?_ _) fun e => ?_
+  · repeat first
+      | exact .pure _
+      | exact .spawnC (P := Relay) trivial
+      | exact .joinC _
+      | exact .callRC _
+      | exact LeOnS.liftM _
+      | exact LeOnS.liftR _
+      | exact LeOnS.pickMC _ _
+      | refine .bind ?_ fun _ => ?_
+      | split
+  · split <;> first | exact .pure _ | exact LeOnM.throw _
 
 theorem dispatch_relay_eq : ∀ t, Relay t → dispatch program table concTable t = SpawnAvailable0171.dispatch t
   | .relay p, _ => by

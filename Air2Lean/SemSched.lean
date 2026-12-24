@@ -73,6 +73,9 @@ theorem LeOnM.liftMem (x : Zig.MemM α) : LeOnM P (ConcM.liftMem x : ConcM Tgt �
 
 theorem LeOnM.pure (a : α) : LeOnM P (Pure.pure a : ConcM Tgt α) (Pure.pure a) := fun _ _ => .leaf _
 
+theorem LeOnM.throw (e : Zig.Error) :
+    LeOnM P (MonadExcept.throw e : ConcM Tgt α) (MonadExcept.throw e) := fun _ _ => .leaf _
+
 theorem LeOnM.ite {c : Prop} [Decidable c] {x₁ x₂ y₁ y₂ : ConcM Tgt α} (h₁ : c → LeOnM P x₁ y₁)
     (h₂ : ¬ c → LeOnM P x₂ y₂) : LeOnM P (if c then x₁ else x₂) (if c then y₁ else y₂) := by
   split
@@ -114,6 +117,15 @@ theorem LeOnS.lift {x : ConcM Tgt α} (h : LeOnM P x x) : LeOnS P (StateT.lift x
 theorem LeOnS.callMC (x : Zig.MemM α) : LeOnS P (Zig.callMC x : Zig.CM Tgt σ α) := .lift (.liftMem x)
 
 theorem LeOnS.callRC (x : Zig.Result α) : LeOnS P (Zig.callRC x : Zig.CM Tgt σ α) := .lift (.liftMem _)
+
+theorem LeOnS.liftM (x : Zig.MemM α) : LeOnS P (_root_.liftM x : Zig.CM Tgt σ α) := .callMC x
+
+theorem LeOnS.liftR (x : Zig.Result α) : LeOnS P (_root_.liftM x : Zig.CM Tgt σ α) := .callRC x
+
+/-- An atomic op: the oracle's pick, then a step in memory. -/
+theorem LeOnS.pickMC (count : Mem → Nat) (k : Nat → Zig.MemM α) :
+    LeOnS P (do let c ← Zig.pickC count; Zig.callMC (k c) : Zig.CM Tgt σ α) :=
+  .bind (.lift (.sync _ nofun)) fun _ => .callMC _
 
 /-- A spawn is of a target in `P`. -/
 theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ _) :=
