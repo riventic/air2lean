@@ -130,9 +130,9 @@ instance : Enc Io where
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
 /-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
-group's address (`Thread.groupAdd`, `groupTake`), and writes nothing into the group. Its fields (`token`, the
-implementation's record, and `state`) are not translated: `Io.Threaded` writes them, the model
-does not. The only value is `Io.Group.init`. -/
+group's address (`Thread.groupAdd`, `groupTake`), and writes nothing into the group. Its fields
+(`token`, the implementation's record, and `state`) are not translated: `Io.Threaded` writes them,
+the model does not. The only value is `Io.Group.init`. -/
 structure IoGroup where
   deriving DecidableEq, Repr, Inhabited
 

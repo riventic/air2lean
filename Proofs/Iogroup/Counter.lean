@@ -1478,7 +1478,8 @@ theorem main_spec (σ : Placement) (io : Io) (d : Nat) :
     fun rJoined G₄ m₁₀ d₄ hc₁₀ hi₁₀ => ?_)
   simp only [StateT.run_pure, pure_bind]
   -- `main` is no longer the group's awaiter
-  refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he) fun _ m₁₁ hr => ?_)
+  refine WP.bind (WP.callMC (fun e he => by rw [Thread.groupDone_run] at he; cases he)
+    fun _ m₁₁ hr => ?_)
   obtain ⟨hc, hth, hi₁₁⟩ := inv_done hi₁₀ hr
   have hc₁₁ := hc.trans hc₁₀
   refine ⟨by rw [hth], WP.pure' ?_⟩

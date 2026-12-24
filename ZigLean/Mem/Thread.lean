@@ -839,9 +839,9 @@ def unfairWait (p : Ptr) : MemM Bool := do
 /-- `Io.Group`: the task `tid` belongs to the group at `g`.
 
 `.illegal` while a thread awaits or cancels the group. In std a new task is undefined then once all
-other tasks of the group have ended (`Io.Group.await`): the awaiter is about to clear the group's count.
-The memory does not record that a task has ended, so the model rejects the new task also while
-another one still runs, which std allows (conservative). -/
+other tasks of the group have ended (`Io.Group.await`): the awaiter is about to clear the group's
+count. The memory does not record that a task has ended, so the model rejects the new task also
+while another one still runs, which std allows (conservative). -/
 def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
   let m ← get
   if m.groupAwaited g then throw .illegal
@@ -860,7 +860,7 @@ def groupTake (g : Ptr) : MemM (Array ThreadId) := do
   let tids := m.groupTasks g
   let awaiter : Array (Ptr × GroupEntry) := if tids.isEmpty then #[] else #[(g, .awaiter m.current)]
   set { m with
-    scOff := m.scOffIf true, groups := m.groups.filter (fun e => e.1 != g) ++ awaiter }
+    scOff := m.scOffIf true, groups := m.groups.filter (fun e : Ptr × GroupEntry => e.1 != g) ++ awaiter }
   pure tids
 
 /-- The end of an await or a cancel of the group at `g`: the current thread is no longer its awaiter
