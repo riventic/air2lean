@@ -110,6 +110,22 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
 Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
+### Lists in documents
+
+A document that says what one theorem rests on puts each table between marker comments, and
+`premises.py check` compares it with the source, so the text cannot outlive the proof
+([rwlock-contracts.md](rwlock-contracts.md#what-the-snapshot-clients-proof-rests-on) is the first
+user). Each marker is on a line of its own; the names are full names.
+
+| Opening marker (the closing one is `<!-- /premises -->`, …) | The rows' first cells | The rows' last cells |
+|---|---|---|
+| `<!-- premises: T … -->` | together, exactly the premise IDs of each theorem `T` | free text |
+| `<!-- hypotheses: D … -->` | in code spans, together exactly what the declarations `D` ask for: each binder group and premise of a theorem or of a structure's rule (`S.field`), as the source writes it, or the field names of a structure | code spans, each a declaration, a structure field or a file of the tree |
+| `<!-- places -->` | free text | as for `hypotheses` |
+
+The check reads the source text. A field name does not show that the field's type changed, and a
+declaration that takes hypotheses from section variables is refused.
+
 ## Index
 
 | Category | IDs |

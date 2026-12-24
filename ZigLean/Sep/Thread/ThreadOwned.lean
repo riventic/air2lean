@@ -257,6 +257,22 @@ theorem _root_.Zig.FStepIn.cells {r : Res} {hO : Heap} {m m' : Mem}
     rw [if_pos (Res.excl_shared_disj (Res.excl_of_heap hh))]
     exact Res.owned_of_heap hh
 
+/-- `FStepIn.unread` of a step in a resource's bytes names some of its cells (`hC`), which are no
+share. -/
+theorem _root_.Zig.FStepIn.unreadCells {r : Res} {hC hO : Heap} {m m' : Mem}
+    (hs : FStepIn r.owned m m' (r.shared.inter hO)) (hC' : ∀ l, hC l ≠ none → r.heap l ≠ none) :
+    FStepIn (hC ∪ r.owned.diff (r.shared.inter hO)) m m' :=
+  hs.unread.weaken fun l hl => by
+    by_cases hc : hC l = none
+    · simpa [hc] using hl
+    · have hh := hC' l hc
+      have hsh : r.shared l = none := Res.excl_shared_disj (Res.excl_of_heap hh)
+      have hi : (r.shared.inter hO) l = none :=
+        Classical.byContradiction fun h => (Heap.inter_ne.mp h).1 hsh
+      unfold Heap.diff
+      rw [if_pos hi]
+      exact Res.owned_of_heap hh
+
 /-- **A step in a frame `a ⋆ b ⋆ c` is a step in `a ⋆ c`**: a byte that the whole frame holds as a
 partial share, and `a ⋆ c` holds, is a partial share of `a ⋆ c` (a whole share of `a ⋆ c` would
 be whole in the frame). The frame reads stay among the shares `hO` has. -/
@@ -917,14 +933,15 @@ variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId �
 
 /-- **A `MemM` step of thread `t`** with a thread triple on its part `own t`: after it, `t`'s part
 is the triple's post, the other parts and `rO` are unchanged, and the step is one of `t`'s
-(`FStepIn`: the threads, the groups, the futex queue, … stay). A protocol that counts turns in
+(`FStepIn`: the threads, the groups, the futex queue, … stay) that touches neither a cell of the
+protocol's rest `rO` nor what the other threads own (`hF`). A protocol that counts turns in
 strict mode (`Proto.Partial` fails) needs the step to return (`FTTReturns`: the second half of an
 `FTTotalTriple`). -/
 theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
     (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
-      Qa a r' → FStepIn hF m m' → Q a G m' n)
+      Qa a r' → FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
         | exact .inl (.inl rfl)
@@ -945,7 +962,9 @@ theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     obtain ⟨hnc, hh'⟩ := hh'.dropCurF
     rw [Res.owned_addGh, Res.shared_addGh] at hs
     exact ⟨by rw [hs.threads], h a m' r' _ hr (ho.step hc htl hR hRO hh' hc' ho' hs.interL hnc) hq
-      hs.unread⟩
+      (hs.unreadCells fun l hl => by
+        simp only [FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+        exact fun _ e => hl (by simp [FHeap.erase, e]))⟩
   · obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 
@@ -1001,13 +1020,13 @@ theorem WP.liftMem_fownedCurR {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
   · obtain ⟨v, m', e⟩ := hr m _ _ hh₁ hp₁ hcs (by rw [Mem.OwnsRes.addGh_iff, hc]; exact ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn
 
-/-- A local step that temporarily receives `cur t`, with an abstract protected footprint.
-The exact-rest form is `WP.liftMem_fownedCurR`; this interface needs only some footprint. -/
+/-- A local step that temporarily receives `cur t`. It touches no cell of the protocol's rest `rO`
+and nothing of the other parts (`hF`); `WP.liftMem_fownedCurR` names the whole frame. -/
 theorem WP.liftMem_fownedCurS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t))
     (ho : FOwned own rO m) (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
-      Qa a r' → FStepIn hF m m' → Q a G m' n)
+      Qa a r' → FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n)
     (hret : P.Partial ∨ FTTReturns (Pa ⋆ cur t) x := by
       first
         | exact .inl (.inl rfl)
@@ -1018,7 +1037,10 @@ theorem WP.liftMem_fownedCurS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
         | exact .inl (.inl (by assumption))) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fownedCurR ht ho hc htl hp
-    (fun a m' r' hr ho' hq ⟨_, _, hs⟩ => h a m' r' _ hr ho' hq hs.unread) hret
+    (fun a m' r' hr ho' hq ⟨_, _, hs⟩ => h a m' r' _ hr ho' hq
+      (hs.unreadCells fun l hl => by
+        simp only [rsum, FHeap.union_apply, ne_eq, Option.or_eq_none_iff, not_and]
+        exact fun _ e => hl (by simp [FHeap.erase, e]))) hret
 
 /-- `WP.liftMem_fownedS` with the step's protocol-field equalities and its actual frame relation.
 The atomic relation is `FStepIn.atomics` (`AMap`), not equality of the atomic arrays. -/
@@ -1028,7 +1050,7 @@ theorem WP.liftMem_fowned {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' → Qa a r' →
       m'.current = t → m'.threads = m.threads → m'.waiters = m.waiters →
       m'.woken = m.woken → m'.groups = m.groups → m'.clocks.size = m.clocks.size →
-      FStepIn hF m m' → Q a G m' n)
+      FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
         | exact .inl (.inl rfl)
@@ -1047,7 +1069,7 @@ theorem WP.callMC_fownedS {x : MemM α} {s : σ} {Pa : FAssn} {Qa : α → FAssn
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
     (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
     (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
-      Qa a r' → FStepIn hF m m' → Q (a, s) G m' n)
+      Qa a r' → FStepIn (rO.heap.erase ∪ hF) m m' → Q (a, s) G m' n)
     (hret : P.Partial ∨ FTTReturns Pa x := by
       first
         | exact .inl (.inl rfl)

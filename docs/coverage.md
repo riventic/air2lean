@@ -350,6 +350,9 @@ expansion or model change has no review evidence, a run log is missing or edited
 obligation list was edited after `plan` (digest), or, with `--before/--after`, the plan is
 stale for those inventories. Comparing each new dependency audit with the previous release's
 audit is part of the `proofs:` obligation; the driver records the audit, it does not diff it.
+A record is evidence for the revisions in its results' `git_head`, not for the present tree. A proof
+module that a record names can be deleted later. `check` then still passes, and notes the modules
+that this tree does not have.
 `tests/roadmap/upgrade-qualification/` covers the driver on synthetic inventories with stub
 runners; a real `run` builds Zig probes, translations, differential tests and proofs.
 

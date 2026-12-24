@@ -20,8 +20,10 @@ hypothesis beside `LibmMeets`.
 * `LibmOp.Near.error`: the bound as a distance between rational numbers, for a client's error analysis.
 * `LibmBound.sin_range`, `LibmBound.cos_range`: a faithful sine or cosine is in `[-1, 1]`, at every
   finite operand.
-* `LibmBound.exists`: some routine has `LibmContract` and `LibmBound 0` together, so the hypotheses are
-  satisfiable, for every operation and format.
+
+Some routine has `LibmContract` and `LibmBound 0` together, for every operation and format
+(`LibmBound.exists` in `ZigLean/Float/LibmMono.lean`, from a routine that is monotone too), so the
+hypotheses are satisfiable.
 -/
 
 namespace Zig
@@ -124,15 +126,23 @@ theorem LibmBound.mono {k k' : Nat} {op : LibmOp} {f : Float fmt → Float fmt}
   exact fun x => ⟨fun q b c d hq hb hc hd => (h x).ge q b c d hq hb hc (by have := hs c; grind),
     fun q b c d hq hb hc hd => (h x).le q b c d hq hb hc (by have := hs c; grind)⟩
 
+/-- The bound `0`: `r` lies between the floats that are certified on one side of the exact value. -/
+theorem LibmOp.Near.zero_iff {op : LibmOp} {x r : Float fmt} : op.Near 0 x r ↔
+    ∀ q (b : Float fmt) c, x.toRat? = some q → b.toRat? = some c →
+      (op.Below q c → Float.le b r = true) ∧ (op.Above q c → Float.le r b = true) := by
+  constructor
+  · exact fun h q b c hq hb => ⟨fun hc => h.ge q b c c hq hb hc (by rw [FloatFmt.slack_zero]; grind),
+      fun hc => h.le q b c c hq hb hc (by rw [FloatFmt.slack_zero]; grind)⟩
+  · refine fun h => ⟨fun q b c d hq hb hc hd => ?_, fun q b c d hq hb hc hd => ?_⟩
+    · exact (h q b d hq hb).1 (hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
+    · exact (h q b d hq hb).2 (hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
+
 /-- The contract of an exponential or a logarithm has the bound `0`. -/
 theorem LibmOp.Accepts.near {op : LibmOp} (hop : op.isTrig = false) {x r : Float fmt}
     (h : op.Accepts x r) : op.Near 0 x r := by
   obtain ⟨hge, hle⟩ := op.below_above_eq hop
-  constructor
-  · intro q b c d hq hb hc hd
-    exact h.ge q b d hq hb (hge ▸ hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
-  · intro q b c d hq hb hc hd
-    exact h.le q b d hq hb (hle ▸ hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
+  exact Near.zero_iff.mpr fun q b c hq hb => ⟨fun hc => h.ge q b c hq hb (hge ▸ hc),
+    fun hc => h.le q b c hq hb (hle ▸ hc)⟩
 
 theorem LibmContract.bound {op : LibmOp} (hop : op.isTrig = false) {f : Float fmt → Float fmt}
     (C : LibmContract op fmt f) : LibmBound 0 op fmt f := fun x => (C x).near hop
@@ -200,8 +210,8 @@ private theorem range_of_near {op : LibmOp} {x r : Float fmt} {q : Rat} (h : op.
     ∃ v, r.toRat? = some v ∧ -1 ≤ v ∧ v ≤ 1 := by
   have r1 := representable_intCast (fmt := fmt) (-1) (by decide)
   have r2 := representable_intCast (fmt := fmt) 1 (by decide)
-  exact Float.toRat?_of_le_le r1 r2 (h.ge q _ _ _ hx r1 h1 (by rw [FloatFmt.slack_zero]; decide +kernel))
-    (h.le q _ _ _ hx r2 h2 (by rw [FloatFmt.slack_zero]; decide +kernel))
+  exact Float.toRat?_of_le_le r1 r2 ((LibmOp.Near.zero_iff.mp h q _ _ hx r1).1 h1)
+    ((LibmOp.Near.zero_iff.mp h q _ _ hx r2).2 h2)
 
 /-- A faithful sine is in `[-1, 1]`, at every finite operand. -/
 theorem LibmBound.sin_range {f : Float fmt → Float fmt} (B : LibmBound 0 .sin fmt f) {x : Float fmt}
@@ -212,87 +222,5 @@ theorem LibmBound.sin_range {f : Float fmt → Float fmt} (B : LibmBound 0 .sin 
 theorem LibmBound.cos_range {f : Float fmt → Float fmt} (B : LibmBound 0 .cos fmt f) {x : Float fmt}
     {q : Rat} (hx : x.toRat? = some q) : ∃ v, (f x).toRat? = some v ∧ -1 ≤ v ∧ v ≤ 1 :=
   range_of_near (B x) hx (CosGe.neg_one q) (CosLe.one q)
-
-/-! ## The bound and the contract have a common implementation -/
-
-/-- At zero the certificates of `sin`, `cos` and `tan` meet their exact values. -/
-private theorem trig_zero {q s c : Rat} {P : Rat → Rat → Prop} (hq : q = 0) (h : TrigCert q P)
-    (hs : s = 0) (hc : c = 1) : P s c := by
-  subst hq hs hc
-  obtain ⟨m, hm, h⟩ := h
-  have term : ∀ k, expTerm 0 (k + 1) = 0 := fun k => by simp [expTerm, Rat.div_def]
-  have sums : ∀ n, sinSum 0 n = 0 ∧ cosSum 0 (n + 1) = 1 := by
-    intro n
-    induction n with
-    | zero => exact ⟨rfl, by decide +kernel⟩
-    | succ n ih =>
-      refine ⟨?_, ?_⟩
-      · rw [sinSum, ih.1, term, term]; decide +kernel
-      · rw [cosSum, ih.2, show 4 * (n + 1) = 4 * n + 3 + 1 from rfl, term, term]; decide +kernel
-  refine h 0 1 ⟨⟨0, by decide, by decide, by rw [(sums m).1, term]; decide +kernel⟩, ?_,
-    by decide, by decide⟩
-  cases m with
-  | zero => exact ⟨1, by decide, by decide, by decide +kernel⟩
-  | succ m => exact ⟨0, by decide, by decide, by rw [(sums m).2]; grind⟩
-
-/-- Every operand has a result that is acceptable and within the bound `0`. -/
-theorem LibmOp.exists_near (op : LibmOp) (x : Float fmt) : ∃ r, op.Accepts x r ∧ op.Near 0 x r := by
-  cases hop : op.isTrig with
-  | false =>
-    obtain ⟨r, hr⟩ := op.exists_accepts x
-    exact ⟨r, hr, hr.near hop⟩
-  | true =>
-  cases hq : x.toRat? with
-  | none =>
-    obtain ⟨r, hr⟩ := op.exists_accepts x
-    exact ⟨r, hr, by constructor <;> simp [hq]⟩
-  | some q =>
-    -- a float with the value at zero, between the certificates
-    obtain ⟨r, v, hr, hz, hge, hle⟩ : ∃ (r : Float fmt) (v : Rat), r.toRat? = some v ∧
-        (q = 0 → op.AtZero x r) ∧
-        (∀ (b : Float fmt) c, b.toRat? = some c → op.Below q c → Float.le b r = true) ∧
-        (∀ (b : Float fmt) c, b.toRat? = some c → op.Above q c → Float.le r b = true) := by
-      by_cases h0 : q = 0
-      · have h1 := representable_intCast (fmt := fmt) 1 (by decide)
-        have cert {P : Rat → Rat → Prop} (h : TrigCert q P) : P q 1 := trig_zero h0 h h0 rfl
-        cases op with
-        | sin =>
-          exact ⟨x, q, hq, fun _ => rfl,
-            fun b c hb hc => by rw [le_of_toRat hb hq]; exact decide_eq_true (cert hc),
-            fun b c hb hc => by rw [le_of_toRat hq hb]; exact decide_eq_true (cert hc)⟩
-        | cos =>
-          exact ⟨_, _, h1, fun _ => h1,
-            fun b c hb hc => by rw [le_of_toRat hb h1]; exact decide_eq_true (cert hc),
-            fun b c hb hc => by rw [le_of_toRat h1 hb]; exact decide_eq_true (cert hc)⟩
-        | tan =>
-          exact ⟨x, q, hq, fun _ => rfl,
-            fun b c hb hc => by
-              rw [le_of_toRat hb hq]; exact decide_eq_true (by have := cert hc; grind),
-            fun b c hb hc => by
-              rw [le_of_toRat hq hb]; exact decide_eq_true (by have := cert hc; grind)⟩
-        | exp | exp2 | log | log2 | log10 => exact absurd hop (by decide)
-      · obtain ⟨r, v, hr, hge, hle⟩ := Float.exists_between (fmt := fmt) (L := op.Below q)
-          (U := op.Above q) fun _ _ => LibmOp.Below.consistent
-        exact ⟨r, v, hr, fun h => absurd h h0, hge, hle⟩
-    have hn := Float.isNaN_false_of_toRat? hq
-    refine ⟨r, ⟨by simp [hn], fun neg h => by simp [Float.toRat?, h] at hq,
-      fun h => hz (Option.some.inj (hq.symm.trans h)), ?_, fun _ _ _ => Float.isNaN_false_of_toRat? hr,
-      fun _ _ _ _ _ => LibmOp.not_overflow_of_toRat? hr, ?_, ?_⟩, ?_, ?_⟩
-    · intro _ _ hd; cases op <;> first | exact hd.elim | exact absurd hop (by decide)
-    · intro _ _ _ _ _ hc; cases op <;> first | exact hc.elim | exact absurd hop (by decide)
-    · intro _ _ _ _ _ hc; cases op <;> first | exact hc.elim | exact absurd hop (by decide)
-    · intro q' b c d h hb hc hd
-      rw [hq] at h; cases h
-      exact hge b d hb (hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
-    · intro q' b c d h hb hc hd
-      rw [hq] at h; cases h
-      exact hle b d hb (hc.mono (by rw [FloatFmt.slack_zero] at hd; grind))
-
-/-- **Non-vacuity**: for every operation and format some routine has the contract and the least
-bound. -/
-theorem LibmBound.exists (op : LibmOp) (fmt : FloatFmt) :
-    ∃ f, LibmContract op fmt f ∧ LibmBound 0 op fmt f :=
-  ⟨fun x => (op.exists_near x).choose, fun x => (op.exists_near x).choose_spec.1,
-    fun x => (op.exists_near x).choose_spec.2⟩
 
 end Zig
