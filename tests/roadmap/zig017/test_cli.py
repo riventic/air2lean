@@ -303,7 +303,7 @@ def without_let(text, pattern):
 
 # The key of the profile's transcendental functions starts with the profile's version
 # (`BuildProfile.libmKey`, premise MTH-02: the version's compiler_rt routine).
-OLD_LIBM, NEW_LIBM = (r'def libmImpl : Zig.LibmImpl := ⟨"[\"' + v + r'\",' for v in ("0.16.0", "0.17.1"))
+OLD_LIBM, NEW_LIBM = (r'def libmImpl : Zig.LibmImpl := { key := "[\"' + v + r'\",' for v in ("0.16.0", "0.17.1"))
 F16_FMA_VIA_F64 = re.compile(r"Zig\.Float\.conv \.f16 <\$> Zig\.Float\.(fma(?:Rt017)?Chk) ")
 
 

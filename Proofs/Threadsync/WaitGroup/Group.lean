@@ -41,7 +41,7 @@ theorem ginv (G : ThreadId → Gh) (rX : Res) (m : Mem) (hu : U Lo G rX m) :
   have h1 := fdn_le (G 1).2
   have h2 := fdn_le (G 2).2
   have hpn : Gp.pn G = if (G 0).2.ph = .pre then 0 else 2 - ((G 1).2.fdn + (G 2).2.fdn) := rfl
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hu.one, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, fun i hi j hj _ _ => hu.one i hi j hj, ?_⟩
   · have hv : wgv (G 0).2 (G 1).2 (G 2).2 = 2 * Gp.pn G + (Gp.wa G).toNat := by
       show _ = 2 * _ + ((G 0).2.ph.wa).toNat
       rw [hpn]; unfold wgv
@@ -50,15 +50,15 @@ theorem ginv (G : ThreadId → Gh) (rX : Res) (m : Mem) (hu : U Lo G rX m) :
       · simp only [h, ↓reduceIte]; cases (G 0).2.ph.wa <;> simp <;> omega
     rw [← hv]; exact hu.gv
   · rw [hpn]; split <;> omega
-  · rintro u c ⟨hf, rfl⟩; exact hu.gw u hf
+  · rintro u c ⟨hf, rfl⟩; exact .inl (hu.gw u hf)
   · intro u h
     obtain ⟨rfl, h'⟩ := hu.wk0 u h
-    exact h'
+    exact .inl h'
   · intro u v h h'; rw [(hu.wk0 u h).1, (hu.wk0 v h').1]
-  · intro j hj hs
+  · intro j hj _ hs
     obtain ⟨⟨u, hx, -⟩, hc1, hc2⟩ := hu.isw j hj hs
     obtain ⟨-, hwa, hf1, hf2, -⟩ := hu.sto u hx
-    refine ⟨?_, hwa, ?_⟩
+    refine ⟨?_, .inl hwa, ?_⟩
     · rw [hpn]; unfold X.fdn; rw [hf1, hf2]; split <;> rfl
     · rintro v c ⟨hf, rfl⟩
       rcases Nat.lt_or_ge v 3 with h3 | h3
@@ -68,7 +68,7 @@ theorem ginv (G : ThreadId → Gh) (rX : Res) (m : Mem) (hu : U Lo G rX m) :
         · exact hc2
       · have : (G v).2 = {} := hu.shape.2.2.1 v h3
         rw [this] at hf; cases hf
-  · intro u h h0
+  · intro u h _ h0
     obtain ⟨rfl, hwa⟩ := hu.wk0 u h
     have hnp : (G 0).2.ph ≠ .pre := fun e => by rw [e] at hwa; cases hwa
     rw [hpn, ite_eq_right hnp] at h0
@@ -123,7 +123,7 @@ theorem wp_finish {t : ThreadId} {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp :
     hgv G m d hpP.unmetered hi)
   · rintro _ G' m' d' ⟨hd, hc, c, h | ⟨hs, h⟩⟩
     · exact ⟨hd, hc, c, false, h⟩
-    · exact ⟨hd, hc, c, true, inv_end h hs⟩
+    · exact ⟨hd, hc, c, true, inv_end h (hs fun _ h => h)⟩
   · -- `t` is a task that did not finish, so `main` is past `pre` and a finish is pending
     have hgt : (upd G t (gO rp { ph := .un }) t).2.ph = .un := by rw [upd_self]; rfl
     revert hu; generalize upd G t (gO rp { ph := .un }) = G at hgt ⊢; intro hu
@@ -167,12 +167,14 @@ theorem wp_wait {G : ThreadId → Gh} {m : Mem} {d : Nat} {rM : Res} (hpl : rM.P
     (by rintro (_ | _) <;> rfl) rfl rfl rfl
     (fun h => by cases h) (fun _ h => by cases h.1) (fun _ _ _ => by simp only [Gp, upd_self]; rfl)
     (fun _ _ _ _ _ _ hg hU hr hb => inv_wa hg hU hr hb)
-    (fun G₁ m₁ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
+    (fun G₁ m₁ _ h1 h2 h3 h4 _ => ewait_live G₁ m₁ h1 h2 h3 h4)
     hgv G m d hpl hi)
   rintro _ G' m' d' ⟨hd, hc, b, hdn, h⟩
   cases b
   · exact ⟨hd, hc, false, h⟩
-  · exact ⟨hd, hc, true, inv_rd h (hdn.2.2.2 (by rw [upd_self]; rfl)) hdn.2.2.1⟩
+  · have hcur := let ⟨_, _, hu⟩ := h; hu.einv.round fun _ h => h
+    exact ⟨hd, hc, true, inv_rd h (hdn.2.2.2 (by rw [upd_self]; rfl)) fun j hj =>
+      hdn.2.2.1 j hj (hcur.mono (Nat.zero_le _))⟩
 
 end Group
 

@@ -13,7 +13,7 @@ const std = @import("std");
 
 var seed: u32 = 0x3e2ecae1;
 
-/// The model of both calls is `Zig.Float.libm .log` of the same value.
+/// Each call is one `Zig.Float.libmCall .log`; the model once made both one function of the value.
 pub export fn same(x: f32) bool {
     var v: f32 = @bitCast(@as(u32, 0x3e2ecae1));
     _ = &v;

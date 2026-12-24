@@ -1,6 +1,7 @@
 import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Core.Const
 import ZigLean.Bit
+import ZigLean.Float.LibmCall
 
 /-!
 # The `std.mem.Allocator` wrappers over `FAllocSpec` (library `Alloc/Wrappers`)
@@ -17,7 +18,8 @@ This module is what such a proof needs beyond the step rules of `AutoRules`:
 * the postconditions of the contracts, over an `FAllocInv` (`owned`, `allocResult`,
   `sliceResult`, `bytesResult`, `reallocResult`);
 * the arithmetic facts of `realloc` (`@min` of words, `keepsPrefix` of the copied prefix);
-* the step rule (`@[fsym]`) of `@returnAddress()` (`returnAddress`); the byte operations on
+* the step rules (`@[fsym]`) of the oracle reads: `@returnAddress()` (`returnAddress`) and a
+  transcendental call (`libmCall`); the byte operations on
   regions (`@memset`, item loads and stores, `@memcpy`, the pointer order of its aliasing check)
   are the region library's (`Alloc/Region`).
 -/
@@ -165,6 +167,14 @@ variable {P : FAssn}
     ⟨_, { m with arbitraryNext := m.arbitraryNext + 1 }, r, rfl,
       Holds.congrMem (m := m) (m' := { m with arbitraryNext := m.arbitraryNext + 1 }) rfl rfl hh, hp,
       ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩⟩
+
+/-- **A transcendental call** gives the result of some implementation that the profile uses, and
+every assertion stays. Two calls are not known to use the same one. -/
+@[fsym] theorem libmCall {impl : LibmImpl} {op : LibmOp} {fmt : FloatFmt} {x : Float fmt} :
+    FTotalTriple P (Float.libmCall impl op x)
+      (fun r => ⟪∃ s, impl.Uses s ∧ r = Float.libm impl op s x⟫ ⋆ P) :=
+  (returnAddress (P := P)).bind fun w =>
+    (FTotalTriple.ret _).pre fun _ h => sep_lift.mpr ⟨⟨_, impl.uses_pick w, rfl⟩, h⟩
 
 end FTotalTriple
 

@@ -745,18 +745,24 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 ### MTH-02 — Opaque libm transcendentals
 
 - Kind: trusted.
-- Statement: `Zig.Float.libm impl` is one opaque function per model key. The translator
-  derives `impl` from the Zig version, target triple, ABI, CPU, features, build mode,
-  backend, libc linkage and link mode (`BuildProfile.libmKey`). Distinct keys have
+- Statement: `Zig.Float.libm impl op s` is one opaque function per model key, operation and
+  implementation `s`. A dynamic call returns the result of the implementation that the next word of
+  the explicit oracle `Mem.arbitrary` picks (`Zig.Float.libmCall`), so no two calls are known to
+  agree. Every native result of a call is the result of some implementation that the profile uses
+  (`LibmImpl.Uses`): a linked routine, or a value that the compiler computed (folded, or rewritten to
+  another call). Only a Debug build with LLVM and Zig's own x86_64 and wasm backends exclude the
+  second kind (`Dialect.libmFolds`). One dynamic call has one value at all its uses.
+  The translator derives `impl.key` from the Zig version, target triple, ABI, CPU, features, build
+  mode, backend, libc linkage and link mode (`BuildProfile.libmKey`). Distinct keys have
   unrelated functions. Transcendentals require a verified target profile and both
   linkage fields. Dynamic linkage is rejected because the profile cannot identify
   the loaded library. A static object can subsequently be linked to a dynamic library,
   for example libSystem on macOS. The model key gives no evidence about the final
-  binding and no correspondence across installations. Any use of the model for native
-  execution requires that each call, including folded calls, agrees with the function
-  for that key. No accuracy theorem exists. The differential test's compiler_rt archive
-  supplies executable behavior only. See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md).
-- Derived from: `ZigLean.Float.Libm`; tokens `libm`.
+  binding and no correspondence across installations. No accuracy theorem exists. The
+  differential test's compiler_rt archive supplies executable behavior only, for every
+  implementation. See the [libm audit](architecture-audit/2026-12-17-libm-one-function-all-targets.md)
+  and the [folding audit](architecture-audit/2026-12-08-libm-fold.md).
+- Derived from: `ZigLean.Float.Libm`, `ZigLean.Float.LibmCall`; tokens `libm`.
 - Sources: [floats.md](floats.md#transcendental-functions), [assumptions-audit.md](assumptions-audit.md), `assurance/policy.json`.
 
 <a id="mth-03"></a>
@@ -808,16 +814,20 @@ Roadmap clients outside `Proofs/` have only the source derivation. Committed `Pr
 - Kind: environment.
 - Statement: The program is an executable that its Zig version links with libc, so its `f32` and
   `f64` transcendental calls run the platform's libm (`platform_libm` in the header: `libsystem`,
-  or the `musl` that Zig bundles), and those routines have the contract `Zig.LibmContract` for
-  all eight operations: special values, domain, classification and, for the exponentials and
+  or the `musl` that Zig bundles). Every routine that such a call can run
+  (`Zig.Float.libm impl op (.linked k)`, for every `k`) has the contract `Zig.LibmContract` for
+  all eight operations. That includes the joined routine that LLVM calls for a `@sin` beside a `@cos`
+  on aarch64, also in Debug (`__sincosf_stret` on macOS, whose results differ from `sinf`'s); it has
+  no native rows yet. The contract states special values, domain, classification and, for the exponentials and
   logarithms, faithful rounding (error below one unit in the last place). Vendor behaviour,
   version unpinned. The premise covers no other format, no error of `@sin`, `@cos` and `@tan`, no
   monotonicity and no equality between two calls. The translator admits it only where Zig is
   recorded to link the platform's routines: aarch64-macos at 0.14.1 and 0.15.2, and
   aarch64-linux and x86_64-linux with musl at 0.14.1. Everywhere else compiler_rt's routines win
-  or no native row covers the target, and the flag is rejected. LLVM's constant folding
-  uses the compiler host's libm, which the premise does not cover, so only a Debug build or a
-  backend other than LLVM is admitted. Without `--assume-platform-libm` nothing states a
+  or no native row covers the target, and the flag is rejected. The premise does not cover what the
+  compiler computes itself (`.compiler k`: constant folding uses the compiler host's libm), so only a
+  build without such calls is admitted (`Dialect.libmFolds`: a Debug build with LLVM, or Zig's own
+  backends). Without `--assume-platform-libm` nothing states a
   property of these routines (MTH-02).
 - Derived from: a reached generated module whose header records the admission `platform-libm`;
   `ZigLean.Float.PlatformLibm`; tokens `PlatformLibm`. A theorem that assumes it over another
