@@ -34,24 +34,24 @@ theorem constAgg_clear (a : InstId) (f : Func) :
     ∀ v : Val, OkR (fun _ => clearOf a v = true) (constAgg f v)
   | .int .. | .float .. | .bool _ | .void | .optNull _ | .err .. | .errUnionErr .. | .enumTag ..
   | .undef _ | .func .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt .. => fun _ _ => rfl
-  | .inst _ | .sliceConst .. => rok_stuck
+  | .inst _ | .sliceConst .. => Renumber.rok_stuck
   | .optSome _ v | .errUnionOk _ v => by
     simp only [constAgg]
     split
-    · exact rok_bind fun w hw => rok_pure (constAgg_clear a f v w hw)
-    · exact rok_stuck
+    · exact Renumber.rok_bind fun w hw => Renumber.rok_pure (constAgg_clear a f v w hw)
+    · exact Renumber.rok_stuck
   | .unionVal _ _ v => by
     simp only [constAgg]
     split
     · split
-      · exact rok_bind fun w hw => rok_pure (constAgg_clear a f v w hw)
-      · exact rok_stuck
-    · exact rok_bind fun w hw _ _ => constAgg_clear a f v w hw
+      · exact Renumber.rok_bind fun w hw => Renumber.rok_pure (constAgg_clear a f v w hw)
+      · exact Renumber.rok_stuck
+    · exact Renumber.rok_bind fun w hw _ _ => constAgg_clear a f v w hw
   | .agg _ ⟨elems⟩ => by
     simp only [constAgg]
     split
-    · exact rok_bind fun ws hws => rok_pure (constAggs_clear a f elems ws hws)
-    · exact rok_stuck
+    · exact Renumber.rok_bind fun ws hws => Renumber.rok_pure (constAggs_clear a f elems ws hws)
+    · exact Renumber.rok_stuck
 termination_by structural v => v
 
 theorem constAggs_clear (a : InstId) (f : Func) :
@@ -59,7 +59,7 @@ theorem constAggs_clear (a : InstId) (f : Func) :
   | [] => fun _ _ => rfl
   | v :: vs => by
     simp only [constAggs]
-    refine rok_bind fun w hw => rok_bind fun ws hws => rok_pure ?_
+    refine Renumber.rok_bind fun w hw => Renumber.rok_bind fun ws hws => Renumber.rok_pure ?_
     simp only [clearOfs, constAgg_clear a f v w hw, constAggs_clear a f vs ws hws, Bool.and_self]
 termination_by structural l => l
 
@@ -70,7 +70,7 @@ end
 theorem clearOf_of_value {a : InstId} {f : Func} {env : Env} {v : Val} {w : Value}
     (hv : freeVal a v = true) (hw : (operand f env v).run = some (.ok w)) : clearOf a v = true := by
   have hc : ∀ u : Val, OkR (fun _ => clearOf a u = true) (constVal f u) := fun u => by
-    cases u <;> first | exact fun _ _ => rfl | exact rok_stuck
+    cases u <;> first | exact fun _ _ => rfl | exact Renumber.rok_stuck
   cases v
   case inst b => exact hv
   case optSome t u | errUnionOk t u =>

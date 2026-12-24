@@ -590,7 +590,7 @@ theorem readUse_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : In
       simp [clearOf_ren hρ, Array.all_toList]
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [renInst, renFlat] at hr ⊢ <;>
-    first | exact hr | simp [readUse, clearOf_ren hρ, List.all_map, Function.comp_def]
+    first | exact hr | simp [readUse, clearOf_ren hρ, renAsm, List.all_map, Option.all_map, Function.comp_def]
 
 theorem copyStore_ren {ρ : InstId → InstId} (hρ : Inj ρ) (a : InstId) (i : Inst) :
     copyStore (ρ a) (renInst ρ i).op = copyStore a i.op := by
@@ -644,7 +644,8 @@ theorem constAgg_ren (ρ : InstId → InstId) (f : Func) :
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => by
     simp only [renVal, constAgg, constAgg_ren ρ f v]
   | .agg _ ⟨elems⟩ => by
-    simp only [renVal, constAgg, constAggs_ren ρ f elems, renParts_eq, List.length_map]
+    simp only [renVal, constAgg, constAggs_ren ρ f elems]
+    rw [renParts_eq, List.length_map]
   | .inst _ | .int .. | .float .. | .bool _ | .void | .undef _ | .func .. | .optNull _ | .err ..
   | .errUnionErr .. | .enumTag .. | .ptrConst .. | .ptrNull _ | .ptrOther .. | .ptrInt ..
   | .sliceConst .. => rfl
@@ -662,7 +663,7 @@ theorem operand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : En
     operand f (renEnv ρ env) (renVal ρ v) = operand f (renVals ρ env) v := by
   cases v
   case agg t elems =>
-    simpa only [operand] using constAgg_ren ρ f.noBody (.agg t elems)
+    simpa only [operand, renVal_agg] using constAgg_ren ρ f.noBody (.agg t elems)
   all_goals simp only [renVal, operand, renEnv_apply hρ, renVals, constVal_ren, constAgg, constAgg_ren]
 
 theorem operandTy_ren {ρ : InstId → InstId} (hρ : Inj ρ) (env : Env) (v : Val) :
