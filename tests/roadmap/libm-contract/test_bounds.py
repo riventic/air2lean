@@ -75,8 +75,9 @@ class Records(unittest.TestCase):
                                      dict.fromkeys(bounds.OPS, 0) | {'tan': 2 if system and name == 'f64' else 0})
 
     def test_only_the_long_double_of_musl_has_a_bound_past_f64(self):
-        """musl's `sinl` and `cosl` serve the `f80` of x86_64 and the `f128` of aarch64 at 0.14.1."""
-        musl = {('0.14.1', 'x86_64-linux', 'musl', 'f80'): 0, ('0.14.1', 'aarch64-linux', 'musl', 'f128'): 1}
+        """musl's `sinl` and `cosl` serve the `f80` of x86_64 and the `f128` of aarch64 before 0.16.0."""
+        musl = {(zig, target, 'musl', name): k for zig in ('0.14.1', '0.15.2')
+                for target, name, k in (('x86_64-linux', 'f80', 0), ('aarch64-linux', 'f128', 1))}
         for entry in self.RECORDS['builds']:
             for name in ('f80', 'f128'):
                 k = musl.get((entry['zig'], entry['target'], entry['libc'], name))

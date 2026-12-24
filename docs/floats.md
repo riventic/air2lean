@@ -380,7 +380,8 @@ MTH-08 states no error of these three functions.
 **What the native routines meet.** `bounds.py` runs `bounds.zig` and gives the least `k` that no row refutes
 (`bounds.json`). `f16` and `f32` are run at every operand. `f64`, `f80` and `f128` are run at a sample with the
 operands nearest to a multiple of `π/2` and huge ones, which can refute a bound and prove none. `–`
-means that no `k` up to 8 holds: do not assume a bound there.
+means that no `k` up to 8 holds: do not assume a bound there. A row holds for Debug and ReleaseSafe unless it
+names one.
 
 @@TABLE@@
 
@@ -392,7 +393,8 @@ means that no `k` up to 8 holds: do not assume a bound there.
 - **`f80` and `f128`.** 0.14.1 and 0.15.2 compute in `f64`: a NaN past its range, and inside it a result with 53
   correct bits (`LibmClient.sin_f128_via_f64`). 0.16.0 and 0.17.1 have code for the format, but reduce large operands in `f64`
   ([upstream draft](upstream/compiler-rt-extended-trig-reduction.md)). Only musl's `sinl` and
-  `cosl`, linked at 0.14.1, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of aarch64-linux.
+  `cosl`, linked at 0.14.1 and 0.15.2, meet a bound: 0 for the `f80` of x86_64-linux, 1 for the `f128` of
+  aarch64-linux.
 - **`f16` `@tan` breaks `LibmContract`**, not the bound: `tan(177.5)` is about -66350, past the greatest `f16`,
   and every version returns `-inf`, which `LibmContract.finite` excludes
   (`LibmClient.tan_f16_overflow`). No premise claims the contract for `f16`.

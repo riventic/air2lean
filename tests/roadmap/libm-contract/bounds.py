@@ -233,11 +233,13 @@ def table(records):
     out = ['| Bounds of `@sin` `@cos` `@tan` | ' + ' | '.join(f'`{name}`' for name in FORMATS) + ' |',
            '|---' * (len(FORMATS) + 1) + '|']
     for cell, builds in lines.items():
-        where = collections.defaultdict(list)
+        by_version, versions = collections.defaultdict(list), collections.defaultdict(list)
         for (target, zig), modes in builds.items():
-            only = '' if len(modes) == 2 or 'without' in target else f' ({modes[0]})'
-            where[zig + only].append(target)
-        out.append('| ' + '; '.join(f"{zig}: {', '.join(targets)}" for zig, targets in where.items()) + ' | '
+            only = '' if len(modes) == 2 else f' ({modes[0]})'
+            by_version[zig].append(target + only)
+        for zig, targets in by_version.items():
+            versions[', '.join(targets)].append(zig)
+        out.append('| ' + '; '.join(f"{', '.join(zigs)}: {targets}" for targets, zigs in versions.items()) + ' | '
                    + ' | '.join(cell) + ' |')
     return '\n'.join(out)
 
