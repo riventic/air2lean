@@ -11,7 +11,8 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     certificate is that of Zig 0.17.1) certify the expected functions, and the fresh certificate
     checks.
 (e) PlacementCounterexample.lean: an extra block changes a later allocation's address, so a
-    memory extension cannot relate a promoted local to a block.
+    memory extension cannot relate a promoted local to a block; and a local allocated at its AIR
+    `alloc` or at function entry gives different runs.
 (f) Fresh recursive certificates use the compiled clique's actual motive order; replacing it
     with rendered declaration order fails. A present modeled-panic handler can break executable
     recursion without changing the complete original program's recursive cost classification.
@@ -21,12 +22,13 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     certificate checks, and its mutants do not.
 (i) tests/roadmap/atomic-arms: the functions with one atomic op of each kind certify at every Zig
     version, and the fresh certificates at a little-endian and a big-endian target check.
-(j) tests/roadmap/spawn-arms: the functions that spawn threads (a worker that spawns itself, one with
-    several captured values, a detached thread) certify at every Zig version, and the fresh certificates
-    of both spawn policies check. `SPAWN_MUTANTS`: the certificate of `threads` does not check against
-    generated code that spawns another function, passes another argument or has another dispatcher, nor
-    does one whose targets never answer or are over the other policy. WholeProgram.lean: whole runs of
-    `threads.race`, children included, are those of the generated program.
+(j) tests/roadmap/spawn-arms: the functions that spawn threads (two workers at once, one that spawns
+    itself, one with several captured values, a detached thread) certify at every Zig version, and the
+    fresh certificates of both spawn policies check. `SPAWN_MUTANTS`: a certificate does not check
+    against generated code that spawns another function, passes another argument or has another
+    dispatcher, nor does one whose targets never answer or are over the other policy.
+    WholeProgram.lean: whole runs of `both` and `relay`, children included, are those of the generated
+    program.
 """
 import argparse
 import json

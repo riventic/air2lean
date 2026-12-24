@@ -450,6 +450,12 @@ theorem spawn_assoc {β γ : Type} (t : Tgt) (f : Except Zig.ErrName Zig.ThreadI
       @bind (Zig.ConcM Tgt) _ (Except Zig.ErrName Zig.ThreadId) _ (Zig.ConcM.sync (.spawn t)) fun a => f a >>= g :=
   bind_assoc _ _ _
 
+/-- `map_bind` at a spawn's stop. -/
+theorem spawn_map {β γ : Type} (t : Tgt) (f : Except Zig.ErrName Zig.ThreadId → Zig.ConcM Tgt β) (g : β → γ) :
+    g <$> (@bind (Zig.ConcM Tgt) _ (Except Zig.ErrName Zig.ThreadId) _ (Zig.ConcM.sync (.spawn t)) f) =
+      @bind (Zig.ConcM Tgt) _ (Except Zig.ErrName Zig.ThreadId) _ (Zig.ConcM.sync (.spawn t)) fun a => g <$> f a :=
+  map_bind _ _ _
+
 /-! ### Atomic ops on a `bool`
 
 The interpreter's op on the `Value`s of the dictionary `boolPacked` is the generated one on `Bool`. -/
@@ -541,7 +547,7 @@ end BoolAtomic
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
 
-attribute [air_sem] spawnWithPolicyC_available run_spawnC spawn_assoc Zig.joinC Zig.detachC
+attribute [air_sem] spawnWithPolicyC_available run_spawnC spawn_assoc spawn_map Zig.joinC Zig.detachC
 
 attribute [air_sem] freeC_nil freeC_cons liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure
