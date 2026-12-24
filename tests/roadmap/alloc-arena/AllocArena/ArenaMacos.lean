@@ -794,7 +794,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
         | .br16 => (do
           match ← ((do
             let i45 ← pure ((← get).local15)
-            let i46 ← Zig.callMC (Zig.Os.mmap Zig.Os.Target.macos i45 i13 (Zig.Packed.toBits (Zig.Packed.ofBits (3 : BitVec 32) : macho_vm_prot_t)) (Zig.Packed.toBits (Zig.Packed.ofBits (4098 : BitVec 32) : c_MAP__struct_1)) (-(1 : BitVec 32)) (0 : BitVec 64))
+            let i46 ← Zig.callSharedC (Zig.Os.mmap Zig.Os.Target.macos i45 i13 (Zig.Packed.toBits (Zig.Packed.ofBits (3 : BitVec 32) : macho_vm_prot_t)) (Zig.Packed.toBits (Zig.Packed.ofBits (4098 : BitVec 32) : c_MAP__struct_1)) (-(1 : BitVec 32)) (0 : BitVec 64))
             let i47 ← pure (Zig.isNonErr i46)
             if i47 then (do
               let i49 ← Zig.callRC (Zig.unwrapPayload i46)
@@ -837,7 +837,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                   | .br82 => (do
                     let i87 ← Zig.callMC (Zig.checkSliceEnd i76.len (0 : BitVec 64) i79 0 >>= fun _ => pure (⟨i78, i79⟩ : Zig.Slice))
                     let i88 ← pure (i87)
-                    let _i89 ← Zig.callMC (Zig.Os.munmap Zig.Os.Target.macos i88)
+                    let _i89 ← Zig.callSharedC (Zig.Os.munmap Zig.Os.Target.macos i88)
                     pure .br72)
                   | e => pure e)
                 else (do
@@ -873,7 +873,7 @@ def heap_PageAllocator_map (p0 : BitVec 64) (p1 : mem_Alignment) : Zig.ConcM Tgt
                           throw (.site heap_PageAllocator_mapLocals 117 .panic))) : Zig.CM Tgt heap_PageAllocator_mapLocals heap_PageAllocator_mapExit) with
                       | .br114 => (do
                         let i119 ← Zig.callMC (Zig.checkAlign 16384 i106.ptr >>= fun _ => pure i106)
-                        let _i120 ← Zig.callMC (Zig.Os.munmap Zig.Os.Target.macos i119)
+                        let _i120 ← Zig.callSharedC (Zig.Os.munmap Zig.Os.Target.macos i119)
                         pure .br93)
                       | e => pure e)
                     | e => pure e)

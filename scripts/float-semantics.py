@@ -60,6 +60,8 @@ RT_MODULE = 'ZigLean.Float.CompilerRt'
 ROUTES_MODULE = 'ZigLean.Float.Routes'
 CONTRACT_MODULE = 'ZigLean.Float.LibmContract'
 PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
+# The definitions of `Zig.LibmMono`, which name no declaration of the contract module.
+CONTRACT_DEFINITIONS = frozenset(('Zig.LibmMono', 'Zig.LibmOp.Rises', 'Zig.LibmOp.Falls'))
 # Module-family defaults (`module_defaults`) may only name modules under this root.
 DEFAULT_ROOT = 'Air2Lean.'
 # The generated AIR certificates (docs/air-semantics.md): `CERTIFICATE_DIALECT` is the dialect that
@@ -318,7 +320,8 @@ def closure_union(nodes, own, empty):
 
 
 def closure_flags(nodes):
-    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']), 0)
+    return closure_union(nodes, lambda name: own_flags(nodes[name]['module']) | (
+        LIBM if name in CONTRACT_DEFINITIONS else 0), 0)
 
 
 def dependency_flags(node, flags):

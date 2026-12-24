@@ -4316,7 +4316,7 @@ theorem digitOrZero_complete (p0 : BitVec 8) (m : Zig.Mem) :
     rw [runOn_of_lookup (by decide) lookup_digitOrZero]
     simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, Env.val, Frame.cell]
     all_goals repeat (first
-      | exact Lean.Order.PartialOrder.rel_refl
+      | with_reducible exact Lean.Order.PartialOrder.rel_refl
       | exact parseDigit_complete _ _
       | (refine Lean.Order.PartialOrder.rel_trans ?_ (Lean.Order.MonoBind.bind_mono_left (parseDigit_complete _ _))
          simp only [bind_map_left]
@@ -4324,12 +4324,14 @@ theorem digitOrZero_complete (p0 : BitVec 8) (m : Zig.Mem) :
          | refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_
          | (conv => lhs; rw [← bind_pure_comp]
             refine bind_le_ok _ (fun _ => True) (fun _ _ => True.intro) ?_)
-         intro r _
+         rintro r _
          cases r <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, Env.val, Frame.cell])
-      | (refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
+      | (with_reducible refine map_bind_le_ok _ _ Lean.Order.PartialOrder.rel_refl (fun _ => True) (fun _ _ => True.intro) ?_
          intro r _; simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, Env.val, Frame.cell])
       | (split <;> simp (config := { failIfUnchanged := false }) only [air_sem, id_map', air_digitOrZero, policy_digitOrZero, entry_digitOrZero, frame_digitOrZero, source_0, callee_0, bound_0, Env.val, Frame.cell, *])
-      | (simp only [map_bind]; apply Lean.Order.MonoBind.bind_mono_right; intro)
+      | (with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+      | (simp only [map_bind]; with_reducible apply Lean.Order.MonoBind.bind_mono_right; intro)
+      | exact Lean.Order.PartialOrder.rel_refl
       | (apply Lean.Order.MonoBind.bind_mono_right; intro))
   exact h_complete p0 m (by simp)
 
@@ -4411,6 +4413,7 @@ def viewTy_sumDigits : InstId → TyId :=
   fun k => if k = 0 then 10 else 0
 
 theorem air_sumDigits_name : air_sumDigits.name = "errors.sumDigits" := rfl
+theorem air_sumDigits_dialect : air_sumDigits.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_sumDigits_body : air_sumDigits.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨32, 2, (.line 2)⟩,
@@ -4490,13 +4493,14 @@ theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
     ⟨28, 7, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumDigits r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.total))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Errors.sumDigits.loop7 a0 x5).run s := by
   conv => rhs; rw [Errors.sumDigits.loop7]
-  simp only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))
+    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, h0, h5, h1, h3, Env.val, Frame.cell, Exit.again, exitOk])
+    | rfl)
 
 theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
@@ -4582,16 +4586,17 @@ theorem sumDigits_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (BitVec 8))
     (execFuncV program (viewGen m₀) (view_sumDigits a0) air_sumDigits [Value.slice p0]).run m =
       (fun v => ((Value.ofExcept (fun x => (Value.int false 32 x)) v), m)) <$> Errors.sumDigits a0 := by
   conv => rhs; rw [Errors.sumDigits]
-  simp only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
+  simp only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumDigits_loop7_exits m₀ a0 p0 hs0 r0 _ _ r hr) ?_
-       rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
-    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, Env.val, Frame.cell, Exit.again, exitOk]))
+    | (split <;> simp (config := { failIfUnchanged := false }) only [air_sumDigits_name, air_sumDigits_dialect, air_sumDigits_body, air_sumDigits_types, air_sumDigits_layouts, air_sumDigits_params, air_sumDigits_ioModel, air_sem, enc_sumDigits, policy_sumDigits, entry_sumDigits, frame_sumDigits, source_2, callee_0, bound_0, viewGen, typed_parseDigit_ok, execFuncV, view_sumDigits, len_of_size hs0, hs0, r0, sumDigits_loop7, Env.val, Frame.cell, Exit.again, exitOk])
+    | rfl)
 
 /-- `errors.sumDigits` at a caller: when its calls answer as `viewGen`, so does the function. -/
 theorem sumDigits_call (le : Bool) (call : Oracle)

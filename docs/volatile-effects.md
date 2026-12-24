@@ -133,7 +133,8 @@ Zig's/LLVM's rule (volatile operations keep their number and order relative to e
 optimizer may move ordinary accesses across them), and it is sound only because DEV-01 assumes
 that the device neither reads nor writes model memory (no DMA, no aliasing of model blocks).
 Interrupts, other bus masters, timing and multi-threaded device access are not modelled; the
-qualified claim is single-threaded. The compiled program is trusted to keep the AIR's volatile
+qualified claim is single-threaded. (A concurrent function has a stop before each event, so a run
+can order the events of two threads either way.) The compiled program is trusted to keep the AIR's volatile
 order (TRU-03).
 
 **Real-export evidence** (`tests/roadmap/volatile-effects`). `device_effects.zig` is a UART-style

@@ -8,17 +8,20 @@ The Canon rewrites in concurrent functions (V02): the boundaries of the theorems
 The theorems about the rewrites hold in every body monad (`Sem.LawfulBody`), so in `Zig.ConcM` as in
 `Zig.MemM`. `Raw.itemReads` has a third pattern besides the item pointers of `Air2Lean/SemItem.lean`:
 a `load` of a whole array directly before the `array_elem_val` that reads one item of it becomes a
-`ptr_elem_val` of that item. No theorem covers it, and none in `=`, `⊑` or `≼` can:
+`ptr_elem_val` of that item, only in a local that no other thread can reach (`Raw.localPlaces`,
+docs/architecture-audit/2026-12-24-narrowed-reads.md). At any other address the pair stays. The reason,
+with the pair of a parameter folded by hand (`wholeAfter`):
 
 * `whole_race`: another thread wrote item 1 without synchronisation. The function before the fold
   reads all four items, so it is a data race (`.illegal`); the function after it reads item 0 and
-  returns.
+  returns. (`CanonItemReads.lean` has the result, here is the race record too.)
 * `whole_not_ub`: with no race yet, both return, and the race record (`Zig.Mem.footprint`) differs:
   four bytes read against one. So the fold is not even `≼`: a later write of item 1 by another
   thread races with the function before the fold only (`later_race`). `whole_not_ubC` is the same in
   `Zig.ConcM`.
 
-The rewrite therefore stays on the `trusted-Canon` line where this pattern fires (`main`).
+The race record of a local differs in the same way, so no theorem in `=`, `⊑` or `≼` covers the pattern
+where it does fire, and the rewrite stays on the `trusted-Canon` line there (`main`).
 
 `sync_not_ub` is a boundary of `dropTrueChecks` that only a concurrent body has: a duplicate comparison
 of two pointers past an atomic op is in no relation, and the rewrite keeps it. `main` binds the
@@ -53,7 +56,7 @@ def wholeBefore : Func :=
   fn #[6, 4] 2 #[⟨0, 6, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨2, 5, .load (.inst 0)⟩,
     ⟨3, 2, .arrayElemVal (.inst 2) (.inst 1)⟩, ⟨4, 1, .ret (.inst 3)⟩]
 
-/-- `wholeBefore` after `Raw.itemReads` (`main` checks that it is). -/
+/-- `wholeBefore` with the pair folded, which `Raw.itemReads` does not do (`main`). -/
 def wholeAfter : Func :=
   fn #[6, 4] 2 #[⟨0, 6, .arg 0⟩, ⟨1, 4, .arg 1⟩, ⟨3, 2, .ptrElemVal (.inst 0) (.inst 1)⟩,
     ⟨4, 1, .ret (.inst 3)⟩]
@@ -278,6 +281,12 @@ def rawWhole : RawFunc :=
   rawFn #[6, 4] 2 #[arg 0 6, arg 1 4, inst 2 "load" 5 #[.inst 0],
     inst 3 "array_elem_val" 2 #[.inst 2, .inst 1], inst 4 "ret" 1 #[.inst 3]]
 
+/-- An atomic load, then `wholeBefore`'s pair on a local array. -/
+def rawLocal : RawFunc :=
+  rawFn #[5, 4, 3] 2 #[arg 0 5, arg 1 4, arg 2 3, inst 5 "alloc" 6, inst 6 "store" 0 #[.inst 5, .inst 0],
+    rawSync, inst 7 "load" 5 #[.inst 5], inst 8 "array_elem_val" 2 #[.inst 7, .inst 1],
+    inst 9 "ret" 1 #[.inst 8]]
+
 /-- An atomic load, then an item pointer and its `load`. -/
 def rawPair : RawFunc :=
   rawFn #[6, 4, 3] 2 #[arg 0 6, arg 1 4, arg 2 3, rawSync, inst 5 "ptr_elem_ptr" 3 #[.inst 0, .inst 1],
@@ -310,10 +319,12 @@ def main : IO Unit := do
     else throw (IO.userError s!"native conc binding: {label}")
   let decode (raw : Raw.RawFunc) := IO.ofExcept (normalizeCanonical raw)
   let same (a b : Func) := CanonCertificate.sameFunction a b
-  -- The whole-array load: the rewrite fires and nothing binds it.
+  -- The whole-array load: the rewrite keeps it at a parameter, and the fold made by hand does not bind
+  -- (`whole_not_ubC`). In a local the rewrite fires and nothing binds it.
   expect "conc.whole.input" (same (← decode rawWhole) wholeBefore)
-  expect "conc.whole.output" (same (← decode (Raw.itemReads rawWhole)) wholeAfter)
-  expect "conc.whole.trusted" ((← IO.ofExcept (rel Raw.itemReads rawWhole)) == none)
+  expect "conc.whole.kept" (Raw.itemReads rawWhole == rawWhole)
+  expect "conc.whole.unbound" ((CanonCertificate.boundRel wholeBefore wholeAfter) == none)
+  expect "conc.local.trusted" ((← IO.ofExcept (rel Raw.itemReads rawLocal)) == none)
   -- An item pointer and its `load` after a sync op: bound in `≼`. With the sync op between them the
   -- rewrite leaves them alone.
   expect "conc.pair.bound" ((← IO.ofExcept (rel Raw.itemReads rawPair)) == some .ub)

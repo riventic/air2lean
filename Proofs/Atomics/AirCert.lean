@@ -44597,9 +44597,9 @@ def genC : Oracle (Zig.ConcM Atomics.Tgt)
     (fun _ => Value.void) <$> Atomics.ww ((args.getD 0 .void).toPtr)
   | name, args => Zig.ConcM.liftMem (gen name args)
 
-theorem air_mpWriter_endian : air_mpWriter.dialect.endian = .little := rfl
 theorem air_mpWriter_atomic0 : atomicFor? air_mpWriter .store 6 = some (.int false 32 32) := rfl
 theorem air_mpWriter_name : air_mpWriter.name = "atomics.mpWriter" := rfl
+theorem air_mpWriter_dialect : air_mpWriter.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_mpWriter_body : air_mpWriter.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨11, 1, (.line 2)⟩,
@@ -44629,7 +44629,7 @@ theorem mpWriter_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_mpWriter [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriter p0 := by
   conv => rhs; rw [Atomics.mpWriter]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriter_name, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_mpWriter_ioModel, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_endian, air_mpWriter_atomic0, source_3]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriter_name, air_mpWriter_dialect, air_mpWriter_body, air_mpWriter_types, air_mpWriter_layouts, air_mpWriter_params, air_mpWriter_ioModel, air_sem, policy_mpWriter, entry_mpWriter, frame_mpWriter, air_mpWriter_atomic0, source_3]
 
 theorem mpWriter_fix (args : List Value)
     (h : argsOk air_mpWriter air_mpWriter.params.toList args = true) :
@@ -44642,9 +44642,9 @@ theorem mpWriter_fix (args : List Value)
   rw [mpWriter_step genC v0.toPtr]
   simp only [genC, air_sem]
 
-theorem air_mpWriterRelaxed_endian : air_mpWriterRelaxed.dialect.endian = .little := rfl
 theorem air_mpWriterRelaxed_atomic0 : atomicFor? air_mpWriterRelaxed .store 6 = some (.int false 32 32) := rfl
 theorem air_mpWriterRelaxed_name : air_mpWriterRelaxed.name = "atomics.mpWriterRelaxed" := rfl
+theorem air_mpWriterRelaxed_dialect : air_mpWriterRelaxed.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_mpWriterRelaxed_body : air_mpWriterRelaxed.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨11, 1, (.line 2)⟩,
@@ -44674,7 +44674,7 @@ theorem mpWriterRelaxed_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.P
     execFunc program call air_mpWriterRelaxed [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.mpWriterRelaxed p0 := by
   conv => rhs; rw [Atomics.mpWriterRelaxed]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_mpWriterRelaxed_ioModel, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_endian, air_mpWriterRelaxed_atomic0, source_4]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_mpWriterRelaxed_name, air_mpWriterRelaxed_dialect, air_mpWriterRelaxed_body, air_mpWriterRelaxed_types, air_mpWriterRelaxed_layouts, air_mpWriterRelaxed_params, air_mpWriterRelaxed_ioModel, air_sem, policy_mpWriterRelaxed, entry_mpWriterRelaxed, frame_mpWriterRelaxed, air_mpWriterRelaxed_atomic0, source_4]
 
 theorem mpWriterRelaxed_fix (args : List Value)
     (h : argsOk air_mpWriterRelaxed air_mpWriterRelaxed.params.toList args = true) :
@@ -44687,10 +44687,10 @@ theorem mpWriterRelaxed_fix (args : List Value)
   rw [mpWriterRelaxed_step genC v0.toPtr]
   simp only [genC, air_sem]
 
-theorem air_push_endian : air_push.dialect.endian = .little := rfl
 theorem air_push_atomic0 : atomicFor? air_push .load 9 = some (.int false 32 32) := rfl
 theorem air_push_atomic1 : atomicFor? air_push .cmpxchg 9 = some (.int false 32 32) := rfl
 theorem air_push_name : air_push.name = "atomics.push" := rfl
+theorem air_push_dialect : air_push.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_push_body : air_push.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨47, 1, (.line 2)⟩,
@@ -44824,11 +44824,12 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     ⟨45, 14, (.repeat 12)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.h))) =
       (fun r => (enc_push r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.h))))) <$> (Atomics.push.loop12 x0).run s := by
   conv => rhs; rw [Atomics.push.loop12]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_0, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Atomics.pushLocals) :
@@ -44955,14 +44956,15 @@ theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_push [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.push p0 := by
   conv => rhs; rw [Atomics.push]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr_returns (push_loop12_exits _ _) ?_
-       rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_endian, air_push_atomic0, air_push_atomic1, source_5, callee_0, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_push_name, air_push_dialect, air_push_body, air_push_types, air_push_layouts, air_push_params, air_push_ioModel, air_sem, enc_push, policy_push, entry_push, frame_push, air_push_atomic0, air_push_atomic1, source_5, callee_0, push_loop12, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem push_fix (args : List Value)
     (h : argsOk air_push air_push.params.toList args = true) :
@@ -44975,10 +44977,10 @@ theorem push_fix (args : List Value)
   rw [push_step genC v0.toPtr]
   simp only [genC, air_sem]
 
-theorem air_sb_endian : air_sb.dialect.endian = .little := rfl
 theorem air_sb_atomic0 : atomicFor? air_sb .store 6 = some (.int false 32 32) := rfl
 theorem air_sb_atomic1 : atomicFor? air_sb .load 6 = some (.int false 32 32) := rfl
 theorem air_sb_name : air_sb.name = "atomics.sb" := rfl
+theorem air_sb_dialect : air_sb.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_sb_body : air_sb.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨18, 1, (.line 2)⟩,
@@ -45021,7 +45023,7 @@ theorem sb_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_sb [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.sb p0 := by
   conv => rhs; rw [Atomics.sb]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_sb_name, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sb_ioModel, air_sem, policy_sb, entry_sb, frame_sb, air_sb_endian, air_sb_atomic0, air_sb_atomic1, source_6]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_sb_name, air_sb_dialect, air_sb_body, air_sb_types, air_sb_layouts, air_sb_params, air_sb_ioModel, air_sem, policy_sb, entry_sb, frame_sb, air_sb_atomic0, air_sb_atomic1, source_6]
 
 theorem sb_fix (args : List Value)
     (h : argsOk air_sb air_sb.params.toList args = true) :
@@ -45034,9 +45036,9 @@ theorem sb_fix (args : List Value)
   rw [sb_step genC v0.toPtr]
   simp only [genC, air_sem]
 
-theorem air_ww_endian : air_ww.dialect.endian = .little := rfl
 theorem air_ww_atomic0 : atomicFor? air_ww .store 6 = some (.int false 32 32) := rfl
 theorem air_ww_name : air_ww.name = "atomics.ww" := rfl
+theorem air_ww_dialect : air_ww.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_ww_body : air_ww.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨14, 1, (.line 2)⟩,
@@ -45074,7 +45076,7 @@ theorem ww_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_ww [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Atomics.ww p0 := by
   conv => rhs; rw [Atomics.ww]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_ww_name, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_ww_ioModel, air_sem, policy_ww, entry_ww, frame_ww, air_ww_endian, air_ww_atomic0, source_10]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_ww_name, air_ww_dialect, air_ww_body, air_ww_types, air_ww_layouts, air_ww_params, air_ww_ioModel, air_sem, policy_ww, entry_ww, frame_ww, air_ww_atomic0, source_10]
 
 theorem ww_fix (args : List Value)
     (h : argsOk air_ww air_ww.params.toList args = true) :

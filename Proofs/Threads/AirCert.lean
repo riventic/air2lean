@@ -41327,9 +41327,9 @@ def genC : Oracle (Zig.ConcM Threads.Tgt)
   | "threads.writeFlag", args => Zig.ConcM.liftMem (gen "threads.writeFlag" args)
   | name, args => Zig.ConcM.liftMem (gen name args)
 
-theorem air_bump_endian : air_bump.dialect.endian = .little := rfl
 theorem air_bump_atomic0 : atomicFor? air_bump (.rmw .add) 5 = some (.int false 32 32) := rfl
 theorem air_bump_name : air_bump.name = "threads.bump" := rfl
+theorem air_bump_dialect : air_bump.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_bump_body : air_bump.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨24, 1, (.line 2)⟩,
@@ -41410,11 +41410,12 @@ theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
     ⟨22, 6, (.repeat 4)⟩]) env).run (Frame.setCell st 1 (some (Value.int false 32 s.i))) =
       (fun r => (enc_bump r.1, (Frame.setCell st 1 (some (Value.int false 32 r.2.i))))) <$> (Threads.bump.loop4 x0).run s := by
   conv => rhs; rw [Threads.bump.loop4]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, h0, h1, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem bump_loop4_comm (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Threads.bumpLocals) :
@@ -41505,14 +41506,15 @@ theorem bump_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_bump [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.bump p0 := by
   conv => rhs; rw [Threads.bump]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell]
   all_goals repeat (first
-    | rfl
+    | with_reducible rfl
     | (refine bind_congr_returns (bump_loop4_exits _ _) ?_
-       rintro ⟨e, s⟩ ⟨h1, h2⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_endian, air_bump_atomic0, source_2, Env.val, Frame.cell, Exit.again, exitOk] at h1 h2 ⊢)
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_bump_name, air_bump_dialect, air_bump_body, air_bump_types, air_bump_layouts, air_bump_params, air_bump_ioModel, air_sem, enc_bump, policy_bump, entry_bump, frame_bump, air_bump_atomic0, source_2, bump_loop4, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
-    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_))
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
 
 theorem bump_fix (args : List Value)
     (h : argsOk air_bump air_bump.params.toList args = true) :
@@ -41525,9 +41527,9 @@ theorem bump_fix (args : List Value)
   rw [bump_step genC v0.toPtr]
   simp only [genC, air_sem]
 
-theorem air_swapFlag_endian : air_swapFlag.dialect.endian = .little := rfl
 theorem air_swapFlag_atomic0 : atomicFor? air_swapFlag (.rmw .xchg) 7 = some (.int false 32 32) := rfl
 theorem air_swapFlag_name : air_swapFlag.name = "threads.swapFlag" := rfl
+theorem air_swapFlag_dialect : air_swapFlag.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_swapFlag_body : air_swapFlag.body =
   #[⟨0, 0, (.arg 0)⟩,
     ⟨10, 1, (.line 2)⟩,
@@ -41557,7 +41559,7 @@ theorem swapFlag_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
     execFunc program call air_swapFlag [(Value.ptr p0)] =
       (fun _ => Value.void) <$> Threads.swapFlag p0 := by
   conv => rhs; rw [Threads.swapFlag]
-  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_swapFlag_name, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_endian, air_swapFlag_atomic0, source_8]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) only [air_swapFlag_name, air_swapFlag_dialect, air_swapFlag_body, air_swapFlag_types, air_swapFlag_layouts, air_swapFlag_params, air_swapFlag_ioModel, air_sem, policy_swapFlag, entry_swapFlag, frame_swapFlag, air_swapFlag_atomic0, source_8]
 
 theorem swapFlag_fix (args : List Value)
     (h : argsOk air_swapFlag air_swapFlag.params.toList args = true) :

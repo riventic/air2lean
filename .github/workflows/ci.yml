@@ -1153,7 +1153,7 @@ jobs:
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc CanonItemReads; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -2960,12 +2960,15 @@ jobs:
           python3 -B scripts/mutation_kill_log.py --check tests/roadmap/cancellation/Runtime.lean \
             tests/roadmap/cancellation/Runtime.lean cancel-is-await canceled-status-dropped
           # C05: the exact outcome sets of the group cancelation clients, over every schedule.
+          python3 -B scripts/lean-deps.py --build tests/roadmap/cancellation/Schedules.lean
           lake env lean --run tests/roadmap/cancellation/Schedules.lean
           python3 -B scripts/mutation_kill_log.py --check tests/roadmap/cancellation/Schedules.lean \
             tests/roadmap/cancellation/Schedules.lean await-take-no-stop await-test-no-stop \
             cancel-take-no-stop request-no-stop requests-together requests-in-spawn-order \
             awaiter-not-recorded take-ignores-awaiter add-ignores-awaiter empty-group-awaited \
-            awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter
+            awaiter-never-ends awaiter-ends-before-joins awaiter-kept-on-cancel any-end-clears-awaiter \
+            add-not-counted task-start-not-recorded empty-load-not-recorded take-flag-not-recorded \
+            take-state-not-recorded task-end-not-recorded task-end-not-seen clear-not-recorded
 
       # Qualify the complete Zig 0.16.0 Linux translation selected above. The explicit
       # assembly/libm policy is reviewed for this profile and the pinned Lean release.

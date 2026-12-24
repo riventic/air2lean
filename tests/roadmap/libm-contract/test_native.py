@@ -59,6 +59,15 @@ class Judge(unittest.TestCase):
         self.assertEqual(judge('log', 'f64', 1, 0xc0875427f6acad6f), 'not faithfully rounded')
         self.assertEqual(judge('exp2', 'f64', 3.0, bits('f64', 8.0) + 1), 'not faithfully rounded')
 
+    def test_overflow_condition(self):
+        """`tan 177.5` is about -66350, past the least `f16`: `-inf` is right there and `+inf` is not
+        (`LibmClient.tan_f16_overflow`, `tan_f16_overflow_sign`). An infinity inside the format is wrong."""
+        self.assertIsNone(judge('tan', 'f16', 0x598c, 0xfc00))
+        for op, name, x, r in [('tan', 'f16', 0x598c, 0x7c00), ('tan', 'f16', 0x3c00, 0x7c00),
+                               ('tan', 'f64', 1.0, -INF), ('log', 'f64', 0.5, -INF), ('exp', 'f64', 1.0, INF)]:
+            with self.subTest(op=op, x=x):
+                self.assertEqual(judge(op, name, x, r), 'infinite result')
+
     def test_records_cover_the_admitted_profiles(self):
         """Each profile that `--assume-platform-libm` admits runs its own routines, which violate
         nothing in `f32` and `f64`; every program from 0.16.0 on runs compiler_rt's."""

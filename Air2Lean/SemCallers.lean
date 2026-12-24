@@ -18,7 +18,7 @@ From the call on the two runs are at different memories.
   function certified without a slice by `Agrees.of_run_eq`, of a caller by `agrees_run`, and of a clique
   of callers by `agrees_recursive`. `Air2Lean/Certificate.lean` (`callersCert`) instantiates them.
 * **Exactness.** A caller of functions without slices is equal to its generated definition (`run_eq`),
-  and a clique is so by both directions: `run_le_recursive` and the induction with `le_run_step`.
+  and a clique is so by both directions (`run_eq_recursive`; up to reads `agrees_eq_recursive`).
 -/
 
 namespace Air2Lean.Sem
@@ -673,11 +673,6 @@ theorem Agrees.of_run_le {p : Prog} {n : String} {G : Oracle}
     · rw [hx] at hc'; exact hc'.elim
   | refl => exact .inr (.inr (.inr hc'))
 
-/-- A call whose arguments do not match the parameters is stuck. -/
-theorem run_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
-    (h : ¬argsOk f f.params.toList args = true) : run p n args = StateT.lift stuck := by
-  rw [run_of_lookup hf, execFunc, ite_eq_right h, mem_memM]
-
 theorem agrees_illTyped {p : Prog} {n : String} {f : Func} {args : List Value} (hf : p.lookup n = some f)
     (h : ¬argsOk f f.params.toList args = true) : Agrees E l r (run p n args) (StateT.lift stuck) := by
   rw [run_illTyped hf h]; exact ReadCongr.stuck.agrees
@@ -761,9 +756,11 @@ end Calls
 /-! ## Exactness
 
 The functions `ns` of a program call each other and `names`. `agrees_recursive` and `run_le_recursive`
-bound the program's runs by the generated definitions. The converse goes by the fixpoint induction of
-the generated definitions, whose step replaces the generated clique by an approximation: an oracle `A`
-that answers by it. `le_run_step` and `agrees_run_step` are that step. -/
+bound the program's runs by the generated definitions `G`. The converse needs one fact of `G`: it is below
+every oracle `o` that is `G` on `names` and that no body of `ns` leaves (`execFunc p o f args ⊑ o n args`).
+A certificate proves it by the fixpoint induction of the generated definitions, over their loops too, for
+an arbitrary `o`. It is the same proof for both statements: `run_eq_recursive` takes the program for `o`,
+and `agrees_eq_recursive` takes `agreeing`. -/
 
 section Exact
 open Lean.Order
@@ -826,49 +823,83 @@ theorem run_le_table {p : Prog} {t : Table} {G : Oracle} (hG : runOn p t ⊑ G)
     {n : String} (hn : n ∈ t) (args : List Value) : run p n args ⊑ G n args := by
   rw [← runOn_eq_run hc hn]; exact hG n args
 
-/-- The step of a completeness proof: `x` is a generated body over the approximation that `A` answers
-by, and equals the run of `f` under `A` (`h`). `A` is below the program (`hcall`), so `x` is. -/
-theorem le_run_step {α : Type} {p : Prog} {n : String} {f : Func} {names : List String} {A : Oracle}
-    {args : List Value} {enc : α → Value} {x : MemM α}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
-    (h : ∀ m, (execFunc p A f args).run m = (fun r => (enc r.1, r.2)) <$> x.run m)
-    (hcall : ∀ c ∈ names, ∀ args, A c args ⊑ run p c args) : enc <$> x ⊑ run p n args := by
-  rw [run_of_lookup hf]
-  refine PartialOrder.rel_trans (rel_of_eq (funext fun m => (h m).symm)) (execFunc_le_calls hc hcall args)
-
-/-- `le_run_step` up to the read entries. -/
-theorem agrees_run_step {α : Type} {p : Prog} {n : String} {f : Func} {names : List String} {A : Oracle}
-    {args : List Value} {enc : α → Value} {x : MemM α}
-    (hf : p.lookup n = some f) (hc : Walk.everyBody (callsIn names) f.body.toList = true)
-    (h : ∀ m, (execFunc p A f args).run m = (fun r => (enc r.1, r.2)) <$> x.run m)
-    (hcall : ∀ c ∈ names, ∀ args, Agrees E l r (run p c args) (A c args)) :
-    Agrees E l r (run p n args) (enc <$> x) := by
-  rw [run_of_lookup hf, show enc <$> x = execFunc p A f args from funext fun m => (h m).symm]
-  exact execFunc_agrees_calls hc hcall args
-
-/-- The motives of these inductions are admissible. -/
-theorem le_run_adm {α β : Type} (f : α → β) (c : MemM β) : admissible (fun x : MemM α => f <$> x ⊑ c) := by
-  apply admissible_pi_apply (P := fun m (x : Result (α × Mem)) => (fun r => (f r.1, r.2)) <$> x ⊑ c m)
-  exact fun m => adm_app0 _ _
-
-theorem agrees_run_adm {α β : Type} (f : α → β) (x : MemM β) :
-    admissible (fun y : MemM α => Agrees E l true x (f <$> y)) := by
-  apply admissible_pi; intro m; apply admissible_pi; intro m'; apply admissible_imp
-  refine admissible_apply (fun _ (y : Result (α × Mem)) => RelN E l true (x.run m) ((fun r => (f r.1, r.2)) <$> y))
-    m' ?_
-  apply admissible_flatOrder (b := (none : Option (Except Zig.Error (α × Mem))))
-  exact .inr (.inl ⟨rfl, rfl⟩)
-
-/-- No behaviour is below every run, and agrees with it. -/
+/-- No behaviour is below every run. -/
 theorem stuck_le_run {x : MemM Value} : (StateT.lift stuck : MemM Value) ⊑ x := fun _ => FlatOrder.rel.bot
 
-theorem agrees_stuck {x : MemM Value} : Agrees E l true x (StateT.lift stuck) := fun _ _ _ => .inr (.inl ⟨rfl, rfl⟩)
+/-- An encoded run is below another one when it is so from every memory. -/
+theorem map_le_run {α : Type} {enc : α → Value} {x : MemM α} {y : MemM Value}
+    (h : ∀ m, (fun r => (enc r.1, r.2)) <$> x.run m ⊑ y.run m) : enc <$> x ⊑ y := fun m => by
+  show (enc <$> x).run m ⊑ y.run m
+  rw [StateT.run_map]; exact h m
 
-theorem Agrees.weaken_right {α : Type} {x y : MemM α} (h : Agrees E l r x y) : Agrees E l true x y :=
-  fun m m' hn => (h m m' hn).weaken_right
+/-- **Recursive callers, exactly.** `G` is the least oracle on the functions `ns` that their bodies do not
+leave (`hleast`), so it is their run. -/
+theorem run_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
+    (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, run p c args = G c args)
+    (hleast : ∀ o : Oracle,
+      (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
+      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args) :
+    ∀ n ∈ ns, ∀ args, run p n args = G n args := fun n hn args =>
+  PartialOrder.rel_antisymm (run_le_recursive hfix (fun c hc args => rel_of_eq (hcall c hc args)) n hn args)
+    (hleast (run p) (fun _ _ _ hf args => rel_of_eq (run_of_lookup hf args).symm) hcall n hn args)
 
-theorem Agrees.both {α : Type} {x y : MemM α} (h₁ : Agrees E true r x y) (h₂ : Agrees E l true x y) :
-    Agrees E l r x y := fun m m' hn => (h₁ m m' hn).both (h₂ m m' hn)
+open Classical in
+/-- `G`, where an answer for a function of `ns` agrees with the program from every memory up to reads.
+Elsewhere it has no behaviour. -/
+noncomputable def agreeing (E : Error → Prop) (p : Prog) (ns : List String) (G : Oracle) : Oracle :=
+  fun n args m' => if n ∈ ns → ∀ m, Near m m' → RelN E false false ((run p n args).run m) ((G n args).run m')
+    then (G n args).run m' else stuck
+
+/-- **Recursive callers up to reads, exactly.** `G` is below every oracle on `ns` that their bodies do not
+leave (`hleast`), and `agreeing` is one. -/
+theorem agrees_eq_recursive {p : Prog} {ns names : List String} {G : Oracle}
+    (hfix : ∀ n ∈ ns, ∀ f, p.lookup n = some f →
+      Walk.everyBody (callsIn (ns ++ names)) f.body.toList = true ∧ ∀ args, execFunc p G f args = G n args)
+    (hcall : ∀ c ∈ names, ∀ args, Agrees E false false (run p c args) (G c args))
+    (hns : ∀ c ∈ names, c ∉ ns)
+    (hleast : ∀ o : Oracle,
+      (∀ n ∈ ns, ∀ f, p.lookup n = some f → ∀ args, execFunc p o f args ⊑ o n args) →
+      (∀ c ∈ names, ∀ args, o c args = G c args) → ∀ n ∈ ns, ∀ args, G n args ⊑ o n args) :
+    ∀ n ∈ ns, ∀ args, Agrees E false false (run p n args) (G n args) := by
+  have hout : ∀ c ∈ names, ∀ args, agreeing E p ns G c args = G c args := fun c hc args => by
+    funext m'
+    simp only [agreeing, hns c hc, false_implies, ite_true]; rfl
+  have hin : ∀ n ∈ ns, ∀ args, Agrees E false true (run p n args) (agreeing E p ns G n args) := by
+    intro n hn args m m' hm
+    show RelN E false true _ (agreeing E p ns G n args m')
+    unfold agreeing
+    split
+    · rename_i h; exact (h hn m hm).weaken_right
+    · exact .inr (.inl ⟨rfl, rfl⟩)
+  have hG : agreeing E p ns G ⊑ G := fun n args m' => by
+    show agreeing E p ns G n args m' ⊑ _
+    unfold agreeing
+    split
+    · exact PartialOrder.rel_refl
+    · exact FlatOrder.rel.bot
+  have hle := hleast (agreeing E p ns G) (fun n hn f hf args m' => ?_) hout
+  · intro n hn args
+    refine fun m m' hm => (agrees_recursive hfix (fun c hc args => (hcall c hc args).weaken) n hn args m m' hm).both ?_
+    rcases Result.stuck_or_eq (hle n hn args m') with h | h
+    · exact .inr (.inl ⟨rfl, congrArg ExceptT.run h⟩)
+    · have := hin n hn args m m' hm
+      rwa [show (agreeing E p ns G n args).run m' = (G n args).run m' from h.symm] at this
+  · obtain ⟨hc, hx⟩ := hfix n hn f hf
+    rcases Result.stuck_or_eq ((hx args ▸ execFunc_le hG p f args : execFunc p _ f args ⊑ G n args) m') with h | h
+    · rw [h]; exact FlatOrder.rel.bot
+    · by_cases hs : ((G n args).run m').run = none
+      · rw [h, show G n args m' = stuck from hs]; exact FlatOrder.rel.bot
+      · refine rel_of_eq (h.trans (ite_eq_left fun _ m hm => ?_).symm)
+        have := execFunc_agrees_calls (p := p) (o := run p) (E := E) (l := false) (r := true)
+          (A := agreeing E p ns G) hc (fun c hc args => ?_) args m m' hm
+        · rw [← run_of_lookup hf, show (execFunc p (agreeing E p ns G) f args).run m' = (G n args).run m' from h] at this
+          exact this.imp id fun h => h.imp (fun h => absurd h.2 hs) id
+        · by_cases hcn : c ∈ ns
+          · exact hin c hcn args
+          · have hc := (List.mem_append.1 hc).resolve_left hcn
+            rw [hout c hc]; exact fun m m' hn => (hcall c hc args m m' hn).weaken_right
 
 end Exact
 

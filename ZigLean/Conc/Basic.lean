@@ -377,6 +377,18 @@ def sync (op : SyncOp Tgt) : ConcM Tgt op.Resp := fun n m =>
   | 0 => .leaf none
   | _ + 1 => .sync op m fun r m' => .leaf (some (.ok (r, m')))
 
+/-- A scheduling point (`SyncOp.yield`): another thread can run first. -/
+def yield : ConcM Tgt Unit := sync .yield
+
+/-- A step on state of the run that other threads change and no race check covers: which blocks are
+live and how many allocations were tried (`Zig.rawAlloc`, `Zig.Os.mmap`, their frees), a device's
+history, the signals of a thread. A scheduling point comes first. Without it the step runs in the
+turn of the operation before it, and the runs in which another thread moves between the two are
+missing (`docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md`). -/
+def shared (x : MemM α) : ConcM Tgt α := do
+  yield
+  liftMem x
+
 instance instOrder : PartialOrder (ConcM Tgt α) :=
   inferInstanceAs (PartialOrder ((n : Nat) → Mem → CoN Tgt (α × Mem) n))
 
