@@ -317,7 +317,7 @@ theorem record {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : Acces
   · simp only [recorded, Array.set!_eq_setIfInBounds, Array.size_setIfInBounds]; exact h.size
   · intro t ht
     simp only [recorded] at ht ⊢
-    rw [get!_set!, get!_set!, ite_eq_right fun h => ht h.1, ite_eq_right fun h => ht (hc ▸ h.1)]
+    rw [get!_set!, get!_set!, ite_eq_right fun h => ht (hc ▸ h.1), ite_eq_right fun h => ht h.1]
     exact h.others t ht
   · simp only [recorded]
     rw [get!_set!, get!_set!, hc, h.size]

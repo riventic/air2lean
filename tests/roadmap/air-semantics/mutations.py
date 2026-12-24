@@ -30,6 +30,9 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   The mutated module must not build: its own proof needs the hypothesis, and fails in the
   declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
   is the counterexample that makes it necessary.
+- `reads`: a condition of `Mem.ReadsWf`, the hypothesis of the congruence of a run up to its
+  thread's reads (`Air2Lean/SemReads.lean`), weakened to a triviality; as for `view`, the module's
+  own proof fails. `ReadCongr.lean` is the counterexample per condition.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
 finding. Every fixture passes on the unmutated sources (the control, run first).
@@ -53,12 +56,14 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
+READS = 'Air2Lean/SemReads.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
     'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
+    'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
@@ -1056,9 +1061,31 @@ VIEWS = {
         '(V k).isSome && (argAt f k).any (·.1 == p.2)', '(V k).isSome', '', proof=['ViewCall.fits_args']),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT), ('view', VIEWS))
-           for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON) + len(CERT) + len(VIEWS), 'a mutant name occurs in two groups'
+# The hypothesis `Mem.ReadsWf` of `Sem.run_congr` and of a memory caller's certificate, one condition
+# weakened to a triviality each: SemReads.lean's proofs of the checks that depend on it break. The
+# counterexamples are theorems of ReadCongr.lean. The designated mutants of
+# assurance/mutation-map.json (V02).
+OWN_CLOCK = '(m.clocks[m.current]!).get m.current'
+READ_CONGR = {
+    # Another thread's access that has observed accesses the running thread has not made yet
+    # (`entries_needed`): the race check of a store.
+    'reads-wf-entries-dropped': one(
+        f'e.tid ≠ m.current → e.clock.get m.current ≤ {OWN_CLOCK}\n',
+        'e.tid ≠ m.current → e.clock.get m.current ≤ e.clock.get m.current\n', '', proof=['Near.raceAt_none_of']),
+    # Another thread that has (`threads_needed`): the race check of the end of a block.
+    'reads-wf-threads-dropped': one(
+        f'(m.clocks[t]!).get m.current ≤ {OWN_CLOCK}\n  own',
+        '(m.clocks[t]!).get m.current ≤ (m.clocks[t]!).get m.current\n  own', '', proof=['Near.freeRaces_of']),
+    # An own access that has observed another thread's which the running thread has not
+    # (`own_needed`): a race of a thread with itself.
+    'reads-wf-own-dropped': one(
+        'e.tid = m.current → VClock.le e.clock (Near.next m) = true\n',
+        'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['Near.raceAt_none_of']),
+}
+
+FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'view': VIEWS, 'reads': READ_CONGR}
+MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
+assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):
