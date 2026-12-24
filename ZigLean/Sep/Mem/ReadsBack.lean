@@ -109,7 +109,7 @@ instance {α : Type} {bits : Nat} {d : ErrorDomain} {e : Enc α} :
     | error x =>
       simp only [errTagOf, Option.all_some] at h
       show (if d.names.contains x then _ else _) = _
-      rw [if_pos h]
+      rw [ite_eq_left h]
   decode_eq {bs w} h hd := by
     show ((Enc.errorUnionWithW bits e).decode bs >>= _) = _
     rw [hd]
@@ -118,7 +118,7 @@ instance {α : Type} {bits : Nat} {d : ErrorDomain} {e : Enc α} :
     | error x =>
       simp only [errTagOf, Option.all_some] at h
       show (if d.names.contains x then _ else _) = _
-      rw [if_pos h]
+      rw [ite_eq_left h]
 
 instance {α : Type} {e : Enc α} : Enc.StoresErrorUnion (Enc.errorUnionWith e) 16 e (fun _ => true) := by
   rw [← errorUnionWithW_sixteen]; infer_instance

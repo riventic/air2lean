@@ -166,6 +166,63 @@ def fileReadPost (V : FileOps F O T) (Er : Array ErrName) (R : FAssn) (Open : F 
     ⟪D'.map (·.place) = D.map (·.place) ∧ FileGot V Er l l' (bufferBytes D') r⟫ ⋆
       Open f l' ⋆ buffersAt data.ptr D'
 
+/-! ### The results of std's wrappers
+
+`Io.File.writeStreaming` and `readStreaming` call `operate` and return the result of the operation,
+the two error layers of the slot (`Cancelable!Operation.Result`, whose payload is again an error
+union) joined into one. -/
+
+/-- What a streaming write leaves of the log `l`, by its result `r`, when it offered `offered`: the
+first `n` bytes accepted, or a cancellation or an error of `Ew` after some prefix. -/
+def StreamWrote (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8) :
+    Except ErrName (BitVec 64) → Prop
+  | .ok n => n.toNat ≤ offered.length ∧ l' = { l with wrote := l.wrote ++ offered.take n.toNat }
+  | .error e => (e = "Canceled" ∨ Ew.contains e = true) ∧
+      ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
+
+section StreamWrote
+
+variable {Ew : Array ErrName} {l : FileLog} {offered : List UInt8} {n : BitVec 64} {e : ErrName}
+  {k : Nat}
+
+@[fsym] theorem StreamWrote.ok (h : n.toNat ≤ offered.length) :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take n.toNat } offered (.ok n) := ⟨h, rfl⟩
+
+@[fsym] theorem StreamWrote.canceled :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take k } offered (.error "Canceled") :=
+  ⟨.inl rfl, k, rfl⟩
+
+@[fsym] theorem StreamWrote.failed (h : Ew.contains e = true) :
+    StreamWrote Ew l { l with wrote := l.wrote ++ offered.take k } offered (.error e) :=
+  ⟨.inr h, k, rfl⟩
+
+end StreamWrote
+
+/-- What a streaming read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`: the
+first `n` bytes filled, or a cancellation or an error of `Er`, which may lose delivered bytes. -/
+def StreamGot (Er : Array ErrName) (l l' : FileLog) (bs : List Byte) :
+    Except ErrName (BitVec 64) → Prop
+  | .ok n => ∃ got : List UInt8, got.length = n.toNat ∧ n.toNat ≤ bs.length ∧
+      bs.take n.toNat = got.map wbyte ∧ l' = { l with read := l.read ++ got }
+  | .error e => (e = "Canceled" ∨ Er.contains e = true) ∧ ∃ lost, l' = { l with read := l.read ++ lost }
+
+section StreamGot
+
+variable {Er : Array ErrName} {l : FileLog} {bs : List Byte} {n : BitVec 64} {e : ErrName}
+  {got : List UInt8}
+
+@[fsym] theorem StreamGot.ok (h : got.length = n.toNat) (hn : n.toNat ≤ bs.length)
+    (hb : bs.take n.toNat = got.map wbyte) :
+    StreamGot Er l { l with read := l.read ++ got } bs (.ok n) := ⟨got, h, hn, hb, rfl⟩
+
+@[fsym] theorem StreamGot.canceled :
+    StreamGot Er l { l with read := l.read ++ got } bs (.error "Canceled") := ⟨.inl rfl, got, rfl⟩
+
+@[fsym] theorem StreamGot.failed (h : Er.contains e = true) :
+    StreamGot Er l { l with read := l.read ++ got } bs (.error e) := ⟨.inr h, got, rfl⟩
+
+end StreamGot
+
 /-- The precondition of `fileClose`: the open files `fs` in the slice. -/
 def fileClosePre [Enc F] (ctx : C) (al : Nat) (R : FAssn) (Open : F → FileLog → FAssn)
     (fs : List (F × FileLog)) (a : C × Slice) : FAssn :=
