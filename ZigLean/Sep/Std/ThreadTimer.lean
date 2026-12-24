@@ -75,7 +75,21 @@ theorem bytes_setPrevious (s p v : Nat) : writeBytes (bytes s p) 16 (instBytes v
   rw [writeBytes_eq, instBytes_size, bytes_size, ← Nat.zero_add 16, bytes_started,
     Array.extract_eq_empty_of_le (by rw [bytes_size]; decide), Array.append_empty, bytes]
 
-/-! ## `Instant.since` -/
+/-! ## `Instant.order` and `Instant.since` -/
+
+/-- The signed comparisons of two `isize`s that are not negative are those of their numbers. -/
+theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
+    (BitVec.ofNat 64 x == BitVec.ofNat 64 y) = decide (x = y) ∧
+      Zig.lt true (BitVec.ofNat 64 x) (BitVec.ofNat 64 y) = decide (x < y) ∧
+      Zig.gt true (BitVec.ofNat 64 x) (BitVec.ofNat 64 y) = decide (y < x) := by
+  have ht : ∀ {z : Nat}, z < 2 ^ 63 → (BitVec.ofNat 64 z).toNat = z := fun h => by
+    rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt (by omega)
+  have hi : ∀ {z : Nat}, z < 2 ^ 63 → (BitVec.ofNat 64 z).toInt = z := fun h => by
+    rw [BitVec.toInt_eq_toNat_of_lt (by rw [ht h]; omega), ht h]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_iff, ← BitVec.toNat_inj, ht hx, ht hy]
+  · simp [Zig.lt, BitVec.slt, hi hx, hi hy]
+  · simp [Zig.gt, Zig.lt, BitVec.slt, hi hx, hi hy]
 
 /-- `Instant.since` on the fields of its two `timespec`s: the generated chain of checked operations. -/
 def sinceOf (s₁ n₁ s₀ n₀ : BitVec 64) : Result (BitVec 64) := do
@@ -223,8 +237,8 @@ structure TimerCode (Tgt : Type) (env : Os.Env) where
       clockIn env V clock) ⋆ plain)
   /-- **`Timer.read(tp)`** on a timer in a stack block: the nanoseconds from `started` to a reading `v`
   that is not below `previous`, which becomes `previous`. -/
-  read_ct : ∀ V, env.Valid → ElapsedFits V clock → ∀ {tp : Ptr} {A S s p : Nat},
-    (A + tp.off.toNat) % 8 = 0 → Reading V clock s → Reading V clock p → s ≤ p →
+  read_ct : ∀ V, env.Valid → ElapsedFits V clock → ∀ {tp : Ptr} {b : BlockId} {A S s p : Nat},
+    tp.block = some b → (A + tp.off.toNat) % 8 = 0 → Reading V clock s → Reading V clock p → s ≤ p →
     CTriple ((clockIn env V clock ⋆ up (bytesAt tp A S .stack (Timer.bytes s p))) ⋆ plain) (read tp)
       (fun x => (ex fun v => ⟪Reading V clock v ∧ p ≤ v ∧ x = BitVec.ofNat 64 (v - s)⟫ ⋆
         (clockIn env V clock ⋆ up (bytesAt tp A S .stack (Timer.bytes s v)))) ⋆ plain)

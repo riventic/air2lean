@@ -24,7 +24,11 @@ open FAssn Conc Os
 
 /-- The plain mode can be dropped. -/
 theorem EUpd.plain_drop {P : FAssn} : EUpd (P ⋆ plain) P :=
-  EUpd.drop fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩
+  EUpd.drop fun _ h => by
+    obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := h
+    refine ⟨by simp [h₁.1, h₂.1], by simp [h₁.2.1, h₂.2.1], ?_⟩
+    rw [h₁.2.2, h₂.2.2]
+    exact .add ⟨fun _ _ => rfl, fun _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩
 
 /-- **A contract that needs the plain mode, by a thread whose part `rF` holds it.** -/
 theorem CTriple.on_plain {Tgt α : Type} {P : FAssn} {x : ConcM Tgt α} {Q : α → FAssn} {rF : Res}
@@ -48,9 +52,18 @@ namespace ThreadDeadline
 /-- The bytes of a `Deadline` with the timeout `d` and the timer's bytes `T`. -/
 def bytes (d : BitVec 64) (T : Array Byte) : Array Byte := Enc.encode (some d : Option (BitVec 64)) ++ T
 
+/-- The bytes of a timeout: its number, the flag byte, the padding. -/
+theorem encode_some (d : BitVec 64) : Enc.encode (some d : Option (BitVec 64)) =
+    Enc.encode d ++ (#[.int 1] ++ Array.replicate 7 .undef) := by
+  have hs : (Enc.encode d).size = 8 := LawfulEnc.size_encode d
+  have hn : alignUp (Enc.size (BitVec 64) + 1) (Enc.align (BitVec 64)) = 16 := by decide
+  have he : Enc.encode (some d : Option (BitVec 64)) =
+    padTo (alignUp (Enc.size (BitVec 64) + 1) (Enc.align (BitVec 64))) (Enc.encode d ++ #[.int 1]) := rfl
+  rw [he, hn, padTo, Array.size_append, hs, Array.append_assoc]
+  rfl
+
 theorem size_some (d : BitVec 64) : (Enc.encode (some d : Option (BitVec 64))).size = 16 := by
-  show (padTo 16 (Enc.encode d ++ #[.int 1])).size = 16
-  simp [padTo, LawfulEnc.size_encode, show Enc.size (BitVec 64) = 8 from rfl]
+  rw [encode_some, Array.size_append, show (Enc.encode d).size = 8 from LawfulEnc.size_encode d]; rfl
 
 theorem bytes_size {d : BitVec 64} {T : Array Byte} (hT : T.size = 32) : (bytes d T).size = 48 := by
   rw [bytes, Array.size_append, size_some, hT]
@@ -71,10 +84,7 @@ theorem bytes_timeout (d : BitVec 64) (T : Array Byte) :
     rw [bytes, Array.extract_append, size_some, ← size_some d]; simp
   have hs : (Enc.encode d).size = 8 := LawfulEnc.size_encode d
   rw [he]
-  have hp : Enc.encode (some d : Option (BitVec 64)) =
-      Enc.encode d ++ (#[.int 1] ++ Array.replicate 7 .undef) := by
-    show padTo 16 (Enc.encode d ++ #[.int 1]) = _
-    simp [padTo, hs]
+  have hp := encode_some d
   refine opt_decode_of (by rw [size_some]; decide) ?_ ?_
   · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.getElem?_append_right (by omega), hs]; rfl
   · rw [hp, show Enc.size (BitVec 64) = 8 from rfl, Array.extract_append, hs, ← hs]
@@ -156,7 +166,7 @@ theorem read_part (hv : env.Valid) (hV : ElapsedFits V C.clock) (hF : rF.Plain) 
   unfold TPart SPart
   refine CTriple.ex fun A => CTriple.ex fun b => CTriple.lift fun ⟨hq, h0, hA⟩ => ?_
   have hal : (A + (q.add 16).off.toNat) % 8 = 0 := by simp [Ptr.add, h0]; omega
-  refine (((C.read_ct V hv hV hal hs hp hsp).on_plain hF).frame
+  refine (((C.read_ct V hv hV (tp := q.add 16) (b := b) hq hal hs hp hsp).on_plain hF).frame
     (R := up (bytesAt q A 48 .stack (Enc.encode (some d : Option (BitVec 64)))) ⋆
       bext b 48 .stack)).conseq (fun r hr => ?_) fun x r hr => ?_
   · have hr := sep_mono_left (fun _ h => sep_mono_left (fun _ h => (hsplit A p _).mp h) h) hr
