@@ -110,7 +110,7 @@ theorem transfer_run_ok {owner : ThreadId}
 /-- The run of a valid detach. -/
 theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     ((Thread.detach tid).run m).run =
       some (.ok ((), { m with threads := m.threads.set! tid { rec with joined := true, released := true } })) := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
@@ -121,7 +121,7 @@ theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
 /-- The run of a valid transfer. -/
 theorem transfer_run {owner : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
     (hs : rec.spawner = m.current) (hj : rec.joined = false) (hne : owner ≠ tid)
-    (hlt : owner < m.threads.size) (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hlt : owner < m.threads.size) (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     ((Thread.transferHandle tid owner).run m).run =
       some (.ok ((), { m with threads := m.threads.set! tid { rec with spawner := owner } })) := by
   have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
@@ -414,7 +414,7 @@ the record is consumed. A stop of `fsym`'s `WP` walk: the record from the contex
 @[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     P.WP t ((detachC tid : CM Tgt σ Unit).run s) Q G m n :=
   WP.callMC_ok (detach_run hr hs hj hg) (by simp [Array.set!_eq_setIfInBounds]) h
 
@@ -425,7 +425,7 @@ theorem WP.transferHandleC {owner : ThreadId} {rec : ThreadRec} {s : σ}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (hne : owner ≠ tid) (hlt : owner < m.threads.size)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with spawner := owner } } n)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == tid) = false := by exact .inl rfl) :
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     P.WP t ((transferHandleC tid owner : CM Tgt σ Unit).run s) Q G m n :=
   WP.callMC_ok (transfer_run hr hs hj hne hlt hg) (by simp [Array.set!_eq_setIfInBounds]) h
 

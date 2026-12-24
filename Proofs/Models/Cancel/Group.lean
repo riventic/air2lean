@@ -159,7 +159,7 @@ valid. -/
 def Shape (W : Words) (g : Ptr) (G : ThreadId → Gh) (m : Mem) : MPh → Prop
   | .spawn => m.threads.size = 1 ∧ m.groups = #[] ∧ (∀ u, 1 ≤ u → G u = .none) ∧ W.Ok
   | .hint => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
-      m.groups = #[(g, 1)] ∧ (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
+      m.groups = #[(g, .task 1)] ∧ (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
   | .join => m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
       (∃ r s d e, G 1 = .task r W s d e) ∧ ∀ u, 2 ≤ u → G u = .none
 
@@ -500,12 +500,11 @@ theorem ownOf_main (m : Mem) (g : Gh) :
   · subst hu; simp [ownOf, joinedB, upd]
   · simp only [ownOf, upd, hu, ↓reduceIte, Gh.res]; split <;> rfl
 
-theorem groupTake_one {m : Mem} {g : Ptr} (hg : m.groups = #[(g, 1)]) :
-    ((Thread.groupTake g).run m).run = some (.ok (#[1], { m with scOff := m.scOffIf true, groups := #[] })) := by
-  unfold Thread.groupTake
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hg]
-  simp [StateT.run, set, StateT.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
-    bind, ExceptT.bind, ExceptT.bindCont]
+theorem groupTake_one {m : Mem} {g : Ptr} (hg : m.groups = #[(g, .task 1)]) :
+    ((Thread.groupTake g).run m).run = some (.ok (#[1],
+      { m with scOff := m.scOffIf true, groups := #[(g, .awaiter m.current)] })) := by
+  rw [Thread.groupTake_run (by simp [Mem.groupAwaited, hg, GroupEntry.isAwaiter])]
+  simp [Mem.groupTasks, hg, GroupEntry.task?]
 
 /-- The protocol's start before the spawn: `main` alone owns the two words (`rW`, which it gives
 to the task) and the group's stack block (`rG`, which it keeps). -/
@@ -539,7 +538,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {
     (hA : (word W.st W.As 0 W.ks ⋆ word W.dn W.Ad 0 W.kd) rW)
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
     c = 1 ∧ proto.inv (upd (upd G 1 (.task rW W 0 0 false)) 0 (.main .hint rG W g))
-      { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, 1) } := by
+      { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task 1) } := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
@@ -595,6 +594,13 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {rW rG : Res} {W : Words} {
       hn u (by unfold ThreadId at *; omega)]
   · simp only [Array.getElem?_push, hsz]; exact hi.t0
 
+/-- Nobody awaits the group at `main`'s spawn. -/
+theorem spawn_unawaited {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {g : Ptr}
+    (hi : proto.inv G m) (hg : G 0 = .main .spawn r W g) : m.groupAwaited g = false := by
+  obtain ⟨ph, hm, W', g', h0, hsh⟩ := (show Inv G m from hi).main
+  rw [hg] at h0; cases h0
+  simp [Mem.groupAwaited, hsh.2.1]
+
 /-- `Io.Group.async` of the task (`WP.groupAsyncC`): `main` gives the task the two words (`rW`,
 `inv_start`, `inv_spawn`) and keeps the group's stack block (`rG`). The command fixes which
 word is `status` and which is `done`. -/
@@ -614,7 +620,7 @@ theorem wp_async {F : IoFutexImpl Tgt} {m : Mem} {n : Nat} {r : Res} {st dn g : 
   obtain ⟨rW, rG, hd, hWa, hGa, hi⟩ := inv_start ho hF hsb hdb hs0 hd0 hAs hAd hth hgr
   refine WP.groupAsyncC fun k _ => ⟨_, hi, fun G₁ m₁ hg₁ hi₁ =>
     ⟨.task rW ⟨st, dn, As, Ad, ks, kd⟩ 0 0 false, ⟨rW, As, Ad, ks, kd, hWa, rfl⟩,
-      fun c m' hf => ?_⟩⟩
+      spawn_unawaited hi₁ hg₁, fun c m' hf => ?_⟩⟩
   obtain ⟨rfl, hi'⟩ := inv_spawn hi₁ hg₁ hd hWa hf
   exact h rG _ _ k hGa hi'
 
@@ -639,19 +645,19 @@ theorem inv_stay {G : ThreadId → Gh} {m m' : Mem} {ph : MPh} {rG : Res} {W : W
 theorem wp_take {G : ThreadId → Gh} {m : Mem} {n : Nat} {rG : Res} {W : Words} {g : Ptr}
     {Q : Array ThreadId → (ThreadId → Gh) → Mem → Nat → Prop}
     (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g)
-    (h : Q #[1] G { m with scOff := m.scOffIf true, groups := #[] } n) :
+    (h : Q #[1] G { m with scOff := m.scOffIf true, groups := #[(g, .awaiter m.current)] } n) :
     proto.WP 0 (ConcM.liftMem (Thread.groupTake g)) Q G m n := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
   exact WP.liftMem_pure (groupTake_one hsh.2.2.1) rfl h
 
-/-- `Group.cancel`'s take (`hgr`: the group has no task left): `main` goes to its join with the same
-part. -/
+/-- `Group.cancel`'s take (`_hgr`: `main` is the group's awaiter): `main` goes to its join with the
+same part. -/
 theorem inv_cancel {G : ThreadId → Gh} {m m' : Mem} {rG : Res} {W : Words} {g : Ptr}
     (hi : proto.inv G m) (hg : G 0 = .main .hint rG W g) (hb : m'.blocks = m.blocks)
     (ha : m'.atomics = m.atomics) (ht : m'.threads = m.threads) (hc : m'.clocks = m.clocks)
-    (hf : m'.footprint = m.footprint) (_hgr : m'.groups = #[]) (hx : m.Aux m') :
+    (hf : m'.footprint = m.footprint) (_hgr : m'.groups = #[(g, .awaiter m.current)]) (hx : m.Aux m') :
     Inv (upd G 0 (.main .join rG W g)) m' := by
   have hi : Inv G m := hi
   obtain ⟨ph, hm, W', g', h0, hsh⟩ := hi.main
@@ -741,7 +747,12 @@ theorem dropCancels_pure (tids : Array ThreadId) (m : Mem) :
     (Thread.dropCancels tids).run m = pure ((), { m with
       cancels := m.cancels.filter (fun u => !tids.contains u) }) := rfl
 
-/-- A pure memory step that changes no field a part reads (`Thread.dropCancels`): the thread's
+/-- `Group.cancel`'s end as a pure memory step (`WP.liftMem_pure`). -/
+theorem groupDone_pure (g : Ptr) (m : Mem) :
+    (Thread.groupDone g).run m = pure ((), { m with
+      groups := m.groups.filter (· != (g, .awaiter m.current)) }) := rfl
+
+/-- A pure memory step that changes no field a part reads (`dropCancels`, `groupDone`): the thread's
 part stays (`WP.liftMem_pure`, `FOwned.keep`). -/
 theorem wp_pureOwned {γ : Type} {P : Conc.Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ}
     {α : Type} {x : MemM α} {v : α} {m m' : Mem} {own : ThreadId → Res} {n : Nat}
@@ -762,7 +773,7 @@ theorem main_spec (F : IoFutexImpl Tgt) (n : Nat) :
     wp_take, wp_request, inv_stay, inv_cancel, inv_keep', inv_join,
     List.forIn_toArray (m := CM Tgt Unit), List.forIn_cons (m := CM Tgt Unit),
     List.forIn_nil (m := CM Tgt Unit),
-    wp_pureOwned (dropCancels_pure _ _), word_load, enc_u32, freed, QM,
+    wp_pureOwned (dropCancels_pure _ _), wp_pureOwned (groupDone_pure _ _), word_load, enc_u32, freed, QM,
     Mem.Aux, Mem.env_eq_iff, not_strict, Words.A]
 
 /-! ## The results -/
