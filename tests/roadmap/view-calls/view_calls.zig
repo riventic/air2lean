@@ -52,16 +52,45 @@ pub fn equal(xs: []const u32, ys: []const u32) bool {
     return startsWith(xs, ys) and startsWith(ys, xs);
 }
 
-/// Outside: the callee's slice is a value that the function selected.
+/// The callee's slice is a value that the function selected, so this function reads it itself.
 pub fn countEither(first: bool, xs: []const u32, ys: []const u32, x: u32) u32 {
     const zs = if (first) xs else ys;
     return countFrom(zs, x, 0);
 }
 
-/// Outside: a caller with memory reads the slice itself.
+/// A function in memory reads the callee's slice itself: a store before the call.
 pub fn countStored(xs: []const u32, x: *u32) u32 {
     x.* +%= 1;
     return countFrom(xs, x.*, 0);
+}
+
+/// Several callees: an exact one with its slices swapped, one without slices, and a `try` of one
+/// that can fail.
+pub fn digitStored(xs: []const u8, ys: []const u32, zs: []const u32, out: *u8) error{NotDigit}!void {
+    if (equal(ys, zs)) out.* = try digit(out.*);
+    out.* +%= try firstDigit(xs);
+}
+
+/// A call in a loop, between a load and a store.
+pub fn countAll(xs: []const u32, keys: []const u32, total: *u32) void {
+    var i: usize = 0;
+    while (i < keys.len) : (i += 1) {
+        total.* +%= countFrom(xs, keys[i], 0);
+    }
+}
+
+/// A caller of such a caller.
+pub fn countNext(xs: []const u32, x: *u32) u32 {
+    const n = countStored(xs, x);
+    return n +| countStored(xs, x);
+}
+
+/// A recursive caller.
+pub fn countDown(xs: []const u32, x: *u32) u32 {
+    const n = countFrom(xs, x.*, 0);
+    if (x.* == 0) return n;
+    x.* -= 1;
+    return n +| countDown(xs, x);
 }
 
 comptime {
@@ -71,4 +100,8 @@ comptime {
     _ = &equal;
     _ = &countEither;
     _ = &countStored;
+    _ = &digitStored;
+    _ = &countAll;
+    _ = &countNext;
+    _ = &countDown;
 }
