@@ -212,16 +212,35 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
   WP.pickC_exists (fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
 
-/-- A stop where another thread can run first (`Zig.yieldC`). -/
+/-- A stop where another thread can run first (`ConcM.yield`). -/
+theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
+  refine WP.sync (fun k hk => ?_) hcost
+  obtain ⟨g, hi, hc⟩ := h k hk
+  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.yield` for the lifted stop (`Zig.yieldC`). -/
 theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (ConcM.sync .yield >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => WP.pure' (hc G₁ m₁ hg hi₁)⟩
+  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
+  exact WP.bind (WP.yield (fun k hk => let ⟨g, hi, hc⟩ := h k hk
+    ⟨g, hi, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+
+/-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
+theorem WP.callSharedC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n := by
+  show P.WP t ((ConcM.yield >>= fun _ => ConcM.liftMem x) >>= fun a => pure (a, s)) Q G m n
+  rw [bind_assoc]
+  exact WP.bind (WP.yield h hcost)
 
 /-- The requests of a canceled group (`groupRequestFrom`): a thread whose ghost value `g` and
 invariant survive one request to any of the tasks keeps them over all of them, in any order. -/
