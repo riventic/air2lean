@@ -61,7 +61,7 @@ inductive Tgt where
 /-- Thread A. -/
 def producer (slot : Zig.Ptr) : Zig.ConcM Tgt Unit :=
   ((do
-    match ← Zig.callMC (Zig.Allocator.create ⟨⟩ 4 4) with
+    match ← Zig.callSharedC (Zig.Allocator.create ⟨⟩ 4 4) with
     | .error _ => pure ()
     | .ok n =>
       Zig.store (α := BitVec 32) 4 n (42 : BitVec 32)
@@ -84,7 +84,7 @@ def publishRead : Zig.ConcM Tgt (BitVec 32) := do
         | none => pure 0) : Zig.CM Tgt Unit (BitVec 32))
       Zig.joinC h
       ((match ← Zig.atomicLoadPtrC (Option Zig.Ptr) .relaxed 8 slot with
-        | some p => Zig.callMC (Zig.Allocator.destroy ⟨⟩ 4 p)
+        | some p => Zig.callSharedC (Zig.Allocator.destroy ⟨⟩ 4 p)
         | none => pure ()) : Zig.CM Tgt Unit Unit)
       pure r) : Zig.CM Tgt Unit (BitVec 32)).run' ()
   Zig.free slot

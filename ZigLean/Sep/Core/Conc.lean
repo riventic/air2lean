@@ -473,8 +473,8 @@ theorem sync_bind {op : SyncOp Tgt} {f : op.Resp → ConcM Tgt α} (hs : SyncOp.
 /-- **A scheduling point** (`ConcM.yield`): the thread owns nothing of it, so whatever it owns is
 framed over the steps of the other threads. -/
 theorem yield : CTriple emp (ConcM.yield : ConcM Tgt Unit) (fun _ => emp) := by
-  simpa only [bind_pure] using
-    sync_bind (op := SyncOp.yield) (f := fun _ => pure ()) rfl fun _ => ret' () fun _ h => h
+  rw [← bind_pure (ConcM.yield : ConcM Tgt Unit)]
+  exact sync_bind (op := .yield) rfl fun _ => ret' _ fun _ h => h
 
 /-- **An atomic op's choice of the oracle**: every choice, in every memory in which the thread
 still owns its part. -/
