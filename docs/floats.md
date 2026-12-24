@@ -175,7 +175,11 @@ earlier one. Three things changed. First, `fma`/`fmaq` return `z` when its expon
 product's by more than the precision, so the NaN of group B is gone: for example,
 `fmaq(min subnormal, 1, 1.5)` is `1.5`. Second, a zero high part of `x·y + z` returns the
 product's low part, scaled. Third, the subnormal adjustment condition of `add_and_denorm` is
-negated. In addition, `fmaf` corrects the double rounding at an `f32` midpoint. The diff test
+negated. In addition, `fmaf` corrects the double rounding at an `f32` midpoint. The first
+change goes one step too far: when `z` is a power of two and the product, of the other sign, is just
+below the bound, the nearest result is the float next to `z`. `fma(1.5, 1.5, -2^55)` is `-2^55`
+instead of `-(2^55 - 4)` (`f128`: `-2^115`), natively and in `Float.fmaRt017`
+([upstream draft](upstream/compiler-rt-fma-power-of-two-addend.md)). The diff test
 (`floatops`) found the f80/f128 cases on aarch64-macos: 27 inputs that 0.17.0's source gave as
 NaN and 0.17.1 rounds correctly. Each floatops case states its profile (`fmaProfile`: `v017` for
 0.17.1, `legacy` before; `Proofs/Floatops/ProofsCases.lean`).
