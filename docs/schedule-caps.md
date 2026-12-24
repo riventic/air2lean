@@ -35,7 +35,7 @@ A scope that lacks this has a blocker, and is not qualified:
 | `no_all_schedules_theorem` | No listed theorem is about this function under every schedule. |
 | `theorem_not_applicable` | There is one, but a condition above fails. `proofs.problems` says which, such as a theorem without a current result. |
 
-A run needs the generated inventory for this (`python3 scripts/generated.py fetch --group theorem-inventory`). Without it each scope with a theorem says `theorem_not_applicable`, as in CI's differential job. The summary's own `qualified` stays `false`: qualified functions are not a proof of the translator or of the native code.
+A run needs the generated inventory of its own tree: `python3 scripts/regen.py --only inventory` builds the listed theorems and records it. A fetched copy (`scripts/generated.py fetch --group theorem-inventory`) counts only when it was made from the same theorem list and sources. Without a current one each scope with a theorem says `theorem_not_applicable`, as in CI's differential job. The summary's own `qualified` stays `false`: qualified functions are not a proof of the translator or of the native code.
 
 `python3 scripts/accounting.py qualified --summary FILE --scope EXAMPLE.FUNCTION` checks a committed summary against the present tree ([host accounting](host-accounting.md#qualified-functions)).
 
