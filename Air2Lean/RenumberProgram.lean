@@ -702,24 +702,16 @@ theorem ptrValueAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstI
   simp only [Func.ptrValueAt, renInst_op, renInst_ty, renInst_id, renFunc_types, isArg_renOp,
     Array.any_map, Function.comp_def, ren2, beq_ren hρ]
 
-theorem readsOracle_renOp (arch : String) (op : Op) :
-    (renOp ρ op).readsOracle arch = op.readsOracle arch := by
-  cases op <;> try rfl
-  case asm source vol clobbers outputs inputs =>
-    have h := asmAllowEntry?_renOp (ρ := ρ) arch (.asm source vol clobbers outputs inputs)
-    simp only [renOp, renFlat] at h ⊢
-    simp only [Op.readsOracle, h]
-
-theorem readsOracleAt_ren (f : Func) (i : Inst) :
-    (renFunc ρ f).readsOracleAt (renInst ρ i) = f.readsOracleAt i := by
-  (simp only [Func.readsOracleAt, renInst_op, readsOracle_renOp, valueOperands_renOp,
-    ptrOperands_renOp, ← Array.map_append, Array.any_map, Function.comp_def, hasUndefExcept_ren]) <;> rfl
+theorem readsUndefPtr_renOp (f : Func) (op : Op) :
+    (renFunc ρ f).readsUndefPtr (renOp ρ op) = f.readsUndefPtr op := by
+  (simp only [Func.readsUndefPtr, valueOperands_renOp, ptrOperands_renOp, ← Array.map_append,
+    Array.any_map, Function.comp_def, hasUndefExcept_ren]) <;> rfl
 
 theorem usesMemoryAt_ren (hρ : Inj ρ) (f : Func) (roots : Array (InstId × InstId)) (i : Inst) :
     (renFunc ρ f).usesMemoryAt (roots.map (ren2 ρ)) (renInst ρ i) = f.usesMemoryAt roots i := by
   (simp only [Func.usesMemoryAt, renInst_op, renInst_ty, memoryOp, effectsIn_renOp, effects_renOp,
     renEffects, isDeviceAsm_renOp, isMemAsm_renOp, valueOperands_renOp, Array.any_map,
-    Function.comp_def, pointsToMem_ren, readsOracleAt_ren, ptrValueAt_ren hρ]) <;> rfl
+    Function.comp_def, pointsToMem_ren, readsUndefPtr_renOp, ptrValueAt_ren hρ]) <;> rfl
 
 /-- **Renaming keeps a function's local memory use** (`Func.usesMemoryLocally`). -/
 theorem usesMemoryLocally_ren (hρ : Inj ρ) (f : Func) :

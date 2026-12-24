@@ -4092,13 +4092,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
   | .asm source _ clobbers outputs inputs =>
     let entry? := inst.op.asmAllowEntry? fc.targetArch
     let envRead := entry?.any (·.semantics == .envRead)
-    -- A device contract's declaration of an environment read keeps it a device event (L13).
-    let declared := (fc.deviceAsms.bind (·.asm? source (asmConstraints outputs inputs)
-      clobbers.toList)).isSome
     if inst.op.isSpinHint then
       let (env, l) := bindAct fc env inst.id "Zig.spinLoopHintC"
       (env, some l)
-    else if inst.op.isDeviceAsm fc.targetArch || (envRead && declared) then
+    else if inst.op.isDeviceAsm fc.targetArch || (envRead && inst.op.isDeclaredAsm fc.deviceAsms) then
       -- L13: a declared device asm (the checker admits no other): one `asm` trace event.
       let ins := "[" ++ ", ".intercalate (inputs.toList.map fun i => s!"({rv i.ref.get!}).toNat") ++ "]"
       let expr := if outputs.isEmpty then s!"Zig.vasmEffect {deviceDefName} {source.quote} {ins}"
@@ -5267,6 +5264,19 @@ def nameBytes (s : String) : String :=
   let bs := s.toUTF8.toList.map (s!"{·}")
   encodeTerm (vectorLit (bs ++ ["0"]).toArray) s!"Vector (BitVec 8) {bs.length + 1}"
 
+/-- A function of the program reads the oracle of arbitrary words (`Mem.arbitrary`), so its `mem0`
+takes them as a parameter (`emitMem0`): `@returnAddress()` (`Zig.returnAddress`), an environment
+read of inline assembly (`Zig.Asm.envWord`, ASM-05) that is not a device event, or an `undefined`
+pointer operand (`Zig.undefPtr`). -/
+def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : Bool :=
+  funcs.any fun f => f.allInsts.any fun i =>
+    f.readsUndefPtr i.op ||
+    match i.op with
+    | .retAddr => true
+    | .asm .. => (i.op.asmAllowEntry? f.dialect.arch).any (·.semantics == .envRead) &&
+        !i.op.isDeclaredAsm device
+    | _ => false  -- keep: the emission of no other op calls `Zig.arbitraryWord`
+
 /-- `mem0 σ`: the memory at program start, one block per global, at the addresses that the
 placement `σ` gives them (`Zig.Placement`, MM-1). A theorem from `mem0 σ` holds for every `σ`,
 so it cannot depend on where a block is. With an `extern` global, `mem0` also takes the explicit
@@ -5916,7 +5926,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let globals := errNames.foldl (fun gs n =>
     gs.push { label := s!"the name of error.{n}", bytes := nameBytes n, align := 1 }) globals
   let globalsStr := if memFuncs.isEmpty then [] else
-    [emitMem0 globals (readsOracle funcs)] ++ tagDefs.toList ++ errDefs
+    [emitMem0 globals (readsOracle funcs device)] ++ tagDefs.toList ++ errDefs
   let idsOf (f : Func) := ((ids.find? (·.1 == f.name)).map (·.2)).getD #[]
   let fnBlocks := (fnRefs funcs).filterMap fun (tn, nm) =>
     (globals.findIdx? (·.label == nm)).map (tn, nm, ·)
