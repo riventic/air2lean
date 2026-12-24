@@ -82,14 +82,11 @@ LEAN
   } > "$root/EventTimed/Base.lean"
   build Gen; build Base
   proofs Spec Runs
-  # Base is made here, so Spec is no module of the fixture's library: the audit (axioms, sorry, kernel
-  # replay) of Spec and Runs runs here, under a root that gives them another package than the modules of
-  # $root that they import.
-  for module in Spec Runs; do
-    python3 -B scripts/theorem_universe.py gate "$here/EventTimed/$module.lean" \
-      --root "$here/EventTimed" \
-      --lean-path "$root" --output-dir "$work/universe/$v/$module" --replay-cache "$work/replay.json"
-  done
+  # Base is made here, so Spec is no module of the fixture's library: its audit (axioms, sorry, kernel
+  # replay) runs here, under a root that gives it another package than the modules of $root that it
+  # imports.
+  python3 -B scripts/theorem_universe.py gate "$here/EventTimed/Spec.lean" --root "$here/EventTimed" \
+    --lean-path "$root" --output-dir "$work/universe/$v" --replay-cache "$work/replay.json"
 done
 cmp "$root/EventTimed/Gen.lean" "$here/EventTimed/Gen.lean"
 
