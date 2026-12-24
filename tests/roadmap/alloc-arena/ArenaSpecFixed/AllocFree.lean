@@ -185,7 +185,8 @@ theorem loop375_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2
       (Exit375 CI x s) :=
   CTriple.loop (Inv375 CI x s) (Exit375 CI x s) (loop375_step CI len k hk hc x s) s
 
-/-- `loop375` from its entry: every node of the list from `F` passed, and one of them chosen, `best_fit`. -/
+/-- `loop375` from its entry: every node of the list from `F` passed, and one of them chosen, `best_fit`. The last
+node is one of the list's, so its pointer is not `undefined` (the null test of `it_prev` observes it). -/
 theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 ^ k < 2 ^ 64) (F : Ptr) (ns : List ChildNode)
     (s : heap_ArenaAllocator_allocLocals) (h1 : s.it = some F) (h2 : s.it_prev = none) (h3 : s.best_fit_prev = none)
     (h4 : s.best_fit = none) (h5 : s.best_fit_diff = 18446744073709551615) :
@@ -194,7 +195,7 @@ theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 
       (fun r => FAssn.ex fun nd : ChildNode => FAssn.ex fun p : Option Ptr => FAssn.ex fun z : Option Ptr =>
         FAssn.ex fun nxt : Option Ptr => FAssn.ex fun L : Ptr =>
         ⟪r.1 = .br374 ∧ r.2.cur_new_node = s.cur_new_node ∧ r.2.local33 = s.local33 ∧ r.2.local34 = s.local34 ∧
-          r.2.best_fit = some nd.N ∧ r.2.best_fit_prev = p ∧ r.2.it_prev = some L ∧ z.or (some nd.N) = some L⟫ ⋆
+          r.2.best_fit = some nd.N ∧ r.2.best_fit_prev = p ∧ r.2.it_prev = some L ∧ z.or (some nd.N) = some L ∧ 0 ≤ L.off⟫ ⋆
         (Found CI F nd.N nd p z nxt ⋆ plain)) := by
   refine CTriple.post (CTriple.pre (loop375_ct CI len k hk hc (some F) s) fun _ h =>
     ⟨ns, sep_lift.mpr ⟨⟨rfl, rfl, rfl, fun _ => h5⟩, ?_⟩⟩) fun ⟨x, s'⟩ _ h => ?_
@@ -216,7 +217,12 @@ theorem search_ct (len : BitVec 64) (k : Nat) (hk : k < 64) (hc : len.toNat + 2 
       subst hN
       obtain ⟨L, hL⟩ : ∃ L, lastN (l₁ ++ nd :: l₂) = some L :=
         ⟨_, by rw [lastN, List.getLast?_eq_some_getLast (by simp)]; rfl⟩
-      exact ⟨nd, lastN l₁, lastN l₂, nxt, L, sep_lift.mpr ⟨⟨rfl, e1, e2, e3, rfl, hp, hi.trans hL, by rw [← lastN_mid l₁, hL]⟩,
-        sep_mono_left (fun _ h => sep_mono (fun _ => seg_before) (fun _ => sep_mono_right fun _ => seg_after) h) h⟩⟩
+      have hz : (lastN l₂).or (some nd.N) = some L := by rw [← lastN_mid l₁, hL]
+      have h := sep_mono_left (Q := Found CI F nd.N nd (lastN l₁) (lastN l₂) nxt)
+        (fun _ h => sep_mono (fun _ => seg_before) (fun _ => sep_mono_right fun _ => seg_after) h) h
+      have h0 : 0 ≤ L.off := by
+        obtain ⟨_, _, -, -, h, -⟩ := h
+        exact (facts_ends _ (found_ends CI hz h)).2.2
+      exact ⟨nd, lastN l₁, lastN l₂, nxt, L, sep_lift.mpr ⟨⟨rfl, e1, e2, e3, rfl, hp, hi.trans hL, hz, h0⟩, h⟩⟩
 
 end AllocArena.ArenaSpecFixed

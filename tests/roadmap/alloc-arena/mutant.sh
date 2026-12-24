@@ -119,7 +119,8 @@ EOF2
   for module in Retain AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
-  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.Alloc
+  python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.Alloc \
+    --expect "unsolved goals"
   echo "alloc-arena mutant $1: rejected (ArenaSpecFixed.Alloc fails for it)"
 }
 alloc_mutant arena-alloc-tail-not-reserved "8 i69 i68" "8 i69 0" 1
