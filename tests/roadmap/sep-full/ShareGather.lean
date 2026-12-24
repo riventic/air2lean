@@ -358,7 +358,7 @@ theorem wp_join {G : ThreadId → Gh} {m : Mem} {n : Nat} {S : Word} {ph ph' : P
     (hi : At v ph S (upd G 0 (.main ph S)) m) (hcur : m.current = 0)
     (h : ∀ k G₁ m', m'.current = 0 → At v ph' S (upd G₁ 0 (.main ph' S)) m' → Q ((), ()) G₁ m' k) :
     (proto v).WP 0 ((joinC u : CM Tgt Unit Unit).run ()) Q G m n := by
-  obtain ⟨pw, hw, hw'⟩ : ∃ pw, (ph = .j1 ∧ u = 1 ∧ pw = .w1 ∨ ph = .j2 ∧ u = 2 ∧ pw = .w2) ∧
+  obtain ⟨pw, hw, hw'⟩ : ∃ pw : Ph, (ph = .j1 ∧ u = 1 ∧ pw = .w1 ∨ ph = .j2 ∧ u = 2 ∧ pw = .w2) ∧
       (pw = .w1 ∧ u = 1 ∧ ph' = .j2 ∨ pw = .w2 ∧ u = 2 ∧ ph' = .done) := by
     rcases hph with ⟨h, hu, h'⟩ | ⟨h, hu, h'⟩
     · exact ⟨.w1, .inl ⟨h, hu, rfl⟩, .inl ⟨rfl, hu, h'⟩⟩

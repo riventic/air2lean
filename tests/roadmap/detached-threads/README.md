@@ -9,23 +9,35 @@
 - `joinAfterDetach(v)`: spawns `writeSlot(v)`, detaches it, then joins the consumed handle.
 
 Model (`ZigLean/Conc/Detach.lean`, premises STD-03 and THR-10): `Thread.detach` is the hand
-model `Zig.detachC` (versions and targets below). It consumes the owner's handle (`joined`)
+model `Zig.detachC` (versions and targets below). It consumes the handle (`joined`)
 without a happens-before edge (`released`); `main`'s end ends the run, as the process exit does.
 
 | Acceptance | Evidence |
 |---|---|
 | A detached thread runs on its own; `main` may end without joining it | `detachGlobal_safe` / `detachGlobal_result` (`Detached/Global.lean`): on the translated code, for every placement, schedule and fuel, no run errs, and a run that ends returns 7 with the worker's handle consumed. `main` hands `slot` to the worker at the spawn (`FOwned.fork`); the worker keeps it. |
 | A detached thread cannot retain freed stack data | `stack_read_after_exit` (`Detached/Witness.lean`): a caller of `detachStack` that goes on lets the reader run after the frame exit, and the read of the dead block is `.illegal`; `stack_main_ends_first`: when `main` ends first the run ends. The race with the frame exit itself: `stack_read_before_exit` (`Runtime.lean`, hand-written; the translated `detachStack` has no stop between the spawn and the frame exit). |
-| A detached handle has no join owner | `join_after_detach_illegal` (`Detached/Witness.lean`): the translated join of a detached handle is `.illegal`. |
+| A detached handle cannot be joined | `join_after_detach_illegal` (`Detached/Witness.lean`): the translated join of a detached handle is `.illegal`. |
 | A detached thread's accesses stay concurrent with `main`'s | `global_read_races` (`Detached/Witness.lean`): a read of `slot` by `main` after the worker wrote it is a race, `.illegal`. Before the fix of `Mem.solo` this ran without error ([audit note](../../../docs/architecture-audit/2026-12-08-detached-solo-race.md)). |
 | Every version and target | `targets.py` (below). |
 
-`mutations.py` holds the designated mutants (`keep-handle`: the detach does not consume the
-handle; `not-released`: the detach consumes it as a join would); `check.sh` runs it, and it
-substitutes each for `Zig.detachC` in a copy of the translation and requires the named witnesses
-to fail. `Runtime.lean`
-(hand-written witnesses, including the explicit handle transfer) and `Pipeline.lean` (synthetic
-AIR: admission and emission) run in `check.sh` too.
+`Runtime.lean` holds hand-written programs, run over every schedule up to a bound where the theorem
+says `every`:
+
+| Rule | Theorems |
+|---|---|
+| A thread that the spawn happened before may join or detach | `moved_ok`, `movedDetach_ok`, `hand_over_acq_rel_ok` |
+| A handle passed on without an edge (`monotonic`) is not usable | `hand_over_relaxed_illegal` |
+| A handle is consumed once | `join_twice_illegal`, `join_after_detach_illegal`, `detach_after_join_illegal`, `detach_twice_illegal`, `both_join_illegal`, `both_join_sleeper_illegal`, `join_and_detach_illegal` |
+| No thread joins itself, and no circle of threads joins | `self_join_illegal`, `circle_illegal` |
+| `main` may not end with a handle that nobody consumed, whoever spawned the thread, unless a detached thread still runs | `unjoined_illegal`, `child_leak_illegal`, `lost_illegal`; `detached_ok`, `held_by_detached_ok` |
+| A free needs an edge from the joiner of the thread that used the block | `free_unordered_illegal` |
+| Only the thread that spawned all tasks of an `Io.Group` awaits or cancels it | `await_by_other_illegal`, `cancel_by_other_illegal`, `two_awaits_illegal`, `mixed_group_illegal`; `own_group_ok` |
+
+`mutations.py` holds the mutants, and `check.sh` runs it. A mutant of the detach (`keep-handle`: it
+does not consume the handle; `not-released`: it consumes it as a join would) replaces `Zig.detachC`
+in a copy of the translation. A mutant of the model edits a copy of a library module, for example the
+rule of who may consume a handle. Each must break the theorems it names. `Pipeline.lean` (synthetic
+AIR: admission and emission) runs in `check.sh` too.
 
 ```sh
 lake build air2lean ZigLean.Conc.Detach ZigLean.Sep.Thread.ThreadOwned ZigLean.Sep.Thread.ThreadFacts
@@ -64,17 +76,14 @@ is valid Zig (each handle is joined once, by a thread that holds it):
 - `joinByShared(v)`: `main` stores the handle in the global `shared`, a joiner joins it from there;
 - `joinReturned(v)`: a helper returns the handle to its caller, which joins it on the same thread.
 
-The model gives a handle one owner, which alone may join or detach it (`ThreadRec.spawner`,
-premises THR-02 and THR-10), and the translator emits no `Thread.transferHandle`. So on the
-translated code (`Handles/Gen.lean`, Zig 0.17.1) `joinByArg` and `joinByShared` are `.illegal`
-on every schedule and `joinReturned` returns `v` (`Handles/Witness.lean`): conservative, since
-natively all three return `v`. Zig 0.16.0, 0.15.2 and 0.14.1 admit `handles.zig` too
-(`check.sh` translates each). Native: `native_handles.zig` prints `5` for each export (stock Zig
-0.17.1 and 0.16.0 on aarch64-macos; 0.17.1, 0.16.0, 0.15.2 and 0.14.1 on x86_64-linux-musl).
+The right to join belongs to the handle (premises THR-02 and THR-10): a thread may join or detach once
+the spawn happened before. On the translated code (`Handles/Gen.lean`, Zig 0.17.1) all three return `v`,
+as they do natively (`joinByArg_ok`, `joinByShared_ok`, `joinReturned_ok` in `Handles/Witness.lean`).
+Zig 0.16.0, 0.15.2 and 0.14.1 admit `handles.zig` too (`check.sh` translates each). Native:
+`native_handles.zig` prints `5` for each export (stock Zig 0.17.1 and 0.16.0 on aarch64-macos; 0.17.1,
+0.16.0, 0.15.2 and 0.14.1 on x86_64-linux-musl).
 
-`Runtime.lean` also pins that a hand-written transfer to a thread that has already ended is not
-detected (`transfer_to_ended_undetected`, a known limit). Why neither is fixed by a translator
-rule: [std-models.md](../../../docs/std-models.md) ("Detached threads and handle ownership").
+The rule and its reasons: [std-models.md](../../../docs/std-models.md) ("Join right of a thread handle").
 
 ## Export
 
