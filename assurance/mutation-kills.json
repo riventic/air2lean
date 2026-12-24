@@ -3865,13 +3865,6 @@
       },
       "block_sha256": "3bfe3435063000b72f414e3cdf26394045a6f8687a51cd0f5c5e47f3ab59f61f"
     },
-    "tests/roadmap/build-modes/mutations.py#stage2-error-width-any": {
-      "killed_by": {
-        "kind": "check",
-        "target": "tests/roadmap/build-modes/stage2_rules.py"
-      },
-      "block_sha256": "c2dbeb8abe7c03da8f5a0f8c117e4b8e24b9a1077c0dfac138e8f7f3ea7b384e"
-    },
     "tests/roadmap/build-modes/mutations.py#stage2-mod-emitted-as-llvm": {
       "killed_by": {
         "kind": "check",

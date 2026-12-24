@@ -39,7 +39,7 @@ agrees where std compiles at that limit). The columns are `callRet`, `constantLo
 
 `Dialect.errorWidthLowered`: a backend other than LLVM lowers errors as the model does only where a
 code is 2 bytes. Elsewhere `checkErrorWidth` rejects every function whose type table has an error
-set or error union. The rule does not look for a constant: whether the compiler puts a value in
+set (the table of an error union has its set). The rule does not look for a constant: whether the compiler puts a value in
 memory with `generateSymbol` is a decision of its code generator that AIR does not show, and a
 constant can be in a global that the function only loads from. It therefore also rejects functions
 that the backend compiles correctly, such as `runtimeRet`. The C and wasm backends have no native

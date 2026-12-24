@@ -4252,13 +4252,14 @@ def checkErrIntStorage (f : Func) : Except String Unit := do
         observed: sign extension where an `E` is zero-extended), so an `E` read from such storage \
         can be poison; use an error width of 8, 16 or 32 bits, or keep the value out of memory"
 
-/-- An error set or error union at an error width (`--error-limit`) that the backend does not lower
-as the model does (`Dialect.errorWidthLowered`) is outside the subset, in every position (fail
-closed: the constants that the backend writes wrongly can also be in a global). -/
+/-- An error type at an error width (`--error-limit`) that the backend does not lower as the model does
+(`Dialect.errorWidthLowered`) is outside the subset, in every position (fail closed: the constants
+that the backend writes wrongly can also be in a global). The type table has the error set of every
+error union. -/
 def checkErrorWidth (f : Func) : Except String Unit := do
   if f.dialect.errorWidthLowered (Zig.errCodeSize f.errorSetBits) then return
   for (t, id) in f.types.zipIdx do
-    if t matches .errorSet _ | .errorUnion .. then
+    if t matches .errorSet _ then
       throw s!"{f.name}: an error type (type {id}) at a {f.errorSetBits}-bit error width \
         (`--error-limit`) is outside the subset with backend {f.dialect.backend} at Zig \
         {f.dialect.version}: the self-hosted backends write the code of every constant error as 2 \
