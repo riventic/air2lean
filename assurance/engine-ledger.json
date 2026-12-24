@@ -2686,6 +2686,17 @@
    "request": "(1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+
+  {
+   "id": "undef-ptr-cmpxchg",
+   "title": "A pointer compare-exchange compares an `undefined` expected pointer by identity",
+   "status": "open",
+   "requester": "X01 lane (2026-12-24, branch claude/x01-malloc)",
+   "progress": "A direct `undefined` operand of an atomic access is rejected (`checkUndefOperands`). An `undefined` pointer that reaches the operand through a parameter or memory (`--allocator-model translated`) is not.",
+   "request": "Soundness gap, `--allocator-model translated` only. The model's pointer compare-exchange (`ptrValEq`, ZigLean/Mem/AtomicPtr.lean) succeeds when the stored and the expected pointer are the same `Zig.undefPtr`. Natively each use of an `undefined` pointer may see another address: store `p` (`undefined`, passed as a parameter), then `cmpxchgStrong` with expected value `p`; Zig 0.16.0 and 0.17.1 succeed in Debug and fail in ReleaseSafe (aarch64-macos), while the model always succeeds. Fix: a compare-exchange whose stored or expected pointer has no address (`addrIn` is `none`) is `.illegal`, as `ptrEq` already is. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` then need the premise that both pointers have an address, which the arena and page allocator proofs have to supply.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

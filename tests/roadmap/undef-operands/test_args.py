@@ -7,7 +7,7 @@ each case translates a root of an export with the functions it reaches.
 * `reads*`: a function that the call can reach may read the argument: rejected, naming it.
 * A callee that is not translated (an extern function, or none in the program): rejected.
 * `ptrBit`: an observed pointer is rejected in std mode; in translated mode it is `Zig.undefPtr`,
-  whose address is `.illegal` (UndefOperands/Pointer.lean).
+  whose address is `.illegal` (the `#guard` of EvalArgs.lean).
 """
 import argparse
 import json
@@ -116,7 +116,7 @@ def main():
         if options.emit:
             gen = options.emit / export.name / "Args" / "Gen.lean"
             gen.parent.mkdir(parents=True)
-            gen.write_text(accept(binary, closure(documents, roots), MODES[1]))
+            gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), MODES[1]))
     print(f"{checks} undefined-argument CLI checks passed")
 
 

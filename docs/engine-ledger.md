@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 257 rows, 42 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 258 rows, 43 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -66,6 +66,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
+| [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity | X01 lane (2026-12-24, branch claude/x01-malloc) | - | - |
 
 ## Closed rows
 
@@ -2971,3 +2972,12 @@ Status: **open**. Requester: C10.
 Progress: `tests/roadmap/sc-order/store_buffer.zig` is proved for programs whose threads all stay on the SC order (`AllOnSc.lean`).
 
 Request: (1) A rule for `seq_cst` words beside a thread that waits on a futex, calls the host or reads a clock. (2) The other `seq_cst` litmus shapes (IRIW, 2+2W, R) from Zig source. (3) Translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). (4) Optional: the argument that no RC11 outcome is lost, as a simulation lemma.
+
+<a id="row-undef-ptr-cmpxchg"></a>
+### #undef-ptr-cmpxchg A pointer compare-exchange compares an `undefined` expected pointer by identity
+
+Status: **open**. Requester: X01 lane (2026-12-24, branch claude/x01-malloc).
+
+Progress: A direct `undefined` operand of an atomic access is rejected (`checkUndefOperands`). An `undefined` pointer that reaches the operand through a parameter or memory (`--allocator-model translated`) is not.
+
+Request: Soundness gap, `--allocator-model translated` only. The model's pointer compare-exchange (`ptrValEq`, ZigLean/Mem/AtomicPtr.lean) succeeds when the stored and the expected pointer are the same `Zig.undefPtr`. Natively each use of an `undefined` pointer may see another address: store `p` (`undefined`, passed as a parameter), then `cmpxchgStrong` with expected value `p`; Zig 0.16.0 and 0.17.1 succeed in Debug and fail in ReleaseSafe (aarch64-macos), while the model always succeeds. Fix: a compare-exchange whose stored or expected pointer has no address (`addrIn` is `none`) is `.illegal`, as `ptrEq` already is. The rules `cmpxchgPtr`, `cmpxchgWeakPtr*` and `weakCasPtr*` then need the premise that both pointers have an address, which the arena and page allocator proofs have to supply.

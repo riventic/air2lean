@@ -1,9 +1,27 @@
 #!/usr/bin/env bash
-# Partly `undefined` constant operands: explicit undefined bytes or rejection. Needs a built
-# translator and `lake build ZigLean`; runs no compiler.
+# `undefined` operands: explicit undefined bytes in a store, `Zig.undefArg` for a call argument
+# that no reached function reads (args.zig, every Zig version), or rejection. Needs a built
+# translator and `lake build ZigLean`; runs no compiler. `check.sh --native` builds and runs only
+# args_native.zig with a stock Zig (AIR2LEAN_ZIG_NATIVE) for x86_64-linux-musl in Docker and
+# compares its output with expected-args.txt.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
+if [ "${1:-}" = --native ]; then
+  zig=${AIR2LEAN_ZIG_NATIVE:?set AIR2LEAN_ZIG_NATIVE to a stock Zig}
+  # shellcheck source=scripts/rosetta.sh
+  source scripts/rosetta.sh
+  work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-undef-args.XXXXXX")
+  trap 'rm -rf "$work"' EXIT
+  for mode in Debug ReleaseSafe; do
+    "$zig" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} "-O$mode" -target x86_64-linux-musl \
+      -femit-bin="$work/$mode" tests/roadmap/undef-operands/args_native.zig
+    docker run --rm --platform linux/amd64 -v "$work:/w:ro" alpine:3 "/w/$mode" 2> "$work/$mode.txt"
+    diff tests/roadmap/undef-operands/expected-args.txt "$work/$mode.txt"
+  done
+  echo "undef-operands native: ok"
+  exit 0
+fi
 python3 -B scripts/lean-deps.py --build tests/roadmap/undef-operands
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
@@ -20,3 +38,11 @@ cmp "$work/UndefOperands/Gen.lean" tests/roadmap/undef-operands/UndefOperands/Ge
 "${lean_cmd[@]}" -R "$work" -o "$work/UndefOperands/Gen.olean" "$work/UndefOperands/Gen.lean"
 "${lean_cmd[@]}" -R tests/roadmap/undef-operands tests/roadmap/undef-operands/UndefOperands/Proofs.lean
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_cli.py "$translator"
+# `undefined` call arguments: the same results as the native programs, for every Zig version.
+python3 -B scripts/fixture-exports.py check undef-operands
+PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work/args"
+for args in "$work"/args/*; do
+  "${lean_cmd[@]}" -R "$args" -o "$args/Args/Gen.olean" "$args/Args/Gen.lean"
+  LEAN_PATH="$args:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalArgs.lean > "$args/rows.txt"
+  diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
+done

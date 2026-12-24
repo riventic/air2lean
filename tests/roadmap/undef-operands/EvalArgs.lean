@@ -30,6 +30,15 @@ def roots (x : BitVec 32) : List (String × String) := [
   ("argOptPointer", Row.show_ (Args.argOptPointer x)), ("argPassed", Row.show_ (Args.argPassed x)),
   ("argAround", Row.show_ (Args.argAround x)), ("argIndirect", Row.show_ (Args.argIndirect x))]
 
+/-- The address of an `undefined` pointer is `.illegal`, whatever the oracle: a native
+`ReleaseSafe` build may see a different one at each use. -/
+def ptrBit (word : BitVec 64) : Option (Except Zig.Error Bool) :=
+  ((Args.ptrBit).run' (Args.mem0 .fresh #[word])).run
+
+#guard [0, 4, 0xFFFFFFFFFFFFFFFF].all fun w => match ptrBit w with
+  | some (.error .illegal) => true
+  | _ => false
+
 def main : IO Unit := do
   let rows := ([0, 5, 4294967294] : List (BitVec 32)).map fun x => (x, roots x)
   for k in [:(roots 0).length] do

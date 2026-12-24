@@ -12,7 +12,9 @@ with an `undefined` part) was emitted with those parts as typed defaults, so a l
 | the same store to a local | the local becomes a stack block (`escapingAllocs`), then as above |
 | `memset` of a wholly `undefined` item | `Zig.memset … none` (unchanged) |
 | an `undefined` part under an optional, error union, union, slice, vector or packed struct; a store to a packed field; a partly `undefined` `memset` item | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
-| `undefined` (wholly or partly) as any other operand: call argument, return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
+| `undefined` (wholly or partly) as a call argument that no function the call can reach reads (§Call arguments) | `Zig.undefArg` |
+| the same argument where a reached function may read it, or the call can run code that is not translated | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
+| `undefined` (wholly or partly) as any other operand: return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 
 The fixture is hand-written AIR in the exporter's schema (`air/0.16.0`) for:
 
@@ -33,9 +35,27 @@ export fn recMid() u16 { rec = .{ .len = 2, .buf = .{ 1, undefined, 3 } }; retur
 checks the retained translation byte for byte and each rejection above through the CLI and
 `--diagnostics-json`.
 
+## Call arguments
+
+`undefined` has no value: LLVM gives each use of an `undef` operand another one, so neither a
+default nor one arbitrary value stands for it. An argument that no function reads needs none. A
+parameter is read if its function uses it in any instruction except debug information, unless the
+use is to pass it on, unchanged, to a call all of whose targets leave that parameter unread (the
+least such set, `readParams` in `Air2Lean/Memory.lean`). An indirect call has every function of
+its type whose address the program takes as a target. A call that can also run code that is not
+translated (an extern or modelled function, the environment of an open interface) is rejected.
+
+`args.zig` has one root per value kind (integers, float, `bool`, enum, struct, packed struct,
+optional, error set and union, tagged union, array, vector, slice, pointers), one for each way to
+pass the argument on, and the `reads*` roots that are rejected. `air-args/` is its export for every
+Zig version. `test_args.py` checks both allocator models, `EvalArgs.lean` evaluates the accepted
+roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), and
+`ptrBit` shows that the address of an `undefined` pointer is `.illegal`.
+
 ```sh
 lake build air2lean ZigLean
 bash tests/roadmap/undef-operands/check.sh
+AIR2LEAN_ZIG_NATIVE=<stock zig> bash tests/roadmap/undef-operands/check.sh --native  # Docker
 ```
 
 Scope: partly `undefined` global initializers are a separate check (L12). A wholly `undefined`
