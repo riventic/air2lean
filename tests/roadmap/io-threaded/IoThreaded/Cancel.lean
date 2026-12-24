@@ -1,5 +1,5 @@
 import IoThreaded.Slots
-import ZigLean.Sep.Sync.IoFutex
+import ZigLean.Sep.Sync.IoFutexHand
 
 /-!
 # `Io.Threaded`'s cancelable wait has no `IoFutexImpl`
@@ -60,5 +60,13 @@ theorem no_impl (F : IoFutexImpl Tgt)
   split at hu
   · simp [Proto.Safe, Error.nativeStops] at h
   · cases hu
+
+/-- **A wait that ignores cancelation requests is an instance**: the cancelable wait is the
+uncancelable one and always returns `ok`. -/
+def deaf : IoFutexImpl Tgt := { (IoFutexImpl.hand : IoFutexImpl Tgt) with
+  waitCancelable io p e := (fun _ => .ok ()) <$> IoFutexImpl.hand.wait io p e
+  waitCancelableSched_wp io hcost hns hc hi hkeep hadm hbytes hread h :=
+    WP.map (IoFutexImpl.hand.waitSched_wp io hcost hns hc hi hkeep hadm hbytes hread
+      fun d hd G₁ m' hc' hi' => h d hd _ G₁ m' hc' hi' (.inl rfl)) }
 
 end IoThreaded.Cancel
