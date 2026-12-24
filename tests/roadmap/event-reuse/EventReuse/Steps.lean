@@ -357,6 +357,19 @@ theorem U.task {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {f : FL
     dsimp only at this; rw [upd_self] at this
     exact Ph.main_task this (Ph.early_task h₀)
 
+/-- **A task's next place `p₁`** (`U.task`) at the same store of the value. -/
+theorem inv_task {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {f : FLG} {p₀ p₁ : Ph}
+    (hi : (proto taskOf).inv (upd G t (f, { ph := p₀ })) m) (h₀ : p₀.early = true)
+    (h₁ : p₁.early = true ∨ p₁ = .st)
+    (hc : ({ ph := p₁ } : X).cnt = ({ ph := p₀ } : X).cnt) :
+    (proto taskOf).inv (upd G t (f, { ph := p₁ })) m := by
+  obtain ⟨rX, hL, hu⟩ := hi
+  have := hL.relabel (t := t) (g := (f, { ph := p₁ })) (by rw [upd_self]; rfl)
+    (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
+    (fun r hR => R_upd (by rw [upd_self]; exact hc) hR)
+  rw [upd_upd] at this
+  exact ⟨rX, this, hu.task h₀ h₁⟩
+
 /-- **A task's end**, from its `set`'s end at `sd`: it leaves the event's code and, for good, the
 lock. -/
 theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res}
