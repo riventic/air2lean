@@ -113,13 +113,15 @@ theorem RelLe.right {le : Bool} {α β : Type} {R S : α → β → Prop} {P : �
 /-! ## Memories up to reads -/
 
 /-- `m` is `m₀` after reads by its running thread: every field is `m₀`'s except the footprint,
-which has more read entries of that thread, and that thread's own clock, which is larger. -/
+which has more read entries of that thread, and that thread's own clock, which is larger in that
+thread's component (the number of its accesses) and in no other. -/
 structure UpToReads (m₀ m : Mem) : Prop where
   rest : { m with footprint := m₀.footprint, clocks := m₀.clocks } = m₀
   reads : ∃ rs : Array FootprintEntry, m.footprint = m₀.footprint ++ rs ∧
     ∀ e ∈ rs, e.tid = m₀.current ∧ e.kind = .read
   clocks : m.clocks = m₀.clocks.set! m₀.current (m.clocks[m₀.current]!)
   own : VClock.le (m₀.clocks[m₀.current]!) (m.clocks[m₀.current]!) = true
+  observed : ∀ i, i ≠ m₀.current → (m.clocks[m₀.current]!).get i = (m₀.clocks[m₀.current]!).get i
 
 theorem Array.set!_getElem!_self {α : Type} [Inhabited α] (xs : Array α) (i : Nat) :
     xs.set! i xs[i]! = xs := by
@@ -134,6 +136,7 @@ theorem UpToReads.refl (m : Mem) : UpToReads m m where
   reads := ⟨#[], by simp, by simp⟩
   clocks := (Array.set!_getElem!_self _ _).symm
   own := VClock.le_refl _
+  observed := fun _ _ => rfl
 
 theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀.blocks :=
   (congrArg Mem.blocks h.rest :)
@@ -2979,7 +2982,7 @@ theorem UpToReads.recordAt {m₀ m : Mem} (h : UpToReads m₀ m) (b : BlockId) (
   have hcur := h.current
   have hsize := h.clocks_size
   obtain ⟨rs, hfp, hrs⟩ := h.reads
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · exact h.rest
   · refine ⟨rs.push ⟨m.current, VClock.bump (m.clocks[m.current]!) m.current, b, o, n, .read⟩, ?_, ?_⟩
     · simp only [Mem.recordAt, hfp, Array.push_append]
@@ -2996,6 +2999,12 @@ theorem UpToReads.recordAt {m₀ m : Mem} (h : UpToReads m₀ m) (b : BlockId) (
     split
     · exact VClock.le_trans (hcur ▸ h.own) (VClock.le_bump _ _)
     · exact hcur ▸ h.own
+  · intro i hi
+    simp only [Mem.recordAt, hcur]
+    rw [Array.getElem!_set!_ite]
+    split
+    · rw [VClock.get_bump_ne _ _ _ hi]; exact h.observed i hi
+    · exact h.observed i hi
 
 theorem UpToReads.readAt {m₀ m : Mem} (h : UpToReads m₀ m) (blk : Block) (b : BlockId)
     (o n : Nat) : UpToReads m₀ (m.readAt blk b o n .read) :=
