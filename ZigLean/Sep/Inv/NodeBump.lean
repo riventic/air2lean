@@ -106,8 +106,9 @@ end ChildAlloc
 structure NodeLayout where
   /-- The header's size: the buffer starts there. The header's last word is the link. -/
   hdr : Nat
-  /-- The offset of the link word (the next node, `?*Node`). -/
-  link : Nat
+  /-- The offset of the link word (the next node, `?*Node`), an integer: `N.add 16` in an instance, as in
+  the translated code. -/
+  link : Int
   /-- The node's alignment, a power of two. -/
   lg : Nat
   /-- A node's size is a multiple of it. -/
@@ -118,9 +119,10 @@ structure NodeLayout where
 /-- The layout is a struct's: the words own the bytes before the link, which ends the header. -/
 class NodeLayout.Lawful (Y : NodeLayout) : Prop where
   link : Y.link + 8 = Y.hdr
+  link0 : 0 ≤ Y.link
   hdr : Y.hdr % Y.unit = 0
   words : ∀ {N : Ptr} {b : BlockId} {sz : Nat} {i : BitVec 64}, N.block = some b →
-    OwnsList (locRange b N.off.toNat Y.link) (Y.words N sz i)
+    OwnsList (locRange b N.off.toNat Y.link.toNat) (Y.words N sz i)
 
 /-- **A node**: a grant of the child of `sz` bytes at `N`, with the labels of its cells and the
 share of its block's extent that came with it. -/
@@ -240,17 +242,22 @@ def Used (γ e c : Nat) : Option Ptr → FAssn
 def ChainC (x : Option Ptr) (c : Nat) : FAssn :=
   FAssn.ex fun ns => ⟪Y.cap ns = c⟫ ⋆ Y.Chain CI ns x
 
+/-- **A whole node** at `N` of `sz` bytes whose index word holds `i` and which `nxt` follows: its header, its
+buffer, and the child's token and share of it. -/
+def Whole (sz : Nat) (i : BitVec 64) (nxt : Option Ptr) (N : Ptr) : FAssn :=
+  FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
+    FAssn.ex fun q : Frac => FAssn.ex fun buf : Array Byte =>
+    ⟪0 ≤ N.off ∧ (A + N.off.toNat) % 2 ^ Y.lg = 0 ∧ Y.hdr ≤ sz ∧ sz % Y.unit = 0 ∧
+        N.off.toNat + sz ≤ 2 ^ 63 ∧ buf.size = sz - Y.hdr⟫ ⋆
+      ((Y.words N sz i ⋆ (up (regionIn (N.add Y.link) A S K 8 (Enc.encode nxt)) ⋆
+        (CI.ntok N sz Y.lg A S K q ⋆ pshare N q (N.off.toNat + sz) CI.tag))) ⋆
+        (up (regionIn (N.add Y.hdr) A S K 1 buf) ⋆ pclaim N N.off.toNat (N.off.toNat + sz) CI.tag))
+
 /-- **At most one whole node** with an empty index and no next node, of `sz` bytes (its header's when
 there is none): what an owner that keeps capacity keeps of a list. -/
 def Kept (sz : Nat) : Option Ptr → FAssn
   | none => ⟪sz = Y.hdr⟫
-  | some N => FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
-      FAssn.ex fun q : Frac => FAssn.ex fun buf : Array Byte =>
-      ⟪0 ≤ N.off ∧ (A + N.off.toNat) % 2 ^ Y.lg = 0 ∧ Y.hdr ≤ sz ∧ sz % Y.unit = 0 ∧
-          N.off.toNat + sz ≤ 2 ^ 63 ∧ buf.size = sz - Y.hdr⟫ ⋆
-        ((Y.words N sz 0 ⋆ (up (regionIn (N.add Y.link) A S K 8 (Enc.encode (none : Option Ptr))) ⋆
-          (CI.ntok N sz Y.lg A S K q ⋆ pshare N q (N.off.toNat + sz) CI.tag))) ⋆
-          (up (regionIn (N.add Y.hdr) A S K 1 buf) ⋆ pclaim N N.off.toNat (N.off.toNat + sz) CI.tag))
+  | some N => Y.Whole CI sz 0 none N
 
 end NodeLayout
 
@@ -453,6 +460,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
     have h0 := hf.off0
     have h1 := hf.hdr
     have hl := hY.link
+    have hl0 := hY.link0
     have e8 : (Enc.encode (none : Option Ptr)).size = 8 := LawfulEnc.size_encode _
     have e1 : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + Y.hdr := by simp only [Ptr.add]; omega
     have e2 : ((Y.lay CI).buf nd).fin = nd.N.off.toNat + nd.sz := by
@@ -589,8 +597,9 @@ theorem chain_ownsList [hY : Y.Lawful] (CI : ChildAlloc) :
     have h0 := hf.off0
     have hsz := hf.hdr
     have hl := hY.link
-    have el : (nd.N.add Y.link).off.toNat = nd.N.off.toNat + Y.link := by simp only [Ptr.add]; omega
-    have eh : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + (Y.link + 8) := by simp only [Ptr.add]; omega
+    have hl0 := hY.link0
+    have el : (nd.N.add Y.link).off.toNat = nd.N.off.toNat + Y.link.toNat := by simp only [Ptr.add]; omega
+    have eh : (nd.N.add Y.hdr).off.toNat = nd.N.off.toNat + (Y.link.toNat + 8) := by simp only [Ptr.add]; omega
     have e8 : (Enc.encode nxt).size = 8 := LawfulEnc.size_encode _
     refine (OwnsList.of_eq (((hY.words hb).sep ((OwnsList.region (p := nd.N.add Y.link) hb).sep OwnsList.nil)).sep
       ((OwnsList.region (p := nd.N.add Y.hdr) hb).sep (OwnsList.nil.sep (chain_ownsList CI ns nxt)))) ?_) r h

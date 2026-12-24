@@ -24,7 +24,7 @@ abbrev node : NodeLayout where
   unit := 2
   words N sz i := wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i
 
-instance : node.Lawful := ⟨rfl, rfl, ownsList_words2⟩
+instance : node.Lawful := ⟨rfl, by decide, rfl, ownsList_words2⟩
 
 /-- The arena struct at `ctx` with the list heads `u` and `f`: the child allocator's bytes (never
 written) and the two heads, lock-free words. -/
@@ -45,7 +45,7 @@ locals. -/
 
 /-- A list's last node, a whole node of at most `c` buffer bytes. -/
 def Last (CI : ChildAlloc) (N : Ptr) (c : Nat) : FAssn :=
-  FAssn.ex fun nd : ChildNode => ⟪node.cap [nd] ≤ c⟫ ⋆ node.Chain CI [nd] (some N)
+  FAssn.ex fun sz : Nat => FAssn.ex fun i : BitVec 64 => ⟪sz ≤ 24 + c⟫ ⋆ node.Whole CI sz i none N
 
 /-- The head word `p` of a handled list of capacity `c`: what was kept (`NodeLayout.Kept`), of at most
 `c` buffer bytes; while `ok`, of exactly the asked `v` rounded down to even. -/

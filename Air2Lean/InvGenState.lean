@@ -206,7 +206,7 @@ def nodeTexts (module ns S : Name) (h : Header) : MetaM (Array String) := do
           abbrev {relName ns T}.layout : Zig.NodeLayout where\n  \
           hdr := {size}\n  link := {o₂}\n  lg := {Nat.log2 align}\n  unit := {unit}\n  \
           words N sz i := {word o₀} ⋆ {word o₁}\n\n\
-          instance : {relName ns T}.layout.Lawful := ⟨rfl, rfl, ownsList_words2⟩\n\n\
+          instance : {relName ns T}.layout.Lawful := ⟨rfl, by decide, rfl, ownsList_words2⟩\n\n\
           /-- The memory of the `{n}` at `ctx` over the child `CI` when its used nodes start at `u` and its free nodes at `f`. -/\n\
           def {n}.mem (CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (u f : Option Zig.Ptr) : FAssn :=\n  \
           (FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : Zig.BlockKind => \

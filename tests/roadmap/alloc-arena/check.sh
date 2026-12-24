@@ -62,7 +62,7 @@ python3 -B scripts/fixtures.py build AllocArena
 # `reset_retain_capacity_spec`, `reset_retain_with_limit_spec` (`reset`'s retaining modes: the
 # next epoch with no grant and the capacity each list keeps); each module's walks by `fsym` over
 # its own code with the shared
-# invariant (`free`, `resize`, `remap`, `countListCapacity`, `deinit`, `reset` in each mode, which
+# invariant (the creation by `allocator`, `free`, `resize`, `remap`, `countListCapacity`, `deinit`, `reset` in each mode, which
 # discharge the contracts; the stock arena on both
 # targets and the patched one, whose `free` and `resize` add a bounds check; the walks of the
 # other translations are `ArenaSpec*.lean`'s derived by `scripts/gen-integrity.py`); the
@@ -91,12 +91,12 @@ for name in free_spec resize_spec remap_spec reset_free_all_spec reset_free_all_
   theorems+=(--declaration "AllocArena.Code.$name")
 done
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
-  for name in free_ct resize_ct remap_ct count_spec deinit_ct reset_free_all_ct \
+  for name in creation free_ct resize_ct remap_ct count_spec deinit_ct reset_free_all_ct \
       reset_retain_capacity_ct reset_retain_with_limit_ct; do
     theorems+=(--declaration "AllocArena.$spec.$name")
   done
 done
-theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct)
+theorems+=(--declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
 # Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
@@ -105,7 +105,7 @@ for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
 done
 audit() {
   python3 -B scripts/fixtures.py audit ArenaObstruction HeaderTagCX HeaderMixCX AllocArena.Core \
-    AllocArena.Code "${specs[@]}" "${theorems[@]}"
+    AllocArena.Code AllocArena.Admission "${specs[@]}" "${theorems[@]}"
 }
 audit
 # Zig 0.17.1 (exports.json; its AIR is pinned by exports.lock.json): the stock arena on both
