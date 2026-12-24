@@ -1196,8 +1196,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     #["  all_goals repeat (first", "    | rfl"] ++
       (loops.toArray.map fun (n, nfree, va) =>
         s!"    | (refine bind_congr_ok _ _ (fun r hr => {d}_loop{n}_exits {va}{" ".intercalate (List.replicate nfree "_")} _ {if rm.mem then "_ " else ""}r hr) ?_\n" ++
-        s!"       rintro {pat} ⟨h1, h2⟩\n" ++
-        "       cases e <;> simp (config := { failIfUnchanged := false }) only [" ++ set ++ "] at h1 h2 ⊢)") ++
+        s!"       rintro {pat} ⟨ha, hk⟩\n" ++
+        "       cases e <;> simp (config := { failIfUnchanged := false }) only [" ++ set ++ "] at ha hk ⊢)") ++
       closeAlts f set
   let ctxs ← loopCertData f sh regs
   let mut done : Array (InstId × Nat × String) := #[]
@@ -1230,8 +1230,8 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
     let bodyIds := (allInsts body).map (·.id)
     let inner := done.filter fun (k, _) => bodyIds.contains k
     let innerSet := inner.toList.map fun (k, _) => s!"{d}_loop{k}"
-    let bodySet := ", ".intercalate (baseSet ++ viewSet cvs ++ (caps.toList.map fun (k, _) => s!"h{k}") ++
-      (cells.toList.map fun a => s!"h{a}") ++ innerSet ++ ["Env.val", "Frame.cell"])
+    let bodySet := baseSet ++ viewSet cvs ++ (caps.toList.map fun (k, _) => s!"h{k}") ++
+      (cells.toList.map fun a => s!"h{a}") ++ innerSet ++ ["Env.val", "Frame.cell"]
     let ownXs := ownCaps.map fun (k, _) => s!"x{k}"
     let bodyRhs := if rm.mem then s!"((fun r => ({enc} r.1, {F "st" "r.2"})) <$> ({app xs}).run s).run m"
       else s!"(fun r => (({enc} r.1, {F "st" "r.2"}), m)) <$> ({app xs}).run s"
@@ -1241,8 +1241,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       s!"    ((execIteration {ctx} (Array.toList {B}) env).run {F "st" "s"}).run m =",
       s!"      {bodyRhs} := by",
       s!"  conv => rhs; rw [{gen}.loop{n}]",
-      s!"  simp only [{bodySet}]"] ++
-      close inner.toList (baseSet ++ viewSet cvs ++ innerSet ++ ["Env.val", "Frame.cell"]) ++ #[""]
+      s!"  simp only [{", ".intercalate bodySet}]"] ++ close inner.toList bodySet ++ #[""]
     let bodyArgs := s!"{callArg}{va}args env st {" ".intercalate ownXs.toList} {hNames}"
     if rm.mem then
       out := out ++ #[
@@ -1631,9 +1630,10 @@ private def CompleteDecl.boundAdapter (decl : CompleteDecl) (fixed : Array Strin
   let nativeTy := " → ".intercalate ((decl.emitted.params.map (·.2)).toList ++
     [s!"{if decl.mode.mem then "Zig.MM" else "Zig.M"} {ns}.{decl.shape.localsName} {ns}.{decl.shape.exitName}"])
   let args := " ".intercalate decl.values.toList
-  let body := s!"fun {decl.binders} (s : {ns}.{decl.shape.localsName}) => " ++
-    s!"if {guard} then {← decl.approx approx} else {if decl.mode.mem then "StateT.lift stuck" else "stuck"}"
-  let relOf := s!"congrArg (fun x : {decl.resultType ns} => Lean.Order.PartialOrder.rel ({decl.encodeResult "x" d}) _)"
+  let result ← decl.approx approx
+  let bottom := if decl.mode.mem then "StateT.lift stuck" else "stuck"
+  let branches := s!"if {guard} then {result} else {bottom}"
+  let body := s!"fun {decl.binders} (s : {ns}.{decl.shape.localsName}) => {branches}"
   let fixedAt (i : Nat) : Option String := decl.compiler.fixed[decl.positions[i]!]!.bind (fixed[·]?)
   let atFixed := decl.values.mapIdx fun i value => (fixedAt i).getD value
   let varying := String.join <| (List.range decl.values.size).filterMap fun i =>
@@ -1645,11 +1645,15 @@ private def CompleteDecl.boundAdapter (decl : CompleteDecl) (fixed : Array Strin
     s!"    have hb_{decl.stem} : {decl.fullStatement adapter ns air d} := by",
     s!"      intro {decl.intros}",
     s!"      by_cases hfixed : {guard}",
-    s!"      · exact Eq.mp ({relOf} (ite_eq_left hfixed).symm) ({ih} {args} {decl.extraNames} hfixed)",
-    s!"      · exact Eq.mp ({relOf} (ite_eq_right hfixed).symm) Lean.Order.FlatOrder.rel.bot",
-    -- The rewrite of the approximation, which the clique's bodies call, to the adapter.
-    s!"    have e_{decl.stem} {varying}: {adapter} {" ".intercalate atFixed.toList} = {native} :=",
-    s!"      funext fun s => ite_eq_left {decl.guardProof}"]
+    s!"      · have h : ({adapter} {args}).run s = {result} := (ite_eq_left hfixed : ({branches}) = _)",
+    s!"        rw [h]; exact {ih} {args} {decl.extraNames} hfixed",
+    s!"      · have h : ({adapter} {args}).run s = {bottom} := (ite_eq_right hfixed : ({branches}) = _)",
+    "        rw [h]; exact Lean.Order.FlatOrder.rel.bot",
+    -- The clique's bodies call the approximation. The rewrite has this direction because the step's
+    -- `split` also takes it from the context.
+    s!"    have e_{decl.stem} {varying}: {native} = {adapter} {" ".intercalate atFixed.toList} :=",
+    s!"      (show {adapter} {" ".intercalate atFixed.toList} = {native} from",
+    s!"        funext fun s => ite_eq_left {decl.guardProof}).symm"]
 
 /-- The existing loop-certificate producer's one-way closure, fed by a helper motive or a
 previous helper completeness theorem. The same capture/frame/exit metadata used above for
@@ -1794,7 +1798,7 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
     decl.captured.toList.flatMap fun (v, _) => [s!"len_of_size hs{v.idx}", s!"hs{v.idx}", s!"r{v.idx}"]
   -- `boundAdapter`: the body calls the approximation of a loop's helper.
   let adapters := available.toList.filterMap fun (member, head, _) =>
-    if head == s!"b_{member.stem}" then some s!"← e_{member.stem}" else none
+    if head == s!"b_{member.stem}" then some s!"e_{member.stem}" else none
   let air := e.air decl.source
   -- With a loop the function stays folded, as in `loopCert`.
   let definitions := ["air_sem", "id_map'"] ++
@@ -1826,8 +1830,8 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
       out := out.push <|
         bindPrefix s!"(lu_{helper.stem} {views}_ _ _ _ rfl {proofs}{memArg})" "_"
           s!"(fun r hr => lx_{helper.stem} {args} {slices}_{if mem then " _" else ""} r hr)" ++
-        s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨h1, h2⟩\n" ++
-        s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at h1 h2 ⊢)"
+        s!"         rintro {if mem then "⟨⟨e, s⟩, m⟩" else "⟨e, s⟩"} ⟨ha, hk⟩\n" ++
+        s!"         cases e <;> simp (config := \{ failIfUnchanged := false }) only [{simpSet}, Exit.again, exitOk] at ha hk ⊢)"
   for (callee, _, hyp) in available do
     if callee.loop.isNone then
       let args := " ".intercalate (List.replicate callee.emitted.params.size "_") ++
