@@ -103,7 +103,7 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 |---|---|---|---|---|---|
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
-| `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | none | `illegal` | ENV-03 |
+| `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | empty (no memory access) | `illegal` | ENV-03 |
 | `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
 
@@ -168,10 +168,16 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
   with an extra cast of the code.
 - **`writev`/`readv`, Zig 0.15.2, 0.16.0 and 0.17.1** (`std_iov.zig`, `air-iov/`): `writevRaw` and `readvRaw`
   pass a slice of iovecs to `os.linux.writev`/`readv` (`EnvIov15`, `EnvIov16`, `EnvIov17`).
-- **aarch64-linux**: the same three sources exported for `aarch64-linux` (`air-a64/`,
+- **The slot `fileClose` of `Io.Threaded`, Zig 0.16.0 and 0.17.1** (`std_thrfile.zig`, `air-thr/`
+  and, for aarch64-linux, `air-thr-a64/`; `--io-model translated`): the function that
+  `Io.Threaded.io` puts in its vtable, called by std's `File.close` through an `Io` that holds it,
+  and the same in a concurrent program (`closeCounted`), which needs the declared, empty
+  footprint of `os.linux.close` (EXT-04). `EnvThr16`, `EnvThr17`, `EnvThrA64v16`, `EnvThrA64v17`.
+- **aarch64-linux**: the first three sources exported for `aarch64-linux` (`air-a64/`,
   `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
   target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
-  proofs below are about the x86_64-linux translations.
+  proofs below are about the x86_64-linux translations, except those of the slot `fileClose`,
+  which hold for both targets.
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
@@ -194,6 +200,12 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   and a nonempty writable buffer, the result is the received byte count, with those bytes now
   in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
   once and last. `readClose_exact` states the result and the host through `Host.afterRead`.
+- `fileClose_slot` (`ThrFile/EnvThr17.lean`, and its instances `EnvThr16`, `EnvThrA64v16`,
+  `EnvThrA64v17`): the translated slot `fileClose` of `Io.Threaded` meets the contract of the slot
+  (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
+  files, in every thread and for every host that meets ENV-01: it closes each file once, and each
+  keeps the log it had. A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
+  `ZigLean/Sep/Os/EnvFiles.lean`). `closeFile_spec`: std's `File.close` through the vtable entry.
 - `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
   0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
   ([futures.md](futures.md)).
@@ -233,8 +245,9 @@ writer, a buffered reader, stdout through `Io.Threaded.global_single_threaded`, 
   intended boundary.
 
 The raw `writev` and `readv` calls are bound. The higher-level path through `Io.Threaded`
-still needs `Syscall.*` and the `Io` vtable dispatch. `posix.read` and `closeFd` call the bound
-`read` / `close` directly.
+still needs `Syscall.*` and a footprint for them in a concurrent program (EXT-04). `posix.read`,
+`closeFd` and the slot `fileClose` call the bound `read` / `close` directly; std's `fileClose` has no
+cancelation point (no `Syscall.start`).
 
 ## Premises
 
@@ -269,5 +282,6 @@ stated contract:
   are translated and proved. Zig 0.16.0 `std.Io` (vtable dispatch, `Threaded` cancellation,
   buffered `Io.Writer`/`Io.Reader`, `Dir`) is rejected as listed above. Other unknown calls
   still fail translation.
-- **Concurrency.** The interface is sequential. The proofs assume a single-threaded memory.
-  No shared handles across threads, cancellation or reentrancy are covered.
+- **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
+  host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
+  at the same time without a lock, cancellation and reentrancy are not covered.
