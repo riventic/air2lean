@@ -133,6 +133,7 @@ theorem null_project (m : Mem) (project : Ptr → Ptr) (h : project Ptr.null ≠
     (ptrProject Ptr.null project).run m = throw .illegal := by
   simp only [ptrProject, StateT.run]
   rw [if_neg (by simp only [Ptr.null] at h; simp [h, Mem.inBounds, Ptr.null])]
+  rfl
 
 /-- A projection typed as a nonnullable pointer never yields address zero. -/
 theorem null_project_nonnull (m : Mem) (project : Ptr → Ptr) :

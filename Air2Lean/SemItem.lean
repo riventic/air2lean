@@ -255,10 +255,9 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
     | some b => rw [Zig.Ptr.isUndef_of_block h] at hu; cases hu
   have hl : ∀ {α β : Type} (e : Zig.Enc α) (k : α → MemM β),
       ((@Zig.load α e a q >>= k).run m).run = some (.error .illegal) := fun e k => by
-    have hacc : m.access q (@Zig.Enc.size _ e) a = throw .illegal := by simp only [Zig.Mem.access, hb]
     have h : (@Zig.load _ e a q).run m = throw .illegal := by
-      show (m.access q (@Zig.Enc.size _ e) a >>= _) >>= _ = _
-      rw [hacc]; rfl
+      obtain ⟨_, _⟩ := q
+      cases hb; rfl
     rw [StateT.run_bind, h]; rfl
   have hl' : ∀ {α : Type} (e : Zig.Enc α),
       ((@Zig.load α e a q).run m).run = some (.error .illegal) := fun e => by

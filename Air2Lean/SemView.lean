@@ -2028,7 +2028,8 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     cases q with
     | none => exact memFree_pure trivial
     | some p =>
-      simp only [Option.forM_some, Zig.checkAlign]
+      show MemFree _ _ (Zig.checkAlign b p)
+      unfold Zig.checkAlign
       split
       · exact memFree_pure trivial
       refine memFree_bind (memFree_ptrAddr p) fun _ _ => ?_

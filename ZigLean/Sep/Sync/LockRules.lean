@@ -492,7 +492,7 @@ theorem wp_threadWakeOn (hP : L.Fits K P U ok) {s : σ} {t : ThreadId} {G : Thre
       Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((threadFutexWakeC L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (x := futexWakeAt L.ptr 1) (wp_syncWakeOn hP (by decide) hg hok hi h)
+  WP.callC (r := futexWakeAt L.ptr 1) (wp_syncWakeOn hP (by decide) hg hok hi h)
 
 /-! ### `ok = True`: every thread runs the lock's code -/
 
