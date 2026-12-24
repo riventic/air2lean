@@ -54,8 +54,8 @@ theorem start_eq : ∃ reg : Ptr × Ptr × Ptr × Ptr → Option Ptr →
     x.1 x.2.1 x.2.2.1 x.2.2.2 v, ?_⟩
   rotate_left
   · unfold Io_Threaded_Syscall_start push init idleAt
-    simp only [fsym_norm, -optPtrIsSome_cases, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-      StateT.run_get, StateT.run_pure]
+    simp only [fsym_norm, -Zig.Auto.optPtrIsSome_cases, StateT.run'_eq, bind_assoc, pure_bind,
+      Norm.ite_bind, StateT.run_bind, StateT.run_get, StateT.run_pure]
     rfl
 
 theorem push_threads (m : Mem) (x : Ptr × Ptr × Ptr × Ptr) (m' : Mem)
