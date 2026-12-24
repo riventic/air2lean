@@ -1119,6 +1119,12 @@ def flatStep (f : Func) (set : String) : Array String :=
   #[s!"  simp only [{set}]"] ++ if hasTry f then
     #["  all_goals repeat (first", "    | rfl"] ++ closeAlts f set else #[]
 
+/-- The rewrites of a function's fields, which `loopCert` states: they keep the function folded in the
+loops' contexts. `{air}_name`: the step policy (`program.ticked {air}.name`) reads the name, which the
+`policy_`/`entry_` lemmas state for the name's literal. -/
+def fieldLemmas (air : String) : List String :=
+  [s!"{air}_name", s!"{air}_body", s!"{air}_types", s!"{air}_layouts", s!"{air}_params"]
+
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
 lemmas, the exit encoding, and per loop (innermost first) the one-iteration lemma, the loop
 commutation, the loop's exits and the rewrite used at the loop; then the step proof. -/
@@ -1159,10 +1165,6 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let frameOf := loopFrame sh regs cellScalar
   -- The generated state of a frame and an environment.
   let stateOf := loopState sh regs cellScalar L
-  -- `{air}_name`: the loop's step policy (`program.ticked {air}.name`) reads the name, which the
-  -- `policy_`/`entry_` lemmas state for the name's literal
-  let fieldLemmas := [s!"{air}_name", s!"{air}_body", s!"{air}_types", s!"{air}_layouts",
-    s!"{air}_params"]
   let mut out : Array String := #[
     s!"theorem {air}_name : {air}.name = {str f.name} := rfl",
     s!"theorem {air}_body : {air}.body =\n  {← printBodyOrThrow f.name f.body} := rfl",
@@ -1184,7 +1186,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
   let viewSet (cvs : Array ViewParam) := if rm.views.isEmpty then [] else
     [s!"view_{d}"] ++ cvs.toList.flatMap fun v =>
       [s!"len_of_size hs{v.idx}", s!"hs{v.idx}"] ++ if rm.viewCalls then [s!"r{v.idx}"] else []
-  let baseSet := fieldLemmas ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
+  let baseSet := fieldLemmas air ++ ["air_sem", enc, s!"policy_{d}", s!"entry_{d}", s!"frame_{d}"] ++
     calleeLemmas ++ (if calls then [rm.answers] else [])
   -- The tactic that closes a normalized step: equal binds, and after a loop a case split on its
   -- exit, restricted to the exits the loop has (`bind_congr_ok`).
@@ -1327,10 +1329,10 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"  exact {d}_loop{n}_comm {useArgs} m", ""])
     done := done.push (n, ownCaps.size, exitArg ++ va)
   let top := done.filter fun (k, _) => (ctxs.find? (·.inst.id == k)).any (·.parents.isEmpty)
-  let stepSet := ", ".intercalate (baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
-    ["Env.val", "Frame.cell"])
-  let proof := #[s!"  simp only [{stepSet}]"] ++ close top.toList (baseSet ++ viewSet rm.views ++ ["Env.val", "Frame.cell"])
-  pure (out, proof)
+  -- A loop after another one is rewritten once the first one's exit is known.
+  let stepSet := baseSet ++ viewSet rm.views ++ top.toList.map (fun (k, _) => s!"{d}_loop{k}") ++
+    ["Env.val", "Frame.cell"]
+  pure (out, #[s!"  simp only [{", ".intercalate stepSet}]"] ++ close top.toList stepSet)
 
 /-- How a completeness proof runs the functions of its clique. -/
 private structure CompleteMode where
@@ -1574,6 +1576,12 @@ private def CompleteDecl.partialTerm (decl : CompleteDecl) (fixed : Array String
     | none => app
   pure (if binders.isEmpty then app else s!"(fun {" ".intercalate binders.toList} => {app})")
 
+/-- The type of the declaration's run (`approx`). -/
+private def CompleteDecl.resultType (decl : CompleteDecl) (ns : String) : String :=
+  let value := if decl.loop.isSome then s!"{ns}.{decl.shape.exitName} × {ns}.{decl.shape.localsName}"
+    else (sig decl.source).ret.lean
+  s!"{if decl.mode.mem then "Zig.MemM" else "Zig.Result"} ({value})"
+
 private def CompleteDecl.admissibility (decl : CompleteDecl) (ns air d : String) : Except String (Array String) := do
   let names := decl.values ++ decl.extraNameArray ++ #["hfixed"]
   let mut lines := names.map fun name => s!"    apply Lean.Order.admissible_pi; intro {name}"
@@ -1583,10 +1591,7 @@ private def CompleteDecl.admissibility (decl : CompleteDecl) (ns air d : String)
       arguments := arguments.push (← decl.formalValue index, ← decl.formalType ns index)
   if decl.loop.isSome && decl.statePosition.isNone then
     arguments := arguments.push ("s", s!"{ns}.{decl.shape.localsName}")
-  let resultType := if decl.loop.isSome then
-      s!"{ns}.{decl.shape.exitName} × {ns}.{decl.shape.localsName}"
-    else (sig decl.source).ret.lean
-  let resultType := s!"{if decl.mode.mem then "Zig.MemM" else "Zig.Result"} ({resultType})"
+  let resultType := decl.resultType ns
   let right := decl.right air d
   -- Supply the existing projection rule's dependent codomain and residual predicate
   -- explicitly, rather than asking unification to infer them from an applied function.
@@ -1628,8 +1633,8 @@ private def CompleteDecl.boundAdapter (decl : CompleteDecl) (fixed : Array Strin
   let args := " ".intercalate decl.values.toList
   let body := s!"fun {decl.binders} (s : {ns}.{decl.shape.localsName}) => " ++
     s!"if {guard} then {← decl.approx approx} else {if decl.mode.mem then "StateT.lift stuck" else "stuck"}"
-  let relOf := s!"congrArg (fun x => Lean.Order.PartialOrder.rel ({decl.encodeResult "x" d}) _)"
-  let fixedAt := fun i => (decl.compiler.fixed[decl.positions[i]!]!).bind (fixed[·]?)
+  let relOf := s!"congrArg (fun x : {decl.resultType ns} => Lean.Order.PartialOrder.rel ({decl.encodeResult "x" d}) _)"
+  let fixedAt (i : Nat) : Option String := decl.compiler.fixed[decl.positions[i]!]!.bind (fixed[·]?)
   let atFixed := decl.values.mapIdx fun i value => (fixedAt i).getD value
   let varying := String.join <| (List.range decl.values.size).filterMap fun i =>
     if (fixedAt i).isSome then none else some s!"({decl.values[i]!} : {decl.emitted.params[i]!.2}) "
@@ -1790,9 +1795,11 @@ private def CompleteEnv.step (e : CompleteEnv) (members : Array CompleteDecl) (f
   -- `boundAdapter`: the body calls the approximation of a loop's helper.
   let adapters := available.toList.filterMap fun (member, head, _) =>
     if head == s!"b_{member.stem}" then some s!"← e_{member.stem}" else none
-  let definitions := ["air_sem", "id_map'", e.air decl.source, s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++
-    e.lemmasOf decl.source ++ e.answers decl ++ views ++
-    (if decl.loop.isSome || !decl.shape.loops.isEmpty then [s!"enc_{sd}"] else []) ++
+  let air := e.air decl.source
+  -- With a loop the function stays folded, as in `loopCert`.
+  let definitions := ["air_sem", "id_map'"] ++
+    (if decl.shape.loops.isEmpty then [air] else fieldLemmas air ++ [s!"enc_{sd}"]) ++
+    [s!"policy_{sd}", s!"entry_{sd}", s!"frame_{sd}"] ++ e.lemmasOf decl.source ++ e.answers decl ++ views ++
     decl.loopHypNameArray.toList ++ adapters ++ ["Env.val", "Frame.cell"]
   let simpSet := ", ".intercalate definitions
   let simplify := s!"simp (config := \{ failIfUnchanged := false }) only [{simpSet}]"

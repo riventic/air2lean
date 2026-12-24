@@ -158,9 +158,11 @@ theorem Frame.setCell_eq (fr : Frame) (id : InstId) (v : Option Value) (h : fr.c
     fr.setCell id v = fr := by
   subst h; cases fr; simp only [setCell, mk.injEq, true_and]; funext j; split <;> simp_all
 
-/-- Writes to different cells commute; a certificate orders them by id. -/
+/-- Writes to different cells commute; a certificate orders them by id. `id` (removed by `id_eq`) keeps
+`simp` from taking this for a permutation lemma, which it applies only when the result is smaller in its
+term order: that depends on the values, not on the ids. -/
 theorem Frame.setCell_comm (fr : Frame) (a b : InstId) (v w : Option Value) (h : b < a) :
-    (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a v := by
+    (fr.setCell a v).setCell b w = (fr.setCell b w).setCell a (id v) := by
   cases fr; simp only [setCell, mk.injEq, true_and]; funext j
   by_cases hb : j = b <;> by_cases ha : j = a <;> simp_all <;> omega
 
@@ -4999,7 +5001,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
-  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm Nat.reduceLT
+  Frame.setCell_blocks Frame.setCell_setCell Frame.setCell_comm id_eq Nat.reduceLT
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
