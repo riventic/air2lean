@@ -66,6 +66,24 @@ def replace(old, new):
     return mutate
 
 
+def environment(binary):
+    """`mrs` reads the environment: it is one device event if a contract declares the block (DEV-01), of
+    a register that every CPU has, and is rejected otherwise."""
+    def read(register):
+        return lambda i, _: i.update(source=f"isb\nmrs %[r], {register}", volatile=True)
+    def contract(register):
+        return {**CRC, "asm": [{**CRC["asm"][0], "template": f"isb\nmrs %[r], {register}"}]}
+    for register in ("cntvct_el0", "TPIDR_EL0"):
+        result, text = translate(binary, edited("rem32", read(register)), contract(register))
+        assert result.returncode == 0 and "Zig.vasm air2lean_device" in text and "airIsa" not in text, result.stderr
+    checks = 2 + reject(binary, "rem32", read("cntvct_el0"), "is not on the reviewed asm allowlist",
+                        "'mrs' reads the environment")
+    for register in ("cntpct_el0", "nzcv", "pmccntr_el0"):
+        checks += reject(binary, "rem32", read(register), f"mrs %[r], {register}': the system register is not in",
+                         contract=contract(register))
+    return checks
+
+
 def main(binary):
     checks = 0
     retained = RETAINED.read_text()
@@ -92,7 +110,10 @@ def main(binary):
     off = "is not on the reviewed asm allowlist"
     for new, why in (("cnt v17.8b, v9.8b", "'cnt' is not in the CPU-feature table"),
                      ("ldr w17, [x9]", "'ldr' is not in the CPU-feature table"),
-                     ("isb", "'isb' is not modelled"),
+                     ("wfe", "'wfe' is not in the CPU-feature table"),
+                     ("hint #2", "'hint #2': only nop (#0), yield (#1), sev (#4) and sevl (#5) are modelled"),
+                     ("isb ish", "'isb ish': no modelled form has these operands"),
+                     ("mrs x17, cntvct_el0", "'mrs' reads the environment"),
                      ("mov w17, w31", "'w31'"),
                      ("udiv %[n], %[n:w], w9", "")):
         checks += reject(binary, "rem32", replace("udiv w17, %[n:w], w9", new), off, why)
@@ -133,6 +154,7 @@ def main(binary):
     result, text = translate(binary, edited("rem32", with_crc), CRC)
     assert result.returncode == 0 and "Zig.vasm air2lean_device" in text and "airIsa" not in text, result.stderr
     checks += 1
+    checks += environment(binary)
     print(f"PASS asm-a64 CLI: {checks} checks")
 
 

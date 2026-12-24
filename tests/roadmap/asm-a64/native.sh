@@ -36,6 +36,7 @@ mkdir -p "$work/Limbs"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 "${lean_cmd[@]}" -R "$dir" -o "$work/Limbs/Gen.olean" "$dir/Limbs/Gen.lean"
 for target in $targets; do
+  checked=
   for zig in "${zigs[@]}"; do
     version=$("$zig" version)
     source=limbs.zig
@@ -49,8 +50,15 @@ for target in $targets; do
     else
       "$work/native" 2> "$work/rows.txt"
     fi
-    echo "$target, Zig $version:"
-    "${lean_cmd[@]}" --run "$dir/Runner.lean" "$work/rows.txt"
+    # The first version's rows are checked against the translation, every other's must be the same.
+    if [ -z "$checked" ]; then
+      "${lean_cmd[@]}" --run "$dir/Runner.lean" "$work/rows.txt"
+      checked=$work/$target.txt
+      mv "$work/rows.txt" "$checked"
+    else
+      cmp "$checked" "$work/rows.txt"
+    fi
+    echo "$target, Zig $version: the translation's results"
   done
 done
 python3 -B scripts/mutation_kill_log.py --check "$dir/native.sh" "$dir/Runner.lean" \

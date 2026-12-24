@@ -185,10 +185,12 @@ def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
 #guard uncovered "ldxr %[ret], [%[x]]" [ret] [x] "'ldxr'"
 #guard uncovered "svc #0" [ret] [x] "'svc'"
 #guard uncovered "b 1f" [ret] [x] "'b'"
-#guard uncovered "mrs %[ret], cntvct_el0" [ret] [] "'mrs'"
+-- Only a device contract can declare a read of the environment, and only of a listed register.
+#guard uncovered "mrs %[ret], cntvct_el0" [ret] [] "'mrs' reads the environment"
+#guard uncovered "mrs %[ret], cntpct_el0" [ret] [] "asmA64SysRegs"
+#guard uncovered "msr tpidr_el0, %[x]" [] [x] "'msr'"
 #guard uncovered "fmov d0, %[x]" [ret] [x] "'fmov'"
 #guard uncovered "crc32x %[ret:w], %[x:w], %[y]" [ret] [x, y] "'crc32x' is not modelled"
-#guard uncovered "yield" [] [] "'yield' is not modelled"
 #guard uncovered "mov %[ret], x0 // comment" [ret] [] "'x0 // comment'"
 #guard uncovered "nop %%%% nop" [] [] "'%%'"
 #guard uncovered "mov %[ret:s], %[x]" [ret] [x] "modifier 's'"
@@ -205,6 +207,16 @@ def between : String := "cmp %[x], #10\nccmp %[x], #20, #2, hs\ncset %[ret], ls"
 #guard uncovered "mov %[ret], %[x]" [ret] [("x", "{w1}", 64)] "pinned register 'w1'"
 #guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{w1}", 32)]
 #guard accepts "mov %[ret:w], %[x:w]" [ret] [("x", "{x1}", 32)]
+
+/-! ## Hints: no effect -/
+
+#guard accepts "isb\nadd %[ret], %[x], #1\nisb sy\nyield\nhint #4" [ret] [x]
+#guard uncovered "wfe" [] [] "'wfe'"
+#guard uncovered "hint #2" [] [] "only nop"
+#guard uncovered "hint #7" [] [] "only nop"
+#guard uncovered "dmb ish" [] [] "'dmb'"
+#guard uncovered "isb ish" [] [] "no modelled form"
+#guard uncovered "nop #1" [] [] "no modelled form"
 
 /-! ## Which blocks have an entry
 

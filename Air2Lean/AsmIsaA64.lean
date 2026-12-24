@@ -31,8 +31,9 @@ size of the extension.
 **Aliases** (Arm ARM C6.2, "is an alias of") are decoded as the instruction they stand for: `cmp`,
 `cmn`, `neg`, `negs`, `ngc`, `ngcs`, `tst`, `mvn`, `mov`, `mul`, `mneg`, `cset`, `csetm`, `cinc`,
 `cinv`, `cneg`, `ubfx`, `sbfx`, `bfxil`, `ubfiz`, `sbfiz`, `bfi`, `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw`,
-`smull`, `umull`, `smnegl`, `umnegl`. The immediate forms of `lsl`, `lsr`, `asr` and `ror` (aliases of
-`ubfm`, `sbfm`, `extr`) are the model's shifts. `bfc` is not accepted (an alias of Armv8.2-A assemblers).
+`smull`, `umull`, `smnegl`, `umnegl`, `nop`, `yield`, `sev`, `sevl` (`hint #n`). The immediate forms of
+`lsl`, `lsr`, `asr` and `ror` (aliases of `ubfm`, `sbfm`, `extr`) are the model's shifts. `bfc` is not
+accepted (an alias of Armv8.2-A assemblers).
 
 **Mixed sizes.** The source of `uxtb`, `uxth`, `sxtb`, `sxth`, `sxtw` and the factors of a long multiply
 are `w` registers whatever the destination's size (Arm ARM C6.2); every other instruction has
@@ -170,6 +171,23 @@ def a64MovImm? (sz : Size) (dst : Loc Reg) (v : BitVec 64) : Option Instr :=
   wide .movz v <|> wide .movn ((~~~(v.setWidth n)).setWidth 64) <|>
     if i.encodable then some i else none
 
+/-- `nop`, `yield`, `sev`, `sevl`, `isb` (also `isb sy`) and `hint #n` with the number of one of the first
+four. None of them changes a register, the flags or memory; what `isb` synchronizes (the instruction
+stream, system registers) is not in the model. The other hints are rejected: `wfe` (2) and `wfi` (3)
+can suspend the program, `xpaclri` and its kind (7 to 31) write registers on a CPU with pointer
+authentication, and the meaning of the rest depends on the CPU. -/
+def a64Hint? (stmt : AsmStmt) : Except AsmIsaError (Option Instr) := do
+  let hint : Instr := { op := .hint, sz := .x, dst := none, srcs := [] }
+  match stmt.mnemonic, stmt.operands with
+  | "nop", [] | "yield", [] | "sev", [] | "sevl", [] | "isb", [] | "isb", ["sy"] => pure (some hint)
+  | "hint", [n] =>
+    if [some 0, some 1, some 4, some 5].contains (a64Imm? n) then pure (some hint) else
+      throw (.uncovered s!"'hint {n}': only nop (#0), yield (#1), sev (#4) and sevl (#5) are modelled")
+  | "nop", _ | "yield", _ | "sev", _ | "sevl", _ | "isb", _ | "hint", _ =>
+    throw (.uncovered s!"'{stmt.mnemonic} {", ".intercalate stmt.operands}': no modelled form has these \
+      operands")
+  | _, _ => pure none
+
 /-- The mnemonics that the decoder reads. -/
 def asmIsaA64Mnemonics : List String :=
   ["add", "adds", "sub", "subs", "cmp", "cmn", "neg", "negs", "adc", "adcs", "sbc", "sbcs", "ngc",
@@ -178,11 +196,12 @@ def asmIsaA64Mnemonics : List String :=
    "sdiv", "movz", "movn", "movk", "csel", "csinc", "csinv", "csneg", "cset", "csetm", "cinc", "cinv",
    "cneg", "ubfm", "sbfm", "bfm", "ubfx", "sbfx", "bfxil", "ubfiz", "sbfiz", "bfi", "uxtb", "uxth",
    "sxtb", "sxth", "sxtw", "extr", "ccmp", "ccmn", "smaddl", "umaddl", "smsubl", "umsubl", "smull",
-   "umull", "smnegl", "umnegl", "smulh", "umulh"]
+   "umull", "smnegl", "umnegl", "smulh", "umulh", "nop", "yield", "sev", "sevl", "isb", "hint"]
 
 /-- One statement as an instruction of the model. -/
 def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Array Width)
     (stmt : AsmStmt) : Except AsmIsaError Instr := do
+  if let some i ← a64Hint? stmt then return i
   let args ← stmt.operands.mapM (a64Arg names locs widths)
   let text := s!"'{stmt.mnemonic} {", ".intercalate stmt.operands}'"
   let bad {α : Type} : Except AsmIsaError α :=
@@ -431,6 +450,7 @@ def asmIsaA64Instr (names : Array String) (locs : Array (Loc Reg)) (widths : Arr
 /-- How a decoded statement spells the operand `text`. -/
 def asmIsaA64Kind (names : Array String) (locs : Array (Loc Reg)) (text : String) :
     Except String AsmIsaKind := do
+  if text == "sy" then return .sys
   -- The widths do not matter here: a statement that reads a bare `%[x]` decoded already.
   match ← (a64Arg names locs (locs.map fun _ => .w64) text).mapError (·.message) with
   | .reg .zr _ => pure .zero
@@ -490,6 +510,7 @@ def asmIsaA64RenderInstr (i : Instr) : String :=
       s!".condCmp {bool sub} ⟨{bool f.n}, {bool f.z}, {bool f.c}, {bool f.v}⟩ {cond c}"
     | .mulAddLong signed sub => s!".mulAddLong {bool signed} {bool sub}"
     | .mulHigh signed => s!".mulHigh {bool signed}"
+    | .hint => ".hint"
   let src : Src → String
     | .loc l => s!".loc {loc l}"
     | .zr => ".zr"
@@ -509,6 +530,9 @@ def asmIsaA64 : AsmIsaModel Instr Reg where
       throw (.uncovered "a template with ';': it separates statements on ELF targets and starts a \
         comment on Apple targets (write one instruction per line)")
     for stmt in stmts do
+      if stmt.mnemonic == "mrs" then
+        throw (.uncovered "'mrs' reads the environment, which the instruction model does not have: \
+          only a device contract can declare the block")
       unless asmIsaA64Mnemonics.contains stmt.mnemonic do
         throw (.uncovered s!"instruction '{stmt.mnemonic}' is not modelled")
   decode := asmIsaA64Instr

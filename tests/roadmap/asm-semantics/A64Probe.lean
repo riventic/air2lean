@@ -166,7 +166,8 @@ def lines (sp : Spelling) (sz : Size) : List String :=
        s!"{m} {long 'd' 'd' 'd'}, {r 'd'}"]) ++
     (["smull", "umull", "smnegl", "umnegl"].flatMap fun m =>
       [s!"{m} {long 'd' 'a' 'b'}", s!"{m} {long 'd' 'b' 'd'}", s!"{m} {long 'd' 'a' 'z'}"]) ++
-    (["smulh", "umulh"].flatMap fun m => ["dab", "dba", "ddb", "daz"].map (s!"{m} {ops ·}"))
+    (["smulh", "umulh"].flatMap fun m => ["dab", "dba", "ddb", "daz"].map (s!"{m} {ops ·}")) ++
+    ["nop", "yield", "sev", "sevl", "isb", "isb sy", "hint #0", "hint #1", "hint #4", "hint #5"]
 
 def instances : List String :=
   [Size.w, .x].flatMap fun sz =>
@@ -298,7 +299,7 @@ def family : List Op :=
     allConds.map (.sel op)) ++
   ([BfOp.ubfm, .sbfm, .bfm].flatMap fun op => [0, 1].map fun r => .bitfield op r 0) ++
   [.extr 0] ++ (bools.flatMap fun s => allConds.map (.condCmp s (.ofBits 0))) ++
-  (bools.flatMap fun s => bools.map (.mulAddLong s)) ++ bools.map .mulHigh
+  (bools.flatMap fun s => bools.map (.mulAddLong s)) ++ bools.map .mulHigh ++ [.hint]
 
 /-- Every encodable operation is in the family. -/
 theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : List Src}
@@ -346,11 +347,12 @@ theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : L
     cases s <;> cases c <;> decide
   | mulAddLong s t => cases s <;> cases t <;> decide
   | mulHigh s => cases s <;> decide
+  | hint => decide
 
 /-- Does the operation exist at the size? -/
 def atSize (op : Op) (sz : Size) : Bool :=
   match op with
-  | .un .rev32 | .mulAddLong .. | .mulHigh _ => sz == .x
+  | .un .rev32 | .mulAddLong .. | .mulHigh _ | .hint => sz == .x
   | .movWide _ k => k < sz.width.bits
   | _ => true
 
