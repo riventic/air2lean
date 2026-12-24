@@ -73,8 +73,8 @@ class AirFuzz(unittest.TestCase):
     def test_version_corpus_is_that_versions_air_only(self):
         for version in air_fuzz.supported_versions():
             corpus = air_fuzz.load_corpus(version)
-            seeds = corpus[:3]
-            self.assertEqual([name for name, _ in seeds], ["builtin:ident", "builtin:call", "builtin:global"])
+            seeds = corpus[:4]
+            self.assertEqual([name for name, _ in seeds], ["builtin:ident", "builtin:call", "builtin:global", "builtin:void"])
             for _, docs in corpus:
                 for doc in docs:
                     self.assertEqual(doc["zig_version"], version)
@@ -85,7 +85,7 @@ class AirFuzz(unittest.TestCase):
             # The seeds use the version's schema-12 fields: module, typed callee, full pointer type.
             self.assertEqual(seeds[1][1][0]["body"][1]["callee"]["module"], "root")
             self.assertIn("address_space", seeds[2][1][0]["types"][3])
-            sources = {name for name, _ in corpus[3:]}
+            sources = {name for name, _ in corpus[4:]}
             self.assertTrue(any(name.startswith("tests/golden/") for name in sources), version)
         corpus = air_fuzz.load_corpus("0.17.1")
         tags, _, _, foreign, others = air_fuzz._vocabulary(corpus, "0.17.1")

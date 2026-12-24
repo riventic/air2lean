@@ -4483,7 +4483,7 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         else
           -- `_v<id>` if nothing reads the block's result (Lean's unused-variable linter).
           let (restEnv, pat) := match fc.targetTy inst.id with
-            | .void => (env, s!".br{inst.id}")
+            | .void => (env.push (inst.id, "()"), s!".br{inst.id}")
             | _ =>
               let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
               (env.push (inst.id, vname), s!".br{inst.id} {vname}")

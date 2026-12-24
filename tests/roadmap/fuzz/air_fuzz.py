@@ -95,7 +95,24 @@ def _builtin_seeds(version=None, profile=None):
         dict(id=1, tag="ret", ty=2, args=[dict(inst=0)])],
         globals=[dict(name="seed.state", **module, ty=1, const=False, threadlocal=False, extern=False,
                       init=dict(ty=1, val="7"))])
-    return [("builtin:ident", [ident]), ("builtin:call", [caller, ident]), ("builtin:global", [glob])]
+    seeds = [("builtin:ident", [ident]), ("builtin:call", [caller, ident]), ("builtin:global", [glob])]
+    if version is None:  # the mixed corpus keeps its seeds
+        return seeds
+    # The value of a `void` block and of a `void` call, each wrapped in an optional.
+    boolean = dict(k="bool", abi_size=1, abi_align=1)
+    optional = dict(k="optional", child=0, abi_size=1, abi_align=1)
+    unit = dict(head, name="seed.unit", types=[void, _int(), noret, *fn_type, boolean, optional], params=[],
+                ret=0, globals=[], body=[dict(id=0, tag="ret", ty=2, args=[dict(ty=0, val="{}")])])
+    voids = dict(unit, name="seed.voids", ret=4, body=[
+        dict(id=0, tag="block", ty=0, body=[dict(id=1, tag="br", ty=2, target=0, args=[dict(ty=0, val="{}")])]),
+        dict(id=2, tag="wrap_optional", ty=5, args=[dict(inst=0)]),
+        dict(id=3, tag="is_non_null", ty=4, args=[dict(inst=2)]),
+        dict(id=4, tag="call", ty=0, args=[], callee=dict(callee, func="seed.unit", noreturn=False)),
+        dict(id=5, tag="wrap_optional", ty=5, args=[dict(inst=4)]),
+        dict(id=6, tag="is_null", ty=4, args=[dict(inst=5)]),
+        dict(id=7, tag="cmp_eq", ty=4, args=[dict(inst=3), dict(inst=6)]),
+        dict(id=8, tag="ret", ty=2, args=[dict(inst=7)])])
+    return seeds + [("builtin:void", [voids, unit])]
 
 
 def supported_versions():

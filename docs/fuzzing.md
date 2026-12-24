@@ -23,7 +23,8 @@ lanes or source lines disagree with each other or with the model's encoding.
 
 `--zig-version V` selects one version's seed set instead of the mixed corpus: the three in-file
 seeds as V's schema-12 export (with the profile of one of V's committed exports, `module`
-fields, a typed callee and the full pointer type), plus V's committed compiler AIR only: the
+fields, a typed callee and the full pointer type) and a fourth that uses the value of a `void`
+block and of a `void` call, plus V's committed compiler AIR only: the
 goldens and the outputs of every fixture export manifest (`tests/roadmap/*/exports.json`,
 `scripts/fixture-exports.py`) of version V. For 0.17.1 that adds the fixture exports of the
 0.17 tags the goldens lack (`div_ceil`, `error_from_int`, `int_from_error`, `union_from_enum`,
@@ -55,16 +56,21 @@ the seed, the original failure kind, the fix and `expected_exit` (written as nul
 and the seed set's `zig_version` when it has one (the directory is then `seed-<version>-<N>`); `air_fuzz.py replay
 BINARY` requires every case to pass the oracle with that exit status, and every in-file seed
 (legacy and each supported version's) to be accepted, so that mutations start from accepted
-input. A case whose files are all legacy schema-11 documents without a target profile runs with
+input. The case directories record how the case was found: the seed set grows with the committed
+exports, so a seed number names the same input only at the same commit. A case whose files are all legacy schema-11 documents without a target profile runs with
 the explicit `--profile legacy-abi64-le` admission (docs/profiles.md), as a user would translate
-it, so that it reaches the checker instead of ending at the profile check. Seeds 0–9999 found
-three failure classes, each now rejected by the checker before emission:
+it, so that it reaches the checker instead of ending at the profile check. The seeds found these
+failure classes, each now rejected by the checker before emission:
 
 | Shrunk reproducers | Original failure | Fix |
 |---|---|---|
 | `seed-582`, `seed-644`, `seed-8382` | emitter placeholder `unbound inst` | operands may not name a debug instruction (`dbg_stmt`, `dbg_var_*`, `dbg_arg_inline`, `dbg_empty_stmt`); it binds no value |
+| `seed-0.16.0-314` | emitter placeholder `unbound inst` | the general rule: operands may not name an instruction without a result (`Op.hasResult`: a store, `memset`, `memcpy`, a jump, an exit, a loop, an asm whose outputs are all stores, debug information). No reference in the committed exports of the four versions names one |
 | `seed-6199`, `seed-8734` | `Option.get!` PANIC, exit 0 | `ptr_add`/`ptr_sub` with a non-pointer result type |
 | `seed-6547` | placeholder `items of a pointer without a length` | `array_to_slice` of a pointer whose pointee is not an array or vector |
+
+The value of a `void` block also had no name in the emitter. Here the input is valid AIR, so the fix is
+in the emitter (the value is `()`), and the in-file seed `builtin:void` keeps it.
 
 Emission and diagnostics may disagree only where diagnostics mode has its own documented
 input limits (`INPUT_LIMIT`, such as 1024-character function names). Emission mode has
@@ -228,7 +234,7 @@ u8, u: MU }` are fixed.
 | `union_mem` | `MU` locals, `MS.u` struct fields and `[2]MU` items: whole writes (the payload computed first, through a temporary), field writes `u.a op= e` and reads `u.a` (tag checked first, `inactiveUnionField`), `u == .a`, switches with value captures |
 | `union_ptr` | `*MU` to any of these places, used as the place; payload pointer captures `.a => \|*p\| p.* op= e`; field pointers `&u.a` (tag checked) used as any `*A` |
 | `extern_union` | `XU` written and read through `w`, `h[i]` and `b[i]` and through pointers to them (little-endian on both targets) |
-| `packed_union` | `PU` written and read through `x` and `y` |
+| `packed_union` | `PU` written and read through `x` and `y`. From 0.17, for a width with padding bits (N not 8, 16 or 32), the member of the other sign is a poison value when the top bit is set ([BUG-4](architecture-audit/enc-exactness.md)): the reference accepts any native outcome of that input and requires `Zig.Error.unspecified` in the model |
 
 A union with a live field pointer is not written whole (the checker pins it for the pointer's
 block): afterwards the pointer would reach another member's bytes, which the reference does not
