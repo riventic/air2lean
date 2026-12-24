@@ -20,7 +20,7 @@ Nothing here names a module's type.
 | | |
 |---|---|
 | `Y.Chain CI ns x` | the whole nodes `ns` linked from `x`: bytes, tokens, shares and claims of the child |
-| `Y.Used CI γ e ns x` | the used nodes at epoch `e` of the ledger `γ`: the head's words and `bumps` |
+| `Y.UsedL CI γ e ns x` | the used nodes at epoch `e` of the ledger `γ`: the head's words and `bumps` |
 | `nodeOwnC Y CI S γ e cu cf` | the allocator's state, whose lists have the capacities `cu` and `cf` |
 | `nodeInv Y CI S γ e` | the allocator invariant (`FAllocInv`), a reset ledger (`nodeInv.ledger`) |
 | `node_releaseC` | the whole epoch token: both lists are whole nodes, the ledger is at the next epoch |
@@ -183,9 +183,9 @@ def Chain : List ChildNode → Option Ptr → FAssn
             (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag ⋆ Chain ns nxt)))
   | _, _ => ⟪False⟫
 
-/-- **The used nodes** from the pointer `x` at epoch `e` of the ledger `γ`: the head's own words, its
+/-- The used nodes `ns` from the pointer `x` at epoch `e` of the ledger `γ`: the head's own words, its
 link and the family's state at its index. -/
-def Used (γ e : Nat) : List ChildNode → Option Ptr → FAssn
+def UsedL (γ e : Nat) : List ChildNode → Option Ptr → FAssn
   | [], none => bumps (Y.lay CI) CI.tag [] γ e 0
   | nd :: ns, some N =>
     FAssn.ex fun i : BitVec 64 => ⟪nd.N = N ∧ nd.Facts Y⟫ ⋆
@@ -200,6 +200,16 @@ def cap (ns : List ChildNode) : Nat := (ns.map fun nd => nd.sz - Y.hdr).sum
 
 @[simp, fsym_arith] theorem cap_cons (nd : ChildNode) (ns : List ChildNode) :
     Y.cap (nd :: ns) = (nd.sz - Y.hdr) + Y.cap ns := rfl
+
+/-- **The used nodes** of capacity `c` from the pointer `x` (`UsedL`, `used_eq`), by cases of the pointer,
+which is what an entry reads. -/
+def Used (γ e c : Nat) : Option Ptr → FAssn
+  | none => ⟪c = 0⟫ ⋆ bumps (Y.lay CI) CI.tag [] γ e 0
+  | some N =>
+    FAssn.ex fun nd : ChildNode => FAssn.ex fun ns : List ChildNode => FAssn.ex fun i : BitVec 64 =>
+      ⟪nd.N = N ∧ nd.Facts Y ∧ Y.cap (nd :: ns) = c⟫ ⋆
+        (Y.own1 CI nd i ⋆ (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 (Enc.encode (ns.head?.map ChildNode.N))) ⋆
+          bumps (Y.lay CI) CI.tag (nd :: ns) γ e i.toNat))
 
 /-- A list of whole nodes of capacity `c`. -/
 def ChainC (x : Option Ptr) (c : Nat) : FAssn :=
@@ -225,15 +235,17 @@ section State
 
 variable (Y : NodeLayout) (CI : ChildAlloc) (S : Option Ptr → Option Ptr → FAssn)
 
-/-- **The state at epoch `e`** of the ledger `γ`, whose used nodes are `ns` and whose free list has
-capacity `cf`: the struct's own memory `S`, the child, the used nodes with the ledger, the free nodes. -/
+/-- The state at epoch `e` of the ledger `γ`, whose used nodes are `ns` and whose free list has
+capacity `cf` (`nodeOwnC_eq`). -/
 def nodeOwnL (γ e : Nat) (ns : List ChildNode) (cf : Nat) : FAssn :=
   FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr =>
-    S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.Used CI γ e ns u ⋆ Y.ChainC CI f cf))
+    S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.UsedL CI γ e ns u ⋆ Y.ChainC CI f cf))
 
-/-- The state whose used list has capacity `cu` and whose free list `cf`. -/
+/-- **The state at epoch `e`** of the ledger `γ`, whose used list has capacity `cu` and whose free list
+`cf`: the struct's own memory `S`, the child, the used nodes with the ledger, the free nodes. -/
 def nodeOwnC (γ e cu cf : Nat) : FAssn :=
-  FAssn.ex fun ns : List ChildNode => ⟪Y.cap ns = cu⟫ ⋆ nodeOwnL Y CI S γ e ns cf
+  FAssn.ex fun u : Option Ptr => FAssn.ex fun f : Option Ptr =>
+    S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.Used CI γ e cu u ⋆ Y.ChainC CI f cf))
 
 /-- The state at epoch `e` of the ledger `γ`. -/
 def nodeOwn (γ e : Nat) : FAssn := FAssn.ex fun cu => FAssn.ex fun cf => nodeOwnC Y CI S γ e cu cf
@@ -253,8 +265,50 @@ section Lemmas
 
 variable {Y : NodeLayout} {CI : ChildAlloc} {S : Option Ptr → Option Ptr → FAssn} {γ e : Nat}
 
+theorem used_eq {c : Nat} {x : Option Ptr} :
+    Y.Used CI γ e c x = FAssn.ex fun ns => ⟪Y.cap ns = c⟫ ⋆ Y.UsedL CI γ e ns x := by
+  funext r
+  refine propext ⟨fun h => ?_, fun ⟨ns, h⟩ => ?_⟩
+  · cases x with
+    | none =>
+      have h := sep_lift.mp h
+      exact ⟨[], sep_lift.mpr ⟨h.1.symm, h.2⟩⟩
+    | some N =>
+      obtain ⟨nd, ns, i, h⟩ := h
+      obtain ⟨⟨h1, h2, h3⟩, h⟩ := sep_lift.mp h
+      exact ⟨nd :: ns, sep_lift.mpr ⟨h3, i, sep_lift.mpr ⟨⟨h1, h2⟩, h⟩⟩⟩
+  · obtain ⟨hc, h⟩ := sep_lift.mp h
+    cases ns with
+    | nil => cases x with
+      | none => exact sep_lift.mpr ⟨hc.symm, h⟩
+      | some N => exact h.1.elim
+    | cons nd ns => cases x with
+      | none => exact h.1.elim
+      | some N =>
+        obtain ⟨i, h⟩ := h
+        obtain ⟨⟨h1, h2⟩, h⟩ := sep_lift.mp h
+        exact ⟨nd, ns, i, sep_lift.mpr ⟨⟨h1, h2, hc⟩, h⟩⟩
+
+theorem nodeOwnC_eq {cu cf : Nat} : nodeOwnC Y CI S γ e cu cf =
+    FAssn.ex fun ns => ⟪Y.cap ns = cu⟫ ⋆ nodeOwnL Y CI S γ e ns cf := by
+  funext r
+  refine propext ⟨fun ⟨u, f, h⟩ => ?_, fun ⟨ns, h⟩ => ?_⟩
+  · have h := of_eq (Q := Y.Used CI γ e cu u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf)))
+      (by ac_rfl) h
+    rw [used_eq] at h
+    obtain ⟨ns, h⟩ := sep_ex.mp h
+    obtain ⟨hc, h⟩ := sep_lift.mp (sep_assoc h)
+    exact ⟨ns, sep_lift.mpr ⟨hc, u, f, of_eq (by ac_rfl) h⟩⟩
+  · obtain ⟨hc, u, f, h⟩ := sep_lift.mp h
+    refine ⟨u, f, ?_⟩
+    have h := of_eq (Q := Y.UsedL CI γ e ns u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf)))
+      (by ac_rfl) h
+    have h := sep_mono_left (Q := Y.Used CI γ e cu u) (fun _ x => by
+      rw [used_eq]; exact ⟨ns, sep_lift.mpr ⟨hc, x⟩⟩) h
+    exact of_eq (by ac_rfl) h
+
 /-- The used nodes as the family's state next to the head's memory. -/
-theorem used_elim : ∀ {ns : List ChildNode} {x : Option Ptr} {r : Res}, Y.Used CI γ e ns x r →
+theorem used_elim : ∀ {ns : List ChildNode} {x : Option Ptr} {r : Res}, Y.UsedL CI γ e ns x r →
     (FAssn.ex fun i => ⟪x = ns.head?.map ChildNode.N⟫ ⋆
       ((Y.lay CI).headMem ns ⋆ bumps (Y.lay CI) CI.tag ns γ e i)) r
   | [], none, _, h => ⟨0, sep_lift.mpr ⟨rfl, by
@@ -326,7 +380,7 @@ theorem wholes_chain [hY : Y.Lawful] {R : FAssn} : ∀ ns : List ChildNode,
 is at the next epoch with no grant. `P` witnesses the child's tag as active. -/
 theorem used_release [hY : Y.Lawful] {ns : List ChildNode} {x : Option Ptr} {P : FAssn}
     (hact : ∀ r, P r → Act r.gh.ls CI.tag) :
-    EUpd ((Y.Used CI γ e ns x ⋆ epTok γ e Frac.one) ⋆ P)
+    EUpd ((Y.UsedL CI γ e ns x ⋆ epTok γ e Frac.one) ⋆ P)
       (((gauthP γ (e + 1) GMap.empty CI.tag ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆ (Junk ⋆
         epTok γ (e + 1) Frac.one)) ⋆ (Y.Chain CI ns x ⋆ P)) := by
   refine EUpd.trans (EUpd.of_imp (P' := FAssn.ex fun i => ⟪x = ns.head?.map ChildNode.N⟫ ⋆
@@ -347,7 +401,7 @@ theorem used_release [hY : Y.Lawful] {ns : List ChildNode} {x : Option Ptr} {P :
 whole node with an empty index, or none. `P` witnesses the child's tag as active. -/
 theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact : ∀ r, P r → Act r.gh.ls CI.tag) :
     EUpd (Y.Kept CI sz x ⋆ (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk) ⋆ P))
-      ((FAssn.ex fun ns => ⟪Y.cap ns = sz - Y.hdr⟫ ⋆ Y.Used CI γ e ns x) ⋆ P) := by
+      ((FAssn.ex fun ns => ⟪Y.cap ns = sz - Y.hdr⟫ ⋆ Y.UsedL CI γ e ns x) ⋆ P) := by
   cases x with
   | none =>
     refine EUpd.lift fun hs => ?_
@@ -367,7 +421,7 @@ theorem used_keep [hY : Y.Lawful] {sz : Nat} {x : Option Ptr} {P : FAssn} (hact 
         (up (regionIn (nd.N.add Y.hdr) nd.A nd.S nd.K 1 buf) ⋆
           pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + nd.sz) CI.tag)) ⋆
       (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆ Junk) ⋆ P))
-      ((FAssn.ex fun ns => ⟪Y.cap ns = nd.sz - Y.hdr⟫ ⋆ Y.Used CI γ e ns (some nd.N)) ⋆ P)
+      ((FAssn.ex fun ns => ⟪Y.cap ns = nd.sz - Y.hdr⟫ ⋆ Y.UsedL CI γ e ns (some nd.N)) ⋆ P)
     have hb : buf.size = nd.sz - Y.hdr := hb
     clear_value nd
     clear h0 hal h1 hu hsm
@@ -446,7 +500,7 @@ theorem chain_facts : ∀ {ns : List ChildNode} {x : Option Ptr} {r : Res}, Y.Ch
       exact chain_facts h nd' hm
 
 /-- Every used node has its facts. -/
-theorem used_facts {ns : List ChildNode} {x : Option Ptr} {r : Res} (h : Y.Used CI γ e ns x r) : ∀ nd ∈ ns, nd.Facts Y := by
+theorem used_facts {ns : List ChildNode} {x : Option Ptr} {r : Res} (h : Y.UsedL CI γ e ns x r) : ∀ nd ∈ ns, nd.Facts Y := by
   have hs : ∀ {vs : List ChildNode} {r : Res}, (Y.lay CI).sealed γ e vs r → ∀ nd ∈ vs, nd.Facts Y := fun {vs} => by
     induction vs with
     | nil => exact fun _ _ h => absurd h List.not_mem_nil
@@ -483,6 +537,14 @@ theorem locRange_append (b lo n k : Nat) : locRange b lo n ++ locRange b (lo + n
   congr 1
   refine List.map_congr_left fun i _ => ?_
   simp only [Function.comp, Nat.add_assoc]
+
+/-- Two lock-free words own the 16 bytes of a header before the link (`NodeLayout.Lawful.words`). -/
+theorem ownsList_words2 {N : Ptr} {b : BlockId} {v w : BitVec 64} (hb : N.block = some b) :
+    OwnsList (locRange b N.off.toNat 16) (wpts N v ⋆ wpts (N.add 8) w) := fun r h => by
+  obtain ⟨_, _, -, -, h1, -⟩ := id h
+  have h0 := (facts_wpts _ h1).2
+  refine (OwnsList.of_eq ((OwnsList.wpts hb).sep (OwnsList.wpts (p := N.add 8) hb)) ?_) r h
+  rw [show (N.add 8).off.toNat = N.off.toNat + 8 by simp only [Ptr.add]; omega, locRange_append]
 
 /-- The bytes of a node. -/
 def ChildNode.locs (nd : ChildNode) : List Loc := locRange (nd.N.block.getD 0) nd.N.off.toNat nd.sz
@@ -566,10 +628,12 @@ def nodeInv (γ e : Nat) : FAllocInv where
   fee := epFee γ e
   tag := some (γ, e)
   act r h := by
-    obtain ⟨_, _, _, h⟩ := h
+    obtain ⟨_, _, h⟩ := h
+    rw [nodeOwnC_eq] at h
+    obtain ⟨_, h⟩ := h
     obtain ⟨u, f, h⟩ := (sep_lift.mp h).2
     have ha := cown_act (Within.sepR (Within.sepL (Within.sepL (Within.refl _)))) h
-    have h := sep_mono_left (fun _ => used_elim) (of_eq (Q := Y.Used CI γ e _ u ⋆ (S u f ⋆ ((CI.cown ⋆
+    have h := sep_mono_left (fun _ => used_elim) (of_eq (Q := Y.UsedL CI γ e _ u ⋆ (S u f ⋆ ((CI.cown ⋆
       vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f _))) (by ac_rfl) h)
     obtain ⟨i, h⟩ := sep_ex.mp h
     have h := (sep_lift.mp (sep_assoc h)).2
@@ -590,9 +654,11 @@ def nodeInv.ledger (γ e : Nat) : ResetLedger (nodeInv Y CI S γ e) γ e :=
     (vs := fun x => x.2.1) (ei := fun x => x.2.2.1.toNat)
     (funext fun r => propext (by
       constructor
-      · rintro ⟨cu, cf, ns, h⟩
+      · rintro ⟨cu, cf, h⟩
+        rw [nodeOwnC_eq] at h
+        obtain ⟨ns, h⟩ := h
         obtain ⟨-, u, f, h⟩ := sep_lift.mp h
-        have h := of_eq (Q := Y.Used CI γ e ns u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf)))
+        have h := of_eq (Q := Y.UsedL CI γ e ns u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf)))
           (by ac_rfl) h
         cases ns with
         | nil =>
@@ -606,8 +672,11 @@ def nodeInv.ledger (γ e : Nat) : ResetLedger (nodeInv Y CI S γ e) γ e :=
             obtain ⟨i, h⟩ := sep_ex.mp h
             exact ⟨((some N, f), (nd :: ns, i, cf)), of_eq (by dsimp only; ac_rfl) h⟩
       · rintro ⟨⟨⟨u, f⟩, ⟨ns, i, cf⟩⟩, h⟩
-        refine ⟨Y.cap ns, cf, ns, sep_lift.mpr ⟨rfl, u, f, ?_⟩⟩
-        suffices h : (Y.Used CI γ e ns u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf))) r from
+        refine ⟨Y.cap ns, cf, ?_⟩
+        dsimp only
+        rw [nodeOwnC_eq]
+        refine ⟨ns, sep_lift.mpr ⟨rfl, u, f, ?_⟩⟩
+        suffices h : (Y.UsedL CI γ e ns u ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.ChainC CI f cf))) r from
           of_eq (by ac_rfl) h
         dsimp only at h
         cases ns with
@@ -635,6 +704,7 @@ theorem node_granted [hY : Y.Lawful] {p : Ptr} {k : Nat} {φ : Frac} {bs : Array
       (nodeOwnL Y CI S γ e ns cf ⋆ (nodeInv Y CI S γ e).granted p k φ bs)) r := by
   obtain ⟨cu, h⟩ := sep_ex.mp h
   obtain ⟨cf, h⟩ := sep_ex.mp h
+  rw [nodeOwnC_eq] at h
   obtain ⟨ns, h⟩ := sep_ex.mp h
   obtain ⟨-, h⟩ := sep_lift.mp (sep_assoc h)
   refine ⟨ns, cf, sep_lift.mpr ⟨?_, h⟩⟩
@@ -646,7 +716,7 @@ theorem node_granted [hY : Y.Lawful] {p : Ptr} {k : Nat} {φ : Frac} {bs : Array
   obtain ⟨q, h⟩ := sep_exR h
   let R := S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ (Y.ChainC CI f cf ⋆ (up (regionIn p A Sz K (2 ^ k) bs) ⋆
     (pshare p q (p.off.toNat + bs.size) (some (γ, e)) ⋆ pclaim p p.off.toNat (p.off.toNat + bs.size) (some (γ, e))))))
-  obtain ⟨j, h⟩ := sep_ex.mp (of_eq (Q := ledgerTok γ e p bs.size k A Sz K q φ ⋆ (Y.Used CI γ e ns u ⋆ R))
+  obtain ⟨j, h⟩ := sep_ex.mp (of_eq (Q := ledgerTok γ e p bs.size k A Sz K q φ ⋆ (Y.UsedL CI γ e ns u ⋆ R))
     (by simp only [R, nodeInv]; ac_rfl) h)
   obtain ⟨i, h⟩ := sep_ex.mp (sep_mono_left (fun _ => used_elim) (of_eq (sep_left_comm_eq _ _ _) h))
   have h := (sep_lift.mp (sep_assoc h)).2
@@ -658,6 +728,7 @@ theorem node_granted [hY : Y.Lawful] {p : Ptr} {k : Nat} {φ : Frac} {bs : Array
 /-- **The capacities of the state are multiples of the unit** (`cap_unit`). -/
 theorem nodeOwnC_unit [Y.Lawful] {cu cf : Nat} {r : Res} (h : nodeOwnC Y CI S γ e cu cf r) :
     cu % Y.unit = 0 ∧ cf % Y.unit = 0 := by
+  rw [nodeOwnC_eq] at h
   obtain ⟨ns, h⟩ := h
   obtain ⟨hu, u, f, ⟨_, _, -, -, -, ⟨_, _, -, -, -, ⟨_, _, -, -, h1, ⟨ms, h2⟩⟩⟩⟩⟩ := sep_lift.mp h
   have h2 := sep_lift.mp h2
@@ -668,9 +739,10 @@ whole and the ledger at the next epoch (`used_release`). The code then gives nod
 them. -/
 theorem node_releaseC [Y.Lawful] {cu cf : Nat} :
     EUpd (nodeOwnC Y CI S γ e cu cf ⋆ epTok γ e Frac.one) (nodeReleasedC Y CI S γ e cu cf) := by
+  rw [nodeOwnC_eq]
   refine EUpd.ex fun ns => EUpd.trans (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun hc => ?_)
   refine EUpd.ex fun u => EUpd.ex fun f => ?_
-  refine EUpd.trans (EUpd.of_ac (Q := (Y.Used CI γ e ns u ⋆ epTok γ e Frac.one) ⋆ (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆
+  refine EUpd.trans (EUpd.of_ac (Q := (Y.UsedL CI γ e ns u ⋆ epTok γ e Frac.one) ⋆ (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆
     (S u f ⋆ Y.ChainC CI f cf)))) (by ac_rfl)) (EUpd.trans (used_release fun _ => cown_act (Within.sepL (Within.refl _)))
       (EUpd.of_imp fun _ h => ⟨u, f, ?_⟩))
   exact of_eq (by ac_rfl) (sep_mono_left (Q := Y.ChainC CI u cu) (fun _ x => ⟨ns, sep_lift.mpr ⟨hc, x⟩⟩)
@@ -684,13 +756,14 @@ theorem node_keep [Y.Lawful] {u f : Option Ptr} {su sf : Nat} :
     EUpd (S u f ⋆ (Y.Kept CI su u ⋆ (Y.Kept CI sf f ⋆ (gauthP γ e GMap.empty CI.tag ⋆ (LedgerRcpts γ e GMap.empty ⋆
         (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ Junk)))))))
       (nodeOwnC Y CI S γ e (su - Y.hdr) (sf - Y.hdr)) := by
+  rw [nodeOwnC_eq]
   refine EUpd.trans (EUpd.of_ac (Q := Y.Kept CI su u ⋆ (((gauthP γ e GMap.empty CI.tag ⋆ LedgerRcpts γ e GMap.empty) ⋆
     Junk) ⋆ (CI.cown ⋆ (vtR CI.vtp CI.fns.toList ⋆ (S u f ⋆ Y.Kept CI sf f))))) (by ac_rfl))
     (EUpd.trans (used_keep fun _ => cown_act (Within.sepL (Within.refl _))) (EUpd.ex fun ns => EUpd.trans
       (EUpd.of_imp fun _ h => sep_assoc h) (EUpd.lift fun hc => EUpd.of_imp fun _ h =>
         ⟨ns, sep_lift.mpr ⟨hc, u, f, ?_⟩⟩)))
   exact of_eq (by ac_rfl) (sep_mono_left (Q := Y.ChainC CI f (sf - Y.hdr)) (fun _ => kept_chain)
-    (of_eq (Q := Y.Kept CI sf f ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.Used CI γ e ns u))) (by ac_rfl) h))
+    (of_eq (Q := Y.Kept CI sf f ⋆ (S u f ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ Y.UsedL CI γ e ns u))) (by ac_rfl) h))
 
 /-- The state with no node: what a new allocator starts from, and what a reset that keeps nothing
 leaves. -/
@@ -701,6 +774,21 @@ theorem node_empty [Y.Lawful] :
   rw [Nat.sub_self] at h
   have hk : Y.Kept CI Y.hdr none = emp := funext fun _ => propext ⟨fun h => h.2, fun h => ⟨rfl, h⟩⟩
   simpa only [hk, Zig.emp_sep_eq] using h
+
+/-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
+the state with the whole fee of a new ledger at epoch `0` (every request is accepted; acceptance is not
+success). -/
+@[fsym_upd] theorem nodeInv_create [Y.Lawful] :
+    EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
+  refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
+  refine EUpd.trans (EUpd.of_imp fun _ h => ?_) (EUpd.trans (EUpd.frame (R := epTok γ 0 Frac.one)
+    (node_empty (Y := Y) (CI := CI) (S := S) (γ := γ) (e := 0))) (EUpd.trans (EUpd.of_imp fun _ h =>
+      sep_mono_left (Q := (nodeInv Y CI S γ 0).own) (fun _ x => ⟨0, 0, x⟩) h) (EUpd.trans
+        ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
+          (EUpd.of_imp fun _ h => ⟨γ, h⟩))))
+  exact of_eq (by ac_rfl) (sep_mono_left (Q := Junk) (fun _ x => JunkAt.junk x) (of_eq (Q := JunkAt (fun _ => none) ⋆
+    ((gauthP γ 0 GMap.empty CI.tag ⋆ LedgerRcpts γ 0 GMap.empty) ⋆ (epTok γ 0 Frac.one ⋆ (S none none ⋆ (CI.cown ⋆
+      vtR CI.vtp CI.fns.toList))))) (by ac_rfl) h))
 
 end Inv
 

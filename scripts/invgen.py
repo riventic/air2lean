@@ -44,8 +44,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, and
-# the item-move family's closed form with its updates.
-LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove']
+# the item-move family's closed form with its updates, and the family of allocators over nodes.
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
+           'ZigLean.Sep.Inv.NodeBump']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)

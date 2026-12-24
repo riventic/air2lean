@@ -52,8 +52,7 @@ assert len(hits) == 1, "expected exactly one header-size test in reset's loop66"
 m = hits[0]
 open(dst, "w").write(text[:m.start()] + "pure true" + text[m.end():])
 EOF
-cp "$here/AllocArena/Core.lean" "$here/AllocArena/Reset.lean" "$here/AllocArena/Code.lean" \
-  "$retain/AllocArena/"
+cp "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$retain/AllocArena/"
 cp "$here/ArenaSpec/Retain.lean" "$here/ArenaSpec/Loop66C0.lean" "$retain/ArenaSpec/"
 # (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
 # list's share)

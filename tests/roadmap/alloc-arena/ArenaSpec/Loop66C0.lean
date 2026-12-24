@@ -14,7 +14,7 @@ open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 -- BEGIN case instances source loop66c0
 section Retain
 
-variable (CI : Child) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
+variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
   (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind)
 
 include h in
@@ -22,17 +22,17 @@ set_option maxHeartbeats 5050000 in
 /-- One run of `loop66`'s body for the first list (`limits[0]`, `v0`): a node of just a header
 (`v0 < 2`) goes back, any other is kept. -/
 theorem loop66_c0 (hfit : CI.FitsUpTo (2 ^ 63) 3) (pu pf : Ptr) (xu xf : Option Ptr)
-    (nsu nsf : List NodeV) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
-    (hu : v0.toNat ≤ capOf nsu) (ok : Bool) (it : Option Ptr) :
-    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat ⟨ok, 0, it⟩)
+    (cu cf : Nat) (v0 v1 : BitVec 64) (hv0 : v0.toNat + 24 ≤ 2 ^ 63)
+    (hu : v0.toNat ≤ cu) (ok : Bool) (it : Option Ptr) :
+    CTriple (Tgt := Tgt) (Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat ⟨ok, 0, it⟩)
       ((heap_ArenaAllocator_reset.loop66 ctx #v[pu, pf] #v[v0, v1]).run ⟨ok, 0, it⟩)
       (fun r => if heap_ArenaAllocator_reset.again66 r.1 then
-          Inv66 CI ctx Ac Sc Kc pu pf xu xf nsu nsf v0.toNat v1.toNat r.2
-        else Exit66 CI ctx Ac Sc Kc pu pf nsu nsf v0.toNat v1.toNat r) := by
+          Inv66 CI ctx Ac Sc Kc pu pf xu xf cu cf v0.toNat v1.toNat r.2
+        else Exit66 CI ctx Ac Sc Kc pu pf cu cf v0.toNat v1.toNat r) := by
   have hd := child_decode CI
   unfold heap_ArenaAllocator_reset.loop66
-  fsym [loop78_ct CI h ctx Ac Sc Kc (capOf nsu) ok, CAllocSpec.free' h,
-    CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, Child.cown_refund,
+  fsym [loop78_ct CI h ctx Ac Sc Kc (cu) ok, CAllocSpec.free' h,
+    CAllocSpec.alloc_upTo h hfit, CAllocSpec.resize_upTo h hfit, ChildAlloc.cown_refund,
     FTotalTriple.region_storePacked_wpts, FTotalTriple.region_store_wpts,
     FTotalTriple.region_storeAll]
 

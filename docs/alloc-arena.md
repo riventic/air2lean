@@ -6,9 +6,10 @@ one are proved against `FAllocSpec` over an invariant whose tokens are ghost tok
 current epoch that name their regions (O-A), with live-block disjointness for O-F; `deinit` and
 `reset(.free_all)` are proved against the reset contract (`reset_free_all_spec`, §What is proved),
 and so are `reset`'s retaining modes over `wpts` header words, which have thread rules since
-MM-21 (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`). The invariant,
-its lemmas and the updates that close each return are one shared layer (`AllocArena/Core.lean`);
-each module's entries are walked by `fsym`. **The stock arena does not satisfy `FAllocSpec`'s
+MM-21 (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`). The invariant is
+an instance (`AllocArena/Core.lean`) of the library's bump allocator over the nodes of a child
+allocator (`ZigLean/Sep/Inv/NodeBump.lean`), whose ghost updates close each return; each module's
+entries are walked by `fsym`. **The stock arena does not satisfy `FAllocSpec`'s
 `alloc` field for any child** (O-E, O-B below): its node sizes grow without bound, so every child
 eventually refuses a request or the arena's own size arithmetic overflows. A patch that fixes
 this ([upstream draft](upstream/arena-oob-gep.md), `upstream/arena-fix.patch`) is translated from
@@ -89,7 +90,7 @@ a first node), and the token of the slice at `p` of `n` bytes is `∃ i, gfrag �
 (with the lent fraction `q`, the cells' address and kind labels `A`, `K` and the fee `φ`,
 [sep-full-state.md](sep-full-state.md) §The fee of a grant). A
 token of the current epoch names a grant of `M` (`gfrag_mem`, the facts lemma `facts_gfrag`), so
-the arena has a node (`Core.grant_first`). Because the token names its region, a `free`, `resize` or `remap` of a
+the arena has a node (`MemFacts.bumps_gfrag`). Because the token names its region, a `free`, `resize` or `remap` of a
 slice that this arena did not grant in its current epoch has no token: it is a permission
 violation, not a case the proof covers. `reset` will bump the epoch (`Upd.bump`): tokens the
 client kept become stale, and a stale token belongs to the invariant of an older epoch, whose
@@ -141,8 +142,8 @@ share, so the refined `resize` (the client gives no bytes for a growth) decides 
 per triple. The library rule is `ptrEqAddr_live` (a thread rule, as the arena's entries are
 `CTriple`s); it compares only bytes known to be live: the first node's last byte before
 `buf + end_index` lies past its own `next` word, and the slice's last byte lies past the `next`
-word of the node it was granted from (`GrantOk`: a grant starts past its node's header), both
-owned by the arena (`Core.grant_live`, the invariant's `Live` provider). A memory model in which
+word of the node it was granted from (`BumpLayout.Has`: a grant lies in its node's buffer), both
+owned by the arena (`Live.bumps_grant`, the family's `Live` provider). A memory model in which
 the low part of a block is not live (a thread's stack mapping below its stack pointer, MM-19)
 needs exactly that.
 
@@ -223,16 +224,13 @@ bytes, now also the claim: `FAllocSpec` is not weakened); in `resize` the claims
 the arena can grow a node with grants in place (O-G); the FBA and page allocators are re-proved by
 `fsym` with claims in their invariants.
 
-The arena's claims (`AllocArena/Core.lean`). The child gives each node with its claim tagged
-`CI.tag`. A used node keeps the claim on its header and lends the claim on its buffer as the
-arena's claim of epoch `e` when the node is pushed (`EUpd.plendC`, `push_cls`), keeping the receipt
-(`NodeCl`). The first node holds the lent claim on its unused tail (`TailCl`). `alloc` carves a
-grant's claim from it and drops the padding's claim. `free` or a shrink of the first node's last
-grant joins the claim back (`tailCl_join`). A growth carves the new bytes' claim from the tail. Any
-other `free` or shrink drops the released claim. A node grown in place gets the child's claim on
-the new bytes and lends it into the tail (`grow_cls`). A free-list node holds its whole claim
-(`FreeCl`). Next: `reset`, which revokes the receipts (`EUpd.prevokeC`) and gives the child back
-the claim on each whole node.
+The arena's claims (`ZigLean/Sep/Inv/BumpList.lean`). The child gives each node with its claim
+tagged `CI.tag`. The ledger lends a used node's claim on its buffer as a claim of epoch `e` when the
+node is pushed (`bumps_push`) and keeps the receipt; the head holds the lent claim on its unused
+tail. An allocation carves a grant's claim from it and drops the padding's claim; `free` or a shrink
+of the last grant joins the claim back, a growth carves the new bytes' claim from the tail, and any
+other `free` or shrink drops the released claim. A free-list node holds its whole claim. A reset
+revokes the receipts (`EUpd.prevokeC`, `bumps_release`) and has the claim on each whole node.
 
 **O-D: one thread.** The atomic rules (`ZigLean/Sep/Atomic/Atomic.lean`, `AtomicPtr.lean`,
 `AtomicRules.lean`) read an atomic op with the oracle's choice `0`, as one thread does. A
@@ -249,29 +247,25 @@ free list) is not attempted.
   the arena's translated `free`, `resize` and `remap` meet `FAllocSpec`'s
   fields, e.g. `FLogic.partial.T (I.own ⋆ I.granted s.ptr k bs) (Sched.soloRun fuel free) (fun _ =>
   I.own)` with `I = inv CI γ e ctx`, for every child `CI`, epoch `e` and depth `fuel`,
-  from the generated code only. **The child** (`Core.Child`) is the child allocator's invariant
+  from the generated code only. **The child** (`Zig.ChildAlloc`) is the child allocator's invariant
   together with its identity: the context pointer `cctx` and the vtable `vtp` with its entries
-  `fns`, which `alloc` and `reset` call. The invariant (`own`): the arena struct, whose first 16
-  bytes are the child allocator `(cctx, vtp)` (`Child.bytes`, the `std.mem.Allocator` encoding),
-  the child's vtable as persistent knowledge (`vtR vtp fns`), `used_list`/`free_list`
-  as pointer-valued atomic words, the epoch ledger's authority `gauthP γ e M CI.tag` (`M`: the
-  grants of this epoch, each with its lent fraction; empty without a first node; the ledger's
-  parent is the child's tag), the first node (header words: `size` and `end_index` as integer
-  atomic words, `next`; the child's token with the fraction `qn` it lent; the part `qh` of the
-  node's extent share that the arena keeps; the unused tail of its buffer), the other used nodes
-  and the free list as `next`-linked chains (each with its token and kept share), the child's
-  `own`, the junk as an exact heap `JunkAt jh` (bytes that frees of earlier allocations, shrinks
-  and `alloc`'s padding leaked back), one receipt per grant together with the grant's fee
-  (`LedgerRcpts`, `ledgerRcpt`; the receipt at any bound) and the pool of shares that frees gave back
-  (`Pool`). The ledger, its receipts and the fee are the generic reset ledger
-  (`ZigLean/Sep/Alloc/ResetLedger.lean`, [sep-full-state.md](sep-full-state.md) §The fee of a
-  grant); the arena is an instance of it (`Core.ledger`). The fee is
-  `epFee γ e φ = epTok γ e φ ⋆ ⟪0 < φ⟫`, a nonzero part of the epoch token
-  ([sep-full-state.md](sep-full-state.md) §The fee of a grant). The token of a
-  grant names it with its fraction, its cells' labels and its fee: `∃ i, gfrag γ e i (p, n, q, A, K, φ)`;
-  every grant lies in the block of a used node with that node's labels (`GrantOk`; the used nodes
-  after the first are an explicit list of node records, `NodeV`); the grant's share is tagged with
-  the epoch (`FAllocInv.tag = some (γ, e)`), so a reset can revoke it.
+  `fns`, which `alloc` and `reset` call. The invariant (`nodeInv`, `ZigLean/Sep/Inv/NodeBump.lean`): the arena struct
+  (`Core.mem`), whose first 16 bytes are the child allocator `(cctx, vtp)` (`ChildAlloc.bytes`, the
+  `std.mem.Allocator` encoding), the child's vtable as persistent knowledge (`vtR vtp fns`),
+  `used_list`/`free_list` as pointer-valued atomic words, the headers of the used nodes (`size` and
+  `end_index` as integer atomic words, `next`) with the child's token for each, the free list as a
+  `next`-linked chain of whole nodes, the child's `own` with the fee reservoir (`ChildAlloc.cown`),
+  and **the grants' ledger over the used nodes** (`bumps`, `ZigLean/Sep/Inv/BumpList.lean`): the epoch
+  ledger's authority under the child's tag, the head's unused tail, the shares of the nodes' blocks
+  that are not lent, one receipt per grant together with the grant's fee, and the junk (bytes that
+  frees of earlier allocations, shrinks and padding leaked back). It is an instance of the generic
+  reset ledger (`nodeInv.ledger` through `bumpsLedger`; `ZigLean/Sep/Alloc/ResetLedger.lean`,
+  [sep-full-state.md](sep-full-state.md) §The fee of a grant). The `FixedBufferAllocator` is the same
+  family over a list of one region (`ZigLean/Sep/Inv/Bump.lean`). The fee is
+  `epFee γ e φ = epTok γ e φ ⋆ ⟪0 < φ⟫`, a nonzero part of the epoch token. The token of a grant names
+  it with its fraction, its cells' labels and its fee: `∃ i, gfrag γ e i (p, n, q, A, K, φ)`; every
+  grant lies in the buffer of a used node with that node's labels (`BumpLayout.Has`), and the
+  grant's share is tagged with the epoch (`FAllocInv.tag = some (γ, e)`), so a reset can revoke it.
   * **Block extents** ([sep-full-state.md](sep-full-state.md) §Block extents). A cell no longer
     records its block's size, so the node's size comes from its extent share: the child's grant
     carries `pshare N qn (N.off + sz) CI.tag` (the stronger `FAllocSpec`), and the arena keeps a
@@ -281,18 +275,18 @@ free list) is not attempted.
     the same way). O-F (the slice ends at `buf + end_index` only if it lies in the first node)
     uses the slice's and the node's extent shares and `Mem.LiveDisjoint.addr_ne` (two live blocks
     share no byte address): `ptrEqAddr_live`. A last grant carries the first node's labels
-    (`GrantOk` and the owned headers of two nodes in one block), so bytes that
+    (`BumpLayout.Has` and the owned headers of two nodes in one block), so bytes that
     rejoin the node's tail are relabeled as the node's (`EUpd.relabel`: a cell's size is a label,
     its kind counts up to `BlockKind.norm`), and the new bytes of a growth carry the grant's.
   * `free`: on a match the slice's bytes rejoin the tail and `end_index` moves back
     (`CTriple.pick_cas`, `FTTriple.cmpxchgHit`); otherwise they become junk. Either way the grant's share goes back
     against its receipt into the pool (`EUpd.returnTw`: weakened to the receipt's bound first),
     the grant is retired (`Upd.retire`) and its fee goes back to the client: `ledger_return`.
-  * `grant_return`: the same as a `free` of a grant that is not the last one, as a ghost update
+  * `ResetLedger.ret`: the same as a `free` of a grant that is not the last one, as a ghost update
     (no code runs): the grant's bytes become junk and the client gets the fee back. With every
     grant back, the client holds the whole epoch token `epTok γ e 1` again, and next to it the
     arena's state has no grant (`own_epTok_empty`, from `gauth_epTok_whole`: each grant's fee is a
-    nonzero part of that token). A client with an outstanding grant cannot hold it
+    nonzero part of that token; all in `ZigLean/Sep/Alloc/ResetLedger.lean`). A client with an outstanding grant cannot hold it
     (`granted_epTok_false`).
   * `resize` meets the refined field (`FAllocSpec.resize`: the token, a part `q'` of the grant's
     share, and only the bytes `[n, len)` a shrink releases): a slice that is not the first node's
@@ -309,43 +303,32 @@ free list) is not attempted.
     shrinks a block itself). `remap` is the whole-region `resize` (`resize_granted_ct`,
     `FAllocInv.resize_granted_of`) and returns `memory.ptr`.
   * **Coverage of the nodes' buffers** (for `reset`, which must give each node's whole region to
-    the child's `free`): `OV.Facts` keeps `OV.Cov`, every byte of every used node's buffer is in
-    the junk's heap `jh`, in a grant of `M`, or in the first node's unused tail (`OV.Avail`). Each
-    update keeps it (`OV.avail_shrink`, `OV.avail_step`, `OV.Cov.step`): a `free` or shrink moves
-    the released bytes to the junk (`junk_grew`, from `junkAt_absorbR`) or back to the tail, a
-    growth and `alloc` carve them out of the tail, the padding and an old first node's tail join
-    the junk (`JunkTook`), a node grown in place extends the tail. With no outstanding grant a
-    reset turns each buffer's junk back into a region (`EUpd.junkRegion`).
-  * **Fraction accounting per block** (for `reset`, which must give each node's whole share
-    `qn` back to the child): the arena's variables name the grant map's bound `mN` and the pool's
-    pieces (`Pool t pn pf`), and `OV.Facts` keeps, for every block `b`, `ndLent b nodes =
-    poolOn b + grantsOn b` (the used nodes' lent parts `Σ (qn - qh)` are the pool's and the
-    grants' fractions on `b`; several nodes may share a block, e.g. a `FixedBufferAllocator`'s
-    buffer), `qh ≤ qn` per used node, and `qh = qn` on the free list. `free` moves the grant's
-    fraction to the pool (`acct_free`), `resize` keeps the sums (`acct_repoint`; a growth
-    restores `qh`).
-  * **The ends of `alloc`** (resource updates, not yet used by a proof of the code):
-    `alloc_carve_upd` (a grant from the first node's tail: padding to junk, half the node's kept
-    share lent at the grant's end, `Upd.issue` at `mN`, accounting), `push_node_upd` (a node from
-    the child or the free list becomes the first node; the old one joins the used nodes, its tail
-    leaks), `grow_node_upd` (O-G: the child grew the first node in place through the refined
-    `resize` from the token and the kept part `qh`, no bytes; the new bytes join the tail, the
-    node's regions take the new labels).
+    the child's `free`): `BumpFacts.cov`, every byte of every used node's buffer is junk, in a grant,
+    or in the first node's unused tail. Each update of the family keeps it. With no outstanding grant
+    a reset turns each buffer's junk back into a region (`EUpd.junkRegion`).
+  * **Fraction accounting per block** (for `reset`, which must give each node's whole share `q` back
+    to the child): `BumpFacts.acct`, on every block the shares the ledger keeps and the grants'
+    shares sum to the shares that came with the nodes (several nodes may share a block, e.g. a
+    `FixedBufferAllocator`'s buffer).
+  * **The ends of `alloc`** (updates of the family, not yet used by a proof of the arena's code):
+    `bumps_alloc` (a grant from the first node's tail; the `FixedBufferAllocator`'s `alloc` uses it)
+    and `bumps_push` (a node from the child or the free list becomes the first node; the old one's
+    tail leaks). The in-place growth of the first node (O-G) has no update: the arena's `alloc`, its
+    only user, is not proved.
   * Axioms: `propext`, `Classical.choice`, `Quot.sound`.
 * **O-E is a stated limit of the stock arena**: the invariant keeps `end_index` within the first
-  node's buffer (`OV.Facts`: `24 + ei ≤ sz`), which a failed `alloc` breaks; the stock arena has no
+  node's buffer (`BumpBuf.Ok`), which a failed `alloc` breaks; the stock arena has no
   `alloc` proof (O-E above).
 * `ArenaObstruction.foreign_free_panics` (O-A) and `ArenaObstruction.oob_free_illegal` (O-E),
   from the generated code and `mem0 .fresh`, by kernel evaluation; `arena_oom_free` (`Eval.lean`)
   shows O-E from real runs.
 * **One proof, every module.** Each generated module has its own `Tgt` and its own copies of the
   std types, so no generated term of one module is a term of another. The specification is
-  therefore one shared layer, generic over the module (`AllocArena/Core.lean`: the invariant, the
-  ownership lemmas, the invariant's facts for the walk (`grant_facts`, `grant_live`) and the
-  resource updates that close each return (`free_last_upd`, `free_other_upd`,
-  `resize_shrink_upd`, `resize_grow_upd`, `resize_other_upd`, `resize_false_upd`)), and each
-  module's file states the theorems and proves each entry by `fsym` with these updates
-  (`fsym [u]`, as for the `FixedBufferAllocator`), which walks that module's generated code. The
+  therefore generic over the module (`AllocArena/Core.lean`: the invariant as an instance of the
+  library's family; `AllocArena/Code.lean`: the contracts), and each module's file proves each entry
+  by bare `fsym`, which walks that module's generated code: the facts about a grant and the updates
+  that close each return are the family's, registered (`@[fsym_upd]`: `bumps_free_last`,
+  `bumps_free_other`, `bumps_shrink_last`, `bumps_shrink_other`, `bumps_grow_last`). The
   patched `free` and `resize` add a bounds check, which `fsym` decides from the invariant
   (`end_index` within the buffer). The walk of `resize` splits on `n` against `len` itself where a
   return needs it (the released bytes' `if`, the returned `n <= len`).
@@ -387,7 +370,7 @@ correction). No arena, FBA or page statement mentioned `vtR`. `vtR` changed type
 `Assn` under `up`, it is now an `FAssn`): the old exclusive predicate and its rules are `vtOwn`,
 `vtOwn_load`, `vtOwn_project` with unchanged statements, so a client written against
 `up (vtR …)` switches to `up (vtOwn …)` or to the persistent `vtR` (`vtR_intro`); the arena's
-`own` holds the persistent `vtR CI.vtp CI.fns.toList` of its child (`Core.Child`).
+`own` holds the persistent `vtR CI.vtp CI.fns.toList` of its child (`ChildAlloc`).
 
 Not proved yet, in order:
 
@@ -405,44 +388,42 @@ Not proved yet, in order:
   with the child's vtable as persistent knowledge, `vtR`, it selects the child's entry),
   `Upd.issue` under a fresh id for each grant, `defer pushFreeList`. The child's specification
   enters as `CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv`
-  (`Iface/Dispatch.lean`), for the child `CI : Core.Child` that the invariant names.
+  (`Iface/Dispatch.lean`), for the child `CI : ChildAlloc` that the invariant names.
 * `reset` (stock and patched): `{own e ⋆ epTok γ e 1} reset {own (e + 1) ⋆ epTok γ (e + 1) 1}`.
-  **Ghost part done** (`AllocArena/Reset.lean`, `reset_release`): from `own e ⋆ epTok γ e 1` to
-  `Released`: the ledger at epoch `e + 1` with no grant and that epoch's whole token, the child
-  with the reservoir, junk, and both lists as lists of whole nodes (`FreeList`: header, whole
-  buffer, the child's token, the whole share `qn` and the whole claim). The used nodes are
-  pairwise disjoint because the arena holds each one's whole claim after `cls_revoke`
-  (`freeCl_pairwise`), which the junk conversion of each buffer needs (`chainH_junk`). A free
-  list holds whole nodes by construction (`FreeList` over `ns.map NodeV.full`).
+  **Ghost part done** (`node_releaseC`, from `bumps_release`): from `own e ⋆ epTok γ e 1` to the
+  ledger at epoch `e + 1` with no grant and that epoch's whole token, the child with the reservoir,
+  junk, and both lists as lists of whole nodes (`NodeLayout.Chain`: header, whole buffer, the child's
+  token, the whole share and the whole claim). The used nodes are pairwise disjoint because the
+  revoked claims are whole, which the junk conversion of each buffer needs.
   **`deinit` and `reset(.free_all)` done**, walked by `fsym` in each specification file
   (`deinit_ct`, `reset_free_all_spec`): `deinit`'s two loops (`CTriple.loop`, invariants over the
   lists not yet given back) give each node to the child's `free` through the vtable
   (`CAllocSpec (CVTable.dispatch tables CI.fns)`, the module's allocators as `tables`), the node's
   header words viewed as bytes of the granted region, and the refund joins the reservoir
-  (`Child.cown_refund`); `free_all` loads the arena struct across its region and two atomic
+  (`ChildAlloc.cown_refund`); `free_all` loads the arena struct across its region and two atomic
   words, runs `deinit`, stores the empty list heads and ends in the arena with no node at epoch
-  `e + 1` (`own_empty`).
+  `e + 1` (`node_empty`).
   **The retaining modes done** (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`,
   each specification file; the child hypothesis `CI.FitsUpTo (2 ^ 63) 3`, O-C). Both state the
   capacity they keep. The arena's state names the capacity of each list (`ownC CI γ e ctx cu cf`:
-  `cu` the sum `capOf` of the used nodes' buffer sizes, `cf` the free list's, a ghost field `fc`
-  of the state; `own` is `∃ cu cf, ownC …`, `own_eq_ownC`). From `ownC … e … cu cf ⋆ epTok e`,
+  `cu` the sum `NodeLayout.cap` of the used nodes' buffer sizes, `cf` the free list's; `own` is
+  `∃ cu cf, ownC …`). From `ownC … e … cu cf ⋆ epTok e`,
   `retain_capacity` ends in `ownC … (e+1) … cu' cf' ⋆ epTok (e+1)` with `cu' ≤ cu`, `cf' ≤ cf`,
   and `cu' = cu`, `cf' = cf` when it returns `true`. `retain_with_limit` with limit `l` keeps
   `v0 = min l cu` for the used list and `v1 = min (l - v0) cf` for the free list, rounded down
   to even (`std.mem.alignBackward(24 + v, 2)` is `24 + v - v % 2`): `cu' = v0 - v0 % 2`,
   `cf' = v1 - v1 % 2` when it returns `true`, and at most `cu`, `cf` always
-  (`Code.RetainPost`). Every node size is even (`ownC_even`), so `retain_capacity` keeps the
+  (`Code.RetainPost`). Every node size is even (`nodeOwnC_unit`), so `retain_capacity` keeps the
   exact capacity. When the child has no room for a list's new node, the result is `false` and
   the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
-  `countListCapacity` (`count_spec`: the sum `capOf` of a list's buffer sizes; its loop by
+  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop by
   induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
-  per list (`chain_capOf_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
-  a list before its turn is its nodes `nsu` or `nsf`, after it `KeptAt` with the list's share
-  `v` and capacity `capOf ns`, the kept size tied to the result `ok`): `loop78` gives every node
+  per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
+  a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
+  share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
   but the last back to the child (`loop78_ct`, `Inv78`: the nodes left hold at most the list's
   capacity, and an empty walk had an empty list, of capacity `0`; the last node, `Last`, holds at
   most the capacity and a header), and the last is kept: given back if the list's share of
@@ -455,11 +436,11 @@ Not proved yet, in order:
   (`ThreadLocal.store_sized`). Every path ends in `Kept`: a whole node with `end_index` `0` and no
   next node, which `fsym` folds from the node's parts (the stored size read back,
   `packedRoundTrip`; the regions relabelled and joined). The kept nodes are the arena at epoch
-  `e + 1` (`own_kept`: the kept used node is the first used node with its whole buffer as the
+  `e + 1` (`node_keep`: the kept used node is the first used node with its whole buffer as the
   tail, the kept free node the free list; the arena's capacities are the kept buffers' sizes);
-  a limit of `0` takes `free_all`'s path (`own_emptyC`).
+  a limit of `0` takes `free_all`'s path (`node_empty`).
   **The child's fee** (coordinator decision 2026-10-13): the arena pays its child's fee for each
-  node, so `own` keeps a reservoir of it, `Child.cown = CI.own ⋆ ∃ φc > 0, CI.fee φc`. The arena's
+  node, so `own` keeps a reservoir of it, `ChildAlloc.cown = CI.own ⋆ ∃ φc > 0, CI.fee φc`. The arena's
   creator supplies the reservoir; it is the arena's share of its child's fee. A node's fee is
   paid out of the reservoir (all of it, or half of it with `FAllocInv.fee_half`), and the child's
   `free` of a node refunds into it (`FAllocInv.fee_join`, from the obligation `FAllocInv.fee_add`
@@ -478,16 +459,16 @@ Not proved yet, in order:
   resize it (`alloc` then plain header stores), are proved over `wpts` header words (above); the
   arena's `alloc`, which makes nodes too, is still to be proved over them.
   The whole epoch token shows that no grant is outstanding (`own_epTok_empty`), so every byte of
-  every node is junk or the first node's tail (`OV.Cov`) and turns back into a region
+  every node is junk or the first node's tail (`BumpFacts.cov`) and turns back into a region
   (`EUpd.junkRegion`); `Upd.bump` mints the next epoch's token (the old one is dropped,
-  `EUpd.dropEp`), the receipts and claims revert to the nodes (`reset_shares`, `cls_revoke`). It
+  `EUpd.dropEp`), the receipts and claims revert to the nodes (`bumps_release`). It
   walks both lists (`Zig.loop`, `CTriple.loop`) and calls the child's `free`/`resize`/`alloc`. The
   bytes cannot be left out: revocation withdraws only ghost state, and **no**
   `{I.own} reset(.free_all) {I'.own ⋆ I'.fee φ}` holds next to `FAllocSpec`s `I`, `I'` with `I.own`
   true after `init` (kernel-checked, `ArenaObstruction.not_reset_own`: an `alloc(8)`, `reset`,
   `alloc(8)` client would hold two separate grants that the run puts at one byte of the child's
   buffer). The client gives its grants back without tracking the grant map: by `free` or by the
-  ghost `grant_return`, each of which refunds the grant's fee; a client that keeps a grant cannot
+  ghost `ResetLedger.ret`, each of which refunds the grant's fee; a client that keeps a grant cannot
   call `reset` (`granted_epTok_false`), and a leaked grant blocks `reset` for good.
 
 ## Allocator identity and arenas (M01)
@@ -518,7 +499,7 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
 
 * cross-allocator frees: a `free`, `resize` or `remap` through the arena needs the arena's token
   of its current epoch, and with it the slice lies past the header of one of the arena's used
-  nodes (`Core.granted_in_node`); a slice of another allocator or of an older epoch has no token,
+  nodes (`node_granted`); a slice of another allocator or of an older epoch has no token,
   so no triple admits it. Natively a foreign free panics (`ArenaObstruction.foreign_free_panics`).
 * reset: `reset(.free_all)` keeps every other resource (`reset_free_all_frame`, any frame) and
   ends at the next epoch with no grant (`reset_free_all_spec`); `deinit` gives every node back to
@@ -553,7 +534,7 @@ The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC
 ([allocator-model.md](allocator-model.md), removal plan step 2); its proof layer
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
-takes back lies in one of its nodes (`Core.granted_in_node`), and `reset(.free_all)` keeps every
+takes back lies in one of its nodes (`node_granted`), and `reset(.free_all)` keeps every
 other resource (`Code.reset_free_all_frame`). The session client of M01 waits for a proved
 `alloc`. In the arena's specification a use after a retaining reset is a permission
 violation twice over: `reset` takes back every byte of every node (`Covers`, as for the

@@ -1020,7 +1020,7 @@ invariant `I` must be for these to apply: its `own` is `LedgerOwn` (the ledger n
 allocator's own resources), its token is `ledgerTok`, its fee is `epFee`, and a grant goes back
 without running code (`ret`). For every instance, `ResetLedger.own_epTok_empty`,
 `granted_epTok_false` and `own_bump` follow. The arena is the first instance
-(`AllocArena.Core.ledger`).
+(`nodeInv.ledger`, `ZigLean/Sep/Inv/NodeBump.lean`).
 
 **The allocator records the fee.** `free` must refund exactly the fee that was paid. A token that
 ignores `φ` would let a client claim any `φ` back (for an arena: mint epoch-token fractions). So
@@ -1039,10 +1039,10 @@ picks any `φ`. The `FixedBufferAllocator` has a `reset` and so charges the aren
 
 **What it asks of a client.** To call `alloc` it holds a fee: nothing for a fee-free allocator; a
 fraction of the epoch token for an arena (`init` gives the whole token next to `own`). To call an
-arena's `reset` it gives back every outstanding grant (`free`, or `Core.grant_return`, a ghost
+arena's `reset` it gives back every outstanding grant (`free`, or `ResetLedger.ret`, a ghost
 update that hands the bytes back without the code freeing them and refunds the fee) and so
 reassembles the whole token. A client that keeps a grant cannot hold the whole token
-(`Core.granted_epTok_false`), so the client of `not_reset_own` (`alloc`, `reset` with the grant
+(`ResetLedger.granted_epTok_false`), so the client of `not_reset_own` (`alloc`, `reset` with the grant
 still out) has no precondition for the arena's `reset`. A leaked grant blocks `reset` for good;
 that is inherent (`not_reset_own`), not a cost of this design. Like `own`,
 a fee that never holds makes `alloc` vacuous, so the non-vacuity checks quantify over invariants
@@ -1054,8 +1054,8 @@ the arena carry the fee. The page allocator's fee is `emp`; the `FixedBufferAllo
 epoch-token fraction of its reset ledger (the bump family, `ZigLean/Sep/Inv/Bump.lean`; `FBA.freset_spec`: `reset` takes the whole
 token of epoch `e` and gives back that of `e + 1`; `FBA.fallocSpec.creation` starts a ledger); the
 arena's is the epoch-token fraction (`free_spec`, `resize_spec` and `remap_spec` of
-`tests/roadmap/alloc-arena` are proved with it, `free` refunding it), with `grant_return`,
-`own_epTok_empty` and `granted_epTok_false`, `reset`'s ghost part (`reset_release`) and
+`tests/roadmap/alloc-arena` are proved with it, `free` refunding it), with `ResetLedger.ret`,
+`own_epTok_empty` and `granted_epTok_false`, `reset`'s ghost part (`node_releaseC`) and
 `reset(.free_all)` (`reset_free_all_spec`) and the retaining modes (`reset_retain_capacity_spec`,
 `reset_retain_with_limit_spec`; [alloc-arena.md](alloc-arena.md), over `wpts` header words of the
 mixed-size atomic model). The clients of an arbitrary

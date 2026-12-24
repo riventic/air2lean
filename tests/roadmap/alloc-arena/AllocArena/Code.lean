@@ -190,8 +190,11 @@ theorem reset_free_all_spec {reset : Ptr → ConcM Tgt Bool} (hct : ResetFreeAll
     CTriple (Tgt := Tgt) ((inv CI γ e ctx).own ⋆ epTok γ e Frac.one ⋆ plain) (reset ctx)
       (fun r => ⟪r = true⟫ ⋆ ((inv CI γ (e + 1) ctx).own ⋆ epTok γ (e + 1) Frac.one ⋆ plain)) :=
   CTriple.eupd (EUpd.of_imp fun _ h => sep_assoc' h) <|
-    CTriple.eupd (EUpd.frame (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.trans node_releaseC
-      (EUpd.of_imp fun _ h => ⟨cu, cf, h⟩))) <| CTriple.ex fun cu => CTriple.ex fun cf => hct CI h γ e ctx cu cf
+    CTriple.eupd (P' := FAssn.ex fun cu => FAssn.ex fun cf => ReleasedC CI γ e ctx cu cf ⋆ plain)
+      (EUpd.trans (EUpd.frame (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.trans node_releaseC
+        (EUpd.of_imp (P' := FAssn.ex fun cu => FAssn.ex fun cf => ReleasedC CI γ e ctx cu cf)
+          fun _ h => ⟨cu, cf, h⟩))) (EUpd.ex fun cu => EUpd.ex fun cf => EUpd.of_imp fun _ h => ⟨cu, cf, h⟩)) <|
+    CTriple.ex fun cu => CTriple.ex fun cf => hct CI h γ e ctx cu cf
 
 /-- **(M01) `reset(.free_all)` ends exactly the arena's allocations.** Every resource `F` of the
 caller (another allocator's grants and state, stack and global buffers, other threads' shares)

@@ -24,14 +24,7 @@ abbrev node : NodeLayout where
   unit := 2
   words N sz i := wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i
 
-instance : node.Lawful where
-  link := rfl
-  hdr := rfl
-  words := fun {N b sz i} hb r h => by
-    obtain ⟨_, _, -, -, h1, -⟩ := id h
-    have h0 := (facts_wpts.1 h1).2
-    refine (OwnsList.of_eq ((OwnsList.wpts hb).sep (OwnsList.wpts (p := N.add 8) hb)) ?_) r h
-    rw [show (N.add 8).off.toNat = N.off.toNat + 8 by simp only [Ptr.add]; omega, locRange_append]
+instance : node.Lawful := ⟨rfl, rfl, ownsList_words2⟩
 
 /-- The arena struct at `ctx` with the list heads `u` and `f`: the child allocator's bytes (never
 written) and the two heads, lock-free words. -/

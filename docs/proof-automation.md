@@ -590,7 +590,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   which uses `MemAuth.dropCur` and does not refund stack space.
 * **The caller's updates** `fsym [u]` with `u : ∀ …, EUpd P₀ Q₀` (a module's step of its
   invariant that the planner cannot take: a ghost update, junk that grows, a pool push; the arena's
-  `free_last_upd`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
+  `bumps_free_last`): at a return that the planner does not close, `EUpd P (P₀ ⋆ ?R)` is planned,
   `u`'s hypotheses are side goals, and `EUpd (Q₀ ⋆ R) (Q v)` closes the return (`tryUpd`; an
   update that closes it is preferred, else the first that applies with its arithmetic goals
   left in caller order).
