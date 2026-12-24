@@ -134,7 +134,9 @@ address the program takes, of any type: the environment can hold any of them. A 
 address is only returned or stored for a caller outside the program keeps its class. A proof that
 runs it in another thread must not use its `MemM` form (`CVTable.ofRaw`, below).
 
-**Sequential programs** have no sync op and no task, so nothing in them changes.
+**Sequential programs.** Without a sync op and a task nothing changes. A program that maps pages has a
+sync op, the allocator's atomic hint, even with one thread. In it a function that only frees changes
+class exactly if a function that maps, or another concurrent one, can call it.
 
 **Total statements.** `resize`, `remap` and `free` of the page allocator are total (`FTotalTriple`)
 as `MemM` functions, and these theorems hold unchanged for a sequential program
