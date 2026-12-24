@@ -796,7 +796,8 @@ RUN_PREFIXES = ('CLAUDE', 'AI_AGENT', 'WARP_', 'TERM_', 'COLORTERM', 'SSH_', 'XP
 #   {,tests/roadmap/}.lake/extraction/  extractor drivers (assumptions.py `lake_extraction`)
 #   tests/roadmap/.lake/{mutants,workspaces}/
 #                                       changed copies (fixtures.py `mutant` and `workspace`: the sources
-#                                       are copied afresh, and a module that must fail is never stored)
+#                                       are copied afresh; a module that must fail is stored only as
+#                                       `mutant --reuse` records it, under Lake's trace)
 # A source, script, generated file or Lake build output is never here: an edit of it during a run
 # still prevents the pass.
 OUTPUT_ROOTS = ('.lake/check-tree', '.lake/architecture-audit/claims', '.lake/assurance/claims',
