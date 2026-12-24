@@ -29,7 +29,7 @@
 #   reject_lanes.zig   0.14.1 0.15.2                 (rejected: docs/upstream/packed-vector-lane-ptr.md)
 #   reject_sentinel.zig 0.17.1                       (rejected: docs/upstream/bitcast-sentinel-array.md)
 #   reject_items.zig   0.14.1 0.15.2                 (rejected: optional pointers in items or
-#                                                    struct fields; a comptime tuple field)
+#                                                    struct fields)
 #   reject_errwidth.zig 0.14.1 0.15.2                (rejected: error items with a padded error
 #                                                    integer, `--error-limit 1000`)
 #   reject_ptrfield.zig 0.14.1 0.15.2                (rejected: a pointer field in a packed struct)

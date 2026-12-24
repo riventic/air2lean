@@ -2910,8 +2910,8 @@ def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
   let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let mut out : Array (Name × Name) := #[]
   for n in env.header.moduleData[idx.toNat]!.constNames do
-    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition)
-    if n.getString! == "_unsafe_rec" then continue
+    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition; a name can end in a number)
+    if let .str _ "_unsafe_rec" := n then continue
     if let some (.defnInfo d) := env.find? n then
       for l in ← loopApps d.value do
         if !out.contains l then out := out.push l

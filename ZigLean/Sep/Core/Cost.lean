@@ -57,7 +57,7 @@ theorem Holds.mintCredits {m : Mem} {r rF : Res} (n : Nat) (hh : Holds m r rF)
   have hM := hg.2.2.2
   have hV : (r.gh.add rF.gh).ac.Valid := hg.1.1.2.2.2
   have ha := hM.tick.plain hu
-  have ho := hM.onlyCred
+  have ho := hM.onlyAuth
   generalize hcg : (r.gh.add rF.gh).ac = c at hu hM hV ha ho
   have e : ((r.gh.add (Ghost.cred n)).add rF.gh).ac = (ACell.fragAt .cred n).add c := by
     rw [← hcg]; ext <;> simp [Ghost.cred] <;> omega
@@ -66,13 +66,7 @@ theorem Holds.mintCredits {m : Mem} {r rF : Res} (n : Nat) (hh : Holds m r rF)
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.cred, Ghost.unit]
-  · rw [e]; intro k
-    by_cases hkc : k = .cred
-    · subst hkc
-      obtain ⟨h1, h2, -, h4, h5⟩ := hV .cred
-      exact ⟨by simpa using h1, by simpa using h2, fun L hL => by simp [ha L] at hL,
-        by simpa using h4, by simpa using h5⟩
-    · exact (hV k).congr (by simp [hkc]) (by simp) (by simp)
+  · rw [e]; exact hV.addFrag .cred n fun L hL => by simp [ha L] at hL
   · rw [e]
     obtain ⟨hs, ⟨-, t2, -⟩, hn, -, hcur, hdev⟩ := hM
     exact ⟨hs.congr fun k v => by simp, ⟨fun L hL => by simp [ha L] at hL, by simpa using t2,
@@ -144,7 +138,7 @@ theorem Holds.addSpent {m : Mem} {r rF : Res} (hh : Holds m r rF)
   obtain ⟨hd, hm, hk, hkF, hg⟩ := hh
   have hM := hg.2.2.2
   have hV : (r.gh.add rF.gh).ac.Valid := hg.1.1.2.2.2
-  have ho := hM.onlyCred
+  have ho := hM.onlyAuth
   generalize hcg : (r.gh.add rF.gh).ac = c at hs hM hV ho
   have e : (r.gh.add (rF.gh.add (Ghost.ofAC (ACell.fragAt .spent m.ticks)))).ac =
       (ACell.fragAt .spent m.ticks).add c := by
@@ -154,13 +148,7 @@ theorem Holds.addSpent {m : Mem} {r rF : Res} (hh : Holds m r rF)
   · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
-  · rw [e]; intro k
-    by_cases hks : k = .spent
-    · subst hks
-      obtain ⟨h1, h2, -, h4, h5⟩ := hV .spent
-      exact ⟨by simpa using h1, by simpa using h2,
-        fun n hn => by simp [ho .spent n (by decide)] at hn, by simpa using h4, by simpa using h5⟩
-    · exact (hV k).congr (by simp [hks]) (by simp) (by simp)
+  · rw [e]; exact hV.addFrag .spent _ fun L hL => by simp [ho .spent L rfl] at hL
   · rw [e]
     obtain ⟨hst, ⟨t1, -, t3⟩, hn, -, hcur, hdev⟩ := hM
     exact ⟨hst.congr fun k v => by simp, ⟨fun L hL => by simpa using t1 L (by simpa using hL),

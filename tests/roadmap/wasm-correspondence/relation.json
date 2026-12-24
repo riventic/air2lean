@@ -281,7 +281,7 @@
     "f64"
    ],
    "random": 200,
-   "why": "@sin is a libm call (compiler_rt, or the platform libm on macOS), one uninterpreted function per target (MTH-02). The bounds are observations on these inputs; what is proved under LibmContract is the class of the result (FloatKernels.Meets.SinMeets.tolerated)."
+   "why": "@sin is a libm call (compiler_rt, or the platform libm on macOS), one uninterpreted function per target and implementation that its build may use (MTH-02). The bounds are observations on these inputs; what is proved when every implementation meets LibmContract is the class of the result (SinMeets.tolerated)."
   },
   "f64_to_i64": {
    "class": "exact",

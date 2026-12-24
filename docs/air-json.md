@@ -134,7 +134,6 @@ not model, with the one value it accepts:
 | Kind | Attribute | Accepted value |
 |---|---|---|
 | `ptr` | `address_space` | `"generic"` (`*addrspace(.gs) T` is outside the subset) |
-| `struct`, `tuple` field | `comptime` | absent (`false`): a comptime field has no runtime storage |
 
 Another value is recorded in the type's layout facts, and the checker rejects every type that
 a function uses (a parameter, result, instruction, constant or global type, or a type reached
@@ -142,6 +141,10 @@ through their fields and pointees) with such an attribute. Unused entries of the
 do not reject the file. Independently, the checker rejects a non-packed struct or tuple whose
 nonzero-sized fields overlap or extend beyond the type's `abi_size`, which also catches a
 comptime field in an export that predates the `comptime` marker.
+
+A field marked `comptime` has no runtime storage. The decoder drops it from the type, and its items
+from constants and `aggregate_init` (`Air2Lean/Air/ComptimeFields.lean`,
+[aggregate-casts.md](aggregate-casts.md#tuples-in-memory)).
 
 Schemas 1–11 predate the table and keep the historical reader (absent flags default to
 `false`), behind the explicit legacy opt-in. Their goldens remain comparable with fresh
