@@ -134,8 +134,8 @@ instance : Enc Io where
     if (← handleOfBytes 16 bs) = .io then pure ⟨⟩ else throw .unspecified
 
 /-- `std.Io.Group`: the model keeps a group's tasks and its awaiter in `Mem.groups`, keyed by the
-group's address (`Thread.groupAdd`, `groupTake`). In the group's own bytes it keeps only whether the
-group has tasks (`Thread.groupToken`): its fields (`token`, the implementation's record, and
+group's address (`Thread.groupAdd`, `groupTake`). In the group's own bytes it keeps only the
+task that was added last, if any (`Thread.groupToken`): its fields (`token`, the implementation's record, and
 `state`) are not translated. The only value is `Io.Group.init`, a group without tasks. -/
 structure IoGroup where
   deriving DecidableEq, Repr, Inhabited

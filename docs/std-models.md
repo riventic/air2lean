@@ -204,7 +204,7 @@ handle's own decoder reads them, and every other view is `.unspecified`, never a
 
 - `Io.Group` is the handle type `Zig.IoGroup` (`Ty.ioGroup`): natively `Io.Threaded` stores its
   record in `token` and uses `state`; the model keeps the tasks in `Mem.groups`, makes
-  std's accesses to both, and keeps in `token` only whether the group has tasks
+  std's accesses to both, and keeps in `token` only the task that was added last, if any
   ([table](architecture-audit/2026-12-24-cancel-scheduling-points.md#the-operations-access-the-groups-bytes)). Its only constant is `Io.Group.init`. So `g.token.load(.monotonic) != null`,
   `g.state` and `@as(*const [2]usize, @ptrCast(&g))[0]` translate and are `.unspecified`.
 - `Io.Future(T)`'s `any_future` word is the handle `.future task` (`Zig.Future.taskBytes`), not
