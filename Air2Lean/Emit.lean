@@ -1497,7 +1497,8 @@ def FCtx.aarch64Floats (fc : FCtx) : Bool := fc.dialect.floatRules == .aarch64
 * the reference rule (`fmaChk`/`fmaRtChk`, whose `f16` case rounds through `f32`): the other
   targets, and an `f16` whose multiply-add is done in `f32` (`F16MulAdd.viaF32`);
 * an `f16` done in `f64` (`F16MulAdd.viaF64`, `viaF64MulAdd`; Zig 0.17.1): the `f64` op of the
-  target on the extended operands (exact), rounded to `f16`.
+  target on the extended operands (exact), rounded to `f16`;
+* an `f16` done in `f32` or `f64` by function (`F16MulAdd.viaF32OrF64`): `fmaF16Either`.
 
 Group C's guard (`…Chk`) applies in both modes; on aarch64 the `f80` operands are guarded by
 `softF80Chk` instead. -/
@@ -1518,6 +1519,7 @@ def FCtx.mulAddExpr (fc : FCtx) (fmt : Nat) (a b c : String) : Rhs :=
       .act s!"Zig.Float.conv .f16 <$> Zig.Float.fma{rt}Chk {wide a} {wide b} {wide c}"
   | .viaF64MulAdd =>
     .val s!"(Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul {wide a} {wide b}) {wide c}))"
+  | .viaF32OrF64 => .act s!"Zig.Float.fmaF16Either {a} {b} {c}"
 
 /-- Is `v` an `f80` or a vector of `f80`? -/
 def FCtx.isF80Val (fc : FCtx) (v : Val) : Bool :=

@@ -239,6 +239,9 @@ inductive F16MulAdd where
   /-- As `viaF64`, with an `f64` multiplication (exact: 11 + 11 bits) and an `f64` addition in
   place of the multiply-add (wasm32, which has no such instruction). -/
   | viaF64MulAdd
+  /-- `viaF32` in one function and `viaF64` in another, which the profile does not tell
+  (`Dialect.f16MulAddPerFunction`): `.unspecified` where they differ (`Zig.Float.fmaF16Either`). -/
+  | viaF32OrF64
   deriving DecidableEq, Repr, Inhabited
 
 /-- How the backend computes a float `@mod` (`Dialect.floatModLowering?`, `docs/floats.md`
@@ -629,12 +632,28 @@ def f80Arith (d : Dialect) : Bool :=
   | some .x87 => d.features.contains "x87" && !d.features.contains "soft_float"
   | some .softFloat => true
 
+/-- The build mode is one that LLVM optimizes. -/
+def optimized (d : Dialect) : Bool :=
+  ["ReleaseSafe", "ReleaseFast", "ReleaseSmall"].contains d.buildMode
+
+/-- The lowering of an `f16` `@mulAdd` differs between the functions of one program: Zig 0.17.1 on
+an aarch64 CPU without `fullfp16`, in a build that LLVM does not optimize (Debug). There LLVM selects
+with GlobalISel, which widens to `f32`, and hands every function that GlobalISel cannot select (one
+with a `<<|` or `*|`, a `bool` vector, …) to SelectionDAG, which widens to `f64`. The optimized modes
+use SelectionDAG alone. Native rows for both: `tests/roadmap/mul-add-lowering/f16_debug.zig`
+(`docs/aarch64-abi.md` §`@mulAdd`). -/
+def f16MulAddPerFunction (d : Dialect) : Bool :=
+  d.version.f16MulAddThroughF64 && d.floatRules == .aarch64 && !d.optimized
+
 /-- How an `f16` `@mulAdd` is computed: by the `f16` instruction on an aarch64 CPU with
 `fullfp16` (aarch64-macos's baseline `apple_m1` has it, aarch64-linux's `generic` does not),
 else through `f32` up to 0.16.0 and as the target's row says from 0.17.1 (a legacy profile:
-x86_64's). The self-hosted x86_64 backend calls `__fmah` at every version. -/
+x86_64's), but on aarch64 only in an optimized build (`f16MulAddPerFunction`). The self-hosted
+x86_64 backend calls `__fmah` at every version. The build mode changes no other target's lowering
+(Debug and ReleaseSafe code of x86_64, s390x, mips64 and wasm32 at 0.17.1). -/
 def f16MulAdd (d : Dialect) : F16MulAdd :=
   if d.floatRules == .aarch64 && d.features.contains "fullfp16" then .fused
+  else if d.f16MulAddPerFunction then .viaF32OrF64
   else if d.version.f16MulAddThroughF64 && d.backendKind != .x86_64 then
     (d.target?.map (·.f16MulAdd017)).getD (.viaF64 (libcall := true))
   else .viaF32

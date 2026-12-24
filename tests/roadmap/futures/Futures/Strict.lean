@@ -17,6 +17,7 @@ client and every task body.
 `awaitOwned` transfers the output block to the task until its join. `awaitPair` joins
 the older of two handles while preserving the newer handle. For all five clients,
 `run_safe` rules out scheduler errors other than stack overflow under available spawn.
+`awaitOwned_result` states what `awaitOwned` returns.
 -/
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
@@ -615,6 +616,16 @@ theorem awaitOwned_safe (env : Env) (henv : env.spawn = .available) {σ : Placem
         some (.error e) :=
   fillProto.run_safe env (Proto.of_available henv) Futures.dispatch
     (fun _ => .none) rfl fill_task (fun _ _ _ _ hq => hq.2.1) rfl (awaitOwned_main σ io x)
+
+/-- **Ownership transfer.** Under every schedule, every result of `awaitOwned(io, x)` is the value
+the task stored through its captured pointer, `x`, with every task joined and every block freed. -/
+theorem awaitOwned_result (env : Env) (henv : env.spawn = .available) {σ : Placement}
+    (io : Io) (x : BitVec 32) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
+    (h : (Sched.run env Futures.dispatch fuel o (Futures.awaitOwned io x) (Futures.mem0 σ)).run =
+      some (.ok (v, m))) : v = x ∧ joinedAll 0 m ∧ Freed m := by
+  obtain ⟨_, _, hv⟩ := fillProto.run_sound env (Proto.of_available henv) Futures.dispatch
+    (fun _ => .none) fill_task (fun _ _ _ _ _ hq => hq.2.1) rfl (awaitOwned_main σ io x) h
+  exact hv
 
 end Owned
 

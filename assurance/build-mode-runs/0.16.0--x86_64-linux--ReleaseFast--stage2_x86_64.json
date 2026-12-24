@@ -1,27 +1,28 @@
 {
   "backend": "stage2_x86_64",
-  "cases": 34343,
+  "cases": 74221,
   "counts": {
-    "error_return_match": 892,
-    "illegal_exclusion": 366,
-    "ub_excluded": 4035,
-    "unspecified_exclusion": 22,
-    "value_match": 29028
+    "error_return_match": 1003,
+    "illegal_exclusion": 490,
+    "ub_excluded": 4058,
+    "unspecified_exclusion": 469,
+    "value_match": 68201
   },
-  "emulated": true,
+  "emulated": false,
   "examples": {
     "atomics": 100,
     "basic": 2400,
     "errors": 900,
     "floatconv": 3000,
+    "floatops": 39631,
     "floats": 2100,
     "iogroup": 40,
-    "lists": 1503,
+    "lists": 1710,
     "options": 900,
     "pointers": 3300,
     "recursion": 1200,
     "slices": 6003,
-    "sync": 100,
+    "sync": 140,
     "threads": 1220,
     "variants": 2577,
     "vectors": 9000
@@ -29,24 +30,24 @@
   "excluded_examples": [
     {
       "example": "asm",
-      "note": "zig build-obj -fno-llvm -mcpu=baseline examples/asm/asm.zig fails on 0.16.0 with 'emit MIR failed: InvalidInstruction (Zig compiler bug)' for the lzcnt and popcnt inline asm: the self-hosted x86_64 backend cannot encode them at the baseline CPU. No code is generated, so there is no behaviour to compare.",
+      "note": "zig build-obj -fno-llvm -mcpu=baseline examples/asm/asm.zig fails on 0.15.2, 0.16.0 and 0.17.1 with 'emit MIR failed: InvalidInstruction (Zig compiler bug)' for the lzcnt and popcnt inline asm: the self-hosted x86_64 backend cannot encode them at the baseline CPU. No code is generated, so there is no behaviour to compare.",
       "reason": "compile error",
       "reproducer": "examples/asm/asm.zig"
     },
     {
-      "example": "floatops",
-      "note": "The stage2_x86_64 export is outside the subset (CheckCtx.checkStage2Backend): floatops.op128: floatops.op128: near line 11: a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 backend adds the divisor once to a remainder of the other sign, where the model is the LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor | floatops.op16: floatops.op16: near line 11: a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 backend adds the divisor once to a remainder of the other sign, where the model is the LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor | floatops.op32: floatops.op32: near line 11: a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 backend adds the divisor once to a remainder of the other sign, where the model is the LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor | floatops.op64: floatops.op64: near line 11: a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 backend adds the divisor once to a remainder of the other sign, where the model is the LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor | floatops.op80: floatops.op80: near line 11: a float `@mod` is outside the stage2_x86_64 profile: the self-hosted x86_64 backend adds the divisor once to a remainder of the other sign, where the model is the LLVM lowering `@rem(@rem(a, b) + b, b)`; they differ when that sum rounds to the divisor",
-      "reason": "rejected by the translator",
-      "reproducer": "tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig"
-    },
-    {
       "example": "layout",
-      "note": "The stage2_x86_64 export is outside the subset (CheckCtx.checkStage2Backend): layout.nibSigned: layout.nibSigned: near line 2: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.setNib: layout.setNib: near line 3: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.nibArg: named dependency is absent, ambiguous or blocked; see diagnostic code",
+      "note": "The stage2_x86_64 export is outside the subset (CheckCtx.checkStage2Backend): layout.nibArg: layout.nibArg: near line 2: a value or a field of type 3, a 4-bit packed union with padding bits (its own or a field's), is outside the subset with backend stage2_x86_64 at Zig 0.16.0: a field read or `@bitCast` returns the padding bits, which the self-hosted x86_64 backend does not mask; the LLVM backend is not affected: use it, or a packed union of 8, 16, 32 or 64 bits | layout.nibArg: layout.nibArg: near line 2: a value or a field of type 3, a 4-bit packed union with padding bits (its own or a field's), is outside the subset with backend stage2_x86_64 at Zig 0.16.0: a field read or `@bitCast` returns the padding bits, which the self-hosted x86_64 backend does not mask; the LLVM backend is not affected: use it, or a packed union of 8, 16, 32 or 64 bits | layout.nibSigned: layout.nibSigned: near line 0: a value or a field of type 0, a 4-bit packed union with padding bits (its own or a field's), is outside the subset with backend stage2_x86_64 at Zig 0.16.0: a field read or `@bitCast` returns the padding bits, which the self-hosted x86_64 backend does not mask; the LLVM backend is not affected: use it, or a packed union of 8, 16, 32 or 64 bits | layout.nibSigned: layout.nibSigned: near line 2: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.setNib: layout.setNib: near line 2: a value or a field of type 9, a 4-bit packed union with padding bits (its own or a field's), is outside the subset with backend stage2_x86_64 at Zig 0.16.0: a field read or `@bitCast` returns the padding bits, which the self-hosted x86_64 backend does not mask; the LLVM backend is not affected: use it, or a packed union of 8, 16, 32 or 64 bits | layout.setNib: layout.setNib: near line 3: a read of the signed 4-bit field 'signed' of packed union 'layout.Nib' is outside the stage2_x86_64 profile: the self-hosted x86_64 backend does not sign-extend it (it reads a negative value as a large positive one); use the LLVM backend or a field of 8, 16, 32 or 64 bits | layout.nibArg: named dependency is absent, ambiguous or blocked; see diagnostic code",
       "reason": "rejected by the translator",
       "reproducer": "tests/roadmap/build-modes/reproducers/stage2-x86_64-divergences.zig"
     }
   ],
   "exclusions": [
+    {
+      "cases": 1,
+      "example": "atomics",
+      "function": "mpRelaxed",
+      "status": "illegal_exclusion"
+    },
     {
       "cases": 86,
       "example": "basic",
@@ -112,6 +113,54 @@
       "example": "floatconv",
       "function": "toU64",
       "status": "ub_excluded"
+    },
+    {
+      "cases": 123,
+      "example": "floatops",
+      "function": "divExact64",
+      "status": "illegal_exclusion"
+    },
+    {
+      "cases": 23,
+      "example": "floatops",
+      "function": "divExact64",
+      "status": "ub_excluded"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op128",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 17,
+      "example": "floatops",
+      "function": "op16",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op32",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 16,
+      "example": "floatops",
+      "function": "op64",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 381,
+      "example": "floatops",
+      "function": "op80",
+      "status": "unspecified_exclusion"
+    },
+    {
+      "cases": 1,
+      "example": "lists",
+      "function": "allocatorWord",
+      "status": "unspecified_exclusion"
     },
     {
       "cases": 164,
@@ -312,20 +361,38 @@
       "status": "ub_excluded"
     }
   ],
-  "flags": "-OReleaseFast -mcpu=baseline -fno-llvm -z norelro",
+  "flags": "-OReleaseFast -mcpu=baseline -fno-llvm",
   "float_mode_optimized_sources": [],
   "host": "Linux-x86_64",
+  "mismatches": [],
   "mode": "ReleaseFast",
+  "own_translations": [
+    "atomics",
+    "basic",
+    "errors",
+    "floatconv",
+    "floatops",
+    "floats",
+    "iogroup",
+    "lists",
+    "options",
+    "pointers",
+    "recursion",
+    "slices",
+    "sync",
+    "threads",
+    "variants",
+    "vectors"
+  ],
   "pin_violations": 0,
   "schema": "air2lean-build-mode-run/1",
   "skipped_examples": {
     "asm": "not_requested",
-    "floatops": "not_requested",
     "layout": "not_requested",
     "threadsync": "version_excluded"
   },
-  "sources_sha256": "dccb19d3a9d519dd97e3caa3f12e835c70200a7d9c3cfc62ad220565afb41fcc",
-  "stock_zig_sha256": "e6cd688d25664983833aae272f501d4bceeae304875b8f1741209d15fd13a4ec",
+  "sources_sha256": "4f8b6405975f0c8c8922e57384d6e4ddbb7878cd7f26aa86729194a7c767e019",
+  "stock_zig_sha256": "2317bbb91798556d9d0f38aabdac23db83f0979b25f767259ae474546724087c",
   "target": "x86_64-linux",
   "triage": [],
   "zig_version": "0.16.0"

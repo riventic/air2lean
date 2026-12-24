@@ -140,8 +140,11 @@ def main (args : List String) : IO Unit := do
   reject (bad (parent 20 11 0 5) types) matching
   reject (bad (parent 20 10 0) types) matching
   reject (bad (parent 20 11 0 0) types) matching
-  reject (file "sliceField" #[inst 10 "alloc" 4,
-    inst 11 "ptr_slice_len_ptr" 5 #[ref 10], parent 20 11 0] types)
+  -- The `len` of a slice is no field of a struct (17: `[]u32`, 18: `*[]u32`, 19: `*u64`).
+  let slices := types ++ #[obj [("k", .str "ptr"), ("size", .str "slice"), ("const", .bool false),
+    ("child", num 0), ("ptr_align", num 4), ("abi_size", num 16), ("abi_align", num 8)], ptr 17, ptr 16]
+  reject (file "sliceField" #[inst 10 "alloc" 18,
+    inst 11 "ptr_slice_len_ptr" 19 #[ref 10], parent 20 11 0] slices)
     matching
   reject (file "escapedBadIndex" (setup ++ #[parent 20 11 1, inst 21 "ret" 2 #[ref 20]]) types 4)
     matching

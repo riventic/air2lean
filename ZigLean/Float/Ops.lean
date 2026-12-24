@@ -217,6 +217,13 @@ def Float.fmaFused {fmt : FloatFmt} (a b c : Float fmt) : Float fmt :=
     Float.roundRat .f16 neg sum
   | _, _, _, _ => Float.fma a b c
 
+/-- `@mulAdd` on `f16` where the build does not fix the computation (`F16MulAdd.viaF32OrF64`,
+`docs/floats.md` §Targets): one function of the program rounds the fused result through `f32`,
+another through `f64`. The value where the two agree, else `.unspecified`. -/
+def Float.fmaF16Either (a b c : Float .f16) : Result (Float .f16) :=
+  let viaF64 := Float.conv .f16 (Float.fmaFused (Float.conv .f64 a) (Float.conv .f64 b) (Float.conv .f64 c))
+  if Float.fma a b c = viaF64 then pure viaF64 else throw .unspecified
+
 /-! ## Round-to-integer ops
 
 `@floor`/`@ceil`/`@trunc`/`@round` return a float, not an integer: since a finite `Float fmt`

@@ -1,12 +1,12 @@
 {
   "backend": "llvm",
-  "cases": 86410,
+  "cases": 88862,
   "counts": {
-    "error_return_match": 1002,
+    "error_return_match": 1003,
     "illegal_exclusion": 794,
     "panic_match": 4922,
     "unspecified_exclusion": 1669,
-    "value_match": 78023
+    "value_match": 80474
   },
   "emulated": false,
   "examples": {
@@ -14,16 +14,16 @@
     "basic": 2400,
     "errors": 900,
     "floatconv": 3000,
-    "floatops": 39625,
+    "floatops": 39631,
     "floats": 2100,
     "iogroup": 40,
-    "layout": 12241,
-    "lists": 1704,
+    "layout": 14641,
+    "lists": 1710,
     "options": 900,
     "pointers": 3300,
     "recursion": 1200,
     "slices": 6003,
-    "sync": 100,
+    "sync": 140,
     "threads": 1220,
     "variants": 2577,
     "vectors": 9000
@@ -202,6 +202,7 @@
   "flags": "-OReleaseSafe -mcpu=baseline -fllvm",
   "float_mode_optimized_sources": [],
   "host": "Darwin-arm64",
+  "mismatches": [],
   "mode": "ReleaseSafe",
   "pin_violations": 0,
   "schema": "air2lean-build-mode-run/1",
@@ -209,7 +210,7 @@
     "asm": "host_excluded",
     "threadsync": "version_excluded"
   },
-  "sources_sha256": "8f33059aa47c313804e72410dfeff66a453797f1b819558a4fab95e91d68dd4c",
+  "sources_sha256": "d7ddde9489040fb4525af5068ae5d66955227117dbe236676eef3431056ec885",
   "stock_zig_sha256": "e6cd688d25664983833aae272f501d4bceeae304875b8f1741209d15fd13a4ec",
   "target": "aarch64-macos",
   "triage": [],
