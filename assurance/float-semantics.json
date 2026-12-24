@@ -8191,6 +8191,17 @@
       ],
       "correspondence": "model"
     },
+    "LibmClient.Refute::LibmClient.cos_one": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.sin_neg_22": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.sin_one": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.tan_two": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.exp_f128_via_f64": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.exp_f128_via_f64_contract": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.sin_f128_via_f64": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.tan_f16_overflow": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.tan_f64_libSystem": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.refute_above": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "LibmClient.Refute::LibmClient.refute_below": {"semantics": "libm-contract", "implementation": "open", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "LibmClient.Logistic::Zig.LibmClient.exp_unit": {
       "semantics": "libm-contract",
       "implementation": "open",
