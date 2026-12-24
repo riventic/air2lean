@@ -266,7 +266,9 @@
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_unclassified_export_fails"},
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_trap_against_value_fails"},
         {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_target_specific_model_is_per_profile"},
-        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_relabeled_native_theorem_fails"}
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_relabeled_native_theorem_fails"},
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_no_claim_is_relabeled_to_another_target"},
+        {"path": "tests/roadmap/wasm-correspondence/test_correspondence.py", "anchor": "def test_ulp_bound_is_per_native_target"}
       ],
       "mutants": [
         {"name": "wasm-profile-model-native-width", "path": "tests/roadmap/mutation-map/mutants.py", "category": "profile-selection"},
@@ -276,9 +278,16 @@
         {"name": "int-mix-constant", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "divmod-panics-swapped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
         {"name": "add-checked-wraps", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
-        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
+        {"name": "shl-exact-cast-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "queue-order-reversed", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "queue-array-not-freed", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "arith-sub-dropped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "sqrt-dropped", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "to-i64-unchecked", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"},
+        {"name": "fma-native-rule", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "profile-selection"},
+        {"name": "sin-cos", "path": "tests/roadmap/wasm-correspondence/mutations.py", "category": "other"}
       ],
-      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast) fails the statement every target shares, built by check.sh."
+      "note": "The native/wasm32 relation checker (scripts/wasm-correspondence.py): a target-specific kernel meets each side's own profile model, a tolerated float pair needs both or no NaN and the declared ulp bound, and a record of other kernel sources is stale. The one-statement contract (tests/roadmap/wasm-correspondence/mutations.py): a wrong wasm32 translation of an integer kernel (a constant, the two panics of @divTrunc swapped, a wrapping checked add, an unchecked @intCast), of the event queue (the order reversed, the array kept) or of a float kernel (an operation dropped, the range check dropped, the native @mulAdd rule, cos for sin) fails the statement every target shares, built by check.sh."
     },
     "T06": {
       "categories": [

@@ -87,6 +87,10 @@ the hardware formats keep correctly-rounded multiplication. -/
 def Float.mulRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then h ▸ mulF128 (h ▸ a) (h ▸ b) else Float.mul a b
 
+/-- Every format but `f128` multiplies with one IEEE rounding. -/
+theorem Float.mulRt_eq_mul {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.mulRt a b = Float.mul a b := dif_neg h
+
 /-- `__fmodx` returns the original bits when the signless representations compare smaller.
 For canonical inputs its remaining integer remainder algorithm agrees with `Float.rem`. -/
 def Float.remRt {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
@@ -570,6 +574,10 @@ def Float.divRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
   if h : fmt = .f128 then
     h ▸ (divtf3Subnormal (h ▸ a) (h ▸ b)).getD (Float.div (h ▸ a) (h ▸ b))
   else Float.div a b
+
+/-- Every format but `f128` divides with one IEEE rounding. -/
+theorem Float.divRt016_eq_div {fmt : FloatFmt} (h : fmt ≠ .f128) (a b : Float fmt) :
+    Float.divRt016 a b = Float.div a b := dif_neg h
 
 /-- `@divTrunc` in `compiler-rt` mode on Zig 0.16.0. -/
 def Float.divTruncRt016 {fmt : FloatFmt} (a b : Float fmt) : Float fmt :=
