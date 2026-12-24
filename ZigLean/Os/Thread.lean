@@ -7,7 +7,10 @@ import ZigLean.Os.Futex
 The OS rows of `std.Thread` and of `Io.Threaded`'s worker management (Zig 0.16.0;
 `docs/thread-io-translation.md` §1.2, `docs/os-threads.md`). As for the futex rows
 (`ZigLean/Os/Futex.lean`), each one is the named `os.linux.*` wrapper or the `extern "c"` symbol,
-and a call that can reach another thread is a `ConcM` function over the existing scheduler.
+and a call that can reach another thread is a `ConcM` function over the existing scheduler. The
+rows that act on another thread in one step (`tgkill`, `pthread_kill`, `pthread_threadid_np` of
+another thread) are `MemM` effects: a concurrent function runs them through `ConcM.shared`, since
+that thread may end, or start to sleep, before the call.
 
 **Create** (OST-01). The entry point of a new thread is a function pointer constant at each call
 site (`Instance.entryFn`), so the translator builds the spawn target `t : Tgt` from it and its

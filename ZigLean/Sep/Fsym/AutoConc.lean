@@ -287,7 +287,7 @@ end Norm
 attribute [fsym_norm] callIndirect_run List.map_cons List.map_nil StateT.run_set CNorm.run_callC CNorm.run_callMC CNorm.run_callRC CNorm.run_liftR
   CNorm.run_pickC CNorm.run_throw CNorm.throw_bind CNorm.run_get CNorm.run_modify CNorm.pick_assoc
   CNorm.liftMem_pure CNorm.liftMem_lift_pure CNorm.liftMem_lift_throw liftMem_bind liftMem_ite
-  liftMem_throw
+  liftMem_throw callSharedC ConcM.shared
   atomicLoadC atomicStoreC atomicRmwC cmpxchgC atomicLoadAsC atomicStoreAsC atomicRmwAsC cmpxchgAsC
   cmpxchgWeakC atomicLoadUnorderedC atomicLoadUnorderedEncC atomicLoadUnorderedAsC atomicLoadPtrC
   atomicStorePtrC atomicXchgPtrC cmpxchgPtrC cmpxchgWeakPtrC atomicStoreUnorderedC
@@ -373,6 +373,8 @@ attribute [fsym] CTriple.pick_load CTriple.pick_loadE CTriple.pick_rmw CTriple.p
   CTriple.pick_weakCasPtrW CTriple.pick_unorderedW CTriple.pick_unorderedWE
   CTriple.pick_unorderedStore CTriple.pick_unorderedStoreE CTriple.pick_unorderedStoreW
   CTriple.pick_unorderedStoreWE
+-- The stop before a step on shared state (`ConcM.shared`): the thread's part is its frame.
+attribute [fsym] CTriple.yield
 
 -- A pick with its op and the rest of the program (a bind rule: its premises are the triples of
 -- the resumptions, which the walk goes on with): a weak pointer `cmpxchg`'s two outcomes, the

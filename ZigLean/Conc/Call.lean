@@ -7,9 +7,9 @@ import ZigLean.SimpAttr
 # Calls and sync ops in a concurrent function
 
 `Zig.CM Tgt σ α`: the body monad of a concurrent function, its locals over `ConcM`. The lifts
-of calls to the other function kinds (`callMC`, `callRC`), the sync ops that `Emit.lean` writes
-(each atomic op: a `pick` of the oracle, then the op in `MemM`; `spawnC`, `joinC`; `detachC`
-and `transferHandleC`, which do not stop), and the lemmas
+of calls to the other function kinds (`callMC`, `callSharedC`, `callRC`), the sync ops that
+`Emit.lean` writes (each atomic op: a `pick` of the oracle, then the op in `MemM`; `spawnC`,
+`joinC`; `detachC` and `transferHandleC`, which do not stop), and the lemmas
 that `partial_fixpoint` needs to see through them (as `ZigLean/Mem/Basic.lean` has for `MM`).
 -/
 
@@ -35,6 +35,10 @@ def extCall (r : ConcM Tgt α) : ConcM Tgt α := r
 /-- A call from a concurrent function to a pure function. -/
 @[inline] def callRC (r : Result α) : CM Tgt σ α := StateT.lift (ConcM.liftMem (StateT.lift r))
 
+/-- A call from a concurrent function to a memory operation on state that other threads change: a
+stop, then the operation (`ConcM.shared`). -/
+@[inline] def callSharedC (r : MemM α) : CM Tgt σ α := callC (ConcM.shared r)
+
 /-- A choice of the oracle among `count m` options (`SyncOp.pick`): another thread can run
 first. -/
 def pickC (count : Mem → Nat) : CM Tgt σ Nat := StateT.lift (ConcM.sync (Tgt := Tgt) (.pick count))
@@ -42,7 +46,7 @@ def pickC (count : Mem → Nat) : CM Tgt σ Nat := StateT.lift (ConcM.sync (Tgt 
 /-- A scheduling point (`SyncOp.yield`): another thread can run first. An operation that reads or
 writes state that other threads share needs one before it
 (`docs/architecture-audit/2026-12-24-cancel-scheduling-points.md`). -/
-def yieldC : CM Tgt σ Unit := StateT.lift (ConcM.sync (Tgt := Tgt) .yield)
+def yieldC : CM Tgt σ Unit := callC ConcM.yield
 
 /-! ### Atomic ops: the oracle picks the message or the place (`ZigLean/Mem/Thread.lean`) -/
 

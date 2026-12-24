@@ -72,6 +72,10 @@ forgets the recorded accesses to the grown offsets (`Mem.forgetFrom`): they star
 history, as the bytes of a new mapping do, so an access of a thread that unmapped them earlier
 does not race with their new owner.
 
+**Threads.** The address space is shared: the address, `ENOMEM` and the room to grow depend on
+what other threads mapped and unmapped. So a concurrent function runs each of the three through
+`ConcM.shared` (`Zig.callSharedC`): a stop, then the step.
+
 **Page size.** Fixed per target (`Os.Target.pageSize`), comptime in Zig 0.16.0's
 `page_allocator` for both modelled targets: 4 KiB on `x86_64-linux`, 16 KiB on `aarch64-macos`.
 
