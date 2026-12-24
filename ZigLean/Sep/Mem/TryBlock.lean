@@ -56,17 +56,35 @@ theorem FTotalTriple.errSetOk_block (hpb : p.block = some b)
   exact ((FTotalTriple.ptrProject_bytesAt hpb (by omega) (by omega) (by omega)).frame
     (R := bext b S K)).post fun _ _ h => sep_assoc h
 
+/-- The `n` bytes from byte `k` on, inside owned bytes. -/
+theorem OwnsPtr.bytesAt_add {k n : Nat} (hk : k + n ≤ bs.size) :
+    OwnsPtr (up (bytesAt p A S K bs)) (p.add k) n := by
+  intro b hb r hr
+  obtain ⟨⟨_, _, h0, _⟩, _⟩ := id hr
+  exact OwnsPtr.bytesAt_in rfl (by simp only [Ptr.add]; omega) (by simp only [Ptr.add]; omega) b hb r hr
+
+/-- A load from byte `k` on of a block's bytes is local to the thread that owns them. -/
+theorem ThreadLocal.load_block {T : Type} [Enc T] {k : Nat} (hk : k + Enc.size T ≤ bs.size) :
+    ThreadLocal (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.load T al (p.add k)) :=
+  .of_within (.load (.bytesAt_add hk)) (.sepL (.refl _))
+
+/-- `load_block` at the first byte. -/
+theorem ThreadLocal.load_block0 {T : Type} [Enc T] (hk : Enc.size T ≤ bs.size) :
+    ThreadLocal (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.load T al p) := by
+  simpa only [Int.natCast_zero, Ptr.add_zero] using
+    ThreadLocal.load_block (T := T) (p := p) (A := A) (S := S) (K := K) (b := b) (al := al) (k := 0)
+      (by omega : 0 + Enc.size T ≤ bs.size)
+
 /-- `errSetOk_block`'s step is local to the thread that owns the bytes. -/
-@[fsym_provider] theorem ThreadLocal.errSetOk_block (hpb : p.block = some b) (h0 : 0 ≤ p.off)
+theorem ThreadLocal.errSetOk_block
     (ha : (A + p.off.toNat + (errUnionOffsets (Enc.size α) (Enc.align α)).1) % Nat.min al 2 = 0)
     (hk : Enc.size (Except ErrName α) ≤ bs.size) (hK : K ≠ .constGlobal) :
     ThreadLocal (up (bytesAt p A S K bs) ⋆ bext b S K) (Zig.errSetOk α al p) := by
   have hf := errCode_fitB hk
-  have he : (errBytes none).size = 2 := rfl
-  exact ThreadLocal.errSetOk
-    (.of_within (OwnsPtr.bytesAt_in (p := p) (A := A) (S := S) (K := K) (bs := bs) rfl
-      (by simp only [Ptr.add]; omega) (by simp only [Ptr.add]; omega)) (.sepL (.refl _)))
-    ((FTotalTriple.storeBytes_bytesAt (by omega) hf ha hK).frame (R := bext b S K)).toPartial
+  intro m r rF hh hp
+  obtain ⟨r₁, r₂, hd, rfl, ⟨⟨_, _, h0, _⟩, _⟩, _⟩ := id hp
+  exact ThreadLocal.errSetOk (.of_within (.bytesAt_add hf) (.sepL (.refl _)))
+    ((FTotalTriple.storeBytes_bytesAt (by omega) hf ha hK).frame (R := bext b S K)).toPartial m _ rF hh hp
 
 /-- **The load of the union** after `errSetOk` and the payload's store in the same bytes: the payload,
 with a finite error domain. -/
