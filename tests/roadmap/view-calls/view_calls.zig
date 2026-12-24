@@ -93,6 +93,24 @@ pub fn countDown(xs: []const u32, x: *u32) u32 {
     return n +| countDown(xs, x);
 }
 
+/// Recursive in memory, without a slice.
+pub fn halve(x: *u32, n: u32) void {
+    if (n == 0) return;
+    x.* /= 2;
+    halve(x, n - 1);
+}
+
+/// Mutually recursive callers; one of them calls the slices' function only through the other.
+pub fn countHalves(xs: []const u32, x: *u32) u32 {
+    const n = countFrom(xs, x.*, 0);
+    return n +| countHalvesRest(xs, x);
+}
+pub fn countHalvesRest(xs: []const u32, x: *u32) u32 {
+    if (x.* == 0) return 0;
+    halve(x, 1);
+    return countHalves(xs, x);
+}
+
 comptime {
     _ = &firstDigit;
     _ = &evenFrom;
@@ -104,4 +122,5 @@ comptime {
     _ = &countAll;
     _ = &countNext;
     _ = &countDown;
+    _ = &countHalves;
 }

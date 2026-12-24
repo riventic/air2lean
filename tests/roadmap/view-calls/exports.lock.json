@@ -4,6 +4,8 @@
     "air/0.17.1/view_calls.countDown.json": "7aa354eecb44ed9f19fc20699baea30c5304ed3268a15a79243472372dc09b5c",
     "air/0.17.1/view_calls.countEither.json": "e9396e2770d8e36c1268c7342666ba4363dd01eba9d2d075b50d5fe9eed0ab7d",
     "air/0.17.1/view_calls.countFrom.json": "d914fa371ac8ce8dd045805031efbd82f8943b3c414220fbd5d6a484d2787254",
+    "air/0.17.1/view_calls.countHalves.json": "9b667aae5a3e724202beffb041c5453a1ad95e1d790ba75043a77ada1a059f97",
+    "air/0.17.1/view_calls.countHalvesRest.json": "0851dd1c3b0e853adf231b3ee55a31c137e8f7fb96563cf36d9826199c976654",
     "air/0.17.1/view_calls.countNext.json": "4203e88336303bbe81a2cc3983eaa6085b71385d6ea65d98371ad2dbb728fa49",
     "air/0.17.1/view_calls.countStored.json": "c7bd43f4f39a4cd542c4815898a9a95fadcb8592987dfe1f1488fcd78301d1e3",
     "air/0.17.1/view_calls.countTwo.json": "343e728cf15d90358105f80201ac3c3a27dc506290234505c1e5e29b9eb4d7ce",
@@ -12,6 +14,7 @@
     "air/0.17.1/view_calls.equal.json": "b6191549622ddc9d7f7bbf51571c50beb399e37a3efc540d185610bf125a2b63",
     "air/0.17.1/view_calls.evenFrom.json": "c350d64e145112ed0681eb59c68fb53866bb239b2f9d3481af671d7126a05629",
     "air/0.17.1/view_calls.firstDigit.json": "84d96978d67a7593e67839dc67c90aaae7c697db94844086239f1f6719acf3e2",
+    "air/0.17.1/view_calls.halve.json": "18fc73f62d007b8a124c5ce61dce47a09ec825d49446795f032c880092dd7aea",
     "air/0.17.1/view_calls.oddFrom.json": "c167d0e7b316f29ce18c536ddad44eee1afd5293faf4635fefcddae31f5448c6",
     "air/0.17.1/view_calls.startsWith.json": "e612cae441955e36e63bbff005326b326283472ac5bba0ceaef3b61cb8623665"
   },
@@ -21,6 +24,6 @@
   "manifest_sha256": "179d6af56da24a533b3a36236285435646759efea3277da372ceec748328049a",
   "schema": 1,
   "sources_sha256": {
-    "view_calls.zig": "ac0a01b89b61a05aa3f604c3b9d80892397a204c06e01eb17aa225c5d4edf1fa"
+    "view_calls.zig": "e5664e95bbe7adb1ddfc9ea30599b28bd0370fc132a944be2d11122feb6da931"
   }
 }

@@ -10,10 +10,12 @@ docs/air-semantics.md §Callers with memory).
   count the entries of the footprint) and `Zig.forkWith` (the child starts with the clock of its
   parent, which counts the parent's reads) observe the reads: `naEnter_not`, `naMark_not`,
   `forkWith_not`. The interpreter runs none of them.
-* **The hypothesis `Mem.ReadsWf`.** For each of its conditions a memory with the other two, from which
-  a step succeeds and the same step after two reads of the same byte is a race (or the other way
-  round): `entries_needed`, `own_needed`, `threads_needed`. Such a memory says that a thread has
-  observed an access that the running thread has not made yet; no run from `Mem.ofGlobals` reaches it.
+* **The hypothesis `Mem.ReadsWf`.** For `entries` and `threads` a memory with every other condition, from
+  which a step succeeds and the same step after two reads of the same byte is a race (or the other way
+  round): `entries_needed`, `threads_needed`. For `own` two memories that differ in one read of the
+  running thread, one with every condition and one without `own`: a store succeeds in the first and is a
+  race in the second (`own_needed`). Without `running` (the thread has a clock), one read breaks
+  `entries` (`running_needed`). No run from `Mem.ofGlobals` reaches such a memory.
 * **The escape `ReadErr`** of a caller's theorem (`Sem.RelN`). `caller(s) = first(s)` with
   `first(s) = s[0]`: from a slice whose second item is undefined the program returns the first item
   (`check caller.unread.run`), and the generated caller, which reads the slice whole, ends in the error
@@ -104,7 +106,7 @@ def two (c : Zig.VClock) (e : Zig.FootprintEntry) : Zig.Mem :=
 /-- The conditions `entries`, `threads` and `own` of `Mem.ReadsWf` on `two c e`, for a kernel
 computation (`conds_iff`). -/
 def conds (c : Zig.VClock) (e : Zig.FootprintEntry) : Bool × Bool × Bool :=
-  (e.tid == 0 || e.clock.get 0 == 0, c.get 0 == 0, e.tid != 0 || Zig.VClock.le e.clock (Near.next (two c e)))
+  (e.clock.get 0 == 0, c.get 0 == 0, e.tid != 0 || Zig.VClock.le e.clock (Near.next (two c e)))
 
 theorem conds_iff {c : Zig.VClock} {e : Zig.FootprintEntry} :
     conds c e = (true, true, true) ↔ (two c e).ReadsWf := by
@@ -113,12 +115,12 @@ theorem conds_iff {c : Zig.VClock} {e : Zig.FootprintEntry} :
   case mpr =>
     intro h
     have he : e ∈ (two c e).footprint := by simp [two]
-    exact ⟨Classical.or_iff_not_imp_left.mpr fun ht => Nat.le_zero.mp (h.entries e he ht),
+    exact ⟨Nat.le_zero.mp (h.entries e he),
       Nat.le_zero.mp (h.threads 1), Classical.or_iff_not_imp_left.mpr fun ht => h.own e he (Classical.not_not.mp ht)⟩
   rintro ⟨h1, h2, h3⟩
-  refine ⟨fun e' he ht => ?_, fun t => ?_, fun e' he ht => ?_⟩
+  refine ⟨by decide, fun e' he => ?_, fun t => ?_, fun e' he ht => ?_⟩
   · obtain rfl : e' = e := by simpa [two] using he
-    exact Nat.le_of_eq (h1.resolve_left ht)
+    exact Nat.le_of_eq h1
   · rcases t with _ | _ | t
     · exact Nat.le_refl _
     · exact Nat.le_of_eq h2
@@ -137,11 +139,13 @@ theorem entries_needed : conds #[] eEntries = (false, true, true) ∧
   decide +kernel
 
 /-- An own access that has observed an access of thread 1 that thread 0 has not. -/
-def eOwn : Zig.FootprintEntry := { tid := 0, clock := #[2, 1], block := 0, off := 0, len := 1, kind := .read }
+def eOwn : Zig.FootprintEntry := { tid := 0, clock := #[0, 1], block := 0, off := 0, len := 1, kind := .read }
 
-/-- **`own` is needed**: after two reads the store races with an earlier access of its own thread. -/
+/-- **`own` is needed**: the store races with an earlier read of its own thread. Without that read the
+memory is the same, and the store succeeds. -/
 theorem own_needed : conds #[] eOwn = (true, true, false) ∧
-    outcome store (two #[] eOwn) = some none ∧ outcome (after store) (two #[] eOwn) = some (some .illegal) := by
+    outcome store { two #[] eOwn with footprint := #[] } = some none ∧
+    outcome store (two #[] eOwn) = some (some .illegal) := by
   decide +kernel
 
 /-- An access of thread 1, which ran on and observed two accesses of thread 0. -/
@@ -153,6 +157,16 @@ theorem threads_needed : conds #[2] eThreads = (true, false, true) ∧
     outcome (Zig.free p) (two #[2] eThreads) = some (some .illegal) ∧
     outcome (after (Zig.free p)) (two #[2] eThreads) = some none := by
   decide +kernel
+
+/-- `m₀` with a running thread that has no clock. -/
+def noClock : Zig.Mem := { m₀ with clocks := #[] }
+
+/-- **`running` is needed** for the others to last: after one read the footprint has an access that has
+observed more accesses of the running thread than its clock counts. -/
+theorem running_needed : noClock.footprint = #[] ∧ (∀ t : Zig.ThreadId, noClock.clocks[t]! = #[]) ∧
+    ∃ m, ((Zig.load (BitVec 8) 1 p).run noClock).run = some (.ok (7, m)) ∧ ¬m.ClockWf := by
+  refine ⟨rfl, fun t => rfl, _, rfl, fun h => ?_⟩
+  exact absurd (h _ (Array.mem_push_self ..)) (by decide +kernel)
 
 /-! ## The escape of a read error -/
 

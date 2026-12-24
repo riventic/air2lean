@@ -23,13 +23,15 @@ open Zig
 /-- The running thread's clock at its next access. -/
 abbrev Near.next (m : Mem) : VClock := VClock.bump m.clocks[m.current]! m.current
 
-/-- The bookkeeping of the race check fits the running thread: no other thread and none of its
-recorded accesses (`entries`, `threads`) has observed an access of the running thread that it has not
-made yet, and the running thread's next access has observed its earlier ones (`own`). Every memory that
-a run from `Mem.ofGlobals` reaches has this property (`readsWf_ofGlobals`, `run_congr`). Without any one
-of the three, the congruence below is false (tests/roadmap/air-semantics/ReadCongr.lean). -/
+/-- The bookkeeping of the race check fits the running thread: the thread has a clock (`running`), no
+recorded access (`entries`) and no other thread (`threads`) has observed an access of it that it has not
+made yet, and its next access has observed its earlier ones (`own`). Every memory that a run from
+`Mem.ofGlobals` reaches has this property (`readsWf_ofGlobals`, `run_congr`). Without any one of the
+last three, reads change the outcome of a later step; without the first, an access does not keep the
+others (tests/roadmap/air-semantics/ReadCongr.lean). -/
 structure _root_.Zig.Mem.ReadsWf (m : Mem) : Prop where
-  entries : ∀ e ∈ m.footprint, e.tid ≠ m.current → e.clock.get m.current ≤ (m.clocks[m.current]!).get m.current
+  running : m.current < m.clocks.size
+  entries : m.ClockWf
   threads : ∀ t : ThreadId, (m.clocks[t]!).get m.current ≤ (m.clocks[m.current]!).get m.current
   own : ∀ e ∈ m.footprint, e.tid = m.current → VClock.le e.clock (Near.next m) = true
 
@@ -97,12 +99,14 @@ theorem update {m m' M : Mem} (h : Near m m') (hc : M.current = m.current)
   · simpa only [hc, hk] using h.others
   · simpa only [hc, hk] using h.clock
   · simpa only [hc, hf] using h.entries
-  · refine ⟨?_, ?_, ?_⟩
-    · rw [hc, hk, hf]; exact h.left.entries
+  · refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [hc, hk]; exact h.left.running
+    · unfold Mem.ClockWf; rw [hc, hk, hf]; exact h.left.entries
     · rw [hc, hk]; exact h.left.threads
     · unfold next; rw [hc, hk, hf]; exact h.left.own
-  · refine ⟨?_, ?_, ?_⟩
-    · dsimp only; rw [hc, ← hc']; exact h.right.entries
+  · refine ⟨?_, ?_, ?_, ?_⟩
+    · show M.current < _; rw [hc, ← hc']; exact h.right.running
+    · unfold Mem.ClockWf; dsimp only; rw [hc, ← hc']; exact h.right.entries
     · dsimp only; rw [hc, ← hc']; exact h.right.threads
     · unfold next; dsimp only; rw [hc, ← hc']; exact h.right.own
 
@@ -208,9 +212,9 @@ theorem raceAt_none_of {m m' : Mem} (h : Near m m') {b : BlockId} {o n : Nat} {k
   · have hle := h.left.own e he ht
     simp only [raceOf, VClock.concurrent, next, hle, Bool.not_true, Bool.false_and, Bool.and_false,
       Bool.false_eq_true, ite_false]
-  · have hwf := h.left.entries e he ht
+  · have hwf := h.left.entries e he
     have he' := h.mem_other he ht
-    have hwf' := h.right.entries e he' (h.current ▸ ht)
+    have hwf' := h.right.entries e he'
     rw [h.current] at hwf'
     have := h' e he'
     simp only [raceOf, VClock.concurrent] at this ⊢
@@ -240,12 +244,12 @@ theorem freeRaces_of {m m' : Mem} (h : Near m m') {b : BlockId} {n : Nat}
     intro ht; simp [ht] at hr
   have he' := h.mem_other he ht
   refine ⟨e, he', ?_⟩
-  have hwf' := h.right.entries e he' (h.current ▸ ht)
+  have hwf' := h.right.entries e he'
   have hwt' := h.right.threads e.tid
   rw [h.current] at hwf' hwt'
   rw [h.others _ ht] at hwt'
   rw [show VClock.le e.clock (VClock.bump m'.clocks[m'.current]! m'.current) = _ from
-      h.le_next (h.left.entries e he ht) hwf', h.others _ ht,
+      h.le_next (h.left.entries e he) hwf', h.others _ ht,
     show VClock.le m.clocks[e.tid]! (VClock.bump m'.clocks[m'.current]! m'.current) = _ from
       h.le_next (h.left.threads e.tid) hwt', h.current, h.threads]
   exact hr
@@ -262,43 +266,37 @@ def recorded (m : Mem) (b : BlockId) (o n : Nat) (k : AccessKind) : Mem :=
     footprint := m.footprint.push { tid := m.current, clock := next m, block := b, off := o, len := n, kind := k }
     scOff := m.scOffIf (m.writesCompared b o n k) }
 
-/-- The clocks after an access; a thread without a clock keeps none. -/
-theorem get!_set! (m : Mem) (t : ThreadId) : (m.clocks.set! m.current (next m))[t]! =
-    if t = m.current ∧ m.current < m.clocks.size then next m else m.clocks[t]! := by
+/-- The clocks after an access. -/
+theorem get!_set! {m : Mem} (hr : m.current < m.clocks.size) (t : ThreadId) :
+    (m.clocks.set! m.current (next m))[t]! = if t = m.current then next m else m.clocks[t]! := by
   rw [Array.set!_eq_setIfInBounds]
   simp only [getElem!_def, Array.getElem?_setIfInBounds]
   by_cases h : t = m.current
-  · subst h
-    by_cases hr : m.current < m.clocks.size <;> simp [hr]
+  · subst h; simp [hr]
   · simp [h, Ne.symm h]
 
 theorem _root_.Zig.Mem.ReadsWf.recorded {m : Mem} (h : m.ReadsWf) (b : BlockId) (o n : Nat)
     (k : AccessKind) : (recorded m b o n k).ReadsWf := by
-  have hown : (m.clocks[m.current]!).get m.current ≤
-      ((m.clocks.set! m.current (next m))[m.current]!).get m.current := by
-    rw [get!_set!]
-    split
-    · exact Nat.le_of_lt (Mem.ReadsWf.lt_next (Nat.le_refl _))
-    · exact Nat.le_refl _
-  refine ⟨?_, ?_, ?_⟩
-  · intro e he ht
-    simp only [Near.recorded, Array.mem_push] at he ht ⊢
+  have hown := get!_set! h.running m.current
+  rw [ite_eq_left rfl] at hown
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simp only [Near.recorded, Array.set!_eq_setIfInBounds, Array.size_setIfInBounds]; exact h.running
+  · intro e he
+    simp only [Near.recorded, Array.mem_push] at he ⊢
+    rw [hown]
     rcases he with he | rfl
-    · exact Nat.le_trans (h.entries e he ht) hown
-    · exact absurd rfl ht
+    · exact Nat.le_of_lt (Mem.ReadsWf.lt_next (h.entries e he))
+    · exact Nat.le_refl _
   · intro t
     simp only [Near.recorded]
-    by_cases ht : t = m.current
-    · subst ht; exact Nat.le_refl _
-    · rw [get!_set! m t, ite_eq_right fun h => ht h.1]
-      exact Nat.le_trans (h.threads t) hown
+    rw [hown, get!_set! h.running]
+    split
+    · exact Nat.le_refl _
+    · exact Nat.le_of_lt (Mem.ReadsWf.lt_next (h.threads t))
   · intro e he ht
     simp only [Near.recorded, Array.mem_push, next] at he ht ⊢
     have hle : VClock.le (next m) (VClock.bump (m.clocks.set! m.current (next m))[m.current]! m.current) = true := by
-      rw [get!_set!]
-      split
-      · exact VClock.le_bump _ _
-      · exact VClock.le_refl _
+      rw [hown]; exact VClock.le_bump _ _
     rcases he with he | rfl
     · exact VClock.le_trans (h.own e he ht) hle
     · exact hle
@@ -317,19 +315,15 @@ theorem record {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : Acces
   · simp only [recorded, Array.set!_eq_setIfInBounds, Array.size_setIfInBounds]; exact h.size
   · intro t ht
     simp only [recorded] at ht ⊢
-    rw [get!_set!, get!_set!, ite_eq_right fun h => ht (hc ▸ h.1), ite_eq_right fun h => ht h.1]
+    rw [get!_set! h.left.running, get!_set! h.right.running, ite_eq_right ht, ite_eq_right (hc ▸ ht)]
     exact h.others t ht
   · simp only [recorded]
-    rw [get!_set!, get!_set!, hc, h.size]
-    by_cases hr : m.current < m.clocks.size
-    · rw [ite_eq_left ⟨rfl, hr⟩, ite_eq_left ⟨rfl, hr⟩]
-      funext i
-      unfold offOwn
-      split
-      · rfl
-      · exact h.get_next ‹_›
-    · rw [ite_eq_right fun h => hr h.2, ite_eq_right fun h => hr h.2]
-      exact h.clock
+    rw [get!_set! h.left.running, ite_eq_left rfl, get!_set! h.right.running, ite_eq_left hc.symm]
+    funext i
+    unfold offOwn
+    split
+    · rfl
+    · exact h.get_next ‹_›
   · simp only [recorded, Array.toList_push, List.filter_append, List.map_append, hc]
     rw [h.entries]
     congr 1
@@ -923,8 +917,8 @@ theorem readsWf_ofGlobals (σ : Placement) (gs : List (Array Byte × Nat × Bloc
     intro gs
     induction gs with
     | nil => exact fun _ h => h
-    | cons g gs ih => exact fun m h => ih _ ⟨h.entries, h.threads, h.own⟩
-  refine hf gs _ ⟨fun e he => absurd he (by simp), fun t => ?_, fun e he => absurd he (by simp)⟩
+    | cons g gs ih => exact fun m h => ih _ ⟨h.running, h.entries, h.threads, h.own⟩
+  refine hf gs _ ⟨Nat.zero_lt_one, fun e he => absurd he (by simp), fun t => ?_, fun e he => absurd he (by simp)⟩
   have : (#[#[]] : Array VClock)[t]! = #[] := by
     rcases t with _ | t
     · rfl

@@ -365,7 +365,10 @@ VIEW_CALLS = {
 }
 
 # The functions in `Zig.MemM` that call one of them, or each other (Air2Lean/SemCallers.lean).
-VIEW_CALLERS = ['countAll', 'countDown', 'countEither', 'countNext', 'countStored', 'digitStored']
+VIEW_CALLERS = {
+    'run': ['digitStored'],
+    'sound': ['countAll', 'countDown', 'countEither', 'countHalves', 'countHalvesRest', 'countNext', 'countStored'],
+}
 
 
 def check_view_calls(binary, tmp):
@@ -376,8 +379,9 @@ def check_view_calls(binary, tmp):
     for kind, names in VIEW_CALLS.items():
         for name in names:
             assert f'theorem {name}_{kind} ' in text and f'theorem {name}_view ' in text, (kind, name)
-    for name in VIEW_CALLERS:
-        assert f'theorem {name}_sound ' in text and f'theorem {name}_callee ' in text, name
+    for kind, names in VIEW_CALLERS.items():
+        for name in names:
+            assert f'theorem {name}_{kind} ' in text and f'theorem {name}_callee ' in text, (kind, name)
     # `equal` passes its two slices on in both orders: two calls of one callee.
     assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
     check_module(gen, cert, tmp)

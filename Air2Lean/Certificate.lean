@@ -820,6 +820,9 @@ def fragment (program : Program)
           if let some e := cs.find? fun c => funcs.any fun g => g.name == c && !(declaredErrs g).isEmpty then
             throw s!"a function with a slice parameter that calls `{e}`, which has a parameter of a declared error set"
         else if callers.contains f.name then
+          -- `Sem.RelN` relates runs in `Zig.MemM`, where the generated caller reads the slice.
+          unless memFuncs.contains f.name do
+            throw "a function without memory calls a function with a slice parameter"
           -- `callGen` answers a call only with arguments of the parameters' types (`argsOk`), which
           -- the Lean type of an error does not say.
           if let some e := (cs.push f.name).find? fun c =>

@@ -1067,16 +1067,19 @@ VIEWS = {
 # assurance/mutation-map.json (V02).
 OWN_CLOCK = '(m.clocks[m.current]!).get m.current'
 READ_CONGR = {
-    # Another thread's access that has observed accesses the running thread has not made yet
-    # (`entries_needed`): the race check of a store.
+    # A running thread without a clock: an access is not counted (`running_needed`).
+    'reads-wf-running-dropped': one(
+        '  running : m.current < m.clocks.size\n', '  running : m.current ≤ m.current\n', '',
+        proof=['Zig.Mem.ReadsWf.recorded']),
+    # An access that has observed accesses the running thread has not made yet (`entries_needed`): the
+    # race check of a store.
     'reads-wf-entries-dropped': one(
-        f'e.tid ≠ m.current → e.clock.get m.current ≤ {OWN_CLOCK}\n',
-        'e.tid ≠ m.current → e.clock.get m.current ≤ e.clock.get m.current\n', '', proof=['raceAt_none_of']),
+        '  entries : m.ClockWf\n', '  entries : m.clocks = m.clocks\n', '', proof=['raceAt_none_of']),
     # Another thread that has (`threads_needed`): the race check of the end of a block.
     'reads-wf-threads-dropped': one(
         f'(m.clocks[t]!).get m.current ≤ {OWN_CLOCK}\n  own',
         '(m.clocks[t]!).get m.current ≤ (m.clocks[t]!).get m.current\n  own', '', proof=['freeRaces_of']),
-    # An own access that has observed another thread's which the running thread has not
+    # An own read that has observed another thread's access which the running thread has not
     # (`own_needed`): a race of a thread with itself.
     'reads-wf-own-dropped': one(
         'e.tid = m.current → VClock.le e.clock (Near.next m) = true\n',
