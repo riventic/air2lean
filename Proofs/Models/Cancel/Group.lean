@@ -349,7 +349,7 @@ theorem inv_records {G : ThreadId → Gh} {m m' : Mem} {r : Res} {W : Words} {s 
     | join => exact ⟨by rw [hr.threads]; exact hs.1, by rw [hr.threads]; exact hs.2.1, hs.2.2⟩
   · rw [h0] at h0₁; cases h0₁; exact ⟨hG, hc⟩
 
-/-- The task's group is in the protocol's rest, with the task as its first task. -/
+/-- The task's group is in the protocol's rest, with the task as its token. -/
 theorem task_group {G : ThreadId → Gh} {m : Mem} {r : Res} {W : Words} {s d : BitVec 32}
     {e : Bool} (hi : Inv G m) (hg : G 1 = .task r W s d e) :
     GroupBlk W.g (some 1) m ∧ GroupCell W.g 0 [1] m := by

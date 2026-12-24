@@ -87,7 +87,7 @@ inductive ModelHandle where
   | io
   | thread (tid : Nat)
   | ioGroup
-  | ioGroupBusy (first : Nat)
+  | ioGroupBusy (last : Nat)
   | future (task : Option Ptr)
   | unfairLock
   deriving DecidableEq, Repr, Inhabited

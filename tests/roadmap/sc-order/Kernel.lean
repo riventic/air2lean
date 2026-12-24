@@ -41,7 +41,7 @@ def data : Ptr := ⟨none, 0x1000⟩
 
 /-- The group's block holds `Io.Group.init`, the others zeros. -/
 def bytes (b : Nat) : Array Byte :=
-  if some b == group.block then (Enc.encode IoGroup.init).toArray else Array.replicate 16 (.int 0)
+  if some b == group.block then Enc.encode IoGroup.init else Array.replicate 16 (.int 0)
 
 def start : Mem := { Mem.ofGlobals .fresh ((List.range 5).map fun b => (bytes b, 8, .global)) with
   host := { ops }

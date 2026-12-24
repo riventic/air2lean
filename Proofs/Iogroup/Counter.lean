@@ -32,7 +32,7 @@ number of increments done. This file proves the rest:
   (`joins i k`), a task before and after its increment. `main`'s eager increments count with the
   tasks' (`sum`).
 - **Resources**: the protocol's rest frames `MainPart`, both blocks' extents and the `Io.Group`
-  bytes, alongside `io` (0..16 of the `Counter`). The group's token is its first task (`UAt`,
+  bytes, alongside `io` (0..16 of the `Counter`). The group's token is its last task (`UAt`,
   `inv_setGroup`); its operations and its tasks also record accesses to the group's bytes
   (`GroupCell`, `inv_records`). Each thread owns its real plain fragments in its caller part; a spawn
   copies them and a join transfers the actual child part.
@@ -149,8 +149,8 @@ structure UAt (v : Option ThreadId) (G : ThreadId → Gh) (rX : Res) (m : Mem) :
   jle : Jle G m
   grp : GroupCell gPtr 0 (kids m) m
 
-/-- The rest of the invariant: the group's token is its first task. -/
-abbrev U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop := UAt (kids m)[0]? G rX m
+/-- The rest of the invariant: the group's token is its last task. -/
+abbrev U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop := UAt (kids m).getLast? G rX m
 
 /-- The invariant when the group has the token `v`. -/
 def InvAt (v : Option ThreadId) (G : ThreadId → Gh) (m : Mem) : Prop :=
@@ -316,7 +316,7 @@ theorem blk1 {v : Option ThreadId} {G : ThreadId → Gh} {rX : Res} {m : Mem} (h
 
 /-- The group can be accessed, and has its token. -/
 theorem grpBlk {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) :
-    GroupBlk gPtr (kids m)[0]? m := by
+    GroupBlk gPtr (kids m).getLast? m := by
   obtain ⟨rX, hiL, hU⟩ := hi
   obtain ⟨rG, hG, hsub⟩ := rest_group hU.rest
   exact hiL.groupBlk hG hsub
@@ -358,7 +358,7 @@ theorem inv_records {v : Option ThreadId} {G : ThreadId → Gh} {m m' : Mem} (hi
 theorem proto_records {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
     (hm : joinedB m m.current = false) (hr : m.Records (GroupAt gPtr) m')
     (hc : GroupCell gPtr 0 (kids m) m') : proto.inv G m' := by
-  have h := inv_records (v := (kids m)[0]?) hi hm hr hc
+  have h := inv_records (v := (kids m).getLast?) hi hm hr hc
   rw [show kids m = kids m' by unfold kids; rw [hr.threads]] at h
   exact h
 
@@ -720,11 +720,8 @@ theorem task_kid {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {d : 
   unfold kids ThreadId at *; rw [List.mem_range'_1]; omega
 
 /-- The token of a group that has the task `t`. -/
-theorem kid_token {m : Mem} {t : ThreadId} (h : t ∈ kids m) : (kids m)[0]? = some 1 := by
-  unfold kids at h ⊢
-  cases hn : m.threads.size - 1 with
-  | zero => rw [hn] at h; cases h
-  | succ n => rfl
+theorem kid_token {m : Mem} {t : ThreadId} (h : t ∈ kids m) : ∃ u, (kids m).getLast? = some u :=
+  ⟨_, List.getLast?_eq_some_getLast (List.ne_nil_of_mem h)⟩
 
 /-- A task's accesses to the token keep the invariant: `main` did not join it. -/
 theorem task_records {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {rp : Res} {d : Bool}
@@ -752,7 +749,8 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       (task_records hi rfl hr₁ hc₁) hr₁.current))
     rintro _ G' m' _ ⟨-, hc', hi'⟩
     have hk := task_kid hi'
-    refine ⟨0, kids m', 1, hc' ▸ hk, kid_token hk ▸ grpBlk hi', hi'.choose_spec.2.grp,
+    obtain ⟨last, hlast⟩ := kid_token hk
+    refine ⟨0, kids m', last, hc' ▸ hk, hlast ▸ grpBlk hi', hi'.choose_spec.2.grp,
       fun m₃ hr₃ hc₃ => ?_⟩
     have hi'' := inv_end (task_records hi' hc' hr₃ hc₃)
     refine ⟨_, hi'', ⟨rfl, rfl, FAssn.Unshared.plain rp hp⟩, fun _ => ?_⟩
@@ -804,8 +802,8 @@ theorem inv_copy_plain {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
   · simpa only [hg, setPart_gSpawn] using (U_part (t := 0) (r := rsum rM rP) hu₀)
 
 /-- Spawn task `k + 1` after the real plain copy has been split off. `main` retains all of rM;
-the child receives rP, and the group records it (`m₂`: after the accesses to the group) and has the
-token of its first task. -/
+the child receives rP, and the group records it (`m₂`: after the accesses to the group) and has it as
+its token. -/
 theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List ThreadId} {child : ThreadId} {rM rP : Res} {j k : Nat}
     {gt : Bool} (hP : plain rP) (hj : j < 3) (hi : proto.inv G₁ m₁)
     (hg : G₁ 0 = gSpawn (rsum rM rP) j k)
@@ -816,10 +814,10 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List 
       proto.inv (upd (upd G₁ child (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)))
         (Mem.setGroup { m₂ with
           scOff := m₂.scOffIf true, groups := m₂.groups.push (gPtr, .task child) } gPtr
-            (some ((kids m₁)[0]?.getD child))) := by
+            (some child)) := by
   suffices h : child = k + 1 ∧ m'.current = 0 ∧ (∀ u, u ∈ kids m' ↔ u = child ∨ u ∈ kids m₁) ∧
-      (kids m')[0]? = some ((kids m₁)[0]?.getD child) ∧
-      InvAt (kids m₁)[0]? (upd (upd G₁ child (gOut rP (.task false))) 0
+      (kids m').getLast? = some child ∧
+      InvAt (kids m₁).getLast? (upd (upd G₁ child (gOut rP (.task false))) 0
           (gSpawn rM (j + 1) (k + 1)))
         { m' with scOff := m'.scOffIf true, groups := m'.groups.push (gPtr, .task child) } by
     obtain ⟨h1, h2, h3, h4, h5⟩ := h
@@ -829,9 +827,9 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List 
       (by show joinedB _ m'.current = _; rw [h2]; simp [joinedB])
       (by rw [hr.groups]; exact hr.withGroups _ _ _) ((hcell.ofTasks fun u => by
         rw [List.mem_cons, hts]; exact h3 u).congr rfl rfl))
-      (some ((kids m₁)[0]?.getD child))
+      (some child)
     rw [← h4, show kids m' = kids m₂ by unfold kids; rw [hr.threads]] at hi ⊢
-    show InvAt (kids (Mem.setGroup _ _ _))[0]? _ _
+    show InvAt (kids (Mem.setGroup _ _ _)).getLast? _ _
     rw [kids_setGroup]
     exact hi
   obtain ⟨rX, hiL, hU⟩ := hi
@@ -887,7 +885,7 @@ theorem inv_spawnParts {G₁ : ThreadId → Gh} {m₁ m' m₂ : Mem} {ts : List 
       exact hR'
   rw [hsz] at hl ⊢
   refine ⟨rfl, rfl, by rw [← hsz]; exact hkids,
-    by unfold kids; rw [hsz]; simp only [Array.size_push, hsz]; cases k <;> rfl,
+    by unfold kids; simp [hsz, List.getLast?_range', Nat.add_comm],
     rX, hl.groups _, ⟨⟨?_, fun u hu1 hu => ?_, fun u hu => ?_,
       .inl ⟨j + 1, k + 1, by omega, by omega,
         by show (upd (upd G₁ (k + 1) (gOut rP (.task false))) 0 (gSpawn rM (j + 1) (k + 1)) 0).2 = _
@@ -1108,13 +1106,13 @@ theorem grp_tasks {m : Mem} {k : Nat} (hg : m.groups = grp k) (hk : k ≤ 3) :
   unfold Mem.groupTasks; rw [hg]
   rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3) with rfl | rfl | rfl | rfl <;> decide +kernel
 
-/-- At `main`'s stops before the await, the group's token is the first task that it records. -/
+/-- At `main`'s stops before the await, the group's token is the last task that it records. -/
 theorem token_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
     (hi : proto.inv (upd G 0 (gSpawn rM j k)) m) :
-    (kids m)[0]? = (m.groupTasks gPtr)[0]? := by
+    (kids m).getLast? = (m.groupTasks gPtr).back? := by
   obtain ⟨rX, -, hU⟩ := hi
   obtain ⟨-, -, -, ⟨j', k', hk, hj, -, hsz, hgr, -⟩ | ⟨i, k', -, -, h0, -⟩⟩ := hU.shape
-  · rw [grp_tasks hgr (by omega)]; unfold kids; rw [hsz]; exact List.getElem?_toArray.symm
+  · rw [grp_tasks hgr (by omega)]; unfold kids; rw [hsz]; exact List.back?_toArray.symm
   · change (upd G 0 (gSpawn rM j k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
 
 theorem grp_unawaited {m : Mem} {k : Nat} (hg : m.groups = grp k) (g : Ptr) :
@@ -1153,7 +1151,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     rw [groupAsyncOutcomeC, if_pos rfl]
     refine WP.groupAsyncCFail fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
-    refine ⟨fun _ => ?_, gOut rP (.task false), kids m₂, (kids m₂)[0]?, ⟨rfl, rfl, rP, hpP, rfl⟩,
+    refine ⟨fun _ => ?_, gOut rP (.task false), kids m₂, (kids m₂).getLast?, ⟨rfl, rfl, rP, hpP, rfl⟩,
       inv_csize hiP, grp_unawaited (groups_spawn hiP) _,
       token_spawn (m := { m₂ with current := 0 }) hiP, (grpBlk hiP).of_blocks rfl, inv_cell hiP, fun child m' m₃ hf hr hcell => ?_⟩
     · have hi₂' : proto.inv (upd G₂ 0 (gSpawn rM j k)) { m₂ with current := 0 } := by
@@ -1171,7 +1169,7 @@ theorem async_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat}
     rw [groupAsyncOutcomeC, if_neg (by decide), if_neg (by decide)]
     refine WP.groupDeferC fun k₂ hk₂ => ⟨gSpawn rM j k, hi₁', fun G₂ m₂ hg₂ hi₂ => ?_⟩
     obtain ⟨rP, hpP, hiP⟩ := inv_copy_plain hp hi₂ hg₂
-    refine ⟨gOut rP (.task false), kids m₂, (kids m₂)[0]?, ⟨rfl, rfl, rP, hpP, rfl⟩,
+    refine ⟨gOut rP (.task false), kids m₂, (kids m₂).getLast?, ⟨rfl, rfl, rP, hpP, rfl⟩,
       fun _ => ⟨rfl, .inr rfl⟩, inv_csize hiP, grp_unawaited (groups_spawn hiP) _,
       token_spawn (m := { m₂ with current := 0 }) hiP, (grpBlk hiP).of_blocks rfl, inv_cell hiP,
       fun child m' m₃ hf hr hcell => ?_⟩

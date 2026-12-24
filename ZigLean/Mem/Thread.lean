@@ -860,11 +860,13 @@ nobody else can learn of the first without the second.
 
 **The value.** The count and the awaiter's address in the two words stay opaque (`ModelHandle`), but
 the token says whether the group has tasks: `ioGroup` is the null token (`Io.Group.init`, or a
-finished group), `ioGroupBusy u` the token of a group that got its first task `u`. Each operation reads
-it. Bytes that are no token (`undefined`, an integer) give `.unspecified`, and a token that does not
+finished group), `ioGroupBusy u` the token of a group with tasks, of which `u` was added last. So each
+new task changes the token, as natively. (Natively a task that ends changes it too; but no thread knows
+of that before the group is finished, so a program that uses it has a race.) Each operation reads
+the token. Bytes that are no token (`undefined`, an integer) give `.unspecified`, and a token that does not
 fit the group's record is `.illegal`: the program copied a group with tasks, or wrote over one. -/
 
-/-- The bytes of a group's `token`: null, or a count of tasks, of which `u` was the first. -/
+/-- The bytes of a group's `token`: null, or a count of tasks, of which `u` was added last. -/
 def _root_.Zig.groupTokenBytes : Option ThreadId → Array Byte
   | none => handleBytes .ioGroup 8
   | some u => handleBytes (.ioGroupBusy u) 8
@@ -873,7 +875,7 @@ def _root_.Zig.groupTokenBytes : Option ThreadId → Array Byte
 def _root_.Zig.groupStateBytes : Array Byte := (handleBytes .ioGroup 16).extract 8 16
 
 /-- An atomic load of the token of the group at `g` by the current thread: `none` for the null token,
-else the group's first task. -/
+else the group's last task. -/
 def groupToken (g : Ptr) : MemM (Option ThreadId) := do
   match ← StateT.lift (handleOfBytes 8 (← loadBytes g 8 8 .atomicRead)) with
   | .ioGroup => pure none
@@ -884,7 +886,7 @@ def groupToken (g : Ptr) : MemM (Option ThreadId) := do
 (`Mem.groupTasks`). -/
 def groupTokenOk (g : Ptr) : MemM (Option ThreadId) := do
   let t ← groupToken g
-  if t != ((← get).groupTasks g)[0]? then throw .illegal
+  if t != ((← get).groupTasks g).back? then throw .illegal
   pure t
 
 /-- `Io.Group`: the task `tid` belongs to the group at `g`; the current thread counts it.
@@ -895,8 +897,8 @@ count. The memory does not record that a task has ended, so the model rejects th
 while another one still runs, which std allows (conservative). -/
 def groupAdd (g : Ptr) (tid : ThreadId) : MemM Unit := do
   if (← get).groupAwaited g then throw .illegal
-  let t ← groupTokenOk g
-  storeBytes g 8 (groupTokenBytes (some (t.getD tid))) .atomicWrite
+  discard (groupTokenOk g)
+  storeBytes g 8 (groupTokenBytes (some tid)) .atomicWrite
   modify fun m => { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
 
 /-- The start of a task of the group at `g`, in the task: it reads the group's status. -/

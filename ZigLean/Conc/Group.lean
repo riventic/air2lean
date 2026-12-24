@@ -9,7 +9,7 @@ The operations of an `Io.Group` access its two words `token` and `state` (`ZigLe
 token says whether the group has tasks.
 
 - **`GroupBlk g v m`**: the 16 bytes at `g` are a group that can be accessed (live, aligned,
-  writable) and holds the token `v` (`groupBytes`): `none`, or the first task.
+  writable) and holds the token `v` (`groupBytes`): `none`, or the last task.
 - **`GroupCell g t ts m`**: thread `t` may use the group at `g`, whose tasks are `ts`. It is the
   clock fact of an invariant that has the group's bytes: every access to them happened before `t`,
   except the atomic accesses to the token by the tasks. Without tasks it is the ownership of the
@@ -21,8 +21,8 @@ token says whether the group has tasks.
 - **`Mem.setGroup m g v`**: `m` with the token `v` in the group at `g`; `m` itself if the group has it.
 
 With the facts each operation runs, records its accesses and keeps the cell
-(`Thread.groupAdd_run`, `Thread.groupTake_run`, `Thread.groupDone_run`). Only the first task of a group and
-the end of its await change the token. `WP.groupAsyncC`, `WP.groupAsyncCFail` and `WP.groupDeferC` are the
+(`Thread.groupAdd_run`, `Thread.groupTake_run`, `Thread.groupDone_run`). Only a new task of a group and the end
+of its await change the token. `WP.groupAsyncC`, `WP.groupAsyncCFail` and `WP.groupDeferC` are the
 rules of `Io.Group.async`, `WP.groupTask` the one of a task.
 -/
 
@@ -462,7 +462,7 @@ theorem Thread.groupStore_run {g : Ptr} {t : ThreadId} {ts : List ThreadId} {v :
 
 /-- The token fits the tasks that the group records. -/
 theorem Thread.groupTokenOk_run {g : Ptr} {ts : List ThreadId} {v : Option ThreadId} {m : Mem}
-    (hb : GroupBlk g v m) (hc : GroupCell g m.current ts m) (hv : v = (m.groupTasks g)[0]?) :
+    (hb : GroupBlk g v m) (hc : GroupCell g m.current ts m) (hv : v = (m.groupTasks g).back?) :
     ∃ m', (Thread.groupTokenOk g).run m = pure (v, m') ∧ m.Records (GroupAt g) m' ∧
       GroupCell g m.current ts m' := by
   obtain ⟨m', h, r, c⟩ := Thread.groupToken_run hb hc (.inl rfl)
@@ -483,18 +483,18 @@ theorem Thread.fork_groups {gated : Bool} {m m' : Mem} {c t : ThreadId}
 /-- A group without an awaiter takes a new task of its user. -/
 theorem Thread.groupAdd_run {m : Mem} {g : Ptr} {ts : List ThreadId} {v : Option ThreadId}
     (c : ThreadId) (hna : m.groupAwaited g = false) (hb : GroupBlk g v m)
-    (hc : GroupCell g m.current ts m) (hv : v = (m.groupTasks g)[0]?) :
+    (hc : GroupCell g m.current ts m) (hv : v = (m.groupTasks g).back?) :
     ∃ m', ((Thread.groupAdd g c).run m).run = some (.ok ((),
         Mem.setGroup { m' with scOff := m'.scOffIf true, groups := m'.groups.push (g, .task c) }
-          g (some (v.getD c)))) ∧
+          g (some c))) ∧
       m.Records (GroupAt g) m' ∧ GroupCell g m.current ts m' := by
   obtain ⟨m₁, h1, r1, c1⟩ := Thread.groupTokenOk_run hb hc hv
-  obtain ⟨m₂, h2, r2, c2⟩ := Thread.groupStore_run (some (v.getD c)) (hb.of_blocks r1.blocks) c1
+  obtain ⟨m₂, h2, r2, c2⟩ := Thread.groupStore_run (some c) (hb.of_blocks r1.blocks) c1
     (.inl r1.current)
   refine ⟨m₂, ?_, r1.trans r2, c2⟩
   unfold Thread.groupAdd
-  simp only [StateT.run_bind, StateT.run_get, pure_bind, hna, Bool.false_eq_true, ↓reduceIte, h1, h2,
-    StateT.run_modify]
+  simp only [discard, StateT.run_bind, StateT.run_map, StateT.run_get, pure_bind, map_pure, hna,
+    Functor.mapConst, Bool.false_eq_true, ↓reduceIte, h1, h2, StateT.run_modify]
   rw [Mem.setGroup_with m₂ g _ (m₂.scOffIf true) (m₂.groups.push (g, .task c)), Mem.setGroup_eq m₂]
   rfl
 
@@ -527,7 +527,7 @@ theorem Thread.groupLeave_run {m : Mem} {g : Ptr} {t u : ThreadId} {ts : List Th
 had a task. The token stays. -/
 theorem Thread.groupTake_run {m : Mem} {g : Ptr} {ts : List ThreadId} {v : Option ThreadId}
     (hna : m.groupAwaited g = false) (hb : GroupBlk g v m) (hc : GroupCell g m.current ts m)
-    (hv : v = (m.groupTasks g)[0]?) :
+    (hv : v = (m.groupTasks g).back?) :
     ∃ m', ((Thread.groupTake g).run m).run = some (.ok (m.groupTasks g, { m' with
         scOff := m'.scOffIf true
         groups := (m.groups.filter fun e => e.1 != g) ++
@@ -612,16 +612,16 @@ theorem WP.groupAdd_forked {g : Ptr} {ts : List ThreadId} {v : Option ThreadId} 
     {child : ThreadId} {m' : Mem} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (child, m')))
     (hsz : m.clocks.size = m.threads.size) (hna : m.groupAwaited g = false)
-    (hv : v = (m.groupTasks g)[0]?) (hb : GroupBlk g v m) (hc : GroupCell g t ts m)
+    (hv : v = (m.groupTasks g).back?) (hb : GroupBlk g v m) (hc : GroupCell g t ts m)
     (h : ∀ m₂, m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
       Q ((), s) G (Mem.setGroup { m₂ with
         scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
-          (some (v.getD child))) n) :
+          (some child)) n) :
     P.WP t ((Zig.callMC (Thread.groupAdd g child) : CM Tgt σ Unit).run s) Q G m' n := by
   have hc' := hc.fork (ts' := child :: ts) hf hsz fun u => List.mem_cons
   have hg := Thread.fork_groups hf
   have hna' : m'.groupAwaited g = false := by unfold Mem.groupAwaited at hna ⊢; rw [hg]; exact hna
-  have hv' : v = (m'.groupTasks g)[0]? := by unfold Mem.groupTasks at hv ⊢; rw [hg]; exact hv
+  have hv' : v = (m'.groupTasks g).back? := by unfold Mem.groupTasks at hv ⊢; rw [hg]; exact hv
   rw [Proto.forkWith_run] at hf
   cases hf
   obtain ⟨m₂, hr, r, c₂⟩ := Thread.groupAdd_run _ hna' (hb.of_blocks rfl) hc' hv'
@@ -638,12 +638,12 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
       (P.spawnFails = true →
         P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
       ∃ g₀ ts v, P.init tgt g₀ ∧ m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
-        v = (m₁.groupTasks g)[0]? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
         m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
         Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
           scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
-            (some (v.getD child))) k)
+            (some child)) k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupAsyncC
@@ -661,12 +661,12 @@ theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Uni
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀ ts v, P.init tgt g₀ ∧ m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
-        v = (m₁.groupTasks g)[0]? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
         m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
         Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
           scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
-            (some (v.getD child))) k)
+            (some child)) k)
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
@@ -684,12 +684,12 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       ∃ g₀ ts v, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧
         m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
-        v = (m₁.groupTasks g)[0]? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
         (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
         m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
         Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
           scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
-            (some (v.getD child))) k)
+            (some child)) k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupDeferC

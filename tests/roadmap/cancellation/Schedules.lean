@@ -79,10 +79,12 @@ structure Accesses where
   fits : Bool := true
   /-- A task that ends was counted. -/
   counted : Bool := true
+  /-- Each new task changes the token: it names the last task. Else it names the first one. -/
+  last : Bool := true
 
 /-- The model without the accesses. -/
 def Accesses.none : Accesses :=
-  ⟨false, false, false, false, false, false, false, false, false, false⟩
+  ⟨false, false, false, false, false, false, false, false, false, false, false⟩
 
 structure Clauses where
   /-- The take records the calling thread as the group's awaiter. -/
@@ -152,13 +154,19 @@ def token (a : Accesses) (g : Ptr) : MemM (Option ThreadId) := do
   | .ioGroupBusy u => pure (some u)
   | _ => if a.kind then throw .unspecified else pure none
 
+/-- The token that fits the tasks of a group. -/
+def tokenOf (a : Accesses) (tasks : Array ThreadId) : Option ThreadId :=
+  match a.last with
+  | true => tasks.back?
+  | false => tasks[0]?
+
 /-- `Thread.groupTokenOk`. -/
 def tokenOk (a : Accesses) (g : Ptr) : MemM (Option ThreadId) := do
   if a.load then
     let t ← token a g
-    if a.fits && t != ((← get).groupTasks g)[0]? then throw .illegal
+    if a.fits && t != tokenOf a ((← get).groupTasks g) then throw .illegal
     pure t
-  else pure ((← get).groupTasks g)[0]?
+  else pure (tokenOf a ((← get).groupTasks g))
 
 /-- `ConcM.groupTask`. -/
 def groupTask (a : Accesses) (g : Ptr) (body : ConcM Tgt Unit) : ConcM Tgt Unit := do
@@ -198,7 +206,8 @@ def add (s : Points) (g : Ptr) (tid : ThreadId) : MemM Unit := do
   if s.clauses.addChecks && (← get).groupAwaited g then throw .illegal
   let t ← tokenOk s.clauses.accesses g
   on s.clauses.accesses.count
-    (storeBytes g 8 (groupTokenBytes (some (t.getD tid))) .atomicWrite)
+    (storeBytes g 8 (groupTokenBytes (some (if s.clauses.accesses.last then tid else t.getD tid)))
+      .atomicWrite)
   modify fun m => { m with scOff := m.scOffIf true, groups := m.groups.push (g, .task tid) }
 
 /-- The end of the awaiter right after the take, in the mutant that has it there. -/
@@ -809,6 +818,25 @@ def copyBusy (copy : Ptr → Ptr → M Unit) (how : How) (s : Points) : M (BitVe
   finish s g how
   pure 0
 
+/-- `main` copies its group with one task, adds another one and writes the copy back, which takes the new
+task out of the count. The tasks wait for `main` to have done that, and `main` for each to have started, so
+nothing races; a run in which one does not wait ends with `overflow`. -/
+def staleCopy (how : How) (s : Points) : M (BitVec 32) := do
+  let y ← word 0
+  let g ← group
+  let h ← undefGroup
+  let start : M Unit := do
+    let x ← word 0
+    concurrent s g (.setThenNeed x y)
+    if !(← isSet x) then callMC (throw .overflow)
+  start
+  copyBytes g h
+  start
+  copyBytes h g
+  set y
+  finish s g how
+  pure 0
+
 /-- `main` stores `Io.Group.init` in its group after each call. -/
 def resetBetween (how : How) (s : Points) : M (BitVec 32) := do
   let r ← word 0
@@ -985,6 +1013,8 @@ def values : IO Unit := do
   each "copyBusy, typed" {} (copyBusy typed) [unspecified]
   for copy in [copyBytes, typed] do
     each "copyBusy, no accesses" noAwaiter (copyBusy copy) ["0", overflow]
+  each "staleCopy" {} staleCopy [illegal, overflow]
+  each "staleCopy, no accesses" noAwaiter staleCopy ["0", overflow]
   expect "resetRunning" {} resetRunning [illegal, overflow, panic]
   expect "resetRunning, no accesses" noAwaiter resetRunning [overflow, panic]
 
@@ -1003,6 +1033,7 @@ def accessMutants : IO Unit := do
   expect "any-handle-is-a-token" (without { kind := false })
     (written (fun g => callMC (store 8 g (⟨⟩ : Io))) (.own .await)) ["0"]
   each "token-need-not-fit" (without { fits := false }) (copyBusy copyBytes) ["0", overflow]
+  each "token-of-first-task" (without { last := false }) staleCopy ["0", overflow]
   expect "uncounted-task-may-end" (without { counted := false }) resetRunning [overflow, panic]
   IO.println "access mutants: each changed a result"
 

@@ -5,8 +5,8 @@
 //!
 //! `copy-idle`, `copy-used`, `reset-between` and `zeros` are correct and print `ok` (the model
 //! rejects `zeros`: the bytes of `Io.Group.init` are opaque). `integer` and `copy-busy` wait for tasks that
-//! never leave the group, `undefined` stops at an assertion of the await, and `reset-running` at the
-//! one at the end of its task.
+//! never leave the group, `undefined` stops at an assertion of the await, and `reset-running` and
+//! `copy-stale` at the one at the end of a task.
 const std = @import("std");
 const Io = std.Io;
 
@@ -50,6 +50,7 @@ const Client = enum {
     @"copy-idle",
     @"copy-used",
     @"copy-busy",
+    @"copy-stale",
     @"reset-between",
     @"reset-running",
 };
@@ -82,6 +83,20 @@ fn run(client: Client, io: Io) !u32 {
             var h = g;
             x.store(1, .release);
             try h.await(io);
+        },
+        .@"copy-stale" => {
+            var x: Flag = .init(0);
+            var x2: Flag = .init(0);
+            var y: Flag = .init(0);
+            try g.concurrent(io, setThenWait, .{ &x, &y });
+            waitFor(&x);
+            const h = g;
+            try g.concurrent(io, setThenWait, .{ &x2, &y });
+            waitFor(&x2);
+            g = h;
+            y.store(1, .release);
+            try g.await(io);
+            pause();
         },
         .@"reset-between" => for (0..2) |_| {
             try use(&g, io, &r);

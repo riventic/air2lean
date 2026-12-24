@@ -350,7 +350,7 @@ theorem joined_of {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} (hi : (proto
     (hth : m'.threads = m.threads) (hu : 0 < u) : joinedAll u m' :=
   joinedAll_of_main (fun r hr => spawner0 hi r (by rwa [hth] at hr)) hu
 
-/-- The child's group is in the protocol's rest, with the child as its first task: `main` lent it, and
+/-- The child's group is in the protocol's rest, with the child as its token: `main` lent it, and
 did not join the child. -/
 theorem kid_group {G : ThreadId → Gh} {m : Mem} {r : Res} {g x : Ptr} {ax : Nat} {w : BitVec 32}
     {d : Bool} (hi : Inv v G m) (hj : joinedB m 1 = false) (hgu : G 1 = .kid r g x ax w d) :
@@ -563,7 +563,7 @@ theorem solo_unawaited {G : ThreadId → Gh} {m : Mem} {w : BitVec 32} {r : Res}
 
 /-- The group has no task, and so the null token, before `Group.async`. -/
 theorem solo_token {G : ThreadId → Gh} {m : Mem} {w : BitVec 32} {r : Res} {B : Blks}
-    (hi : Inv v G m) (hg : G 0 = .main .solo w r B) : none = (m.groupTasks B.g)[0]? := by
+    (hi : Inv v G m) (hg : G 0 = .main .solo w r B) : none = (m.groupTasks B.g).back? := by
   obtain ⟨ph, w', h, B', h0, -, -, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
   simp [Mem.groupTasks, hsh.2.1]
