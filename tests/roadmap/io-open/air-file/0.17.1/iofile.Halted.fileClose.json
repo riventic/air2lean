@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "iofile.Tape.fileClose",
+ "name": "iofile.Halted.fileClose",
  "module": "root",
  "src": {
   "file": "iofile.zig",
   "module": "iofile",
-  "decl_line": 49
+  "decl_line": 40
  },
  "params": [
   0,

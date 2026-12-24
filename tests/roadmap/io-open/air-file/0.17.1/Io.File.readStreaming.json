@@ -344,7 +344,7 @@
        "ty": 16,
        "callee": {
         "ty": 20,
-        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__func_50",
+        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__func_54",
         "module": "std",
         "instance_key": "aa20bc0fbb4b97b7d91f40e5660bcdfc7810776a850f1b104f4c270e9cdc1ecb",
         "noreturn": true

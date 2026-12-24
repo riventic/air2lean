@@ -111,20 +111,22 @@ variable {Tgt C F O T : Type}
 least one. -/
 def fileWritePre (V : FileOps F O T) (ctx : C) (R : FAssn) (Open : F → FileLog → FAssn)
     (q : FileWrite F) (l : FileLog) (hd : Option DataPart) (D : List DataPart) (a : C × O) : FAssn :=
-  ⟪a = (ctx, V.write q) ∧ D ≠ [] ∧ q.data.len.toNat = D.length⟫ ⋆
+  ⟪a.1 = ctx ∧ a.2 = V.write q ∧ D ≠ [] ∧ q.data.len.toNat = D.length⟫ ⋆
     R ⋆ Open q.file l ⋆ headerAt q.header hd ⋆ dataAt q.data.ptr D
 
-/-- What a write leaves of the log `l`, by its result `r`, when it offered `offered`. -/
-def FileWrote (V : FileOps F O T) (Ew : List ErrName) (l l' : FileLog) (offered : List UInt8) :
-    Except ErrName T → Prop
-  | .error e => e = "Canceled" ∧ ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
-  | .ok t => ∃ x, t = V.wrote x ∧ match x with
-    | .ok n => n.toNat ≤ offered.length ∧ l' = { l with wrote := l.wrote ++ offered.take n.toNat }
-    | .error e => e ∈ Ew ∧ ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
+/-- What a write leaves of the log `l`, by its result `r`, when it offered `offered`: canceled, the
+first `n` bytes accepted, or an error of `Ew`. -/
+abbrev FileWrote (V : FileOps F O T) (Ew : Array ErrName) (l l' : FileLog) (offered : List UInt8)
+    (r : Except ErrName T) : Prop :=
+  (r = .error "Canceled" ∧ ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }) ∨
+  (∃ n : BitVec 64, r = .ok (V.wrote (.ok n)) ∧ n.toNat ≤ offered.length ∧
+    l' = { l with wrote := l.wrote ++ offered.take n.toNat }) ∨
+  ∃ e, r = .ok (V.wrote (.error e)) ∧ Ew.contains e = true ∧
+    ∃ k, l' = { l with wrote := l.wrote ++ offered.take k }
 
 /-- The postcondition of `operate` at a write: the slices are unchanged and the file is open, with
 the log that the result says (`FileWrote`). -/
-def fileWritePost (V : FileOps F O T) (Ew : List ErrName) (R : FAssn) (Open : F → FileLog → FAssn)
+def fileWritePost (V : FileOps F O T) (Ew : Array ErrName) (R : FAssn) (Open : F → FileLog → FAssn)
     (q : FileWrite F) (l : FileLog) (hd : Option DataPart) (D : List DataPart) (_ : C × O)
     (r : Except ErrName T) : FAssn :=
   R ⋆ headerAt q.header hd ⋆ dataAt q.data.ptr D ⋆ FAssn.ex fun l' : FileLog =>
@@ -133,21 +135,21 @@ def fileWritePost (V : FileOps F O T) (Ew : List ErrName) (R : FAssn) (Open : F 
 /-- The precondition of `operate` at a read into the buffers `D`, at least one. -/
 def fileReadPre (V : FileOps F O T) (ctx : C) (R : FAssn) (Open : F → FileLog → FAssn)
     (f : F) (data : Slice) (l : FileLog) (D : List BufPart) (a : C × O) : FAssn :=
-  ⟪a = (ctx, V.read f data) ∧ D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆
+  ⟪a.1 = ctx ∧ a.2 = V.read f data ∧ D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆
     R ⋆ Open f l ⋆ buffersAt data.ptr D
 
-/-- What a read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`. -/
-def FileGot (V : FileOps F O T) (Er : List ErrName) (l l' : FileLog) (bs : List Byte) :
-    Except ErrName T → Prop
-  | .error e => e = "Canceled" ∧ ∃ lost, l' = { l with read := l.read ++ lost }
-  | .ok t => ∃ x, t = V.got x ∧ match x with
-    | .ok n => n.toNat ≤ bs.length ∧ ∃ got : List UInt8, got.length = n.toNat ∧
-        bs.take n.toNat = got.map wbyte ∧ l' = { l with read := l.read ++ got }
-    | .error e => e ∈ Er ∧ ∃ lost, l' = { l with read := l.read ++ lost }
+/-- What a read leaves of the log `l` and the buffers' bytes `bs`, by its result `r`: canceled, the
+first `n` bytes filled, or an error of `Er`. -/
+abbrev FileGot (V : FileOps F O T) (Er : Array ErrName) (l l' : FileLog) (bs : List Byte)
+    (r : Except ErrName T) : Prop :=
+  (r = .error "Canceled" ∧ ∃ lost, l' = { l with read := l.read ++ lost }) ∨
+  (∃ (n : BitVec 64) (got : List UInt8), r = .ok (V.got (.ok n)) ∧ got.length = n.toNat ∧
+    n.toNat ≤ bs.length ∧ bs.take n.toNat = got.map wbyte ∧ l' = { l with read := l.read ++ got }) ∨
+  ∃ e, r = .ok (V.got (.error e)) ∧ Er.contains e = true ∧ ∃ lost, l' = { l with read := l.read ++ lost }
 
 /-- The postcondition of `operate` at a read: the same buffers, with the bytes and the log that the
 result says (`FileGot`). -/
-def fileReadPost (V : FileOps F O T) (Er : List ErrName) (R : FAssn) (Open : F → FileLog → FAssn)
+def fileReadPost (V : FileOps F O T) (Er : Array ErrName) (R : FAssn) (Open : F → FileLog → FAssn)
     (f : F) (data : Slice) (l : FileLog) (D : List BufPart) (_ : C × O) (r : Except ErrName T) :
     FAssn :=
   R ⋆ FAssn.ex fun D' : List BufPart => FAssn.ex fun l' : FileLog =>
@@ -165,22 +167,23 @@ def fileClosePost [Enc F] (al : Nat) (R : FAssn) (Closed : F → FileLog → FAs
     (fs : List (F × FileLog)) (a : C × Slice) (_ : Unit) : FAssn :=
   R ⋆ filesAt a.2.ptr al (fs.map (·.1)) ⋆ eachFile Closed fs
 
-/-- The write step of the contract (an `fsym` rule: `fsym [FnSpec.fileWrite h]`). -/
-theorem FnSpec.fileWrite {V : FileOps F O T} {Ew : List ErrName} {ctx : C} {R : FAssn}
+/-- The write step of the contract (an `fsym` rule: `fsym [FnSpec.fileWrite h]`), at the operation's
+fields, which the call determines one by one. -/
+theorem FnSpec.fileWrite {V : FileOps F O T} {Ew : Array ErrName} {ctx : C} {R : FAssn}
     {Open : F → FileLog → FAssn} {op : C × O → ConcM Tgt (Except ErrName T)}
     (h : ∀ q l hd D, FnSpec (fileWritePre V ctx R Open q l hd D) (fileWritePost V Ew R Open q l hd D) op)
-    (q : FileWrite F) (l : FileLog) (hd : Option DataPart) (D : List DataPart) :
-    CTriple (⟪D ≠ [] ∧ q.data.len.toNat = D.length⟫ ⋆ R ⋆ Open q.file l ⋆ headerAt q.header hd ⋆
-        dataAt q.data.ptr D)
-      (op (ctx, V.write q))
-      (fun r => R ⋆ headerAt q.header hd ⋆ dataAt q.data.ptr D ⋆ FAssn.ex fun l' : FileLog =>
-        ⟪FileWrote V Ew l l' (fileBytes hd D q.splat.toNat) r⟫ ⋆ Open q.file l') :=
-  ((h q l hd D).call (ctx, V.write q)).pre fun _ hr =>
+    (f : F) (header data : Slice) (splat : BitVec 64) (l : FileLog) (hd : Option DataPart)
+    (D : List DataPart) :
+    CTriple (⟪D ≠ [] ∧ data.len.toNat = D.length⟫ ⋆ R ⋆ Open f l ⋆ headerAt header hd ⋆ dataAt data.ptr D)
+      (op (ctx, V.write ⟨f, header, data, splat⟩))
+      (fun r => R ⋆ headerAt header hd ⋆ dataAt data.ptr D ⋆ FAssn.ex fun l' : FileLog =>
+        ⟪FileWrote V Ew l l' (fileBytes hd D splat.toNat) r⟫ ⋆ Open f l') :=
+  ((h ⟨f, header, data, splat⟩ l hd D).call (ctx, V.write ⟨f, header, data, splat⟩)).pre fun _ hr =>
     let ⟨hD, hr⟩ := sep_lift.1 hr
-    sep_lift.2 ⟨⟨rfl, hD⟩, hr⟩
+    sep_lift.2 ⟨⟨rfl, rfl, hD⟩, hr⟩
 
 /-- The read step of the contract (an `fsym` rule: `fsym [FnSpec.fileRead h]`). -/
-theorem FnSpec.fileRead {V : FileOps F O T} {Er : List ErrName} {ctx : C} {R : FAssn}
+theorem FnSpec.fileRead {V : FileOps F O T} {Er : Array ErrName} {ctx : C} {R : FAssn}
     {Open : F → FileLog → FAssn} {op : C × O → ConcM Tgt (Except ErrName T)}
     (h : ∀ f data l D, FnSpec (fileReadPre V ctx R Open f data l D) (fileReadPost V Er R Open f data l D) op)
     (f : F) (data : Slice) (l : FileLog) (D : List BufPart) :
@@ -191,7 +194,7 @@ theorem FnSpec.fileRead {V : FileOps F O T} {Er : List ErrName} {ctx : C} {R : F
           Open f l' ⋆ buffersAt data.ptr D') :=
   ((h f data l D).call (ctx, V.read f data)).pre fun _ hr =>
     let ⟨hD, hr⟩ := sep_lift.1 hr
-    sep_lift.2 ⟨⟨rfl, hD⟩, hr⟩
+    sep_lift.2 ⟨⟨rfl, rfl, hD⟩, hr⟩
 
 /-- The close step of the contract (an `fsym` rule: `fsym [FnSpec.fileClose h]`). -/
 theorem FnSpec.fileClose [Enc F] {ctx : C} {al : Nat} {R : FAssn} {Open Closed : F → FileLog → FAssn}

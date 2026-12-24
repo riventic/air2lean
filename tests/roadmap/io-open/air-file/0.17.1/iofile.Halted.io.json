@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "iofile.Tape.io",
+ "name": "iofile.Halted.io",
  "module": "root",
  "src": {
   "file": "iofile.zig",
   "module": "iofile",
-  "decl_line": 58
+  "decl_line": 49
  },
  "params": [
   0
@@ -164,7 +164,7 @@
  ],
  "globals": [
   {
-   "name": "iofile.Tape.vtable",
+   "name": "iofile.Halted.vtable",
    "module": "root",
    "ty": 10,
    "const": true,
@@ -1129,7 +1129,7 @@
    }
   },
   {
-   "name": "iofile.Tape.operate",
+   "name": "iofile.Halted.operate",
    "module": "root",
    "ty": 124,
    "const": true,
@@ -1137,7 +1137,7 @@
    "extern": false,
    "init": {
     "ty": 124,
-    "func": "iofile.Tape.operate",
+    "func": "iofile.Halted.operate",
     "module": "root",
     "noreturn": false
    }
@@ -1577,7 +1577,7 @@
    }
   },
   {
-   "name": "iofile.Tape.fileClose",
+   "name": "iofile.Halted.fileClose",
    "module": "root",
    "ty": 156,
    "const": true,
@@ -1585,7 +1585,7 @@
    "extern": false,
    "init": {
     "ty": 156,
-    "func": "iofile.Tape.fileClose",
+    "func": "iofile.Halted.fileClose",
     "module": "root",
     "noreturn": false
    }
@@ -4781,22 +4781,17 @@
   },
   {
    "k": "struct",
-   "name": "iofile.Tape",
+   "name": "iofile.Halted",
    "module": "root",
    "layout": "auto",
    "fields": [
     {
-     "name": "count",
+     "name": "calls",
      "ty": 215,
      "offset": 0
-    },
-    {
-     "name": "last",
-     "ty": 216,
-     "offset": 8
     }
    ],
-   "abi_size": 16,
+   "abi_size": 8,
    "abi_align": 8
   },
   {
@@ -4809,13 +4804,6 @@
    "bits": 64,
    "abi_size": 8,
    "abi_align": 8
-  },
-  {
-   "k": "int",
-   "signed": false,
-   "bits": 8,
-   "abi_size": 1,
-   "abi_align": 1
   }
  ]
 }

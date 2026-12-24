@@ -48,7 +48,7 @@
  "src": {
   "file": "iofile.zig",
   "module": "iofile",
-  "decl_line": 8
+  "decl_line": 19
  },
  "params": [
   0,
