@@ -65,12 +65,8 @@ private theorem fma (t : Target) (a b c : BitVec 64) :
 private theorem sin (t : Target) (a : BitVec 64) :
     (kernels t).f64_sin a = sinCall (profile t).libm a := by
   funext m
-  cases t <;> simp only [kernels, profile, sinCall, zig_run, zig_unfold] <;>
-    generalize Zig.Float.libmCall _ _ _ m = c <;> rcases c with _ | _ | ⟨r, _⟩ <;> try rfl
-  all_goals
-    dsimp only
-    generalize Zig.Float.toBits? r = w
-    rcases w with _ | _ | _ <;> rfl
+  change ((kernels t).f64_sin a).run m = (sinCall (profile t).libm a).run m
+  cases t <;> simp [kernels, profile, sinCall, zig_run, callR, callM, StateT.run'_eq]
 
 /-- Every translation meets the contract at its float profile. -/
 theorem meets (t : Target) : (kernels t).Meets (profile t) :=
