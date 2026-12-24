@@ -23,8 +23,10 @@ def checkAddr (align : Nat) (nonNull : Bool) (n : Nat) : MemM Unit :=
   if (nonNull && n == 0) || n % align != 0 then throw .illegal else pure ()
 
 /-- `@alignCast` (a pointer cast to a stricter alignment `align`): a misaligned pointer is
-illegal behaviour that only Sema's check (`incorrectAlignment`) catches: `.illegal`. -/
+illegal behaviour that only Sema's check (`incorrectAlignment`) catches: `.illegal`. The cast itself
+emits no code, so an `undefined` pointer is carried (`Ptr.isUndef`); Sema's check observes it. -/
 def checkAlign (align : Nat) (p : Ptr) : MemM Unit := do
+  if p.isUndef then return ()
   if (← ptrAddr p) % align != 0 then throw .illegal
 
 /-- Sentinel slicing `[..len :s]` of bytes at `p`: the byte at `len` must be `s`. Otherwise
@@ -32,14 +34,18 @@ illegal behaviour that only Sema's check (`sentinelMismatch`) catches: `.illegal
 def checkSentinelByte (p : Ptr) (len : BitVec 64) (s : BitVec 8) : MemM Unit := do
   if (← load (BitVec 8) 1 (p.elem 1 len)) != s then throw .illegal
 
-/-- Null tests observe the address and do not dereference the pointer. -/
+/-- Null tests observe the address and do not dereference the pointer: `.unspecified` for an
+`undefined` pointer (`ptrAddr`). -/
 def ptrIsNull (p : Ptr) : MemM Bool := do
   pure (decide ((← ptrAddr p) = 0))
 
 /-- A C-pointer unwrap or nullable-to-nonnullable cast. A nonzero address preserves its pointer
 value; it does not establish dereference validity. Null is illegal behaviour that the op checks
-itself (`.illegal`, docs/illegal-behavior.md row 15); Sema's check before it is ordinary AIR. -/
+itself (`.illegal`, docs/illegal-behavior.md row 15); Sema's check before it is ordinary AIR. An
+`undefined` pointer is carried (`Ptr.isUndef`), here and in the other casts and projections below:
+none of them emits code that reads the address. -/
 def ptrRequireNonNull (p : Ptr) : MemM Ptr := do
+  if p.isUndef then return p
   if ← ptrIsNull p then throw .illegal else pure p
 
 /-- The storage dictionary of a C/allowzero pointer value in memory (a `[*c]T` variable,
@@ -68,6 +74,7 @@ def nullableSliceEnc : Enc Slice where
 /-- A nullable pointer becoming a nonnullable one without a safety check (a `[*c]T` sliced to
 `[]T`, whose null check Sema emits before): address zero is illegal behaviour. -/
 def ptrNonnull (p : Ptr) : MemM Ptr := do
+  if p.isUndef then return p
   if ← ptrIsNull p then throw .illegal else pure p
 
 /-- A projection of a C/allowzero base (`struct_field_ptr`, `ptr_elem_ptr`, `ptr_add`,
@@ -80,11 +87,13 @@ that the compiler types as a nonnullable pointer: Zig 0.14.1 and 0.15.2 type `&p
 `[*c]T` or `*allowzero T` as `*F`, not `*allowzero F` (0.16.0 keeps `allowzero`). Address zero
 must not become a `*F`, so every offset from address zero is `.illegal` here. -/
 def ptrProjectNonnull (p : Ptr) (project : Ptr → Ptr) : MemM Ptr := do
+  if p.isUndef then return p
   if ← ptrIsNull p then throw .illegal else ptrProject p project
 
 /-- A C/allowzero pointer coerced or cast to an ordinary optional pointer (`?*T`): address
 zero becomes the explicit `none`; any other value becomes `some` of the same pointer. -/
 def ptrToOptional (p : Ptr) : MemM (Option Ptr) := do
+  if p.isUndef then return some p
   if ← ptrIsNull p then pure none else pure (some p)
 
 /-- An ordinary optional pointer (`?*T`) coerced or cast to a C/allowzero pointer: `none`
@@ -124,6 +133,7 @@ theorem null_project (m : Mem) (project : Ptr → Ptr) (h : project Ptr.null ≠
     (ptrProject Ptr.null project).run m = throw .illegal := by
   simp only [ptrProject, StateT.run]
   rw [if_neg (by simp only [Ptr.null] at h; simp [h, Mem.inBounds, Ptr.null])]
+  rfl
 
 /-- A projection typed as a nonnullable pointer never yields address zero. -/
 theorem null_project_nonnull (m : Mem) (project : Ptr → Ptr) :

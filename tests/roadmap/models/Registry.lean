@@ -109,11 +109,9 @@ def main (args : List String) : IO Unit := do
     "end ExternalClient\n")
   let diamond : Array Ty := (Array.range 21).map fun i =>
     if i == 0 then .int false 8 else .tuple #[i - 1, i - 1]
-  let budgetError := (ModelRegistry.preflight diamond #[]).toOption.isNone
-  require budgetError "shared DAG rejected before exponential expansion"
-  let small := diamond.extract 0 5
-  let _ ← get <| ModelRegistry.preflight small #[]
-  require (ModelRegistry.preflight #[.ptr "one" false 0] #[]).toOption.isNone "pointer signature cycle"
+  expectError (ModelRegistry.typeShapes diamond #[] #[20]) "expanded signature budget"
+  let _ ← get <| ModelRegistry.typeShapes diamond #[] #[4]
+  expectError (ModelRegistry.typeShapes #[.ptr "one" false 0] #[] #[0]) "recursive signature"
   -- A previously memoized subtree must count its full height beneath a later root.
   let chain : Array Ty := (Array.range 261).map fun i =>
     if i == 0 then .int false 8 else .optional (i - 1)
@@ -171,6 +169,33 @@ def main (args : List String) : IO Unit := do
   let deepDocument := document.setObjVal! "models" (.arr #[deepEntry])
   let deepModels ← get <| ModelRegistry.parse deepDocument.compress
   let _ ← get <| ModelRegistry.check deepModels raw.profile #[deepFunc]
+  -- The registry shapes only what a bound signature reaches: `Node = { next: *Node }` and a type
+  -- beyond the budget elsewhere in the caller's table change nothing, as a parameter they reject.
+  let node := f.types.size
+  let nodeFunc : Func := { f with
+    types := f.types ++ #[.struct "Node" "auto" #[("next", node + 1)], .ptr "one" false node]
+    layouts := f.layouts ++ #[{size := some 8, align := some 8, offsets := #[0]},
+      {size := some 8, align := some 8, ptrAlign := some 8}] }
+  let _ ← get <| ModelRegistry.check models raw.profile #[nodeFunc]
+  let _ ← get <| checkProgram #[nodeFunc] models (some raw.profile)
+  require ((← get <| ModelRegistry.template raw.profile #[nodeFunc]) == template) "unreached recursive type"
+  let offset (t : Ty) : Ty := match t with | .tuple fs => .tuple (fs.map (· + node)) | t => t
+  let diamondFunc : Func := { f with types := f.types ++ diamond.map offset }
+  let _ ← get <| ModelRegistry.check models raw.profile #[diamondFunc]
+  -- The same callee with a second parameter of type `ty`.
+  let withParam (g : Func) (ty : TyId) : Func := { g with
+    params := g.params.push ty
+    body := #[{id := 0, ty := 0, op := .arg 0}, {id := 3, ty, op := .arg 1},
+      {id := 1, ty := 0, op := .call (.func "project.identity" false none) #[.inst 0, .inst 3]},
+      {id := 2, ty := 1, op := .ret (.inst 1)}] }
+  for (g, ty, part) in #[(nodeFunc, node + 1, "recursive signature is outside the extension API"),
+      (nodeFunc, node, "recursive signature is outside the extension API"),
+      (diamondFunc, node + 20, "expanded signature budget")] do
+    let part := "client: model 'project.identity': model registry: " ++ part
+    expectError (ModelRegistry.check models raw.profile #[withParam g ty]) part
+    expectError (ModelRegistry.template raw.profile #[withParam g ty]) part
+    -- One accepted call does not admit a later one.
+    expectError (ModelRegistry.check models raw.profile #[g, withParam g ty]) part
   -- The appended aggregate's type id (after the fixture's own types).
   let p0 := f.types.size
   let collisionFunc : Func := { f with

@@ -543,13 +543,14 @@ theorem load {α : Type} [Enc α] (al : Nat) (p : Ptr) : ReadCongr (Zig.load α 
 
 theorem ptrAddr (p : Ptr) : ReadCongr (Zig.ptrAddr p) :=
   of_read (fun m => match p.block with
-      | none => Pure.pure p.off
+      | none => if 0 ≤ p.off then Pure.pure p.off else MonadExcept.throw .unspecified
       | some b => match m.blocks[b]? with
         | some blk => Pure.pure (blk.addr + p.off)
         | none => MonadExcept.throw .illegal)
     (fun m => by
       rcases p with ⟨_ | b, o⟩
-      · rfl
+      · simp only [Zig.ptrAddr]
+        split <;> rfl
       · simp only [Zig.ptrAddr, StateT.run_bind, StateT.run_get, pure_bind]
         rcases m.blocks[b]? with _ | blk <;> rfl)
     fun _ _ _ => rfl
@@ -575,12 +576,14 @@ theorem ptrFromAddr (n : Nat) : ReadCongr (Zig.ptrFromAddr n) :=
 
 theorem ptrProject (p : Ptr) (f : Ptr → Ptr) : ReadCongr (Zig.ptrProject p f) :=
   of_read (fun m => if f p = p ∨ ((f p).block = p.block ∧ m.inBounds p ∧ m.inBounds (f p)) then
-      Pure.pure (f p) else MonadExcept.throw .illegal)
+      Pure.pure (f p) else if p.isUndef then Pure.pure p else MonadExcept.throw .illegal)
     (fun m => by
       show Zig.ptrProject p f m = _
       unfold Zig.ptrProject
       dsimp only
-      split <;> rfl)
+      split
+      · rfl
+      · split <;> rfl)
     fun _ _ _ => rfl
 
 theorem checkParent (size al : Nat) (q : Ptr) : ReadCongr (Zig.checkParent size al q) :=
@@ -654,7 +657,8 @@ theorem optPtrEqAddr (a b : Option Ptr) : ReadCongr (Zig.optPtrEqAddr a b) := by
   split
   · exact .pure _
   · exact ptrEqAddr ..
-  · exact .pure _
+  · exact (lift _).bind fun _ => .pure _
+  · exact (lift _).bind fun _ => .pure _
 
 theorem ptrAddrOf (w : PtrWidth) (p : Ptr) : ReadCongr (Zig.ptrAddrOf w p) :=
   (ptrAddr p).bind fun _ => .ite (.pure _) (.throw _)
@@ -663,21 +667,21 @@ theorem checkAddr (al : Nat) (b : Bool) (n : Nat) : ReadCongr (Zig.checkAddr al 
   .ite (.throw _) (.pure _)
 
 theorem checkAlign (al : Nat) (p : Ptr) : ReadCongr (Zig.checkAlign al p) :=
-  (ptrAddr p).bind fun _ => .ite (.throw _) (.pure _)
+  .ite (.pure _) ((ptrAddr p).bind fun _ => .ite (.throw _) (.pure _))
 
 theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fun _ => .pure _
 
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
-  (ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _)
+  .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
 theorem ptrNonnull (p : Ptr) : ReadCongr (Zig.ptrNonnull p) :=
-  (ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _)
+  .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
 theorem ptrProjectNonnull (p : Ptr) (f : Ptr → Ptr) : ReadCongr (Zig.ptrProjectNonnull p f) :=
-  (ptrIsNull p).bind fun _ => .ite (.throw _) (ptrProject ..)
+  .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (ptrProject ..))
 
 theorem ptrToOptional (p : Ptr) : ReadCongr (Zig.ptrToOptional p) :=
-  (ptrIsNull p).bind fun _ => .ite (.pure _) (.pure _)
+  .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.pure _) (.pure _))
 
 theorem ptrFromAddrNullable (n : Nat) : ReadCongr (Zig.ptrFromAddrNullable n) :=
   .ite (.pure _) (ptrFromAddr n)

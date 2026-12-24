@@ -9,7 +9,8 @@ legacy statement that it replaces, on every `Mem.FSeqPlain` memory (the memories
 instead of partial.
 
 Each statement is the legacy `TotalTripleIn Mem.FSeqPlain P c Q` (`ZigLean/Sep/Total.lean`) with
-its definition unfolded, word for word, so the log does not use the legacy layer.
+its definition unfolded, word for word (`same_contract`: with two more hypotheses, see there), so
+the log does not use the legacy layer.
 -/
 
 namespace StrengthLog.Vcs
@@ -38,10 +39,14 @@ example (p : Ptr) (old : BitVec 32) :
         m'.heap = hQ ∪ hF ∧ pts p 4 old hQ ∧ m'.Seq :=
   FTotalTriple.toTotal_on (swapSelf_contract p old) fun _ => SizeFree.pts _ _ _
 
--- The legacy postcondition of a result and a heap was `fun v h => result v ∧ heap v h`.
+-- The legacy postcondition of a result and a heap was `fun v h => result v ∧ heap v h`. The two
+-- offset bounds are not in the legacy statement: it was written when every pointer without a block
+-- had an address. An `undefined` one (a negative offset, `Zig.undefPtr`) has none, and `==` on it is
+-- `.illegal`, so without the bounds the statement is false.
 example (p q : Ptr) :
-    ∀ m hP hF, Heap.Disjoint hP hF → m.heap = hP ∪ hF → ⌜p.block = none ∧ q.block = none⌝ hP →
-      m.Seq → m.FSeqPlain → ∃ v m' hQ, (Pointers.same p q).run m = pure (v, m') ∧
+    ∀ m hP hF, Heap.Disjoint hP hF → m.heap = hP ∪ hF →
+      ⌜p.block = none ∧ q.block = none ∧ 0 ≤ p.off ∧ 0 ≤ q.off⌝ hP → m.Seq → m.FSeqPlain →
+      ∃ v m' hQ, (Pointers.same p q).run m = pure (v, m') ∧
         Heap.Disjoint hQ hF ∧ m'.heap = hQ ∪ hF ∧ (v = decide (p.off = q.off) ∧ Assn.emp hQ) ∧
         m'.Seq :=
   FTotalTriple.toTotal_on (((same_contract p q).pre fun _ h =>

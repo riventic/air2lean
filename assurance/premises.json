@@ -64,7 +64,9 @@
     "PageLinuxOld": "tests/roadmap/alloc-translated/check.sh translates the committed Zig 0.15.2 and 0.14.1 x86_64-linux page allocator AIR into PageLinuxOld.lean, one after the other.",
     "StridedAvx.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed self-hosted x86_64 AIR of strided_avx.zig at each AVX CPU and version into StridedAvx/Gen.lean.",
     "CMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed C-backend AIR of c_mem.zig of each version into CMem/Gen.lean.",
-    "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean."
+    "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean.",
+    "UndefArgs.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of args.zig of each version into UndefArgs/Gen.lean.",
+    "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {
@@ -287,6 +289,7 @@
     "ZigLean.Sep.Iface.Dispatch": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Iface.MapIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Iface.WriterIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
+    "ZigLean.Sep.Iface.FileIface": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Alloc.AllocBridge": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01"],
     "ZigLean.Sep.Core.Init": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01", "STK-01", "STK-02"],
     "ZigLean.Sep.Core.WitnessStart": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
@@ -316,6 +319,7 @@
     "ZigLean.Sep.Fsym.AutoPrim": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Fsym.AutoConc": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Fsym.Auto": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
+    "ZigLean.Sep.Mem.StructSize": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Fsym.AutoClaims": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
     "ZigLean.Sep.Fsym.AutoAll": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01", "STK-01"],
     "ZigLean.Sep.Alloc.Region": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
