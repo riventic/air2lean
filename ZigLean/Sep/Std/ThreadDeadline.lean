@@ -168,7 +168,7 @@ theorem read_part (hv : env.Valid) (hV : ElapsedFits V C.clock) (hF : rF.Plain) 
   unfold TPart SPart
   refine CTriple.ex fun A => CTriple.ex fun b => CTriple.lift fun ⟨hq, h0, hA⟩ => ?_
   have hal : (A + (q.add 16).off.toNat) % 8 = 0 := by simp [Ptr.add, h0]; omega
-  refine (((C.read_ct V hv hV (tp := q.add 16) (b := b) hq hal hs hp hsp).on_plain hF).frame
+  refine (((C.read_ct V hv hV (tp := q.add 16) (b := b) (S := 48) hq hal hs hp hsp).on_plain hF).frame
     (R := up (bytesAt q A 48 .stack (Enc.encode (some d : Option (BitVec 64)))) ⋆
       bext b 48 .stack)).conseq (fun r hr => ?_) fun x r hr => ?_
   · have hr := sep_mono_left (fun _ h => sep_mono_left (fun _ h => (hsplit A p _).mp h) h) hr

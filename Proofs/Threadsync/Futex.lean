@@ -1,5 +1,5 @@
 import Proofs.Threadsync.Gen
-import ZigLean.Sep.Std.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutexTimed
 
 /-!
 # `Thread.Futex.wake` of `examples/threadsync` down to the OS wake (0.15.2, premise OSF-02)
@@ -103,6 +103,34 @@ def waitCode : LinuxWaitCode Tgt where
 
 /-- `Thread.Futex.wait`'s code in this program as the futex code takes it (`FutexWaitCode`). -/
 def futexWait : FutexWaitCode Tgt := .linux waitCode
+
+/-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). The errnos past `TIMEDOUT` are
+the translation's (`rest`), found by unification. -/
+def timedCode : LinuxTimedCode Tgt where
+  toLinuxWaitCode := waitCode
+  timedOut := os_linux_E__enum_1.TIMEDOUT
+  errno_timedOut := by
+    show os_linux_errnoFromSyscall _ = _
+    unfold os_linux_errnoFromSyscall; rfl
+  dassert := debug_assert
+  timed_eq := ⟨_, fun _ _ _ => by
+    show Thread_Futex_LinuxImpl_wait _ _ _ = _
+    unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
+    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
+      StateT.run_get, StateT.run_pure, StateT.run_modify, Option.isSome_some, Zig.optPayload,
+      ↓reduceIte]
+    rfl⟩
+
+/-- `Thread.Futex.timedWait`'s code in this program (`FutexTimedCode`). -/
+def futexTimed : FutexTimedCode Tgt where
+  os := .linux timedCode
+  σ := Thread_Futex_timedWaitLocals
+  E := Thread_Futex_timedWaitExit
+  ret := .ret
+  timedWait := Thread_Futex_timedWait
+  timedWait_eq := ⟨_, fun _ _ _ => by
+    simp only [Thread_Futex_timedWait, LinuxWaitCode.timedWaitOf, bind_assoc, pure_bind,
+      Norm.ite_bind] <;> rfl, fun _ => by rfl⟩
 
 -- END case instances
 
