@@ -6,6 +6,15 @@
       "filter": "futures.",
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air-env/{version}",
+      "source": "futures_env.zig",
+      "filter": "futures_env.,os.linux.",
+      "versions": ["0.17.1", "0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["futures_env.*"],
+      "stop": ["os.linux.read", "debug.FullPanic(*", "debug.defaultPanic"]
     }
   ]
 }

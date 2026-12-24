@@ -6,10 +6,11 @@ AIR operation in the air2lean subset.
 
 * Integers are `BitVec n`. Signedness is not in the type: each operation takes `s : Bool`
   (`true` = signed), which the translator reads from the AIR type.
-* Every check that Zig does in `Debug` / `ReleaseSafe` becomes `throw`. In `ReleaseFast`
-  the same cases are illegal behaviour, so a proof of "never throws" covers both modes. Each
-  op also checks its own illegal-behaviour precondition (`.illegal`), so illegal behaviour that
-  no safety check catches throws too (`docs/illegal-behavior.md`).
+* Every check that Zig does in `Debug` / `ReleaseSafe` becomes `throw`. Each op also checks its
+  own illegal-behaviour precondition (`.illegal`), so illegal behaviour that no safety check
+  catches throws too (`docs/illegal-behavior.md`). A proof of "never throws" says nothing about a
+  `ReleaseFast` or `ReleaseSmall` build: type layouts and comptime branches differ there on legal
+  executions (`docs/build-modes.md`).
 -/
 
 namespace Zig

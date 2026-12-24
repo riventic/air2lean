@@ -325,19 +325,23 @@ def fmtOf? : String → Option FloatFmt
 /-! ## `@mulAdd` and the CPU (run time) -/
 
 /-- The value of the term that the translator emits for an `f16` `@mulAdd` under `rule` on
-aarch64 (`FCtx.mulAddExpr` in `Air2Lean/Emit.lean`; `test_mul_add.py` checks the emitted terms). -/
-def f16MulAdd (rule : Air2Lean.F16MulAdd) (a b c : Float .f16) : Float .f16 :=
+aarch64 (`FCtx.mulAddExpr` in `Air2Lean/Emit.lean`; `test_mul_add.py` checks the emitted terms).
+`none`: a rule that no ReleaseSafe row has (`viaF32OrF64`, checked on the rows of
+`tests/roadmap/mul-add-lowering/F16Debug.lean`). -/
+def f16MulAdd (rule : Air2Lean.F16MulAdd) (a b c : Float .f16) : Option (Float .f16) :=
   let wide (x : Float .f16) : Float .f64 := Zig.Float.conv .f64 x
   match rule with
-  | .fused => Zig.Float.fmaFused a b c
-  | .viaF32 => Zig.Float.fma a b c
-  | .viaF64 _ => Zig.Float.conv .f16 (Zig.Float.fmaFused (wide a) (wide b) (wide c))
-  | .viaF64MulAdd => Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul (wide a) (wide b)) (wide c))
+  | .fused => some (Zig.Float.fmaFused a b c)
+  | .viaF32 => some (Zig.Float.fma a b c)
+  | .viaF64 _ => some (Zig.Float.conv .f16 (Zig.Float.fmaFused (wide a) (wide b) (wide c)))
+  | .viaF64MulAdd =>
+    some (Zig.Float.conv .f16 (Zig.Float.add (Zig.Float.mul (wide a) (wide b)) (wide c)))
+  | .viaF32OrF64 => none
 
-/-- The translator's `f16` `@mulAdd` rule for the profile `os` (aarch64, the LLVM backend), a Zig
-version and a CPU with or without `fullfp16`. -/
+/-- The translator's `f16` `@mulAdd` rule for the profile `os` (aarch64, the LLVM backend,
+ReleaseSafe), a Zig version and a CPU with or without `fullfp16`. -/
 def f16Rule (os : String) (version : Air2Lean.ZigVersion) (fullfp16 : Bool) : Air2Lean.F16MulAdd :=
-  ({ version, arch := "aarch64", os, backend := Air2Lean.Target.llvmBackend,
+  ({ version, arch := "aarch64", os, backend := Air2Lean.Target.llvmBackend, buildMode := "ReleaseSafe",
      features := if fullfp16 then #["fp_armv8", "fullfp16"] else #["fp_armv8"] } :
     Air2Lean.Dialect).f16MulAdd
 
@@ -347,7 +351,7 @@ def fmaCase (rule : Air2Lean.F16MulAdd) (ty a b c r : String) : Bool :=
   match fmtOf? ty, hexNat? a, hexNat? b, hexNat? c with
   | some fmt, some a, some b, some c =>
     let out : Option Out := match fmt with
-      | .f16 => some (.float .f16 (f16MulAdd rule (bitsF .f16 a) (bitsF .f16 b) (bitsF .f16 c)))
+      | .f16 => (f16MulAdd rule (bitsF .f16 a) (bitsF .f16 b) (bitsF .f16 c)).map (.float .f16 ·)
       | .f32 | .f64 => some (.float fmt (Zig.Float.fmaFused (bitsF fmt a) (bitsF fmt b) (bitsF fmt c)))
       | _ => none
     out.any (·.allows r)

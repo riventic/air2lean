@@ -233,6 +233,11 @@ def run(zig):
                     subprocess.run([binary], check=True, text=True, stderr=subprocess.PIPE).stderr.splitlines()]
             reference = rows if old['libc'] == 'none' else reference
             new = record(rows, {k: old[k] for k in ('zig', 'target', 'libc')}, reference)
+            if reference is None:
+                # No program of this target is a compiler_rt reference (on macOS even one without
+                # libc links libSystem): `record --compiler-rt` compared with another target's rows.
+                print(f"native: compiler_rt {old['compiler_rt']} is the recorded value, not measured here")
+                new['compiler_rt'] = old['compiler_rt']
             if new != old:
                 print(f'native: differs from native.json: {json.dumps(new)}', file=sys.stderr)
                 status = 1

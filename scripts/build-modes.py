@@ -11,15 +11,22 @@ source-level gate (no Zig or Lean):
 * a `qualified` record cites a profile and a build command, or one native differential run for
   each target it lists (`assurance/build-mode-runs/`; see `record`);
 * a run record is internally consistent: counts add up, only the release modes without safety
-  checks may exclude model-throwing inputs, fast-math is absent from the tested sources, and any
-  mismatch is triaged with a reproducer and falls under an exception the record states;
+  checks may exclude model-throwing inputs, fast-math is absent from the tested sources, and the
+  mismatches of every function are triaged with a reproducer and fall under an exception
+  (qualified) or a finding (otherwise) the record states;
+* a run of an example whose translation the mode changes (`mode_translations`) compared it with
+  that mode's own translation;
+* no record of a mode without safety checks is `qualified`, or claims the transfer, while a layout
+  finding is open (`findings`); the open findings are those of the audit (`LAYOUT_AUDIT`);
 * premise IDs exist in docs/premises.md;
 * the shipping export/native flags appear in their sources and match compatibility.json;
 * fast-math and other changed semantics are excluded, with guard text present in the source;
 * every README.md or docs/*.md paragraph that names ReleaseFast or ReleaseSmall links the record.
 
-`record` turns one scripts/diff.sh summary into a run record. `commands` prints the heavy commands
-that unqualified records still need.
+`record` turns one scripts/diff.sh summary into a run record. It refuses a run whose mismatches are
+not exactly the triaged ones (`--triage`, or the committed record's under `--verify`): a new
+mismatch writes and verifies nothing. `commands` prints the heavy commands that unqualified
+records still need.
 """
 from __future__ import annotations
 
@@ -51,7 +58,16 @@ EXCLUSIONS = ('ub_excluded', 'illegal_exclusion', 'unspecified_exclusion', 'sear
 MATCHES = ('value_match', 'error_return_match', 'panic_match', 'trap_match')
 RUN_COUNTS = MATCHES + EXCLUSIONS + ('mismatch', 'input_failure', 'native_harness_failure')
 FLOAT_MODE_SOURCES = ('examples', 'tests/diff')
-REQUIRED_CHANGED = ('fast-math',)
+REQUIRED_CHANGED = ('fast-math', 'mode-dependent-layout')
+TRANSFER = 'no-illegal-behaviour-transfer'
+# A `layout` finding: on a legal execution the layout or code of a program depends on runtime
+# safety. It refutes the transfer premise ("only removes safety checks") for every mode of
+# UNCHECKED, so it applies to all their records, on every backend.
+FINDING_KINDS = ('layout',)
+FINDING_STATUSES = ('open', 'fixed')
+# Its table states each finding's severity and status; the registry cannot say otherwise.
+LAYOUT_AUDIT = 'docs/architecture-audit/2026-11-25-build-modes-0171.md'
+AUDIT_ROW = re.compile(r'^\| ([A-Z]+-\d+) \|(.*)\|[ \t]*$', re.M)
 # Paragraphs naming an unchecked release mode must link the record.
 UNCHECKED_MODE = re.compile(r'\bRelease(?:Fast|Small)\b')
 RECORD_LINK = re.compile(r'build-modes\.(?:md|json)')
@@ -74,7 +90,7 @@ def premise_ids(root):
     return {m.upper() for m in re.findall(r'<a id="([a-z]{3}-\d{2})"></a>', text)}
 
 
-def check_evidence(root, record, item, errors, where):
+def check_evidence(root, record, item, errors, where, own=()):
     if not isinstance(item, dict) or item.get('kind') not in EVIDENCE:
         errors.append(f'{where}: evidence kind must be one of {", ".join(EVIDENCE)}')
         return
@@ -83,7 +99,7 @@ def check_evidence(root, record, item, errors, where):
         return
     mode, backend = record['mode'], record['backend']
     if item['kind'] == 'run':
-        check_run(root, record, item, text, errors, where)
+        check_run(root, record, item, text, errors, where, own)
         return
     if item['kind'] == 'profile':
         try:
@@ -126,8 +142,43 @@ def float_mode_sources(root):
                  if 'setFloatMode' in p.read_text(encoding='utf-8'))
 
 
-def check_run(root, record, item, text, errors, where):
-    """One differential run record: consistent with its pair, its counts and the sources."""
+def by_function(entries):
+    """{(example, function): cases} of a mismatch or triage list; None if it is malformed or names
+    a function twice."""
+    if not isinstance(entries, list):
+        return None
+    result = {}
+    for entry in entries:
+        key = (entry.get('example'), entry.get('function')) if isinstance(entry, dict) else None
+        if (key is None or not all(isinstance(part, str) for part in key) or key in result
+                or type(entry.get('cases')) is not int or entry['cases'] <= 0):
+            return None
+        result[key] = entry['cases']
+    return result
+
+
+def check_mode_translations(data, errors):
+    """The LLVM translations that a mode changes (scripts/check-tree.py mode-translations). That the
+    list is complete is checked by tests/roadmap/build-modes/mode_translations.py."""
+    entries = data.get('mode_translations')
+    if not isinstance(entries, list):
+        errors.append('mode_translations: must be a list')
+        return []
+    fields = {'zig_version', 'target', 'mode', 'example', 'reason'}
+    for entry in entries:
+        if (not isinstance(entry, dict) or set(entry) != fields
+                or not all(isinstance(v, str) and v for v in entry.values())
+                or entry['target'] not in TARGETS or entry['mode'] != 'Debug'):
+            errors.append(f'mode_translations: {entry!r} must have the fields {", ".join(sorted(fields))}, '
+                          'a known target and mode Debug (ReleaseSafe is the committed translation; the '
+                          'unchecked modes are compared with it)')
+            return []
+    return entries
+
+
+def check_run(root, record, item, text, errors, where, own=()):
+    """One differential run record: consistent with its pair, its counts and the sources. `own` is
+    the registry's `mode_translations`."""
     mode, backend, path = record['mode'], record['backend'], item['path']
     try:
         run = json.loads(text)
@@ -153,6 +204,11 @@ def check_run(root, record, item, text, errors, where):
         errors.append(f'{where}: {path} flags {flags!r} do not select -O{mode} and the {backend} backend')
     if backend == 'stage2_x86_64' and run.get('target') != 'x86_64-linux':
         errors.append(f'{where}: {path} the stage2_x86_64 backend only generates x86_64 code')
+    needed = {e['example'] for e in own if backend == 'llvm' and e['example'] in (run.get('examples') or {})
+              and (e['zig_version'], e['target'], e['mode']) == (run.get('zig_version'), run.get('target'), mode)}
+    if not needed <= set(run.get('own_translations') or []):
+        errors.append(f'{where}: {path} does not compare {", ".join(sorted(needed))} with the {mode} '
+                      'translation (own_translations; mode_translations lists it)')
     counts = run.get('counts')
     if (not isinstance(counts, dict) or not all(isinstance(v, int) and v >= 0 for v in counts.values())
             or not set(counts) <= set(RUN_COUNTS)):
@@ -168,13 +224,17 @@ def check_run(root, record, item, text, errors, where):
             errors.append(f'{where}: {path} has {bad} rows, so the run did not complete')
     if run.get('pin_violations') != 0:
         errors.append(f'{where}: {path} has pin violations')
-    mismatches = counts.get('mismatch', 0)
     triage = run.get('triage')
     if not isinstance(triage, list):
         errors.append(f'{where}: {path} triage must be a list')
         triage = []
-    if sum(e.get('cases', 0) for e in triage if isinstance(e, dict)) != mismatches:
-        errors.append(f'{where}: {path} has {mismatches} mismatches that the triage entries do not cover')
+    # The mismatching functions; a run without mismatches may leave the field out.
+    mismatches = by_function(run.get('mismatches', []))
+    if mismatches is None or sum(mismatches.values()) != counts.get('mismatch', 0):
+        errors.append(f'{where}: {path} mismatches must list every mismatching case by function')
+    if mismatches is None or by_function(triage) != mismatches:
+        errors.append(f'{where}: {path} has {counts.get("mismatch", 0)} mismatches that the triage '
+                      f'entries do not cover function by function')
     for entry in triage + (run.get('excluded_examples') or []):
         reproducer = entry.get('reproducer') if isinstance(entry, dict) else None
         if not isinstance(reproducer, str) or not (root / reproducer).is_file() or not entry.get('note'):
@@ -204,7 +264,7 @@ def check_run(root, record, item, text, errors, where):
             errors.append(f'{where}: {source} uses @setFloatMode; fast-math needs separate treatment')
 
 
-def check_record(root, record, known, errors):
+def check_record(root, record, known, errors, own=()):
     where = f'{record.get("mode")}/{record.get("backend")}'
     if record.get('status') not in STATUSES:
         errors.append(f'{where}: status must be one of {", ".join(STATUSES)}')
@@ -225,7 +285,7 @@ def check_record(root, record, known, errors):
         errors.append(f'{where}: evidence must be a list')
         evidence = []
     for index, item in enumerate(evidence):
-        check_evidence(root, record, item, errors, f'{where}: evidence[{index}]')
+        check_evidence(root, record, item, errors, f'{where}: evidence[{index}]', own)
     kinds = {item.get('kind') for item in evidence if isinstance(item, dict)}
     status, claim = record.get('status'), record.get('claim')
     if claim not in (None, 'none') and not premises:
@@ -296,6 +356,73 @@ def check_shipping(root, data, records, errors):
         errors.append(f'shipping: the reference build {optimize}/{backend} is not qualified')
 
 
+def audit_findings(root, errors):
+    """{id: open?} of the SOUNDNESS rows of LAYOUT_AUDIT's table (`| id | severity | text | status |`)."""
+    text = read(root, LAYOUT_AUDIT, errors, 'findings') or ''
+    rows = {}
+    for ident, rest in AUDIT_ROW.findall(text):
+        cells = [cell.strip() for cell in rest.split(' | ')]
+        if '**SOUNDNESS**' in cells[0]:
+            # Anything but an explicit **fixed** counts as open.
+            rows[ident] = not cells[-1].startswith('**fixed**')
+    if not rows:
+        errors.append(f'findings: {LAYOUT_AUDIT} has no SOUNDNESS row in its findings table')
+    return rows
+
+
+def check_findings(root, data, records, errors):
+    """The layout findings agree with the audit, and an open one keeps every record of a mode
+    without safety checks out of `qualified` and out of the transfer claim."""
+    entries = data.get('findings')
+    if not isinstance(entries, list):
+        errors.append('findings: must be a list')
+        entries = []
+    audit = audit_findings(root, errors)
+    registered = {}
+    for entry in entries:
+        ident = entry.get('id') if isinstance(entry, dict) else None
+        where = f'findings.{ident}'
+        if not isinstance(ident, str) or ident in registered:
+            errors.append(f'{where}: missing or duplicate id')
+            continue
+        registered[ident] = entry
+        if entry.get('kind') not in FINDING_KINDS:
+            errors.append(f'{where}: kind must be one of {", ".join(FINDING_KINDS)}')
+        if entry.get('status') not in FINDING_STATUSES:
+            errors.append(f'{where}: status must be one of {", ".join(FINDING_STATUSES)}')
+        if not isinstance(entry.get('statement'), str) or not entry['statement'].strip():
+            errors.append(f'{where}: needs a statement')
+        reproducers = entry.get('reproducers')
+        if not isinstance(reproducers, list) or not reproducers:
+            errors.append(f'{where}: needs at least one reproducer')
+            reproducers = []
+        for path in reproducers:
+            read(root, path, errors, where)
+        if ident not in audit:
+            errors.append(f'{where}: is not a SOUNDNESS row of {LAYOUT_AUDIT}')
+    # The audit decides: dropping or closing a registry entry does not close its finding.
+    for ident, is_open in sorted(audit.items()):
+        if (registered.get(ident, {}).get('status') == 'open') != is_open:
+            errors.append(f'findings.{ident}: {LAYOUT_AUDIT} states it as {"open" if is_open else "fixed"}, '
+                          f'the registry does not')
+    open_ids = sorted(ident for ident, is_open in audit.items() if is_open)
+    for (mode, backend), record in records.items():
+        where = f'{mode}/{backend}'
+        listed = record.get('findings') or []
+        for ident in listed:
+            if ident not in registered:
+                errors.append(f'{where}: unknown finding {ident!r}')
+        if mode not in UNCHECKED:
+            continue
+        for ident in open_ids:
+            if record.get('status') == 'qualified':
+                errors.append(f'{where}: cannot be qualified while the layout finding {ident} is open')
+            if record.get('claim') == TRANSFER:
+                errors.append(f'{where}: cannot claim {TRANSFER} while the layout finding {ident} is open')
+            if ident not in listed:
+                errors.append(f'{where}: must list the open layout finding {ident}')
+
+
 def check_changed(root, data, errors):
     entries = data.get('changed_semantics')
     if not isinstance(entries, list):
@@ -358,6 +485,7 @@ def validate(data, root=ROOT):
     if not isinstance(raw, list):
         return ['records: must be a list']
     known = premise_ids(root)
+    own = check_mode_translations(data, errors)
     for record in raw:
         if not isinstance(record, dict):
             errors.append('records: every record must be an object')
@@ -370,26 +498,43 @@ def validate(data, root=ROOT):
             errors.append(f'records: duplicate record {key[0]}/{key[1]}')
             continue
         records[key] = record
-        check_record(root, record, known, errors)
+        check_record(root, record, known, errors, own)
     for mode in MODES:
         for backend in BACKENDS:
             if (mode, backend) not in records:
                 errors.append(f'records: no qualification record for {mode}/{backend}')
     check_shipping(root, data, records, errors)
+    check_findings(root, data, records, errors)
     check_changed(root, data, errors)
     check_docs(root, data, errors)
     return errors
 
 
-def build_run(summary, cases, args, root):
-    """The run record for one completed scripts/diff.sh summary and its per-case rows."""
+def run_triage(args, committed):
+    """The triage entries of this run: the committed record's under `--verify`, else those of the
+    `--triage` files. An entry with `modes` applies to those optimize modes only."""
+    entries = [entry for path in args.triage for entry in json.loads(path.read_text())]
+    if committed is not None:
+        if entries:
+            raise ValueError('--verify takes the triage from the committed record, not from --triage')
+        return committed.get('triage')
+    return [{key: value for key, value in entry.items() if key != 'modes'}
+            for entry in entries if args.mode in entry.get('modes', [args.mode])]
+
+
+def build_run(summary, cases, args, root, triage):
+    """The run record for one completed scripts/diff.sh summary and its per-case rows. A run whose
+    mismatches are not exactly the triaged ones, or that failed for any other reason, has none."""
     if summary.get('complete') is not True or summary.get('setup_failures') != 0:
         raise ValueError('the differential summary is not a completed run')
+    if summary.get('pin_violations') or summary.get('not_run'):
+        raise ValueError('the run has exclusion pin violations or inputs that were not run')
     profile = summary.get('profile', {})
     if (profile.get('optimize'), profile.get('backend')) != (args.mode, args.backend):
         raise ValueError(f'summary was made for {profile.get("optimize")}/{profile.get("backend")}')
     excluded = {}
     examples = {}
+    mismatching = {}
     cases_rows = list(cases)
     for line in cases_rows:
         row = json.loads(line)
@@ -399,6 +544,21 @@ def build_run(summary, cases, args, root):
         if row['status'] in EXCLUSIONS:
             key = (row['example'], row['function'], row['status'])
             excluded[key] = excluded.get(key, 0) + 1
+        elif row['status'] == 'mismatch':
+            mismatching.setdefault((row['example'], row['function']), []).append(row['input_sha256'])
+    # The inputs are named by digest, so another input of the same function is a new mismatch.
+    mismatches = [{'example': e, 'function': f, 'cases': len(shas),
+                   'inputs_sha256': hashlib.sha256('\n'.join(shas).encode()).hexdigest()}
+                  for (e, f), shas in sorted(mismatching.items())]
+    if by_function(triage) != by_function(mismatches):
+        raise ValueError('mismatches without a matching triage entry, or the reverse: run '
+                         f'{by_function(mismatches)}, triaged {by_function(triage)}')
+    typed = sum(entry['cases'] for entry in mismatches)
+    if summary.get('legacy_counts', {}).get('mismatch', typed) != typed:
+        raise ValueError('the run log counts mismatches that no typed row has')
+    if (args.diff_exit != 0) != bool(mismatches):
+        raise ValueError(f'scripts/diff.sh exited {args.diff_exit}, which the {len(mismatches)} triaged '
+                         'mismatching functions do not explain')
     flags = f'-O{args.mode} -mcpu=baseline'
     if args.explicit_backend or args.backend != 'llvm':
         flags += ' ' + BACKEND_FLAG[args.backend]
@@ -422,13 +582,15 @@ def build_run(summary, cases, args, root):
         'examples': dict(sorted(examples.items())),
         'skipped_examples': dict(sorted(skipped.items())),
         'excluded_examples': json.loads(args.excluded_examples.read_text()) if args.excluded_examples else [],
+        'own_translations': sorted(args.own_translations.split()),
         'cases': summary['case_count'],
         'counts': {k: v for k, v in sorted(summary['counts'].items()) if v},
         'exclusions': [{'example': e, 'function': f, 'status': st, 'cases': n}
                        for (e, f, st), n in sorted(excluded.items())],
         'pin_violations': len(summary['pin_violations']),
         'float_mode_optimized_sources': float_mode,
-        'triage': [entry for path in args.triage for entry in json.loads(path.read_text())],
+        'mismatches': mismatches,
+        'triage': triage,
     }
 
 
@@ -448,11 +610,18 @@ def main(argv=None):
     rec.add_argument('--backend', choices=sorted(BACKENDS), required=True)
     rec.add_argument('--emulated', action='store_true')
     rec.add_argument('--explicit-backend', action='store_true', help='-fllvm was passed')
-    rec.add_argument('--triage', type=Path, action='append', default=[], help='JSON list of triaged mismatches')
-    rec.add_argument('--verify', action='store_true', help='compare with the committed record instead of writing')
+    rec.add_argument('--triage', type=Path, action='append', default=[],
+                     help='JSON list of the triaged mismatches, one entry per function')
+    rec.add_argument('--diff-exit', type=int, default=0,
+                     help='exit status of scripts/diff.sh; only triaged mismatches may explain a failure')
+    rec.add_argument('--verify', action='store_true',
+                     help='compare with the committed record (and its triage) instead of writing')
     rec.add_argument('--link-flags', default='', help='extra linker flags the run passed')
     rec.add_argument('--excluded-examples', type=Path,
                      help='JSON list of {example, reason, reproducer} for examples left out of the run')
+    rec.add_argument('--own-translations', default='', metavar='"EX ..."',
+                     help="examples compared with the translation of the run's own backend and mode "
+                          '(scripts/run-translations.py), not the committed one')
     args = parser.parse_args(argv)
     try:
         data = json.loads((args.root / REGISTRY).read_text(encoding='utf-8'))
@@ -462,25 +631,30 @@ def main(argv=None):
     if args.action == 'record':
         if bool(args.zig) == bool(args.zig_sha256):
             parser.error('record needs exactly one of --zig and --zig-sha256')
-        try:
-            summary = json.loads(args.summary.read_text(encoding='utf-8'))
-            with open(str(args.summary) + '.jsonl', encoding='utf-8') as cases:
-                run = build_run(summary, cases, args, args.root)
-        except (OSError, ValueError, KeyError) as error:
-            print(f'build-modes: cannot record {args.summary}: {error}', file=sys.stderr)
-            return 1
         name = f'{args.zig_version}--{args.target}--{args.mode}--{args.backend}.json'
         out = args.root / RUN_DIR / name
+        committed = None
         if args.verify:
-            # A fresh run must agree with the committed record on everything that is not
-            # schedule- or hash-dependent: the case count and the mismatches.
             try:
                 committed = json.loads(out.read_text(encoding='utf-8'))
             except (OSError, json.JSONDecodeError) as error:
                 print(f'build-modes: no committed record {out}: {error}', file=sys.stderr)
                 return 1
-            problems = [key for key in ('cases', 'examples', 'triage', 'pin_violations')
+        try:
+            summary = json.loads(args.summary.read_text(encoding='utf-8'))
+            with open(str(args.summary) + '.jsonl', encoding='utf-8') as cases:
+                run = build_run(summary, cases, args, args.root, run_triage(args, committed))
+        except (OSError, ValueError, KeyError) as error:
+            print(f'build-modes: cannot {"verify" if args.verify else "record"} {args.summary}: {error}',
+                  file=sys.stderr)
+            return 1
+        if args.verify:
+            # A fresh run must agree with the committed record on everything that is not
+            # schedule- or hash-dependent: the case count and the mismatching inputs.
+            problems = [key for key in ('cases', 'examples', 'pin_violations')
                         if committed.get(key) != run.get(key)]
+            if committed.get('mismatches', []) != run['mismatches']:
+                problems.append('mismatches')
             problems += [f'counts.{key}' for key in ('mismatch', 'ub_excluded')
                          if committed['counts'].get(key, 0) != run['counts'].get(key, 0)]
             for problem in problems:
