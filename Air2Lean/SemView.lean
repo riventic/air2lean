@@ -651,6 +651,22 @@ theorem rawInit_noPtr (f : Func) (t : TyId) (idx : Nat) (v r : Value) (hv : v.no
   | ptrFrag p i => exact (h p i hb).elim
   | _ => rfl
 
+/-- `Value.noCell` of an aggregate is `noCell` of its parts. -/
+theorem noCell_partWise : PartWise (·.noCell = true) where
+  int _ _ _ := rfl
+  float _ _ := rfl
+  bool _ := rfl
+  void := rfl
+  optNone := rfl
+  optSome _ h := h
+  errName _ := rfl
+  errErr _ := rfl
+  errOk _ h := h
+  nil := rfl
+  cons a b := by simp only [Value.noCell, Bool.and_eq_true]
+  bytes _ _ := rfl
+  init _ _ _ _ _ _ hr := by obtain ⟨_, rfl⟩ := rawInit_bytes hr; rfl
+
 /-- `noPtr` of an aggregate is `noPtr` of its parts (`Sem.PartWise`). -/
 theorem noPtr_partWise : PartWise (·.noPtr = true) where
   int _ _ _ := rfl
@@ -827,6 +843,13 @@ theorem sim_loop {le : Bool} {ε : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} {P 
 end SimLoop
 
 /-! ## Results that satisfy a predicate -/
+
+/-- A result is stuck, an error or a value. -/
+theorem result_split {α : Type} (x : Result α) : x = stuck ∨ (∃ e, x = throw e) ∨ ∃ a, x = pure a := by
+  rcases hx : x.run with _ | (e | a)
+  · exact .inl (ExceptT.ext hx)
+  · exact .inr (.inl ⟨e, ExceptT.ext hx⟩)
+  · exact .inr (.inr ⟨a, ExceptT.ext hx⟩)
 
 /-- Every value that `x` returns satisfies `P`. -/
 def OkR {α : Type} (P : α → Prop) (x : Result α) : Prop := ∀ a, x.run = some (.ok a) → P a
@@ -2311,7 +2334,7 @@ theorem refStore_ok {f : Func} {V : InstId → Option (Array Value)} {args : Lis
   split at hw
   · obtain ⟨a, ha, hw⟩ := Result.bind_ok hw
     split at hw
-    · cases hw; exact operand_ptrsIn h v _ ha
+    · cases hw; exact (operand_ptrsIn h v _ ha :)
     · cases hw
   · cases hw
 

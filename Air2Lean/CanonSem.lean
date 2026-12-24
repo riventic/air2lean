@@ -258,7 +258,7 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
     have h1 := hs i
     have h2 := hc i
     obtain ⟨id, ty, op⟩ := i
-    unfold copyUse
+    unfold copyUse otherUse
     rw [h1, h2]
     cases op <;> simp only [eraseInst, mapDebugInst, copyPtr, pointee_withBody, tyOf_withBody] at hr ⊢ <;>
       first | rfl | exact congrArg _ hr

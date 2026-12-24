@@ -36,6 +36,10 @@ theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = 
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
 
+theorem allocVal_withBody {i : Inst} (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty)
+    (size align : Nat) : allocVal (f.withBody b) i size align = allocVal f i size align := by
+  simp only [allocVal, h]
+
 theorem refStore_withBody (env : Env) (p v : Val) :
     refStore (f.withBody b) env p v = refStore f env p v := rfl
 

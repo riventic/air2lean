@@ -2954,12 +2954,14 @@ def checkParentOf (f : Func) (c : TyId) (r : Zig.Ptr) : MemM Unit :=
   | some (some (size, align)) => Zig.checkParent size align r
   | none => StateT.lift stuck
 
-/-- The operand `a`, if it is the address of a read-only copy that holds a value (`Value.ref`). -/
-def refOf (env : Env) : Val → Option Value
-  | .inst a => match env a with
-    | some (_, .ref t v) => some (.ref t v)
-    | _ => none
-  | _ => none
+/-- A cast of the pointer `a` to a pointer of the alignment `b`. The address of a read-only copy
+stays the address of that copy. -/
+def castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : MemM Value := do
+  match ← StateT.lift (operand f env a) with
+  | .ref t v => pure (.ref t v)
+  | _ => do
+    let (q, al) ← StateT.lift (ptrOperand f env a)
+    alignTo al b q
 
 /-- The value of an instruction that may access memory but has no control flow and makes no
 call: the straight-line operations (`evalLanes`), `load`, `store`, `struct_field_ptr`, the
@@ -3066,12 +3068,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         | none, some w => do
           let n ← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)
           if f.nullPtr i.ty then nullPtrOfAddr b n.toNat else ptrOfAddr b n.toNat
-        | _, _ => match refOf env a with
-          -- The address of a read-only copy stays the address of that copy.
-          | some r => pure r
-          | none => do
-            let (q, al) ← StateT.lift (ptrOperand f env a)
-            alignTo al b q
+        | _, _ => castPtr f env a b
     else
       -- `@intFromPtr` of a pointer.
       match operandTy env a with
@@ -3359,7 +3356,7 @@ def copyStore (a : InstId) : Op → Bool
   | .store (.inst b) (.inst y) => b == a && y != a
   | _ => false
 
-/-- `i` casts the copy `a`. -/
+/-- `op` casts the copy `a`. -/
 def copyCast (a : InstId) : Op → Bool
   | .bitcast _ (.inst b) => b == a
   | _ => false
@@ -3371,13 +3368,15 @@ def copyPtr (f : Func) (pt t : TyId) : Bool :=
     | .ptr _ true c, some d => c == d
     | _, _ => false
 
+/-- `op` uses the copy `a` at most in debug information. -/
+def otherUse (a : InstId) : Op → Bool
+  | .load p => clearOf a p
+  | op => readUse a op
+
 /-- `i` is no use of the copy `a` of the type `pt`, or one that a read-only copy may have: the store
 of its value, a cast to a const pointer, or debug information. -/
 def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
-  copyStore a i.op || (copyCast a i.op && copyPtr f pt i.ty) ||
-    match i.op with
-    | .load p => clearOf a p
-    | op => readUse a op
+  copyStore a i.op || (copyCast a i.op && copyPtr f pt i.ty) || otherUse a i.op
 
 /-- The `alloc` `a` of the type `pt` of `f` is a read-only copy: one `store` in the whole body gives
 it its value, that of an instruction; every other use casts it to a const pointer of the same
@@ -5094,7 +5093,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   List.nil_append List.foldr_cons List.foldr_nil true_and and_true Bool.and_true
   Bool.true_and beq_self_eq_true List.toList_toArray
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
-  allocVal copyAlloc cntBody cntInst cntCases readUse copyStore copyCast copyPtr copyUse refStore refOf Env.hold_none
+  allocVal copyAlloc cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
   regAlloc regBody regInst regCases regUse clearOf cellRead cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
