@@ -2551,7 +2551,7 @@
         },
         {
           "path": "tests/roadmap/alloc-arena/AllocArena/Eval.lean",
-          "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh) = \"fail Zig.Error.illegal\""
+          "anchor": "#guard first (arena_oom_free 8) dispatch (mem0 .fresh #[]) = \"fail Zig.Error.illegal\""
         }
       ],
       "mutants": [
