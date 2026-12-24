@@ -257,7 +257,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   | .io => "Zig.Io"
   | .ioGroup => "Zig.IoGroup"
   | .future r => s!"Zig.Future ({emitTy structNames types types[r]!})"
-  | .opaque name _ | .other name => name
+  | .opaque name | .other name => name
 
 /-- A finite declared name table, with checked capacity and uniqueness. These positions
 are not ABI error ordinals; storage retains the shared symbolic `errFrag` identity. -/
@@ -1631,8 +1631,8 @@ def voidValue : String := "()"
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
-single/many-item pointer operand under `--allocator-model translated`: an arbitrary pointer
-without a block (`Zig.undefPtr`). -/
+single/many-item pointer operand under `--allocator-model translated`: a pointer without an
+address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
 partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     (undefFill : Bool := false) : String :=
   let resolve (v : Val) := fc.resolveVal env v undefFill
@@ -1992,6 +1992,24 @@ def FCtx.callOf (fc : FCtx) (name term : String) (memCallee : Bool) : String :=
 /-- A `Zig.Result` term called from the body. -/
 def FCtx.liftR (fc : FCtx) (e : String) : String :=
   s!"{fc.callRName} ({e})"
+
+/-- The payload of the optional type of `v`, where `null` is address 0: a plain pointer or slice
+(`?*T`, `?[]T`). An optional C or `allowzero` pointer has a flag byte. -/
+def FCtx.addrOpt? (fc : FCtx) (payload : TyId) : Option Ty :=
+  match fc.tyOfId payload with
+  | t@(.ptr ..) => if nullablePtrTy fc.types fc.layouts payload then none else some t
+  | _ => none
+
+/-- `FCtx.addrOpt?` of the type of the operand `v`. -/
+def FCtx.addrOptOf? (fc : FCtx) (v : Val) : Option Ty :=
+  match fc.valTy v with
+  | .optional c => fc.addrOpt? c
+  | _ => none
+
+/-- The operand of `Zig.optPtrIsSome` for the optional `o` with the payload type `t`
+(`FCtx.addrOpt?`): the optional pointer, or the pointer half of an optional slice. -/
+def optAddrTerm (t : Ty) (o : String) : String :=
+  if t matches .ptr "slice" .. then s!"({o}.map (·.ptr))" else o
 
 /-- The value at a place, as a term inside a `do` block. -/
 def FCtx.loadPlace (fc : FCtx) (v : Val) : String × Nat :=
@@ -2384,10 +2402,13 @@ def FCtx.computeRawInsts (fc : FCtx) (canRet : Bool) : Array InstId :=
         !(placeOperands u.op).contains (.inst i.id) || fc.rawUseOk canRet i.id u)
     then some i.id else none
 
-/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`). -/
+/-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
+An `undefined` argument that no callee reads (`Check.lean`'s `undefArgIssues`) is
+`Zig.undefArg`, of whatever type the callee's parameter has. -/
 def FCtx.callArg (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool) (a : Val) :
     String × Nat :=
-  if fc.mem && !memCallee && fc.isSlice a then
+  if a.hasUndefExcept (admitsUndefPtr fc.allocatorModel fc.types) then ("Zig.undefArg", 0)
+  else if fc.mem && !memCallee && fc.isSlice a then
     let item := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId a))
     (s!"(← {fc.callMName} ({fc.storageExpr (fc.itemTyId a) s!"{fc.widthFn "Zig.readSlice" "Zig.readSliceOf"} ({item}) {fc.itemAlign a} {fc.resolveVal env a}"}))",
       1 + fc.undefPtrBinds a)
@@ -3134,6 +3155,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     let tn := match fc.tyOfId ((fc.valTyId? callee).getD 0) with
       | .ptr _ _ c => match fc.tyOfId c with | .other n => n | _ => ""
       | _ => ""
+    -- A `←` in an argument (`Zig.undefPtr`, `Zig.readSlice`) needs a `do` inside the branch.
+    let branch (call : String) (nested : Nat) := if nested == 0 then call else s!"(do {call})"
     let arms := (fc.fnBlocks.filter (·.1 == tn)).map fun (_, name, block) =>
       -- A function cut at the `std.Io` interface boundary (`ioCutFunctions`; the program check
       -- rejects any other target without AIR): its address is the program's, so the call throws
@@ -3146,12 +3169,12 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       let (argsStr, nested) := fc.callArgs env memCallee args
       let call := fc.callOf name s!"{lean} {argsStr}" memCallee
       { EmittedCode.withRefs
-          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {call} else " #[.function name] with
+          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
         weight := nested }
     let (last, nested) := match fc.openFnTys.idxOf? tn with
       | some i =>
         let (argsStr, nested) := fc.callArgs env true args
-        (s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))", nested)
+        (branch s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))" nested, nested)
       | none => ("throw .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
@@ -3667,11 +3690,16 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindAct fc env inst.id s!"Zig.Float.toInt {sgn} {n} {safeStr} {rv a}"
     (env, some l)
   | .isNull a =>
-    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else .val s!"(({rv a}).isNone)"
+    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
+      match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsNull {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isNone)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .isNonNull a =>
     let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (do pure (!(← Zig.ptrIsNull {rv a})))" (nested := 1)
-      else .val s!"(({rv a}).isSome)"
+      else match fc.addrOptOf? a with
+      | some t => .act (fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t (rv a)}")
+      | none => .val s!"(({rv a}).isSome)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .optPayload a =>
     let expr := if fc.isPtr a then s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})" else s!"Zig.optPayload {rv a}"
@@ -3682,16 +3710,20 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- Every other `?T` (also `?*allowzero T`) but an error set: a flag byte after the payload.
     let flagged (c : TyId) := fc.storageExpr c
       s!"Zig.optIsSome ({emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId c)}) {rv p}"
-    let loaded := s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
     let some' := match fc.pointeeOf p with
       | .optional c => match fc.tyOfId c with
-        | .ptr .. => if nullablePtrTy fc.types fc.layouts c then flagged c else loaded
-        | .noreturn => loaded
+        | .ptr .. => match fc.addrOpt? c with
+          | some t => s!"(do {fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t s!"(← {fc.loadMem p (rv p)})"}"})"
+          | none => flagged c
+        | .noreturn => s!"(·.isSome) <$> {fc.loadMem p (rv p)}"
         | .errorSet (some names) => s!"{errOp fc.errBits "optionalErrorIsSome"} {emitErrorDomain names} {fc.ptrAlign p} {rv p}"
         | _ => flagged c
       | _ => placeholder "is_null_ptr of a non-optional"
     let expr := if isNull then s!"(!·) <$> {some'}" else some'
-    let (env, l) := bindAct fc env inst.id expr; (env, some l)
+    let nested := match fc.pointeeOf p with
+      | .optional c => if (fc.addrOpt? c).isSome then 1 else 0
+      | _ => 0
+    let (env, l) := bindAct fc env inst.id expr nested; (env, some l)
   | .optPayloadPtr set p =>
     let expr := match set, fc.pointeeOf p with
       | true, .optional c =>

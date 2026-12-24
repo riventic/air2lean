@@ -1349,11 +1349,11 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 131476645 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x100086863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x182fda07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x100045a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x10004596b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10008722f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x182ee0d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0xee5bbac3\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 39272594 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x102faa863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18ab4a07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x102f69a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x102f6996b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x102fab22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0x63323859\n"
     },
     "air_export": {
      "status": "ok",
-     "functions": 64,
+     "functions": 62,
      "filter": [
       "c_libc_stdlib.",
       "zig.c_translation.",
@@ -1389,8 +1389,6 @@
       "math.sub__func_173",
       "mem.alignForward__func_88",
       "mem.alignPointer__func_717",
-      "posix.mmap",
-      "posix.munmap",
       "sort.heapContext__func_752",
       "sort.insertionContext__func_750",
       "sort.pdq.breakPatterns__func_753",
@@ -1401,12 +1399,10 @@
       "sort.pdq.reverseRange__func_755",
       "sort.pdq.unguardedInsertionContext__func_751",
       "Thread.PosixThreadImpl.getCpuCount",
-      "c.errno__func_298",
       "math.ceilPowerOfTwoAssert__func_203",
       "mem.alignBackward__func_70",
       "mem.alignPointerOffset__func_718",
       "mem.isValidAlignGeneric__func_74",
-      "posix.unexpectedErrno",
       "sort.pdq.sort3__func_759",
       "sort.siftDown__func_760",
       "Thread.LinuxThreadImpl.getCpuCount",
@@ -1414,7 +1410,9 @@
       "mem.isValidAlign",
       "math.ceilPowerOfTwoPromote__func_206",
       "os.linux.CPU_COUNT",
-      "posix.sched_getaffinity"
+      "posix.sched_getaffinity",
+      "c.errno__func_298",
+      "posix.unexpectedErrno"
      ],
      "std_functions": [
       "Thread.LinuxThreadImpl.getCpuCount",
@@ -1463,8 +1461,6 @@
       "mem.isValidAlignGeneric__func_74",
       "mem.sortUnstableContext__func_745",
       "os.linux.CPU_COUNT",
-      "posix.mmap",
-      "posix.munmap",
       "posix.sched_getaffinity",
       "posix.unexpectedErrno",
       "sort.heapContext__func_752",
@@ -1496,26 +1492,10 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_BLOCKED": 1,
-      "CALLEE_EXTERN_UNBOUND": 7,
-      "CONSTANT_FAILURE": 2,
-      "PROGRAM_FAILURE": 9
+      "CALLEE_EXTERN_UNBOUND": 4,
+      "PROGRAM_FAILURE": 4
      },
      "diagnostics": [
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.malloc",
-       "message": "zigc:c.malloc.malloc: inst 11: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.free",
-       "message": "zigc:c.malloc.free: inst 18: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
       {
        "code": "CALLEE_EXTERN_UNBOUND",
        "phase": "program",
@@ -1534,27 +1514,6 @@
        "code": "CALLEE_EXTERN_UNBOUND",
        "phase": "program",
        "category": "unsupported_semantics",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' (library 'c') has no definition in the program (an `export fn mmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:mmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.munmap",
-       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' (library 'c') has no definition in the program (an `export fn munmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:munmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
        "function": "posix.sched_getaffinity",
        "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' (library 'c') has no definition in the program (an `export fn sched_getaffinity` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:sched_getaffinity' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
@@ -1564,27 +1523,6 @@
        "category": "unsupported_semantics",
        "function": "zigc:c.malloc.nomem",
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zigc:c.malloc.calloc",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: translated function conflicts with built-in std model 'posix.mmap' (narrow the example's `filter`, docs/std-models.md)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.munmap",
-       "message": "posix.munmap: translated function conflicts with built-in std model 'posix.munmap' (narrow the example's `filter`, docs/std-models.md)"
       },
       {
        "code": "PROGRAM_FAILURE",
@@ -1604,27 +1542,6 @@
        "code": "PROGRAM_FAILURE",
        "phase": "program",
        "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.munmap",
-       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
        "function": "posix.sched_getaffinity",
        "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       },
@@ -1636,7 +1553,7 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 19
+     "diagnostic_count": 8
     }
    },
    "c_defined_functions": [
@@ -2150,7 +2067,7 @@
     },
     "air_export": {
      "status": "ok",
-     "functions": 42,
+     "functions": 39,
      "filter": [
       "c_malloc_vec.",
       "zig.c_translation.",
@@ -2181,19 +2098,16 @@
       "math.isPowerOfTwo__func_73",
       "mem.alignForward__func_88",
       "mem.alignPointer__func_717",
-      "posix.mmap",
-      "posix.mremap",
-      "posix.munmap",
       "Thread.PosixThreadImpl.getCpuCount",
-      "c.errno__func_298",
       "mem.alignBackward__func_70",
       "mem.alignPointerOffset__func_718",
       "mem.isValidAlignGeneric__func_74",
-      "posix.unexpectedErrno",
       "Thread.LinuxThreadImpl.getCpuCount",
       "mem.isValidAlign",
       "os.linux.CPU_COUNT",
-      "posix.sched_getaffinity"
+      "posix.sched_getaffinity",
+      "c.errno__func_298",
+      "posix.unexpectedErrno"
      ],
      "std_functions": [
       "Thread.LinuxThreadImpl.getCpuCount",
@@ -2231,9 +2145,6 @@
       "mem.isValidAlign",
       "mem.isValidAlignGeneric__func_74",
       "os.linux.CPU_COUNT",
-      "posix.mmap",
-      "posix.mremap",
-      "posix.munmap",
       "posix.sched_getaffinity",
       "posix.unexpectedErrno"
      ],
@@ -2252,88 +2163,16 @@
     "air2lean": {
      "status": "rejected",
      "codes": {
-      "CALLEE_BLOCKED": 2,
-      "CALLEE_EXTERN_UNBOUND": 8,
-      "CONSTANT_FAILURE": 5,
-      "PROGRAM_FAILURE": 11
+      "CALLEE_EXTERN_UNBOUND": 3,
+      "PROGRAM_FAILURE": 3
      },
      "diagnostics": [
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.malloc",
-       "message": "zigc:c.malloc.malloc: inst 11: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.realloc",
-       "message": "zigc:c.malloc.realloc: inst 37: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.realloc",
-       "message": "zigc:c.malloc.realloc: inst 55: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.realloc",
-       "message": "zigc:c.malloc.realloc: inst 112: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
-      {
-       "code": "CONSTANT_FAILURE",
-       "phase": "check",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.free",
-       "message": "zigc:c.malloc.free: inst 18: an `undefined` operand is outside the subset (`undefined` is never read as a default; only a store or `memset` writes it, as undefined bytes)"
-      },
       {
        "code": "CALLEE_EXTERN_UNBOUND",
        "phase": "program",
        "category": "unsupported_semantics",
        "function": "c.errno__anon_9d61af0f3ff7",
        "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' (library 'c') has no definition in the program (an `export fn mmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:mmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.mremap",
-       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function 'mremap' (library 'c') is variadic, which is outside the subset (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.mremap",
-       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.munmap",
-       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' (library 'c') has no definition in the program (an `export fn munmap` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:munmap' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
       {
        "code": "CALLEE_EXTERN_UNBOUND",
@@ -2350,81 +2189,11 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
       },
       {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zigc:c.malloc.realloc",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "CALLEE_BLOCKED",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zigc:c.malloc.realloc",
-       "message": "named dependency is absent, ambiguous or blocked; see diagnostic code"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: translated function conflicts with built-in std model 'posix.mmap' (narrow the example's `filter`, docs/std-models.md)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mremap",
-       "message": "posix.mremap: translated function conflicts with built-in std model 'posix.mremap' (narrow the example's `filter`, docs/std-models.md)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.munmap",
-       "message": "posix.munmap: translated function conflicts with built-in std model 'posix.munmap' (narrow the example's `filter`, docs/std-models.md)"
-      },
-      {
        "code": "PROGRAM_FAILURE",
        "phase": "program",
        "category": "validation_failure",
        "function": "c.errno__anon_9d61af0f3ff7",
        "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function 'mmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mmap",
-       "message": "posix.mmap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mremap",
-       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function 'mremap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.mremap",
-       "message": "posix.mremap: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.munmap",
-       "message": "posix.munmap: CALLEE_EXTERN_UNBOUND: extern function 'munmap' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       },
       {
        "code": "PROGRAM_FAILURE",
@@ -2441,7 +2210,7 @@
        "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
       }
      ],
-     "diagnostic_count": 26
+     "diagnostic_count": 6
     }
    },
    "c_defined_functions": [
@@ -3753,9 +3522,8 @@
    ]
   },
   "rejection_codes_by_file": {
-   "CALLEE_BLOCKED": 3,
+   "CALLEE_BLOCKED": 1,
    "CALLEE_EXTERN_UNBOUND": 8,
-   "CONSTANT_FAILURE": 2,
    "INSTRUCTION_FAILURE": 2,
    "PROGRAM_FAILURE": 8
   },

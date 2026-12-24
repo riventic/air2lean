@@ -594,6 +594,8 @@ theorem Inv.mstep {Wd : Word 32 4} {t : ThreadId} {G : ThreadId → γ} {rX : Re
       Word.compare_fstep hw hc fun _ h1 h2 => h0 _ ⟨rfl, h1, h2⟩).queue _ _ _
   | woken => exact hI.queue _ _ _
   | resume => exact hI.queue _ _ _
+  | queue _ => exact hI.queue _ _ _
+  | expire _ => exact hI.queue _ _ _
   | wake c cs h => obtain rfl := Proto.modify_ok h; exact hI.queue _ _ _
 
 /-- **The invariant at the rest after a step of the semaphore's code** (`FCond.StepRest`), given

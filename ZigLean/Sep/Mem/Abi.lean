@@ -47,7 +47,7 @@ theorem abiPtrCheck_of {req : AbiPtrReq}
 /-- `abiPtrCheck_of` for null into a pointer that admits it. -/
 theorem abiPtrCheck_null_of {req : AbiPtrReq} (h : req.nonNull = false) :
     FTTotalTriple P (abiPtrCheck req Ptr.null) (fun _ => P) :=
-  abiPtrCheck_of fun _ _ _ _ _ => by simp [Mem.abiPtrOk, addrIn, Ptr.null, h]
+  abiPtrCheck_of fun _ _ _ _ _ => by simp [Mem.abiPtrOk, Ptr.isUndef, addrIn, Ptr.null, h]
 
 /-- `abiPtrCheck_of` for a pointer into block `b` at a nonzero address that the target's
 alignment divides, for a target without a sentinel. -/
@@ -88,7 +88,7 @@ theorem ptrToOptional_of (hqb : q.block = some b) (h : AddrOf b A P)
   refine of_read fun m r rF hh hp _ => ?_
   obtain ⟨blk, hb, rfl⟩ := h m r rF hh hp
   have hn := ptrIsNull_nonzero (ptrAddr_run hb qo) h0
-  simp only [ptrToOptional, StateT.run_bind, hn]
+  simp only [ptrToOptional, Ptr.isUndef_some, Bool.false_eq_true, ↓reduceIte, StateT.run_bind, hn]
   rfl
 
 end FTTotalTriple

@@ -1,0 +1,23 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "cond_timeout.zig",
+      "filter": "cond_timeout.,Io.,atomic.,debug.assert",
+      "closure": [
+        "cond_timeout.handoff",
+        "cond_timeout.producer"
+      ],
+      "versions": [
+        "0.17.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}

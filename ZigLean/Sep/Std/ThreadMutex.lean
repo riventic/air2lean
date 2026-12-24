@@ -1,4 +1,4 @@
-import ZigLean.Sep.Std.ThreadFutex
+import ZigLean.Sep.Std.ThreadFutexLock
 import ZigLean.Sep.Sync.Mutex
 import ZigLean.Sep.Sync.LockSteps
 import ZigLean.Sep.Thread.StackPart
@@ -277,45 +277,9 @@ theorem wait_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c)
     (h : ∀ k, k < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .spin rnil)) m' →
       Q () G₁ m' k) :
     P.WP t (C.FW.wait L.ptr (3 : BitVec 32)) Q G m n := by
-  obtain ⟨TR, -, halloc, hfree, -⟩ :=
-    stackPre.elim (n := 16) (a := 8) (c := 24) (by decide) (by decide) (by decide) hpre
-  have hph : L.ph (L.set g .spin rnil) = .spin := L.ph_set _ _ _
-  have hng : L.ph (L.set g .spin rnil) ≠ .gone := by rw [hph]; decide
   have hpart : L.part (L.set g .spin rnil) = L.part g := L.part_set _ _ _
-  have hself : L.setPart (L.set g .spin rnil) (L.part g) = L.set g .spin rnil := by
-    rw [← hpart, L.setPart_self]
-  refine C.FW.wait_wp
-    (fun G' m' n' => n' = n ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .spin rnil)) m')
-    (fun G' m' n' => n' < n ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .spin rnil)) m')
-    (fun q G' m' n' => n' = n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
-      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (L.setPart (L.set g .spin rnil) r)) m')
-    (fun q G' m' n' => n' < n ∧ m'.current = t ∧ ∃ bs r, bs.size = 16 ∧
-      SPart 16 8 TR q bs r ∧ P.inv (upd G' t (L.setPart (L.set g .spin rnil) r)) m')
-    ?_ ?_ ?_ ?_ ?_ ⟨rfl, hcur, hi⟩ fun G' m' n' ⟨hn, hc', hi'⟩ => h n' hn G' m' hc' hi'
-  · -- the push of the `timespec` block
-    rintro G' m' n' Q' ⟨rfl, hc', hi'⟩ hk
-    exact hP.wp_liftPartLiveCur hi' hc' hng halloc hpart
-      fun q m'' r' _ hq hc'' hi'' => hk q G' m'' _ ⟨rfl, hc'', _, r', by simp, hq, hi''⟩
-  · -- its undefined bytes
-    rintro q G' m' n' Q' ⟨rfl, hc', bs, r, hbs, hq, hi'⟩ hk
-    exact hP.wp_liftPartLive hi' hc' (by rw [L.ph_setPart]; exact hng)
-      (SPart.storeBytes_all (bs' := Array.replicate 16 Byte.undef) (by decide) hbs (by simp)
-        (Nat.dvd_refl 8)) (by rw [L.part_setPart]; exact hq)
-      fun _ m'' r' _ hq' hc'' hi'' => hk G' m'' _
-        ⟨rfl, hc'', _, r', by simp, hq', by rwa [L.setPart_setPart] at hi''⟩
-  · rintro q G' m' n' ⟨_, _, _, _, _, _, hi'⟩
-    exact hP.wordAt hi'
-  · -- the OS wait at the lock's word
-    rintro q G' m' n' Q' ⟨rfl, hc', bs, r, hbs, hq, hi'⟩ hk
-    exact wp_osWait hP (by rw [hc]; decide) (by rw [hc]; rfl)
-      (by rw [L.ph_setPart, hph]) ((hP.ok_setPart _ _).mpr ((hP.ok_set _ _ _).mpr hok)) hi'
-      fun k hk' w G₁ m₁ hc₁ hto hi₁ => hk w G₁ m₁ k hto ⟨hk', hc₁, bs, r, hbs, hq, hi₁⟩
-  · -- the `free` of the block: the part is the caller's again
-    rintro q G' m' n' Q' ⟨hn, hc', bs, r, hbs, hq, hi'⟩ hk
-    exact hP.wp_liftPartLiveCur hi' hc' (by rw [L.ph_setPart]; exact hng) (hfree q bs hbs)
-      (by rw [L.part_setPart]; exact hq)
-      fun _ m'' r' _ hq' hc'' hi'' => hk G' m'' _
-        ⟨hn, hc'', by rwa [L.setPart_setPart, show r' = L.part g from hq', hself] at hi''⟩
+  exact FutexWaitCode.lock_wp (.linux C.FW) hP hcost (by rw [hc]; decide) (by rw [hc]; rfl)
+    (L.ph_set _ _ _) ((hP.ok_set _ _ _).mpr hok) (by rw [hpart]; exact hpre) hcur hi h
 
 /-- One repeat of `lockSlow`'s loop: `xchg(3)`; the thread holds the mutex, or it waits at the
 futex (a stop, so the depth gets smaller). -/
@@ -395,15 +359,10 @@ thread `t` at `wake` (`g`): it goes on at `out`. -/
 theorem wake_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g)
     (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t →
+    (h : ∀ k, k < n → ∀ G₁ m', m'.current = t →
       P.inv (upd G₁ t (L.set g .out rnil)) m' → Q () G₁ m' k) :
     P.WP t (C.W.wake L.ptr (1 : BitVec 32)) Q G m n :=
-  C.W.wake_wp hcost (by decide) (hP.wordAt hi) fun v _ =>
-    wp_osWake hP (fun k hk => by cases hk; exact Os.Linux.wakeLimit_pos v) hg hok hi
-      fun k hk r G₁ m' hcu hr => by
-        rcases hr with ⟨⟨j, rfl, hj⟩, hi'⟩ | ⟨hs, -⟩
-        · exact ⟨j, rfl, Nat.le_trans (hj _ rfl) (Os.Linux.wakeLimit_le v), h k hk G₁ m' hcu hi'⟩
-        · cases hs
+  C.W.lock_wp hP hcost (by decide) hg hok hi h
 
 /-- `unlock` by the holder `t` (`g`), the current thread: the owner check passes, and it goes to
 `out`. -/

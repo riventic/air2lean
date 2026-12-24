@@ -27,7 +27,7 @@ private def types : Array Ty := #[
   .void, .noreturn, .bool,                                                   -- 21..23
   .other "m.Handle", .ptr "one" false 24,                                    -- 24..25: an unmarked export's entry
   .optional 6, .optional 5, .int false 64,                                   -- 26..28: ?*u32, ?*anyopaque, usize
-  .opaque "Io.AnyFuture" true, .ptr "one" false 29, .optional 30,            -- 29..31: a std opaque type, its pointers
+  .opaque "Io.AnyFuture", .ptr "one" false 29, .optional 30,                 -- 29..31: a std opaque type, its pointers
   .int false 8, .ptr "slice" false 32,                                       -- 32..33: u8, []u8
   .allocator, .io, .thread, .future 0,                                       -- 34..37: the std model handles
   .ptr "one" false 34, .optional 33, .ptr "one" false 13,                    -- 38..40: *Allocator, ?[]u8, *Cell
@@ -100,14 +100,13 @@ def main : IO Unit := do
   for id in [24, 25] do
     require (has (tyOk id) "type 'm.Handle' is outside the subset (otherwise unsupported)")
       s!"unmarked type {id}: {describe (tyOk id)}"
-  -- An opaque type of the standard library: no value behind any pointer (the handle of a
-  -- hand-written std model). Its presence in this table rejects nothing else here.
-  for id in [29, 30, 31] do
-    require (has (tyOk id) "opaque type 'Io.AnyFuture' is declared in the standard library")
-      s!"std opaque type {id}: {describe (tyOk id)}"
+  -- An opaque type of the standard library has the same rules (types 29..31).
+  require (has (tyOk 29) noSize) s!"type 29: {describe (tyOk 29)}"
+  for id in [30, 31] do
+    require (tyOk id).isOk s!"std opaque pointer {id}: {describe (tyOk id)}"
   for model in [AllocatorModel.std, .translated] do
     for (s, d) in [(30, 6), (6, 30), (30, 5), (5, 30), (30, 2), (2, 30)] do
-      require (!(ptrCast model s d).isOk) s!"std opaque cast {s} → {d} is accepted"
+      require (ptrCast model s d).isOk s!"std opaque cast {s} → {d}: {describe (ptrCast model s d)}"
   for model in [AllocatorModel.std, .translated] do
     -- To an opaque pointer from error-free typed storage, between opaque pointees, a
     -- qualifier change and the optional wrap.

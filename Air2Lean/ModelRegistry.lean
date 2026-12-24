@@ -197,15 +197,6 @@ def typeShapes (types : Array Ty) (layouts : Array Layout) (roots : Array TyId) 
 def typeShape (types : Array Ty) (layouts : Array Layout) (id : TyId) : Except String Json := do
   pure (← typeShapes types layouts #[id])[0]!
 
-/-- Registry/template inputs are bounded before the existing recursive subset checks.
-This is an explicit extension limit, not a general scalability fix for unregistered AIR. -/
-private def preflightShapes (types : Array Ty) (layouts : Array Layout) : Except String ShapeState := do
-  pure (← typeShapesWith types layouts (Array.range types.size)).2
-
-def preflight (types : Array Ty) (layouts : Array Layout) : Except String Unit := do
-  let _ ← preflightShapes types layouts
-  pure ()
-
 structure ValueTypeIndex where
   instructions : Std.HashMap InstId TyId := {}
   boolType : Option TyId := none
@@ -230,19 +221,14 @@ def argumentTypeIds (index : ValueTypeIndex) (args : Array Val) : Except String 
     | .void => require index.voidType "model registry: missing void type"
     | v => require v.constTy? "model registry: untyped/function-valued argument is unsupported"
 
-private def signatureWithShapes (f : Func) (index : ValueTypeIndex) (args : Array Val) (ret : TyId)
-    (state : ShapeState := {}) :
-    Except String (Array Json × Json) := do
+private def signatureWith (f : Func) (index : ValueTypeIndex) (args : Array Val) (ret : TyId)
+    (state : ShapeState := {}) : Except String ((Array Json × Json) × ShapeState) := do
   let ids ← argumentTypeIds index args
-  let (shapes, _) ← typeShapesWith f.types f.layouts (ids.push ret) state
-  pure (shapes.extract 0 ids.size, shapes[ids.size]!)
+  let (shapes, state) ← typeShapesWith f.types f.layouts (ids.push ret) state
+  pure ((shapes.extract 0 ids.size, shapes[ids.size]!), state)
 
-def signatureWith (f : Func) (index : ValueTypeIndex) (args : Array Val) (ret : TyId) :
-    Except String (Array Json × Json) :=
-  signatureWithShapes f index args ret
-
-def signature (f : Func) (args : Array Val) (ret : TyId) : Except String (Array Json × Json) :=
-  signatureWith f (valueTypeIndex f.types f.allInsts) args ret
+def signature (f : Func) (args : Array Val) (ret : TyId) : Except String (Array Json × Json) := do
+  pure (← signatureWith f (valueTypeIndex f.types f.allInsts) args ret).1
 
 structure CallSite where
   functionIndex : Nat := 0
@@ -252,6 +238,15 @@ structure CallSite where
   ret : TyId
   noreturn : Bool
   spawnFn : Option String
+
+/-- The parameter and return shapes of the model symbol `symbol` at `site`. The bounds and the
+cycle check cover the types that this signature reaches. The caller's other types stay outside
+the registry, as in a program without one. `state` holds the finished shapes of
+`site.function`'s types. -/
+private def CallSite.signature (site : CallSite) (symbol : String) (state : ShapeState := {}) :
+    Except String ((Array Json × Json) × ShapeState) :=
+  (signatureWith site.function site.values site.args site.ret state).mapError
+    fun error => s!"{site.function.name}: model '{symbol}': {error}"
 
 /-- Prepend into lists, then reverse each bucket once to retain traversal order. -/
 def callIndex (funcs : Array Func) : Std.HashMap String (Array CallSite) := Id.run do
@@ -502,7 +497,7 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
     throw "model registry: external models are qualified for the 64-bit pointer model only"
   unless funcs.all (some ·.dialect.version == profile.version?) do
     throw "model registry: function Zig version differs from checked profile"
-  let completedShapes ← funcs.mapM fun f => preflightShapes f.types f.layouts
+  let mut shapes : Std.HashMap Nat ShapeState := {}
   let calls := modelCallIndex funcs
   let functionNames := funcs.foldl (fun names f => names.insert f.name) ({} : Std.HashSet String)
   let mut seen : Std.HashSet String := {}
@@ -522,8 +517,8 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
     for site in sites do
       unless !site.noreturn && site.spawnFn.isNone do
         throw s!"model '{m.symbol}': noreturn/comptime-worker calls are outside the extension API"
-      let (params, ret) ← signatureWithShapes site.function site.values site.args site.ret
-        completedShapes[site.functionIndex]!
+      let ((params, ret), state) ← site.signature m.symbol (shapes.getD site.functionIndex {})
+      shapes := shapes.insert site.functionIndex state
       unless params == m.params && ret == m.ret do
         throw s!"{site.function.name}: model '{m.symbol}' has incompatible signature/layout"
       let ids ← argumentTypeIds site.values site.args
@@ -567,7 +562,9 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
         unless names.contains name || funcs.any (·.name == name) || (anyStdModel? name).isSome ||
             (projectStdBinding? name (calleeModule funcs name)).isSome do
           names := names.push name
-          let (params, ret) ← signatureWith f values args i.ty
+          let site : CallSite :=
+            { function := f, values, args, ret := i.ty, noreturn := false, spawnFn := none }
+          let ((params, ret), _) ← site.signature name
           -- An extern callee keeps its declared library; its premise is the author's to name.
           let library := (externSymbol? name).map fun symbol =>
             ("extern", Json.mkObj [("library", Lean.toJson
@@ -582,7 +579,7 @@ def template (profile : BuildProfile) (funcs : Array Func) : Except String Json 
     unless names.contains name || funcs.any (·.name == name) do
       let some site := (sites.getD name #[])[0]? | continue
       names := names.push name
-      let (params, ret) ← signatureWith site.function site.values site.args site.ret
+      let ((params, ret), _) ← site.signature name
       let library := (externSymbol? name).map fun _ =>
         ("extern", Json.mkObj [("library", .null)])
       entries := entries.push <| Json.mkObj ([("symbol", .str name),

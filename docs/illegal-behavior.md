@@ -109,7 +109,7 @@ branch without its own block, another callee) for the three rules, and the kinds
 | 39 | Data race | the race check of `ZigLean/Mem/Basic.lean`: `.illegal` |
 | 40 | `@fieldParentPtr` of a pointer that is not to that field (parent without a defined layout: an `auto` struct, an `auto` union, bare or tagged, a tuple) | local places: the checker requires the proven field. Memory: `Zig.checkParent`, the parent must be a live, aligned object of its size in the field pointer's block, `.illegal` (**fixed**, was a value; for an `auto` union **fixed** 2026-12-17, `parentUnchecked`, [audit](architecture-audit/2026-12-17-parent-union-memmove-len.md), `tests/roadmap/illegal-behavior/parents.zig`; a tuple parent is checked the same way, `tupleparent.zig`, `TupleCases.lean`). `extern` parents and a packed union: defined arithmetic, a value; a packed struct: *rejected* |
 | 41 | Inline assembly with undeclared clobbers | premises [ASM-01](premises.md#asm-01), [ASM-02](premises.md#asm-02) |
-| 42 | Branch on, or arithmetic with, `undefined` | `undefined` constant operands are *rejected*. A load of undefined bytes throws `.unspecified`, earlier than the IB |
+| 42 | Branch on, or arithmetic with, `undefined` | `undefined` constant operands are *rejected* (a call argument only where a reached function may read it). A load of undefined bytes throws `.unspecified`, earlier than the IB |
 | 43 | A `noalias` parameter's memory also accessed through another pointer during the call, one access a write ([below](#noalias-parameters)) | `Zig.naMark`: `.illegal` (**fixed**, was the value of the call). A function whose roots the translator cannot tell: *rejected* |
 
 ## noalias parameters
