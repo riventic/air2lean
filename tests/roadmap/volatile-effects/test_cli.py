@@ -292,10 +292,13 @@ def caller(document):
     args = [i for i in document["body"] if i["tag"] == "arg"]
     noreturn = next(k for k, ty in enumerate(document["types"]) if ty["k"] == "noreturn")
     void = document["types"][document["ret"]]["k"] == "void"
+    # A new export names the callee's module and type.
+    module = {"module": document["module"], "ty": len(document["types"])} if "module" in document else {}
+    types = document["types"] + ([dict(k="other", name=f"fn {document['name']}")] if module else [])
     call = inst(50, "call", document["ret"], [ref(i["id"]) for i in args],
-                callee=dict(func=document["name"], noreturn=False))
+                callee=dict(func=document["name"], noreturn=False, **module))
     value = dict(ty=document["ret"], val="{}") if void else ref(50)
-    return {**copy.deepcopy(document), "name": document["name"] + "_caller",
+    return {**copy.deepcopy(document), "name": document["name"] + "_caller", "types": copy.deepcopy(types),
             "body": copy.deepcopy(args) + [call, returning(51, value, noreturn)]}
 
 
