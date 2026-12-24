@@ -1245,6 +1245,9 @@ causal controls on fabricated outcomes.
 * `tests/roadmap/air-semantics/CanonSink.lean`: the two boundaries of `sinkPastChecks` (no
   refinement in `⊑`; past a call not `≼` for every oracle), the instance of the function theorem
   (`sinkAt_ub`) and the causal controls of `sinkBound`.
+* `tests/roadmap/air-semantics/CanonCopyCast.lean` (`lake env lean --run`): a copy read through a
+  cast to a stricter alignment is not its value (`cast_not_refined`), and `forwardReadOnlyCopies`
+  leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a
   call not `≼`), the instance of the function theorem (`zero_le`), the causal controls of
