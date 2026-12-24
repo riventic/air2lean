@@ -35,7 +35,7 @@ def deadlineCode [Zig.Os.HasEnv] : ThreadDeadlineCode Tgt Zig.Os.HasEnv.env wher
       show Thread_Futex_Deadline_init (some d) = time_Timer_start >>= _
       unfold Thread_Futex_Deadline_init
       simp only [fsym_norm, StateT.run'_eq, StateT.run_bind, pure_bind, bind_assoc, StateT.run_modify,
-        StateT.run_get, StateT.run_pure, map_bind, map_pure, dinit_undef, Bytes.set,
+        StateT.run_get, StateT.run_pure, map_bind, dinit_undef, Bytes.set,
         ThreadDeadline.init_timeout (Array.size_replicate ..), Option.isSome_some, ↓reduceIte]
       rfl, fun d x => by
       rfl⟩

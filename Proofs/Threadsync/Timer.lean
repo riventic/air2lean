@@ -89,14 +89,11 @@ theorem since_eq (a b : Nat) : time_Instant_since (inst a) (inst b) = Zig.Timer.
   simp -implicitDefEqProofs only [StateT.run'_eq, StateT.run_bind, StateT.run_pure, StateT.run_monadLift,
     monadLift_self, pure_bind, bind_assoc, map_bind, map_pure, bind_pure]
 
-/-- A pure function with a known result, as a step. -/
-theorem pure_step {P : FAssn} {α : Type} {x : Result α} {v : α} (h : x = pure v) :
-    FTotalTriple P (StateT.lift x : MemM α) (fun r => ⟪r = v⟫ ⋆ P) := by
-  subst h
-  exact (FTotalTriple.ret (Q := fun r => ⟪r = v⟫ ⋆ P) v).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
-
-/-- The errno of the result `0` is `SUCCESS`. -/
-theorem errno_zero : posix_errno__anon_c57b4435c781 0 = pure os_linux_E__enum_1.SUCCESS := rfl
+/-- The errno of the result `0` is `SUCCESS`, as a step. -/
+theorem errno_zero {P : FAssn} :
+    FTotalTriple P (StateT.lift (posix_errno__anon_c57b4435c781 0) : MemM os_linux_E__enum_1)
+      (fun r => ⟪r = os_linux_E__enum_1.SUCCESS⟫ ⋆ P) :=
+  result_step (post := (· = _)) (fun _ => ⟨_, rfl, rfl⟩) trivial
 
 theorem boot_clock : Os.Linux.clockOf os_linux_clockid_t.BOOTTIME.toBits = some .boot := by decide
 
@@ -222,7 +219,8 @@ theorem order_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < t
     FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
       (fun o => ⟪o = math_Order.gt⟫ ⋆ P) := by
   obtain ⟨o, h, ho⟩ := order_gt hx hy
-  exact pure_step (by rw [h, eq_of_beq (ho.trans (decide_eq_true hxy))])
+  exact result_step (post := (· = _))
+    (fun _ => ⟨o, h, eq_of_beq (ho.trans (decide_eq_true hxy))⟩) trivial
 
 /-- `Instant.order` on two readings, the first one not later, as a step. -/
 theorem order_not_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y < timespecLimit)
@@ -230,16 +228,16 @@ theorem order_not_later {P : FAssn} {x y : Nat} (hx : x < timespecLimit) (hy : y
     FTotalTriple P (StateT.lift (time_Instant_order (inst x) (inst y)) : MemM math_Order)
       (fun o => ⟪o ≠ math_Order.gt⟫ ⋆ P) := by
   obtain ⟨o, h, ho⟩ := order_gt hx hy
-  rw [h]
-  exact (FTotalTriple.ret (Q := fun o => ⟪o ≠ math_Order.gt⟫ ⋆ P) o).pre fun _ hp =>
-    sep_lift.mpr ⟨ne_of_beq_false (ho.trans (decide_eq_false (Nat.not_lt.mpr hxy))), hp⟩
+  exact result_step (post := (· ≠ _))
+    (fun _ => ⟨o, h, ne_of_beq_false (ho.trans (decide_eq_false (Nat.not_lt.mpr hxy)))⟩) trivial
 
 /-- `Instant.since` on two readings at most `2^64 - 10^9` nanoseconds apart, as a step. -/
 theorem since_step {P : FAssn} {x y : Nat} (hyx : y ≤ x) (hx : x < timespecLimit)
     (hd : x - y ≤ 2 ^ 64 - 1000000000) :
     FTotalTriple P (StateT.lift (time_Instant_since (inst x) (inst y)) : MemM (BitVec 64))
       (fun r => ⟪r = BitVec.ofNat 64 (x - y)⟫ ⋆ P) :=
-  pure_step (by rw [since_eq, Zig.Timer.since_eq hyx hx hd])
+  result_step (post := (· = _))
+    (fun _ => ⟨_, by rw [since_eq, Zig.Timer.since_eq hyx hx hd], rfl⟩) trivial
 
 variable [Zig.Os.HasEnv] {n : Nat}
 
@@ -249,7 +247,7 @@ theorem gettime_ct :
       (fun r => ⟪r = .ok (inst (Zig.Os.HasEnv.env.clock .boot n)).timestamp⟫ ⋆
         (clockOwn (n + 1) ⋆ plain)) := by
   unfold posix_clock_gettime
-  fsym [CTriple.linux_clock_gettime boot_clock, pure_step errno_zero, load_ts, timespecBytes_size, inst]
+  fsym [CTriple.linux_clock_gettime boot_clock, errno_zero, load_ts, timespecBytes_size, inst]
 
 /-- **`Instant.now()`**: the next read of the clock. -/
 theorem now_ct :

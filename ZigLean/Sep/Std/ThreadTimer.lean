@@ -77,7 +77,6 @@ theorem bytes_setPrevious (s p v : Nat) : writeBytes (bytes s p) 16 (instBytes v
 
 /-! ## `Instant.order` and `Instant.since` -/
 
-
 /-- The signed comparisons of two `isize`s that are not negative are those of their numbers. -/
 theorem cmp {x y : Nat} (hx : x < 2 ^ 63) (hy : y < 2 ^ 63) :
     (BitVec.ofNat 64 x = BitVec.ofNat 64 y ↔ x = y) ∧
@@ -221,7 +220,8 @@ state of every machine: `ElapsedFits` holds, so the hypothesis has instances. -/
 theorem elapsedFits_of_lt (k : Clock) :
     ElapsedFits (fun _ v => 0 ≤ v ∧ v ≤ 2 ^ 64 - 1000000000) k := fun a b ha hb => by omega
 
-/-- The environment of the examples meets it from the first read on, for `2^64 - 10^9` reads. -/
+/-- **The hypothesis `ElapsedFits` is not vacuous**: some valid environment has all its readings in a
+range that meets it (a clock that counts up to 1000 and stays there). -/
 theorem elapsedFits_witness {env : Os.Env} (h : env.Valid) :
     ∃ env' : Os.Env, env'.Valid ∧ ∃ V, ElapsedFits V .boot ∧ ElapsedFits V .awake ∧
       ∀ k i, V k (env'.clock k i) :=
