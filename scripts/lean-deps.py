@@ -30,6 +30,8 @@ does not exist (a renamed or split module). A result is remembered under the key
 library imports' sources (transitively), the toolchain and the lakefile (`$AIR2LEAN_CAS_DIR/
 lean-files/`, else `.lake/lean-files/`), so only files whose inputs changed are elaborated again.
 A file with imports of a fixture's own modules is elaborated by the check of that fixture.
+A package's `lakefile.lean` is no standalone file: only Lake elaborates its DSL, when it loads the
+package.
 
 `--precompiled check|write` checks (or writes) the `globs` of each library `<P>Deps` of
 `lakefile.toml`: the modules that the precompiled library P's modules import, transitively
@@ -244,8 +246,8 @@ def classify() -> tuple[list[str], list[str]]:
     for every file, standalone or not."""
     roots = lib_roots()
     owned = set(library_files()) | set(fixture_files())
-    tracked = subprocess.run(["git", "ls-files", "-z", "--", "*.lean"], cwd=ROOT, check=True,
-                             capture_output=True, text=True).stdout.split("\0")
+    tracked = subprocess.run(["git", "ls-files", "-z", "--", "*.lean", ":!lakefile.lean",
+                              ":!*/lakefile.lean"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\0")
     files, errors = [], []
     for f in sorted(t for t in tracked if t and t not in owned and (ROOT / t).is_file()):
         mods = imports(ROOT / f)

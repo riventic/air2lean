@@ -59,7 +59,7 @@ theorem live6 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
     rintro v hv (hw | ⟨hx, hS⟩)
     · have : (G v).2.ph.fd = true := by rcases hv with rfl | rfl; exact h1; exact h2
       unfold WLive at hw; rw [this] at hw; cases hw
-    · rcases hx with hx | ⟨hx, hst⟩
+    · rcases hx with hx | ⟨hx, hst⟩ | ⟨⟨⟩⟩
       · have := (hu.wk0 v hx).1; rcases hv with rfl | rfl <;> cases this
       · rcases hsx v hx with h | h
         · exact hS h

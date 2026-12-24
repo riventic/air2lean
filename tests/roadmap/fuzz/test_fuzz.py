@@ -20,6 +20,11 @@ import air_fuzz  # noqa: E402
 import shrink  # noqa: E402
 import softfloat  # noqa: E402
 import zig_gen  # noqa: E402
+import start_memory  # noqa: E402  (in scripts/, on the path through zig_gen)
+
+# A generated module's start memory: without and with the oracle of arbitrary words.
+MEM0 = "def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ []"
+MEM0_WORDS = "def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ [] with arbitrary }"
 
 
 class DeltaDebugging(unittest.TestCase):
@@ -451,22 +456,22 @@ class ConcProfile(unittest.TestCase):
         self.assertTrue(zig_gen.verify(expected + [{"ok": 3}], text, "native"))
 
     def test_lean_checks_run_a_spawning_entry_under_many_schedules(self):
-        gen = ("\ndef dispatch : Tgt → Zig.ConcM Tgt Unit\n"
+        gen = (f"\n{MEM0}\ndef dispatch : Tgt → Zig.ConcM Tgt Unit\n"
                "def entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do")
         text = zig_gen.lean_checks(gen, "Fuzzc1", [{"ok": 1}] * 8)
         self.assertIn("(Fuzzc1.entry {} 1#32 2#32)", text)
         self.assertIn("Fuzzc1.dispatch", text)
         self.assertIn(f"List.range {zig_gen.MODEL_SCHEDULES}", text)
-        single = zig_gen.lean_checks("def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do", "Fuzzc1",
-                                     [{"ok": 1}] * 8)
+        single = zig_gen.lean_checks(f"{MEM0}\ndef entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do",
+                                     "Fuzzc1", [{"ok": 1}] * 8)
         self.assertIn("(fun t => nomatch t)", single)
         self.assertNotIn("HasEnv", text + single)
-        legacy = zig_gen.lean_checks("\ndef dispatch [Zig.Os.HasEnv] : Tgt → Zig.ConcM Tgt Unit\ndef entry [Zig.Os.HasEnv] "
+        legacy = zig_gen.lean_checks(f"\n{MEM0}\ndef dispatch [Zig.Os.HasEnv] : Tgt → Zig.ConcM Tgt Unit\ndef entry [Zig.Os.HasEnv] "
                                      "(p0 : BitVec 32) (p1 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do", "Fuzzc1", [{"ok": 1}] * 8)
         self.assertIn("instance : Zig.Os.HasEnv", legacy)
         self.assertIn("Fuzzc1.dispatch", legacy)
         # A program whose block is never reached spawns nothing and keeps the `std.Io` parameter.
-        unreached = zig_gen.lean_checks("def entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.MemM (BitVec 32) := do",
+        unreached = zig_gen.lean_checks(f"{MEM0}\ndef entry (p0 : Zig.Io) (p1 : BitVec 32) (p2 : BitVec 32) : Zig.MemM (BitVec 32) := do",
                                         "Fuzzc1", [{"ok": 1}] * 8)
         self.assertIn("((Fuzzc1.entry {} 1#32 2#32).run' (Fuzzc1.mem0 .fresh))", unreached)
 
@@ -1127,7 +1132,7 @@ class ZigGenerator(unittest.TestCase):
         # `.unspecified` stands in only for an input that made a NaN; natively a panic's check must be the same one.
         self.assertEqual(len(zig_gen.verify(expected, lean.replace("ok 5", "fail Zig.Error.unspecified"), "lean")), 1)
         self.assertEqual(len(zig_gen.verify(expected, native.replace("shiftRhsTooBig", "shlOverflow"), "native")), 1)
-        text = zig_gen.lean_checks("def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do",
+        text = zig_gen.lean_checks(f"{MEM0}\ndef entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do",
                                    "Fuzze1", expected)
         self.assertIn('#eval IO.println s!"FUZZ 3 {outcome ((Fuzze1.entry 305419896#32 2863311530#32).run\' '
                       '(Fuzze1.mem0 .fresh))}"', text)
@@ -1444,14 +1449,24 @@ class ZigGenerator(unittest.TestCase):
 
     def test_lean_checks_follow_the_translated_signature(self):
         pure = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.Result (BitVec 32) := do"
-        memory = "def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do"
+        memory = f"{MEM0}\ndef entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do"
         expected = [1, 2, 3, 4]
         text = zig_gen.lean_checks(pure, "Fuzzs1", expected)
         self.assertIn("#guard successful (Fuzzs1.entry 0#32 0#32) == some 1#32", text)
         text = zig_gen.lean_checks(memory, "Fuzzs1", expected)
         self.assertIn(".run' (Fuzzs1.mem0 .fresh)", text)
-        with self.assertRaises(ValueError):
-            zig_gen.lean_checks("def other", "Fuzzs1", expected)
+        for bad in ("def other", memory.replace(MEM0, "")):
+            with self.assertRaises(ValueError):
+                zig_gen.lean_checks(bad, "Fuzzs1", expected)
+
+    def test_lean_checks_pass_the_arbitrary_words(self):
+        """A program that reads the oracle (a heap program, through `@returnAddress`) has them in `mem0`."""
+        entry = "\ndef entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.{} (BitVec 32) := do"
+        for monad, before in (("MemM", ".run' "), ("ConcM Tgt", " o m ")):
+            for mem0, start in ((MEM0, "Fuzzw1.mem0 .fresh"),
+                                (MEM0_WORDS, f"Fuzzw1.mem0 .fresh {start_memory.WORDS}")):
+                text = zig_gen.lean_checks(mem0 + entry.format(monad), "Fuzzw1", [{"ok": 1}] * 8)
+                self.assertIn(f"{before}({start})", text)
 
 
 def _subexpressions(node):

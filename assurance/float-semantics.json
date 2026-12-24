@@ -2650,6 +2650,22 @@
       ],
       "correspondence": "model"
     },
+    "Proofs.Floatops.Ops::Floatops.softF80Chk_bind": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos"
+      ],
+      "correspondence": "model"
+    },
+    "Proofs.Floatops.Ops::Floatops.softF80Chk_bind_pure": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos"
+      ],
+      "correspondence": "model"
+    },
     "Proofs.Floatops.Ops::Floatops.softF80Chk_ceilRtLegacy": {
       "semantics": "compiler-rt",
       "zig_versions": [
@@ -7668,6 +7684,42 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Libm::Zig.LibmImpl.pick_one": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.Libm::Zig.LibmImpl.pick_zero": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.Libm::Zig.LibmImpl.uses_pick": {
+      "semantics": "abstract-spec",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.LibmCall::Zig.Float.libmCall_run": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.Float.LibmContract::Zig.Float.exists_between": {
       "semantics": "libm-contract",
       "implementation": "open",
@@ -7837,9 +7889,47 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.LibmContract::Zig.LibmMeets.of": {
+      "semantics": "libm-contract",
+      "implementation": "open",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.LibmContract::Zig.LibmMeets.of_linked": {
+      "semantics": "libm-contract",
+      "implementation": "open",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
     "ZigLean.Float.LibmContract::Zig.exists_greatest": {
       "semantics": "libm-contract",
       "implementation": "open",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Alloc.Wrappers::Zig.FTotalTriple.libmCall": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Sep.Fsym.AutoThread::Zig.ThreadLocal.libmCall": {
+      "semantics": "ieee",
       "targets": [
         "aarch64-linux",
         "aarch64-macos",

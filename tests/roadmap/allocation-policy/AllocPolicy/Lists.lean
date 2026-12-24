@@ -40,7 +40,7 @@ def Case.call (c : Case) : Zig.ConcM Tgt (BitVec 64) :=
 /-- The case's line: the function's result (`maxInt(u64)` for `OutOfMemory`), the allocation
 attempts (`Mem.allocs`) and the live mapped bytes at the end (`Mem.liveAllocBytes`). -/
 def line (c : Case) : String :=
-  let m0 := { (mem0 .fresh) with failAt := c.failAt, allocPolicy := c.policy }
+  let m0 := { (mem0 .fresh #[]) with failAt := c.failAt, allocPolicy := c.policy }
   match (Zig.Sched.run ⟨.any, .available⟩ dispatch 10000 (fun _ => 0) c.call m0).run with
   | some (.ok (v, m)) => s!"lists {c.name} {v.toNat} attempts {m.allocs} live {m.liveAllocBytes}"
   | some (.error e) => s!"lists {c.name} fail {repr e}"

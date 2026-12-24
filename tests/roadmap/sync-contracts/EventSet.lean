@@ -196,18 +196,22 @@ theorem next_isSet (h : E.Next t g p m m') (hsz : (E.W.hist m').size = (E.W.hist
       (E.W.hist m')[(E.W.hist m).size]! = Word.rmwEnt m' t ord (E.newest m) (2 : BitVec 32) ∧
       VClock.le (E.W.hist m')[(E.W.hist m).size]!.clock
         (E.W.hist m')[(E.W.hist m).size]!.relClock = true := by
-  rcases h with ⟨hh, -⟩ | ⟨ord, v, hh, ⟨rfl, -⟩ | ⟨rfl, hsx, hrel, hph, -⟩⟩
+  rcases h with ⟨hh, -⟩ | ⟨ord, v, hh, ⟨rfl, -⟩ | ⟨rfl, hsx, hrel, hph, -⟩⟩ |
+    ⟨-, -, -, -, _, hh⟩
   · rw [hh] at hsz; omega
   · rw [hh, Word.get_push_eq] at hv
     exact absurd (FEvent.val_eq FEvent.rmwEnt_val hv) (by decide)
   · rw [hh, Word.get_push_eq]; exact ⟨hsx, hph, ord, hrel, rfl, Word.rmwEnt_rel hrel⟩
+  · rw [hh, Word.get_push_eq] at hv
+    exact absurd (FEvent.val_eq (Word.storeEnt_val E.W) hv) (by decide)
 
 /-- **The contract excludes the double set**: a setter at `sd`, where `EventImpl.set_wp`
 returns it, writes nothing and stays at `sd`. -/
 theorem next_sd (hg : E.ph g = .sd) (h : E.Next t g p m m') :
     E.W.hist m' = E.W.hist m ∧ p = .sd := by
-  rcases h with ⟨hh, hn⟩ | ⟨_, _, _, ⟨-, -, hph, -⟩ | ⟨-, -, -, hph, -⟩⟩
+  rcases h with ⟨hh, hn⟩ | ⟨_, _, _, ⟨-, -, hph, -⟩ | ⟨-, -, -, hph, -⟩⟩ | ⟨-, hph, -⟩
   · rw [hg] at hn; exact ⟨hh, hn⟩
+  · rw [hg] at hph; cases hph
   · rw [hg] at hph; cases hph
   · rw [hg] at hph; cases hph
 

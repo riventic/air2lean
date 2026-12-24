@@ -17,7 +17,7 @@ and each word of 32 or 64 bits.
   ghost value is `(r, x)`: its part `r` and its state `x`.
 - `ScWords.Inv`: the parts are owned (`FOwned`), the words' cells are in the protocol's rest beside
   `Y`, every access to a part's byte happened before a holder (`Mem.Held`: a join gathers read
-  shares), each word has only `seq_cst` writes (`Word.Ok` with `ALoc.AllSc`), **every thread is on the
+  shares), each word has only `seq_cst` writes (`Word.Ok` with `ALoc.ScOnly`), **every thread is on the
   SC order** (`Mem.AllOnSc`; without a word, `ForkJoin`, nothing is asked), and `R` holds of the
   current values. `Of P`: the protocol `P` has it.
 - **The ops** (`Of.load_wp`, `Of.store_wp`, `Of.rmw_wp`, `Of.cas_wp`, `Of.weakCas_wp`, and
@@ -52,14 +52,14 @@ structure ScAt (W : Word n nb) (m : Mem) (t : ThreadId) : Prop where
   cur : m.current = t
   lt : t < m.threads.size
   csize : m.clocks.size = m.threads.size
-  ok : W.Ok m (fun _ => True) ALoc.AllSc
+  ok : W.Ok m (fun _ => True) ALoc.ScOnly
   on : m.AllOnSc
 
 /-- **What a `seq_cst` op did**: the word holds `new`; the op is a step at the word's bytes, which every
 other resource survives; every thread is still on the SC order. -/
 structure ScStep (W : Word n nb) (m m' : Mem) (new : BitVec n) : Prop where
   new : W.Holds m' new
-  ok : W.Ok m' (fun _ => True) ALoc.AllSc
+  ok : W.Ok m' (fun _ => True) ALoc.ScOnly
   rest : RestStep W.In m m'
   frame : ∀ hF, (∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none) → FStepIn hF m m'
   on : m'.AllOnSc
@@ -69,8 +69,8 @@ theorem Holds.inj {m : Mem} {v v' : BitVec n} (h : W.Holds m v) (h' : W.Holds m 
   unfold Holds at h h'; rw [h] at h'; cases h'; rfl
 
 /-- The word's value stays when its writes do. -/
-theorem Ok.holds_hist {A : ThreadId → Prop} {D : ALoc → Prop} {m m' : Mem} {v : BitVec n}
-    (hw : W.Ok m A D) (hw' : W.Ok m' A D) (hh : W.hist m' = W.hist m) (hv : W.Holds m v) :
+theorem Ok.holds_hist {A : ThreadId → Prop} {D : (VClock → Prop) → ALoc → Prop} {m m' : Mem}
+    {v : BitVec n} (hw : W.Ok m A D) (hw' : W.Ok m' A D) (hh : W.hist m' = W.hist m) (hv : W.Holds m v) :
     W.Holds m' v := by
   rw [hw'.holds_last, hh]; exact hw.holds_last.mp hv
 
@@ -125,7 +125,7 @@ def CasDid (exp new : BitVec n) (strong : Prop) (r : Option (BitVec n)) (old new
 
 private theorem casDid {succ : AtomicOrder} {exp new : BitVec n} {strong : Prop}
     {r : Option (BitVec n)} (h : ScAt W m t) (hd : W.ScCas m m' t succ exp new strong r)
-    (hw : W.Ok m' (fun _ => True) ALoc.AllSc) (hrest : RestStep W.In m m')
+    (hw : W.Ok m' (fun _ => True) ALoc.ScOnly) (hrest : RestStep W.In m m')
     (hf : ∀ hF, (∀ x, W.o ≤ x → x < W.o + nb → hF (W.b, x) = none) → FStepIn hF m m')
     (hon : m'.AllOnSc) :
     ∃ old new', W.Holds m old ∧ ScStep W m m' new' ∧ CasDid exp new strong r old new' := by
@@ -365,7 +365,7 @@ structure Inv (G : ThreadId → Res × X) (m : Mem) : Prop where
   parts : ∃ rY, S.Y rY ∧ (∀ l, S.In l → rY.heap l = none) ∧
     FOwned (own G m) (rsum (cellsAt S.In m) rY) m ∧
     m.Held (own G m) (rsum (cellsAt S.In m) rY)
-  ok : ∀ i, (S.W i).Ok m (fun _ => True) ALoc.AllSc
+  ok : ∀ i, (S.W i).Ok m (fun _ => True) ALoc.ScOnly
   on : ι → m.AllOnSc
   joined : m.JoinedLe
   rel : ∃ V, (∀ i, (S.W i).Holds m (V i)) ∧ S.R (fun u => (G u).2) V m.threads
@@ -445,7 +445,7 @@ theorem Inv.wordStep [DecidableEq ι] {x' : X} {i : ι} {v new : BitVec (S.bits 
   obtain ⟨V, hV, hRV⟩ := hi.rel
   rw [upd_snd] at hRV
   -- another word is in the frame of the op
-  have hoth : ∀ j, j ≠ i → (S.W j).Ok m' (fun _ => True) ALoc.AllSc ∧
+  have hoth : ∀ j, j ≠ i → (S.W j).Ok m' (fun _ => True) ALoc.ScOnly ∧
       (S.W j).hist m' = (S.W j).hist m := fun j hj => by
     have hf := hs.frame (fun l => if (S.W j).In l then m.heap l else none) fun y h1 h2 =>
       if_neg (notIn hj ⟨rfl, h1, h2⟩)
@@ -791,7 +791,7 @@ theorem Inv.partStep {r' rR rY : Res} {hO : Heap} (hi : S.Inv (upd G t (r, x)) m
   have hc : ∀ l, S.In l → (m'.heap l).map Cell.norm = (m.heap l).map Cell.norm := fun l hl => by
     obtain ⟨c, hc, hr⟩ := hcell l hl
     rw [ho'.rest_cell hr, hc]; rfl
-  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.AllSc ∧ (S.W i).hist m' = (S.W i).hist m :=
+  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.ScOnly ∧ (S.W i).hist m' = (S.W i).hist m :=
     fun i => ⟨(hi.ok i).fstep hf.unread (fun l hl => hwF l ⟨i, hl⟩) fun l hl => hc l ⟨i, hl⟩,
       Conc.Word.hist_fstep (hi.ok i) hf.unread (fun l hl => hwF l ⟨i, hl⟩)
         fun l hl => hc l ⟨i, hl⟩⟩
@@ -892,7 +892,7 @@ theorem Of.spawn (hP : S.Of P) {c : ThreadId} {Pa A B : FAssn} (x₀ x₁ : X) (
   have hth : m'.threads = m.threads.push { spawner := t, joined := false } := by rw [hm]
   have hbl : m'.heap = m.heap := by rw [hm]; rfl
   have hct : t ≠ c := by rw [hc]; exact Nat.ne_of_lt ht.1
-  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.AllSc ∧ (S.W i).hist m' = (S.W i).hist m :=
+  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.ScOnly ∧ (S.W i).hist m' = (S.W i).hist m :=
     fun i => (hi.ok i).fork_native ht.1 hi.csize hf
   have hce : cellsAt S.In m' = cellsAt S.In m := by simp only [cellsAt, hbl]
   refine ⟨hc, by rw [hm], r₁, r₂, h1, h2, (hP.inv _ _).mpr ⟨⟨rY, hY, hoff, ?_⟩,
@@ -963,7 +963,7 @@ theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
   obtain ⟨hcur, hth⟩ := join_threads (m := { m₁ with current := t }) hr hjn
   rw [← Array.set!_eq_setIfInBounds] at hth
   have hbl : m'.heap = ({ m₁ with current := t } : Mem).heap := by rw [hm]; rfl
-  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.AllSc ∧
+  have hw : ∀ i, (S.W i).Ok m' (fun _ => True) ALoc.ScOnly ∧
       (S.W i).hist m' = (S.W i).hist { m₁ with current := t } := fun i =>
     (hi.ok i).fields_size (by rw [hm]) (by rw [hm]) (by rw [hm]) (by rw [hm]; exact hsz)
       fun v => by rw [hm]; exact hcl v
@@ -1072,7 +1072,7 @@ theorem start {Q : FAssn} {xn : X} {A Sz : ι → Nat} {K : ι → BlockKind}
   have hoff : ∀ l, S.In l → rY.heap l = none := fun l hl =>
     (hdW l).resolve_left ((hWI l).mpr hl)
   -- the words hold their values in live blocks, and every access to them was thread `0`'s
-  have hw : ∀ i, (S.W i).Ok m (fun _ => True) ALoc.AllSc ∧ (S.W i).Holds m (V i) := fun i => by
+  have hw : ∀ i, (S.W i).Ok m (fun _ => True) ALoc.ScOnly ∧ (S.W i).Holds m (V i) := fun i => by
     obtain ⟨rR, -, -, hh⟩ := ho.part ht
     rw [upd_self] at hh
     have hh' : Holds m (rsum (rsum rW rY) rM) (rsum rR rnil) := by rw [rsum_comm hd.symm]; exact hh

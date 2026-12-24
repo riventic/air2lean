@@ -289,6 +289,13 @@ three futex slots meet the contract, `futexWait` with `CancelWord`
 contract. The client is `handoff` of `tests/roadmap/cond-cancel`: the value is 7 and no schedule
 gives an error, whether or not the receiver's wait is canceled.
 
+**A second use of an event or a wait group.** `EventImpl` has `reset` and `isSet`, and
+`WaitGroupImpl` has `reset` and `isDone`. A reset starts a new round of the event
+(`ZigLean/Sep/Sync/Event.lean`, **Rounds**). Its caller shows that no other thread may still access
+the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
+may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
+client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+
 A client gives the environment from its start memory: its protocol keeps the program's globals in
 its rest and knows the environment there. The library has the pieces
 (`ZigLean/Sep/Sync/StructRest.lean`):

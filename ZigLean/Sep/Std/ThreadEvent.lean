@@ -15,7 +15,8 @@ continuations of which the proof uses only their values at the exits it takes (s
 delta is in a continuation, `wait_eq`'s `kok`, and needs no field), the state's fields (`state`,
 `futex_deadline`) as getters and setters, and the program's futex code (`ThreadFutexCode`,
 `ZigLean/Sep/Std/ThreadFutex.lean`, which the structure extends: `Thread.Futex.wake`,
-`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`).
+`debug.assert`, and `Thread.Futex.Deadline`'s `init` and `wait`). `reset` and `ResetEvent.isSet` are
+the normal form itself in a program that never calls them.
 
 The fields are programs and equations between programs only; the event contract (`EventImpl`) is
 proved once over them (`ThreadEventCode.impl`, `Proofs/Threadsync/EventCode.lean`), and each
@@ -146,6 +147,25 @@ def waitOf [Inhabited σ] (fwait : Ptr → Option (BitVec 64) → ConcM Tgt (Exc
       if isNonErr r = true then kok r else kerr r) : CM Tgt σ E) default
   fin e
 
+/-- `FutexImpl.reset` in normal form: a relaxed store of `unset` (0) in the inlined atomic's block
+(its exit `mid`), then the generated match on that exit (`k`). -/
+def fresetOf [Inhabited σ] (mid : E) (k : E → CM Tgt σ E) (fin : E → ConcM Tgt Unit) (p : Ptr) :
+    ConcM Tgt Unit := do
+  let e ← StateT.run' ((do
+      let y ← (do
+        let _ ← atomicStoreC AtomicOrder.relaxed 4 p (0 : BitVec 32)
+        pure mid : CM Tgt σ E)
+      k y) : CM Tgt σ E) default
+  fin e
+
+/-- `ResetEvent.isSet` in normal form: the call of `FutexImpl.isSet`. -/
+def peekOf [Inhabited σ] (isSet : Ptr → ConcM Tgt Bool) (ret : Bool → E)
+    (fin : E → ConcM Tgt Bool) (p : Ptr) : ConcM Tgt Bool := do
+  let e ← StateT.run' ((do
+      let b ← callC (isSet p)
+      pure (ret b)) : CM Tgt σ E) default
+  fin e
+
 end ThreadEventCode
 
 /-- `Thread.ResetEvent`'s (`FutexImpl`) code in a program's generated code (module doc). -/
@@ -217,6 +237,23 @@ structure ThreadEventCode (Tgt : Type) extends ThreadFutexCode Tgt where
   wait_eq : ∃ (kok kerr : Except ErrName Unit → CM Tgt σw Ew) (fin : Ew → ConcM Tgt Unit),
     (∀ p, wait p = ThreadEventCode.waitOf fwait kok kerr fin p) ∧
       kok (.ok ()) = pure wret ∧ fin wret = pure ()
+  /-- `FutexImpl.reset`, `ResetEvent.reset` (the call of it) and `ResetEvent.isSet`. A program that
+  never calls one has none in its generated code: its instance takes the normal form (the
+  default). -/
+  freset : Ptr → ConcM Tgt Unit := ThreadEventCode.fresetOf (σ := Unit) () pure pure
+  freset_eq : ∃ (σ E : Type) (_ : Inhabited σ) (mid r : E) (k : E → CM Tgt σ E)
+      (fin : E → ConcM Tgt Unit),
+    (∀ p, freset p = ThreadEventCode.fresetOf mid k fin p) ∧ k mid = pure r ∧
+      fin r = pure () := by
+    exact ⟨Unit, Unit, inferInstance, (), (), pure, pure, fun _ => rfl, rfl, rfl⟩
+  FR : UnitFrame Tgt := { σ := Unit, E := Unit, ret := (), fin := pure }
+  reset : Ptr → ConcM Tgt Unit := ThreadMutexCode.wrapOf (σ := FR.σ) freset FR.ret FR.fin
+  reset_eq : ∀ p, reset p = ThreadMutexCode.wrapOf (σ := FR.σ) freset FR.ret FR.fin p := by
+    exact fun _ => rfl
+  peek : Ptr → ConcM Tgt Bool := ThreadEventCode.peekOf (σ := Unit) isSet id pure
+  peek_eq : ∃ (σ E : Type) (_ : Inhabited σ) (r : Bool → E) (fin : E → ConcM Tgt Bool),
+    (∀ p, peek p = ThreadEventCode.peekOf (σ := σ) isSet r fin p) ∧ ∀ b, fin (r b) = pure b := by
+    exact ⟨Unit, Bool, inferInstance, id, pure, fun _ => rfl, fun _ => rfl⟩
 
 namespace ThreadEventCode
 
@@ -274,7 +311,7 @@ theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : T
     {G : ThreadId → γ} {m : Mem} {k : Nat} (_hc : m.current = t)
     (hi : P.inv (upd G t (E.set g .sw)) m) :
     P.WP t (K.wake E.W.ptr (4294967295 : BitVec 32)) (fun _ G' m' d' => d' < k ∧
-      m'.current = t ∧ E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
+      m'.current = t ∧ (E.OneShot → E.IsSet m') ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
   K.wake_wp hcost (by decide) (hE.wordWordAt (hE.wRest rfl) hi) fun v _ =>
     FEvent.wp_osWake hE (fun k hk => by cases hk; exact Os.Linux.wakeLimit_pos v)
       (E.ph_set _ _) (by rw [hE.lph]; exact hgo) hi fun k₃ hk₃ r G₃ m₃ hc₃ hr => by
@@ -320,10 +357,10 @@ theorem swWake_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : T
     {G : ThreadId → γ} {m : Mem} {k : Nat} (hc : m.current = t)
     (hi : P.inv (upd G t (E.set g .sw)) m) :
     P.WP t (K.wake E.W.ptr (4294967295 : BitVec 32)) (fun _ G' m' d' => d' < k ∧
-      m'.current = t ∧ E.IsSet m' ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
+      m'.current = t ∧ (E.OneShot → E.IsSet m') ∧ P.inv (upd G' t (E.set g .sd)) m') G m k :=
   K.wake_wp hcost (by decide)
     (I := fun G m => m.current = t ∧ P.inv (upd G t (E.set g .sw)) m)
-    (D := fun G m => m.current = t ∧ E.IsSet m ∧ P.inv (upd G t (E.set g .sd)) m)
+    (D := fun G m => m.current = t ∧ (E.OneShot → E.IsSet m) ∧ P.inv (upd G t (E.set g .sd)) m)
     (fun _ _ hI => hE.wordWordAt (hE.wRest rfl) hI.2)
     (fun hI hq => tickSw hE hgo hu hjoin hI.1 hI.2 fun m' hc' hi' => hq m' ⟨hc', hi'⟩)
     (fun hI hq => FLock.wp_pick hE hI.2

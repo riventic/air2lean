@@ -191,8 +191,18 @@ def main : IO Unit := do
   -- A rejection row qualifies no version; it is rejected in every version.
   require (!qualifies "Io.futexWaitTimeout" .v0_17_1 && (rejectedThreadFn? "Io.futexWaitTimeout").isSome)
     "a rejection holds in every version"
-  -- C07 detach is audited for 0.16.0 only; the C08 future API for 0.16.0 and 0.17.1.
-  require (!qualifies "Thread.detach" .v0_17_1) "Thread.detach: not qualified for 0.17.1"
+  -- C07 detach is reviewed for every version; on 0.14.1 and 0.15.2 only for the targets where std
+  -- uses pthreads (no libc fact: not covered). The other rows cover every target.
+  for v in ZigVersion.all do
+    require (qualifies "Thread.detach" v) s!"Thread.detach: reviewed for {v}"
+    for (os, libc) in #[("macos", some true), ("macos", none), ("linux", some true),
+        ("linux", some false), ("linux", none), ("", none), ("wasi", some true)] do
+      let pthreads := os == "macos" || (os, libc) == ("linux", some true)
+      for m in stdModels do
+        require ((m.targetGap? { version := v, os, linkLibc := libc }).isSome ==
+            (m.symbol == "Thread.detach" && (v == .v0_14_1 || v == .v0_15_2) && !pthreads))
+          s!"{m.symbol}: {v} coverage of target '{os}', link_libc {libc}"
+  -- The C08 future API: 0.16.0 and 0.17.1.
   for symbol in #["Io.async", "Io.Future.await", "Io.Future.cancel", "Io.checkCancel"] do
     require (qualifies symbol .v0_17_1 && !qualifies symbol .v0_15_2) s!"{symbol}: 0.16.0 and 0.17.1"
   expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Mutex.DarwinImpl.lock")])
@@ -200,7 +210,7 @@ def main : IO Unit := do
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.realloc__anon_1")])
     "mem.Allocator.realloc qualified Zig 0.16.0"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Thread.detach")])
-    "Thread.detach qualified Zig 0.16.0"
+    "'Thread.detach' is not qualified for this target with Zig 0.15.2"
   expectError (checkProgram #[caller f "client" "Thread.detach"]) "has an incompatible Thread/void signature"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Io.Future(u8).await")])
     "Io.Future.await qualified Zig 0.16.0, 0.17.1"

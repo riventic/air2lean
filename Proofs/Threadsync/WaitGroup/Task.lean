@@ -103,9 +103,9 @@ theorem U_congr {G G' : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m)
     fun u v h1 h2 => ?_, fun e he hb hk hl ho => ?_, fun h => ?_, hu.q⟩
   · unfold WLive at h ⊢; rw [← (hX u).fd]; exact h
   · change (G' u).2.ph.fd = false ∨ ((G' u).2.wk = true ∨ ((G' u).2.sx = true ∧
-      (G' u).2.ph = .st)) ∧ ¬ (G' u).2.e.Setting at h
+      (G' u).2.ph = .st) ∨ False) ∧ ¬ (G' u).2.e.Setting at h
     change (G u).2.ph.fd = false ∨ ((G u).2.wk = true ∨ ((G u).2.sx = true ∧
-      (G u).2.ph = .st)) ∧ ¬ (G u).2.e.Setting
+      (G u).2.ph = .st) ∨ False) ∧ ¬ (G u).2.e.Setting
     rw [(hX u).fd, (hX u).wk, (hX u).sx, (hX u).st, (hX u).e] at h; exact h
   · show (newest WG m).Val _
     have : wgv (G' 0).2 (G' 1).2 (G' 2).2 = wgv (G 0).2 (G 1).2 (G 2).2 := by
@@ -562,9 +562,9 @@ theorem U_end {G₀ G₁ : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} 
   · by_cases e : u = t
     · subst e; exfalso
       change (G₁ u).2.ph.fd = false ∨ ((G₁ u).2.wk = true ∨ ((G₁ u).2.sx = true ∧
-        (G₁ u).2.ph = .st)) ∧ ¬ (G₁ u).2.e.Setting at h
+        (G₁ u).2.ph = .st) ∨ False) ∧ ¬ (G₁ u).2.e.Setting at h
       rw [hfin] at h
-      rcases h with h | ⟨h | ⟨-, h⟩, -⟩
+      rcases h with h | ⟨h | ⟨-, h⟩ | ⟨⟨⟩⟩, -⟩
       · exact absurd h (by decide)
       · rw [hwk] at h; exact ht0 (hu.wk0 _ h).1
       · cases h

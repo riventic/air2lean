@@ -1386,8 +1386,8 @@ function's dialect: its Zig version and target (`Dialect.floatRules`, `Dialect.f
 `--float-semantics` (`Dialect.floatSemantics`): at the default `ieee` (the semantics that proofs
 assume) the IEEE operations, at `compiler-rt` the compiler_rt routines of the reference target
 where they differ (`floatRt`, the emitter's `FCtx.rtSuffix`). The transcendental functions
-(`libm`) stay stuck: the model's `Zig.Float.libm` is opaque (premise MTH-02,
-`docs/air-semantics.md` §Floats). -/
+(`libm`) stay stuck: the emitted `Zig.Float.libmCall` picks an opaque function by a word of the
+oracle (premise MTH-02, `docs/air-semantics.md` §Floats). -/
 
 /-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`; the emitter's `FCtx.rtSuffix`). -/
 def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt
@@ -3644,7 +3644,7 @@ def outside? : Op → Option String
   | .divFloat .. | .sqrt .. | .mulAdd .. | .floatConv .. | .floatFromInt .. | .intFromFloat ..
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
-    some "float transcendental functions: `Zig.Float.libm` is opaque, premise MTH-02 (stage 5)"
+    some "float transcendental functions: `Zig.Float.libmCall` picks an opaque function, premise MTH-02 (stage 5)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
   | .vectorStoreElem .. =>

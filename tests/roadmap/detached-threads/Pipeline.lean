@@ -3,9 +3,10 @@ import Air2Lean.Check
 import Air2Lean.Emit
 open Lean Air2Lean
 
-/-! C07: synthetic AIR for `Thread.detach` recognition (an E04 table row, Zig 0.16.0 only). A
-function that detaches a `Thread` handle is admitted and emitted as `Zig.detachC`; a call of
-another version or with an incompatible signature is rejected with its reason. The first
+/-! C07: synthetic AIR for `Thread.detach` recognition (an E04 table row). A function that
+detaches a `Thread` handle is admitted and emitted as `Zig.detachC`; a call on 0.15.2 or 0.14.1
+without a target that uses pthreads (these exports name no target), or with an incompatible
+signature, is rejected with its reason. The first
 argument names the file that receives the emitted module (checked with `lake env lean -R`).
 Run with `lake env lean --run tests/roadmap/detached-threads/Pipeline.lean <dir>/Detach.lean`. -/
 private def obj := Json.mkObj
@@ -47,7 +48,8 @@ def main (args : List String) : IO Unit := do
     throw (IO.userError s!"detach was not emitted as the model call:\n{source}")
   unless (source.splitOn "Zig.ConcM").length > 1 do
     throw (IO.userError s!"a detaching function is not a concurrent function:\n{source}")
-  reject (input (version := "0.15.2")) "Thread.detach qualified Zig 0.16.0"
+  for version in ["0.15.2", "0.14.1"] do
+    reject (input (version := version)) s!"'Thread.detach' is not qualified for this target with Zig {version}"
   reject (input (twoArgs := true)) "argument count (2, expected 1)"
   -- `Io.futexWaitTimeout` stays an explicit rejection.
   reject (input (callee := "Io.futexWaitTimeout")) "outside the subset"
