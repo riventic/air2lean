@@ -1,12 +1,13 @@
 {
   "backend": "llvm",
-  "cases": 86410,
+  "cases": 88862,
   "counts": {
-    "error_return_match": 1002,
+    "error_return_match": 1003,
     "illegal_exclusion": 794,
+    "mismatch": 155,
     "ub_excluded": 4922,
     "unspecified_exclusion": 1669,
-    "value_match": 78023
+    "value_match": 80319
   },
   "emulated": false,
   "examples": {
@@ -14,16 +15,16 @@
     "basic": 2400,
     "errors": 900,
     "floatconv": 3000,
-    "floatops": 39625,
+    "floatops": 39631,
     "floats": 2100,
     "iogroup": 40,
-    "layout": 12241,
-    "lists": 1704,
+    "layout": 14641,
+    "lists": 1710,
     "options": 900,
     "pointers": 3300,
     "recursion": 1200,
     "slices": 6003,
-    "sync": 100,
+    "sync": 140,
     "threads": 1220,
     "variants": 2577,
     "vectors": 9000
@@ -436,6 +437,14 @@
   "flags": "-OReleaseFast -mcpu=baseline -fllvm",
   "float_mode_optimized_sources": [],
   "host": "Linux-aarch64",
+  "mismatches": [
+    {
+      "cases": 155,
+      "example": "layout",
+      "function": "setNum",
+      "inputs_sha256": "041c0bafbd8bcdf7900f7e15ca62966b84c5d09741ff7a575efa43f51f55bd8f"
+    }
+  ],
   "mode": "ReleaseFast",
   "pin_violations": 0,
   "schema": "air2lean-build-mode-run/1",
@@ -443,9 +452,18 @@
     "asm": "host_excluded",
     "threadsync": "version_excluded"
   },
-  "sources_sha256": "4daed57a6886a073551ba5e637b5890e094e314153c0ba4720848b808847f79c",
+  "sources_sha256": "36a029ef22bcb6ca361c569007af0ef03ffcc4cab11211421f7b79218bf0920f",
   "stock_zig_sha256": "6e2989a7efbd4e81acbacb6c6378e34340d8e88bb023b10c4a941021be55cdcb",
   "target": "aarch64-linux",
-  "triage": [],
+  "triage": [
+    {
+      "cases": 155,
+      "classification": "BM-1",
+      "example": "layout",
+      "function": "setNum",
+      "note": "Zig 0.16.0. The bare union Num has a hidden safety tag at offset 4 in ReleaseSafe, and the model stores it there (bit 0 defined: 0 for int, 1 for small). Without runtime safety Num is 4 bytes and byte 4 keeps its input value. The 155 cases are the inputs whose byte 4 has the other bit 0; the other 145 inputs already hold the tag bit. These are legal executions, so the no-illegal-behaviour transfer is false for this function (docs/architecture-audit/2026-11-25-build-modes-0171.md, BM-1, counterexample 3).",
+      "reproducer": "tests/roadmap/build-modes/reproducers/bare-union-safety-tag.zig"
+    }
+  ],
   "zig_version": "0.16.0"
 }

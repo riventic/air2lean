@@ -50,7 +50,7 @@ damaged AIR that has them is rejected too (`Checker.lean`, `negatives.py`).
 | an item access, `@memset`, `@memcpy` with it as destination or source | `item access through pointer type …, which has no items` |
 | an `extern var` of an opaque type (Zig compiles it) | `` `extern` global …: its type can hold a function pointer, a union or an unresolved type `` |
 | `@ptrFromInt` to an opaque pointer (Zig compiles it) | `recovering a symbolic error pointer from an integer value needs unsupported storage provenance`, as for `*anyopaque` |
-| a cast between two typed pointees that changes the decoder over error storage (`*anyerror!u32` → `*u32`) | `a pointer cast exposing symbolic error storage …` |
+| a cast between two typed pointees that changes the decoder over error storage (`*anyerror!u32` → `*u32`), in an export without the error numbering | `a pointer cast exposing symbolic error storage …` |
 | a constant opaque pointer to a global whose storage can hold an error value (`const h: *Handle = @ptrCast(&g)` of a `var g: anyerror!u32`), compared with a parameter (`errorEq`) | `an opaque pointer to global … would erase symbolic error storage`, as for `*anyopaque` |
 | the same constant returned (`errorHandle`) or converted to an integer (`errorAddr`) | `an escaping, arithmetic or unresolved pointer alias into an error-bearing global`, as for any pointer into such a global |
 | an entry of kind `opaque` named `anyopaque`, one without `module`, one with a size or with fields | a parse or schema error |

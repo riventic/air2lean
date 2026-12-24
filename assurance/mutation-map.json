@@ -294,6 +294,22 @@
           "anchor": "def test_profile_mode_mismatch"
         },
         {
+          "path": "tests/roadmap/build-modes/test_build_modes.py",
+          "anchor": "def test_run_of_a_changed_translation_needs_its_own"
+        },
+        {
+          "path": "tests/roadmap/build-modes/mode_translations.py",
+          "anchor": "def test_registry_lists_exactly_the_changed_translations"
+        },
+        {
+          "path": "tests/roadmap/profiles/test_golden_pipeline.py",
+          "anchor": "def test_build_mode_of_the_native_code"
+        },
+        {
+          "path": "tests/roadmap/mul-add-lowering/F16Debug.lean",
+          "anchor": "The mutants: on each triple either fixed route"
+        },
+        {
           "path": "tests/roadmap/build-modes/stage2_rules.py",
           "anchor": "def test_rejected_on_stage2_accepted_on_llvm"
         },
@@ -686,7 +702,8 @@
     },
     "L04": {
       "categories": [
-        "layout"
+        "layout",
+        "failure-cleanup"
       ],
       "negative_tests": [
         {
@@ -714,6 +731,21 @@
           "name": "payload-write-into-error-code",
           "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
           "category": "layout"
+        },
+        {
+          "name": "union-code-not-cleared",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "layout"
+        },
+        {
+          "name": "heap-union-cleanup-dropped",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "concurrent-writes-one-union",
+          "path": "tests/roadmap/try-pointers/lifetimes/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -1999,6 +2031,10 @@
         {
           "path": "tests/roadmap/futures/Futures/Proofs.lean",
           "anchor": "theorem leak_illegal"
+        },
+        {
+          "path": "tests/roadmap/futures/EnvRead/FuturesEnv17.lean",
+          "anchor": "### Negative: the task needs the host and the buffer"
         }
       ],
       "mutants": [
@@ -2010,9 +2046,11 @@
         {"name": "cancel-is-await", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "cancel-point-skipped", "path": "tests/roadmap/futures/mutations.py", "category": "other"},
         {"name": "future-storage-leaked", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
-        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"}
+        {"name": "owned-future-double-free", "path": "tests/roadmap/futures/mutations.py", "category": "failure-cleanup"},
+        {"name": "env-task-error-swallowed", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"},
+        {"name": "env-parent-ignores-count", "path": "tests/roadmap/futures/mutations.py", "category": "forwarding"}
       ],
-      "note": "mutations.py mutates the retained translation. The runtime schedules, partial proofs or strict proofs must reject each mutant for its named reason."
+      "note": "mutations.py mutates the retained translations. The runtime schedules, partial proofs, strict proofs or the proofs of the environment client must reject each mutant for its named reason."
     },
     "C09": {
       "categories": [
@@ -2339,6 +2377,14 @@
         {
           "path": "tests/roadmap/io-open/IoOpen/IoPrimRuns.lean",
           "anchor": "theorem no_vtable_illegal"
+        },
+        {
+          "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveNeg.lean",
+          "anchor": "theorem receive_never_canceled"
+        },
+        {
+          "path": "tests/roadmap/cond-cancel/CondCancel/ReceiveRuns.lean",
+          "anchor": "theorem timeout_no_env"
         }
       ],
       "mutants": [
@@ -2474,6 +2520,21 @@
           "name": "io-rwlock-last-reader-no-post",
           "path": "tests/roadmap/io-open/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "deregister-epoch-kept",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "deregister-signals-not-clamped",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "deregister-takes-signal",
+          "path": "tests/roadmap/cond-cancel/mutations.py",
+          "category": "invariant-transfer"
         }
       ]
     },
@@ -5092,6 +5153,7 @@
         {"name": "float-div-as-mul", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-unfused", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-muladd-f16-via-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
+        {"name": "float-muladd-f16-either-as-f32", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "float-neg-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-abs-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "float-sqrt-legacy-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

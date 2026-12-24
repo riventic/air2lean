@@ -1,5 +1,5 @@
 import Proofs.Shared.Handoff.Layout
-import ZigLean.Sep.Sync.Cond
+import ZigLean.Sep.Sync.CondWindow
 import ZigLean.Sep.Sync.Mutex
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Conc.Share
@@ -23,8 +23,9 @@ generated code with the steps here.
   producer's place (`vOf`, `rdyOf`).
 - **The condition** (`C`) and **the event** (`E`): their words are in the protocol's rest (with
   `io` for 0.16.0: read-shared); their invariants (`FCond.Inv`, `FEvent.Inv`) are part of `U`.
-  Only the producer in its `signal` signals (`FCond.sx`); only `main` waits at the event
-  (`FEvent.wx`).
+  Only the producer in its `signal` signals (`FCond.sx`); `main`'s wait may be canceled
+  (`FCond.cx`): it is the only waiter, so it then owes no wake (`FCond.not_leave`). Only `main`
+  waits at the event (`FEvent.wx`).
 - **The rest `U`**: the threads (`Shape`), and what the contracts need: the epoch has its first
   write only until the producer signals (`ep1`) and moves at most once, with no post possible
   after it (`ep2`, `epS`, `incE`: the window `Fits.win`); while `main` is in the condition's
@@ -140,7 +141,7 @@ theorem key_EV (m : Mem) : Lo.WE.key m ≠ Lo.WV.key m := by
     (by show Lo.so + 4 < Lo.vo + 2 ^ 64; omega)
     (by show Lo.vo < Lo.so + 4 + 2 ^ 64; omega) false false
 
-/-- The condition: its place is `X.c`; the producer signals. -/
+/-- The condition: its place is `X.c`; the producer signals; `main`'s wait may be canceled. -/
 def C : FCond Gh where
   S := Lo.WS
   Ep := Lo.WE
@@ -153,6 +154,8 @@ def C : FCond Gh where
   set_self _ := rfl
   sx g := g.2.ph = .sg
   sx_set _ _ := Iff.rfl
+  cx g := g.2.ph = .run
+  cx_set _ _ := Iff.rfl
 
 /-- The event: its place is `X.e`; `main` waits (from its event wait on), the producer sets (from
 its `set` on: the role stays at its end, so its end keeps the event's invariant). -/
@@ -1239,7 +1242,12 @@ theorem fitsC : (C Lo).Fits (L Lo) (proto Lo prodOf) (U Lo) ok where
     intro t G rX m G' rX' m' hs hu
     rcases hs with ⟨W, rY, hW, rfl, rfl, hY, hI,
       ⟨p, q, h, ⟨hn, hq, hs, hEp, hsg, -⟩, -, rfl⟩ | ⟨r, -, hi, -, hs, hcW, -, -, hL, rfl⟩⟩
-    · refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
+    · -- only `main` registers, so a canceled wait of `main` owes no wake
+      replace hn := hn.resolve_right fun hl => FCond.not_leave
+        (fun u v hu' hv =>
+          (hu.wait0 (CPh.isReg_waits hu')).trans (hu.wait0 (CPh.isReg_waits hv)).symm)
+        hI hl.2 (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; rfl) hsg
+      refine cstep G rY m m' t p q h W hW hn hq hu hY hs hEp (fun sh c q n h' e1 e2 => ?_) hI
       rw [e1, e2] at hsg
       obtain ⟨-, x, e⟩ := hsg
       rw [e, Array.size_push]

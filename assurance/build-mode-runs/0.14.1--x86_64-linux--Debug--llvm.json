@@ -1,12 +1,12 @@
 {
   "backend": "llvm",
-  "cases": 66529,
+  "cases": 67729,
   "counts": {
     "error_return_match": 446,
     "illegal_exclusion": 428,
     "panic_match": 3007,
     "unspecified_exclusion": 611,
-    "value_match": 62037
+    "value_match": 63237
   },
   "emulated": false,
   "examples": {
@@ -14,7 +14,7 @@
     "errors": 900,
     "floatops": 39631,
     "floats": 2100,
-    "layout": 13441,
+    "layout": 14641,
     "options": 900,
     "pointers": 3300,
     "recursion": 1200,
@@ -111,7 +111,9 @@
   "flags": "-ODebug -mcpu=baseline -fllvm",
   "float_mode_optimized_sources": [],
   "host": "Linux-x86_64",
+  "mismatches": [],
   "mode": "Debug",
+  "own_translations": [],
   "pin_violations": 0,
   "schema": "air2lean-build-mode-run/1",
   "skipped_examples": {
@@ -125,7 +127,7 @@
     "threads": "version_excluded",
     "vectors": "version_excluded"
   },
-  "sources_sha256": "7e5351177b2aaa005816a111c7abcca945f7e1850e8722afaf02acb1eafd709f",
+  "sources_sha256": "83605afea535ef30ef5edb4af312558c59a7c4a1936dfb52c59a7e97496773a2",
   "stock_zig_sha256": "9df4f1d2eaa7c6ee7649d0e13853ad40deed5d94e643e9ff2a2bab52ffd9feee",
   "target": "x86_64-linux",
   "triage": [],

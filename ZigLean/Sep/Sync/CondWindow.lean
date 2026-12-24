@@ -187,6 +187,31 @@ theorem post_facts {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId}
   · unfold Sated at hs; omega
   · unfold Sated; omega
 
+/-- **No wake is owed by the only registered waiter**: a canceled waiter that leaves a signal
+behind (`CPh.Leave`) leaves another waiter with it, so there were two. -/
+theorem not_leave {G G' : ThreadId → γ} {m m' : Mem} {t : ThreadId} {p : CPh}
+    (hone : ∀ u v, (C.ph (G u)).isReg = true → (C.ph (G v)).isReg = true → u = v)
+    (hI' : C.Inv L G' m') (hl : CPh.Leave (C.ph (G t)) p) (hG : ∀ u, u ≠ t → G' u = G u)
+    (hct : C.ph (G' t) = p) (hsg : C.SigStep t (C.ph (G t)) p m m') : False := by
+  obtain ⟨q, sh, hr, rfl⟩ := hl.to_inc
+  obtain ⟨i, jr, sn, e, hr'⟩ := CPh.isReg_eq hr
+  rw [hr'] at hsg
+  obtain ⟨-, x, hx, hpos⟩ := hsg
+  have hsw := hI'.s_le_w
+  rw [lastS_push hx] at hsw
+  obtain ⟨T, -, hw, -⟩ := hI'.cnt
+  rw [lastS_push hx] at hw
+  have h0 : C.nreg G' T = 0 := tsum_eq_zero fun u _ => by
+    have hu : (C.ph (G' u)).isReg = false := by
+      by_cases e : u = t
+      · subst e; rw [hct]; rfl
+      · rw [hG u e]
+        cases h : (C.ph (G u)).isReg
+        · rfl
+        · exact absurd (hone u t h hr) e
+    simp [hu]
+  omega
+
 /-! ## A step of the condition's code -/
 
 /-- `WordHB` over a relabel that keeps every thread's lock place and the memory. -/
@@ -267,6 +292,9 @@ theorem Win1.step {G G' : ThreadId → γ} {rX rX' : Res} {m m' : Mem} {t : Thre
   have hct : C.ph (G' t) = p := by rw [hG', upd_self, hphl, C.ph_set]
   have hcu : ∀ u, u ≠ t → C.ph (G' u) = C.ph (G u) := fun u e => by rw [hG u e]
   have hLt : L.ph (G' t) = q := by rw [hG', upd_self, L.ph_set]
+  -- the only registered waiter leaves no other behind that it could owe a wake
+  replace hn := hn.resolve_right fun hl =>
+    not_leave hw.one hI' hl.2 hG hct hsg
   -- the lock places: only a waiter's changes, between `out` and `away`
   have hheld : ∀ u, (L.ph (G u)).held = true → (L.ph (G' u)).held = true := fun u hu => by
     by_cases e : u = t

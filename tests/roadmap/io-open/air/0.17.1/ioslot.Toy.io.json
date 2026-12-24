@@ -48,7 +48,7 @@
  "src": {
   "file": "ioslot.zig",
   "module": "ioslot",
-  "decl_line": 32
+  "decl_line": 40
  },
  "params": [
   0
@@ -2151,16 +2151,16 @@
    }
   },
   {
-   "name": "Io.noNow",
-   "module": "std",
+   "name": "ioslot.Toy.now",
+   "module": "root",
    "ty": 195,
    "const": true,
    "threadlocal": false,
    "extern": false,
    "init": {
     "ty": 195,
-    "func": "Io.noNow",
-    "module": "std",
+    "func": "ioslot.Toy.now",
+    "module": "root",
     "noreturn": false
    }
   },

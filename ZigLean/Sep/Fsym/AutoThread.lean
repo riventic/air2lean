@@ -137,11 +137,11 @@ theorem allocStack (size align : Nat) : ThreadLocal P (Zig.allocStack size align
   alloc .stack size align
 
 /-- **`free` of a whole block** is local to the thread that owns its bytes and its full extent
-(two parts of `P`, first: they fix the block and the bytes): no access to the block races with
-its end. -/
-theorem free_of {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : BlockId}
-    (hx : Within (up (Zig.bytesAt p A S K bs)) P) (he : Within (bext b S K) P)
-    (hpb : p.block = some b) (hS : bs.size = S) (h0 : p.off = 0) :
+(two parts of `P`, first: they fix the block and the bytes; the bytes' own labels `S`, `K` do not
+matter): no access to the block races with its end. -/
+theorem free_of {p : Ptr} {A S S' : Nat} {K K' : BlockKind} {bs : Array Byte} {b : BlockId}
+    (hx : Within (up (Zig.bytesAt p A S K bs)) P) (he : Within (bext b S' K') P)
+    (hpb : p.block = some b) (hS : bs.size = S') (h0 : p.off = 0) :
     ThreadLocal P (Zig.free p) :=
   free hpb fun m r _ hh hp blk hb x hlt => by
     obtain ⟨R₁, h1⟩ := he r hp
@@ -149,6 +149,13 @@ theorem free_of {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} {b : Blo
     rw [hb] at hb'; cases hb'
     obtain ⟨R₂, h2⟩ := hx r hp
     exact (OwnsAt.bytesAt hpb).sepL r h2 x (by simp [h0]) (by simp [h0]; omega)
+
+/-- `free_of` of a region (`FTotalTriple.free_region`: a typed value's bytes, `pts_region_view`). -/
+theorem free_of_region {p : Ptr} {A S S' a : Nat} {K K' : BlockKind} {bs : Array Byte} {b : BlockId}
+    (hx : Within (up (Zig.regionIn p A S K a bs)) P) (he : Within (bext b S' K') P)
+    (hpb : p.block = some b) (hS : bs.size = S') (h0 : p.off = 0) :
+    ThreadLocal P (Zig.free p) :=
+  free_of (fun r hr => (hx r hr).imp fun _ => sep_mono_left fun _ h => ⟨h.1.2.2, h.2⟩) he hpb hS h0
 
 /-- **`@returnAddress()`** is local: it reads the oracle's words, not the record or a byte. -/
 theorem returnAddress : ThreadLocal P Zig.returnAddress :=
@@ -321,7 +328,8 @@ attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.sto
   ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress
-  ThreadLocal.free_of ThreadLocal.pure ThreadLocal.throw ThreadLocal.liftR ThreadLocal.checkAddr
+  ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw
+  ThreadLocal.liftR ThreadLocal.checkAddr
   ThreadLocal.ptrFromAddr ThreadLocal.optPtrFromAddr OwnsPtr.pts_in OwnsPtr.bytesAt_in
   ThreadLocal.ite OwnsPtr.of_zero ThreadLocal.ptrProject ThreadLocal.exLift ReadsPtr.of_owns
 

@@ -194,6 +194,9 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   and a nonempty writable buffer, the result is the received byte count, with those bytes now
   in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
   once and last. `readClose_exact` states the result and the host through `Host.afterRead`.
+- `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
+  0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
+  ([futures.md](futures.md)).
 - Two `#guard` runs execute the generated `writeAllClose` against a scripted host. In the
   first, five bytes are accepted two at a time. In the second, a `brokenPipe` after the first
   write stops the loop, and the handle is still closed once.

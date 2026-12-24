@@ -1583,6 +1583,16 @@ accepted write reports `0 < n ≤ c` (ENV-01's `writeProgress`). The E03 theorem
 std I/O (`writeAllClose_spec`, `readClose_spec`; `docs/env-boundaries.md`) are total triples
 over these rules.
 
+`ZigLean/Sep/Os/EnvHostThread.lean` makes the same rules available in a thread of a concurrent
+program. `ThreadLocal.env_read`, `env_write` and `env_close` are `@[fsym_provider]` lemmas: a request
+is local to the thread that holds `hostOwn H` and the request's buffer, so `fsym` applies the
+sequential rules through `ofSeq`. `External.claim` (EXT-04, the access that a concurrent program
+records before a registry model runs) has a rule for a thread that owns the whole block, for every
+footprint parameter and not only for the host models. `FOwned.start0_env` starts `main` with an
+environment fragment, `FOwned.env` reads the component from a thread's part at the end, and
+`wp_free_last_frame` (`ZigLean/Sep/Thread/Future.lean`) lets the fragment outlive the last freed
+block. The first client is `tests/roadmap/futures/futures_env.zig` ([futures.md](futures.md)).
+
 **Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
 thread at a time. Two threads that write to two different handles without a lock, or read a clock
 each, cannot both hold it; such a program is proved today only with the fragment inside a lock's

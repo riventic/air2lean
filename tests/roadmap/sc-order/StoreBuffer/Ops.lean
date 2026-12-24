@@ -97,7 +97,7 @@ theorem wp_result {t : ThreadId} {p : Ptr} {o : Nat} {w : BitVec 32} (hp : p = s
   subst hp
   obtain ⟨Al, _, hAl, hs, -, hp⟩ := hr
   exact isP.step_wp (by rintro (h | ⟨_, h⟩) <;> cases h) hi hc
-    (store_word (by rw [StructLo.off_add]; omega) hs) hp (fun _ _ => store_allOnSc)
+    (store_word (by rw [StructLo.off_add]; omega) hs) hp (fun _ _ _ => store_allOnSc)
     fun _ m' r' _ hq hc' _ hi' => h m' r' hc' (slot_intro hAl (by
       rwa [writeBytes_all (by rw [hs]; exact LawfulEnc.size_encode _)] at hq)) hi'
 
@@ -187,9 +187,6 @@ theorem kid_id (hi : (proto wOf).inv G m) {u : ThreadId} (hu : 0 < u) (hg : (G u
     u = 1 := by
   obtain ⟨_, -, hR⟩ := isP.rel hi
   exact hR.1.kid_id hu hg
-
-theorem slot_unshared {o : Nat} : FAssn.Unshared (Slot o v) := fun r ⟨_, _, _, _, _, h⟩ =>
-  (FAssn.Unshared.up _).sep .plain r h
 
 /-- **The child's end** (`QKid`). -/
 theorem kid_end (hi : (proto wOf).inv (upd G 1 (r, .got v)) m) (hr : Slot 8 v r) :
@@ -311,11 +308,11 @@ theorem wp_join {b : BitVec 32} (hr : Slot 12 b r)
       (a = 0 ∨ a = 1) → (b = 0 ∨ b = 1) → ¬ (a = 0 ∧ b = 0) → 0 < m'.threads.size →
       joinedAll 0 m' → Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine isP.join_wp (fun _ ⟨_, _, h⟩ => slot_unshared _ h) (.joined b)
+  refine isP.join_wp (.joined b)
     (by rintro (h | ⟨_, h⟩) <;> cases h) (by decide) (by decide)
     (by show (0 : Nat) < 1; decide) ⟨b, rfl⟩ hi
     (fun Y V T hR h0 => (hR.1.of_run (h0 ▸ .inr (.inr ⟨_, rfl⟩))).2.2.2.1)
-    (fun Y V T g ⟨w, hg, _⟩ h1 h0 => R_join h0 (h1.trans hg)) fun k G₁ m' hk hfin hd hc hi' => ?_
+    (fun Y V T g ⟨w, hg, _⟩ h1 h0 => R_join h0 (h1.trans hg)) fun k G₁ m' hk hfin _ hd hc hi' => ?_
   obtain ⟨a, hga, ha⟩ := hfin
   obtain ⟨-, V, rE, hV, ⟨hT, -, -, h1, h2, h3⟩, hE, ho⟩ := isP.finish (fun r hr l => by
     rw [bauth_eq hr]; simp [Res.owned, FHeap.empty, Ghost.atExt, SCell.cell_zero])

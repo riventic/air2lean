@@ -129,8 +129,35 @@ pub fn payloadHalves64(cell: *Failure!u64, value: u32) Failure!u32 {
     return halves[1];
 }
 
+/// A whole `Failure!u8` as its bytes (the error code in bytes 0 and 1, the payload in byte 2; the
+/// cast that `Allocator.create`/`destroy` make): the payload is written through them.
+pub fn unionPayloadByte(cell: *Failure!u8, value: u8) Failure!u8 {
+    const bytes: *[4]u8 = @ptrCast(cell);
+    bytes[2] = value;
+    return cell.*;
+}
+
+/// Zero in both code bytes is "no error": an error union becomes `value`.
+pub fn unionClearCode(cell: *Failure!u8, value: u8) Failure!u8 {
+    const bytes: *[4]u8 = @ptrCast(cell);
+    bytes[0] = 0;
+    bytes[1] = 0;
+    bytes[2] = value;
+    return cell.*;
+}
+
+/// The first byte of the error code: 0 for a payload. For an error it is a byte of the number that
+/// this compilation gave the error, which the model does not predict (`.unspecified`).
+pub fn unionCodeByte(cell: *Failure!u8) u8 {
+    const bytes: *const [4]u8 = @ptrCast(cell);
+    return bytes[0];
+}
+
 comptime {
     _ = &payloadBytes32;
+    _ = &unionPayloadByte;
+    _ = &unionClearCode;
+    _ = &unionCodeByte;
     _ = &payloadHalves64;
     _ = &writeAlias16;
     _ = &writeAlias32;
@@ -189,6 +216,22 @@ test "a payload read and written at another element type" {
     b = error.Bad;
     try std.testing.expectError(error.Bad, payloadHalves64(&b, 0xa1b2c3d4));
     try std.testing.expectError(error.Bad, b);
+}
+
+test "the whole union as bytes" {
+    var a: Failure!u8 = 7;
+    try std.testing.expectEqual(@as(u8, 0), unionCodeByte(&a));
+    try std.testing.expectEqual(@as(u8, 0xaa), try unionPayloadByte(&a, 0xaa));
+    try std.testing.expectEqual(@as(u8, 0xaa), try a);
+    a = error.Bad;
+    // The numbering is the compilation's; no error has the code 0.
+    const code: *const u16 = @ptrCast(&a);
+    try std.testing.expectEqual(@intFromError(error.Bad), code.*);
+    try std.testing.expect(code.* != 0);
+    try std.testing.expectError(error.Bad, unionPayloadByte(&a, 0xaa));
+    try std.testing.expectError(error.Bad, a);
+    try std.testing.expectEqual(@as(u8, 0x5c), try unionClearCode(&a, 0x5c));
+    try std.testing.expectEqual(@as(u8, 0x5c), try a);
 }
 
 fn expectCleanup(comptime T: type, comptime E: type, comptime f: anytype, value: T) !void {

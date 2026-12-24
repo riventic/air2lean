@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 # C14: a waiter that leaves std's cancelable `Io.Condition.wait` (README.md).
-#   check.sh   the deadlocking runs of 0.16.0's translation (CondCancel/Gen.lean, retained; the
-#              runs in CondCancel/Runs.lean, kernel-computed, standard axioms only), and the rejection
-#              of 0.17.1's `wait` in both `--io-model` modes. Needs a built translator; builds
-#              what Runs.lean imports: run it under scripts/build-guard.py. No compiler
-#              (`scripts/fixture-exports.py export cond-cancel` makes the exports).
+#   check.sh   0.17.1: receive.zig translates under `--io-model translated`, std's condition is a
+#              `CondCancelImpl` and the client is proved from the contract (CondCancel/Receive*.lean),
+#              a claim beyond the contract fails (ReceiveNeg.lean), and so does each mutant of
+#              `deregister`, in the proof and in a run (mutations.py). The default mode rejects the
+#              wait.
+#              0.16.0: the deadlocking runs of its translation (CondCancel/Gen.lean, retained;
+#              CondCancel/Runs.lean, kernel-computed).
+#              Standard axioms only. Needs a built translator; builds what the Lean files import: run
+#              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
+#              cond-cancel` makes the exports).
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
 cd "$repo_root"
@@ -12,43 +17,70 @@ here=tests/roadmap/cond-cancel
 [ "$#" -eq 0 ] || { echo 'usage: check.sh' >&2; exit 2; }
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
-lean_cmd=(lake env lean)
-if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-cond-cancel.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check cond-cancel
 python3 -B scripts/lean-deps.py --build "$here"
+lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
+if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
+root=$work/root
+mkdir -p "$root/CondCancel"
+export LEAN_PATH="$root:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 
-# 0.17.1's `wait` is `waitTimeout(.none)`, whose code reads the clock: no hand model (the default
-# mode) and no slot contract (`--io-model translated`). A mode that admits it must first have the
-# contract, so this rejection is the gate.
-rejected() { # NAME WANT FLAG...
-  local name=$1 want=$2; shift 2
-  if "$translator" "$here/air/0.17.1" -o "$work/$name.lean" --namespace CondCancel \
-      --prefix cond_cancel. "$@" > "$work/$name.log" 2>&1; then
-    echo "0.17.1 ($name): the cancelable wait was expected to be rejected" >&2; exit 1
-  fi
-  grep -qF "$want" "$work/$name.log" || {
-    cat "$work/$name.log" >&2; echo "0.17.1 ($name): rejected for another reason" >&2; exit 1; }
+# gen MODULE AIR FLAG...: the translation is the retained one, and elaborates.
+gen() {
+  local module=$1 air=$2; shift 2
+  "$translator" "$here/$air" -o "$root/CondCancel/$module.lean" "$@"
+  cmp "$root/CondCancel/$module.lean" "$here/CondCancel/$module.lean"
+  "${lean_cmd[@]}" -R "$root" -o "$root/CondCancel/$module.olean" "$root/CondCancel/$module.lean"
 }
-rejected std '(`std.Io`), which has no fields in the model'
-rejected translated 'no contract for std.Io.now' --io-model translated --profile abi64-le-v1 \
-  --model-registry tests/roadmap/io-open/registry.json
-echo 'cond-cancel 0.17.1: rejected in both modes (the clock of Io.Condition.waitTimeout)'
+# proofs MODULE: the module elaborates, with only the standard axioms in every theorem and
+# definition (an instance of a contract is a definition).
+proofs() {
+  local source="$here/CondCancel/$1.lean" out="$work/$1.txt" names
+  names=$(grep -oE '^(@\[reducible\] )?(theorem|def) [^ :({[]+' "$source" | sed 's/.* //')
+  { cat "$source"; echo
+    for name in $names; do echo "#print axioms CondCancel.$1.$name"; done
+  } > "$root/CondCancel/$1.lean"
+  "${lean_cmd[@]}" -R "$root" -o "$root/CondCancel/$1.olean" "$root/CondCancel/$1.lean" \
+    > "$out" 2>&1 || { cat "$out" >&2; exit 1; }
+  python3 - "$out" "$(wc -w <<< "$names")" <<'PY'
+import re, sys
+text, n = open(sys.argv[1]).read(), int(sys.argv[2])
+groups = re.findall(r"depends on axioms: \[([^\]]*)\]|(does not depend on any axioms)", text)
+used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
+assert ": error" not in text and len(groups) == n, text
+assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
+PY
+  echo "cond-cancel: $1 holds"
+}
 
-mkdir "$work/CondCancel"
-"$translator" "$here/air/0.16.0" -o "$work/CondCancel/Gen.lean" --namespace CondCancel \
-  --prefix cond_cancel.
-cmp "$work/CondCancel/Gen.lean" "$here/CondCancel/Gen.lean"
-theorems=(cancelThenWait_lost cancelWhileSignaled_lost cancelThenWait_undelivered)
-{ cat "$here/CondCancel/Runs.lean"; echo
-  printf '#print axioms CondCancel.Runs.%s\n' "${theorems[@]}"; } > "$work/CondCancel/Runs.lean"
-export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
-"${lean_cmd[@]}" -R "$work" -o "$work/CondCancel/Gen.olean" "$work/CondCancel/Gen.lean"
-"${lean_cmd[@]}" -R "$work" "$work/CondCancel/Runs.lean" | tee "$work/runs.log"
-[ "$(grep -c 'depends on axioms' "$work/runs.log")" -eq "${#theorems[@]}" ] ||
-  { echo 'Runs.lean: an axiom report is missing' >&2; exit 1; }
-if grep -E 'sorryAx|ofReduceBool|trustCompiler' "$work/runs.log"; then
-  echo 'Runs.lean: an axiom outside the standard three' >&2; exit 1
+gen Gen air/0.16.0 --namespace CondCancel --prefix cond_cancel.
+proofs Runs
+
+# The default mode has no model of the clock that `waitTimeout` can read.
+if "$translator" "$here/air/0.17.1" -o "$work/std.lean" --namespace CondCancel \
+    --prefix cond_cancel. > "$work/std.log" 2>&1; then
+  echo '0.17.1: the default mode was expected to reject the cancelable wait' >&2; exit 1
 fi
-echo 'cond-cancel: 0.16.0 loses a wake-up and a cancelation; 0.17.1 is rejected'
+grep -qF '(`std.Io`), which has no fields in the model' "$work/std.log" || {
+  cat "$work/std.log" >&2; echo '0.17.1: rejected for another reason' >&2; exit 1; }
+
+gen Receive air-receive/0.17.1 --namespace CondCancel.Receive --prefix receive. \
+  --profile abi64-le-v1 --model-registry tests/roadmap/io-open/registry-futex.json \
+  --io-model translated
+for module in ReceiveSpec ReceiveClient ReceiveRuns; do proofs "$module"; done
+
+# The claim beyond the contract fails, in the case of a canceled wait (the file's doc).
+status=0
+"${lean_cmd[@]}" -R "$root" "$here/CondCancel/ReceiveNeg.lean" > "$work/neg.txt" 2>&1 || status=$?
+python3 - "$work/neg.txt" "$status" <<'PY'
+import re, sys
+text, status = open(sys.argv[1]).read(), sys.argv[2]
+errors = re.findall(r"^\S*ReceiveNeg\.lean:\d+:\d+: error.*", text, re.M)
+assert status != "0" and len(errors) == 1 and "unsolved goals" in errors[0], text
+assert text.count("⊢") == 1 and "⊢ False" in text and 'Except.error "Canceled"' in text, text
+print("cond-cancel: ReceiveNeg: a wait that is never canceled is not provable")
+PY
+python3 -B "$here/mutations.py" run "$root"
+echo 'cond-cancel: ok'
