@@ -56,20 +56,6 @@ variable {p : Ptr} {a n A S : Nat} {K : BlockKind} {bs : Array Byte}
     obtain ⟨A, S, K, bs, ⟨ha, hs, _, hK⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp h
     exact ⟨A, S, K, bs, sep_lift.mpr ⟨hs.trans hn, ⟨ha, hK, hb.1⟩, hb.2⟩⟩
 
-/-- A store of a value over the whole slot. -/
-@[fsym] theorem slotAt_store {T : Type} [Enc T] [LawfulEnc T] (v : T) (hpos : 0 < Enc.size T)
-    (hn : Enc.size T = n) :
-    FTotalTriple (slotAt p a n) (Zig.store a p v) (fun _ => up (pts p a v)) := by
-  subst hn
-  refine FTotalTriple.ex fun A => FTotalTriple.ex fun S => FTotalTriple.ex fun K =>
-    FTotalTriple.ex fun bs => FTotalTriple.lift fun hs => ?_
-  refine FTotalTriple.pre (P := ⟪(A + p.off.toNat) % a = 0⟫ ⋆ up (regionIn p A S K a bs))
-    (FTotalTriple.lift fun hA => ?_) fun r h => sep_lift.mpr ⟨h.1.1, h⟩
-  refine ((FTotalTriple.region_storeAll v hpos hA).pre fun _ h => ⟨bs, sep_lift.mpr ⟨hs, h⟩⟩).post
-    fun _ r h => ?_
-  exact FTotalTriple.up_pts_iff_bytesAt.mpr ⟨A, S, K, _, ⟨h.1.1, LawfulEnc.size_encode v,
-    LawfulEnc.decode_encode v, h.1.2.1⟩, h.1.2.2, h.2⟩
-
 /-- A thread that owns the slot owns its bytes. -/
 @[fsym_provider] theorem OwnsPtr.slotAt {k : Nat} (hk : k ≤ n) : OwnsPtr (slotAt p a n) p k :=
   fun b hb r ⟨_, _, _, _, h⟩ => by

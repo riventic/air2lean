@@ -55,4 +55,19 @@ theorem unproved_relation_rejected (Own : FAssn) (Open : Nat → FileLog → FAs
   fail_if_success (fsym [hc]; done)
   exact h
 
+/-- A value stored over a loop's stack slot is its `pts` for the call that reads it, and the slot again at
+the end of the iteration. -/
+theorem store_in_slot (q : Ptr) (s : Slice) (R : FAssn) (c : MemM Unit)
+    (hc : FTotalTriple (up (pts q 8 s)) c (fun _ => up (pts q 8 s))) :
+    FTotalTriple (slotAt q 8 16 ⋆ R) (do let _ ← Zig.store (α := Slice) 8 q s; c) (fun _ => R ⋆ slotAt q 8 16) := by
+  fsym [hc]
+
+/-- A slot has no value before the store: a call that reads one is not reached. -/
+theorem unwritten_slot_rejected (q : Ptr) (s : Slice) (c : MemM Unit)
+    (hc : FTotalTriple (up (pts q 8 s)) c (fun _ => up (pts q 8 s)))
+    (h : FTotalTriple (slotAt q 8 16) c (fun _ => slotAt q 8 16)) :
+    FTotalTriple (slotAt q 8 16) c (fun _ => slotAt q 8 16) := by
+  fail_if_success (fsym [hc]; done)
+  exact h
+
 end SepAuto.Offer
