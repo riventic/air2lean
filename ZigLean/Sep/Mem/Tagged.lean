@@ -235,7 +235,8 @@ theorem Enc.ReadsBack.tagged {e d : Enc U} {enc : σ → Array Byte} {inst : Enc
   rw [he, Enc.tagged_decode]
   simp only [Enc.decodeAt]
   rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega), ← ht, hx,
-    show tagD.decode (tagD.encode (tagOf (c y))) = pure (tagOf (c y)) from hlt.decode_encode _, pure_bind, hdec]
+    show tagD.decode (tagD.encode (tagOf (c y))) = pure (tagOf (c y)) from hlt.decode_encode _,
+    pure_bind, hdec]
   simp only [Enc.decodeAt]
   rw [← hs, hp, hy.decode_encode, pure_bind]
 
@@ -254,7 +255,9 @@ theorem Enc.ReadsBack.tagged_void {v : σ} {enc : σ → Array Byte} {inst : Enc
     rw [hparts]; rfl
   have hx := extract_writeBytes (Array.replicate size Byte.undef) to (tagD.encode (tagOf v))
     (by rw [Array.size_replicate]; omega)
-  refine ⟨by rw [he, writeBytes_size _ _ _ (by rw [Array.size_replicate]; omega)]; exact Array.size_replicate .., ?_⟩
+  refine ⟨?_, ?_⟩
+  · rw [he, writeBytes_size _ _ _ (by rw [Array.size_replicate]; omega)]
+    exact Array.size_replicate ..
   rw [he, Enc.tagged_decode]
   simp only [Enc.decodeAt]
   rw [← ht, hx, show tagD.decode (tagD.encode (tagOf v)) = pure (tagOf v) from hlt.decode_encode _,

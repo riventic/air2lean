@@ -343,7 +343,8 @@ theorem pts_in {T : Type} [Enc T] {v : T} (hq : q.block = p.block) (h0 : p.off â
 end OwnsPtr
 
 attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.store_lawful
-  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.store_readsBack ThreadLocal.storeBytes ThreadLocal.memsetOf_of
+  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.store_readsBack
+  ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress ThreadLocal.libmCall
   ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw

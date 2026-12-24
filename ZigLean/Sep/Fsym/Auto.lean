@@ -4306,10 +4306,11 @@ where
         if ← arith g (quick := true) then return some left
       return some (g :: left)
   /-- A value read back from its encoding, `Enc.ReadsBack enc d v` (the fields of a struct,
-  `Enc.Parts.ReadsBack`; a load from the bytes it was written over, `decode_written`), by the shape of the dictionary `d`: a tagged union at its arm
-  (`taggedGoal`), else the pure lemmas (`Mem/ReadsBack.lean`), whose premises are side goals here (a
-  payload's `LawfulEnc` from its layout, a payload that is a tagged union). A premise of the same
-  kind is about a part of `d`, so the search ends without a bound of its own. -/
+  `Enc.Parts.ReadsBack`; a load from the bytes it was written over, `decode_written`), by the shape
+  of the dictionary `d`: a tagged union at its arm (`taggedGoal`), else the pure lemmas
+  (`Mem/ReadsBack.lean`), whose premises are side goals here (a payload's `LawfulEnc` from its
+  layout, a payload that is a tagged union). A premise of the same kind is about a part of `d`, so
+  the search ends without a bound of its own. -/
   readsBackStep (g : MVarId) (t : Expr) : TacticM Bool := do
     let union := t.isAppOfArity ``Zig.Enc.ReadsBack 4
     let written := t.eq?.bind fun (_, l, r) => do
