@@ -42,7 +42,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_cli.py "$tra
 python3 -B scripts/fixture-exports.py check undef-operands
 PYTHONDONTWRITEBYTECODE=1 python3 tests/roadmap/undef-operands/test_args.py "$translator" --emit "$work/args"
 for args in "$work"/args/*; do
-  "${lean_cmd[@]}" -R "$args" -o "$args/Args/Gen.olean" "$args/Args/Gen.lean"
+  "${lean_cmd[@]}" -R "$args" -o "$args/UndefArgs/Gen.olean" "$args/UndefArgs/Gen.lean"
   LEAN_PATH="$args:$LEAN_PATH" "${lean_cmd[@]}" --run tests/roadmap/undef-operands/EvalArgs.lean > "$args/rows.txt"
   diff tests/roadmap/undef-operands/expected-args.txt "$args/rows.txt"
 done

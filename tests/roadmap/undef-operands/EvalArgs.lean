@@ -1,7 +1,7 @@
-import Args.Gen
+import UndefArgs.Gen
 
 /-! The defined roots of `args.zig` in the model, in the format of `args_native.zig`
-(`expected-args.txt`). `Args.Gen` is the translation of one export (`test_args.py`). -/
+(`expected-args.txt`). `UndefArgs.Gen` is the translation of one export (`test_args.py`). -/
 
 open Zig
 
@@ -15,26 +15,26 @@ def outcome : Result (BitVec 32) → String := fun r => match r.run with
   | none => "none"
 
 instance : Row (Result (BitVec 32)) := ⟨outcome⟩
-instance : Row (MemM (BitVec 32)) := ⟨fun x => outcome (x.run' (Args.mem0 .fresh))⟩
+instance : Row (MemM (BitVec 32)) := ⟨fun x => outcome (x.run' (UndefArgs.mem0 .fresh))⟩
 
 def roots (x : BitVec 32) : List (String × String) := [
-  ("argInt", Row.show_ (Args.argInt x)), ("argSigned", Row.show_ (Args.argSigned x)),
-  ("argWide", Row.show_ (Args.argWide x)), ("argFloat", Row.show_ (Args.argFloat x)),
-  ("argBool", Row.show_ (Args.argBool x)), ("argEnum", Row.show_ (Args.argEnum x)),
-  ("argStruct", Row.show_ (Args.argStruct x)), ("argPartial", Row.show_ (Args.argPartial x)),
-  ("argPacked", Row.show_ (Args.argPacked x)), ("argOptional", Row.show_ (Args.argOptional x)),
-  ("argErrorSet", Row.show_ (Args.argErrorSet x)),
-  ("argErrorUnion", Row.show_ (Args.argErrorUnion x)), ("argUnion", Row.show_ (Args.argUnion x)),
-  ("argArray", Row.show_ (Args.argArray x)), ("argVector", Row.show_ (Args.argVector x)),
-  ("argSlice", Row.show_ (Args.argSlice x)), ("argPointer", Row.show_ (Args.argPointer x)),
-  ("argOptPointer", Row.show_ (Args.argOptPointer x)), ("argPassed", Row.show_ (Args.argPassed x)),
-  ("argAround", Row.show_ (Args.argAround x)), ("argIndirect", Row.show_ (Args.argIndirect x)),
-  ("argIndirectPtr", Row.show_ (Args.argIndirectPtr x))]
+  ("argInt", Row.show_ (UndefArgs.argInt x)), ("argSigned", Row.show_ (UndefArgs.argSigned x)),
+  ("argWide", Row.show_ (UndefArgs.argWide x)), ("argFloat", Row.show_ (UndefArgs.argFloat x)),
+  ("argBool", Row.show_ (UndefArgs.argBool x)), ("argEnum", Row.show_ (UndefArgs.argEnum x)),
+  ("argStruct", Row.show_ (UndefArgs.argStruct x)), ("argPartial", Row.show_ (UndefArgs.argPartial x)),
+  ("argPacked", Row.show_ (UndefArgs.argPacked x)), ("argOptional", Row.show_ (UndefArgs.argOptional x)),
+  ("argErrorSet", Row.show_ (UndefArgs.argErrorSet x)),
+  ("argErrorUnion", Row.show_ (UndefArgs.argErrorUnion x)), ("argUnion", Row.show_ (UndefArgs.argUnion x)),
+  ("argArray", Row.show_ (UndefArgs.argArray x)), ("argVector", Row.show_ (UndefArgs.argVector x)),
+  ("argSlice", Row.show_ (UndefArgs.argSlice x)), ("argPointer", Row.show_ (UndefArgs.argPointer x)),
+  ("argOptPointer", Row.show_ (UndefArgs.argOptPointer x)), ("argPassed", Row.show_ (UndefArgs.argPassed x)),
+  ("argAround", Row.show_ (UndefArgs.argAround x)), ("argIndirect", Row.show_ (UndefArgs.argIndirect x)),
+  ("argIndirectPtr", Row.show_ (UndefArgs.argIndirectPtr x))]
 
 /-- The address of an `undefined` pointer is `.illegal`, whatever the oracle: a native
 `ReleaseSafe` build may see a different one at each use. -/
 def ptrBit (word : BitVec 64) : Option (Except Zig.Error Bool) :=
-  ((Args.ptrBit).run' (Args.mem0 .fresh #[word])).run
+  ((UndefArgs.ptrBit).run' (UndefArgs.mem0 .fresh #[word])).run
 
 #guard [0, 4, 0xFFFFFFFFFFFFFFFF].all fun w => match ptrBit w with
   | some (.error .illegal) => true

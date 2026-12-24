@@ -3,7 +3,7 @@
 each case translates a root of an export with the functions it reaches.
 
 * `arg*`, all value kinds: `Zig.undefArg` is passed, in both allocator models. With `--emit DIR`,
-  their translation is written to DIR/<version>/Args/Gen.lean (check.sh evaluates it).
+  their translation is written to DIR/<version>/UndefArgs/Gen.lean (check.sh evaluates it).
 * `reads*`: a function that the call can reach may read the argument: rejected, naming it.
 * A callee that is not translated (an extern function, or none in the program): rejected.
 * `ptrBit`: an observed pointer is rejected in std mode; in translated mode it is `Zig.undefPtr`,
@@ -58,7 +58,7 @@ def run(binary, documents, flags, directory):
     for name, document in documents.items():
         (air / f"{name}.json").write_text(json.dumps(document))
     out = directory / "Gen.lean"
-    result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "Args", "--prefix", "args.",
+    result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "UndefArgs", "--prefix", "args.",
                              *flags], text=True, capture_output=True, check=False, timeout=120)
     report = subprocess.run([str(binary), "--diagnostics-json", str(air), *flags],
                             text=True, capture_output=True, check=False, timeout=120)
@@ -115,7 +115,7 @@ def main():
         assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), MODES[1])
         checks += 1
         if options.emit:
-            gen = options.emit / export.name / "Args" / "Gen.lean"
+            gen = options.emit / export.name / "UndefArgs" / "Gen.lean"
             gen.parent.mkdir(parents=True)
             gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), MODES[1]))
     print(f"{checks} undefined-argument CLI checks passed")
