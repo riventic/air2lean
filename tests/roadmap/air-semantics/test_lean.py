@@ -193,7 +193,7 @@ def check_native_binding():
 
 
 SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem',
-                    'slices.second', 'slices.sumSlice', 'slices.sumZ']
+                    'slices.second', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):
@@ -364,16 +364,20 @@ VIEW_CALLS = {
     'sound': ['countFrom', 'countTwo', 'evenFrom', 'oddFrom'],
 }
 
+# The functions in `Zig.MemM` that call one of them, or each other (Air2Lean/SemCallers.lean).
+VIEW_CALLERS = ['countAll', 'countDown', 'countEither', 'countNext', 'countStored', 'digitStored']
+
 
 def check_view_calls(binary, tmp):
     air = ROOT / 'tests/roadmap/view-calls/air/0.17.1'
-    gen, cert, _ = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
+    gen, cert, certified = certify(binary, air, tmp, 'ViewCalls', 'view_calls.')
     text = cert.read_text()
+    assert certified == sorted(path.stem for path in air.glob('*.json')), certified
     for kind, names in VIEW_CALLS.items():
         for name in names:
             assert f'theorem {name}_{kind} ' in text and f'theorem {name}_view ' in text, (kind, name)
-    for name in ('countEither', 'countStored'):
-        assert f'* `view_calls.{name}`: calls `view_calls.countFrom`' in text, name
+    for name in VIEW_CALLERS:
+        assert f'theorem {name}_sound ' in text and f'theorem {name}_callee ' in text, name
     # `equal` passes its two slices on in both orders: two calls of one callee.
     assert '[⟨"view_calls.startsWith", [(0, 0), (1, 1)]⟩, ⟨"view_calls.startsWith", [(0, 1), (1, 0)]⟩]' in text
     check_module(gen, cert, tmp)

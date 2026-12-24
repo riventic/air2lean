@@ -44,7 +44,7 @@ CERTIFIED = {
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
-               'slices.sumSlice', 'slices.sumZ'],
+               'slices.sumSlice', 'slices.sumZ', 'slices.total'],
     'threads': ['threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
@@ -364,7 +364,7 @@ TRUSTED_ITEM_READS = {
 
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean',
+             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
              ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
