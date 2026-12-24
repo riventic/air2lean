@@ -8,6 +8,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, csl)"
     },
     {
+      "name": "Agrees",
+      "module": "Air2Lean.SemCallers",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
+    },
+    {
       "name": "ArrayListCode",
       "module": "Proofs.Lists.AppendCode",
       "status": "target",
@@ -337,6 +343,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "Near",
+      "module": "Air2Lean.SemReads",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
+    },
+    {
       "name": "NodeLayout",
       "module": "ZigLean.Sep.Inv.NodeBump",
       "status": "target",
@@ -371,6 +383,12 @@
       "module": "Air2Lean.SemView",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "RelN",
+      "module": "Air2Lean.SemCallers",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
     },
     {
       "name": "RelR",

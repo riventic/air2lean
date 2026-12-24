@@ -44,7 +44,7 @@ CERTIFIED = {
                  'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
-               'slices.sumSlice', 'slices.sumZ'],
+               'slices.sumSlice', 'slices.sumZ', 'slices.total'],
     'threads': ['threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
@@ -165,20 +165,17 @@ def check_example(binary, ex, work):
     for name in certified:
         # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
         decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
-        # Equality with `run`; a function in `Zig.MemM` that calls gets soundness only
-        # (completeness for memory callers is future work, docs/air-semantics.md); a function
-        # without memory with a slice parameter is certified at the call boundary through its
-        # view (`_view`, and `_step` up to read entries; when it calls certified functions,
-        # `_call` from their answers and `_run` or `_sound` for the program).
+        # Equality with `run`. A function without memory with a slice parameter is certified at the
+        # call boundary through its view (`_view`, and `_step` up to read entries; when it calls
+        # certified functions, `_call` from their answers and `_run` for the program). No example
+        # has a function with one direction only (`_sound` without `_eq` or `_run`).
         if re.search(rf'^theorem {decl}_view ', text, re.M):
             assert re.search(rf'^theorem {decl}_step ', text, re.M) or (
                 re.search(rf'^theorem {decl}_call ', text, re.M) and
-                re.search(rf'^theorem {decl}_(run|sound) ', text, re.M)), (ex, name)
+                re.search(rf'^theorem {decl}_run ', text, re.M)), (ex, name)
             continue
         assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
-        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M) or \
-            (re.search(rf'^theorem {decl}_sound ', text, re.M) and
-             f'-- `{name}`: no completeness theorem' in text), (ex, name)
+        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M), (ex, name)
     if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)
            for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
@@ -368,7 +365,7 @@ TRUSTED_ITEM_READS = {
 
 def check_no_escape_hatches():
     paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean',
+             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
              ROOT / 'Air2Lean/Certificate.lean',
              ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
              ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
