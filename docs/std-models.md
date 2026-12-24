@@ -484,10 +484,10 @@ unconsumed handle, reported at `main`'s end.
 
 **Accesses after `main`'s end.** Today no detached thread runs after `main` returns, so this native
 bug is missed: a detached thread waits for a flag that `main` sets as its last step, then reads a
-local of `main`. C07 does not close before this gap does. When `main` has ended and detached threads still run, each turn's oracle
-choice is "the process exits" or a turn of one of them. The result stays `main`'s value and memory;
-an error of the tail is the run's error; no fuel or no thread that can go on counts as the exit. A
-run without a running detached thread gets no new choice. In the logic `main` then owes, at its end,
+local of `main`. C07 does not close before this gap does. When `main` has ended and detached threads
+still run, each turn's oracle choice is "the process exits" or a turn of one of them. The result
+stays `main`'s value and memory; an error of the tail is the run's error; no fuel or no thread that
+can go on counts as the exit. A run without a running detached thread gets no new choice. In the logic `main` then owes, at its end,
 
 ```lean
 (allConsumed m ∧ ∀ u, ¬ detachedRuns m u) ∨
