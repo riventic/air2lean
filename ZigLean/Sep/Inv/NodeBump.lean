@@ -719,9 +719,12 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
     CTriple (CI.own ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
         (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd :: ns) γ e ei)))
       (vt.resize CI.cctx s Y.lg n ra)
-      (fun b => FAssn.ex fun nd' : ChildNode => ⟪nd'.N = nd.N ∧ nd'.A = nd.A ∧ nd'.Facts Y ∧ nd'.sz = if b then n.toNat else nd.sz⟫ ⋆
-        (CI.own ⋆ (CI.ntok nd'.N nd'.sz Y.lg nd'.A nd'.S nd'.K nd'.q ⋆
-          (up (regionIn (nd'.N.add Y.link) nd'.A nd'.S nd'.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei)))) := by
+      (fun
+        | false => CI.own ⋆ (CI.ntok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q ⋆
+            (up (regionIn (nd.N.add Y.link) nd.A nd.S nd.K 8 lk) ⋆ bumps (Y.lay CI) CI.tag (nd :: ns) γ e ei))
+        | true => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind => ⟪ChildNode.Facts Y ⟨nd.N, nd.A, S, K, n.toNat, nd.q⟩⟫ ⋆
+            (CI.own ⋆ (CI.ntok nd.N n.toNat Y.lg nd.A S K nd.q ⋆ (up (regionIn (nd.N.add Y.link) nd.A S K 8 lk) ⋆
+              bumps (Y.lay CI) CI.tag (⟨nd.N, nd.A, S, K, n.toNat, nd.q⟩ :: ns) γ e ei)))) := by
   obtain ⟨p, len⟩ := s
   dsimp only at hs hl
   subst hs
@@ -740,7 +743,7 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
         (by dsimp only; omega) hq (fun hh => absurd hh (by dsimp only; omega)))) fun b => ?_) fun r hr => ?_
   · cases b with
     | false =>
-      refine EUpd.of_imp fun _ x => ⟨nd, sep_lift.mpr ⟨⟨rfl, rfl, hf, rfl⟩, ?_⟩⟩
+      refine EUpd.of_imp fun _ x => ?_
       rw [bumps_lent]
       have x := of_eq (Q := (CI.tok nd.N nd.sz Y.lg nd.A nd.S nd.K nd.q φ) ⋆ ((pshare (nd.N.add Y.hdr) q
           ((Y.lay CI).buf nd).fin CI.tag ⋆ bumpsLent (Y.lay CI) CI.tag nd ns γ e ei q) ⋆ (CI.own ⋆ LK nd.S nd.K))) (by
@@ -796,7 +799,7 @@ theorem CAllocSpec.resize_head {Tgt : Type} {vt : CVTable Tgt} (h : CAllocSpec v
         simp only [e2, e2', ep, es, FAllocInv.held, LK, nd']
         rw [pclaim_rebase (p := nd.N.add Y.hdr) (p' := nd.N) rfl]
         ac_rfl
-      · refine ⟨nd', sep_lift.mpr ⟨⟨rfl, rfl, hf', rfl⟩, ?_⟩⟩
+      · refine ⟨S', K', sep_lift.mpr ⟨hf', ?_⟩⟩
         have x := sep_mono_left (Q := CI.ntok nd.N n.toNat Y.lg nd.A S' K' nd.q) (fun _ y => ⟨φ, sep_lift.mpr ⟨hφ, y⟩⟩)
           (of_eq (Q := CI.tok nd.N n.toNat Y.lg nd.A S' K' nd.q φ ⋆ (CI.own ⋆ (LK S' K' ⋆
             bumps (Y.lay CI) CI.tag (nd' :: ns) γ e ei))) (by simp only [LK]; ac_rfl) x)
