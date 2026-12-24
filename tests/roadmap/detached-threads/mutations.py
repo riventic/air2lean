@@ -64,13 +64,15 @@ MUTANTS = {
 
 THREAD = "ZigLean/Mem/Thread.lean"
 OWN, COVERED = "rec.spawner == m.current", "m.born[tid]?.any (VClock.le · (m.clocks[m.current]!))"
+TAKE = "def groupTake (g : Ptr) : MemM (Array ThreadId) := do\n"
 # name -> (module, edits, theorems of Runtime.lean that must fail).
 MODEL_MUTANTS = {
     # Who may consume a handle (`Thread.handleOpen`): only the spawner, as before C07; anyone; again
     # after a detach; again while a join waits.
     "handle-spawner-only": (THREAD, [(f"({OWN} || {COVERED})", f"({OWN})")],
                             ["moved_ok", "movedDetach_ok", "hand_over_acq_rel_ok"]),
-    "handle-no-edge": (THREAD, [(f"({OWN} || {COVERED})", f"({OWN} || true)")], ["hand_over_relaxed_illegal"]),
+    "handle-no-edge": (THREAD, [(f"({OWN} || {COVERED})", f"({OWN} || true)")],
+                       ["hand_over_relaxed_illegal", "await_unordered_illegal"]),
     "handle-after-detach": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "rec.joiner.isNone && !m")],
                             ["detach_twice_illegal"]),
     "handle-while-joined": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "!rec.joined && !m")],
@@ -81,10 +83,12 @@ MODEL_MUTANTS = {
     "free-exempts-spawner": ("ZigLean/Mem/Basic.lean", [("r.joiner == some m.current && r.joined && !r.released",
                                                          "r.spawner == m.current && r.joined && !r.released")],
                              ["free_unordered_illegal"]),
-    # Any thread awaits or cancels a group.
-    "group-any-thread": (THREAD, [("m.threads[u]?.any (·.spawner == m.current)", "m.threads[u]?.isSome")],
-                         ["await_by_other_illegal", "cancel_by_other_illegal", "two_awaits_after_stop",
-                          "mixed_group_illegal"]),
+    # The take of a group (`Thread.groupTake`): no access to the group's bytes, so no edge from the end of
+    # the await before it; a second awaiter.
+    "group-take-no-edge": (THREAD, [("  groupTakeAccess g ((← get).groupTasks g).isEmpty\n", "")],
+                           ["reuse_unordered_illegal"]),
+    "group-second-awaiter": (THREAD, [(f"{TAKE}  if (← get).groupAwaited g then throw .illegal\n", TAKE)],
+                             ["inside_task_awaited_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],
                       ["child_leak_illegal"]),

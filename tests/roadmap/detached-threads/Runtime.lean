@@ -24,17 +24,26 @@ file pins, by kernel evaluation of `Sched.run`, what the model accepts and rejec
 5. **No handle is lost.** `main`'s end is `.illegal` if a thread is neither joined nor detached,
    whichever thread spawned it.
 6. **The end of a block** races with an access of a thread that another thread joined.
-7. **A group belongs to the spawner of its tasks** (THR-04): an await or a cancel by another thread is
-   `.illegal`, and nobody awaits a group with tasks of two threads. Two awaits at the same time are
-   not always found (`two_awaits_missed`, a known gap).
+7. **Any thread may await or cancel a group**, once the spawns of its tasks happened before. Without that
+   edge, beside another awaiter, by a task of the group, and after another await without an edge from its
+   end, it is `.illegal` in every schedule.
 
 `mutations.py` changes the model's rules and requires the named theorems to fail. No `native_decide` is
-used.
+used. The group's rules (7) have too many schedules for the kernel: `#guard` evaluates all of them, and a
+theorem pins one.
 -/
 
 open Zig
 
 namespace Detach.Runtime
+
+/-- What a thread does with a group. -/
+inductive Use where
+  | await | cancel
+  /-- Spawns a task in the group. -/
+  | add
+  /-- `add`, then awaits the group. -/
+  | addAwait
 
 inductive Tgt where
   /-- Reads the `u32` at `p`. -/
@@ -57,12 +66,10 @@ inductive Tgt where
   | take (o : AtomicOrder) (p : Ptr)
   /-- Spawns a thread and ends without consuming the handle. -/
   | leaver
-  /-- Awaits the group `g`. -/
-  | await (g : Ptr)
-  /-- Cancels the group `g`. -/
-  | cancel (g : Ptr)
-  /-- Spawns a task in the group `g`, and awaits it if `aw`. -/
-  | addTo (g : Ptr) (aw : Bool)
+  /-- Uses the group `g`. -/
+  | use (u : Use) (g : Ptr)
+  /-- If it reads `1` at `x` with the order `o`: uses the group `g` and stores `1` at `r`. -/
+  | useAfter (o : AtomicOrder) (x r : Ptr) (u : Use) (g : Ptr)
 
 def mem {α : Type} (x : MemM α) : ConcM Tgt α := ConcM.liftMem x
 def yield : ConcM Tgt Unit := ConcM.sync (Tgt := Tgt) .yield
@@ -74,13 +81,16 @@ def spawn (t : Tgt) : ConcM Tgt ThreadId := do
   | .ok c => pure c
   | .error _ => throw .unspecified
 
-/-- One task in the group `g`, with a thread of its own. -/
-def add (g : Ptr) : ConcM Tgt Unit := do
-  let _ ← (groupConcurrentC g ⟨⟩ .idle : CM Tgt Unit _).run ()
-def await (g : Ptr) : ConcM Tgt Unit := do
-  let _ ← (groupAwaitC g ⟨⟩ : CM Tgt Unit _).run ()
-def cancel (g : Ptr) : ConcM Tgt Unit := do
-  let _ ← (groupCancelC g ⟨⟩ : CM Tgt Unit _).run ()
+/-- The task `t` in the group `g`, with a thread of its own. -/
+def add (g : Ptr) (t : Tgt := .idle) : ConcM Tgt Unit := do
+  let _ ← (groupConcurrentC g ⟨⟩ t : CM Tgt Unit _).run ()
+/-- The task `t` in the group `g`, deferred until its await or cancel. -/
+def defer (g : Ptr) (t : Tgt := .idle) : ConcM Tgt Unit := (groupDeferC g ⟨⟩ t : CM Tgt Unit _).run' ()
+def use : Use → Ptr → ConcM Tgt Unit
+  | .await, g => do let _ ← (groupAwaitC g ⟨⟩ : CM Tgt Unit _).run ()
+  | .cancel, g => (groupCancelC g ⟨⟩ : CM Tgt Unit _).run' ()
+  | .add, g => add g
+  | .addAwait, g => do add g; let _ ← (groupAwaitC g ⟨⟩ : CM Tgt Unit _).run ()
 
 def dispatch : Tgt → ConcM Tgt Unit
   | .reader p => do let _ ← mem (load (BitVec 32) 4 p); pure ()
@@ -94,9 +104,12 @@ def dispatch : Tgt → ConcM Tgt Unit
     let v : BitVec 64 ← mem (atomicLoadAt 0 o 8 p)
     if v = 0 then pure () else join v.toNat
   | .leaver => do let _ ← spawn .idle; pure ()
-  | .await g => await g
-  | .cancel g => cancel g
-  | .addTo g aw => do add g; if aw then await g
+  | .use u g => use u g
+  | .useAfter o x r u g => do
+    let v : BitVec 64 ← (atomicLoadC o 8 x : CM Tgt Unit _).run' ()
+    if v = 1 then
+      use u g
+      mem (store 8 r (1 : BitVec 64))
 
 /-- The outcome of a run: `ok` with its value, `.illegal`, a deadlock, another error or no result. -/
 inductive Out where
@@ -352,60 +365,148 @@ def freeUnordered : ConcM Tgt Nat := do
 
 theorem free_unordered_illegal : every .illegal freeUnordered = true := by decide +kernel
 
-/-! ## 7. A group belongs to the spawner of its tasks -/
+/-! ## 7. The awaiter of a group -/
 
-/-- `main` spawns a task of a group, and `B` does `t` with the group. If `aw`, `main` awaits the group
-too; `stop`: after a yield. -/
-def groupOf (t : Ptr → Tgt) (aw : Bool) (stop := false) : ConcM Tgt Nat := do
+/-- `main` spawns a task of a group, then a thread that does `other` with the group. `mine`: what `main`
+does with it meanwhile. -/
+def groupOf (other : Use) (mine : Option Use) (spawnTask : Ptr → ConcM Tgt Unit := add) :
+    ConcM Tgt Nat := do
   let g ← mem (allocStack 16 8)
-  add g
-  let b ← spawn (t g)
-  if stop then yield
-  if aw then await g
+  spawnTask g
+  let b ← spawn (.use other g)
+  if let some u := mine then use u g
   join b
   pure 1
 
-theorem await_by_other_illegal : every .illegal (groupOf .await false) = true := by decide +kernel
-
-theorem cancel_by_other_illegal : every .illegal (groupOf .cancel false) = true := by decide +kernel
-
-/-- The number of schedules of `main`, of those that return 1, and of those that are `.illegal`. -/
-def counts (main : ConcM Tgt Nat) : Nat × Nat × Nat :=
-  let l := explore main 12 []
-  (l.length, l.countP (· == .ok 1), l.countP (· == .illegal))
-
-/-- **A gap of the model, not a guarantee** (`group-second-awaiter`, `docs/engine-ledger.md`). `main`
-awaits the group while `B` awaits or cancels it. Natively this is undefined: std asserts that there is no
-other awaiter. The model accepts every schedule, because no stop comes before `main`'s await: `main`
-empties the list in the turn that spawns `B`, `B` then finds no task, and the rule of the spawner has
-nothing to check. The fix must turn these runs into `.illegal`. -/
-theorem two_awaits_missed :
-    counts (groupOf .await true) = (5, 5, 0) ∧ counts (groupOf .cancel true) = (5, 5, 0) := by
+/-- Another thread than the spawner awaits or cancels, after the spawns. -/
+theorem other_awaits_ok :
+    every (.ok 1) (groupOf .await none) = true ∧ every (.ok 1) (groupOf .cancel none) = true := by
   decide +kernel
 
-/-- With a stop before `main`'s await, `B` can come first. Only those schedules are `.illegal`. -/
-theorem two_awaits_after_stop : counts (groupOf .await true true) = (10, 7, 3) := by decide +kernel
+/-- The same with a deferred task, which starts once the other thread has taken it. -/
+theorem other_awaits_deferred_ok :
+    every (.ok 1) (groupOf .await none defer) = true ∧
+      every (.ok 1) (groupOf .cancel none defer) = true := by
+  decide +kernel
 
-/-- `main` and `B` each spawned a task of the group: neither may await it. -/
+/-- `main` and `B` each spawn a task of the group, and either one awaits both. -/
 def mixedGroup (byMain : Bool) : ConcM Tgt Nat := do
   let g ← mem (allocStack 16 8)
   add g
-  let b ← spawn (.addTo g !byMain)
+  let b ← spawn (.use (if byMain then .add else .addAwait) g)
   join b
-  if byMain then await g
+  if byMain then use .await g
   pure 1
 
-theorem mixed_group_illegal :
-    every .illegal (mixedGroup true) = true ∧ every .illegal (mixedGroup false) = true := by
+#guard every (.ok 1) (mixedGroup true)
+#guard every (.ok 1) (mixedGroup false)
+
+/-- `main` uses the group, then sets a flag with the order `st`. `B`, which was spawned before that, reads
+the flag with the order `ld` and does `u` with the group if it is set. The result is 1 if `B` did, and 0
+if it saw no flag; then `main` awaits what is left. -/
+def handGroup (mine u : Use) (st ld : AtomicOrder) : ConcM Tgt Nat := do
+  let g ← mem (allocStack 16 8)
+  let x ← mem (allocStack 8 8)
+  let r ← mem (allocStack 8 8)
+  mem (store 8 x (0 : BitVec 64))
+  mem (store 8 r (0 : BitVec 64))
+  let b ← spawn (.useAfter ld x r u g)
+  use mine g
+  (atomicStoreC st 8 x (1 : BitVec 64) : CM Tgt Unit _).run' ()
+  join b
+  let v : BitVec 64 ← mem (load (BitVec 64) 8 r)
+  if v = 0 then use .await g
+  pure v.toNat
+
+/-- The outcomes of the schedules of `main` are exactly `rs`. -/
+def exactly (rs : List Out) (main : ConcM Tgt Nat) : Bool :=
+  let l := explore main 12 []
+  l.all rs.contains && rs.all l.contains
+
+/-- Without an edge from the spawn, each schedule in which `B` finds the task is `.illegal`: no schedule
+gives 1. -/
+theorem await_unordered_illegal :
+    run [] (handGroup .add .await .relaxed .relaxed) = .illegal := by decide +kernel
+
+#guard exactly [.ok 0, .illegal] (handGroup .add .await .relaxed .relaxed)
+#guard exactly [.ok 0, .illegal] (handGroup .add .cancel .relaxed .relaxed)
+
+theorem await_ordered_ok :
+    run [] (handGroup .add .await .release .acquire) = .ok 1 := by decide +kernel
+
+#guard exactly [.ok 0, .ok 1] (handGroup .add .await .release .acquire)
+#guard exactly [.ok 0, .ok 1] (handGroup .add .cancel .release .acquire)
+
+/-- **One awaiter**: `main` awaits or cancels the group while `B` does. Natively std's assertion that
+there is no other awaiter fails, or the plain write at the end of the first call races. -/
+theorem two_awaiters_illegal :
+    run [] (groupOf .await (some .await)) = .illegal ∧
+      run [] (groupOf .cancel (some .await)) = .illegal := by decide +kernel
+
+#guard every .illegal (groupOf .await (some .await))
+#guard every .illegal (groupOf .cancel (some .await))
+#guard every .illegal (groupOf .await (some .cancel))
+#guard every .illegal (groupOf .cancel (some .cancel))
+
+/-- After a whole await by `main`, `B` uses the group with no edge from its end. No handle is left to
+check: the accesses to the group's bytes race. -/
+theorem reuse_unordered_illegal :
+    run [0, 0, 0, 0, 1] (handGroup .addAwait .await .relaxed .relaxed) = .illegal ∧
+      run [0, 0, 0, 0, 1] (handGroup .addAwait .addAwait .relaxed .relaxed) = .illegal := by
   decide +kernel
 
-/-- A thread other than `main` awaits its own group. -/
-def ownGroup : ConcM Tgt Nat := do
-  let g ← mem (allocStack 16 8)
-  let b ← spawn (.addTo g true)
-  join b
-  pure 1
+#guard exactly [.ok 0, .illegal] (handGroup .addAwait .await .relaxed .relaxed)
+#guard exactly [.ok 0, .illegal] (handGroup .addAwait .cancel .relaxed .relaxed)
+#guard exactly [.ok 0, .illegal] (handGroup .addAwait .addAwait .relaxed .relaxed)
 
-theorem own_group_ok : every (.ok 1) ownGroup = true := by decide +kernel
+theorem reuse_ordered_ok :
+    run [0, 0, 0, 0, 1] (handGroup .addAwait .await .release .acquire) = .ok 1 ∧
+      run [0, 0, 0, 0, 1] (handGroup .addAwait .addAwait .release .acquire) = .ok 1 := by
+  decide +kernel
+
+#guard exactly [.ok 0, .ok 1] (handGroup .addAwait .await .release .acquire)
+#guard exactly [.ok 0, .ok 1] (handGroup .addAwait .cancel .release .acquire)
+#guard exactly [.ok 0, .ok 1] (handGroup .addAwait .addAwait .release .acquire)
+
+/-- `main` spawns another task of the group while `B` awaits or cancels it. std allows it while a task of
+the group still runs; the model rejects it in every schedule (conservative). -/
+theorem add_beside_awaiter_illegal :
+    run [] (groupOf .await (some .add)) = .illegal := by decide +kernel
+
+#guard every .illegal (groupOf .await (some .add))
+#guard every .illegal (groupOf .cancel (some .add))
+
+/-- A task of the group does `u` with its own group, after another task if `two`. `main` awaits the group
+too, or sleeps: if the task's call returned, a schedule would end in a deadlock. After a spurious wake of
+`main` the outcome is `other`. -/
+def insideTask (u : Use) (two mainAwaits : Bool) (deferred := false) : ConcM Tgt Nat := do
+  let g ← mem (allocStack 16 8)
+  let x ← mem (allocStack 4 4)
+  mem (store 4 x (0 : BitVec 32))
+  if two then add g
+  if deferred then defer g (.use u g) else add g (.use u g)
+  if mainAwaits then
+    use .await g
+    return 1
+  let _ ← ConcM.sync (Tgt := Tgt) (.wait x 0 false)
+  throw .unspecified
+
+theorem inside_task_illegal :
+    exactly [.illegal, .other] (insideTask .await false false) = true := by decide +kernel
+
+#guard exactly [.illegal, .other] (insideTask .cancel false false)
+#guard exactly [.illegal, .other] (insideTask .await true false)
+#guard exactly [.illegal, .other] (insideTask .cancel true false)
+
+/-- `main` awaits the group too, and learns of the task's end by its join: nothing races, so only the
+group's awaiter rejects this. -/
+theorem inside_task_awaited_illegal :
+    every .illegal (insideTask .await false true) = true ∧
+      every .illegal (insideTask .cancel false true) = true ∧
+      every .illegal (insideTask .await false true true) = true := by
+  decide +kernel
+
+#guard every .illegal (insideTask .await true true)
+#guard every .illegal (insideTask .cancel true true)
 
 end Detach.Runtime

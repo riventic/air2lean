@@ -1138,7 +1138,7 @@ theorem thr_rec {G : ThreadId → Gh} {m : Mem} (h : ThrOk G m)
     (hg : G 0 = .run ∨ G 0 = .joins ∨ (G 0).joined = true) :
     m.threads[1]? = some { spawner := 0, joined := (G 0).joined, joiner := (G 0).joiner } := by
   obtain ⟨-, -, ⟨-, hp, -⟩ | ⟨-, hr, -⟩⟩ := h
-  · rw [hp] at hg; simp at hg
+  · rw [hp] at hg; simp [Gh.joined] at hg
   · exact hr
 
 /-- **`main`'s join call** (`run` to `joins`): it consumes A's handle and waits. -/
@@ -1259,7 +1259,7 @@ theorem allConsumed_post {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (h0 : (G
   rw [(thr_of hi.thr (.inr (.inr (.inl h0)))).1] at hi'
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
   · exact ⟨_, hi.thr.1, rfl⟩
-  · exact ⟨_, hr₁, by rw [h0]; rfl⟩
+  · exact ⟨_, hr₁, h0⟩
 
 /-- `main`'s load of the slot after the join: the newest message (the join put A's store before
 `main`): `null` if A published nothing, else the node, live. -/

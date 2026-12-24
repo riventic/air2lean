@@ -20,8 +20,8 @@ without a happens-before edge (`released`); `main`'s end ends the run, as the pr
 | A detached thread's accesses stay concurrent with `main`'s | `global_read_races` (`Detached/Witness.lean`): a read of `slot` by `main` after the worker wrote it is a race, `.illegal`. Before the fix of `Mem.solo` this ran without error ([audit note](../../../docs/architecture-audit/2026-12-08-detached-solo-race.md)). |
 | Every version and target | `targets.py` (below). |
 
-`Runtime.lean` holds hand-written programs, run over every schedule up to a bound where the theorem
-says `every`:
+`Runtime.lean` holds hand-written programs, run over every schedule where the theorem or a `#guard`
+after it says `every` or `exactly`:
 
 | Rule | Theorems |
 |---|---|
@@ -31,8 +31,10 @@ says `every`:
 | No thread joins itself, and no circle of threads joins | `self_join_illegal`, `circle_illegal` |
 | `main` may not end with a handle that nobody consumed, whoever spawned the thread, unless a detached thread still runs | `unjoined_illegal`, `child_leak_illegal`, `lost_illegal`; `detached_ok`, `held_by_detached_ok` |
 | A free needs an edge from the joiner of the thread that used the block | `free_unordered_illegal` |
-| Only the thread that spawned all tasks of an `Io.Group` awaits or cancels it | `await_by_other_illegal`, `cancel_by_other_illegal`, `mixed_group_illegal`, `two_awaits_after_stop`; `own_group_ok` |
-| Known gap (`group-second-awaiter`, `docs/engine-ledger.md`): a second await or cancel of a group is accepted while the first one waits | `two_awaits_missed` |
+| Any thread that the spawns of an `Io.Group`'s tasks happened before may await or cancel it | `other_awaits_ok`, `other_awaits_deferred_ok`, `await_ordered_ok`, the guards of `mixedGroup`; `await_unordered_illegal` |
+| A group has one awaiter, and none of its tasks awaits it | `two_awaiters_illegal`, `inside_task_illegal`, `inside_task_awaited_illegal` |
+| A use of a group after a whole await needs an edge from its end | `reuse_ordered_ok`; `reuse_unordered_illegal` |
+| No new task while another thread awaits (conservative: std allows it while a task still runs) | `add_beside_awaiter_illegal` |
 
 `mutations.py` holds the mutants, and `check.sh` runs it. A mutant of the detach (`keep-handle`: it
 does not consume the handle; `not-released`: it consumes it as a join would) replaces `Zig.detachC`

@@ -555,19 +555,23 @@ old `joinedAll t` for each `t`).
 happens-before edge (THR-11). Two consumers at the same time are found on every schedule: they race on
 the `Future` value or consume one handle twice.
 
-**`Io.Group`** is stricter: only the thread that spawned every task of the group may await or cancel it
-(`Thread.groupTake`, THR-04). If more than one thread spawned tasks of one group, nobody may await it.
-This is conservative. Natively any thread may be the awaiter, but only one at a time: std documents
-`await` and `cancel` as "not threadsafe" and asserts that there is no other awaiter
-(`assert(!pre_await_status.have_awaiter)`, `Io/Threaded.zig`).
+**`Io.Group`** follows the same rule: any thread may await or cancel a group once the spawn of each of
+its tasks happened before. No rule about the spawner is left. Three checks reject the rest, each in
+every schedule that reaches it (`tests/roadmap/detached-threads/Runtime.lean`, §7):
 
-*Known gap.* The model does not find every pair of awaiters. The first await takes the list of tasks at
-once, so a second await or cancel that comes while the first one still waits finds an empty group and
-returns. No scheduler stop comes before the take. If a thread spawns the second awaiter and then awaits, all
-5 schedules give a result, and none is `.illegal` (`two_awaits_missed`,
-`tests/roadmap/detached-threads/Runtime.lean`). With a stop before the first await, 3 of 10 schedules are
-`.illegal`. The finding and its fix are the row `group-second-awaiter` of the
-[engine ledger](engine-ledger.md): the group keeps its tasks until the await or the cancel ends.
+| Case | Rejected by |
+|---|---|
+| The spawn of a task did not happen before the await or cancel | The join of that task (`Thread.claim`) |
+| A second await or cancel, or a new task, while another thread awaits or cancels | The group's awaiter (`Thread.groupTake`, `groupAdd`), or the race with that thread's plain write of `token` |
+| A use after a whole await or cancel, without an edge from its end | The same race: no handle is left to check |
+
+The awaiter is in the group only since #1423, and the accesses only since #1429. Before that a second
+awaiter was accepted, so the first design kept the rule of the join before C07: only the spawner of
+every task awaits.
+
+*Rejected only out of caution*: a new task while another thread awaits, which std allows as long as a task
+of the group still runs; and a task that awaits its own group, which waits for itself for good in std
+(`.illegal`, no deadlock).
 
 **`Thread.detach` in std.** `LinuxThreadImpl.detach`, `PosixThreadImpl.detach`,
 `PosixThreadImpl.join` and the public wrappers are the same code in 0.14.1, 0.15.2, 0.16.0 and
@@ -605,8 +609,7 @@ export that does not record `link_libc`.
   or a linked libc) is `Zig.detachC` (THR-10) instead of `lib/std/Thread.zig`'s `detach` over the
   completion word, `pthread_detach` and the detached thread's exit."
 - *THR-11.* A future may be awaited by any thread under THR-02's rule.
-- *THR-04.* No change with this step. The rule for awaiters (above) goes into the premise together with the fix
-  of the known gap.
+- *THR-04.* No change: its text does not say who may await a group.
 
 **Migration.** Each step is final; nothing is kept for a transition.
 
@@ -631,7 +634,6 @@ export that does not record `link_libc`.
 | The right is consumed when the target has ended | Two joiners of a target that sleeps forever end in a deadlock, not `.illegal` (`bothJoin_sleeper`) |
 | The scheduler looks for two waiting joins | A detach during a waiting join is seen only at the waiter's next turn; the logic gets no exclusive fact |
 | `joiner` in an array beside `Mem.threads`, with `born` | One state in two places: `joined` and `joiner` could contradict each other, and each client would need a second invariant |
-| A group awaited by any thread that the spawns happened before | Also accepts an awaiter that comes before the one that waits; std allows one at a time (above) |
 | The handle is a memory block that a join frees | One mechanism, but it renumbers every block in every concurrent proof |
 | No happens-before check | A relaxed hand-over races with the spawner's plain writes in the Linux code |
 | `freeRaces` keeps asking for the spawner | Misses a race (`spawner_exemption_misses`) |

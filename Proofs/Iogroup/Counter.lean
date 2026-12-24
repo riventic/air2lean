@@ -315,7 +315,7 @@ theorem inv_records {G : ThreadId → Gh} {m m' : Mem} {j k : Nat} (hi : proto.i
     rw [show e.block = 0 from hR.1] at this; cases this
   · exfalso
     rw [hjb] at hv
-    obtain ⟨-, -, -, ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, h0, _⟩⟩ := hU.shape
+    obtain ⟨-, -, -, ⟨_, _, _, _, _, _, _, h⟩ | ⟨_, _, _, _, _, h0, _⟩⟩ := hU.shape
     · rw [h v] at hv; cases hv
     · change (G 0).2 = _ at h0; rw [hg] at h0; cases h0
   · unfold kids at hc ⊢; rw [hr.threads]; exact hc
@@ -1063,7 +1063,7 @@ theorem eager_spec {σ : Type} {s : σ} {rM : Res} {j k : Nat} (hp : rM.Plain) (
 theorem groups_spawn {G : ThreadId → Gh} {m : Mem} {rM : Res} {j k : Nat}
     (hi : proto.inv (upd G 0 (gSpawn rM j k)) m) : m.groups = grp k := by
   obtain ⟨rX, -, hU⟩ := hi
-  obtain ⟨-, -, -, ⟨j, k', -, -, h0, -, hgr, -⟩ | ⟨i, k', -, -, h0, -⟩⟩ := hU.shape
+  obtain ⟨-, -, -, ⟨j, k', -, -, h0, -, hgr, -⟩ | ⟨i, k', w, -, -, h0, -⟩⟩ := hU.shape
   · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0; exact hgr
   · change (upd G 0 (gSpawn rM _ k) 0).2 = _ at h0; rw [upd_self] at h0; cases h0
 
