@@ -30,6 +30,9 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   The mutated module must not build: its own proof needs the hypothesis, and fails in the
   declarations the mutant names (`proof`; scripts/lean_mutant.py `reject`). `ViewGlobals.lean`
   is the counterexample that makes it necessary.
+- `reads`: a condition of `Mem.ReadsWf`, the hypothesis of the congruence of a run up to its
+  thread's reads (`Air2Lean/SemReads.lean`), weakened to a triviality; as for `view`, the module's
+  own proof fails. `ReadCongr.lean` is the counterexample per condition.
 
 A mutant that passes a check, or fails it for another reason, aborts the run: a survivor is a
 finding. Every fixture passes on the unmutated sources (the control, run first).
@@ -53,12 +56,14 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
+READS = 'Air2Lean/SemReads.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
     'cert': ('Air2Lean/CanonCertificate.lean', 'tests/roadmap/air-semantics/CanonLines.lean'),
     'view': (VIEW, 'tests/roadmap/air-semantics/ViewGlobals.lean'),
+    'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
 COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
@@ -880,8 +885,8 @@ SEM = {
     'err-cast-unchecked': one('if errSubset f s t || errIn f t n then pure v else throw .illegal',
                               'if errSubset f s t || errIn f t n || true then pure v else throw .illegal',
                               'err.cast.outside err.cast.any.outside'),
-    'err-union-cast-any-errors': one('some (.errorSet (some ys)) => xs == ys\n',
-                                     'some (.errorSet (some ys)) => xs == ys || true\n', 'err.cast.union.other'),
+    'err-union-cast-any-errors': one('== f.layouts[q]?) && errSubset f es et\n',
+                                     '== f.layouts[q]?) && (errSubset f es et || true)\n', 'err.cast.union.other'),
     'err-code-any-width': one('  | some (false, w) => if w == f.errorSetBits then some w else none\n',
                               '  | some (false, w) => some w\n', 'err.code.width'),
     'err-code-len-exclusive': one('.asInt w).toNat ≤ table.size)))', '.asInt w).toNat < table.size)))',
@@ -995,6 +1000,19 @@ CANON = {
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
+    # forwardReadOnlyCopies: a cast that is no plain view of the copy is forwarded
+    # (docs/architecture-audit/2026-12-24-canon-copy-cast.md).
+    'copy-stricter-align-forwarded': one('| some a, some b => b ≤ a | _, _ => false\n', '| some _, some _ => true | _, _ => false\n',
+                                         'forwardReadOnlyCopies.stricter.align'),
+    'copy-bit-pointer-forwarded': one(' && !l.allowzero && l.hostSize == 0 then l.ptrAlign', ' && !l.allowzero then l.ptrAlign',
+                                      'forwardReadOnlyCopies.bit.pointer'),
+    'copy-allowzero-forwarded': one(' && !l.allowzero && l.hostSize == 0 then l.ptrAlign', ' && l.hostSize == 0 then l.ptrAlign',
+                                    'forwardReadOnlyCopies.allowzero'),
+    'copy-c-pointer-forwarded': one('      if (size == "one" || size == "many") && !l.isVolatile', '      if !l.isVolatile',
+                                    'forwardReadOnlyCopies.c.pointer'),
+    'copy-volatile-forwarded': one(' && !l.isVolatile && !l.allowzero && l.hostSize == 0 then l.ptrAlign',
+                                   ' && !l.allowzero && l.hostSize == 0 then l.ptrAlign',
+                                   'forwardReadOnlyCopies.volatile.alloc'),
     # itemReads: an item of a loaded array is read from memory after a later write.
     'item-read-past-write': one('u.args[0]? == some (.inst x.id) &&\n          next[x.id]? == some u.id then',
                                 'u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
@@ -1056,9 +1074,34 @@ VIEWS = {
         '(V k).isSome && (argAt f k).any (·.1 == p.2)', '(V k).isSome', '', proof=['ViewCall.fits_args']),
 }
 
-MUTANTS = {name: (group, mutant) for group, mutants in (('sem', SEM), ('canon', CANON), ('cert', CERT), ('view', VIEWS))
-           for name, mutant in mutants.items()}
-assert len(MUTANTS) == len(SEM) + len(CANON) + len(CERT) + len(VIEWS), 'a mutant name occurs in two groups'
+# The hypothesis `Mem.ReadsWf` of `Sem.run_congr` and of a memory caller's certificate, one condition
+# weakened to a triviality each: SemReads.lean's proofs of the checks that depend on it break. The
+# counterexamples are theorems of ReadCongr.lean. The designated mutants of
+# assurance/mutation-map.json (V02).
+OWN_CLOCK = '(m.clocks[m.current]!).get m.current'
+READ_CONGR = {
+    # A running thread without a clock: an access is not counted (`running_needed`).
+    'reads-wf-running-dropped': one(
+        '  running : m.current < m.clocks.size\n', '  running : m.current ≤ m.current\n', '',
+        proof=['_root_.Zig.Mem.ReadsWf.recorded']),
+    # An access that has observed accesses the running thread has not made yet (`entries_needed`): the
+    # race check of a store.
+    'reads-wf-entries-dropped': one(
+        '  entries : m.ClockWf\n', '  entries : m.clocks = m.clocks\n', '', proof=['raceAt_none_of']),
+    # Another thread that has (`threads_needed`): the race check of the end of a block.
+    'reads-wf-threads-dropped': one(
+        f'(m.clocks[t]!).get m.current ≤ {OWN_CLOCK}\n  own',
+        '(m.clocks[t]!).get m.current ≤ (m.clocks[t]!).get m.current\n  own', '', proof=['freeRaces_of']),
+    # An own read that has observed another thread's access which the running thread has not
+    # (`own_needed`): a race of a thread with itself.
+    'reads-wf-own-dropped': one(
+        'e.tid = m.current → VClock.le e.clock (Near.next m) = true\n',
+        'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
+}
+
+FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'view': VIEWS, 'reads': READ_CONGR}
+MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
+assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
 
 
 def lean(cwd, *args):

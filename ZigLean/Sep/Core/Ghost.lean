@@ -874,6 +874,38 @@ theorem Ghost.ofAC_add (a b : KCell) : (Ghost.ofAC a).add (Ghost.ofAC b) = Ghost
 
 @[simp] theorem Ghost.ofAC_unit : Ghost.ofAC ACell.unit = Ghost.unit := rfl
 
+/-- **`n` counted fragments of key `k`** and nothing else. The credits, the receipts, the turns and
+the duties are its instances. -/
+def fragOwn (k : AKey) (n : Nat) : FAssn := fun r =>
+  r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh = Ghost.ofAC (ACell.fragAt k n)
+
+theorem fragOwn_intro (k : AKey) (n : Nat) :
+    fragOwn k n ⟨FHeap.empty, Know.none, Ghost.ofAC (ACell.fragAt k n)⟩ := ⟨rfl, rfl, rfl⟩
+
+/-- **Counted fragments split and join**, for every key: an equality. -/
+theorem fragOwn_add (k : AKey) (a b : Nat) : fragOwn k (a + b) = (fragOwn k a ⋆ fragOwn k b) := by
+  funext r; apply propext; constructor
+  · rintro ⟨h, k', g⟩
+    exact ⟨_, _, FHeap.disjoint_empty _,
+      by rw [res_eta r, h, k', g, ← ACell.fragAt_add, ← Ghost.ofAC_add]; simp [Know.union_none],
+      fragOwn_intro k a, fragOwn_intro k b⟩
+  · rintro ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, ⟨h2, k2, g2⟩⟩
+    exact ⟨by simp [h1, h2], by simp [k1, k2, Know.union_none],
+      by simp [g1, g2, Ghost.ofAC_add, ACell.fragAt_add]⟩
+
+theorem fragOwn_zero (k : AKey) : fragOwn k 0 = emp := by
+  funext r; simp [fragOwn, emp]
+
+/-- Counted fragments own no bytes, no knowledge and no stack token, so `EUpd.drop` drops them. -/
+theorem fragOwn_ghost {k : AKey} {n : Nat} {r : Res} (h : fragOwn k n r) :
+    r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh.Affine :=
+  ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩
+
+/-- A resource with `n` fragments of `k` added. -/
+theorem sep_fragOwn_intro {R : FAssn} {r : Res} (h : R r) (k : AKey) (n : Nat) :
+    (R ⋆ fragOwn k n) ⟨r.heap, r.know, r.gh.add (Ghost.ofAC (ACell.fragAt k n))⟩ :=
+  ⟨r, _, fun _ => .inr rfl, by simp [FHeap.union_empty, Know.union_none], h, fragOwn_intro k n⟩
+
 /-- The ghost state with `n` credits and nothing else. -/
 def Ghost.cred (n : Nat) : Ghost := Ghost.ofAC (ACell.fragAt .cred n)
 
@@ -937,17 +969,10 @@ theorem Ghost.cred_add (a b : Nat) : (Ghost.cred a).add (Ghost.cred b) = Ghost.c
   simp [Ghost.cred]
 
 /-- Credits split and join: an equality. -/
-theorem credits_add (a b : Nat) : credits (a + b) = (credits a ⋆ credits b) := by
-  funext r; apply propext; constructor
-  · rintro ⟨h, k, g⟩
-    exact ⟨⟨FHeap.empty, Know.none, Ghost.cred a⟩, ⟨FHeap.empty, Know.none, Ghost.cred b⟩,
-      FHeap.disjoint_empty _, by rw [res_eta r, h, k, g, ← Ghost.cred_add]; simp [Know.union_none],
-      ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl⟩⟩
-  · rintro ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, ⟨h2, k2, g2⟩⟩
-    exact ⟨by simp [h1, h2], by simp [k1, k2, Know.union_none], by simp [g1, g2, Ghost.cred_add]⟩
+theorem credits_add (a b : Nat) : credits (a + b) = (credits a ⋆ credits b) :=
+  fragOwn_add .cred a b
 
-theorem credits_zero : credits 0 = emp := by
-  funext r; simp [credits, emp]
+theorem credits_zero : credits 0 = emp := fragOwn_zero .cred
 
 /-- **Credits are bounded by the supply**: a resource with `n` credits and a frame with `●N` give
 `n ≤ N`. -/
@@ -993,6 +1018,65 @@ theorem GOk.reAC {m m' : Mem} {g gF g' gF' : Ghost} (h : GOk m g gF) (hb : m'.bl
   subst hl hx hc
   exact ⟨⟨⟨hV.1, hV.2.1, hV.2.2.1, hv⟩, hF⟩, ht, hcf, hM⟩
 
+/-- **Fragments of a key that the memory does not read can be added** (`AKey.memRead`), if every
+authority of the key has room for them. A key without authorities (`duty`) always has room: any
+thread may take a duty (`EUpd.duty_take`). For `turn`, only an adequacy theorem knows that no
+authority is held (`Holds.atMost` says what a judgment can do). -/
+theorem Holds.addFrag {m : Mem} {r rF : Res} (hh : Holds m r rF) {k : AKey} (hr : k.memRead = false)
+    (n : Nat) (hroom : ∀ L, 0 < (r.gh.add rF.gh).ac.auth k L → n + (r.gh.add rF.gh).ac.frag k ≤ L) :
+    Holds m ⟨r.heap, r.know, r.gh.add (Ghost.ofAC (ACell.fragAt k n))⟩ rF := by
+  obtain ⟨hd, hm, hk, hkF, hg⟩ := hh
+  have e : ((r.gh.add (Ghost.ofAC (ACell.fragAt k n))).add rF.gh).ac =
+      (ACell.fragAt k n).add (r.gh.add rF.gh).ac := by
+    ext <;> simp <;> omega
+  refine ⟨hd, hm.reShare ?_, hk, hkF, hg.ac_change ?_ ?_ ?_ ?_ ?_⟩
+  · funext l; simp [Ghost.ofAC]
+  · funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
+  · funext b; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
+  · funext b x; simp [Ghost.add, Ghost.ofAC, Ghost.unit]
+  · rw [e]; exact hg.1.1.2.2.2.addFrag k n hroom
+  · rw [e]; simpa [Ghost.ofAC] using hg.2.2.2.addFrag hr n
+
+/-- `r` with the one authority `●N` at key `k` (`ACell.setAuth`). -/
+def Res.setAuth (r : Res) (k : AKey) (N : Nat) : Res :=
+  ⟨r.heap, r.know, { r.gh with ac := r.gh.ac.setAuth k N }⟩
+
+/-- `r` holds no authority of `k`, and at most `n` fragments. -/
+def Res.AtMost (r : Res) (k : AKey) (n : Nat) : Prop :=
+  (∀ L, r.gh.ac.auth k L = 0) ∧ r.gh.ac.frag k ≤ n
+
+/-- `MemAuth` does not read the authority of a ghost authority key in the frame. -/
+theorem MemAuth.setAuth_iff {m : Mem} {a b : KCell} {d : EnvCell} {k : AKey} (hr : k.memRead = false)
+    (hk : k.hasAuth = true) (N : Nat) : MemAuth m (a.add (b.setAuth k N)) d ↔ MemAuth m (a.add b) d :=
+  MemAuth.auth_congr hr hk (fun _ _ => rfl) (fun _ => rfl) fun k' L h => by simp [h]
+
+/-- **The frame can hold any authority of a ghost authority key** (`turn`) that covers the fragments
+out, next to a resource without one. -/
+theorem Holds.setAuth {m : Mem} {r rF : Res} {k : AKey} {N : Nat} (hh : Holds m r rF)
+    (hr : k.memRead = false) (hk : k.hasAuth = true) (h0 : ∀ L, r.gh.ac.auth k L = 0)
+    (hN : r.gh.ac.frag k + rF.gh.ac.frag k ≤ N) : Holds m r (rF.setAuth k N) := by
+  obtain ⟨hd, hm, hkn, hkF, hg⟩ := hh
+  exact ⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl (ACell.Valid.setAuth hg.1.1.2.2.2 h0 hN)
+    ((MemAuth.setAuth_iff hr hk N).mpr hg.2.2.2)⟩
+
+/-- **Nobody makes a fragment of a ghost authority key** (`turn`): next to `r`, which holds no
+authority of `k` and at most `n` fragments, there is a frame that differs from `rF` only in its
+authority of `k`, and whatever any memory holds next to it has no authority and at most `n`
+fragments, and is held next to `rF` too. Every judgment quantifies over every frame, so each one
+keeps `Res.AtMost` (`EUpd.atMost`, `FTriple.atMost`, `FTTriple.atMost`, `CTriple.atMost`). -/
+theorem Holds.atMost {m : Mem} {r rF : Res} {k : AKey} {n : Nat} (hh : Holds m r rF)
+    (hr : k.memRead = false) (hk : k.hasAuth = true) (hn : r.AtMost k n) :
+    ∃ N, Holds m r (rF.setAuth k N) ∧
+      ∀ m' r', Holds m' r' (rF.setAuth k N) → Holds m' r' rF ∧ r'.AtMost k n := by
+  have hV : (r.gh.ac.add rF.gh.ac).Valid := hh.ghost.1.1.2.2.2
+  refine ⟨_, hh.setAuth hr hk hn.1 (Nat.le_refl _), fun m' r' h => ?_⟩
+  obtain ⟨hd, hm, hkn, hkF, hg⟩ := h
+  obtain ⟨b1, b2, -⟩ := hV.of_add_right k
+  obtain ⟨v, a0, hle⟩ := ACell.Valid.of_setAuth (a := r'.gh.ac) (b := rF.gh.ac) hg.1.1.2.2.2 b1 b2
+    fun L hL => (hV k).2.2.1 L (by simp; omega)
+  exact ⟨⟨hd, hm, hkn, hkF, hg.ac_change rfl rfl rfl v ((MemAuth.setAuth_iff hr hk _).mp hg.2.2.2)⟩,
+    a0, by have := hn.2; omega⟩
+
 /-- **The adequacy step of credits** (`docs/sep-full-state.md` §Step ticks): a memory that holds
 `r` with frame `rF`, which hold no credit, no credit authority and no plain-mode step fact
 (`unmetered`), holds `r` with `N` credits and the frame with the meter `●(m.ticks + N)`: `N` more
@@ -1018,7 +1102,10 @@ theorem Holds.addCredits {m : Mem} {r rF : Res} (N : Nat) (hh : Holds m r rF)
   · rw [e]
     obtain ⟨hs, ⟨t1, t2, t3⟩, hn, ho, hcur, hdev⟩ := hM
     refine ⟨hs.congr fun k v => by simp, ⟨fun L hL => ?_, by simpa using t2, fun hp => ?_⟩,
-      fun hp => hn (by simpa using hp), fun k L hk => by simp [hk, ho k L hk],
+      fun hp => hn (by simpa using hp),
+      fun k L hk => by
+        have : k ≠ .cred := by rintro rfl; cases hk
+        simp [this, ho k L hk],
       fun v hv => hcur v (by simpa using hv),
       by simpa [Ghost.cred, Ghost.credAuth, Ghost.ofAC] using hdev⟩
     · have hL' : L = m.ticks + N := by
@@ -1047,7 +1134,7 @@ theorem Holds.addPlain {m : Mem} {r rF : Res} (hh : Holds m r rF) (hns : m.NoSta
   obtain ⟨hd, hm, hk, hkF, hg⟩ := hh
   have hM := hg.2.2.2
   have hV : (r.gh.add rF.gh).ac.Valid := hg.1.1.2.2.2
-  have ho := hM.onlyCred
+  have ho := hM.onlyAuth
   generalize hc : (r.gh.add rF.gh).ac = c at ha hM hV ho
   have e : ((r.gh.add Ghost.plain).add rF.gh).ac =
       (ACell.fragAt .noStack 1).add ((ACell.fragAt .unmetered 1).add c) := by
@@ -1057,12 +1144,9 @@ theorem Holds.addPlain {m : Mem} {r rF : Res} (hh : Holds m r rF) (hns : m.NoSta
   · funext γ; simp [Ghost.add, Ghost.plain, Ghost.ofAC, Ghost.unit]
   · funext b; simp [Ghost.add, Ghost.plain, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.plain, Ghost.ofAC, Ghost.unit]
-  · rw [e]; intro k
-    obtain ⟨h1, h2, h3, h4, h5⟩ := hV k
-    by_cases hk : k = .cred
-    · subst hk; exact (hV .cred).congr (by simp) (by simp) (by simp)
-    · refine ⟨by simpa using h1, by simpa using h2, fun n hn => ?_, by simpa using h4, by simpa using h5⟩
-      simp [ho k n hk] at hn
+  · rw [e]
+    exact (hV.addFrag .unmetered 1 fun L hL => by simp [ho .unmetered L rfl] at hL).addFrag .noStack 1
+      fun L hL => by simp [ho .noStack L rfl] at hL
   · rw [e]
     obtain ⟨hs, ⟨t1, t2, t3⟩, -, -, hcur, hdev⟩ := hM
     exact ⟨hs.congr fun k v => by simp, ⟨fun L hL => by simp [ha] at hL, by simpa using t2,
