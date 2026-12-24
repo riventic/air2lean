@@ -1,4 +1,4 @@
-import ZigLean.Conc.Logic
+import ZigLean.Conc.Lemmas
 import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
@@ -37,17 +37,15 @@ interference state satisfying it. This makes no claim that the continuation will
   sync (fun k hk => let ⟨g, hi, hc⟩ := h k hk; ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
     hcost
 
-/-- `spinLoopHint` in the body monad (`spinLoopHintC`, as generated code calls it): a stop of
-`fsym`'s `WP` walk, as `WP.joinC`. -/
+/-- `spinLoopHint` in the body monad (`spinLoopHintC`, as generated code calls it): the stop
+`WP.yieldC`, for `fsym`'s `WP` walk. -/
 @[fsym] theorem spinLoopHintC {σ : Type} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (Zig.spinLoopHint >>= fun a => pure (a, s)) Q G m n
-  exact bind (spinLoopHint (fun k hk => let ⟨g, hi, hc⟩ := h k hk
-    ⟨g, hi, fun G₁ m₁ hg hi₁ => pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n :=
+  yieldC h hcost
 
 end Conc.Proto.WP
 end Zig
