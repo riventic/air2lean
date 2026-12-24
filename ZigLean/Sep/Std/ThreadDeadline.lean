@@ -85,7 +85,7 @@ the rest `rF` of the part. -/
 abbrev TPart (K : FAssn) (rF : Res) (q : Ptr) (bs : Array Byte) : FAssn :=
   SPart 48 8 (fun _ => K ⋆ (· = rF)) q bs
 
-variable {Tgt : Type} {env : Env} {V : Clock → Int → Prop} {K : FAssn} {rF : Res} {q : Ptr}
+variable {Tgt : Type} {env : Os.Env} {V : Clock → Int → Prop} {K : FAssn} {rF : Res} {q : Ptr}
 
 /-- The read of `timeout` in the block. -/
 theorem load_timeout {P : BlockId → FAssn} {d : BitVec 64} {T : Array Byte} (hT : T.size = 32) :
@@ -119,7 +119,7 @@ open ThreadDeadline
 
 namespace TimerCode
 
-variable {Tgt : Type} {env : Env} (C : TimerCode Tgt env) {V : Clock → Int → Prop} {rF : Res}
+variable {Tgt : Type} {env : Os.Env} (C : TimerCode Tgt env) {V : Clock → Int → Prop} {rF : Res}
   {q : Ptr}
 
 /-- **`Timer.start()` by the waiter**, next to its block. -/
@@ -181,7 +181,7 @@ theorem read_part (hv : env.Valid) (hV : ElapsedFits V C.clock) (hF : rF.Plain) 
 end TimerCode
 
 /-- `Thread.Futex.Deadline` with a timeout in a program's generated code (module doc). -/
-structure ThreadDeadlineCode (Tgt : Type) (env : Env) extends ThreadFutexCode Tgt where
+structure ThreadDeadlineCode (Tgt : Type) (env : Os.Env) extends ThreadFutexCode Tgt where
   /-- The program's `Thread.Futex.timedWait`. -/
   TF : FutexTimedCode Tgt
   /-- The program's `std.time.Timer`. -/

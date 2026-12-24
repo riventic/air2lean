@@ -76,7 +76,7 @@ def ThreadEventCode.twaitOf {Tgt σ E : Type} [Inhabited σ]
   fin e
 
 /-- `Thread.ResetEvent` with `timedWait` in a program's generated code (module doc). -/
-structure ThreadEventTimedCode (Tgt : Type) (env : Env) extends ThreadEventCode Tgt,
+structure ThreadEventTimedCode (Tgt : Type) (env : Os.Env) extends ThreadEventCode Tgt,
     ThreadDeadlineCode Tgt env where
   /-- `ResetEvent.timedWait`. -/
   twait : Ptr → BitVec 64 → ConcM Tgt (Except ErrName Unit)
@@ -88,7 +88,7 @@ namespace ThreadEventTimedCode
 
 open ThreadEventCode ThreadDeadline
 
-variable {Tgt : Type} {env : Env} (X : ThreadEventTimedCode Tgt env) {V : Clock → Int → Prop}
+variable {Tgt : Type} {env : Os.Env} (X : ThreadEventTimedCode Tgt env) {V : Clock → Int → Prop}
 
 section
 variable {γ : Type} {L : FLock γ} {E : FEvent γ} {P : Proto Tgt γ}
@@ -147,6 +147,42 @@ theorem futexTimedWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
   · rw [gD_setPart] at hi
     exact FEvent.wp_loadStay hE (gD_ph hE) (hgo' _) hi
       (fun d hd w G₁ m' hc' hi' => h d hd w G₁ m' hc' (by rwa [gD_setPart])) hcost
+
+/-- **`Deadline.wait` with a timeout** by a waiter at `w1` with its deadline block: the read of the timer
+on the waiter's own part, then `Thread.Futex.timedWait` with whatever is left. It goes on at `w1` with
+`error.Timeout` or nothing. -/
+theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+    (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
+    (hs : Reading V X.TM.clock s) (r : Res) (G : ThreadId → γ) (m : Mem) (n : Nat)
+    (hdl : X.Dl V rF ns s q r) (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m) :
+    P.WP t (X.dwait q E.W.ptr 1) (fun x G' m' d' => (x = .ok () ∨ x = .error "Timeout") ∧ d' < n ∧
+      m'.current = t ∧ ∃ r', X.Dl V rF ns s q r' ∧ P.inv (upd G' t (gD L E g .w1 r')) m') G m n := by
+  obtain ⟨p, hp, hsp, hpart⟩ := hdl
+  obtain ⟨kN, k, fin, hdw, hk, hfin⟩ := X.dwait_some
+  have hgo' : ∀ r', L.ph (gD L E g .w1 r') = .out := fun _ => by rw [gD_lph hE]; exact hgo
+  have hk' : ∀ p e d v, k p e d v = do
+      let z ← callC (X.TF.timedWait p e (hk p e d v).choose)
+      pure (X.dret z) := fun p e d v => (hk p e d v).choose_spec
+  -- the read of the timer
+  have hread : ∀ {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res}
+      {Q : BitVec 64 → (ThreadId → γ) → Mem → Nat → Prop},
+      TPart (X.Clk V) rF q (bytes ns (Timer.bytes s p)) r → m.current = t →
+      P.inv (upd G t (gD L E g .w1 r)) m →
+      (∀ a G₁ m₁ r₁ d₁, d₁ ≤ d → X.Dl V rF ns s q r₁ → m₁.current = t →
+        P.inv (upd G₁ t (gD L E g .w1 r₁)) m₁ → Q a G₁ m₁ d₁) →
+      P.WP t (X.TM.read (q.add 16)) Q G m d := fun hr hc hi h =>
+    hE.wp_callPart hcost (X.TM.read_part hv hV hF hs hp hsp) hi hc (by rw [hgo']; decide)
+      (by rw [gD_part]; exact hr) fun a G₁ m₁ r₁ d₁ hd ⟨v, hv, hsv, hr₁⟩ hc₁ hi₁ =>
+        h a G₁ m₁ r₁ d₁ hd ⟨v, hv, hsv, hr₁⟩ hc₁ (by rwa [gD_setPart] at hi₁)
+  rw [hdw]
+  fsym [FEvent.wp_liftPart hE (g := gD L E g .w1 r) (t := t) (hgo := hgo' r) (hi := hi) (hc := hc)
+      (htt := load_timeout (d := ns) (Timer.bytes_size s p))
+      (hp := by simpa only [gD_part] using hpart) (hret := .inl (.inr hcost)),
+    FEvent.wp_liftPart hE (g := gD L E g .w1 _) (t := t) (hgo := hgo' _)
+      (htt := SPart.project (P := fun _ => X.Clk V ⋆ (· = rF)) (q := q) (k := 16)
+        (bs := bytes ns (Timer.bytes s p)) (by rw [bytes_size (Timer.bytes_size _ _)]; decide)
+        (by rw [bytes_size (Timer.bytes_size _ _)]; decide)) (hret := .inl (.inr hcost)),
+    hread, hk', X.futexTimedWait_wp hE hcost hgo, gD_ph hE, gD_lph hE, gD_part, gD_setPart, hfin]
 
 end
 

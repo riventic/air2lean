@@ -21,12 +21,12 @@ namespace Zig
 open FAssn Conc Os
 
 /-- A clock read's run: the value, the count, and the thread leaves the SC order. -/
-theorem Os.readClock_run (env : Env) (k : Clock) (m : Mem) :
+theorem Os.readClock_run (env : Os.Env) (k : Clock) (m : Mem) :
     (Os.readClock env k).run m = pure (env.clock k m.os.clockReads,
       (m.putEnv .clock (m.os.clockReads + 1)).leaveSc true) := rfl
 
 /-- **The next read of clock `k`**: `env.clock k n`. -/
-@[fsym] theorem FTotalTriple.readClock {env : Env} {k : Clock} {n : Nat} :
+@[fsym] theorem FTotalTriple.readClock {env : Os.Env} {k : Clock} {n : Nat} :
     FTotalTriple (clockOwn n) (Os.readClock env k)
       (fun v => ⟪v = env.clock k n⟫ ⋆ clockOwn (n + 1)) :=
   of_run fun m r rF hh hp hs => by
@@ -38,7 +38,7 @@ theorem Os.readClock_run (env : Env) (k : Clock) (m : Mem) :
 
 /-- **A clock read is local** to the thread that holds the clock component: no other thread's resource
 names the count. -/
-@[fsym_provider] theorem ThreadLocal.readClock {P : FAssn} {env : Env} {k : Clock} {n : Nat}
+@[fsym_provider] theorem ThreadLocal.readClock {P : FAssn} {env : Os.Env} {k : Clock} {n : Nat}
     (hw : Within (clockOwn n) P) : ThreadLocal P (Os.readClock env k) := by
   intro m r rF hh hp hc ho
   obtain ⟨R, hr⟩ := hw r hp
@@ -46,11 +46,11 @@ names the count. -/
   refine ⟨rfl, fun v m' e => ?_⟩
   rw [Os.readClock_run] at e
   cases e
-  exact ⟨.of_same (fun _ h => h) (hsc := fun u hu => Mem.onSc_scOffIf rfl u hu), fun _ _ _ h => h⟩
+  exact ⟨.of_same (fun _ h => h) (hsc := fun u hu => Mem.onSc_scOffIf rfl u hu), fun _ _ _ hl hn => absurd hn hl⟩
 
 /-- **A clock read into an owned `timespec`** in a stack block (`Os.clockRead`): a stop, then the read
 and its two stores. -/
-theorem CTriple.clockRead {Tgt : Type} {env : Env} {k : Clock} {n A : Nat} {tp : Ptr} {b : BlockId}
+theorem CTriple.clockRead {Tgt : Type} {env : Os.Env} {k : Clock} {n A : Nat} {tp : Ptr} {b : BlockId}
     {bs : Array Byte} (hb : tp.block = some b) (h0 : tp.off = 0) (hA : A % 8 = 0)
     (hbs : bs.size = 16) :
     CTriple (clockOwn n ⋆ (up (bytesAt tp A 16 .stack bs) ⋆ bext b 16 .stack))
@@ -67,7 +67,7 @@ theorem CTriple.clockRead {Tgt : Type} {env : Env} {k : Clock} {n A : Nat} {tp :
   fsym
 
 /-- **`os.linux.clock_gettime(clk, tp)`** (OSK-01): `0`, with the next read of the clock `k` in `tp`. -/
-@[fsym] theorem CTriple.linux_clock_gettime {Tgt : Type} {env : Env} {clk : BitVec 32} {k : Clock}
+@[fsym] theorem CTriple.linux_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
     {n A : Nat} {tp : Ptr} {b : BlockId} {bs : Array Byte} (hk : Linux.clockOf clk = some k)
     (hb : tp.block = some b) (h0 : tp.off = 0) (hA : A % 8 = 0) (hbs : bs.size = 16) :
     CTriple (clockOwn n ⋆ (up (bytesAt tp A 16 .stack bs) ⋆ bext b 16 .stack))
@@ -80,7 +80,7 @@ theorem CTriple.clockRead {Tgt : Type} {env : Env} {k : Clock} {n A : Nat} {tp :
   exact (CTriple.clockRead hb h0 hA hbs).bind fun _ => .ret' _ fun _ h => sep_lift.mpr ⟨rfl, h⟩
 
 /-- **macOS's `clock_gettime(clk, tp)`** (OSK-01): `0`, with the next read of the clock `k` in `tp`. -/
-@[fsym] theorem CTriple.darwin_clock_gettime {Tgt : Type} {env : Env} {clk : BitVec 32} {k : Clock}
+@[fsym] theorem CTriple.darwin_clock_gettime {Tgt : Type} {env : Os.Env} {clk : BitVec 32} {k : Clock}
     {n A : Nat} {tp : Ptr} {b : BlockId} {bs : Array Byte} (hk : Darwin.clockOf clk = some k)
     (hb : tp.block = some b) (h0 : tp.off = 0) (hA : A % 8 = 0) (hbs : bs.size = 16) :
     CTriple (clockOwn n ⋆ (up (bytesAt tp A 16 .stack bs) ⋆ bext b 16 .stack))

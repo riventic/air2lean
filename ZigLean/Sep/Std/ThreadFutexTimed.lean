@@ -128,12 +128,9 @@ structure DarwinTimedCode (Tgt : Type) extends DarwinWaitCode Tgt where
     impl p e (some ns) = DarwinWaitCode.timedOf errOf intr fault timedOut dassert rest p e ns
 
 /-- A cast to a signed integer of the same width keeps a value below its sign bit. -/
-theorem intCast_signed_of_lt {n : Nat} {a : BitVec n} {safe : Bool} (h : 2 * a.toNat < 2 ^ n) :
+theorem intCast_signed_of_lt {n : Nat} {a : BitVec n} {safe : Bool} (hn : 0 < n)
+    (h : 2 * a.toNat < 2 ^ n) :
     Zig.intCast false true n a safe = pure a := by
-  have hn : 0 < n := by
-    rcases n with _ | n
-    · simp at h; omega
-    · omega
   have hp : 2 ^ n = 2 * 2 ^ (n - 1) := by
     rw [← Nat.pow_succ', Nat.succ_eq_add_one, Nat.sub_add_cancel hn]
   have hc : ((2 ^ (n - 1) : Nat) : Int) = 2 ^ (n - 1) := by norm_cast
@@ -141,7 +138,7 @@ theorem intCast_signed_of_lt {n : Nat} {a : BitVec n} {safe : Bool} (h : 2 * a.t
     simp only [Zig.intLo, Zig.intHi, Zig.val, Bool.false_eq_true, ↓reduceIte]
     omega
   unfold Zig.intCast
-  rw [if_pos h1]
+  rw [ite_eq_left h1]
   simp [Zig.val]
 
 section Wait
@@ -200,14 +197,15 @@ theorem LinuxTimedCode.impl_wp (C : LinuxTimedCode Tgt) (hP : L.Fits K P U ok)
     ((SPart.storeBytes_all (by decide) (by simp) (by simp) (Nat.dvd_refl 8)).post
       fun _ _ h => sep_lift.mpr ⟨trivial, h⟩) hS fun _ m₂ _ hS => ?_)
   refine WP.bind (calc_ (v := ns.udiv 1000000000#64) rfl ?_)
-  refine WP.bind (calc_ (intCast_signed_of_lt (by omega)) ?_)
+  refine WP.bind (calc_ (intCast_signed_of_lt (by decide) (by omega)) ?_)
   refine WP.bind (step (φ := fun _ => True) ((SPart.storeAt0 (by simp)).post
     fun _ _ h => sep_lift.mpr ⟨trivial, h⟩) hS fun _ m₃ _ hS => ?_)
   refine WP.bind (step (φ := fun v => v = q.add 8) (SPart.project (k := 8)
-    (by rw [writeBytes_size _ _ _ (by simp [hu])]; simp) (by decide)) hS fun q₈ m₄ hq₈ hS => ?_)
+    (by rw [writeBytes_size _ _ _ (by simp [hu])]; simp)
+    (by rw [writeBytes_size _ _ _ (by simp [hu])]; simp)) hS fun q₈ m₄ hq₈ hS => ?_)
   subst hq₈
   refine WP.bind (calc_ (v := ns.umod 1000000000#64) rfl ?_)
-  refine WP.bind (calc_ (intCast_signed_of_lt (by omega)) ?_)
+  refine WP.bind (calc_ (intCast_signed_of_lt (by decide) (by omega)) ?_)
   refine WP.bind (step (φ := fun _ => True) (bs' := timespecOf ns) ((SPart.storeAt (k := 8)
     (by rw [writeBytes_size _ _ _ (by simp [hu])]; simp)).post
     fun _ _ h => sep_lift.mpr ⟨trivial, by rwa [timespecBytes_all (by simp)] at h⟩)

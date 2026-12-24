@@ -35,7 +35,7 @@ def ElapsedFits (V : Clock → Int → Prop) (k : Clock) : Prop :=
 
 /-- **The state of the clock** for the one thread that reads it: from the next read on, the readings
 of clock `k` lie in the range `V k`. -/
-def clockIn (env : Env) (V : Clock → Int → Prop) (k : Clock) : FAssn :=
+def clockIn (env : Os.Env) (V : Clock → Int → Prop) (k : Clock) : FAssn :=
   ex fun n => ⟪∀ i, n ≤ i → V k (env.clock k i)⟫ ⋆ clockOwn n
 
 /-- A reading of clock `k` in the range `V k`, in nanoseconds; it is a `timespec`. -/
@@ -176,11 +176,11 @@ theorem since_eq {v s : Nat} (hsv : s ≤ v) (hv : v < timespecLimit) (hd : v - 
 theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by decide +kernel
 
 /-- The readings `0` and then `2^64` for good: monotone, and below the largest `timespec`. -/
-def overflowClock (env : Env) : Env := { env with clock := fun _ i => if i = 0 then 0 else 2 ^ 64 }
+def overflowClock (env : Os.Env) : Os.Env := { env with clock := fun _ i => if i = 0 then 0 else 2 ^ 64 }
 
 /-- That clock is a valid environment (premise OSK-01, `Env.Valid`), so the premises do not exclude the
 panic of `since_overflow`. -/
-theorem overflowClock_valid {env : Env} (h : env.Valid) : (overflowClock env).Valid :=
+theorem overflowClock_valid {env : Os.Env} (h : env.Valid) : (overflowClock env).Valid :=
   { h with
     clock_mono := fun _ _ i j hij => by
       simp only [overflowClock]; split <;> split <;> omega
@@ -192,8 +192,8 @@ theorem elapsedFits_of_lt (k : Clock) :
     ElapsedFits (fun _ v => 0 ≤ v ∧ v ≤ 2 ^ 64 - 1000000000) k := fun a b ha hb => by omega
 
 /-- The environment of the examples meets it from the first read on, for `2^64 - 10^9` reads. -/
-theorem elapsedFits_witness {env : Env} (h : env.Valid) :
-    ∃ env' : Env, env'.Valid ∧ ∃ V, ElapsedFits V .boot ∧ ElapsedFits V .awake ∧
+theorem elapsedFits_witness {env : Os.Env} (h : env.Valid) :
+    ∃ env' : Os.Env, env'.Valid ∧ ∃ V, ElapsedFits V .boot ∧ ElapsedFits V .awake ∧
       ∀ k i, V k (env'.clock k i) :=
   ⟨{ env with clock := fun _ i => Nat.min i 1000 },
     { h with
@@ -207,7 +207,7 @@ end Timer
 
 /-- **`std.time.Timer` in a program's generated code** (module doc): `start` and `read`, and their
 contracts for every range `V` of the clock. -/
-structure TimerCode (Tgt : Type) (env : Env) where
+structure TimerCode (Tgt : Type) (env : Os.Env) where
   /-- The clock that `Instant.now` reads on this target. -/
   clock : Clock
   /-- `Timer`. -/
