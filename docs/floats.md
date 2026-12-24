@@ -451,11 +451,28 @@ routines agree. On aarch64-macos libSystem's `sinf` and its joined `__sincosf_st
 **What the native routines meet.** `mono.py` runs `mono.zig`, which compares the results at neighbouring floats
 (`mono.json`). For `f16` and `f32` these are all pairs of neighbours on an interval where the operation is
 monotone (above `2^25` two `f32` are more than `π` apart, so there is none), and the order is transitive, so no
-violation means that the routine of the build has the contract. For `f64`, `f80` and `f128` they are windows of consecutive floats at the hardest reductions,
-the turning points, the steps of a routine's table and at random: a sample, which can refute the contract and
+violation means that the routine of the build has the contract. For `f64`, `f80` and `f128` they are windows of
+consecutive floats at the hardest reductions, the turning points, the steps of a routine's table and at random: a sample, which can refute the contract and
 prove none. A row holds for Debug and ReleaseSafe unless it names one.
 
-TABLE
+| Operations with a violation | `f16` | `f32` | `f64` | `f80` | `f128` |
+|---|---|---|---|---|---|
+| 0.17.1, 0.16.0: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | none | none | none | `cos` | `cos` |
+| 0.17.1, 0.16.0: x86_64-linux with musl | none | none | none | `cos`, `exp` | `cos` |
+| 0.15.2, 0.14.1: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | none | none | none | `sin`, `cos`, `tan` | none |
+| 0.15.2, 0.14.1: x86_64-linux with musl | none | none | none | `tan`, `exp` | none |
+
+- **`f16` and `f32`**: every routine of every build run is monotone, the joined ones included.
+- **`f128` `@cos`** of compiler_rt (0.16.0, 0.17.1) is `1 + 2^-112` between `2^-113` and `2^-112`, so it is neither
+  monotone nor faithful (`LibmClient.cos_f128_not_mono`, `LibmClient.cos_f128_above_one`;
+  [upstream draft](upstream/compiler-rt-cos-f128-above-one.md)).
+- **`f80` `@cos`** of the same versions gives 1 at `-2^-64` and the float below 1 at the next operand. Both are
+  neighbours of the exact value, so no bound refutes them (`LibmClient.cos_f80_not_mono`).
+- **`f80` `@exp`** of musl on x86_64 falls between neighbours, at 150 pairs of the sample
+  (`LibmClient.exp_f80_musl_not_mono`).
+- **`f80` at 0.14.1 and 0.15.2** is computed in `f64`: `@sin`, `@cos` and `@tan` see an operand rounded across a turning point
+  or a pole. The `f128` ones compute in `f64` too, but the sample has no violation.
+- Not run: wasm32, Windows, and an optimized build with other CPU features than the baseline.
 
 ## Numerical bounds
 
