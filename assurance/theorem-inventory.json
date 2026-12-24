@@ -938,16 +938,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "aa8a49bd46a96da0b7df697ca751ce6e422abdec",
+        "head": "41737262544a774311cbfb653084c57dfca2352d",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-24T12:48:45.461248+00:00",
-      "elapsed_seconds": 0.301,
+      "started_utc": "2026-12-24T13:17:30.102039+00:00",
+      "elapsed_seconds": 0.278,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "01cfa18ee9b0b5eeee94d9117aac0f42cdea049916c1c75c4cf0e43fdfe2c83a",
+      "log_sha256": "8acc9351e99b83d43a2f856ccc0fecb758dbb04c8e50eaac4309dde0bc20c33d",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MPCode",
@@ -1183,23 +1183,23 @@
         },
         "Proofs.Lists.Open": {
           "path": "Proofs/Lists/Open.lean",
-          "sha256": "b686c55026bd1da31d91963137c69b379399e419bbb7356fb96bd5a68d7e916b"
+          "sha256": "81dc9d73f3933562ed65c47a7c8172cb5f470928cc8af74c12c154fb93ed2600"
         },
         "Proofs.Lists.Open.V0_14_1.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_14_1/H_6c696e7578/Gen.lean",
-          "sha256": "c674dcb6dfe490ed3d03b444d51af5ba34572c819b2ee01562c31af58e6af362"
+          "sha256": "8f40f6b673cf2cfb011aaf950d2f736563a5d815d7820577f5771f68c9fdaf11"
         },
         "Proofs.Lists.Open.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_15_2/H_6c696e7578/Gen.lean",
-          "sha256": "e9c24bf768e6d008eb9b769285271695ac5da61181412c82804af0282d1a70db"
+          "sha256": "53af5e3f39be2bb8f4936de9dcbb84f402d9cd5811eb890c42cbc197f8b2fedd"
         },
         "Proofs.Lists.Open.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_16_0/H_6c696e7578/Gen.lean",
-          "sha256": "c5e2d3b716f10fea3ba5db2835ed07507e1b34d9b0e5118fb00557ec4581ebdb"
+          "sha256": "adacdbd4c46e53af0f8a5fe5dec0857a3ac708d3c94f5aec18759b77c797007f"
         },
         "Proofs.Lists.Open.V0_17_1.H_6c696e7578.Gen": {
           "path": "Proofs/Lists/Open/V0_17_1/H_6c696e7578/Gen.lean",
-          "sha256": "5f5b4cdbdd9b3ef1ab956ff85b702662cca93af6772b7e5b36fe15bb4f8b9650"
+          "sha256": "7257e3ccb5334e8ab3e53e60baf39914abb9c8d9e942a3af731e8b9913e2f337"
         },
         "Proofs.Slices.Gen.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Slices/Gen/V0_15_2/H_6c696e7578/Gen.lean",
@@ -1326,11 +1326,11 @@
         "Proofs.Layout.ProofsCases": "8398f2c629f33211bd4b49e85e464f82603b4cb52333e0aa1bb24875b1385fa0",
         "Proofs.Lists.Alloc": "8a337815ea8b4a36b56f39dae70e513f0bf18ff4d9f06e481f3adb14dc8bc34a",
         "Proofs.Lists.AllocCases": "6167b08fae4f19879aae061cf5c255f57e1fecb58879aef30b16c3e93f1d4c01",
-        "Proofs.Lists.AllocInv": "678375da56e5bca5dc36cb844c02ba753e62e53f6d1dc903a3fd055a19c77843",
-        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "b630b429d70184426bc918b69e35cf3a3d832d2d08d4384603a285ea23bdbea2",
-        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "6ea0964bf5b05148d8331f49345ed8dc92bc32381f6bb8d5586e927a812bca60",
-        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "1cbe659dff79db6fc6e5d14867ee1023cfb83f18701bf6c868e0e31094b5c5dc",
-        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "004b13dd48730ffdca46bec06df690594632fbcd95ee42cc9fbec8b3ad217512",
+        "Proofs.Lists.AllocInv": "064c37cc5c693b7ec936dfe4fdc68f8f1dbdb1cb1e868b47777a3721e69d9af9",
+        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "110cbc397ac94628bf99d771a4b72347a3c9b88fb9f6fc1e20cefb21f3e2e1a6",
+        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "337562019485a066f576895a4ce79fc9ed53520f1f7a0367cb358e414de93208",
+        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "385fd57f87c74bddb01ea82d8fe0f0381d7d1babd718edce67b9119bb2b05c4e",
+        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "f72311eeb131d3dbc6de070136806b33c68388d3dfa519b278ab03e0937667ab",
         "Proofs.Lists.AllocNode": "2938992533db1295f1be21a02ba489042d54b6e863c67dea2fccd92eea43c8a7",
         "Proofs.Lists.AllocNodeCases": "a27aaf0e2630c65b172c27fd5a8c8b1624cd4cec8613a11fba29db757430f3ce",
         "Proofs.Lists.Append": "528dabc32c0d8c1ba7d3e52f4531fb938ba7ed01ffe3b2312a085aae210582a9",
@@ -1347,11 +1347,11 @@
         "Proofs.Lists.Linked": "47aa5fd419e0b5f138f8ffdd53f9265f78ed696dd0d8a5446a78c3cbb76f0db9",
         "Proofs.Lists.LinkedCases": "7357e289e6d95c3148f633d532e7207322caab07568901506e6f2726517d2d82",
         "Proofs.Lists.Nodes": "8e8b805b6ca6f588b519f0bdb33c3ad3f5fe861e1c5b691417fc114eb60c55aa",
-        "Proofs.Lists.OpenInv": "611d49bac59b0e2e83cd20e9bdec84c8207d4d435239af27566ee0bed66fc4dd",
-        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "d83b212d850aa7e33de28bfbfb9c9285dabce80d2f169b4407c0fc2fb7781cd8",
-        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "53ba7a98206dda5d077d6dc96c0b3c31c7fae87717748c43c5a4fe244c227a0f",
-        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "ccd3950e81420bd9482779cf46dd5907be7f55c59f803372ce452ac929178bd2",
-        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "74084bcf7d2a3767ecd91232043b2117db2d172e98fc4a90c4b6de71cc2ec577",
+        "Proofs.Lists.OpenInv": "255cf561b30bb2d6939e9e3f1abc11c97fd62772d913e62543a00b282e8b7afe",
+        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "c83a0776e00ad91d6df758f467f4773666c922a000276e0e282a1e42594a7b7c",
+        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "fde0ac166b15ae44ece29732da5dbfc4858e68ea5a0928be8ff7736b9abd8d6f",
+        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "bd14411c7e05c6b6cba4cba209bddfcdddaa89da3ebdb6d0351d715e52957b1d",
+        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "368c9a7ff9558553695547badd860c60edfe00af198ea689be35320dab0906da",
         "Proofs.Pointers.Sep": "6d3e56eb652c588f5e3ed489c113372070e6609527bf445f72a2e89de44e63e0",
         "Proofs.Shared.Counted.Loop": "c9a9566072ec6273557a2d669c8a70e4cf46fb28c7405a727b345374fc6e7ba8",
         "Proofs.Shared.Handoff.IoCode": "8c36b8c568b846e3d68606b9b328e7994a0711462a6a599b28083ea072ea7d76",
