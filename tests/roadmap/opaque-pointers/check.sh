@@ -186,7 +186,7 @@ for version in 0.17.1 0.16.0; do
 done
 # The opaque types of C handles that std declares (c_handles.zig), per target. `self` calls
 # libc's `pthread_self`, which needs a binding.
-c_functions=(sameFile dirOr put get hasLog address erase recover handleOf)
+c_functions=(sameFile dirOr put handleIn hasLog address erase recover handleOf)
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for target in linux macos; do
     from=$here/air-c-$target/$version

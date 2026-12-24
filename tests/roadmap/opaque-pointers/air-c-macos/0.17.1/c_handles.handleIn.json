@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.15.2",
+ "zig_version": "0.17.1",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "aarch64-macos.13.0...15.6-none",
+  "target_triple": "aarch64-macos.15.0...27.0-none",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "none",
-  "zig_version": "0.15.2",
+  "zig_version": "0.17.1",
   "backend": "stage2_llvm",
   "cpu": "apple_m1",
   "features": [
@@ -43,7 +43,6 @@
    "fptoint",
    "fullfp16",
    "fuse_address",
-   "fuse_aes",
    "fuse_arith_logic",
    "fuse_crypto_eor",
    "fuse_csel",
@@ -52,8 +51,10 @@
    "lor",
    "lse",
    "lse2",
+   "max_interleave_factor_4",
    "mpam",
    "neon",
+   "no_zcz_fpr64",
    "nv",
    "pan",
    "pan_rwv",
@@ -80,9 +81,11 @@
    "v8_4a",
    "v8a",
    "vh",
-   "zcm",
-   "zcz",
-   "zcz_gp"
+   "zcm_fpr128",
+   "zcm_gpr64",
+   "zcz_fpr128",
+   "zcz_gpr32",
+   "zcz_gpr64"
   ],
   "build_mode": "ReleaseSafe",
   "float_mode": "per-instruction",
@@ -93,7 +96,7 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "c_handles.get",
+ "name": "c_handles.handleIn",
  "module": "root",
  "src": {
   "file": "c_handles.zig",
@@ -114,16 +117,17 @@
   },
   {
    "id": 1,
-   "tag": "dbg_stmt",
-   "ty": 2,
-   "line": 2,
-   "column": 13
+   "tag": "alloc",
+   "ty": 2
   },
   {
    "id": 2,
-   "tag": "struct_field_ptr_index_1",
+   "tag": "store_safe",
    "ty": 3,
    "args": [
+    {
+     "inst": 1
+    },
     {
      "inst": 0
     }
@@ -131,28 +135,65 @@
   },
   {
    "id": 3,
-   "tag": "load",
-   "ty": 1,
+   "tag": "ptr_cast",
+   "ty": 4,
    "args": [
     {
-     "inst": 2
+     "inst": 1
     }
    ]
   },
   {
    "id": 4,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 3,
+   "line": 2,
+   "column": 13
+  },
+  {
+   "id": 5,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 3
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 5
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 6
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "dbg_stmt",
+   "ty": 3,
    "line": 2,
    "column": 5
   },
   {
-   "id": 5,
+   "id": 9,
    "tag": "ret_safe",
-   "ty": 4,
+   "ty": 6,
    "args": [
     {
-     "inst": 3
+     "inst": 7
     }
    ]
   }
@@ -162,7 +203,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 5,
+   "child": 7,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -176,8 +217,22 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 6,
+   "child": 8,
    "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -190,6 +245,20 @@
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
   },
   {
    "k": "ptr",
@@ -215,8 +284,8 @@
    "layout": "auto",
    "fields": [
     {
-     "name": "id",
-     "ty": 7,
+     "name": "count",
+     "ty": 9,
      "offset": 16
     },
     {
@@ -226,7 +295,7 @@
     },
     {
      "name": "log",
-     "ty": 8,
+     "ty": 10,
      "offset": 8
     }
    ],
@@ -235,7 +304,7 @@
   },
   {
    "k": "opaque",
-   "name": "c.pthread_t__opaque_399",
+   "name": "c.pthread_t__opaque_0",
    "module": "std"
   },
   {
@@ -247,7 +316,7 @@
   },
   {
    "k": "optional",
-   "child": 9,
+   "child": 11,
    "abi_size": 8,
    "abi_align": 8
   },
@@ -255,7 +324,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 10,
+   "child": 12,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,

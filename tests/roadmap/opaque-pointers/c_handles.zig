@@ -15,7 +15,7 @@ pub noinline fn dirOr(h: ?*c.DIR, d: *c.DIR) *c.DIR {
 }
 
 pub const Record = struct {
-    id: u32,
+    count: u32,
     handle: c.pthread_t,
     log: ?*c.FILE,
 };
@@ -25,7 +25,7 @@ pub noinline fn put(r: *Record, h: c.pthread_t) void {
     r.log = null;
 }
 
-pub noinline fn get(r: *const Record) c.pthread_t {
+pub noinline fn handleIn(r: *const Record) c.pthread_t {
     return r.handle;
 }
 
@@ -59,7 +59,7 @@ comptime {
     _ = &sameFile;
     _ = &dirOr;
     _ = &put;
-    _ = &get;
+    _ = &handleIn;
     _ = &hasLog;
     _ = &address;
     _ = &erase;

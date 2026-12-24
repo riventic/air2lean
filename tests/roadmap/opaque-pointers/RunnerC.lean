@@ -35,11 +35,11 @@ def main : IO Unit := do
   holds "a handle in a struct" do
     let (_, a, b) ← handles
     let r ← Zig.alloc .heap 24 8
-    Zig.store 8 r ({ id := 3, handle := a, log := some a } : CHandles.Record)
+    Zig.store 8 r ({ count := 3, handle := a, log := some a } : CHandles.Record)
     let before ← CHandles.hasLog r
     CHandles.put r b
     pure (before ∧ (← CHandles.get r) = b ∧ !(← CHandles.hasLog r) ∧
-      (← Zig.load CHandles.Record 8 r).id = 3)
+      (← Zig.load CHandles.Record 8 r).count = 3)
   holds "address" do
     let (_, a, b) ← handles
     pure ((← CHandles.address a) = (← CHandles.address a) ∧
