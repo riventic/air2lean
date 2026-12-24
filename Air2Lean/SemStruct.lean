@@ -254,6 +254,10 @@ theorem Stored.bool {e : Zig.Enc Bool} (h : f.types[t]? = some .bool) (he : bool
     Stored f (n + 1) t Value.bool e :=
   .of_via (by simp only [encOf, h, he]; rfl) fun _ => rfl
 
+theorem Stored.void (h : f.types[t]? = some .void) :
+    Stored f (n + 1) t (fun _ : Unit => Value.void) (inferInstance : Zig.Enc Unit) :=
+  .of_via (by simp only [encOf, h]; rfl) fun _ => rfl
+
 theorem Stored.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
     (hp : f.plainPtr t = true) : Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) :=
   .of_via (by simp only [encOf, h, hp, ↓reduceIte]; rfl) fun _ => rfl
@@ -458,12 +462,32 @@ theorem Stored.loadEnc {α : Type} {enc : α → Value} {e : Zig.Enc α}
   obtain ⟨d, hd, he⟩ := h
   simp only [Sem.loadEnc, hf, hd, he.load]
 
+/-- The body of a function has no part in its values' types. -/
+theorem valOkIn_noBody (f : Func) : ∀ n t v, valOkIn f.noBody n t v = valOkIn f n t v
+  | 0, _, _ => rfl
+  | n + 1, t, v => by
+    have ih : valOkIn f.noBody n = valOkIn f n := funext fun t => funext fun v => valOkIn_noBody f n t v
+    unfold valOkIn
+    rw [ih]
+    rfl
+
 theorem Stored.storeEnc {α : Type} {enc : α → Value} {dec : Value → α} {e : Zig.Enc α}
     (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
-    (ht : Typed f.noBody (f.types.size + 1) t enc dec) (p : Zig.Ptr) (al : Nat) (a : α) :
-    Sem.storeEnc f (some t) p al (enc a) = @Zig.store α e al p a := by
+    (ht : Typed f (f.types.size + 1) t enc dec) (p : Zig.Ptr) (al : Nat) {w : Value} (hw : enc (dec w) = w) :
+    Sem.storeEnc f (some t) p al w = @Zig.store α e al p (dec w) := by
   obtain ⟨d, hd, he⟩ := h
-  simp only [Sem.storeEnc, hf, hd, ht.ok, ↓reduceIte, Zig.store, he.encode]
+  conv => lhs; rw [← hw]
+  simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, ht.ok, ↓reduceIte, Zig.store, he.encode]
+
+/-- The dictionary through which a struct (not `packed`) is loaded and stored. -/
+theorem encFor_struct {name layout : String} {fields : Array (String × TyId)}
+    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout != "packed") = true)
+    (hd : hasDicts f = true) : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t := by
+  simp [Sem.encFor, untaggedUnion, tyOf, h, hl, hd, aggCount?]
+
+/-- What `argsOk` checks of the value of a parameter, for a value that is an encoding. -/
+theorem Typed.ok_of {α : Type} {enc : α → Value} {dec : Value → α} (h : Typed f n t enc dec) {w : Value}
+    (hw : enc (dec w) = w) : valOkIn f n t w = true := hw ▸ h.ok (dec w)
 
 /-! ## The certificates' simp set
 

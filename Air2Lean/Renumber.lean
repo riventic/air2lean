@@ -926,6 +926,9 @@ theorem topVals_clear {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ 
     rintro v (rfl | hv)
     · exact h.1
     · exact h.2 v hv
+  case aggregateInit elems =>
+    simp only [regUse, List.all_eq_true] at h
+    exact h
   all_goals simp_all [regUse, topVals]
 
 /-- A constant operand's value has no cell names. -/
