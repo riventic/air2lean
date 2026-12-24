@@ -132,8 +132,8 @@ def KidRec (m : Mem) (u : ThreadId) (joined : Bool) (joiner : Option ThreadId) :
   ∃ tls, m.threads[u]? = some { spawner := 0, joined, tls, joiner }
 
 /-- Both kids are spawned: `jn` says whether kid 1 was joined, `o1` and `o2` who consumed the
-handles. -/
-def Both (B : Blks) (G : ThreadId → Gh) (m : Mem) (jn : Bool) (o1 o2 : Option ThreadId) : Prop :=
+handles. An `abbrev`: `fsym` reads the number of threads from it. -/
+abbrev Both (B : Blks) (G : ThreadId → Gh) (m : Mem) (jn : Bool) (o1 o2 : Option ThreadId) : Prop :=
   m.threads.size = 3 ∧ KidRec m 1 jn o1 ∧ KidRec m 2 false o2 ∧
     IsKid B G 1 (if jn then some true else none) ∧ IsKid B G 2 none ∧ ∀ u, 3 ≤ u → G u = .none
 
