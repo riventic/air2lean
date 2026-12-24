@@ -1,64 +1,112 @@
-import EventReuse.Client
+import EventReuse.TimedClient
 import ZigLean.Sep.Sync.IoFutexHand
+import ZigLean.Sep.Sync.IoFutexTimed
 import ZigLean.Conc.RunResult
 
 /-!
 # Runs of the program that uses one `Io.Event` twice
 
-The program runs over `io`, whose vtable is global 0 and whose two futex functions are the hand
-model's (`handExt`).
+The program runs over `io`, whose vtable is global 0. Its futex wait without a timeout and its wake
+are the hand model's; with a timeout the wait is the OS model's timed futex wait (`Os.futexWait`),
+whose expiry returns normally, as the slot's type `Cancelable!void` says (`handExt`).
 
-* `hand_env`: the start memory has the environment that `Client`'s results ask for, so their premise
-  is satisfiable; `hand_safe` is the result for this memory.
+* `hand_env`, `timed_env`: the start memory has the environment that the clients' results ask for, so
+  their premise is satisfiable; `hand_safe` is the result of `twice` for this memory.
 * `overlap_run`, `early_run`: two schedules in which the program ends with 36. In the first one the
   first task is still inside `set` when `main` resets the event. `mutations.py` changes one step of
   the program or of std's `reset`, and one of these runs then ends in another result.
+* `mainWait`: one round with a wait with a timeout, whose runs differ between the versions
+  (`TimedRuns.lean`, `TimedRuns016.lean`).
 -/
 
 namespace EventReuse.Runs
 
 open Zig Zig.Conc EventReuse EventReuse.Spec EventReuse.Client
 
-/-- The vtable's functions: `futexWaitUncancelable`, `futexWake`. -/
+/-- The vtable's functions: `futexWait`, `futexWaitUncancelable`, `futexWake`, `now`. -/
+def fc : Ptr := ⟨some 1000, 0⟩
 def fw : Ptr := ⟨some 1001, 0⟩
 def fk : Ptr := ⟨some 1002, 0⟩
+def fn : Ptr := ⟨some 1003, 0⟩
 
 /-- The functions at `fw` and `fk` are the hand model's wait and wake (`IoFutexImpl.hand`). -/
 def handCall (f : Ptr) (_ : Option Ptr) (p : Ptr) (x : BitVec 32) : ConcM Tgt Unit :=
   if f == fw then IoFutexImpl.hand.wait ⟨⟩ p x
   else if f == fk then IoFutexImpl.hand.wake ⟨⟩ p x else throw .illegal
 
-@[reducible] def handExt : Ext where
-  call0 := handCall
+/-- `futexWait`: with a timeout the OS model's timed wait, whose every return is normal. -/
+def waitCall (f : Ptr) (_ : Option Ptr) (p : Ptr) (x : BitVec 32) (t : Io_Timeout) :
+    ConcM Tgt (Except ErrName Unit) :=
+  if f == fc then
+    match t with
+    | .none => IoFutexImpl.hand.waitCancelable ⟨⟩ p x
+    | _ => IoFutexImpl.osWaitTimed ⟨⟩ p x
+  else throw .illegal
+
+@[reducible] def handExt : Ext := { Ext.closed with call0 := waitCall, call1 := handCall }
 
 /-- The `Io` whose vtable is global 0. -/
 def io : EventReuse.Io := ⟨none, ⟨some 0, 0⟩⟩
 
-/-- The vtable's bytes from its start to its futex slots, the only ones that the program reads. -/
-def vtBytes : Array Byte := Array.replicate 104 Byte.undef ++ Enc.encode fw ++ Enc.encode fk
+/-- The vtable's bytes from its start to its slot `now`, the last one that the programs read. -/
+def vtBytes : Array Byte :=
+  ⟨List.replicate 96 .undef ++ ((Enc.encode fc).toList ++ ((Enc.encode fw).toList ++
+    ((Enc.encode fk).toList ++ (List.replicate 584 .undef ++ (Enc.encode fn).toList))))⟩
 
 def gs : List (Array Byte × Nat × BlockKind) := [(vtBytes, 8, .constGlobal)]
 
 /-! ## The environment -/
 
-theorem hand_env (σ : Placement) : letI := handExt
+/-- A slot's function in `io`'s vtable. -/
+theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : Nat) (f : Ptr)
+    (ho : o % 8 = 0) (hs : o + 8 ≤ vtBytes.size)
+    (hf : vtBytes.extract o (o + 8) = Enc.encode f) : (Mem.ofGlobals σ gs).Knows (S.Slot o f) :=
+  IoVtable.slot_of_global (j := 0) (v := 0) rfl (by decide) (by decide) hS (by simpa using ho)
+    (by simpa using hs)
+    (by simpa using (congrArg Enc.decode hf).trans (LawfulEnc.decode_encode _))
+
+section
+
+variable [Ext] (h₁ : Ext.call1 = handCall)
+include h₁
+
+/-- The start memory has the two futex slots of a wait without a timeout. -/
+theorem hand_env (σ : Placement) :
     (Mem.ofGlobals σ gs).Knows ((IoFutexImpl.hand : IoFutexImpl Tgt).Env slots io) := by
-  letI := handExt
-  have hF : IoFutexImpl.hand.Slots (slots io) fw fk := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
-  have hw : vtBytes.extract 104 112 = Enc.encode fw := by decide +kernel
-  have hk : vtBytes.extract 112 120 = Enc.encode fk := by decide +kernel
-  exact hF.env (IoFutexSlots.known_of_global (S := slots io) (j := 0) (v := 0) rfl (by decide)
-    (by decide) rfl (show (0 + 104) % 8 = 0 by decide) (show (0 + 112) % 8 = 0 by decide)
-    (by decide +kernel) (by decide +kernel)
-    ((congrArg Enc.decode hw).trans (LawfulEnc.decode_encode _))
-    ((congrArg Enc.decode hk).trans (LawfulEnc.decode_encode _)))
+  have hF : IoFutexImpl.hand.Slots (slots io) fw fk :=
+    ⟨fun _ _ => by simp only [slots, h₁]; rfl, fun _ _ => by simp only [slots, h₁]; rfl⟩
+  exact hF.env (.sep ((slots io).slot_persistent _ _)
+    (slot σ (slots io).toIoVtable rfl 104 fw (by decide) (by decide +kernel) (by decide +kernel))
+    (slot σ (slots io).toIoVtable rfl 112 fk (by decide) (by decide +kernel) (by decide +kernel)))
+
+/-- The waits of `waitCall` are waits with every timeout next to a lock, for the hand model's words. -/
+def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds where
+  wait
+    | .none => IoFutexImpl.hand.waitCancelable
+    | _ => IoFutexImpl.osWaitTimed
+  wait_wp to := by
+    cases to
+    · simpa [TEnds] using IoFutexImpl.hand_cancelWord
+    all_goals simpa [TEnds] using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
+
+/-- **The start memory has the futex slots that the timed client's results ask for**. -/
+theorem timed_env (h₀ : Ext.call0 = waitCall) (σ : Placement) :
+    (Mem.ofGlobals σ gs).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
+  have hc : IoFutexImpl.TimedSlot handTimed (tslot io) fc := by
+    intro to p e
+    simp only [tslot, h₀]
+    cases to <;> rfl
+  .sep (IoFutexImpl.env_persistent _ slots io) (hand_env h₁ σ) (hc.env
+    (slot σ (tslot io).toIoVtable rfl 96 fc (by decide) (by decide +kernel) (by decide +kernel)))
+
+end
 
 /-- **No run of `twice` over the hand model gives an error.** -/
 theorem hand_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
     {o : Nat → Nat} {e : Error} (he : e ≠ .stackOverflow) : letI := handExt
     (Sched.run env dispatch fuel o (twice io) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   letI := handExt
-  twice_safe env henv (by decide +kernel) (hand_env σ) he
+  twice_safe env henv (by decide +kernel) (hand_env rfl σ) he
 
 /-! ## The runs -/
 
@@ -82,5 +130,46 @@ theorem early_run : letI := handExt
       1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 2, 0, 0, 1]) = some 36 := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
+
+/-! ## One round with a timeout -/
+
+/-- The `Box`, global 1, at its start values. Its event is at 4. -/
+def box (off : Int := 0) : Ptr := ⟨some 1, off⟩
+
+def gsB : List (Array Byte × Nat × BlockKind) := gs ++ [(Array.replicate 12 (.int 0), 4, .global)]
+
+/-- The deadline `d` of the clock `awake`. -/
+def at_ (d : BitVec 96) : Io_Timeout := .deadline ⟨⟨d⟩, .awake⟩
+
+/-- What the wait with the timeout `t` returned, with a task that sets the event, and whether the event
+is set right after it. -/
+def mainWait [Ext] (t : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) := do
+  match ← ConcM.sync (.spawn (Tgt.add (box, io))) with
+  | .error e => pure (.error e, false)
+  | .ok a =>
+    let r ← Io_Event_waitTimeout (box 4) io t
+    let s ← Io_Event_isSet (box 4)
+    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    pure (r, s)
+
+/-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). The threads
+`woken` have a wake left over from an earlier futex wait. -/
+def run [Ext] {α : Type} (main : ConcM Tgt α) (l : List Nat) (gs := gsB)
+    (woken : Array ThreadId := #[]) :=
+  Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) main
+    { Mem.ofGlobals .fresh gs with woken := woken }
+
+/-- The little-endian value of a word's bytes. -/
+def value (bs : Array Byte) : Nat :=
+  bs.foldr (fun b a => a * 256 + match b with | .int v => v.toNat | _ => 0) 0
+
+/-- The value of a run, and the writes of the `Box`'s event: 0 `unset`, 1 `waiting`, 2 `is_set`. -/
+def outcome {α : Type} (r : Result (α × Mem)) : Option (α × List Nat) :=
+  match r.run with
+  | some (.ok (v, m)) => some (v,
+      match m.atomics.find? fun l => l.block == 1 && l.off == 4 with
+      | some l => l.msgs.toList.map fun x => value x.bytes
+      | none => [])
+  | _ => none
 
 end EventReuse.Runs

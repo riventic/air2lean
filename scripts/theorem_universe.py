@@ -60,6 +60,8 @@ GATES = {
     "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupRuns.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupSpec.lean": "tests/roadmap/event-reuse/check.sh",
+    "tests/roadmap/event-reuse/EventReuse/Timed016.lean": "tests/roadmap/event-reuse/check.sh",
+    "tests/roadmap/event-reuse/EventReuse/TimedRuns016.lean": "tests/roadmap/event-reuse/check.sh",
     "tests/roadmap/futures/EnvRead/FuturesEnv16.lean": "tests/roadmap/futures/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Cancel.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Linux.lean": "tests/roadmap/io-threaded/check.sh",
