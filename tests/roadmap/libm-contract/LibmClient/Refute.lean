@@ -57,12 +57,42 @@ theorem exp_f128_via_f64_contract {f : F128 → F128}
     (h : f ⟨0x4008f400000000000000000000000000⟩ = .inf false) : ¬ LibmContract .exp .f128 f :=
   fun C => exp_f128_via_f64 h ((C.bound rfl).mono (Nat.zero_le _))
 
-/-- `tan 177.5` is about `-66350`, past the greatest `f16`: every `f16` `@tan` gives `-inf` there, which
-`LibmContract` excludes (`LibmOp.FiniteAt`). `LibmBound 0` allows it. -/
-theorem tan_f16_overflow {f : F16 → F16} (h : f ⟨0x598c⟩ = .inf true) : ¬ LibmContract .tan .f16 f := by
-  intro C
-  obtain ⟨v, hv⟩ := (C ⟨0x598c⟩).finite (355 / 2) (by decide +kernel) trivial
-  rw [h, show (Zig.Float.inf true : F16).toRat? = none by decide +kernel] at hv
+/-- `tan 177.5 = -66350.7…`. -/
+theorem tan_177_5 : TanLe (355 / 2) (-66000) := .of_corners 124 (-1) (by decide +kernel)
+
+private theorem x_177_5 : (⟨0x598c⟩ : F16).toRat? = some (355 / 2) := by decide +kernel
+
+/-- `tan 177.5` is past the least `f16`, `-65504`: the contract accepts the `-inf` that every `f16` `@tan`
+gives there. -/
+theorem tan_f16_overflow : LibmOp.tan.Accepts (⟨0x598c⟩ : F16) (.inf true) where
+  nan h := absurd h (by decide +kernel)
+  atInf neg h := by
+    rw [show (⟨0x598c⟩ : F16).classify = .finite false 1420 (-3) by decide +kernel] at h
+    cases h
+  atZero h := by
+    rw [x_177_5] at h
+    exact absurd (Option.some.inj h) (by decide +kernel)
+  domain _ _ h := h.elim
+  defined _ _ _ := by decide +kernel
+  overflow q b c h hb := by
+    rw [x_177_5] at h
+    cases h
+    refine ⟨fun _ => by decide +kernel, fun hbelow => ?_⟩
+    -- no `f16` is below `-65536`
+    exact absurd (Rat.le_trans (Float.toRat?_range hb).1 (hbelow.consistent tan_177_5)) (by decide +kernel)
+  ge _ _ _ _ _ h := h.elim
+  le _ _ _ _ _ h := h.elim
+
+/-- An overflow has the sign of the exact value: `+inf` there breaks the contract. -/
+theorem tan_f16_overflow_sign {f : F16 → F16} (h : f ⟨0x598c⟩ = .inf false) : ¬ LibmContract .tan .f16 f :=
+  fun C => ((C ⟨0x598c⟩).overflow (355 / 2) (.zero false) 0 x_177_5 (by decide +kernel)).1
+    (tan_177_5.imp fun _ _ h => by grind) (by rw [h]; decide +kernel)
+
+/-- `tan 1` is inside every format, so an overflow there breaks the contract. -/
+theorem tan_one_overflow {f : Zig.Float fmt → Zig.Float fmt} {x : Zig.Float fmt}
+    (hx : x.toRat? = some 1) (h : (f x).toRat? = none) : ¬ LibmContract .tan fmt f := fun C => by
+  obtain ⟨v, hv⟩ := (C x).finite 1 hx (.tan (by decide) (by decide))
+  rw [h] at hv
   cases hv
 
 /-- Their `f128` `@sin` computes in `f64` too: `@sin(1)` has 53 correct bits. No bound up to `2^40` units

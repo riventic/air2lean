@@ -607,6 +607,30 @@ theorem SinGe.neg_one (q : Rat) : SinGe q (-1) := .of_range fun _ _ hs _ => hs.1
 theorem CosLe.one (q : Rat) : CosLe q 1 := .of_range fun _ _ _ hc => hc.2
 theorem CosGe.neg_one (q : Rat) : CosGe q (-1) := .of_range fun _ _ _ hc => hc.1
 
+/-- The cosine is at least `1/2` on `[-1, 1]`. -/
+private theorem cos_ge_half {q : Rat} (h1 : -1 ≤ q) (h2 : q ≤ 1) :
+    ∃ m, TrigIndex q m ∧ ∀ s c, TrigBox q m s c → 1 / 2 ≤ c := by
+  have hq := (mul_abs_le (A := 1) (B := 1) ⟨h1, h2⟩ ⟨h1, h2⟩).2
+  refine ⟨1, Rat.le_trans hq (by decide +kernel), fun s c hb => ?_⟩
+  obtain ⟨t, t0, _, rfl⟩ := hb.cos
+  have e : expTerm q (4 * 1) * 24 = q * q * (q * q) := by
+    simp only [expTerm, Rat.div_def]; grind
+  have hs : cosSum q 1 * 2 = 2 - q * q := by
+    simp only [cosSum, expTerm, Rat.div_def]; grind
+  have := Rat.mul_nonneg t0 (show 0 ≤ expTerm q (4 * 1) by
+    have := Rat.mul_self_nonneg (q * q); grind)
+  grind
+
+/-- `tan q ≤ 2` on `[-1, 1]`. -/
+theorem TanLe.two {q : Rat} (h1 : -1 ≤ q) (h2 : q ≤ 1) : TanLe q 2 :=
+  let ⟨m, hm, h⟩ := cos_ge_half h1 h2
+  ⟨m, hm, fun s c hb => by have := h s c hb; have := hb.sin_range; exact .inl ⟨by grind, by grind⟩⟩
+
+/-- `-2 ≤ tan q` on `[-1, 1]`. -/
+theorem TanGe.neg_two {q : Rat} (h1 : -1 ≤ q) (h2 : q ≤ 1) : TanGe q (-2) :=
+  let ⟨m, hm, h⟩ := cos_ge_half h1 h2
+  ⟨m, hm, fun s c hb => by have := h s c hb; have := hb.sin_range; exact .inl ⟨by grind, by grind⟩⟩
+
 instance (q : Rat) (m : Nat) : Decidable (TrigIndex q m) := inferInstanceAs (Decidable (_ ≤ _))
 
 /-- A property of the ends of a box holds in the box, if it is linear in `s` and in `c`:

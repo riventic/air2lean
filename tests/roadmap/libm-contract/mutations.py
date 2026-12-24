@@ -40,6 +40,13 @@ MUTANTS = {
     # has the contract.
     "log-domain-includes-zero": (CONTRACT, [("| .log10, q => q < 0", "| .log10, q => q ≤ 0")],
                                  ["LibmOp.exists_accepts"]),
+    # No `-inf` at all, also where the exact value is none: the pole of a logarithm has no result.
+    "overflow-never-negative": (CONTRACT, [("(op.Below q c → r.classify ≠ .inf true)", "(True → r.classify ≠ .inf true)")],
+                                ["LibmOp.exists_accepts"]),
+    # An overflow with the wrong sign: a value certified inside the format no longer gives a finite result.
+    "overflow-sides-swapped": (CONTRACT, [("(op.Above q c → r.classify ≠ .inf false) ∧ (op.Below q c →",
+                                           "(op.Below q c → r.classify ≠ .inf false) ∧ (op.Above q c →")],
+                               ["LibmOp.Accepts.finite"]),
     # The linked routine only: a folded constant is no run of the model.
     "libm-pick-never-compiler": (LIBM, [("if impl.folds && w.getLsbD 0 then", "if false && w.getLsbD 0 then")],
                                  ["LibmImpl.pick_one"]),
