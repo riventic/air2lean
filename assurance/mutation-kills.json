@@ -217,6 +217,13 @@
         "target": "tests/roadmap/enc-exactness/check.sh"
       }
     },
+    "bd": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "4d5442691c7e8cf102cb5b68194fd3457e633a26228d97eb188b7d8540785357"
+    },
     "c": {
       "block_sha256": "c03617eca64c5586482d76a273ddedde6a9f558d670ecfd82848a8ff714c38b7",
       "killed_by": {
@@ -462,19 +469,26 @@
         "target": "tests/roadmap/aarch64-abi/test_lowering.py"
       }
     },
-    "tests/roadmap/address-reuse/Check.lean#provenance-mode-ignored": {
-      "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa",
+    "tests/roadmap/address-reuse/AddressReuse/Outcomes.lean#release-in-one-step": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/address-reuse/check.sh"
-      }
+      },
+      "block_sha256": "f870440c2e438c44e567761847a1b21853790b156de373799e9dea00528f6a81"
+    },
+    "tests/roadmap/address-reuse/Check.lean#provenance-mode-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/address-reuse/check.sh"
+      },
+      "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa"
     },
     "tests/roadmap/address-reuse/Check.lean#reuse-policy-ignored": {
-      "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/address-reuse/check.sh"
-      }
+      },
+      "block_sha256": "e278547cdd0d0752a00408531d1f2f475cc9b29442bea30edbfc17476343f9fa"
     },
     "tests/roadmap/address-reuse/Schedules.lean#alloc-no-stop": {
       "killed_by": {
