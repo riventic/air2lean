@@ -856,9 +856,9 @@
   },
   "f80 exp": {
    "01c4dd885b1ecd25": {
-    "bound": 2,
+    "bound": 1,
     "row": "c00d8079ffffffffffff -> 2",
-    "error": "2"
+    "error": "2.00"
    },
    "289b118073ea00bc": {
     "bound": null,

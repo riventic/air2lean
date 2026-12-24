@@ -409,6 +409,18 @@ everything else that a row does. A row holds for Debug and ReleaseSafe unless it
 | 0.15.2, 0.14.1: aarch64-macos | 0 0 0 | 0 0 0 | 0 0 2 | – – – | – – – |
 | 0.15.2, 0.14.1: x86_64-linux with musl | 0 0 0 | 0 0 0 | 0 0 0 | 0 0 – | – – – |
 
+| Bounds of `@exp` `@exp2` `@log` `@log2` `@log10` | `f16` | `f32` | `f64` | `f80` | `f128` |
+|---|---|---|---|---|---|
+| 0.17.1: aarch64-linux with gnu, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 – – | 0 0 0 0 0 | 0 0 0 0 0 |
+| 0.17.1: aarch64-linux with musl | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 – – | 0 0 0 0 0 | – – – – – |
+| 0.17.1: x86_64-linux with musl | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 – – | 1 0 0 0 1 | 0 0 0 0 0 |
+| 0.16.0: aarch64-linux with gnu, aarch64-linux with musl, aarch64-linux without libc (ReleaseSafe), aarch64-macos, x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 – – | – – – – – | – – – – – |
+| 0.16.0: x86_64-linux with musl | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 – – | 1 0 0 0 1 | – – – – – |
+| 0.15.2: aarch64-linux with gnu, aarch64-linux without libc (ReleaseSafe), x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 – – – | – – – – – | – – – – – |
+| 0.15.2, 0.14.1: aarch64-linux with musl, aarch64-macos | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 0 0 | – – – – – | – – – – – |
+| 0.15.2, 0.14.1: x86_64-linux with musl | 0 0 0 0 0 | 0 0 0 0 0 | 0 0 0 0 0 | 1 0 0 0 1 | – – – – – |
+| 0.14.1: aarch64-linux with gnu, aarch64-linux without libc (ReleaseSafe), x86_64-linux with gnu, x86_64-linux without libc (ReleaseSafe) | 0 0 0 0 0 | 0 – 0 0 0 | 0 0 – – – | – – – – – | – – – – – |
+
 - **Joined routine.** LLVM can compute a `@sin` beside a `@cos` by one call (`__sincosf_stret`,
   `__sincos_stret` on macOS). The rows run both forms. The joined results differ from the separate
   ones in optimized aarch64-macos builds of every version, and meet the same bounds.

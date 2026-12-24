@@ -70,11 +70,13 @@ private theorem sqrDown_le (P : Nat) : ∀ (k : Nat) {x : Rat}, 0 ≤ x → sqrD
     exact Rat.le_refl
 
 private theorem expGe_of_squares {q b : Rat} (P k : Nat)
-    (h : ExpIndex q (2 ^ k) ∧ 0 ≤ 1 + q / (2 ^ k : Nat) ∧ b ≤ sqrDown P k (1 + q / (2 ^ k : Nat))) : ExpGe q b :=
+    (h : (-((2 ^ k : Nat) : Rat) < q ∧ q < (2 ^ k : Nat)) ∧ 0 ≤ 1 + q / (2 ^ k : Nat) ∧
+      b ≤ sqrDown P k (1 + q / (2 ^ k : Nat))) : ExpGe q b :=
   ⟨2 ^ k, h.1, Rat.le_trans h.2.2 (sqrDown_le P k h.2.1)⟩
 
 private theorem expLe_of_squares {q b : Rat} (P k : Nat)
-    (h : ExpIndex q (2 ^ k) ∧ 0 ≤ 1 - q / (2 ^ k : Nat) ∧ 0 ≤ b ∧ 1 ≤ b * sqrDown P k (1 - q / (2 ^ k : Nat))) :
+    (h : (-((2 ^ k : Nat) : Rat) < q ∧ q < (2 ^ k : Nat)) ∧ 0 ≤ 1 - q / (2 ^ k : Nat) ∧
+      0 ≤ b ∧ 1 ≤ b * sqrDown P k (1 - q / (2 ^ k : Nat))) :
     ExpLe q b :=
   ⟨2 ^ k, h.1, Rat.le_trans h.2.2.2 (Rat.mul_le_mul_of_nonneg_left (sqrDown_le P k h.2.1) h.2.2.1)⟩
 
@@ -114,27 +116,30 @@ theorem log_f80_via_f64 (hop : op = .log ∨ op = .log2 ∨ op = .log10) {f : F8
   log_negative (x := ⟨0x80000000000000000001⟩) (q := -1 / 2 ^ 16445) (by decide +kernel)
     (by rcases hop with rfl | rfl | rfl <;> (show (_ : Rat) < 0; decide +kernel)) (by rw [h]; decide +kernel)
 
-private theorem x_subnormal : (⟨0x4ff5281570⟩ : F64).toRat? = some (0x4ff5281570 / 2 ^ 1074) := by decide +kernel
+private theorem x_subnormal : (⟨0x4ff5281570⟩ : F64).toRat? = some (0x4ff5281570 / 2 ^ 1074 : Rat) := by decide +kernel
 
 /-- compiler_rt's `f64` `@log2` (0.14.1 to 0.17.1) is `10^-6` too great at a subnormal operand: more than `2^20`
 units. -/
 theorem log2_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0902eb720810ee9⟩) :
     ¬ LibmBound (2 ^ 20) .log2 .f64 f :=
-  refute_above ⟨0x4ff5281570⟩ ⟨0xc0902eb720a00000⟩ (above := -2099321 / 2027) (d := -2171975941 / 2 ^ 21)
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0902eb720a00000⟩ (q := 0x4ff5281570 / 2 ^ 1074) (above := -2099321 / 2027)
+    (d := -2171975941 / 2 ^ 21)
     ⟨by decide +kernel, .inr (by decide +kernel)⟩ ⟨x_subnormal, by decide +kernel, by decide +kernel⟩
     (by rw [h]; decide +kernel)
 
 /-- So is its `f64` `@log10`. -/
 theorem log10_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0737c5389e7bc0f⟩) :
     ¬ LibmBound (2 ^ 20) .log10 .f64 f :=
-  refute_above ⟨0x4ff5281570⟩ ⟨0xc0737c5389e80000⟩ (above := -370695 / 1189) (d := -10461278525 / 2 ^ 25)
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0737c5389e80000⟩ (q := 0x4ff5281570 / 2 ^ 1074) (above := -370695 / 1189)
+    (d := -10461278525 / 2 ^ 25)
     ⟨by decide +kernel, .inr (by decide +kernel)⟩ ⟨x_subnormal, by decide +kernel, by decide +kernel⟩
     (by rw [h]; decide +kernel)
 
 /-- So is the `f64` `@log` of 0.15.2. -/
 theorem log_f64_subnormal {f : F64 → F64} (h : f ⟨0x4ff5281570⟩ = ⟨0xc0866f05ddc4fd4a⟩) :
     ¬ LibmBound (2 ^ 20) .log .f64 f :=
-  refute_above ⟨0x4ff5281570⟩ ⟨0xc0866f05dde00000⟩ (above := -717877865 / 10 ^ 6) (d := -3010997999 / 2 ^ 22)
+  refute_above ⟨0x4ff5281570⟩ ⟨0xc0866f05dde00000⟩ (q := 0x4ff5281570 / 2 ^ 1074)
+    (above := -717877865 / 10 ^ 6) (d := -3010997999 / 2 ^ 22)
     ⟨by decide +kernel, expGe_of_squares 1200 44 (by decide +kernel)⟩
     ⟨x_subnormal, by decide +kernel, by decide +kernel⟩ (by rw [h]; decide +kernel)
 
