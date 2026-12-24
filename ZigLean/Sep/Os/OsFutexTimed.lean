@@ -61,42 +61,39 @@ theorem storeAt {w : BitVec 64} {k : Nat} (hk : k + 8 ≤ bs.size) (h8 : k % 8 =
 
 end SPart
 
-/-- The `timespec` block after std's stores for `d` nanoseconds: `d / 10^9` seconds and `d % 10^9`
+/-- The bytes of a `timespec`: the seconds, then the nanoseconds, both in 8 bytes. -/
+def timespecBytes (sec nsec : BitVec 64) : Array Byte := Enc.encode sec ++ Enc.encode nsec
+
+theorem timespecBytes_size (sec nsec : BitVec 64) : (timespecBytes sec nsec).size = 16 := by
+  simp [timespecBytes, LawfulEnc.size_encode, show Enc.size (BitVec 64) = 8 from rfl]
+
+/-- The two stores of a `timespec` over any 16 bytes. -/
+theorem timespecBytes_all {bs : Array Byte} (h : bs.size = 16) (sec nsec : BitVec 64) :
+    writeBytes (writeBytes bs 0 (Enc.encode sec)) 8 (Enc.encode nsec) = timespecBytes sec nsec := by
+  have hs : ∀ v : BitVec 64, (Enc.encode v).size = 8 := fun v => LawfulEnc.size_encode v
+  have e := writeBytes_append (a := bs) (o := 0) (cs := Enc.encode sec) (ds := Enc.encode nsec)
+    (by rw [hs, hs]; omega)
+  rw [hs] at e
+  rw [e, timespecBytes, writeBytes_all (by rw [Array.size_append, hs, hs, h])]
+
+theorem timespecBytes_sec (sec nsec : BitVec 64) :
+    (Enc.decode ((timespecBytes sec nsec).extract 0 (0 + 8)) : Result (BitVec 64)) = pure sec := by
+  have hs : (Enc.encode sec).size = 8 := LawfulEnc.size_encode sec
+  rw [timespecBytes, Array.extract_append, hs, ← hs]
+  simpa using LawfulEnc.decode_encode sec
+
+theorem timespecBytes_nsec (sec nsec : BitVec 64) :
+    (Enc.decode ((timespecBytes sec nsec).extract 8 (8 + 8)) : Result (BitVec 64)) = pure nsec := by
+  have hs : ∀ v : BitVec 64, (Enc.encode v).size = 8 := fun v => LawfulEnc.size_encode v
+  have e : (Enc.encode sec ++ Enc.encode nsec).extract 8 (8 + 8) = Enc.encode nsec := by
+    rw [Array.extract_append, hs, Array.extract_eq_empty_of_le (by rw [hs]; decide), Array.empty_append]
+    exact Array.extract_eq_self_of_le (by rw [hs]; decide)
+  rw [timespecBytes, e]; exact LawfulEnc.decode_encode _
+
+/-- The `timespec` of `d` nanoseconds as std computes it: `d / 10^9` seconds and `d % 10^9`
 nanoseconds. -/
 def timespecOf (d : BitVec 64) : Array Byte :=
-  writeBytes (writeBytes (Array.replicate 16 Byte.undef) 0
-    (Enc.encode (d.udiv 1000000000#64))) 8 (Enc.encode (d.umod 1000000000#64))
-
-theorem timespecOf_size (d : BitVec 64) : (timespecOf d).size = 16 := by
-  unfold timespecOf
-  rw [writeBytes_size _ _ _ (by
-    rw [writeBytes_size _ _ _ (by simp [LawfulEnc.size_encode, show Enc.size (BitVec 64) = 8 from rfl])]
-    simp [LawfulEnc.size_encode, show Enc.size (BitVec 64) = 8 from rfl]),
-    writeBytes_size _ _ _ (by simp [LawfulEnc.size_encode, show Enc.size (BitVec 64) = 8 from rfl])]
-  simp
-
-theorem timespecOf_sec (d : BitVec 64) :
-    (Enc.decode ((timespecOf d).extract 0 (0 + 8)) : Result (BitVec 64)) =
-      pure (d.udiv 1000000000#64) := by
-  have hs : ∀ v : BitVec 64, (Enc.encode v).size = 8 := fun v => LawfulEnc.size_encode v
-  unfold timespecOf
-  rw [extract_writeBytes_disjoint _ _ _ _ _ (by rw [writeBytes_size _ _ _ (by simp [hs])]; simp [hs])
-    (by rw [writeBytes_size _ _ _ (by simp [hs])]; simp) (.inr (by omega))]
-  have e := extract_writeBytes (Array.replicate 16 Byte.undef) 0
-    (Enc.encode (d.udiv 1000000000#64)) (by simp [hs])
-  rw [hs] at e
-  rw [e]; exact LawfulEnc.decode_encode _
-
-theorem timespecOf_nsec (d : BitVec 64) :
-    (Enc.decode ((timespecOf d).extract 8 (8 + 8)) : Result (BitVec 64)) =
-      pure (d.umod 1000000000#64) := by
-  have hs : ∀ v : BitVec 64, (Enc.encode v).size = 8 := fun v => LawfulEnc.size_encode v
-  unfold timespecOf
-  have e := extract_writeBytes (writeBytes (Array.replicate 16 Byte.undef) 0
-    (Enc.encode (d.udiv 1000000000#64))) 8 (Enc.encode (d.umod 1000000000#64))
-    (by rw [writeBytes_size _ _ _ (by simp [hs])]; simp [hs])
-  rw [hs] at e
-  rw [e]; exact LawfulEnc.decode_encode _
+  timespecBytes (d.udiv 1000000000#64) (d.umod 1000000000#64)
 
 /-- The seconds and nanoseconds of a `u64` of nanoseconds are a valid `timespec`: no `EINVAL`. -/
 theorem timespec_valid (d : BitVec 64) :
@@ -112,10 +109,11 @@ theorem timespec_valid (d : BitVec 64) :
 theorem SPart.readTimespec {P : BlockId → FAssn} {q : Ptr} {d : BitVec 64} :
     FTTriple (SPart 16 8 P q (timespecOf d)) (Os.readTimespec q)
       (fun v => ⟪v.isSome = true⟫ ⋆ SPart 16 8 P q (timespecOf d)) := by
-  refine SPart.step (φ := fun v => v.isSome = true) fun A b hq h0 hA => ?_
-  have hs := timespecOf_size d
-  have h1 := timespecOf_sec d
-  have h2 := timespecOf_nsec d
+  refine SPart.step (φ := fun v : Option Nat => v.isSome = true) fun A b hq h0 hA => ?_
+  have hs : (timespecOf d).size = 16 := timespecBytes_size _ _
+  have h1 := timespecBytes_sec (d.udiv 1000000000#64) (d.umod 1000000000#64)
+  have h2 := timespecBytes_nsec (d.udiv 1000000000#64) (d.umod 1000000000#64)
+  rw [← timespecOf] at h1 h2
   have hv := timespec_valid d
   unfold Os.readTimespec
   simp only [intEncOf_little]
@@ -146,12 +144,12 @@ theorem WP.futex_4arg_timed {p ts : Ptr} {op e : BitVec 32} {abi : Linux.Abi}
   have hc : ¬ (op ≠ Linux.FUTEX_WAIT ∧ op ≠ Linux.FUTEX_WAIT ||| Linux.FUTEX_PRIVATE) :=
     fun ⟨h1, h2⟩ => hop.elim h1 h2
   unfold Linux.futex_4arg
-  simp only [hc, ↓reduceIte, Option.isSome_some, bind_assoc]
+  simp only [hc, ↓reduceIte, Option.isSome_some]
   refine WP.bind (WP.mono (fun v G₁ m₁ n₁ ⟨hnone, hsome⟩ => ?_) h)
   rcases v with _ | d
   · exact WP.pure' (hnone rfl)
   obtain ⟨hword, hanon, hw⟩ := hsome rfl
-  simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte, pure_bind]
+  simp only [Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
   obtain ⟨a, ha, hal⟩ := Mem.wordAt_ptrAddr hword
   refine WP.bind (WP.ptrAddr (fun er he => (MemM.noErr_of_run ha er he).elim) fun a' hr => ?_)
   obtain rfl := Zig.ptrAddr_value_eq ha hr

@@ -210,7 +210,8 @@ theorem LinuxTimedCode.impl_wp (C : LinuxTimedCode Tgt) (hP : L.Fits K P U ok)
   refine WP.bind (calc_ (intCast_signed_of_lt (by omega)) ?_)
   refine WP.bind (step (φ := fun _ => True) (bs' := timespecOf ns) ((SPart.storeAt (k := 8)
     (by rw [writeBytes_size _ _ _ (by simp [hu])]; simp)).post
-    fun _ _ h => sep_lift.mpr ⟨trivial, h⟩) hS fun _ m₅ _ hS => ?_)
+    fun _ _ h => sep_lift.mpr ⟨trivial, by rwa [timespecBytes_all (by simp)] at h⟩)
+    hS fun _ m₅ _ hS => ?_)
   -- the OS call
   have hop : decide (Os.Linux.FUTEX_WAIT ||| Os.Linux.FUTEX_PRIVATE = Os.Linux.FUTEX_WAIT) =
       false := by decide
@@ -224,7 +225,7 @@ theorem LinuxTimedCode.impl_wp (C : LinuxTimedCode Tgt) (hP : L.Fits K P U ok)
   have ret : ∀ x : Except ErrName Unit, x = .ok () ∨ x = .error "Timeout" →
       P.WP t (ConcM.liftMem (free q) >>= fun _ => (pure x : ConcM Tgt (Except ErrName Unit)))
         Q G₁ m₇ k := fun x hx =>
-    WP.bind (hP.wp_liftPartLiveCur hi₇ hc₇ (by rwa [L.ph_setPart]) (hfree q _ (timespecOf_size ns))
+    WP.bind (hP.wp_liftPartLiveCur hi₇ hc₇ (by rwa [L.ph_setPart]) (hfree q _ (timespecBytes_size _ _))
       (by rwa [L.part_setPart]) (fun _ m₈ r₈ _ hr₈ hc₈ hi₈ => WP.pure' (h k hk x G₁ m₈ hx hc₈ (by
         rwa [L.setPart_setPart, show r₈ = r from hr₈] at hi₈))) (.inl (.inr hcost)))
   cases w with
