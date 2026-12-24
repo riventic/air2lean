@@ -1,18 +1,20 @@
 # Sourced by the check.sh of a fixture with generated loop invariants (P09,
 # docs/invariant-synthesis.md), from the repository root:
 #
-#   invgen_fixture DIR NAMESPACE PREFIX WORK
+#   invgen_fixture DIR NAMESPACE PREFIX WORK [SPEC...]
 #
 # checks the retained AIR in DIR/air against its fixture's exports.lock.json, retranslates it and
 # compares the result with the committed DIR/NAMESPACE/Gen.lean, regenerates the loop invariants and measures
 # (air2lean-invgen, the fixture's target of scripts/invgen.py) and compares them with the committed
 # DIR/NAMESPACE/Inv.lean, kernel-checks DIR/Proof.lean, and runs the seeded mutants of
 # DIR/mutants.json (invgen_mutants.py): the generator is untrusted, and only the check accepts its
-# output. The oleans go to WORK/olean, which leads LEAN_PATH afterwards.
+# output. SPEC: the modules DIR/SPEC.lean with the contracts that the invariants are generated from,
+# in the order of their imports. The oleans go to WORK/olean, which leads LEAN_PATH afterwards.
 # Needs a built translator (lake build air2lean); builds the generator (lake exe air2lean-invgen)
 # and the full-state library modules the proof imports itself; no Zig compiler.
 invgen_fixture() {
-  local dir=$1 ns=$2 prefix=$3 work=$4
+  local dir=$1 ns=$2 prefix=$3 work=$4 spec
+  shift 4
   python3 -B scripts/lean-deps.py --build "$dir"
   # DIR/air is an export of the fixture's exports.json (tests/roadmap/<fixture>/...), pinned by its
   # exports.lock.json.
@@ -24,6 +26,9 @@ invgen_fixture() {
   mkdir -p "$work/olean/$ns"
   export LEAN_PATH="$work/olean:$PWD/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
   lake env lean -R "$dir" -o "$work/olean/$ns/Gen.olean" "$dir/$ns/Gen.lean"
+  for spec in "$@"; do
+    python3 -B scripts/lean-deps.py --lean -R "$dir" -o "$work/olean/$spec.olean" "$dir/$spec.lean"
+  done
   # The generated invariants, reproduced byte for byte from the committed translation, with the
   # functions' semantic fingerprints (scripts/invgen.py, its target for this fixture).
   AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir/$ns/Inv.lean"

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 265 rows, 46 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 265 rows, 45 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -68,7 +68,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it | alloc-yield lane (2026-12-24, soundness) | - | No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4). |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index | E03 (2026-12-24, branch claude/e03-stored-union) | - | No workaround was built: `writeStreamingAll` has no proof. |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound | P09 (arena `alloc`, claude/p09-arena-alloc2) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean` | Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself. |
 
 ## Closed rows
@@ -294,6 +293,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
+| [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
 
 ## Shared mechanisms
 
@@ -3047,13 +3047,13 @@ Deletion plan: No workaround was built. Deleted: SepAuto/LedgerOpen.lean, whose 
 <a id="row-write-all-loop-invariant"></a>
 ### #write-all-loop-invariant The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index
 
-Status: **open**. Requester: E03 (2026-12-24, branch claude/e03-stored-union).
+Status: **closed**. Requester: E03 (2026-12-24, branch claude/e03-stored-union).
 
-Progress: The call of the loop is proved for every `Io` (`writeStreaming_spec`, tests/roadmap/io-open/IoOpen/IoFileSpec.lean). `air2lean-invgen` with that theorem as `--contract` records for `Io_File_writeStreamingAll.loop6`: "a pointer projection of a value that is not a parameter or a node" (Zig 0.17.1). That is its first stop, at the item pointer of the slice parameter (`p2.ptr`).
+Historical note: DONE (PR #1430). `air2lean-invgen` has the offer family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, "the offer family"): the invariant is what the contract says of one call on the whole slice with the index as its result. Library: ZigLean/Sep/Inv/Offer.lean (`offered`, `Cuts`, `ItemLayout`, `AtMost`), ZigLean/Sep/Inv/Slot.lean (`slotAt`), the laws `StreamWrote.start`, `next` and `fails` (ZigLean/Sep/Iface/FileIface.lean). The engine (ZigLean/Sep/Fsym/Auto.lean) got three general changes: an unknown family at a known and an unknown argument (`?Open f ?l'`) next to a frame is one atom of the state (`unifyFamily`), a pure lemma fixes an unknown that only the fact it proves names (`pureLemma`, `fix`), and a view that gives the wanted atom goes before one that only has its head (`viewAtoms`). Regressions: tests/roadmap/sep-auto/SepAuto/Offer.lean. Clients: tests/roadmap/loop-tactics/offer (four loops in the family, four outside, seven mutants) and std's `Io.File.writeStreamingAll` of Zig 0.16.0 and 0.17.1 for every `Io` that meets the write contract (`writeStreamingAll_spec`, tests/roadmap/io-open/IoOpen/IoFileAll.lean). The `Name.getString!` panic of `loopsOf` was fixed before (commit 3163be8d9).
 
-Request: A family of loops that offer the rest of a slice to a call and advance the index by the call's result. Read from Air2Lean/InvGen.lean, the generator lacks: (1) the item pointer of a slice that is a parameter; (2) a contract whose call returns a value (it rejects one) and whose postcondition reads the result; (3) an index that steps by that result (a counter must step by a constant or by a term over the counter); (4) a store of the rest's slice header into a stack slot before the call; (5) a return from the loop on the call's error, with its own exit post; (6) partial correctness without a measure: the contract allows `.ok 0`, so the loop need not end and no termination is claimed. The invariant to find: `index ≤ bytes.length`, and the log is the entry's with the first `index` bytes appended. Also, `loopsOf` prints a panic (`Name.getString!`) on this module and goes on.
+Request: Done. Partial correctness only: the contract allows `.ok 0`. Outside the family: two calls in one iteration, an inner loop, an index that also moves by something else.
 
-Deletion plan: No workaround was built: `writeStreamingAll` has no proof.
+Deletion plan: No workaround was built.
 
 <a id="row-refuted-provider-candidate-first"></a>
 ### #refuted-provider-candidate-first a contract is dropped because its first provider candidate leaves a refuted bound

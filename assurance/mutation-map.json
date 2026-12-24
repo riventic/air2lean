@@ -2878,6 +2878,11 @@
           "category": "other"
         },
         {
+          "name": "io-file-write-all-forgets-index",
+          "path": "tests/roadmap/io-open/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "deregister-epoch-kept",
           "path": "tests/roadmap/cond-cancel/mutations.py",
           "category": "invariant-transfer"
@@ -4800,6 +4805,13 @@
         {"name": "compare-exit-past", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
         {"name": "compare-measure-constant", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
         {"name": "compare-credit-count", "path": "tests/roadmap/loop-tactics/search/mutants.json", "category": "other"},
+        {"name": "offer-relation-dropped", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-exit-before-the-end", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-count-off-by-one", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-index-strict", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-error-exit-unstated", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-slot-not-pinned", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-slot-too-small", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
