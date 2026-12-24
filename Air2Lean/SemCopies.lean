@@ -396,32 +396,6 @@ theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty,
 
 end Steps
 
-/-- A cast of the address of a copy that holds a value is that address or stuck. -/
-theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe : Bool) {a : InstId}
-    {u t : TyId} {v : Value} (ha : env a = some (u, .ref t v)) (hp : f.ptrTy ty = true) :
-    evalMem f env ⟨id, ty, .bitcast safe (.inst a)⟩ = StateT.lift stuck ∨
-      evalMem f env ⟨id, ty, .bitcast safe (.inst a)⟩ = StateT.lift (pure (.ref t v)) := by
-  have ho : operand f env (.inst a) = pure (.ref t v) := by simp only [operand, ha]
-  have hty : operandTy env (.inst a) = some u := by simp only [operandTy, ha, Option.map_some]
-  have hpo : ptrOperand f env (.inst a) = stuck := by
-    simp only [ptrOperand, hty, ho, pure_bind]
-    split <;> first | rfl | (rename_i h; cases h)
-  have hop : optPtrOperand f env (.inst a) = stuck := by
-    simp only [optPtrOperand, hty, hpo, ho, pure_bind]
-    split
-    · rfl
-    · split
-      · split <;> first | rfl | (rename_i h; cases h)
-      · rfl
-  simp only [evalMem, hop, hp, ↓reduceIte, ho, castPtr]
-  split
-  · exact .inl rfl
-  · split
-    · exact .inl rfl
-    · split
-      · exact .inl rfl
-      · exact .inr rfl
-
 /-! ## The simulation -/
 
 section Sim
@@ -909,7 +883,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         have ha := h a
         rw [hR] at ha
         obtain ⟨u, t, v, h1, h2, h3⟩ := ha
-        rcases evalMem_cast_ref c.func id safe h1 hp with he | he
+        rcases evalMem_cast_ref c.func id safe (.inr ⟨t, v, rfl⟩) h1 hp with he | he
         · rw [he]; exact Rl.stuck (by decide) _ _
         · rw [he]
           refine ih (.ref t v) _ _ (h.drop id (.ref y) ?_) hrest

@@ -717,7 +717,7 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.errorUnion s _), .errErr name => errIn f s name
     | some (.errorSet _), .errName name => errIn f t name
     -- A packed struct: a value of its dictionary (`PackedDict.ok`), at any nesting, as
-    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `cellFree`.
+    -- `kindReason` admits it; `noCell` follows from `ok` and is stated for `Renumber`'s oracle contract.
     | some (.struct _ layout fields), w =>
       if layout == "packed" then (packedStruct? f t).any (·.ok w) && w.noCell
       else w.hasCount fields.size &&
