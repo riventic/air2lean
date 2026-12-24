@@ -35,9 +35,9 @@ open Offer (Run norm show')
 /-- The largest number of paths of an iteration that the family reads. -/
 def maxPaths : Nat := 64
 
-/-- The locals' values that the functions running the loop `body` assign to the local `f` (field `i`
-of `n`, of the structure with the constructor `mk`) outside of its body, if they are one closed value:
-the value that `f` starts with. A guess: the client proves it at the loop's entry. -/
+/-- The value that the local `f` starts with: the one closed value that the functions running the loop
+`body` assign to it outside of the body (`f`: field `i` of the `n` of the structure with the constructor
+`mk`). A guess: the client proves it at the loop's entry. -/
 def startValue? (body mk : Name) (i n : Nat) (f : Name) : MetaM (Option Expr) := do
   let env ← getEnv
   let some idx := env.getModuleIdxFor? body | return none
@@ -69,9 +69,8 @@ structure Shape where
   /-- The exit's value, over the locals `s`. -/
   exit : Expr
 
-/-- The shape of the body from its repeating paths `rep` and its exits, at the locals `s`; `none` if it
-is no walk to a list's end that keeps a node (`why` the loop is none of the family's is another
-family's to say). -/
+/-- The shape of the body from its repeating paths `rep` and its exits, at the locals `s`; `none` if
+it is no walk of a list whose pointer locals change, which is another family's to read. -/
 def shape (ns structName : Name) (s : Expr) (rep exits : Array Run) : MetaM (Option Shape) := do
   let field (e : Expr) (f : Name) : MetaM Expr := norm (mkApp (.const (structName ++ f) []) e)
   let fields := getStructureFields (← getEnv) structName
@@ -136,8 +135,9 @@ def shape (ns structName : Name) (s : Expr) (rep exits : Array Run) : MetaM (Opt
                 tested := ← tracked.filterM fun f => return (← ptrTy f) == some true }
 
 /-- The candidate of the loop `body` (its parameters `xs`, its code `code`) with the exit test `again`
-over the node assertion `node`, and the facts to try, each with what it gives the exit post. `conds`: the conditions given, `rules`: the contracts of the functions that the body
-calls. -/
+over the node assertion `node`, and the facts to try, each with what it gives the exit post. `conds`: the
+conditions given (stated if the loop has their parameters), `rules`: the contracts of the functions that
+the body calls. -/
 def cand (ns body again node : Name) (conds rules : Array Name) (xs : Array Expr) (code : Expr) :
     MetaM (Option (Cand × Array (String × Option String))) := do
   let ty ← inferType code

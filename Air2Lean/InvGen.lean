@@ -2895,7 +2895,7 @@ def finish (ns : Name) (c : Cand) : MetaM LoopOut := do
   let (creditText, credits) ← creditOf ns c keep
   return { family := c.family, text := c.output keep ++ creditText, pruned, credits, imports := c.imports }
 
-/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`): the
+/-- A family of loops that is read in a module of its own (`Air2Lean/InvGenOffer.lean`, `InvGenKeep.lean`): the
 definitions of the loop `body` with the exit test `again` in the namespace `ns`, from the given
 contracts, or `none` if the loop is not of the family's kind (the other families then read it). It
 throws why a loop of its kind has no invariant. -/
