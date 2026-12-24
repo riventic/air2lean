@@ -194,14 +194,14 @@ the join obligation (`ThreadRec.joined`). The exit is no join edge (`ThreadRec.r
 end of a block that the child accessed races unless the parent's join loop ordered it
 (`Mem.freeRaces`). The thread then ends, in the same turn. Std's
 translated `LinuxThreadImpl.join` (a `seq_cst` load loop with `futex_4arg` on `child_tid`) gets
-its happens-before edge from that store. A parent that ends before its child exits is `.illegal`
-(`checkJoinedByChild`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
+its happens-before edge from that store. A `main` that ends before the child exits is
+`.illegal` (`Sched.State.leaks`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
 modelled: it needs OSM-01's `munmap` (`codex/alloc-translated-p2`).
 
 **macOS join and detach.** `pthread_join` is the scheduler's `join`, with the edge from the
 thread's end. `pthread_detach` is C07's `Thread.detach` (the obligation ends, `released`).
-A join or detach by a thread that does not own the handle, or of a consumed handle, is
-`.illegal` (std: `unreachable`).
+A join or detach of a consumed handle, or by a thread that the spawn did not happen before, is
+`.illegal` (std: `unreachable` for the first).
 
 **Yield.** `sched_yield` is the scheduler's `yield` and returns `0`.
 

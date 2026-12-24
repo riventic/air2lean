@@ -195,8 +195,8 @@ atomic op's oracle choice `0` (`Sched.soloRun`; `CTriple`, `ZigLean/Sep/Core/Con
 `alloc_threadFree` shows it stops only at the two oracle picks, so the one-thread scheduler run
 is the same reading (`alloc_run`, `Sched.run_eq_seqRun`). The scheduler's run itself is not an
 `FAllocSpec` entry: it runs as thread `0` from any memory and ends the thread
-(`checkJoinedByChild`), which fails in an `FSeq` memory with another current thread or an
-unjoined child, whatever the allocator does.
+(`Sched.State.leaks`), which fails in an `FSeq` memory with another current thread or an
+unjoined thread, whatever the allocator does.
 
 ### Open: total correctness of `alloc`
 
