@@ -1031,8 +1031,8 @@ end FLock
 /-- **A sync primitive over futex words** next to the lock `L` (an event, a condition; module
 `ZigLean/Sep/Sync/Lock.lean`, `FPrim`): its place `pl` (`out` out of its code), the calm places
 (a thread enters the lock's code at every place: `FPrim.enter`), the roles, its words `Ws`, its invariant `Inv`, the steps of its code at a word
-(`Move W t g p q h m m'`: thread `t` at `g` goes to the place `p`, the lock place `q` and the
-lock resource `h`) and the lock places `ownAt` at which a thread in its code steps on its own
+(`Move W t G p q h m m'`: thread `t` goes to the place `p`, the lock place `q` and the lock
+resource `h`; it may read the other threads' ghost values, e.g. that no other thread is live) and the lock places `ownAt` at which a thread in its code steps on its own
 part. The rest has each word's cells (`Sub`, `Word.InRest`), the word `Ok` for its live set `Lv W`
 (the ghost values of the threads that may still access it). A step, with the word's new cells in
 the rest and the invariant after it, is either a step of its code at a word, with the lock's word
@@ -1044,7 +1044,7 @@ two-lock product's `U` keeps the other lock over it, `FLock.Pair.U_partStep`). -
 abbrev FPrim.ofWords {γ Ph Rl : Type} (L : FLock γ) (pl : FPlace γ Ph) (out : Ph)
     (calm : Ph → Prop) (role : Rl → γ → Prop) (Ws : Word 32 4 → Prop)
     (Lv : Word 32 4 → γ → Prop) (Inv : (ThreadId → γ) → Mem → Prop)
-    (Move : Word 32 4 → ThreadId → γ → Ph → LPh → Res → Mem → Mem → Prop)
+    (Move : Word 32 4 → ThreadId → (ThreadId → γ) → Ph → LPh → Res → Mem → Mem → Prop)
     (ownAt : LPh → Prop) : FPrim γ where
   Ph := Ph
   pl := pl
@@ -1058,7 +1058,7 @@ abbrev FPrim.ofWords {γ Ph Rl : Type} (L : FLock γ) (pl : FPlace γ Ph) (out :
   Apart := ∀ W, Ws W → W.ApartL L.toLockWord
   Step t G rX m G' rX' m' := ∃ W rY, Ws W ∧ rX = rsum (W.cellsR m) rY ∧
     rX' = rsum (W.cellsR m') rY ∧ (∀ l, W.In l → rY.heap l = none) ∧ Inv G' m' ∧
-    ((∃ p q h, Move W t (G t) p q h m m' ∧ L.WInv (L.pl G) m ∧
+    ((∃ p q h, Move W t G p q h m m' ∧ L.WInv (L.pl G) m ∧
         G' = upd G t (L.set (pl.set (G t) p) q h)) ∨
      (∃ r, ownAt (L.ph (G t)) ∧ L.Inv G rX m ∧ m.current = t ∧
        FStepIn (rsum (L.wordR m) rX).owned m m'
@@ -1080,7 +1080,7 @@ variable {γ : Type} {L : FLock γ} {Tgt : Type} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {W : Word 32 4} {Ph Rl : Type}
   {pl : FPlace γ Ph} {out : Ph} {calm : Ph → Prop} {role : Rl → γ → Prop}
   {Ws : Word 32 4 → Prop} {Lv : Word 32 4 → γ → Prop} {Inv : (ThreadId → γ) → Mem → Prop}
-  {Move : Word 32 4 → ThreadId → γ → Ph → LPh → Res → Mem → Mem → Prop} {ownAt : LPh → Prop}
+  {Move : Word 32 4 → ThreadId → (ThreadId → γ) → Ph → LPh → Res → Mem → Mem → Prop} {ownAt : LPh → Prop}
   {t : ThreadId} {G G₁ : ThreadId → γ} {m m₁ m' : Mem} {rY : Res} {g : γ} {p : Ph}
 
 /-- The rest keeps the primitive's invariant. -/
@@ -1102,7 +1102,7 @@ theorem Fits.wAp (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move o
 new place `p`, lock place `q` and lock resource `h`, given the lock's word invariant before it and
 the primitive's invariant after it. -/
 theorem Fits.wStep (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
-    {q : LPh} {h : Res} (hW : Ws W) (hmv : Move W t (G t) p q h m m')
+    {q : LPh} {h : Res} (hW : Ws W) (hmv : Move W t G p q h m m')
     (hU : U G (rsum (W.cellsR m) rY) m) (hwL : L.WInv (L.pl G) m)
     (hY : ∀ l, W.In l → rY.heap l = none)
     (hI : Inv (upd G t (L.set (pl.set (G t) p) q h)) m') :
@@ -1131,7 +1131,7 @@ theorem Fits.wOwn (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move 
 keeps `t`'s lock place and resource: the protocol's invariant, from the lock's invariant after the
 step, the rest and the lock's word invariant before it, and the primitive's invariant after it. -/
 theorem Fits.back (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv Move ownAt) P U ok)
-    (hW : Ws W) (hg₁ : G₁ t = g) (hmv : Move W t g p (L.ph g) (L.held g) m₁ m')
+    (hW : Ws W) (hg₁ : G₁ t = g) (hmv : Move W t G₁ p (L.ph g) (L.held g) m₁ m')
     (hU : U G₁ (rsum (W.cellsR m₁) rY) m₁) (hwL : L.WInv (L.pl G₁) m₁)
     (hY : ∀ l, W.In l → rY.heap l = none)
     (hL : L.Inv G₁ (rsum (W.cellsR m') rY) m') (hI : Inv (upd G₁ t (pl.set g p)) m') :

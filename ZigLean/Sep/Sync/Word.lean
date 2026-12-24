@@ -1672,6 +1672,11 @@ variable (A) in
 /-- The current thread is one that may still access the word: a thread of the live set `A`. -/
 def Acts (m : Mem) : Prop := m.current < m.threads.size ∧ A m.current
 
+/-- A thread that exists acts for the live set of itself alone. -/
+theorem Acts.self {m : Mem} {t : ThreadId} (hc : t < m.clocks.size)
+    (hcs : m.clocks.size = m.threads.size) : Acts (· = t) { m with current := t } :=
+  ⟨hcs ▸ hc, rfl⟩
+
 /-- A message that an RMW of a live thread may read, at a location in rounds, is the newest one:
 no RMW read it before, so a newer one would start a round, and the thread's floor would be above
 the message. -/
@@ -2447,6 +2452,16 @@ inductive Run (m m' : Mem) (S : Prop := False) : Prop
       (hm : m' = M.kernelCompare W.b W.o)
   | store {c : Nat} {ord : AtomicOrder} {v : BitVec n} {x : Unit} (hs : S) (hl : W.Last m)
       (h : ((atomicStoreAt c ord nb W.ptr v).run m).run = some (.ok (x, m')))
+
+/-- A run without a store is a run of a protocol that allows one. -/
+theorem Run.of_noStore {m m' : Mem} {S : Prop} : W.Run m m' → W.Run m m' S
+  | .load h => .load h
+  | .rmw h => .rmw h
+  | .cas h => .cas h
+  | .weakCas h => .weakCas h
+  | .compare h => .compare h
+  | .osCompare h hm => .osCompare h hm
+  | .store hs _ _ => hs.elim
 
 /-- Actual primitive runs at a valid word preserve every disjoint full-state frame.
 The alternatives retain every width, order, signedness and strong/weak CAS result. -/
