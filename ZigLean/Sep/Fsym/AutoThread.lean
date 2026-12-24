@@ -275,6 +275,13 @@ theorem store_sized {T : Type} [Enc T] {a n : Nat} {p : Ptr} {w : T}
     (hsz : (Enc.encode w).size = n) (hown : OwnsPtr P p n) : ThreadLocal P (Zig.store a p w) :=
   store (hsz â–¸ hown)
 
+/-- **An owned typed store** of a value that a dictionary reads back (`Enc.ReadsBack`; a result
+whose payload names errors has no `LawfulEnc`): its bytes are the type's. -/
+theorem store_readsBack {T : Type} [d : Enc T] {a : Nat} {p : Ptr} {w : T}
+    (h : Enc.ReadsBack d.encode d w) (hown : OwnsPtr P p (Enc.size T)) :
+    ThreadLocal P (Zig.store a p w) :=
+  store (by rw [h.size_encode]; exact hown)
+
 end ThreadLocal
 
 /-! ## A pure function's loop in a thread
@@ -336,7 +343,7 @@ theorem pts_in {T : Type} [Enc T] {v : T} (hq : q.block = p.block) (h0 : p.off â
 end OwnsPtr
 
 attribute [fsym_provider] ThreadLocal.load ThreadLocal.loadBytes ThreadLocal.store_lawful
-  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.storeBytes ThreadLocal.memsetOf_of
+  ThreadLocal.store ThreadLocal.store_sized ThreadLocal.store_readsBack ThreadLocal.storeBytes ThreadLocal.memsetOf_of
   ThreadLocal.memmoveOf ThreadLocal.memcpyOf ThreadLocal.memset_of ThreadLocal.memmove
   ThreadLocal.memcpy ThreadLocal.alloc ThreadLocal.allocStack ThreadLocal.returnAddress ThreadLocal.libmCall
   ThreadLocal.free_of ThreadLocal.free_of_region ThreadLocal.pure ThreadLocal.throw

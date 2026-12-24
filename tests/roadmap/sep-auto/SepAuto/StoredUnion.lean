@@ -155,6 +155,17 @@ theorem takeCount_free (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat)
       (fun s => ⟪s = .ok n⟫) := by
   fsym
 
+/-- The same in a thread's step (`CTriple`, as std's code runs): the store is local to the thread,
+since its bytes are the block's (`ThreadLocal.store_readsBack`). -/
+theorem takeCount_thread {Tgt : Type} (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat)
+    (h0 : p.off = 0) (ha : A % 8 = 0) (n : BitVec 64) :
+    CTriple (Tgt := Tgt)
+      (up (bytesAt p A 32 .stack (Array.replicate 32 .undef)) ⋆ bext b 32 .stack)
+      (ConcM.liftMem (takeCount p (.ok (.count (.ok n)))))
+      (fun s => ⟪s = .ok n⟫ ⋆ up (pts p 8 (.ok (.count (.ok n)) : Except ErrName Res)) ⋆
+        bext b 32 .stack) := by
+  fsym
+
 /-- An arm without a payload. -/
 theorem void_arm (p : Ptr) (b : BlockId) (hb : p.block = some b) (A : Nat) (h0 : p.off = 0)
     (ha : A % 8 = 0) :
