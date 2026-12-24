@@ -48,7 +48,7 @@
  "src": {
   "file": "struct_values.zig",
   "module": "struct_values",
-  "decl_line": 77
+  "decl_line": 71
  },
  "params": [
   0

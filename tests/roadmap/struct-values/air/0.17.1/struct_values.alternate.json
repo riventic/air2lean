@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "struct_values.last",
+ "name": "struct_values.alternate",
  "module": "root",
  "src": {
   "file": "struct_values.zig",
   "module": "struct_values",
-  "decl_line": 119
+  "decl_line": 113
  },
  "params": [
   0,
@@ -78,51 +78,23 @@
   },
   {
    "id": 3,
-   "tag": "alloc",
-   "ty": 2
-  },
-  {
-   "id": 4,
-   "tag": "store_safe",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 3
-    },
-    {
-     "inst": 1
-    }
-   ]
-  },
-  {
-   "id": 5,
-   "tag": "ptr_cast",
-   "ty": 4,
-   "args": [
-    {
-     "inst": 3
-    }
-   ]
-  },
-  {
-   "id": 6,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 2,
    "line": 2,
    "column": 5
   },
   {
-   "id": 7,
+   "id": 4,
    "tag": "alloc",
-   "ty": 2
+   "ty": 3
   },
   {
-   "id": 8,
+   "id": 5,
    "tag": "store",
-   "ty": 3,
+   "ty": 2,
    "args": [
     {
-     "inst": 7
+     "inst": 4
     },
     {
      "inst": 0
@@ -130,35 +102,35 @@
    ]
   },
   {
-   "id": 10,
+   "id": 7,
    "tag": "dbg_var_ptr",
-   "ty": 3,
+   "ty": 2,
    "args": [
     {
-     "inst": 7
+     "inst": 4
     }
    ],
-   "name": "best"
+   "name": "turn"
   },
   {
-   "id": 11,
+   "id": 8,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 2,
    "line": 3,
    "column": 5
   },
   {
-   "id": 12,
+   "id": 9,
    "tag": "alloc",
-   "ty": 5
+   "ty": 4
   },
   {
-   "id": 13,
+   "id": 10,
    "tag": "store_safe",
-   "ty": 3,
+   "ty": 2,
    "args": [
     {
-     "inst": 12
+     "inst": 9
     },
     {
      "ty": 1,
@@ -167,55 +139,55 @@
    ]
   },
   {
-   "id": 14,
+   "id": 11,
    "tag": "dbg_var_ptr",
-   "ty": 3,
+   "ty": 2,
    "args": [
     {
-     "inst": 12
+     "inst": 9
     }
    ],
    "name": "i"
   },
   {
-   "id": 15,
+   "id": 12,
    "tag": "block",
-   "ty": 3,
+   "ty": 2,
    "body": [
     {
-     "id": 16,
+     "id": 13,
      "tag": "loop",
-     "ty": 6,
+     "ty": 5,
      "body": [
       {
-       "id": 17,
+       "id": 14,
        "tag": "block",
-       "ty": 3,
+       "ty": 2,
        "body": [
         {
-         "id": 18,
+         "id": 15,
          "tag": "dbg_stmt",
-         "ty": 3,
+         "ty": 2,
          "line": 4,
          "column": 12
         },
         {
-         "id": 19,
+         "id": 16,
          "tag": "load",
          "ty": 1,
          "args": [
           {
-           "inst": 12
+           "inst": 9
           }
          ]
         },
         {
-         "id": 20,
+         "id": 17,
          "tag": "cmp_lt",
-         "ty": 7,
+         "ty": 6,
          "args": [
           {
-           "inst": 19
+           "inst": 16
           },
           {
            "inst": 2
@@ -223,147 +195,103 @@
          ]
         },
         {
-         "id": 46,
+         "id": 39,
          "tag": "cond_br",
-         "ty": 6,
+         "ty": 5,
          "args": [
           {
-           "inst": 20
+           "inst": 17
           }
          ],
          "then": [
           {
-           "id": 22,
+           "id": 19,
            "tag": "dbg_stmt",
-           "ty": 3,
+           "ty": 2,
            "line": 5,
-           "column": 13
+           "column": 9
           },
           {
-           "id": 23,
+           "id": 20,
            "tag": "block",
-           "ty": 3,
+           "ty": 0,
            "body": [
             {
-             "id": 24,
+             "id": 21,
              "tag": "dbg_stmt",
-             "ty": 3,
+             "ty": 2,
              "line": 5,
-             "column": 14
+             "column": 20
             },
             {
-             "id": 25,
-             "tag": "struct_field_ptr_index_0",
-             "ty": 8,
+             "id": 22,
+             "tag": "load",
+             "ty": 1,
              "args": [
               {
-               "inst": 5
+               "inst": 9
               }
              ]
             },
             {
-             "id": 26,
-             "tag": "load",
-             "ty": 9,
+             "id": 23,
+             "tag": "bit_and",
+             "ty": 1,
              "args": [
               {
-               "inst": 25
+               "inst": 22
+              },
+              {
+               "ty": 1,
+               "val": "1"
+              }
+             ]
+            },
+            {
+             "id": 24,
+             "tag": "cmp_eq",
+             "ty": 6,
+             "args": [
+              {
+               "inst": 23
+              },
+              {
+               "ty": 1,
+               "val": "0"
               }
              ]
             },
             {
              "id": 27,
-             "tag": "dbg_stmt",
-             "ty": 3,
-             "line": 5,
-             "column": 23
-            },
-            {
-             "id": 28,
-             "tag": "struct_field_ptr_index_0",
-             "ty": 10,
-             "args": [
-              {
-               "inst": 7
-              }
-             ]
-            },
-            {
-             "id": 29,
-             "tag": "load",
-             "ty": 9,
-             "args": [
-              {
-               "inst": 28
-              }
-             ]
-            },
-            {
-             "id": 30,
-             "tag": "cmp_gt",
-             "ty": 7,
-             "args": [
-              {
-               "inst": 26
-              },
-              {
-               "inst": 29
-              }
-             ]
-            },
-            {
-             "id": 35,
              "tag": "cond_br",
-             "ty": 6,
+             "ty": 5,
              "args": [
               {
-               "inst": 30
+               "inst": 24
               }
              ],
              "then": [
               {
-               "id": 31,
-               "tag": "dbg_stmt",
-               "ty": 3,
-               "line": 5,
-               "column": 27
-              },
-              {
-               "id": 32,
-               "tag": "store_safe",
-               "ty": 3,
+               "id": 25,
+               "tag": "br",
+               "ty": 5,
+               "target": 20,
                "args": [
-                {
-                 "inst": 7
-                },
                 {
                  "inst": 1
-                }
-               ]
-              },
-              {
-               "id": 33,
-               "tag": "br",
-               "ty": 6,
-               "target": 23,
-               "args": [
-                {
-                 "ty": 3,
-                 "val": "{}"
                 }
                ]
               }
              ],
              "else": [
               {
-               "id": 34,
+               "id": 26,
                "tag": "br",
-               "ty": 6,
-               "target": 23,
+               "ty": 5,
+               "target": 20,
                "args": [
                 {
-                 "ty": 3,
-                 "val": "{}"
+                 "inst": 0
                 }
                ]
               }
@@ -372,48 +300,61 @@
            ]
           },
           {
-           "id": 36,
-           "tag": "dbg_stmt",
-           "ty": 3,
-           "line": 6,
-           "column": 5
-          },
-          {
-           "id": 37,
-           "tag": "dbg_empty_stmt",
-           "ty": 3
-          },
-          {
-           "id": 39,
-           "tag": "dbg_stmt",
-           "ty": 3,
-           "line": 4,
-           "column": 22
-          },
-          {
-           "id": 40,
-           "tag": "load",
-           "ty": 1,
+           "id": 28,
+           "tag": "store_safe",
+           "ty": 2,
            "args": [
             {
-             "inst": 12
+             "inst": 4
+            },
+            {
+             "inst": 20
             }
            ]
           },
           {
-           "id": 41,
+           "id": 29,
            "tag": "dbg_stmt",
-           "ty": 3,
+           "ty": 2,
+           "line": 6,
+           "column": 5
+          },
+          {
+           "id": 30,
+           "tag": "dbg_empty_stmt",
+           "ty": 2
+          },
+          {
+           "id": 32,
+           "tag": "dbg_stmt",
+           "ty": 2,
+           "line": 4,
+           "column": 22
+          },
+          {
+           "id": 33,
+           "tag": "load",
+           "ty": 1,
+           "args": [
+            {
+             "inst": 9
+            }
+           ]
+          },
+          {
+           "id": 34,
+           "tag": "dbg_stmt",
+           "ty": 2,
            "line": 4,
            "column": 24
           },
           {
-           "id": 42,
+           "id": 35,
            "tag": "add_safe",
            "ty": 1,
            "args": [
             {
-             "inst": 40
+             "inst": 33
             },
             {
              "ty": 1,
@@ -422,26 +363,26 @@
            ]
           },
           {
-           "id": 43,
+           "id": 36,
            "tag": "store_safe",
-           "ty": 3,
+           "ty": 2,
            "args": [
             {
-             "inst": 12
+             "inst": 9
             },
             {
-             "inst": 42
+             "inst": 35
             }
            ]
           },
           {
-           "id": 44,
+           "id": 37,
            "tag": "br",
-           "ty": 6,
-           "target": 17,
+           "ty": 5,
+           "target": 14,
            "args": [
             {
-             "ty": 3,
+             "ty": 2,
              "val": "{}"
             }
            ]
@@ -449,13 +390,13 @@
          ],
          "else": [
           {
-           "id": 45,
+           "id": 38,
            "tag": "br",
-           "ty": 6,
-           "target": 15,
+           "ty": 5,
+           "target": 12,
            "args": [
             {
-             "ty": 3,
+             "ty": 2,
              "val": "{}"
             }
            ]
@@ -465,46 +406,46 @@
        ]
       },
       {
-       "id": 47,
+       "id": 40,
        "tag": "repeat",
-       "ty": 6,
-       "target": 16
+       "ty": 5,
+       "target": 13
       }
      ]
     }
    ]
   },
   {
-   "id": 48,
+   "id": 41,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 2,
    "line": 7,
    "column": 5
   },
   {
-   "id": 49,
+   "id": 42,
    "tag": "load",
    "ty": 0,
    "args": [
     {
-     "inst": 7
+     "inst": 4
     }
    ]
   },
   {
-   "id": 50,
+   "id": 43,
    "tag": "dbg_stmt",
-   "ty": 3,
+   "ty": 2,
    "line": 7,
    "column": 5
   },
   {
-   "id": 51,
+   "id": 44,
    "tag": "ret_safe",
-   "ty": 6,
+   "ty": 5,
    "args": [
     {
-     "inst": 49
+     "inst": 42
     }
    ]
   }
@@ -518,12 +459,12 @@
    "fields": [
     {
      "name": "x",
-     "ty": 9,
+     "ty": 7,
      "offset": 0
     },
     {
      "name": "y",
-     "ty": 9,
+     "ty": 7,
      "offset": 4
     }
    ],
@@ -538,20 +479,6 @@
    "abi_align": 4
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 0,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "void",
    "abi_size": 0,
    "abi_align": 1
@@ -559,7 +486,7 @@
   {
    "k": "ptr",
    "size": "one",
-   "const": true,
+   "const": false,
    "child": 0,
    "ptr_align": 4,
    "volatile": false,
@@ -593,39 +520,11 @@
    "abi_align": 1
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 9,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "int",
    "signed": true,
    "bits": 32,
    "abi_size": 4,
    "abi_align": 4
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 9,
-   "ptr_align": 4,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
   }
  ]
 }

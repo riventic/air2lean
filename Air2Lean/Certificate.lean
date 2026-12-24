@@ -225,7 +225,7 @@ def printDialect (d : Dialect) : String :=
   s!"\{ version := {repr d.version}, arch := {str d.arch}, os := {str d.os}, ptrBytes := {d.ptrBytes}, " ++
   s!"endian := {repr d.endian}, errorSetBits := {d.errorSetBits}, backend := {str d.backend}, " ++
   s!"buildMode := {str d.buildMode}, noLibc := {bool d.noLibc}, " ++
-  s!"features := {repr d.features}, floatSemantics := {repr d.floatSemantics} }"
+  s!"features := {arr str d.features}, linkLibc := {repr d.linkLibc}, floatSemantics := {repr d.floatSemantics} }"
 
 /-- Constructor quotation of the whole decoded `Func`, including every source field and
 operations outside the proof fragment (the round trip compares it with the decoded golden AIR).
@@ -844,7 +844,7 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
     let head := s!"{at_} (g := (inferInstance : Zig.Enc {e})) (bits := {e}.bits) (dec := {e}.ofBits)"
     if exhaustive then
       s!"(Stored.enum {head} (ofInt := {E}.{hn "ofInt?"}) (dflt := default) rfl rfl rfl rfl rfl (fun _ => rfl) " ++
-        s!"(fun _ => rfl) (fun b => named_tree {E}.{hn "tags"} (by decide) (by decide) b) (fun _ => rfl) (fun _ h => {e}.inv h))"
+        s!"(fun _ => bind_congr fun _ => by generalize {E}.{hn "ofInt?"} _ = x; cases x <;> rfl) (fun b => named_tree {E}.{hn "tags"} (by decide) (by decide) b) (fun _ => rfl) (fun _ h => {e}.inv h))"
     else s!"(Stored.openEnum {head} rfl rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ => rfl))"
   | some (.optional p) =>
     if f.plainPtr p then s!"(Stored.optPtr {at_} rfl rfl)"
@@ -862,7 +862,7 @@ partial def storedTerm (c : StructCtx) (f : Func) (air : String) (k : Nat) (t : 
   | _ => "?"
 
 /-- The encoding and decoding of the struct type `t` of `f`, a structure of the generated code. A
-certificate unfolds both, so a structure rebuilt from its own fields is itself (`eta`). -/
+certificate unfolds both; a structure rebuilt from its own fields is itself by `rfl`. -/
 def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array String) := do
   let some ty := f.types[t]? | throw "structDecls of an unknown type"
   let .struct n _ fields := ty | throw "structDecls of a type that is no struct"
@@ -873,14 +873,35 @@ def structDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Str
   let enc := (names.zip scs.toList).foldr (fun (m, sc) rest => s!"(.aggCons {sc.enc s!"v.{m}"} {rest})") ".aggNil"
   let dec := ", ".intercalate <| (names.zip scs.toList).zipIdx.map fun ((m, sc), i) =>
     s!"{m} := {sc.decT s!"v{String.join (List.replicate i ".rest")}.first"}"
-  let eta := if names.isEmpty then #[] else #[
-    s!"theorem {x}.eta (v : {x}) : (\{ {", ".intercalate (names.map fun m => s!"{m} := v.{m}")} } : {x}) = v := rfl"]
-  pure <| #[
+  pure #[
     s!"/-- struct `{n}`: the aggregate of its fields' values, and the structure of an aggregate. -/",
     s!"abbrev {x} : Type := {c.ns}.{lean}",
     s!"def {x}.enc ({if names.isEmpty then "_" else "v"} : {x}) : Value := {enc}",
-    s!"def {x}.dec ({if names.isEmpty then "_" else "v"} : Value) : {x} := \{ {dec} }"] ++ eta ++ #[
-    s!"attribute [local air_sem] {x}.enc {x}.dec{if eta.isEmpty then "" else s!" {x}.eta"}", ""]
+    s!"def {x}.dec ({if names.isEmpty then "_" else "v"} : Value) : {x} := \{ {dec} }",
+    s!"attribute [local air_sem] {x}.enc {x}.dec", ""]
+
+/-- The structs and enums among the type `t` and its fields, by Zig name: a type after those of its
+fields. -/
+partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? with
+  | some (.struct n _ fields) => fields.flatMap (fun (_, c) => namedIn f c) |>.push n
+  | some (.enum n ..) => #[n]
+  | some (.optional c) => namedIn f c
+  | _ => #[]
+
+/-- A pointer operand of `f` that is not a register local's. -/
+def inMemory (f : Func) : Val → Bool :=
+  let regs := (allInsts f.body).filterMap fun i =>
+    if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none
+  fun | .inst x => !regs.contains x | _ => true
+
+/-- The struct types that `f` loads from memory, the items of its slices included. -/
+def readStructs (f : Func) : Array TyId :=
+  let inMem := inMemory f
+  let read := ((allInsts f.body).filterMap fun i => match i.op with
+    | .load p => if inMem p then some i.ty else none
+    | .ptrElemVal .. | .sliceElemVal .. => some i.ty
+    | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
+  read.filter (memStruct f)
 
 /-- How a `simp` call opens the AIR `air` of `f`: by its definition, or by the facts of a function with
 structs (`structFacts`, in the simp set). -/
@@ -891,13 +912,9 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
   let mut out := #[]
   let mut names := []
   let insts := allInsts f.body
-  let regs := insts.filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none
-  let inMem : Val → Bool := fun | .inst x => !regs.contains x | _ => true
+  let inMem := inMemory f
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
-  let read := (insts.filterMap fun i => match i.op with
-    | .load p => if inMem p then some i.ty else none
-    | .ptrElemVal .. | .sliceElemVal .. => some i.ty
-    | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
+  let read := readStructs f
   let written := insts.filterMap fun i => match i.op with
     | .store p v => if inMem p then (match v with
         | .inst x => tys[x]?
@@ -914,16 +931,17 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     if isParam then
       out := out.push s!"theorem {air}_ok{t} (w : Value) (h : {x}.enc ({x}.dec w) = w) : valOkIn {air} 3 {t} w = true :=\n  ({air}_typed{t} {3 - d}).ok_of h"
       names := names ++ [s!"{air}_ok{t}"]
-    if (read.contains t && memStruct f t) || stores then
+    if read.contains t || stores then
       out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {x}.enc (inferInstance : Zig.Enc {x}) :=\n  ({storedTerm c f air d t} : _)"
     let fuel := f.types.size + 1 - d
-    if read.contains t && memStruct f t then
-      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = {x}.enc <$> Zig.load {x} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) (encFor_struct rfl rfl rfl) p al"
+    if read.contains t then
+      out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {x}.enc v) <$> Zig.load {x} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) (encFor_struct rfl rfl rfl) p al"
       names := names ++ [s!"{air}_load{t}"]
     if stores then
       out := out.push s!"theorem {air}_store{t} (p : Zig.Ptr) (al : Nat) (w : Value) (h : {x}.enc ({x}.dec w) = w) :\n    storeEnc {air} (some {t}) p al w = Zig.store al p ({x}.dec w) :=\n  Stored.storeEnc ({air}_stored{t} {fuel}) (encFor_struct rfl rfl rfl) ({air}_typed{t} {fuel}) p al h"
       names := names ++ [s!"{air}_store{t}"]
-  unless names.isEmpty do out := out.push s!"attribute [local air_sem high] {" ".intercalate names}"
+  -- `↓`: before the simp set unfolds `valOkIn`, `loadEnc` and `storeEnc`.
+  unless names.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate names}"
   return out.push ""
 
 /-- The agreement of the generated `errorNameOf` with the interpreter's `errorNameIn`. The generated
@@ -1359,6 +1377,8 @@ structure Sig where
   /-- The names of the hypotheses `e<i>`: an argument of a declared error set is one of its errors.
   The Lean type `Zig.ErrName` does not say so, and the semantics gives another error no meaning. -/
   errNames : List String
+  /-- Their binders, each after a space. -/
+  errBinders : String
 
 /-- The names `errNames` as further arguments of a theorem with `binders`. -/
 def Sig.errArgs (s : Sig) : String := String.join (s.errNames.map (" " ++ ·))
@@ -1368,9 +1388,9 @@ def sig (f : Func) : Sig :=
   let ret := (retScalar? f f.ret).getD blank
   let ps := f.params.mapIdx fun i p => (i, (scalar? f p).getD ret)
   let errs := (declaredErrs f).toList
-  { ret, ps, errNames := errs.map fun (i, _) => s!"e{i}",
-    binders := " ".intercalate (ps.toList.map (fun (i, s) => s!"(p{i} : {s.lean})") ++
-      errs.map fun (i, names) => s!"(e{i} : List.contains {list str names} p{i} = true)"),
+  let errBinders := String.join (errs.map fun (i, names) => s!" (e{i} : List.contains {list str names} p{i} = true)")
+  { ret, ps, errNames := errs.map fun (i, _) => s!"e{i}", errBinders,
+    binders := " ".intercalate (ps.toList.map fun (i, s) => s!"(p{i} : {s.lean})") ++ errBinders,
     encArgs := ", ".intercalate (ps.toList.map fun (i, s) => s.enc s!"p{i}"),
     argNames := " ".intercalate (ps.toList.map fun (i, _) => s!"p{i}") }
 
@@ -2108,6 +2128,26 @@ def viewSig (f : Func) (viewCalls : Bool) : Except String ViewSig := do
     encArgs := ps ", " (fun v => s!"Value.slice p{v.idx}") fun i sc => sc.enc s!"p{i}"
     genArgs := ps " " (fun v => s!"a{v.idx}") arg }
 
+/-- The signature with each argument of a struct type as a value `w<i>` that is an encoding (`h<i>`): what a
+call passes is an aggregate of values, not `enc` of a structure. With the hypotheses `h<i>`. For the
+lemmas that answer a call; another function's signature stays. -/
+def ViewSig.byValue (vs : ViewSig) (f : Func) : ViewSig × List String :=
+  let isVal (i : Nat) := (f.params[i]?).any (isStruct f)
+  let s := sig f
+  let ps (sep : String) (viewed : Nat → String) (val other : Nat → Scalar → String) : String :=
+    sep.intercalate (s.ps.toList.map fun (i, sc) =>
+      if vs.views.any (·.idx == i) then viewed i else if isVal i then val i sc else other i sc)
+  let binder (i : Nat) (sc : Scalar) := s!"(w{i} : Value) (h{i} : {sc.enc (sc.decT s!"w{i}")} = w{i})"
+  let own (i : Nat) (sc : Scalar) := s!"(p{i} : {sc.lean})"
+  let items (i : Nat) := String.join ((vs.views.find? (·.idx == i)).toList.map fun v =>
+    s!"(p{i} : Zig.Slice) (a{i} : Array ({v.sc.lean})) {v.read s!"p{i}"}")
+  let hyps := s.ps.toList.filterMap fun (i, _) => if isVal i then some s!"h{i}" else none
+  if hyps.isEmpty then (vs, []) else ({ vs with
+    params := ps " " (fun i => s!"(p{i} : Zig.Slice)") binder own ++ s.errBinders
+    readBinders := ps " " items binder own ++ s.errBinders
+    encArgs := ps ", " (fun i => s!"Value.slice p{i}") (fun i _ => s!"w{i}") fun i sc => sc.enc s!"p{i}"
+    genArgs := ps " " (s!"a{·}") (fun i sc => sc.decT s!"w{i}") fun i _ => s!"p{i}" }, hyps)
+
 /-- A proof of a conjunction of `parts`, and the projection to its part `j` of `n`. -/
 def conjIntro : List String → String
   | [p] => p
@@ -2135,6 +2175,11 @@ def answersAs (le name run : String) : String :=
 /-- A call whose arguments do not match the parameters (`h`) is stuck, and so is its answer. -/
 def illTyped : Array String :=
   #["    split", "    · exact absurd ‹_› h", "    · exact .inr relR_stuck"]
+
+/-- What `simp` proves `Value.noPtr` of an encoded value of `f` with. -/
+def noPtrSet (f : Func) : String := ", ".intercalate ("Value.noPtr" ::
+  if (structTys f).isEmpty then [] else ["noPtr_ofOpt"] ++ (structTys f).toList.filterMap fun (t : TyId) =>
+    match f.types[t]? with | some (.struct n ..) => some s!"{structName n}.enc" | _ => none)
 
 /-- The proof parts of a view function's run at a caller (`viewCert`, `viewCliqueCert`). -/
 structure ViewProof where
@@ -2171,7 +2216,7 @@ def viewProof (f : Func) (air d : String) (calleeLemmas : List String) (calls : 
       "  subst_vars",
       s!"  rw [show argAt {air} {v.arg} = some ({v.idx}, {v.sliceTy}) from rfl] at ha",
       "  cases ha",
-      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [Value.noPtr]⟩"]) ++
+      s!"  exact ⟨p{v.idx}, {v.ptrAlign}, rfl, rfl, v{v.idx}, by simp [{noPtrSet f}]⟩"]) ++
     #["all_goals cases hk"]
   let slotReads (c : Sem.ViewCall) := conjIntro <| c.slots.map fun (i, j) =>
     s!"(fun s h => by\n          rw [show vs[{i}]? = some (Value.slice p{j}) from hs ({i}, {j}) (by decide)] at h\n" ++
@@ -2243,7 +2288,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       s!"  rw [← {d}_view call {vs.viewArgs} m]",
       s!"  refine execFunc_view program m {air} _ call {viewTerm} viewTy_{d}",
       s!"    {pf.ro}",
-      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
+      s!"    ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m)"] ++
       pf.argsView.map (indent 2) ++ #[""]
   if viewCalls || answered then
     let typed : Array String := invertArgs f air "" ++
@@ -2257,7 +2302,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       s!"rw [← {d}_view {if viewCalls then "m₀" else "(viewGen m₀)"} {vs.viewArgs} m₀]",
       s!"refine execFunc_viewCalls le program {air} _ call (viewGen m₀) {viewTerm} viewTy_{d} {viewCallList calls}",
       s!"  {pf.ro}",
-      s!"  ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      s!"  ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
       "·"] ++ pf.argsView.map (indent 2) ++ #["· intro c hc vs m hs hm"] ++ (pf.hcalls "m₀ " "hwf ").map (indent 2)
     out := out ++ #[
       s!"/-- `{f.name}` at a caller: when its calls answer as `viewGen`, so does the function. -/",
@@ -2279,15 +2324,18 @@ def genResult (f : Func) (args head : String) (mem : Bool) : String :=
   if mem then s!"(fun r => ({s.ret.enc "r.1"}, r.2)) <$> ({head} {args}).run m"
   else s!"(fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {head} {args}"
 
-/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but the
-decoding of a struct with an optional field does not without the value. -/
-def byDecode (f : Func) (defs : Array String) : String :=
-  if (structTys f).isEmpty then "rfl" else s!"by\n  simp only [{", ".intercalate (defs.toList ++ ["air_sem"])}]"
+/-- The proof of an equation of `f`'s decoded arguments (`defs`: its definitions): it computes, but not
+for an argument that is an encoding by a hypothesis of `hyps` (`ViewSig.byValue`; `↓`: before the simp set
+unfolds the encoding). -/
+def byDecode (f : Func) (hyps : List String) (defs : List String) : String :=
+  if (structTys f).isEmpty then "rfl"
+  else s!"by\n  simp only [{", ".intercalate (defs ++ (sig f).errNames ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]"
 
 /-- `typed_<d>`: the arguments match the parameters of `f`. -/
-def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String := #[
-  s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
-  s!"theorem typed_{d}_ok {vs.params} : typed_{d} [{vs.encArgs}] = true := {byDecode f #[s!"typed_{d}"]}", ""]
+def typedCert (f : Func) (air d : String) (vs : ViewSig) : Array String :=
+  let (vs, hyps) := vs.byValue f
+  #[s!"def typed_{d} (args : List Value) : Bool := argsOk {air} {air}.params.toList args",
+    s!"theorem typed_{d}_ok {vs.params} : typed_{d} [{vs.encArgs}] = true := {byDecode f hyps [s!"typed_{d}"]}", ""]
 
 /-- `closed`: the functions of `table` call only each other. -/
 def closedCert (table : Array Func) (air stem : Func → String) (lemmasOf : Func → List String) : Array String :=
@@ -2608,7 +2656,7 @@ private def viewCliqueCert (c : Clique) (k : Nat) (ns : String) (gen air stem : 
       "·"] ++ flatStep f (", ".intercalate set) ++ #[
       s!"· refine execFunc_viewCalls_ge program {air f} _ (run program) _ {view} viewTy_{d} {viewCallList (calls f)}",
       s!"    {pf.ro}",
-      s!"    ⟨by simp [Value.noPtr], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
+      s!"    ⟨by simp [{noPtrSet f}], ?_⟩ policy_{d} (GlobalsRo.of_noBlocks (by decide) m₀) ?_ hm",
       "  ·"] ++ pf.argsView.map (indent 4) ++ #["  · intro c hc vs m hs hm"] ++ (pf.hcalls "" "").map (indent 4)
   for (target, f) in c.members do
     let vs := sigOf f
@@ -2655,10 +2703,11 @@ def answerDefs (answered : Array Func) (gen air stem : Func → String) : Except
     answer := answer ++ #[s!"  | {str f.name}, args =>", s!"    if typed_{d} args then StateT.lift (do"] ++
       (vs.views.map fun v => s!"      let a{v.idx} ← {read v s!"((args.getD {v.idx} .void).toSlice)"}") ++
       #[s!"      (fun {s.ret.binder} => {s.ret.enc "v"}) <$> {gen f} {args})", "    else StateT.lift stuck"]
+    let (vs, hyps) := vs.byValue f
     lemmas := lemmas ++ #[
       s!"theorem viewGen_{d} (m₀ : Zig.Mem) {vs.readBinders} (m : Zig.Mem) :",
       s!"    (viewGen m₀ {str f.name} [{vs.encArgs}]).run m = (fun {s.ret.binder} => ({s.ret.enc "v"}, m)) <$> {gen f} {vs.genArgs} := by",
-      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ ["air_sem"])}]", ""]
+      s!"  simp only [{", ".intercalate (["viewGen", s!"typed_{d}_ok"] ++ (vs.views.toList.map fun v => s!"r{v.idx}") ++ hyps.map ("↓" ++ ·) ++ ["air_sem"])}]", ""]
   pure (typed ++ ready ++ #["  | _, _ => True", ""] ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas)
 
 /-- The certificates of the view functions `views`, callees first (`viewCert`), and the answers that
@@ -2842,9 +2891,10 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       if vs.views.any (·.idx == i) then s!"a{i}" else sc.dec i)
     answer := answer.push <| s!"  | {str f.name}, args =>\n    if typed_{d} args then (" ++
       body (fun i => s!"((args.getD {i} .void).toSlice)") decArgs ++ ")\n    else StateT.lift stuck"
+    let (vs, hyps) := vs.byValue f
     lemmas := lemmas ++ #[
       s!"theorem callGen_{d} {vs.params} :",
-      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f #["callGen", s!"typed_{d}_ok"]}", ""]
+      s!"    callGen {str f.name} [{vs.encArgs}] = ({body (fun i => s!"p{i}") vs.genArgs}) := {byDecode f hyps ["callGen", s!"typed_{d}_ok"]}", ""]
   out := out ++ answer ++ #["  | _, _ => StateT.lift stuck", ""] ++ lemmas
   let related (plain exact : Bool) (run gen : String) : String :=
     if !plain then s!"Agrees ReadErr {bool !exact} false {run} {gen}"
@@ -3225,7 +3275,14 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   for (_, f, t) in enums do lines := lines ++ (← enumDecls f t ns parts.structNames)
   let structs : StructCtx := { ns, structNames := parts.structNames }
   let mut declared : Array String := #[]
+  let mut instances : Array String := #[]
   for f in frag do
+    -- The dictionaries of a slice's items that the generated module has not.
+    for n in (readStructs f).flatMap (namedIn f) do
+      if let some (_, text) := parts.dictionaries.find? (·.1 == n) then
+        unless instances.contains n do
+          instances := instances.push n
+          lines := lines ++ #[text, ""]
     for t in structTys f do
       let some (.struct n _ _) := f.types[t]? | continue
       unless declared.contains n do

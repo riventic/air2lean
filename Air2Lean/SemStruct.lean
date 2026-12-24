@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemView
 
 /-!
 # Struct values in certificates
@@ -43,6 +43,11 @@ def Value.toExcept {α : Type} (d : Value → α) : Value → Except Zig.ErrName
   | .errOk v => .ok (d v)
   | .errErr n => .error n
   | _ => .error ""
+
+theorem toOpt_some {α : Type} (d : Value → α) (v : Value) : (Value.optSome v).toOpt d = some (d v) := rfl
+theorem toOpt_none {α : Type} (d : Value → α) : Value.optNone.toOpt d = none := rfl
+theorem toExcept_ok {α : Type} (d : Value → α) (v : Value) : (Value.errOk v).toExcept d = .ok (d v) := rfl
+theorem toExcept_error {α : Type} (d : Value → α) (n : Zig.ErrName) : (Value.errErr n).toExcept d = .error n := rfl
 
 theorem toOpt_ofOpt {α : Type} {g : α → Value} {d : Value → α} (h : ∀ a, d (g a) = a) (o : Option α) :
     (Value.ofOpt g o).toOpt d = o := by cases o <;> simp [Value.ofOpt, Value.toOpt, h]
@@ -503,8 +508,19 @@ theorem noCell_ofOpt {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = t
 theorem noCell_ofExcept {α : Type} {g : α → Value} (h : ∀ a, (g a).noCell = true) (e : Except Zig.ErrName α) :
     (Value.ofExcept g e).noCell = true := by cases e <;> simp [Value.ofExcept, Value.noCell, h]
 
-attribute [air_sem] Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  Value.toOpt Value.toExcept toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept structTy aggCount? initCount?
+theorem noPtr_ofOpt {α : Type} {g : α → Value} (h : ∀ a, (g a).noPtr = true) (o : Option α) :
+    (Value.ofOpt g o).noPtr = true := by cases o <;> simp [Value.ofOpt, Value.noPtr, h]
+
+/-- `constAgg` at an array of parts as the certificate writes it. -/
+theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
+    if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
+
+theorem noBody_types (f : Func) : f.noBody.types = f.types := rfl
+theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
+theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
+
+attribute [air_sem] constAgg constAgg_agg constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 

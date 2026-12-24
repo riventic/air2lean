@@ -285,11 +285,11 @@ instance has no certificate. The exclusions, each with the reason in the report:
 * a field whose kind is not a value of the fragment (a union, an array, a float, a function
   pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
   hypothesis per field would have to pass through every call;
-* a parameter nested deeper than `Sem.argsOk` checks (three levels): its hypothesis says nothing
-  about the fields below, so the decoding of a wrong value could not be excluded;
-* a result that the function writes through `ret_ptr` field by field: `struct_field_ptr` takes the
-  address of the result's storage, so the semantics keeps it in a block and the generated code in
-  a `Locals` field ([§Locals](#locals)).
+* a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
+  optional field there): the semantics has no run of such a call;
+* a local, or a result written through `ret_ptr`, of which a field is accessed by its address
+  (`best.x` of a `var best`): `struct_field_ptr` counts as taking the address, so the semantics
+  keeps the struct in a block and the generated code in a `Locals` field ([§Locals](#locals)).
 
 ### Floats
 

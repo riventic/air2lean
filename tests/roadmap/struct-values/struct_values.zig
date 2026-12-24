@@ -7,7 +7,6 @@ pub const Point = struct { x: i32, y: i32 };
 pub const Range = struct { lo: i32, hi: i32 };
 pub const Segment = struct { from: Point, to: Point, open: bool };
 pub const Path = struct { first: Segment, id: u16 };
-pub const Deep = struct { path: Path };
 pub const Unit = struct { value: u64 };
 pub const Color = enum(u8) { red, green = 4, blue };
 pub const Mode = enum(u8) { off, on, _ };
@@ -63,14 +62,9 @@ pub fn closed(p: Point, q: Point) i32 {
     return reach(.{ .from = p, .to = q, .open = false });
 }
 
-/// Three levels, the most that `Sem.argsOk` checks.
+/// A struct in a struct in a struct, deeper than `Sem.argsOk` checks: no certificate.
 pub fn pathId(p: Path) u32 {
     return if (p.first.open) 0 else p.id;
-}
-
-/// Four levels: no certificate.
-pub fn deepId(d: Deep) u32 {
-    return d.path.id;
 }
 
 /// One field.
@@ -116,12 +110,19 @@ pub fn checkedWidth(p: Point) error{Empty}!i32 {
 }
 
 /// A struct local whose address nothing takes.
-pub fn last(p: Point, q: Point, n: u32) Point {
-    var best = p;
+pub fn alternate(p: Point, q: Point, n: u32) Point {
+    var turn = p;
     var i: u32 = 0;
     while (i < n) : (i += 1) {
-        if (q.x > best.x) best = q;
+        turn = if (i & 1 == 0) q else p;
     }
+    return turn;
+}
+
+/// The address of a field of a struct local (`best.x`): no certificate.
+pub fn greater(p: Point, q: Point) Point {
+    var best = p;
+    if (q.x > best.x) best = q;
     return best;
 }
 
@@ -186,7 +187,6 @@ comptime {
     _ = &reach;
     _ = &closed;
     _ = &pathId;
-    _ = &deepId;
     _ = &unwrap;
     _ = &rewrap;
     _ = &score;
@@ -196,7 +196,8 @@ comptime {
     _ = &origin;
     _ = &checked;
     _ = &checkedWidth;
-    _ = &last;
+    _ = &alternate;
+    _ = &greater;
     _ = &copy;
     _ = &put;
     _ = &widthAt;

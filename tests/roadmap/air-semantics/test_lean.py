@@ -395,7 +395,8 @@ def check_view_calls(binary, tmp):
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
 STRUCT_EXCLUDED = {
-    'deepId': 'nested deeper', 'low': 'packed', 'where': 'error', 'swapped': 'ret_ptr',
+    'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
+    'swapped': 'an instruction outside', 'greater': 'place differently',
 }
 
 # Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
