@@ -146,11 +146,12 @@ def SigStep (t : ThreadId) : CPh → CPh → Mem → Mem → Prop
 
 /-- **The condition as a primitive next to its mutex `L`** (`FPrim.ofWords`; a protocol keeps it:
 `C.Fits L P U ok`). Its words are the state and the epoch; the roles are `sx` (`true`) and `cx`
-(`false`); the calm places are those out of the busy code (`ok` reads no other place: a thread out of the busy code runs lock
-code). A step of its code at a word `W` is an `MStep` with the stepping thread's transition
-(`CPh.Next`, or `CPh.Leave` of a thread whose wait may be canceled), its lock place and
-resource (the same, or `out`/`away` around a futex wait: only a waiter goes `away`, and only a registered waiter comes back from it: a thread in another
-primitive's futex wait does not step in this one's code), the epoch's writes (they change only
+(`false`); the calm places are those out of the busy code (`ok` reads no other place: a thread out
+of the busy code runs lock code). A step of its code at a word `W` is an `MStep` with the stepping
+thread's transition (`CPh.Next`, or `CPh.Leave` of a thread whose wait may be canceled), its lock
+place and resource (the same, or `out`/`away` around a futex wait: only a waiter goes `away`, and
+only a registered waiter comes back from it: a thread in another primitive's futex wait does not
+step in this one's code), the epoch's writes (they change only
 at a signaller's `epoch += 1`, its step `inc q n h → wk n q h`), and the waiter's load and
 registration and a signaller's entry and post as the code takes them (`SigStep`); it carries the
 lock's word invariant before it. A step from `out` is by a thread that is not `gone` from the lock
