@@ -289,10 +289,16 @@
       "approved": "coordinator 2026-12-21 (S6 step E1 futex Io contract, option (a), PR #1295 comment)"
     },
     {
-      "name": "IoFutexImpl.CancelWord",
+      "name": "IoFutexImpl.CancelWaitAt",
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
-      "approved": "Coordinator, 2026-12-24 (#1373): a contract structure over the existing P.WP: the futex contract's cancelable wait on a word next to a lock, asked for only by a client of that wait"
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: replaces IoFutexImpl.CancelWord (now an abbreviation of its case without expiry); the cancelable wait at a word next to a lock, a contract structure over the existing P.WP, for a wait that may end by itself or not"
+    },
+    {
+      "name": "IoFutexImpl.TimedWord",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
     },
     {
       "name": "Layout",

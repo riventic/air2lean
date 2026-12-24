@@ -396,7 +396,7 @@ theorem outer_body (hFc : F.CancelWord) (hC' : C.Fits L P U ok) (hcost : P.cost 
   rw [FCond.ptr_ep]
   refine WP.bind (WP.callC (FCond.wp_waitCancelEp hFc hC' (fun _ _ h n => hOc h _ _ n) gR_ph
     (gR_lph hC) hc
-    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi hlive
+    (F.waitPre_plain t _ (by simpa only [gR, hC.lpart, L.part_set] using hplain)) hi (fun _ => hlive)
     fun k₁ hk₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
   rw [FCond.afterWait, gR_set] at hi₁
   dsimp only

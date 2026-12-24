@@ -105,8 +105,8 @@ def osWaitTimed (_ : Io) (p : Ptr) (e : BitVec 32) : ConcM Tgt (Except ErrName U
 
 /-- **The OS wait with a timeout meets the contract of a wait that can end by itself**, for every
 `IoFutexImpl` (module doc). -/
-theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTimed :=
-  @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret hrd _ _ _ _ hsleep
+theorem osWaitTimed_waitAt (F : IoFutexImpl Tgt) : F.CancelWaitAt True osWaitTimed where
+  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ hi hreq hret hrd _ _ _ _ hsleep
       hend hlv _ h => by
     have hheld := hP.heldOut hg hi
     -- an interrupt's delivery is a case of a request's
