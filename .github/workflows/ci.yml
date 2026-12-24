@@ -1690,6 +1690,14 @@ jobs:
             ZigLean.Sep.Mem.Try ZigLean.Sep.Alloc.Region
           bash tests/roadmap/io-open/check.sh
 
+      # std's `Io.Threaded` proves the futex contract of `std.Io` (docs/interfaces.md, "std.Io"):
+      # its translated slots and a closed client, for every version and OS.
+      - name: std.Io.Threaded futex slots
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: |
+          set -euo pipefail
+          bash tests/roadmap/io-threaded/check.sh
+
       - name: Validate check-only diagnostic collection
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: |
