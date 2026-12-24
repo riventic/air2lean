@@ -5181,6 +5181,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
         {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
         no reviewed std source for Zig {f.dialect.version}"
+    if let some why := model.targetGap? f.dialect then
+      throw s!"{f.name}: model callee '{callee}' is not qualified for this target with Zig \
+        {f.dialect.version}: {why}"
   if let some fn := osFn? callee f.allocatorModel then
     checkOsCall f callee fn args ret index
   else if let some fn := allocFn? callee f.allocatorModel then

@@ -2004,7 +2004,7 @@
           "anchor": "theorem global_read_races"
         },
         {
-          "path": "tests/roadmap/detached-threads/check.sh",
+          "path": "tests/roadmap/detached-threads/targets.py",
           "anchor": "Thread.detach was admitted"
         }
       ],
@@ -2025,9 +2025,21 @@
           "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
           "anchor": "\"not-released\": ("
+        },
+        {
+          "name": "every-target",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"every-target\": ("
+        },
+        {
+          "name": "unrecorded-libc",
+          "path": "tests/roadmap/detached-threads/gate_mutants.py",
+          "category": "profile-selection",
+          "anchor": "\"unrecorded-libc\": ("
         }
       ],
-      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.16.0 translation and requires the named witnesses of Detached/Witness.lean to fail."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
