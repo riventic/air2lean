@@ -339,6 +339,7 @@ theorem twusTail_wait (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (h
     Dl.init, X.twusLoop_wp hE hcost hv hV hF hgo, wusTailOf, wusFinOf, hkl, hkr, hz, gD_part, gD_setPart,
     TimedPost]
 
+set_option maxHeartbeats 1600000 in
 /-- **`waitUntilSet(ns)`** by a waiter at `p₀` (`w0` or `w1`) whose part is the clock's state next to
 `rF`: it is out of the event's code again, with that part. -/
 theorem twus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)

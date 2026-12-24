@@ -113,8 +113,13 @@ theorem timed_eq : ∃ rest, ∀ p e ns, Thread_Futex_LinuxImpl_wait p e (some n
     unfold Thread_Futex_LinuxImpl_wait LinuxWaitCode.timedOf
     -- a step that unfolds the literal does not end
     generalize (1000000000 : BitVec 64) = k
-    simp only [fsym_norm, StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind,
-      StateT.run_get, StateT.run_pure, Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    simp only [StateT.run'_eq, bind_assoc, pure_bind, Norm.ite_bind, StateT.run_bind, StateT.run_get,
+      Option.isSome_some, Zig.optPayload, ↓reduceIte]
+    -- apart: with the lemmas above in one step the kernel's check of the proof is too deep
+    simp only [fsym_norm]
+    -- the branches' instances still name the earlier steps' results, which `rest` does not take
+    dsimp +instances only
+    repeat refine bind_congr fun _ => ?_
     rfl⟩
 
 /-- `LinuxImpl.wait` with a timeout in this program (`LinuxTimedCode`). -/
