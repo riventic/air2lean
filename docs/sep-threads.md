@@ -143,7 +143,8 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   sequential `FTriple` rules follow by `toFTriple`.
 
   **The relation (done): `FStepIn hF m m'`** (`ZigLean/Conc/Clock.lean`), the race conjunct of
-  `FTTriple` and of `ThreadLocal`, and what `WP.liftMem_fownedS` hands its continuation. It keeps
+  `FTTriple` and of `ThreadLocal`, and what `WP.liftMem_fownedS` hands its continuation (there the frame
+  has the protocol's rest `rO`, so a clock fact about bytes of `rO` survives the step). It keeps
   everything `StepIn hF` says about the threads, their clocks and the frame's bytes, and
   generalizes three things:
   * the atomic locations (`AMap hF m m' σ`): a location whose bytes are all the frame's stays as
@@ -458,7 +459,12 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
     moves the child's part to the parent, directly from the heap and ownership-clock facts of
     `Conc/Base/Threads`; neither rule uses the retiring `Owned` judgment;
   * `FOwned.take` / `give` (legacy `add`/`shrink`): a part takes a sub-resource of `rO` whose bytes
-    its clock owns, or gives one back to `rO` (a lock's acquire and release, a handoff).
+    its clock owns, or gives one back to `rO` (a lock's acquire and release, a handoff);
+  * `FOwned.lendGroup` / `returnGroup` (`Thread/Group.lean`): the user of an `Io.Group` lends the group's
+    bytes to `rO` before the first task and takes them back at the end of the await or cancel
+    (`WP.groupDone_fowned`). In between the invariant has `GroupCell g t ts m` (`Conc/Group.lean`): every
+    access to the bytes happened before the user `t`, or is an atomic one of a task in `ts`. The
+    operations only record accesses (`FOwned.records`; beside a lock `FLock.Inv.records`).
 * **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `FJ.proto C` for programs whose
   threads share no atomic word and no lock. It is `ScWords` (`Sync/ScWords.lean`) without words,
   so one library proves both. `C tgt B R` is the caller's contract of a spawn target: it takes `B`
