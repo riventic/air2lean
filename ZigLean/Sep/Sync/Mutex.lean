@@ -97,7 +97,8 @@ structure MutexImpl (Tgt : Type) (ι : Type := Io) where
   unlock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
     {ok : γ → Prop} {K : FPrim γ}, L.Fits K P U ok → P.cost = none → ∀ {p : Ptr}, p = L.ptr → L.c = c →
     ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g → unlock_pre t (L.part g) →
-    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
+    ∀ (io : ι), P.Gives (env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    P.inv (upd G t g) m → m.current = t →
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
 

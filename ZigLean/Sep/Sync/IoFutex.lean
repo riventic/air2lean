@@ -50,10 +50,11 @@ the call, in the thread's part `r` and the memory `m` (the thread's record names
 block). A client over every implementation shows it at its calls.
 
 A client is proved once for every `F : IoFutexImpl Tgt` and relies only on these rules. The
-implementation of a program is an instance: today the hand model of the `Io.futex*` rows
-(premise STD-05, `ZigLean/Sep/Sync/IoFutexHand.lean`), a transitional instance that is deleted
-when `Io.Threaded`'s translated slots prove the contract (engine ledger row
-`s6-futex-hand-rows`, step E3; `docs/interfaces.md`).
+implementation of a program is an instance. `Io.Threaded`'s translated slots are one, down to the
+OS premises (`ThreadedFutexCode.impl`, `ZigLean/Sep/Std/ThreadedFutex.lean`). The hand model of
+the `Io.futex*` rows (premise STD-05, `ZigLean/Sep/Sync/IoFutexHand.lean`) is a transitional
+instance that is deleted when no program takes it (engine ledger row `s6-futex-hand-rows`,
+step E3; `docs/interfaces.md`).
 -/
 
 namespace Zig

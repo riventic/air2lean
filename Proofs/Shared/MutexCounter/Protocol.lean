@@ -540,7 +540,8 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       have hR' : R Lo (fun u => (G u).2) r := hR
       show R Lo (fun u => (upd (upd G m.threads.size (gOut #[] rP 0)) 0 (gOut #[] rM 0) u).2) r
       rw [hs1]
-      have e : sum (fun u => (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0) u).2) = sum fun u => (G u).2 := by
+      have e : sum (fun u => (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0) u).2) =
+          sum fun u => (G u).2 := by
         show (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0) 0).2.count +
           (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0) 1).2.count = (G 0).2.count + (G 1).2.count
         rw [hX, hX, hg, hG1]; rfl

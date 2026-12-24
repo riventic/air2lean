@@ -211,7 +211,8 @@ theorem env_block [Ext] {F : IoFutexImpl Tgt} {v : IoFutex.Io} {m : Mem}
     (h : m.Knows ((ioMutex F).env v)) :
     ∃ b blk, v.vtable.block = some b ∧ m.blocks[b]? = some blk := by
   obtain ⟨r, ⟨fw, fk, V, -, h⟩, hr⟩ := h
-  have hk : m.Knows ((slots v).Known fw fk) := (⟨r, h, hr⟩ : m.Knows (V ⋆ _)).right
+  have hk' : m.Knows (V ⋆ (slots v).Known fw fk) := ⟨r, h, hr⟩
+  have hk := hk'.right
   obtain ⟨b, blk, bs, hb, hblk, -⟩ :=
     Mem.Knows.const (p := (slots v).vt.add 104) (a := 8) (v := fw) (by decide) hk.left.right.left
   exact ⟨b, blk, hb, hblk⟩

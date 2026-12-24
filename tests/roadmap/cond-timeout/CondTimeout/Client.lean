@@ -11,11 +11,12 @@ only when the clock was at or past the deadline (`TExpired`). `handoff_spec`: th
 every schedule. `handoff_safe`: no schedule gives an error (no race, no deadlock, no illegal call, no
 panic, no overflow in std's clock arithmetic).
 
-They hold for **every implementation `F` of the futex contract** with the wait with every timeout next to a
-lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every clock** with a range `V` and a state `R` of its own, every `Io`
-whose vtable meets both, and every timeout with `TOk V`. The clock's state is a resource of the
-program's globals (`Mem.Has`); `main` owns it from its start to its end, also while it is registered at the
-condition, so only `main` can wait with a timeout.
+They hold for **every implementation `F` of the futex contract** with the wait with every timeout
+next to a lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every
+clock** with a range `V` and a state `R` of its own, every `Io` whose vtable meets both, and every
+timeout with `TOk V`. The clock's state is a resource of the program's globals (`Mem.Has`); `main`
+owns it from its start to its end, also while it is registered at the condition, so only `main` can
+wait with a timeout.
 
 The proof uses the contracts of the sync objects only (`Spec.lean`). The protocol and its steps are the
 hand-off's (`Proofs/Shared/Handoff/`): `main` stays at `run` from its spawn to its last unlock,
@@ -173,7 +174,8 @@ include hFc in
 clock was at or past the deadline. `main` is out of the mutex and of the condition, so it can wait
 again. -/
 theorem receive_wp {p : Ptr} (hp : p = (lo F hFt io b).st.ptr) {to : Io_Timeout} (hto : TOk V to)
-    (hrdy : ReadyMain F hFt V R io b) {rM : Res} (hK : timed (clock V R io) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hrdy : ReadyMain F hFt V R io b) {rM : Res} (hK : timed (clock V R io) rM)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F hFt io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F hFt io b).WP 0 (receive p io to) (fun r G' m' _ =>
       (r = .ok 7 ∨ r = .error "Canceled" ∨ r = .error "Timeout" ∧ TExpired V to) ∧

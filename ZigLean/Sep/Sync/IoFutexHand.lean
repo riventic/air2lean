@@ -15,10 +15,11 @@ protocol that does not read the scheduler's state. Its cancelation state is `Mem
 (`handPending`); it has no steps of its own beyond the scheduler's, so every state is ready for its
 cancelable wait and its wake needs no caller part.
 
-A program's code structure (`IoMutexCode`, `IoEventCode`, `IoCondCode`) takes this instance
-until `Io.Threaded`'s translated slots prove the contract; then this file, the rows and the
-premise are deleted (engine ledger row `s6-futex-hand-rows`, step E3). No client proof uses
-anything of this file but the instance.
+`Io.Threaded`'s translated slots prove the same contract (`ThreadedFutexCode.impl`,
+`ZigLean/Sep/Std/ThreadedFutex.lean`). A program's code structure (`IoMutexCode`, `IoEventCode`,
+`IoCondCode`) takes the hand instance until its translation has those slots; then this file, the
+rows and the premise are deleted (engine ledger row `s6-futex-hand-rows`, step E3). No client
+proof uses anything of this file but the instance.
 -/
 
 namespace Zig

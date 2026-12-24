@@ -37,9 +37,9 @@ noncomputable def prodOf : Tgt → Option Ptr
 /-- The client's protocol. -/
 noncomputable abbrev P : Proto Tgt Gh := proto (lo F io b) (prodOf io)
 
-/-- `F` is ready for a cancelable wait of `main`, whose part is the plain mode, at every state of the
-protocol (`IoFutexImpl.Ready`). -/
-def ReadyMain : Prop := ∀ r, plain r → F.ReadyAt (L (lo F io b)) (P F io b) 0 r
+/-- `F` is ready for a cancelable wait of `main`, whose part is the `Box`'s padding in the plain mode
+(`inv_of_box`), at every state of the protocol (`IoFutexImpl.Ready`). -/
+def ReadyMain : Prop := ∀ r : Res, r.Plain → F.ReadyAt (L (lo F io b)) (P F io b) 0 r
 
 theorem gives_env : (P F io b).Gives (F.Env slots io) := (gives (Lo := lo F io b)).left
 
@@ -165,7 +165,7 @@ include hFc in
 /-- **`receive`**: the producer's 7, or `error.Canceled`; `main` is out of the mutex and of the
 condition, so it can wait again. -/
 theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.Plain)
-    (hrdy : F.ReadyAt (L (lo F io b)) (P F io b) 0 rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
+    (hrdy : ReadyMain F io b) {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F io b).WP 0 (receive p io) (fun r G' m' _ =>
       (r = .ok 7 ∨ r = .error "Canceled") ∧ m'.current = 0 ∧
@@ -176,7 +176,7 @@ theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.
   fsym [WP.liftMem_pure (projI (Lo := lo F io b) (prodOf := prodOf io) _ _) rfl,
     wp_lockM (Lo := lo F io b) (prodOf := prodOf io) (ioMutex F) rfl rfl io (gives_env F io b) hpl,
     WP.loop _ _ (loopInv F io b rM) (fun _ => 0) (loopPost F io b rM)
-      (receive_body F hFc io b rM hpl hrdy),
+      (receive_body F hFc io b rM hpl (hrdy _ hpl)),
     (fitsL (Lo := lo F io b) (prodOf := prodOf io)).wp_hold
       (g' := fun r => gH rM r { ph := .run }),
     U_holdStep (Lo := lo F io b), vOf_ready,
@@ -238,7 +238,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
       (hIo := fun h => absurd h (by show ¬ (0 = 16); decide)),
     inv_spawn (Lo := lo F io b) (prodOf := prodOf io),
     WP.liftMem_pure (projI (Lo := lo F io b) (prodOf := prodOf io) _ _) rfl,
-    receive_wp F hFc io b rfl _ (hrdy _ plain_intro), receiveU_wp F hFc io b rfl _,
+    receive_wp F hFc io b rfl _ hrdy, receiveU_wp F hFc io b rfl _,
     wp_ewaitRun (Lo := lo F io b) (prodOf := prodOf io) (ioEvent F) rfl io (gives_env F io b) _,
     wp_join (Lo := lo F io b) (prodOf := prodOf io), StructLo.BlkOk.freeable,
     StructLo.BlkOk.of_blocks, joinedAll_of_threads, hsw, box_bytes, Out, hb]

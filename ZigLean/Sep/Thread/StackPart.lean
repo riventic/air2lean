@@ -337,8 +337,9 @@ theorem stackPre.blocks {n a k : Nat} {t : ThreadId} {r₀ : Res} (ha : 0 < a) (
   rcases hp with hp | ⟨S, D, rRest, hfit, hu, hpart⟩
   · have he : ∀ q bs, SPart n a (fun _ => (· = r₀)) q bs =
         (SPart n a (fun _ => emp) q bs ⋆ (· = r₀)) := fun q bs => by
-      rw [← SPart.sep]; congr 1; funext _ r; 
-      exact propext ⟨fun h => sep_comm (sep_emp.mpr h), fun h => (sep_emp (P := (· = r₀))).mp (sep_comm h)⟩
+      rw [← SPart.sep]; congr 1; funext _ r
+      exact propext ⟨fun h => sep_comm (sep_emp.mpr h),
+        fun h => (sep_emp (P := (· = r₀))).mp (sep_comm h)⟩
     refine ⟨fun _ => (· = r₀), fun _ _ => emp, rfl, fun i _ => ?_, fun i q bs hbs => ?_,
       fun _ r h => congrArg Res.heap h⟩
     · simpa only [he] using (SPart.alloc r₀ hp ha hn).frame (R := cur t)

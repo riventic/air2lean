@@ -36,7 +36,8 @@ variable {Tgt γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
 /-- A step of a thread at `g`, not `gone`, on its part, at the states `L.setPart g r`: what std's
 futex wait asks of its caller (`FutexWaitCode.part_wp`). -/
 theorem FLock.Fits.wp_partStep (hP : L.Fits K P U ok) (hcost : P.cost = none)
-    (hg : L.ph g ≠ .gone) {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res} {G₁ : ThreadId → γ} {m₁ : Mem} {d : Nat}
+    (hg : L.ph g ≠ .gone) {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res}
+    {G₁ : ThreadId → γ} {m₁ : Mem} {d : Nat}
     {Q₁ : α → (ThreadId → γ) → Mem → Nat → Prop}
     (ht : FTTriple (Pa ⋆ Zig.cur t) x (fun a => Qa a ⋆ Zig.cur t)) (hc : m₁.current = t) (hp : Pa r)
     (hi : P.inv (upd G₁ t (L.setPart g r)) m₁)
